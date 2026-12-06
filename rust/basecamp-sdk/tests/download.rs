@@ -434,3 +434,198 @@ async fn a_direct_body_that_breaks_ends_its_attempt_as_a_failure_in_the_hooks() 
         ]
     );
 }
+
+/// SPEC §14 "Hop Transports": a caller's [`HttpClient`] stands in for every layer an app adds
+/// to its requests — here a credential and a marker header of its own, stamped on everything
+/// it sends — over a real socket with no timeout to speak of.
+struct Stamping {
+    inner: basecamp_sdk::http::ReqwestClient,
+    sent: std::sync::atomic::AtomicUsize,
+}
+
+impl Stamping {
+    fn new() -> std::sync::Arc<Stamping> {
+        std::sync::Arc::new(Stamping {
+            inner: basecamp_sdk::http::ReqwestClient::with_timeout(Duration::from_secs(86_400))
+                .unwrap(),
+            sent: std::sync::atomic::AtomicUsize::new(0),
+        })
+    }
+
+    fn sent(&self) -> usize {
+        self.sent.load(std::sync::atomic::Ordering::SeqCst)
+    }
+}
+
+#[async_trait::async_trait]
+impl basecamp_sdk::http::HttpClient for Stamping {
+    async fn send(
+        &self,
+        mut request: basecamp_sdk::http::Request<bytes::Bytes>,
+    ) -> Result<basecamp_sdk::http::Response<basecamp_sdk::http::Body>, basecamp_sdk::Error> {
+        self.sent.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let headers = request.headers_mut();
+        headers.insert("authorization", "Bearer caller-secret".parse().unwrap());
+        headers.insert("cookie", "session=caller-cookie".parse().unwrap());
+        headers.insert("x-caller-layer", "1".parse().unwrap());
+        self.inner.send(request).await
+    }
+}
+
+/// An API origin whose blob answers 302 to `storage`'s signed URL, and a storage origin
+/// answering it after `delay`.
+async fn api_and_storage(delay: Duration) -> (MockServer, MockServer) {
+    let (api, storage) = (MockServer::start().await, MockServer::start().await);
+    Mock::given(method("GET"))
+        .and(path("/999999999/blobs/abcd1234/download/logo.png"))
+        .respond_with(ResponseTemplate::new(302).insert_header(
+            "Location",
+            format!("{}/signed/logo.png?sig=SECRET", storage.uri()).as_str(),
+        ))
+        .mount(&api)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/signed/logo.png"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_raw("pixels", "image/png")
+                .set_delay(delay),
+        )
+        .mount(&storage)
+        .await;
+    (api, storage)
+}
+
+async fn assert_bare(storage: &MockServer) {
+    let received = storage.received_requests().await.unwrap();
+    assert_eq!(received.len(), 1, "hop 2 is sent once");
+    for name in ["authorization", "cookie", "x-caller-layer"] {
+        assert!(
+            received[0].headers.get(name).is_none(),
+            "hop 2 carried the caller's {name}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_caller_http_client_carries_hop_one_and_never_hop_two() {
+    let (api, storage) = api_and_storage(Duration::ZERO).await;
+    let caller = Stamping::new();
+    let result = basecamp_sdk::Client::builder(no_jitter().with_base_url(api.uri()))
+        .access_token("t")
+        .http_client(caller.clone())
+        .build()
+        .unwrap()
+        .for_account("999")
+        .download_url(&blob_url(&api))
+        .await
+        .unwrap();
+    assert_eq!(result.body, "pixels");
+    assert_eq!(caller.sent(), 1, "hop 1 alone goes on the caller's client");
+    let hop_one = api.received_requests().await.unwrap();
+    assert_eq!(
+        hop_one[0].headers.get("x-caller-layer").unwrap(),
+        "1",
+        "hop 1 keeps the caller's layers"
+    );
+    assert_bare(&storage).await;
+}
+
+#[tokio::test]
+async fn a_named_signed_download_client_carries_hop_two() {
+    let (api, storage) = api_and_storage(Duration::ZERO).await;
+    let caller = Stamping::new();
+    let signed = support::Recording::new();
+    let result = basecamp_sdk::Client::builder(no_jitter().with_base_url(api.uri()))
+        .access_token("t")
+        .http_client(caller.clone())
+        .signed_download_client(signed.clone())
+        .build()
+        .unwrap()
+        .for_account("999")
+        .download_url(&blob_url(&api))
+        .await
+        .unwrap();
+    assert_eq!(result.body, "pixels");
+    assert_eq!(caller.sent(), 1);
+    assert_eq!(signed.paths(), ["/signed/logo.png"]);
+    assert_bare(&storage).await;
+}
+
+#[tokio::test]
+async fn a_named_signed_download_client_carries_hop_two_under_an_executor() {
+    let (_api, storage) = api_and_storage(Duration::ZERO).await;
+    let signed = support::Recording::new();
+    let location = format!("{}/signed/logo.png?sig=SECRET", storage.uri());
+    let result =
+        basecamp_sdk::Client::builder(no_jitter().with_base_url("https://3.basecampapi.com"))
+            .executor(support::Redirecting(location))
+            .signed_download_client(signed.clone())
+            .build()
+            .unwrap()
+            .for_account("999")
+            .download_url("https://3.basecampapi.com/999999999/blobs/abcd1234/download/logo.png")
+            .await
+            .unwrap();
+    assert_eq!(result.body, "pixels");
+    assert_eq!(signed.paths(), ["/signed/logo.png"]);
+    assert_bare(&storage).await;
+}
+
+#[tokio::test]
+async fn the_configured_timeout_bounds_hop_two_on_a_caller_http_client() {
+    let (api, storage) = api_and_storage(Duration::from_secs(30)).await;
+    let caller = Stamping::new();
+    let account = basecamp_sdk::Client::builder(
+        no_jitter()
+            .with_base_url(api.uri())
+            .with_timeout(Duration::from_millis(300)),
+    )
+    .access_token("t")
+    .http_client(caller.clone())
+    .build()
+    .unwrap()
+    .for_account("999");
+    let started = std::time::Instant::now();
+    let error = tokio::time::timeout(
+        Duration::from_secs(10),
+        account.download_url(&blob_url(&api)),
+    )
+    .await
+    .expect("hop 2 was not bounded by the configured timeout")
+    .unwrap_err();
+    assert!(started.elapsed() < Duration::from_secs(5));
+    assert_eq!(error.code(), ErrorCode::Network);
+    assert!(error.is_timeout(), "{error:?}");
+    assert!(!error.message().contains("SECRET"), "{}", error.message());
+    assert!(!error.message().contains("/signed"), "{}", error.message());
+    assert_eq!(caller.sent(), 1);
+    drop(storage);
+}
+
+#[tokio::test]
+async fn the_configured_timeout_bounds_hop_two_on_a_named_signed_download_client() {
+    let (api, _storage) = api_and_storage(Duration::from_secs(30)).await;
+    let slow =
+        basecamp_sdk::http::ReqwestClient::with_timeout(Duration::from_secs(86_400)).unwrap();
+    let account = basecamp_sdk::Client::builder(
+        no_jitter()
+            .with_base_url(api.uri())
+            .with_timeout(Duration::from_millis(300)),
+    )
+    .access_token("t")
+    .signed_download_client(slow)
+    .build()
+    .unwrap()
+    .for_account("999");
+    let error = tokio::time::timeout(
+        Duration::from_secs(10),
+        account.download_url(&blob_url(&api)),
+    )
+    .await
+    .expect("hop 2 was not bounded by the configured timeout")
+    .unwrap_err();
+    assert_eq!(error.code(), ErrorCode::Network);
+    assert!(error.is_timeout(), "{error:?}");
+    assert!(!error.message().contains("SECRET"), "{}", error.message());
+}

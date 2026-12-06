@@ -134,6 +134,13 @@ final class ScriptedTransport: Transport, @unchecked Sendable {
         try await serve(request)
     }
 
+    /// Download hop 2 is served from the same queue, in wire order, so this
+    /// transport names itself: it adds nothing to a request (the probe header
+    /// rides only the request-options entry point). Without it, hop 2 would
+    /// leave for the network on the SDK's bare session (SPEC §14 "Hop
+    /// Transports").
+    var signedDownloadTransport: any Transport { self }
+
     private static func readAll(_ stream: InputStream) throws -> Data {
         stream.open()
         defer { stream.close() }

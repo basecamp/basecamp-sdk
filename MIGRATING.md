@@ -689,6 +689,57 @@ decode its empty body. In Swift, Go and TypeScript a cross-origin redirect now k
 `User-Agent`, `Accept` and `Content-Type` (TypeScript drops exactly what the strategy set,
 plus `Cookie`).
 
+### Downloads: which transport carries each hop
+
+A download is two requests: hop 1, the authenticated API GET that answers with a redirect,
+and hop 2, the GET of the signed storage URL it names. Hop 1 now goes wherever your other
+API requests go; hop 2 never goes through your executor or any layer of yours that could add
+a credential, and the SDK's timeout bounds it (SPEC.md §14 "Hop Transports"). No signature
+breaks; what changes is which of your objects sees each hop. Kotlin's half shipped with #1184.
+
+- **TypeScript:** hop 1 now goes through your `fetch` option, as a `Request` with
+  `redirect: "manual"`; it used to bypass it for `globalThis.fetch`. A `fetch` that
+  rebuilds requests must keep that redirect mode. Hop 2 goes on the new `signedDownloadFetch`
+  option (default `globalThis.fetch`), never your `fetch`, and is now bounded by
+  `requestTimeoutMs` until headers arrive and cancelled by the call's `signal`. A storage
+  host slower than `requestTimeoutMs` to answer, which used to wait without limit, now fails
+  with `network`. Pass `signedDownloadFetch` to give hop 2 a proxy or undici dispatcher.
+- **Python:** `Client(transport=...)` and `AsyncClient(transport=...)` now carry hop 2 too,
+  on a fresh client with no `Authorization`, cookies or request options, so your proxy, TLS
+  settings and mocks apply to it. The SDK never closes your transport for a download. A
+  transport that serves only the API host (a pinned CA, an allowlisting proxy, a WSGI/ASGI
+  transport, a mock that knows only API paths) now receives the storage request too: let it
+  pass other hosts to `httpx.HTTPTransport()`. A transport that injects a credential itself
+  would send it to storage; authenticate in an `AuthStrategy` instead. Under `executor=`
+  nothing changes.
+- **Ruby:** hop 2 used to run on a bare `Net::HTTP` that ignored `faraday:`. It now runs on
+  the adapter, TLS options and proxy you configured there, and on none of your middleware,
+  default headers or request options; `Config#timeout` bounds it. A TLS client certificate
+  is now shown to the storage host. Suites that stub the API with `Faraday::Adapter::Test`
+  or a custom adapter must now answer the storage host too; an unstubbed one surfaces as
+  `NetworkError` "Download failed". An adapter you configured to follow redirects follows on
+  hop 2 as well. Under an executor, hop 2 runs on `Faraday.default_adapter`.
+- **Swift:** hop 2 no longer rides your `Transport`. `Transport` gains
+  `signedDownloadTransport`, with a default, so every conformer still compiles, but
+  downloads now send hop 2 on the SDK's own `URLSession` with no default headers, cookies,
+  credential storage, `URLCache`, `URLProtocol` classes or delegate.
+  `URLSessionTransport(session:)` derives that session from your session's configuration,
+  so proxy settings, TLS versions and timeouts still apply. A custom `Transport` or test
+  double that served hop 2 now sees it go to the network unless it overrides
+  `signedDownloadTransport` (return `self` if it adds nothing to a request). A delegate's
+  pinning or client certificate no longer reaches hop 2; return a transport on a session
+  that has your delegate and adds no credentials. Executor clients name one with the new
+  `signedDownloadTransport:` argument of `BasecampClient(executor:…)`.
+- **Rust:** hop 2 no longer goes on `ClientBuilder::http_client`. It goes on a client the SDK
+  builds with `Config::timeout`, or one you pass to the new
+  `ClientBuilder::signed_download_client`. If your `http_client` carries a proxy, private
+  roots or pinning that storage needs, build a second `ReqwestClient` from the same settings
+  with no default headers and pass it there. A test double given to `http_client` now sees
+  hop 1 only; pass it to `signed_download_client` too if it scripts hop 2. Without the
+  `reqwest` feature, a download that redirects fails with `usage` (under an executor it used
+  to fail as a retryable `network` error) until you name a hop-2 client. `Config::timeout`
+  bounds the whole hop-2 transfer, body included, so raise it for large files.
+
 ### Server-provided links
 
 Seven kinds of action URL that Basecamp returns on its models are now typed,

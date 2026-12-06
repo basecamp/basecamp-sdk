@@ -66,6 +66,11 @@ pub(crate) struct Shared {
     /// The app executor every API request goes through, when the client was built with
     /// one (SPEC §13 "Request Executor"); `None` is the default stack.
     pub(crate) executor: Option<Arc<dyn RequestExecutor>>,
+    /// What a download's signed second hop goes out on (SPEC §14 "Hop Transports"): the
+    /// caller's [`ClientBuilder::signed_download_client`], else a bare shipped client, else
+    /// nothing, and the download fails with `usage`. Never the caller's
+    /// [`ClientBuilder::http_client`], which carries their own credentials and layers.
+    pub(crate) signed_download: Option<Arc<dyn HttpClient>>,
 }
 
 /// What came back from Basecamp, before it is decoded. Its `Debug` form redacts the
@@ -123,6 +128,7 @@ pub struct ClientBuilder {
     hooks: Arc<dyn Hooks>,
     auth_given: u8,
     executor: Option<Arc<dyn RequestExecutor>>,
+    signed_download: Option<Arc<dyn HttpClient>>,
     /// Test-only: the discovery index reads real time unless a test hands it a clock, and
     /// the refresh floor cannot be crossed by waiting in a test.
     #[cfg(all(test, feature = "reqwest"))]
@@ -140,6 +146,7 @@ impl ClientBuilder {
             hooks: Arc::new(NoopHooks),
             auth_given: 0,
             executor: None,
+            signed_download: None,
             #[cfg(all(test, feature = "reqwest"))]
             campfire_clock: None,
         }
@@ -176,9 +183,18 @@ impl ClientBuilder {
         self
     }
 
-    /// Replaces the HTTP client every request goes out on. It must not follow redirects;
-    /// see [`HttpClient`]. The configured timeout then has no effect — a timeout belongs to
-    /// the client that can enforce it.
+    /// Replaces the HTTP client every API request goes out on, a download's first hop
+    /// included. It must not follow redirects; see [`HttpClient`]. The configured timeout
+    /// then has no effect on API requests — a timeout belongs to the client that can
+    /// enforce it.
+    ///
+    /// A download's second hop, the signed storage URL, never goes out on it (SPEC §14 "Hop
+    /// Transports"): that URL is itself the credential, and this client may add credentials,
+    /// cookies or headers of its own to whatever it sends. Hop 2 goes on a bare client the
+    /// SDK builds with the configured timeout (the `reqwest` feature), or on the one named
+    /// with [`ClientBuilder::signed_download_client`]. So this client's proxy, TLS roots or
+    /// pinning do not reach hop 2 unless that one carries them too; without the `reqwest`
+    /// feature and without that one, a download that redirects fails with `usage`.
     pub fn http_client(mut self, http: impl HttpClient + 'static) -> ClientBuilder {
         self.http = Some(Arc::new(http));
         self
@@ -192,10 +208,39 @@ impl ClientBuilder {
     /// beside it are accepted and never used (the executor authenticates); an
     /// [`HttpClient`] beside it is refused with a `usage` error at [`ClientBuilder::build`],
     /// since the executor replaces the transport it would configure. Hooks still fire, once around each `execute`; a call whose request
-    /// options carry a `configure` hook is refused with `usage` before `execute`. A
-    /// download's signed second hop still goes out bare on the shipped HTTP client.
+    /// options carry a `configure` hook is refused with `usage` before `execute`.
+    ///
+    /// A download's first hop is one `execute`; a redirect it answers is followed by the
+    /// SDK, and that second hop (the signed storage URL) never goes through the executor
+    /// (SPEC §14 "Hop Transports"). It goes out bare on the client named with
+    /// [`ClientBuilder::signed_download_client`], else on one the SDK builds with the
+    /// configured timeout (the `reqwest` feature). With neither, a download whose first hop
+    /// redirects fails with `usage` before anything is sent: name a client, enable
+    /// `reqwest`, or have the executor follow the redirect itself and answer the file.
     pub fn executor(mut self, executor: impl RequestExecutor + 'static) -> ClientBuilder {
         self.executor = Some(Arc::new(executor));
+        self
+    }
+
+    /// The HTTP client a download's second hop goes out on (SPEC §14 "Hop Transports"):
+    /// the GET of the signed storage URL hop 1 redirected to. Given with or without
+    /// [`ClientBuilder::http_client`] or [`ClientBuilder::executor`]; without it, hop 2
+    /// goes on a bare client the SDK builds with the configured timeout (the `reqwest`
+    /// feature), and never on either of those.
+    ///
+    /// The signed URL is itself a credential and must reach the storage host bare, so give
+    /// a client that adds nothing — no `Authorization`, no cookie store, no default headers
+    /// — and follows no redirect (SPEC §14 "Hop-2 Redirect Policy"; see [`HttpClient`]).
+    /// The SDK sends it one request with no credential and no request options, fires no
+    /// hooks for it, never retries it, and bounds it — send and body read — by the
+    /// configured timeout as well as any the client applies itself.
+    ///
+    /// This is the way to keep a proxy, private root certificates or pinning on hop 2:
+    /// build a second [`ReqwestClient`](crate::http::ReqwestClient) from the same
+    /// settings as your API client, minus its default headers, and pass it here. It is also
+    /// how a client built without the `reqwest` feature downloads at all.
+    pub fn signed_download_client(mut self, http: impl HttpClient + 'static) -> ClientBuilder {
+        self.signed_download = Some(Arc::new(http));
         self
     }
 
@@ -233,9 +278,17 @@ impl ClientBuilder {
             .ok_or_else(|| Error::usage("Either auth or access_token is required"))?;
         let base_url = parse_base_url(&self.config.base_url)?;
         self.config.validate()?;
-        let http = match self.http {
-            Some(http) => http,
-            None => shipped_http_client(self.config.timeout)?,
+        // Hop 2 never goes on the caller's own client (SPEC §14 "Hop Transports"); the
+        // shipped one adds nothing to what it sends, so it can carry both hops.
+        let (http, signed_download) = if let Some(http) = self.http {
+            let signed = self
+                .signed_download
+                .or_else(|| bare_http_client(self.config.timeout));
+            (http, signed)
+        } else {
+            let shipped = shipped_http_client(self.config.timeout)?;
+            let signed = self.signed_download.unwrap_or_else(|| shipped.clone());
+            (shipped, Some(signed))
         };
         #[cfg(all(test, feature = "reqwest"))]
         let campfires = match self.campfire_clock {
@@ -254,6 +307,7 @@ impl ClientBuilder {
                 hooks: self.hooks,
                 campfires,
                 executor: None,
+                signed_download,
             }),
         })
     }
@@ -274,19 +328,20 @@ impl ClientBuilder {
         // refreshes the token, so a 401 is answered once.
         let base_url = parse_base_url(&self.config.base_url)?;
         self.config.validate()?;
-        // Only a download's signed second hop goes out on it (SPEC §13 "Downloads").
-        let http = shipped_http_client(self.config.timeout)
-            .unwrap_or_else(|_| Arc::new(NoHttpClient) as Arc<dyn HttpClient>);
+        let signed_download = self
+            .signed_download
+            .or_else(|| bare_http_client(self.config.timeout));
         Ok(Client {
             shared: Arc::new(Shared {
                 config: self.config,
                 base_url,
-                http,
+                http: Arc::new(NoHttpClient),
                 auth: Arc::new(NoAuth),
                 user_agent: self.user_agent,
                 hooks: self.hooks,
                 campfires: CampfireIndex::new(),
                 executor: self.executor,
+                signed_download,
             }),
         })
     }
@@ -302,14 +357,16 @@ impl AuthStrategy for NoAuth {
     }
 }
 
-/// The second-hop transport of a client built on an executor without the shipped one.
+/// The HTTP client of a client built on an executor: every API request goes through the
+/// executor and a download's second hop through [`Shared::signed_download`], so nothing
+/// is ever sent on it.
 struct NoHttpClient;
 
 #[async_trait::async_trait]
 impl HttpClient for NoHttpClient {
     async fn send(&self, _request: Request<Bytes>) -> Result<HttpResponse<Body>, Error> {
         Err(Error::usage(
-            "no HTTP client for a download's second hop: enable the reqwest feature, or have the executor follow the redirect",
+            "a client built on a request executor sends through the executor",
         ))
     }
 }
@@ -356,6 +413,7 @@ impl Client {
                 hooks: Arc::new(NoopHooks),
                 campfires: CampfireIndex::new(),
                 executor: None,
+                signed_download: shared.signed_download.clone(),
             }),
         })
     }
@@ -1296,6 +1354,19 @@ impl Shared {
 #[cfg(feature = "reqwest")]
 fn shipped_http_client(timeout: Duration) -> Result<Arc<dyn HttpClient>, Error> {
     Ok(Arc::new(crate::http::ReqwestClient::with_timeout(timeout)?))
+}
+
+/// A fresh shipped client for a download's second hop, which adds nothing to what it sends;
+/// `None` without the `reqwest` feature, or if one cannot be built, and the download then
+/// fails with `usage` rather than the client build.
+#[cfg(feature = "reqwest")]
+fn bare_http_client(timeout: Duration) -> Option<Arc<dyn HttpClient>> {
+    shipped_http_client(timeout).ok()
+}
+
+#[cfg(not(feature = "reqwest"))]
+fn bare_http_client(_timeout: Duration) -> Option<Arc<dyn HttpClient>> {
+    None
 }
 
 #[cfg(not(feature = "reqwest"))]

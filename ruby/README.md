@@ -670,8 +670,12 @@ opts = Basecamp::RequestOptions.new(
 account.projects.list(request_options: opts).each { |project| ... }
 ```
 
-The seam covers the API connection only: OAuth, discovery and a download's
-signed second hop use connections of their own. Options apply only to API requests: the download helpers
+The seam covers API requests; OAuth and discovery use connections of their own.
+A download's signed second hop runs on the adapter, TLS (`conn.ssl`) and proxy
+you leave on the connection, and on nothing else of it: none of your middleware,
+default headers or request options, which are where an app's credentials live
+and which the signed URL must reach storage without. The SDK's `timeout` bounds
+it, not one set on `conn.options`, and your callable is not run again for it. Options apply only to API requests: the download helpers
 (`download_url`, `uploads.download`) take none, and observability hooks do not
 see them. The hand-written composites take `request_options:` too and pass it
 to every generated call they make (a merge-safe write's read sends
@@ -725,7 +729,8 @@ each call or page is exactly one `#call`, and the hooks see attempt 1 and
 never `on_retry`. No token is needed to build the client. A call whose
 options carry `configure:` is refused (there is no Faraday request to
 configure), as is `executor:` together with `faraday:`. A download's first
-hop goes through the executor; its signed second hop does not. OAuth,
+hop goes through the executor; its signed second hop does not, running
+uncredentialed on a connection the SDK builds on `Faraday.default_adapter`. OAuth,
 discovery never do, and `get_absolute` (with `authorization.get`, which uses
 it) is refused with a `UsageError`: it is a credentialed read off the API
 origin, which an app executor would have to authenticate blind.
