@@ -2,15 +2,17 @@
 import Foundation
 import BasecampCore
 import BasecampSharedPerson
+import BasecampSharedRecordingParent
+import BasecampSharedRecordingStatus
 
 public struct CampfireLineOriginal: Codable, Sendable {
     public let appUrl: String
     public let createdAt: Date
     public let creator: Person
     public let id: Int
-    public let status: String
+    public let status: RecordingStatus
     public let title: String
-    public let type: String
+    public let type: RecordingType
     public let url: String
     public var attachments: [CampfireLineAttachment]?
     public var content: String?
@@ -22,9 +24,9 @@ public struct CampfireLineOriginal: Codable, Sendable {
         createdAt: Date,
         creator: Person,
         id: Int,
-        status: String,
+        status: RecordingStatus,
         title: String,
-        type: String,
+        type: RecordingType,
         url: String,
         attachments: [CampfireLineAttachment]? = nil,
         content: String? = nil,
@@ -51,9 +53,9 @@ public struct CampfireLineOriginal: Codable, Sendable {
         self.createdAt = try container.decodeWireInstant(forKey: "createdAt")
         self.creator = try container.decode(Person.self, forKey: "creator")
         self.id = try container.decode(Int.self, forKey: "id")
-        self.status = try container.decode(String.self, forKey: "status")
+        self.status = try container.decode(RecordingStatus.self, forKey: "status")
         self.title = try container.decode(String.self, forKey: "title")
-        self.type = try container.decode(String.self, forKey: "type")
+        self.type = try container.decode(RecordingType.self, forKey: "type")
         self.url = try container.decode(String.self, forKey: "url")
         self.attachments = try container.decodeIfPresent([CampfireLineAttachment].self, forKey: "attachments")
         self.content = try container.decodeIfPresent(String.self, forKey: "content")

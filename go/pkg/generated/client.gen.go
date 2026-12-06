@@ -730,12 +730,16 @@ type CampfireLineOriginal struct {
 	// PlainTextContent Search results only: the quoted line as plain text, up to 300
 	// characters, with no highlighting.
 	PlainTextContent *string `json:"plain_text_content,omitempty"`
-	Status           string  `json:"status"`
+
+	// Status The quoted line's recording status (`app/models/recording/status.rb`).
+	Status RecordingStatus `json:"status"`
 
 	// Title The quoted line as plain text, cut to its first 100 characters.
 	Title string `json:"title"`
-	Type  string `json:"type"`
-	Url   string `json:"url"`
+
+	// Type The quoted line's recordable type, one of the `Chat::Lines::*` kinds.
+	Type RecordingType `json:"type"`
+	Url  string        `json:"url"`
 }
 
 // Card defines model for Card.
