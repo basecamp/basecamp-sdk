@@ -6,6 +6,8 @@ them against the SDK using respx for HTTP stubbing.
 """
 from __future__ import annotations
 
+import base64
+import binascii
 import datetime
 import json
 import math
@@ -399,8 +401,32 @@ def check_url_origin(tags: list[str] | None, expected: str, request_count: int, 
 class TestTracker:
     requests: list[dict] = field(default_factory=list)
 
-    def record_request(self, *, monotonic_time: float, method: str, url: str, headers: dict, body: Any = None) -> None:
-        self.requests.append({"monotonic_time": monotonic_time, "method": method, "url": url, "headers": headers, "body": body})
+    def record_request(
+        self,
+        *,
+        monotonic_time: float,
+        method: str,
+        url: str,
+        headers: dict,
+        body: Any = None,
+        raw_body: bytes = b"",
+        header_values: dict[str, list[str]] | None = None,
+    ) -> None:
+        # raw_body: the bytes the request carried (requestBodyRaw);
+        # header_values: every value of each header, keyed lowercase, so
+        # requestHeaderValue can fail a repeated header (SPEC §19) where the
+        # joined `headers` view cannot count it.
+        self.requests.append(
+            {
+                "monotonic_time": monotonic_time,
+                "method": method,
+                "url": url,
+                "headers": headers,
+                "body": body,
+                "raw_body": raw_body,
+                "header_values": header_values or {},
+            }
+        )
 
     def reset(self) -> None:
         self.requests.clear()
@@ -439,6 +465,7 @@ REQUEST_OPTIONS_OPERATIONS = frozenset(
         "CreateProject",
         "TrashProject",
         "UpdateTodo",
+        "UploadDirectUpload",
         # Link siblings (SPEC section 24) take request options like every generated operation.
         "GetBookmarkByLink",
         "BookmarkReadableByLink",
@@ -1714,6 +1741,23 @@ class OperationMapper:
                     content=body["content"],
                     mentions=body.get("mentions"),
                 )
+            case "AttachmentsUpload":
+                # The composite's own result is the case result, so the
+                # responseBody paths read the UploadedAttachment it built.
+                return self._account.attachments.upload(
+                    body["data"].encode("utf-8"),
+                    filename=body["filename"],
+                    content_type=body["contentType"],
+                )
+            case "UploadDirectUpload":
+                return self._account.attachments.upload_direct_upload(
+                    attachable_sgid=path_params["attachableSgid"],
+                    content=body["data"].encode("utf-8"),
+                    content_type=body["contentType"],
+                    request_options=ro,
+                )
+            case "CreateDirectUpload":
+                return self._account.attachments.create_direct_upload(blob=body["blob"])
             case _:
                 raise ValueError(f"Unknown operation: {operation}")
 
@@ -1795,8 +1839,11 @@ class TestRunner:
         self.foreign_origin = next(c for c in FOREIGN_ORIGIN_CANDIDATES if c != origin)
 
         def side_effect(request: httpx.Request) -> httpx.Response:
+            # read() first: a streamed upload body (a RequestBody file or
+            # stream) is not in request.content until it has been read.
+            raw_body = request.read()
             try:
-                request_body = json.loads(request.content) if request.content else None
+                request_body = json.loads(raw_body) if raw_body else None
             except ValueError:
                 request_body = None
             self._tracker.record_request(
@@ -1805,6 +1852,8 @@ class TestRunner:
                 url=str(request.url),
                 headers=dict(request.headers),
                 body=request_body,
+                raw_body=raw_body,
+                header_values=_header_values(request.headers),
             )
             idx = call_count[0]
             call_count[0] += 1
@@ -2105,6 +2154,35 @@ class TestRunner:
                         elif not _json_equal(expected, actual):
                             failures.append(f"Expected request body {body_path} = {expected!r} on request index {idx}, got {actual!r}")
 
+                case "requestBodyRaw":
+                    idx = assertion.get("index", 0)
+                    request = self._request_at(idx)
+                    try:
+                        expected_bytes = _expected_raw_body(assertion)
+                    except ValueError as e:
+                        failures.append(f"requestBodyRaw on request index {idx}: {e}")
+                        continue
+                    if request is None:
+                        failures.append(f"Expected raw request body {expected_bytes!r} on request index {idx}, but only {self._tracker.request_count} requests were recorded")
+                    elif request["raw_body"] != expected_bytes:
+                        failures.append(f"Expected raw request body {expected_bytes!r} on request index {idx}, got {request['raw_body']!r}")
+
+                case "requestHeaderValue":
+                    header_name = assertion["path"]
+                    expected = assertion["expected"]
+                    idx = assertion.get("index", 0)
+                    request = self._request_at(idx)
+                    if request is None:
+                        failures.append(f"Expected header {header_name}: {expected!r} on request index {idx}, but only {self._tracker.request_count} requests were recorded")
+                    else:
+                        values = request["header_values"].get(header_name.lower())
+                        if not values:
+                            failures.append(f"Expected header {header_name}: {expected!r} on request index {idx}, but it was missing")
+                        elif len(values) > 1:
+                            failures.append(f"Expected header {header_name}: {expected!r} once on request index {idx}, but it was sent {len(values)} times: {values!r}")
+                        elif values[0] != expected:
+                            failures.append(f"Expected header {header_name}: {expected!r} on request index {idx}, got {values[0]!r}")
+
                 case "requestBodyAbsent":
                     body_path = assertion["path"]
                     idx = assertion.get("index", 0)
@@ -2252,6 +2330,29 @@ def _json_equal(expected: Any, actual: Any) -> bool:
     return expected == actual
 
 
+def _header_values(headers: httpx.Headers) -> dict[str, list[str]]:
+    """Every value of each header, keyed by lowercase name, in sent order."""
+    values: dict[str, list[str]] = {}
+    for name, value in headers.multi_items():
+        values.setdefault(name.lower(), []).append(value)
+    return values
+
+
+def _expected_raw_body(assertion: dict) -> bytes:
+    """A requestBodyRaw assertion's expected bytes: `expected` decoded per
+    `encoding` (utf8, the default, or standard base64)."""
+    expected = assertion["expected"]
+    encoding = assertion.get("encoding", "utf8")
+    if encoding == "utf8":
+        return expected.encode("utf-8")
+    if encoding == "base64":
+        try:
+            return base64.b64decode(expected, validate=True)
+        except (binascii.Error, ValueError) as e:
+            raise ValueError(f"expected is not valid base64: {e}") from e
+    raise ValueError(f"unknown encoding {encoding!r}")
+
+
 def _dig_body(obj: Any, path: str) -> Any:
     """Dig a dot-notation path into a JSON body; _MISSING when any key is absent."""
     for key in path.split("."):
@@ -2283,6 +2384,8 @@ def _get_error_field(error: Exception, field_path: str) -> Any:
             return getattr(error, "code", None)
         case "message":
             return str(error)
+        case "hint":
+            return getattr(error, "hint", None)
         case "confirmationPeople.0.id":
             people = getattr(error, "people", None)
             return people[0]["id"] if people else None

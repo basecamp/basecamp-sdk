@@ -12,6 +12,9 @@ package final class HTTPClient: Sendable {
     private let transport: any Transport
     private let authStrategy: any AuthStrategy
     private let config: BasecampConfig
+
+    /// The configured request timeout, for requests built outside the send loop.
+    var timeoutInterval: TimeInterval { config.timeoutInterval }
     private let hooks: any BasecampHooks
     private let cache: ETagCache?
 
@@ -188,7 +191,7 @@ package final class HTTPClient: Sendable {
     /// from a successful parse — scheme, host and any non-default port, with
     /// an IPv6 host bracketed — or the fixed token when no complete origin
     /// exists.
-    static func urlOriginForDisplay(_ url: String) -> String {
+    package static func urlOriginForDisplay(_ url: String) -> String {
         guard let components = URLComponents(string: url),
               let scheme = components.scheme,
               let host = components.host, !host.isEmpty
@@ -1138,6 +1141,15 @@ extension HTTPClient {
                 maxAttempts: 1, baseDelayMs: policy.baseDelayMs, backoff: policy.backoff, retryOn: policy.retryOn)
         }
         return request
+    }
+
+    /// Authorizes a prepared request (SPEC §13 "Prepared Requests") with the
+    /// client's auth strategy, as the default stack authorizes a request it
+    /// sends. A client built on an app executor leaves it unauthorized: the
+    /// app's runtime owns auth, and this client has no strategy to run.
+    package func authorizePrepared(_ request: inout URLRequest) async throws {
+        guard appExecutor == nil else { return }
+        _ = try await Self.authenticateRecording(authStrategy, &request)
     }
 
     /// Whether the client has a store of its own (the ETag cache) that can

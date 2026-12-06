@@ -14,10 +14,10 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "BasecampError.swift", "BasecampFake.swift", "BasecampHooks.swift", "CachePolicy.swift",
             "Download.swift", "FlexibleInt.swift", "Generated/Links.swift", "Generated/Metadata.swift",
             "Generated/Models/TemplateLibraryConfirmationPerson.swift", "Generated/QueryString.swift",
-            "HTTP/ETagCache.swift", "HTTP/HTTPClient.swift", "HTTP/RequestExecutor.swift",
-            "HTTP/Transport.swift", "JSONValue.swift", "Pagination.swift", "PersonList.swift",
-            "RequestOptions.swift", "ServerLinks.swift", "Services/BaseService.swift", "TokenProvider.swift",
-            "WireDates.swift", "WireKey.swift",
+            "HTTP/ETagCache.swift", "HTTP/HTTPClient.swift", "HTTP/PreparedRequest.swift",
+            "HTTP/RequestExecutor.swift", "HTTP/Transport.swift", "JSONValue.swift", "Pagination.swift",
+            "PersonList.swift", "RequestOptions.swift", "ServerLinks.swift", "Services/BaseService.swift",
+            "TokenProvider.swift", "WireDates.swift", "WireKey.swift",
         ],
         []
     ),
@@ -171,7 +171,8 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Models/CampfireLineAttachment.swift", "Generated/Models/CampfireLineOriginal.swift",
         ],
         [
-            "BasecampCore", "BasecampSharedPerson",
+            "BasecampCore", "BasecampSharedPerson", "BasecampSharedRecordingParent",
+            "BasecampSharedRecordingStatus",
         ]
     ),
     (
@@ -262,9 +263,12 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
     (
         "BasecampAttachments",
         [
-            "Generated/Accessors/AccountClient+Attachments.swift",
+            "AttachmentsServiceExtensions.swift", "Generated/Accessors/AccountClient+Attachments.swift",
             "Generated/Models/CreateAttachmentResponseContent.swift",
-            "Generated/Services/AttachmentsService.swift",
+            "Generated/Models/CreateDirectUploadRequest.swift",
+            "Generated/Models/CreateDirectUploadResponseContent.swift",
+            "Generated/Models/DirectUploadBlob.swift", "Generated/Models/DirectUploadHeaders.swift",
+            "Generated/Models/DirectUploadTarget.swift", "Generated/Services/AttachmentsService.swift",
         ],
         [
             "BasecampCore",

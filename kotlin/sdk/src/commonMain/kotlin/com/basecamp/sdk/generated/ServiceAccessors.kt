@@ -16,8 +16,8 @@ val AccountClient.account: AccountService
     get() = service("Account") { AccountService(this) }
 
 /** Attachments operations. */
-val AccountClient.attachments: AttachmentsService
-    get() = service("Attachments") { AttachmentsService(this) }
+val AccountClient.attachments: com.basecamp.sdk.services.AttachmentsService
+    get() = service("Attachments") { com.basecamp.sdk.services.AttachmentsService(this) }
 
 /** Bookmarks operations. */
 val AccountClient.bookmarks: BookmarksService

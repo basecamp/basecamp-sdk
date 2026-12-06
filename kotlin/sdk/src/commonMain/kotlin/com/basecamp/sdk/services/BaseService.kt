@@ -145,6 +145,42 @@ abstract class BaseService(
         http.requestBodyWithRetry(HttpMethod.Post, accountUrl(path), body, operationName, currentRequestOptions(), currentOperation())
 
     /**
+     * Executes a PUT request with binary body data.
+     */
+    protected suspend fun httpPutBinary(path: String, data: ByteArray, contentType: String, operationName: String? = null): HttpResponse =
+        http.requestBinaryWithRetry(HttpMethod.Put, accountUrl(path), data, contentType, operationName = operationName, requestOptions = currentRequestOptions(), operation = currentOperation())
+
+    /**
+     * Executes a PUT request with a [RequestBody] — a file or stream sent as it
+     * is read, reopened for each attempt — and its upload progress.
+     */
+    protected suspend fun httpPutBody(path: String, body: RequestBody, operationName: String? = null): HttpResponse =
+        http.requestBodyWithRetry(HttpMethod.Put, accountUrl(path), body, operationName, currentRequestOptions(), currentOperation())
+
+    /**
+     * Builds an operation's request without sending it (SPEC §13 "Prepared
+     * Requests"): the URL from the same account route every `http*` helper
+     * uses, the request's headers, and the credential the client's auth
+     * strategy sets now. The generated `prepare*` methods call it; nothing
+     * here is sent, so no hook fires and nothing retries.
+     *
+     * A `configure` option is refused: it mutates a native request the SDK
+     * never builds here.
+     */
+    protected suspend fun <T> prepare(
+        info: OperationInfo,
+        requestOptions: RequestOptions,
+        method: String,
+        path: String,
+        body: RequestBody?,
+        decode: (String) -> T,
+    ): PreparedRequest<T> {
+        requestOptions.validate()
+        com.basecamp.sdk.refuseConfigureOnPrepared(requestOptions)
+        return http.prepare(info, HttpMethod.parse(method), accountUrl(path), body, requestOptions, decode)
+    }
+
+    /**
      * Executes a PUT request with multipart/form-data body.
      * Builds the MIME multipart envelope with proper header sanitization.
      */

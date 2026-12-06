@@ -221,7 +221,7 @@ const SERVICE_SPLITS: Record<string, Record<string, string[]>> = {
     Wormholes: ["CreateWormhole", "UpdateWormhole", "DeleteWormhole"],
   },
   Files: {
-    Attachments: ["CreateAttachment"],
+    Attachments: ["CreateAttachment", "CreateDirectUpload", "UploadDirectUpload"],
     Uploads: ["GetUpload", "UpdateUpload", "ListUploads", "CreateUpload", "ListUploadVersions", "CreateUploadVersion"],
     Vaults: ["GetVault", "UpdateVault", "ListVaults", "CreateVault"],
     Documents: ["GetDocument", "ReplaceDocument", "ListDocuments", "CreateDocument"],

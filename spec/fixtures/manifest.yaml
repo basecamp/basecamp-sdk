@@ -545,6 +545,13 @@ targets:
   - id: campfire-line-update
     operation: UpdateCampfireLine
     fixture: campfires/reply_line_get.json
+  # The same reply quoting a line whose status and type this SDK does not
+  # list: CampfireLineOriginal.status and .type are the open RecordingStatus and
+  # RecordingType, so every SDK decodes them and keeps the raw string.
+  - id: campfire-line-reply-unknown-original
+    fixture: campfires/reply_line_unknown_original.json
+    pointer: "/original"
+    schema: CampfireLineOriginal
 
   # A dock tool's projection is the BARE recordings/recording partial:
   # app/views/api/docks/tools/show.json.jbuilder renders it and adds nothing, so

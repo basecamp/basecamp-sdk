@@ -287,7 +287,7 @@ func (c *Client) validateExecutorOptions() {
 	}
 	var conflict string
 	switch {
-	case c.httpOpts.Transport != nil:
+	case c.transportSet:
 		conflict = "WithTransport"
 	case c.httpClientSet:
 		conflict = "WithHTTPClient"
@@ -611,6 +611,9 @@ func (d *DefaultExecutor) Execute(ctx context.Context, req *ExecutorRequest) (*h
 		ctx = markDownloadRequest(ctx)
 		noFollow := *c.httpClient
 		noFollow.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+		// No client-level timeout, as on the direct path: a direct 2xx is
+		// the file, streamed for as long as the caller reads it.
+		noFollow.Timeout = 0
 		doer = &etagDoer{client: c, next: &noFollow}
 	}
 	refreshed := false
@@ -742,5 +745,14 @@ func prepareStreamBody(req *http.Request) {
 		return
 	}
 	req.ContentLength = max(rb.ContentLength(), 0)
+	if req.ContentLength == 0 && knownEmpty(rb) {
+		// Zero bytes (a direct upload of an empty file): net/http frames a
+		// body it can't see is empty as chunked, so send none, with
+		// Content-Length: 0, as the executor path does for empty Bytes.
+		_ = req.Body.Close()
+		req.Body = http.NoBody
+		req.GetBody = func() (io.ReadCloser, error) { return http.NoBody, nil }
+		return
+	}
 	req.GetBody = func() (io.ReadCloser, error) { return rb.Reader() }
 }

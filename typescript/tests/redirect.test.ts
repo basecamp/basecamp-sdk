@@ -6,7 +6,8 @@
  * a test DOM under Node, Deno, Bun, an Electron renderer, a browser main
  * thread, a worker, an edge runtime) is exercised without that runtime.
  */
-import { afterAll, beforeAll, beforeEach, describe, it, expect } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, it, expect, vi } from "vitest";
+import { createHash } from "node:crypto";
 import { createServer, type IncomingHttpHeaders, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { http, HttpResponse, passthrough } from "msw";
@@ -506,5 +507,239 @@ describe("once a hop turns the request into a GET, the body is gone (review of #
     await transport(t.fetchImpl)(request);
     expect(t.sent.map((s) => [s.method, s.body])).toEqual([["POST", "payload"], ["GET", null], ["GET", null]]);
     expect(reopened).toBe(0);
+  });
+});
+
+describe("a 307 resend of a stream body configure replaced (SPEC §13)", () => {
+  const SGID = "sgid-1";
+  const PUT = `${API}/attachments/direct_uploads/${SGID}.json`;
+  const original = () => new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode("original"));
+      controller.close();
+    },
+  });
+  // A replacement Request carrying bytes of configure's own.
+  const replace = (request: Request) =>
+    new Request(request.url, { method: request.method, headers: request.headers, body: "configured", signal: request.signal });
+
+  function redirectingPut() {
+    const bodies: string[] = [];
+    server.use(
+      http.put(PUT, async ({ request }) => {
+        bodies.push(await request.text());
+        return new URL(request.url).searchParams.has("moved")
+          ? new HttpResponse(null, { status: 204 })
+          : new HttpResponse(null, { status: 307, headers: { Location: `${PUT}?moved=1` } });
+      }),
+    );
+    return bodies;
+  }
+
+  it("the client's stack sends configure's bytes once and refuses the 307, resending neither body", async () => {
+    const bodies = redirectingPut();
+    const client = createBasecampClient({ accountId: "999", accessToken: "tok", baseUrl: API });
+    const error = await client.attachments
+      .uploadDirectUpload(SGID, { source: original, length: 8 }, "text/plain", { configure: replace })
+      .catch((e: unknown) => e);
+    expect((error as BasecampError).httpStatus).toBe(307);
+    expect(bodies).toEqual(["configured"]);
+  });
+
+  it("the client's stack still reopens the caller's stream when configure keeps the request", async () => {
+    const bodies = redirectingPut();
+    const client = createBasecampClient({ accountId: "999", accessToken: "tok", baseUrl: API });
+    await client.attachments.uploadDirectUpload(SGID, { source: original, length: 8 }, "text/plain", {
+      configure: (request) => { request.headers.set("X-Kept", "1"); },
+    });
+    expect(bodies).toEqual(["original", "original"]);
+  });
+
+  it("defaultExecutor sends configure's bytes once and refuses the 307, resending neither body", async () => {
+    const bodies = redirectingPut();
+    const execute = defaultExecutor({ accessToken: "tok", baseUrl: API, enableRetry: false });
+    const error = await execute({
+      operation: { service: "Attachments", operation: "UploadDirectUpload", resourceType: "direct_upload", isMutation: true },
+      method: "PUT",
+      url: PUT,
+      headers: new Headers({ "Content-Type": "text/plain" }),
+      body: { source: original, length: 8, contentType: "text/plain" },
+      idempotent: true,
+      requestOptions: { configure: replace },
+      retryPolicy: retryPolicyFor("UploadDirectUpload", true),
+      signal: undefined,
+    } as Parameters<typeof execute>[0]).catch((e: unknown) => e);
+    expect((error as BasecampError).httpStatus).toBe(307);
+    expect(bodies).toEqual(["configured"]);
+  });
+});
+
+describe("a configure replacement that carries the SDK's upload stream on (SPEC §13)", () => {
+  const SGID = "sgid-2";
+  const CREATE = `${API}/attachments/direct_uploads.json`;
+  const PUT = `${API}/attachments/direct_uploads/${SGID}.json`;
+  const CHUNK = 64 * 1024;
+  const SIZE = 8 * 1024 * 1024;
+  const chunk = new Uint8Array(CHUNK).fill(97);
+  const expectedMD5 = createHash("md5").update(new Uint8Array(SIZE).fill(97)).digest("base64");
+  const large = () => {
+    let sent = 0;
+    return new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (sent >= SIZE) return controller.close();
+        controller.enqueue(chunk.slice());
+        sent += CHUNK;
+      },
+    });
+  };
+  // Header-only: the replacement is built from the SDK's request, so it keeps the SDK's body.
+  const headerOnly = (request: Request) => new Request(request, { headers: { ...Object.fromEntries(request.headers), "X-Replaced": "1" } });
+  // The SDK's stream handed over explicitly: the SDK's request stays unused, its stream is the replacement's.
+  const handedOver = (request: Request) =>
+    new Request(request.url, {
+      method: request.method,
+      headers: { ...Object.fromEntries(request.headers), "X-Replaced": "1" },
+      body: request.body,
+      duplex: "half",
+    } as RequestInit);
+  // A body derived from the SDK's stream: the SDK's stream is locked, not yet read.
+  const derived = (request: Request) =>
+    new Request(request.url, {
+      method: request.method,
+      headers: { ...Object.fromEntries(request.headers), "X-Replaced": "1" },
+      body: request.body!.pipeThrough(new TransformStream<Uint8Array, Uint8Array>()),
+      duplex: "half",
+    } as RequestInit);
+
+  /** Clones of the PUT the default transport makes (a tee that would hold the whole upload), told from msw's by the stack. */
+  function transportClones() {
+    const clone = Request.prototype.clone;
+    const stacks: string[] = [];
+    const spy = vi.spyOn(Request.prototype, "clone").mockImplementation(function (this: Request) {
+      // Only the upload's: the create's small JSON body is cloned as any body is.
+      if (this.method === "PUT") stacks.push(new Error().stack ?? "");
+      return clone.call(this);
+    });
+    return { count: () => stacks.filter((stack) => stack.includes("followManually")).length, restore: () => spy.mockRestore() };
+  }
+
+  function serve(putStatus: number) {
+    const puts: { length: number; md5: string | null; replaced: string | null }[] = [];
+    server.use(
+      // bc3 renders direct_upload.url without .json; the SDK never follows it.
+      http.post(CREATE, () => HttpResponse.json({ id: 1, attachable_sgid: SGID, direct_upload: { url: PUT.slice(0, -".json".length), headers: {} } })),
+      http.put(PUT, async ({ request }) => {
+        const body = await request.arrayBuffer();
+        puts.push({ length: body.byteLength, md5: request.headers.get("Content-MD5"), replaced: request.headers.get("X-Replaced") });
+        return putStatus === 307
+          ? new HttpResponse(null, { status: 307, headers: { Location: `${PUT}?moved=1` } })
+          : new HttpResponse(null, { status: putStatus });
+      }),
+    );
+    return puts;
+  }
+
+  it("Fetch marks the SDK's request used when a replacement carries its body on, and not when it brings its own", () => {
+    const sdk = () => new Request(PUT, { method: "PUT", body: large(), duplex: "half" } as RequestInit);
+    const carried = sdk();
+    new Request(carried, { headers: { "X-Replaced": "1" } });
+    const own = sdk();
+    new Request(own, { body: "configured" });
+    const fresh = sdk();
+    new Request(fresh.url, { method: "PUT", headers: fresh.headers, body: "configured" });
+    expect([carried.bodyUsed, own.bodyUsed, fresh.bodyUsed]).toEqual([true, false, false]);
+  });
+
+  it("the client's stack sends it once, unbuffered, with its Content-MD5", async () => {
+    const puts = serve(204);
+    const clones = transportClones();
+    try {
+      const client = createBasecampClient({ accountId: "999", accessToken: "tok", baseUrl: API });
+      await client.attachments.upload({ stream: large, size: SIZE }, { filename: "a.bin" }, { configure: headerOnly });
+      expect(clones.count()).toBe(0);
+    } finally {
+      clones.restore();
+    }
+    expect(puts).toEqual([{ length: SIZE, md5: expectedMD5, replaced: "1" }]);
+  });
+
+  it("the client's stack refuses a 307 that would resend it, rather than resend bytes it cannot vouch for", async () => {
+    const puts = serve(307);
+    const clones = transportClones();
+    let error: unknown;
+    try {
+      const client = createBasecampClient({ accountId: "999", accessToken: "tok", baseUrl: API });
+      error = await client.attachments
+        .upload({ stream: large, size: SIZE }, { filename: "a.bin" }, { configure: headerOnly })
+        .catch((e: unknown) => e);
+      expect(clones.count()).toBe(0);
+    } finally {
+      clones.restore();
+    }
+    expect(error).toBeInstanceOf(BasecampError);
+    expect((error as BasecampError).code).toBe("api_error");
+    expect((error as BasecampError).httpStatus).toBe(307);
+    expect(puts).toEqual([{ length: SIZE, md5: expectedMD5, replaced: "1" }]);
+  });
+
+  it.each([
+    ["handed over as the body", handedOver],
+    ["derived by pipeThrough", derived],
+    ["cloned", (request: Request) => {
+      const clone = request.clone();
+      clone.headers.set("X-Replaced", "1");
+      return clone;
+    }],
+    ["replaced by configure's own body after reading the SDK's", (request: Request) => {
+      void request.body!.getReader();
+      return new Request(request.url, { method: request.method, headers: { ...Object.fromEntries(request.headers), "X-Replaced": "1" }, body: new Uint8Array(SIZE).fill(97) });
+    }],
+  ] as const)("the client's stack sends a stream %s once, unbuffered, and refuses a 307 that would resend it", async (_label, configure) => {
+    const clones = transportClones();
+    try {
+      const client = createBasecampClient({ accountId: "999", accessToken: "tok", baseUrl: API });
+      const puts = serve(204);
+      await client.attachments.upload({ stream: large, size: SIZE }, { filename: "a.bin" }, { configure });
+      expect(puts).toEqual([{ length: SIZE, md5: expectedMD5, replaced: "1" }]);
+      const redirected = serve(307);
+      const error = await client.attachments
+        .upload({ stream: large, size: SIZE }, { filename: "a.bin" }, { configure })
+        .catch((e: unknown) => e);
+      expect((error as BasecampError).httpStatus).toBe(307);
+      expect(redirected).toEqual([{ length: SIZE, md5: expectedMD5, replaced: "1" }]);
+      expect(clones.count()).toBe(0);
+    } finally {
+      clones.restore();
+    }
+  });
+
+  it("defaultExecutor sends it once, unbuffered, and refuses a 307 that would resend it", async () => {
+    const execute = defaultExecutor({ accessToken: "tok", baseUrl: API, enableRetry: false });
+    const send = () =>
+      execute({
+        operation: { service: "Attachments", operation: "UploadDirectUpload", resourceType: "direct_upload", isMutation: true },
+        method: "PUT",
+        url: PUT,
+        headers: new Headers({ "Content-Type": "application/octet-stream", "Content-MD5": expectedMD5 }),
+        body: { source: large, length: SIZE, contentType: "application/octet-stream" },
+        idempotent: true,
+        requestOptions: { configure: headerOnly },
+        retryPolicy: retryPolicyFor("UploadDirectUpload", true),
+        signal: undefined,
+      } as Parameters<typeof execute>[0]);
+
+    const clones = transportClones();
+    try {
+      const puts = serve(204);
+      expect((await send()).status).toBe(204);
+      expect(puts).toEqual([{ length: SIZE, md5: expectedMD5, replaced: "1" }]);
+      const redirected = serve(307);
+      const error = await send().catch((e: unknown) => e);
+      expect((error as BasecampError).httpStatus).toBe(307);
+      expect(redirected).toHaveLength(1);
+      expect(clones.count()).toBe(0);
+    } finally {
+      clones.restore();
+    }
   });
 });

@@ -183,6 +183,7 @@ func emptyListCases() []emptyListCase {
 		sweep("clientReplyFromGenerated", clientReplyFromGenerated),
 		sweep("cloudFileFromGenerated", cloudFileFromGenerated),
 		sweep("commentFromGenerated", commentFromGenerated),
+		sweep("directUploadFromGenerated", directUploadFromGenerated),
 		sweep("dockItemFromGenerated", dockItemFromGenerated),
 		sweep("documentFromGenerated", documentFromGenerated),
 		sweep("doorFromGenerated", doorFromGenerated),

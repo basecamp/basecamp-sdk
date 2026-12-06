@@ -502,6 +502,238 @@
         }
       }
     },
+    "/{accountId}/attachments/direct_uploads.json": {
+      "post": {
+        "description": "Create a direct upload: an attachment awaiting its file, with where to send it.\nSend the file with UploadDirectUpload within 24 hours. Content that embeds the\nattachment before its file is uploaded is refused (422). An empty filename, or\na byte_size that isn't a non-negative integer, is refused (400). The answer\ncarries more fields than these, as the browser's does; only these are the\ncontract.",
+        "operationId": "CreateDirectUpload",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateDirectUploadRequestContent"
+              }
+            }
+          },
+          "required": true
+        },
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "description": "Basecamp account ID (numeric string)",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$",
+              "description": "Basecamp account ID (numeric string)"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "CreateDirectUpload 200 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateDirectUploadResponseContent"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "BadRequestError 400 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BadRequestErrorResponseContent"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError 401 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorResponseContent"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ForbiddenError 403 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenErrorResponseContent"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "ValidationError 422 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponseContent"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RateLimitError 429 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitErrorResponseContent"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "InternalServerError 500 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                }
+              }
+            }
+          },
+          "507": {
+            "description": "StorageLimitError 507 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageLimitErrorResponseContent"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Files"
+        ],
+        "x-basecamp-retry": {
+          "maxAttempts": 3,
+          "baseDelayMs": 2000,
+          "backoff": "exponential",
+          "retryOn": [
+            429,
+            503
+          ]
+        }
+      }
+    },
+    "/{accountId}/attachments/direct_uploads/{attachableSgid}.json": {
+      "put": {
+        "description": "Upload a direct upload's file. A direct upload takes its file once. Once it is\nstored, a request whose Content-MD5 header (RFC 1864: the base64 of the file's\nMD5) names that file answers 204 and stores nothing, so a request whose\nresponse was lost can be resent with the same header; any other request is\nrefused (403). Send the header in the request options' headers. More than 24\nhours after the create, or for any sgid but the one the create answered, the\nrequest is 404.",
+        "operationId": "UploadDirectUpload",
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "$ref": "#/components/schemas/UploadDirectUploadInputPayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "description": "Basecamp account ID (numeric string)",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$",
+              "description": "Basecamp account ID (numeric string)"
+            },
+            "required": true
+          },
+          {
+            "name": "attachableSgid",
+            "in": "path",
+            "description": "The attachable_sgid CreateDirectUpload returned.",
+            "schema": {
+              "type": "string",
+              "description": "The attachable_sgid CreateDirectUpload returned."
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "UploadDirectUpload 204 response"
+          },
+          "401": {
+            "description": "UnauthorizedError 401 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorResponseContent"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ForbiddenError 403 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenErrorResponseContent"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NotFoundError 404 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundErrorResponseContent"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RateLimitError 429 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitErrorResponseContent"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "InternalServerError 500 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Files"
+        ],
+        "x-basecamp-idempotent": {
+          "natural": true
+        },
+        "x-basecamp-retry": {
+          "maxAttempts": 3,
+          "baseDelayMs": 2000,
+          "backoff": "exponential",
+          "retryOn": [
+            429,
+            503
+          ]
+        }
+      }
+    },
     "/{accountId}/autocompletables/circles/people.json": {
       "get": {
         "description": "List the people, groups and Pings the current user can start a Ping with:\nthe Pings people-picker. One unpaginated array, people first.\n\nEntries are polymorphic on `type`:\n\n- `person`: `value` is the person's id as a JSON **integer**.\n- `group`: a user group, or a Ping rendered as a group of its people; `value` is a **string** of comma-joined person ids (`\"1,2,3\"`).\n- `circle`: an existing group Ping, offered only with `include_circle_entries`; `value` is the **string** `\"circle:<id>\"`.\n\nBecause `value` changes JSON type with `type`, it is modeled as a document\n(raw JSON); switch on `type` before reading it. The entry is one shape\nwith the person-only keys optional, not a union: the array is internally\ntagged on `type`, and none of the SDK generators decodes a tagged union. `rank` (1 for people, 2\nfor groups and Pings) is present only with `include_circle_entries`.\n`out_of_office` dates are display strings localized for the viewer\n(`Jan 5`), not ISO dates. A circle entry's `url` is a path, not a URL.\n\nA public operation: any client may call it, third-party OAuth clients and\npersonal access tokens included. The gate is the caller's person: BC3\nanswers `403 Forbidden` when that person cannot ping.",
@@ -34652,7 +34884,8 @@
             "format": "int64"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingStatus",
+            "description": "The quoted line's recording status (`app/models/recording/status.rb`)."
           },
           "title": {
             "type": "string",
@@ -34667,7 +34900,8 @@
             }
           },
           "type": {
-            "type": "string"
+            "$ref": "#/components/schemas/RecordingType",
+            "description": "The quoted line's recordable type, one of the `Chat::Lines::*` kinds."
           },
           "url": {
             "type": "string"
@@ -36192,6 +36426,54 @@
       "CreateCommentResponseContent": {
         "$ref": "#/components/schemas/Comment"
       },
+      "CreateDirectUploadRequestContent": {
+        "type": "object",
+        "properties": {
+          "blob": {
+            "$ref": "#/components/schemas/DirectUploadBlob"
+          }
+        },
+        "required": [
+          "blob"
+        ]
+      },
+      "CreateDirectUploadResponseContent": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "attachable_sgid": {
+            "type": "string",
+            "description": "The sgid to upload the file to, and to embed the attachment by. It can\nupload the file for 24 hours, and never expires as an embed handle."
+          },
+          "filename": {
+            "type": "string"
+          },
+          "content_type": {
+            "type": "string"
+          },
+          "byte_size": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "previewable": {
+            "type": "boolean"
+          },
+          "preview_status_url": {
+            "type": "string"
+          },
+          "direct_upload": {
+            "$ref": "#/components/schemas/DirectUploadTarget"
+          }
+        },
+        "required": [
+          "attachable_sgid",
+          "direct_upload",
+          "id"
+        ]
+      },
       "CreateDocumentRequestContent": {
         "type": "object",
         "properties": {
@@ -37170,6 +37452,52 @@
       },
       "CreateWormholeResponseContent": {
         "$ref": "#/components/schemas/Wormhole"
+      },
+      "DirectUploadBlob": {
+        "type": "object",
+        "description": "The file a direct upload will receive.",
+        "properties": {
+          "filename": {
+            "type": "string"
+          },
+          "byte_size": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "content_type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "byte_size",
+          "content_type",
+          "filename"
+        ]
+      },
+      "DirectUploadHeaders": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "string"
+        },
+        "propertyNames": {
+          "type": "string"
+        }
+      },
+      "DirectUploadTarget": {
+        "type": "object",
+        "description": "Where to send a direct upload's file: the URL on the host the direct upload\nwas created on, and the headers to send with it.",
+        "properties": {
+          "url": {
+            "type": "string"
+          },
+          "headers": {
+            "$ref": "#/components/schemas/DirectUploadHeaders"
+          }
+        },
+        "required": [
+          "headers",
+          "url"
+        ]
       },
       "DisableCardColumnOnHoldResponseContent": {
         "$ref": "#/components/schemas/CardColumn"
@@ -46924,6 +47252,11 @@
           "url",
           "visible_to_clients"
         ]
+      },
+      "UploadDirectUploadInputPayload": {
+        "type": "string",
+        "description": "The file's raw bytes. Set the Content-Type header to the content type the\ndirect upload was created with.",
+        "contentEncoding": "binary"
       },
       "UploadVersion": {
         "type": "object",

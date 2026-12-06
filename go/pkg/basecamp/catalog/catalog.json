@@ -964,6 +964,67 @@
       "bodyRequired": true
     },
     {
+      "operationId": "CreateDirectUpload",
+      "tag": "Files",
+      "method": "POST",
+      "path": "/{accountId}/attachments/direct_uploads.json",
+      "doc": "Create a direct upload: an attachment awaiting its file, with where to send it.\nSend the file with UploadDirectUpload within 24 hours. Content that embeds the\nattachment before its file is uploaded is refused (422). An empty filename, or\na byte_size that isn't a non-negative integer, is refused (400). The answer\ncarries more fields than these, as the browser's does; only these are the\ncontract.",
+      "readonly": false,
+      "idempotent": false,
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 2000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      },
+      "params": [
+        {
+          "name": "accountId",
+          "in": "path",
+          "required": true,
+          "description": "Basecamp account ID (numeric string)",
+          "schema": {
+            "description": "Basecamp account ID (numeric string)",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          }
+        }
+      ],
+      "body": {
+        "properties": {
+          "blob": {
+            "description": "The file a direct upload will receive.",
+            "properties": {
+              "byte_size": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "content_type": {
+                "type": "string"
+              },
+              "filename": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "byte_size",
+              "content_type",
+              "filename"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "blob"
+        ],
+        "type": "object"
+      },
+      "bodyRequired": true
+    },
+    {
       "operationId": "CreateDocument",
       "tag": "Files",
       "method": "POST",
@@ -16611,6 +16672,49 @@
         ],
         "type": "object"
       },
+      "bodyRequired": true
+    },
+    {
+      "operationId": "UploadDirectUpload",
+      "tag": "Files",
+      "method": "PUT",
+      "path": "/{accountId}/attachments/direct_uploads/{attachableSgid}.json",
+      "doc": "Upload a direct upload's file. A direct upload takes its file once. Once it is\nstored, a request whose Content-MD5 header (RFC 1864: the base64 of the file's\nMD5) names that file answers 204 and stores nothing, so a request whose\nresponse was lost can be resent with the same header; any other request is\nrefused (403). Send the header in the request options' headers. More than 24\nhours after the create, or for any sgid but the one the create answered, the\nrequest is 404.",
+      "readonly": false,
+      "idempotent": true,
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 2000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      },
+      "params": [
+        {
+          "name": "accountId",
+          "in": "path",
+          "required": true,
+          "description": "Basecamp account ID (numeric string)",
+          "schema": {
+            "description": "Basecamp account ID (numeric string)",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          }
+        },
+        {
+          "name": "attachableSgid",
+          "in": "path",
+          "required": true,
+          "description": "The attachable_sgid CreateDirectUpload returned.",
+          "schema": {
+            "description": "The attachable_sgid CreateDirectUpload returned.",
+            "type": "string"
+          }
+        }
+      ],
+      "bodyMediaType": "application/octet-stream",
       "bodyRequired": true
     }
   ]

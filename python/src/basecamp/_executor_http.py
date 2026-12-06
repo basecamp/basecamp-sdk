@@ -447,10 +447,19 @@ class ExecutorHttpClient(_ExecutorHttpBase):
         )
 
     def post_raw(
-        self, url: str, *, content, content_type, params=None, operation=None, info=None, request_options=None
+        self,
+        url: str,
+        *,
+        content,
+        content_type,
+        params=None,
+        operation=None,
+        info=None,
+        request_options=None,
+        method: str = "POST",
     ) -> httpx.Response:
         return self._send(
-            "POST",
+            method,
             self._build_url(url),
             params=params,
             content=content,
@@ -571,10 +580,19 @@ class AsyncExecutorHttpClient(_ExecutorHttpBase):
         )
 
     async def post_raw(
-        self, url: str, *, content, content_type, params=None, operation=None, info=None, request_options=None
+        self,
+        url: str,
+        *,
+        content,
+        content_type,
+        params=None,
+        operation=None,
+        info=None,
+        request_options=None,
+        method: str = "POST",
     ) -> httpx.Response:
         return await self._send(
-            "POST",
+            method,
             self._build_url(url),
             params=params,
             content=content,

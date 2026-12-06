@@ -109,6 +109,20 @@ describe("typed values on the wire", () => {
     expect(got.parent?.type).toBe(enums.RecordingType.ChatLinesText);
   });
 
+  it("reads an unknown status and type on the line a campfire reply quotes", async () => {
+    const body = JSON.parse(
+      readFileSync(resolve(__dirname, "../../spec/fixtures/campfires/reply_line_unknown_original.json"), "utf-8")
+    );
+    server.use(http.get(`${BASE_URL}/chats/42/lines/1069479351.json`, () => HttpResponse.json(body)));
+
+    const got = await client.campfires.getLine(42, 1069479351);
+    expect(got.original?.status).toBe("frozen");
+    expect(got.original?.type).toBe("Chat::Lines::Poll");
+    expect(Object.values(enums.RecordingStatus)).not.toContain(got.original?.status);
+    expect(Object.values(enums.RecordingType)).not.toContain(got.original?.type);
+    expect(JSON.parse(JSON.stringify(got))).toEqual(body);
+  });
+
   it("reads an unknown recurrence frequency as sent", async () => {
     const body = {
       id: 4101,

@@ -789,4 +789,26 @@ class CampfiresService(client: AccountClient) : BaseService(client), CampfiresAp
             json.decodeFromString<CampfireLine>(body)
         }
     }
+
+    /**
+     * Builds the createUpload request without sending it, for a transfer service to send (SPEC §13 "Prepared Requests").
+     * @param campfireId The campfire ID
+     * @param body The file or stream to upload, with its MIME type
+     * @param name Filename for the uploaded file (e.g. "report.pdf").
+     * @param requestOptions Per-call options; their headers ride on the prepared request
+     */
+    suspend fun prepareCreateUpload(campfireId: Long, body: RequestBody, name: String, requestOptions: RequestOptions = RequestOptions.Default): PreparedRequest<CampfireLine> {
+        val info = OperationInfo(
+            service = "Campfires",
+            operation = "CreateCampfireUpload",
+            resourceType = "campfire_upload",
+            isMutation = true,
+            projectId = null,
+            resourceId = campfireId,
+        )
+        val qs = buildQueryString(
+            "name" to name,
+        )
+        return prepare(info, requestOptions, "POST", "/chats/${campfireId}/uploads.json" + qs, body) { body -> json.decodeFromString<CampfireLine>(body) }
+    }
 }

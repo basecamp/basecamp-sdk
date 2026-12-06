@@ -730,12 +730,16 @@ type CampfireLineOriginal struct {
 	// PlainTextContent Search results only: the quoted line as plain text, up to 300
 	// characters, with no highlighting.
 	PlainTextContent *string `json:"plain_text_content,omitempty"`
-	Status           string  `json:"status"`
+
+	// Status The quoted line's recording status (`app/models/recording/status.rb`).
+	Status RecordingStatus `json:"status"`
 
 	// Title The quoted line as plain text, cut to its first 100 characters.
 	Title string `json:"title"`
-	Type  string `json:"type"`
-	Url   string `json:"url"`
+
+	// Type The quoted line's recordable type, one of the `Chat::Lines::*` kinds.
+	Type RecordingType `json:"type"`
+	Url  string        `json:"url"`
 }
 
 // Card defines model for Card.
@@ -1342,6 +1346,29 @@ type CreateCommentRequestContent struct {
 
 // CreateCommentResponseContent defines model for CreateCommentResponseContent.
 type CreateCommentResponseContent = Comment
+
+// CreateDirectUploadRequestContent defines model for CreateDirectUploadRequestContent.
+type CreateDirectUploadRequestContent struct {
+	// Blob The file a direct upload will receive.
+	Blob DirectUploadBlob `json:"blob"`
+}
+
+// CreateDirectUploadResponseContent defines model for CreateDirectUploadResponseContent.
+type CreateDirectUploadResponseContent struct {
+	// AttachableSgid The sgid to upload the file to, and to embed the attachment by. It can
+	// upload the file for 24 hours, and never expires as an embed handle.
+	AttachableSgid string  `json:"attachable_sgid"`
+	ByteSize       *int64  `json:"byte_size,omitempty"`
+	ContentType    *string `json:"content_type,omitempty"`
+
+	// DirectUpload Where to send a direct upload's file: the URL on the host the direct upload
+	// was created on, and the headers to send with it.
+	DirectUpload     DirectUploadTarget `json:"direct_upload"`
+	Filename         *string            `json:"filename,omitempty"`
+	Id               int64              `json:"id"`
+	PreviewStatusUrl *string            `json:"preview_status_url,omitempty"`
+	Previewable      *bool              `json:"previewable,omitempty"`
+}
 
 // CreateDocumentRequestContent defines model for CreateDocumentRequestContent.
 type CreateDocumentRequestContent struct {
@@ -2015,6 +2042,23 @@ type CreateWormholeRequestContent struct {
 // point at the *source* board; `destination_url` is the only field identifying
 // the destination column.
 type CreateWormholeResponseContent = Wormhole
+
+// DirectUploadBlob The file a direct upload will receive.
+type DirectUploadBlob struct {
+	ByteSize    int64  `json:"byte_size"`
+	ContentType string `json:"content_type"`
+	Filename    string `json:"filename"`
+}
+
+// DirectUploadHeaders defines model for DirectUploadHeaders.
+type DirectUploadHeaders map[string]string
+
+// DirectUploadTarget Where to send a direct upload's file: the URL on the host the direct upload
+// was created on, and the headers to send with it.
+type DirectUploadTarget struct {
+	Headers DirectUploadHeaders `json:"headers"`
+	Url     string              `json:"url"`
+}
 
 // DisableCardColumnOnHoldResponseContent defines model for DisableCardColumnOnHoldResponseContent.
 type DisableCardColumnOnHoldResponseContent = CardColumn
@@ -6831,6 +6875,10 @@ type Upload struct {
 	Width            *types.FlexInt  `json:"width,omitempty"`
 }
 
+// UploadDirectUploadInputPayload The file's raw bytes. Set the Content-Type header to the content type the
+// direct upload was created with.
+type UploadDirectUploadInputPayload = string
+
 // UploadVersion A version event for an upload, from GET /uploads/{id}/versions.json.
 //
 // `action` is one of `created`, `active` (the upload's publication) or `blob_changed`
@@ -7846,6 +7894,9 @@ type UpdateAccountLogoMultipartRequestBody UpdateAccountLogoMultipartBody
 // UpdateAccountNameJSONRequestBody defines body for UpdateAccountName for application/json ContentType.
 type UpdateAccountNameJSONRequestBody = UpdateAccountNameRequestContent
 
+// CreateDirectUploadJSONRequestBody defines body for CreateDirectUpload for application/json ContentType.
+type CreateDirectUploadJSONRequestBody = CreateDirectUploadRequestContent
+
 // UpdateBoostJSONRequestBody defines body for UpdateBoost for application/json ContentType.
 type UpdateBoostJSONRequestBody = UpdateBoostRequestContent
 
@@ -8741,6 +8792,14 @@ type ClientInterface interface {
 
 	// CreateAttachmentWithBody request with any body
 	CreateAttachmentWithBody(ctx context.Context, accountId string, params *CreateAttachmentParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateDirectUploadWithBody request with any body
+	CreateDirectUploadWithBody(ctx context.Context, accountId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	CreateDirectUpload(ctx context.Context, accountId string, body CreateDirectUploadJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UploadDirectUploadWithBody request with any body
+	UploadDirectUploadWithBody(ctx context.Context, accountId string, attachableSgid string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListPingAutocompletables request
 	ListPingAutocompletables(ctx context.Context, accountId string, params *ListPingAutocompletablesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -9997,6 +10056,48 @@ func (c *Client) CreateAttachmentWithBody(ctx context.Context, accountId string,
 		return nil, err
 	}
 	return c.Client.Do(req)
+
+}
+
+// CreateDirectUploadWithBody executes the CreateDirectUpload operation.
+
+func (c *Client) CreateDirectUploadWithBody(ctx context.Context, accountId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+
+	req, err := NewCreateDirectUploadRequestWithBody(c.Server, accountId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	ctx = withOperation(ctx, "CreateDirectUpload", false)
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+
+}
+
+func (c *Client) CreateDirectUpload(ctx context.Context, accountId string, body CreateDirectUploadJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+
+	req, err := NewCreateDirectUploadRequest(c.Server, accountId, body)
+	if err != nil {
+		return nil, err
+	}
+	ctx = withOperation(ctx, "CreateDirectUpload", false)
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+
+}
+
+// UploadDirectUploadWithBody is marked as idempotent and will be retried on transient failures.
+
+func (c *Client) UploadDirectUploadWithBody(ctx context.Context, accountId string, attachableSgid string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewUploadDirectUploadRequestWithBody(c.Server, accountId, attachableSgid, contentType, body)
+	}, true, "UploadDirectUpload", reqEditors...)
 
 }
 
@@ -14829,6 +14930,96 @@ func NewCreateAttachmentRequestWithBody(server string, accountId string, params 
 	}
 
 	req, err := http.NewRequest("POST", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewCreateDirectUploadRequest calls the generic CreateDirectUpload builder with application/json body
+func NewCreateDirectUploadRequest(server string, accountId string, body CreateDirectUploadJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateDirectUploadRequestWithBody(server, accountId, "application/json", bodyReader)
+}
+
+// NewCreateDirectUploadRequestWithBody generates requests for CreateDirectUpload with any type of body
+func NewCreateDirectUploadRequestWithBody(server string, accountId string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "accountId", runtime.ParamLocationPath, accountId)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/%s/attachments/direct_uploads.json", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewUploadDirectUploadRequestWithBody generates requests for UploadDirectUpload with any type of body
+func NewUploadDirectUploadRequestWithBody(server string, accountId string, attachableSgid string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "accountId", runtime.ParamLocationPath, accountId)
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithLocation("simple", false, "attachableSgid", runtime.ParamLocationPath, attachableSgid)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/%s/attachments/direct_uploads/%s.json", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("PUT", queryURL.String(), body)
 	if err != nil {
 		return nil, err
 	}
@@ -32380,6 +32571,8 @@ var operationMetadata = map[string]OperationMetadata{
 	"UpdateAccountLogo":                  {Idempotent: true, HasSensitiveParams: false},
 	"UpdateAccountName":                  {Idempotent: true, HasSensitiveParams: false},
 	"CreateAttachment":                   {Idempotent: false, HasSensitiveParams: false},
+	"CreateDirectUpload":                 {Idempotent: false, HasSensitiveParams: false},
+	"UploadDirectUpload":                 {Idempotent: true, HasSensitiveParams: false},
 	"ListPingAutocompletables":           {Idempotent: true, HasSensitiveParams: false},
 	"DeleteBoost":                        {Idempotent: true, HasSensitiveParams: false},
 	"GetBoost":                           {Idempotent: true, HasSensitiveParams: false},
@@ -32705,6 +32898,8 @@ var operationRetryMax = map[string]int{
 	"UpdateAccountLogo":                  2,
 	"UpdateAccountName":                  2,
 	"CreateAttachment":                   3,
+	"CreateDirectUpload":                 3,
+	"UploadDirectUpload":                 3,
 	"ListPingAutocompletables":           3,
 	"DeleteBoost":                        3,
 	"GetBoost":                           3,
@@ -33028,6 +33223,8 @@ var operationRetryOn = map[string][]int{
 	"UpdateAccountLogo":                  {429, 503},
 	"UpdateAccountName":                  {429, 503},
 	"CreateAttachment":                   {429, 503},
+	"CreateDirectUpload":                 {429, 503},
+	"UploadDirectUpload":                 {429, 503},
 	"ListPingAutocompletables":           {429, 503},
 	"DeleteBoost":                        {429, 503},
 	"GetBoost":                           {429, 503},
@@ -33353,6 +33550,8 @@ var operationRetryDelay = map[string]struct {
 	"UpdateAccountLogo":                  {baseDelayMs: 1000, backoff: "exponential"},
 	"UpdateAccountName":                  {baseDelayMs: 1000, backoff: "exponential"},
 	"CreateAttachment":                   {baseDelayMs: 2000, backoff: "exponential"},
+	"CreateDirectUpload":                 {baseDelayMs: 2000, backoff: "exponential"},
+	"UploadDirectUpload":                 {baseDelayMs: 2000, backoff: "exponential"},
 	"ListPingAutocompletables":           {baseDelayMs: 1000, backoff: "exponential"},
 	"DeleteBoost":                        {baseDelayMs: 1000, backoff: "exponential"},
 	"GetBoost":                           {baseDelayMs: 1000, backoff: "exponential"},
@@ -34926,6 +35125,14 @@ type ClientWithResponsesInterface interface {
 	// CreateAttachmentWithBodyWithResponse request with any body
 	CreateAttachmentWithBodyWithResponse(ctx context.Context, accountId string, params *CreateAttachmentParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateAttachmentResponse, error)
 
+	// CreateDirectUploadWithBodyWithResponse request with any body
+	CreateDirectUploadWithBodyWithResponse(ctx context.Context, accountId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateDirectUploadResponse, error)
+
+	CreateDirectUploadWithResponse(ctx context.Context, accountId string, body CreateDirectUploadJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateDirectUploadResponse, error)
+
+	// UploadDirectUploadWithBodyWithResponse request with any body
+	UploadDirectUploadWithBodyWithResponse(ctx context.Context, accountId string, attachableSgid string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UploadDirectUploadResponse, error)
+
 	// ListPingAutocompletablesWithResponse request
 	ListPingAutocompletablesWithResponse(ctx context.Context, accountId string, params *ListPingAutocompletablesParams, reqEditors ...RequestEditorFn) (*ListPingAutocompletablesResponse, error)
 
@@ -36284,6 +36491,77 @@ func (r CreateAttachmentResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r CreateAttachmentResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateDirectUploadResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *CreateDirectUploadResponseContent
+	JSON400      *BadRequestErrorResponseContent
+	JSON401      *UnauthorizedErrorResponseContent
+	JSON403      *ForbiddenErrorResponseContent
+	JSON422      *ValidationErrorResponseContent
+	JSON429      *RateLimitErrorResponseContent
+	JSON500      *InternalServerErrorResponseContent
+	JSON507      *StorageLimitErrorResponseContent
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateDirectUploadResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateDirectUploadResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateDirectUploadResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UploadDirectUploadResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON401      *UnauthorizedErrorResponseContent
+	JSON403      *ForbiddenErrorResponseContent
+	JSON404      *NotFoundErrorResponseContent
+	JSON429      *RateLimitErrorResponseContent
+	JSON500      *InternalServerErrorResponseContent
+}
+
+// Status returns HTTPResponse.Status
+func (r UploadDirectUploadResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UploadDirectUploadResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UploadDirectUploadResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -47040,6 +47318,32 @@ func (c *ClientWithResponses) CreateAttachmentWithBodyWithResponse(ctx context.C
 	return ParseCreateAttachmentResponse(rsp)
 }
 
+// CreateDirectUploadWithBodyWithResponse request with arbitrary body returning *CreateDirectUploadResponse
+func (c *ClientWithResponses) CreateDirectUploadWithBodyWithResponse(ctx context.Context, accountId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateDirectUploadResponse, error) {
+	rsp, err := c.CreateDirectUploadWithBody(ctx, accountId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateDirectUploadResponse(rsp)
+}
+
+func (c *ClientWithResponses) CreateDirectUploadWithResponse(ctx context.Context, accountId string, body CreateDirectUploadJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateDirectUploadResponse, error) {
+	rsp, err := c.CreateDirectUpload(ctx, accountId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateDirectUploadResponse(rsp)
+}
+
+// UploadDirectUploadWithBodyWithResponse request with arbitrary body returning *UploadDirectUploadResponse
+func (c *ClientWithResponses) UploadDirectUploadWithBodyWithResponse(ctx context.Context, accountId string, attachableSgid string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UploadDirectUploadResponse, error) {
+	rsp, err := c.UploadDirectUploadWithBody(ctx, accountId, attachableSgid, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUploadDirectUploadResponse(rsp)
+}
+
 // ListPingAutocompletablesWithResponse request returning *ListPingAutocompletablesResponse
 func (c *ClientWithResponses) ListPingAutocompletablesWithResponse(ctx context.Context, accountId string, params *ListPingAutocompletablesParams, reqEditors ...RequestEditorFn) (*ListPingAutocompletablesResponse, error) {
 	rsp, err := c.ListPingAutocompletables(ctx, accountId, params, reqEditors...)
@@ -51077,6 +51381,126 @@ func ParseCreateAttachmentResponse(rsp *http.Response) (*CreateAttachmentRespons
 		var dest StorageLimitErrorResponseContent
 		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
 			response.JSON507 = &dest
+		}
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateDirectUploadResponse parses an HTTP response from a CreateDirectUploadWithResponse call
+func ParseCreateDirectUploadResponse(rsp *http.Response) (*CreateDirectUploadResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateDirectUploadResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest CreateDirectUploadResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON400 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON401 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ForbiddenErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON403 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest ValidationErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON422 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest RateLimitErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON429 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest InternalServerErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON500 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 507:
+		var dest StorageLimitErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON507 = &dest
+		}
+
+	}
+
+	return response, nil
+}
+
+// ParseUploadDirectUploadResponse parses an HTTP response from a UploadDirectUploadWithResponse call
+func ParseUploadDirectUploadResponse(rsp *http.Response) (*UploadDirectUploadResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UploadDirectUploadResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON401 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ForbiddenErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON403 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON404 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest RateLimitErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON429 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest InternalServerErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON500 = &dest
 		}
 
 	}

@@ -133,12 +133,13 @@ class AsyncHttpClient:
         operation: str | None = None,
         info: object = None,
         request_options: RequestOptions | None = None,
+        method: str = "POST",
     ) -> httpx.Response:
         url = self._build_url(url)
         request_options = _request_options.effective(request_options)
         if operation and self._is_retryable_operation(operation):
             return await self._request_with_retry(
-                "POST",
+                method,
                 url,
                 params=params,
                 content=content,
@@ -147,7 +148,7 @@ class AsyncHttpClient:
                 request_options=request_options,
             )
         return await self._single_request(
-            "POST",
+            method,
             url,
             params=params,
             content=content,

@@ -98,6 +98,8 @@ class ServiceEmitter(private val api: OpenApiParser) {
             if (op.bodyContentType == "octet-stream") {
                 sb.appendLine()
                 sb.append(generateMethod(op, service.name, extensible, streamingBody = true))
+                sb.appendLine()
+                sb.append(generatePreparedMethod(op, service.name))
             }
             if (op.linkAction != null) {
                 sb.appendLine()
@@ -710,6 +712,46 @@ class ServiceEmitter(private val api: OpenApiParser) {
         return sb.toString()
     }
 
+    /**
+     * The prepared sibling of a raw-body operation's [RequestBody] overload
+     * (SPEC §13 "Prepared Requests"): `prepare<Method>`, the same request —
+     * path, query, headers, body — built and authorized but not sent, for a
+     * transfer service (WorkManager, a background session) to send. Built from
+     * the same path expression as the method it shadows, so the two cannot
+     * address different routes; the decoder is the operation's own.
+     */
+    private fun generatePreparedMethod(op: ParsedOperation, serviceName: String): String {
+        val sb = StringBuilder()
+        val returnType = buildReturnType(op)
+        val params = withRequestOptionsParam(buildParams(op, streamingBody = true))
+        val name = "prepare" + op.methodName.replaceFirstChar { it.uppercase() }
+
+        sb.appendLine("    /**")
+        sb.appendLine("     * Builds the ${op.methodName} request without sending it, for a transfer service to send (SPEC §13 \"Prepared Requests\").")
+        for (p in op.pathParams) {
+            sb.appendLine("     * @param ${p.name.snakeToCamelCase()} ${p.description ?: "The ${p.name.toHumanReadable()}"}")
+        }
+        sb.appendLine("     * @param body The file or stream to upload, with its MIME type")
+        for (q in op.queryParams.filter { it.required }) {
+            sb.appendLine("     * @param ${q.name.snakeToCamelCase()} ${q.description ?: q.name.toHumanReadable()}")
+        }
+        sb.appendLine("     * @param requestOptions Per-call options; their headers ride on the prepared request")
+        sb.appendLine("     */")
+        sb.appendLine("    suspend fun $name($params): PreparedRequest<$returnType> {")
+        appendOperationInfo(sb, op, serviceName)
+        val pathExpr = buildPathExpression(op)
+        val pathWithQuery = if (op.queryParams.isNotEmpty()) {
+            sb.append(generateQueryBuilding(op))
+            "$pathExpr + qs"
+        } else {
+            pathExpr
+        }
+        val decoder = if (op.returnsVoid) "{ }" else "{ body -> json.decodeFromString<$returnType>(body) }"
+        sb.appendLine("        return prepare(info, requestOptions, \"${op.httpMethod}\", $pathWithQuery, body) $decoder")
+        sb.appendLine("    }")
+        return sb.toString()
+    }
+
     private fun generateHttpCall(op: ParsedOperation, pathWithQuery: String, streamingBody: Boolean = false): String {
         val sb = StringBuilder()
 
@@ -727,7 +769,11 @@ class ServiceEmitter(private val api: OpenApiParser) {
                 }
             }
             "PUT" -> {
-                if (op.bodyContentType == "multipart") {
+                if (op.bodyContentType == "octet-stream" && streamingBody) {
+                    sb.appendLine("            httpPutBody($pathWithQuery, body, operationName = info.operation)")
+                } else if (op.bodyContentType == "octet-stream") {
+                    sb.appendLine("            httpPutBinary($pathWithQuery, data, contentType, operationName = info.operation)")
+                } else if (op.bodyContentType == "multipart") {
                     val field = op.multipartFieldName ?: "file"
                     sb.appendLine("            httpPutMultipart($pathWithQuery, \"$field\", data, filename, contentType, operationName = info.operation)")
                 } else {

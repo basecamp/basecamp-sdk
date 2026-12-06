@@ -150,6 +150,8 @@ service Basecamp {
     CreateGoogleDocument,
     UpdateGoogleDocument,
     CreateAttachment,
+    CreateDirectUpload,
+    UploadDirectUpload,
 
     // Batch 3 - Schedules, Timesheets
     GetSchedule,
@@ -4182,6 +4184,115 @@ structure CreateAttachmentOutput {
   attachable_sgid: AttachableSgid
 }
 
+/// Create a direct upload: an attachment awaiting its file, with where to send it.
+/// Send the file with UploadDirectUpload within 24 hours. Content that embeds the
+/// attachment before its file is uploaded is refused (422). An empty filename, or
+/// a byte_size that isn't a non-negative integer, is refused (400). The answer
+/// carries more fields than these, as the browser's does; only these are the
+/// contract.
+@basecampRetry(maxAttempts: 3, baseDelayMs: 2000, backoff: "exponential", retryOn: [429, 503])
+@http(method: "POST", uri: "/{accountId}/attachments/direct_uploads.json", code: 200)
+operation CreateDirectUpload {
+  input: CreateDirectUploadInput
+  output: CreateDirectUploadOutput
+  errors: [BadRequestError, ValidationError, StorageLimitError, UnauthorizedError, ForbiddenError, RateLimitError, InternalServerError]
+}
+
+structure CreateDirectUploadInput {
+  @required
+  @httpLabel
+  accountId: AccountId
+
+  @required
+  blob: DirectUploadBlob
+}
+
+/// The file a direct upload will receive.
+structure DirectUploadBlob {
+  @required
+  filename: AttachmentFilename
+
+  @required
+  byte_size: Long
+
+  @required
+  content_type: String
+}
+
+structure CreateDirectUploadOutput {
+  @required
+  id: Long
+
+  /// The sgid to upload the file to, and to embed the attachment by. It can
+  /// upload the file for 24 hours, and never expires as an embed handle.
+  @required
+  attachable_sgid: AttachableSgid
+
+  filename: AttachmentFilename
+
+  content_type: String
+
+  byte_size: Long
+
+  previewable: Boolean
+
+  preview_status_url: String
+
+  @required
+  direct_upload: DirectUploadTarget
+}
+
+/// Where to send a direct upload's file: the URL on the host the direct upload
+/// was created on, and the headers to send with it.
+structure DirectUploadTarget {
+  @required
+  url: String
+
+  @required
+  headers: DirectUploadHeaders
+}
+
+map DirectUploadHeaders {
+  key: String
+  value: String
+}
+
+/// Upload a direct upload's file. A direct upload takes its file once. Once it is
+/// stored, a request whose Content-MD5 header (RFC 1864: the base64 of the file's
+/// MD5) names that file answers 204 and stores nothing, so a request whose
+/// response was lost can be resent with the same header; any other request is
+/// refused (403). Send the header in the request options' headers. More than 24
+/// hours after the create, or for any sgid but the one the create answered, the
+/// request is 404.
+@idempotent
+@basecampRetry(maxAttempts: 3, baseDelayMs: 2000, backoff: "exponential", retryOn: [429, 503])
+@basecampIdempotent(natural: true)
+@http(method: "PUT", uri: "/{accountId}/attachments/direct_uploads/{attachableSgid}", code: 204)
+operation UploadDirectUpload {
+  input: UploadDirectUploadInput
+  output: UploadDirectUploadOutput
+  errors: [NotFoundError, ForbiddenError, UnauthorizedError, RateLimitError, InternalServerError]
+}
+
+structure UploadDirectUploadInput {
+  @required
+  @httpLabel
+  accountId: AccountId
+
+  /// The attachable_sgid CreateDirectUpload returned.
+  @required
+  @httpLabel
+  attachableSgid: AttachableSgid
+
+  /// The file's raw bytes. Set the Content-Type header to the content type the
+  /// direct upload was created with.
+  @required
+  @httpPayload
+  data: Blob
+}
+
+structure UploadDirectUploadOutput {}
+
 // ===== Schedule Operations (Batch 3) =====
 
 /// Get a schedule
@@ -6315,15 +6426,17 @@ structure CampfireLine {
 structure CampfireLineOriginal {
   @required
   id: CampfireLineId
+  /// The quoted line's recording status (`app/models/recording/status.rb`).
   @required
-  status: String
+  status: RecordingStatus
   /// The quoted line as plain text, cut to its first 100 characters.
   @required
   title: String
   @required
   created_at: ISO8601Timestamp
+  /// The quoted line's recordable type, one of the `Chat::Lines::*` kinds.
   @required
-  type: String
+  type: RecordingType
   @required
   url: String
   @required

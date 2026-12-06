@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # Auto-generated from OpenAPI spec. Do not edit manually.
-# Generated: 2026-12-05T18:01:03Z
+# Generated: 2026-12-06T15:43:46Z
 
 require "json"
 require "time"
@@ -959,6 +959,10 @@ module Basecamp
       include TypeHelpers
       # @!attribute [rw] created_at
       #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
+      # @!attribute [rw] status
+      #   @return [String] one of Basecamp::Types::RecordingStatus::ALL, or a value BC3 added since (open enum: kept as sent)
+      # @!attribute [rw] type
+      #   @return [String] one of Basecamp::Types::RecordingType::ALL, or a value BC3 added since (open enum: kept as sent)
       attr_accessor :app_url, :created_at, :creator, :id, :status, :title, :type, :url, :attachments, :content, :excerpt, :plain_text_content
 
       # @return [Array<Symbol>]
@@ -1974,6 +1978,62 @@ module Basecamp
           "name" => @name,
           "company_name" => @company_name,
           "title" => @title,
+        }.compact
+      end
+
+      def to_json(*args)
+        to_h.to_json(*args)
+      end
+    end
+
+    # DirectUploadBlob
+    class DirectUploadBlob
+      include TypeHelpers
+      attr_accessor :byte_size, :content_type, :filename
+
+      # @return [Array<Symbol>]
+      def self.required_fields
+        %i[byte_size content_type filename].freeze
+      end
+
+      def initialize(data = {})
+        @byte_size = parse_integer(data["byte_size"])
+        @content_type = data["content_type"]
+        @filename = data["filename"]
+      end
+
+      def to_h
+        {
+          "byte_size" => @byte_size,
+          "content_type" => @content_type,
+          "filename" => @filename,
+        }.compact
+      end
+
+      def to_json(*args)
+        to_h.to_json(*args)
+      end
+    end
+
+    # DirectUploadTarget
+    class DirectUploadTarget
+      include TypeHelpers
+      attr_accessor :headers, :url
+
+      # @return [Array<Symbol>]
+      def self.required_fields
+        %i[headers url].freeze
+      end
+
+      def initialize(data = {})
+        @headers = parse_type(data["headers"], "DirectUploadHeaders")
+        @url = data["url"]
+      end
+
+      def to_h
+        {
+          "headers" => @headers,
+          "url" => @url,
         }.compact
       end
 

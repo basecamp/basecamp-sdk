@@ -282,6 +282,9 @@ func TestRequestOptions_CallerHeadersStayOnTheAPIOrigin(t *testing.T) {
 	t.Cleanup(other.Close)
 
 	var sameOriginTag string
+	// WithTransport(nil) puts the SDK's own transport back under the probe's:
+	// a cross-origin hop on a caller's transport is refused, not stripped
+	// (SPEC §13 "Redirect Handling").
 	account, _ := requestOptionsClient(t, func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/99999/projects/1.json":
@@ -293,7 +296,7 @@ func TestRequestOptions_CallerHeadersStayOnTheAPIOrigin(t *testing.T) {
 			w.Header().Set("Content-Type", "application/json")
 			fmt.Fprint(w, `{"id":3,"name":"here"}`)
 		}
-	})
+	}, WithTransport(nil))
 
 	if _, err := account.Projects().Get(optionsContext("redirect"), 1); err != nil {
 		t.Fatalf("Get across origins: %v", err)
