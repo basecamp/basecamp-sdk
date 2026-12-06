@@ -66,8 +66,11 @@ sealed class BasecampException(
             cause: Throwable? = null,
         ) : super(message, CODE_AUTH, hint, 401, false, requestId, cause)
 
-        /** A token endpoint refusal, carrying the status it arrived with. */
-        internal constructor(message: String, hint: String?, httpStatus: Int) :
+        /**
+         * A token endpoint refusal, carrying the status it arrived with; or a
+         * credential refused before it was sent, which has none (null).
+         */
+        internal constructor(message: String, hint: String?, httpStatus: Int?) :
             super(message, CODE_AUTH, hint, httpStatus, false, null, null)
     }
 
