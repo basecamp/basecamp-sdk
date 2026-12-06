@@ -904,6 +904,30 @@ its `…WithResponse` twin, for each new operation: `BookmarkReadable`,
 `UploadDirectUploadWithBody`, plus the `…AtURL` variants "Server-provided
 links" lists.
 
+### Ruby, Python, TypeScript and Kotlin: a header value that can't be sent is refused
+
+An auth strategy (or the token behind it) that writes a header value the HTTP library
+can't send, such as a token read with a stray line break or a control character, used to
+fail with that library's own error, which quoted the whole value: the credential reached
+the caller, the error's cause chain and the hooks. The SDK now refuses it itself, before
+anything is sent, as `auth_required` with the fixed message "auth strategy set a header
+that is not a valid header value", no cause and no HTTP status, so it is never taken for a
+401: no token refresh and no replay follow (SPEC.md §12).
+Only the values the strategy wrote are judged; anything else the strategy or its token
+provider raises reaches you as before.
+
+- **Ruby:** `Basecamp::AuthError` with `http_status` nil, where Net::HTTP raised
+  `ArgumentError` (or the default executor surfaced `NetworkError`).
+- **Python:** `AuthError`, sync and async, where the SDK raised `NetworkError`
+  carrying h11's message, or httpx raised `UnicodeEncodeError` for a non-ASCII value.
+- **TypeScript:** `BasecampError` with code `auth_required`, where `Headers.set`'s
+  `TypeError` escaped from the strategy.
+- **Kotlin:** `BasecampException.Auth`, where Ktor's
+  `IllegalHeaderValueException` escaped.
+
+**What breaks:** code that caught the library's error, or `network`, for a malformed
+token. Catch `auth_required` with no status instead, and fix the token at its source.
+
 ### Ruby and Python: an error's cause no longer carries the request
 
 A security fix. An SDK error that wraps a transport error used to keep it as its
