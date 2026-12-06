@@ -159,6 +159,14 @@ final class ServiceFakeTests: XCTestCase {
     /// the class gains (a page or link sibling, an upload overload) that the
     /// protocol emitter does not learn about fails here by name; whole
     /// signatures, not names, so one overload of a pair cannot cover the other.
+    /// A generated `prepare<Method>` sibling (SPEC §13 "Prepared Requests") is
+    /// deliberately not a requirement: it sends nothing, so there is no wire
+    /// call to fake, and only the SDK builds the `PreparedRequest` it returns
+    /// (SPEC §24).
+    private func isPreparedSibling(_ line: Substring) -> Bool {
+        line.range(of: #"^    public func prepare[A-Z]"#, options: .regularExpression) != nil
+    }
+
     func testEveryPublicServiceMethodIsAProtocolRequirement() throws {
         let dir = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -179,7 +187,7 @@ final class ServiceFakeTests: XCTestCase {
             let requirements = Set(protoParts[1].components(separatedBy: "\n}\n")[0]
                 .split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) })
             for line in classParts[1].components(separatedBy: "\n}\n")[0].split(separator: "\n")
-            where line.hasPrefix("    public func ") {
+            where line.hasPrefix("    public func ") && !isPreparedSibling(line) {
                 guard line.hasSuffix(" {") else {
                     XCTFail("\(file): a method declaration outside the generated one-line shape: \(line)")
                     continue

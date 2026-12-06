@@ -33,6 +33,7 @@ class ServiceApiCoverageTest {
     private val member = Regex("""^    suspend fun (\w+)\((.*)\): (.+) =$""")
     private val declaration = Regex("""^\s*(?:[a-z]+\s+)*(?:fun|val|var)\s""")
     private val classFunction = Regex("""^    ((?:[a-z]+ )*)fun (\w+)\(.*""")
+    private val preparedSibling = Regex("""prepare[A-Z]\w*""")
 
     @Test
     fun everyInterfaceMemberIsOverriddenOnItsService() {
@@ -75,6 +76,10 @@ class ServiceApiCoverageTest {
                 val fn = classFunction.matchEntire(line) ?: continue
                 val (modifiers, name) = fn.destructured
                 if (Regex("""\b(private|internal|protected)\b""").containsMatchIn(modifiers)) continue
+                // A generated prepare<Method> sibling (SPEC §13 "Prepared Requests") is
+                // deliberately off the interface: it sends nothing, so there is no wire
+                // call to fake, and only the SDK builds the PreparedRequest it returns.
+                if (preparedSibling.matches(name)) continue
                 assertEquals(
                     "$modifier ", modifiers.substringBefore("suspend ").substringBefore("fun "),
                     "${file.name}: public method $name is not an override of $api",
