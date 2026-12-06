@@ -4421,7 +4421,11 @@ case invisible. Swift's runner is macOS-only, so a Linux run produces six and
 runs in PARTIAL mode instead: an exclusion shared by every VISIBLE runner is a
 warning, never a failure, since six-of-seven is not the all-seven claim and a
 warning cannot false-fail. CI resolves it properly — the seven language jobs each
-upload their manifest and the fan-in job runs FULL mode over all seven.
+upload their manifest and the fan-in job runs FULL mode over all seven. On a pull
+request whose changes reach nothing Swift Tests reads, that macOS job is skipped
+by its path filter and the fan-in runs `--swift-skipped` over the other six: a
+case all six exclude FAILS, a superset of the all-seven claim, so the reduced
+input can over-report but never miss. Main's push run always checks all seven.
 
 Maximum overlap today is 2 of 7 (narrowed by #596), so the gate is green on
 arrival and a live run only proves it can say yes;
