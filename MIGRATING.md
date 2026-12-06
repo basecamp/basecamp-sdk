@@ -755,7 +755,8 @@ Smaller changes a Swift consumer can meet:
   a shared-model module (`BasecampSharedPerson`, `BasecampSharedProject`, …)
   and a service module as the API changes. The models more than one service
   returns live in those shared-model modules, not in `BasecampCore`. Import
-  the services you call (or `Basecamp`), not a model's module.
+  the services you call (or `Basecamp`), not a model's module: the
+  shared-model modules are not products, so a manifest can't name one.
 - `RecordingsService.summarize(_:)` is in `BasecampRecordingSummaries`, and
   `Mentions` with `CommentsService.expandMentions` / `createWithMentions` in
   `BasecampMentions`. Both come with `Basecamp`.

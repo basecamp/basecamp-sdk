@@ -58,5 +58,27 @@ if [ "$drift" -ne 0 ]; then
   exit 1
 fi
 
+# The products are the contract SwiftPM consumers name, so read them from the
+# manifests as SwiftPM evaluates them, not from the table: a shared-models
+# target's name follows the API and must never be published, and every other
+# library target must be.
+echo "==> Checking each manifest's products ..."
+for dir in "$ROOT_DIR" "$ROOT_DIR/swift"; do
+  dump="$(cd "$dir" && swift package --scratch-path "$TMP_OUT/scratch" dump-package)"
+  published="$(printf '%s' "$dump" | ruby -rjson -e 'puts JSON.parse(STDIN.read)["products"].map { |p| p["name"] }')"
+  shared="$(printf '%s\n' "$published" | sed -n '/^BasecampShared/p')"
+  if [ -n "$shared" ]; then
+    echo "ERROR: $dir/Package.swift publishes shared-model targets as products:" >&2
+    printf '%s\n' "$shared" >&2
+    exit 1
+  fi
+  for name in BasecampCore BasecampTodos BasecampMentions Basecamp BasecampDynamic; do
+    if ! printf '%s\n' "$published" | grep -qx "$name"; then
+      echo "ERROR: $dir/Package.swift no longer publishes $name" >&2
+      exit 1
+    fi
+  done
+done
+
 echo "No drift detected."
 exit 0
