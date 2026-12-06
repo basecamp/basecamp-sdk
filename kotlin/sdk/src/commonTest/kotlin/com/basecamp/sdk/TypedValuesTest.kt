@@ -12,6 +12,8 @@ import com.basecamp.sdk.generated.models.ProjectStatus
 import com.basecamp.sdk.generated.models.Recording
 import com.basecamp.sdk.generated.models.RecordingStatus
 import com.basecamp.sdk.generated.models.RecordingType
+import com.basecamp.sdk.generated.models.RecurrenceFrequency
+import com.basecamp.sdk.generated.models.RecurrenceSchedule
 import com.basecamp.sdk.generated.projects
 import com.basecamp.sdk.generated.services.CreateProjectBody
 import io.ktor.client.engine.mock.*
@@ -111,6 +113,20 @@ class TypedValuesTest {
         assertTrue(known.type.isKnown)
     }
 
+    @Test
+    fun unknownRecurrenceFrequencyKeepsRaw() {
+        val json = """{"frequency": "FREQ", "hour": 9, "minute": 30, "start_date": "2026-01-05", "days": null}"""
+        val unknown = plain.decodeFromString<RecurrenceSchedule>(json.replace("FREQ", "every_fortnight"))
+        assertEquals("every_fortnight", unknown.frequency.value)
+        assertFalse(unknown.frequency.isKnown)
+        val out = plain.parseToJsonElement(plain.encodeToString(RecurrenceSchedule.serializer(), unknown)).jsonObject
+        assertEquals("every_fortnight", out["frequency"]!!.jsonPrimitive.content)
+
+        val known = plain.decodeFromString<RecurrenceSchedule>(json.replace("FREQ", "every_weekday"))
+        assertEquals(RecurrenceFrequency.EVERY_WEEKDAY, known.frequency)
+        assertTrue(known.frequency.isKnown)
+    }
+
     /** Every known value of every open enum: decodes to its own constant, re-encodes unchanged. */
     @Test
     fun everyKnownValueRoundTrips() {
@@ -134,6 +150,7 @@ class TypedValuesTest {
         check("ProjectConstructionStatus", ProjectConstructionStatus.serializer(), ProjectConstructionStatus.entries) { it.value }
         check("EmbedStatus", EmbedStatus.serializer(), EmbedStatus.entries) { it.value }
         check("FirstWeekDay", FirstWeekDay.serializer(), FirstWeekDay.entries) { it.value }
+        check("RecurrenceFrequency", RecurrenceFrequency.serializer(), RecurrenceFrequency.entries) { it.value }
         assertEquals(65, RecordingType.entries.size)
         assertTrue(RecordingType.entries.all { it.isKnown })
     }

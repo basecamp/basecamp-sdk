@@ -1573,7 +1573,7 @@ mod refresh_tests {
         server.reset().await;
         mount(
             server,
-            &format!("/999/projects/{BUCKET}"),
+            &format!("/999/projects/{BUCKET}.json"),
             200,
             &project_docking(docked),
         )
@@ -1583,7 +1583,7 @@ mod refresh_tests {
         for id in docked.iter().chain(listed) {
             mount(
                 server,
-                &format!("/999/chats/{id}/lines/{LINE}"),
+                &format!("/999/chats/{id}/lines/{LINE}.json"),
                 404,
                 &json!({ "error": "Record not found" }),
             )
@@ -1692,7 +1692,7 @@ mod refresh_tests {
         for bucket in [BUCKET, OTHER_BUCKET] {
             mount(
                 &server,
-                &format!("/999/projects/{bucket}"),
+                &format!("/999/projects/{bucket}.json"),
                 404,
                 &json!({ "error": "Record not found" }),
             )
@@ -1701,7 +1701,7 @@ mod refresh_tests {
         for id in [CACHED_A, CACHED_B] {
             mount(
                 &server,
-                &format!("/999/chats/{id}/lines/{LINE}"),
+                &format!("/999/chats/{id}/lines/{LINE}.json"),
                 404,
                 &json!({ "error": "Record not found" }),
             )
@@ -1733,7 +1733,7 @@ mod refresh_tests {
         for bucket in [BUCKET, OTHER_BUCKET] {
             mount(
                 &server,
-                &format!("/999/projects/{bucket}"),
+                &format!("/999/projects/{bucket}.json"),
                 404,
                 &json!({ "error": "Record not found" }),
             )
@@ -1741,7 +1741,7 @@ mod refresh_tests {
         }
         mount(
             &server,
-            &format!("/999/chats/{CACHED_B}/lines/{LINE}"),
+            &format!("/999/chats/{CACHED_B}/lines/{LINE}.json"),
             404,
             &json!({ "error": "Record not found" }),
         )

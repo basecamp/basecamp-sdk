@@ -273,7 +273,7 @@ public final class TodosService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "Todos", operation: "GetTodo", resourceType: "todo", isMutation: false, resourceId: todoId),
             method: "GET",
-            path: "/todos/\(todoId)",
+            path: "/todos/\(todoId).json",
             retryConfig: Metadata.retryConfig(for: "GetTodo"),
             requestOptions: requestOptions
         )
@@ -381,7 +381,7 @@ public final class TodosService: BaseService, @unchecked Sendable {
         return try await request(
             OperationInfo(service: "Todos", operation: "ReplaceTodo", resourceType: "todo", isMutation: true, resourceId: todoId),
             method: "PUT",
-            path: "/todos/\(todoId)",
+            path: "/todos/\(todoId).json",
             body: req,
             retryConfig: Metadata.retryConfig(for: "ReplaceTodo"),
             requestOptions: requestOptions

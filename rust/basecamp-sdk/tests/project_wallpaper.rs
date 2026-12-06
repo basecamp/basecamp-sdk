@@ -147,7 +147,7 @@ async fn get_decodes_the_wallpaper() {
     let server = MockServer::start().await;
     let fixture: Value = serde_json::from_str(PROJECT).unwrap();
     Mock::given(method("GET"))
-        .and(path("/999/projects/42"))
+        .and(path("/999/projects/42.json"))
         .respond_with(ResponseTemplate::new(200).set_body_json(&fixture))
         .expect(1)
         .mount(&server)

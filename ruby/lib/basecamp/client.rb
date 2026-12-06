@@ -269,12 +269,13 @@ module Basecamp
 
     # Performs a DELETE request scoped to this account.
     # @param path [String] URL path (without account prefix)
+    # @param params [Hash] query parameters, merged with any query the path carries
     # @param request_options [RequestOptions, nil] per-call options carried to the transport (SPEC §13)
     # @return [Response]
     # @param operation [String, nil] canonical operation id, for an app executor's idempotent flag
     # @param operation_info [OperationInfo, nil] the service call this belongs to, for an app executor
-    def delete(path, request_options: nil, operation: nil, operation_info: nil)
-      @parent.http.delete(account_path(path), request_options: request_options, operation: operation, \
+    def delete(path, params: {}, request_options: nil, operation: nil, operation_info: nil)
+      @parent.http.delete(account_path(path), params: params, request_options: request_options, operation: operation, \
         operation_info: operation_info)
     end
 

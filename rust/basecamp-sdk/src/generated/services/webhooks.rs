@@ -48,7 +48,7 @@ impl<'a> WebhooksService<'a> {
 
     /// Delete a webhook
     ///
-    /// `DELETE /webhooks/{webhookId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `DELETE /webhooks/{webhookId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn delete(&self, webhook_id: i64) -> Result<(), Error> {
         let operation = self
             .client
@@ -58,7 +58,7 @@ impl<'a> WebhooksService<'a> {
 
     /// Get a single webhook by id
     ///
-    /// `GET /webhooks/{webhookId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `GET /webhooks/{webhookId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn get(&self, webhook_id: i64) -> Result<GetWebhookResponseContent, Error> {
         let operation = self.client.operation(&routes::GET_WEBHOOK, &[&webhook_id]);
         self.client.send(operation).await
@@ -98,7 +98,7 @@ impl<'a> WebhooksService<'a> {
 
     /// Update an existing webhook
     ///
-    /// `PUT /webhooks/{webhookId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `PUT /webhooks/{webhookId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn update(
         &self,
         webhook_id: i64,

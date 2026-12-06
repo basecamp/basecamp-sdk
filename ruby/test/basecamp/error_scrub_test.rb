@@ -219,13 +219,13 @@ class ErrorScrubTest < Minitest::Test
   # -- through a client, and through the default executor --
 
   def test_client_service_call
-    stub_request(:get, "#{base_url}/#{account_id}/projects/1").to_return(json(404))
+    stub_request(:get, "#{base_url}/#{account_id}/projects/1.json").to_return(json(404))
     client = Basecamp::Client.new(config: config, token_provider: static).for_account(account_id)
     assert_scrubbed(Basecamp::NotFoundError) { client.projects.get(project_id: 1) }
   end
 
   def test_default_executor
-    stub_request(:get, "#{base_url}/#{account_id}/projects/1").to_return(json(404))
+    stub_request(:get, "#{base_url}/#{account_id}/projects/1.json").to_return(json(404))
     executor = Basecamp::DefaultExecutor.new(config: config, token_provider: static)
     client = Basecamp::Client.new(config: config, executor: executor).for_account(account_id)
     assert_scrubbed(Basecamp::NotFoundError) { client.projects.get(project_id: 1) }

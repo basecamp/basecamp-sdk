@@ -162,7 +162,7 @@ func TestLineupService_MarkerWritesReturnTheMarker(t *testing.T) {
 		switch {
 		case r.Method == http.MethodPost && r.URL.Path == "/99999/lineup/markers.json":
 			w.WriteHeader(http.StatusCreated)
-		case r.Method == http.MethodPut && r.URL.Path == "/99999/lineup/markers/39446":
+		case r.Method == http.MethodPut && r.URL.Path == "/99999/lineup/markers/39446.json":
 			w.WriteHeader(http.StatusOK)
 		default:
 			t.Errorf("unexpected request: %s %s", r.Method, r.URL.Path)

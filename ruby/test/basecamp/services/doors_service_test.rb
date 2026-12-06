@@ -32,7 +32,7 @@ class DoorsServiceTest < Minitest::Test
   end
 
   def test_get_returns_the_full_shape
-    stub_request(:get, "https://3.basecampapi.com/12345/dock/doors/1069480290")
+    stub_request(:get, "https://3.basecampapi.com/12345/dock/doors/1069480290.json")
       .to_return(status: 200, body: load_fixture("doors/get.json").to_json,
                  headers: { "Content-Type" => "application/json" })
 
@@ -44,7 +44,7 @@ class DoorsServiceTest < Minitest::Test
   end
 
   def test_get_not_found
-    stub_request(:get, "https://3.basecampapi.com/12345/dock/doors/9999")
+    stub_request(:get, "https://3.basecampapi.com/12345/dock/doors/9999.json")
       .to_return(status: 404, body: { "error" => "Not found" }.to_json,
                  headers: { "Content-Type" => "application/json" })
 
@@ -92,7 +92,7 @@ class DoorsServiceTest < Minitest::Test
 
   def test_update
     request = load_fixture("doors/update-request.json")
-    stub_request(:put, "https://3.basecampapi.com/12345/dock/doors/1069480290")
+    stub_request(:put, "https://3.basecampapi.com/12345/dock/doors/1069480290.json")
       .with(body: request.to_json)
       .to_return(status: 200, body: load_fixture("doors/get.json").to_json,
                  headers: { "Content-Type" => "application/json" })
@@ -107,19 +107,19 @@ class DoorsServiceTest < Minitest::Test
   end
 
   def test_update_visibility_alone
-    stub_request(:put, "https://3.basecampapi.com/12345/dock/doors/1069480290")
+    stub_request(:put, "https://3.basecampapi.com/12345/dock/doors/1069480290.json")
       .to_return(status: 200, body: load_fixture("doors/get.json").to_json,
                  headers: { "Content-Type" => "application/json" })
 
     @account.doors.update(door_id: 1069480290, visible_to_clients: true)
 
-    assert_requested(:put, "https://3.basecampapi.com/12345/dock/doors/1069480290") do |req|
+    assert_requested(:put, "https://3.basecampapi.com/12345/dock/doors/1069480290.json") do |req|
       JSON.parse(req.body) == { "visible_to_clients" => true }
     end
   end
 
   def test_update_forbidden
-    stub_request(:put, "https://3.basecampapi.com/12345/dock/doors/1")
+    stub_request(:put, "https://3.basecampapi.com/12345/dock/doors/1.json")
       .to_return(status: 403, body: { "error" => "Forbidden" }.to_json,
                  headers: { "Content-Type" => "application/json" })
 
@@ -129,15 +129,15 @@ class DoorsServiceTest < Minitest::Test
   end
 
   def test_delete
-    stub_request(:delete, "https://3.basecampapi.com/12345/dock/doors/1069480290")
+    stub_request(:delete, "https://3.basecampapi.com/12345/dock/doors/1069480290.json")
       .to_return(status: 204, body: "")
 
     assert_nil @account.doors.delete(door_id: 1069480290)
-    assert_requested(:delete, "https://3.basecampapi.com/12345/dock/doors/1069480290")
+    assert_requested(:delete, "https://3.basecampapi.com/12345/dock/doors/1069480290.json")
   end
 
   def test_delete_not_found
-    stub_request(:delete, "https://3.basecampapi.com/12345/dock/doors/9999")
+    stub_request(:delete, "https://3.basecampapi.com/12345/dock/doors/9999.json")
       .to_return(status: 404, body: { "error" => "Not found" }.to_json,
                  headers: { "Content-Type" => "application/json" })
 

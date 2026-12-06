@@ -352,7 +352,7 @@ class AccountClient:
 
     @property
     def attachments(self):
-        from basecamp.generated.services.attachments import AttachmentsService
+        from basecamp.services.attachments import AttachmentsService
 
         return self._service("attachments", lambda: AttachmentsService(self))
 

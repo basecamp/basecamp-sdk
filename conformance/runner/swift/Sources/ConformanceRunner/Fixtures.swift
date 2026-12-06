@@ -233,9 +233,11 @@ struct Assertion: Decodable {
     private let path: String?
     /// Request index for per-request assertions (0-based; negative = from end).
     private let index: Int?
+    /// requestBodyRaw's encoding of `expected`: "utf8" (default) or "base64".
+    let encoding: String?
 
     private enum CodingKeys: String, CodingKey {
-        case type, expected, min, max, path, index
+        case type, expected, min, max, path, index, encoding
     }
 
     init(from decoder: Decoder) throws {
@@ -248,6 +250,7 @@ struct Assertion: Decodable {
         max = try container.decodeIfPresent(Double.self, forKey: .max)
         path = try container.decodeIfPresent(String.self, forKey: .path)
         index = try container.decodeIfPresent(Int.self, forKey: .index)
+        encoding = try container.decodeIfPresent(String.self, forKey: .encoding)
     }
 
     var maxValue: Double { max ?? 0 }

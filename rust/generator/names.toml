@@ -32,6 +32,8 @@
 # says. Ordered by service, then operation, so a diff against Config.kt reads in blocks.
 [operation_services]
 CreateAttachment = "Attachments"
+CreateDirectUpload = "Attachments"
+UploadDirectUpload = "Attachments"
 CreateCampfireLine = "Campfires"
 CreateCampfireUpload = "Campfires"
 CreateChatbot = "Campfires"

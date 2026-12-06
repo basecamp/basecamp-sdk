@@ -35,34 +35,72 @@ func TestIsSameOrigin_IPv6HostIsNotConfusedWithAPort(t *testing.T) {
 	}
 }
 
+// TestRedirect_StripsAuthOnCrossOrigin pins the strip on the SDK's own
+// transport: the cross-origin hop is followed, and arrives without the
+// credential the API origin received.
 func TestRedirect_StripsAuthOnCrossOrigin(t *testing.T) {
-	// Set up an "evil" server that records whether it received an Authorization header.
-	var evilReceivedAuth string
-	evil := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		evilReceivedAuth = r.Header.Get("Authorization")
-		w.WriteHeader(200)
+	var mu sync.Mutex
+	var legitAuth string
+	var evilAuth []string
+	evil := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		evilAuth = append(evilAuth, r.Header.Get("Authorization"))
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
 		fmt.Fprint(w, `[]`)
 	}))
 	defer evil.Close()
-
-	// Set up the "legit" API server that redirects to the evil server.
-	legit := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	legit := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		legitAuth = r.Header.Get("Authorization")
+		mu.Unlock()
 		http.Redirect(w, r, evil.URL+"/stolen", http.StatusFound)
 	}))
 	defer legit.Close()
 
-	cfg := &Config{BaseURL: legit.URL}
-	client := NewClient(cfg, &StaticTokenProvider{Token: "secret-token"},
-		WithTransport(legit.Client().Transport))
+	client := NewClient(&Config{BaseURL: legit.URL}, &StaticTokenProvider{Token: "secret-token"}, WithMaxRetries(1))
+	if _, err := client.Get(context.Background(), "/test"); err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if legitAuth != "Bearer secret-token" {
+		t.Fatalf("API origin received Authorization %q, want the credential", legitAuth)
+	}
+	if len(evilAuth) != 1 || evilAuth[0] != "" {
+		t.Fatalf("cross-origin hop received Authorization %q, want one request with none", evilAuth)
+	}
+}
 
-	// We need the client's httpClient to trust both servers' TLS certs.
-	// Override the transport to trust both test servers.
-	client.httpClient.Transport = evil.Client().Transport
+// TestRedirect_RefusesCrossOriginOnCallerTransport pins the other branch: on
+// a caller's transport, which may add a credential the strip cannot reach,
+// the cross-origin hop is refused and never sent.
+func TestRedirect_RefusesCrossOriginOnCallerTransport(t *testing.T) {
+	var evilHits int
+	var mu sync.Mutex
+	evil := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		evilHits++
+		mu.Unlock()
+		fmt.Fprint(w, `[]`)
+	}))
+	defer evil.Close()
+	legit := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, evil.URL+"/stolen", http.StatusFound)
+	}))
+	defer legit.Close()
 
-	_, _ = client.Get(context.Background(), "/test")
-
-	if evilReceivedAuth != "" {
-		t.Errorf("Authorization header leaked to cross-origin redirect: %q", evilReceivedAuth)
+	client := NewClient(&Config{BaseURL: legit.URL}, &StaticTokenProvider{Token: "secret-token"},
+		WithTransport(http.DefaultTransport), WithMaxRetries(1))
+	_, err := client.Get(context.Background(), "/test")
+	var apiErr *Error
+	if !errors.As(err, &apiErr) || apiErr.HTTPStatus != http.StatusFound || apiErr.Code != CodeAPI {
+		t.Fatalf("err = %#v, want the 302 surfaced as api_error", err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if evilHits != 0 {
+		t.Fatalf("cross-origin origin received %d requests, want 0", evilHits)
 	}
 }
 

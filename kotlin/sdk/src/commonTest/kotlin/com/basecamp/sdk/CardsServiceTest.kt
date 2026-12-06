@@ -48,7 +48,7 @@ class CardsServiceTest {
         "title": "Ship it",
         "inherits_status": true,
         "type": "Kanban::Card",
-        "url": "https://3.basecampapi.com/12345/card_tables/cards/42",
+        "url": "https://3.basecampapi.com/12345/card_tables/cards/42.json",
         "app_url": "https://3.basecamp.com/12345/card_tables/cards/42",
         "due_on": $dueOn,
         "description_attachments": [],

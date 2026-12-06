@@ -19,6 +19,7 @@
 @_exported import BasecampSharedTodolist
 @_exported import BasecampSharedWormhole
 @_exported import BasecampSharedAdmissionsPolicy
+@_exported import BasecampSharedCampfireLineOriginal
 @_exported import BasecampSharedCard
 @_exported import BasecampSharedCardTable
 @_exported import BasecampSharedEventDetails

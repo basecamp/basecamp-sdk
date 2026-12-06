@@ -37,7 +37,7 @@ async fn a_cross_origin_redirect_of_an_api_request_is_surfaced_not_followed() {
         .mount(&foreign)
         .await;
     Mock::given(method("GET"))
-        .and(path("/999/projects/1"))
+        .and(path("/999/projects/1.json"))
         .respond_with(
             ResponseTemplate::new(302)
                 .insert_header("Location", format!("{}/elsewhere", foreign.uri()).as_str()),
@@ -76,7 +76,7 @@ async fn a_cross_origin_redirect_of_an_api_request_is_surfaced_not_followed() {
 async fn a_same_origin_302_on_a_decoding_get_is_api_error_naming_only_the_origin() {
     let api = MockServer::start().await;
     Mock::given(method("GET"))
-        .and(path("/999/projects/1"))
+        .and(path("/999/projects/1.json"))
         .respond_with(ResponseTemplate::new(302).insert_header(
             "Location",
             format!("{}/signed/path?signature=abc", api.uri()).as_str(),

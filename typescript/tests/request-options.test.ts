@@ -224,9 +224,9 @@ describe("per-call request options (SPEC §13)", () => {
     await Promise.all([c.projects.get(1, a), c.projects.get(2, b), c.projects.get(3)]);
 
     const byUrl = Object.fromEntries(seen.map((s) => [new URL(s.url).pathname, s]));
-    expect(byUrl["/999/projects/1"]).toMatchObject({ tag: "a", options: a });
-    expect(byUrl["/999/projects/2"]).toMatchObject({ tag: "b", options: b });
-    expect(byUrl["/999/projects/3"]).toMatchObject({ tag: null, options: undefined });
+    expect(byUrl["/999/projects/1.json"]).toMatchObject({ tag: "a", options: a });
+    expect(byUrl["/999/projects/2.json"]).toMatchObject({ tag: "b", options: b });
+    expect(byUrl["/999/projects/3.json"]).toMatchObject({ tag: null, options: undefined });
   });
 
   it("hands the transport the Request configure returned, bound to the options", async () => {

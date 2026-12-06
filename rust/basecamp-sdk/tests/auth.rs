@@ -54,13 +54,13 @@ fn rotating(tokens: &[&'static str], refresh_delay: Duration) -> Arc<Rotating> {
 
 async fn mount_401_then_200(server: &MockServer) {
     Mock::given(method("GET"))
-        .and(path("/999/projects/12345"))
+        .and(path("/999/projects/12345.json"))
         .and(header("Authorization", "Bearer stale"))
         .respond_with(ResponseTemplate::new(401).set_body_string(r#"{"error": "Unauthorized"}"#))
         .mount(server)
         .await;
     Mock::given(method("GET"))
-        .and(path("/999/projects/12345"))
+        .and(path("/999/projects/12345.json"))
         .and(header("Authorization", "Bearer fresh"))
         .respond_with(ResponseTemplate::new(200).set_body_string(PROJECT))
         .mount(server)
@@ -186,7 +186,7 @@ async fn concurrent_401s_coalesce_into_one_refresh() {
 async fn a_static_token_is_never_refreshed() {
     let server = MockServer::start().await;
     Mock::given(method("GET"))
-        .and(path("/999/projects/12345"))
+        .and(path("/999/projects/12345.json"))
         .respond_with(ResponseTemplate::new(401).set_body_string(r#"{"error": "Unauthorized"}"#))
         .expect(1)
         .mount(&server)

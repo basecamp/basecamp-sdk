@@ -351,7 +351,7 @@ class AsyncAccountClient:
 
     @property
     def attachments(self):
-        from basecamp.generated.services.attachments import AsyncAttachmentsService
+        from basecamp.services.attachments import AsyncAttachmentsService
 
         return self._service("attachments", lambda: AsyncAttachmentsService(self))
 

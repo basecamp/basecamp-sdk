@@ -101,7 +101,7 @@ func TestPingsService_List_PingsDisabled(t *testing.T) {
 
 func TestPingsService_Get(t *testing.T) {
 	svc := testPingsServer(t, func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != "GET" || r.URL.Path != "/99999/circles/2085958600" {
+		if r.Method != "GET" || r.URL.Path != "/99999/circles/2085958600.json" {
 			t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
 		}
 		w.Header().Set("Content-Type", "application/json")

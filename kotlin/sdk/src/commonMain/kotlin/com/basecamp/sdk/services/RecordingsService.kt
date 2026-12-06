@@ -1,6 +1,3 @@
-// Instant members decode through the SDK's serializer, which fails a malformed
-// date-time as a SerializationException (see WireInstantSerializer).
-@file:kotlinx.serialization.UseSerializers(com.basecamp.sdk.serialization.WireInstantSerializer::class)
 
 package com.basecamp.sdk.services
 
@@ -25,7 +22,6 @@ import com.basecamp.sdk.generated.messages
 import com.basecamp.sdk.generated.models.CampfireLine
 import com.basecamp.sdk.generated.models.Person
 import com.basecamp.sdk.generated.models.RecordingParent
-import com.basecamp.sdk.generated.models.RecordingStatus
 import com.basecamp.sdk.generated.models.TodoBucket
 import com.basecamp.sdk.generated.schedules
 import com.basecamp.sdk.generated.todolists
@@ -35,10 +31,6 @@ import com.basecamp.sdk.generated.uploads
 import com.basecamp.sdk.generated.vaults
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import kotlinx.serialization.SerialName
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.JsonElement
-import kotlin.time.Instant
 
 /**
  * `RecordingsService` with [summarize] on top of the generated surface (`list`,
@@ -267,14 +259,19 @@ class RecordingsService(private val account: AccountClient) :
                 )
             }
 
-            // The two cloud-storage reads are modeled as raw documents in the
-            // spec, so the generated method hands back the decoded JSON rather
-            // than a named type. The projection reads the same keys the other
-            // content recordings expose.
-            SummaryKind.GOOGLE_DOCUMENT ->
-                untypedRecordingSummary("GetGoogleDocument", account.googleDocuments.googleDocument(id, requestOptions = requestOptions))
+            SummaryKind.GOOGLE_DOCUMENT -> account.googleDocuments.googleDocument(id, requestOptions = requestOptions).let {
+                summaryOf(
+                    it.id, it.status, it.type, it.title, it.appUrl,
+                    it.parent, it.bucket, it.creator, null, it.description.orEmpty(), it.updatedAt,
+                )
+            }
 
-            SummaryKind.CLOUD_FILE -> untypedRecordingSummary("GetCloudFile", account.cloudFiles.cloudFile(id, requestOptions = requestOptions))
+            SummaryKind.CLOUD_FILE -> account.cloudFiles.cloudFile(id, requestOptions = requestOptions).let {
+                summaryOf(
+                    it.id, it.status, it.type, it.title, it.appUrl,
+                    it.parent, it.bucket, it.creator, null, it.description.orEmpty(), it.updatedAt,
+                )
+            }
 
             SummaryKind.CARD_STEP -> account.cardSteps.get(id, requestOptions = requestOptions).let {
                 summaryOf(
@@ -339,74 +336,6 @@ class RecordingsService(private val account: AccountClient) :
                 )
             }
         }
-    }
-
-    /**
-     * Projects a recording the spec models as a raw document.
-     *
-     * The whole projection runs inside [decodeOrApiError], the same seam every
-     * generated read decodes through. The nested identities are the reason: their
-     * serializers declare required members, so a payload missing one raises a
-     * `SerializationException` — and unwrapped that would escape `summarize`
-     * through an error contract that promises only [BasecampException], while the
-     * typed reads turn the identical failure into SPEC §6's statusless
-     * `api_error`. Go cannot reach this at all: unmarshalling into its pointer
-     * structs leaves zero values rather than failing, so the divergence is one
-     * this decode has to close rather than inherit.
-     */
-    private fun untypedRecordingSummary(operation: String, element: JsonElement): RecordingSummary =
-        decodeOrApiError(operation) { projectUntypedRecording(element) }
-
-    private fun projectUntypedRecording(element: JsonElement): RecordingSummary {
-        // Decoded through a declared shape rather than read key by key. Reading
-        // by key coerced a type mismatch instead of refusing it — a quoted
-        // `"id": "7"` projected 0 and a numeric `"status": 5` projected "" —
-        // which is the opposite of what routing this through the shared decode
-        // seam was for: the typed reads REFUSE those bodies, and so does Go's
-        // unmarshal. A declared shape refuses them here for the same reason,
-        // and gets the JSON-null-is-absent handling for free, since a nullable
-        // member accepts an explicit null.
-        val body = json.decodeFromJsonElement(UntypedRecording.serializer(), element)
-        return summaryOf(
-            body.id,
-            body.status,
-            body.type,
-            body.title,
-            body.appUrl,
-            body.parent,
-            body.bucket,
-            body.creator,
-            null,
-            body.description.orEmpty(),
-            // Absent projects as Go's zero time.Time, as an absent status
-            // projects as its zero "": the reference unmarshals into a struct.
-            body.updatedAt ?: GO_ZERO_TIME,
-        )
-    }
-
-    /**
-     * The shape the two cloud-storage reads are projected from. Every member is
-     * optional with a default, because the reference's unmarshal into a struct
-     * leaves a zero value for an absent key rather than failing — but each is
-     * TYPED, so a present key of the wrong type is refused on both sides.
-     */
-    @Serializable
-    private data class UntypedRecording(
-        val id: Long = 0,
-        val status: RecordingStatus = RecordingStatus(""),
-        val type: String = "",
-        val title: String = "",
-        @SerialName("app_url") val appUrl: String = "",
-        @SerialName("updated_at") val updatedAt: Instant? = null,
-        val description: String? = null,
-        val parent: RecordingParent? = null,
-        val bucket: TodoBucket? = null,
-        val creator: Person? = null,
-    )
-
-    private companion object {
-        /** Go's zero `time.Time`, what the reference projects an absent `updated_at` as. */
-        val GO_ZERO_TIME: Instant = Instant.parse("0001-01-01T00:00:00Z")
     }
 
     // --- Campfire discovery for chat lines ------------------------------------

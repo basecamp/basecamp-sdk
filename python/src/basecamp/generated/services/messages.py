@@ -131,7 +131,7 @@ class MessagesService(BaseService):
         return self._request(
             OperationInfo(service="messages", operation="get", is_mutation=False, resource_id=message_id),
             "GET",
-            f"/messages/{message_id}",
+            f"/messages/{message_id}.json",
             operation="GetMessage",
             request_options=request_options,
         )
@@ -158,7 +158,7 @@ class MessagesService(BaseService):
         return self._request(
             OperationInfo(service="messages", operation="update", is_mutation=True, resource_id=message_id),
             "PUT",
-            f"/messages/{message_id}",
+            f"/messages/{message_id}.json",
             json_body=self._compact(subject=subject, content=content, status=status, category_id=category_id),
             operation="UpdateMessage",
             request_options=request_options,
@@ -313,7 +313,7 @@ class AsyncMessagesService(AsyncBaseService):
         return await self._request(
             OperationInfo(service="messages", operation="get", is_mutation=False, resource_id=message_id),
             "GET",
-            f"/messages/{message_id}",
+            f"/messages/{message_id}.json",
             operation="GetMessage",
             request_options=request_options,
         )
@@ -340,7 +340,7 @@ class AsyncMessagesService(AsyncBaseService):
         return await self._request(
             OperationInfo(service="messages", operation="update", is_mutation=True, resource_id=message_id),
             "PUT",
-            f"/messages/{message_id}",
+            f"/messages/{message_id}.json",
             json_body=self._compact(subject=subject, content=content, status=status, category_id=category_id),
             operation="UpdateMessage",
             request_options=request_options,

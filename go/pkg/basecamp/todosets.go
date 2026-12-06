@@ -49,6 +49,15 @@ type Todoset struct {
 	CompletedLooseTodosCount int    `json:"completed_loose_todos_count,omitempty"`
 	TodosURL                 string `json:"todos_url,omitempty"`
 	AppTodosURL              string `json:"app_todos_url,omitempty"`
+	// CanMove and CanSharePublicly say what the current user can do from the
+	// to-do set's menu in Basecamp. Reported only by GetTodoset; nil means
+	// "not reported", not "no".
+	CanMove          *bool `json:"can_move,omitempty"`
+	CanSharePublicly *bool `json:"can_share_publicly,omitempty"`
+	// ArchivedTodosCount counts loose to-dos archived in the set, and
+	// ArchivedTodolistsCount the to-do lists archived in it.
+	ArchivedTodosCount     *int32 `json:"archived_todos_count,omitempty"`
+	ArchivedTodolistsCount *int32 `json:"archived_todolists_count,omitempty"`
 }
 
 // TodosetTodolist is one to-do list as a to-do set previews it. Read the list
@@ -159,6 +168,11 @@ func todosetFromGenerated(gts generated.Todoset) Todoset {
 		creator := personFromGenerated(gts.Creator)
 		ts.Creator = &creator
 	}
+
+	ts.CanMove = gts.CanMove
+	ts.CanSharePublicly = gts.CanSharePublicly
+	ts.ArchivedTodosCount = gts.ArchivedTodosCount
+	ts.ArchivedTodolistsCount = gts.ArchivedTodolistsCount
 
 	return ts
 }

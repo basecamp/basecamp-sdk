@@ -1,9 +1,12 @@
 ---
 gap: search-custom-date-range
-status: addressed-in-bc3-pr-14236
+status: absorbed-in-sdk
 detected: 2026-11-29
 sdk_demand: low
 bc3_pr: 14236
+smithy_refs:
+  - SearchInput
+  - SearchSinceField
 bc3_refs:
   introduced_in: "Search by a custom date range (BC3 #14236, dab1d431874)"
   routes:
@@ -15,6 +18,10 @@ bc3_refs:
 ---
 
 # Search by a custom date range
+
+> **Absorbed in the SDK.** `SearchInput` takes `from` and `to` as
+> `ISO8601Date` query members, and `SearchSinceField` documents `custom`. The
+> sections below describe the state before absorption.
 
 ## What's missing
 

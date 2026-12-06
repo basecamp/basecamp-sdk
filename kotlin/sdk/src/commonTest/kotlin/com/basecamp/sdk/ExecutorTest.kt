@@ -146,12 +146,12 @@ class ExecutorTest {
     }
 
     @Test
-    fun aThrownNetworkErrorExecutesOnceAndKeepsItsCause() = runTest {
+    fun aThrownAppErrorExecutesOnceAndPassesThroughUnwrapped() = runTest {
+        // SPEC §13: the executor's own failure is the app's, the same instance.
         val boom = IllegalStateException("connection reset")
         val ex = Recording { _, _ -> throw boom }
-        val e = assertFailsWith<BasecampException.Network> { client(ex).forAccount("12345").projects.list() }
-        assertSame(boom, e.cause)
-        assertTrue(e.retryable)
+        val e = assertFailsWith<IllegalStateException> { client(ex).forAccount("12345").projects.list() }
+        assertSame(boom, e)
         assertEquals(1, ex.requests.size)
     }
 
@@ -430,6 +430,33 @@ class ExecutorTest {
         sdkStack.close()
     }
 
+    // SPEC §13: what the app's auth strategy throws inside a wrapped default
+    // executor reaches the caller as the same instance, as from a client with
+    // no executor; one shaped like an outcome reads as that outcome.
+    @Test
+    fun aWrappedDefaultExecutorsAuthErrorIsTheStrategysOwn() = runTest {
+        val thrown = IllegalStateException("keychain locked")
+        val failing = AuthStrategy { throw thrown }
+        val sdkStack = DefaultExecutor { auth(failing); engine = MockEngine { respond("") } }
+        val wrapper = object : RequestExecutor {
+            override suspend fun execute(request: ExecutorRequest) = sdkStack.execute(request)
+        }
+        val wrapped = assertFailsWith<IllegalStateException> { client(wrapper).forAccount("12345").projects.get(1L) }
+        assertSame(thrown, wrapped)
+        val executorless = testBasecampClient { auth(failing); engine = MockEngine { respond("") } }
+        assertSame(thrown, assertFailsWith<IllegalStateException> { executorless.forAccount("12345").projects.get(1L) })
+        executorless.close()
+        sdkStack.close()
+
+        val timing = DefaultExecutor { auth { throw ExecutorException.Timeout() }; engine = MockEngine { respond("") } }
+        val timingWrapper = object : RequestExecutor {
+            override suspend fun execute(request: ExecutorRequest) = timing.execute(request)
+        }
+        val timedOut = assertFailsWith<BasecampException.Network> { client(timingWrapper).forAccount("12345").projects.get(1L) }
+        assertTrue(timedOut.retryable)
+        timing.close()
+    }
+
     @Test
     fun theOperationsRetryPolicyReachesTheExecutor() = runTest {
         val ex = Recording { _, _ -> status(200, "[$project]") }
@@ -568,6 +595,7 @@ class ExecutorTest {
             "ExecutorException.CacheMiss" to { throw ExecutorException.CacheMiss("not cached: $signed", Exception(signed)) },
             "an escaped withTimeout" to { withTimeout(1) { delay(10_000) }; error("unreachable") },
             "a CancellationException" to { throw CancellationException("cancelled at $signed") },
+            "the app's own exception" to { throw IllegalStateException("failed at $signed", Exception(signed)) },
         )
         for ((name, thrower) in throwers) {
             val ex = Recording { _, _ -> thrower() }
@@ -843,10 +871,10 @@ class ExecutorTest {
         val ex = caching("[$project]") { throw boom }
         val c = client(ex)
         val seen = mutableListOf<Observed<*>>()
-        val e = assertFailsWith<BasecampException.Network> {
+        val e = assertFailsWith<IllegalStateException> {
             c.observe { o -> c.forAccount("12345").projects.list(requestOptions = o) }.collect { seen.add(it) }
         }
-        assertSame(boom, e.cause)
+        assertSame(boom, e)
         assertEquals(listOf(ObservedSource.Cache), seen.map { it.source })
     }
 
@@ -1172,8 +1200,8 @@ class ExecutorTest {
             if (r.requestOptions[CachePolicy.Key] == CachePolicy.CacheOnly) firstPage(null) else throw boom
         }
         val seen = mutableListOf<ObservedPages<*>>()
-        val e = assertFailsWith<BasecampException.Network> { client(ex).observeProjectPages().collect { seen.add(it) } }
-        assertSame(boom, e.cause)
+        val e = assertFailsWith<IllegalStateException> { client(ex).observeProjectPages().collect { seen.add(it) } }
+        assertSame(boom, e)
         assertEquals(listOf(ObservedSource.Cache), seen.map { it.source })
     }
 

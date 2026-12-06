@@ -84,7 +84,7 @@ class BookmarksService(BaseService):
         self._request_void(
             OperationInfo(service="bookmarks", operation="bookmark_readable", is_mutation=True),
             "PUT",
-            f"/my/bookmarks/{self._path_segment(readable_sgid)}",
+            f"/my/bookmarks/{self._path_segment(readable_sgid)}.json",
             operation="BookmarkReadable",
             request_options=request_options,
         )
@@ -277,7 +277,7 @@ class AsyncBookmarksService(AsyncBaseService):
         await self._request_void(
             OperationInfo(service="bookmarks", operation="bookmark_readable", is_mutation=True),
             "PUT",
-            f"/my/bookmarks/{self._path_segment(readable_sgid)}",
+            f"/my/bookmarks/{self._path_segment(readable_sgid)}.json",
             operation="BookmarkReadable",
             request_options=request_options,
         )

@@ -58,7 +58,7 @@ impl<'a> EmbedsService<'a> {
     ///
     /// Answers `404 Not Found` for an sgid that does not name an embed.
     ///
-    /// `GET /embeds/{sgid}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `GET /embeds/{sgid}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn get(&self, sgid: &str) -> Result<GetEmbedResponseContent, Error> {
         let operation = self.client.operation(&routes::GET_EMBED, &[&sgid]);
         self.client.send(operation).await

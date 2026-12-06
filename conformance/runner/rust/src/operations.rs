@@ -16,6 +16,7 @@ use basecamp_sdk::links::{
 };
 use basecamp_sdk::models::*;
 use basecamp_sdk::pagination::PageItems;
+use basecamp_sdk::services::attachments::{UploadOptions, UploadSource};
 use basecamp_sdk::services::cards::UpdateCardRequest;
 use basecamp_sdk::services::documents::UpdateDocumentRequest;
 use basecamp_sdk::services::recordings::RecordingRef;
@@ -27,7 +28,8 @@ use basecamp_sdk::services::{
     timeline, timesheets, todolist_groups, todos,
 };
 use basecamp_sdk::{
-    AccountClient, Client, Config, Date, Error, FlexibleTime, ListResult, Page, PageRead,
+    AccountClient, Client, Config, Date, Error, FlexibleTime, FlexibleTimeValue, ListResult, Page,
+    PageRead,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -642,12 +644,17 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
                     .await,
             )
         }
-        "UngroupTodolistGroup" => unit(
-            account
-                .todolist_groups()
-                .ungroup_todolist_group(id("todolistId"), id("groupId"))
-                .await,
-        ),
+        "UngroupTodolistGroup" => {
+            let params = todolist_groups::UngroupTodolistGroupParams {
+                parent_id: optional_exact_int64(&case.query_params, "parent_id")?,
+            };
+            unit(
+                account
+                    .todolist_groups()
+                    .ungroup_todolist_group(id("todolistId"), id("groupId"), &params)
+                    .await,
+            )
+        }
         "GetNavigationPings" => {
             let params = internal::GetNavigationPingsParams::default();
             unit(account.internal().navigation_pings(&params).await)
@@ -875,6 +882,32 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
             unit(account.cards().create(id("columnId"), &request).await)
         }
         "UploadsDownload" => unit(account.uploads().download(id("uploadId")).await),
+
+        // --- attachments: the direct upload (SPEC §18 "Attachment Uploads") -------------
+        // The composite answers its own model, whose `attachable_sgid` a fixture reads.
+        "AttachmentsUpload" => {
+            let options = UploadOptions::new()
+                .filename(string_param(body, "filename"))
+                .content_type(string_param(body, "contentType"));
+            let source = UploadSource::bytes(string_param(body, "data").into_bytes());
+            json(account.attachments().upload(source, options).await?)
+        }
+        "CreateDirectUpload" => {
+            let request: CreateDirectUploadRequestContent =
+                serde_json::from_value(Value::Object(body.clone()))
+                    .map_err(|error| harness(format!("CreateDirectUpload body: {error}")))?;
+            json(account.attachments().create_direct_upload(&request).await?)
+        }
+        "UploadDirectUpload" => unit(
+            account
+                .attachments()
+                .upload_direct_upload(
+                    &string_param(path, "attachableSgid"),
+                    &string_param(body, "contentType"),
+                    string_param(body, "data").into_bytes().into(),
+                )
+                .await,
+        ),
         "DownloadURL" => {
             // An absolute URL the SDK accepts: it rewrites scheme and host to the configured
             // origin (SPEC §14), so only the case's path matters.
@@ -1695,6 +1728,16 @@ fn exact_int64(params: &Params, key: &str) -> Result<i64, Error> {
 }
 
 /// Absent answers `None`; present-but-not-an-integer is still an error.
+/// Which form a schedule entry bound was read in, the summary key every runner
+/// reports for it.
+fn flexible_time_form(bound: &FlexibleTime) -> &'static str {
+    match bound.value() {
+        Some(FlexibleTimeValue::Date(_)) => "date",
+        Some(FlexibleTimeValue::DateTime(_)) => "date-time",
+        None => "neither",
+    }
+}
+
 fn optional_exact_int64(params: &Params, key: &str) -> Result<Option<i64>, Error> {
     match params.get(key) {
         None => Ok(None),
@@ -1824,7 +1867,7 @@ fn summarize_card_table(card_table: &CardTable) -> Value {
     let mut summary = json!({
         "id": card_table.id,
         "title": card_table.title,
-        "lists_count": card_table.lists.as_ref().map_or(0, |lists| lists.len()),
+        "lists_count": card_table.lists.as_ref().map_or(0, Vec::len),
     });
     if let Some(parent) = &card_table.parent {
         summary["parent_id"] = json!(parent.id);
@@ -1871,10 +1914,12 @@ fn summarize_upcoming(result: &GetUpcomingScheduleResponseContent) -> Value {
         summary["entry_summary"] = json!(entry.summary);
         summary["entry_recurring"] = json!(entry.recurring);
         summary["entry_bucket_name"] = json!(entry.bucket.name);
+        summary["entry_starts_at_form"] = json!(flexible_time_form(&entry.starts_at));
     }
     if let Some(occurrence) = result.recurring_schedule_entry_occurrences.first() {
         summary["occurrence_recurring"] = json!(occurrence.recurring);
         summary["occurrence_all_day"] = json!(occurrence.all_day);
+        summary["occurrence_starts_at_form"] = json!(flexible_time_form(&occurrence.starts_at));
         summary["occurrence_starts_at"] = json!(
             occurrence
                 .starts_at

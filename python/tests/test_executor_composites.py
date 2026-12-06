@@ -44,6 +44,8 @@ ROUTES = [
     ("GET", r"/chats/50/lines/42\.json", "404"),
     ("GET", r"/chats\.json", [{"id": 60, "bucket": BUCKET}]),
     ("GET", r"/chats/60/lines/42\.json", LINE),
+    ("POST", r"/attachments/direct_uploads\.json", {"attachable_sgid": "sgid--1", "filename": "a.txt"}),
+    ("PUT", r"/attachments/direct_uploads/sgid--1\.json", "204"),
 ]
 
 
@@ -53,6 +55,8 @@ def answer(request):
         if request.method == method and re.search(pattern.replace(r"\.json", r"(\.json)?") + "$", path):
             if body == "404":
                 return ExecutorResponse(status=404)
+            if body == "204":
+                return ExecutorResponse(status=204)
             if body is None:
                 return ExecutorResponse(status=200, headers={"Content-Type": "text/plain"}, body=b"file")
             return ExecutorResponse(
@@ -136,6 +140,10 @@ CALLS = {
         ),
         4,
     ),
+    "attachments.upload": (
+        lambda a: a.attachments.upload(b"hi", filename="a.txt", request_options=OPTIONS),
+        2,
+    ),
 }
 
 
@@ -158,7 +166,7 @@ def test_the_chat_line_search_reaches_the_dock_and_the_listing():
     ops = [r.operation_id for r in requests]
     assert "GetProject" in ops
     assert "ListCampfires" in ops
-    assert requests[-1].url.split("?")[0].endswith("/chats/60/lines/42")
+    assert requests[-1].url.split("?")[0].endswith("/chats/60/lines/42.json")
 
 
 def test_upload_download_passes_options_to_the_metadata_read_only():
@@ -166,6 +174,140 @@ def test_upload_download_passes_options_to_the_metadata_read_only():
     assert [r.operation_id for r in requests] == ["GetUpload", "DownloadURL"]
     assert requests[0].request_options is OPTIONS
     assert "X-Composite" not in requests[1].headers
+
+
+def test_attachment_upload_creates_then_puts_by_sgid_and_reports_completion():
+    ticks = []
+    requests = run(
+        Recorder(),
+        lambda a: a.attachments.upload(b"hi", filename="a.txt", on_progress=lambda s, t: ticks.append((s, t))),
+    )
+    assert [(r.operation_id, r.method) for r in requests] == [
+        ("CreateDirectUpload", "POST"),
+        ("UploadDirectUpload", "PUT"),
+    ]
+    # The stub matches either spelling, so the path is pinned here.
+    assert requests[1].url.split("?")[0].endswith("/attachments/direct_uploads/sgid--1.json")
+    assert requests[1].body.read() == b"hi"
+    # This executor reads no body, so the composite reports the finished
+    # upload once, itself.
+    assert ticks == [(2, 2)]
+
+
+class StreamingRecorder(Recorder):
+    """Sends a body chunk by chunk, reporting progress, without declaring it."""
+
+    def execute(self, request):
+        if request.body is not None and not isinstance(request.body, bytes | bytearray):
+            b"".join(request.body.chunks())
+        return super().execute(request)
+
+
+class ReadingRecorder(Recorder):
+    """Declares upload progress but reads the body whole, reporting none."""
+
+    supports_upload_progress = True
+
+    def execute(self, request):
+        if request.body is not None and not isinstance(request.body, bytes | bytearray):
+            request.body.read()
+        return super().execute(request)
+
+
+class AsyncStreamingRecorder(AsyncRecorder):
+    async def execute(self, request):  # type: ignore[override]
+        if request.body is not None and not isinstance(request.body, bytes | bytearray):
+            async for _ in request.body.achunks():
+                pass
+        return await super().execute(request)
+
+
+class AsyncReadingRecorder(AsyncRecorder):
+    supports_upload_progress = True
+
+    async def execute(self, request):  # type: ignore[override]
+        if request.body is not None and not isinstance(request.body, bytes | bytearray):
+            request.body.read()
+        return await super().execute(request)
+
+
+class DirectProgressRecorder(Recorder):
+    """Calls the body's on_progress itself, as an app executor may."""
+
+    supports_upload_progress = True
+
+    def execute(self, request):
+        if getattr(request.body, "on_progress", None) is not None:
+            request.body.on_progress(1, request.body.length)
+        return super().execute(request)
+
+
+class AsyncDirectProgressRecorder(AsyncRecorder):
+    supports_upload_progress = True
+
+    async def execute(self, request):  # type: ignore[override]
+        if getattr(request.body, "on_progress", None) is not None:
+            request.body.on_progress(1, request.body.length)
+        return await super().execute(request)
+
+
+def test_attachment_upload_survives_a_raising_callback_an_executor_calls_directly():
+    ex = DirectProgressRecorder()
+    run(ex, lambda a: a.attachments.upload(b"hi", filename="a.txt", on_progress=_raise))
+    assert [r.operation_id for r in ex.requests] == ["CreateDirectUpload", "UploadDirectUpload"]
+
+
+@pytest.mark.asyncio
+async def test_async_attachment_upload_survives_a_raising_callback_an_executor_calls_directly():
+    ex = AsyncDirectProgressRecorder()
+    account = AsyncClient(executor=ex, config=FAST).for_account("999")
+    result = await account.attachments.upload(b"hi", filename="a.txt", on_progress=_raise)
+    assert result.byte_size == 2
+    assert [r.operation_id for r in ex.requests] == ["CreateDirectUpload", "UploadDirectUpload"]
+
+
+def _raise(sent, total):
+    raise RuntimeError("progress UI broke")
+
+
+@pytest.mark.parametrize("executor", [StreamingRecorder, ReadingRecorder, Recorder])
+def test_attachment_upload_reports_its_last_byte_exactly_once(executor):
+    # Completion follows what the body reported, not the executor's flag: one
+    # that streams without declaring it is not reported twice, and one that
+    # declares it but reads the body whole is not left silent.
+    ticks = []
+    run(
+        executor(),
+        lambda a: a.attachments.upload(b"hi", filename="a.txt", on_progress=lambda s, t: ticks.append((s, t))),
+    )
+    assert ticks.count((2, 2)) == 1
+    assert ticks[-1] == (2, 2)
+
+
+@pytest.mark.parametrize("executor", [StreamingRecorder, ReadingRecorder, Recorder])
+def test_attachment_upload_survives_a_raising_progress_callback(executor):
+    result = run(executor(), lambda a: a.attachments.upload(b"hi", filename="a.txt", on_progress=_raise))
+    assert [r.operation_id for r in result] == ["CreateDirectUpload", "UploadDirectUpload"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("executor", [AsyncStreamingRecorder, AsyncReadingRecorder, AsyncRecorder])
+async def test_async_attachment_upload_reports_its_last_byte_exactly_once(executor):
+    ticks = []
+    account = AsyncClient(executor=executor(), config=FAST).for_account("999")
+    await account.attachments.upload(b"hi", filename="a.txt", on_progress=lambda s, t: ticks.append((s, t)))
+    assert ticks.count((2, 2)) == 1
+    assert ticks[-1] == (2, 2)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("executor", [AsyncStreamingRecorder, AsyncReadingRecorder, AsyncRecorder])
+async def test_async_attachment_upload_survives_a_raising_progress_callback(executor):
+    ex = executor()
+    account = AsyncClient(executor=ex, config=FAST).for_account("999")
+    result = await account.attachments.upload(b"hi", filename="a.txt", on_progress=_raise)
+    assert result.byte_size == 2
+    assert [r.operation_id for r in ex.requests] == ["CreateDirectUpload", "UploadDirectUpload"]
 
 
 def test_without_options_a_composite_sends_none():
@@ -222,7 +364,7 @@ def _todo_response(**fields):
 
 
 def test_a_merge_read_bypasses_an_app_cache_and_writes_back_nothing_stale():
-    url = "https://3.basecampapi.com/999/todos/1"
+    url = "https://3.basecampapi.com/999/todos/1.json"
     stale = _todo_response(description="stale description")
 
     def origin(request):
@@ -338,3 +480,82 @@ async def test_async_two_identities_through_one_client_never_share_the_campfire_
             )
         )
     _assert_identities_kept_apart(results, ex.seen)
+
+
+# -- SPEC section 13: an executor's own error passes through every composite ----
+
+
+class AppError(Exception):
+    """The app's own error type: no composite branch may take it for an SDK error."""
+
+
+class FailsAt(Recorder):
+    """Answers as Recorder does, but raises one AppError on request number `at`."""
+
+    def __init__(self, at):
+        super().__init__()
+        self.at = at
+        self.error = AppError(f"offline at request {at}")
+
+    def execute(self, request):
+        self.requests.append(request)
+        if len(self.requests) == self.at:
+            raise self.error
+        return answer(request)
+
+
+class AsyncFailsAt(FailsAt):
+    async def execute(self, request):  # type: ignore[override]
+        return FailsAt.execute(self, request)
+
+
+#: Every composite, the upload download included. The chat-line summarize
+#: walks the 404-means-elsewhere branches (dock read, line reads, listing),
+#: each an `except NotFoundError` a foreign error must not be taken for.
+FAULT_CALLS = {
+    **{name: call for name, (call, _) in CALLS.items()},
+    "uploads.download (metadata read)": lambda a: a.uploads.download(upload_id=11, request_options=OPTIONS),
+}
+
+
+def _request_count(call):
+    return len(run(Recorder(), call))
+
+
+@pytest.mark.parametrize("name", sorted(FAULT_CALLS))
+def test_an_executor_error_at_any_request_reaches_the_caller_as_itself(name):
+    call = FAULT_CALLS[name]
+    # The download's hop 1 keeps the fixed network error (SPEC sections 9, 14).
+    total = _request_count(call) - (1 if name.startswith("uploads.download") else 0)
+    assert total >= 1
+    for at in range(1, total + 1):
+        ex = FailsAt(at)
+        with pytest.raises(AppError) as info:
+            run(ex, call)
+        assert info.value is ex.error, (name, at)
+        assert info.value.__cause__ is None, (name, at)
+        assert len(ex.requests) == at, (name, at, [r.url for r in ex.requests])
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "call",
+    [
+        lambda a: a.todos.update(todo_id=1, content="x"),
+        lambda a: a.cards.update(card_id=5, title="x"),
+        lambda a: a.schedules.update_entry(entry_id=4, summary="x"),
+        lambda a: a.comments.create_with_mentions(recording_id=9, content="hi", mentions=[8]),
+        lambda a: a.recordings.summarize(bucket_id=7, recording_id=42, recording_type="Chat::Lines::Text"),
+        lambda a: a.uploads.download(upload_id=11),
+    ],
+)
+async def test_async_composites_pass_an_executor_error_through(call):
+    count = AsyncRecorder()
+    await call(AsyncClient(executor=count, config=FAST).for_account("999"))
+    total = len([r for r in count.requests if r.operation_id != "DownloadURL"])
+    for at in range(1, total + 1):
+        ex = AsyncFailsAt(at)
+        with pytest.raises(AppError) as info:
+            await call(AsyncClient(executor=ex, config=FAST).for_account("999"))
+        assert info.value is ex.error
+        assert len(ex.requests) == at

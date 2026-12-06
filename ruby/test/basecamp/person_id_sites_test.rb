@@ -18,7 +18,7 @@ class PersonIdSitesTest < Minitest::Test
   # --- single object -------------------------------------------------------
 
   def test_an_untagged_string_creator_id_is_the_integer_it_spells
-    stub_get("/12345/comments/1", response_body: { "id" => 1, "creator" => { "id" => "7", "name" => "A" } })
+    stub_get("/12345/comments/1.json", response_body: { "id" => 1, "creator" => { "id" => "7", "name" => "A" } })
 
     comment = @account.comments.get(comment_id: 1)
 
@@ -29,7 +29,7 @@ class PersonIdSitesTest < Minitest::Test
     # FlexibleInt64 writes 0 on ErrSyntax and nothing else; the system_label
     # belongs to the personable_type normalizer, which this person does not
     # reach.
-    stub_get("/12345/comments/1", response_body: { "creator" => { "id" => "basecamp", "name" => "A" } })
+    stub_get("/12345/comments/1.json", response_body: { "creator" => { "id" => "basecamp", "name" => "A" } })
 
     creator = @account.comments.get(comment_id: 1)["creator"]
 
@@ -38,7 +38,7 @@ class PersonIdSitesTest < Minitest::Test
   end
 
   def test_an_out_of_range_string_id_fails_the_read
-    stub_get("/12345/comments/1", response_body: { "creator" => { "id" => RANGE, "name" => "A" } })
+    stub_get("/12345/comments/1.json", response_body: { "creator" => { "id" => RANGE, "name" => "A" } })
 
     error = assert_raises(Basecamp::ApiError) { @account.comments.get(comment_id: 1) }
 
@@ -49,7 +49,7 @@ class PersonIdSitesTest < Minitest::Test
   end
 
   def test_a_tagged_out_of_range_string_the_normalizer_left_now_fails_the_read
-    stub_get("/12345/comments/1",
+    stub_get("/12345/comments/1.json",
       response_body: { "creator" => { "id" => RANGE, "personable_type" => "User" } })
 
     assert_raises(Basecamp::ApiError) { @account.comments.get(comment_id: 1) }
@@ -58,7 +58,7 @@ class PersonIdSitesTest < Minitest::Test
   def test_a_non_integer_number_null_or_boolean_id_fails_the_read
     [ 1024.0, 1e3, 2**63, nil, true, [ 1 ], {} ].each do |id|
       WebMock.reset!
-      stub_get("/12345/comments/1", response_body: { "creator" => { "id" => id } })
+      stub_get("/12345/comments/1.json", response_body: { "creator" => { "id" => id } })
 
       assert_raises(Basecamp::ApiError, "an id of #{id.inspect}") { @account.comments.get(comment_id: 1) }
     end
@@ -69,26 +69,26 @@ class PersonIdSitesTest < Minitest::Test
     # decode this tier does for no field.
     [ { "creator" => { "name" => "A" } }, { "creator" => nil }, { "creator" => 5 }, {} ].each do |body|
       WebMock.reset!
-      stub_get("/12345/comments/1", response_body: body)
+      stub_get("/12345/comments/1.json", response_body: body)
 
       assert_equal body, @account.comments.get(comment_id: 1)
     end
   end
 
   def test_a_mutation_response_is_decoded_too
-    stub_put("/12345/comments/1", response_body: { "creator" => { "id" => "7" } })
+    stub_put("/12345/comments/1.json", response_body: { "creator" => { "id" => "7" } })
 
     assert_equal 7, @account.comments.update(comment_id: 1, content: "x")["creator"]["id"]
   end
 
   def test_the_body_itself_can_be_the_person
-    stub_get("/12345/people/9", response_body: { "id" => "9", "name" => "A" })
+    stub_get("/12345/people/9.json", response_body: { "id" => "9", "name" => "A" })
 
     assert_equal 9, @account.people.get(person_id: 9)["id"]
   end
 
   def test_nested_array_sites_are_decoded
-    stub_get("/12345/card_tables/cards/1", response_body: {
+    stub_get("/12345/card_tables/cards/1.json", response_body: {
       "assignees" => [ { "id" => "1" }, { "id" => "+2" } ],
       "steps" => [
         { "assignees" => [ { "id" => "3" } ], "completer" => { "id" => "4" }, "creator" => { "id" => "5" } },
@@ -154,7 +154,7 @@ class PersonIdSitesTest < Minitest::Test
   end
 
   def test_a_gauge_needle_creator_is_decoded_once
-    stub_get("/12345/gauge_needles/1", response_body: { "creator" => { "id" => "-5" } })
+    stub_get("/12345/gauge_needles/1.json", response_body: { "creator" => { "id" => "-5" } })
 
     assert_equal(-5, @account.gauges.get_gauge_needle(needle_id: 1)["creator"]["id"])
   end

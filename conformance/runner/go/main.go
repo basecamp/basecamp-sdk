@@ -143,6 +143,9 @@ type Assertion struct {
 	// Index selects which captured request to inspect for header assertions.
 	// Defaults to 0 (first request); negative values index from the end.
 	Index *int `json:"index,omitempty"`
+	// Encoding is requestBodyRaw's encoding of Expected: "utf8" (default) or
+	// "base64".
+	Encoding string `json:"encoding,omitempty"`
 }
 
 // resolveIndex normalizes a request index against n captured requests.
@@ -419,6 +422,7 @@ func runTest(tc TestCase) TestResult {
 	var requestQueries []url.Values
 	var requestMethods []string
 	var requestBodies []map[string]interface{}
+	var requestRawBodies [][]byte
 	var requestHeaders []http.Header
 	// foreignCount counts the requests the second origin received, and
 	// foreignOrigin is that origin, which {{foreignOrigin}} resolves to.
@@ -438,10 +442,19 @@ func runTest(tc TestCase) TestResult {
 	responseIndex := 0
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Capture the request body (decoded as JSON when possible) so
-		// requestBody / requestBodyAbsent assertions can inspect it.
+		// requestBody / requestBodyAbsent assertions can inspect it, and its
+		// raw bytes for requestBodyRaw.
 		var body map[string]interface{}
+		rawBody := []byte{}
 		if r.Body != nil {
-			if raw, err := io.ReadAll(r.Body); err == nil && len(raw) > 0 {
+			raw, err := io.ReadAll(r.Body)
+			if err != nil {
+				// A body that couldn't be read must not pass as an empty one.
+				http.Error(w, "conformance runner: reading the request body: "+err.Error(), http.StatusInternalServerError)
+				return
+			}
+			if len(raw) > 0 {
+				rawBody = raw
 				dec := json.NewDecoder(bytes.NewReader(raw))
 				dec.UseNumber()
 				_ = dec.Decode(&body)
@@ -457,6 +470,7 @@ func runTest(tc TestCase) TestResult {
 		requestQueries = append(requestQueries, r.URL.Query())
 		requestMethods = append(requestMethods, r.Method)
 		requestBodies = append(requestBodies, body)
+		requestRawBodies = append(requestRawBodies, rawBody)
 		requestHeaders = append(requestHeaders, r.Header.Clone())
 		idx := responseIndex
 		responseIndex++
@@ -617,7 +631,7 @@ func runTest(tc TestCase) TestResult {
 
 	// Run assertions
 	for _, assertion := range tc.Assertions {
-		if result := checkAssertion(tc, assertion, opResult, requestCount, requestTimes, requestPaths, requestQueries, requestMethods, requestBodies, requestHeaders, foreignCount); result != nil {
+		if result := checkAssertion(tc, assertion, opResult, requestCount, requestTimes, requestPaths, requestQueries, requestMethods, requestBodies, requestRawBodies, requestHeaders, foreignCount); result != nil {
 			return *result
 		}
 	}
@@ -2109,12 +2123,14 @@ func executeOperation(ctx context.Context, account *basecamp.AccountClient, tc T
 			summary["entry_summary"] = entry.Summary
 			summary["entry_recurring"] = entry.Recurring
 			summary["entry_bucket_name"] = entry.Bucket.Name
+			summary["entry_starts_at_form"] = flexibleTimeForm(entry.StartsAt)
 		}
 		if len(result.RecurringScheduleEntryOccurrences) > 0 {
 			occurrence := result.RecurringScheduleEntryOccurrences[0]
 			summary["occurrence_recurring"] = occurrence.Recurring
 			summary["occurrence_all_day"] = occurrence.AllDay
 			summary["occurrence_starts_at"] = occurrence.StartsAt.Format("2006-01-02")
+			summary["occurrence_starts_at_form"] = flexibleTimeForm(occurrence.StartsAt)
 		}
 		if len(result.Assignables) > 0 {
 			assignable := result.Assignables[0]
@@ -2263,6 +2279,36 @@ func executeOperation(ctx context.Context, account *basecamp.AccountClient, tc T
 			return operationResult{err: copyErr}
 		}
 		return operationResult{err: nil}
+
+	case "AttachmentsUpload":
+		data := getStringParam(tc.RequestBody, "data")
+		uploaded, err := account.Attachments().Upload(ctx, basecamp.BytesBody("", []byte(data)), &basecamp.UploadOptions{
+			Filename:    getStringParam(tc.RequestBody, "filename"),
+			ContentType: getStringParam(tc.RequestBody, "contentType"),
+		})
+		if err != nil {
+			return operationResult{err: err}
+		}
+		return operationResult{result: uploaded}
+
+	case "UploadDirectUpload":
+		err := account.Attachments().UploadDirectUpload(ctx,
+			getStringParam(tc.PathParams, "attachableSgid"),
+			getStringParam(tc.RequestBody, "contentType"),
+			[]byte(getStringParam(tc.RequestBody, "data")))
+		return operationResult{err: err}
+
+	case "CreateDirectUpload":
+		blob, _ := tc.RequestBody["blob"].(map[string]interface{})
+		created, err := account.Attachments().CreateDirectUpload(ctx, &basecamp.DirectUploadBlob{
+			Filename:    getStringParam(blob, "filename"),
+			ByteSize:    getInt64Param(blob, "byte_size"),
+			ContentType: getStringParam(blob, "content_type"),
+		})
+		if err != nil {
+			return operationResult{err: err}
+		}
+		return operationResult{result: created}
 
 	case "RecordingsSummarize":
 		ref := basecamp.RecordingRef{
@@ -2501,7 +2547,11 @@ func executeOperation(ctx context.Context, account *basecamp.AccountClient, tc T
 	case "UngroupTodolistGroup":
 		todolistID := getInt64Param(tc.PathParams, "todolistId")
 		groupID := getInt64Param(tc.PathParams, "groupId")
-		err := account.TodolistGroups().Ungroup(ctx, todolistID, groupID)
+		var opts *basecamp.UngroupOptions
+		if _, ok := tc.QueryParams["parent_id"]; ok {
+			opts = &basecamp.UngroupOptions{ParentID: getInt64Param(tc.QueryParams, "parent_id")}
+		}
+		err := account.TodolistGroups().Ungroup(ctx, todolistID, groupID, opts)
 		return operationResult{err: err}
 
 	case "GetNavigationPings":
@@ -2579,12 +2629,23 @@ func checkAssertion(
 	requestQueries []url.Values,
 	requestMethods []string,
 	requestBodies []map[string]interface{},
+	requestRawBodies [][]byte,
 	requestHeaders []http.Header,
 	foreignCount int,
 ) *TestResult {
 	sdkErr := opResult.err
 
 	switch assertion.Type {
+	case "requestBodyRaw":
+		if msg := requestBodyRawFailure(assertion, requestRawBodies); msg != "" {
+			return fail(tc, msg)
+		}
+
+	case "requestHeaderValue":
+		if msg := requestHeaderValueFailure(assertion, requestHeaders); msg != "" {
+			return fail(tc, msg)
+		}
+
 	case "requestCount":
 		// The Go SDK auto-paginates list operations, so a fixture that counts
 		// first-page requests only is inapplicable — but ONLY its count is.
@@ -2845,6 +2906,8 @@ func checkAssertion(
 				actual = sdkError.Code
 			case "message":
 				actual = sdkError.Message
+			case "hint":
+				actual = sdkError.Hint
 			case "requestId":
 				actual = sdkError.RequestID
 			case "retryAfter":
@@ -3184,6 +3247,15 @@ func getExactInt64Param(params map[string]interface{}, key string) (int64, error
 }
 
 // getInt64Param extracts an int64 parameter from a map (JSON numbers are json.Number or float64)
+// flexibleTimeForm names which form a schedule entry bound was read in, the
+// summary key every runner reports for it.
+func flexibleTimeForm(ft interface{ DateOnly() bool }) string {
+	if ft.DateOnly() {
+		return "date"
+	}
+	return "date-time"
+}
+
 func getInt64Param(params map[string]interface{}, key string) int64 {
 	if val, ok := params[key]; ok {
 		switch n := val.(type) {

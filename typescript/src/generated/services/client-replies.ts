@@ -153,7 +153,7 @@ export class ClientRepliesService extends BaseService {
         resourceId: replyId,
       },
       (init) =>
-        this.client.GET("/buckets/{bucketId}/client/recordings/{recordingId}/replies/{replyId}", {
+        this.client.GET("/buckets/{bucketId}/client/recordings/{recordingId}/replies/{replyId}.json", {
           ...init,
           params: {
             path: { bucketId, recordingId, replyId },

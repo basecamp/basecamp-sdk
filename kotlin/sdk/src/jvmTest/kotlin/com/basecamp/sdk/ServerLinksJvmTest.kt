@@ -31,12 +31,6 @@ class ServerLinksJvmTest {
     private companion object {
         /** Schemas whose Kotlin model has another name (Config.kt TYPE_ALIASES). */
         val MODEL_RENAMES = mapOf("QuestionAnswer" to "Answer")
-
-        /** Schemas carrying links that the Kotlin SDK does not model at all (their operations return JsonElement). */
-        val UNMODELED = setOf(
-            "CloudFile", "Gauge", "GaugeNeedle", "GoogleDocument",
-            "NavigationPingRecent", "NavigationPingUnread",
-        )
     }
 
     private data class CompileResult(val exitCode: ExitCode, val messages: List<String>)
@@ -132,8 +126,7 @@ class ServerLinksJvmTest {
             runCatching { Class.forName("com.basecamp.sdk.generated.models.${MODEL_RENAMES[schema] ?: schema}") }.getOrNull()
         // The unmodeled list may only shrink: a schema on it that gains a model
         // fails here until it is taken off, and then its accessor is checked.
-        assertEquals(emptyList(), UNMODELED.filter { modelClass(it) != null }, "now modeled; remove from UNMODELED")
-        val missing = members.filter { it.first !in UNMODELED }.filterNot { (schema, _, kind) ->
+        val missing = members.filterNot { (schema, _, kind) ->
             val cls = modelClass(schema)
             // A value-class-typed getter is name-mangled on the JVM (getBookmarkLink-<hash>).
             cls != null && cls.methods.any { it.name == "get${kind}Link" || it.name.startsWith("get${kind}Link-") }

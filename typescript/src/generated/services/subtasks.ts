@@ -228,7 +228,7 @@ export class SubtasksService extends BaseService {
         resourceId: subtaskId,
       },
       (init) =>
-        this.client.GET("/subtasks/{subtaskId}", {
+        this.client.GET("/subtasks/{subtaskId}.json", {
           ...init,
           params: {
             path: { subtaskId },
@@ -265,7 +265,7 @@ export class SubtasksService extends BaseService {
         resourceId: subtaskId,
       },
       (init) =>
-        this.client.PUT("/subtasks/{subtaskId}", {
+        this.client.PUT("/subtasks/{subtaskId}.json", {
           ...init,
           params: {
             path: { subtaskId },
@@ -303,7 +303,7 @@ export class SubtasksService extends BaseService {
         resourceId: subtaskId,
       },
       (init) =>
-        this.client.DELETE("/subtasks/{subtaskId}", {
+        this.client.DELETE("/subtasks/{subtaskId}.json", {
           ...init,
           params: {
             path: { subtaskId },

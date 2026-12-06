@@ -53,7 +53,7 @@ impl<'a> FoldersService<'a> {
     /// The projects themselves are not deleted and are not moved back out onto the
     /// home screen; they simply stop appearing there until pinned again.
     ///
-    /// `DELETE /stacks/{folderId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `DELETE /stacks/{folderId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn delete_folder(&self, folder_id: i64) -> Result<(), Error> {
         let operation = self.client.operation(&routes::DELETE_FOLDER, &[&folder_id]);
         self.client.send_unit(operation).await
@@ -61,7 +61,7 @@ impl<'a> FoldersService<'a> {
 
     /// Get one folder, with the projects grouped inside it expanded under `projects`.
     ///
-    /// `GET /stacks/{folderId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `GET /stacks/{folderId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn get_folder(&self, folder_id: i64) -> Result<GetFolderResponseContent, Error> {
         let operation = self.client.operation(&routes::GET_FOLDER, &[&folder_id]);
         self.client.send(operation).await
@@ -84,7 +84,7 @@ impl<'a> FoldersService<'a> {
     /// `name` is the only writable attribute; a folder's projects, ordering, and
     /// image are managed elsewhere and an image parameter sent here is ignored.
     ///
-    /// `PUT /stacks/{folderId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `PUT /stacks/{folderId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn update_folder(
         &self,
         folder_id: i64,

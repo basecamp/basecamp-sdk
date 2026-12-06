@@ -122,7 +122,7 @@ final class ServiceFakeTests: XCTestCase {
 
         XCTAssertEqual(name, "Test Project")
         XCTAssertEqual(transport.requests.count, 1)
-        XCTAssertEqual(transport.lastRequest?.request.url?.path, "/999999999/projects/100")
+        XCTAssertEqual(transport.lastRequest?.request.url?.path, "/999999999/projects/100.json")
     }
 
     /// The conformance is what the protocol is for, and it is emitted per

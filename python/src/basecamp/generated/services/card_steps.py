@@ -68,7 +68,7 @@ class CardStepsService(BaseService):
         return self._request(
             OperationInfo(service="cardsteps", operation="get", is_mutation=False, resource_id=step_id),
             "GET",
-            f"/card_tables/steps/{step_id}",
+            f"/card_tables/steps/{step_id}.json",
             operation="GetCardStep",
             request_options=request_options,
         )
@@ -93,7 +93,7 @@ class CardStepsService(BaseService):
         return self._request(
             OperationInfo(service="cardsteps", operation="update", is_mutation=True, resource_id=step_id),
             "PUT",
-            f"/card_tables/steps/{step_id}",
+            f"/card_tables/steps/{step_id}.json",
             json_body=self._compact(title=title, due_on=due_on, assignee_ids=assignee_ids),
             operation="UpdateCardStep",
             request_options=request_options,
@@ -175,7 +175,7 @@ class AsyncCardStepsService(AsyncBaseService):
         return await self._request(
             OperationInfo(service="cardsteps", operation="get", is_mutation=False, resource_id=step_id),
             "GET",
-            f"/card_tables/steps/{step_id}",
+            f"/card_tables/steps/{step_id}.json",
             operation="GetCardStep",
             request_options=request_options,
         )
@@ -200,7 +200,7 @@ class AsyncCardStepsService(AsyncBaseService):
         return await self._request(
             OperationInfo(service="cardsteps", operation="update", is_mutation=True, resource_id=step_id),
             "PUT",
-            f"/card_tables/steps/{step_id}",
+            f"/card_tables/steps/{step_id}.json",
             json_body=self._compact(title=title, due_on=due_on, assignee_ids=assignee_ids),
             operation="UpdateCardStep",
             request_options=request_options,

@@ -108,7 +108,7 @@ impl<'a> TodosService<'a> {
 
     /// Get a single todo by id
     ///
-    /// `GET /todos/{todoId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `GET /todos/{todoId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn get(&self, todo_id: i64) -> Result<GetTodoResponseContent, Error> {
         let operation = self.client.operation(&routes::GET_TODO, &[&todo_id]);
         self.client.send(operation).await
@@ -221,7 +221,7 @@ impl<'a> TodosService<'a> {
     /// a concurrent write between the GET and PUT is overwritten (last write
     /// wins for the whole representation; the window is one round-trip).
     ///
-    /// `PUT /todos/{todoId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    /// `PUT /todos/{todoId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn replace(
         &self,
         todo_id: i64,
