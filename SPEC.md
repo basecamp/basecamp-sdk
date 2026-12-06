@@ -2887,8 +2887,8 @@ is refused with `usage`, naming the status, before §6 maps anything, because it
 in the executor, not an answer from the API. Every SDK applies the same range.
 
 **Bodies.** Every operation with a JSON body hands the executor `bytes`. The raw-body
-operations (`CreateAttachment` and `CreateCampfireUpload`, `application/octet-stream`)
-also take a RequestBody the caller builds, from a file or a stream, with `onProgress`, so
+operations (`CreateAttachment`, `CreateCampfireUpload` and `UploadDirectUpload`,
+`application/octet-stream`) also take a RequestBody the caller builds, from a file or a stream, with `onProgress`, so
 a large upload is never held in memory and its progress reaches the caller's UI. The
 default executor reads a stream body by calling `open` once per attempt, and reports
 progress where its HTTP stack can (Swift, Kotlin). An app executor must deliver every byte
@@ -2904,7 +2904,8 @@ client's executor capability and shows an indeterminate state otherwise.
 **Downloads.** The download helpers (§14) send hop 1 through the executor, as the API
 request it is; if the executor returns the 3xx, the SDK reads `Location` and fetches
 hop 2 itself through its bare Transport, unauthenticated, as §14 says; if the executor
-followed the redirect, its final response is the file. OAuth and token endpoints (§16)
+followed the redirect, its final response is the file. §14 "Hop Transports" says which
+transport carries each hop, with or without an executor. OAuth and token endpoints (§16)
 never go through an executor: they are not API operations.
 
 **Executor conformance `[conformance]`.** Each SDK ships an executor conformance suite an
@@ -3109,7 +3110,7 @@ END
 - **No retry, hooks or cache.** The app's runtime sends it; `decode` maps whatever comes back, once. A 2xx decodes to `Output`; anything else is the `BasecampError` §6 makes of it.
 - **Authorization is fixed at prepare time.** A token that expires before the runtime sends it comes back 401, which decodes as `auth_required`; prepare again. A client whose auth is owned by an app executor (§13 "Request Executor") prepares without `Authorization` and the app's runtime adds its own.
 - **A serialized prepared upload carries no credential.** `PreparedUpload` serializes (for a task description or WorkManager `Data`) to its account, origin, sgid, file reference, filename, content type, size and `Content-MD5` — never `Authorization`, never the bytes. After a relaunch, `attachments.authorize(prepared)` builds the PUT again with fresh credentials; that is also the answer to a 401.
-- **A prepared upload PUT is never redirected.** It is meant to reach the configured origin and nothing else; Basecamp answers the direct-upload route itself, so a 3xx there is something in between, and following it sends the file, with a 307 or 308 its headers too, where the upload was not addressed. Swift's own transport refuses such a redirect, and Swift ships the same rule for an app's task delegate (`DirectUploadRedirects`) and a completion check (`PreparedUpload.decode(response:request:body:)`) that refuses an answer from any URL but the PUT's, so a redirected upload is never taken for success. Apple asks a delegate about redirects only for tasks in default and ephemeral sessions; a background session follows them itself, so there the completion check is the only guard, and it cannot stop the bytes being sent.
+- **A prepared upload PUT is never redirected.** It is meant to reach the configured origin and nothing else; Basecamp answers the direct-upload route itself, so a 3xx there is something in between, and following it sends the file, with a 307 or 308 its headers too, where the upload was not addressed. Swift's own transport refuses such a redirect, and Swift ships the same rule for an app's task delegate (`DirectUploadRedirects`) and a completion check (`PreparedUpload.decode(response:request:body:)`) that refuses an answer from any URL but the PUT's, so a redirected upload is never taken for success. Kotlin ships the same completion check as `PreparedUpload.decode(status, requestUrl, responseUrl, …)`, and `PreparedRequest.decode(status, headers, body, responseUrl)` for any prepared request: an answer from another URL, or an upload PUT sent off the account's origin, is `api_error`, never success, and an OkHttp runtime should also set `followRedirects(false)`, since only that keeps the bytes from being sent there. Apple asks a delegate about redirects only for tasks in default and ephemeral sessions; a background session follows them itself, so there the completion check is the only guard, and it cannot stop the bytes being sent.
 
 Swift and Kotlin ship it for `UploadDirectUpload`, the one operation an app hands to a transfer service today. Both generators emit the `prepare` sibling for every operation that takes a raw body, so `CreateAttachment` and `CreateCampfireUpload` get one too. The other SDKs run in processes that outlive their transfers, and get `upload` alone.
 
@@ -3195,7 +3196,7 @@ by that endpoint — the region and virtual-host redirects that make "S3 redirec
 are artefacts of AWS's multi-region addressing, which this store does not have — and nothing
 redirecting sits in front of it. Local and test environments never reach hop 2 at all:
 `respond_with_download_on_disk` sends the body on hop 1. The strongest evidence is empirical,
-though: Kotlin (by design, reusing hop 1's `followRedirects = false` client) and Ruby (by
+though: Kotlin (by design, with `followRedirects = false` on its hop-2 client) and Ruby (by
 `Net::HTTP`'s default) have refused hop-2 redirects since #178 introduced the download path, with
 no download reported broken.
 
@@ -3203,6 +3204,48 @@ no download reported broken.
 it, a region move — every SDK fails loudly with the redirect's status and the "not followed" message rather than
 quietly following somewhere. That is deliberate: the remedy is then a spec change argued from the new
 evidence, with a destination policy attached, not a default that happened to work.
+
+### Hop Transports
+
+Which transport carries each hop when the caller brought their own, decided by what each hop is.
+
+**Hop 1 is an API request**, so it goes where every other API request goes: through the app
+executor when one is set (§13 "Downloads"), otherwise on the caller's injected client with all its
+request-level layers (plugins, middleware, interceptors, its own timeout). The SDK's configured
+timeout bounds it only on a client the SDK built, as on any other API request. Only the redirect
+policy differs: hop 1 never follows (Redirect Handling, §13).
+
+**Hop 2 is not an API request** and must carry no credential, so it goes on the caller's connection
+layer alone: none of the caller's request-level layers, which are where an app adds its own
+credentials (an auth plugin, a cookie jar, default headers), and never the executor. The caller's
+connection-level settings (an engine's timeouts, proxy and TLS) apply, and the SDK's configured
+timeout bounds it. Where the SDK has to build hop 2's transport (under an app executor) and the
+platform has none to build it on, the download fails with `usage`, raised before any request and
+never as `network`, since no retry would find a transport.
+
+Kotlin: hop 1 runs on the caller's configuration replayed onto the same engine with
+`followRedirects = false; expectSuccess = false`. `HttpClient.config` is Ktor's one way to replay
+it, but the client it builds inherits the caller's `manageEngine`, and a managing client closes an
+engine Ktor doesn't reference-count when its job ends. So the SDK takes the replayed configuration
+from inside `config`'s block and builds the client with the public constructor, which manages no
+engine. That client is released (its job completed) and never closed, because `close()` would also
+close the replayed plugins, whose state can be the caller's own object (a cookie storage passed in).
+State a plugin creates inside the configuration block is rebuilt for each download: a cookie
+storage the caller didn't pass in starts empty, and a bearer `Auth` provider starts with no cached
+tokens, so its `loadTokens` runs again, and a refresh on hop 1 isn't seen by the caller's client. State a plugin
+creates inside the configuration block (a cookie storage not passed in) starts fresh on it. A
+`ResponseException` from the caller's own response validator is taken as its response. Ktor's
+`followRedirects` governs only the `HttpRedirect` it installs itself, so a caller's explicit
+`HttpRedirect` would follow hop 1's redirect to the storage host with every plugin aboard: on such a
+client hop 1 runs on the engine alone, as hop 2 does, authenticated by the SDK. Hop 2 runs on `HttpClient(engine)` with no plugins, `followRedirects = false` and
+`BasecampConfig.timeout`. `DefaultExecutor` sends hop 1 the same way on its own client. Under an
+app executor, hop 2 runs on a client built on first use from the classpath's engine; with none on
+the classpath, the download fails with `BasecampException.Usage` naming the remedies: add an
+engine, or have the executor follow the redirect.
+
+This section was written for Kotlin, and the other SDKs haven't been audited against it. Two known
+exceptions: TypeScript's hop 2 sets no timeout (`download.ts`), and the release review reports, without
+verifying it, that Rust maps a missing hop-2 client to `network`.
 
 ### DownloadResult RECORD
 
@@ -4114,7 +4157,7 @@ bc3's direct upload is the API's upload path: `CreateDirectUpload` makes an atta
 
 There is no server-side type or size refusal to map, and the SDK invents none. bc3 refuses a create with an empty filename or a `byte_size` that isn't a non-negative integer (400); the composite refuses both as `usage` before any request, so neither reaches it. The PUT's sgid can upload for 24 hours after the create, and only the sgid the create answered can: after that, or for any other sgid, the PUT is 404. It never expires as an embed handle.
 
-**`Content-MD5`.** A PUT that never stored its file may be sent again for the same sgid. Once a file is stored, bc3 answers a PUT 204, storing nothing and reading no body, only when its `Content-MD5` header (RFC 1864: the base64 of the file's 16-byte MD5) names that file; a missing, malformed or different one is 403 (basecamp/bc3#14821). So the composite sends `Content-MD5` on every PUT, which is what makes a PUT whose answer was lost safe to resend. It hashes the source before the create, so a source it cannot read fails before anything is staged, and a prepared PUT (§13 "Prepared Requests") carries the header to the app's transfer service. A source that can be read twice (bytes, a file, a stream factory, a seekable stream returned to where it stood) is read once for the digest, without progress reports; a one-shot stream, which the SDK cannot read twice without holding it, goes without the header, and no resend of it is possible anyway. The header rides the PUT's request options: a copy of the caller's, with any caller `Content-MD5` (in any case) replaced, handed to the PUT alone, never the create. A caller of the generated `uploadDirectUpload` makes its own resends safe the same way, with `Content-MD5` in `requestOptions.headers`. Each SDK hashes with its platform's MD5 wherever one exists (Go, Python and Ruby's standard libraries, CryptoKit on Apple platforms, `MessageDigest` on the JVM and Android, `node:crypto` in Node, RustCrypto's `md-5` crate in Rust) and falls back to an RFC 1321 implementation of its own only where none does (Swift on Linux, Kotlin's other targets, TypeScript in a browser). Every path hashes incrementally, never holding the whole file, and every path, platform and fallback alike, is tested against `conformance/vectors/content-md5.json`.
+**`Content-MD5`.** A PUT that never stored its file may be sent again for the same sgid. Once a file is stored, bc3 answers a PUT 204, storing nothing and reading no body, only when its `Content-MD5` header (RFC 1864: the base64 of the file's 16-byte MD5) names that file; a missing, malformed or different one is 403 (basecamp/bc3#14821). So the composite sends `Content-MD5` on every PUT, which is what makes a PUT whose answer was lost safe to resend. It hashes the source before the create, so a source it cannot read fails before anything is staged, and a prepared PUT (§13 "Prepared Requests") carries the header to the app's transfer service. A source that can be read twice (bytes, a file, a stream factory, a seekable stream returned to where it stood) is read once for the digest, without progress reports; a one-shot stream, which the SDK cannot read twice without holding it, goes without the header, and no resend of it is possible anyway. Such a stream is sent once: no retry, no token-refresh replay, no 307/308 resend. Its answer still reaches the caller as §6 maps it, with the status, `retryable` and `retryAfter` the server gave, so a caller holding the source can retry itself; an app executor is handed a retry policy of one attempt for it. The header rides the PUT's request options: a copy of the caller's, with any caller `Content-MD5` (in any case) replaced, handed to the PUT alone, never the create. A caller of the generated `uploadDirectUpload` makes its own resends safe the same way, with `Content-MD5` in `requestOptions.headers`. Each SDK hashes with its platform's MD5 wherever one exists (Go, Python and Ruby's standard libraries, CryptoKit on Apple platforms, `MessageDigest` on the JVM and Android, `node:crypto` in Node, RustCrypto's `md-5` crate in Rust) and falls back to an RFC 1321 implementation of its own only where none does (Swift on Linux, Kotlin's other targets, TypeScript in a browser). Every path hashes incrementally, never holding the whole file, and every path, platform and fallback alike, is tested against `conformance/vectors/content-md5.json`.
 
 The PUT is idempotent with that header, so §7 resends it, each time from byte zero and with the same header, which needs a source it can open again (`RequestBody`'s `open`). Ruby is the exception, as it is for its other raw bodies: it sends the PUT once and raises what it answered, carrying the upload's sgid, content type and `Content-MD5` on the error, so a caller can resend with `upload_direct_upload`, the same bytes and that header. Cancellation is the language's own and leaves the staged attachment for bc3 to delete after 30 days.
 

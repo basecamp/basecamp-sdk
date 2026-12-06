@@ -133,6 +133,9 @@ module Basecamp
           )
         end
 
+        # The answer is not decoded, so an array, a string or null reaches here as is.
+        raise ApiError.new("CreateDirectUpload answered without a direct upload object") unless created.is_a?(Hash)
+
         sgid = created["attachable_sgid"]
         raise ApiError.new("CreateDirectUpload answered no attachable_sgid") unless sgid.is_a?(String) && !sgid.empty?
 

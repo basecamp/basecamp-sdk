@@ -17,7 +17,17 @@ import pytest
 import respx
 
 from basecamp import AsyncClient, Client, Config, UploadedAttachment
-from basecamp.errors import ForbiddenError, LimitExceededError, NotFoundError, UsageError
+from basecamp.errors import (
+    ApiError,
+    AuthError,
+    ForbiddenError,
+    LimitExceededError,
+    NetworkError,
+    NotFoundError,
+    RateLimitError,
+    UsageError,
+)
+from basecamp.executor import ExecutorResponse
 from basecamp.request_options import RequestOptions
 from basecamp.services.attachments import (
     STORAGE_LIMIT_HINT,
@@ -581,3 +591,124 @@ class TestAsyncUpload:
         with pytest.raises(UsageError):
             await async_account().attachments.upload(lambda: iter([DATA]), filename="logo.png")
         assert not create.called
+
+
+def _pipe(data: bytes = DATA):
+    """A handle that cannot seek: read once, so a resend of it is impossible."""
+    read_fd, write_fd = os.pipe()
+    os.write(write_fd, data)
+    os.close(write_fd)
+    return os.fdopen(read_fd, "rb", buffering=0)
+
+
+class _Refreshing:
+    refreshable = True
+
+    def __init__(self):
+        self.refreshes = 0
+
+    def access_token(self) -> str:
+        return "new-token" if self.refreshes else "old-token"
+
+    def refresh(self) -> bool:
+        self.refreshes += 1
+        return True
+
+
+class TestOneShotStream:
+    """A handle that cannot seek is sent once (SPEC section 18): the server's
+    answer to that one send reaches the caller as section 6 maps it, never a
+    usage error from a resend that cannot be made."""
+
+    @respx.mock
+    def test_a_503_keeps_its_status_retryable_flag_and_retry_after(self):
+        respx.post(CREATE_URL).mock(return_value=httpx.Response(200, json=created()))
+        put = respx.put(PUT_URL).mock(return_value=httpx.Response(503, headers={"Retry-After": "7"}))
+
+        with _pipe() as pipe, pytest.raises(ApiError) as caught:
+            account(base_delay=0.001, max_jitter=0.0).attachments.upload(pipe, filename="logo.png", size=12)
+
+        assert not isinstance(caught.value, UsageError)
+        assert caught.value.http_status == 503
+        assert caught.value.retryable is True
+        assert caught.value.retry_after == 7
+        assert put.call_count == 1
+
+    @respx.mock
+    def test_a_429_is_rate_limited_with_its_retry_after(self):
+        respx.post(CREATE_URL).mock(return_value=httpx.Response(200, json=created()))
+        put = respx.put(PUT_URL).mock(return_value=httpx.Response(429, headers={"Retry-After": "3"}))
+
+        with _pipe() as pipe, pytest.raises(RateLimitError) as caught:
+            account(base_delay=0.001, max_jitter=0.0).attachments.upload(pipe, filename="logo.png", size=12)
+
+        assert caught.value.retry_after == 3
+        assert caught.value.retryable is True
+        assert put.call_count == 1
+
+    @respx.mock
+    def test_a_network_failure_is_network_and_retryable(self):
+        respx.post(CREATE_URL).mock(return_value=httpx.Response(200, json=created()))
+        put = respx.put(PUT_URL).mock(side_effect=httpx.ConnectError("reset"))
+
+        with _pipe() as pipe, pytest.raises(NetworkError) as caught:
+            account(base_delay=0.001, max_jitter=0.0).attachments.upload(pipe, filename="logo.png", size=12)
+
+        assert caught.value.retryable is True
+        assert put.call_count == 1
+
+    @respx.mock
+    def test_a_401_is_auth_and_spends_no_refresh_on_a_replay_it_cannot_make(self):
+        respx.post(CREATE_URL).mock(return_value=httpx.Response(200, json=created()))
+        put = respx.put(PUT_URL).mock(return_value=httpx.Response(401))
+        provider = _Refreshing()
+        client = Client(token_provider=provider, config=Config(base_delay=0.001, max_jitter=0.0))
+
+        with _pipe() as pipe, pytest.raises(AuthError):
+            client.for_account("12345").attachments.upload(pipe, filename="logo.png", size=12)
+
+        assert put.call_count == 1
+        assert provider.refreshes == 0
+
+    @respx.mock
+    def test_a_seekable_handle_still_retries(self):
+        respx.post(CREATE_URL).mock(return_value=httpx.Response(200, json=created()))
+        put = respx.put(PUT_URL).mock(side_effect=[httpx.Response(503), httpx.Response(204)])
+
+        account(base_delay=0.001, max_jitter=0.0).attachments.upload(io.BytesIO(DATA), filename="logo.png", size=12)
+
+        assert put.call_count == 2
+        assert [call.request.content for call in put.calls] == [DATA, DATA]
+
+    @respx.mock
+    @pytest.mark.asyncio
+    async def test_async_a_503_keeps_its_status_and_is_sent_once(self):
+        respx.post(CREATE_URL).mock(return_value=httpx.Response(200, json=created()))
+        put = respx.put(PUT_URL).mock(return_value=httpx.Response(503, headers={"Retry-After": "7"}))
+        client = AsyncClient(access_token="test-token", config=Config(base_delay=0.001, max_jitter=0.0))
+
+        with _pipe() as pipe, pytest.raises(ApiError) as caught:
+            await client.for_account("12345").attachments.upload(pipe, filename="logo.png", size=12)
+
+        assert caught.value.http_status == 503
+        assert caught.value.retryable is True
+        assert caught.value.retry_after == 7
+        assert put.call_count == 1
+
+    def test_an_app_executor_is_told_the_put_may_be_sent_once(self):
+        seen = []
+
+        class Executor:
+            def execute(self, request):
+                seen.append(request)
+                if request.operation_id == "CreateDirectUpload":
+                    return ExecutorResponse(
+                        status=200, headers={"Content-Type": "application/json"}, body=json.dumps(created()).encode()
+                    )
+                return ExecutorResponse(status=204, headers={}, body=b"")
+
+        with _pipe() as pipe:
+            Client(executor=Executor()).for_account("12345").attachments.upload(pipe, filename="logo.png", size=12)
+
+        put = next(r for r in seen if r.operation_id == "UploadDirectUpload")
+        assert put.retry_policy.max_attempts == 1

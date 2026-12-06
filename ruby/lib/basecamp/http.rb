@@ -1545,13 +1545,17 @@ module Basecamp
         result
       else
         # Only the first send refreshes: a 401 on the replay is raised as it
-        # is, since no second replay follows to use another token.
+        # is, since no second replay follows to use another token. Nor does a
+        # body that can be opened once (a pipe): there is no replay to use the
+        # token on, so its 401 is raised as answered, not as a usage error
+        # from reopening it (SPEC section 18).
+        replayable = retry_count < 1 && (!body.is_a?(RequestBody) || body.rereadable?)
         error = faraday_failure(failure, info: info, hooks: pair, start_time: start_time,
-          refresh_on_401: retry_count < 1)
+          refresh_on_401: replayable)
         # SPEC §4: the token handle_error just refreshed is used, once, as
         # single_request's mutation path does; refreshing and then raising
         # would spend a rotation for nothing.
-        if retry_count < 1 && replay_after_refresh?(error)
+        if replayable && replay_after_refresh?(error)
           single_request_raw(method, url, body: body, content_type: content_type, attempt: attempt,
             request_options: request_options, base_headers: base_headers, retry_count: retry_count + 1)
         else

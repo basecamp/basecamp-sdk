@@ -18,7 +18,7 @@ import type { TokenProvider } from "./client.js";
 import { BasecampError, Errors, noteCacheDirective, renderThrown } from "./errors.js";
 import metadata from "./generated/metadata.js";
 import type { OperationInfo } from "./hooks.js";
-import { createDefaultTransport, noteConfiguredBody, recordCredentialHeaders, setBodyReopener } from "./redirect.js";
+import { createDefaultTransport, noteConfiguredBody, noteSentOnce, recordCredentialHeaders, setBodyReopener } from "./redirect.js";
 import { applyConfigure, bindRequestOptions, type RequestOptions } from "./request-options.js";
 import { assertCredentialBaseUrl, assertRequestTimeoutMs, isSameOriginAllowingLocalhost } from "./security.js";
 import {
@@ -258,6 +258,23 @@ export function openBody(body: RequestBody): { init: Uint8Array | Blob | Readabl
   return { init: stream, stream: true };
 }
 
+/** Stream factories that can open their stream only once (a caller's bare `ReadableStream`). */
+const sentOnce = new WeakSet<object>();
+
+/**
+ * Marks `open` as a factory that can open its stream only once. A body over
+ * it is sent once: never retried, never resent across a 307 or 308, so the
+ * answer to that one send reaches the caller as §6 maps it (SPEC §18).
+ */
+export function markSentOnce(open: () => ReadableStream<Uint8Array>): void {
+  sentOnce.add(open);
+}
+
+/** True for a body whose stream can be opened only once. */
+export function sendsOnce(body: RequestBody | null | undefined): boolean {
+  return body != null && typeof body.source === "function" && sentOnce.has(body.source);
+}
+
 /** Reports a bytes or Blob body as sent, once its response has arrived. */
 export function reportWholeBodySent(body: RequestBody | undefined): void {
   if (!body || typeof body.source === "function") return;
@@ -462,10 +479,11 @@ export function defaultExecutor(options: DefaultExecutorOptions = {}): RequestEx
       );
     }
     const declared = retryConfigFor(request);
-    const config: RetryConfig = { ...declared, maxAttempts: enableRetry ? declared.maxAttempts : 1 };
+    const body = request.body;
+    // A body that can be opened once is sent once (SPEC §18).
+    const config: RetryConfig = { ...declared, maxAttempts: enableRetry && !sendsOnce(body) ? declared.maxAttempts : 1 };
     const timeout = AbortSignal.timeout(requestTimeoutMs);
     const signal = request.signal ? AbortSignal.any([request.signal, timeout]) : timeout;
-    const body = request.body;
 
     const makeAttempt = async (): Promise<Response> => {
       const headers = new Headers(request.headers);
@@ -486,7 +504,13 @@ export function defaultExecutor(options: DefaultExecutorOptions = {}): RequestEx
         ...(request.operation.operation === DOWNLOAD_HOP_1 ? { redirect: "manual" } : {}),
         ...(opened?.stream ? { duplex: "half" } : {}),
       } as RequestInit);
-      if (body && opened?.stream) setBodyReopener(built, () => openBody(body).init);
+      // A redirect resend reopens the body: a stream from its factory, bytes
+      // or a Blob as themselves (never a tee of them, which would hold the
+      // whole body in memory). One that opens once is never resent.
+      if (body) {
+        if (sendsOnce(body)) noteSentOnce(built);
+        else setBodyReopener(built, () => openBody(body).init);
+      }
       bindRequestOptions(built, request.requestOptions);
       try {
         // The request's headers are the complete set (the call's included,
