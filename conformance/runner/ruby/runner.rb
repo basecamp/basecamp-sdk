@@ -1895,6 +1895,14 @@ class TestRunner
       @tracker.record_foreign!
       responder.call(request)
     end
+
+    # Every other listed development host shares the queue and the recording
+    # too, at any port, so a request the SDK wrongly sends to one is counted
+    # (requestCount, urlOrigin) rather than raised as an unstubbed-host error
+    # that a refusal case would also accept.
+    Array(@test.dig("configOverrides", "developmentHttpHosts")).each do |host|
+      WebMock.stub_request(:any, %r{\Ahttps?://#{Regexp.escape(host.downcase)}(:\d+)?/}).to_return(&responder)
+    end
   end
 
   # The runner's second mock origin, which {{foreignOrigin}} resolves to: an
