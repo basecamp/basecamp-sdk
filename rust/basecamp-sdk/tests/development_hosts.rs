@@ -281,3 +281,20 @@ async fn download_hop_two_to_an_unlisted_http_host_is_still_refused() {
     assert_eq!(error.code(), ErrorCode::Usage, "{error}");
     assert_eq!(script.sent_count(), 1, "hop 2 is never sent");
 }
+
+#[tokio::test]
+async fn download_hop_two_from_an_https_api_down_to_a_listed_http_host_is_refused() {
+    let location = format!("http://{STORAGE}:3001/signed/logo.png?sig=x");
+    let location: &'static str = Box::leak(location.into_boxed_str());
+    let script = Scripted::new(vec![Answer::Status(302, vec![("location", location)], "")]);
+    let error = account("https://3.basecampapi.com", &[STORAGE], &script)
+        .download_url("https://3.basecampapi.com/999/blobs/abcd/download/logo.png")
+        .await
+        .unwrap_err();
+    assert_eq!(error.code(), ErrorCode::Usage, "{error}");
+    assert_eq!(
+        script.sent_count(),
+        1,
+        "the signed URL is never sent in the clear"
+    );
+}

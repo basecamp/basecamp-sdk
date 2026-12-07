@@ -109,7 +109,10 @@ impl AccountClient {
                 )
                 .with_status(status.as_u16())
             })?;
-            return self.download_hop_two(&target, filename, deadline).await;
+            let from_https = url.scheme() == "https";
+            return self
+                .download_hop_two(&target, from_https, filename, deadline)
+                .await;
         }
         Err(self.download_failure(response, deadline).await)
     }
@@ -367,15 +370,23 @@ impl AccountClient {
     async fn download_hop_two(
         &self,
         target: &Url,
+        from_https: bool,
         filename: String,
         deadline: &Deadline,
     ) -> Result<DownloadResult, Error> {
         let origin = origin_of(target.as_str());
         // A listed development host gets localhost's scheme exemption here (a local
-        // `storage.*` host serves plain HTTP); hop 2 stays bare, unretried, unredirected.
-        require_secure_endpoint_allowing(target, &self.shared().development_http_hosts).map_err(
-            |_| Error::usage(format!("download redirect to an insecure origin: {origin}")),
-        )?;
+        // `storage.*` host serves plain HTTP), but only after a plain-HTTP hop 1: an https
+        // API handing out an http signed URL is a downgrade, and the signature is a
+        // credential (SPEC §9). Hop 2 stays bare, unretried, unredirected.
+        let development_hosts: &[String] = if from_https {
+            &[]
+        } else {
+            &self.shared().development_http_hosts
+        };
+        require_secure_endpoint_allowing(target, development_hosts).map_err(|_| {
+            Error::usage(format!("download redirect to an insecure origin: {origin}"))
+        })?;
         // SPEC §14 "Hop Transports": never the caller's own client or the executor. With
         // nothing to send on, no retry would find a transport: `usage`, before any dial.
         let transport = self.shared().signed_download.clone().ok_or_else(|| {

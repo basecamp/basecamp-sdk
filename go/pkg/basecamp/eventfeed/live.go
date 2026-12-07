@@ -59,8 +59,9 @@ type Live struct {
 	lane      Lane
 	// devHosts are the client's development hosts
 	// (basecamp.WithDevelopmentHTTPHosts in clientOpts), which Connect hands
-	// to New so the origin and cable checks honor the same set.
-	devHosts []string
+	// to New so the origin and cable checks honor the same set. A pointer, so
+	// Live stays comparable.
+	devHosts *devhosts.Set
 }
 
 // NewLive builds the seams for accountID on lane over a basecamp.Client
@@ -159,7 +160,7 @@ func NewLive(cfg *basecamp.Config, tokens basecamp.TokenProvider, accountID stri
 		origin:    origin,
 		accountID: accountID,
 		lane:      lane,
-		devHosts:  client.DevelopmentHTTPHosts(),
+		devHosts:  dev,
 	}, nil
 }
 
@@ -205,7 +206,7 @@ func (l *Live) Polls() PollSource { return &livePolls{svc: l.svc, lane: l.lane} 
 // lane is a usage error, never a silent override in either direction.
 func (l *Live) Connect(opts ...Option) (*Connector, error) {
 	all := make([]Option, 0, len(opts)+2)
-	all = append(all, WithLane(l.lane), WithDevelopmentHosts(l.devHosts...))
+	all = append(all, WithLane(l.lane), WithDevelopmentHosts(l.devHosts.Hosts()...))
 	all = append(all, opts...)
 	c, err := New(l.origin, l.accountID, l.Minter(), l.Polls(), all...)
 	if err != nil {

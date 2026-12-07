@@ -279,3 +279,14 @@ func TestPermitsCleartext(t *testing.T) {
 		}
 	}
 }
+
+// checkRedirect refuses an https -> http hop to a listed host on its own, with
+// the cross-origin refusal a caller transport adds turned off, so the
+// downgrade guard is what the test above relies on and not that refusal.
+func TestDevelopmentHTTPHosts_CheckRedirectRefusesDowngradeToListedHost(t *testing.T) {
+	from, _ := http.NewRequest("GET", "https://dev.test/redirect", nil)
+	to, _ := http.NewRequest("GET", "http://dev.test/landing", nil)
+	if err := checkRedirect(to, []*http.Request{from}, false); !errors.Is(err, http.ErrUseLastResponse) {
+		t.Errorf("checkRedirect(https -> http on a listed host) = %v, want ErrUseLastResponse", err)
+	}
+}
