@@ -18,17 +18,20 @@ what wrong behaviour you get if you ignore one. This file is that half.
 The SDK's shared core module, target and product, new in v0.41.0, is renamed
 `BasecampSDKCore`. `BasecampCore` is also the name of Basecamp's own iOS
 core package (github.com/basecamp/BasecampCore), and SwiftPM refuses a
-package graph in which two packages declare a target of the same name, so an
-app that already depended on that package could not add the SDK at all
-(`moduleAliases` did not get around it on Xcode 27.2 with Swift 6.4.2).
+package graph in which two packages' targets resolve to the same module name.
+An app that already depended on that package could not add the SDK: in
+bc3-ios, `moduleAliases` did not get around it on Xcode 27.2 with Swift
+6.4.2.
 
-Migration: replace `import BasecampCore` with `import BasecampSDKCore`, and a
+Migration, for the SDK's module only (an app's own `BasecampCore` package and
+its imports stay as they are): replace `import BasecampCore` with
+`import BasecampSDKCore` in the files that import the SDK's core, and a
 `.product(name: "BasecampCore", package: "basecamp-sdk")` dependency with
 `.product(name: "BasecampSDKCore", package: "basecamp-sdk")`. Nothing else
 moves: code that imports `Basecamp` or a per-service product
 (`BasecampTodos`, …) is unaffected, since those re-export the core under
-its new name. A qualified type name (`BasecampCore.BasecampClient`) becomes
-`BasecampSDKCore.BasecampClient`.
+its new name. A type qualified with the SDK's module
+(`BasecampCore.BasecampClient`) becomes `BasecampSDKCore.BasecampClient`.
 
 # v0.41.0
 
