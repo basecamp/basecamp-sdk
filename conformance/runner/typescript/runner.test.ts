@@ -2156,12 +2156,18 @@ function installMockHandlers(tc: TestCase): {
   // too, at any port, so a request the SDK wrongly sends to one is counted
   // (requestCount, urlOrigin) rather than failing as an unhandled request
   // that a refusal case would also accept.
-  const devHostHandlers = (tc.configOverrides?.developmentHttpHosts ?? []).map((host) =>
-    http.all(
-      new RegExp(`^https?://${host.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(:\\d+)?/`),
-      respond,
-    ),
-  );
+  // The API origin's own host is left out: a request to it on another scheme
+  // or port must stay unhandled, so a case on a listed base still pins the
+  // origin the SDK dialed.
+  const apiHost = new URL(origin).hostname;
+  const devHostHandlers = (tc.configOverrides?.developmentHttpHosts ?? [])
+    .filter((host) => host.toLowerCase() !== apiHost)
+    .map((host) =>
+      http.all(
+        new RegExp(`^https?://${host.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(:\\d+)?/`),
+        respond,
+      ),
+    );
 
   server.use(handler, foreignHandler, ...devHostHandlers);
 

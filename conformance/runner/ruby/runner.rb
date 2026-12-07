@@ -1900,7 +1900,11 @@ class TestRunner
     # too, at any port, so a request the SDK wrongly sends to one is counted
     # (requestCount, urlOrigin) rather than raised as an unstubbed-host error
     # that a refusal case would also accept.
-    Array(@test.dig("configOverrides", "developmentHttpHosts")).each do |host|
+    # The API origin's own host is left out: a request to it on another
+    # scheme or port must stay unstubbed, so a case on a listed base still
+    # pins the origin the SDK dialed.
+    api_host = URI(api_origin).host
+    Array(@test.dig("configOverrides", "developmentHttpHosts")).reject { |host| host.downcase == api_host }.each do |host|
       WebMock.stub_request(:any, %r{\Ahttps?://#{Regexp.escape(host.downcase)}(:\d+)?/}).to_return(&responder)
     end
   end
