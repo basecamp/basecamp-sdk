@@ -79,11 +79,14 @@ struct Runner {
         // client with a non-HTTPS, non-localhost base URL must trap
         // (preconditionFailure), which only a subprocess can observe. Exit 0
         // means construction survived — the parent treats that as a failure.
+        // Any arguments after the base URL are the case's developmentHttpHosts.
         if CommandLine.arguments.count >= 3, CommandLine.arguments[1] == "--https-probe" {
             _ = BasecampClient(
                 tokenProvider: StaticTokenProvider("conformance-test-token"),
                 userAgent: "basecamp-conformance-runner/1.0",
-                config: BasecampConfig(baseURL: CommandLine.arguments[2]),
+                config: BasecampConfig(
+                    baseURL: CommandLine.arguments[2],
+                    developmentHTTPHosts: Set(CommandLine.arguments.dropFirst(3))),
                 transport: ScriptedTransport(
                     responses: [], autoPaginates: false,
                     foreignOrigin: foreignOrigin(for: CommandLine.arguments[2]))
@@ -292,6 +295,10 @@ struct Runner {
         }
 
         let baseURL = tc.configOverrides?.baseUrl ?? "http://localhost:3000"
+        // ScriptedTransport answers every request itself, whatever its host,
+        // so a development host that does not resolve (nip.io) still reaches
+        // the mock.
+        let developmentHosts = tc.configOverrides?.developmentHttpHosts ?? []
         let transport = ScriptedTransport(
             responses: tc.responses, autoPaginates: autoPaginates,
             foreignOrigin: foreignOrigin(for: baseURL))
@@ -320,13 +327,13 @@ struct Runner {
         // to repair.
         let expectsFailure = tc.allAssertions.contains { $0.type == "errorRaised" }
 
-        if requiresHTTPSCrashProbe(baseURL) {
+        if requiresHTTPSCrashProbe(baseURL, developmentHosts: developmentHosts) {
             // The SDK enforces HTTPS with preconditionFailure — a trap, not a
             // thrown error — so it can only be observed from outside the
             // process. The probe re-runs this binary in --https-probe mode and
             // expects the child to die; a surviving child means enforcement
             // did not fire.
-            switch runHTTPSProbe(baseURL) {
+            switch runHTTPSProbe(baseURL, developmentHosts: developmentHosts) {
             case .enforced:
                 caughtError = .usage(message: "Base URL must use HTTPS: \(baseURL)", hint: nil)
                 // The child died as required, so the dispatch DID fail — by a
@@ -359,7 +366,8 @@ struct Runner {
                     // numeric SDKs made exactly one. Matches shouldEnableRetry
                     // in the TypeScript runner.
                     enableRetry: (tc.configOverrides?.maxRetries).map { $0 > 1 } ?? true,
-                    maxPages: tc.configOverrides?.maxPages ?? 10_000
+                    maxPages: tc.configOverrides?.maxPages ?? 10_000,
+                    developmentHTTPHosts: Set(developmentHosts)
                 ),
                 transport: transport
             )
@@ -458,8 +466,9 @@ private enum HTTPSProbeOutcome {
     case probeFailure(String)
 }
 
-/// Mirrors the SDK's localhost carve-out (loopback, *.localhost per RFC 6761,
-/// HTTP(S)-only) just to ROUTE the test: carved-out URLs are safe to construct
+/// Mirrors the SDK's cleartext carve-out (loopback, *.localhost per RFC 6761,
+/// and the case's developmentHttpHosts matched exactly and case-insensitively
+/// on the parsed host; HTTP(S)-only) just to ROUTE the test: carved-out URLs are safe to construct
 /// in-process; everything else must go through the crash probe. The probe
 /// itself exercises the SDK's real enforcement, so a routing mistake here
 /// surfaces as a loud failure, never a silent pass.
@@ -469,7 +478,7 @@ private enum HTTPSProbeOutcome {
 /// `http` through the probe meant a fixture with, say, `ftp://` or
 /// `ws://localhost` would trap in-process and take the entire conformance run
 /// down with it, losing every result after it.
-private func requiresHTTPSCrashProbe(_ baseURL: String) -> Bool {
+private func requiresHTTPSCrashProbe(_ baseURL: String, developmentHosts: [String]) -> Bool {
     // An unparseable URL never reaches the scheme check in the SDK either: the
     // guard is `if let url = URL(string:)`, so construction survives.
     guard let url = URL(string: baseURL) else { return false }
@@ -483,13 +492,14 @@ private func requiresHTTPSCrashProbe(_ baseURL: String) -> Bool {
     }
     let isLocal = host == "localhost" || host == "127.0.0.1" || host == "::1"
         || host.hasSuffix(".localhost")
-    return !isLocal
+    let isListed = developmentHosts.contains { $0.lowercased() == host }
+    return !(isLocal || isListed)
 }
 
-private func runHTTPSProbe(_ baseURL: String) -> HTTPSProbeOutcome {
+private func runHTTPSProbe(_ baseURL: String, developmentHosts: [String]) -> HTTPSProbeOutcome {
     let probe = Process()
     probe.executableURL = URL(fileURLWithPath: CommandLine.arguments[0])
-    probe.arguments = ["--https-probe", baseURL]
+    probe.arguments = ["--https-probe", baseURL] + developmentHosts
     probe.standardError = Pipe()  // suppress the expected crash banner
     probe.standardOutput = Pipe()
     do {

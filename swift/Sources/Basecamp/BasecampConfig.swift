@@ -23,6 +23,20 @@ public struct BasecampConfig: Sendable {
     /// Request timeout interval in seconds.
     public let timeoutInterval: TimeInterval
 
+    /// Hosts that may use plain HTTP, lowercased (SPEC §9 "Development Hosts").
+    ///
+    /// For a local Basecamp reached from a physical device over a LAN name
+    /// such as `3.basecamp.10.0.1.1.nip.io`, where the localhost carve-out
+    /// cannot reach. Each entry is a bare host, matched exactly and
+    /// case-insensitively against a URL's host, on any port: no wildcard and
+    /// no suffix rule, so listing `a.test` does not admit `x.a.test`. It
+    /// exempts those hosts from HTTPS only, never from the same-origin
+    /// checks: a request, Link or redirect to a different listed host is
+    /// refused as any other foreign origin is. The analogue of App Transport
+    /// Security's `NSExceptionDomains`. Set it only in debug builds, and
+    /// only in code: the SDK reads it from nowhere else.
+    public let developmentHTTPHosts: Set<String>
+
     /// SDK version string.
     public static let version = "0.41.0"
 
@@ -44,13 +58,17 @@ public struct BasecampConfig: Sendable {
     ///   - enableCache: Enable ETag-based caching (default: `false`)
     ///   - maxPages: Maximum pages to follow (default: `10_000`)
     ///   - timeoutInterval: Request timeout in seconds (default: `30`)
+    ///   - developmentHTTPHosts: Bare hosts that may use plain HTTP, for a
+    ///     local server in a debug build (default: none). An entry that is
+    ///     empty or carries a scheme, port, path, userinfo or `*` traps.
     public init(
         baseURL: String = defaultBaseURL,
         userAgent: String = defaultUserAgent,
         enableRetry: Bool = true,
         enableCache: Bool = false,
         maxPages: Int = 10_000,
-        timeoutInterval: TimeInterval = 30
+        timeoutInterval: TimeInterval = 30,
+        developmentHTTPHosts: Set<String> = []
     ) {
         // A non-positive cap is not a cap. `BaseService`'s pagination loops are
         // `for _ in 1..<maxPages`, and Swift traps forming a range whose upper
@@ -60,6 +78,13 @@ public struct BasecampConfig: Sendable {
         // at the call that wrote the mistake, the same way the SDK rejects a
         // non-HTTPS base URL and a non-numeric account ID. SPEC.md §2 step 5.
         precondition(maxPages > 0, "maxPages must be positive, got: \(maxPages)")
+        // A malformed entry would silently match nothing, leaving the caller
+        // debugging a refused base URL rather than the entry they mistyped.
+        for entry in developmentHTTPHosts {
+            if let refusal = Self.developmentHostRefusal(entry) {
+                preconditionFailure("developmentHTTPHosts entry \"\(entry)\" \(refusal); give a bare host such as \"3.basecamp.10.0.1.1.nip.io\"")
+            }
+        }
 
         self.baseURL = baseURL.hasSuffix("/") ? String(baseURL.dropLast()) : baseURL
         self.userAgent = userAgent
@@ -67,12 +92,34 @@ public struct BasecampConfig: Sendable {
         self.enableCache = enableCache
         self.maxPages = maxPages
         self.timeoutInterval = timeoutInterval
+        self.developmentHTTPHosts = Set(developmentHTTPHosts.map { $0.lowercased() })
+    }
+
+    /// Why `entry` is not a bare host, or nil when it is. The final check
+    /// parses it with `URL(string:)`, the parser the transport dials with,
+    /// so an entry is accepted only when that parser reads it back as exactly
+    /// this host.
+    static func developmentHostRefusal(_ entry: String) -> String? {
+        if entry.isEmpty { return "is empty" }
+        if entry.contains("*") { return "is a wildcard; entries match one host exactly" }
+        if entry.contains("://") { return "carries a scheme" }
+        if entry.contains("@") { return "carries userinfo" }
+        if entry.contains(where: { "/?#\\".contains($0) }) { return "carries a path" }
+        if entry.contains(where: { ":[]".contains($0) }) { return "carries a port; any port is allowed for a listed host" }
+        if entry.unicodeScalars.contains(where: { $0.value <= 0x20 || $0.value >= 0x7F }) {
+            return "has a space, control or non-ASCII character"
+        }
+        guard URL(string: "http://\(entry)/")?.host?.lowercased() == entry.lowercased() else {
+            return "is not a bare host"
+        }
+        return nil
     }
 
     /// This configuration with its User-Agent replaced.
     func withUserAgent(_ userAgent: String) -> BasecampConfig {
         BasecampConfig(
             baseURL: baseURL, userAgent: userAgent, enableRetry: enableRetry,
-            enableCache: enableCache, maxPages: maxPages, timeoutInterval: timeoutInterval)
+            enableCache: enableCache, maxPages: maxPages, timeoutInterval: timeoutInterval,
+            developmentHTTPHosts: developmentHTTPHosts)
     }
 }

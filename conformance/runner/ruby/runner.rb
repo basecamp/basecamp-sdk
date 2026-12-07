@@ -2457,6 +2457,9 @@ class ConformanceRunner
     # cap would silently get the default and pass while testing nothing.
     config_opts[:max_pages] = overrides["maxPages"] if overrides.key?("maxPages")
     config_opts[:max_retries] = overrides["maxRetries"] if overrides.key?("maxRetries")
+    # Through the SDK's own option. A listed host need not resolve: the stubs
+    # key on api_origin, so WebMock answers whatever host the base URL names.
+    config_opts[:development_http_hosts] = overrides["developmentHttpHosts"] if overrides.key?("developmentHttpHosts")
 
     begin
       config = Basecamp::Config.new(**config_opts)

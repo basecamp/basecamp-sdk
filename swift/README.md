@@ -216,6 +216,39 @@ let client = BasecampClient(
 | `enableCache` | `false` | ETag-based HTTP caching |
 | `maxPages` | `10_000` | Maximum pages to follow during pagination |
 | `timeoutInterval` | `30` | Request timeout in seconds |
+| `developmentHTTPHosts` | `[]` | Hosts allowed plain HTTP, for a local server in a debug build (below) |
+
+### Local development on a device
+
+The client requires an HTTPS base URL, except for localhost. A physical
+device can't reach your Mac's localhost, so to point it at a local Basecamp
+over a LAN name, list that exact host in `developmentHTTPHosts`:
+
+```swift
+#if DEBUG
+let config = BasecampConfig(
+    baseURL: "http://3.basecamp.10.0.1.1.nip.io:3001",
+    developmentHTTPHosts: [
+        "3.basecamp.10.0.1.1.nip.io",
+        "storage.3.basecamp.10.0.1.1.nip.io",  // signed download redirects
+        "preview.3.basecamp.10.0.1.1.nip.io",
+    ]
+)
+#endif
+```
+
+Set it only in debug builds; the SDK never reads it from anywhere but code.
+Each entry is a bare host (no scheme, port, path or `*`), matched exactly and
+case-insensitively, on any port: listing `a.test` does not admit `x.a.test`.
+It exempts those hosts from HTTPS only, not from the same-origin checks: a
+request, pagination link or redirect to a different listed host is still
+refused, and credentials go only to the base URL's origin. It is the SDK's
+counterpart of App Transport Security's `NSExceptionDomains` (and Android's
+`network_security_config` `cleartextTrafficPermitted`); your app still needs
+its own ATS exception for the same hosts. A malformed entry traps when the
+config is built; an HTTP base URL on a host not listed traps when the client
+is built, except through `init(executor:…)`, which throws
+`BasecampError.usage`.
 
 ### Token Providers
 

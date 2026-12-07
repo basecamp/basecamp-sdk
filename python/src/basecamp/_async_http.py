@@ -82,7 +82,7 @@ class AsyncHttpClient:
         )
 
     async def get_absolute(self, url: str, *, params: dict | None = None) -> httpx.Response:
-        if not _security.is_localhost(url):
+        if not _security.permits_cleartext(url, self._config.development_http_hosts):
             _security.require_https(url, "URL")
         # Cross-origin is permitted only for the trusted Launchpad authorization
         # endpoint; any other foreign origin still trips the same-origin guard so
@@ -595,7 +595,7 @@ class AsyncHttpClient:
         return headers
 
     def _build_url(self, path: str) -> str:
-        return build_api_url(path, self._config.base_url)
+        return build_api_url(path, self._config.base_url, self._config.development_http_hosts)
 
     def _calculate_delay(
         self, attempt: int, server_retry_after: int | None = None, policy: RetryPolicy | None = None

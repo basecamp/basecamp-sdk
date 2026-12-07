@@ -104,6 +104,7 @@ interface TestCase {
     maxItems?: number;
     page?: number;
     maxRetries?: number;
+    developmentHttpHosts?: string[];
   };
   /** SPEC §13 per-call request options the runner attaches to the case's call. */
   requestOptions?: {
@@ -3033,6 +3034,12 @@ for (const { filename, tests } of suites) {
             baseUrl,
             enableRetry,
             maxPages: tc.configOverrides?.maxPages,
+            // Passed through the SDK's own option. MSW intercepts by the
+            // base URL's origin, so a listed host that does not resolve
+            // (a nip.io LAN name) still reaches the mock.
+            ...(tc.configOverrides?.developmentHttpHosts
+              ? { developmentHttpHosts: tc.configOverrides.developmentHttpHosts }
+              : {}),
             // The probe transport only where a case carries request options;
             // every other case keeps the default transport.
             ...(tc.requestOptions ? { fetch: probeTransport } : {}),

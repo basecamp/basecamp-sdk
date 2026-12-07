@@ -19,6 +19,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/basecamp/basecamp-sdk/go/pkg/basecamp"
+	"github.com/basecamp/basecamp-sdk/go/pkg/basecamp/internal/devhosts"
 )
 
 // The Layer-1 adapters: the TicketMinter and PollSource seams bound to the
@@ -56,6 +57,10 @@ type Live struct {
 	origin    string
 	accountID string
 	lane      Lane
+	// devHosts are the client's development hosts
+	// (basecamp.WithDevelopmentHTTPHosts in clientOpts), which Connect hands
+	// to New so the origin and cable checks honor the same set.
+	devHosts []string
 }
 
 // NewLive builds the seams for accountID on lane over a basecamp.Client
@@ -95,8 +100,13 @@ func NewLive(cfg *basecamp.Config, tokens basecamp.TokenProvider, accountID stri
 	if err != nil {
 		return nil, usageError("the base URL does not name an origin")
 	}
-	if err := checkOriginScheme(origin); err != nil {
-		return nil, err
+	// An http origin outside the loopback carve-out may still be one of the
+	// client's development hosts, which only the client knows
+	// (basecamp.WithDevelopmentHTTPHosts in clientOpts): that case is decided
+	// once the client is built, below. Any other refusal is final here.
+	schemeErr := checkOriginScheme(origin, nil)
+	if schemeErr != nil && !strings.HasPrefix(origin, "http://") {
+		return nil, schemeErr
 	}
 	opts := make([]basecamp.ClientOption, 0, len(clientOpts)+1)
 	opts = append(opts, clientOpts...)
@@ -132,14 +142,45 @@ func NewLive(cfg *basecamp.Config, tokens basecamp.TokenProvider, accountID stri
 		}
 	}
 	opts = append(opts, basecamp.WithTransportWrapper(redirectGuardWrapper{basePath: basePath}))
-	client := basecamp.NewClient(cfg, tokens, opts...)
+	client, refused := newLiveClient(cfg, tokens, opts, schemeErr != nil)
+	if refused {
+		return nil, schemeErr
+	}
+	dev, err := devhosts.Parse(client.DevelopmentHTTPHosts())
+	if err != nil {
+		return nil, usageError(err.Error()) // unreachable: the client parsed them already
+	}
+	if err := checkOriginScheme(origin, dev); err != nil {
+		return nil, err
+	}
 	return &Live{
 		client:    client,
 		svc:       client.ForAccount(accountID).EventFeed(),
 		origin:    origin,
 		accountID: accountID,
 		lane:      lane,
+		devHosts:  client.DevelopmentHTTPHosts(),
 	}, nil
+}
+
+// newLiveClient builds the seams' client. When the base URL is http on a host
+// outside the loopback carve-out (cleartextUnlisted), NewClient refuses it by
+// panicking unless clientOpts list it as a development host; that one panic
+// is NewLive's usage error instead (refused), as it was before the client was
+// built. Every other panic propagates as NewClient raised it.
+func newLiveClient(cfg *basecamp.Config, tokens basecamp.TokenProvider, opts []basecamp.ClientOption, cleartextUnlisted bool) (client *basecamp.Client, refused bool) {
+	if cleartextUnlisted {
+		defer func() {
+			if r := recover(); r != nil {
+				if msg, ok := r.(string); ok && strings.HasPrefix(msg, "basecamp: base URL must use HTTPS") {
+					client, refused = nil, true
+					return
+				}
+				panic(r)
+			}
+		}()
+	}
+	return basecamp.NewClient(cfg, tokens, opts...), false
 }
 
 // Client is the basecamp.Client the seams call through. A host that refetches
@@ -163,8 +204,8 @@ func (l *Live) Polls() PollSource { return &livePolls{svc: l.svc, lane: l.lane} 
 // are bound to one lane's operation — so a WithLane in opts naming another
 // lane is a usage error, never a silent override in either direction.
 func (l *Live) Connect(opts ...Option) (*Connector, error) {
-	all := make([]Option, 0, len(opts)+1)
-	all = append(all, WithLane(l.lane))
+	all := make([]Option, 0, len(opts)+2)
+	all = append(all, WithLane(l.lane), WithDevelopmentHosts(l.devHosts...))
 	all = append(all, opts...)
 	c, err := New(l.origin, l.accountID, l.Minter(), l.Polls(), all...)
 	if err != nil {

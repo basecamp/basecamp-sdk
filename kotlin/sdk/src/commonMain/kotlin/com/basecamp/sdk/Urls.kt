@@ -119,6 +119,56 @@ internal fun isLocalhostHost(host: String): Boolean {
         h.endsWith(".localhost")
 }
 
+/**
+ * Validates one [BasecampConfig.developmentHttpHosts] entry and returns it
+ * lowercased. An entry is a bare host: no scheme, port, path, query, fragment,
+ * userinfo or wildcard, and not empty. It must also round-trip through
+ * [parseAbsoluteUrl] (the transport's own parser) as exactly that host, so an
+ * entry can never name a host the client would not dial. IPv6 literals are not
+ * accepted (a bracketed host carries a ':', which reads as a port here).
+ *
+ * @throws IllegalArgumentException on a malformed entry, as every other
+ *   builder configuration failure does.
+ */
+internal fun normalizeDevelopmentHttpHost(entry: String): String {
+    val h = entry.lowercase()
+    val malformed = h.isEmpty() ||
+        h.any { it <= ' ' || it == '\u007f' || it in "/\\:@*?#%[]" } ||
+        parseAbsoluteUrl("http://$h/")?.host?.lowercase() != h
+    require(!malformed) {
+        "developmentHttpHosts entry must be a bare host (no scheme, port, path, userinfo or wildcard): \"$entry\""
+    }
+    return h
+}
+
+/**
+ * True when [host] is one of the client's development HTTP hosts: an exact,
+ * case-insensitive match (no suffix or wildcard rule), any port. [devHosts]
+ * holds lowercased entries ([normalizeDevelopmentHttpHost]).
+ */
+internal fun isDevelopmentHttpHost(host: String, devHosts: Set<String>): Boolean =
+    devHosts.isNotEmpty() && host.lowercase() in devHosts
+
+/**
+ * True when [url] may use plain http under this client's configuration: an
+ * http(s) URL whose host is localhost-class ([isLocalhostHost]) or one of
+ * [devHosts]. This is a SCHEME exemption only, never an origin waiver: the
+ * same-origin guards keep their localhost carve-out ([isLocalhost]) and do not
+ * consult [devHosts], so a listed host is reached with credentials only when it
+ * is the base URL's own origin.
+ *
+ * OAuth's free functions ([requireSecureEndpoint], [requireOriginRoot]) take no
+ * client configuration and stay on the plain localhost rule.
+ */
+internal fun permitsCleartext(url: String, devHosts: Set<String>): Boolean {
+    val parsed = parseAbsoluteUrl(url) ?: return false
+    when (parsed.protocol.name) {
+        "http", "https" -> {}
+        else -> return false
+    }
+    return isLocalhostHost(parsed.host) || isDevelopmentHttpHost(parsed.host, devHosts)
+}
+
 /** Returns true if the URL points to localhost over HTTP(S) (for dev/test). */
 internal fun isLocalhost(url: String): Boolean {
     val parsed = parseAbsoluteUrl(url) ?: return false

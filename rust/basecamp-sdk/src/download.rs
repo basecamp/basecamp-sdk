@@ -16,7 +16,7 @@ use crate::http::{Body, Request, Response};
 use crate::retry::{
     DEFAULT_RETRY_CONFIG, DOWNLOAD_RETRY_ON, backoff_with_jitter, effective_attempts,
 };
-use crate::security::{origin_of, redact_url, require_secure_endpoint};
+use crate::security::{origin_of, redact_url, require_secure_endpoint_allowing};
 use crate::types::AuthRoutableUrl;
 
 /// What a download answered.
@@ -371,9 +371,11 @@ impl AccountClient {
         deadline: &Deadline,
     ) -> Result<DownloadResult, Error> {
         let origin = origin_of(target.as_str());
-        require_secure_endpoint(target).map_err(|_| {
-            Error::usage(format!("download redirect to an insecure origin: {origin}"))
-        })?;
+        // A listed development host gets localhost's scheme exemption here (a local
+        // `storage.*` host serves plain HTTP); hop 2 stays bare, unretried, unredirected.
+        require_secure_endpoint_allowing(target, &self.shared().development_http_hosts).map_err(
+            |_| Error::usage(format!("download redirect to an insecure origin: {origin}")),
+        )?;
         // SPEC §14 "Hop Transports": never the caller's own client or the executor. With
         // nothing to send on, no retry would find a transport: `usage`, before any dial.
         let transport = self.shared().signed_download.clone().ok_or_else(|| {

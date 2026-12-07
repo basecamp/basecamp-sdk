@@ -301,6 +301,11 @@
           "type": "integer",
           "description": "Pin the list operation to a single page. A positive value must select exactly that page: one request, no Link rel=next follow (SPEC section 8). Zero or a negative value pins nothing: the walk runs and its first request carries no page parameter at all. On the ListProjects walk, runners pass every value, zero and negatives included, through the operation's own page option, so a runner that dropped a non-positive value itself would make a case about one pass without reaching the SDK. The page-read dispatches (ListProjectsPage, GetPersonProgressPage, SearchPage) forward only a positive value, and no other dispatch is held to forwarding it; no fixture gives any of them another."
         },
+        "developmentHttpHosts": {
+          "type": "array",
+          "items": {"type": "string"},
+          "description": "Hosts the client is configured to let use plain HTTP, as the SPEC section 9 localhost carve-out does (exact match, case-insensitive, any port). Each runner passes them through its SDK's own option: Go WithDevelopmentHTTPHosts, TypeScript developmentHttpHosts, Ruby/Python development_http_hosts, Rust ClientBuilder::development_http_hosts, Swift BasecampConfig.developmentHTTPHosts, Kotlin developmentHttpHosts. A case using a host that does not resolve relies on the runner routing every request to its mock regardless of host."
+        },
         "maxRetries": {
           "type": "integer",
           "minimum": 0,

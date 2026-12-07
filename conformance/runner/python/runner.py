@@ -2429,7 +2429,11 @@ class ConformanceRunner:
             # maxRetries has to be read here or a case overriding ONLY the retry
             # cap silently gets the default client and passes while testing
             # nothing.
-            for key, option in (("maxPages", "max_pages"), ("maxRetries", "max_retries")):
+            for key, option in (
+                ("maxPages", "max_pages"),
+                ("maxRetries", "max_retries"),
+                ("developmentHttpHosts", "development_http_hosts"),
+            ):
                 if key in overrides:
                     config_opts[option] = overrides[key]
             config = Config(**config_opts)

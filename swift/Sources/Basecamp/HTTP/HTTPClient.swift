@@ -945,7 +945,8 @@ package final class HTTPClient: Sendable {
 
     /// Attach-point backstop: refuse to attach credentials to a foreign
     /// origin, or to send them over plain HTTP (SPEC §9). Localhost is carved
-    /// out for dev/test. `BasecampClient` refuses an HTTP base URL when it is
+    /// out for dev/test; a `developmentHTTPHosts` host is exempt from the
+    /// HTTPS check alone, after the same-origin check has passed. `BasecampClient` refuses an HTTP base URL when it is
     /// built; a `DefaultExecutor` is refused here, before its strategy runs.
     /// `display` replaces the URL in the message where it may carry a
     /// signed credential (a download's hop 1).
@@ -957,10 +958,11 @@ package final class HTTPClient: Sendable {
                 hint: nil
             )
         }
-        guard URL(string: url)?.scheme?.lowercased() == "https" else {
+        guard URL(string: url)?.scheme?.lowercased() == "https"
+            || permitsCleartext(url, developmentHosts: config.developmentHTTPHosts) else {
             throw BasecampError.usage(
                 message: "Refusing to send credentials over plain HTTP: \(display ?? BasecampError.truncate(url))",
-                hint: "Use an https base URL; only localhost may use http.")
+                hint: "Use an https base URL; only localhost and developmentHTTPHosts may use http.")
         }
     }
 

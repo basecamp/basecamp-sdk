@@ -640,6 +640,8 @@ data class ConfigOverrides(
     val page: Long? = null,
     /** Overrides the client-wide retry cap as a TOTAL attempt count (SPEC §2). */
     val maxRetries: Int? = null,
+    /** Hosts the client lets use plain http (SPEC §9 "Development Hosts"). */
+    val developmentHttpHosts: List<String>? = null,
 )
 
 @kotlinx.serialization.Serializable
@@ -839,6 +841,9 @@ private fun runTest(tc: TestCase): TestResult {
             baseUrl = overrideBaseUrl ?: DEFAULT_RUNNER_BASE_URL
             if (probeClient != null) httpClient = probeClient else this.engine = engine
             tc.configOverrides?.maxPages?.let { maxPages = it }
+            // MockEngine answers every host, so a development host that does
+            // not resolve (nip.io) is served by the mock like any other.
+            tc.configOverrides?.developmentHttpHosts?.let { developmentHttpHosts = it.toSet() }
             // Kotlin's transport floors the cap at one attempt on every path
             // (computeMaxAttempts), so a 0 here is "no retries, exactly one
             // attempt" rather than "no request" — the contract SPEC §2

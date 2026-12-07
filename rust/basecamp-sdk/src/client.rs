@@ -26,7 +26,7 @@ use crate::pagination::Page;
 use crate::request_options::{Carried, RequestOptions};
 use crate::retry::{backoff_with_jitter, effective_attempts};
 use crate::route::{Representation, RetryConfig, Route};
-use crate::security::{is_same_origin, require_secure_endpoint};
+use crate::security::{is_same_origin, require_secure_endpoint_allowing};
 use crate::services::campfire_index::CampfireIndex;
 use crate::version::default_user_agent;
 use futures_util::StreamExt;
@@ -71,6 +71,10 @@ pub(crate) struct Shared {
     /// nothing, and the download fails with `usage`. Never the caller's
     /// [`ClientBuilder::http_client`], which carries their own credentials and layers.
     pub(crate) signed_download: Option<Arc<dyn HttpClient>>,
+    /// The hosts that may use plain HTTP besides localhost, normalized
+    /// ([`ClientBuilder::development_http_hosts`]). An HTTPS exemption only: every
+    /// same-origin check applies to them unchanged.
+    pub(crate) development_http_hosts: Vec<String>,
 }
 
 /// What came back from Basecamp, before it is decoded. Its `Debug` form redacts the
@@ -129,6 +133,7 @@ pub struct ClientBuilder {
     auth_given: u8,
     executor: Option<Arc<dyn RequestExecutor>>,
     signed_download: Option<Arc<dyn HttpClient>>,
+    development_http_hosts: Vec<String>,
     /// Test-only: the discovery index reads real time unless a test hands it a clock, and
     /// the refresh floor cannot be crossed by waiting in a test.
     #[cfg(all(test, feature = "reqwest"))]
@@ -147,6 +152,7 @@ impl ClientBuilder {
             auth_given: 0,
             executor: None,
             signed_download: None,
+            development_http_hosts: Vec::new(),
             #[cfg(all(test, feature = "reqwest"))]
             campfire_clock: None,
         }
@@ -263,6 +269,32 @@ impl ClientBuilder {
         self
     }
 
+    /// Hosts that may use plain `http`, as localhost may: for a mobile app on a physical
+    /// device talking to a local Basecamp over a LAN name, say
+    /// `http://3.basecamp.10.0.1.1.nip.io:3001`. **Set it only in debug builds**, the way
+    /// Apple's ATS `NSExceptionDomains` or Android's `network_security_config`
+    /// `cleartextTrafficPermitted` is.
+    ///
+    /// Each entry is a bare host — a name or an IPv4 address — with no scheme, port, path,
+    /// userinfo or wildcard; [`ClientBuilder::build`] refuses a malformed one with `usage`.
+    /// A host matches exactly, case-insensitively, at any port: listing `a.test` does not
+    /// admit `x.a.test`. A listed host may then be the base URL and a download's signed
+    /// second hop over plain `http`.
+    ///
+    /// It exempts those hosts from HTTPS only, never from the same-origin rule: an absolute
+    /// URL, a pagination `Link`, a server-provided link or a credential still goes only to
+    /// the base URL's origin, and listing a second host does not let a request reach it.
+    /// Each call replaces the list; the default is empty. Code only: nothing reads it from
+    /// the environment.
+    pub fn development_http_hosts<I, S>(mut self, hosts: I) -> ClientBuilder
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        self.development_http_hosts = hosts.into_iter().map(Into::into).collect();
+        self
+    }
+
     /// Validates the configuration (SPEC §2) and builds the client.
     pub fn build(self) -> Result<Client, Error> {
         if self.executor.is_some() {
@@ -276,7 +308,8 @@ impl ClientBuilder {
         let auth = self
             .auth
             .ok_or_else(|| Error::usage("Either auth or access_token is required"))?;
-        let base_url = parse_base_url(&self.config.base_url)?;
+        let development_http_hosts = development_hosts(&self.development_http_hosts)?;
+        let base_url = parse_base_url(&self.config.base_url, &development_http_hosts)?;
         self.config.validate()?;
         // Hop 2 never goes on the caller's own client (SPEC §14 "Hop Transports"); the
         // shipped one adds nothing to what it sends, so it can carry both hops.
@@ -308,6 +341,7 @@ impl ClientBuilder {
                 campfires,
                 executor: None,
                 signed_download,
+                development_http_hosts,
             }),
         })
     }
@@ -326,7 +360,8 @@ impl ClientBuilder {
         // Credentials given beside an executor are accepted and never used (SPEC §13 "No
         // auth"): the executor authenticates, and the SDK never calls the strategy or
         // refreshes the token, so a 401 is answered once.
-        let base_url = parse_base_url(&self.config.base_url)?;
+        let development_http_hosts = development_hosts(&self.development_http_hosts)?;
+        let base_url = parse_base_url(&self.config.base_url, &development_http_hosts)?;
         self.config.validate()?;
         let signed_download = self
             .signed_download
@@ -342,6 +377,7 @@ impl ClientBuilder {
                 campfires: CampfireIndex::new(),
                 executor: self.executor,
                 signed_download,
+                development_http_hosts,
             }),
         })
     }
@@ -414,6 +450,7 @@ impl Client {
                 campfires: CampfireIndex::new(),
                 executor: None,
                 signed_download: shared.signed_download.clone(),
+                development_http_hosts: shared.development_http_hosts.clone(),
             }),
         })
     }
@@ -834,6 +871,8 @@ pub(crate) async fn execute_default(
     // The stack authenticates what it sends: a URL an executor moved off the API origin is
     // refused before any credential is read (SPEC §9). A localhost target is exempt, as it
     // is in Go's and Ruby's credential-origin check, so a loopback test server is reachable.
+    // A listed development host gets no such waiver: it is exempt from HTTPS only, so a
+    // request to one reaches here only when it is the base URL's own origin.
     if !crate::security::is_localhost(&request.url)
         && !is_same_origin(&request.url, &shared.base_url)
     {
@@ -1395,13 +1434,22 @@ const ACCOUNT_SEGMENT: &percent_encoding::AsciiSet = &percent_encoding::NON_ALPH
     .remove(b'.')
     .remove(b'~');
 
-fn parse_base_url(base_url: &str) -> Result<Url, Error> {
+/// The builder's development hosts, each normalized, or the first malformed one's `usage`.
+fn development_hosts(entries: &[String]) -> Result<Vec<String>, Error> {
+    entries
+        .iter()
+        .map(|entry| crate::security::development_host(entry))
+        .collect()
+}
+
+fn parse_base_url(base_url: &str, development_hosts: &[String]) -> Result<Url, Error> {
     let mut url = Url::parse(base_url.trim_end_matches('/'))
         .map_err(|error| Error::usage(format!("base URL {base_url}: {error}")))?;
     if url.cannot_be_a_base() || url.host_str().is_none() {
         return Err(Error::usage(format!("base URL {base_url} has no host")));
     }
-    require_secure_endpoint(&url).map_err(|_| Error::usage("base URL must use HTTPS"))?;
+    require_secure_endpoint_allowing(&url, development_hosts)
+        .map_err(|_| Error::usage("base URL must use HTTPS"))?;
     url.set_query(None);
     url.set_fragment(None);
     Ok(url)

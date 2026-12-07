@@ -36,7 +36,21 @@ data class BasecampConfig(
     val maxPages: Int = DEFAULT_MAX_PAGES,
     /** Base delay for exponential backoff. */
     val baseRetryDelay: Duration = 1.seconds,
+    /**
+     * Hosts allowed to use plain http, for a local server reached over a LAN
+     * name (e.g. `3.basecamp.10.0.1.1.nip.io`). Set it only in debug builds.
+     * Each entry is a bare host, matched exactly and case-insensitively, any
+     * port; no wildcard or subdomain match. It exempts those hosts from the
+     * HTTPS requirement only: same-origin checks are unchanged. The analogue of
+     * Android's network_security_config cleartextTrafficPermitted domains and
+     * Apple ATS NSExceptionDomains. Code-only: never read from the environment.
+     */
+    val developmentHttpHosts: Set<String> = emptySet(),
 ) {
+    /** [developmentHttpHosts], validated and lowercased. */
+    internal val normalizedDevelopmentHttpHosts: Set<String> =
+        developmentHttpHosts.mapTo(LinkedHashSet()) { normalizeDevelopmentHttpHost(it) }
+
     init {
         // A cap of 0 or less is not a cap: BaseService's pagination loops run
         // `while (page < maxPages)`, so a non-positive value consumes zero extra

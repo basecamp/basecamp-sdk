@@ -203,6 +203,9 @@ struct ConfigOverrides: Decodable {
     /// section 2). Swift exposes no numeric cap by design, so the runner maps
     /// this onto `enableRetry` — see Runner.swift.
     let maxRetries: Int?
+    /// Hosts allowed plain HTTP (SPEC §9 "Development Hosts"), passed through
+    /// `BasecampConfig.developmentHTTPHosts`.
+    let developmentHttpHosts: [String]?
 }
 
 struct MockResponse: Decodable, Sendable {

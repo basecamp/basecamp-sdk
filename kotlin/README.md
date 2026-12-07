@@ -288,6 +288,36 @@ val client = BasecampClient {
 | `maxRetries` | `3` | Maximum retry attempts (fixed; not settable via the builder) |
 | `maxPages` | `10_000` | Maximum pages to follow during pagination |
 | `baseRetryDelay` | `1s` | Base delay for exponential backoff (fixed; not settable via the builder) |
+| `developmentHttpHosts` | empty | Hosts allowed to use plain http (see [Local development on a device](#local-development-on-a-device)) |
+
+### Local development on a device
+
+An app on a physical device can't reach `localhost` on your machine, so plain
+http is refused for any other host by default. To talk to a local Basecamp over
+a LAN name, list those exact hosts:
+
+```kotlin
+val client = BasecampClient {
+    accessToken(token)
+    baseUrl = "http://3.basecamp.10.0.1.1.nip.io:3001"
+    if (BuildConfig.DEBUG) {
+        developmentHttpHosts = setOf("3.basecamp.10.0.1.1.nip.io")
+    }
+}
+```
+
+Set it only in debug builds. Each entry is a bare host (no scheme, port, path or
+wildcard), matched exactly and case-insensitively, on any port: listing a host
+does not admit its subdomains. It exempts those hosts from HTTPS only, never
+from the same-origin checks: the credential still goes only to the base URL's
+origin, and pagination, server-provided links and redirects stay on it. It is
+the SDK's side of the platform's own cleartext opt-in, which the app also needs:
+Android's `network_security_config` `<domain-config cleartextTrafficPermitted="true">`
+(Apple's equivalent is App Transport Security `NSExceptionDomains`).
+A download's signed second hop (`http://storage.3.basecamp.10.0.1.1.nip.io:3001`,
+`http://preview.…`) is fetched without credentials and this SDK does not
+gate its scheme, so it needs no entry here; the platform's opt-in still needs
+those hosts.
 
 ## OAuth 2.0
 

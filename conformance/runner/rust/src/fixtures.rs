@@ -63,6 +63,10 @@ pub struct ConfigOverrides {
     /// `0` is the value this override exists for — "no retries, exactly one attempt" —
     /// and a plain integer would make it indistinguishable from absent.
     pub max_retries: Option<u32>,
+    /// Hosts the client lets use plain HTTP (SPEC §9 Development Hosts), passed through
+    /// `ClientBuilder::development_http_hosts`. No socket is involved, so a host that does
+    /// not resolve is answered by the scripted transport like any other.
+    pub development_http_hosts: Vec<String>,
 }
 
 #[derive(Debug, Default, Clone, Deserialize)]

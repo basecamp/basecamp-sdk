@@ -131,7 +131,7 @@ These environment variables are implemented in the Ruby SDK and recommended for 
 All validation errors are `BasecampError(code: "usage")` (see §6 error taxonomy).
 
 1. Parse `base_url`. → `⊥ BasecampError(code: "usage")` if malformed.
-2. If `base_url` is not the default (`https://3.basecampapi.com`) and not localhost (§9), enforce HTTPS. → `⊥ BasecampError(code: "usage", message: "base URL must use HTTPS")` if scheme ≠ `https`.
+2. If `base_url` is not the default (`https://3.basecampapi.com`), not localhost, and not on a configured development host (§9), enforce HTTPS. → `⊥ BasecampError(code: "usage", message: "base URL must use HTTPS")` if scheme ≠ `https`.
 3. Validate `timeout > 0`. → `⊥ BasecampError(code: "usage")` otherwise.
 4. Validate `max_retries ≥ 0`. → `⊥ BasecampError(code: "usage")` otherwise. `max_retries` is total attempts including the initial request, so a **negative** cap is the configuration error; **`0` is legal and means "no retries — exactly one attempt"** `[conformance]`. Every SDK exposing a numeric cap floors it at one attempt on **every** path, governed or ungoverned: whether a request reaches the wire does not depend on whether the operation carries a declared retry block. A declared operation ceiling still clamps the floored cap downward (§2 per-operation retry ceiling).
 
@@ -191,7 +191,7 @@ FUNCTION buildURL(base_url, account_id, path) → String
      a. If NOT isSameOrigin(path, base_url) → ⊥ BasecampError(code: "usage", message: "absolute URL must be same-origin as base_url").
      b. → return path unchanged.
   2. If path starts with "http://":
-     a. If it is a localhost URL (see §9) AND isSameOrigin(path, base_url) → return path unchanged.
+     a. If it is a localhost URL or on a configured development host (see §9) AND isSameOrigin(path, base_url) → return path unchanged.
      b. Else → ⊥ BasecampError(code: "usage", message: "URL must use HTTPS or be same-origin localhost").
   3. If path does not start with "/" → prepend "/".
   4. → base_url + "/" + account_id + path
@@ -1667,9 +1667,20 @@ All API requests must use HTTPS. Exception: localhost addresses are permitted fo
 - `127.0.0.1` — all SDKs
 - `::1` — Go, Ruby, TypeScript (Swift, Kotlin, and Rust require bracket-wrapped URL form `http://[::1]:...`; bare `http://::1` does not parse as a valid URL in any of the three — Rust's `url` crate refuses it)
 - `[::1]` (bracket-wrapped IPv6) — Go, Ruby, TypeScript, Swift, Kotlin, Rust
-- `*.localhost` (any subdomain, per RFC 6761) — Go, Ruby, TypeScript, and Rust only (Swift and Kotlin do not recognize subdomain patterns)
+- `*.localhost` (any subdomain, per RFC 6761) — all SDKs (Swift's `isLocalhost` and Kotlin's `isLocalhostHost` both match the `.localhost` suffix)
 
-Client construction with a non-HTTPS, non-localhost base URL must fail with `BasecampError(code: "usage")`. `[conformance]`
+Client construction with a non-HTTPS, non-localhost base URL must fail with `BasecampError(code: "usage")`, unless its host is a configured development host (below). `[conformance]`
+
+### Development Hosts `[conformance]`
+
+A client may be configured with a set of **development hosts** that may use plain `http` as localhost does: Go `WithDevelopmentHTTPHosts(...)`, TypeScript `developmentHttpHosts`, Ruby and Python `development_http_hosts`, Rust `ClientBuilder::development_http_hosts`, Swift `BasecampConfig(developmentHTTPHosts:)`, Kotlin `developmentHttpHosts`. It exists for a mobile app on a physical device testing against a local Basecamp over a LAN name (`http://3.basecamp.<ip>.nip.io:3001`), which no localhost form can reach. It is the SDK's counterpart of the platform's own opt-in — App Transport Security's `NSExceptionDomains`, Android's `network_security_config` `domain-config cleartextTrafficPermitted` — and an app sets both, in debug builds only.
+
+- **Opt-in, code only.** Empty by default. Never read from an environment variable or a config file, so nothing outside the app's own code can open cleartext.
+- **Exact host match.** Case-insensitive, compared against the host the transport's own URL parser yields (userinfo and port excluded). No wildcards and no suffix rule: listing `3.basecamp.10.0.1.1.nip.io` admits neither `storage.3.basecamp.10.0.1.1.nip.io` nor any other host. An entry carries no scheme, port, path or userinfo, and any port on a listed host is accepted. A malformed entry fails construction with `usage` (Go panics, as it does for every configuration failure, §3).
+- **HTTPS exemption only.** A listed host is excused from the HTTPS requirement wherever localhost is: the base URL (§2), an absolute `http://` request URL that is same-origin with the base (§3 `buildURL` step 2a), a download's hop 2 (§14), and, in Go, the Event Feed's base origin and `ws://` cable URL (§23). It is never excused from an origin check: a pagination link, continuation, server-provided link (§24), redirect or credential-attach guard that requires the base origin still requires it, so a different listed host is cross-origin like any other and never receives the credential. Cross-origin redirects are still stripped of credentials, and an `https` → `http` downgrade is refused as before. Where an SDK lets a localhost URL of any origin past an origin check, that latitude is localhost's alone.
+- **Unchanged elsewhere.** The OAuth helpers (§16) take no client configuration and keep the plain localhost rule.
+
+Conformance cases in `security.json` (tag `development-hosts`) pin that a listed `http` host constructs and is used, that an unlisted `http` host still fails with `usage` when a different host is listed, that a subdomain of a listed host is not admitted, and that a pagination link to a second listed host is rejected as cross-origin.
 
 ### Response Body Size Cap
 
@@ -5815,7 +5826,7 @@ Terminal reasons end iteration with exactly one typed error element:
 | `invalid_continuation` | a `next` or 410 `resume` URL failed same-origin/downgrade validation (Continuation and Resume URL Validation below), or a redirect `Location` that fails the same validation; no request is issued to the failing URL |
 | `poll_failed` | an `unrecoverable`-kind poll error — a generated-operation outcome outside the feed's 400/409/410 matrix and the retryable classes (e.g. 404, 405, an unexpected shape) — passed through with the generated error attached |
 | `mint_failed` | an `unrecoverable`-kind mint error — a non-retryable `CreateStreamTicket` outcome other than 401/403 (e.g. 404, 422, a malformed success) — passed through with the generated error attached |
-| `invalid_cable_url` | the mint's `url` violates cable-URL policy (non-`wss://` outside localhost, a redirect on dial, unparseable) — recurring by construction on every re-mint, so it is surfaced, never retried into |
+| `invalid_cable_url` | the mint's `url` violates cable-URL policy (non-`wss://` outside localhost or a configured development host, a redirect on dial, unparseable) — recurring by construction on every re-mint, so it is surfaced, never retried into |
 
 `auth_revoked` is deliberately **reserved, not used**: the wire carries no distinct
 revocation signal — revocation is one possible cause of repeated unauthorized failures, and
@@ -6037,7 +6048,7 @@ with zero egress to the foreign origin.
 The mint's cable `url` is deliberately **not** under this rule: it is server-directed
 cable topology, cross-host by design, dialed verbatim with its own credential (the
 short-lived ticket rides in the URL itself; no `Authorization` header is attached), and
-governed by its own invariants — `wss://` outside localhost, redirects refused, never
+governed by its own invariants — `wss://` outside localhost and configured development hosts (§9), redirects refused, never
 logged (Security Invariants below).
 
 Required tier-2 coverage: a hostile cross-origin `next` mid-walk, a hostile 410
@@ -6345,7 +6356,7 @@ against the same deadline). All are observability-only; none carries a dispositi
 - **Bound the inbound frame size** (`EVENT_FEED_MAX_FRAME_BYTES`, 1 MiB default) and
   bound/truncate any error rendering of frame contents (§9's `MAX_ERROR_MESSAGE_LENGTH`
   applies).
-- **Require `wss://`** for the cable URL, with the §9 localhost/loopback carve-out.
+- **Require `wss://`** for the cable URL, with the §9 localhost/loopback carve-out and configured development hosts (§9 "Development Hosts").
 - **Refuse mint-URL redirects** — a redirect on dial is a hard error, never followed.
 - **Validate every continuation and resume URL** before following it — §8's same-origin
   algorithm plus downgrade rejection, terminal `invalid_continuation` on failure
@@ -6886,6 +6897,7 @@ what `make doc-constants-check` asserts — not a case-by-case index.
 | `security.json` | Cross-origin Link rejected | §8, §9 |
 | `security.json` | HTTPS enforced (non-localhost) | §9 |
 | `security.json` | HTTP allowed for localhost | §9 |
+| `security.json` | Development hosts: HTTPS exemption for listed hosts only, never an origin exemption | §9 |
 | `security.json` | Same-origin pagination | §8 |
 | `security.json` | Protocol downgrade rejected | §8, §9 |
 | `pagination.json` | First page with Link header | §8 |

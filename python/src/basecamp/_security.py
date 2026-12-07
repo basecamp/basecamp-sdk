@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Iterable
 from urllib.parse import urljoin, urlparse, urlunparse
 
 import httpx
@@ -222,6 +223,82 @@ def is_localhost(url: str) -> bool:
     if parsed.scheme.lower() not in ("http", "https"):
         return False
     return host in ("localhost", "127.0.0.1", "::1") or host.endswith(".localhost")
+
+
+def normalize_development_http_hosts(hosts: object) -> frozenset[str]:
+    """Validate a client's development HTTP hosts and return them lowercased.
+
+    Each entry is a bare host the client may reach over plain http (SPEC
+    section 9 "Development Hosts"): no scheme, port, path, query, fragment,
+    userinfo or wildcard, and not empty. Matching is exact, so each entry is
+    stored in the form :func:`is_development_host` compares against: the
+    ASCII host ``httpx.URL`` (the transport's parser) dials for
+    ``http://<entry>/`` (the IDNA A-label for a Unicode name), lowercased.
+
+    Raises :class:`~basecamp.errors.UsageError` on any malformed entry.
+    """
+    if isinstance(hosts, (str, bytes)):
+        raise UsageError("development_http_hosts must be a collection of host names, not a single string")
+    try:
+        entries = list(hosts)  # type: ignore[call-overload]
+    except TypeError as e:
+        raise UsageError("development_http_hosts must be an iterable of host names") from e
+    normalized: set[str] = set()
+    for entry in entries:
+        if not isinstance(entry, str):
+            raise UsageError(f"development_http_hosts entry must be a string: {entry!r}")
+        if not entry:
+            raise UsageError("development_http_hosts entry must not be empty")
+        if any(c <= " " or c in "\\/:@?#*%[]" for c in entry):
+            raise UsageError(
+                "development_http_hosts entry must be a bare host (no scheme, port, path, userinfo or wildcard): "
+                + truncate(entry)
+            )
+        try:
+            host = _dialed_host(httpx.URL(f"http://{entry}/"))
+        except (httpx.InvalidURL, ValueError) as e:
+            raise UsageError(f"development_http_hosts entry is not a valid host: {truncate(entry)}") from e
+        if not host:
+            raise UsageError(f"development_http_hosts entry is not a valid host: {truncate(entry)}")
+        normalized.add(host)
+    return frozenset(normalized)
+
+
+def is_development_host(url: str, hosts: Iterable[str]) -> bool:
+    """True iff ``url`` is http(s) and its host is one of ``hosts``, exactly.
+
+    ``hosts`` is a set :func:`normalize_development_http_hosts` returned. The
+    host is read with the transport's parser (httpx.URL), as is_localhost does,
+    so ``http://listed.test@evil.test/`` reads as evil.test and does not match.
+    """
+    if not hosts:
+        return False
+    try:
+        parsed = httpx.URL(url)
+        host = _dialed_host(parsed)
+    except (httpx.InvalidURL, ValueError):
+        return False
+    if parsed.scheme.lower() not in ("http", "https"):
+        return False
+    return bool(host) and host in hosts
+
+
+def _dialed_host(parsed: httpx.URL) -> str:
+    # The ASCII host the transport dials (raw_host is the IDNA A-label form),
+    # lowercased; .host is touched first so an invalid A-label raises here as
+    # it would at dial time.
+    _ = parsed.host
+    return parsed.raw_host.decode("ascii").lower()
+
+
+def permits_cleartext(url: str, development_hosts: Iterable[str] = frozenset()) -> bool:
+    """True iff ``url`` may use plain http: a localhost URL or a listed development host.
+
+    The scheme exemption only. A listed host gets no origin waiver: where
+    localhost is let past a same-origin check, a development host still has to
+    be same-origin with the base URL (SPEC section 9 "Development Hosts").
+    """
+    return is_localhost(url) or is_development_host(url, development_hosts)
 
 
 def same_origin(a: str, b: str) -> bool:
