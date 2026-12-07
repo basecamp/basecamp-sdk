@@ -54,6 +54,150 @@
     "tags": ["security", "https", "localhost"]
   },
   {
+    "name": "HTTP allowed for a listed development host",
+    "description": "Verifies that a host named in developmentHttpHosts may use plain HTTP like localhost (SPEC section 9 Development Hosts): the client constructs and its request is sent to that host. Runners route the request to their mock whatever its host.",
+    "operation": "ListProjects",
+    "method": "GET",
+    "path": "/projects.json",
+    "configOverrides": {
+      "baseUrl": "http://3.basecamp.10.0.1.1.nip.io:3001",
+      "developmentHttpHosts": [
+        "3.basecamp.10.0.1.1.nip.io"
+      ]
+    },
+    "mockResponses": [
+      {
+        "status": 200,
+        "body": []
+      }
+    ],
+    "assertions": [
+      {
+        "type": "noError"
+      },
+      {
+        "type": "requestCount",
+        "expected": 1
+      }
+    ],
+    "tags": [
+      "security",
+      "https",
+      "development-hosts"
+    ]
+  },
+  {
+    "name": "A listed development host does not admit another HTTP host",
+    "description": "Verifies that listing one development host leaves every other plain-HTTP base URL refused with usage at construction.",
+    "operation": "ListProjects",
+    "method": "GET",
+    "path": "/projects.json",
+    "configOverrides": {
+      "baseUrl": "http://evil.example.com",
+      "developmentHttpHosts": [
+        "3.basecamp.10.0.1.1.nip.io"
+      ]
+    },
+    "mockResponses": [],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 0
+      },
+      {
+        "type": "errorCode",
+        "expected": "usage"
+      }
+    ],
+    "tags": [
+      "security",
+      "https",
+      "tls",
+      "development-hosts"
+    ]
+  },
+  {
+    "name": "Development host match is exact",
+    "description": "Verifies that a listed development host does not admit its subdomains: matching is exact, with no wildcard or suffix rule.",
+    "operation": "ListProjects",
+    "method": "GET",
+    "path": "/projects.json",
+    "configOverrides": {
+      "baseUrl": "http://storage.3.basecamp.10.0.1.1.nip.io:3001",
+      "developmentHttpHosts": [
+        "3.basecamp.10.0.1.1.nip.io"
+      ]
+    },
+    "mockResponses": [],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 0
+      },
+      {
+        "type": "errorCode",
+        "expected": "usage"
+      }
+    ],
+    "tags": [
+      "security",
+      "https",
+      "tls",
+      "development-hosts"
+    ]
+  },
+  {
+    "name": "Cross-origin Link header to another listed development host rejected",
+    "description": "Verifies that a development host is exempt from HTTPS only, not from the same-origin rule: a pagination Link to a different listed host is not followed, so the credential never reaches it.",
+    "operation": "ListProjects",
+    "method": "GET",
+    "path": "/projects.json",
+    "configOverrides": {
+      "baseUrl": "http://3.basecamp.10.0.1.1.nip.io:3001",
+      "developmentHttpHosts": [
+        "3.basecamp.10.0.1.1.nip.io",
+        "storage.3.basecamp.10.0.1.1.nip.io"
+      ]
+    },
+    "mockResponses": [
+      {
+        "status": 200,
+        "headers": {
+          "Link": "<http://storage.3.basecamp.10.0.1.1.nip.io:3001/projects.json?page=2>; rel=\"next\"",
+          "X-Total-Count": "100"
+        },
+        "body": [
+          {
+            "id": 1,
+            "status": "active",
+            "created_at": "2025-01-01T00:00:00Z",
+            "updated_at": "2025-01-01T00:00:00Z",
+            "name": "Project 1",
+            "url": "https://3.basecampapi.com/999/projects/1.json",
+            "app_url": "https://3.basecamp.com/999/projects/1"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 1
+      },
+      {
+        "type": "urlOrigin",
+        "expected": "rejected"
+      }
+    ],
+    "tags": [
+      "security",
+      "ssrf",
+      "cross-origin",
+      "pagination",
+      "development-hosts"
+    ]
+  },
+  {
     "name": "Same-origin validation for pagination URLs",
     "description": "Verifies that pagination only follows URLs matching the original request origin",
     "operation": "ListProjects",

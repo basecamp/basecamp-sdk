@@ -57,7 +57,9 @@ abstract class BaseService(
     protected fun accountUrl(path: String): String {
         if (path.startsWith("http://", ignoreCase = true) || path.startsWith("https://", ignoreCase = true)) {
             // Absolute URL: require same-origin so we never build a request that
-            // would attach the bearer token to a foreign host.
+            // would attach the bearer token to a foreign host. Development HTTP
+            // hosts are deliberately not in this carve-out: a listed host is
+            // exempt from HTTPS only, so it passes here only as the base origin.
             if (!isLocalhost(path) && !isSameOrigin(path, accountClient.parent.config.baseUrl)) {
                 throw BasecampException.Usage(
                     "Refusing to build a request URL for a different origin than base URL: " +

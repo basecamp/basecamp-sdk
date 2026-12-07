@@ -4,6 +4,8 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+
+	"github.com/basecamp/basecamp-sdk/go/pkg/basecamp/internal/devhosts"
 )
 
 // Cable-URL policy (SPEC.md §23 "Security Invariants"): the connector
@@ -15,14 +17,15 @@ import (
 
 // checkCableURL applies the cable-URL policy to a mint's url before any
 // dial: it must parse, carry a host, and use wss:// — ws:// is allowed only
-// for localhost/loopback (the §9 carve-out). It returns nil when the URL may
+// for localhost/loopback (the §9 carve-out) or a listed development host
+// (WithDevelopmentHosts, dev). It returns nil when the URL may
 // be dialed, else a policy-kind *DialError → Terminal(invalid_cable_url),
 // never Backoff: the violation recurs by construction, because a fresh mint
 // returns the same unusable URL. The returned error never carries the URL,
 // its query string, or any raw component of it: reasons are a closed
 // vocabulary, and the one diagnostic kept — the http(s)-class mis-mint — is
 // named from a fixed allowlist, never echoed.
-func checkCableURL(wsURL string) *DialError {
+func checkCableURL(wsURL string, dev *devhosts.Set) *DialError {
 	u, err := url.Parse(wsURL)
 	if err != nil {
 		// Deliberately NOT attached as Err: url.Parse errors embed the raw
@@ -57,8 +60,8 @@ func checkCableURL(wsURL string) *DialError {
 	switch scheme := strings.ToLower(u.Scheme); scheme {
 	case "wss":
 	case "ws":
-		if !isLoopbackHost(u.Hostname()) {
-			return &DialError{Kind: DialPolicy, Reason: "cable URL must use wss:// outside localhost"}
+		if !permitsCleartextHost(u.Hostname(), dev) {
+			return &DialError{Kind: DialPolicy, Reason: "cable URL must use wss:// outside localhost and the development hosts"}
 		}
 	default:
 		// The scheme is never echoed. It is server-controlled text, and the
@@ -106,6 +109,15 @@ func checkCableURL(wsURL string) *DialError {
 		}
 	}
 	return nil
+}
+
+// permitsCleartextHost reports whether host (a url.Hostname() value) may use
+// a cleartext scheme (http, ws): it is localhost-class (isLoopbackHost) or a
+// listed development host. A scheme exemption only; the cable origin is
+// server-chosen by design, and the API origin's continuations are still held
+// to same-origin.
+func permitsCleartextHost(host string, dev *devhosts.Set) bool {
+	return isLoopbackHost(host) || dev.Contains(host)
 }
 
 // isLoopbackHost reports whether host (a url.Hostname() value: lowercased

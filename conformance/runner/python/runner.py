@@ -1892,6 +1892,18 @@ class TestRunner:
         # there would be respx's unmatched-request error, which a walk that
         # wrongly followed a foreign link could pass as an ordinary error.
         respx.route(url__regex=rf"{re.escape(self.foreign_origin)}/.*").mock(side_effect=foreign_side_effect)
+        # Every other listed development host shares the queue and the
+        # recording too, at any port, so a request the SDK wrongly sends to
+        # one is counted (requestCount, urlOrigin) rather than dying as an
+        # unmatched-request error that a refusal case would also accept.
+        # The API origin's own host is left out: a request to it on another
+        # scheme or port must stay unmatched, so a case on a listed base still
+        # pins the origin the SDK dialed.
+        api_host = httpx.URL(origin).host
+        for host in (self._test.get("configOverrides") or {}).get("developmentHttpHosts", []):
+            if host.lower() == api_host:
+                continue
+            respx.route(url__regex=rf"^https?://{re.escape(host.lower())}(:\d+)?/.*").mock(side_effect=side_effect)
 
     def _api_origin(self) -> str:
         """The active client's origin in httpx's canonical request-URL form."""
@@ -2429,7 +2441,11 @@ class ConformanceRunner:
             # maxRetries has to be read here or a case overriding ONLY the retry
             # cap silently gets the default client and passes while testing
             # nothing.
-            for key, option in (("maxPages", "max_pages"), ("maxRetries", "max_retries")):
+            for key, option in (
+                ("maxPages", "max_pages"),
+                ("maxRetries", "max_retries"),
+                ("developmentHttpHosts", "development_http_hosts"),
+            ):
                 if key in overrides:
                     config_opts[option] = overrides[key]
             config = Config(**config_opts)

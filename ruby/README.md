@@ -120,6 +120,30 @@ client = Basecamp::Client.new(config: config, token_provider: token_provider)
 | `base_delay` | `1.0` | Base delay for exponential backoff (seconds) |
 | `max_jitter` | `0.1` | Maximum random jitter added to delays |
 | `max_pages` | `10_000` | Maximum pages to fetch during pagination |
+| `development_http_hosts` | `[]` | Hosts that may use plain http (see below); code only, never read from the environment or a config file |
+
+### Local development on a device
+
+An app on a physical device can't reach `localhost` on your machine, so it
+talks to a local Basecamp over a LAN name instead, usually plain http. Name
+those hosts in `development_http_hosts`, and set it only in debug builds:
+
+```ruby
+config = Basecamp::Config.new(
+  base_url: "http://3.basecamp.10.0.1.1.nip.io:3001",
+  development_http_hosts: [ "3.basecamp.10.0.1.1.nip.io" ]
+)
+# or: Basecamp.client(access_token: token, base_url: ..., development_http_hosts: [...])
+```
+
+Each entry is a bare host (no scheme, port, path or wildcard), matched exactly
+and case-insensitively on any port: listing `3.basecamp.10.0.1.1.nip.io` does
+not admit `storage.3.basecamp.10.0.1.1.nip.io`. The listed hosts are exempt
+from HTTPS only, not from the same-origin checks: a Link, absolute URL or
+continuation on another host, listed or not, is still refused and never gets
+the credential. A download's signed second hop carries no credential. This is the SDK's counterpart of Apple ATS
+`NSExceptionDomains` and Android `network_security_config`'s
+`cleartextTrafficPermitted`.
 
 ## OAuth Authentication
 

@@ -10,13 +10,85 @@ pub const SENSITIVE_HEADERS: &[&str] = &["authorization", "cookie", "set-cookie"
 
 /// Refuses a URL that would carry credentials over plain HTTP, unless it is on this machine.
 pub fn require_secure_endpoint(url: &Url) -> Result<(), Error> {
-    if url.scheme() == "https" || (url.scheme() == "http" && is_localhost(url)) {
+    require_secure_endpoint_allowing(url, &[])
+}
+
+/// [`require_secure_endpoint`] for a client that lists development hosts: plain HTTP is
+/// also accepted on one of those, which must already be normalized by
+/// [`development_host`].
+pub(crate) fn require_secure_endpoint_allowing(
+    url: &Url,
+    development_hosts: &[String],
+) -> Result<(), Error> {
+    if url.scheme() == "https" || permits_cleartext(url, development_hosts) {
         Ok(())
     } else {
         Err(Error::usage(format!(
             "{} must use HTTPS or be a localhost URL",
             redact_url(url)
         )))
+    }
+}
+
+/// Whether `url` may be spoken to over plain `http`: it is `http`, and its host is on this
+/// machine ([`is_localhost`]) or is exactly one of `development_hosts` — the hosts a client
+/// was built with through
+/// [`ClientBuilder::development_http_hosts`](crate::ClientBuilder::development_http_hosts),
+/// already normalized. The match is exact and case-insensitive, on the host the URL parser
+/// (the one the transport dials with) reads, at any port: no wildcard, no suffix rule.
+///
+/// This is an exemption from HTTPS only. It says nothing about origin: every same-origin
+/// check still applies to a listed host as to any other.
+pub(crate) fn permits_cleartext(url: &Url, development_hosts: &[String]) -> bool {
+    url.scheme() == "http" && (is_localhost(url) || is_development_host(url, development_hosts))
+}
+
+/// Whether the URL's host is exactly one of the (normalized) development hosts.
+fn is_development_host(url: &Url, development_hosts: &[String]) -> bool {
+    match url.host() {
+        Some(url::Host::Domain(_) | url::Host::Ipv4(_)) => url.host_str().is_some_and(|host| {
+            let host = host.to_ascii_lowercase();
+            development_hosts.contains(&host)
+        }),
+        _ => false,
+    }
+}
+
+/// One development-host entry as the client keeps it, or a `usage` error naming it. An entry
+/// is a bare host — a name or an IPv4 literal — with no scheme, port, path, userinfo or
+/// wildcard, and not empty. It is kept as the URL parser reads it, lowercased, so it compares
+/// like with like against a parsed URL's host.
+pub(crate) fn development_host(entry: &str) -> Result<String, Error> {
+    let refuse = || {
+        Error::usage(format!(
+            "development HTTP host {entry:?} must be a bare host name or IPv4 address: no scheme, port, path, userinfo or wildcard"
+        ))
+    };
+    // Textually first: a parse alone would fold `a.test:80` (the default port) away.
+    if entry.is_empty()
+        || entry.chars().any(|c| {
+            c.is_whitespace()
+                || c.is_control()
+                || matches!(
+                    c,
+                    ':' | '/' | '\\' | '@' | '*' | '?' | '#' | '[' | ']' | '%'
+                )
+        })
+    {
+        return Err(refuse());
+    }
+    let parsed = Url::parse(&format!("http://{entry}/")).map_err(|_| refuse())?;
+    match (parsed.host(), parsed.host_str()) {
+        (Some(url::Host::Domain(_) | url::Host::Ipv4(_)), Some(host))
+            if !host.is_empty()
+                && parsed.port().is_none()
+                && parsed.username().is_empty()
+                && parsed.password().is_none()
+                && parsed.path() == "/" =>
+        {
+            Ok(host.to_ascii_lowercase())
+        }
+        _ => Err(refuse()),
     }
 }
 
@@ -103,6 +175,93 @@ mod tests {
         assert!(require_secure_endpoint(&Url::parse("http://app.localhost").unwrap()).is_ok());
         assert!(require_secure_endpoint(&Url::parse("https://3.basecampapi.com").unwrap()).is_ok());
         assert!(require_secure_endpoint(&Url::parse("http://evil.example.com").unwrap()).is_err());
+    }
+
+    fn hosts(entries: &[&str]) -> Vec<String> {
+        entries
+            .iter()
+            .map(|e| development_host(e).unwrap())
+            .collect()
+    }
+
+    #[test]
+    fn a_listed_development_host_may_use_plain_http_at_any_port() {
+        let listed = hosts(&["3.basecamp.10.0.1.1.nip.io", "192.168.1.5", "Dev.TEST"]);
+        for url in [
+            "http://3.basecamp.10.0.1.1.nip.io:3001",
+            "http://3.basecamp.10.0.1.1.nip.io",
+            "http://3.BASECAMP.10.0.1.1.nip.io:8080/x",
+            "http://192.168.1.5:3000",
+            "http://dev.test",
+        ] {
+            let url = Url::parse(url).unwrap();
+            assert!(permits_cleartext(&url, &listed), "{url}");
+            assert!(
+                require_secure_endpoint_allowing(&url, &listed).is_ok(),
+                "{url}"
+            );
+        }
+        // Localhost keeps its own exemption with or without a list.
+        assert!(permits_cleartext(
+            &Url::parse("http://localhost:3000").unwrap(),
+            &listed
+        ));
+    }
+
+    #[test]
+    fn only_the_exact_listed_host_is_exempt() {
+        let listed = hosts(&["a.test"]);
+        for url in [
+            "http://x.a.test",
+            "http://b.test",
+            "http://a.test.evil.example",
+            "http://a.test@evil.example/",
+            "http://evil.example.com",
+        ] {
+            let url = Url::parse(url).unwrap();
+            assert!(!permits_cleartext(&url, &listed), "{url}");
+            assert!(
+                require_secure_endpoint_allowing(&url, &listed).is_err(),
+                "{url}"
+            );
+        }
+        // HTTPS needs no exemption, and the exemption is for http alone.
+        assert!(!permits_cleartext(
+            &Url::parse("https://a.test").unwrap(),
+            &listed
+        ));
+        assert!(!permits_cleartext(
+            &Url::parse("ftp://a.test").unwrap(),
+            &listed
+        ));
+        // No list, no exemption.
+        assert!(require_secure_endpoint(&Url::parse("http://a.test").unwrap()).is_err());
+    }
+
+    #[test]
+    fn a_development_host_entry_is_a_bare_host() {
+        assert_eq!(development_host("Dev.Test").unwrap(), "dev.test");
+        assert_eq!(development_host("10.0.1.1").unwrap(), "10.0.1.1");
+        for entry in [
+            "",
+            " ",
+            "http://a.test",
+            "a.test:3001",
+            "a.test:80",
+            "a.test/path",
+            "a.test/",
+            "user@a.test",
+            "*",
+            "*.a.test",
+            "a.test?x",
+            "a.test#x",
+            "[::1]",
+            "::1",
+            "a test",
+        ] {
+            let error = development_host(entry).unwrap_err();
+            assert_eq!(error.code(), crate::ErrorCode::Usage, "{entry:?}");
+        }
     }
 
     #[test]

@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import dataclasses
 import time
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from typing import Any
 
 import httpx
@@ -45,8 +45,13 @@ _IDEMPOTENT_METHODS = frozenset({"GET", "HEAD", "PUT", "DELETE"})
 _DOWNLOAD_INFO = OperationInfo(service="Account", operation="DownloadURL", resource_type="download")
 
 
-def build_api_url(path: str, base_url: str) -> str:
-    """Join a path onto the base URL, or check an absolute one (shared with HttpClient)."""
+def build_api_url(path: str, base_url: str, development_hosts: Iterable[str] = frozenset()) -> str:
+    """Join a path onto the base URL, or check an absolute one (shared with HttpClient).
+
+    An absolute http URL passes on localhost, as before, or on a listed
+    development host that is also the base URL's origin: a development host is
+    exempt from HTTPS only, never from the same-origin rule.
+    """
     # Schemes are case-insensitive (RFC 3986): detect absolute URLs on a
     # lowercased copy so HTTPS://... is not mis-joined onto the base URL.
     lower_path = path.lower()
@@ -55,8 +60,10 @@ def build_api_url(path: str, base_url: str) -> str:
             return path
         raise UsageError(f"URL origin does not match configured base URL: {_security.truncate(path)}")
     if lower_path.startswith("http://"):
-        if not _security.is_localhost(path):
+        if not _security.permits_cleartext(path, development_hosts):
             raise UsageError(f"URL must use HTTPS: {_security.truncate(path)}")
+        if not (_security.is_localhost(path) or _security.same_origin(path, base_url)):
+            raise UsageError(f"URL origin does not match configured base URL: {_security.truncate(path)}")
         return path
     if not path.startswith("/"):
         path = f"/{path}"
@@ -224,7 +231,7 @@ class _ExecutorHttpBase:
         return self._executor
 
     def _build_url(self, path: str) -> str:
-        return build_api_url(path, self._config.base_url)
+        return build_api_url(path, self._config.base_url, self._config.development_http_hosts)
 
     def _prepare(
         self,

@@ -118,8 +118,38 @@ const client = createBasecampClient({
   hooks: myHooks, // Observability hooks
   fetch: myFetch, // Transport for service-method API requests (default: globalThis.fetch)
   signedDownloadFetch: myStorageFetch, // Transport for a download's signed second hop (default: globalThis.fetch)
+  developmentHttpHosts: [], // Hosts allowed plain http in debug builds (default: none; see below)
 });
 ```
+
+### Local development on a device
+
+An app running on a phone or tablet can't reach `localhost` on your machine,
+so it talks to a local Basecamp over a LAN name instead, and that server
+speaks plain http. Name those hosts in `developmentHttpHosts`, in debug builds
+only:
+
+```ts
+const client = createBasecampClient({
+  accountId: "12345",
+  accessToken: token,
+  baseUrl: "http://3.basecamp.10.0.1.1.nip.io:3001/12345",
+  developmentHttpHosts: __DEV__
+    ? ["3.basecamp.10.0.1.1.nip.io", "storage.3.basecamp.10.0.1.1.nip.io"]
+    : [],
+});
+```
+
+Each entry is a bare host (no scheme, port, path or wildcard), matched exactly
+and case-insensitively on any port; listing a host does not admit its
+subdomains. A malformed entry is refused with `usage` when the client is built.
+The option exempts those exact hosts from HTTPS only, not from the SDK's
+same-origin checks: a pagination link, request or redirect to a different host
+is refused as before, listed or not, and an https base never follows a
+redirect down to http. It is the SDK's counterpart of Apple's ATS
+`NSExceptionDomains` and Android's `network_security_config`
+`cleartextTrafficPermitted`, which the app needs as well. `defaultExecutor`
+takes the same option for its own `baseUrl` check.
 
 ### Custom Transport and Per-Call Request Options
 

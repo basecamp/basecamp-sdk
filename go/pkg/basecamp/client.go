@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/basecamp/basecamp-sdk/go/pkg/basecamp/internal/devhosts"
 	"github.com/basecamp/basecamp-sdk/go/pkg/generated"
 )
 
@@ -76,6 +77,9 @@ type Client struct {
 	// ETag store keys an entry on all of them (SPEC §13). A pointer keeps
 	// Client comparable.
 	credentials *credentialNames
+	// devHosts are the hosts WithDevelopmentHTTPHosts lets use plain http,
+	// nil for none. A pointer keeps Client comparable.
+	devHosts *devhosts.Set
 
 	// Generated client (single shared instance, account passed per operation)
 	genOnce sync.Once
@@ -300,6 +304,42 @@ func WithAuthStrategy(strategy AuthStrategy) ClientOption {
 	}
 }
 
+// WithDevelopmentHTTPHosts names hosts the client may reach over plain http,
+// the way it already may reach localhost: for a mobile app on a physical
+// device talking to a local Basecamp over a LAN name, e.g.
+//
+//	basecamp.WithDevelopmentHTTPHosts("3.basecamp.10.0.1.1.nip.io")
+//
+// Set it only in debug builds. It is code-only by design: there is no Config
+// field or environment variable for it.
+//
+// Each entry is a bare host, matched exactly and case-insensitively against
+// the URL's host, with any port: no scheme, port, path, userinfo or wildcard,
+// and a listed host does not admit its subdomains. NewClient panics with a
+// usage error on a malformed entry. Repeated options add to the set.
+//
+// It exempts those exact hosts from HTTPS only, never from a same-origin
+// check: an absolute URL, Link header, continuation or redirect on a listed
+// host is still refused, or stripped of credentials, unless it is on the base
+// URL's origin, and an https-to-http downgrade is still refused. It is the
+// SDK's counterpart of Apple ATS NSExceptionDomains and Android
+// network_security_config cleartextTrafficPermitted.
+func WithDevelopmentHTTPHosts(hosts ...string) ClientOption {
+	set, err := devhosts.Parse(hosts)
+	return func(client *Client) {
+		if err != nil {
+			panic(ErrUsage("basecamp: WithDevelopmentHTTPHosts: " + err.Error()))
+		}
+		client.devHosts = client.devHosts.Union(set)
+	}
+}
+
+// DevelopmentHTTPHosts returns the hosts WithDevelopmentHTTPHosts listed,
+// lowercased and sorted, or nil.
+func (c *Client) DevelopmentHTTPHosts() []string {
+	return c.devHosts.Hosts()
+}
+
 // NewClient creates a new API client with spec-driven defaults.
 //
 // The client automatically:
@@ -412,8 +452,9 @@ func NewClient(cfg *Config, tokenProvider TokenProvider, opts ...ClientOption) *
 	}
 
 	// Validate configuration
-	// Skip HTTPS validation for localhost (used in tests)
-	if c.cfg.BaseURL != "" && !isLocalhost(c.cfg.BaseURL) {
+	// Skip HTTPS validation for localhost (used in tests) and the listed
+	// development hosts.
+	if c.cfg.BaseURL != "" && !permitsCleartext(c.cfg.BaseURL, c.devHosts) {
 		if err := requireHTTPS(c.cfg.BaseURL); err != nil {
 			panic("basecamp: base URL must use HTTPS: " + c.cfg.BaseURL)
 		}
@@ -1251,9 +1292,17 @@ func (c *Client) buildURL(path string) (string, error) {
 	if strings.HasPrefix(lowerPath, "http://") {
 		// Localhost may use plain HTTP for local development and httptest
 		// servers, matching the BaseURL check in NewClient and the localhost
-		// carve-out in the other SDKs.
+		// carve-out in the other SDKs. A listed development host gets the
+		// scheme exemption only, never localhost's same-origin waiver: it
+		// must still be on the base URL's origin.
 		if isLocalhost(path) {
 			return path, nil
+		}
+		if permitsCleartext(path, c.devHosts) {
+			if isSameOrigin(path, c.cfg.BaseURL) {
+				return path, nil
+			}
+			return "", fmt.Errorf("absolute URL points to a different origin than base URL: %s", truncateString(path, MaxErrorMessageBytes))
 		}
 		return "", fmt.Errorf("URL must use HTTPS, got: %s", truncateString(path, MaxErrorMessageBytes))
 	}

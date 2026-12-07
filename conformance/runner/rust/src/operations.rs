@@ -130,6 +130,7 @@ fn client_for(case: &TestCase, transport: ScriptedTransport) -> Result<AccountCl
         .access_token(CONFORMANCE_TOKEN)
         .http_client(transport.clone())
         .signed_download_client(transport)
+        .development_http_hosts(overrides.development_http_hosts.iter().cloned())
         .build()?;
     let account = client.for_account(ACCOUNT_ID);
     // SPEC §13: the case's headers become caller headers and its probe an opaque value

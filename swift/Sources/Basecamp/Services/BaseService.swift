@@ -1014,11 +1014,14 @@ open class BaseService: @unchecked Sendable {
         if isHTTP || isHTTPS {
             // Localhost is carved out for local development and may use plain
             // HTTP; every other origin must be same-origin and use HTTPS so the
-            // bearer token is never attached to a foreign host.
+            // bearer token is never attached to a foreign host. A listed
+            // development host is exempt from HTTPS only: it still has to be
+            // the configured origin below.
             if isLocalhost(path) {
                 return path
             }
-            if isHTTP {
+            if isHTTP && !permitsCleartext(
+                path, developmentHosts: accountClient.client.config.developmentHTTPHosts) {
                 throw BasecampError.usage(message: "Request URL must use HTTPS: \(BasecampError.truncate(path))", hint: nil)
             }
             if isSameOrigin(path, accountClient.baseURL) {

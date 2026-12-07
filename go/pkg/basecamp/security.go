@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+
+	"github.com/basecamp/basecamp-sdk/go/pkg/basecamp/internal/devhosts"
 )
 
 // Response body size limits.
@@ -145,6 +147,27 @@ func isLocalhost(rawURL string) bool {
 	}
 
 	return false
+}
+
+// permitsCleartext reports whether rawURL may use plain http: its scheme is
+// http(s) and its host is localhost-class (isLocalhost) or one of the client's
+// development hosts (WithDevelopmentHTTPHosts), matched on the host url.Parse
+// reads, the parser net/http dials with. It is a scheme exemption only: a
+// caller that also needs the URL on the base URL's origin checks that
+// separately, and only localhost keeps the same-origin waiver it already had.
+func permitsCleartext(rawURL string, dev *devhosts.Set) bool {
+	if isLocalhost(rawURL) {
+		return true
+	}
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return false
+	}
+	scheme := strings.ToLower(u.Scheme)
+	if scheme != "http" && scheme != "https" {
+		return false
+	}
+	return dev.Contains(u.Hostname())
 }
 
 // RequireSecureEndpoint validates that an endpoint URL is secure.

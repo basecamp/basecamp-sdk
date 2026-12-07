@@ -101,6 +101,8 @@ module Basecamp
   #   or an adapter
   # @param executor [#call, nil] the app's request executor, as {Client#initialize}
   #   takes it; with one, no access_token or auth is needed
+  # @param development_http_hosts [Enumerable<String>, nil] hosts that may use
+  #   plain http, as {Config#initialize} takes them; set only in debug builds
   # @return [Client, AccountClient] Client if no account_id, AccountClient if account_id provided
   #
   # @example With access token
@@ -116,12 +118,13 @@ module Basecamp
     base_url: Config::DEFAULT_BASE_URL,
     hooks: nil,
     faraday: nil,
-    executor: nil
+    executor: nil,
+    development_http_hosts: nil
   )
     raise ArgumentError, "provide either access_token or auth, not both" if access_token && auth
     raise ArgumentError, "provide access_token or auth" if !access_token && !auth && !executor
 
-    config = Config.new(base_url: base_url)
+    config = Config.new(base_url: base_url, development_http_hosts: development_http_hosts)
 
     client = if auth
       Client.new(config: config, auth_strategy: auth, hooks: hooks, faraday: faraday, executor: executor)

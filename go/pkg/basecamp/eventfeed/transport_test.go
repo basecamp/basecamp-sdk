@@ -23,7 +23,7 @@ func TestCheckCableURL_Accepts(t *testing.T) {
 		"ws://app.localhost/cable",
 		"ws://LOCALHOST/cable",
 	} {
-		if err := checkCableURL(u); err != nil {
+		if err := checkCableURL(u, nil); err != nil {
 			t.Errorf("checkCableURL(%q) = %v, want nil", u, err)
 		}
 	}
@@ -62,7 +62,7 @@ func TestCheckCableURL_RefusesAsPolicy(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			err := checkCableURL(tc.url)
+			err := checkCableURL(tc.url, nil)
 			if err == nil {
 				t.Fatalf("checkCableURL(%q) = nil, want policy refusal", tc.url)
 			}
@@ -85,7 +85,7 @@ func TestCheckCableURL_RefusalNeverCarriesQueryString(t *testing.T) {
 		"https://example.com/cable?ticket=SECRET-TICKET",
 		"wss://:443/cable?ticket=SECRET-TICKET",
 	} {
-		err := checkCableURL(u)
+		err := checkCableURL(u, nil)
 		if err == nil {
 			t.Fatalf("checkCableURL(%q) = nil, want refusal", u)
 		}
@@ -128,7 +128,7 @@ func TestCheckCableURL_RefusesOutOfRangePorts(t *testing.T) {
 		"wss://cable.example.com:0/feed",
 		"ws://localhost:70000/cable",
 	} {
-		err := checkCableURL(u)
+		err := checkCableURL(u, nil)
 		if err == nil {
 			t.Fatalf("checkCableURL(%q) = nil, want policy refusal — an unusable port is not transient", u)
 		}
@@ -141,7 +141,7 @@ func TestCheckCableURL_RefusesOutOfRangePorts(t *testing.T) {
 	}
 	// The boundary values stay dialable.
 	for _, u := range []string{"wss://cable.example.com:1/feed", "wss://cable.example.com:65535/feed"} {
-		if err := checkCableURL(u); err != nil {
+		if err := checkCableURL(u, nil); err != nil {
 			t.Errorf("checkCableURL(%q) = %v, want nil", u, err)
 		}
 	}
@@ -162,7 +162,7 @@ func TestCheckCableURL_RejectsUserinfo(t *testing.T) {
 		// The loopback carve-out does not exempt it.
 		"ws://attacker:hunter2@localhost:28080/cable",
 	} {
-		derr := checkCableURL(u)
+		derr := checkCableURL(u, nil)
 		if derr == nil {
 			t.Errorf("checkCableURL(%q) = nil, want a policy refusal", u)
 			continue
@@ -191,7 +191,7 @@ func TestCheckCableURL_NeverEchoesServerText(t *testing.T) {
 		{"numeric ticket as port", "wss://28.cable.basecamp.com:987654321/cable?ticket=987654321", "987654321"},
 		{"ticket in the fragment", "wss://28.cable.basecamp.com/cable#ticket=sekrit-fragment", "sekrit-fragment"},
 	} {
-		derr := checkCableURL(tc.url)
+		derr := checkCableURL(tc.url, nil)
 		if derr == nil {
 			t.Fatalf("%s: checkCableURL(%q) = nil, want policy refusal", tc.name, tc.url)
 		}
