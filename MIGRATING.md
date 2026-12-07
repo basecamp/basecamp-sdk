@@ -19,8 +19,8 @@ The SDK's shared core module, target and product, new in v0.41.0, is renamed
 `BasecampSDKCore`. `BasecampCore` is also the name of Basecamp's own iOS
 core package (github.com/basecamp/BasecampCore), and SwiftPM refuses a
 package graph in which two packages declare a target of the same name, so an
-app that already depended on that package could not add the SDK at all.
-`moduleAliases` does not get around it.
+app that already depended on that package could not add the SDK at all
+(`moduleAliases` did not get around it on Xcode 27.2 with Swift 6.4.2).
 
 Migration: replace `import BasecampCore` with `import BasecampSDKCore`, and a
 `.product(name: "BasecampCore", package: "basecamp-sdk")` dependency with
