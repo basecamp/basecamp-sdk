@@ -1,7 +1,7 @@
 import XCTest
 
 @testable import Basecamp
-@testable import BasecampCore
+@testable import BasecampSDKCore
 @testable import BasecampRecordingSummaries
 
 /// Tests for the generated `PingsService`: list, get, create and

@@ -1,7 +1,7 @@
 import Foundation
 import XCTest
 @testable import Basecamp
-@testable import BasecampCore
+@testable import BasecampSDKCore
 
 /// SPEC section 8, "Single-Page Reads": the page siblings of the
 /// link-paginated operations, exercised through the projects sibling (bare

@@ -1,6 +1,6 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
-import BasecampCore
+import BasecampSDKCore
 
 /// What a project is for. Values from bc3 app/models/project/purpose.rb
 /// (`enum_with_change_tracking :purpose`).

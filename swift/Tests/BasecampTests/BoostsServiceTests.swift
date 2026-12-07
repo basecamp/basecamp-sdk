@@ -1,7 +1,7 @@
 import XCTest
 
 @testable import Basecamp
-@testable import BasecampCore
+@testable import BasecampSDKCore
 
 /// Tests for the generated `BoostsService.update`: the creator-only replacement
 /// of a boost's content, with a happy path and a mapped-error path per status.

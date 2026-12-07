@@ -1,6 +1,6 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
-import BasecampCore
+import BasecampSDKCore
 
 /// Who may join a project without an invitation. Values from bc3
 /// app/models/project/admissible.rb (`enum :admissions`).

@@ -1,6 +1,6 @@
 import XCTest
 @testable import Basecamp
-@testable import BasecampCore
+@testable import BasecampSDKCore
 
 /// Verifies the same-origin credential guard: the bearer token is attached only
 /// to the configured origin (localhost carve-out for dev/test). A foreign-origin

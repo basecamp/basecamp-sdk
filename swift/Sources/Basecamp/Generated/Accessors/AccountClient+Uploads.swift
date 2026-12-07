@@ -1,6 +1,6 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
-@_exported import BasecampCore
+@_exported import BasecampSDKCore
 @_exported import BasecampSharedEventDetails
 @_exported import BasecampSharedPerson
 @_exported import BasecampSharedRecordingBucket

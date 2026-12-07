@@ -1,6 +1,6 @@
 import Foundation
 @testable import Basecamp
-@testable import BasecampCore
+@testable import BasecampSDKCore
 
 /// An app executor for tests: records every request it is handed, and answers
 /// through a handler, or through a MockTransport so an existing test server

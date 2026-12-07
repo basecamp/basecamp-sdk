@@ -1,7 +1,7 @@
 import XCTest
 
 @testable import Basecamp
-@testable import BasecampCore
+@testable import BasecampSDKCore
 @testable import BasecampMentions
 
 /// The half of the mention contract the shared fixture cannot reach.

@@ -1,6 +1,6 @@
 import XCTest
 @testable import Basecamp
-@testable import BasecampCore
+@testable import BasecampSDKCore
 
 /// The ETag cache as the store a cacheOnly read and observe use (SPEC §13
 /// "Cache Policy and Reactive Reads", §17): keyed by identity as well as

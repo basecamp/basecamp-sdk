@@ -1,6 +1,6 @@
 import XCTest
 @testable import Basecamp
-@testable import BasecampCore
+@testable import BasecampSDKCore
 
 /// SPEC §24 "Server-Provided Links": the shared validator, the generated link
 /// siblings, and the typed accessors on models.

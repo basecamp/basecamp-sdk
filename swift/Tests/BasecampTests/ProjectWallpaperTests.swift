@@ -1,6 +1,6 @@
 import XCTest
 @testable import Basecamp
-@testable import BasecampCore
+@testable import BasecampSDKCore
 
 /// Project wallpaper: the multipart upload with its optional `mode` query, the
 /// removal, and the `wallpaper` object on the project read.

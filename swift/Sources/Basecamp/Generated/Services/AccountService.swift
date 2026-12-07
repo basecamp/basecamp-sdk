@@ -1,6 +1,6 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
-import BasecampCore
+import BasecampSDKCore
 
 /// The `AccountService` surface as a protocol, for injecting a test double.
 ///

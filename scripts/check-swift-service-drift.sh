@@ -72,7 +72,7 @@ for dir in "$ROOT_DIR" "$ROOT_DIR/swift"; do
     printf '%s\n' "$shared" >&2
     exit 1
   fi
-  for name in BasecampCore BasecampTodos BasecampMentions Basecamp BasecampDynamic; do
+  for name in BasecampSDKCore BasecampTodos BasecampMentions Basecamp BasecampDynamic; do
     if ! printf '%s\n' "$published" | grep -qx "$name"; then
       echo "ERROR: $dir/Package.swift no longer publishes $name" >&2
       exit 1
