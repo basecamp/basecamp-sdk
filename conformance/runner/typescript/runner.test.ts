@@ -2152,7 +2152,18 @@ function installMockHandlers(tc: TestCase): {
     return respond(info);
   });
 
-  server.use(handler, foreignHandler);
+  // Every other listed development host shares the queue and the recording
+  // too, at any port, so a request the SDK wrongly sends to one is counted
+  // (requestCount, urlOrigin) rather than failing as an unhandled request
+  // that a refusal case would also accept.
+  const devHostHandlers = (tc.configOverrides?.developmentHttpHosts ?? []).map((host) =>
+    http.all(
+      new RegExp(`^https?://${host.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(:\\d+)?/`),
+      respond,
+    ),
+  );
+
+  server.use(handler, foreignHandler, ...devHostHandlers);
 
   return {
     foreignOrigin,

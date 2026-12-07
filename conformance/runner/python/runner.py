@@ -1892,6 +1892,12 @@ class TestRunner:
         # there would be respx's unmatched-request error, which a walk that
         # wrongly followed a foreign link could pass as an ordinary error.
         respx.route(url__regex=rf"{re.escape(self.foreign_origin)}/.*").mock(side_effect=foreign_side_effect)
+        # Every other listed development host shares the queue and the
+        # recording too, at any port, so a request the SDK wrongly sends to
+        # one is counted (requestCount, urlOrigin) rather than dying as an
+        # unmatched-request error that a refusal case would also accept.
+        for host in (self._test.get("configOverrides") or {}).get("developmentHttpHosts", []):
+            respx.route(url__regex=rf"^https?://{re.escape(host.lower())}(:\d+)?/.*").mock(side_effect=side_effect)
 
     def _api_origin(self) -> str:
         """The active client's origin in httpx's canonical request-URL form."""
