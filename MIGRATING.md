@@ -11,7 +11,7 @@ what wrong behaviour you get if you ignore one. This file is that half.
 
 ---
 
-# Unreleased
+# v0.42.0
 
 ### Swift: `BasecampCore` is now `BasecampSDKCore`
 
