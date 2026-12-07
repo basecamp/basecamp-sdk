@@ -4,7 +4,7 @@ kotlin = "2.4.21"
 # releases: the SDK's POM and the ktor-bom platform ask for these versions, and
 # an app's own catalog at or above them wins. CI builds and tests at the floor.
 # Raise one only when the SDK needs an API from the newer release.
-ktor = "3.6.1"
+ktor = "3.6.2"
 kotlinx-serialization = "1.12.0"
 kotlinx-coroutines = "1.11.0"
 
