@@ -1,6 +1,6 @@
 // Hand-written merge-safe update / edit surface for DocumentsService.
 import Foundation
-import BasecampCore
+import BasecampSDKCore
 
 /// Request parameters for the merge-safe ``DocumentsService/update(documentId:req:)``.
 /// Every field is optional: a `nil` field is left untouched on the document,

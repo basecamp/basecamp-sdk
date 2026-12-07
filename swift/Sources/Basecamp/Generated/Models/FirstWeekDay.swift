@@ -1,6 +1,6 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
-import BasecampCore
+import BasecampSDKCore
 import BasecampSharedPerson
 
 /// An open enum (SPEC §10, Open Enums): BC3 may send a value this SDK does not

@@ -1,6 +1,6 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
-import BasecampCore
+import BasecampSDKCore
 
 public struct DirectUploadBlob: Codable, Sendable {
     public let byteSize: Int

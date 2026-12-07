@@ -1,6 +1,6 @@
 import XCTest
 @testable import Basecamp
-@testable import BasecampCore
+@testable import BasecampSDKCore
 
 /// Thread-safe counter for use in @Sendable closures.
 private final class Counter: @unchecked Sendable {

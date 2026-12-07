@@ -475,7 +475,7 @@ final class PublicInitCoverageTests: XCTestCase {
     func testTheImportScanSeesAccessModifiedImports() {
         let source = """
             import BasecampMentions
-            internal import BasecampCore
+            internal import BasecampSDKCore
             package import BasecampComments
             @preconcurrency public import BasecampPeople
             private import Foundation
@@ -483,7 +483,7 @@ final class PublicInitCoverageTests: XCTestCase {
             let important = 1
             """
         XCTAssertEqual(Self.importLines(source), [
-            "import BasecampMentions", "internal import BasecampCore", "package import BasecampComments",
+            "import BasecampMentions", "internal import BasecampSDKCore", "package import BasecampComments",
             "@preconcurrency public import BasecampPeople", "private import Foundation",
         ])
     }

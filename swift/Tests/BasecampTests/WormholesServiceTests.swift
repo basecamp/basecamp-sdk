@@ -1,6 +1,6 @@
 import XCTest
 @testable import Basecamp
-@testable import BasecampCore
+@testable import BasecampSDKCore
 
 /// Tests for the generated WormholesService: card-table wormhole CRUD plus the
 /// wormholes[] decode on a card table.

@@ -1,6 +1,6 @@
 import XCTest
 @testable import Basecamp
-@testable import BasecampCore
+@testable import BasecampSDKCore
 
 /// Project logo: the multipart upload, the
 /// removal, and the `logo` object on the project read.

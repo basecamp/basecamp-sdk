@@ -2,7 +2,7 @@ import Foundation
 import XCTest
 
 @testable import Basecamp
-@testable import BasecampCore
+@testable import BasecampSDKCore
 
 /// `CardStep` is the deprecated former name of `Subtask`: a typealias (with a
 /// documentation-only deprecation, Swift's signal class), so the old spelling

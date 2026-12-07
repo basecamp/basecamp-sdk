@@ -1,5 +1,5 @@
 import Foundation
-import BasecampCore
+import BasecampSDKCore
 #if canImport(CryptoKit)
 import CryptoKit
 #endif

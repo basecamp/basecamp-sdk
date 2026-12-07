@@ -1,6 +1,6 @@
 import XCTest
 @testable import Basecamp
-@testable import BasecampCore
+@testable import BasecampSDKCore
 
 /// SPEC §13 "The executor's own errors are the app's": under an app executor,
 /// an error the executor throws reaches the caller as the same instance, not

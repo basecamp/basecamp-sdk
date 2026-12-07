@@ -28,8 +28,8 @@ end
 puts "OneOperation: #{size} bytes (budget #{budget} for Xcode #{major})"
 if size > budget
   warn "ERROR: the one-operation app is over its size budget by #{size - budget} bytes."
-  warn "  Something it links grew: most likely a service's models moved into BasecampCore."
-  warn "  Compare the BasecampCore source list in swift/Package.swift's generated table"
+  warn "  Something it links grew: most likely a service's models moved into BasecampSDKCore."
+  warn "  Compare the BasecampSDKCore source list in swift/Package.swift's generated table"
   warn "  with main's. If the growth belongs in core, raise oneOperationMaxBytes in"
   warn "  swift/SizeBudget/budget.json and say why in the PR."
   exit 1

@@ -1,6 +1,6 @@
 // Hand-written merge-safe update / edit surface for TodolistsService.
 import Foundation
-import BasecampCore
+import BasecampSDKCore
 
 /// Request parameters for the merge-safe ``TodolistsService/update(id:req:)``.
 /// Every field is optional: a `nil` field is left untouched on the todolist,

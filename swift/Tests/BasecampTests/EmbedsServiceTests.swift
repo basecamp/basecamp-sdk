@@ -1,7 +1,7 @@
 import XCTest
 
 @testable import Basecamp
-@testable import BasecampCore
+@testable import BasecampSDKCore
 
 final class EmbedsServiceTests: XCTestCase {
     private let youtubeURL = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"

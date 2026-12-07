@@ -9,7 +9,7 @@ import PackageDescription
 // swift/Sources/BasecampGenerator/TargetPlan.swift.
 let basecampTargets: [(name: String, sources: [String], dependencies: [String])] = [
     (
-        "BasecampCore",
+        "BasecampSDKCore",
         [
             "AccountClient.swift", "AuthStrategy.swift", "BasecampClient.swift", "BasecampConfig.swift",
             "BasecampError.swift", "BasecampFake.swift", "BasecampHooks.swift", "CachePolicy.swift",
@@ -28,7 +28,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Models/Person.swift", "Generated/Models/PersonCompany.swift",
         ],
         [
-            "BasecampCore",
+            "BasecampSDKCore",
         ]
     ),
     (
@@ -37,7 +37,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Models/RecordingBucket.swift",
         ],
         [
-            "BasecampCore",
+            "BasecampSDKCore",
         ]
     ),
     (
@@ -46,7 +46,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Models/RecordingStatus.swift",
         ],
         [
-            "BasecampCore",
+            "BasecampSDKCore",
         ]
     ),
     (
@@ -55,7 +55,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Models/RecordingParent.swift", "Generated/Models/RecordingType.swift",
         ],
         [
-            "BasecampCore", "BasecampSharedRecordingBucket",
+            "BasecampSDKCore", "BasecampSharedRecordingBucket",
         ]
     ),
     (
@@ -64,7 +64,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Models/RichTextAttachment.swift",
         ],
         [
-            "BasecampCore",
+            "BasecampSDKCore",
         ]
     ),
     (
@@ -73,7 +73,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Models/TodoBucket.swift",
         ],
         [
-            "BasecampCore",
+            "BasecampSDKCore",
         ]
     ),
     (
@@ -83,7 +83,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Models/Subtask.swift",
         ],
         [
-            "BasecampCore", "BasecampSharedPerson", "BasecampSharedRecordingParent",
+            "BasecampSDKCore", "BasecampSharedPerson", "BasecampSharedRecordingParent",
             "BasecampSharedRecordingStatus", "BasecampSharedTodoBucket",
         ]
     ),
@@ -93,7 +93,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Models/DoorService.swift",
         ],
         [
-            "BasecampCore",
+            "BasecampSDKCore",
         ]
     ),
     (
@@ -102,7 +102,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Models/Recording.swift", "Generated/Models/RecordingCategory.swift",
         ],
         [
-            "BasecampCore", "BasecampSharedDoorService", "BasecampSharedPerson",
+            "BasecampSDKCore", "BasecampSharedDoorService", "BasecampSharedPerson",
             "BasecampSharedRecordingBucket", "BasecampSharedRecordingParent",
             "BasecampSharedRecordingStatus", "BasecampSharedRichTextAttachment",
         ]
@@ -113,7 +113,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Models/Todo.swift", "Generated/Models/TodoParent.swift",
         ],
         [
-            "BasecampCore", "BasecampSharedPerson", "BasecampSharedRecordingParent",
+            "BasecampSDKCore", "BasecampSharedPerson", "BasecampSharedRecordingParent",
             "BasecampSharedRecordingStatus", "BasecampSharedRichTextAttachment", "BasecampSharedSubtask",
             "BasecampSharedTodoBucket",
         ]
@@ -124,7 +124,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Models/CardColumnOnHold.swift",
         ],
         [
-            "BasecampCore", "BasecampSharedRecordingStatus",
+            "BasecampSDKCore", "BasecampSharedRecordingStatus",
         ]
     ),
     (
@@ -133,7 +133,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Models/CardColumn.swift",
         ],
         [
-            "BasecampCore", "BasecampSharedCardColumnOnHold", "BasecampSharedPerson",
+            "BasecampSDKCore", "BasecampSharedCardColumnOnHold", "BasecampSharedPerson",
             "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus", "BasecampSharedTodoBucket",
         ]
     ),
@@ -143,7 +143,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Models/Todolist.swift",
         ],
         [
-            "BasecampCore", "BasecampSharedPerson", "BasecampSharedRecordingStatus",
+            "BasecampSDKCore", "BasecampSharedPerson", "BasecampSharedRecordingStatus",
             "BasecampSharedRichTextAttachment", "BasecampSharedTodo", "BasecampSharedTodoBucket",
         ]
     ),
@@ -153,7 +153,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Models/Wormhole.swift",
         ],
         [
-            "BasecampCore", "BasecampSharedPerson", "BasecampSharedRecordingParent",
+            "BasecampSDKCore", "BasecampSharedPerson", "BasecampSharedRecordingParent",
             "BasecampSharedRecordingStatus", "BasecampSharedTodoBucket",
         ]
     ),
@@ -163,7 +163,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Models/AdmissionsPolicy.swift",
         ],
         [
-            "BasecampCore",
+            "BasecampSDKCore",
         ]
     ),
     (
@@ -172,7 +172,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Models/CampfireLineAttachment.swift", "Generated/Models/CampfireLineOriginal.swift",
         ],
         [
-            "BasecampCore", "BasecampSharedPerson", "BasecampSharedRecordingParent",
+            "BasecampSDKCore", "BasecampSharedPerson", "BasecampSharedRecordingParent",
             "BasecampSharedRecordingStatus",
         ]
     ),
@@ -182,7 +182,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Models/Card.swift",
         ],
         [
-            "BasecampCore", "BasecampSharedPerson", "BasecampSharedRecordingParent",
+            "BasecampSDKCore", "BasecampSharedPerson", "BasecampSharedRecordingParent",
             "BasecampSharedRecordingStatus", "BasecampSharedRichTextAttachment", "BasecampSharedSubtask",
             "BasecampSharedTodoBucket",
         ]
@@ -193,7 +193,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Models/CardTable.swift",
         ],
         [
-            "BasecampCore", "BasecampSharedCardColumn", "BasecampSharedPerson",
+            "BasecampSDKCore", "BasecampSharedCardColumn", "BasecampSharedPerson",
             "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus", "BasecampSharedTodoBucket",
             "BasecampSharedWormhole",
         ]
@@ -204,7 +204,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Models/EventDetails.swift",
         ],
         [
-            "BasecampCore",
+            "BasecampSDKCore",
         ]
     ),
     (
@@ -213,7 +213,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Models/FilingStatus.swift",
         ],
         [
-            "BasecampCore",
+            "BasecampSDKCore",
         ]
     ),
     (
@@ -222,7 +222,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Models/MessageType.swift",
         ],
         [
-            "BasecampCore",
+            "BasecampSDKCore",
         ]
     ),
     (
@@ -234,7 +234,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Models/ProjectStatus.swift", "Generated/Models/ProjectWallpaper.swift",
         ],
         [
-            "BasecampCore",
+            "BasecampSDKCore",
         ]
     ),
     (
@@ -245,7 +245,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Models/TimelineEventData.swift",
         ],
         [
-            "BasecampCore", "BasecampSharedPerson", "BasecampSharedRecordingParent",
+            "BasecampSDKCore", "BasecampSharedPerson", "BasecampSharedRecordingParent",
             "BasecampSharedRichTextAttachment", "BasecampSharedTodoBucket",
         ]
     ),
@@ -258,7 +258,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Models/UpdateAccountNameRequest.swift", "Generated/Services/AccountService.swift",
         ],
         [
-            "BasecampCore",
+            "BasecampSDKCore",
         ]
     ),
     (
@@ -272,7 +272,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Models/DirectUploadTarget.swift", "Generated/Services/AttachmentsService.swift",
         ],
         [
-            "BasecampCore",
+            "BasecampSDKCore",
         ]
     ),
     (
@@ -282,8 +282,8 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Models/BookmarkStatus.swift", "Generated/Services/BookmarksService.swift",
         ],
         [
-            "BasecampCore", "BasecampSharedDoorService", "BasecampSharedPerson", "BasecampSharedRecording",
-            "BasecampSharedRecordingBucket", "BasecampSharedRecordingParent",
+            "BasecampSDKCore", "BasecampSharedDoorService", "BasecampSharedPerson",
+            "BasecampSharedRecording", "BasecampSharedRecordingBucket", "BasecampSharedRecordingParent",
             "BasecampSharedRecordingStatus", "BasecampSharedRichTextAttachment",
         ]
     ),
@@ -296,7 +296,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Models/UpdateBoostRequest.swift", "Generated/Services/BoostsService.swift",
         ],
         [
-            "BasecampCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
+            "BasecampSDKCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
             "BasecampSharedRecordingParent",
         ]
     ),
@@ -307,7 +307,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Models/CreateBubbleUpRequest.swift", "Generated/Services/BubbleUpsService.swift",
         ],
         [
-            "BasecampCore",
+            "BasecampSDKCore",
         ]
     ),
     (
@@ -318,7 +318,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Services/CalendarsService.swift",
         ],
         [
-            "BasecampCore",
+            "BasecampSDKCore",
         ]
     ),
     (
@@ -332,7 +332,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Models/UpdateChatbotRequest.swift", "Generated/Services/CampfiresService.swift",
         ],
         [
-            "BasecampCore", "BasecampSharedCampfireLineOriginal", "BasecampSharedPerson",
+            "BasecampSDKCore", "BasecampSharedCampfireLineOriginal", "BasecampSharedPerson",
             "BasecampSharedRecordingBucket", "BasecampSharedRecordingParent",
             "BasecampSharedRecordingStatus", "BasecampSharedTodoBucket",
         ]
@@ -346,7 +346,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Models/UpdateCardColumnRequest.swift", "Generated/Services/CardColumnsService.swift",
         ],
         [
-            "BasecampCore", "BasecampSharedCardColumn", "BasecampSharedCardColumnOnHold",
+            "BasecampSDKCore", "BasecampSharedCardColumn", "BasecampSharedCardColumnOnHold",
             "BasecampSharedPerson", "BasecampSharedRecordingBucket", "BasecampSharedRecordingParent",
             "BasecampSharedRecordingStatus", "BasecampSharedTodoBucket",
         ]
@@ -361,7 +361,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Models/UpdateCardStepRequest.swift", "Generated/Services/CardStepsService.swift",
         ],
         [
-            "BasecampCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
+            "BasecampSDKCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
             "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus", "BasecampSharedSubtask",
             "BasecampSharedTodoBucket",
         ]
@@ -373,7 +373,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Services/CardTablesService.swift",
         ],
         [
-            "BasecampCore", "BasecampSharedCardColumn", "BasecampSharedCardColumnOnHold",
+            "BasecampSDKCore", "BasecampSharedCardColumn", "BasecampSharedCardColumnOnHold",
             "BasecampSharedCardTable", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
             "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus", "BasecampSharedTodoBucket",
             "BasecampSharedWormhole",
@@ -387,7 +387,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Models/UpdateCardRequest.swift", "Generated/Services/CardsService.swift",
         ],
         [
-            "BasecampCore", "BasecampSharedCard", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
+            "BasecampSDKCore", "BasecampSharedCard", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
             "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus",
             "BasecampSharedRichTextAttachment", "BasecampSharedSubtask", "BasecampSharedTodoBucket",
         ]
@@ -407,7 +407,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Models/UpdateQuestionRequest.swift", "Generated/Services/CheckinsService.swift",
         ],
         [
-            "BasecampCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
+            "BasecampSDKCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
             "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus",
             "BasecampSharedRichTextAttachment",
         ]
@@ -420,7 +420,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Services/ClientApprovalsService.swift",
         ],
         [
-            "BasecampCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
+            "BasecampSDKCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
             "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus",
             "BasecampSharedRichTextAttachment",
         ]
@@ -433,7 +433,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Services/ClientCorrespondencesService.swift",
         ],
         [
-            "BasecampCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
+            "BasecampSDKCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
             "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus",
             "BasecampSharedRichTextAttachment",
         ]
@@ -445,7 +445,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Services/ClientRepliesService.swift",
         ],
         [
-            "BasecampCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
+            "BasecampSDKCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
             "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus",
             "BasecampSharedRichTextAttachment",
         ]
@@ -458,8 +458,8 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Services/ClientVisibilityService.swift",
         ],
         [
-            "BasecampCore", "BasecampSharedDoorService", "BasecampSharedPerson", "BasecampSharedRecording",
-            "BasecampSharedRecordingBucket", "BasecampSharedRecordingParent",
+            "BasecampSDKCore", "BasecampSharedDoorService", "BasecampSharedPerson",
+            "BasecampSharedRecording", "BasecampSharedRecordingBucket", "BasecampSharedRecordingParent",
             "BasecampSharedRecordingStatus", "BasecampSharedRichTextAttachment",
         ]
     ),
@@ -471,7 +471,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Models/UpdateCloudFileRequest.swift", "Generated/Services/CloudFilesService.swift",
         ],
         [
-            "BasecampCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
+            "BasecampSDKCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
             "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus",
             "BasecampSharedRichTextAttachment", "BasecampSharedTodoBucket",
         ]
@@ -484,7 +484,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Services/CommentsService.swift",
         ],
         [
-            "BasecampCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
+            "BasecampSDKCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
             "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus",
             "BasecampSharedRichTextAttachment", "BasecampSharedTodoBucket",
         ]
@@ -497,7 +497,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Models/ReplaceDocumentRequest.swift", "Generated/Services/DocumentsService.swift",
         ],
         [
-            "BasecampCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
+            "BasecampSDKCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
             "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus",
             "BasecampSharedRichTextAttachment", "BasecampSharedTodoBucket",
         ]
@@ -511,7 +511,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Services/DoorsService.swift",
         ],
         [
-            "BasecampCore", "BasecampSharedDoorService", "BasecampSharedPerson",
+            "BasecampSDKCore", "BasecampSharedDoorService", "BasecampSharedPerson",
             "BasecampSharedRecordingBucket", "BasecampSharedRecordingStatus",
         ]
     ),
@@ -523,7 +523,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Services/DraftsService.swift",
         ],
         [
-            "BasecampCore",
+            "BasecampSDKCore",
         ]
     ),
     (
@@ -534,7 +534,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Services/EmbedsService.swift",
         ],
         [
-            "BasecampCore",
+            "BasecampSDKCore",
         ]
     ),
     (
@@ -546,7 +546,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Models/PollInboxResponseContent.swift", "Generated/Services/EventFeedService.swift",
         ],
         [
-            "BasecampCore",
+            "BasecampSDKCore",
         ]
     ),
     (
@@ -556,7 +556,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Services/EventsService.swift",
         ],
         [
-            "BasecampCore", "BasecampSharedEventDetails", "BasecampSharedPerson",
+            "BasecampSDKCore", "BasecampSharedEventDetails", "BasecampSharedPerson",
         ]
     ),
     (
@@ -567,7 +567,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Services/EverythingService.swift",
         ],
         [
-            "BasecampCore", "BasecampSharedCard", "BasecampSharedDoorService", "BasecampSharedPerson",
+            "BasecampSDKCore", "BasecampSharedCard", "BasecampSharedDoorService", "BasecampSharedPerson",
             "BasecampSharedRecording", "BasecampSharedRecordingBucket", "BasecampSharedRecordingParent",
             "BasecampSharedRecordingStatus", "BasecampSharedRichTextAttachment", "BasecampSharedSubtask",
             "BasecampSharedTodo", "BasecampSharedTodoBucket",
@@ -581,7 +581,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Models/UpdateFolderRequest.swift", "Generated/Services/FoldersService.swift",
         ],
         [
-            "BasecampCore", "BasecampSharedProject",
+            "BasecampSDKCore", "BasecampSharedProject",
         ]
     ),
     (
@@ -592,7 +592,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Services/ForwardsService.swift",
         ],
         [
-            "BasecampCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
+            "BasecampSDKCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
             "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus",
             "BasecampSharedRichTextAttachment", "BasecampSharedTodoBucket",
         ]
@@ -608,7 +608,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Services/GaugesService.swift",
         ],
         [
-            "BasecampCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
+            "BasecampSDKCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
             "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus",
             "BasecampSharedRichTextAttachment",
         ]
@@ -623,7 +623,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Services/GoogleDocumentsService.swift",
         ],
         [
-            "BasecampCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
+            "BasecampSDKCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
             "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus",
             "BasecampSharedRichTextAttachment", "BasecampSharedTodoBucket",
         ]
@@ -639,7 +639,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Services/HillChartsService.swift",
         ],
         [
-            "BasecampCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
+            "BasecampSDKCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
             "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus",
             "BasecampSharedRichTextAttachment", "BasecampSharedTodoBucket",
         ]
@@ -655,7 +655,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Models/ReorderUpNextRequest.swift", "Generated/Services/MyAssignmentsService.swift",
         ],
         [
-            "BasecampCore",
+            "BasecampSDKCore",
         ]
     ),
     (
@@ -668,7 +668,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Services/PingsService.swift",
         ],
         [
-            "BasecampCore", "BasecampSharedPerson",
+            "BasecampSDKCore", "BasecampSharedPerson",
         ]
     ),
     (
@@ -681,7 +681,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Services/InternalService.swift",
         ],
         [
-            "BasecampCore", "BasecampMyAssignments", "BasecampPings", "BasecampSharedPerson",
+            "BasecampSDKCore", "BasecampMyAssignments", "BasecampPings", "BasecampSharedPerson",
         ]
     ),
     (
@@ -692,7 +692,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Models/UpdateLineupMarkerRequest.swift", "Generated/Services/LineupService.swift",
         ],
         [
-            "BasecampCore",
+            "BasecampSDKCore",
         ]
     ),
     (
@@ -702,7 +702,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Services/MessageBoardsService.swift",
         ],
         [
-            "BasecampCore", "BasecampSharedPerson", "BasecampSharedRecordingStatus",
+            "BasecampSDKCore", "BasecampSharedPerson", "BasecampSharedRecordingStatus",
             "BasecampSharedTodoBucket",
         ]
     ),
@@ -715,7 +715,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Services/MessageTypesService.swift",
         ],
         [
-            "BasecampCore", "BasecampSharedMessageType",
+            "BasecampSDKCore", "BasecampSharedMessageType",
         ]
     ),
     (
@@ -726,7 +726,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Models/UpdateMessageRequest.swift", "Generated/Services/MessagesService.swift",
         ],
         [
-            "BasecampCore", "BasecampSharedMessageType", "BasecampSharedPerson",
+            "BasecampSDKCore", "BasecampSharedMessageType", "BasecampSharedPerson",
             "BasecampSharedRecordingBucket", "BasecampSharedRecordingParent",
             "BasecampSharedRecordingStatus", "BasecampSharedRichTextAttachment", "BasecampSharedTodoBucket",
         ]
@@ -739,7 +739,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Services/MyNotesService.swift",
         ],
         [
-            "BasecampCore", "BasecampSharedRichTextAttachment",
+            "BasecampSDKCore", "BasecampSharedRichTextAttachment",
         ]
     ),
     (
@@ -752,7 +752,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Services/MyNotificationsService.swift",
         ],
         [
-            "BasecampCore", "BasecampSharedPerson",
+            "BasecampSDKCore", "BasecampSharedPerson",
         ]
     ),
     (
@@ -771,7 +771,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Services/PeopleService.swift",
         ],
         [
-            "BasecampCore", "BasecampSharedPerson",
+            "BasecampSDKCore", "BasecampSharedPerson",
         ]
     ),
     (
@@ -783,7 +783,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Models/UpdateProjectRequest.swift", "Generated/Services/ProjectsService.swift",
         ],
         [
-            "BasecampCore", "BasecampFolders", "BasecampSharedAdmissionsPolicy", "BasecampSharedProject",
+            "BasecampSDKCore", "BasecampFolders", "BasecampSharedAdmissionsPolicy", "BasecampSharedProject",
         ]
     ),
     (
@@ -797,7 +797,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Services/RecordingsService.swift",
         ],
         [
-            "BasecampCore", "BasecampSharedDoorService", "BasecampSharedFilingStatus",
+            "BasecampSDKCore", "BasecampSharedDoorService", "BasecampSharedFilingStatus",
             "BasecampSharedPerson", "BasecampSharedRecording", "BasecampSharedRecordingBucket",
             "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus",
             "BasecampSharedRichTextAttachment",
@@ -818,7 +818,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Models/UpcomingSchedulePerson.swift", "Generated/Services/ReportsService.swift",
         ],
         [
-            "BasecampCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
+            "BasecampSDKCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
             "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus",
             "BasecampSharedRichTextAttachment", "BasecampSharedSubtask", "BasecampSharedTimelineEvent",
             "BasecampSharedTodo", "BasecampSharedTodoBucket",
@@ -836,7 +836,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Services/SchedulesService.swift", "SchedulesServiceExtensions.swift",
         ],
         [
-            "BasecampCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
+            "BasecampSDKCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
             "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus",
             "BasecampSharedRichTextAttachment", "BasecampSharedTodoBucket",
         ]
@@ -849,7 +849,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Models/SearchType.swift", "Generated/Services/SearchService.swift",
         ],
         [
-            "BasecampCore", "BasecampSharedCampfireLineOriginal", "BasecampSharedCardColumnOnHold",
+            "BasecampSDKCore", "BasecampSharedCampfireLineOriginal", "BasecampSharedCardColumnOnHold",
             "BasecampSharedPerson", "BasecampSharedRecordingBucket", "BasecampSharedRecordingParent",
             "BasecampSharedRecordingStatus", "BasecampSharedRichTextAttachment",
         ]
@@ -862,7 +862,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Services/SubscriptionsService.swift",
         ],
         [
-            "BasecampCore", "BasecampSharedPerson",
+            "BasecampSDKCore", "BasecampSharedPerson",
         ]
     ),
     (
@@ -873,7 +873,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Models/UpdateSubtaskRequest.swift", "Generated/Services/SubtasksService.swift",
         ],
         [
-            "BasecampCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
+            "BasecampSDKCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
             "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus", "BasecampSharedSubtask",
             "BasecampSharedTodoBucket",
         ]
@@ -896,7 +896,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Models/UpdateTemplateRequest.swift", "Generated/Services/TemplatesService.swift",
         ],
         [
-            "BasecampCore", "BasecampSharedAdmissionsPolicy", "BasecampSharedCardColumn",
+            "BasecampSDKCore", "BasecampSharedAdmissionsPolicy", "BasecampSharedCardColumn",
             "BasecampSharedCardColumnOnHold", "BasecampSharedCardTable", "BasecampSharedDoorService",
             "BasecampSharedFilingStatus", "BasecampSharedPerson", "BasecampSharedProject",
             "BasecampSharedRecording", "BasecampSharedRecordingBucket", "BasecampSharedRecordingParent",
@@ -911,7 +911,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Accessors/AccountClient+Timeline.swift", "Generated/Services/TimelineService.swift",
         ],
         [
-            "BasecampCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
+            "BasecampSDKCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
             "BasecampSharedRecordingParent", "BasecampSharedRichTextAttachment",
             "BasecampSharedTimelineEvent", "BasecampSharedTodoBucket",
         ]
@@ -925,7 +925,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Services/TimesheetsService.swift",
         ],
         [
-            "BasecampCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
+            "BasecampSDKCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
             "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus", "BasecampSharedTodoBucket",
         ]
     ),
@@ -938,7 +938,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Services/TodolistGroupsService.swift",
         ],
         [
-            "BasecampCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
+            "BasecampSDKCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
             "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus",
             "BasecampSharedRichTextAttachment", "BasecampSharedSubtask", "BasecampSharedTodo",
             "BasecampSharedTodoBucket", "BasecampSharedTodolist",
@@ -954,7 +954,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Services/TodolistsService.swift", "TodolistsServiceExtensions.swift",
         ],
         [
-            "BasecampCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
+            "BasecampSDKCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
             "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus",
             "BasecampSharedRichTextAttachment", "BasecampSharedSubtask", "BasecampSharedTodo",
             "BasecampSharedTodoBucket", "BasecampSharedTodolist",
@@ -969,7 +969,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "TodosServiceExtensions.swift",
         ],
         [
-            "BasecampCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
+            "BasecampSDKCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
             "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus",
             "BasecampSharedRichTextAttachment", "BasecampSharedSubtask", "BasecampSharedTodo",
             "BasecampSharedTodoBucket",
@@ -982,7 +982,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Models/TodosetTodolist.swift", "Generated/Services/TodosetsService.swift",
         ],
         [
-            "BasecampCore", "BasecampSharedPerson", "BasecampSharedRecordingStatus",
+            "BasecampSDKCore", "BasecampSharedPerson", "BasecampSharedRecordingStatus",
             "BasecampSharedTodoBucket",
         ]
     ),
@@ -994,7 +994,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Models/UpdateToolRequest.swift", "Generated/Services/ToolsService.swift",
         ],
         [
-            "BasecampCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
+            "BasecampSDKCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
             "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus",
         ]
     ),
@@ -1008,7 +1008,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Services/UploadsService.swift", "UploadsServiceExtensions.swift",
         ],
         [
-            "BasecampCore", "BasecampSharedEventDetails", "BasecampSharedPerson",
+            "BasecampSDKCore", "BasecampSharedEventDetails", "BasecampSharedPerson",
             "BasecampSharedRecordingBucket", "BasecampSharedRecordingParent",
             "BasecampSharedRecordingStatus", "BasecampSharedRichTextAttachment", "BasecampSharedTodoBucket",
         ]
@@ -1021,7 +1021,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Services/VaultsService.swift",
         ],
         [
-            "BasecampCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
+            "BasecampSDKCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
             "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus", "BasecampSharedTodoBucket",
         ]
     ),
@@ -1037,8 +1037,8 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Models/WebhookHeadersMap.swift", "Generated/Services/WebhooksService.swift",
         ],
         [
-            "BasecampCore", "BasecampSharedDoorService", "BasecampSharedPerson", "BasecampSharedRecording",
-            "BasecampSharedRecordingBucket", "BasecampSharedRecordingParent",
+            "BasecampSDKCore", "BasecampSharedDoorService", "BasecampSharedPerson",
+            "BasecampSharedRecording", "BasecampSharedRecordingBucket", "BasecampSharedRecordingParent",
             "BasecampSharedRecordingStatus", "BasecampSharedRichTextAttachment",
         ]
     ),
@@ -1050,7 +1050,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Services/WormholesService.swift",
         ],
         [
-            "BasecampCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
+            "BasecampSDKCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
             "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus", "BasecampSharedTodoBucket",
             "BasecampSharedWormhole",
         ]
@@ -1061,7 +1061,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "CommentsServiceExtensions.swift", "Mentions.swift", "RubyMarshal.swift",
         ],
         [
-            "BasecampCore", "BasecampComments", "BasecampPeople", "BasecampSharedPerson",
+            "BasecampSDKCore", "BasecampComments", "BasecampPeople", "BasecampSharedPerson",
         ]
     ),
     (
@@ -1070,7 +1070,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "CampfireIndex.swift", "RecordingsServiceExtensions.swift",
         ],
         [
-            "BasecampCore", "BasecampCampfires", "BasecampCardColumns", "BasecampCardSteps",
+            "BasecampSDKCore", "BasecampCampfires", "BasecampCardColumns", "BasecampCardSteps",
             "BasecampCardTables", "BasecampCards", "BasecampCheckins", "BasecampClientApprovals",
             "BasecampClientCorrespondences", "BasecampCloudFiles", "BasecampComments", "BasecampDocuments",
             "BasecampForwards", "BasecampGoogleDocuments", "BasecampMentions", "BasecampMessageBoards",
@@ -1087,7 +1087,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Exports.swift", "Umbrella.swift",
         ],
         [
-            "BasecampCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
+            "BasecampSDKCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
             "BasecampSharedRecordingStatus", "BasecampSharedRecordingParent",
             "BasecampSharedRichTextAttachment", "BasecampSharedTodoBucket", "BasecampSharedSubtask",
             "BasecampSharedDoorService", "BasecampSharedRecording", "BasecampSharedTodo",
@@ -1115,13 +1115,13 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
 ]
 // Every target but the shared-model ones, which each service product re-exports.
 let basecampProducts: [String] = [
-    "BasecampCore", "BasecampAccount", "BasecampAttachments", "BasecampBookmarks", "BasecampBoosts",
-    "BasecampBubbleUps", "BasecampCalendars", "BasecampCampfires", "BasecampCardColumns",
-    "BasecampCardSteps", "BasecampCardTables", "BasecampCards", "BasecampCheckins",
-    "BasecampClientApprovals", "BasecampClientCorrespondences", "BasecampClientReplies",
-    "BasecampClientVisibility", "BasecampCloudFiles", "BasecampComments", "BasecampDocuments",
-    "BasecampDoors", "BasecampDrafts", "BasecampEmbeds", "BasecampEventFeed", "BasecampEvents",
-    "BasecampEverything", "BasecampFolders", "BasecampForwards", "BasecampGauges",
+    "BasecampSDKCore", "BasecampAccount", "BasecampAttachments", "BasecampBookmarks",
+    "BasecampBoosts", "BasecampBubbleUps", "BasecampCalendars", "BasecampCampfires",
+    "BasecampCardColumns", "BasecampCardSteps", "BasecampCardTables", "BasecampCards",
+    "BasecampCheckins", "BasecampClientApprovals", "BasecampClientCorrespondences",
+    "BasecampClientReplies", "BasecampClientVisibility", "BasecampCloudFiles", "BasecampComments",
+    "BasecampDocuments", "BasecampDoors", "BasecampDrafts", "BasecampEmbeds", "BasecampEventFeed",
+    "BasecampEvents", "BasecampEverything", "BasecampFolders", "BasecampForwards", "BasecampGauges",
     "BasecampGoogleDocuments", "BasecampHillCharts", "BasecampMyAssignments", "BasecampPings",
     "BasecampInternal", "BasecampLineup", "BasecampMessageBoards", "BasecampMessageTypes",
     "BasecampMessages", "BasecampMyNotes", "BasecampMyNotifications", "BasecampPeople",
@@ -1173,7 +1173,7 @@ let package = Package(
     targets: basecampLibraryTargets + [
         .target(
             name: "BasecampExecutorConformance",
-            dependencies: ["BasecampCore", "BasecampProjects"],
+            dependencies: ["BasecampSDKCore", "BasecampProjects"],
             path: "swift/Sources/BasecampExecutorConformance",
             swiftSettings: [.swiftLanguageMode(.v6)]
         ),

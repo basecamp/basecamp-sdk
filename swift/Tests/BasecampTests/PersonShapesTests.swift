@@ -2,7 +2,7 @@ import Foundation
 import XCTest
 
 @testable import Basecamp
-@testable import BasecampCore
+@testable import BasecampSDKCore
 
 /// Person shapes the reference reads, and so writes back.
 ///

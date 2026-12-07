@@ -48,9 +48,9 @@ final class TargetPlanTests: XCTestCase {
         XCTAssertEqual(homes["Bookmark"], "BasecampBookmarks")
         XCTAssertEqual(homes["BookmarkStatus"], "BasecampBookmarks", "reached through Bookmark")
         XCTAssertEqual(homes["Person"], "BasecampSharedPerson", "two services reach it")
-        XCTAssertEqual(homes["Orphan"], "BasecampCore", "no service reaches it")
+        XCTAssertEqual(homes["Orphan"], "BasecampSDKCore", "no service reaches it")
         let bookmarks = try XCTUnwrap(targets.first { $0.name == "BasecampBookmarks" })
-        XCTAssertEqual(bookmarks.dependencies, ["BasecampCore", "BasecampSharedPerson"])
+        XCTAssertEqual(bookmarks.dependencies, ["BasecampSDKCore", "BasecampSharedPerson"])
         XCTAssertTrue(bookmarks.sources.contains("Generated/Accessors/AccountClient+Bookmarks.swift"))
     }
 
@@ -68,9 +68,9 @@ final class TargetPlanTests: XCTestCase {
         XCTAssertEqual(homes["Home"], "BasecampProjects")
         XCTAssertEqual(homes["Person"], "BasecampSharedPerson")
         let projects = try XCTUnwrap(targets.first { $0.name == "BasecampProjects" })
-        XCTAssertEqual(projects.dependencies, ["BasecampCore", "BasecampFolders", "BasecampSharedPerson"])
+        XCTAssertEqual(projects.dependencies, ["BasecampSDKCore", "BasecampFolders", "BasecampSharedPerson"])
         let folders = try XCTUnwrap(targets.first { $0.name == "BasecampFolders" })
-        XCTAssertEqual(folders.dependencies, ["BasecampCore"])
+        XCTAssertEqual(folders.dependencies, ["BasecampSDKCore"])
     }
 
     func testAnOwnerSortingAfterItsDependentIsDeclaredFirst() throws {
@@ -104,13 +104,13 @@ final class TargetPlanTests: XCTestCase {
         XCTAssertEqual(homes["Bucket"], "BasecampSharedBucket")
         XCTAssertEqual(homes["Todo"], "BasecampTodos")
         func target(_ name: String) throws -> PlannedTarget { try XCTUnwrap(targets.first { $0.name == name }) }
-        XCTAssertEqual(try target("BasecampSharedCard").dependencies, ["BasecampCore", "BasecampSharedBucket"])
-        XCTAssertEqual(try target("BasecampSharedBucket").dependencies, ["BasecampCore"])
-        XCTAssertEqual(try target("BasecampCards").dependencies, ["BasecampCore", "BasecampSharedBucket", "BasecampSharedCard"])
-        XCTAssertEqual(try target("BasecampTodos").dependencies, ["BasecampCore", "BasecampSharedBucket"])
+        XCTAssertEqual(try target("BasecampSharedCard").dependencies, ["BasecampSDKCore", "BasecampSharedBucket"])
+        XCTAssertEqual(try target("BasecampSharedBucket").dependencies, ["BasecampSDKCore"])
+        XCTAssertEqual(try target("BasecampCards").dependencies, ["BasecampSDKCore", "BasecampSharedBucket", "BasecampSharedCard"])
+        XCTAssertEqual(try target("BasecampTodos").dependencies, ["BasecampSDKCore", "BasecampSharedBucket"])
         // Declared after core and before anything that depends on them; planTargets
         // refuses an order that breaks this, so planning at all is the check.
-        XCTAssertEqual(Array(targets.map(\.name).prefix(3)), ["BasecampCore", "BasecampSharedBucket", "BasecampSharedCard"])
+        XCTAssertEqual(Array(targets.map(\.name).prefix(3)), ["BasecampSDKCore", "BasecampSharedBucket", "BasecampSharedCard"])
         XCTAssertFalse(targets.contains { $0.name.hasPrefix("BasecampShared") && $0.sources.contains { !$0.hasPrefix("Generated/Models/") } })
     }
 
@@ -132,19 +132,19 @@ final class TargetPlanTests: XCTestCase {
         let homes = modelHomes(targets)
         XCTAssertEqual(homes["CardStep"], "BasecampSharedSubtask", "named for Subtask, not for the alias")
         XCTAssertEqual(homes["Subtask"], "BasecampSharedSubtask")
-        XCTAssertEqual(homes["Person"], "BasecampCore", "a core source names it")
+        XCTAssertEqual(homes["Person"], "BasecampSDKCore", "a core source names it")
         XCTAssertEqual(homes["ProgressWrapper"], "BasecampSharedEvent", "with the one non-core model it names")
         XCTAssertEqual(homes["Event"], "BasecampSharedEvent")
-        XCTAssertEqual(homes["Lonely"], "BasecampCore", "it names only core")
+        XCTAssertEqual(homes["Lonely"], "BasecampSDKCore", "it names only core")
     }
 
     func testAServiceAccessorReexportsWhatItsTypesLiveIn() {
         let accessor = emitAccountClientAccessor(
-            serviceName: "Cards", className: "CardsService", reexports: ["BasecampCore", "BasecampSharedCard"])
-        XCTAssertTrue(accessor.contains("@_exported import BasecampCore\n@_exported import BasecampSharedCard\n"), accessor)
+            serviceName: "Cards", className: "CardsService", reexports: ["BasecampSDKCore", "BasecampSharedCard"])
+        XCTAssertTrue(accessor.contains("@_exported import BasecampSDKCore\n@_exported import BasecampSharedCard\n"), accessor)
         XCTAssertEqual(
-            importingCore("// x\nimport Foundation\n\nstruct A {}\n", modules: ["BasecampCore", "BasecampSharedCard"]),
-            "// x\nimport Foundation\nimport BasecampCore\nimport BasecampSharedCard\n\nstruct A {}\n")
+            importingCore("// x\nimport Foundation\n\nstruct A {}\n", modules: ["BasecampSDKCore", "BasecampSharedCard"]),
+            "// x\nimport Foundation\nimport BasecampSDKCore\nimport BasecampSharedCard\n\nstruct A {}\n")
     }
 
     func testACoreModelPullsWhatItNamesIntoCore() throws {
@@ -156,8 +156,8 @@ final class TargetPlanTests: XCTestCase {
             models: [model("Shared", refs: ["Detail"]), model("Detail")],
             services: [service("Todos", uses: ["Shared"]), service("Cards", uses: [])],
             handWritten: ["BasecampClient.swift": "public final class BasecampClient { var s: Shared? }"])
-        XCTAssertEqual(modelHomes(targets)["Shared"], "BasecampCore")
-        XCTAssertEqual(modelHomes(targets)["Detail"], "BasecampCore")
+        XCTAssertEqual(modelHomes(targets)["Shared"], "BasecampSDKCore")
+        XCTAssertEqual(modelHomes(targets)["Detail"], "BasecampSDKCore")
     }
 
     func testTheScanSeesCodeThatAStringOrCommentWouldHide() throws {
@@ -177,7 +177,7 @@ final class TargetPlanTests: XCTestCase {
                 models: [model("Bookmark")],
                 services: [service("Bookmarks", uses: ["Bookmark"])],
                 handWritten: ["BasecampClient.swift": "public final class BasecampClient {}", "Helper.swift": code])
-            XCTAssertEqual(modelHomes(targets)["Bookmark"], "BasecampCore", code)
+            XCTAssertEqual(modelHomes(targets)["Bookmark"], "BasecampSDKCore", code)
         }
     }
 
@@ -191,7 +191,7 @@ final class TargetPlanTests: XCTestCase {
             ],
             composites: [("BasecampSummaries", ["Summary.swift"], [coreTargetName])])
         let composite = try XCTUnwrap(targets.first { $0.name == "BasecampSummaries" })
-        XCTAssertEqual(composite.dependencies, ["BasecampCore", "BasecampPeople"])
+        XCTAssertEqual(composite.dependencies, ["BasecampSDKCore", "BasecampPeople"])
     }
 
     func testTheSourceRootDefaultsToTheLibraryNotTheParentOfOutput() {
@@ -282,7 +282,7 @@ final class TargetPlanTests: XCTestCase {
             models: [model("ConfirmationPerson")],
             services: [service("Templates", uses: ["ConfirmationPerson"])],
             handWritten: ["BasecampError.swift": "public enum BasecampError { case x([ConfirmationPerson]) }"])
-        XCTAssertEqual(modelHomes(targets)["ConfirmationPerson"], "BasecampCore")
+        XCTAssertEqual(modelHomes(targets)["ConfirmationPerson"], "BasecampSDKCore")
     }
 
     func testACoreSourceNamingAServiceIsRefused() {
@@ -310,7 +310,7 @@ final class TargetPlanTests: XCTestCase {
             ],
             composites: [("BasecampSummaries", ["Summary.swift"], [])])
         let composite = try XCTUnwrap(targets.first { $0.name == "BasecampSummaries" })
-        XCTAssertEqual(composite.dependencies, ["BasecampCore", "BasecampCards", "BasecampPeople", "BasecampTodos"])
+        XCTAssertEqual(composite.dependencies, ["BasecampSDKCore", "BasecampCards", "BasecampPeople", "BasecampTodos"])
         let umbrella = try XCTUnwrap(targets.last)
         XCTAssertEqual(umbrella.name, "Basecamp")
         XCTAssertEqual(Set(umbrella.dependencies), Set(targets.dropLast().map(\.name)))
@@ -349,7 +349,7 @@ final class TargetPlanTests: XCTestCase {
         XCTAssertEqual(modelHomes(targets)["Person"], shared.name)
         XCTAssertFalse(shared.isProduct)
         let products = targets.filter(\.isProduct).map(\.name)
-        XCTAssertEqual(Set(products), ["BasecampCore", "BasecampTodos", "BasecampCards", "BasecampSummaries", "Basecamp"])
+        XCTAssertEqual(Set(products), ["BasecampSDKCore", "BasecampTodos", "BasecampCards", "BasecampSummaries", "Basecamp"])
 
         let block = renderManifestBlock(targets)
         let productsLine = try XCTUnwrap(block.range(of: "let basecampProducts: [String] = "))

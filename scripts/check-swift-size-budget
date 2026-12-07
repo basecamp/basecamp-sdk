@@ -6,7 +6,7 @@
 # passes the budget in swift/SizeBudget/budget.json.
 #
 # What it guards: the Swift package is one target per service over a shared
-# BasecampCore, and an app that imports one service links core plus that
+# BasecampSDKCore, and an app that imports one service links core plus that
 # service. Swift keeps every public declaration of a module it links, so
 # anything that lands in core costs every app. The table that decides what
 # lands there is generated (TargetPlan.swift), and a spec or generator change
