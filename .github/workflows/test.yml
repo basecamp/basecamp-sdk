@@ -1222,7 +1222,7 @@ jobs:
         working-directory: .
         run: ./scripts/test-compiled-generator-refusal swift
 
-      # The package is one target per service over a shared BasecampCore, and
+      # The package is one target per service over a shared BasecampSDKCore, and
       # what lands in core is decided by generated code. A one-operation iOS
       # app's linked size against a recorded budget turns a change that drags a
       # service's models into core into a failure instead of a silent cost.

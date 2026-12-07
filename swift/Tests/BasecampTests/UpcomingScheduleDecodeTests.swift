@@ -1,7 +1,7 @@
 import Foundation
 import XCTest
 @testable import Basecamp
-@testable import BasecampCore
+@testable import BasecampSDKCore
 
 /// `GetUpcomingSchedule` renders BC3's reduced calendar partials
 /// (`app/views/api/schedules/calendar/_entry.json.jbuilder` and

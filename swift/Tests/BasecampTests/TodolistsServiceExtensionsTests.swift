@@ -1,6 +1,6 @@
 import XCTest
 @testable import Basecamp
-@testable import BasecampCore
+@testable import BasecampSDKCore
 
 /// Thread-safe capture of requests seen by the mock transport.
 private final class TodolistRequestLog: @unchecked Sendable {

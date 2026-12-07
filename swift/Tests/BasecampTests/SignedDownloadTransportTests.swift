@@ -1,6 +1,6 @@
 import XCTest
 @testable import Basecamp
-@testable import BasecampCore
+@testable import BasecampSDKCore
 
 /// SPEC §14 "Hop Transports": download hop 2, to the signed storage URL, is
 /// not an API request. It goes on a transport the SDK builds, carrying none of

@@ -1,6 +1,6 @@
 import XCTest
 @testable import Basecamp
-@testable import BasecampCore
+@testable import BasecampSDKCore
 @testable import BasecampGenerator
 
 /// SPEC §10 "Open Enums" and "Date/Time Fields": the typed values decode

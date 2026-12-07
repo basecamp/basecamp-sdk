@@ -2,7 +2,7 @@ import Foundation
 import XCTest
 
 @testable import Basecamp
-@testable import BasecampCore
+@testable import BasecampSDKCore
 
 /// The one-pass person decode against the pipeline it replaced.
 ///

@@ -3,7 +3,7 @@
 // The `Basecamp` product: every target of the SDK, re-exported, so
 // `import Basecamp` sees what it always did. An app that links this links
 // all of it; import the per-service products to link only what you use.
-@_exported import BasecampCore
+@_exported import BasecampSDKCore
 @_exported import BasecampSharedPerson
 @_exported import BasecampSharedRecordingBucket
 @_exported import BasecampSharedRecordingStatus

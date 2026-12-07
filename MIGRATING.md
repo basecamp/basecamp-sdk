@@ -11,6 +11,25 @@ what wrong behaviour you get if you ignore one. This file is that half.
 
 ---
 
+# Unreleased
+
+### Swift: `BasecampCore` is now `BasecampSDKCore`
+
+The SDK's shared core module, target and product, new in v0.41.0, is renamed
+`BasecampSDKCore`. `BasecampCore` is also the name of Basecamp's own iOS
+core package (github.com/basecamp/BasecampCore), and SwiftPM refuses a
+package graph in which two packages declare a target of the same name, so an
+app that already depended on that package could not add the SDK at all.
+`moduleAliases` does not get around it.
+
+Migration: replace `import BasecampCore` with `import BasecampSDKCore`, and a
+`.product(name: "BasecampCore", package: "basecamp-sdk")` dependency with
+`.product(name: "BasecampSDKCore", package: "basecamp-sdk")`. Nothing else
+moves: code that imports `Basecamp` or a per-service product
+(`BasecampTodos`, …) is unaffected, since those re-export the core under
+its new name. A qualified type name (`BasecampCore.BasecampClient`) becomes
+`BasecampSDKCore.BasecampClient`.
+
 # v0.41.0
 
 ### Go: `WithHTTPClient` takes effect
@@ -948,7 +967,7 @@ hooks.
 ### Swift: one library per service, and two renamed models
 
 The Swift package is now one library per service over a shared
-`BasecampCore`, so an app can link only the services it uses (see the
+`BasecampCore` (renamed `BasecampSDKCore` in the next release; see above), so an app can link only the services it uses (see the
 [Swift README](swift/README.md#choosing-products-link-only-what-you-use)). The
 `Basecamp` product still exists and still re-exports everything, so
 `import Basecamp` code compiles as it did, apart from the two renames below.

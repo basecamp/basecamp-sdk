@@ -1,6 +1,6 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
-import BasecampCore
+import BasecampSDKCore
 import BasecampSharedProject
 
 public struct CreateFolderRequest: Codable, Sendable {

@@ -1,7 +1,7 @@
 import XCTest
 
 @testable import Basecamp
-@testable import BasecampCore
+@testable import BasecampSDKCore
 
 /// The reading and ping fields bc3 serves on the Hey! menu, read through the
 /// shared `spec/fixtures/my_notifications/get.json`, and `time_zone_name` on a

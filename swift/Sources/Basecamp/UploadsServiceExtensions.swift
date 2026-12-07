@@ -1,5 +1,5 @@
 import Foundation
-import BasecampCore
+import BasecampSDKCore
 
 extension UploadsService {
     /// Downloads an upload's file content in one call.

@@ -1,6 +1,6 @@
 import XCTest
 @testable import Basecamp
-@testable import BasecampCore
+@testable import BasecampSDKCore
 
 /// A request that fails in transport must not put its URL's query into any
 /// rendering of the error (SPEC §9). `URLError` carries the failing URL in its

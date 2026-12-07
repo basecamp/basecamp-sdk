@@ -1,5 +1,5 @@
 import Foundation
-import BasecampCore
+import BasecampSDKCore
 import BasecampComments
 import BasecampPeople
 

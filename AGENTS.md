@@ -22,7 +22,7 @@ Paths are from the repository root, since that is where you will be working.
 | **Go** | `go/pkg/generated/client.gen.go` | `go/pkg/basecamp/*.go` (wraps generated client) |
 | **TypeScript** | `openapi-fetch` + `schema.d.ts` | `typescript/src/generated/services/*.ts` |
 | **Ruby** | HTTP client | `ruby/lib/basecamp/generated/services/*.rb` |
-| **Swift** | `URLSession` via `Transport` protocol | `swift/Sources/Basecamp/Generated/Services/*.swift` (one SwiftPM target per service over `BasecampCore`; the generator places every file, `swift/Sources/BasecampGenerator/TargetPlan.swift`) |
+| **Swift** | `URLSession` via `Transport` protocol | `swift/Sources/Basecamp/Generated/Services/*.swift` (one SwiftPM target per service over `BasecampSDKCore`; the generator places every file, `swift/Sources/BasecampGenerator/TargetPlan.swift`) |
 | **Kotlin** | Ktor via `BaseService` | `kotlin/sdk/src/commonMain/kotlin/com/basecamp/sdk/generated/services/*.kt` |
 | **Python** | httpx via `HttpClient` | `python/src/basecamp/generated/services/*.py` |
 | **Rust** | reqwest via `HttpClient` trait | `rust/basecamp-sdk/src/generated/services/*.rs` |

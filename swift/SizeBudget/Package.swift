@@ -1,7 +1,7 @@
 // swift-tools-version: 6.0
 // The one-operation app the size budget measures (scripts/check-swift-size-budget).
 // It links one service product, the way an app that imports only what it uses
-// does, so its size is BasecampCore plus one service: the number that grows
+// does, so its size is BasecampSDKCore plus one service: the number that grows
 // when a change drags a service's models into core.
 //
 // Depends on the root distribution manifest, as conformance/runner/swift does

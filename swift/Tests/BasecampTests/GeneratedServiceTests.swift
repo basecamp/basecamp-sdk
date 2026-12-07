@@ -1,6 +1,6 @@
 import XCTest
 @testable import Basecamp
-@testable import BasecampCore
+@testable import BasecampSDKCore
 
 /// Smoke tests exercising actual generated service call paths.
 /// Verifies the generator produces correct method signatures, request building,

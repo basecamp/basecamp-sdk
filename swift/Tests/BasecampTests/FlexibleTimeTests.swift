@@ -1,7 +1,7 @@
 import Foundation
 import XCTest
 @testable import Basecamp
-@testable import BasecampCore
+@testable import BasecampSDKCore
 
 /// Schedule entry bounds: a date for an all-day entry, an instant otherwise
 /// (SPEC.md §10). The wire string is kept and written back as read, because a

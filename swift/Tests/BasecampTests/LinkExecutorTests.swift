@@ -1,7 +1,7 @@
 import Foundation
 import XCTest
 @testable import Basecamp
-@testable import BasecampCore
+@testable import BasecampSDKCore
 @testable import BasecampExecutorConformance
 
 /// SPEC §24 link siblings on the request executor seam (SPEC §13): a sibling
