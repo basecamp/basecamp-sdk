@@ -1,6 +1,6 @@
 import XCTest
 @testable import Basecamp
-@testable import BasecampCore
+@testable import BasecampSDKCore
 
 /// SPEC §9 "Development Hosts": \`BasecampConfig.developmentHTTPHosts\` exempts
 /// exactly the listed hosts from HTTPS, and from nothing else. Every
