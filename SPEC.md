@@ -7002,10 +7002,13 @@ record's own address, so that a URL a client was handed names it:
 (`app/models/timesheet.rb`), read by `GetProjectTimesheet` (`ProjectTimesheet`);
 `todosets/:id/hills/versions` is the page a progress update's `app_url`
 anchors (`direct :threadable` in `config/routes.rb`), read by
-`ListHillChartVersions` (`HillChartVersions`). A page bc3 only links to, a
-filter over a record rather than its address (a recording's timesheet,
-`projects/:p/recordings/:id/timesheet`; a column's `cards_url`; a to-do set's
-`todolists_url`), stays `Unrecognized`.
+`ListHillChartVersions` (`HillChartVersions`). A page bc3 links to for a
+record that is not that record's address stays `Unrecognized`: a recording's
+timesheet (`projects/:p/recordings/:id/timesheet`, which `direct :timesheet`
+writes for the recording's menu and logging time redirects to; given the
+project Timesheet's own id it serves the whole ledger, whose address is
+`projects/:id/timesheet`), a column's `cards_url`, a to-do set's
+`todolists_url`.
 
 A kind is added by adding the trait to its read and regenerating.
 
