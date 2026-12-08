@@ -16,9 +16,6 @@ class TimesheetsService(BaseService):
         self,
         *,
         project_id: int,
-        from_: str | None = None,
-        to: str | None = None,
-        person_id: int | None = None,
         page: int | None = None,
         max_items: int | None = None,
         request_options: RequestOptions | None = None,
@@ -27,9 +24,6 @@ class TimesheetsService(BaseService):
 
         Args:
             project_id: The project id.
-            from_: The from.
-            to: The to.
-            person_id: The person id.
             page: Page number for paginating through results. Defaults to 1. A positive value
                 selects exactly that page, not a starting offset; see SPEC section 8.
             max_items: Client-side cap on the number of items collected across pages; None or a
@@ -39,11 +33,7 @@ class TimesheetsService(BaseService):
         return self._request_paginated(
             OperationInfo(service="timesheets", operation="for_project", is_mutation=False, project_id=project_id),
             f"/projects/{project_id}/timesheet.json",
-            params={
-                k: v
-                for k, v in {"from": from_, "to": to, "person_id": person_id, "page": page}.items()
-                if v is not None
-            },
+            params=self._compact(page=page),
             max_items=max_items,
             operation="GetProjectTimesheet",
             request_options=request_options,
@@ -53,9 +43,6 @@ class TimesheetsService(BaseService):
         self,
         *,
         project_id: int,
-        from_: str | None = None,
-        to: str | None = None,
-        person_id: int | None = None,
         page: int | None = None,
         continuation: str | None = None,
         request_options: RequestOptions | None = None,
@@ -70,9 +57,6 @@ class TimesheetsService(BaseService):
 
         Args:
             project_id: The project id.
-            from_: The from.
-            to: The to.
-            person_id: The person id.
             page: Page number for paginating through results. Defaults to 1. A positive value
                 selects exactly that page, not a starting offset; see SPEC section 8.
             continuation: The continuation a previous page returned as its ``next``, as a string. A
@@ -85,11 +69,7 @@ class TimesheetsService(BaseService):
         return self._request_page(
             OperationInfo(service="timesheets", operation="for_project", is_mutation=False, project_id=project_id),
             f"/projects/{project_id}/timesheet.json",
-            params={
-                k: v
-                for k, v in {"from": from_, "to": to, "person_id": person_id, "page": page}.items()
-                if v is not None
-            },
+            params=self._compact(page=page),
             continuation=continuation,
             operation="GetProjectTimesheet",
             request_options=request_options,
@@ -99,9 +79,6 @@ class TimesheetsService(BaseService):
         self,
         *,
         recording_id: int,
-        from_: str | None = None,
-        to: str | None = None,
-        person_id: int | None = None,
         page: int | None = None,
         max_items: int | None = None,
         request_options: RequestOptions | None = None,
@@ -110,9 +87,6 @@ class TimesheetsService(BaseService):
 
         Args:
             recording_id: The recording id.
-            from_: The from.
-            to: The to.
-            person_id: The person id.
             page: Page number for paginating through results. Defaults to 1. A positive value
                 selects exactly that page, not a starting offset; see SPEC section 8.
             max_items: Client-side cap on the number of items collected across pages; None or a
@@ -122,11 +96,7 @@ class TimesheetsService(BaseService):
         return self._request_paginated(
             OperationInfo(service="timesheets", operation="for_recording", is_mutation=False, resource_id=recording_id),
             f"/recordings/{recording_id}/timesheet.json",
-            params={
-                k: v
-                for k, v in {"from": from_, "to": to, "person_id": person_id, "page": page}.items()
-                if v is not None
-            },
+            params=self._compact(page=page),
             max_items=max_items,
             operation="GetRecordingTimesheet",
             request_options=request_options,
@@ -136,9 +106,6 @@ class TimesheetsService(BaseService):
         self,
         *,
         recording_id: int,
-        from_: str | None = None,
-        to: str | None = None,
-        person_id: int | None = None,
         page: int | None = None,
         continuation: str | None = None,
         request_options: RequestOptions | None = None,
@@ -153,9 +120,6 @@ class TimesheetsService(BaseService):
 
         Args:
             recording_id: The recording id.
-            from_: The from.
-            to: The to.
-            person_id: The person id.
             page: Page number for paginating through results. Defaults to 1. A positive value
                 selects exactly that page, not a starting offset; see SPEC section 8.
             continuation: The continuation a previous page returned as its ``next``, as a string. A
@@ -168,11 +132,7 @@ class TimesheetsService(BaseService):
         return self._request_page(
             OperationInfo(service="timesheets", operation="for_recording", is_mutation=False, resource_id=recording_id),
             f"/recordings/{recording_id}/timesheet.json",
-            params={
-                k: v
-                for k, v in {"from": from_, "to": to, "person_id": person_id, "page": page}.items()
-                if v is not None
-            },
+            params=self._compact(page=page),
             continuation=continuation,
             operation="GetRecordingTimesheet",
             request_options=request_options,
@@ -209,22 +169,37 @@ class TimesheetsService(BaseService):
     def report(
         self,
         *,
-        from_: str | None = None,
-        to: str | None = None,
-        person_id: int | None = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        people_ids: list[int] | None = None,
+        bucket_ids: list[int] | None = None,
         request_options: RequestOptions | None = None,
     ) -> ListResult:
         """Get account-wide timesheet report.
 
         Args:
-            from_: The from.
-            to: The to.
-            person_id: The person id.
+            start_date: First day of the report, `YYYY-MM-DD`; requires end_date (BC3 answers 400
+                without it). Omit both for the last month.
+            end_date: Last day of the report, `YYYY-MM-DD`; read only with start_date, and ignored
+                without it.
+            people_ids: Only entries for these people. Ids the caller can't see are dropped, and if
+                none remain the report is not filtered by person.
+            bucket_ids: Only entries in these projects. Ids the caller can't see are dropped, and if
+                none remain the report is not filtered by project.
         """
         return self._request_list(
             OperationInfo(service="timesheets", operation="report", is_mutation=False),
             "/reports/timesheet.json",
-            params={k: v for k, v in {"from": from_, "to": to, "person_id": person_id}.items() if v is not None},
+            params={
+                k: v
+                for k, v in {
+                    "start_date": start_date,
+                    "end_date": end_date,
+                    "people_ids[]": people_ids,
+                    "bucket_ids[]": bucket_ids,
+                }.items()
+                if v is not None
+            },
             operation="GetTimesheetReport",
             request_options=request_options,
         )
@@ -291,9 +266,6 @@ class AsyncTimesheetsService(AsyncBaseService):
         self,
         *,
         project_id: int,
-        from_: str | None = None,
-        to: str | None = None,
-        person_id: int | None = None,
         page: int | None = None,
         max_items: int | None = None,
         request_options: RequestOptions | None = None,
@@ -302,9 +274,6 @@ class AsyncTimesheetsService(AsyncBaseService):
 
         Args:
             project_id: The project id.
-            from_: The from.
-            to: The to.
-            person_id: The person id.
             page: Page number for paginating through results. Defaults to 1. A positive value
                 selects exactly that page, not a starting offset; see SPEC section 8.
             max_items: Client-side cap on the number of items collected across pages; None or a
@@ -314,11 +283,7 @@ class AsyncTimesheetsService(AsyncBaseService):
         return await self._request_paginated(
             OperationInfo(service="timesheets", operation="for_project", is_mutation=False, project_id=project_id),
             f"/projects/{project_id}/timesheet.json",
-            params={
-                k: v
-                for k, v in {"from": from_, "to": to, "person_id": person_id, "page": page}.items()
-                if v is not None
-            },
+            params=self._compact(page=page),
             max_items=max_items,
             operation="GetProjectTimesheet",
             request_options=request_options,
@@ -328,9 +293,6 @@ class AsyncTimesheetsService(AsyncBaseService):
         self,
         *,
         project_id: int,
-        from_: str | None = None,
-        to: str | None = None,
-        person_id: int | None = None,
         page: int | None = None,
         continuation: str | None = None,
         request_options: RequestOptions | None = None,
@@ -345,9 +307,6 @@ class AsyncTimesheetsService(AsyncBaseService):
 
         Args:
             project_id: The project id.
-            from_: The from.
-            to: The to.
-            person_id: The person id.
             page: Page number for paginating through results. Defaults to 1. A positive value
                 selects exactly that page, not a starting offset; see SPEC section 8.
             continuation: The continuation a previous page returned as its ``next``, as a string. A
@@ -360,11 +319,7 @@ class AsyncTimesheetsService(AsyncBaseService):
         return await self._request_page(
             OperationInfo(service="timesheets", operation="for_project", is_mutation=False, project_id=project_id),
             f"/projects/{project_id}/timesheet.json",
-            params={
-                k: v
-                for k, v in {"from": from_, "to": to, "person_id": person_id, "page": page}.items()
-                if v is not None
-            },
+            params=self._compact(page=page),
             continuation=continuation,
             operation="GetProjectTimesheet",
             request_options=request_options,
@@ -374,9 +329,6 @@ class AsyncTimesheetsService(AsyncBaseService):
         self,
         *,
         recording_id: int,
-        from_: str | None = None,
-        to: str | None = None,
-        person_id: int | None = None,
         page: int | None = None,
         max_items: int | None = None,
         request_options: RequestOptions | None = None,
@@ -385,9 +337,6 @@ class AsyncTimesheetsService(AsyncBaseService):
 
         Args:
             recording_id: The recording id.
-            from_: The from.
-            to: The to.
-            person_id: The person id.
             page: Page number for paginating through results. Defaults to 1. A positive value
                 selects exactly that page, not a starting offset; see SPEC section 8.
             max_items: Client-side cap on the number of items collected across pages; None or a
@@ -397,11 +346,7 @@ class AsyncTimesheetsService(AsyncBaseService):
         return await self._request_paginated(
             OperationInfo(service="timesheets", operation="for_recording", is_mutation=False, resource_id=recording_id),
             f"/recordings/{recording_id}/timesheet.json",
-            params={
-                k: v
-                for k, v in {"from": from_, "to": to, "person_id": person_id, "page": page}.items()
-                if v is not None
-            },
+            params=self._compact(page=page),
             max_items=max_items,
             operation="GetRecordingTimesheet",
             request_options=request_options,
@@ -411,9 +356,6 @@ class AsyncTimesheetsService(AsyncBaseService):
         self,
         *,
         recording_id: int,
-        from_: str | None = None,
-        to: str | None = None,
-        person_id: int | None = None,
         page: int | None = None,
         continuation: str | None = None,
         request_options: RequestOptions | None = None,
@@ -428,9 +370,6 @@ class AsyncTimesheetsService(AsyncBaseService):
 
         Args:
             recording_id: The recording id.
-            from_: The from.
-            to: The to.
-            person_id: The person id.
             page: Page number for paginating through results. Defaults to 1. A positive value
                 selects exactly that page, not a starting offset; see SPEC section 8.
             continuation: The continuation a previous page returned as its ``next``, as a string. A
@@ -443,11 +382,7 @@ class AsyncTimesheetsService(AsyncBaseService):
         return await self._request_page(
             OperationInfo(service="timesheets", operation="for_recording", is_mutation=False, resource_id=recording_id),
             f"/recordings/{recording_id}/timesheet.json",
-            params={
-                k: v
-                for k, v in {"from": from_, "to": to, "person_id": person_id, "page": page}.items()
-                if v is not None
-            },
+            params=self._compact(page=page),
             continuation=continuation,
             operation="GetRecordingTimesheet",
             request_options=request_options,
@@ -484,22 +419,37 @@ class AsyncTimesheetsService(AsyncBaseService):
     async def report(
         self,
         *,
-        from_: str | None = None,
-        to: str | None = None,
-        person_id: int | None = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        people_ids: list[int] | None = None,
+        bucket_ids: list[int] | None = None,
         request_options: RequestOptions | None = None,
     ) -> ListResult:
         """Get account-wide timesheet report.
 
         Args:
-            from_: The from.
-            to: The to.
-            person_id: The person id.
+            start_date: First day of the report, `YYYY-MM-DD`; requires end_date (BC3 answers 400
+                without it). Omit both for the last month.
+            end_date: Last day of the report, `YYYY-MM-DD`; read only with start_date, and ignored
+                without it.
+            people_ids: Only entries for these people. Ids the caller can't see are dropped, and if
+                none remain the report is not filtered by person.
+            bucket_ids: Only entries in these projects. Ids the caller can't see are dropped, and if
+                none remain the report is not filtered by project.
         """
         return await self._request_list(
             OperationInfo(service="timesheets", operation="report", is_mutation=False),
             "/reports/timesheet.json",
-            params={k: v for k, v in {"from": from_, "to": to, "person_id": person_id}.items() if v is not None},
+            params={
+                k: v
+                for k, v in {
+                    "start_date": start_date,
+                    "end_date": end_date,
+                    "people_ids[]": people_ids,
+                    "bucket_ids[]": bucket_ids,
+                }.items()
+                if v is not None
+            },
             operation="GetTimesheetReport",
             request_options=request_options,
         )

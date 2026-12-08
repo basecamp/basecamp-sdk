@@ -1707,9 +1707,6 @@ data class GetProjectTimelinePageOptions(
 
 /** Options for GetProjectTimesheet. */
 data class GetProjectTimesheetOptions(
-    val from: String? = null,
-    val to: String? = null,
-    val personId: Long? = null,
     val maxItems: Int? = null,
     /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
     val page: Long? = null
@@ -1719,9 +1716,6 @@ data class GetProjectTimesheetOptions(
 
 /** Options for the page sibling of GetProjectTimesheet: its query parameters, with no item cap. */
 data class GetProjectTimesheetPageOptions(
-    val from: String? = null,
-    val to: String? = null,
-    val personId: Long? = null,
     /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
     val page: Long? = null
 ) {
@@ -1729,9 +1723,6 @@ data class GetProjectTimesheetPageOptions(
 
 /** Options for GetRecordingTimesheet. */
 data class GetRecordingTimesheetOptions(
-    val from: String? = null,
-    val to: String? = null,
-    val personId: Long? = null,
     val maxItems: Int? = null,
     /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
     val page: Long? = null
@@ -1741,9 +1732,6 @@ data class GetRecordingTimesheetOptions(
 
 /** Options for the page sibling of GetRecordingTimesheet: its query parameters, with no item cap. */
 data class GetRecordingTimesheetPageOptions(
-    val from: String? = null,
-    val to: String? = null,
-    val personId: Long? = null,
     /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
     val page: Long? = null
 ) {
@@ -1759,9 +1747,14 @@ data class CreateTimesheetEntryBody(
 
 /** Options for GetTimesheetReport. */
 data class GetTimesheetReportOptions(
-    val from: String? = null,
-    val to: String? = null,
-    val personId: Long? = null
+    /** First day of the report, `YYYY-MM-DD`; requires end_date (BC3 answers 400 without it). Omit both for the last month. */
+    val startDate: String? = null,
+    /** Last day of the report, `YYYY-MM-DD`; read only with start_date, and ignored without it. */
+    val endDate: String? = null,
+    /** Only entries for these people. Ids the caller can't see are dropped, and if none remain the report is not filtered by person. */
+    val peopleIds: List<Long>? = null,
+    /** Only entries in these projects. Ids the caller can't see are dropped, and if none remain the report is not filtered by project. */
+    val bucketIds: List<Long>? = null
 ) {
 }
 

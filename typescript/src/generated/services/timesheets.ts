@@ -24,12 +24,6 @@ export type TimesheetEntry = components["schemas"]["TimesheetEntry"];
  * Options for forProject.
  */
 export interface ForProjectTimesheetOptions extends PaginationOptions {
-  /** From */
-  from?: string;
-  /** To */
-  to?: string;
-  /** Person id */
-  personId?: number;
   /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
   page?: number;
 }
@@ -44,12 +38,6 @@ export interface ForProjectPageTimesheetOptions extends Omit<ForProjectTimesheet
  * Options for forRecording.
  */
 export interface ForRecordingTimesheetOptions extends PaginationOptions {
-  /** From */
-  from?: string;
-  /** To */
-  to?: string;
-  /** Person id */
-  personId?: number;
   /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
   page?: number;
 }
@@ -78,12 +66,14 @@ export interface CreateTimesheetRequest {
  * Options for report.
  */
 export interface ReportTimesheetOptions {
-  /** From */
-  from?: string;
-  /** To */
-  to?: string;
-  /** Person id */
-  personId?: number;
+  /** First day of the report, `YYYY-MM-DD`; requires end_date (BC3 answers 400 without it). Omit both for the last month. */
+  startDate?: string;
+  /** Last day of the report, `YYYY-MM-DD`; read only with start_date, and ignored without it. */
+  endDate?: string;
+  /** Only entries for these people. Ids the caller can't see are dropped, and if none remain the report is not filtered by person. */
+  peopleIds?: number[];
+  /** Only entries in these projects. Ids the caller can't see are dropped, and if none remain the report is not filtered by project. */
+  bucketIds?: number[];
 }
 
 /**
@@ -136,7 +126,7 @@ export class TimesheetsService extends BaseService {
           ...init,
           params: {
             path: { projectId },
-            query: { from: options?.from, to: options?.to, "person_id": options?.personId, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
+            query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
       , options, requestOptions
@@ -182,7 +172,7 @@ export class TimesheetsService extends BaseService {
           ...init,
           params: {
             path: { projectId },
-            query: { from: options?.from, to: options?.to, "person_id": options?.personId, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
+            query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
       , options?.continuation, { path: "/projects/{projectId}/timesheet.json", params: { projectId } }, requestOptions
@@ -215,7 +205,7 @@ export class TimesheetsService extends BaseService {
           ...init,
           params: {
             path: { recordingId },
-            query: { from: options?.from, to: options?.to, "person_id": options?.personId, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
+            query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
       , options, requestOptions
@@ -261,7 +251,7 @@ export class TimesheetsService extends BaseService {
           ...init,
           params: {
             path: { recordingId },
-            query: { from: options?.from, to: options?.to, "person_id": options?.personId, page: (options?.page ?? 0) > 0 ? options?.page : undefined },
+            query: { page: (options?.page ?? 0) > 0 ? options?.page : undefined },
           },
         })
       , options?.continuation, { path: "/recordings/{recordingId}/timesheet.json", params: { recordingId } }, requestOptions
@@ -340,7 +330,7 @@ export class TimesheetsService extends BaseService {
         this.client.GET("/reports/timesheet.json", {
           ...init,
           params: {
-            query: { from: options?.from, to: options?.to, "person_id": options?.personId },
+            query: { "start_date": options?.startDate, "end_date": options?.endDate, "people_ids[]": options?.peopleIds, "bucket_ids[]": options?.bucketIds },
           },
         })
       , requestOptions

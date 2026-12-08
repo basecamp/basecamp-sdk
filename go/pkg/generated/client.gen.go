@@ -7553,10 +7553,6 @@ type GetProjectTimelineParams struct {
 
 // GetProjectTimesheetParams defines parameters for GetProjectTimesheet.
 type GetProjectTimesheetParams struct {
-	From     *string `form:"from,omitempty" json:"from,omitempty"`
-	To       *string `form:"to,omitempty" json:"to,omitempty"`
-	PersonId *int64  `form:"person_id,omitempty" json:"person_id,omitempty"`
-
 	// Page Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
 	Page *int32 `form:"page,omitempty" json:"page,omitempty"`
 }
@@ -7622,10 +7618,6 @@ type ListSubtasksParams struct {
 
 // GetRecordingTimesheetParams defines parameters for GetRecordingTimesheet.
 type GetRecordingTimesheetParams struct {
-	From     *string `form:"from,omitempty" json:"from,omitempty"`
-	To       *string `form:"to,omitempty" json:"to,omitempty"`
-	PersonId *int64  `form:"person_id,omitempty" json:"person_id,omitempty"`
-
 	// Page Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
 	Page *int32 `form:"page,omitempty" json:"page,omitempty"`
 }
@@ -7657,9 +7649,17 @@ type GetUpcomingScheduleParams struct {
 
 // GetTimesheetReportParams defines parameters for GetTimesheetReport.
 type GetTimesheetReportParams struct {
-	From     *string `form:"from,omitempty" json:"from,omitempty"`
-	To       *string `form:"to,omitempty" json:"to,omitempty"`
-	PersonId *int64  `form:"person_id,omitempty" json:"person_id,omitempty"`
+	// StartDate First day of the report, `YYYY-MM-DD`; requires end_date (BC3 answers 400 without it). Omit both for the last month.
+	StartDate *string `form:"start_date,omitempty" json:"start_date,omitempty"`
+
+	// EndDate Last day of the report, `YYYY-MM-DD`; read only with start_date, and ignored without it.
+	EndDate *string `form:"end_date,omitempty" json:"end_date,omitempty"`
+
+	// PeopleIds Only entries for these people. Ids the caller can't see are dropped, and if none remain the report is not filtered by person.
+	PeopleIds *[]int64 `form:"people_ids[],omitempty" json:"people_ids[],omitempty"`
+
+	// BucketIds Only entries in these projects. Ids the caller can't see are dropped, and if none remain the report is not filtered by project.
+	BucketIds *[]int64 `form:"bucket_ids[],omitempty" json:"bucket_ids[],omitempty"`
 }
 
 // GetAssignedTodosParams defines parameters for GetAssignedTodos.
@@ -24428,54 +24428,6 @@ func NewGetProjectTimesheetRequest(server string, accountId string, projectId in
 	if params != nil {
 		queryValues := queryURL.Query()
 
-		if params.From != nil {
-
-			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "from", runtime.ParamLocationQuery, *params.From); err != nil {
-				return nil, err
-			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
-				return nil, err
-			} else {
-				for k, v := range parsed {
-					for _, v2 := range v {
-						queryValues.Add(k, v2)
-					}
-				}
-			}
-
-		}
-
-		if params.To != nil {
-
-			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "to", runtime.ParamLocationQuery, *params.To); err != nil {
-				return nil, err
-			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
-				return nil, err
-			} else {
-				for k, v := range parsed {
-					for _, v2 := range v {
-						queryValues.Add(k, v2)
-					}
-				}
-			}
-
-		}
-
-		if params.PersonId != nil {
-
-			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "person_id", runtime.ParamLocationQuery, *params.PersonId); err != nil {
-				return nil, err
-			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
-				return nil, err
-			} else {
-				for k, v := range parsed {
-					for _, v2 := range v {
-						queryValues.Add(k, v2)
-					}
-				}
-			}
-
-		}
-
 		if params.Page != nil {
 
 			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "page", runtime.ParamLocationQuery, *params.Page); err != nil {
@@ -26841,54 +26793,6 @@ func NewGetRecordingTimesheetRequest(server string, accountId string, recordingI
 	if params != nil {
 		queryValues := queryURL.Query()
 
-		if params.From != nil {
-
-			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "from", runtime.ParamLocationQuery, *params.From); err != nil {
-				return nil, err
-			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
-				return nil, err
-			} else {
-				for k, v := range parsed {
-					for _, v2 := range v {
-						queryValues.Add(k, v2)
-					}
-				}
-			}
-
-		}
-
-		if params.To != nil {
-
-			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "to", runtime.ParamLocationQuery, *params.To); err != nil {
-				return nil, err
-			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
-				return nil, err
-			} else {
-				for k, v := range parsed {
-					for _, v2 := range v {
-						queryValues.Add(k, v2)
-					}
-				}
-			}
-
-		}
-
-		if params.PersonId != nil {
-
-			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "person_id", runtime.ParamLocationQuery, *params.PersonId); err != nil {
-				return nil, err
-			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
-				return nil, err
-			} else {
-				for k, v := range parsed {
-					for _, v2 := range v {
-						queryValues.Add(k, v2)
-					}
-				}
-			}
-
-		}
-
 		if params.Page != nil {
 
 			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "page", runtime.ParamLocationQuery, *params.Page); err != nil {
@@ -27327,9 +27231,9 @@ func NewGetTimesheetReportRequest(server string, accountId string, params *GetTi
 	if params != nil {
 		queryValues := queryURL.Query()
 
-		if params.From != nil {
+		if params.StartDate != nil {
 
-			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "from", runtime.ParamLocationQuery, *params.From); err != nil {
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "start_date", runtime.ParamLocationQuery, *params.StartDate); err != nil {
 				return nil, err
 			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
 				return nil, err
@@ -27343,9 +27247,9 @@ func NewGetTimesheetReportRequest(server string, accountId string, params *GetTi
 
 		}
 
-		if params.To != nil {
+		if params.EndDate != nil {
 
-			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "to", runtime.ParamLocationQuery, *params.To); err != nil {
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "end_date", runtime.ParamLocationQuery, *params.EndDate); err != nil {
 				return nil, err
 			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
 				return nil, err
@@ -27359,9 +27263,25 @@ func NewGetTimesheetReportRequest(server string, accountId string, params *GetTi
 
 		}
 
-		if params.PersonId != nil {
+		if params.PeopleIds != nil && len(*params.PeopleIds) > 0 {
 
-			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "person_id", runtime.ParamLocationQuery, *params.PersonId); err != nil {
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "people_ids[]", runtime.ParamLocationQuery, *params.PeopleIds); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.BucketIds != nil && len(*params.BucketIds) > 0 {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "bucket_ids[]", runtime.ParamLocationQuery, *params.BucketIds); err != nil {
 				return nil, err
 			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
 				return nil, err
@@ -44414,6 +44334,7 @@ type GetTimesheetReportResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	JSON200      *GetTimesheetReportResponseContent
+	JSON400      *BadRequestErrorResponseContent
 	JSON401      *UnauthorizedErrorResponseContent
 	JSON403      *ForbiddenErrorResponseContent
 	JSON404      *NotFoundErrorResponseContent
@@ -63594,6 +63515,12 @@ func ParseGetTimesheetReportResponse(rsp *http.Response) (*GetTimesheetReportRes
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON400 = &dest
+		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent

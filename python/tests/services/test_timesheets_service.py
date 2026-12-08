@@ -7,12 +7,72 @@ import pytest
 import respx
 
 from basecamp import AsyncClient, Client
-from basecamp.errors import ForbiddenError
+from basecamp.errors import BasecampError, ForbiddenError
 
 ENTRY_ID = 1069479555
 # Flat and unscoped: entries hang off the account, not off a bucket.
 ENTRY_PATH = f"/12345/timesheet_entries/{ENTRY_ID}.json"
 ENTRY_URL = f"https://3.basecampapi.com{ENTRY_PATH}"
+
+REPORT_URL = "https://3.basecampapi.com/12345/reports/timesheet.json"
+
+
+def _query_pairs(request: httpx.Request) -> list[tuple[str, str]]:
+    return list(request.url.params.multi_items())
+
+
+class TestSyncTimesheetReport:
+    # bc3's Reports::TimesheetsController reads start_date/end_date and
+    # permit(bucket_ids: [], people_ids: []); it never read from, to or person_id.
+    @respx.mock
+    def test_sends_the_names_bc3_reads(self):
+        route = respx.get(REPORT_URL).mock(return_value=httpx.Response(200, json=[]))
+
+        c = Client(access_token="test-token")
+        result = c.for_account("12345").timesheets.report(
+            start_date="2024-01-01", end_date="2024-01-31", people_ids=[7, 8], bucket_ids=[100, 101]
+        )
+        c.close()
+
+        assert list(result) == []
+        pairs = _query_pairs(route.calls.last.request)
+        assert sorted(pairs) == sorted(
+            [
+                ("start_date", "2024-01-01"),
+                ("end_date", "2024-01-31"),
+                ("people_ids[]", "7"),
+                ("people_ids[]", "8"),
+                ("bucket_ids[]", "100"),
+                ("bucket_ids[]", "101"),
+            ]
+        )
+
+    @respx.mock
+    def test_start_date_without_end_date_is_a_400(self):
+        respx.get(REPORT_URL).mock(return_value=httpx.Response(400))
+
+        c = Client(access_token="test-token")
+        with pytest.raises(BasecampError) as excinfo:
+            c.for_account("12345").timesheets.report(start_date="2024-01-01")
+        c.close()
+
+        assert excinfo.value.http_status == 400
+
+
+class TestAsyncTimesheetReport:
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_sends_the_names_bc3_reads(self):
+        route = respx.get(REPORT_URL).mock(return_value=httpx.Response(200, json=[]))
+
+        c = AsyncClient(access_token="test-token")
+        await c.for_account("12345").timesheets.report(start_date="2024-01-01", end_date="2024-01-31", people_ids=[7])
+        await c.close()
+
+        pairs = _query_pairs(route.calls.last.request)
+        assert sorted(pairs) == sorted(
+            [("start_date", "2024-01-01"), ("end_date", "2024-01-31"), ("people_ids[]", "7")]
+        )
 
 
 class TestSyncDestroyTimesheetEntry:

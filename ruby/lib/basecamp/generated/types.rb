@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # Auto-generated from OpenAPI spec. Do not edit manually.
-# Generated: 2026-12-06T15:43:46Z
+# Generated: 2026-12-08T07:30:08Z
 
 require "json"
 require "time"

@@ -6,8 +6,10 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -456,12 +458,13 @@ func TestTimesheetReportOptions_BuildTimesheetParams(t *testing.T) {
 	service := &TimesheetService{}
 
 	tests := []struct {
-		name         string
-		opts         *TimesheetReportOptions
-		expectNil    bool
-		expectedFrom string
-		expectedTo   string
-		expectedPID  int64
+		name            string
+		opts            *TimesheetReportOptions
+		expectNil       bool
+		expectedStart   string
+		expectedEnd     string
+		expectedPeople  []int64
+		expectedBuckets []int64
 	}{
 		{
 			name:      "nil options",
@@ -469,26 +472,42 @@ func TestTimesheetReportOptions_BuildTimesheetParams(t *testing.T) {
 			expectNil: true,
 		},
 		{
-			name:         "from only",
-			opts:         &TimesheetReportOptions{From: "2024-01-01"},
-			expectedFrom: "2024-01-01",
+			name:      "paging only",
+			opts:      &TimesheetReportOptions{Limit: 5, Page: 2},
+			expectNil: true,
 		},
 		{
-			name:       "to only",
-			opts:       &TimesheetReportOptions{To: "2024-01-31"},
-			expectedTo: "2024-01-31",
+			name:          "from only",
+			opts:          &TimesheetReportOptions{From: "2024-01-01"},
+			expectedStart: "2024-01-01",
 		},
 		{
-			name:        "person_id only",
-			opts:        &TimesheetReportOptions{PersonID: 1049715914},
-			expectedPID: 1049715914,
+			name:        "to only",
+			opts:        &TimesheetReportOptions{To: "2024-01-31"},
+			expectedEnd: "2024-01-31",
 		},
 		{
-			name:         "all options",
-			opts:         &TimesheetReportOptions{From: "2024-01-01", To: "2024-01-31", PersonID: 1049715914},
-			expectedFrom: "2024-01-01",
-			expectedTo:   "2024-01-31",
-			expectedPID:  1049715914,
+			name:           "person_id only",
+			opts:           &TimesheetReportOptions{PersonID: 1049715914},
+			expectedPeople: []int64{1049715914},
+		},
+		{
+			name:           "PersonID and PersonIDs merge, zeros dropped",
+			opts:           &TimesheetReportOptions{PersonID: 1, PersonIDs: []int64{2, 0, 3}},
+			expectedPeople: []int64{1, 2, 3},
+		},
+		{
+			name:            "bucket ids",
+			opts:            &TimesheetReportOptions{BucketIDs: []int64{10, 11}},
+			expectedBuckets: []int64{10, 11},
+		},
+		{
+			name:            "all options",
+			opts:            &TimesheetReportOptions{From: "2024-01-01", To: "2024-01-31", PersonID: 1049715914, BucketIDs: []int64{10}},
+			expectedStart:   "2024-01-01",
+			expectedEnd:     "2024-01-31",
+			expectedPeople:  []int64{1049715914},
+			expectedBuckets: []int64{10},
 		},
 	}
 
@@ -505,21 +524,140 @@ func TestTimesheetReportOptions_BuildTimesheetParams(t *testing.T) {
 				t.Fatal("expected non-nil params")
 			}
 			// Assert PRESENCE, not just the dereferenced value: the table uses
-			// zero values to mean "not provided", and deref() maps nil to that
-			// same zero — so a field that was wrongly SENT as empty would pass
-			// a value-only check. An unset field must be nil (omitted).
-			assertStrParam(t, "From", result.From, tt.expectedFrom)
-			assertStrParam(t, "To", result.To, tt.expectedTo)
-			if tt.expectedPID == 0 {
-				if result.PersonId != nil {
-					t.Errorf("expected PersonId to be omitted, got %d", *result.PersonId)
-				}
-			} else if result.PersonId == nil {
-				t.Errorf("expected PersonId %d, got omitted", tt.expectedPID)
-			} else if *result.PersonId != tt.expectedPID {
-				t.Errorf("expected PersonId %d, got %d", tt.expectedPID, *result.PersonId)
-			}
+			// zero values to mean "not provided", so a field wrongly SENT as
+			// empty would pass a value-only check. An unset field must be nil.
+			assertStrParam(t, "StartDate", result.StartDate, tt.expectedStart)
+			assertStrParam(t, "EndDate", result.EndDate, tt.expectedEnd)
+			assertIDsParam(t, "PeopleIds", result.PeopleIds, tt.expectedPeople)
+			assertIDsParam(t, "BucketIds", result.BucketIds, tt.expectedBuckets)
 		})
+	}
+}
+
+func assertIDsParam(t *testing.T, name string, got *[]int64, want []int64) {
+	t.Helper()
+	switch {
+	case len(want) == 0:
+		if got != nil {
+			t.Errorf("expected %s to be omitted, got %v", name, *got)
+		}
+	case got == nil:
+		t.Errorf("expected %s %v, got omitted", name, want)
+	case !slices.Equal(*got, want):
+		t.Errorf("expected %s %v, got %v", name, want, *got)
+	}
+}
+
+// bc3's Reports::TimesheetsController reads start_date/end_date and
+// permit(bucket_ids: [], people_ids: []); it never read from, to or person_id.
+func TestTimesheetService_Report_SendsTheNamesBC3Reads(t *testing.T) {
+	var got url.Values
+	var gotPath string
+	svc := testTimesheetServer(t, func(w http.ResponseWriter, r *http.Request) {
+		gotPath, got = r.URL.Path, r.URL.Query()
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte("[]"))
+	})
+
+	_, err := svc.Report(context.Background(), &TimesheetReportOptions{
+		From: "2024-01-01", To: "2024-01-31",
+		PersonID: 7, PersonIDs: []int64{8},
+		BucketIDs: []int64{100, 101},
+	})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if gotPath != "/12345/reports/timesheet.json" {
+		t.Errorf("unexpected path %s", gotPath)
+	}
+	for key, want := range map[string][]string{
+		"start_date":   {"2024-01-01"},
+		"end_date":     {"2024-01-31"},
+		"people_ids[]": {"7", "8"},
+		"bucket_ids[]": {"100", "101"},
+	} {
+		if !slices.Equal(got[key], want) {
+			t.Errorf("query %s = %v, want %v (full query %v)", key, got[key], want, got)
+		}
+	}
+	for _, phantom := range []string{"from", "to", "person_id", "people_ids", "bucket_ids", "bucket_id"} {
+		if got.Has(phantom) {
+			t.Errorf("query carries %s, which bc3 does not read: %v", phantom, got)
+		}
+	}
+}
+
+func TestTimesheetService_Report_NoFiltersSendsNoQuery(t *testing.T) {
+	var rawQuery string
+	svc := testTimesheetServer(t, func(w http.ResponseWriter, r *http.Request) {
+		rawQuery = r.URL.RawQuery
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte("[]"))
+	})
+
+	if _, err := svc.Report(context.Background(), nil); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if rawQuery != "" {
+		t.Errorf("expected no query, got %q", rawQuery)
+	}
+}
+
+func TestTimesheetService_Report_BadRequest(t *testing.T) {
+	// start_date without end_date: params.require raises ParameterMissing,
+	// which Rails renders as a bodiless 400.
+	svc := testTimesheetServer(t, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusBadRequest)
+	})
+
+	_, err := svc.Report(context.Background(), &TimesheetReportOptions{From: "2024-01-01"})
+	apiErr, ok := errors.AsType[*Error](err)
+	if !ok {
+		t.Fatalf("expected *Error, got %T: %v", err, err)
+	}
+	if apiErr.HTTPStatus != http.StatusBadRequest {
+		t.Errorf("expected HTTPStatus 400, got %d", apiErr.HTTPStatus)
+	}
+}
+
+// The project and recording ledgers read no filter param, so a filter given
+// to them would be silently dropped. They refuse it before any request.
+func TestTimesheetService_LedgersRefuseFilters(t *testing.T) {
+	requests := 0
+	svc := testTimesheetServer(t, func(w http.ResponseWriter, r *http.Request) {
+		requests++
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte("[]"))
+	})
+	ctx := context.Background()
+
+	filters := []*TimesheetReportOptions{
+		{From: "2024-01-01"},
+		{To: "2024-01-31"},
+		{PersonID: 7},
+		{PersonIDs: []int64{7}},
+		{BucketIDs: []int64{100}},
+	}
+	for _, opts := range filters {
+		_, perr := svc.ProjectReport(ctx, 100, opts)
+		_, rerr := svc.RecordingReport(ctx, 200, opts)
+		for _, err := range []error{perr, rerr} {
+			apiErr, ok := errors.AsType[*Error](err)
+			if !ok || apiErr.Code != CodeUsage {
+				t.Errorf("opts %+v: expected a usage error, got %v", *opts, err)
+			}
+		}
+	}
+	if requests != 0 {
+		t.Errorf("a refused filter must not reach the wire; %d requests made", requests)
+	}
+
+	// Paging alone is still fine.
+	if _, err := svc.ProjectReport(ctx, 100, &TimesheetReportOptions{Limit: 5}); err != nil {
+		t.Errorf("ProjectReport with only Limit: %v", err)
+	}
+	if _, err := svc.RecordingReport(ctx, 200, nil); err != nil {
+		t.Errorf("RecordingReport with nil options: %v", err)
 	}
 }
 

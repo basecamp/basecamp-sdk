@@ -22487,9 +22487,6 @@ export interface operations {
     GetProjectTimesheet: {
         parameters: {
             query?: {
-                from?: string;
-                to?: string;
-                person_id?: number;
                 /** @description Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
                 page?: number;
             };
@@ -25658,9 +25655,6 @@ export interface operations {
     GetRecordingTimesheet: {
         parameters: {
             query?: {
-                from?: string;
-                to?: string;
-                person_id?: number;
                 /** @description Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
                 page?: number;
             };
@@ -26176,9 +26170,14 @@ export interface operations {
     GetTimesheetReport: {
         parameters: {
             query?: {
-                from?: string;
-                to?: string;
-                person_id?: number;
+                /** @description First day of the report, `YYYY-MM-DD`; requires end_date (BC3 answers 400 without it). Omit both for the last month. */
+                start_date?: string;
+                /** @description Last day of the report, `YYYY-MM-DD`; read only with start_date, and ignored without it. */
+                end_date?: string;
+                /** @description Only entries for these people. Ids the caller can't see are dropped, and if none remain the report is not filtered by person. */
+                "people_ids[]"?: number[];
+                /** @description Only entries in these projects. Ids the caller can't see are dropped, and if none remain the report is not filtered by project. */
+                "bucket_ids[]"?: number[];
             };
             header?: never;
             path?: never;
@@ -26193,6 +26192,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GetTimesheetReportResponseContent"];
+                };
+            };
+            /** @description BadRequestError 400 response */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BadRequestErrorResponseContent"];
                 };
             };
             /** @description UnauthorizedError 401 response */

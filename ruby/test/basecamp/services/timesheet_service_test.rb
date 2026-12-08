@@ -31,14 +31,36 @@ class TimesheetServiceTest < Minitest::Test
     assert_equal 8.0, result["entries"].first["hours"]
   end
 
-  def test_report_with_date_range
-    response = { "entries" => [ { "id" => 1, "hours" => 4.0 } ] }
+  # bc3's Reports::TimesheetsController reads start_date/end_date and
+  # permit(bucket_ids: [], people_ids: []); it never read from, to or person_id.
+  def test_report_sends_the_names_bc3_reads
+    # WebMock encodes an array-valued key into the bracketed repeated form
+    # (people_ids => [7, 8] matches people_ids[]=7&people_ids[]=8). The exact,
+    # non-hash_including match proves no from, to or person_id leaks through.
+    stub = stub_request(:get, "https://3.basecampapi.com/12345/reports/timesheet.json")
+      .with(query: {
+        "start_date" => "2024-01-01",
+        "end_date" => "2024-01-31",
+        "people_ids" => %w[7 8],
+        "bucket_ids" => %w[100 101]
+      })
+      .to_return(status: 200, body: [ { "id" => 1, "hours" => 4.0 } ].to_json, headers: { "Content-Type" => "application/json" })
 
-    stub_request(:get, %r{https://3\.basecampapi\.com/12345/reports/timesheet\.json\?from=2024-01-01&to=2024-01-31})
-      .to_return(status: 200, body: response.to_json, headers: { "Content-Type" => "application/json" })
+    result = @account.timesheets.report(
+      start_date: "2024-01-01", end_date: "2024-01-31", people_ids: [ 7, 8 ], bucket_ids: [ 100, 101 ]
+    )
+    assert_requested stub
+    assert_equal 4.0, result.first["hours"]
+  end
 
-    result = @account.timesheets.report(from: "2024-01-01", to: "2024-01-31")
-    assert_equal 4.0, result["entries"].first["hours"]
+  def test_report_start_date_without_end_date_is_a_bad_request
+    stub_request(:get, "https://3.basecampapi.com/12345/reports/timesheet.json?start_date=2024-01-01")
+      .to_return(status: 400, body: "")
+
+    error = assert_raises(Basecamp::Error) do
+      @account.timesheets.report(start_date: "2024-01-01")
+    end
+    assert_equal 400, error.http_status
   end
 
   def test_for_project

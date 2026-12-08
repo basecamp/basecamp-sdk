@@ -8,100 +8,65 @@ import BasecampSharedRecordingStatus
 import BasecampSharedTodoBucket
 
 public struct ForProjectTimesheetOptions: Sendable {
-    public var from: String?
-    public var to: String?
-    public var personId: Int?
     /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
     public var page: Int?
     public var maxItems: Int?
 
-    public init(
-        from: String? = nil,
-        to: String? = nil,
-        personId: Int? = nil,
-        page: Int? = nil,
-        maxItems: Int? = nil
-    ) {
-        self.from = from
-        self.to = to
-        self.personId = personId
+    public init(page: Int? = nil, maxItems: Int? = nil) {
         self.page = page
         self.maxItems = maxItems
     }
 }
 
 public struct ForProjectPageTimesheetOptions: Sendable {
-    public var from: String?
-    public var to: String?
-    public var personId: Int?
     /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
     public var page: Int?
 
-    public init(
-        from: String? = nil,
-        to: String? = nil,
-        personId: Int? = nil,
-        page: Int? = nil
-    ) {
-        self.from = from
-        self.to = to
-        self.personId = personId
+    public init(page: Int? = nil) {
         self.page = page
     }
 }
 
 public struct ForRecordingTimesheetOptions: Sendable {
-    public var from: String?
-    public var to: String?
-    public var personId: Int?
     /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
     public var page: Int?
     public var maxItems: Int?
 
-    public init(
-        from: String? = nil,
-        to: String? = nil,
-        personId: Int? = nil,
-        page: Int? = nil,
-        maxItems: Int? = nil
-    ) {
-        self.from = from
-        self.to = to
-        self.personId = personId
+    public init(page: Int? = nil, maxItems: Int? = nil) {
         self.page = page
         self.maxItems = maxItems
     }
 }
 
 public struct ForRecordingPageTimesheetOptions: Sendable {
-    public var from: String?
-    public var to: String?
-    public var personId: Int?
     /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
     public var page: Int?
 
-    public init(
-        from: String? = nil,
-        to: String? = nil,
-        personId: Int? = nil,
-        page: Int? = nil
-    ) {
-        self.from = from
-        self.to = to
-        self.personId = personId
+    public init(page: Int? = nil) {
         self.page = page
     }
 }
 
 public struct ReportTimesheetOptions: Sendable {
-    public var from: String?
-    public var to: String?
-    public var personId: Int?
+    /// First day of the report, `YYYY-MM-DD`; requires end_date (BC3 answers 400 without it). Omit both for the last month.
+    public var startDate: String?
+    /// Last day of the report, `YYYY-MM-DD`; read only with start_date, and ignored without it.
+    public var endDate: String?
+    /// Only entries for these people. Ids the caller can't see are dropped, and if none remain the report is not filtered by person.
+    public var peopleIds: [Int]?
+    /// Only entries in these projects. Ids the caller can't see are dropped, and if none remain the report is not filtered by project.
+    public var bucketIds: [Int]?
 
-    public init(from: String? = nil, to: String? = nil, personId: Int? = nil) {
-        self.from = from
-        self.to = to
-        self.personId = personId
+    public init(
+        startDate: String? = nil,
+        endDate: String? = nil,
+        peopleIds: [Int]? = nil,
+        bucketIds: [Int]? = nil
+    ) {
+        self.startDate = startDate
+        self.endDate = endDate
+        self.peopleIds = peopleIds
+        self.bucketIds = bucketIds
     }
 }
 
@@ -263,15 +228,6 @@ public final class TimesheetsService: BaseService, @unchecked Sendable {
 
     public func forProject(projectId: Int, options: ForProjectTimesheetOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<TimesheetEntry> {
         var queryItems: [URLQueryItem] = []
-        if let from = options?.from {
-            queryItems.append(URLQueryItem(name: "from", value: from))
-        }
-        if let to = options?.to {
-            queryItems.append(URLQueryItem(name: "to", value: to))
-        }
-        if let personId = options?.personId {
-            queryItems.append(URLQueryItem(name: "person_id", value: String(personId)))
-        }
         if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
@@ -294,15 +250,6 @@ public final class TimesheetsService: BaseService, @unchecked Sendable {
     /// build, throws a usage error before any request.
     public func forProjectPage(projectId: Int, options: ForProjectPageTimesheetOptions? = nil, continuation: String? = nil, requestOptions: RequestOptions = .init()) async throws -> Page<TimesheetEntry> {
         var queryItems: [URLQueryItem] = []
-        if let from = options?.from {
-            queryItems.append(URLQueryItem(name: "from", value: from))
-        }
-        if let to = options?.to {
-            queryItems.append(URLQueryItem(name: "to", value: to))
-        }
-        if let personId = options?.personId {
-            queryItems.append(URLQueryItem(name: "person_id", value: String(personId)))
-        }
         if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
@@ -318,15 +265,6 @@ public final class TimesheetsService: BaseService, @unchecked Sendable {
 
     public func forRecording(recordingId: Int, options: ForRecordingTimesheetOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<TimesheetEntry> {
         var queryItems: [URLQueryItem] = []
-        if let from = options?.from {
-            queryItems.append(URLQueryItem(name: "from", value: from))
-        }
-        if let to = options?.to {
-            queryItems.append(URLQueryItem(name: "to", value: to))
-        }
-        if let personId = options?.personId {
-            queryItems.append(URLQueryItem(name: "person_id", value: String(personId)))
-        }
         if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
@@ -349,15 +287,6 @@ public final class TimesheetsService: BaseService, @unchecked Sendable {
     /// build, throws a usage error before any request.
     public func forRecordingPage(recordingId: Int, options: ForRecordingPageTimesheetOptions? = nil, continuation: String? = nil, requestOptions: RequestOptions = .init()) async throws -> Page<TimesheetEntry> {
         var queryItems: [URLQueryItem] = []
-        if let from = options?.from {
-            queryItems.append(URLQueryItem(name: "from", value: from))
-        }
-        if let to = options?.to {
-            queryItems.append(URLQueryItem(name: "to", value: to))
-        }
-        if let personId = options?.personId {
-            queryItems.append(URLQueryItem(name: "person_id", value: String(personId)))
-        }
         if let page = options?.page, page > 0 {
             queryItems.append(URLQueryItem(name: "page", value: String(page)))
         }
@@ -383,14 +312,21 @@ public final class TimesheetsService: BaseService, @unchecked Sendable {
 
     public func report(options: ReportTimesheetOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> [TimesheetEntry] {
         var queryItems: [URLQueryItem] = []
-        if let from = options?.from {
-            queryItems.append(URLQueryItem(name: "from", value: from))
+        if let startDate = options?.startDate {
+            queryItems.append(URLQueryItem(name: "start_date", value: startDate))
         }
-        if let to = options?.to {
-            queryItems.append(URLQueryItem(name: "to", value: to))
+        if let endDate = options?.endDate {
+            queryItems.append(URLQueryItem(name: "end_date", value: endDate))
         }
-        if let personId = options?.personId {
-            queryItems.append(URLQueryItem(name: "person_id", value: String(personId)))
+        if let peopleIds = options?.peopleIds {
+            for item in peopleIds {
+                queryItems.append(URLQueryItem(name: "people_ids[]", value: String(item)))
+            }
+        }
+        if let bucketIds = options?.bucketIds {
+            for item in bucketIds {
+                queryItems.append(URLQueryItem(name: "bucket_ids[]", value: String(item)))
+            }
         }
         return try await request(
             OperationInfo(service: "Timesheets", operation: "GetTimesheetReport", resourceType: "timesheet_report", isMutation: false),

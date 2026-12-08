@@ -59,34 +59,42 @@ describe("TimesheetsService", () => {
       expect(entries[1]!.date).toBe("2024-01-16");
     });
 
-    it("should support date range filtering", async () => {
+    // bc3's Reports::TimesheetsController reads start_date/end_date and
+    // permit(bucket_ids: [], people_ids: []); it never read from/to/person_id.
+    it("should send the date range and filters under the names bc3 reads", async () => {
+      let captured: URL | undefined;
       server.use(
         http.get(`${BASE_URL}/reports/timesheet.json`, ({ request }) => {
-          const url = new URL(request.url);
-          expect(url.searchParams.get("from")).toBe("2024-01-01");
-          expect(url.searchParams.get("to")).toBe("2024-01-31");
+          captured = new URL(request.url);
           return HttpResponse.json([]);
         })
       );
 
       const entries = await client.timesheets.report({
-        from: "2024-01-01",
-        to: "2024-01-31",
+        startDate: "2024-01-01",
+        endDate: "2024-01-31",
+        peopleIds: [7, 8],
+        bucketIds: [100, 101],
       });
       expect(entries).toHaveLength(0);
+      const params = captured!.searchParams;
+      expect(params.get("start_date")).toBe("2024-01-01");
+      expect(params.get("end_date")).toBe("2024-01-31");
+      expect(params.getAll("people_ids[]")).toEqual(["7", "8"]);
+      expect(params.getAll("bucket_ids[]")).toEqual(["100", "101"]);
+      for (const phantom of ["from", "to", "person_id", "people_ids", "bucket_ids"]) {
+        expect(params.has(phantom)).toBe(false);
+      }
     });
 
-    it("should support person filtering", async () => {
+    it("should surface a 400 for a start date without an end date", async () => {
       server.use(
-        http.get(`${BASE_URL}/reports/timesheet.json`, ({ request }) => {
-          const url = new URL(request.url);
-          expect(url.searchParams.get("person_id")).toBe("12345");
-          return HttpResponse.json([]);
-        })
+        http.get(`${BASE_URL}/reports/timesheet.json`, () => new HttpResponse(null, { status: 400 }))
       );
 
-      const entries = await client.timesheets.report({ personId: 12345 });
-      expect(entries).toHaveLength(0);
+      await expect(client.timesheets.report({ startDate: "2024-01-01" })).rejects.toMatchObject({
+        httpStatus: 400,
+      });
     });
   });
 
@@ -110,24 +118,6 @@ describe("TimesheetsService", () => {
       const entries = await client.timesheets.forProject(456);
       expect(entries).toHaveLength(1);
       expect(entries[0]!.hours).toBe("2.0");
-    });
-
-    it("should support filtering options", async () => {
-
-      server.use(
-        http.get(`${BASE_URL}/projects/456/timesheet.json`, ({ request }) => {
-          const url = new URL(request.url);
-          expect(url.searchParams.get("from")).toBe("2024-02-01");
-          expect(url.searchParams.get("person_id")).toBe("999");
-          return HttpResponse.json([]);
-        })
-      );
-
-      const entries = await client.timesheets.forProject(456, {
-        from: "2024-02-01",
-        personId: 999,
-      });
-      expect(entries).toHaveLength(0);
     });
   });
 
