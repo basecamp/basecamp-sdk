@@ -9395,6 +9395,17 @@ export interface components {
             /** @description Thumbnail preview URL (attachment variant). */
             thumbnail_url?: string;
         };
+        /**
+         * @description A timeline event's project: id, name and its two URLs, without the type a
+         *     recording's bucket carries.
+         */
+        TimelineBucket: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+            url?: string;
+            app_url?: string;
+        };
         TimelineEvent: {
             /** Format: int64 */
             id?: number;
@@ -9426,7 +9437,7 @@ export interface components {
              *     (the people summarized in the rollup); an empty array otherwise.
              */
             avatars_sample?: string[];
-            bucket?: components["schemas"]["TodoBucket"];
+            bucket?: components["schemas"]["TimelineBucket"];
             data?: components["schemas"]["TimelineEventData"];
             /**
              * @description Files attached to the event's recording, when it has any. Heterogeneous:

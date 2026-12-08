@@ -27,7 +27,7 @@ data class TimelineEvent(
     val title: String? = null,
     @SerialName("summary_excerpt") val summaryExcerpt: String? = null,
     @SerialName("avatars_sample") val avatarsSample: List<String>? = null,
-    val bucket: TodoBucket? = null,
+    val bucket: TimelineBucket? = null,
     val data: TimelineEventData? = null,
     val attachments: List<TimelineAttachment>? = null
 )

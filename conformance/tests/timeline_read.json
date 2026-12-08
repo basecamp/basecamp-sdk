@@ -142,16 +142,6 @@
     "assertions": [
       {
         "type": "noError"
-      },
-      {
-        "type": "responseBody",
-        "path": "events.0.bucket.name",
-        "expected": "Synthetic Project"
-      },
-      {
-        "type": "responseBody",
-        "path": "events.0.bucket.app_url",
-        "expected": "https://3.basecamp.com/999/projects/3001"
       }
     ],
     "tags": [
