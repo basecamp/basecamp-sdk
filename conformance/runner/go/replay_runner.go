@@ -304,17 +304,9 @@ func (r *ReplayRunner) coverageGate() []string {
 		))
 	}
 
-	// 2. Snapshot completeness
+	// 2. Snapshot completeness is not a gate: a missing snapshot fails its
+	// own test in Run, and the rest still replay (missingSnapshot).
 	wireDir := filepath.Join(r.replayDir, r.backend, "wire")
-	for _, t := range r.fixture {
-		f := filepath.Join(wireDir, safeName(t.Name)+".json")
-		if _, err := os.Stat(f); err != nil {
-			msgs = append(msgs, fmt.Sprintf(
-				"Snapshot missing for operation %s (test %q); expected at %s. Re-run TS live capture or check skip status.",
-				t.Operation, t.Name, f,
-			))
-		}
-	}
 
 	// 3. Snapshot recognition
 	if entries, err := os.ReadDir(wireDir); err == nil {
@@ -375,6 +367,14 @@ func (r *ReplayRunner) Run() int {
 
 	failures := 0
 	for _, t := range r.fixture {
+		// A capture that never wrote this test's snapshot (a live test that
+		// timed out, say) fails this test only. Refusing the whole replay
+		// over it would hide every other snapshot's decode result.
+		if msg := r.missingSnapshot(t); msg != "" {
+			fmt.Fprintln(os.Stderr, msg)
+			failures++
+			continue
+		}
 		snap, err := r.readSnapshot(t.Name)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
@@ -420,6 +420,21 @@ func (r *ReplayRunner) Run() int {
 		return 1
 	}
 	return 0
+}
+
+// missingSnapshot names a live fixture test whose wire snapshot the TS
+// capture never wrote, or returns "" when the file is there. A deliberately
+// skipped test still leaves a skip marker, so a missing file always means the
+// capture didn't finish that test.
+func (r *ReplayRunner) missingSnapshot(t fixtureTest) string {
+	f := filepath.Join(r.replayDir, r.backend, "wire", safeName(t.Name)+".json")
+	if _, err := os.Stat(f); err == nil {
+		return ""
+	}
+	return fmt.Sprintf(
+		"Snapshot missing for operation %s (test %q); expected at %s. Re-run TS live capture or check skip status.",
+		t.Operation, t.Name, f,
+	)
 }
 
 func (r *ReplayRunner) readSnapshot(testName string) (*wireSnapshot, error) {

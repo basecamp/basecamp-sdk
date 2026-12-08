@@ -142,16 +142,9 @@ class ReplayRunner:
                 "Add to DECODERS in replay_runner.py."
             )
 
-        # 2. Snapshot completeness — every fixture op needs a wire file.
+        # 2. Snapshot completeness is not a gate: a missing snapshot fails its
+        #    own test in run(), and the rest still replay (_missing_snapshot).
         wire_dir = self._replay_dir / self._backend / "wire"
-        for t in self._fixture:
-            f = wire_dir / f"{_safe_name(t['name'])}.json"
-            if not f.exists():
-                msgs.append(
-                    f"Snapshot missing for operation {t['operation']} "
-                    f"(test {t['name']!r}); expected at {f}. "
-                    "Re-run TS live capture or check skip status."
-                )
 
         # 3. Snapshot recognition — every captured snapshot's operation
         #    must be in the shared fixture (catches TS-side dispatch drift).
@@ -228,6 +221,14 @@ class ReplayRunner:
 
         failures = 0
         for t in self._fixture:
+            # A capture that never wrote this test's snapshot (a live test
+            # that timed out, say) fails this test only. Refusing the whole
+            # replay over it would hide every other snapshot's decode result.
+            missing = self._missing_snapshot(t)
+            if missing:
+                print(missing, file=sys.stderr)
+                failures += 1
+                continue
             snapshot = self._read_snapshot(t["name"])
             if snapshot.get("skipped") is True:
                 # Nothing to decode; record the skip explicitly so downstream
@@ -251,6 +252,21 @@ class ReplayRunner:
                 failures += 1
 
         return 0 if failures == 0 else 1
+
+    def _missing_snapshot(self, t: dict) -> str | None:
+        """Name a live test whose wire snapshot the capture never wrote.
+
+        A deliberately skipped test still leaves a skip marker, so a missing
+        file always means the capture didn't finish that test.
+        """
+        f = self._replay_dir / self._backend / "wire" / f"{_safe_name(t['name'])}.json"
+        if f.exists():
+            return None
+        return (
+            f"Snapshot missing for operation {t['operation']} "
+            f"(test {t['name']!r}); expected at {f}. "
+            "Re-run TS live capture or check skip status."
+        )
 
     def _read_snapshot(self, test_name: str) -> dict:
         path = self._replay_dir / self._backend / "wire" / f"{_safe_name(test_name)}.json"

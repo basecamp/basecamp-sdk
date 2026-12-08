@@ -165,6 +165,23 @@ class ReplayRunner(
         }
     }
 
+    /**
+     * Names a live test whose wire snapshot the capture never wrote, or null
+     * when the file is there. A deliberately skipped test still leaves a skip
+     * marker, so a missing file always means the capture didn't finish it.
+     */
+    fun missingSnapshot(t: JsonObject): String? {
+        val name = t["name"]?.jsonPrimitive?.contentOrNull ?: return null
+        val op = t["operation"]?.jsonPrimitive?.contentOrNull ?: return null
+        val f = File(replayDir.resolve(backend).resolve("wire").toFile(), "${safeName(name)}.json")
+        return if (f.exists()) {
+            null
+        } else {
+            "Snapshot missing for operation $op (test \"$name\"); expected at " +
+                "${f.path}. Re-run TS live capture or check skip status."
+        }
+    }
+
     fun coverageGate(): List<String> {
         val msgs = mutableListOf<String>()
         val fixtureOps = fixture.mapNotNull { it["operation"]?.jsonPrimitive?.contentOrNull }
@@ -177,17 +194,9 @@ class ReplayRunner(
                 "Add to decoders in ReplayRunner.kt."
         }
 
-        // 2. Snapshot completeness — every fixture op needs a wire file.
+        // 2. Snapshot completeness is not a gate: a missing snapshot fails its
+        //    own test in run(), and the rest still replay (missingSnapshot).
         val wireDir = replayDir.resolve(backend).resolve("wire").toFile()
-        for (t in fixture) {
-            val name = t["name"]?.jsonPrimitive?.contentOrNull ?: continue
-            val op = t["operation"]?.jsonPrimitive?.contentOrNull ?: continue
-            val f = File(wireDir, "${safeName(name)}.json")
-            if (!f.exists()) {
-                msgs += "Snapshot missing for operation $op (test \"$name\"); expected at " +
-                    "${f.path}. Re-run TS live capture or check skip status."
-            }
-        }
 
         // 3. Snapshot recognition — every captured snapshot's operation must
         //    be in the shared fixture (catches TS-side dispatch drift).
@@ -273,6 +282,15 @@ class ReplayRunner(
         var failures = 0
         for (t in fixture) {
             val name = t["name"]!!.jsonPrimitive.content
+            // A capture that never wrote this test's snapshot (a live test
+            // that timed out, say) fails this test only. Refusing the whole
+            // replay over it would hide every other snapshot's decode result.
+            val missing = missingSnapshot(t)
+            if (missing != null) {
+                System.err.println(missing)
+                failures++
+                continue
+            }
             val snap = readSnapshot(name)
             val result = if (isSkipMarker(snap)) {
                 // Nothing to decode; record the skip explicitly so downstream

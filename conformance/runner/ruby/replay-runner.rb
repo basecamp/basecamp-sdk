@@ -104,6 +104,15 @@ class ReplayRunner
 
     failures = 0
     @fixture.each do |test|
+      # A capture that never wrote this test's snapshot (a live test that
+      # timed out, say) fails this test only. Refusing the whole replay over
+      # it would hide every other snapshot's decode result.
+      if (message = missing_snapshot(test))
+        warn message
+        failures += 1
+        next
+      end
+
       snapshot = read_snapshot(test["name"])
       result = \
         if snapshot["skipped"] == true
@@ -127,6 +136,17 @@ class ReplayRunner
 
   private
 
+  # A deliberately skipped test still leaves a skip-marker snapshot (see
+  # live-runner.test.ts persistSkipMarker), so a missing file always means the
+  # capture didn't finish that test.
+  def missing_snapshot(test)
+    f = File.join(@replay_dir, @backend, "wire", "#{safe_name(test["name"])}.json")
+    unless File.exist?(f)
+      "Snapshot missing for operation #{test["operation"]} (test #{test["name"]}); " \
+        "expected at #{f}. Re-run TS live capture or check skip status."
+    end
+  end
+
   def coverage_gate
     msgs = []
     fixture_ops = @fixture.map { |t| t["operation"] }.uniq
@@ -138,18 +158,9 @@ class ReplayRunner
               "Add to DECODERS in replay-runner.rb."
     end
 
-    # 2. Snapshot completeness: every fixture op has a snapshot file.
+    # 2. Snapshot completeness is not a gate: a missing snapshot fails its
+    # own test in run, and the rest still replay (missing_snapshot).
     wire_dir = File.join(@replay_dir, @backend, "wire")
-    @fixture.each do |t|
-      f = File.join(wire_dir, "#{safe_name(t["name"])}.json")
-      next if File.exist?(f)
-
-      # A deliberately skipped test still leaves a skip-marker snapshot
-      # (see live-runner.test.ts persistSkipMarker), so a genuinely missing
-      # file always means the capture didn't run.
-      msgs << "Snapshot missing for operation #{t["operation"]} (test #{t["name"]}); " \
-              "expected at #{f}. Re-run TS live capture or check skip status."
-    end
 
     # 3. Snapshot recognition: every snapshot's operation is in the fixture.
     if Dir.exist?(wire_dir)

@@ -223,3 +223,76 @@ func TestReadSnapshot_RejectsSkipMarkerWithPages(t *testing.T) {
 		t.Fatal("readSnapshot should reject a skip marker that carries pages; got nil")
 	}
 }
+
+// copyReplayTestdata copies the committed synthetic snapshots in
+// conformance/runner/replay-testdata into a temp replay dir, so a run's decode
+// output doesn't land in the repo.
+func copyReplayTestdata(t *testing.T) string {
+	t.Helper()
+	src := filepath.Join("..", "replay-testdata", "bc5", "wire")
+	dir := t.TempDir()
+	dst := filepath.Join(dir, "bc5", "wire")
+	if err := os.MkdirAll(dst, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	entries, err := os.ReadDir(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) == 0 {
+		t.Fatal("replay-testdata holds no snapshots — the copy is broken")
+	}
+	for _, e := range entries {
+		data, err := os.ReadFile(filepath.Join(src, e.Name()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dst, e.Name()), data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return dir
+}
+
+// A capture that never wrote some tests' snapshots (two live tests timed out
+// in a local-bc3 run) used to refuse the whole replay at the coverage gate, so
+// no runner decoded the snapshots it did have. Now each missing snapshot fails
+// its own test, the rest still decode, and the exit stays non-zero.
+//
+// replay-testdata holds synthetic snapshots for only the two operations that
+// went missing, so every other live test here is missing: both halves at once.
+func TestRun_MissingSnapshotsFailOnlyTheirOwnTests(t *testing.T) {
+	dir := copyReplayTestdata(t)
+	r, err := NewReplayRunner(dir, "bc5",
+		filepath.Join("..", "..", "tests", "live-my-surface.json"),
+		filepath.Join("..", "..", "..", "openapi.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := r.Run(); got != 1 {
+		t.Fatalf("Run() = %d with snapshots missing; want 1", got)
+	}
+
+	snapshots, err := os.ReadDir(filepath.Join(dir, "bc5", "wire"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range snapshots {
+		raw, err := os.ReadFile(filepath.Join(dir, "bc5", "decode", "go", e.Name()))
+		if err != nil {
+			t.Fatalf("no decode result for %s: the missing snapshots blocked it: %v", e.Name(), err)
+		}
+		var result ReplayResult
+		if err := json.Unmarshal(raw, &result); err != nil {
+			t.Fatal(err)
+		}
+		if len(result.Pages) == 0 {
+			t.Fatalf("%s decoded no pages", e.Name())
+		}
+		for _, p := range result.Pages {
+			if !p.Decoded || len(p.MissingRequired) > 0 {
+				t.Errorf("%s: decoded=%v missing_required=%v", e.Name(), p.Decoded, p.MissingRequired)
+			}
+		}
+	}
+}

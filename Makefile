@@ -1146,7 +1146,10 @@ conformance: oauth-fixtures-check oauth-token-fixtures-check event-feed-fixtures
 # (the per-language replays need the wire snapshots TS just wrote). They
 # read from `$$LIVE_RECORD_DIR/$$BASECAMP_BACKEND/wire/` and write to
 # `$$LIVE_RECORD_DIR/$$BASECAMP_BACKEND/decode/<lang>/`. Failures in any
-# stage fail the orchestrator.
+# stage fail the orchestrator, but no stage's failure stops the stages after
+# it: a TS schema failure, or one runner's decode failure, would otherwise hide
+# every other runner's result. Each runner likewise fails a test whose snapshot
+# is missing without refusing to replay the rest.
 #
 # check-replay-decoder-parity runs FIRST, as a prerequisite: a fixture
 # operation missing from a replay decoder map makes the replay half of this
@@ -1167,12 +1170,14 @@ conformance-live: check-replay-decoder-parity
 	@# the repo root — missing-snapshot errors instead of a comparison.
 	@LRD="$$LIVE_RECORD_DIR"; case "$$LRD" in /*) ;; *) LRD="$$(pwd)/$$LRD" ;; esac; \
 	echo "==> conformance-live: capturing canonical wire snapshots (TypeScript)..." && \
-	LIVE_RECORD_DIR="$$LRD" $(MAKE) conformance-typescript-live && \
+	status=0; \
+	LIVE_RECORD_DIR="$$LRD" $(MAKE) conformance-typescript-live || status=1; \
 	echo "==> Running cross-language wire-replay against just-captured snapshots..." && \
-	WIRE_REPLAY_DIR="$$LRD" $(MAKE) conformance-ruby-replay && \
-	WIRE_REPLAY_DIR="$$LRD" $(MAKE) conformance-python-replay && \
-	WIRE_REPLAY_DIR="$$LRD" $(MAKE) conformance-go-replay && \
-	WIRE_REPLAY_DIR="$$LRD" $(MAKE) conformance-kotlin-replay
+	WIRE_REPLAY_DIR="$$LRD" $(MAKE) conformance-ruby-replay || status=1; \
+	WIRE_REPLAY_DIR="$$LRD" $(MAKE) conformance-python-replay || status=1; \
+	WIRE_REPLAY_DIR="$$LRD" $(MAKE) conformance-go-replay || status=1; \
+	WIRE_REPLAY_DIR="$$LRD" $(MAKE) conformance-kotlin-replay || status=1; \
+	exit $$status
 	@echo "==> conformance-live: capture + replay complete for backend $$BASECAMP_BACKEND"
 
 # Top-level live canary: a single-backend conformance pass against production

@@ -284,5 +284,43 @@ class SchemaWalkerUtf8Test(unittest.TestCase):
             self.assertEqual(UTF8_SCHEMA_DESCRIPTION, schema["description"])
 
 
+
+REPLAY_TESTDATA = Path(__file__).parent.parent / "replay-testdata"
+OPENAPI = Path(__file__).parent.parent.parent.parent / "openapi.json"
+
+
+class MissingSnapshotTest(unittest.TestCase):
+    """A missing snapshot fails its own test; the rest still replay.
+
+    A capture that never wrote some tests' snapshots (two live tests timed out
+    in a local-bc3 run) used to refuse the whole replay at the coverage gate,
+    so no runner decoded the snapshots it did have. replay-testdata holds
+    synthetic snapshots for only those two operations, so every other live
+    test here is missing: both halves at once.
+    """
+
+    def test_missing_snapshots_fail_only_their_own_tests(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            replay_dir = Path(tmp)
+            wire = replay_dir / "bc5" / "wire"
+            wire.mkdir(parents=True)
+            snapshots = sorted((REPLAY_TESTDATA / "bc5" / "wire").glob("*.json"))
+            self.assertTrue(snapshots, "replay-testdata holds no snapshots")
+            for f in snapshots:
+                (wire / f.name).write_bytes(f.read_bytes())
+
+            runner = ReplayRunner(replay_dir, "bc5", LIVE_FIXTURE, OPENAPI)
+            self.assertEqual(runner.run(), 1)
+
+            for f in snapshots:
+                out = replay_dir / "bc5" / "decode" / "python" / f.name
+                self.assertTrue(out.exists(), f"no decode result for {f.name}")
+                result = json.loads(out.read_text(encoding="utf-8"))
+                self.assertTrue(result["pages"], f"{f.name} decoded no pages")
+                for page in result["pages"]:
+                    self.assertTrue(page["decoded"], f"{f.name}: {page['decode_error']}")
+                    self.assertEqual(page["missing_required"], [], f.name)
+
+
 if __name__ == "__main__":
     unittest.main()

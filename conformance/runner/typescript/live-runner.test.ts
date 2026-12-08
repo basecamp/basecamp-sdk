@@ -45,6 +45,21 @@ const HOST = process.env.BASECAMP_HOST?.replace(/\/$/, "");
 const RECORD_DIR = process.env.LIVE_RECORD_DIR;
 // Backend label namespaces snapshots so BC4 and BC5 runs don't collide.
 const BACKEND: Backend = (process.env.BASECAMP_BACKEND ?? "unknown") as Backend;
+// Per-test budget. Vitest's 5 s default is too short for a live call: a
+// paginated feed or a 429 retry backoff runs past it, and a test that times out
+// never reaches persistSnapshot, so every replay runner then finds its
+// snapshot missing. LIVE_TEST_TIMEOUT_MS overrides the default.
+const DEFAULT_LIVE_TEST_TIMEOUT_MS = 120_000;
+const LIVE_TEST_TIMEOUT_MS = parseTimeout(process.env.LIVE_TEST_TIMEOUT_MS);
+
+function parseTimeout(raw: string | undefined): number {
+  if (raw === undefined || raw === "") return DEFAULT_LIVE_TEST_TIMEOUT_MS;
+  const ms = Number(raw);
+  if (!Number.isInteger(ms) || ms <= 0) {
+    throw new Error(`LIVE_TEST_TIMEOUT_MS must be a positive integer of milliseconds, got ${JSON.stringify(raw)}`);
+  }
+  return ms;
+}
 
 interface LiveAssertion {
   type: "liveCallSucceeds" | "liveResponseFieldsRequired" | "liveResponseFieldsExpected" | "liveSchemaValidate";
@@ -310,7 +325,7 @@ LIVE_DESCRIBE("conformance live runner", () => {
           if (failures.length > 0) {
             throw new Error(failures.join("\n"));
           }
-        });
+        }, LIVE_TEST_TIMEOUT_MS);
       }
     });
   }
