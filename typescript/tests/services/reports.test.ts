@@ -88,13 +88,18 @@ describe("TimesheetsService", () => {
     });
 
     it("should surface a 400 for a start date without an end date", async () => {
+      let query: string | undefined;
       server.use(
-        http.get(`${BASE_URL}/reports/timesheet.json`, () => new HttpResponse(null, { status: 400 }))
+        http.get(`${BASE_URL}/reports/timesheet.json`, ({ request }) => {
+          query = new URL(request.url).search;
+          return new HttpResponse(null, { status: 400 });
+        })
       );
 
       await expect(client.timesheets.report({ startDate: "2024-01-01" })).rejects.toMatchObject({
         httpStatus: 400,
       });
+      expect(query).toBe("?start_date=2024-01-01");
     });
   });
 

@@ -588,8 +588,10 @@ func TestTimesheetService_Report_SendsTheNamesBC3Reads(t *testing.T) {
 }
 
 func TestTimesheetService_Report_NoFiltersSendsNoQuery(t *testing.T) {
+	requests := 0
 	var rawQuery string
 	svc := testTimesheetServer(t, func(w http.ResponseWriter, r *http.Request) {
+		requests++
 		rawQuery = r.URL.RawQuery
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte("[]"))
@@ -597,6 +599,9 @@ func TestTimesheetService_Report_NoFiltersSendsNoQuery(t *testing.T) {
 
 	if _, err := svc.Report(context.Background(), nil); err != nil {
 		t.Fatalf("unexpected error: %v", err)
+	}
+	if requests != 1 {
+		t.Fatalf("expected one request, got %d", requests)
 	}
 	if rawQuery != "" {
 		t.Errorf("expected no query, got %q", rawQuery)
@@ -606,11 +611,16 @@ func TestTimesheetService_Report_NoFiltersSendsNoQuery(t *testing.T) {
 func TestTimesheetService_Report_BadRequest(t *testing.T) {
 	// start_date without end_date: params.require raises ParameterMissing,
 	// which Rails renders as a bodiless 400.
+	var rawQuery string
 	svc := testTimesheetServer(t, func(w http.ResponseWriter, r *http.Request) {
+		rawQuery = r.URL.RawQuery
 		w.WriteHeader(http.StatusBadRequest)
 	})
 
 	_, err := svc.Report(context.Background(), &TimesheetReportOptions{From: "2024-01-01"})
+	if rawQuery != "start_date=2024-01-01" {
+		t.Errorf("expected only start_date sent, got %q", rawQuery)
+	}
 	apiErr, ok := errors.AsType[*Error](err)
 	if !ok {
 		t.Fatalf("expected *Error, got %T: %v", err, err)

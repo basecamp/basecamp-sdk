@@ -60,12 +60,19 @@ class TimesheetsServiceTest {
 
     @Test
     fun reportStartDateWithoutEndDateIsABadRequest() = runTest {
-        val client = mockClient { respond(content = "", status = HttpStatusCode.BadRequest) }
+        var capturedRequest: HttpRequestData? = null
+        val client = mockClient { request ->
+            capturedRequest = request
+            respond(content = "", status = HttpStatusCode.BadRequest)
+        }
 
         val e = assertFailsWith<BasecampException> {
             client.forAccount("12345").timesheets.report(GetTimesheetReportOptions(startDate = "2024-01-01"))
         }
         assertEquals(400, e.httpStatus)
+        val params = capturedRequest!!.url.parameters
+        assertEquals(setOf("start_date"), params.names())
+        assertEquals("2024-01-01", params["start_date"])
 
         client.close()
     }

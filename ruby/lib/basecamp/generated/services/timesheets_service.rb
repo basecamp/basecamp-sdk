@@ -88,9 +88,9 @@ module Basecamp
       end
 
       # Get account-wide timesheet report
-      # @param start_date [String, nil] First day of the report, `YYYY-MM-DD`; requires end_date (BC3 answers 400 without it). Omit both for the last month.
+      # @param start_date [String, nil] First day of the report, `YYYY-MM-DD`; requires end_date, and BC3 answers 400 without it or for a date it can't parse. Omit both for the last month.
       # @param end_date [String, nil] Last day of the report, `YYYY-MM-DD`; read only with start_date, and ignored without it.
-      # @param people_ids [Array, nil] Only entries for these people. Ids the caller can't see are dropped, and if none remain the report is not filtered by person.
+      # @param people_ids [Array, nil] Only entries for these people: team members (not clients) the caller can see. Other ids are dropped, and if none remain the report is not filtered by person.
       # @param bucket_ids [Array, nil] Only entries in these projects. Ids the caller can't see are dropped, and if none remain the report is not filtered by project.
       # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Array<Hash>] response data

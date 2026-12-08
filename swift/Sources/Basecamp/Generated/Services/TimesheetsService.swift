@@ -48,11 +48,11 @@ public struct ForRecordingPageTimesheetOptions: Sendable {
 }
 
 public struct ReportTimesheetOptions: Sendable {
-    /// First day of the report, `YYYY-MM-DD`; requires end_date (BC3 answers 400 without it). Omit both for the last month.
+    /// First day of the report, `YYYY-MM-DD`; requires end_date, and BC3 answers 400 without it or for a date it can't parse. Omit both for the last month.
     public var startDate: String?
     /// Last day of the report, `YYYY-MM-DD`; read only with start_date, and ignored without it.
     public var endDate: String?
-    /// Only entries for these people. Ids the caller can't see are dropped, and if none remain the report is not filtered by person.
+    /// Only entries for these people: team members (not clients) the caller can see. Other ids are dropped, and if none remain the report is not filtered by person.
     public var peopleIds: [Int]?
     /// Only entries in these projects. Ids the caller can't see are dropped, and if none remain the report is not filtered by project.
     public var bucketIds: [Int]?

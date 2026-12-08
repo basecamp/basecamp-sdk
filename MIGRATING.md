@@ -35,17 +35,17 @@ What the SDK now sends:
 
 | Before | Now | Basecamp |
 |---|---|---|
-| `from` | `start_date` | `YYYY-MM-DD`; requires `end_date`, and answers `400` without it or for a malformed date |
+| `from` | `start_date` | `YYYY-MM-DD`; requires `end_date`, and answers `400` without it or for a date it can't parse |
 | `to` | `end_date` | read only together with `start_date`; alone it is ignored |
-| `person_id` | `people_ids[]` (repeated) | one or more people |
+| `person_id` | `people_ids[]` (repeated) | one or more people; only team members (not clients) count |
 | (none) | `bucket_ids[]` (repeated) | one or more projects |
 
-Basecamp drops ids the caller can't see, and when none survive it does not
-filter by that field at all, so an id you can't see widens the report rather
-than emptying it. With no dates the report still covers the last month.
+Basecamp drops ids the caller can't see, and people who aren't team members
+(clients), and when none survive it does not filter by that field at all, so
+such an id widens the report rather than emptying it. With no dates the report still covers the last month.
 
-The request members are renamed, which breaks source in every typed SDK except
-Go:
+The request members are renamed, which breaks source in every typed SDK. Go's
+`TimesheetReportOptions` keeps its fields, so keyed literals still compile:
 
 - TypeScript: `from`/`to`/`personId` become `startDate`/`endDate`/`peopleIds`
   (an array); `bucketIds` is new.
@@ -58,6 +58,10 @@ Go:
   `start_date`, `end_date` and `people_ids[]`, and adds `PersonIDs` and
   `BucketIDs`. `PersonID` and `PersonIDs` combine. Code that set `From`
   without `To` now gets the `400` above instead of a silently unfiltered report.
+  The new slice fields break positional (unkeyed) literals and make the struct
+  no longer comparable with `==` or usable as a map key. The generated
+  `generated.GetTimesheetReportParams` loses `From`, `To` and `PersonId` for
+  `StartDate`, `EndDate`, `PeopleIds` and `BucketIds`.
 
 ### Project and recording timesheets: the filters are gone
 

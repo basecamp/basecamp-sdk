@@ -7649,13 +7649,13 @@ type GetUpcomingScheduleParams struct {
 
 // GetTimesheetReportParams defines parameters for GetTimesheetReport.
 type GetTimesheetReportParams struct {
-	// StartDate First day of the report, `YYYY-MM-DD`; requires end_date (BC3 answers 400 without it). Omit both for the last month.
+	// StartDate First day of the report, `YYYY-MM-DD`; requires end_date, and BC3 answers 400 without it or for a date it can't parse. Omit both for the last month.
 	StartDate *string `form:"start_date,omitempty" json:"start_date,omitempty"`
 
 	// EndDate Last day of the report, `YYYY-MM-DD`; read only with start_date, and ignored without it.
 	EndDate *string `form:"end_date,omitempty" json:"end_date,omitempty"`
 
-	// PeopleIds Only entries for these people. Ids the caller can't see are dropped, and if none remain the report is not filtered by person.
+	// PeopleIds Only entries for these people: team members (not clients) the caller can see. Other ids are dropped, and if none remain the report is not filtered by person.
 	PeopleIds *[]int64 `form:"people_ids[],omitempty" json:"people_ids[],omitempty"`
 
 	// BucketIds Only entries in these projects. Ids the caller can't see are dropped, and if none remain the report is not filtered by project.

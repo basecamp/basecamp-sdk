@@ -46,5 +46,8 @@ final class TimesheetReportTests: XCTestCase {
         } catch let error as BasecampError {
             XCTAssertEqual(error.httpStatusCode, 400)
         }
+        let url = try XCTUnwrap(transport.lastRequest?.request.url)
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        XCTAssertEqual(items, [URLQueryItem(name: "start_date", value: "2024-01-01")])
     }
 }

@@ -1707,6 +1707,8 @@ async fn timesheets_report_start_without_end_is_a_bad_request() {
     let server = MockServer::start().await;
     Mock::given(method("GET"))
         .and(path("/999/reports/timesheet.json"))
+        .and(wiremock::matchers::query_param("start_date", "2024-01-01"))
+        .and(wiremock::matchers::query_param_is_missing("end_date"))
         .respond_with(ResponseTemplate::new(400))
         .expect(1)
         .mount(&server)

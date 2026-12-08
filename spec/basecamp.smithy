@@ -4791,7 +4791,7 @@ structure GetTimesheetReportInput {
   // Kept to one doc line each: the Kotlin service emitter inlines a member's
   // documentation into the method KDoc verbatim.
 
-  /// First day of the report, `YYYY-MM-DD`; requires end_date (BC3 answers 400 without it). Omit both for the last month.
+  /// First day of the report, `YYYY-MM-DD`; requires end_date, and BC3 answers 400 without it or for a date it can't parse. Omit both for the last month.
   @httpQuery("start_date")
   start_date: ISO8601Date
 
@@ -4799,7 +4799,7 @@ structure GetTimesheetReportInput {
   @httpQuery("end_date")
   end_date: ISO8601Date
 
-  /// Only entries for these people. Ids the caller can't see are dropped, and if none remain the report is not filtered by person.
+  /// Only entries for these people: team members (not clients) the caller can see. Other ids are dropped, and if none remain the report is not filtered by person.
   @httpQuery("people_ids[]")
   people_ids: PersonIdList
 

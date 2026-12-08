@@ -297,8 +297,12 @@ func (s *TimesheetService) ProjectReportPage(ctx context.Context, projectID int6
 // checks its status.
 func (s *TimesheetService) projectReportFirst(ctx context.Context, projectID int64, opts *TimesheetReportOptions) (*generated.GetProjectTimesheetResponse, error) {
 	var err error
-	if err = opts.ledgerFilterError("Timesheet().ProjectReport"); err != nil {
-		return nil, err
+	// A continuation resumes the read without the call's options (SPEC section 8
+	// step 2d), so a probe for one doesn't refuse them.
+	if !probingPath(ctx) {
+		if err = opts.ledgerFilterError("Timesheet().ProjectReport"); err != nil {
+			return nil, err
+		}
 	}
 	var params *generated.GetProjectTimesheetParams
 	if opts != nil {
@@ -433,8 +437,12 @@ func (s *TimesheetService) RecordingReportPage(ctx context.Context, recordingID 
 // checks its status.
 func (s *TimesheetService) recordingReportFirst(ctx context.Context, recordingID int64, opts *TimesheetReportOptions) (*generated.GetRecordingTimesheetResponse, error) {
 	var err error
-	if err = opts.ledgerFilterError("Timesheet().RecordingReport"); err != nil {
-		return nil, err
+	// A continuation resumes the read without the call's options (SPEC section 8
+	// step 2d), so a probe for one doesn't refuse them.
+	if !probingPath(ctx) {
+		if err = opts.ledgerFilterError("Timesheet().RecordingReport"); err != nil {
+			return nil, err
+		}
 	}
 	var params *generated.GetRecordingTimesheetParams
 	if opts != nil {

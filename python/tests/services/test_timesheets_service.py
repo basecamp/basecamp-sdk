@@ -49,7 +49,7 @@ class TestSyncTimesheetReport:
 
     @respx.mock
     def test_start_date_without_end_date_is_a_400(self):
-        respx.get(REPORT_URL).mock(return_value=httpx.Response(400))
+        route = respx.get(REPORT_URL).mock(return_value=httpx.Response(400))
 
         c = Client(access_token="test-token")
         with pytest.raises(BasecampError) as excinfo:
@@ -57,6 +57,7 @@ class TestSyncTimesheetReport:
         c.close()
 
         assert excinfo.value.http_status == 400
+        assert _query_pairs(route.calls.last.request) == [("start_date", "2024-01-01")]
 
 
 class TestAsyncTimesheetReport:

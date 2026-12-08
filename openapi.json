@@ -25501,10 +25501,10 @@
           {
             "name": "start_date",
             "in": "query",
-            "description": "First day of the report, `YYYY-MM-DD`; requires end_date (BC3 answers 400 without it). Omit both for the last month.",
+            "description": "First day of the report, `YYYY-MM-DD`; requires end_date, and BC3 answers 400 without it or for a date it can't parse. Omit both for the last month.",
             "schema": {
               "type": "string",
-              "description": "First day of the report, `YYYY-MM-DD`; requires end_date (BC3 answers 400 without it). Omit both for the last month.",
+              "description": "First day of the report, `YYYY-MM-DD`; requires end_date, and BC3 answers 400 without it or for a date it can't parse. Omit both for the last month.",
               "format": "date",
               "x-go-type": "string"
             }
@@ -25523,7 +25523,7 @@
           {
             "name": "people_ids[]",
             "in": "query",
-            "description": "Only entries for these people. Ids the caller can't see are dropped, and if none remain the report is not filtered by person.",
+            "description": "Only entries for these people: team members (not clients) the caller can see. Other ids are dropped, and if none remain the report is not filtered by person.",
             "style": "form",
             "schema": {
               "type": "array",
@@ -25531,7 +25531,7 @@
                 "type": "integer",
                 "format": "int64"
               },
-              "description": "Only entries for these people. Ids the caller can't see are dropped, and if none remain the report is not filtered by person."
+              "description": "Only entries for these people: team members (not clients) the caller can see. Other ids are dropped, and if none remain the report is not filtered by person."
             },
             "explode": true
           },
