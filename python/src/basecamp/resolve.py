@@ -61,6 +61,11 @@ class ResourceRef:
     #: the URL has none.
     anchor: int | None = None
 
+    def __hash__(self) -> int:
+        # params is a read-only mapping, so it can't be hashed as a field; hash
+        # its items so refs differing only by id don't all collide.
+        return hash((self.kind, self.operation, self.bucket_id, frozenset(self.params.items()), self.anchor))
+
     @property
     def kwargs(self) -> dict[str, int | str]:
         """``params`` keyed by the generated Python method's keyword names (``todo_id``)."""
@@ -167,8 +172,8 @@ def _accepted_origins(base_url: str, origins: Iterable[str] | None, development_
                 accepted.update(m for m in members if m is not None)
     if origins is None:
         return accepted
-    if isinstance(origins, (str, bytes)):
-        raise UsageError("resolve_url origins must be a collection of origins, not a single string")
+    if isinstance(origins, (str, bytes)) or not isinstance(origins, Iterable):
+        raise UsageError("resolve_url origins must be a collection of origin strings")
     for raw in origins:
         if not isinstance(raw, str):
             raise UsageError("resolver origin refused: it is not a string")

@@ -236,3 +236,17 @@ def test_non_decimal_configured_account_equals_no_slug():
 
     got = resolve_url("https://3.basecamp.com/1234567/todos/1", base_url="https://3.basecampapi.com", account_id="abc")
     assert got == ResolvedOtherAccount(account_id="1234567")
+
+
+def test_refs_differing_only_by_id_hash_apart():
+    account = _account()
+    a = account.resolve_url("https://3.basecamp.com/1234567/buckets/1/todos/2")
+    b = account.resolve_url("https://3.basecamp.com/1234567/buckets/1/todos/3")
+    assert hash(a.resource) != hash(b.resource)
+    assert hash(a) == hash(account.resolve_url("https://3.basecamp.com/1234567/buckets/1/todos/2"))
+    assert len({a, b, account.resolve_url("https://3.basecamp.com/1234567/buckets/1/todos/2")}) == 2
+
+
+def test_non_iterable_origins_are_a_usage_error():
+    with pytest.raises(UsageError):
+        _account().resolve_url("https://3.basecamp.com/1234567/todos/1", origins=42)
