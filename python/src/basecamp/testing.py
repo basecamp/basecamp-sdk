@@ -27,7 +27,10 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import hashlib
+import select
+import socket
 import threading
+import time
 import uuid
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
@@ -78,6 +81,9 @@ _ACCOUNT = "1"
 _CACHE_PROJECT = 7
 #: How long cancellation waits for the held request to reach the server.
 _HOLD_WAIT_S = 10.0
+#: How long cancellation waits, once the call has ended, for the server to see
+#: every held exchange closed.
+_CLOSE_WAIT_S = 5.0
 _CACHE_PATH = f"/{_ACCOUNT}/projects/{_CACHE_PROJECT}.json"
 _HOLD_PROJECT = 9
 #: The project revalidation reads: 200 with ETag "v1", 304 to If-None-Match "v1".
@@ -151,13 +157,36 @@ class _State:
     #: Each request's If-None-Match (or None), per path, in arrival order.
     validators: dict[str, list[str | None]] = field(default_factory=dict)
     seen: dict[str, dict[str, Any]] = field(default_factory=dict)
+    #: Per path, how many requests arrived without only-if-cached.
+    bare: dict[str, int] = field(default_factory=dict)
     release: threading.Event = field(default_factory=threading.Event)
     held: threading.Event = field(default_factory=threading.Event)
+    #: Held exchanges that arrived and, of those, the ones the client closed
+    #: while the server still held the reply.
+    held_arrived: int = 0
+    held_closed: int = 0
 
-    def hit(self, path: str, if_none_match: str | None = None) -> None:
+    def hit(self, path: str, if_none_match: str | None = None, *, only_if_cached: bool = False) -> None:
         with self.lock:
             self.hits[path] = self.hits.get(path, 0) + 1
             self.validators.setdefault(path, []).append(if_none_match)
+            if not only_if_cached:
+                self.bare[path] = self.bare.get(path, 0) + 1
+
+    def bare_count(self, path: str) -> int:
+        with self.lock:
+            return self.bare.get(path, 0)
+
+    def all_held_closed(self, timeout: float) -> bool:
+        """Whether every held exchange that arrived is closed within timeout seconds."""
+        deadline = time.monotonic() + timeout
+        while True:
+            with self.lock:
+                if self.held_closed >= self.held_arrived:
+                    return True
+            if time.monotonic() >= deadline:
+                return False
+            time.sleep(0.01)
 
     def count(self, path: str) -> int:
         with self.lock:
@@ -203,9 +232,12 @@ def _handler(state: _State) -> type[BaseHTTPRequestHandler]:
         def _handle(self) -> None:
             body = self._read_body()
             path = self.path.split("?", 1)[0]
-            state.hit(path, self.headers.get("If-None-Match"))
-            cache_control = (self.headers.get("Cache-Control") or "").lower()
-            if "only-if-cached" in [d.split("=", 1)[0].strip() for d in cache_control.split(",")]:
+            # Repeated lines combine with commas (RFC 9110 §5.3), so a
+            # directive on any Cache-Control line counts.
+            cache_control = ",".join(self.headers.get_all("Cache-Control") or []).lower()
+            only_if_cached = "only-if-cached" in [d.split("=", 1)[0].strip() for d in cache_control.split(",")]
+            state.hit(path, self.headers.get("If-None-Match"), only_if_cached=only_if_cached)
+            if only_if_cached:
                 # An origin has nothing cached: RFC 9111's answer for a miss.
                 self._reply(504, b"")
                 return
@@ -239,8 +271,14 @@ def _handler(state: _State) -> type[BaseHTTPRequestHandler]:
                     self._reply(200, payload, {"Content-Type": "application/json", "ETag": etag})
                 return
             if code == _HOLD_PROJECT:
+                with state.lock:
+                    state.held_arrived += 1
                 state.held.set()
-                state.release.wait(30)
+                if self._held_until_closed():
+                    with state.lock:
+                        state.held_closed += 1
+                    self.close_connection = True
+                    return
                 self._reply(200, b'{"id": 9, "name": "held"}', {"Content-Type": "application/json"})
                 return
             if code in STATUS_CODES:
@@ -251,6 +289,26 @@ def _handler(state: _State) -> type[BaseHTTPRequestHandler]:
                 self._reply(code, payload, headers)
                 return
             self._reply(404, b'{"error": "no such conformance route"}', {"Content-Type": "application/json"})
+
+        def _held_until_closed(self) -> bool:
+            """Hold the reply until released (or 30 s), watching the connection.
+
+            The request has been read whole, so the connection becoming
+            readable with nothing to read, or reset, is the client ending the
+            exchange: True. Released or timed out first: False.
+            """
+            deadline = time.monotonic() + 30
+            while not state.release.is_set() and time.monotonic() < deadline:
+                try:
+                    readable, _, _ = select.select([self.connection], [], [], 0.02)
+                    if readable and self.connection.recv(1, socket.MSG_PEEK) == b"":
+                        return True
+                except OSError:
+                    return True
+                if readable:
+                    # Bytes past the request (none are expected): hold on, without spinning.
+                    time.sleep(0.02)
+            return False
 
         do_GET = _handle  # noqa: N815
         do_POST = _handle  # noqa: N815
@@ -472,6 +530,11 @@ def _check_stream(
     _check(progress[-1][0] == len(data), f"the last progress report said {progress[-1][0]} bytes, not {len(data)}")
 
 
+def _check_uploaded_once(uploads: int) -> None:
+    # The upload is not idempotent: a second send is a second upload.
+    _check(uploads == 1, f"the upload reached the server {uploads} times, not once")
+
+
 def _config(base: str) -> Config:
     # The default retry budget: a client that retried under an executor would
     # show it in non-idempotent-once's execute count, which max_retries=1 hides.
@@ -617,7 +680,12 @@ def run_executor_conformance(executor: Any) -> ExecutorConformanceReport:
             # A miss is final: an executor that retries it, or that answers
             # it by going to the origin again, reaches the server more than once.
             _check(state.count(path) <= 1, f"an only-if-cached miss reached the server {state.count(path)} times")
+            # An executor may answer the miss from its own store without
+            # sending; whatever it sends must carry the directive, or the origin
+            # served a full read the miss it reports hides.
+            _check(state.bare_count(path) == 0, f"{path} reached the server without only-if-cached")
             before = state.count(_CACHE_PATH)
+            bare_before = state.bare_count(_CACHE_PATH)
             error: BaseException | None = None
             try:
                 account(executor).projects.get(
@@ -629,6 +697,10 @@ def run_executor_conformance(executor: Any) -> ExecutorConformanceReport:
             hits = state.count(_CACHE_PATH) - before
             _check(hits <= 1, f"the client's only-if-cached miss reached the server {hits} times")
             _check(
+                state.bare_count(_CACHE_PATH) == bare_before,
+                f"client: {_CACHE_PATH} reached the server without only-if-cached",
+            )
+            _check(
                 isinstance(error, BasecampError) and error.code == "cache_miss",
                 f"the client surfaced {error!r}, not cache_miss",
             )
@@ -637,12 +709,14 @@ def run_executor_conformance(executor: Any) -> ExecutorConformanceReport:
         def streaming() -> None:
             data = _stream_data()
             progress: list[tuple[int, int | None]] = []
+            before = state.count("/stream")
             _check_stream(
                 data,
                 executor.execute(_stream_request(base, _stream_body(data, progress))),
                 progress,
                 declares_progress=supports_upload_progress(executor),
             )
+            _check_uploaded_once(state.count("/stream") - before)
 
         def revalidation() -> None:
             client = account(executor)
@@ -770,7 +844,12 @@ async def run_executor_conformance_async(executor: Any) -> ExecutorConformanceRe
             # A miss is final: an executor that retries it, or that answers
             # it by going to the origin again, reaches the server more than once.
             _check(state.count(path) <= 1, f"an only-if-cached miss reached the server {state.count(path)} times")
+            # An executor may answer the miss from its own store without
+            # sending; whatever it sends must carry the directive, or the origin
+            # served a full read the miss it reports hides.
+            _check(state.bare_count(path) == 0, f"{path} reached the server without only-if-cached")
             before = state.count(_CACHE_PATH)
+            bare_before = state.bare_count(_CACHE_PATH)
             error: BaseException | None = None
             try:
                 await account(executor).projects.get(
@@ -782,6 +861,10 @@ async def run_executor_conformance_async(executor: Any) -> ExecutorConformanceRe
             hits = state.count(_CACHE_PATH) - before
             _check(hits <= 1, f"the client's only-if-cached miss reached the server {hits} times")
             _check(
+                state.bare_count(_CACHE_PATH) == bare_before,
+                f"client: {_CACHE_PATH} reached the server without only-if-cached",
+            )
+            _check(
                 isinstance(error, BasecampError) and error.code == "cache_miss",
                 f"the client surfaced {error!r}, not cache_miss",
             )
@@ -790,8 +873,10 @@ async def run_executor_conformance_async(executor: Any) -> ExecutorConformanceRe
         async def streaming() -> None:
             data = _stream_data()
             progress: list[tuple[int, int | None]] = []
+            before = state.count("/stream")
             response = await executor.execute(_stream_request(base, _stream_body(data, progress)))
             _check_stream(data, response, progress, declares_progress=supports_upload_progress(executor))
+            _check_uploaded_once(state.count("/stream") - before)
 
         async def cancellation() -> None:
             task = asyncio.ensure_future(account(executor).projects.get(project_id=_HOLD_PROJECT))
@@ -803,21 +888,30 @@ async def run_executor_conformance_async(executor: Any) -> ExecutorConformanceRe
                 with contextlib.suppress(BaseException):
                     await task
                 raise _Failed("the held request never reached the server")
-            _check(not task.done(), "the call finished while the server held its response")
-            task.cancel()
-            outcome: BaseException | None = None
+            # The held reply is released only after the verdict, pass or fail,
+            # so a send the executor left running can finish and nothing leaks.
             try:
-                await task
-            except asyncio.CancelledError as e:
-                outcome = e
-            except Exception as e:  # noqa: BLE001
-                outcome = e
+                _check(not task.done(), "the call finished while the server held its response")
+                task.cancel()
+                outcome: BaseException | None = None
+                try:
+                    await task
+                except asyncio.CancelledError as e:
+                    outcome = e
+                except Exception as e:  # noqa: BLE001
+                    outcome = e
+                _check(
+                    isinstance(outcome, asyncio.CancelledError),
+                    f"cancelling the call surfaced {outcome!r}, not asyncio.CancelledError",
+                )
+                # Ending the caller is not enough: every exchange the call sent
+                # must end at the server too. One left running detached (or a
+                # second send of a hedge) still holds a connection, and whatever
+                # the request does, past the cancel.
+                closed = await loop.run_in_executor(None, state.all_held_closed, _CLOSE_WAIT_S)
+                _check(closed, "cancelling the call left the request open at the server")
             finally:
                 state.release.set()
-            _check(
-                isinstance(outcome, asyncio.CancelledError),
-                f"cancelling the call surfaced {outcome!r}, not asyncio.CancelledError",
-            )
 
         results.append(await run("sends-as-given", sends))
         results.append(await run("statuses-pass-through", statuses))
