@@ -293,6 +293,69 @@ describe("TodosService", () => {
       expect(putBody.notify).toBe(true);
     });
 
+    const repeating = () => ({
+      ...fullTodo(),
+      repetition_schedule: {
+        frequency: "every_week", days: [4], hour: 0, minute: 0, week_instance: null,
+        week_interval: null, month_interval: null, start_date: "2024-02-01", duration: null, end_date: null,
+      },
+    });
+
+    const capturePut = (getBody: object) => {
+      const captured: { body: Record<string, unknown> } = { body: {} };
+      server.use(
+        http.get(`${BASE_URL}/todos/42.json`, () => HttpResponse.json(getBody as JsonBodyType)),
+        http.put(`${BASE_URL}/todos/42.json`, async ({ request }) => {
+          captured.body = (await request.json()) as Record<string, unknown>;
+          return HttpResponse.json(getBody as JsonBodyType);
+        })
+      );
+      return captured;
+    };
+
+    it("never sends a repeating to-do's schedule back unless it is set", async () => {
+      const put = capturePut(repeating());
+      const todo = await client.todos.update(42, { content: "Retitled" });
+      expect(todo.repetition_schedule?.frequency).toBe("every_week");
+      expect(put.body).not.toHaveProperty("repetition_schedule_attributes");
+      expect(put.body).not.toHaveProperty("repetition_schedule");
+    });
+
+    it("sends a set schedule verbatim, and a blank frequency as the stop", async () => {
+      const put = capturePut(repeating());
+      await client.todos.update(42, {
+        repetitionScheduleAttributes: { schedule: { frequency: "every_month", week_instance: -1 }, repeats_until: "2024-12-31" },
+      });
+      expect(put.body.repetition_schedule_attributes).toEqual({
+        schedule: { frequency: "every_month", week_instance: -1 }, repeats_until: "2024-12-31",
+      });
+
+      await client.todos.update(42, { repetitionScheduleAttributes: { schedule: { frequency: "" } } });
+      expect(put.body.repetition_schedule_attributes).toEqual({ schedule: { frequency: "" } });
+    });
+
+    it("makes a start date on an undated to-do its due date too", async () => {
+      const { starts_on: _s, due_on: _d, ...undated } = fullTodo();
+      const put = capturePut(undated);
+      await client.todos.update(42, { startsOn: "2024-02-01" });
+      expect(put.body.starts_on).toBe("2024-02-01");
+      expect(put.body.due_on).toBe("2024-02-01");
+    });
+
+    it("clears the start date with the due date", async () => {
+      const put = capturePut(fullTodo());
+      await client.todos.update(42, { dueOn: "" });
+      expect(put.body).not.toHaveProperty("due_on");
+      expect(put.body).not.toHaveProperty("starts_on");
+    });
+
+    it("keeps the due date when only the start date is cleared", async () => {
+      const put = capturePut(fullTodo());
+      await client.todos.update(42, { startsOn: "" });
+      expect(put.body.due_on).toBe("2024-03-01");
+      expect(put.body).not.toHaveProperty("starts_on");
+    });
+
     it("hooks observe the wire operations GetTodo then ReplaceTodo", async () => {
       const operations: string[] = [];
       const hookedClient = createBasecampClient({
@@ -358,6 +421,35 @@ describe("TodosService", () => {
       });
       expect(putBody).not.toHaveProperty("due_on");
       expect(putBody.content).toBe("Buy milk");
+    });
+
+    it("clears the start date with the due date, and fills a lone start date into the due date", async () => {
+      let putBody: Record<string, unknown> = {};
+      let getBody: Record<string, unknown> = { ...fullTodo(), starts_on: "2024-02-01" };
+      server.use(
+        http.get(`${BASE_URL}/todos/42.json`, () => HttpResponse.json(getBody as JsonBodyType)),
+        http.put(`${BASE_URL}/todos/42.json`, async ({ request }) => {
+          putBody = (await request.json()) as Record<string, unknown>;
+          return HttpResponse.json(fullTodo());
+        })
+      );
+
+      await client.todos.edit(42, (t) => {
+        t.dueOn = "";
+      });
+      expect(putBody).not.toHaveProperty("due_on");
+      expect(putBody).not.toHaveProperty("starts_on");
+
+      const { due_on: _d, ...undated } = fullTodo();
+      getBody = undated;
+      await client.todos.edit(42, (t) => {
+        expect(t.repetitionScheduleAttributes).toBeUndefined();
+        t.startsOn = "2024-02-05";
+        t.repetitionScheduleAttributes = { schedule: { frequency: "every_weekday" } };
+      });
+      expect(putBody.starts_on).toBe("2024-02-05");
+      expect(putBody.due_on).toBe("2024-02-05");
+      expect(putBody.repetition_schedule_attributes).toEqual({ schedule: { frequency: "every_weekday" } });
     });
 
     it("clears description and ID lists explicitly — present-and-empty in the PUT body", async () => {
@@ -658,6 +750,9 @@ describe("TodosService", () => {
         let putBody: Record<string, unknown> = {};
         const body = fullTodo(42, { [field]: value });
         if (value === undefined) delete (body as Record<string, unknown>)[field];
+        // Basecamp never stores a start date without a due date, so a read
+        // with no due date carries no start date either (SPEC.md §5 Dates).
+        if (field === "due_on") delete (body as Record<string, unknown>).starts_on;
         server.use(
           http.get(`${BASE_URL}/todos/42.json`, () => HttpResponse.json(body)),
           http.put(`${BASE_URL}/todos/42.json`, async ({ request }) => {
