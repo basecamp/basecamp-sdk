@@ -35,6 +35,12 @@ paths:
   "buckets/{bucketId}/google_documents/{googleDocumentId}":
     draw: 'routes.rb:1177, in buckets: resources :google_documents'
     why: A Google document's app_url (bucket_google_document_url).
+  "buckets/{bucketId}/todosets/{todosetId}/hill":
+    draw: 'routes.rb:1209, in buckets, inside resources :todosets and scope module: :todosets: resource :hill, only: %i[ show edit ]'
+    why: A to-do set's hill_chart_url as bc3 renders it (api/todosets/_todoset.json.jbuilder:28, bucket_todoset_hill_url), and the hill chart's web page.
+  "buckets/{bucketId}/todosets/{todosetId}/hills/versions":
+    draw: 'routes.rb:1216, in buckets, inside resources :todosets and namespace :hills: resources :versions'
+    why: The page a progress update's app_url anchors (routes.rb:1688-1691, direct :threadable, bucket_todoset_hills_versions with its #__recording_ anchor), and a hill chart's versions_url and app_versions_url (api/todosets/hills/show.json.jbuilder:8-9).
   "buckets/{bucketId}/todosets/{todosetId}/hills/versions/{versionId}":
     draw: 'routes.rb:1216, in buckets, inside resources :todosets and namespace :hills: resources :versions'
     why: A hill chart version's API url as bc3 renders it (todosets/hills/versions/_version.json.jbuilder).

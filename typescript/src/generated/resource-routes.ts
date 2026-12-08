@@ -25,7 +25,9 @@ export type ResourceKind =
   | "Folder"
   | "GaugeNeedle"
   | "GoogleDocument"
+  | "HillChart"
   | "HillChartVersion"
+  | "HillChartVersions"
   | "Inbox"
   | "InboxForward"
   | "InboxForwardReply"
@@ -36,6 +38,7 @@ export type ResourceKind =
   | "Ping"
   | "Project"
   | "ProjectConstruction"
+  | "ProjectTimesheet"
   | "Question"
   | "QuestionAnswer"
   | "Questionnaire"
@@ -43,6 +46,7 @@ export type ResourceKind =
   | "Schedule"
   | "ScheduleEntry"
   | "ScheduleEntryOccurrence"
+  | "Subscription"
   | "Subtask"
   | "Template"
   | "TemplateLibraryCopy"
@@ -78,7 +82,9 @@ export interface ResourceOperations {
   Folder: "GetFolder";
   GaugeNeedle: "GetGaugeNeedle";
   GoogleDocument: "GetGoogleDocument";
+  HillChart: "GetHillChart";
   HillChartVersion: "GetHillChartVersion";
+  HillChartVersions: "ListHillChartVersions";
   Inbox: "GetInbox";
   InboxForward: "GetForward";
   InboxForwardReply: "GetForwardReply";
@@ -89,6 +95,7 @@ export interface ResourceOperations {
   Ping: "GetPing";
   Project: "GetProject";
   ProjectConstruction: "GetProjectConstruction";
+  ProjectTimesheet: "GetProjectTimesheet";
   Question: "GetQuestion";
   QuestionAnswer: "GetAnswer";
   Questionnaire: "GetQuestionnaire";
@@ -96,6 +103,7 @@ export interface ResourceOperations {
   Schedule: "GetSchedule";
   ScheduleEntry: "GetScheduleEntry";
   ScheduleEntryOccurrence: "GetScheduleEntryOccurrence";
+  Subscription: "GetSubscription";
   Subtask: "GetSubtask";
   Template: "GetTemplate";
   TemplateLibraryCopy: "GetTemplateLibraryCopy";
@@ -136,7 +144,9 @@ export interface ResourceParams {
   Folder: { readonly folderId: number };
   GaugeNeedle: { readonly needleId: number };
   GoogleDocument: { readonly googleDocumentId: number };
+  HillChart: { readonly todosetId: number };
   HillChartVersion: { readonly todosetId: number; readonly versionId: number };
+  HillChartVersions: { readonly todosetId: number };
   Inbox: { readonly inboxId: number };
   InboxForward: { readonly forwardId: number };
   InboxForwardReply: { readonly forwardId: number; readonly replyId: number };
@@ -147,6 +157,7 @@ export interface ResourceParams {
   Ping: { readonly pingId: number };
   Project: { readonly projectId: number };
   ProjectConstruction: { readonly templateId: number; readonly constructionId: number };
+  ProjectTimesheet: { readonly projectId: number };
   Question: { readonly questionId: number };
   QuestionAnswer: { readonly answerId: number };
   Questionnaire: { readonly questionnaireId: number };
@@ -154,6 +165,7 @@ export interface ResourceParams {
   Schedule: { readonly scheduleId: number };
   ScheduleEntry: { readonly entryId: number };
   ScheduleEntryOccurrence: { readonly entryId: number; readonly date: string };
+  Subscription: { readonly recordingId: number };
   Subtask: { readonly subtaskId: number };
   Template: { readonly templateId: number };
   TemplateLibraryCopy: { readonly copyId: number };
@@ -197,7 +209,9 @@ export const RESOURCE_ROUTES: readonly ResourceRoute[] = [
   { kind: "Folder", operation: "GetFolder", labels: [{ name: "folderId", date: false }], paths: ["stacks/{folderId}"] },
   { kind: "GaugeNeedle", operation: "GetGaugeNeedle", labels: [{ name: "needleId", date: false }], paths: ["gauge_needles/{needleId}", "projects/{bucketId}/gauge/needles/{needleId}"] },
   { kind: "GoogleDocument", operation: "GetGoogleDocument", labels: [{ name: "googleDocumentId", date: false }], paths: ["google_documents/{googleDocumentId}", "buckets/{bucketId}/google_documents/{googleDocumentId}"] },
+  { kind: "HillChart", operation: "GetHillChart", labels: [{ name: "todosetId", date: false }], paths: ["todosets/{todosetId}/hill", "buckets/{bucketId}/todosets/{todosetId}/hill"] },
   { kind: "HillChartVersion", operation: "GetHillChartVersion", labels: [{ name: "todosetId", date: false }, { name: "versionId", date: false }], paths: ["todosets/{todosetId}/hills/versions/{versionId}", "buckets/{bucketId}/todosets/{todosetId}/hills/versions/{versionId}"] },
+  { kind: "HillChartVersions", operation: "ListHillChartVersions", labels: [{ name: "todosetId", date: false }], paths: ["todosets/{todosetId}/hills/versions", "buckets/{bucketId}/todosets/{todosetId}/hills/versions"] },
   { kind: "Inbox", operation: "GetInbox", labels: [{ name: "inboxId", date: false }], paths: ["inboxes/{inboxId}", "buckets/{bucketId}/inboxes/{inboxId}"] },
   { kind: "InboxForward", operation: "GetForward", labels: [{ name: "forwardId", date: false }], paths: ["inbox_forwards/{forwardId}", "buckets/{bucketId}/inbox_forwards/{forwardId}"] },
   { kind: "InboxForwardReply", operation: "GetForwardReply", labels: [{ name: "forwardId", date: false }, { name: "replyId", date: false }], paths: ["inbox_forwards/{forwardId}/replies/{replyId}", "buckets/{bucketId}/inbox_forwards/{forwardId}/replies/{replyId}"] },
@@ -208,6 +222,7 @@ export const RESOURCE_ROUTES: readonly ResourceRoute[] = [
   { kind: "Ping", operation: "GetPing", labels: [{ name: "pingId", date: false }], paths: ["circles/{pingId}"] },
   { kind: "Project", operation: "GetProject", labels: [{ name: "projectId", date: false }], paths: ["projects/{projectId}"] },
   { kind: "ProjectConstruction", operation: "GetProjectConstruction", labels: [{ name: "templateId", date: false }, { name: "constructionId", date: false }], paths: ["templates/{templateId}/project_constructions/{constructionId}"] },
+  { kind: "ProjectTimesheet", operation: "GetProjectTimesheet", labels: [{ name: "projectId", date: false }], paths: ["projects/{projectId}/timesheet"] },
   { kind: "Question", operation: "GetQuestion", labels: [{ name: "questionId", date: false }], paths: ["questions/{questionId}", "buckets/{bucketId}/questions/{questionId}"] },
   { kind: "QuestionAnswer", operation: "GetAnswer", labels: [{ name: "answerId", date: false }], paths: ["question_answers/{answerId}", "buckets/{bucketId}/question_answers/{answerId}"] },
   { kind: "Questionnaire", operation: "GetQuestionnaire", labels: [{ name: "questionnaireId", date: false }], paths: ["questionnaires/{questionnaireId}", "buckets/{bucketId}/questionnaires/{questionnaireId}"] },
@@ -215,6 +230,7 @@ export const RESOURCE_ROUTES: readonly ResourceRoute[] = [
   { kind: "Schedule", operation: "GetSchedule", labels: [{ name: "scheduleId", date: false }], paths: ["schedules/{scheduleId}", "buckets/{bucketId}/schedules/{scheduleId}"] },
   { kind: "ScheduleEntry", operation: "GetScheduleEntry", labels: [{ name: "entryId", date: false }], paths: ["schedule_entries/{entryId}", "buckets/{bucketId}/schedule_entries/{entryId}"] },
   { kind: "ScheduleEntryOccurrence", operation: "GetScheduleEntryOccurrence", labels: [{ name: "entryId", date: false }, { name: "date", date: true }], paths: ["schedule_entries/{entryId}/occurrences/{date}", "buckets/{bucketId}/schedule_entries/{entryId}/occurrences/{date}"] },
+  { kind: "Subscription", operation: "GetSubscription", labels: [{ name: "recordingId", date: false }], paths: ["recordings/{recordingId}/subscription", "buckets/{bucketId}/recordings/{recordingId}/subscription"] },
   { kind: "Subtask", operation: "GetSubtask", labels: [{ name: "subtaskId", date: false }], paths: ["subtasks/{subtaskId}", "buckets/{bucketId}/subtasks/{subtaskId}"] },
   { kind: "Template", operation: "GetTemplate", labels: [{ name: "templateId", date: false }], paths: ["templates/{templateId}"] },
   { kind: "TemplateLibraryCopy", operation: "GetTemplateLibraryCopy", labels: [{ name: "copyId", date: false }], paths: ["template_library/copies/{copyId}"] },

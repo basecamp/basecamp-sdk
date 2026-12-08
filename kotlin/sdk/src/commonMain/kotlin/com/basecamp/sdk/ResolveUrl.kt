@@ -301,9 +301,11 @@ internal fun resolveRaw(raw: String, accepted: Set<String>, accountId: String): 
             val values = matchResourcePath(pattern, rest, hasJson, route) ?: continue
             val params = route.labels.map { values.getValue(it.name) }
             val bucketId = (values["bucketId"] as? ResourceParam.Id)?.value
-            // Step 7.
-            val anchor = if (fragment.startsWith("__recording_")) {
-                parseResolvedId(fragment.removePrefix("__recording_"))
+            // Step 7. A fragment directive (":~:text=…") is not part of the
+            // anchor; browsers append it and strip it again.
+            val focus = fragment.substringBefore(":~:")
+            val anchor = if (focus.startsWith("__recording_")) {
+                parseResolvedId(focus.removePrefix("__recording_"))
             } else {
                 null
             }

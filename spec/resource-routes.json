@@ -310,6 +310,20 @@
       ]
     },
     {
+      "kind": "HillChart",
+      "operation": "GetHillChart",
+      "labels": [
+        {
+          "name": "todosetId",
+          "type": "integer"
+        }
+      ],
+      "paths": [
+        "todosets/{todosetId}/hill",
+        "buckets/{bucketId}/todosets/{todosetId}/hill"
+      ]
+    },
+    {
       "kind": "HillChartVersion",
       "operation": "GetHillChartVersion",
       "labels": [
@@ -325,6 +339,20 @@
       "paths": [
         "todosets/{todosetId}/hills/versions/{versionId}",
         "buckets/{bucketId}/todosets/{todosetId}/hills/versions/{versionId}"
+      ]
+    },
+    {
+      "kind": "HillChartVersions",
+      "operation": "ListHillChartVersions",
+      "labels": [
+        {
+          "name": "todosetId",
+          "type": "integer"
+        }
+      ],
+      "paths": [
+        "todosets/{todosetId}/hills/versions",
+        "buckets/{bucketId}/todosets/{todosetId}/hills/versions"
       ]
     },
     {
@@ -475,6 +503,19 @@
       ]
     },
     {
+      "kind": "ProjectTimesheet",
+      "operation": "GetProjectTimesheet",
+      "labels": [
+        {
+          "name": "projectId",
+          "type": "integer"
+        }
+      ],
+      "paths": [
+        "projects/{projectId}/timesheet"
+      ]
+    },
+    {
       "kind": "Question",
       "operation": "GetQuestion",
       "labels": [
@@ -575,6 +616,20 @@
       "paths": [
         "schedule_entries/{entryId}/occurrences/{date}",
         "buckets/{bucketId}/schedule_entries/{entryId}/occurrences/{date}"
+      ]
+    },
+    {
+      "kind": "Subscription",
+      "operation": "GetSubscription",
+      "labels": [
+        {
+          "name": "recordingId",
+          "type": "integer"
+        }
+      ],
+      "paths": [
+        "recordings/{recordingId}/subscription",
+        "buckets/{bucketId}/recordings/{recordingId}/subscription"
       ]
     },
     {

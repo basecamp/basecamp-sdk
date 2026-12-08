@@ -423,8 +423,17 @@
       "url": "https://3.basecampapi.com/1234567/buckets/2000001/recordings/2000002/subscription.json",
       "doc_shape": "api:/N/buckets/N/recordings/N/subscription.json",
       "expect": {
-        "outcome": "unrecognized",
-        "account_id": "1234567"
+        "outcome": "resource",
+        "kind": "Subscription",
+        "operation": "GetSubscription",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "recordingId",
+            "value": 2000002
+          }
+        ]
       }
     },
     {
@@ -1465,8 +1474,18 @@
       "url": "https://3.basecamp.com/1234567/buckets/2000001/todosets/2000002/hills/versions#__recording_2000003",
       "doc_shape": "app:/N/buckets/N/todosets/N/hills/versions#__recording_N",
       "expect": {
-        "outcome": "unrecognized",
-        "account_id": "1234567"
+        "outcome": "resource",
+        "kind": "HillChartVersions",
+        "operation": "ListHillChartVersions",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "todosetId",
+            "value": 2000002
+          }
+        ],
+        "anchor": 2000003
       }
     },
     {
@@ -2886,6 +2905,72 @@
       }
     },
     {
+      "name": "table HillChart todosets/{todosetId}/hill",
+      "url": "https://3.basecampapi.com/1234567/todosets/2000001/hill",
+      "expect": {
+        "outcome": "resource",
+        "kind": "HillChart",
+        "operation": "GetHillChart",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "todosetId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table HillChart todosets/{todosetId}/hill.json",
+      "url": "https://3.basecampapi.com/1234567/todosets/2000001/hill.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "HillChart",
+        "operation": "GetHillChart",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "todosetId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table HillChart buckets/{bucketId}/todosets/{todosetId}/hill",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/todosets/2000002/hill",
+      "expect": {
+        "outcome": "resource",
+        "kind": "HillChart",
+        "operation": "GetHillChart",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "todosetId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "table HillChart buckets/{bucketId}/todosets/{todosetId}/hill.json",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/todosets/2000002/hill.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "HillChart",
+        "operation": "GetHillChart",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "todosetId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
       "name": "table HillChartVersion todosets/{todosetId}/hills/versions/{versionId}",
       "url": "https://3.basecampapi.com/1234567/todosets/2000001/hills/versions/2000002",
       "expect": {
@@ -2963,6 +3048,72 @@
           {
             "name": "versionId",
             "value": 2000003
+          }
+        ]
+      }
+    },
+    {
+      "name": "table HillChartVersions todosets/{todosetId}/hills/versions",
+      "url": "https://3.basecampapi.com/1234567/todosets/2000001/hills/versions",
+      "expect": {
+        "outcome": "resource",
+        "kind": "HillChartVersions",
+        "operation": "ListHillChartVersions",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "todosetId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table HillChartVersions todosets/{todosetId}/hills/versions.json",
+      "url": "https://3.basecampapi.com/1234567/todosets/2000001/hills/versions.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "HillChartVersions",
+        "operation": "ListHillChartVersions",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "todosetId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table HillChartVersions buckets/{bucketId}/todosets/{todosetId}/hills/versions",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/todosets/2000002/hills/versions",
+      "expect": {
+        "outcome": "resource",
+        "kind": "HillChartVersions",
+        "operation": "ListHillChartVersions",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "todosetId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "table HillChartVersions buckets/{bucketId}/todosets/{todosetId}/hills/versions.json",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/todosets/2000002/hills/versions.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "HillChartVersions",
+        "operation": "ListHillChartVersions",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "todosetId",
+            "value": 2000002
           }
         ]
       }
@@ -3492,6 +3643,38 @@
       }
     },
     {
+      "name": "table ProjectTimesheet projects/{projectId}/timesheet",
+      "url": "https://3.basecampapi.com/1234567/projects/2000001/timesheet",
+      "expect": {
+        "outcome": "resource",
+        "kind": "ProjectTimesheet",
+        "operation": "GetProjectTimesheet",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "projectId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table ProjectTimesheet projects/{projectId}/timesheet.json",
+      "url": "https://3.basecampapi.com/1234567/projects/2000001/timesheet.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "ProjectTimesheet",
+        "operation": "GetProjectTimesheet",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "projectId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
       "name": "table Question questions/{questionId}",
       "url": "https://3.basecampapi.com/1234567/questions/2000001",
       "expect": {
@@ -3990,6 +4173,72 @@
           {
             "name": "date",
             "value": "2026-12-01"
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Subscription recordings/{recordingId}/subscription",
+      "url": "https://3.basecampapi.com/1234567/recordings/2000001/subscription",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Subscription",
+        "operation": "GetSubscription",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "recordingId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Subscription recordings/{recordingId}/subscription.json",
+      "url": "https://3.basecampapi.com/1234567/recordings/2000001/subscription.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Subscription",
+        "operation": "GetSubscription",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "recordingId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Subscription buckets/{bucketId}/recordings/{recordingId}/subscription",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/recordings/2000002/subscription",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Subscription",
+        "operation": "GetSubscription",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "recordingId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Subscription buckets/{bucketId}/recordings/{recordingId}/subscription.json",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/recordings/2000002/subscription.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Subscription",
+        "operation": "GetSubscription",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "recordingId",
+            "value": 2000002
           }
         ]
       }
@@ -5425,8 +5674,180 @@
       }
     },
     {
+      "name": "anchor before a text fragment directive",
+      "url": "https://app.basecamp.com/1234567/buckets/2000001/todos/2000002#__recording_2000003:~:text=Thanks",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Todo",
+        "operation": "GetTodo",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "todoId",
+            "value": 2000002
+          }
+        ],
+        "anchor": 2000003
+      }
+    },
+    {
+      "name": "anchor before an empty fragment directive",
+      "url": "https://app.basecamp.com/1234567/buckets/2000001/todos/2000002#__recording_2000003:~:",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Todo",
+        "operation": "GetTodo",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "todoId",
+            "value": 2000002
+          }
+        ],
+        "anchor": 2000003
+      }
+    },
+    {
+      "name": "anchor before two fragment directives",
+      "url": "https://app.basecamp.com/1234567/buckets/2000001/todos/2000002#__recording_2000003:~:text=a:~:text=b",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Todo",
+        "operation": "GetTodo",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "todoId",
+            "value": 2000002
+          }
+        ],
+        "anchor": 2000003
+      }
+    },
+    {
+      "name": "fragment directive alone is ignored",
+      "url": "https://app.basecamp.com/1234567/buckets/2000001/todos/2000002#:~:text=Thanks",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Todo",
+        "operation": "GetTodo",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "todoId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "anchor with leading zero before a fragment directive is ignored",
+      "url": "https://app.basecamp.com/1234567/buckets/2000001/todos/2000002#__recording_02000003:~:text=Thanks",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Todo",
+        "operation": "GetTodo",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "todoId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "anchor with trailing text before a fragment directive is ignored",
+      "url": "https://app.basecamp.com/1234567/buckets/2000001/todos/2000002#__recording_2000003x:~:text=Thanks",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Todo",
+        "operation": "GetTodo",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "todoId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "anchor without a fragment directive delimiter is ignored",
+      "url": "https://app.basecamp.com/1234567/buckets/2000001/todos/2000002#__recording_2000003:text=Thanks",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Todo",
+        "operation": "GetTodo",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "todoId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "progress update app_url with a text fragment",
+      "url": "https://3.basecamp.com/1234567/buckets/2000001/todosets/2000002/hills/versions#__recording_2000003:~:text=On%20track",
+      "expect": {
+        "outcome": "resource",
+        "kind": "HillChartVersions",
+        "operation": "ListHillChartVersions",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "todosetId",
+            "value": 2000002
+          }
+        ],
+        "anchor": 2000003
+      }
+    },
+    {
       "name": "anchor on an unrecognized path",
-      "url": "https://app.basecamp.com/1234567/buckets/2000001/todosets/2000002/hills/versions#__recording_2000003",
+      "url": "https://app.basecamp.com/1234567/buckets/2000001/todosets/2000002/todolists#__recording_2000003",
+      "expect": {
+        "outcome": "unrecognized",
+        "account_id": "1234567"
+      }
+    },
+    {
+      "name": "card column under its lists spelling is unrecognized",
+      "url": "https://3.basecamp.com/1234567/buckets/2000001/card_tables/lists/2000002",
+      "expect": {
+        "outcome": "unrecognized",
+        "account_id": "1234567"
+      }
+    },
+    {
+      "name": "embed by its sgid is unrecognized",
+      "url": "https://3.basecampapi.com/1234567/embeds/BAh7BkkiCGdpZAY6BkVU--0123456789abcdef.json",
+      "expect": {
+        "outcome": "unrecognized",
+        "account_id": "1234567"
+      }
+    },
+    {
+      "name": "recording timesheet is unrecognized",
+      "url": "https://3.basecamp.com/1234567/projects/2000001/recordings/2000002/timesheet",
+      "expect": {
+        "outcome": "unrecognized",
+        "account_id": "1234567"
+      }
+    },
+    {
+      "name": "recording timesheet canonical path is unrecognized",
+      "url": "https://3.basecampapi.com/1234567/recordings/2000001/timesheet.json",
       "expect": {
         "outcome": "unrecognized",
         "account_id": "1234567"

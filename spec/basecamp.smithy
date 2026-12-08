@@ -1815,6 +1815,7 @@ structure GetTodosetOutput {
 @readonly
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @http(method: "GET", uri: "/{accountId}/todosets/{todosetId}/hill.json")
+@basecampResourceRoute(kind: "HillChart", paths: ["buckets/{bucketId}/todosets/{todosetId}/hill"])
 operation GetHillChart {
   input: GetHillChartInput
   output: GetHillChartOutput
@@ -1883,6 +1884,7 @@ structure UpdateHillChartSettingsOutput {
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @basecampPagination(style: "link", totalCountHeader: "X-Total-Count", maxPageSize: 50)
 @http(method: "GET", uri: "/{accountId}/todosets/{todosetId}/hills/versions.json")
+@basecampResourceRoute(kind: "HillChartVersions", paths: ["buckets/{bucketId}/todosets/{todosetId}/hills/versions"])
 operation ListHillChartVersions {
   input: ListHillChartVersionsInput
   output: ListHillChartVersionsOutput
@@ -4897,6 +4899,7 @@ structure GetTimesheetReportOutput {
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @basecampPagination(style: "link", totalCountHeader: "X-Total-Count", maxPageSize: 50)
 @http(method: "GET", uri: "/{accountId}/projects/{projectId}/timesheet.json")
+@basecampResourceRoute(kind: "ProjectTimesheet")
 operation GetProjectTimesheet {
   input: GetProjectTimesheetInput
   output: GetProjectTimesheetOutput
@@ -8262,6 +8265,7 @@ structure ProjectClientEnablement {
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @basecampLinkAction(kind: "Subscription", pathSuffix: "subscription")
 @http(method: "GET", uri: "/{accountId}/recordings/{recordingId}/subscription.json")
+@basecampResourceRoute(kind: "Subscription", paths: ["buckets/{bucketId}/recordings/{recordingId}/subscription"])
 operation GetSubscription {
   input: GetSubscriptionInput
   output: GetSubscriptionOutput

@@ -392,8 +392,10 @@ func resolveRaw(raw string, accepted map[string]bool, accountID string) Resolved
 			if b, ok := values["bucketId"]; ok {
 				ref.BucketID = &b.ID
 			}
-			// Step 7.
-			if digits, ok := strings.CutPrefix(fragment, "__recording_"); ok {
+			// Step 7. A fragment directive (":~:text=…") is not part of the
+			// anchor; browsers append it and strip it again.
+			anchor, _, _ := strings.Cut(fragment, ":~:")
+			if digits, ok := strings.CutPrefix(anchor, "__recording_"); ok {
 				if id, ok := parseResolvedID(digits); ok {
 					ref.Anchor = &id
 				}

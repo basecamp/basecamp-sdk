@@ -49,8 +49,12 @@ pub enum ResourceKind {
     GaugeNeedle,
     /// The kind `GetGoogleDocument` reads.
     GoogleDocument,
+    /// The kind `GetHillChart` reads.
+    HillChart,
     /// The kind `GetHillChartVersion` reads.
     HillChartVersion,
+    /// The kind `ListHillChartVersions` reads.
+    HillChartVersions,
     /// The kind `GetInbox` reads.
     Inbox,
     /// The kind `GetForward` reads.
@@ -71,6 +75,8 @@ pub enum ResourceKind {
     Project,
     /// The kind `GetProjectConstruction` reads.
     ProjectConstruction,
+    /// The kind `GetProjectTimesheet` reads.
+    ProjectTimesheet,
     /// The kind `GetQuestion` reads.
     Question,
     /// The kind `GetAnswer` reads.
@@ -85,6 +91,8 @@ pub enum ResourceKind {
     ScheduleEntry,
     /// The kind `GetScheduleEntryOccurrence` reads.
     ScheduleEntryOccurrence,
+    /// The kind `GetSubscription` reads.
+    Subscription,
     /// The kind `GetSubtask` reads.
     Subtask,
     /// The kind `GetTemplate` reads.
@@ -135,7 +143,9 @@ impl ResourceKind {
             ResourceKind::Folder => "Folder",
             ResourceKind::GaugeNeedle => "GaugeNeedle",
             ResourceKind::GoogleDocument => "GoogleDocument",
+            ResourceKind::HillChart => "HillChart",
             ResourceKind::HillChartVersion => "HillChartVersion",
+            ResourceKind::HillChartVersions => "HillChartVersions",
             ResourceKind::Inbox => "Inbox",
             ResourceKind::InboxForward => "InboxForward",
             ResourceKind::InboxForwardReply => "InboxForwardReply",
@@ -146,6 +156,7 @@ impl ResourceKind {
             ResourceKind::Ping => "Ping",
             ResourceKind::Project => "Project",
             ResourceKind::ProjectConstruction => "ProjectConstruction",
+            ResourceKind::ProjectTimesheet => "ProjectTimesheet",
             ResourceKind::Question => "Question",
             ResourceKind::QuestionAnswer => "QuestionAnswer",
             ResourceKind::Questionnaire => "Questionnaire",
@@ -153,6 +164,7 @@ impl ResourceKind {
             ResourceKind::Schedule => "Schedule",
             ResourceKind::ScheduleEntry => "ScheduleEntry",
             ResourceKind::ScheduleEntryOccurrence => "ScheduleEntryOccurrence",
+            ResourceKind::Subscription => "Subscription",
             ResourceKind::Subtask => "Subtask",
             ResourceKind::Template => "Template",
             ResourceKind::TemplateLibraryCopy => "TemplateLibraryCopy",
@@ -191,7 +203,9 @@ impl ResourceKind {
             ResourceKind::Folder => "GetFolder",
             ResourceKind::GaugeNeedle => "GetGaugeNeedle",
             ResourceKind::GoogleDocument => "GetGoogleDocument",
+            ResourceKind::HillChart => "GetHillChart",
             ResourceKind::HillChartVersion => "GetHillChartVersion",
+            ResourceKind::HillChartVersions => "ListHillChartVersions",
             ResourceKind::Inbox => "GetInbox",
             ResourceKind::InboxForward => "GetForward",
             ResourceKind::InboxForwardReply => "GetForwardReply",
@@ -202,6 +216,7 @@ impl ResourceKind {
             ResourceKind::Ping => "GetPing",
             ResourceKind::Project => "GetProject",
             ResourceKind::ProjectConstruction => "GetProjectConstruction",
+            ResourceKind::ProjectTimesheet => "GetProjectTimesheet",
             ResourceKind::Question => "GetQuestion",
             ResourceKind::QuestionAnswer => "GetAnswer",
             ResourceKind::Questionnaire => "GetQuestionnaire",
@@ -209,6 +224,7 @@ impl ResourceKind {
             ResourceKind::Schedule => "GetSchedule",
             ResourceKind::ScheduleEntry => "GetScheduleEntry",
             ResourceKind::ScheduleEntryOccurrence => "GetScheduleEntryOccurrence",
+            ResourceKind::Subscription => "GetSubscription",
             ResourceKind::Subtask => "GetSubtask",
             ResourceKind::Template => "GetTemplate",
             ResourceKind::TemplateLibraryCopy => "GetTemplateLibraryCopy",
@@ -428,6 +444,16 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
         ],
     },
     ResourceRoute {
+        kind: ResourceKind::HillChart,
+        labels: &[
+            ResourceLabel { name: "todosetId", date: false },
+        ],
+        paths: &[
+            "todosets/{todosetId}/hill",
+            "buckets/{bucketId}/todosets/{todosetId}/hill",
+        ],
+    },
+    ResourceRoute {
         kind: ResourceKind::HillChartVersion,
         labels: &[
             ResourceLabel { name: "todosetId", date: false },
@@ -436,6 +462,16 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
         paths: &[
             "todosets/{todosetId}/hills/versions/{versionId}",
             "buckets/{bucketId}/todosets/{todosetId}/hills/versions/{versionId}",
+        ],
+    },
+    ResourceRoute {
+        kind: ResourceKind::HillChartVersions,
+        labels: &[
+            ResourceLabel { name: "todosetId", date: false },
+        ],
+        paths: &[
+            "todosets/{todosetId}/hills/versions",
+            "buckets/{bucketId}/todosets/{todosetId}/hills/versions",
         ],
     },
     ResourceRoute {
@@ -537,6 +573,15 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
         ],
     },
     ResourceRoute {
+        kind: ResourceKind::ProjectTimesheet,
+        labels: &[
+            ResourceLabel { name: "projectId", date: false },
+        ],
+        paths: &[
+            "projects/{projectId}/timesheet",
+        ],
+    },
+    ResourceRoute {
         kind: ResourceKind::Question,
         labels: &[
             ResourceLabel { name: "questionId", date: false },
@@ -606,6 +651,16 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
         paths: &[
             "schedule_entries/{entryId}/occurrences/{date}",
             "buckets/{bucketId}/schedule_entries/{entryId}/occurrences/{date}",
+        ],
+    },
+    ResourceRoute {
+        kind: ResourceKind::Subscription,
+        labels: &[
+            ResourceLabel { name: "recordingId", date: false },
+        ],
+        paths: &[
+            "recordings/{recordingId}/subscription",
+            "buckets/{bucketId}/recordings/{recordingId}/subscription",
         ],
     },
     ResourceRoute {

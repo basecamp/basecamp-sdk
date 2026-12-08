@@ -245,7 +245,10 @@ module Basecamp
 
     # Steps 7 and 8.
     def resource(route, values, fragment, account)
-      anchor = fragment.start_with?("__recording_") ? parse_id(fragment.delete_prefix("__recording_")) : nil
+      # A fragment directive (":~:text=…") is not part of the anchor;
+      # browsers append it and strip it again.
+      focus = fragment.partition(":~:").first
+      anchor = focus.start_with?("__recording_") ? parse_id(focus.delete_prefix("__recording_")) : nil
       ref = ResourceRef.new(
         kind: route[:kind],
         operation: route[:operation],

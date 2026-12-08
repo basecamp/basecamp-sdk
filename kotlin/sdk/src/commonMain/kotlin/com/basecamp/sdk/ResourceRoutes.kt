@@ -48,8 +48,12 @@ enum class ResourceKind(val operation: String) {
     GaugeNeedle("GetGaugeNeedle"),
     /** Read by `GetGoogleDocument`. */
     GoogleDocument("GetGoogleDocument"),
+    /** Read by `GetHillChart`. */
+    HillChart("GetHillChart"),
     /** Read by `GetHillChartVersion`. */
     HillChartVersion("GetHillChartVersion"),
+    /** Read by `ListHillChartVersions`. */
+    HillChartVersions("ListHillChartVersions"),
     /** Read by `GetInbox`. */
     Inbox("GetInbox"),
     /** Read by `GetForward`. */
@@ -70,6 +74,8 @@ enum class ResourceKind(val operation: String) {
     Project("GetProject"),
     /** Read by `GetProjectConstruction`. */
     ProjectConstruction("GetProjectConstruction"),
+    /** Read by `GetProjectTimesheet`. */
+    ProjectTimesheet("GetProjectTimesheet"),
     /** Read by `GetQuestion`. */
     Question("GetQuestion"),
     /** Read by `GetAnswer`. */
@@ -84,6 +90,8 @@ enum class ResourceKind(val operation: String) {
     ScheduleEntry("GetScheduleEntry"),
     /** Read by `GetScheduleEntryOccurrence`. */
     ScheduleEntryOccurrence("GetScheduleEntryOccurrence"),
+    /** Read by `GetSubscription`. */
+    Subscription("GetSubscription"),
     /** Read by `GetSubtask`. */
     Subtask("GetSubtask"),
     /** Read by `GetTemplate`. */
@@ -132,7 +140,9 @@ internal val resourceRoutes: List<ResourceRoute> = listOf(
     ResourceRoute(ResourceKind.Folder, listOf(ResourceLabel("folderId", date = false)), listOf("stacks/{folderId}")),
     ResourceRoute(ResourceKind.GaugeNeedle, listOf(ResourceLabel("needleId", date = false)), listOf("gauge_needles/{needleId}", "projects/{bucketId}/gauge/needles/{needleId}")),
     ResourceRoute(ResourceKind.GoogleDocument, listOf(ResourceLabel("googleDocumentId", date = false)), listOf("google_documents/{googleDocumentId}", "buckets/{bucketId}/google_documents/{googleDocumentId}")),
+    ResourceRoute(ResourceKind.HillChart, listOf(ResourceLabel("todosetId", date = false)), listOf("todosets/{todosetId}/hill", "buckets/{bucketId}/todosets/{todosetId}/hill")),
     ResourceRoute(ResourceKind.HillChartVersion, listOf(ResourceLabel("todosetId", date = false), ResourceLabel("versionId", date = false)), listOf("todosets/{todosetId}/hills/versions/{versionId}", "buckets/{bucketId}/todosets/{todosetId}/hills/versions/{versionId}")),
+    ResourceRoute(ResourceKind.HillChartVersions, listOf(ResourceLabel("todosetId", date = false)), listOf("todosets/{todosetId}/hills/versions", "buckets/{bucketId}/todosets/{todosetId}/hills/versions")),
     ResourceRoute(ResourceKind.Inbox, listOf(ResourceLabel("inboxId", date = false)), listOf("inboxes/{inboxId}", "buckets/{bucketId}/inboxes/{inboxId}")),
     ResourceRoute(ResourceKind.InboxForward, listOf(ResourceLabel("forwardId", date = false)), listOf("inbox_forwards/{forwardId}", "buckets/{bucketId}/inbox_forwards/{forwardId}")),
     ResourceRoute(ResourceKind.InboxForwardReply, listOf(ResourceLabel("forwardId", date = false), ResourceLabel("replyId", date = false)), listOf("inbox_forwards/{forwardId}/replies/{replyId}", "buckets/{bucketId}/inbox_forwards/{forwardId}/replies/{replyId}")),
@@ -143,6 +153,7 @@ internal val resourceRoutes: List<ResourceRoute> = listOf(
     ResourceRoute(ResourceKind.Ping, listOf(ResourceLabel("pingId", date = false)), listOf("circles/{pingId}")),
     ResourceRoute(ResourceKind.Project, listOf(ResourceLabel("projectId", date = false)), listOf("projects/{projectId}")),
     ResourceRoute(ResourceKind.ProjectConstruction, listOf(ResourceLabel("templateId", date = false), ResourceLabel("constructionId", date = false)), listOf("templates/{templateId}/project_constructions/{constructionId}")),
+    ResourceRoute(ResourceKind.ProjectTimesheet, listOf(ResourceLabel("projectId", date = false)), listOf("projects/{projectId}/timesheet")),
     ResourceRoute(ResourceKind.Question, listOf(ResourceLabel("questionId", date = false)), listOf("questions/{questionId}", "buckets/{bucketId}/questions/{questionId}")),
     ResourceRoute(ResourceKind.QuestionAnswer, listOf(ResourceLabel("answerId", date = false)), listOf("question_answers/{answerId}", "buckets/{bucketId}/question_answers/{answerId}")),
     ResourceRoute(ResourceKind.Questionnaire, listOf(ResourceLabel("questionnaireId", date = false)), listOf("questionnaires/{questionnaireId}", "buckets/{bucketId}/questionnaires/{questionnaireId}")),
@@ -150,6 +161,7 @@ internal val resourceRoutes: List<ResourceRoute> = listOf(
     ResourceRoute(ResourceKind.Schedule, listOf(ResourceLabel("scheduleId", date = false)), listOf("schedules/{scheduleId}", "buckets/{bucketId}/schedules/{scheduleId}")),
     ResourceRoute(ResourceKind.ScheduleEntry, listOf(ResourceLabel("entryId", date = false)), listOf("schedule_entries/{entryId}", "buckets/{bucketId}/schedule_entries/{entryId}")),
     ResourceRoute(ResourceKind.ScheduleEntryOccurrence, listOf(ResourceLabel("entryId", date = false), ResourceLabel("date", date = true)), listOf("schedule_entries/{entryId}/occurrences/{date}", "buckets/{bucketId}/schedule_entries/{entryId}/occurrences/{date}")),
+    ResourceRoute(ResourceKind.Subscription, listOf(ResourceLabel("recordingId", date = false)), listOf("recordings/{recordingId}/subscription", "buckets/{bucketId}/recordings/{recordingId}/subscription")),
     ResourceRoute(ResourceKind.Subtask, listOf(ResourceLabel("subtaskId", date = false)), listOf("subtasks/{subtaskId}", "buckets/{bucketId}/subtasks/{subtaskId}")),
     ResourceRoute(ResourceKind.Template, listOf(ResourceLabel("templateId", date = false)), listOf("templates/{templateId}")),
     ResourceRoute(ResourceKind.TemplateLibraryCopy, listOf(ResourceLabel("copyId", date = false)), listOf("template_library/copies/{copyId}")),
