@@ -106,7 +106,7 @@ def test_conformance_async_client(case):
 
 
 def test_vectors_are_all_here():
-    assert len(VECTORS["cases"]) == 378
+    assert len(VECTORS["cases"]) == 404
 
 
 def test_emitted_table_matches_the_spec_table():
@@ -134,7 +134,9 @@ def _generated_methods():
             if not isinstance(cls, ast.ClassDef) or cls.name.startswith("Async"):
                 continue
             for fn in cls.body:
-                if not isinstance(fn, ast.FunctionDef):
+                # A link sibling (SPEC section 24) sends the same operation from a
+                # link, not from ids.
+                if not isinstance(fn, ast.FunctionDef) or fn.name.endswith("_by_link"):
                     continue
                 for node in ast.walk(fn):
                     if (

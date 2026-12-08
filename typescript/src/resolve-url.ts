@@ -303,9 +303,11 @@ function resolveRaw(raw: string, accepted: Set<string>, accountId: string): Reso
       const bucketId = values.get("bucketId");
       if (bucketId !== undefined) resource.bucketId = bucketId;
       resource.params = Object.freeze(params);
-      // Step 7.
-      if (fragment.startsWith("__recording_")) {
-        const anchor = parseId(fragment.slice("__recording_".length));
+      // Step 7. A fragment directive (":~:text=…") is not part of the
+      // anchor; browsers append it and strip it again.
+      const focus = fragment.split(":~:", 1)[0] ?? "";
+      if (focus.startsWith("__recording_")) {
+        const anchor = parseId(focus.slice("__recording_".length));
         if (anchor !== null) resource.anchor = anchor;
       }
       // Step 8.

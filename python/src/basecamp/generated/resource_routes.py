@@ -27,7 +27,9 @@ class ResourceKind(StrEnum):
     FOLDER = "Folder"
     GAUGE_NEEDLE = "GaugeNeedle"
     GOOGLE_DOCUMENT = "GoogleDocument"
+    HILL_CHART = "HillChart"
     HILL_CHART_VERSION = "HillChartVersion"
+    HILL_CHART_VERSIONS = "HillChartVersions"
     INBOX = "Inbox"
     INBOX_FORWARD = "InboxForward"
     INBOX_FORWARD_REPLY = "InboxForwardReply"
@@ -38,6 +40,7 @@ class ResourceKind(StrEnum):
     PING = "Ping"
     PROJECT = "Project"
     PROJECT_CONSTRUCTION = "ProjectConstruction"
+    PROJECT_TIMESHEET = "ProjectTimesheet"
     QUESTION = "Question"
     QUESTION_ANSWER = "QuestionAnswer"
     QUESTIONNAIRE = "Questionnaire"
@@ -45,6 +48,7 @@ class ResourceKind(StrEnum):
     SCHEDULE = "Schedule"
     SCHEDULE_ENTRY = "ScheduleEntry"
     SCHEDULE_ENTRY_OCCURRENCE = "ScheduleEntryOccurrence"
+    SUBSCRIPTION = "Subscription"
     SUBTASK = "Subtask"
     TEMPLATE = "Template"
     TEMPLATE_LIBRARY_COPY = "TemplateLibraryCopy"
@@ -380,6 +384,21 @@ RESOURCE_ROUTES: tuple[ResourceRoute, ...] = (
         ),
     ),
     (
+        ResourceKind.HILL_CHART,
+        "GetHillChart",
+        (
+            (
+                "todosetId",
+                "todoset_id",
+                False,
+            ),
+        ),
+        (
+            "todosets/{todosetId}/hill",
+            "buckets/{bucketId}/todosets/{todosetId}/hill",
+        ),
+    ),
+    (
         ResourceKind.HILL_CHART_VERSION,
         "GetHillChartVersion",
         (
@@ -397,6 +416,21 @@ RESOURCE_ROUTES: tuple[ResourceRoute, ...] = (
         (
             "todosets/{todosetId}/hills/versions/{versionId}",
             "buckets/{bucketId}/todosets/{todosetId}/hills/versions/{versionId}",
+        ),
+    ),
+    (
+        ResourceKind.HILL_CHART_VERSIONS,
+        "ListHillChartVersions",
+        (
+            (
+                "todosetId",
+                "todoset_id",
+                False,
+            ),
+        ),
+        (
+            "todosets/{todosetId}/hills/versions",
+            "buckets/{bucketId}/todosets/{todosetId}/hills/versions",
         ),
     ),
     (
@@ -550,6 +584,18 @@ RESOURCE_ROUTES: tuple[ResourceRoute, ...] = (
         ("templates/{templateId}/project_constructions/{constructionId}",),
     ),
     (
+        ResourceKind.PROJECT_TIMESHEET,
+        "GetProjectTimesheet",
+        (
+            (
+                "projectId",
+                "project_id",
+                False,
+            ),
+        ),
+        ("projects/{projectId}/timesheet",),
+    ),
+    (
         ResourceKind.QUESTION,
         "GetQuestion",
         (
@@ -658,6 +704,21 @@ RESOURCE_ROUTES: tuple[ResourceRoute, ...] = (
         (
             "schedule_entries/{entryId}/occurrences/{date}",
             "buckets/{bucketId}/schedule_entries/{entryId}/occurrences/{date}",
+        ),
+    ),
+    (
+        ResourceKind.SUBSCRIPTION,
+        "GetSubscription",
+        (
+            (
+                "recordingId",
+                "recording_id",
+                False,
+            ),
+        ),
+        (
+            "recordings/{recordingId}/subscription",
+            "buckets/{bucketId}/recordings/{recordingId}/subscription",
         ),
     ),
     (

@@ -376,10 +376,12 @@ enum URLResolver {
             guard let values = match(path, rest, hasJSON: hasJSON, labels: route.labels) else { continue }
             var bucketId: Int?
             if case .id(let id)? = values["bucketId"] { bucketId = id }
-            // Step 7.
+            // Step 7. A fragment directive (":~:text=…") is not part of the
+            // anchor; browsers append it and strip it again.
             var anchor: Int?
-            if fragment.hasPrefix("__recording_") {
-                anchor = parseID(fragment.dropFirst("__recording_".count))
+            let focus = fragment.range(of: ":~:").map { fragment[..<$0.lowerBound] } ?? fragment
+            if focus.hasPrefix("__recording_") {
+                anchor = parseID(focus.dropFirst("__recording_".count))
             }
             return .resource(ResourceRef(
                 kind: route.kind, operation: route.operation, accountId: account, bucketId: bucketId,

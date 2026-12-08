@@ -409,8 +409,10 @@ fn resolve(raw: &str, accepted: &HashSet<Origin>, account_id: &str) -> ResolvedU
                         })
                 })
                 .collect();
-            // Step 7.
-            let anchor = fragment.strip_prefix("__recording_").and_then(parse_id);
+            // Step 7. A fragment directive (":~:text=…") is not part of the
+            // anchor; browsers append it and strip it again.
+            let focus = fragment.split(":~:").next().unwrap_or("");
+            let anchor = focus.strip_prefix("__recording_").and_then(parse_id);
             return ResolvedUrl::Resource(ResourceRef {
                 kind: route.kind,
                 account_id: account,
@@ -624,8 +626,11 @@ mod tests {
     #[test]
     fn every_kind_names_its_operation() {
         for route in RESOURCE_ROUTES {
+            // A read: a record's Get, or a listing's (SPEC.md §25 "Listings").
             assert!(
-                route.kind.operation().starts_with("Get"),
+                ["Get", "List"]
+                    .iter()
+                    .any(|verb| route.kind.operation().starts_with(verb)),
                 "{}",
                 route.kind.as_str()
             );

@@ -1,5 +1,5 @@
 // @generated from spec/resource-routes.json by BasecampGenerator — do not edit
-// resource-routes.json fingerprint (FNV-1a 64): f30e5f6bdc11784c
+// resource-routes.json fingerprint (FNV-1a 64): b4d03c7efb8ba5ee
 //
 // The URL resolver's route table (SPEC.md §25) as Swift. The matcher is
 // URLResolution.swift; this file is data.
@@ -47,8 +47,12 @@ public enum ResourceKind: String, Sendable, Hashable, CaseIterable {
     case gaugeNeedle = "GaugeNeedle"
     /// Read by `GetGoogleDocument`.
     case googleDocument = "GoogleDocument"
+    /// Read by `GetHillChart`.
+    case hillChart = "HillChart"
     /// Read by `GetHillChartVersion`.
     case hillChartVersion = "HillChartVersion"
+    /// Read by `ListHillChartVersions`.
+    case hillChartVersions = "HillChartVersions"
     /// Read by `GetInbox`.
     case inbox = "Inbox"
     /// Read by `GetForward`.
@@ -69,6 +73,8 @@ public enum ResourceKind: String, Sendable, Hashable, CaseIterable {
     case project = "Project"
     /// Read by `GetProjectConstruction`.
     case projectConstruction = "ProjectConstruction"
+    /// Read by `GetProjectTimesheet`.
+    case projectTimesheet = "ProjectTimesheet"
     /// Read by `GetQuestion`.
     case question = "Question"
     /// Read by `GetAnswer`.
@@ -83,6 +89,8 @@ public enum ResourceKind: String, Sendable, Hashable, CaseIterable {
     case scheduleEntry = "ScheduleEntry"
     /// Read by `GetScheduleEntryOccurrence`.
     case scheduleEntryOccurrence = "ScheduleEntryOccurrence"
+    /// Read by `GetSubscription`.
+    case subscription = "Subscription"
     /// Read by `GetSubtask`.
     case subtask = "Subtask"
     /// Read by `GetTemplate`.
@@ -154,8 +162,12 @@ public enum ResourceAddress: Sendable, Hashable {
     case gaugeNeedle(needleId: Int)
     /// Read with `GetGoogleDocument`.
     case googleDocument(googleDocumentId: Int)
+    /// Read with `GetHillChart`.
+    case hillChart(todosetId: Int)
     /// Read with `GetHillChartVersion`.
     case hillChartVersion(todosetId: Int, versionId: Int)
+    /// Read with `ListHillChartVersions`.
+    case hillChartVersions(todosetId: Int)
     /// Read with `GetInbox`.
     case inbox(inboxId: Int)
     /// Read with `GetForward`.
@@ -176,6 +188,8 @@ public enum ResourceAddress: Sendable, Hashable {
     case project(projectId: Int)
     /// Read with `GetProjectConstruction`.
     case projectConstruction(templateId: Int, constructionId: Int)
+    /// Read with `GetProjectTimesheet`.
+    case projectTimesheet(projectId: Int)
     /// Read with `GetQuestion`.
     case question(questionId: Int)
     /// Read with `GetAnswer`.
@@ -190,6 +204,8 @@ public enum ResourceAddress: Sendable, Hashable {
     case scheduleEntry(entryId: Int)
     /// Read with `GetScheduleEntryOccurrence`; the date is written YYYY-MM-DD.
     case scheduleEntryOccurrence(entryId: Int, date: String)
+    /// Read with `GetSubscription`.
+    case subscription(recordingId: Int)
     /// Read with `GetSubtask`.
     case subtask(subtaskId: Int)
     /// Read with `GetTemplate`.
@@ -240,7 +256,9 @@ extension ResourceRef {
         case .folder: return .folder(folderId: idParam(at: 0))
         case .gaugeNeedle: return .gaugeNeedle(needleId: idParam(at: 0))
         case .googleDocument: return .googleDocument(googleDocumentId: idParam(at: 0))
+        case .hillChart: return .hillChart(todosetId: idParam(at: 0))
         case .hillChartVersion: return .hillChartVersion(todosetId: idParam(at: 0), versionId: idParam(at: 1))
+        case .hillChartVersions: return .hillChartVersions(todosetId: idParam(at: 0))
         case .inbox: return .inbox(inboxId: idParam(at: 0))
         case .inboxForward: return .inboxForward(forwardId: idParam(at: 0))
         case .inboxForwardReply: return .inboxForwardReply(forwardId: idParam(at: 0), replyId: idParam(at: 1))
@@ -251,6 +269,7 @@ extension ResourceRef {
         case .ping: return .ping(pingId: idParam(at: 0))
         case .project: return .project(projectId: idParam(at: 0))
         case .projectConstruction: return .projectConstruction(templateId: idParam(at: 0), constructionId: idParam(at: 1))
+        case .projectTimesheet: return .projectTimesheet(projectId: idParam(at: 0))
         case .question: return .question(questionId: idParam(at: 0))
         case .questionAnswer: return .questionAnswer(answerId: idParam(at: 0))
         case .questionnaire: return .questionnaire(questionnaireId: idParam(at: 0))
@@ -258,6 +277,7 @@ extension ResourceRef {
         case .schedule: return .schedule(scheduleId: idParam(at: 0))
         case .scheduleEntry: return .scheduleEntry(entryId: idParam(at: 0))
         case .scheduleEntryOccurrence: return .scheduleEntryOccurrence(entryId: idParam(at: 0), date: dateParam(at: 1))
+        case .subscription: return .subscription(recordingId: idParam(at: 0))
         case .subtask: return .subtask(subtaskId: idParam(at: 0))
         case .template: return .template(templateId: idParam(at: 0))
         case .templateLibraryCopy: return .templateLibraryCopy(copyId: idParam(at: 0))
@@ -356,9 +376,17 @@ let resourceRoutes: [ResourceRoute] = [
         labels: [ResourceLabel(name: "googleDocumentId", isDate: false)],
         paths: ["google_documents/{googleDocumentId}", "buckets/{bucketId}/google_documents/{googleDocumentId}"]),
     ResourceRoute(
+        kind: .hillChart, operation: "GetHillChart",
+        labels: [ResourceLabel(name: "todosetId", isDate: false)],
+        paths: ["todosets/{todosetId}/hill", "buckets/{bucketId}/todosets/{todosetId}/hill"]),
+    ResourceRoute(
         kind: .hillChartVersion, operation: "GetHillChartVersion",
         labels: [ResourceLabel(name: "todosetId", isDate: false), ResourceLabel(name: "versionId", isDate: false)],
         paths: ["todosets/{todosetId}/hills/versions/{versionId}", "buckets/{bucketId}/todosets/{todosetId}/hills/versions/{versionId}"]),
+    ResourceRoute(
+        kind: .hillChartVersions, operation: "ListHillChartVersions",
+        labels: [ResourceLabel(name: "todosetId", isDate: false)],
+        paths: ["todosets/{todosetId}/hills/versions", "buckets/{bucketId}/todosets/{todosetId}/hills/versions"]),
     ResourceRoute(
         kind: .inbox, operation: "GetInbox",
         labels: [ResourceLabel(name: "inboxId", isDate: false)],
@@ -400,6 +428,10 @@ let resourceRoutes: [ResourceRoute] = [
         labels: [ResourceLabel(name: "templateId", isDate: false), ResourceLabel(name: "constructionId", isDate: false)],
         paths: ["templates/{templateId}/project_constructions/{constructionId}"]),
     ResourceRoute(
+        kind: .projectTimesheet, operation: "GetProjectTimesheet",
+        labels: [ResourceLabel(name: "projectId", isDate: false)],
+        paths: ["projects/{projectId}/timesheet"]),
+    ResourceRoute(
         kind: .question, operation: "GetQuestion",
         labels: [ResourceLabel(name: "questionId", isDate: false)],
         paths: ["questions/{questionId}", "buckets/{bucketId}/questions/{questionId}"]),
@@ -427,6 +459,10 @@ let resourceRoutes: [ResourceRoute] = [
         kind: .scheduleEntryOccurrence, operation: "GetScheduleEntryOccurrence",
         labels: [ResourceLabel(name: "entryId", isDate: false), ResourceLabel(name: "date", isDate: true)],
         paths: ["schedule_entries/{entryId}/occurrences/{date}", "buckets/{bucketId}/schedule_entries/{entryId}/occurrences/{date}"]),
+    ResourceRoute(
+        kind: .subscription, operation: "GetSubscription",
+        labels: [ResourceLabel(name: "recordingId", isDate: false)],
+        paths: ["recordings/{recordingId}/subscription", "buckets/{bucketId}/recordings/{recordingId}/subscription"]),
     ResourceRoute(
         kind: .subtask, operation: "GetSubtask",
         labels: [ResourceLabel(name: "subtaskId", isDate: false)],

@@ -64,8 +64,14 @@ const ResourceKindGaugeNeedle ResourceKind = "GaugeNeedle"
 // ResourceKindGoogleDocument is the kind GetGoogleDocument reads.
 const ResourceKindGoogleDocument ResourceKind = "GoogleDocument"
 
+// ResourceKindHillChart is the kind GetHillChart reads.
+const ResourceKindHillChart ResourceKind = "HillChart"
+
 // ResourceKindHillChartVersion is the kind GetHillChartVersion reads.
 const ResourceKindHillChartVersion ResourceKind = "HillChartVersion"
+
+// ResourceKindHillChartVersions is the kind ListHillChartVersions reads.
+const ResourceKindHillChartVersions ResourceKind = "HillChartVersions"
 
 // ResourceKindInbox is the kind GetInbox reads.
 const ResourceKindInbox ResourceKind = "Inbox"
@@ -97,6 +103,9 @@ const ResourceKindProject ResourceKind = "Project"
 // ResourceKindProjectConstruction is the kind GetProjectConstruction reads.
 const ResourceKindProjectConstruction ResourceKind = "ProjectConstruction"
 
+// ResourceKindProjectTimesheet is the kind GetProjectTimesheet reads.
+const ResourceKindProjectTimesheet ResourceKind = "ProjectTimesheet"
+
 // ResourceKindQuestion is the kind GetQuestion reads.
 const ResourceKindQuestion ResourceKind = "Question"
 
@@ -117,6 +126,9 @@ const ResourceKindScheduleEntry ResourceKind = "ScheduleEntry"
 
 // ResourceKindScheduleEntryOccurrence is the kind GetScheduleEntryOccurrence reads.
 const ResourceKindScheduleEntryOccurrence ResourceKind = "ScheduleEntryOccurrence"
+
+// ResourceKindSubscription is the kind GetSubscription reads.
+const ResourceKindSubscription ResourceKind = "Subscription"
 
 // ResourceKindSubtask is the kind GetSubtask reads.
 const ResourceKindSubtask ResourceKind = "Subtask"
@@ -175,7 +187,9 @@ var resourceRoutes = []resourceRoute{
 	{kind: ResourceKindFolder, operation: "GetFolder", labels: []resourceLabel{{name: "folderId", date: false}}, paths: []string{"stacks/{folderId}"}},
 	{kind: ResourceKindGaugeNeedle, operation: "GetGaugeNeedle", labels: []resourceLabel{{name: "needleId", date: false}}, paths: []string{"gauge_needles/{needleId}", "projects/{bucketId}/gauge/needles/{needleId}"}},
 	{kind: ResourceKindGoogleDocument, operation: "GetGoogleDocument", labels: []resourceLabel{{name: "googleDocumentId", date: false}}, paths: []string{"google_documents/{googleDocumentId}", "buckets/{bucketId}/google_documents/{googleDocumentId}"}},
+	{kind: ResourceKindHillChart, operation: "GetHillChart", labels: []resourceLabel{{name: "todosetId", date: false}}, paths: []string{"todosets/{todosetId}/hill", "buckets/{bucketId}/todosets/{todosetId}/hill"}},
 	{kind: ResourceKindHillChartVersion, operation: "GetHillChartVersion", labels: []resourceLabel{{name: "todosetId", date: false}, {name: "versionId", date: false}}, paths: []string{"todosets/{todosetId}/hills/versions/{versionId}", "buckets/{bucketId}/todosets/{todosetId}/hills/versions/{versionId}"}},
+	{kind: ResourceKindHillChartVersions, operation: "ListHillChartVersions", labels: []resourceLabel{{name: "todosetId", date: false}}, paths: []string{"todosets/{todosetId}/hills/versions", "buckets/{bucketId}/todosets/{todosetId}/hills/versions"}},
 	{kind: ResourceKindInbox, operation: "GetInbox", labels: []resourceLabel{{name: "inboxId", date: false}}, paths: []string{"inboxes/{inboxId}", "buckets/{bucketId}/inboxes/{inboxId}"}},
 	{kind: ResourceKindInboxForward, operation: "GetForward", labels: []resourceLabel{{name: "forwardId", date: false}}, paths: []string{"inbox_forwards/{forwardId}", "buckets/{bucketId}/inbox_forwards/{forwardId}"}},
 	{kind: ResourceKindInboxForwardReply, operation: "GetForwardReply", labels: []resourceLabel{{name: "forwardId", date: false}, {name: "replyId", date: false}}, paths: []string{"inbox_forwards/{forwardId}/replies/{replyId}", "buckets/{bucketId}/inbox_forwards/{forwardId}/replies/{replyId}"}},
@@ -186,6 +200,7 @@ var resourceRoutes = []resourceRoute{
 	{kind: ResourceKindPing, operation: "GetPing", labels: []resourceLabel{{name: "pingId", date: false}}, paths: []string{"circles/{pingId}"}},
 	{kind: ResourceKindProject, operation: "GetProject", labels: []resourceLabel{{name: "projectId", date: false}}, paths: []string{"projects/{projectId}"}},
 	{kind: ResourceKindProjectConstruction, operation: "GetProjectConstruction", labels: []resourceLabel{{name: "templateId", date: false}, {name: "constructionId", date: false}}, paths: []string{"templates/{templateId}/project_constructions/{constructionId}"}},
+	{kind: ResourceKindProjectTimesheet, operation: "GetProjectTimesheet", labels: []resourceLabel{{name: "projectId", date: false}}, paths: []string{"projects/{projectId}/timesheet"}},
 	{kind: ResourceKindQuestion, operation: "GetQuestion", labels: []resourceLabel{{name: "questionId", date: false}}, paths: []string{"questions/{questionId}", "buckets/{bucketId}/questions/{questionId}"}},
 	{kind: ResourceKindQuestionAnswer, operation: "GetAnswer", labels: []resourceLabel{{name: "answerId", date: false}}, paths: []string{"question_answers/{answerId}", "buckets/{bucketId}/question_answers/{answerId}"}},
 	{kind: ResourceKindQuestionnaire, operation: "GetQuestionnaire", labels: []resourceLabel{{name: "questionnaireId", date: false}}, paths: []string{"questionnaires/{questionnaireId}", "buckets/{bucketId}/questionnaires/{questionnaireId}"}},
@@ -193,6 +208,7 @@ var resourceRoutes = []resourceRoute{
 	{kind: ResourceKindSchedule, operation: "GetSchedule", labels: []resourceLabel{{name: "scheduleId", date: false}}, paths: []string{"schedules/{scheduleId}", "buckets/{bucketId}/schedules/{scheduleId}"}},
 	{kind: ResourceKindScheduleEntry, operation: "GetScheduleEntry", labels: []resourceLabel{{name: "entryId", date: false}}, paths: []string{"schedule_entries/{entryId}", "buckets/{bucketId}/schedule_entries/{entryId}"}},
 	{kind: ResourceKindScheduleEntryOccurrence, operation: "GetScheduleEntryOccurrence", labels: []resourceLabel{{name: "entryId", date: false}, {name: "date", date: true}}, paths: []string{"schedule_entries/{entryId}/occurrences/{date}", "buckets/{bucketId}/schedule_entries/{entryId}/occurrences/{date}"}},
+	{kind: ResourceKindSubscription, operation: "GetSubscription", labels: []resourceLabel{{name: "recordingId", date: false}}, paths: []string{"recordings/{recordingId}/subscription", "buckets/{bucketId}/recordings/{recordingId}/subscription"}},
 	{kind: ResourceKindSubtask, operation: "GetSubtask", labels: []resourceLabel{{name: "subtaskId", date: false}}, paths: []string{"subtasks/{subtaskId}", "buckets/{bucketId}/subtasks/{subtaskId}"}},
 	{kind: ResourceKindTemplate, operation: "GetTemplate", labels: []resourceLabel{{name: "templateId", date: false}}, paths: []string{"templates/{templateId}"}},
 	{kind: ResourceKindTemplateLibraryCopy, operation: "GetTemplateLibraryCopy", labels: []resourceLabel{{name: "copyId", date: false}}, paths: []string{"template_library/copies/{copyId}"}},

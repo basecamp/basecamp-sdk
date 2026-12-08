@@ -6852,12 +6852,23 @@ identity is the pair `(entryId, date)`.
 
 `anchor` is the recording a page was opened scrolled to. bc3 writes a comment's,
 a step's, a client or inbox reply's and an approval response's `app_url` as its
-parent's page with `#__recording_<id>` (a hill version's goes on its todoset's
-versions page, which no read addresses). The anchored recording's kind is not
+parent's page with `#__recording_<id>` (a hill chart progress update's goes on
+its to-do set's versions page, `HillChartVersions`; as bc3 writes it, that
+anchor is the `versionId` `GetHillChartVersion` takes beside the page's
+`todosetId`). The anchored recording's kind is not
 knowable from the URL, and nothing checks that it exists or belongs to the page:
 it is a focus id, not a reference, and the resolver names no operation for it. A
 caller that needs it reads it with `GetRecording`. Any other fragment
 (`#__event_<id>` on a completion, a heading) is ignored, not refused.
+
+A browser's "copy link to highlight" appends a fragment directive to the
+fragment: `#__recording_3:~:text=Thanks`. The directive starts at the first
+`:~:`, is not part of the fragment the page sees (the browser strips it before
+scrolling, [URL Fragment Text Directives](https://wicg.github.io/scroll-to-text-fragment/)), and
+names text, not a recording, so the anchor is read from what comes before it
+and the rest is ignored. Nothing else is cut: `#__recording_3x` and
+`#__recording_3:text=…` hold no anchor, because what follows the digits is not
+a directive and the resolver does not guess where an id ends.
 
 ### Resolution Algorithm `[conformance]`
 
@@ -6907,8 +6918,9 @@ FUNCTION resolveUrl(url, origins?) → ResolvedUrl
        that spelling, so it is `Unrecognized`.
      No path matches → Unrecognized(account_id). The table is unambiguous, so at
      most one does.
-  7. anchor ← the id when the fragment is exactly `__recording_` followed by
-     an integer label's digits; otherwise absent.
+  7. focus ← the fragment up to its first `:~:` (the fragment directive), or the
+     whole fragment when it has none. anchor ← the id when focus is exactly
+     `__recording_` followed by an integer label's digits; otherwise absent.
   8. → Resource(kind, operation, account_id, bucket_id, params, anchor).
 END
 
@@ -6973,11 +6985,36 @@ and anything else is `Unrecognized`.
 `buckets/:bucket/client/replies/:id` — `GetClientReply` needs the parent
 recording, and `GetRecording` is not offered as a fallback for either, because
 the URL would then resolve as a `Recording` where its own read exists);
-collection and filter pages; `edit`, `new` and every other action page; the
-legacy redirect spellings (`card_tables/tables/:id`, `columns/cards/:id`); and
-singletons with no id (`client/board`, `gauge`, `my/…`). Each is
-`Unrecognized`, and a caller opens it in a web view. A kind is added by adding
-the trait to its read and regenerating.
+collection and filter pages, but for the listings below; `edit`, `new` and
+every other action page; the legacy redirect spellings (`card_tables/tables/:id`,
+`columns/cards/:id`); singletons with no id (`client/board`, `gauge`, `my/…`);
+paths bc3 serves nothing at (`card_tables/lists/:id`: bc3 draws
+`resources :lists, only: []`, so only a column's `cards` and `subscription`
+live under that spelling, and a column's own address is
+`card_tables/columns/:id`, which `Kanban::List#route` writes); and addresses
+no response carries (`embeds/:sgid`: bc3 returns an embed's `sgid`, never a URL
+to it, and its label would be an opaque token rather than an id or a date).
+Each is `Unrecognized`, and a caller opens it in a web view.
+
+**Listings.** A collection read is addressed only at a page bc3 writes as a
+record's own address (its `route`, or the `app_url` it serializes), so that a
+URL a client was handed names it. Being linked from a response is not enough:
+`cards_url` and `todolists_url` are linked too.
+`projects/:id/timesheet` is the project Timesheet recording's `route`
+(`app/models/timesheet.rb`), read by `GetProjectTimesheet` (`ProjectTimesheet`);
+`buckets/:bucket/todosets/:id/hills/versions` is the page a progress update's
+`app_url` anchors (`direct :threadable` in `config/routes.rb`), read by
+`ListHillChartVersions` (`HillChartVersions`, whose own path is the canonical
+`todosets/:id/hills/versions`; a hill chart also links the bare page, as
+`app_versions_url` and as its `.json` `versions_url`, and the anchor is optional). A page bc3 links to for a record
+that is not that record's address stays `Unrecognized`: a recording's
+timesheet (`projects/:p/recordings/:id/timesheet`, which the recording's menu
+links through `project_recording_timesheet_path` and logging time redirects to
+through `timesheet_url`; given the project Timesheet's own id it serves the
+whole ledger, whose address is `projects/:id/timesheet`), a column's
+`cards_url`, a to-do set's `todolists_url`.
+
+A kind is added by adding the trait to its read and regenerating.
 
 ### Surface `[static]`
 
@@ -7071,8 +7108,8 @@ reads" above):
 - another account, a padded account slug, a slug under seven digits, a
   non-numeric first segment, the account root;
 - every step-1 and step-3 refusal, one and two trailing slashes, a query, an
-  unknown fragment, an id with a leading zero or past 2^53 − 1, both date spellings
-  and an impossible date, and `chats/1@2` with and without `.json`.
+  unknown fragment, an anchor before and without a fragment directive, an id
+  with a leading zero or past 2^53 − 1, both date spellings and an impossible date, and `chats/1@2` with and without `.json`.
 
 ### Status
 

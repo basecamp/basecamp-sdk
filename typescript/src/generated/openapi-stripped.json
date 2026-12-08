@@ -17552,6 +17552,9 @@
           "totalCountHeader": "X-Total-Count",
           "maxPageSize": 50
         },
+        "x-basecamp-resource-route": {
+          "kind": "ProjectTimesheet"
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -21571,6 +21574,12 @@
         "x-basecamp-link-action": {
           "kind": "Subscription",
           "pathSuffix": "subscription"
+        },
+        "x-basecamp-resource-route": {
+          "kind": "Subscription",
+          "paths": [
+            "buckets/{bucketId}/recordings/{recordingId}/subscription"
+          ]
         },
         "x-basecamp-retry": {
           "maxAttempts": 3,
@@ -28854,6 +28863,12 @@
         "tags": [
           "Todos"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "HillChart",
+          "paths": [
+            "buckets/{bucketId}/todosets/{todosetId}/hill"
+          ]
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -29062,6 +29077,12 @@
           "style": "link",
           "totalCountHeader": "X-Total-Count",
           "maxPageSize": 50
+        },
+        "x-basecamp-resource-route": {
+          "kind": "HillChartVersions",
+          "paths": [
+            "buckets/{bucketId}/todosets/{todosetId}/hills/versions"
+          ]
         },
         "x-basecamp-retry": {
           "maxAttempts": 3,

@@ -326,10 +326,15 @@ def _resolve(raw: str, accepted: set[_Origin], account_id: str) -> ResolvedUrl:
 
 
 def _anchor(fragment: str) -> int | None:
-    """Step 7."""
-    if not fragment.startswith("__recording_"):
+    """Step 7.
+
+    A fragment directive (``:~:text=...``) is not part of the anchor; browsers
+    append it and strip it again.
+    """
+    focus = fragment.partition(":~:")[0]
+    if not focus.startswith("__recording_"):
         return None
-    return _parse_id(fragment[len("__recording_") :])
+    return _parse_id(focus[len("__recording_") :])
 
 
 def _match(

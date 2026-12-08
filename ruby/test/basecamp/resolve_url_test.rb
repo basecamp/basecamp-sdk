@@ -19,7 +19,7 @@ class ResolveUrlTest < Minitest::Test
   end
 
   def test_the_vectors_are_all_here
-    assert_equal 378, VECTORS["cases"].size
+    assert_equal 404, VECTORS["cases"].size
     assert VECTORS["cases"].any? { |c| c["expect"]["error"] }
     assert VECTORS["cases"].any? { |c| c["expect"]["anchor"] }
   end
@@ -113,7 +113,7 @@ class ResolveUrlTest < Minitest::Test
     Basecamp::ResourceRoutes::ROUTES.each do |route|
       source = services.find { |s| s.include?("operation: #{route[:operation].inspect}") }
       assert source, "#{route[:operation]}: no generated service calls it"
-      method = source[/def (\w+)\(([^)]*)\)\n\s+with_operation\([^\n]*\n[^\n]*operation: #{Regexp.escape(route[:operation].inspect)}/, 2]
+      method = source[/def (\w+)\(([^)]*)\)\n\s+(?:with_operation|wrap_paginated)\([^\n]*\n(?:\s+params = [^\n]*\n)?[^\n]*operation: #{Regexp.escape(route[:operation].inspect)}/, 2]
       assert method, "#{route[:operation]}: no generated method found"
       keywords = method.scan(/(\w+):(?!\s*nil)/).flatten.map(&:to_sym) - [ :request_options ]
 
@@ -122,7 +122,7 @@ class ResolveUrlTest < Minitest::Test
   end
 
   def test_the_kinds_are_the_routes_kinds
-    assert_equal 50, Basecamp::ResourceRoutes::KINDS.size
+    assert_equal 54, Basecamp::ResourceRoutes::KINDS.size
     assert_equal Basecamp::ResourceRoutes::ROUTES.map { |route| route[:kind] }, Basecamp::ResourceRoutes::KINDS
   end
 

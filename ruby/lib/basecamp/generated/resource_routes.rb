@@ -30,7 +30,9 @@ module Basecamp
       :folder,
       :gauge_needle,
       :google_document,
+      :hill_chart,
       :hill_chart_version,
+      :hill_chart_versions,
       :inbox,
       :inbox_forward,
       :inbox_forward_reply,
@@ -41,6 +43,7 @@ module Basecamp
       :ping,
       :project,
       :project_construction,
+      :project_timesheet,
       :question,
       :question_answer,
       :questionnaire,
@@ -48,6 +51,7 @@ module Basecamp
       :schedule,
       :schedule_entry,
       :schedule_entry_occurrence,
+      :subscription,
       :subtask,
       :template,
       :template_library_copy,
@@ -309,6 +313,18 @@ module Basecamp
         ].freeze
       }.freeze,
       {
+        kind: :hill_chart,
+        name: "HillChart",
+        operation: "GetHillChart",
+        labels: [
+          { name: "todosetId", key: :todoset_id, type: :integer }.freeze,
+        ].freeze,
+        paths: [
+          "todosets/{todosetId}/hill",
+          "buckets/{bucketId}/todosets/{todosetId}/hill",
+        ].freeze
+      }.freeze,
+      {
         kind: :hill_chart_version,
         name: "HillChartVersion",
         operation: "GetHillChartVersion",
@@ -319,6 +335,18 @@ module Basecamp
         paths: [
           "todosets/{todosetId}/hills/versions/{versionId}",
           "buckets/{bucketId}/todosets/{todosetId}/hills/versions/{versionId}",
+        ].freeze
+      }.freeze,
+      {
+        kind: :hill_chart_versions,
+        name: "HillChartVersions",
+        operation: "ListHillChartVersions",
+        labels: [
+          { name: "todosetId", key: :todoset_id, type: :integer }.freeze,
+        ].freeze,
+        paths: [
+          "todosets/{todosetId}/hills/versions",
+          "buckets/{bucketId}/todosets/{todosetId}/hills/versions",
         ].freeze
       }.freeze,
       {
@@ -440,6 +468,17 @@ module Basecamp
         ].freeze
       }.freeze,
       {
+        kind: :project_timesheet,
+        name: "ProjectTimesheet",
+        operation: "GetProjectTimesheet",
+        labels: [
+          { name: "projectId", key: :project_id, type: :integer }.freeze,
+        ].freeze,
+        paths: [
+          "projects/{projectId}/timesheet",
+        ].freeze
+      }.freeze,
+      {
         kind: :question,
         name: "Question",
         operation: "GetQuestion",
@@ -523,6 +562,18 @@ module Basecamp
         paths: [
           "schedule_entries/{entryId}/occurrences/{date}",
           "buckets/{bucketId}/schedule_entries/{entryId}/occurrences/{date}",
+        ].freeze
+      }.freeze,
+      {
+        kind: :subscription,
+        name: "Subscription",
+        operation: "GetSubscription",
+        labels: [
+          { name: "recordingId", key: :recording_id, type: :integer }.freeze,
+        ].freeze,
+        paths: [
+          "recordings/{recordingId}/subscription",
+          "buckets/{bucketId}/recordings/{recordingId}/subscription",
         ].freeze
       }.freeze,
       {
