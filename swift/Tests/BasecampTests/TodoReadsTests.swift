@@ -1,7 +1,7 @@
 import XCTest
 
 @testable import Basecamp
-@testable import BasecampCore
+@testable import BasecampSDKCore
 
 /// The expanded to-do list read, the to-do set read and the loose to-do list.
 /// Bodies are the shared fixtures in `spec/fixtures/`, read relative to this file.

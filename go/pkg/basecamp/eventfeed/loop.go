@@ -986,7 +986,7 @@ func (l *loop) runCycle(delay time.Duration) cycleOutcome {
 	hs := l.cfg.clock.NewTimer(handshakeDeadline, timerHandshakeDeadline)
 	at.phase = hs
 	l.setState(stateConnecting)
-	if derr := checkCableURL(ticket.URL); derr != nil {
+	if derr := checkCableURL(ticket.URL, l.cfg.devHosts); derr != nil {
 		hs.Stop()
 		return cycleOutcome{kind: outcomeTerminal, term: &TerminalError{
 			Reason: ReasonInvalidCableURL, Msg: derr.Reason, Err: derr,

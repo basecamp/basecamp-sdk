@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/basecamp/actioncable-go"
+
+	"github.com/basecamp/basecamp-sdk/go/pkg/basecamp/internal/devhosts"
 )
 
 // WebSocketTransport is the default CableTransport: actioncable-go's
@@ -23,7 +25,9 @@ import (
 // of it is read in. No error it returns ever carries the dialed URL's query
 // string: the ticket rides in it.
 //
-// It is deliberately configuration-free. A host that needs different dial
+// It is deliberately configuration-free. The one setting it carries, the
+// development hosts ws:// may reach, is not public: New sets it on the
+// transport it builds by default from WithDevelopmentHosts. A host that needs different dial
 // behavior — a custom root pool for a self-hosted install, a bespoke proxy
 // policy — implements CableTransport itself; that is what the seam is for.
 //
@@ -40,7 +44,12 @@ import (
 // itself, so nothing ambient can ride along. It consults no proxy for the
 // same reason: a CONNECT target is a server-selected host, and any
 // server-controlled component can be the ticket.
-type WebSocketTransport struct{}
+type WebSocketTransport struct {
+	// devHosts are the development hosts ws:// may reach, set only on the
+	// transport New builds by default (WithDevelopmentHosts). A
+	// WebSocketTransport a host builds holds none.
+	devHosts *devhosts.Set
+}
 
 var _ CableTransport = (*WebSocketTransport)(nil)
 
@@ -68,7 +77,7 @@ func (t *WebSocketTransport) Dial(ctx context.Context, wsURL string, maxFrameByt
 	if maxFrameBytes <= 0 {
 		return nil, usageError("cable dial max frame bytes must be positive")
 	}
-	if derr := checkCableURL(wsURL); derr != nil {
+	if derr := checkCableURL(wsURL, t.devHosts); derr != nil {
 		return nil, derr
 	}
 	if err := ctx.Err(); err != nil {

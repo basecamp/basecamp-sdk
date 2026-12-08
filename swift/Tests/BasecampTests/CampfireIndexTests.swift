@@ -1,7 +1,7 @@
 import XCTest
 
 @testable import Basecamp
-@testable import BasecampCore
+@testable import BasecampSDKCore
 @testable import BasecampRecordingSummaries
 
 /// The discovery cache's own contract.

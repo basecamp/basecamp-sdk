@@ -873,7 +873,8 @@ internal class BasecampHttpClient(
     /**
      * Attach-point backstop: refuse to attach credentials to a foreign origin.
      * Localhost is carved out for dev/test. Mirrors the same-origin guard used
-     * for pagination Link headers.
+     * for pagination Link headers. Development HTTP hosts get no such carve-out
+     * (an HTTPS exemption only): a listed host is reached only as the base origin.
      */
     private fun requireSameOrigin(url: String) {
         if (!isLocalhost(url) && !isSameOrigin(url, config.baseUrl)) {

@@ -122,6 +122,25 @@ type ConfigOverrides struct {
 	// "no retries, exactly one attempt" — and an int would make it
 	// indistinguishable from absent, silently restoring the runner default.
 	MaxRetries *int `json:"maxRetries"`
+	// DevelopmentHTTPHosts are passed through WithDevelopmentHTTPHosts. Such
+	// a case's base URL can name a host that does not resolve, so its
+	// requests are dialed to the mock server whatever their host
+	// (routeAllToMock).
+	DevelopmentHTTPHosts []string `json:"developmentHttpHosts"`
+}
+
+// routeAllToMock is a transport that dials every request, whatever its host,
+// to the mock server's listener: a development-host case names a LAN host
+// (e.g. 3.basecamp.10.0.1.1.nip.io) the runner cannot reach. Used only for
+// cases that set developmentHttpHosts.
+func routeAllToMock(server *httptest.Server) *http.Transport {
+	addr := server.Listener.Addr().String()
+	return &http.Transport{
+		DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
+			var d net.Dialer
+			return d.DialContext(ctx, network, addr)
+		},
+	}
 }
 
 // MockResponse defines a single mock HTTP response.
@@ -579,7 +598,11 @@ func runTest(tc TestCase) TestResult {
 		defer func() {
 			if r := recover(); r != nil {
 				msg := fmt.Sprintf("%v", r)
-				if strings.HasPrefix(msg, "basecamp: base URL must use HTTPS") ||
+				var usage *basecamp.Error
+				if err, ok := r.(error); ok && errors.As(err, &usage) && usage.Code == basecamp.CodeUsage {
+					// e.g. a malformed WithDevelopmentHTTPHosts entry
+					opResult.err = usage
+				} else if strings.HasPrefix(msg, "basecamp: base URL must use HTTPS") ||
 					strings.HasPrefix(msg, "basecamp: timeout must be positive") ||
 					strings.HasPrefix(msg, "basecamp: max retries must not be negative") ||
 					strings.HasPrefix(msg, "basecamp: max pages must be positive") {
@@ -603,8 +626,14 @@ func runTest(tc TestCase) TestResult {
 		if tc.ConfigOverrides != nil && tc.ConfigOverrides.MaxPages > 0 {
 			opts = append(opts, basecamp.WithMaxPages(tc.ConfigOverrides.MaxPages))
 		}
+		var inner http.RoundTripper = http.DefaultTransport
+		if tc.ConfigOverrides != nil && len(tc.ConfigOverrides.DevelopmentHTTPHosts) > 0 {
+			opts = append(opts, basecamp.WithDevelopmentHTTPHosts(tc.ConfigOverrides.DevelopmentHTTPHosts...))
+			inner = routeAllToMock(server)
+			opts = append(opts, basecamp.WithTransport(inner))
+		}
 		if tc.RequestOptions != nil {
-			opts = append(opts, basecamp.WithTransport(probeTransport{inner: http.DefaultTransport}))
+			opts = append(opts, basecamp.WithTransport(probeTransport{inner: inner}))
 		}
 		client := basecamp.NewClient(cfg, tp, opts...)
 		account := client.ForAccount(testAccountID)

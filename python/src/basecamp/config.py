@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import math
 import os
+from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any
 
@@ -86,13 +87,29 @@ class Config:
     base_delay: float = DEFAULT_BASE_DELAY
     max_jitter: float = DEFAULT_MAX_JITTER
     max_pages: int = DEFAULT_MAX_PAGES
+    #: Hosts this client may reach over plain http, as it may localhost: a
+    #: phone or simulator talking to a local Basecamp over a LAN name such as
+    #: ``3.basecamp.10.0.1.1.nip.io``. Set it only in debug builds, in code;
+    #: it is never read from the environment. Each entry is a bare host (no
+    #: scheme, port, path or wildcard), matched exactly and case-insensitively,
+    #: on any port. It exempts those hosts from HTTPS only, never from the
+    #: same-origin checks. Any iterable of str; stored as a lowercased frozenset.
+    development_http_hosts: Iterable[str] = frozenset()
 
     def __post_init__(self) -> None:
         # Normalize trailing slash
         object.__setattr__(self, "base_url", self.base_url.rstrip("/"))
+        object.__setattr__(
+            self,
+            "development_http_hosts",
+            _security.normalize_development_http_hosts(self.development_http_hosts),
+        )
 
-        # HTTPS enforcement (skip for default URL and localhost)
-        if self.base_url != DEFAULT_BASE_URL.rstrip("/") and not _security.is_localhost(self.base_url):
+        # HTTPS enforcement (skip for the default URL, localhost and a listed
+        # development host)
+        if self.base_url != DEFAULT_BASE_URL.rstrip("/") and not _security.permits_cleartext(
+            self.base_url, self.development_http_hosts
+        ):
             _security.require_https(self.base_url, "base URL")
 
         # Validation

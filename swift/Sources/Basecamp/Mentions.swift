@@ -1,7 +1,7 @@
 import Foundation
 // Re-exported so `import BasecampMentions` alone names what this module's
 // API is spelled in: the client and Person (core), and CommentsService.
-@_exported import BasecampCore
+@_exported import BasecampSDKCore
 @_exported import BasecampComments
 import BasecampPeople
 

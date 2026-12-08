@@ -20,7 +20,7 @@ import metadata from "./generated/metadata.js";
 import type { OperationInfo } from "./hooks.js";
 import { createDefaultTransport, noteConfiguredBody, noteSentOnce, recordCredentialHeaders, refuseUnsendableCredentials, setBodyReopener } from "./redirect.js";
 import { applyConfigure, bindRequestOptions, type RequestOptions } from "./request-options.js";
-import { assertCredentialBaseUrl, assertRequestTimeoutMs, isSameOriginAllowingLocalhost } from "./security.js";
+import { assertCredentialBaseUrl, assertRequestTimeoutMs, isSameOriginAllowingLocalhost, normalizeDevelopmentHttpHosts } from "./security.js";
 import {
   DEFAULT_RETRY_CONFIG,
   DOWNLOAD_RETRY_CONFIG,
@@ -398,6 +398,13 @@ export interface DefaultExecutorOptions {
    * for development, as for the client.
    */
   baseUrl?: string;
+  /**
+   * Hosts whose `baseUrl` may use plain `http://`, as for the client's
+   * `developmentHttpHosts`: exact, case-insensitive bare hosts, any port.
+   * Set it only in debug builds. It exempts them from HTTPS only: a request
+   * off `baseUrl`'s origin is still refused, to a listed host too.
+   */
+  developmentHttpHosts?: readonly string[];
 }
 
 /** The operation a download's hop 1 is sent as, which no executor follows. */
@@ -472,7 +479,7 @@ export function defaultExecutor(options: DefaultExecutorOptions = {}): RequestEx
   const baseUrl = options.baseUrl ?? DEFAULT_BASE_URL;
   // The configuration a client refuses is refused here too, before any send:
   // this executor holds the credential.
-  assertCredentialBaseUrl(baseUrl);
+  assertCredentialBaseUrl(baseUrl, normalizeDevelopmentHttpHosts(options.developmentHttpHosts));
   assertRequestTimeoutMs(requestTimeoutMs);
 
   const execute = async (request: ExecutorRequest): Promise<Response> => {

@@ -1,4 +1,4 @@
-import BasecampCore
+import BasecampSDKCore
 import BasecampProjects
 import Foundation
 #if canImport(FoundationNetworking)

@@ -1,7 +1,7 @@
 import XCTest
 
 @testable import Basecamp
-@testable import BasecampCore
+@testable import BasecampSDKCore
 
 /// External links (doors). Bodies are the shared fixtures in `spec/fixtures/doors/`:
 /// bc3's documented examples, read relative to this file.

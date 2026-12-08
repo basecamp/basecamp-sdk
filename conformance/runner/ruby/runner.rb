@@ -1895,6 +1895,18 @@ class TestRunner
       @tracker.record_foreign!
       responder.call(request)
     end
+
+    # Every other listed development host shares the queue and the recording
+    # too, at any port, so a request the SDK wrongly sends to one is counted
+    # (requestCount, urlOrigin) rather than raised as an unstubbed-host error
+    # that a refusal case would also accept.
+    # The API origin's own host is left out: a request to it on another
+    # scheme or port must stay unstubbed, so a case on a listed base still
+    # pins the origin the SDK dialed.
+    api_host = URI(api_origin).host
+    Array(@test.dig("configOverrides", "developmentHttpHosts")).reject { |host| host.downcase == api_host }.each do |host|
+      WebMock.stub_request(:any, %r{\Ahttps?://#{Regexp.escape(host.downcase)}(:\d+)?/}).to_return(&responder)
+    end
   end
 
   # The runner's second mock origin, which {{foreignOrigin}} resolves to: an
@@ -2457,6 +2469,9 @@ class ConformanceRunner
     # cap would silently get the default and pass while testing nothing.
     config_opts[:max_pages] = overrides["maxPages"] if overrides.key?("maxPages")
     config_opts[:max_retries] = overrides["maxRetries"] if overrides.key?("maxRetries")
+    # Through the SDK's own option. A listed host need not resolve: the stubs
+    # key on api_origin, so WebMock answers whatever host the base URL names.
+    config_opts[:development_http_hosts] = overrides["developmentHttpHosts"] if overrides.key?("developmentHttpHosts")
 
     begin
       config = Basecamp::Config.new(**config_opts)

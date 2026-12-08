@@ -144,6 +144,12 @@ public final class BasecampClient: Sendable {
         hooks: (any BasecampHooks)? = nil,
         signedDownloadTransport: (any Transport)? = nil
     ) throws {
+        // The one public initializer that can throw refuses a non-HTTPS base
+        // URL here; the others cannot add `throws` without breaking every
+        // caller, so `init(auth:…)` still traps on the same check.
+        if let refusal = Self.baseURLRefusal(config) {
+            throw BasecampError.usage(message: refusal, hint: Self.baseURLHint)
+        }
         guard !config.enableCache else {
             throw BasecampError.usage(
                 message: "enableCache cannot be combined with a RequestExecutor: the ETag cache belongs to the default executor",
@@ -171,12 +177,11 @@ public final class BasecampClient: Sendable {
         let effectiveTransport = transport ?? URLSessionTransport()
         let cache = config.enableCache ? ETagCache() : nil
 
-        // Validate base URL uses HTTPS, with the shared localhost carve-out
-        // (loopback, *.localhost per RFC 6761, HTTP(S)-only) for dev/test.
-        if let url = URL(string: effectiveConfig.baseURL) {
-            if url.scheme?.lowercased() != "https" && !isLocalhost(effectiveConfig.baseURL) {
-                preconditionFailure("Base URL must use HTTPS: \(effectiveConfig.baseURL)")
-            }
+        // Validate base URL uses HTTPS. A trap, not a throw: the public
+        // initializers that reach here without throwing cannot gain `throws`
+        // without breaking their callers (the executor one has already thrown).
+        if let refusal = Self.baseURLRefusal(effectiveConfig) {
+            preconditionFailure(refusal)
         }
 
         self.config = effectiveConfig
@@ -190,6 +195,20 @@ public final class BasecampClient: Sendable {
             appExecutor: executor
         )
     }
+
+    /// Why `config`'s base URL is refused, or nil: it must use HTTPS, save
+    /// the carve-out `permitsCleartext` makes (localhost, loopback,
+    /// `*.localhost`, and `developmentHTTPHosts`). A string `URL(string:)`
+    /// cannot parse is not refused here, as before.
+    static func baseURLRefusal(_ config: BasecampConfig) -> String? {
+        guard let url = URL(string: config.baseURL) else { return nil }
+        if url.scheme?.lowercased() == "https" { return nil }
+        if permitsCleartext(config.baseURL, developmentHosts: config.developmentHTTPHosts) { return nil }
+        return "Base URL must use HTTPS: \(config.baseURL)"
+    }
+
+    static let baseURLHint =
+        "Use an https base URL; for a local server in a debug build, name its host in BasecampConfig.developmentHTTPHosts."
 
     /// Returns an `AccountClient` bound to the specified Basecamp account.
     ///

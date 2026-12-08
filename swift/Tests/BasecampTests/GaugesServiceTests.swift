@@ -1,6 +1,6 @@
 import XCTest
 @testable import Basecamp
-@testable import BasecampCore
+@testable import BasecampSDKCore
 
 /// Tests for the generated `GaugesService`: all seven wire operations, each
 /// with a happy path and a mapped-error path.

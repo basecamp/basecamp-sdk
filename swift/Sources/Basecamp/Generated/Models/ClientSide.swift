@@ -1,6 +1,6 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
-import BasecampCore
+import BasecampSDKCore
 
 /// Deprecated: This shape is deprecated since 2024-01: Use Client Visibility feature instead
 public struct ClientSide: Codable, Sendable {

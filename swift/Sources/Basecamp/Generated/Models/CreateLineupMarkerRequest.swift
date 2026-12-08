@@ -1,6 +1,6 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
-import BasecampCore
+import BasecampSDKCore
 
 public struct CreateLineupMarkerRequest: Codable, Sendable {
     public let date: String

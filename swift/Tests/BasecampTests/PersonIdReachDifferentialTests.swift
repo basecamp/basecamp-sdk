@@ -2,7 +2,7 @@ import Foundation
 import XCTest
 
 @testable import Basecamp
-@testable import BasecampCore
+@testable import BasecampSDKCore
 
 /// Where the one-pass person decode reaches, against where the body rewrite did.
 ///

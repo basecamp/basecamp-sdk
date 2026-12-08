@@ -1,6 +1,6 @@
 import XCTest
 @testable import Basecamp
-@testable import BasecampCore
+@testable import BasecampSDKCore
 
 /// SPEC §13 "Per-Call Request Options": the options reach the transport on
 /// every request a call makes, caller headers are validated once up front, and

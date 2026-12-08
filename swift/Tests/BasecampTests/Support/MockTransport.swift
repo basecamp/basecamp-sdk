@@ -1,6 +1,6 @@
 import Foundation
 @testable import Basecamp
-@testable import BasecampCore
+@testable import BasecampSDKCore
 
 /// A mock transport for testing that records requests and returns predefined responses.
 ///

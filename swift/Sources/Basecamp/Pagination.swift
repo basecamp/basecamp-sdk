@@ -265,3 +265,23 @@ func isLocalhost(_ urlString: String) -> Bool {
     }
     return host == "localhost" || host == "127.0.0.1" || host == "::1" || host.hasSuffix(".localhost")
 }
+
+/// Whether a URL may use plain HTTP (SPEC §9): it is HTTP(S) and either
+/// localhost-class (`isLocalhost`) or on a host named in
+/// `developmentHosts` (`BasecampConfig.developmentHTTPHosts`, lowercased),
+/// matched exactly on the host `URL(string:)` parses, any port.
+///
+/// A scheme exemption only. Localhost keeps its wider carve-out where callers
+/// test `isLocalhost` alone; a listed host still has to pass every
+/// same-origin check, so callers test this after (or beside) that check,
+/// never in place of it.
+func permitsCleartext(_ urlString: String, developmentHosts: Set<String>) -> Bool {
+    if isLocalhost(urlString) { return true }
+    guard !developmentHosts.isEmpty,
+          let url = URL(string: urlString),
+          let host = url.host?.lowercased() else { return false }
+    switch url.scheme?.lowercased() {
+    case "http", "https": return developmentHosts.contains(host)
+    default: return false
+    }
+}

@@ -14,7 +14,7 @@ import metadata from "./generated/metadata.js";
 import { PATH_TO_OPERATION } from "./generated/path-mapping.js";
 import type { BasecampHooks, OperationInfo, RequestResult } from "./hooks.js";
 import { BasecampError, Errors, noteCacheDirective } from "./errors.js";
-import { assertCredentialBaseUrl, assertRequestTimeoutMs, requireSameOrigin } from "./security.js";
+import { assertCredentialBaseUrl, assertRequestTimeoutMs, normalizeDevelopmentHttpHosts, requireSameOrigin } from "./security.js";
 import { parseNextLink, resolveURL, isSameOrigin, DEFAULT_MAX_PAGES, assertValidMaxPages } from "./pagination-utils.js";
 import type { Page } from "./pagination.js";
 import { type AuthStrategy, bearerAuth } from "./auth-strategy.js";
@@ -410,6 +410,23 @@ export interface BasecampClientOptions {
   /** Maximum pages to follow during auto-pagination (defaults to 10,000) */
   maxPages?: number;
   /**
+   * Hosts that may use plain `http://` as localhost may, so an app on a
+   * physical device can reach a local Basecamp over a LAN name (for example
+   * `["3.basecamp.10.0.1.1.nip.io"]` for a `baseUrl` of
+   * `http://3.basecamp.10.0.1.1.nip.io:3001/12345`). Set it only in debug
+   * builds; it is read from code alone, never from the environment.
+   *
+   * Each entry is a bare host, matched exactly and case-insensitively, on any
+   * port: no scheme, port, path or wildcard, and a listed host does not admit
+   * its subdomains. A malformed entry is refused with `usage` at construction.
+   * It exempts these hosts from HTTPS only, never from the same-origin rule:
+   * a pagination Link, absolute URL or redirect to another host, listed or
+   * not, is refused as before, and an https base still never follows a
+   * redirect down to http. Like Apple's ATS `NSExceptionDomains` or Android's
+   * `network_security_config` `cleartextTrafficPermitted`. Defaults to none.
+   */
+  developmentHttpHosts?: readonly string[];
+  /**
    * The transport every service-method request to the API origin is handed
    * to: each attempt of each call, each page a walk follows, and multipart
    * uploads. Receives a fully built `Request` (auth, User-Agent, caller
@@ -452,7 +469,7 @@ export interface BasecampClientOptions {
   executor?: RequestExecutor;
 }
 
-export const VERSION = "0.41.0";
+export const VERSION = "0.42.0";
 export const API_VERSION = "2026-11-29";
 const DEFAULT_USER_AGENT = `basecamp-sdk-ts/${VERSION} (api:${API_VERSION})`;
 
@@ -489,6 +506,7 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
     fetch: customFetch,
     signedDownloadFetch,
     executor,
+    developmentHttpHosts,
   } = options;
 
   if (signedDownloadFetch !== undefined && typeof signedDownloadFetch !== "function") {
@@ -561,8 +579,11 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
   const transport: (request: Request) => Promise<Response> =
     customFetch ?? createDefaultTransport(undefined, undefined, credentialHeaders);
 
-  // Validate configuration (skip HTTPS check for localhost in dev/test)
-  if (baseUrl) assertCredentialBaseUrl(baseUrl);
+  // Validate configuration (skip HTTPS check for localhost and listed
+  // development hosts in dev/test)
+  // A malformed development host is refused here, never ignored.
+  const developmentHosts = normalizeDevelopmentHttpHosts(developmentHttpHosts);
+  if (baseUrl) assertCredentialBaseUrl(baseUrl, developmentHosts);
 
   // One lifecycle, shared between the retrying fetch and the lifecycle
   // middleware: the fetch owns every attempt's start and each abandoned

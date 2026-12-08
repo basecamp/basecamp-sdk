@@ -296,7 +296,10 @@ module Basecamp
     # @return [Response]
     def get_absolute(url, params: {})
       refuse_credentialed_absolute_under_executor!
-      Security.require_https_unless_localhost!(url, "absolute URL")
+      # A listed development host is exempt from HTTPS here; build_url still
+      # holds it to the base URL's origin.
+      Security.require_https_unless_localhost!(url, "absolute URL", \
+        development_hosts: @config.development_http_hosts)
 
       allow_cross_origin = url == Security::LAUNCHPAD_AUTHORIZATION_URL
       request(:get, url, params: params, allow_cross_origin: allow_cross_origin)
@@ -1840,11 +1843,15 @@ module Basecamp
 
         raise Basecamp::UsageError.new("URL origin does not match configured base URL: #{Security.truncate(path)}")
       elsif lower_path.start_with?("http://")
-        # Localhost may use plain HTTP for local development; every other host
-        # must use HTTPS.
-        return path if Security.localhost?(path)
+        # Localhost may use plain HTTP for local development, as may a listed
+        # development host — but only on the base URL's origin: the listed
+        # hosts are exempt from HTTPS, never from the same-origin rule that
+        # localhost waives. Every other host must use HTTPS.
+        development_host = Security.development_host?(path, @config.development_http_hosts)
+        return path if Security.localhost?(path) || (development_host && Security.same_origin?(path, @config.base_url))
 
-        raise Basecamp::UsageError.new("URL must use HTTPS: #{Security.truncate(path)}")
+        reason = development_host ? "URL origin does not match configured base URL" : "URL must use HTTPS"
+        raise Basecamp::UsageError.new("#{reason}: #{Security.truncate(path)}")
       end
 
       path = "/#{path}" unless path.start_with?("/")

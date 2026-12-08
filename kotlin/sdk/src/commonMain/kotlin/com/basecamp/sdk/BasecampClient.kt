@@ -71,6 +71,16 @@ class BasecampClientBuilder {
     /** Observability hooks. */
     var hooks: BasecampHooks = NoopHooks
 
+    /**
+     * Hosts allowed to use plain http (see [BasecampConfig.developmentHttpHosts]).
+     * Set it only in debug builds: e.g.
+     * `developmentHttpHosts = setOf("3.basecamp.10.0.1.1.nip.io")` with
+     * `baseUrl = "http://3.basecamp.10.0.1.1.nip.io:3001"`. Exact host match,
+     * any port; an HTTPS exemption only, never a same-origin one. A malformed
+     * entry fails [build] with an IllegalArgumentException.
+     */
+    var developmentHttpHosts: Set<String> = emptySet()
+
     /** Custom Ktor [HttpClientEngine] (e.g., for testing with MockEngine). */
     var engine: HttpClientEngine? = null
 
@@ -151,10 +161,11 @@ class BasecampClientBuilder {
             timeout = timeout,
             maxRetries = maxRetries,
             maxPages = maxPages,
+            developmentHttpHosts = developmentHttpHosts,
         )
 
-        // Validate HTTPS (allow localhost for testing)
-        if (!isLocalhost(baseUrl)) {
+        // Validate HTTPS (allow localhost and the listed development hosts)
+        if (!permitsCleartext(baseUrl, config.normalizedDevelopmentHttpHosts)) {
             val parsed = Url(baseUrl)
             require(parsed.protocol == URLProtocol.HTTPS) {
                 "Base URL must use HTTPS: $baseUrl"

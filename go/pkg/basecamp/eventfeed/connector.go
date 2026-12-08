@@ -8,6 +8,8 @@ import (
 	"net/url"
 	"sync"
 	"time"
+
+	"github.com/basecamp/basecamp-sdk/go/pkg/basecamp/internal/devhosts"
 )
 
 // Connector-owned constants (SPEC.md §23 "Constants" / Appendix A's
@@ -190,6 +192,11 @@ type config struct {
 	// claimTerminal serializes the publication of a terminal element against
 	// Close. Installed by Events, which is the only thing that builds a run.
 	claimTerminal func() bool
+	// devHosts are the development hosts (WithDevelopmentHosts) that may use
+	// http for the origin and ws for the cable URL; devHostsErr is the first
+	// malformed entry, refused by validateConfig.
+	devHosts    *devhosts.Set
+	devHostsErr error
 }
 
 // Option configures a Connector, functional-options house style (SPEC.md §23
@@ -251,6 +258,28 @@ func WithLiveBufferCapacity(n int) Option { return func(c *config) { c.liveBuffe
 // registered, every semantic signal is terminal (SPEC.md §23 "Semantic
 // Signals").
 func WithSignalHandler(h SignalHandler) Option { return func(c *config) { c.handler = h } }
+
+// WithDevelopmentHosts names hosts that, like localhost, may use plain http
+// for the API base origin and ws:// for the cable URL — the Event Feed's side
+// of basecamp.WithDevelopmentHTTPHosts, with the same entry rules (bare hosts,
+// exact case-insensitive match, any port). Set it only in debug builds. It is
+// an HTTPS exemption only: continuation and resume URLs must still be on the
+// origin. Live.Connect passes the hosts its client was built with; a host
+// calling New directly passes them here. A malformed entry fails New with a
+// usage error. Repeated options add to the set. The default WebSocketTransport
+// New builds honors them; one a host builds itself (WithTransport) does not.
+func WithDevelopmentHosts(hosts ...string) Option {
+	set, err := devhosts.Parse(hosts)
+	return func(c *config) {
+		if err != nil {
+			if c.devHostsErr == nil {
+				c.devHostsErr = err
+			}
+			return
+		}
+		c.devHosts = c.devHosts.Union(set)
+	}
+}
 
 // WithObserver registers lifecycle observability callbacks.
 func WithObserver(o Observer) Option { return func(c *config) { c.observer = o } }
@@ -386,14 +415,14 @@ func New(origin, accountID string, minter TicketMinter, polls PollSource, opts .
 	for _, opt := range opts {
 		opt(&cfg)
 	}
+	if err := validateConfig(&cfg); err != nil {
+		return nil, err
+	}
 	if cfg.transport == nil {
-		cfg.transport = &WebSocketTransport{}
+		cfg.transport = &WebSocketTransport{devHosts: cfg.devHosts}
 	}
 	if cfg.clock == nil {
 		cfg.clock = SystemClock()
-	}
-	if err := validateConfig(&cfg); err != nil {
-		return nil, err
 	}
 	return &Connector{cfg: cfg}, nil
 }
@@ -420,7 +449,10 @@ func validateConfig(cfg *config) error {
 	if err != nil {
 		return usageError(err.Error())
 	}
-	if err := checkOriginScheme(canonical); err != nil {
+	if cfg.devHostsErr != nil {
+		return usageError(cfg.devHostsErr.Error())
+	}
+	if err := checkOriginScheme(canonical, cfg.devHosts); err != nil {
 		return err
 	}
 	cfg.origin = canonical
@@ -489,7 +521,8 @@ func validateConfig(cfg *config) error {
 
 // checkOriginScheme applies §23's Security Invariants to the configured base
 // origin: https:// everywhere, http:// only for the §9 localhost/loopback
-// carve-out — the same line checkCableURL draws for the cable URL (wss://
+// carve-out or a listed development host (WithDevelopmentHosts) — the same
+// line checkCableURL draws for the cable URL (wss://
 // with the same carve-out, via the same isLoopbackHost test) and the main Go
 // client draws for its base URL. The origin is not merely where requests go:
 // it is the trust anchor §8's same-origin algorithm validates every `next`
@@ -497,7 +530,7 @@ func validateConfig(cfg *config) error {
 // cleartext continuation same-origin-valid and hand it to the authenticated
 // poll seam. Its input is the canonical form, already lowercased with the
 // default port stripped.
-func checkOriginScheme(canonical string) error {
+func checkOriginScheme(canonical string, dev *devhosts.Set) error {
 	u, err := url.Parse(canonical)
 	if err != nil {
 		return usageError(fmt.Sprintf("unparseable origin %q", canonical))
@@ -506,10 +539,10 @@ func checkOriginScheme(canonical string) error {
 	case "https":
 		return nil
 	case "http":
-		if isLoopbackHost(u.Hostname()) {
+		if permitsCleartextHost(u.Hostname(), dev) {
 			return nil
 		}
-		return usageError("the API base origin must use https (http is allowed only for localhost), got " + canonical)
+		return usageError("the API base origin must use https (http is allowed only for localhost or a development host), got " + canonical)
 	default:
 		// The scheme is structural, never secret — safe to name.
 		return usageError("the API base origin scheme " + `"` + u.Scheme + `"` + " is not http(s)")

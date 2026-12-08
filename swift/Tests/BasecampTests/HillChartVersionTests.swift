@@ -1,7 +1,7 @@
 import XCTest
 
 @testable import Basecamp
-@testable import BasecampCore
+@testable import BasecampSDKCore
 
 /// A hill chart's progress updates (BC3 #13620, and posting one, BC3 #14214). Bodies are the shared
 /// fixtures in `spec/fixtures/hill_charts/`: bc3's documented examples, plus

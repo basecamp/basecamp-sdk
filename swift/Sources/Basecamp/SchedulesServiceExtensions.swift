@@ -1,6 +1,6 @@
 // Hand-written merge-safe update / edit surface for SchedulesService.
 import Foundation
-import BasecampCore
+import BasecampSDKCore
 
 /// Request parameters for the merge-safe
 /// ``SchedulesService/updateEntry(entryId:req:)``.

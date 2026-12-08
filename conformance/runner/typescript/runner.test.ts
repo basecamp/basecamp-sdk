@@ -104,6 +104,7 @@ interface TestCase {
     maxItems?: number;
     page?: number;
     maxRetries?: number;
+    developmentHttpHosts?: string[];
   };
   /** SPEC §13 per-call request options the runner attaches to the case's call. */
   requestOptions?: {
@@ -2151,7 +2152,24 @@ function installMockHandlers(tc: TestCase): {
     return respond(info);
   });
 
-  server.use(handler, foreignHandler);
+  // Every other listed development host shares the queue and the recording
+  // too, at any port, so a request the SDK wrongly sends to one is counted
+  // (requestCount, urlOrigin) rather than failing as an unhandled request
+  // that a refusal case would also accept.
+  // The API origin's own host is left out: a request to it on another scheme
+  // or port must stay unhandled, so a case on a listed base still pins the
+  // origin the SDK dialed.
+  const apiHost = new URL(origin).hostname;
+  const devHostHandlers = (tc.configOverrides?.developmentHttpHosts ?? [])
+    .filter((host) => host.toLowerCase() !== apiHost)
+    .map((host) =>
+      http.all(
+        new RegExp(`^https?://${host.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(:\\d+)?/`),
+        respond,
+      ),
+    );
+
+  server.use(handler, foreignHandler, ...devHostHandlers);
 
   return {
     foreignOrigin,
@@ -3033,6 +3051,12 @@ for (const { filename, tests } of suites) {
             baseUrl,
             enableRetry,
             maxPages: tc.configOverrides?.maxPages,
+            // Passed through the SDK's own option. MSW intercepts by the
+            // base URL's origin, so a listed host that does not resolve
+            // (a nip.io LAN name) still reaches the mock.
+            ...(tc.configOverrides?.developmentHttpHosts
+              ? { developmentHttpHosts: tc.configOverrides.developmentHttpHosts }
+              : {}),
             // The probe transport only where a case carries request options;
             // every other case keeps the default transport.
             ...(tc.requestOptions ? { fetch: probeTransport } : {}),

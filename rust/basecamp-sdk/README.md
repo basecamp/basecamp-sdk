@@ -352,6 +352,40 @@ let report = basecamp_sdk::executor_conformance::run(AppExecutor { network }).aw
 assert!(report.passed(), "{report}");
 ```
 
+## Local development on a device
+
+A phone on the LAN cannot reach `localhost` on your machine, so a debug build talking to a
+local Basecamp uses a LAN name over plain HTTP. Name those hosts with
+[`ClientBuilder::development_http_hosts`], and **set it only in debug builds**:
+
+```rust,no_run
+use basecamp_sdk::{Client, Config};
+
+# fn example() -> Result<(), basecamp_sdk::Error> {
+let mut builder = Client::builder(
+    Config::default().with_base_url("http://3.basecamp.10.0.1.1.nip.io:3001"),
+)
+.access_token("token");
+if cfg!(debug_assertions) {
+    builder = builder.development_http_hosts([
+        "3.basecamp.10.0.1.1.nip.io",
+        "storage.3.basecamp.10.0.1.1.nip.io",
+    ]);
+}
+let client = builder.build()?;
+# drop(client);
+# Ok(())
+# }
+```
+
+Each entry is a bare host (no scheme, port, path or wildcard), matched exactly and
+case-insensitively at any port; a malformed one fails `build` with `usage`. It exempts those
+exact hosts from HTTPS only, as localhost already is, and not from any same-origin check: a
+credential, a pagination `Link` or a server-provided link still goes only to the base URL's
+origin. The second entry above is for a download's signed second hop to local storage. It is
+the SDK's counterpart of Apple ATS's `NSExceptionDomains` and Android's
+`network_security_config` `cleartextTrafficPermitted`, which the app needs as well.
+
 ## Features
 
 | Feature | Default | What it adds |

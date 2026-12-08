@@ -112,8 +112,42 @@ module Basecamp
       false
     end
 
-    def self.require_https_unless_localhost!(url, label = "URL")
-      return if localhost?(url)
+    # Whether +url+ may use plain HTTP: an http(s) URL on a localhost-class
+    # host, or on one of +development_hosts+ (a client's
+    # +development_http_hosts+, already validated and lowercased). The host is
+    # the one URI.parse reads, the parser Faraday dials with, so
+    # "http://listed.test@evil.test/" is evil.test, not listed.test. Exact
+    # match only: listing "a.test" does not admit "x.a.test"; any port.
+    #
+    # This is the HTTPS exemption ONLY. A development host gets no
+    # same-origin waiver: every caller that admits a URL by this predicate
+    # also requires it to be on the base URL's origin unless it is localhost.
+    #
+    # @param url [String]
+    # @param development_hosts [Array<String>, nil]
+    # @return [Boolean]
+    def self.permits_cleartext?(url, development_hosts = nil)
+      localhost?(url) || development_host?(url, development_hosts)
+    end
+
+    # Whether +url+ is an http(s) URL whose host is exactly one of
+    # +development_hosts+ (case-insensitive). See {permits_cleartext?}.
+    # @param url [String]
+    # @param development_hosts [Array<String>, nil]
+    # @return [Boolean]
+    def self.development_host?(url, development_hosts)
+      uri = URI.parse(url.to_s)
+      host = uri.host&.downcase
+      !development_hosts.nil? && !host.nil? &&         %w[http https].include?(uri.scheme&.downcase) &&         development_hosts.include?(host)
+    rescue URI::Error
+      false
+    end
+
+    # +development_hosts+ widens the exemption to a client's listed
+    # development hosts (scheme only; see {permits_cleartext?}). OAuth's free
+    # functions take no client config and pass none.
+    def self.require_https_unless_localhost!(url, label = "URL", development_hosts: nil)
+      return if permits_cleartext?(url, development_hosts)
 
       require_https!(url, label)
     end

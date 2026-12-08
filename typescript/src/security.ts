@@ -177,17 +177,79 @@ export function requireSecureEndpoint(url: string, label: string): void {
 }
 
 /**
- * Refuses a base URL a client may not send credentials to: unparseable, or
- * not HTTPS off localhost (a dev or test server). Usage, at construction.
+ * The validated, normalized form of a `developmentHttpHosts` option: each
+ * entry lowercased, as `URL.hostname` (the parser fetch dials with) spells it.
  */
-export function assertCredentialBaseUrl(baseUrl: string): void {
+export type DevelopmentHttpHosts = ReadonlySet<string>;
+
+const NO_DEVELOPMENT_HOSTS: DevelopmentHttpHosts = new Set();
+
+/**
+ * Validates a `developmentHttpHosts` option and returns its normalized set.
+ * Each entry must be a bare host: no scheme, port, path, query, fragment,
+ * userinfo or wildcard, and not empty. IPv4 literals are accepted. A malformed
+ * entry is refused with `usage`, never ignored.
+ */
+export function normalizeDevelopmentHttpHosts(hosts: unknown): DevelopmentHttpHosts {
+  if (hosts === undefined) return NO_DEVELOPMENT_HOSTS;
+  if (!Array.isArray(hosts)) {
+    throw new BasecampError("usage", "'developmentHttpHosts' must be an array of host names");
+  }
+  const normalized = new Set<string>();
+  for (const entry of hosts as unknown[]) {
+    if (typeof entry !== "string") {
+      throw new BasecampError("usage", "'developmentHttpHosts' entries must be strings");
+    }
+    const host = entry.toLowerCase();
+    // Checked before parsing: the URL parser would read these as a port,
+    // userinfo, path, query or fragment, or (a "*") accept it as a host.
+    const malformed = host === "" || /[\s/\\:@?#*\[\]]/.test(host);
+    let parsed: URL | undefined;
+    if (!malformed) {
+      try {
+        parsed = new URL(`http://${host}/`);
+      } catch {
+        parsed = undefined;
+      }
+    }
+    if (malformed || parsed === undefined || parsed.hostname !== host) {
+      throw new BasecampError(
+        "usage",
+        `Invalid development HTTP host ${JSON.stringify(entry)}: give a bare host name, with no scheme, port, path or wildcard`,
+      );
+    }
+    normalized.add(host);
+  }
+  return normalized;
+}
+
+/**
+ * The one cleartext predicate: true iff `url` is http(s) and its host is
+ * localhost-class or exactly (case-insensitively) a listed development host.
+ * This waives the HTTPS requirement only; it never waives an origin check.
+ */
+export function permitsCleartext(url: URL, developmentHosts: DevelopmentHttpHosts = NO_DEVELOPMENT_HOSTS): boolean {
+  return (
+    (url.protocol === "http:" || url.protocol === "https:") &&
+    (isLocalhost(url.hostname) || developmentHosts.has(url.hostname.toLowerCase()))
+  );
+}
+
+/**
+ * Refuses a base URL a client may not send credentials to: unparseable, or
+ * not HTTPS off localhost (a dev or test server) or a listed development
+ * host. Usage, at construction.
+ */
+export function assertCredentialBaseUrl(baseUrl: string, developmentHosts?: DevelopmentHttpHosts): void {
   let parsed: URL;
   try {
     parsed = new URL(baseUrl);
   } catch {
     throw new BasecampError("usage", `Invalid base URL: ${baseUrl}`);
   }
-  if (parsed.protocol !== "https:" && !isLocalhost(parsed.hostname)) {
+  // Localhost keeps its long-standing waiver as it was (any scheme); a listed
+  // development host gets only the http(s) one permitsCleartext grants.
+  if (parsed.protocol !== "https:" && !isLocalhost(parsed.hostname) && !permitsCleartext(parsed, developmentHosts)) {
     throw new BasecampError("usage", `Base URL must use HTTPS: ${baseUrl}`);
   }
 }

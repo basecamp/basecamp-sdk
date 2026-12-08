@@ -27,7 +27,7 @@ func swiftTypeName(_ schemaName: String) -> String {
 /// Codable witnesses, so dead stripping recovers almost nothing inside a
 /// module: a target costs its whole contents, and the target split is the size.
 ///
-/// - `BasecampCore`: the client, transport, errors, pagination, BaseService,
+/// - `BasecampSDKCore`: the client, transport, errors, pagination, BaseService,
 ///   every hand-written source not claimed below, the models a core source
 ///   names (and what they name), and the models no service reaches that name
 ///   nothing outside core.
@@ -43,7 +43,7 @@ func swiftTypeName(_ schemaName: String) -> String {
 ///
 /// Every target's sources stay under `Sources/Basecamp`; the manifests name
 /// each target's files, and this generator writes that table into both.
-let coreTargetName = "BasecampCore"
+let coreTargetName = "BasecampSDKCore"
 let umbrellaTargetName = "Basecamp"
 
 func serviceTargetName(_ serviceName: String) -> String { "Basecamp\(serviceName)" }
@@ -67,7 +67,7 @@ let serviceHandWrittenSources: [String: [String]] = [
 ]
 
 /// Service targets that build on another service's target, so a model both
-/// reach lives with its owner instead of in BasecampCore, which every app links.
+/// reach lives with its owner instead of in BasecampSDKCore, which every app links.
 /// The dependent target imports (and its accessor re-exports) the owner, so
 /// linking the dependent links the owner too: Projects' home read names the
 /// Folders it lists, and Internal's navigation reads name MyAssignments' and
@@ -393,7 +393,7 @@ func planTargets(
         let tokens = codeTokens(handWritten[file]!)
         pinned.formUnion(tokens.intersection(modelNames))
         if let service = tokens.compactMap({ classToService[$0] }).first {
-            throw TargetPlanError(description: "\(file) is a BasecampCore source but names \(service)Service; core cannot depend on a service target. Place it in serviceHandWrittenSources or compositeTargets in TargetPlan.swift")
+            throw TargetPlanError(description: "\(file) is a BasecampSDKCore source but names \(service)Service; core cannot depend on a service target. Place it in serviceHandWrittenSources or compositeTargets in TargetPlan.swift")
         }
     }
 
@@ -578,7 +578,7 @@ func modelHomes(_ targets: [PlannedTarget]) -> [String: String] {
 
 // MARK: - Rendering
 
-/// Inserts `import BasecampCore` after a generated file's Foundation import,
+/// Inserts `import BasecampSDKCore` after a generated file's Foundation import,
 /// for every file outside core. `exported` re-exports it, so an app that
 /// imports one service module gets the client too.
 func importingCore(_ code: String, exported: Bool = false, modules: [String] = [coreTargetName]) -> String {

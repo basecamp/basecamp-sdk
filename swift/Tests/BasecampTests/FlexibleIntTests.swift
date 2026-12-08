@@ -1,6 +1,6 @@
 import XCTest
 @testable import Basecamp
-@testable import BasecampCore
+@testable import BasecampSDKCore
 
 final class FlexibleIntTests: XCTestCase {
     func testDecodesJSONNumber() throws {

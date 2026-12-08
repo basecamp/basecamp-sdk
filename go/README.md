@@ -470,6 +470,36 @@ cfg.LoadConfigFromEnv()
 cfg, err := basecamp.LoadConfig("/path/to/config.json")
 ```
 
+### Local development on a device
+
+The client refuses a plain `http://` base URL except for localhost. A mobile app on a
+physical device reaches a local Basecamp over a LAN name instead, so name those hosts
+with `WithDevelopmentHTTPHosts`, and set it only in debug builds:
+
+```go
+client := basecamp.NewClient(
+	&basecamp.Config{BaseURL: "http://3.basecamp.10.0.1.1.nip.io:3001"},
+	tokenProvider,
+	basecamp.WithDevelopmentHTTPHosts(
+		"3.basecamp.10.0.1.1.nip.io",
+		"storage.3.basecamp.10.0.1.1.nip.io",
+		"preview.3.basecamp.10.0.1.1.nip.io",
+	),
+)
+```
+
+It is code-only: no `Config` field, environment variable or config file sets it. Each
+entry is a bare host (no scheme, port, path, userinfo or wildcard), matched exactly and
+case-insensitively with any port, so a listed host does not admit its subdomains;
+`NewClient` panics with a usage error on a malformed entry. It exempts those exact hosts
+from HTTPS only, not from same-origin checks: an absolute URL, pagination `Link`,
+continuation or redirect to a different listed host is still refused or stripped of
+credentials, and an `https` to `http` downgrade is still refused. It is the SDK's
+counterpart of Apple ATS `NSExceptionDomains` and Android `network_security_config`
+`cleartextTrafficPermitted`, which the app needs for the same hosts. `eventfeed.NewLive`
+honors the client's hosts for the feed's origin and `ws://` cable URL;
+`eventfeed.WithDevelopmentHosts` does the same for a connector built with `New`.
+
 ## Optional Fields
 
 Optional fields are pointers, so that "not addressed" stays distinguishable from
@@ -961,8 +991,9 @@ for ev, err := range feed.Events(ctx) {
 ```
 
 Construction validates and does no I/O. The base origin must be `https://` — cleartext
-`http://` is accepted only for localhost/loopback, the same carve-out the client's base
-URL and the connector's cable URL make — because that origin is the trust anchor every
+`http://` is accepted only for localhost/loopback and the development hosts
+(`WithDevelopmentHosts`; see "Local development on a device"), the same carve-out the
+client's base URL and the connector's cable URL make — because that origin is the trust anchor every
 continuation and resume URL is validated against before an authenticated poll follows
 it. The checkpoint identity's text inputs (origin, account id, consumer namespace,
 filter types) must be valid UTF-8, since the identity encoding is one-to-one only over
