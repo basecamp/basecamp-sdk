@@ -6763,15 +6763,16 @@ lines).
 `scripts/generate-resource-routes` derives `spec/resource-routes.json` from
 `openapi.json` as part of `make generate`: every kind, its operation, its labels
 in `@http` order with their types, and its paths, plus the origin families
-below. That file is the roster; this section does not restate it. Each SDK's
-generator emits it as source (no SDK reads JSON at runtime), and each SDK's
-existing regenerate-and-diff gate covers that file. The matching algorithm below is
-the only hand-written part. `scripts/check-resource-routes.rb` (run by
+below. That file is the roster; this section does not restate it. The same script
+emits it as source for each SDK that resolves (Go today:
+`go/pkg/basecamp/resource_routes_gen.go`), so no SDK reads JSON at runtime, and
+`resource-routes-check` regenerates and diffs every emitted copy. The matching
+algorithm below is the only hand-written part. `scripts/check-resource-routes.rb` (run by
 `make check`) holds the invariants:
 
 - the artifact matches regeneration from `openapi.json`;
-- every trait sits on a `@readonly` GET whose only required input is its path
-  labels; kinds are unique; every path's labels are exactly the operation's
+- every trait sits on a GET with no request body whose only required input is
+  its path labels; kinds are unique; every path's labels are exactly the operation's
   labels, plus optional `{bucketId}`; every label is an integer id, or the
   `ISO8601Date` `date` of `GetScheduleEntryOccurrence`;
 - no two paths, of one kind or two, can match the same URL path under the matching
@@ -6798,8 +6799,8 @@ UNION ResolvedUrl
   Resource(kind, operation, account_id, bucket_id?, params, anchor?)
       kind        : ResourceKind     -- generated closed enum, one value per kind
       operation   : String           -- the operation id, e.g. "GetTodo"
-      account_id  : String           -- decimal, no leading zeros
-      bucket_id   : Int?             -- from {bucketId}; GetProject's projectId; absent otherwise
+      account_id  : String           -- as bc3 writes it in a path: decimal, zero-padded to 7 digits
+      bucket_id   : Int?             -- from {bucketId}; absent otherwise (a Project's id is its projectId param)
       params      : ordered (label → Int | Date)  -- the operation's labels other than
                                                     -- accountId, in @http order
       anchor      : Int?             -- an unverified focus id from "#__recording_<id>"
@@ -6855,9 +6856,11 @@ FUNCTION resolveUrl(url, origins?) → ResolvedUrl
      in any letter case or percent-encoding, or contains `%2F` or `%5C` in
      either case → Invalid.
   4. The first segment is the account slug, as bc3's `AccountSlug` reads it: seven
-     or more ASCII digits. If it is not → Unrecognized(⊥). account_id ← its
-     decimal value without leading zeros (`0001234` is account `1234`); if that
-     is zero → Unrecognized(⊥). If account_id ≠ config.account_id, compared as
+     or more ASCII digits. If it is not → Unrecognized(⊥). If its decimal value
+     is zero → Unrecognized(⊥). account_id ← that value zero-padded to seven
+     digits, the slug bc3 writes for it (`AccountSlug`'s `%07d`: `0001234`
+     stays `0001234`, `007654321` is `7654321`), so a client built from it
+     addresses the same account. If its value ≠ config.account_id's, compared as
      decimal values → OtherAccount(account_id).
   5. If the last segment ends in `.json`, remove that once and remember it.
   6. Match the remaining segments against every path in the table:
@@ -6897,9 +6900,10 @@ The query is ignored: web links carry tracking and view parameters, and no addre
 in the table is chosen by one. A view parameter can change what a page shows
 around the address (`chats/1@2?before_recording_id=3` opens the Campfire at
 another window) but not the address, which is what the result names.
-Basecamp account ids are seven digits or more, so the decimal value is the slug
-bc3 writes; a padded slug (`AccountSlug` pads below seven digits) resolves to its
-value, which `forAccount` takes as any other account id.
+bc3 reads an account slug only as seven or more digits, and pads a smaller id to
+seven when it writes one, so the resolver returns the padded form: a client for
+such an account must be built with it, since a path of `/1234/` reaches no
+account.
 
 The host grammar of step 1b admits names and dotted IPv4 literals; an IPv6
 literal (`http://[::1]:3000`) is `Invalid`, so a client configured on one
