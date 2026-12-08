@@ -61,6 +61,7 @@ import {
   type RequestOptions,
 } from "./request-options.js";
 import { registerLinkContext } from "./links.js";
+import { resolveUrl, type ResolvedUrl, type ResolveUrlOptions } from "./resolve-url.js";
 import type { Link, LinkKind } from "./generated/links.js";
 import {
   DEFAULT_RETRY_CONFIG,
@@ -179,6 +180,22 @@ export interface BasecampClient extends RawClient {
   readonly raw: RawClient;
   /** Hooks for observability (if configured) */
   readonly hooks?: BasecampHooks;
+
+  /**
+   * Resolves a Basecamp URL from outside the program (a deep link, a push
+   * target, an `app_url`) to the modeled read it addresses, offline and
+   * without guessing (SPEC section 25). Pure and synchronous; it sends nothing.
+   *
+   * The URL is this client's when it is on the configured `baseUrl`'s origin
+   * or that origin's family (the four production Basecamp hosts are one), or
+   * on one of `options.origins`; and its account segment is this client's
+   * `accountId`. `baseUrl`'s path is not read.
+   *
+   * @returns a {@link ResolvedUrl}: `resource` (kind, operation, ids),
+   *   `other_account`, `unrecognized`, `foreign` or `invalid`.
+   * @throws BasecampError with code `usage` only for a malformed `options.origins` entry.
+   */
+  resolveUrl(url: string, options?: ResolveUrlOptions): ResolvedUrl;
 
   // =========================================================================
   // Service Accessors
@@ -645,6 +662,19 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
   });
   Object.defineProperty(enhancedClient, "hooks", {
     value: hooks,
+    writable: false,
+    enumerable: false,
+  });
+  // URL resolution (SPEC section 25) reads the same configuration the link
+  // context does: baseUrl as given or defaulted (its origin alone) and the
+  // accountId option, plus the development hosts its `origins` may use.
+  const resolverContext = Object.freeze({
+    baseUrl,
+    accountId: String(accountId),
+    developmentHosts,
+  });
+  Object.defineProperty(enhancedClient, "resolveUrl", {
+    value: (url: string, resolveOptions?: ResolveUrlOptions) => resolveUrl(resolverContext, url, resolveOptions),
     writable: false,
     enumerable: false,
   });

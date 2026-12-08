@@ -766,6 +766,53 @@ or request executor. A `ByLink` method takes per-call request options like
 every generated method; hooks, retries, the executor and error mapping are
 those of the id-addressed method.
 
+## Resolving Basecamp URLs
+
+A deep link, a push notification's target or an `app_url` names a resource by
+URL. `client.resolveUrl` says which read it addresses, offline and
+synchronously, from a route table generated from the spec, and never guesses:
+
+```ts
+const r = client.resolveUrl("https://app.basecamp.com/5951425/buckets/41/todos/1069#__recording_1071");
+switch (r.outcome) {
+  case "resource":
+    if (r.resource.kind === "Todo") {
+      // Narrowing on kind types params for the generated read.
+      const todo = await client.todos.get(r.resource.params.todoId);
+      // r.resource.anchor, when set, is the recording the page was scrolled
+      // to (a comment, say): read it with client.recordings.get.
+    }
+    break;
+  case "other_account":
+    // Hand it to the client for r.accountId.
+    break;
+  case "unrecognized":
+    // This client's Basecamp, but no modeled read: open it in a web view.
+    break;
+  case "foreign":
+    // Not on one of this client's origins: apply the app's policy for external links.
+    break;
+  case "invalid":
+    // Not a URL to open.
+    break;
+}
+```
+
+`resource` carries the kind, the generated operation's id (`"GetTodo"`), the
+project it is scoped by (`bucketId`), and the operation's ids in `params` by
+their label names (an occurrence's `date` is a `YYYY-MM-DD` string). URLs on
+any production Basecamp host (`3.basecampapi.com`, `api.basecamp.com`,
+`3.basecamp.com`, `app.basecamp.com`) resolve for a client on any of them;
+pass a staging or local bc3's app origin as
+`client.resolveUrl(url, { origins: ["https://app.bc4-staging.com"] })` (plain
+http only for localhost or a `developmentHttpHosts` entry). The account
+compared is the client's `accountId`; only `baseUrl`'s origin is read. A URL
+for another account is `other_account`, never resolved against this client.
+Paths the table does not know (collection pages, `edit` pages, a reply whose
+read needs its parent) are `unrecognized`. Every outcome is a frozen value;
+only a malformed `origins` entry throws (`BasecampError`, code `usage`). See
+SPEC.md §25.
+
 ## Pagination
 
 Service `list()` methods auto-paginate: they follow the API's `Link: rel="next"` headers and return every item across all pages (up to a 10,000-page safety cap).

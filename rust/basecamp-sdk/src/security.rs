@@ -44,7 +44,7 @@ pub(crate) fn permits_cleartext(url: &Url, development_hosts: &[String]) -> bool
 }
 
 /// Whether the URL's host is exactly one of the (normalized) development hosts.
-fn is_development_host(url: &Url, development_hosts: &[String]) -> bool {
+pub(crate) fn is_development_host(url: &Url, development_hosts: &[String]) -> bool {
     match url.host() {
         Some(url::Host::Domain(_) | url::Host::Ipv4(_)) => url.host_str().is_some_and(|host| {
             let host = host.to_ascii_lowercase();

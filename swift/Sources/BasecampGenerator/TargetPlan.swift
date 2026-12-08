@@ -85,6 +85,9 @@ let compositeTargets: [(name: String, sources: [String], dependencies: [String])
     ("BasecampMentions", ["CommentsServiceExtensions.swift", "Mentions.swift", "RubyMarshal.swift"], []),
     // RecordingsService.summarize routes to each recording type's typed read.
     ("BasecampRecordingSummaries", ["CampfireIndex.swift", "RecordingsServiceExtensions.swift"], ["BasecampMentions"]),
+    // The URL resolver (SPEC §25) and its generated route table: core alone, so
+    // a deep-link router links no service it does not read.
+    (urlResolutionTargetName, ["Generated/" + resourceRoutesFileName, "URLResolution.swift"], []),
 ]
 
 /// Hand-written sources of the umbrella module.

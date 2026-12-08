@@ -128,7 +128,10 @@ url-routes-check:
 .PHONY: resource-routes resource-routes-check test-check-resource-routes url-pairs-check
 
 # Generate the URL resolver's route table (SPEC.md §25): spec/resource-routes.json
-# and the Go SDK's copy, from openapi.json's x-basecamp-resource-route traits.
+# and every SDK's copy of it but Swift's (Go, TypeScript, Ruby, Python, Kotlin,
+# Rust), from openapi.json's x-basecamp-resource-route traits. Swift's copy is
+# emitted by `make swift-generate` from spec/resource-routes.json, which
+# `make generate` runs after this.
 resource-routes:
 	@./scripts/generate-resource-routes
 

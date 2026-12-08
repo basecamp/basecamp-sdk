@@ -1,0 +1,365 @@
+"""URL resolution (SPEC.md section 25).
+
+:meth:`AccountClient.resolve_url <basecamp.AccountClient.resolve_url>` answers one
+question about a Basecamp URL from outside the program (a tapped deep link, a
+push notification's target, an ``app_url``): which modeled read does it
+address? It is offline and never guesses. The paths it knows come from the
+generated route table (``basecamp.generated.resource_routes``, emitted from the
+spec's ``@basecampResourceRoute`` traits); this module is only the matching
+algorithm. It sends nothing, reads nothing and calls no hook.
+"""
+
+from __future__ import annotations
+
+import datetime
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass, field
+from types import MappingProxyType
+from typing import ClassVar, Literal
+from urllib.parse import urlsplit
+
+from basecamp import _security
+from basecamp.errors import UsageError
+from basecamp.generated.resource_routes import RESOURCE_ORIGIN_FAMILIES, RESOURCE_ROUTES, ResourceKind
+
+__all__ = [
+    "ResolvedForeign",
+    "ResolvedInvalid",
+    "ResolvedOtherAccount",
+    "ResolvedResource",
+    "ResolvedUnrecognized",
+    "ResolvedUrl",
+    "ResourceKind",
+    "ResourceRef",
+]
+
+# 2^53 - 1, the largest id every SDK's generated reads take without rounding
+# (SPEC.md section 25 "Result").
+MAX_RESOLVED_ID = 2**53 - 1
+
+
+@dataclass(frozen=True, slots=True)
+class ResourceRef:
+    """A modeled read and the ids it takes.
+
+    It is the address the URL spells, not a promise that the record exists:
+    the read finds out. Read it with the generated method ``operation`` names,
+    passing ``kwargs``: ``account.todos.get(**ref.kwargs)`` for ``GetTodo``.
+    """
+
+    kind: ResourceKind
+    #: The generated operation id, e.g. ``"GetTodo"``.
+    operation: str
+    #: The project the URL is scoped by (``{bucketId}``); None when the URL names
+    #: none. A Project's own id is its ``projectId`` param.
+    bucket_id: int | None
+    #: The operation's path labels other than accountId, in the operation's
+    #: order, named as the spec names them (``todoId``): an int id, or for
+    #: GetScheduleEntryOccurrence's ``date`` a ``YYYY-MM-DD`` string.
+    params: Mapping[str, int | str] = field(hash=False)
+    #: The recording the page was opened scrolled to (``#__recording_<id>``): an
+    #: unverified focus id of unknown kind, which GetRecording reads. None when
+    #: the URL has none.
+    anchor: int | None = None
+
+    @property
+    def kwargs(self) -> dict[str, int | str]:
+        """``params`` keyed by the generated Python method's keyword names (``todo_id``)."""
+        keywords = _KEYWORDS[self.kind]
+        return {keywords[name]: value for name, value in self.params.items()}
+
+
+@dataclass(frozen=True, slots=True)
+class ResolvedResource:
+    """The URL addresses a modeled read; ``resource`` names it."""
+
+    outcome: ClassVar[Literal["resource"]] = "resource"
+
+    #: The account the path names, as bc3 writes it in a path: its decimal id,
+    #: zero-padded to seven digits.
+    account_id: str
+    resource: ResourceRef
+
+
+@dataclass(frozen=True, slots=True)
+class ResolvedOtherAccount:
+    """An address in an account other than this client's; route it to that account's client."""
+
+    outcome: ClassVar[Literal["other_account"]] = "other_account"
+
+    #: The other account's id, zero-padded to seven digits as bc3 writes it.
+    account_id: str
+
+
+@dataclass(frozen=True, slots=True)
+class ResolvedUnrecognized:
+    """This client's Basecamp, but no modeled read; open it in a web view."""
+
+    outcome: ClassVar[Literal["unrecognized"]] = "unrecognized"
+
+    #: This client's account id when the path named it, else None.
+    account_id: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class ResolvedForeign:
+    """Not one of this client's Basecamp origins."""
+
+    outcome: ClassVar[Literal["foreign"]] = "foreign"
+
+
+@dataclass(frozen=True, slots=True)
+class ResolvedInvalid:
+    """Not a URL the resolver will read."""
+
+    outcome: ClassVar[Literal["invalid"]] = "invalid"
+
+
+ResolvedUrl = ResolvedResource | ResolvedOtherAccount | ResolvedUnrecognized | ResolvedForeign | ResolvedInvalid
+
+_KEYWORDS: dict[ResourceKind, dict[str, str]] = {
+    kind: {name: keyword for name, keyword, _ in labels} for kind, _, labels, _ in RESOURCE_ROUTES
+}
+
+_Origin = tuple[str, str, int]
+
+_DEFAULT_PORTS = {"https": 443, "http": 80}
+_HEX = frozenset("0123456789abcdefABCDEF")
+_LDH = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-")
+
+
+def resolve_url(
+    raw_url: str,
+    *,
+    base_url: str,
+    account_id: str,
+    origins: Iterable[str] | None = None,
+    development_hosts: Iterable[str] = frozenset(),
+) -> ResolvedUrl:
+    """SPEC.md section 25 resolveUrl. The account clients' ``resolve_url`` call this.
+
+    Raises :class:`~basecamp.errors.UsageError` only for a malformed ``origins``
+    entry; every outcome for ``raw_url`` is a value.
+    """
+    accepted = _accepted_origins(base_url, origins, development_hosts)
+    if not isinstance(raw_url, str):
+        return ResolvedInvalid()
+    return _resolve(raw_url, accepted, account_id)
+
+
+def _accepted_origins(base_url: str, origins: Iterable[str] | None, development_hosts: Iterable[str]) -> set[_Origin]:
+    accepted: set[_Origin] = set()
+    base = _base_origin(base_url)
+    if base is not None:
+        accepted.add(base)
+        for family in RESOURCE_ORIGIN_FAMILIES:
+            members = [_base_origin(m) for m in family]
+            if base in members:
+                accepted.update(m for m in members if m is not None)
+    if origins is None:
+        return accepted
+    if isinstance(origins, (str, bytes)):
+        raise UsageError("resolve_url origins must be a collection of origins, not a single string")
+    for raw in origins:
+        if not isinstance(raw, str):
+            raise UsageError("resolver origin refused: it is not a string")
+        split = _split_authority(raw)
+        if split is None or split[3] not in ("", "/") or _has_forbidden_char(raw):
+            raise UsageError("resolver origin refused: it is not a scheme and authority with no path")
+        scheme, host, port, _ = split
+        if scheme != "https" and not _security.permits_cleartext(raw, development_hosts):
+            raise UsageError("resolver origin refused: plain http is allowed only for localhost and development hosts")
+        accepted.add(_origin_key(scheme, host, port))
+    return accepted
+
+
+def _base_origin(url: str) -> _Origin | None:
+    # The configured base URL is the program's own, already checked by Config;
+    # read it leniently, as Go's url.Parse does, and accept nothing when it
+    # has no host.
+    try:
+        parts = urlsplit(url)
+        host = parts.hostname
+        port = parts.port
+    except ValueError:
+        return None
+    scheme = parts.scheme.lower()
+    if not host or scheme not in _DEFAULT_PORTS:
+        return None
+    return (scheme, host.lower(), port if port is not None else _DEFAULT_PORTS[scheme])
+
+
+def _origin_key(scheme: str, host: str, port: str) -> _Origin:
+    return (scheme, host.lower(), int(port) if port else _DEFAULT_PORTS[scheme])
+
+
+def _has_forbidden_char(s: str) -> bool:
+    return any(c <= " " or c >= "\x7f" or c == "\\" for c in s)
+
+
+def _split_authority(s: str) -> tuple[str, str, str, str] | None:
+    """Step 1b: (scheme, host, port, rest) of a string as written, or None."""
+    lower = s[:8].lower()
+    if lower.startswith("https://"):
+        scheme, rest = "https", s[8:]
+    elif lower.startswith("http://"):
+        scheme, rest = "http", s[7:]
+    else:
+        return None
+    cut = min((i for i in (rest.find("/"), rest.find("?"), rest.find("#")) if i >= 0), default=len(rest))
+    authority, rest = rest[:cut], rest[cut:]
+    host, sep, port = authority.partition(":")
+    if sep and not _valid_port(port):
+        return None
+    if not _valid_host(host):
+        return None
+    return scheme, host, port, rest
+
+
+def _valid_port(p: str) -> bool:
+    return 1 <= len(p) <= 5 and _all_digits(p) and 1 <= int(p) <= 65535
+
+
+def _valid_host(h: str) -> bool:
+    if not h:
+        return False
+    return all(
+        label and label[0] != "-" and label[-1] != "-" and all(c in _LDH for c in label) for label in h.split(".")
+    )
+
+
+def _all_digits(s: str) -> bool:
+    return s.isascii() and s.isdigit()
+
+
+def _resolve(raw: str, accepted: set[_Origin], account_id: str) -> ResolvedUrl:
+    """Steps 1 to 8."""
+    # Step 1.
+    if _has_forbidden_char(raw):
+        return ResolvedInvalid()
+    split = _split_authority(raw)
+    if split is None:
+        return ResolvedInvalid()
+    scheme, host, port, rest = split
+    path, _, fragment = rest.partition("#")
+    path = path.partition("?")[0]
+    for i, c in enumerate(path):
+        if c == "%" and (i + 2 >= len(path) or path[i + 1] not in _HEX or path[i + 2] not in _HEX):
+            return ResolvedInvalid()
+
+    # Step 2.
+    if _origin_key(scheme, host, port) not in accepted:
+        return ResolvedForeign()
+
+    # Step 3.
+    if path in ("", "/"):
+        return ResolvedUnrecognized()
+    path = path.removesuffix("/")
+    segments = path[1:].split("/")
+    for seg in segments:
+        lower = seg.lower()
+        if seg == "" or lower.replace("%2e", ".") in (".", "..") or "%2f" in lower or "%5c" in lower:
+            return ResolvedInvalid()
+
+    # Step 4.
+    slug = segments[0]
+    if len(slug) < 7 or not _all_digits(slug):
+        return ResolvedUnrecognized()
+    account = slug.lstrip("0")
+    if not account:
+        return ResolvedUnrecognized()
+    # A configured id that is not a decimal number equals no slug.
+    same = _all_digits(account_id) and account == account_id.lstrip("0")
+    # The id as bc3 writes it in a path, padded to seven digits (AccountSlug's
+    # "%07d"), so a client built from it addresses the same account.
+    account = account.rjust(7, "0")
+    if not same:
+        return ResolvedOtherAccount(account_id=account)
+
+    # Step 5.
+    rest_segments = segments[1:]
+    has_json = bool(rest_segments) and rest_segments[-1].endswith(".json")
+    if has_json:
+        rest_segments = [*rest_segments[:-1], rest_segments[-1].removesuffix(".json")]
+
+    # Step 6. The table is unambiguous, so at most one path matches.
+    for kind, operation, labels, paths in RESOURCE_ROUTES:
+        for pattern in paths:
+            values = _match(pattern, rest_segments, has_json, labels)
+            if values is None:
+                continue
+            bucket = values.get("bucketId")
+            return ResolvedResource(
+                account_id=account,
+                resource=ResourceRef(
+                    kind=kind,
+                    operation=operation,
+                    bucket_id=bucket if isinstance(bucket, int) else None,
+                    params=MappingProxyType({name: values[name] for name, _, _ in labels}),
+                    anchor=_anchor(fragment),
+                ),
+            )
+    return ResolvedUnrecognized(account_id=account)
+
+
+def _anchor(fragment: str) -> int | None:
+    """Step 7."""
+    if not fragment.startswith("__recording_"):
+        return None
+    return _parse_id(fragment[len("__recording_") :])
+
+
+def _match(
+    pattern: str, segments: list[str], has_json: bool, labels: tuple[tuple[str, str, bool], ...]
+) -> dict[str, int | str] | None:
+    """Step 6 for one table path: each label's value by name, or None."""
+    parts = pattern.split("/")
+    if len(parts) != len(segments) or (has_json and "@" in pattern):
+        return None
+    is_date = {name: date for name, _, date in labels}
+    values: dict[str, int | str] = {}
+
+    def bind(label: str, seg: str) -> bool:
+        name = label[1:-1]
+        value: int | str | None = _parse_date(seg) if is_date.get(name) else _parse_id(seg)
+        if value is None:
+            return False
+        values[name] = value
+        return True
+
+    for part, seg in zip(parts, segments, strict=True):
+        if not part.startswith("{"):
+            if part != seg:
+                return None
+        elif "@" in part:
+            left, _, right = part.partition("@")
+            if seg.count("@") != 1:
+                return None
+            a, _, b = seg.partition("@")
+            if not (bind(left, a) and bind(right, b)):
+                return None
+        elif not bind(part, seg):
+            return None
+    return values
+
+
+def _parse_id(s: str) -> int | None:
+    """An integer label: ASCII digits, no leading zero, 1 to 2^53 - 1."""
+    if not s or len(s) > 16 or s[0] == "0" or not _all_digits(s):
+        return None
+    n = int(s)
+    return n if n <= MAX_RESOLVED_ID else None
+
+
+def _parse_date(s: str) -> str | None:
+    """The date label: YYYYMMDD or YYYY-MM-DD naming a real date, years 0001 to 9999."""
+    if len(s) == 8 and _all_digits(s):
+        y, m, d = s[0:4], s[4:6], s[6:8]
+    elif len(s) == 10 and s[4] == "-" and s[7] == "-" and _all_digits(s[0:4] + s[5:7] + s[8:10]):
+        y, m, d = s[0:4], s[5:7], s[8:10]
+    else:
+        return None
+    try:
+        return datetime.date(int(y), int(m), int(d)).isoformat()
+    except ValueError:
+        return None

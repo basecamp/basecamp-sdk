@@ -83,6 +83,11 @@ pub mod oauth;
 pub mod operation;
 pub mod pagination;
 pub mod request_options;
+pub mod resolve;
+// Emitted by scripts/generate-resource-routes and held to it by resource-routes-check, so
+// rustfmt must not rewrite it.
+#[rustfmt::skip]
+mod resource_routes_gen;
 pub mod retry;
 pub mod route;
 pub mod security;
@@ -114,6 +119,7 @@ pub use oauth::{
 pub use operation::Operation;
 pub use pagination::{ListMeta, ListResult, Page, PageItems, PageRead};
 pub use request_options::RequestOptions;
+pub use resolve::{ResolvedUrl, ResourceKind, ResourceParam, ResourceParamValue, ResourceRef};
 pub use types::{
     AuthRoutableUrl, Date, DateChange, DateTime, FlexibleTime, FlexibleTimeValue, SensitiveString,
 };

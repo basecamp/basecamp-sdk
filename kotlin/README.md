@@ -725,6 +725,54 @@ like the id-addressed method's: same auth, hooks, retry, error mapping and
 per-call `requestOptions`, through the same request executor when one is
 configured. See SPEC section 24.
 
+## Resolving Basecamp URLs
+
+A deep link, a push notification's target or an `app_url` names a resource by
+URL. `resolveUrl` says which read it addresses, offline, from a route table
+generated from the spec, and never guesses. The result is a sealed interface, so
+`when` is exhaustive over the outcomes, and `ResourceKind` is an enum, one entry
+per read:
+
+```kotlin
+when (val r = account.resolveUrl("https://app.basecamp.com/5951425/buckets/41/todos/1069#__recording_1071")) {
+    is ResolvedUrl.Resource -> when (r.resource.kind) {
+        ResourceKind.Todo -> {
+            val todo = account.todos.get(r.resource.id("todoId")!!)
+            // r.resource.anchor, when set, is the recording the page was scrolled to
+            // (a comment, say): read it with account.recordings.get(it).
+        }
+        ResourceKind.ScheduleEntryOccurrence ->
+            account.schedules.getEntryOccurrence(r.resource.id("entryId")!!, r.resource.date("date")!!)
+        else -> openInWebView(url)
+    }
+    // Hand it to the client for r.accountId.
+    is ResolvedUrl.OtherAccount -> clientFor(r.accountId)
+    // This client's Basecamp, but no modeled read: open it in a web view.
+    is ResolvedUrl.Unrecognized -> openInWebView(url)
+    // Not on one of this client's origins: the app's policy for external links.
+    ResolvedUrl.Foreign -> openExternally(url)
+    // Not a URL to open.
+    ResolvedUrl.Invalid -> Unit
+}
+```
+
+`Resource` carries the account as bc3 writes it (seven digits, zero-padded;
+every outcome that names one has `accountId`) and a `ResourceRef`: the kind
+(whose `operation` names the generated read, `GetTodo`), the project it is
+scoped by, and the read's ids by the generated method's parameter
+names, in order (`params`; `id(name)` and `date(name)` look one up). URLs on any
+production Basecamp host (`3.basecampapi.com`, `api.basecamp.com`,
+`3.basecamp.com`, `app.basecamp.com`) resolve for a client on any of them; pass
+a staging or local bc3's app origin in `origins` (plain http only for localhost
+and `developmentHttpHosts`). A malformed origin throws
+`BasecampException.Usage`; every outcome for the URL itself is a value. A URL for
+another account is `OtherAccount`, never resolved against this client. Paths the
+table does not know (collection pages, `edit` pages, a reply whose read needs its
+parent) are `Unrecognized`. Build an account's client with the id as
+`resolveUrl` returns it, padded to seven digits (`forAccount("0001234")`): bc3
+routes no shorter spelling, so a client built from `"1234"` resolves that
+account's URLs but its reads miss. See SPEC.md §25.
+
 ## Retry Behavior
 
 The SDK automatically retries requests on transient failures:

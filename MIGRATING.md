@@ -13,16 +13,67 @@ what wrong behaviour you get if you ignore one. This file is that half.
 
 # Unreleased
 
-### Resolving Basecamp URLs (Go)
+### Resolving Basecamp URLs
 
-Additive. `AccountClient.ResolveURL` maps a Basecamp URL (a deep link, a push
-target, an `app_url`) to the read it addresses: a `ResourceRef` naming the
-kind, the generated operation and its ids, or `ResolvedOtherAccount`,
-`ResolvedUnrecognized`, `ResolvedForeign` or `ResolvedInvalid`. It replaces
-nothing: Go's `Router` (`DefaultRouter().MatchAPI`) is unchanged, and new code
-resolving URLs from outside the program should use `ResolveURL`, which checks
-the origin and account and never guesses from a path's shape. The other SDKs
-follow. See SPEC.md §25.
+Additive, in every SDK. An account client's `resolveUrl` maps a Basecamp URL
+(a deep link, a push target, an `app_url`) to the read it addresses, offline:
+a `Resource` outcome carrying a `ResourceRef` (the kind, the generated
+operation, the project it is scoped by, the read's ids and an optional anchor),
+or `OtherAccount`, `Unrecognized`, `Foreign` or `Invalid`. The account the
+path names is on the result. Only a malformed `origins` entry is an error. It
+replaces nothing: Go's `Router` (`DefaultRouter().MatchAPI`) and Rust's
+`url::Router` are unchanged, and new code resolving URLs from outside the
+program should use the resolver, which checks the origin and account and never
+guesses from a path's shape. See SPEC.md §25 and each SDK's README, "Resolving
+Basecamp URLs".
+
+#### Go
+
+`AccountClient.ResolveURL(rawURL, WithOrigins(...))` returns a `ResolvedURL`:
+`Outcome` (`ResolvedResource`, `ResolvedOtherAccount`,
+`ResolvedUnrecognized`, `ResolvedForeign`, `ResolvedInvalid`), `AccountID`
+and `Resource *ResourceRef`.
+
+#### TypeScript
+
+`client.resolveUrl(url, { origins })` returns a `ResolvedUrl` discriminated on
+`outcome`; a `resource` result's `resource` is discriminated on `kind`, with
+`params` typed for that kind's read. The client's `baseUrl` path is not read:
+the account compared is the `accountId` it was created with.
+
+#### Ruby
+
+`account.resolve_url(url, origins: nil)` returns a frozen `Basecamp::ResolvedUrl`
+(`outcome` a symbol, with `resource?` … `invalid?`). Its `resource` is a
+`Basecamp::ResourceRef` whose `kind` is a snake_case symbol and whose `params`
+are keyed by the generated read's keywords: `account.todos.get(**ref.params)`.
+
+#### Python
+
+`account.resolve_url(url, *, origins=None)`, on `AccountClient` and
+`AsyncAccountClient` (synchronous on both), returns one frozen dataclass per
+outcome. `ResolvedResource` holds `account_id` and a `ResourceRef`, whose
+`kwargs` key the ids by the generated method's keywords:
+`account.todos.get(**result.resource.kwargs)`.
+
+#### Kotlin
+
+`account.resolveUrl(url, origins = emptyList())` returns a `sealed interface
+ResolvedUrl` with `accountId` on every outcome; `ResolvedUrl.Resource` holds a
+`ResourceRef` (`kind`, `bucketId`, `params`, `anchor`, `operation`,
+`id(name)`, `date(name)`).
+
+#### Swift
+
+`account.resolveURL(_:origins:)` is in a new product, `BasecampURLResolution`,
+which depends on `BasecampSDKCore` alone (the umbrella `Basecamp` re-exports
+it). It returns `enum ResolvedURL`; `ResourceRef.address` is a generated
+`ResourceAddress` with one case per kind, its ids typed.
+
+#### Rust
+
+`account.resolve_url(url, &origins)` returns `Result<ResolvedUrl, Error>`;
+`ResolvedUrl::Resource(ResourceRef)` and `ResolvedUrl::account_id()`.
 
 ### Timesheet report: the date and person filters reach Basecamp
 

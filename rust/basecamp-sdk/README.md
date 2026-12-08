@@ -104,6 +104,56 @@ account.my_notifications().mark_readable_read_by_link(&UnreadLink::new(stored)).
 # }
 ```
 
+## Resolving Basecamp URLs
+
+A deep link, a push notification's target or an `app_url` names a resource by URL.
+[`resolve_url`](crate::AccountClient::resolve_url) says which read it addresses, offline,
+from a route table generated from the spec, and never guesses (SPEC §25):
+
+```rust,no_run
+use basecamp_sdk::{ResolvedUrl, ResourceKind};
+
+# async fn example(account: &basecamp_sdk::AccountClient) -> Result<(), basecamp_sdk::Error> {
+let url = "https://app.basecamp.com/5951425/buckets/41/todos/1069#__recording_1071";
+// Only a malformed entry of `origins` is an error; every URL answers a `ResolvedUrl`.
+match account.resolve_url(url, &[])? {
+    ResolvedUrl::Resource(r) if r.kind() == ResourceKind::Todo => {
+        if let Some(todo_id) = r.id("todoId") {
+            let _todo = account.todos().get(todo_id).await?;
+        }
+        // r.anchor(), when set, is the recording the page was scrolled to (a comment,
+        // say): read it with `account.recordings().get(id)`.
+    }
+    ResolvedUrl::Resource(r) => {
+        // r.operation() names the generated read ("GetMessage"); r.params() its ids.
+        let _ = r;
+    }
+    ResolvedUrl::OtherAccount { account_id } => {
+        // Hand it to the client for `account_id`; it is never resolved against this one.
+        let _ = account_id;
+    }
+    ResolvedUrl::Unrecognized { .. } => {
+        // This client's Basecamp, but no modeled read: open it in a web view.
+    }
+    ResolvedUrl::Foreign => {
+        // Not on one of this client's origins: apply the app's policy for external links.
+    }
+    ResolvedUrl::Invalid => {
+        // Not a URL to open.
+    }
+}
+# Ok(())
+# }
+```
+
+URLs on any production Basecamp host (`https://` on the default port: `3.basecampapi.com`,
+`api.basecamp.com`, `3.basecamp.com`, `app.basecamp.com`) resolve for a client on any of them; pass a staging or
+local bc3's app origin in `origins` (`&["https://app.bc4-staging.com"]`). A plain `http`
+origin is accepted only for localhost or a [development host](crate::ClientBuilder::development_http_hosts).
+Paths the table does not know (collection pages, `edit` pages, a reply whose read needs its
+parent) are `Unrecognized`. A resolved account id is zero-padded to seven digits, as bc3
+writes it in a path: build that account's client with it.
+
 ## Errors
 
 Every call answers a [`Result<T, Error>`](crate::Error). The error carries the SPEC §6

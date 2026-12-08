@@ -1082,6 +1082,15 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
         ]
     ),
     (
+        "BasecampURLResolution",
+        [
+            "Generated/ResourceRoutes.swift", "URLResolution.swift",
+        ],
+        [
+            "BasecampSDKCore",
+        ]
+    ),
+    (
         "Basecamp",
         [
             "Generated/Exports.swift", "Umbrella.swift",
@@ -1110,6 +1119,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "BasecampTimeline", "BasecampTimesheets", "BasecampTodolistGroups", "BasecampTodolists",
             "BasecampTodos", "BasecampTodosets", "BasecampTools", "BasecampUploads", "BasecampVaults",
             "BasecampWebhooks", "BasecampWormholes", "BasecampMentions", "BasecampRecordingSummaries",
+            "BasecampURLResolution",
         ]
     ),
 ]
@@ -1130,7 +1140,7 @@ let basecampProducts: [String] = [
     "BasecampTimeline", "BasecampTimesheets", "BasecampTodolistGroups", "BasecampTodolists",
     "BasecampTodos", "BasecampTodosets", "BasecampTools", "BasecampUploads", "BasecampVaults",
     "BasecampWebhooks", "BasecampWormholes", "BasecampMentions", "BasecampRecordingSummaries",
-    "Basecamp",
+    "BasecampURLResolution", "Basecamp",
 ]
 // @generated basecamp-targets end
 

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import threading
+from collections.abc import Iterable
 from importlib import resources
 from typing import TYPE_CHECKING, Any, Self
 
@@ -13,6 +14,7 @@ from basecamp.download import DownloadResult, download_sync
 from basecamp.errors import UsageError
 from basecamp.executor import RequestExecutor, supports_upload_progress
 from basecamp.hooks import BasecampHooks, OperationInfo, OperationResult, safe_hook
+from basecamp.resolve import ResolvedUrl, resolve_url
 from basecamp.services._campfire_index import CampfireIndex
 from basecamp.services.authorization import AuthorizationService
 
@@ -214,6 +216,24 @@ class AccountClient:
     def campfire_index(self) -> CampfireIndex:
         """The owning client's Campfire discovery cache. See ``Client.campfire_index``."""
         return self._parent.campfire_index
+
+    def resolve_url(self, url: str, *, origins: Iterable[str] | None = None) -> ResolvedUrl:
+        """Resolve a Basecamp URL to the modeled read it addresses (SPEC.md section 25).
+
+        Pure and synchronous: it sends nothing. Every outcome is a
+        value (``ResolvedResource``, ``ResolvedOtherAccount``, ``ResolvedUnrecognized``,
+        ``ResolvedForeign``, ``ResolvedInvalid``). ``origins`` adds origins whose URLs
+        count as this client's Basecamp beyond the base URL's origin family (a
+        staging or local bc3's app origin); a malformed one raises
+        :class:`~basecamp.errors.UsageError`.
+        """
+        return resolve_url(
+            url,
+            base_url=self.config.base_url,
+            account_id=self._account_id,
+            origins=origins,
+            development_hosts=self.config.development_http_hosts,
+        )
 
     def _service(self, name: str, factory):
         with self._lock:

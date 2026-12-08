@@ -88,3 +88,4 @@
 @_exported import BasecampWormholes
 @_exported import BasecampMentions
 @_exported import BasecampRecordingSummaries
+@_exported import BasecampURLResolution

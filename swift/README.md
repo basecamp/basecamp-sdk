@@ -60,6 +60,7 @@ it links every service.
 | `Basecamp<Service>` | One per service (`BasecampTodos`, `BasecampProjects`, `BasecampBookmarks`, …): the service, its `account.<service>` accessor, and the models only it returns. Each re-exports `BasecampSDKCore` and the shared models it returns. |
 | `BasecampMentions` | `Mentions` and `CommentsService.expandMentions` / `createWithMentions` |
 | `BasecampRecordingSummaries` | `RecordingsService.summarize(_:)`, which reads through every recording type's service |
+| `BasecampURLResolution` | `AccountClient.resolveURL(_:origins:)`: which read a Basecamp URL addresses (below). Core alone, no service |
 | `Basecamp` | Everything above, re-exported |
 | `BasecampDynamic` | `Basecamp` as a dynamic framework (below) |
 
@@ -522,6 +523,54 @@ its kind's path; otherwise the call throws `BasecampError.usage` and nothing is
 sent. A `...ByLink` method takes `requestOptions:` like every other operation and
 reaches the request executor the same way, so cache and retry policy apply
 unchanged.
+
+## Resolving Basecamp URLs
+
+Deep links, push notification targets, `app_url`s and pasted links are
+Basecamp URLs the app did not ask for. `resolveURL` says which read one
+addresses, offline and without guessing (SPEC.md §25), from a route table
+generated from the spec. It sends nothing and is synchronous; it throws only for
+a malformed `origins` entry, never for the URL.
+
+```swift
+import BasecampURLResolution   // or Basecamp
+import BasecampTodos
+import BasecampCampfires
+
+switch try account.resolveURL(link) {
+case .resource(let ref):
+    switch ref.address {
+    case .todo(let todoId):
+        show(try await account.todos.get(todoId: todoId))
+    case .campfireLine(let campfireId, let lineId):
+        show(try await account.campfires.getLine(campfireId: campfireId, lineId: lineId))
+    default:
+        openInWebView(link)
+    }
+case .otherAccount(let accountId):
+    route(link, toAccount: accountId)       // that account's client resolves it
+case .unrecognized, .foreign, .invalid:
+    openInWebView(link)
+}
+```
+
+- `ref.address` is a `ResourceAddress`, one case per kind, carrying the read's
+  ids named as the generated method takes them. `ref.kind` (`ResourceKind`),
+  `ref.operation` (`"GetTodo"`), `ref.params`, `ref.id(_:)` and
+  `ref.date(_:)` carry the same thing untyped.
+- `ref.bucketId` is the project the URL is scoped by, when it names one.
+  `ref.anchor` is the recording a `#__recording_<id>` fragment scrolls to: an
+  unverified id of unknown kind, read with `account.recordings.get`.
+- A resolved address is not a promise that the record exists; the read finds
+  out.
+- Account ids come back as bc3 writes them in a path, zero-padded to seven
+  digits; build another account's client with that string.
+- Every production origin (https on the default port at `3.basecampapi.com`,
+  `api.basecamp.com`, `3.basecamp.com` and `app.basecamp.com`) counts as this client's Basecamp when
+  the client is configured for any of them. Staging, beta or a local bc3 app
+  origin is passed in `origins`: `try account.resolveURL(link, origins:
+  ["http://bc3.localhost:3000"])`. Plain http is accepted only for localhost and
+  `developmentHTTPHosts`.
 
 ## Pagination
 

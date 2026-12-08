@@ -3,8 +3,13 @@
 
 # Check the URL resolver's route table (SPEC.md §25 "Model"):
 #
-#   1. spec/resource-routes.json and go/pkg/basecamp/resource_routes_gen.go
-#      match regeneration from openapi.json;
+#   1. spec/resource-routes.json and every SDK's copy of it match regeneration
+#      from openapi.json: each file generate-resource-routes writes (the table
+#      and its COPIES) is byte for byte the file at the same path under the
+#      root checked, and Swift's copy, which the Swift generator emits, carries
+#      the table's FNV-1a 64 fingerprint in its header (this gate runs with no
+#      Swift toolchain; swift-check-drift holds the rest of that file to the
+#      Swift generator);
 #   2. every kind sits on a GET whose required inputs are its path labels alone,
 #      kinds and operations are unique, every path's labels are exactly the
 #      operation's labels plus an optional {bucketId}, each at most once and in
@@ -16,17 +21,26 @@
 #      read at the bc3 revision spec/api-provenance.json pins;
 #   5. the origin families are origins only (https, a host, no path).
 #
-# Usage: scripts/check-resource-routes.rb [openapi.json] [resource-routes.json]
+# Usage: scripts/check-resource-routes.rb [openapi.json [root]]
+#
+# root (default: the repository) holds spec/resource-routes.json and every SDK
+# copy at their repository paths. The self-test passes a scratch root to hand
+# the gate a stale copy without touching a real one. An argument, not an
+# environment variable, so nothing inherited can point
+# `make resource-routes-check` away from the checkout.
 
 require 'json'
 require 'yaml'
 require 'tmpdir'
 require 'open3'
+require 'find'
 
 ROOT = File.expand_path('..', __dir__)
+abort 'usage: scripts/check-resource-routes.rb [openapi.json [root]]' if ARGV.size > 2
 openapi_path = ARGV[0] || File.join(ROOT, 'openapi.json')
-table_path = ARGV[1] || File.join(ROOT, 'spec', 'resource-routes.json')
-go_table_path = File.join(ROOT, 'go', 'pkg', 'basecamp', 'resource_routes_gen.go')
+copies_root = ARGV[1] || ROOT
+table_path = File.join(copies_root, 'spec', 'resource-routes.json')
+swift_copy_path = File.join(copies_root, 'swift', 'Sources', 'Basecamp', 'Generated', 'ResourceRoutes.swift')
 bc3_routes_path = File.join(ROOT, 'spec', 'bc3-routes.json')
 allowlist_path = ENV['RESOURCE_ROUTE_ALLOWLIST'] || File.join(ROOT, 'spec', 'resource-route-allowlist.yml')
 provenance_path = File.join(ROOT, 'spec', 'api-provenance.json')
@@ -35,18 +49,39 @@ errors = []
 
 # 1. Freshness.
 Dir.mktmpdir do |dir|
-  fresh = File.join(dir, 'resource-routes.json')
-  fresh_go = File.join(dir, 'resource_routes_gen.go')
-  _out, err, status = Open3.capture3('ruby', File.join(ROOT, 'scripts', 'generate-resource-routes'), openapi_path, fresh, fresh_go)
+  _out, err, status = Open3.capture3('ruby', File.join(ROOT, 'scripts', 'generate-resource-routes'),
+                                     '--out-dir', dir, '--openapi', openapi_path)
   if !status.success?
     errors << "generate-resource-routes failed: #{err.strip}"
   else
-    errors << "#{table_path} is out of date: run make resource-routes" if File.read(fresh) != File.read(table_path)
-    if !File.exist?(go_table_path) || File.read(fresh_go) != File.read(go_table_path)
-      errors << "#{go_table_path} is out of date: run make resource-routes"
+    fresh = []
+    Find.find(dir) { |p| fresh << p if File.file?(p) }
+    fresh.sort.each do |path|
+      rel = path.delete_prefix("#{dir}/")
+      committed = File.join(copies_root, rel)
+      if !File.exist?(committed) || File.binread(path) != File.binread(committed)
+        errors << "#{rel} is out of date: run make resource-routes"
+      end
     end
   end
 end
+
+# FNV-1a 64 over the table's bytes, as the Swift generator writes it.
+def fnv1a64(bytes)
+  bytes.each_byte.reduce(0xcbf29ce484222325) { |h, b| ((h ^ b) * 0x100000001b3) & 0xffffffffffffffff }
+end
+
+if File.exist?(table_path)
+  fingerprint = format('%016x', fnv1a64(File.binread(table_path)))
+  # The emitter's second line, exactly.
+  swift_header = File.exist?(swift_copy_path) && File.foreach(swift_copy_path).first(2)[1]
+  if swift_header != "// resource-routes.json fingerprint (FNV-1a 64): #{fingerprint}\n"
+    errors << "swift/Sources/Basecamp/Generated/ResourceRoutes.swift was not emitted from the current " \
+              'spec/resource-routes.json: run make swift-generate'
+  end
+end
+
+abort "ERROR: resource routes:\n  #{errors.join("\n  ")}" unless File.exist?(table_path)
 
 openapi = JSON.parse(File.read(openapi_path))
 table = JSON.parse(File.read(table_path))

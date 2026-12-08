@@ -12,6 +12,7 @@ func usage() -> Never {
           --openapi <path>    OpenAPI spec (default: ../openapi.json)
           --behavior <path>   Behavior model (default: ../behavior-model.json)
           --verbs <path>      Generated-verb declaration (default: ../spec/generated-verbs.json)
+          --routes <path>     URL resolver route table (default: ../spec/resource-routes.json)
           --output <path>     Output directory (default: Sources/Basecamp/Generated)
           --sources <path>    Library source root the targets are planned over (default:
                               Sources/Basecamp)
@@ -29,6 +30,7 @@ func run() throws {
     var openapiPath = "../openapi.json"
     var behaviorPath = "../behavior-model.json"
     var verbsPath = "../spec/generated-verbs.json"
+    var routesPath = "../spec/resource-routes.json"
     var outputDir = "Sources/Basecamp/Generated"
     var manifestPaths: [String] = []
     var sourcesDir: String?
@@ -48,6 +50,10 @@ func run() throws {
             i += 1
             guard i < args.count else { usage() }
             verbsPath = args[i]
+        case "--routes":
+            i += 1
+            guard i < args.count else { usage() }
+            routesPath = args[i]
         case "--sources":
             i += 1
             guard i < args.count else { usage() }
@@ -77,6 +83,7 @@ func run() throws {
     let resolvedOpenAPI = resolvePath(openapiPath)
     let resolvedBehavior = resolvePath(behaviorPath)
     let resolvedVerbs = resolvePath(verbsPath)
+    let resolvedRoutes = resolvePath(routesPath)
     let resolvedOutput = resolvePath(outputDir)
 
     // MARK: - Load inputs
@@ -88,6 +95,18 @@ func run() throws {
 
     guard let behaviorData = fm.contents(atPath: resolvedBehavior) else {
         printError("Error: Behavior model not found: \(resolvedBehavior)\n")
+        exit(1)
+    }
+
+    guard let routesData = fm.contents(atPath: resolvedRoutes) else {
+        printError("Error: resource route table not found: \(resolvedRoutes)\n")
+        exit(1)
+    }
+    let resourceRoutesCode: String
+    do {
+        resourceRoutesCode = try emitResourceRoutes(routesData)
+    } catch {
+        printError("Error: \(error)\n")
         exit(1)
     }
 
@@ -249,6 +268,7 @@ func run() throws {
     let queryStringPath = resolvedOutput + "/QueryString.swift"
     let exportsPath = resolvedOutput + "/Exports.swift"
     let linksPath = resolvedOutput + "/Links.swift"
+    let resourceRoutesPath = resolvedOutput + "/" + resourceRoutesFileName
     let queryStringHelper = """
     // @generated from OpenAPI spec \u{2014} do not edit directly
     import Foundation
@@ -265,7 +285,11 @@ func run() throws {
 
     // MARK: - Place every source in a target
 
-    let handWritten = try handWrittenSources(root: sourceRoot, output: resolvedOutput)
+    // The resolver's route table is generated but placed like a composite's
+    // hand-written source: TargetPlan's compositeTargets names it with
+    // URLResolution.swift, outside core.
+    var handWritten = try handWrittenSources(root: sourceRoot, output: resolvedOutput)
+    handWritten[relative(resourceRoutesPath)] = resourceRoutesCode
 
     let targets: [PlannedTarget]
     do {
@@ -299,6 +323,7 @@ func run() throws {
     rendered.append((metadataPath, emitMetadata(configs: retryConfigs)))
     rendered.append((linksPath, emitLinksFile(operations: operations, schemas: schemas)))
     rendered.append((queryStringPath, queryStringHelper))
+    rendered.append((resourceRoutesPath, resourceRoutesCode))
     rendered.append((exportsPath, emitUmbrellaExports(targets)))
     let sharedCount = targets.filter { $0.name.hasPrefix(sharedModelsTargetPrefix) }.count
     print("Placed \(registry.models.count) models: \(homes.values.filter { $0 == coreTargetName }.count) in \(coreTargetName), \(homes.values.filter { $0.hasPrefix(sharedModelsTargetPrefix) }.count) in \(sharedCount) shared-models targets, the rest in \(targets.count - 2 - sharedCount) service and composite targets")

@@ -237,6 +237,34 @@ module Basecamp
       @parent.hooks
     end
 
+    # Resolves a Basecamp URL from outside the program (a tapped deep link, a
+    # push notification's target, an +app_url+) to the modeled read it
+    # addresses (SPEC.md §25). Offline and pure: it sends nothing and calls no
+    # hook, and it never guesses from a path's shape.
+    #
+    # URLs on the base URL's origin resolve, and on every origin of its family:
+    # a client on any production host (3.basecampapi.com, api.basecamp.com,
+    # 3.basecamp.com, app.basecamp.com) accepts all four. A staging or local
+    # bc3's app origin is passed in +origins:+.
+    #
+    # @example
+    #   resolved = account.resolve_url("https://app.basecamp.com/5951425/buckets/41/todos/1069")
+    #   if resolved.resource? && resolved.resource.kind == :todo
+    #     account.todos.get(**resolved.resource.params)
+    #   end
+    #
+    # @param url [String] the URL, as received
+    # @param origins [Enumerable<String>, nil] further origins whose URLs count as
+    #   this client's Basecamp: each a scheme and an authority with no path,
+    #   using https unless its host may use plain http under this client's
+    #   configuration (localhost, or a +development_http_hosts+ host)
+    # @return [ResolvedUrl] every outcome is a value
+    # @raise [UsageError] for a malformed origin, before +url+ is read
+    def resolve_url(url, origins: nil)
+      UrlResolver.resolve(url, base_url: config.base_url, account_id: account_id, origins: origins, \
+        development_hosts: config.development_http_hosts)
+    end
+
     # Performs a GET request scoped to this account.
     # @param path [String] URL path (without account prefix)
     # @param params [Hash] query parameters
