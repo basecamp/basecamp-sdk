@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import dataclasses
 import json
 import time
@@ -30,6 +31,7 @@ from basecamp import (
 from basecamp.errors import ApiError, AuthError, NetworkError, RateLimitError, UsageError
 from basecamp.hooks import BasecampHooks
 from basecamp.testing import (
+    _CACHE_PATH,
     _PROBE_PATH,
     FAILED,
     NOT_APPLICABLE,
@@ -1044,6 +1046,108 @@ class TestExecutorConformance:
 
         report = await run_executor_conformance_async(Swallowing())
         assert report.case("cancellation").status == FAILED
+
+    def test_an_executor_that_sends_a_cache_only_read_without_the_directive_fails(self):
+        inner = DefaultExecutor(access_token="t", config=LOOPBACK)
+        report = run_executor_conformance(_SendsCacheOnlyPlain(inner, lambda request: True))
+        assert [c.name for c in report.cases if c.status == FAILED] == ["cache-miss"], str(report)
+        assert report.case("cache-miss").detail.endswith("reached the server without only-if-cached"), str(report)
+        assert report.case("cache-miss").detail.startswith("/cache/"), str(report)
+
+    def test_a_client_cache_only_read_sent_without_the_directive_fails(self):
+        inner = DefaultExecutor(access_token="t", config=LOOPBACK)
+        clients_only = _SendsCacheOnlyPlain(inner, lambda request: request.operation_id is not None)
+        report = run_executor_conformance(clients_only)
+        assert [c.name for c in report.cases if c.status == FAILED] == ["cache-miss"], str(report)
+        assert report.case("cache-miss").detail == f"client: {_CACHE_PATH} reached the server without only-if-cached"
+
+    def test_an_executor_that_answers_a_miss_from_its_store_without_sending_passes(self):
+        inner = DefaultExecutor(access_token="t", config=LOOPBACK)
+
+        class StoreOnly:
+            def execute(self, request):
+                if "only-if-cached" in (request.headers.get("Cache-Control") or ""):
+                    raise ExecutorCacheMiss()
+                return inner.execute(request)
+
+        assert run_executor_conformance(StoreOnly()).case("cache-miss").status == PASSED
+
+    def test_an_executor_that_uploads_a_stream_twice_fails(self):
+        inner = DefaultExecutor(access_token="t", config=LOOPBACK)
+
+        class Twice:
+            def execute(self, request):
+                first = inner.execute(request)
+                if request.body is not None and request.body.kind == "stream":
+                    inner.execute(request)
+                return first
+
+        report = run_executor_conformance(Twice())
+        assert [c.name for c in report.cases if c.status == FAILED] == ["streaming-body"], str(report)
+        assert report.case("streaming-body").detail == "the upload reached the server 2 times, not once"
+
+    @pytest.mark.asyncio
+    async def test_an_async_executor_that_leaves_a_cancelled_send_running_fails(self):
+        inner = AsyncDefaultExecutor(access_token="t", config=LOOPBACK)
+        sends: list[asyncio.Future] = []
+
+        class Detaching:
+            # Surfaces the caller's cancellation at once, while the send runs on
+            # behind a shield the cancellation never reaches.
+            async def execute(self, request):
+                send = asyncio.ensure_future(inner.execute(request))
+                sends.append(send)
+                return await asyncio.shield(send)
+
+        report = await run_executor_conformance_async(Detaching())
+        assert [c.name for c in report.cases if c.status == FAILED] == ["cancellation"], str(report)
+        assert report.case("cancellation").detail == "cancelling the call left the request open at the server"
+        # The suite released the held reply after its verdict, so the detached send finished.
+        await asyncio.wait_for(asyncio.gather(*sends, return_exceptions=True), 10)
+
+    @pytest.mark.asyncio
+    async def test_an_async_executor_that_cancels_one_of_two_held_sends_fails(self):
+        inner = AsyncDefaultExecutor(access_token="t", config=LOOPBACK)
+        hedges: list[asyncio.Future] = []
+
+        class Hedging:
+            # Sends the held read twice at once. Cancelled, it ends the send it
+            # awaits 500 ms late, so both have reached the server, and leaves
+            # the other running.
+            async def execute(self, request):
+                if not request.url.split("?", 1)[0].endswith("/projects/9.json"):
+                    return await inner.execute(request)
+                hedges.append(asyncio.ensure_future(inner.execute(request)))
+                send = asyncio.ensure_future(inner.execute(request))
+                try:
+                    return await asyncio.shield(send)
+                except asyncio.CancelledError:
+                    await asyncio.sleep(0.5)
+                    send.cancel()
+                    with contextlib.suppress(BaseException):
+                        await send
+                    raise
+
+        report = await run_executor_conformance_async(Hedging())
+        assert [c.name for c in report.cases if c.status == FAILED] == ["cancellation"], str(report)
+        assert report.case("cancellation").detail == "cancelling the call left the request open at the server"
+        await asyncio.wait_for(asyncio.gather(*hedges, return_exceptions=True), 10)
+
+
+class _SendsCacheOnlyPlain:
+    """Sends the cache-only reads `breaks` picks without the directive (header
+    and options both), throws the origin's answer away and reports a miss."""
+
+    def __init__(self, inner, breaks):
+        self.inner = inner
+        self.breaks = breaks
+
+    def execute(self, request):
+        if "only-if-cached" not in (request.headers.get("Cache-Control") or "") or not self.breaks(request):
+            return self.inner.execute(request)
+        headers = {k: v for k, v in request.headers.items() if k.lower() != "cache-control"}
+        self.inner.execute(dataclasses.replace(request, headers=headers, request_options=RequestOptions()))
+        raise ExecutorCacheMiss()
 
 
 # -- second-review findings ---------------------------------------------------

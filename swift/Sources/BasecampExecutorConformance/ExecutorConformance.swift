@@ -82,7 +82,7 @@ public enum ExecutorConformance {
 
     @Sendable static func route(_ request: LoopbackServer.Request) -> LoopbackServer.Reply {
         // RFC 9111 §5.2.1.7: nothing is stored here, so only-if-cached is a 504.
-        if let cacheControl = request.header("Cache-Control"),
+        if let cacheControl = request.combined("Cache-Control"),
            cacheControl.lowercased().contains("only-if-cached") {
             return .respond(status: 504, headers: [], body: Data())
         }
@@ -445,6 +445,11 @@ private struct Suite {
 
     // cache-miss
 
+    /// A cache-only read of a URL nothing has fetched, direct and through a
+    /// client. An executor may answer it from its own store and send nothing;
+    /// whatever does reach the server must carry only-if-cached, or the miss
+    /// it reports answers some other request (one that dropped the directive
+    /// and went to the origin for real).
     func cacheMiss() async -> [String] {
         var failures: [String] = []
         let options = RequestOptions().with(CachePolicy.Key.self, .cacheOnly)
@@ -465,11 +470,13 @@ private struct Suite {
         // own cache layer; a second means it went to the origin for it.
         let direct = server.count(path: "/cache/never-fetched")
         if direct > 1 { failures.append("the cache-only read reached the server \(direct) times (at most 1)") }
+        failures += arrivedWithoutOnlyIfCached(path: "/cache/never-fetched")
         do {
             let client = try self.client(executor)
             defer {
                 let hits = server.count(path: "/200/projects.json")
                 if hits > 1 { failures.append("client: the cache-only read reached the server \(hits) times (at most 1)") }
+                failures += arrivedWithoutOnlyIfCached(path: "/200/projects.json").map { "client: \($0)" }
             }
             _ = try await client.forAccount("200").projects.list(requestOptions: options)
             failures.append("client: the cache-only read succeeded")
@@ -480,6 +487,18 @@ private struct Suite {
             failures.append("client: threw \(error), not cache_miss")
         }
         return failures
+    }
+
+    /// One failure for each arrival at `path` whose Cache-Control lacks the
+    /// only-if-cached directive (comma-separated, case-insensitive).
+    func arrivedWithoutOnlyIfCached(path: String) -> [String] {
+        server.requests.filter { $0.path == path }.compactMap { seen in
+            let directives = (seen.combined("Cache-Control") ?? "").split(separator: ",")
+            let carried = directives.contains {
+                $0.trimmingCharacters(in: .whitespaces).caseInsensitiveCompare("only-if-cached") == .orderedSame
+            }
+            return carried ? nil : "\(path) reached the server without only-if-cached"
+        }
     }
 
     /// Whether a User-Agent value holds a comma outside a parenthesized
@@ -520,6 +539,9 @@ private struct Suite {
         } catch {
             return ["execute threw \(error)"]
         }
+        // The upload is not idempotent: a second send is a second upload.
+        let uploads = server.count(path: "/upload")
+        if uploads != 1 { failures.append("the body was sent \(uploads) times, not once") }
         // Progress is a declared capability: checked only when the executor
         // says it reports (SPEC §13 "Bodies").
         guard executor.supportsUploadProgress else { return failures }
@@ -534,6 +556,13 @@ private struct Suite {
 
     // cancellation
 
+    /// A call cancelled while the server holds its answer back, direct and
+    /// through a client, must end promptly as cancellation and must abandon
+    /// the exchange: the server sees the connection close while it still
+    /// holds the reply, for every exchange the call sent. An executor that
+    /// only stops waiting, leaving a send running, would keep a connection
+    /// (and, for a mutation, its effect) alive behind a call the app believes
+    /// is over.
     func cancellation() async -> [String] {
         var failures: [String] = []
         let request = ExecutorRequest(
@@ -546,6 +575,7 @@ private struct Suite {
         guard await waitForRequest(path: "/hold", count: 1) else {
             task.cancel()
             _ = await bounded(task)
+            server.release(path: "/hold")
             return ["the request never reached the server, so cancelling it tested nothing"]
         }
         task.cancel()
@@ -557,6 +587,11 @@ private struct Suite {
         case .failure(let error)?:
             if !isCancellation(error) { failures.append("a cancelled execute threw \(error), not cancellation") }
         }
+        if await !waitForClose(path: "/hold") {
+            failures.append("cancelling the execute left the request open at the server")
+        }
+        // Only after the verdict: lets a send the executor left running end.
+        server.release(path: "/hold")
 
         do {
             let client = try self.client(executor)
@@ -564,6 +599,7 @@ private struct Suite {
             guard await waitForRequest(path: "/7777/projects.json", count: 1) else {
                 call.cancel()
                 _ = await bounded(call)
+                server.release(path: "/7777/projects.json")
                 failures.append("client: the request never reached the server, so cancelling it tested nothing")
                 return failures
             }
@@ -576,6 +612,10 @@ private struct Suite {
             case .failure(let error)?:
                 if !isCancellation(error) { failures.append("client: a cancelled call threw \(error), not cancellation") }
             }
+            if await !waitForClose(path: "/7777/projects.json") {
+                failures.append("client: cancelling the call left the request open at the server")
+            }
+            server.release(path: "/7777/projects.json")
         } catch {
             failures.append("client construction threw \(error)")
         }
@@ -629,6 +669,17 @@ private struct Suite {
             try? await Task.sleep(nanoseconds: 10_000_000)
         }
         return server.count(path: path) >= count
+    }
+
+    /// Whether the server saw every held exchange that arrived for `path`
+    /// closed by the client within `cancellationBound` seconds: one closed
+    /// while another (a hedge, a resend) runs on is still a request left open.
+    func waitForClose(path: String) async -> Bool {
+        let deadline = Date().addingTimeInterval(ExecutorConformance.cancellationBound)
+        while server.closedEarly(path: path) < server.count(path: path), Date() < deadline {
+            try? await Task.sleep(nanoseconds: 10_000_000)
+        }
+        return server.closedEarly(path: path) >= server.count(path: path)
     }
 
     func isCancellation(_ error: any Error) -> Bool {

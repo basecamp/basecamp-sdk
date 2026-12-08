@@ -218,6 +218,10 @@ module Basecamp
           "a client GET answered 503 gave #{describe(error)}, expected api_error 503")
       end
 
+      # An executor may answer a cache-only request from its own store without
+      # sending it. One it does send must still say only-if-cached: sent
+      # without it, the origin answers the full read, and a miss reported
+      # over that answer hides a request the caller said never to make.
       def cache_miss
         outcome = capture do
           @executor.call(request("GET", "/fresh/direct", headers: { "Cache-Control" => "only-if-cached" },
@@ -229,6 +233,7 @@ module Basecamp
         direct = @server.requests_for("/fresh/direct").size
         check(direct <= 1, "an only-if-cached GET to /fresh/direct reached the server #{direct} times; " \
           "a cache miss is never retried")
+        check_only_if_cached("/fresh/direct")
 
         client, calls = counted_client
         options = RequestOptions.new(headers: { "Cache-Control" => "only-if-cached" })
@@ -238,6 +243,7 @@ module Basecamp
           "a cache-only client call gave #{describe(error)}, expected cache_miss, not retryable")
         hits = @server.requests_for("/fresh/client").size
         check(hits <= 1, "a cache-only client call reached the server #{hits} times; a cache miss is never retried")
+        check_only_if_cached("/fresh/client")
       end
 
       # The server answers the read with 200 and ETag "v1", and the same read
@@ -289,7 +295,13 @@ module Basecamp
       # its request is on the wire proves nothing about the executor's
       # transport. The cancellation is Ruby's own, Thread#raise with an
       # exception outside StandardError (as Timeout.timeout's is), and must
-      # come back unwrapped.
+      # come back unwrapped. The cancelled request must also end at the server
+      # while it still holds the reply: an executor that hands the caller its
+      # cancellation but leaves the send running behind it keeps the
+      # connection, and whatever the request does, going. Every held exchange
+      # that arrived must end, not just one: an executor that sent the request
+      # twice and cancelled one send leaves the other running. The replies are
+      # released only after that verdict, so such a send can still finish.
       def cancellation
         client, = counted_client
         worker = Thread.new do
@@ -297,16 +309,23 @@ module Basecamp
         rescue Exception => e # rubocop:disable Lint/RescueException -- the outcome under test
           e
         end
-        arrived = arrived?("/hold")
-        worker.raise(Cancelled) if arrived
-        outcome = worker.join(ARRIVAL_LIMIT) ? worker.value : :still_running
-        worker.kill if outcome == :still_running
-        @server.release_held
+        begin
+          arrived = arrived?("/hold")
+          worker.raise(Cancelled) if arrived
+          outcome = worker.join(ARRIVAL_LIMIT) ? worker.value : :still_running
+          worker.kill if outcome == :still_running
+          ended = arrived && within(ARRIVAL_LIMIT) { @server.open_holds("/hold").zero? }
+        ensure
+          @server.release_held
+        end
         check(arrived, "the held request never reached the server within #{ARRIVAL_LIMIT}s, so there was no " \
           "call in flight to cancel (send the request over the network to the URL given)")
         check(outcome.is_a?(Cancelled),
           "cancelling a call held by the server gave #{describe(outcome)}, expected the cancellation " \
           "(#{Cancelled}, raised into the calling thread) propagated unwrapped")
+        check(ended, "cancelling a call held by the server left the request open at the server for " \
+          "#{ARRIVAL_LIMIT}s (end every exchange the call sent when the caller's thread is cancelled; do not leave " \
+          "one running detached)")
       end
 
       # The SDK side of the seam (SPEC §13 "The executor's own errors are the
@@ -373,9 +392,24 @@ module Basecamp
 
       # Whether a request for suffix reached the server within ARRIVAL_LIMIT.
       def arrived?(suffix)
-        deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + ARRIVAL_LIMIT
-        sleep 0.01 until @server.requests_for(suffix).any? || Process.clock_gettime(Process::CLOCK_MONOTONIC) > deadline
-        @server.requests_for(suffix).any?
+        within(ARRIVAL_LIMIT) { @server.requests_for(suffix).any? }
+      end
+
+      # Whether the block turns true within limit seconds, polled.
+      def within(limit)
+        deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + limit
+        sleep 0.01 until yield || Process.clock_gettime(Process::CLOCK_MONOTONIC) > deadline
+        yield
+      end
+
+      # Fails when a request to path reached the server without the
+      # only-if-cached directive, on any of its Cache-Control lines.
+      def check_only_if_cached(path)
+        bare = @server.requests_for(path).reject do |sent|
+          Http.only_if_cached?(values_of(sent, "Cache-Control").join(","))
+        end
+        check(bare.empty?, "a cache-only request to #{path} reached the server without only-if-cached " \
+          "(answer it from your store, or send it with the request's Cache-Control as given)")
       end
 
       def values_of(sent, name)
@@ -432,7 +466,8 @@ module Basecamp
     # - .../status/NNN answers NNN (429 with Retry-After: 1);
     # - .../count/... answers 503;
     # - /upload/... answers 200 once the whole body has arrived;
-    # - .../hold answers 200 only when released (or after 10 seconds);
+    # - .../hold answers 200 only when released (or after 10 seconds), and
+    #   records each held request closed if the client ends it while held;
     # - anything else answers 200 with "[]".
     # @api private
     class LoopbackServer
@@ -442,7 +477,8 @@ module Basecamp
         @server = TCPServer.new("127.0.0.1", 0)
         @requests = []
         @mutex = Mutex.new
-        @held = Queue.new
+        @released = false
+        @closed = []
         @threads = []
         @acceptor = Thread.new { accept_loop }
       end
@@ -456,8 +492,18 @@ module Basecamp
         @mutex.synchronize { @requests.select { |r| r[:target].split("?", 2).first.end_with?(suffix) } }
       end
 
+      # How many held requests whose path ends with suffix arrived, less those
+      # the client ended while the server still held their reply.
+      def open_holds(suffix)
+        @mutex.synchronize do
+          @requests.count { |r| held?(r) && r[:target].split("?", 2).first.end_with?(suffix) } -
+            @closed.count { |path| path.end_with?(suffix) }
+        end
+      end
+
+      # Releases every held reply, now and from here on.
       def release_held
-        @held << :release
+        @mutex.synchronize { @released = true }
       end
 
       def stop
@@ -483,6 +529,7 @@ module Basecamp
         request = read_request(socket)
         if request
           @mutex.synchronize { @requests << request }
+          hold(socket, request[:target].split("?", 2).first) if held?(request)
           write_response(socket, *answer(request))
         end
       rescue IOError, SystemCallError
@@ -504,7 +551,9 @@ module Basecamp
           name, value = header.chomp("\r\n").split(":", 2)
           name = name.strip.downcase
           lines << [ name, value.to_s.strip ]
-          headers[name] = value.to_s.strip
+          # Repeated lines combine with commas (RFC 9110 §5.3), so a directive
+          # on any Cache-Control line counts.
+          headers[name] = [ headers[name], value.to_s.strip ].compact.join(", ")
         end
         socket.write("HTTP/1.1 100 Continue\r\n\r\n") if headers["expect"]&.casecmp?("100-continue")
         { method: method, target: target, headers: headers, header_lines: lines, body: read_body(socket, headers) }
@@ -530,6 +579,14 @@ module Basecamp
         end
       end
 
+      # Whether the request is one the server holds its reply back for: the
+      # hold watches the socket, so it runs here rather than in answer, which
+      # a subclass may override.
+      def held?(request)
+        request[:target].split("?", 2).first.end_with?("/hold") &&
+          !Http.only_if_cached?(request[:headers]["cache-control"])
+      end
+
       def answer(request)
         path = request[:target].split("?", 2).first
         if Http.only_if_cached?(request[:headers]["cache-control"])
@@ -547,15 +604,32 @@ module Basecamp
         elsif path.start_with?("/upload/")
           [ 200, { "Content-Type" => "application/json" }, %({"size":#{request[:body].bytesize}}) ]
         elsif path.end_with?("/hold")
-          begin
-            Timeout.timeout(HOLD_LIMIT) { @held.pop }
-          rescue Timeout::Error
-            nil
-          end
           [ 200, { "Content-Type" => "application/json" }, "{}" ]
         else
           [ 200, { "Content-Type" => "application/json" }, "[]" ]
         end
+      end
+
+      # Holds the reply until released or HOLD_LIMIT, watching the socket: the
+      # client ending the exchange shows as end of stream (or a reset) on a
+      # connection that sends nothing more after its request.
+      def hold(socket, path)
+        deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + HOLD_LIMIT
+        until Process.clock_gettime(Process::CLOCK_MONOTONIC) > deadline
+          break if @mutex.synchronize { @released }
+
+          if peer_closed?(socket)
+            @mutex.synchronize { @closed << path }
+            break
+          end
+          sleep 0.02
+        end
+      end
+
+      def peer_closed?(socket)
+        socket.read_nonblock(1, exception: false).nil?
+      rescue Errno::ECONNRESET
+        true
       end
 
       def revalidated(validator, etag, body)
