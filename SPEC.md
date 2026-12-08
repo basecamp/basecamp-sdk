@@ -7005,8 +7005,8 @@ URL a client was handed names it. Being linked from a response is not enough:
 `buckets/:bucket/todosets/:id/hills/versions` is the page a progress update's
 `app_url` anchors (`direct :threadable` in `config/routes.rb`), read by
 `ListHillChartVersions` (`HillChartVersions`, whose own path is the canonical
-`todosets/:id/hills/versions`; a hill chart also links the bare page as
-`versions_url`, and the anchor is optional). A page bc3 links to for a record
+`todosets/:id/hills/versions`; a hill chart also links the bare page, as
+`app_versions_url` and as its `.json` `versions_url`, and the anchor is optional). A page bc3 links to for a record
 that is not that record's address stays `Unrecognized`: a recording's
 timesheet (`projects/:p/recordings/:id/timesheet`, which the recording's menu
 links through `project_recording_timesheet_path` and logging time redirects to
