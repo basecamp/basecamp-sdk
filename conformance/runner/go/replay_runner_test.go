@@ -18,6 +18,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
@@ -224,74 +225,119 @@ func TestReadSnapshot_RejectsSkipMarkerWithPages(t *testing.T) {
 	}
 }
 
-// copyReplayTestdata copies the committed synthetic snapshots in
-// conformance/runner/replay-testdata into a temp replay dir, so a run's decode
-// output doesn't land in the repo.
-func copyReplayTestdata(t *testing.T) string {
+// replayCase builds a replay dir and a fixture for the missing-snapshot tests.
+// The fixture holds the live tests whose synthetic snapshots replay-testdata
+// carries, plus, when withBroken is set, two more: one whose snapshot is
+// absent (a capture that timed out) and one whose capture failed before any
+// response (pages: []). It returns the replay dir, the fixture path, and the
+// present tests' snapshot file names.
+func replayCase(t *testing.T, withBroken bool) (string, string, []string) {
 	t.Helper()
-	src := filepath.Join("..", "replay-testdata", "bc5", "wire")
-	dir := t.TempDir()
-	dst := filepath.Join(dir, "bc5", "wire")
-	if err := os.MkdirAll(dst, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	entries, err := os.ReadDir(src)
+	raw, err := os.ReadFile(filepath.Join("..", "..", "tests", "live-my-surface.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(entries) == 0 {
-		t.Fatal("replay-testdata holds no snapshots — the copy is broken")
+	var all []json.RawMessage
+	if err := json.Unmarshal(raw, &all); err != nil {
+		t.Fatal(err)
 	}
-	for _, e := range entries {
-		data, err := os.ReadFile(filepath.Join(src, e.Name()))
-		if err != nil {
+	src := filepath.Join("..", "replay-testdata", "bc5", "wire")
+	dir := t.TempDir()
+	wire := filepath.Join(dir, "bc5", "wire")
+	if err := os.MkdirAll(wire, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	var fixture []json.RawMessage
+	var present []string
+	broken := 0
+	for _, entry := range all {
+		var tc fixtureTest
+		if err := json.Unmarshal(entry, &tc); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(dst, e.Name()), data, 0o644); err != nil {
-			t.Fatal(err)
+		if tc.Mode != "live" {
+			continue
+		}
+		name := safeName(tc.Name) + ".json"
+		data, err := os.ReadFile(filepath.Join(src, name))
+		switch {
+		case err == nil:
+			if err := os.WriteFile(filepath.Join(wire, name), data, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			present = append(present, name)
+			fixture = append(fixture, entry)
+		case withBroken && broken == 0:
+			broken++ // absent: no snapshot written at all
+			fixture = append(fixture, entry)
+		case withBroken && broken == 1:
+			broken++
+			failed := fmt.Sprintf(`{"operation":%q,"pages":[],"pages_count":0}`, tc.Operation)
+			if err := os.WriteFile(filepath.Join(wire, name), []byte(failed), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			fixture = append(fixture, entry)
 		}
 	}
-	return dir
+	if len(present) != 2 || (withBroken && broken != 2) {
+		t.Fatalf("replay-testdata gave %d present and %d broken cases; want 2 and 2", len(present), broken)
+	}
+	fixturePath := filepath.Join(dir, "fixture.json")
+	out, err := json.Marshal(fixture)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(fixturePath, out, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return dir, fixturePath, present
 }
 
 // A capture that never wrote some tests' snapshots (two live tests timed out
 // in a local-bc3 run) used to refuse the whole replay at the coverage gate, so
-// no runner decoded the snapshots it did have. Now each missing snapshot fails
-// its own test, the rest still decode, and the exit stays non-zero.
-//
-// replay-testdata holds synthetic snapshots for only the two operations that
-// went missing, so every other live test here is missing: both halves at once.
-func TestRun_MissingSnapshotsFailOnlyTheirOwnTests(t *testing.T) {
-	dir := copyReplayTestdata(t)
-	r, err := NewReplayRunner(dir, "bc5",
-		filepath.Join("..", "..", "tests", "live-my-surface.json"),
-		filepath.Join("..", "..", "..", "openapi.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := r.Run(); got != 1 {
-		t.Fatalf("Run() = %d with snapshots missing; want 1", got)
-	}
-
-	snapshots, err := os.ReadDir(filepath.Join(dir, "bc5", "wire"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, e := range snapshots {
-		raw, err := os.ReadFile(filepath.Join(dir, "bc5", "decode", "go", e.Name()))
+// no runner decoded the snapshots it did have. Now an absent snapshot, or one
+// whose capture failed before any response, fails its own test; the rest
+// still decode; and the same fixture without the broken cases passes, so the
+// failure is theirs.
+func TestRun_BrokenSnapshotsFailOnlyTheirOwnTests(t *testing.T) {
+	openapi := filepath.Join("..", "..", "..", "openapi.json")
+	for _, withBroken := range []bool{true, false} {
+		dir, fixture, present := replayCase(t, withBroken)
+		r, err := NewReplayRunner(dir, "bc5", fixture, openapi)
 		if err != nil {
-			t.Fatalf("no decode result for %s: the missing snapshots blocked it: %v", e.Name(), err)
-		}
-		var result ReplayResult
-		if err := json.Unmarshal(raw, &result); err != nil {
 			t.Fatal(err)
 		}
-		if len(result.Pages) == 0 {
-			t.Fatalf("%s decoded no pages", e.Name())
+		want := 0
+		if withBroken {
+			want = 1
 		}
-		for _, p := range result.Pages {
-			if !p.Decoded || len(p.MissingRequired) > 0 {
-				t.Errorf("%s: decoded=%v missing_required=%v", e.Name(), p.Decoded, p.MissingRequired)
+		if got := r.Run(); got != want {
+			t.Fatalf("withBroken=%v: Run() = %d; want %d", withBroken, got, want)
+		}
+		decoded, err := os.ReadDir(filepath.Join(dir, "bc5", "decode", "go"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(decoded) != len(present) {
+			t.Errorf("withBroken=%v: %d decode results; want one per present snapshot (%d)", withBroken, len(decoded), len(present))
+		}
+		for _, name := range present {
+			raw, err := os.ReadFile(filepath.Join(dir, "bc5", "decode", "go", name))
+			if err != nil {
+				t.Fatalf("no decode result for %s: %v", name, err)
+			}
+			var result ReplayResult
+			if err := json.Unmarshal(raw, &result); err != nil {
+				t.Fatal(err)
+			}
+			if len(result.Pages) == 0 {
+				t.Fatalf("%s decoded no pages", name)
+			}
+			for _, p := range result.Pages {
+				if !p.Decoded || len(p.MissingRequired) > 0 {
+					t.Errorf("%s: decoded=%v missing_required=%v", name, p.Decoded, p.MissingRequired)
+				}
 			}
 		}
 	}

@@ -414,10 +414,12 @@ Optional env:
 - `LIVE_RECORD_DIR=<path>` — persists wire snapshots to
   `<path>/<backend>/wire/<test>.json`. Consumed by the cross-language
   replay runners (`make conformance-*-replay`).
-- `LIVE_TEST_TIMEOUT_MS=<ms>` — each live test's budget, 120000 by default.
-  A test that runs past it is abandoned before it writes its snapshot, so the
-  replay runners then fail it as missing. Vitest's own 5 s default was too
-  short for a paginated feed or a 429 backoff.
+- `LIVE_TEST_TIMEOUT_MS=<ms>` — each live test's budget, 120000 by default
+  (read only with `BASECAMP_LIVE=1`; at most 2147483647). A test that runs
+  past it fails. Vitest can't stop its body, so the next test waits for that
+  body to end before making requests of its own, and no snapshot carries
+  another test's traffic. Vitest's own 5 s default was too short for a
+  paginated feed or a 429 backoff.
 - `BASECAMP_BC5_PROJECT_ID` / `BASECAMP_PROJECT_ID` etc. — explicit
   fixture-IDs override the runner's discovery walk. The `BASECAMP_<BACKEND>_*`
   form keys off `BASECAMP_BACKEND` (`bc5` for the canary). Same pattern applies

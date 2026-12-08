@@ -73,41 +73,74 @@ class DecoderCoverageTest < Minitest::Test
   end
 end
 
-# A missing snapshot fails its own test; the rest still replay.
+# An absent or failed snapshot fails its own test; the rest still replay.
 #
 # A capture that never wrote some tests' snapshots (two live tests timed out in
 # a local-bc3 run) used to refuse the whole replay at the coverage gate, so no
-# runner decoded the snapshots it did have. replay-testdata holds synthetic
-# snapshots for only those two operations, so every other live test here is
-# missing: both halves at once.
-class MissingSnapshotTest < Minitest::Test
+# runner decoded the snapshots it did have. The fixture here holds the live
+# tests whose synthetic snapshots replay-testdata carries, plus two broken
+# ones: one absent, one whose capture failed before any response (pages: []).
+# The same fixture without the broken cases passes, so the failure is theirs.
+class BrokenSnapshotTest < Minitest::Test
   TESTDATA = File.expand_path("../replay-testdata/bc5/wire", __dir__)
   LIVE_FIXTURE = File.expand_path("../../tests/live-my-surface.json", __dir__)
   OPENAPI = File.expand_path("../../../openapi.json", __dir__)
 
-  def test_missing_snapshots_fail_only_their_own_tests
-    snapshots = Dir.glob(File.join(TESTDATA, "*.json")).sort
-    refute_empty snapshots, "replay-testdata holds no snapshots"
+  def test_broken_snapshots_fail_only_their_own_tests
+    [true, false].each do |with_broken|
+      Dir.mktmpdir do |dir|
+        fixture, present = replay_case(dir, with_broken)
 
-    Dir.mktmpdir do |dir|
-      wire = File.join(dir, "bc5", "wire")
-      FileUtils.mkdir_p(wire)
-      FileUtils.cp(snapshots, wire)
+        status = nil
+        capture_io { status = ReplayRunner.new(dir, "bc5", fixture, OPENAPI).run }
+        assert_equal (with_broken ? 1 : 0), status, "with_broken=#{with_broken}"
 
-      status = nil
-      capture_io { status = ReplayRunner.new(dir, "bc5", LIVE_FIXTURE, OPENAPI).run }
-      assert_equal 1, status
-
-      snapshots.each do |f|
-        out = File.join(dir, "bc5", "decode", "ruby", File.basename(f))
-        assert File.exist?(out), "no decode result for #{File.basename(f)}"
-        result = JSON.parse(File.read(out, encoding: "UTF-8"))
-        refute_empty result["pages"], "#{File.basename(f)} decoded no pages"
-        result["pages"].each do |page|
-          assert page["decoded"], "#{File.basename(f)}: #{page["decode_error"]}"
-          assert_equal [], page["missing_required"], File.basename(f)
+        decode = File.join(dir, "bc5", "decode", "ruby")
+        assert_equal present.sort, Dir.children(decode).sort
+        present.each do |name|
+          result = JSON.parse(File.read(File.join(decode, name), encoding: "UTF-8"))
+          refute_empty result["pages"], "#{name} decoded no pages"
+          result["pages"].each do |page|
+            assert page["decoded"], "#{name}: #{page["decode_error"]}"
+            assert_equal [], page["missing_required"], name
+          end
         end
       end
     end
+  end
+
+  private
+
+  def replay_case(dir, with_broken)
+    wire = File.join(dir, "bc5", "wire")
+    FileUtils.mkdir_p(wire)
+    runner = ReplayRunner.allocate
+    fixture = []
+    present = []
+    broken = 0
+    JSON.parse(File.read(LIVE_FIXTURE, encoding: "UTF-8")).each do |tc|
+      next unless tc["mode"] == "live"
+
+      name = "#{runner.send(:safe_name, tc["name"])}.json"
+      src = File.join(TESTDATA, name)
+      if File.exist?(src)
+        FileUtils.cp(src, wire)
+        present << name
+        fixture << tc
+      elsif with_broken && broken.zero?
+        broken += 1 # absent: no snapshot written at all
+        fixture << tc
+      elsif with_broken && broken == 1
+        broken += 1
+        File.write(File.join(wire, name), JSON.generate(operation: tc["operation"], pages: [], pages_count: 0))
+        fixture << tc
+      end
+    end
+    assert_equal 2, present.size
+    assert_equal (with_broken ? 2 : 0), broken
+
+    path = File.join(dir, "fixture.json")
+    File.write(path, JSON.generate(fixture))
+    [path, present]
   end
 end

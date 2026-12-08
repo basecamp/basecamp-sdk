@@ -128,7 +128,7 @@ internal val decoders: Map<String, (String) -> Unit> = mapOf(
 )
 
 private val safeNameRegex = Regex("[^a-z0-9_-]+", RegexOption.IGNORE_CASE)
-private fun safeName(s: String): String = safeNameRegex.replace(s, "_")
+internal fun safeName(s: String): String = safeNameRegex.replace(s, "_")
 
 @Serializable
 data class ReplayPageResult(
@@ -235,34 +235,11 @@ class ReplayRunner(
                     msgs += "Unknown operation \"$op\" in snapshot ${f.name}; TS dispatch " +
                         "table appears to have drifted from live-my-surface.json."
                 }
-                // A snapshot like `{"operation": "GetProject"}` would pass the
-                // gates above and then crash decodeSnapshot()'s `snap["pages"]!!`
-                // with an opaque NPE. Mirror the Go runner's read-time checks:
-                // require a non-empty `pages` array and a matching `pages_count`
-                // so the gate fails fast with a deterministic message.
-                // Skip markers (written by the TS runner when a live test
-                // skips before wire capture) legitimately carry zero pages —
-                // but ONLY zero pages.
-                if (isSkipMarker(snap)) {
-                    val pagesEl = snap["pages"]
-                    val pagesOk = pagesEl == null || (pagesEl is JsonArray && pagesEl.isEmpty())
-                    val markerCount = (snap["pages_count"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull()
-                    if (!pagesOk || markerCount != 0) {
-                        msgs += "Snapshot ${f.name} is marked skipped but carries pages; " +
-                            "a skip marker must be empty."
-                    }
-                    return@forEach
-                }
-                val pages = snap["pages"] as? JsonArray
-                if (pages == null || pages.isEmpty()) {
-                    msgs += "Snapshot ${f.name} has no pages; expected at least one wire response."
-                    return@forEach
-                }
-                val pagesCount = (snap["pages_count"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull()
-                if (pagesCount != pages.size) {
-                    msgs += "Snapshot ${f.name} pages_count (${pagesCount ?: "missing"}) " +
-                        "does not match len(pages) (${pages.size})."
-                }
+                // A snapshot's envelope (pages, pages_count, the skip marker's
+                // shape) is checked per test in run(), by envelopeProblem: a
+                // capture that failed before any response persists pages: [],
+                // and that fails its own test rather than refusing every other
+                // snapshot's replay.
             }
         }
         return msgs
@@ -292,6 +269,12 @@ class ReplayRunner(
                 continue
             }
             val snap = readSnapshot(name)
+            val problem = envelopeProblem(snap, "${safeName(name)}.json")
+            if (problem != null) {
+                System.err.println(problem)
+                failures++
+                continue
+            }
             val result = if (isSkipMarker(snap)) {
                 // Nothing to decode; record the skip explicitly so downstream
                 // consumers see a marker rather than a missing decode result.
@@ -313,6 +296,30 @@ class ReplayRunner(
             if (result.pages.any { !it.decoded || it.missing_required.isNotEmpty() }) failures++
         }
         return if (failures == 0) 0 else 1
+    }
+
+    /**
+     * Why a snapshot can't be decoded as captured, or null. Skip markers
+     * (written by the TS runner when a live test skips before wire capture)
+     * legitimately carry zero pages, but ONLY zero pages. Anything else needs
+     * a non-empty `pages` array and a matching `pages_count`, mirroring the
+     * Go runner's read-time checks, so decodeSnapshot() never meets a missing
+     * `pages` with an opaque NPE.
+     */
+    private fun envelopeProblem(snap: JsonObject, filename: String): String? {
+        val pagesEl = snap["pages"]
+        val pagesCount = (snap["pages_count"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull()
+        val pages = pagesEl as? JsonArray
+        return when {
+            isSkipMarker(snap) ->
+                if ((pagesEl == null || pages?.isEmpty() == true) && pagesCount == 0) null
+                else "Snapshot $filename is marked skipped but carries pages; a skip marker must be empty."
+            pages == null || pages.isEmpty() ->
+                "Snapshot $filename has no pages; expected at least one wire response."
+            pagesCount != pages.size ->
+                "Snapshot $filename pages_count (${pagesCount ?: "missing"}) does not match len(pages) (${pages.size})."
+            else -> null
+        }
     }
 
     /**

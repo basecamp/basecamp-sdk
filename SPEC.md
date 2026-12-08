@@ -7268,7 +7268,7 @@ what `make doc-constants-check` asserts — not a case-by-case index.
 | `embeds.json` | The Embeds service: a create with `url` alone answering 200 for a new pending embed and for an existing active one, a 422 as `validation` with the server's message, a 429 surfacing on the first attempt as `rate_limit`, a read by sgid, and a 404 (6 cases) | §6, §7, §11 |
 | `hill_chart_versions.json` | A hill chart's progress updates: the list path, a read by id decoding the documented example, a dot whose todolist is gone (`id` null, no `url`), a 404, and posting an update: the documented request sent exactly, an empty one sent as `{}`, a 422 as `validation` with the server's message, and a 503 not retried (8 cases) | §3, §6, §7, §10 |
 | `recordings_get.json` | Reading any recording by id: the flat path, `type`, `parent` and `bucket` decoded from the shared fixture, a dock tool with no `parent`, and a 404 (3 cases) | §3, §6, §10 |
-| `live-my-surface.json` | Live schema validation, 31 read-surface cases (opt-in via `BASECAMP_LIVE`) | External governance (CONTRIBUTING.md, live canary) |
+| `live-my-surface.json` | Live schema validation of the read surface (opt-in via `BASECAMP_LIVE`) | External governance (CONTRIBUTING.md, live canary) |
 <!-- @fixture-section-map:end -->
 
 ---

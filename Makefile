@@ -1169,6 +1169,13 @@ conformance-live: check-replay-decoder-parity
 	@# under conformance/runner/*/ while the pairwise compare reads from
 	@# the repo root — missing-snapshot errors instead of a comparison.
 	@LRD="$$LIVE_RECORD_DIR"; case "$$LRD" in /*) ;; *) LRD="$$(pwd)/$$LRD" ;; esac; \
+	if [ -n "$$(ls -A "$$LRD/$$BASECAMP_BACKEND/wire" 2>/dev/null)" ]; then \
+		echo "ERROR: $$LRD/$$BASECAMP_BACKEND/wire holds snapshots from an earlier run." >&2; \
+		echo "Every replay runs even when capture fails, so a stale snapshot would stand in for" >&2; \
+		echo "this run's missing one. Point LIVE_RECORD_DIR at a fresh directory" >&2; \
+		echo "(conformance-canary clears its own)." >&2; \
+		exit 2; \
+	fi; \
 	echo "==> conformance-live: capturing canonical wire snapshots (TypeScript)..." && \
 	status=0; \
 	LIVE_RECORD_DIR="$$LRD" $(MAKE) conformance-typescript-live || status=1; \

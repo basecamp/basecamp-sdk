@@ -117,6 +117,32 @@ def _resolve_body_text(page: dict) -> str:
     return raw if raw is not None else json.dumps(page["body"])
 
 
+def _envelope_problem(snap: dict, filename: str) -> str | None:
+    """Why a snapshot can't be decoded as captured, or None.
+
+    Skip markers (written by the TS runner when a live test skips before wire
+    capture) legitimately carry zero pages, but ONLY zero pages, as an actual
+    (or absent) array; a wrong-typed `pages` means contract drift. Anything
+    else needs a non-empty `pages` array and a matching `pages_count`,
+    mirroring the Go runner's read-time checks, so _decode_snapshot never
+    meets a missing `pages` key.
+    """
+    pages = snap.get("pages")
+    if snap.get("skipped") is True:
+        pages_ok = pages is None or (isinstance(pages, list) and not pages)
+        if not pages_ok or snap.get("pages_count") != 0:
+            return f"Snapshot {filename} is marked skipped but carries pages; a skip marker must be empty."
+        return None
+    if not isinstance(pages, list) or not pages:
+        return f"Snapshot {filename} has no pages; expected at least one wire response."
+    if snap.get("pages_count") != len(pages):
+        return (
+            f"Snapshot {filename} pages_count ({snap.get('pages_count')!r}) "
+            f"does not match len(pages) ({len(pages)})."
+        )
+    return None
+
+
 class ReplayRunner:
     def __init__(self, replay_dir: Path, backend: str, fixture_path: Path, openapi_path: Path) -> None:
         self._replay_dir = replay_dir
@@ -178,35 +204,11 @@ class ReplayRunner:
                         f"Unknown operation {op!r} in snapshot {f.name}; "
                         "TS dispatch table appears to have drifted from live-my-surface.json."
                     )
-                # A snapshot like `{"operation": "GetProject"}` would pass the
-                # gates above and then crash _decode_snapshot's
-                # `snapshot["pages"]` with KeyError. Mirror the Go runner's
-                # read-time checks: require a non-empty `pages` array and a
-                # matching `pages_count` so the gate fails fast with a
-                # deterministic message.
-                pages = snap.get("pages")
-                if snap.get("skipped") is True:
-                    # Skip markers (written by the TS runner when a live test
-                    # skips before wire capture) legitimately carry zero
-                    # pages — but ONLY zero pages, as an actual (or absent)
-                    # array. A wrong-typed `pages` means contract drift.
-                    pages_ok = pages is None or (isinstance(pages, list) and not pages)
-                    if not pages_ok or snap.get("pages_count") != 0:
-                        msgs.append(
-                            f"Snapshot {f.name} is marked skipped but carries pages; "
-                            "a skip marker must be empty."
-                        )
-                    continue
-                if not isinstance(pages, list) or not pages:
-                    msgs.append(
-                        f"Snapshot {f.name} has no pages; expected at least one wire response."
-                    )
-                    continue
-                if snap.get("pages_count") != len(pages):
-                    msgs.append(
-                        f"Snapshot {f.name} pages_count ({snap.get('pages_count')!r}) "
-                        f"does not match len(pages) ({len(pages)})."
-                    )
+                # A snapshot's envelope (pages, pages_count, the skip marker's
+                # shape) is checked per test in run(), by _envelope_problem: a
+                # capture that failed before any response persists pages: [],
+                # and that fails its own test rather than refusing every other
+                # snapshot's replay.
         return msgs
 
     def run(self) -> int:
@@ -230,6 +232,11 @@ class ReplayRunner:
                 failures += 1
                 continue
             snapshot = self._read_snapshot(t["name"])
+            problem = _envelope_problem(snapshot, f"{_safe_name(t['name'])}.json")
+            if problem:
+                print(problem, file=sys.stderr)
+                failures += 1
+                continue
             if snapshot.get("skipped") is True:
                 # Nothing to decode; record the skip explicitly so downstream
                 # consumers see a marker rather than a missing decode result.

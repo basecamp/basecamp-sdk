@@ -46,19 +46,41 @@ const RECORD_DIR = process.env.LIVE_RECORD_DIR;
 // Backend label namespaces snapshots so BC4 and BC5 runs don't collide.
 const BACKEND: Backend = (process.env.BASECAMP_BACKEND ?? "unknown") as Backend;
 // Per-test budget. Vitest's 5 s default is too short for a live call: a
-// paginated feed or a 429 retry backoff runs past it, and a test that times out
-// never reaches persistSnapshot, so every replay runner then finds its
-// snapshot missing. LIVE_TEST_TIMEOUT_MS overrides the default.
+// paginated feed or a 429 retry backoff runs past it, and the test fails.
+// LIVE_TEST_TIMEOUT_MS overrides the default; it is read only in live mode, so
+// a stray value can't break the offline suite.
 const DEFAULT_LIVE_TEST_TIMEOUT_MS = 120_000;
-const LIVE_TEST_TIMEOUT_MS = parseTimeout(process.env.LIVE_TEST_TIMEOUT_MS);
+// Node runs a timer past 2^31 - 1 ms after 1 ms instead.
+const MAX_TIMER_MS = 2_147_483_647;
+const LIVE_TEST_TIMEOUT_MS = LIVE_ENABLED
+  ? parseTimeout(process.env.LIVE_TEST_TIMEOUT_MS)
+  : DEFAULT_LIVE_TEST_TIMEOUT_MS;
 
 function parseTimeout(raw: string | undefined): number {
   if (raw === undefined || raw === "") return DEFAULT_LIVE_TEST_TIMEOUT_MS;
   const ms = Number(raw);
-  if (!Number.isInteger(ms) || ms <= 0) {
-    throw new Error(`LIVE_TEST_TIMEOUT_MS must be a positive integer of milliseconds, got ${JSON.stringify(raw)}`);
+  if (!Number.isInteger(ms) || ms <= 0 || ms > MAX_TIMER_MS) {
+    throw new Error(
+      `LIVE_TEST_TIMEOUT_MS must be a whole number of milliseconds from 1 to ${MAX_TIMER_MS}, got ${JSON.stringify(raw)}`,
+    );
   }
   return ms;
+}
+
+// Live tests share the one global fetch that installWireCapture wraps. When a
+// test times out, Vitest fails it and moves on, but it can't stop the test's
+// body: its late requests would run through the next test's wrapper and land
+// in that test's snapshot. So each body waits for the one before it to end,
+// timed out or not, before it makes a request of its own.
+let captureChain: Promise<void> = Promise.resolve();
+
+function serialized<T>(body: () => Promise<T>): Promise<T> {
+  const run = captureChain.then(body);
+  captureChain = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  return run;
 }
 
 interface LiveAssertion {
@@ -224,7 +246,7 @@ LIVE_DESCRIBE("conformance live runner", () => {
   for (const { filename, tests } of suites) {
     describe(`live/${filename}`, () => {
       for (const tc of tests) {
-        it(tc.name, async (testCtx) => {
+        it(tc.name, (testCtx) => serialized(async () => {
           const spec = LIVE_OPERATIONS[tc.operation];
           // Coverage is enforced in beforeAll, but this guards against races.
           if (!spec) {
@@ -325,7 +347,7 @@ LIVE_DESCRIBE("conformance live runner", () => {
           if (failures.length > 0) {
             throw new Error(failures.join("\n"));
           }
-        }, LIVE_TEST_TIMEOUT_MS);
+        }), LIVE_TEST_TIMEOUT_MS);
       }
     });
   }

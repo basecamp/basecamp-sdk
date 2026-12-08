@@ -33,6 +33,8 @@ Run: ``uv run python -m unittest test_replay_runner -v``
 
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import tempfile
 import unittest
@@ -289,38 +291,65 @@ REPLAY_TESTDATA = Path(__file__).parent.parent / "replay-testdata"
 OPENAPI = Path(__file__).parent.parent.parent.parent / "openapi.json"
 
 
-class MissingSnapshotTest(unittest.TestCase):
-    """A missing snapshot fails its own test; the rest still replay.
+def _replay_case(root: Path, with_broken: bool) -> tuple[Path, list[str]]:
+    """Builds a replay dir and fixture under root for the missing-snapshot test.
+
+    The fixture holds the live tests whose synthetic snapshots replay-testdata
+    carries, plus, with_broken, two more: one whose snapshot is absent (a
+    capture that timed out) and one whose capture failed before any response
+    (pages: []). Returns the fixture path and the present snapshot names.
+    """
+    wire = root / "bc5" / "wire"
+    wire.mkdir(parents=True)
+    fixture, present, broken = [], [], 0
+    for tc in json.loads(LIVE_FIXTURE.read_text(encoding="utf-8")):
+        if tc.get("mode") != "live":
+            continue
+        name = f"{_safe_name(tc['name'])}.json"
+        src = REPLAY_TESTDATA / "bc5" / "wire" / name
+        if src.exists():
+            (wire / name).write_bytes(src.read_bytes())
+            present.append(name)
+            fixture.append(tc)
+        elif with_broken and broken == 0:
+            broken += 1  # absent: no snapshot written at all
+            fixture.append(tc)
+        elif with_broken and broken == 1:
+            broken += 1
+            (wire / name).write_text(json.dumps({"operation": tc["operation"], "pages": [], "pages_count": 0}))
+            fixture.append(tc)
+    assert len(present) == 2 and broken == (2 if with_broken else 0), (present, broken)
+    fixture_path = root / "fixture.json"
+    fixture_path.write_text(json.dumps(fixture))
+    return fixture_path, present
+
+
+class BrokenSnapshotTest(unittest.TestCase):
+    """An absent or failed snapshot fails its own test; the rest still replay.
 
     A capture that never wrote some tests' snapshots (two live tests timed out
     in a local-bc3 run) used to refuse the whole replay at the coverage gate,
-    so no runner decoded the snapshots it did have. replay-testdata holds
-    synthetic snapshots for only those two operations, so every other live
-    test here is missing: both halves at once.
+    so no runner decoded the snapshots it did have. The same fixture without
+    the broken cases passes, so the failure is theirs.
     """
 
-    def test_missing_snapshots_fail_only_their_own_tests(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            replay_dir = Path(tmp)
-            wire = replay_dir / "bc5" / "wire"
-            wire.mkdir(parents=True)
-            snapshots = sorted((REPLAY_TESTDATA / "bc5" / "wire").glob("*.json"))
-            self.assertTrue(snapshots, "replay-testdata holds no snapshots")
-            for f in snapshots:
-                (wire / f.name).write_bytes(f.read_bytes())
+    def test_broken_snapshots_fail_only_their_own_tests(self) -> None:
+        for with_broken in (True, False):
+            with self.subTest(with_broken=with_broken), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                fixture, present = _replay_case(root, with_broken)
+                with contextlib.redirect_stderr(io.StringIO()), contextlib.redirect_stdout(io.StringIO()):
+                    status = ReplayRunner(root, "bc5", fixture, OPENAPI).run()
+                self.assertEqual(status, 1 if with_broken else 0)
 
-            runner = ReplayRunner(replay_dir, "bc5", LIVE_FIXTURE, OPENAPI)
-            self.assertEqual(runner.run(), 1)
-
-            for f in snapshots:
-                out = replay_dir / "bc5" / "decode" / "python" / f.name
-                self.assertTrue(out.exists(), f"no decode result for {f.name}")
-                result = json.loads(out.read_text(encoding="utf-8"))
-                self.assertTrue(result["pages"], f"{f.name} decoded no pages")
-                for page in result["pages"]:
-                    self.assertTrue(page["decoded"], f"{f.name}: {page['decode_error']}")
-                    self.assertEqual(page["missing_required"], [], f.name)
-
+                decode = root / "bc5" / "decode" / "python"
+                self.assertEqual(sorted(p.name for p in decode.glob("*.json")), sorted(present))
+                for name in present:
+                    result = json.loads((decode / name).read_text(encoding="utf-8"))
+                    self.assertTrue(result["pages"], f"{name} decoded no pages")
+                    for page in result["pages"]:
+                        self.assertTrue(page["decoded"], f"{name}: {page['decode_error']}")
+                        self.assertEqual(page["missing_required"], [], name)
 
 if __name__ == "__main__":
     unittest.main()

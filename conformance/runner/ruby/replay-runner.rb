@@ -114,6 +114,12 @@ class ReplayRunner
       end
 
       snapshot = read_snapshot(test["name"])
+      if (message = envelope_problem(snapshot, "#{safe_name(test["name"])}.json"))
+        warn message
+        failures += 1
+        next
+      end
+
       result = \
         if snapshot["skipped"] == true
           # Nothing to decode; record the skip explicitly so downstream
@@ -187,37 +193,34 @@ class ReplayRunner
                   "TS dispatch table appears to have drifted from live-my-surface.json."
         end
 
-        # Skip markers (written by the TS runner when a live test skips
-        # before wire capture) legitimately carry zero pages — but ONLY
-        # zero pages.
-        if snap["skipped"] == true
-          pages_ok = snap["pages"].nil? || (snap["pages"].is_a?(Array) && snap["pages"].empty?)
-          unless pages_ok && snap["pages_count"] == 0
-            msgs << "Snapshot #{File.basename(f)} is marked skipped but carries pages; " \
-                    "a skip marker must be empty."
-          end
-          next
-        end
-
-        # A snapshot like `{"operation": "GetProject"}` would pass the gates
-        # above and then crash decode_snapshot's `snapshot["pages"].map` with
-        # NoMethodError. Mirror the Go runner's read-time checks: require a
-        # non-empty `pages` array and a matching `pages_count` so the gate
-        # fails fast with a deterministic message.
-        pages = snap["pages"]
-        unless pages.is_a?(Array) && !pages.empty?
-          msgs << "Snapshot #{File.basename(f)} has no pages; expected at least one wire response."
-          next
-        end
-
-        unless snap["pages_count"] == pages.length
-          msgs << "Snapshot #{File.basename(f)} pages_count (#{snap["pages_count"].inspect}) " \
-                  "does not match len(pages) (#{pages.length})."
-        end
+        # A snapshot's envelope (pages, pages_count, the skip marker's shape)
+        # is checked per test in run, by envelope_problem: a capture that
+        # failed before any response persists pages: [], and that fails its
+        # own test rather than refusing every other snapshot's replay.
       end
     end
 
     msgs
+  end
+
+  # Why a snapshot can't be decoded as captured, or nil. Skip markers (written
+  # by the TS runner when a live test skips before wire capture) legitimately
+  # carry zero pages, but ONLY zero pages. Anything else needs a non-empty
+  # pages array and a matching pages_count, mirroring the Go runner's
+  # read-time checks, so decode_snapshot never meets a missing pages key.
+  def envelope_problem(snap, filename)
+    pages = snap["pages"]
+    if snap["skipped"] == true
+      pages_ok = pages.nil? || (pages.is_a?(Array) && pages.empty?)
+      unless pages_ok && snap["pages_count"] == 0
+        "Snapshot #{filename} is marked skipped but carries pages; a skip marker must be empty."
+      end
+    elsif !pages.is_a?(Array) || pages.empty?
+      "Snapshot #{filename} has no pages; expected at least one wire response."
+    elsif snap["pages_count"] != pages.length
+      "Snapshot #{filename} pages_count (#{snap["pages_count"].inspect}) " \
+        "does not match len(pages) (#{pages.length})."
+    end
   end
 
   def read_snapshot(test_name)
