@@ -179,6 +179,21 @@ function clientOn(executor: RequestExecutor, loopback: Loopback) {
   return createBasecampClient({ accountId: "999", baseUrl: loopback.url("/999"), executor });
 }
 
+/** True when the request's Cache-Control carries the only-if-cached directive. */
+function carriesOnlyIfCached(received: Received): boolean {
+  return String(received.headers["cache-control"] ?? "")
+    .toLowerCase()
+    .split(",")
+    .some((directive) => directive.trim() === "only-if-cached");
+}
+
+/** Every request that reached the server carried only-if-cached. */
+function checkAllOnlyIfCached(loopback: Loopback): void {
+  for (const received of loopback.received) {
+    check(carriesOnlyIfCached(received), `${received.path} reached the server without only-if-cached`);
+  }
+}
+
 async function rejection(promise: Promise<unknown>): Promise<unknown> {
   try {
     await promise;
@@ -317,13 +332,18 @@ const CASES: Record<ExecutorConformanceCaseName, CaseFn> = {
     );
   },
 
-  /** An only-if-cached request the executor cannot answer ends in CacheMissError or a 504, sent at most once. */
+  /**
+   * An only-if-cached request the executor cannot answer ends in CacheMissError
+   * or a 504, sent at most once, and any send that reaches the server carries
+   * only-if-cached. An executor may answer a miss from its own store without
+   * sending; one that sends the read without the directive fails even if it
+   * then reports the miss, since the server answered it as a full read.
+   */
   async "cache-miss"(executor, loopback) {
     // The server answers 504 only to a request carrying only-if-cached, so an
     // executor that drops the directive gets a 200 back and fails.
     const onlyIfCachedMiss: Handler = (received, res) => {
-      const directives = String(received.headers["cache-control"] ?? "").toLowerCase();
-      if (directives.split(",").some((d) => d.trim() === "only-if-cached")) {
+      if (carriesOnlyIfCached(received)) {
         reply(504, { error: "not cached" })(received, res);
       } else {
         reply(200, { id: 1, name: "sent without only-if-cached", status: "active", created_at: "2025-01-01T00:00:00Z", updated_at: "2025-01-01T00:00:00Z" })(received, res);
@@ -350,6 +370,7 @@ const CASES: Record<ExecutorConformanceCaseName, CaseFn> = {
       );
     }
     check(loopback.received.length <= 1, `an only-if-cached request reached the server ${loopback.received.length} times`);
+    checkAllOnlyIfCached(loopback);
 
     loopback.reset(onlyIfCachedMiss);
     const error = await rejection(
@@ -360,6 +381,7 @@ const CASES: Record<ExecutorConformanceCaseName, CaseFn> = {
       `a client on the executor surfaced ${error instanceof BasecampError ? error.code : describe(error)} for a cache-only miss, expected cache_miss`,
     );
     check(loopback.received.length <= 1, `a client's cache-only read reached the server ${loopback.received.length} times`);
+    checkAllOnlyIfCached(loopback);
     // A miss is final: resending a cache-only read finds the same empty cache.
     check(!(error instanceof BasecampError) || !error.retryable, "a client on the executor surfaced its cache-only miss as retryable");
   },
@@ -470,28 +492,62 @@ const CASES: Record<ExecutorConformanceCaseName, CaseFn> = {
     }
   },
 
-  /** Aborting the request's signal while the server holds the answer rejects the call promptly, and nothing resolves. */
+  /**
+   * Aborting the request's signal while the server holds the answer rejects the
+   * call promptly, nothing resolves, and the exchange ends at the server: an
+   * executor that only stops waiting, leaving its send running, still holds
+   * the connection and whatever the server does with the request.
+   */
   async cancellation(executor, loopback) {
     let arrived!: () => void;
     const arrival = new Promise<void>((resolve) => { arrived = resolve; });
-    loopback.reset(() => { arrived(); });
+    // Counted per arrival: an executor that sends the held request more than
+    // once must end every send, not just one.
+    let arrivals = 0;
+    let closures = 0;
+    let closedOne = () => {};
+    const held: ServerResponse[] = [];
+    loopback.reset((received, res) => {
+      held.push(res);
+      if (received.path === "/conformance/hang") {
+        arrivals++;
+        // 'close' before the reply ended: the client gave up the exchange.
+        res.on("close", () => { if (!res.writableEnded) { closures++; closedOne(); } });
+        arrived();
+      }
+    });
     const controller = new AbortController();
-    const pending = executor(request(loopback, { method: "GET", path: "/conformance/hang", signal: controller.signal })).then(
-      (response) => ({ settled: "resolved" as const, detail: `status ${response.status}` }),
-      (error: unknown) => ({ settled: "rejected" as const, detail: describe(error), error }),
-    );
-    await arrival;
-    controller.abort();
-    const outcome = await withTimeout(pending, 2000, "the call was still pending 2s after its signal aborted");
-    check(outcome.settled === "rejected", `the aborted call resolved (${outcome.detail})`);
-    const error = "error" in outcome ? outcome.error : undefined;
-    check(
-      error === controller.signal.reason || (error instanceof Error && error.name === "AbortError"),
-      `the aborted call rejected with ${outcome.detail}, not the platform's cancellation`,
-    );
-    const mapped = await rejection(clientOn(executor, loopback).projects.get(1, { signal: AbortSignal.abort() }));
-    check(mapped !== undefined, "a client on the executor resolved a call whose signal was already aborted");
-    check(!(mapped instanceof BasecampError), `a client on the executor wrapped a cancellation as ${describe(mapped)}`);
+    try {
+      const pending = executor(request(loopback, { method: "GET", path: "/conformance/hang", signal: controller.signal })).then(
+        (response) => ({ settled: "resolved" as const, detail: `status ${response.status}` }),
+        (error: unknown) => ({ settled: "rejected" as const, detail: describe(error), error }),
+      );
+      // Bounded inside the case, so a send that never arrives still reaches the finally below.
+      await withTimeout(arrival, 5000, "the held request never reached the server");
+      controller.abort();
+      const outcome = await withTimeout(pending, 2000, "the call was still pending 2s after its signal aborted");
+      check(outcome.settled === "rejected", `the aborted call resolved (${outcome.detail})`);
+      const error = "error" in outcome ? outcome.error : undefined;
+      check(
+        error === controller.signal.reason || (error instanceof Error && error.name === "AbortError"),
+        `the aborted call rejected with ${outcome.detail}, not the platform's cancellation`,
+      );
+      const allClosed = new Promise<void>((resolve) => {
+        closedOne = () => { if (closures >= arrivals) resolve(); };
+        closedOne();
+      });
+      await withTimeout(allClosed, 2000, "executor: cancelling the call left the request open at the server");
+      // Nothing is in flight here: the signal is aborted before the call, so there is nothing to hold.
+      const mapped = await rejection(clientOn(executor, loopback).projects.get(1, { signal: AbortSignal.abort() }));
+      check(mapped !== undefined, "a client on the executor resolved a call whose signal was already aborted");
+      check(!(mapped instanceof BasecampError), `a client on the executor wrapped a cancellation as ${describe(mapped)}`);
+    } finally {
+      controller.abort();
+      // Released only after the verdict, so an executor's detached send finishes instead of leaking.
+      for (const res of held) {
+        if (!res.writableEnded && !res.destroyed) reply(200, {})({} as Received, res);
+      }
+    }
   },
 
   /**

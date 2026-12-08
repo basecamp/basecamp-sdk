@@ -1114,8 +1114,8 @@ class ExecutorTest < Minitest::Test
     WebMock.enable!
   end
 
-  def default_executor
-    Basecamp::DefaultExecutor.new(config: Basecamp::Config.new(base_url: "http://127.0.0.1", max_retries: 1, timeout: 5),
+  def default_executor(timeout: 5)
+    Basecamp::DefaultExecutor.new(config: Basecamp::Config.new(base_url: "http://127.0.0.1", max_retries: 1, timeout: timeout),
       token_provider: token_provider)
   end
 
@@ -1172,6 +1172,92 @@ class ExecutorTest < Minitest::Test
 
     assert_not report.passed?
     assert_match(/never reached the server/, report["cancellation"].message)
+  end
+
+  def test_an_executor_that_leaves_a_cancelled_send_running_fails_conformance
+    # Its timeout outlasts the case's wait for the close, so the detached send
+    # ends on the suite's release rather than on its own timeout.
+    default = default_executor(timeout: 15)
+    detached = []
+    # Hands the caller its cancellation (Thread#raise interrupts the wait)
+    # while the send runs on in a thread of its own, holding the exchange.
+    detaching = lambda do |request|
+      sender = Thread.new { default.call(request) }
+      sender.report_on_exception = false
+      detached << sender
+      sender.value
+    end
+
+    report = with_loopback { Basecamp::ExecutorConformance.run(detaching, cases: %w[cancellation]) }
+
+    assert_match(/cancelling a call held by the server left the request open at the server/,
+      report["cancellation"].message)
+  ensure
+    detached&.each { |sender| sender.join(15) || sender.kill }
+  end
+
+  def test_an_executor_that_cancels_one_of_two_held_sends_fails_conformance
+    default = default_executor(timeout: 15)
+    detached = []
+    # Sends the held GET twice at once (a hedge) and, cancelled, cancels only
+    # the first send: the second runs on in a thread of its own, holding its
+    # exchange. Every other request passes straight to the default executor.
+    hedging = lambda do |request|
+      next default.call(request) unless request.url.split("?", 2).first.end_with?("/hold")
+
+      Thread.handle_interrupt(Exception => :never) do
+        first, second = Array.new(2) { Thread.new { default.call(request) }.tap { |t| t.report_on_exception = false } }
+        detached << second
+        begin
+          Thread.handle_interrupt(Exception => :immediate) { first.value }
+        rescue Exception # rubocop:disable Lint/RescueException -- the cancellation, re-raised
+          # Gives the second send time to reach the server, as a hedge already
+          # in flight would have, before the first one ends.
+          sleep 0.2
+          first.kill.join(5)
+          raise
+        end
+      end
+    end
+
+    report = with_loopback { Basecamp::ExecutorConformance.run(hedging) }
+
+    assert_equal %w[cancellation], report.results.reject(&:passed?).map(&:name), report.to_s
+    assert_match(/cancelling a call held by the server left the request open at the server/,
+      report["cancellation"].message)
+  ensure
+    detached&.each { |sender| sender.join(15) || sender.kill }
+  end
+
+  def test_an_executor_that_sends_a_cache_only_request_without_only_if_cached_fails_conformance
+    default = default_executor
+    report = with_loopback { Basecamp::ExecutorConformance.run(stripping_cache_control(default), cases: %w[cache-miss]) }
+
+    assert_match(%r{a cache-only request to /fresh/direct reached the server without only-if-cached},
+      report["cache-miss"].message)
+  end
+
+  def test_a_client_call_sent_without_only_if_cached_fails_conformance
+    default = default_executor
+    stripping = stripping_cache_control(default)
+    client_only = ->(request) { request.url.end_with?("/fresh/client") ? stripping.call(request) : default.call(request) }
+
+    report = with_loopback { Basecamp::ExecutorConformance.run(client_only, cases: %w[cache-miss]) }
+
+    assert_match(%r{a cache-only request to /fresh/client reached the server without only-if-cached},
+      report["cache-miss"].message)
+  end
+
+  # Sends a cache-only read uncached, throws the answer away and reports a miss.
+  def stripping_cache_control(default)
+    lambda do |request|
+      if Basecamp::Http.only_if_cached?(request.header("Cache-Control"))
+        default.call(request.with(headers: request.headers.reject { |name, _| name.casecmp?("Cache-Control") }))
+        raise Basecamp::Executor::CacheMiss
+      else
+        default.call(request)
+      end
+    end
   end
 
   # --- review findings: wire behaviour on a real socket ----------------------

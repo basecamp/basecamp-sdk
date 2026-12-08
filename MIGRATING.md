@@ -31,6 +31,19 @@ event's bucket names `TimelineBucket` instead, and code that read
 generated client directly sees `generated.TimelineEvent.Bucket` change to
 `generated.TimelineBucket`.
 
+||||||| 78c27ee8b
+
+### Resolving Basecamp URLs (Go)
+
+Additive. `AccountClient.ResolveURL` maps a Basecamp URL (a deep link, a push
+target, an `app_url`) to the read it addresses: a `ResourceRef` naming the
+kind, the generated operation and its ids, or `ResolvedOtherAccount`,
+`ResolvedUnrecognized`, `ResolvedForeign` or `ResolvedInvalid`. It replaces
+nothing: Go's `Router` (`DefaultRouter().MatchAPI`) is unchanged, and new code
+resolving URLs from outside the program should use `ResolveURL`, which checks
+the origin and account and never guesses from a path's shape. The other SDKs
+follow. See SPEC.md §25.
+
 # v0.42.0
 
 ### Swift: `BasecampCore` is now `BasecampSDKCore`

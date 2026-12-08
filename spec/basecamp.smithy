@@ -61,6 +61,7 @@ use basecamp.traits#basecampClearable
 use basecamp.traits#basecampVisibility
 use basecamp.traits#basecampLink
 use basecamp.traits#basecampLinkAction
+use basecamp.traits#basecampResourceRoute
 
 /// Basecamp API
 @restJson1
@@ -737,6 +738,7 @@ structure ListProjectsOutput {
 @readonly
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @http(method: "GET", uri: "/{accountId}/projects/{projectId}")
+@basecampResourceRoute(kind: "Project")
 operation GetProject {
   input: GetProjectInput
   output: GetProjectOutput
@@ -1491,6 +1493,7 @@ structure ListTodosOutput {
 @readonly
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @http(method: "GET", uri: "/{accountId}/todos/{todoId}")
+@basecampResourceRoute(kind: "Todo", paths: ["buckets/{bucketId}/todos/{todoId}"])
 operation GetTodo {
   input: GetTodoInput
   output: GetTodoOutput
@@ -1758,6 +1761,7 @@ structure RepositionTodoOutput {}
 @readonly
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @http(method: "GET", uri: "/{accountId}/todosets/{todosetId}")
+@basecampResourceRoute(kind: "Todoset", paths: ["buckets/{bucketId}/todosets/{todosetId}"])
 operation GetTodoset {
   input: GetTodosetInput
   output: GetTodosetOutput
@@ -1882,6 +1886,7 @@ structure ListHillChartVersionsOutput {
 @readonly
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @http(method: "GET", uri: "/{accountId}/todosets/{todosetId}/hills/versions/{versionId}")
+@basecampResourceRoute(kind: "HillChartVersion", paths: ["buckets/{bucketId}/todosets/{todosetId}/hills/versions/{versionId}"])
 operation GetHillChartVersion {
   input: GetHillChartVersionInput
   output: GetHillChartVersionOutput
@@ -2141,6 +2146,7 @@ structure ListTodolistsOutput {
 @readonly
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @http(method: "GET", uri: "/{accountId}/todolists/{id}")
+@basecampResourceRoute(kind: "TodolistOrGroup", paths: ["buckets/{bucketId}/todolists/{id}"])
 operation GetTodolistOrGroup {
   input: GetTodolistOrGroupInput
   output: GetTodolistOrGroupOutput
@@ -2987,6 +2993,7 @@ structure ListCommentsOutput {
 @readonly
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @http(method: "GET", uri: "/{accountId}/comments/{commentId}")
+@basecampResourceRoute(kind: "Comment", paths: ["buckets/{bucketId}/comments/{commentId}"])
 operation GetComment {
   input: GetCommentInput
   output: GetCommentOutput
@@ -3111,6 +3118,7 @@ structure ListMessagesOutput {
 @readonly
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @http(method: "GET", uri: "/{accountId}/messages/{messageId}")
+@basecampResourceRoute(kind: "Message", paths: ["buckets/{bucketId}/messages/{messageId}"])
 operation GetMessage {
   input: GetMessageInput
   output: GetMessageOutput
@@ -3256,6 +3264,7 @@ structure UnpinMessageOutput {}
 @readonly
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @http(method: "GET", uri: "/{accountId}/message_boards/{boardId}")
+@basecampResourceRoute(kind: "MessageBoard", paths: ["buckets/{bucketId}/message_boards/{boardId}"])
 operation GetMessageBoard {
   input: GetMessageBoardInput
   output: GetMessageBoardOutput
@@ -3312,6 +3321,7 @@ structure ListMessageTypesOutput {
 @readonly
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @http(method: "GET", uri: "/{accountId}/buckets/{bucketId}/categories/{typeId}")
+@basecampResourceRoute(kind: "MessageType")
 operation GetMessageType {
   input: GetMessageTypeInput
   output: GetMessageTypeOutput
@@ -3466,6 +3476,7 @@ structure ListVaultsOutput {
 @readonly
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @http(method: "GET", uri: "/{accountId}/vaults/{vaultId}")
+@basecampResourceRoute(kind: "Vault", paths: ["buckets/{bucketId}/vaults/{vaultId}"])
 operation GetVault {
   input: GetVaultInput
   output: GetVaultOutput
@@ -3581,6 +3592,7 @@ structure ListDocumentsOutput {
 @readonly
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @http(method: "GET", uri: "/{accountId}/documents/{documentId}")
+@basecampResourceRoute(kind: "Document", paths: ["buckets/{bucketId}/documents/{documentId}"])
 operation GetDocument {
   input: GetDocumentInput
   output: GetDocumentOutput
@@ -3730,6 +3742,7 @@ structure ListUploadsOutput {
 @readonly
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @http(method: "GET", uri: "/{accountId}/uploads/{uploadId}")
+@basecampResourceRoute(kind: "Upload", paths: ["buckets/{bucketId}/uploads/{uploadId}"])
 operation GetUpload {
   input: GetUploadInput
   output: GetUploadOutput
@@ -3898,6 +3911,7 @@ structure ListUploadVersionsOutput {
 @readonly
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @http(method: "GET", uri: "/{accountId}/cloud_files/{cloudFileId}")
+@basecampResourceRoute(kind: "CloudFile", paths: ["buckets/{bucketId}/cloud_files/{cloudFileId}"])
 operation GetCloudFile {
   input: GetCloudFileInput
   output: GetCloudFileOutput
@@ -4026,6 +4040,7 @@ structure UpdateCloudFileOutput {
 @readonly
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @http(method: "GET", uri: "/{accountId}/google_documents/{googleDocumentId}")
+@basecampResourceRoute(kind: "GoogleDocument", paths: ["buckets/{bucketId}/google_documents/{googleDocumentId}"])
 operation GetGoogleDocument {
   input: GetGoogleDocumentInput
   output: GetGoogleDocumentOutput
@@ -4299,6 +4314,7 @@ structure UploadDirectUploadOutput {}
 @readonly
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @http(method: "GET", uri: "/{accountId}/schedules/{scheduleId}")
+@basecampResourceRoute(kind: "Schedule", paths: ["buckets/{bucketId}/schedules/{scheduleId}"])
 operation GetSchedule {
   input: GetScheduleInput
   output: GetScheduleOutput
@@ -4391,6 +4407,7 @@ structure ListScheduleEntriesOutput {
 @readonly
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @http(method: "GET", uri: "/{accountId}/schedule_entries/{entryId}")
+@basecampResourceRoute(kind: "ScheduleEntry", paths: ["buckets/{bucketId}/schedule_entries/{entryId}"])
 operation GetScheduleEntry {
   input: GetScheduleEntryInput
   output: GetScheduleEntryOutput
@@ -4416,6 +4433,7 @@ structure GetScheduleEntryOutput {
 @readonly
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @http(method: "GET", uri: "/{accountId}/schedule_entries/{entryId}/occurrences/{date}")
+@basecampResourceRoute(kind: "ScheduleEntryOccurrence", paths: ["buckets/{bucketId}/schedule_entries/{entryId}/occurrences/{date}"])
 operation GetScheduleEntryOccurrence {
   input: GetScheduleEntryOccurrenceInput
   output: GetScheduleEntryOccurrenceOutput
@@ -4854,6 +4872,7 @@ structure GetRecordingTimesheetOutput {
 @readonly
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @http(method: "GET", uri: "/{accountId}/timesheet_entries/{entryId}")
+@basecampResourceRoute(kind: "TimesheetEntry", paths: ["projects/{bucketId}/timesheet/entries/{entryId}"])
 operation GetTimesheetEntry {
   input: GetTimesheetEntryInput
   output: GetTimesheetEntryOutput
@@ -5726,6 +5745,7 @@ structure ListCampfiresOutput {
 @readonly
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @http(method: "GET", uri: "/{accountId}/chats/{campfireId}")
+@basecampResourceRoute(kind: "Campfire", paths: ["buckets/{bucketId}/chats/{campfireId}"])
 operation GetCampfire {
   input: GetCampfireInput
   output: GetCampfireOutput
@@ -5790,6 +5810,7 @@ structure ListCampfireLinesOutput {
 @readonly
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @http(method: "GET", uri: "/{accountId}/chats/{campfireId}/lines/{lineId}")
+@basecampResourceRoute(kind: "CampfireLine", paths: ["buckets/{bucketId}/chats/{campfireId}/lines/{lineId}", "buckets/{bucketId}/chats/{campfireId}@{lineId}"])
 operation GetCampfireLine {
   input: GetCampfireLineInput
   output: GetCampfireLineOutput
@@ -6041,6 +6062,7 @@ structure ListChatbotsOutput {
 @readonly
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @http(method: "GET", uri: "/{accountId}/buckets/{bucketId}/chats/{campfireId}/integrations/{chatbotId}")
+@basecampResourceRoute(kind: "Chatbot")
 operation GetChatbot {
   input: GetChatbotInput
   output: GetChatbotOutput
@@ -6179,6 +6201,7 @@ structure DeleteChatbotOutput {}
 @readonly
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @http(method: "GET", uri: "/{accountId}/inboxes/{inboxId}")
+@basecampResourceRoute(kind: "Inbox", paths: ["buckets/{bucketId}/inboxes/{inboxId}"])
 operation GetInbox {
   input: GetInboxInput
   output: GetInboxOutput
@@ -6245,6 +6268,7 @@ structure ListForwardsOutput {
 @readonly
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @http(method: "GET", uri: "/{accountId}/inbox_forwards/{forwardId}")
+@basecampResourceRoute(kind: "InboxForward", paths: ["buckets/{bucketId}/inbox_forwards/{forwardId}"])
 operation GetForward {
   input: GetForwardInput
   output: GetForwardOutput
@@ -6303,6 +6327,7 @@ structure ListForwardRepliesOutput {
 @readonly
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @http(method: "GET", uri: "/{accountId}/inbox_forwards/{forwardId}/replies/{replyId}")
+@basecampResourceRoute(kind: "InboxForwardReply", paths: ["buckets/{bucketId}/inbox_forwards/{forwardId}/replies/{replyId}"])
 operation GetForwardReply {
   input: GetForwardReplyInput
   output: GetForwardReplyOutput
@@ -6625,6 +6650,7 @@ structure ForwardReply {
 @readonly
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @http(method: "GET", uri: "/{accountId}/card_tables/{cardTableId}")
+@basecampResourceRoute(kind: "CardTable", paths: ["buckets/{bucketId}/card_tables/{cardTableId}"])
 operation GetCardTable {
   input: GetCardTableInput
   output: GetCardTableOutput
@@ -6685,6 +6711,7 @@ structure ListCardsOutput {
 @readonly
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @http(method: "GET", uri: "/{accountId}/card_tables/cards/{cardId}")
+@basecampResourceRoute(kind: "Card", paths: ["buckets/{bucketId}/card_tables/cards/{cardId}"])
 operation GetCard {
   input: GetCardInput
   output: GetCardOutput
@@ -6831,6 +6858,7 @@ structure MoveCardOutput {}
 @readonly
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @http(method: "GET", uri: "/{accountId}/card_tables/columns/{columnId}")
+@basecampResourceRoute(kind: "CardColumn", paths: ["buckets/{bucketId}/card_tables/columns/{columnId}"])
 operation GetCardColumn {
   input: GetCardColumnInput
   output: GetCardColumnOutput
@@ -7089,6 +7117,7 @@ structure UnsubscribeFromCardColumnOutput {}
 @readonly
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @http(method: "GET", uri: "/{accountId}/card_tables/steps/{stepId}")
+@basecampResourceRoute(kind: "CardStep", paths: ["buckets/{bucketId}/card_tables/steps/{stepId}"])
 operation GetCardStep {
   input: GetCardStepInput
   output: GetCardStepOutput
@@ -7714,6 +7743,7 @@ structure ListPeopleOutput {
 @readonly
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @http(method: "GET", uri: "/{accountId}/people/{personId}")
+@basecampResourceRoute(kind: "Person")
 operation GetPerson {
   input: GetPersonInput
   output: GetPersonOutput
@@ -8296,6 +8326,7 @@ structure ListClientApprovalsOutput {
 @readonly
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @http(method: "GET", uri: "/{accountId}/client/approvals/{approvalId}")
+@basecampResourceRoute(kind: "ClientApproval", paths: ["buckets/{bucketId}/client/approvals/{approvalId}"])
 operation GetClientApproval {
   input: GetClientApprovalInput
   output: GetClientApprovalOutput
@@ -8362,6 +8393,7 @@ structure ListClientCorrespondencesOutput {
 @readonly
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @http(method: "GET", uri: "/{accountId}/client/correspondences/{correspondenceId}")
+@basecampResourceRoute(kind: "ClientCorrespondence", paths: ["buckets/{bucketId}/client/correspondences/{correspondenceId}"])
 operation GetClientCorrespondence {
   input: GetClientCorrespondenceInput
   output: GetClientCorrespondenceOutput
@@ -8426,6 +8458,7 @@ structure ListClientRepliesOutput {
 @readonly
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @http(method: "GET", uri: "/{accountId}/buckets/{bucketId}/client/recordings/{recordingId}/replies/{replyId}")
+@basecampResourceRoute(kind: "ClientReply")
 operation GetClientReply {
   input: GetClientReplyInput
   output: GetClientReplyOutput
@@ -8662,6 +8695,7 @@ structure ListWebhooksOutput {
 @readonly
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @http(method: "GET", uri: "/{accountId}/webhooks/{webhookId}")
+@basecampResourceRoute(kind: "Webhook", paths: ["buckets/{bucketId}/webhooks/{webhookId}"])
 operation GetWebhook {
   input: GetWebhookInput
   output: GetWebhookOutput
@@ -9210,6 +9244,7 @@ structure ListRecordingsOutput {
 @readonly
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @http(method: "GET", uri: "/{accountId}/recordings/{recordingId}")
+@basecampResourceRoute(kind: "Recording", paths: ["buckets/{bucketId}/recordings/{recordingId}", "circles/{bucketId}@{recordingId}"])
 operation GetRecording {
   input: GetRecordingInput
   output: GetRecordingOutput
@@ -9546,6 +9581,7 @@ structure CopyRecordingOutput {
 @readonly
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @http(method: "GET", uri: "/{accountId}/filings/{filingId}")
+@basecampResourceRoute(kind: "Filing")
 operation GetFiling {
   input: GetFilingInput
   output: GetFilingOutput
@@ -10131,6 +10167,7 @@ structure Door {
 @readonly
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @http(method: "GET", uri: "/{accountId}/questionnaires/{questionnaireId}")
+@basecampResourceRoute(kind: "Questionnaire", paths: ["buckets/{bucketId}/questionnaires/{questionnaireId}"])
 operation GetQuestionnaire {
   input: GetQuestionnaireInput
   output: GetQuestionnaireOutput
@@ -10191,6 +10228,7 @@ structure ListQuestionsOutput {
 @readonly
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @http(method: "GET", uri: "/{accountId}/questions/{questionId}")
+@basecampResourceRoute(kind: "Question", paths: ["buckets/{bucketId}/questions/{questionId}"])
 operation GetQuestion {
   input: GetQuestionInput
   output: GetQuestionOutput
@@ -10396,6 +10434,7 @@ structure ListAnswersOutput {
 @readonly
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @http(method: "GET", uri: "/{accountId}/question_answers/{answerId}")
+@basecampResourceRoute(kind: "QuestionAnswer", paths: ["buckets/{bucketId}/question_answers/{answerId}"])
 operation GetAnswer {
   input: GetAnswerInput
   output: GetAnswerOutput
@@ -10909,6 +10948,7 @@ structure ListTemplatesOutput {
 @readonly
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @http(method: "GET", uri: "/{accountId}/templates/{templateId}")
+@basecampResourceRoute(kind: "Template")
 operation GetTemplate {
   input: GetTemplateInput
   output: GetTemplateOutput
@@ -11063,6 +11103,7 @@ structure CreateProjectFromTemplateOutput {
 @readonly
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @http(method: "GET", uri: "/{accountId}/templates/{templateId}/project_constructions/{constructionId}")
+@basecampResourceRoute(kind: "ProjectConstruction")
 operation GetProjectConstruction {
   input: GetProjectConstructionInput
   output: GetProjectConstructionOutput
@@ -11226,6 +11267,7 @@ structure CreateTemplatificationOutput {
 @readonly
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @http(method: "GET", uri: "/{accountId}/buckets/{bucketId}/recordings/{recordingId}/templatifications/{templatificationId}")
+@basecampResourceRoute(kind: "Templatification")
 operation GetTemplatification {
   input: GetTemplatificationInput
   output: GetTemplatificationOutput
@@ -11295,6 +11337,7 @@ structure CreateTemplateLibraryCopyOutput {
 @readonly
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @http(method: "GET", uri: "/{accountId}/template_library/copies/{copyId}")
+@basecampResourceRoute(kind: "TemplateLibraryCopy")
 operation GetTemplateLibraryCopy {
   input: GetTemplateLibraryCopyInput
   output: GetTemplateLibraryCopyOutput
@@ -11321,6 +11364,7 @@ structure GetTemplateLibraryCopyOutput {
 @readonly
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @http(method: "GET", uri: "/{accountId}/dock/tools/{toolId}")
+@basecampResourceRoute(kind: "Tool", paths: ["buckets/{bucketId}/dock/tools/{toolId}"])
 operation GetTool {
   input: GetToolInput
   output: GetToolOutput
@@ -11557,6 +11601,7 @@ structure ListDoorsOutput {
 @readonly
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @http(method: "GET", uri: "/{accountId}/dock/doors/{doorId}")
+@basecampResourceRoute(kind: "Door", paths: ["buckets/{bucketId}/dock/doors/{doorId}"])
 operation GetDoor {
   input: GetDoorInput
   output: GetDoorOutput
@@ -13180,6 +13225,7 @@ structure ListEventBoostsOutput {
 @readonly
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @http(method: "GET", uri: "/{accountId}/boosts/{boostId}")
+@basecampResourceRoute(kind: "Boost", paths: ["buckets/{bucketId}/boosts/{boostId}"])
 operation GetBoost {
   input: GetBoostInput
   output: GetBoostOutput
@@ -13555,6 +13601,7 @@ structure ListGaugeNeedlesOutput {
 @readonly
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @http(method: "GET", uri: "/{accountId}/gauge_needles/{needleId}")
+@basecampResourceRoute(kind: "GaugeNeedle", paths: ["projects/{bucketId}/gauge/needles/{needleId}"])
 operation GetGaugeNeedle {
   input: GetGaugeNeedleInput
   output: GetGaugeNeedleOutput
@@ -14838,6 +14885,7 @@ structure GetBubbleUpsOutput {
 @readonly
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @http(method: "GET", uri: "/{accountId}/calendars/{calendarId}")
+@basecampResourceRoute(kind: "Calendar")
 operation GetCalendar {
   input: GetCalendarInput
   output: CalendarOutput
@@ -15773,6 +15821,7 @@ structure ListFoldersOutput {
 @readonly
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @http(method: "GET", uri: "/{accountId}/stacks/{folderId}")
+@basecampResourceRoute(kind: "Folder")
 operation GetFolder {
   input: GetFolderInput
   output: GetFolderOutput
@@ -16073,6 +16122,7 @@ structure ListSubtasksOutput {
 @readonly
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @http(method: "GET", uri: "/{accountId}/subtasks/{subtaskId}")
+@basecampResourceRoute(kind: "Subtask", paths: ["buckets/{bucketId}/subtasks/{subtaskId}"])
 operation GetSubtask {
   input: GetSubtaskInput
   output: GetSubtaskOutput
@@ -16376,6 +16426,7 @@ structure ListPingsOutput {
 @readonly
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @http(method: "GET", uri: "/{accountId}/circles/{pingId}")
+@basecampResourceRoute(kind: "Ping")
 operation GetPing {
   input: GetPingInput
   output: GetPingOutput

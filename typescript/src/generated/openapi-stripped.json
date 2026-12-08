@@ -896,6 +896,12 @@
         "tags": [
           "Boosts"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "Boost",
+          "paths": [
+            "buckets/{bucketId}/boosts/{boostId}"
+          ]
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -1994,6 +2000,9 @@
         "tags": [
           "Messages"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "MessageType"
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -2499,6 +2508,9 @@
         "tags": [
           "Campfire"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "Chatbot"
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -3051,6 +3063,9 @@
         "tags": [
           "ClientFeatures"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "ClientReply"
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -3582,6 +3597,9 @@
         "tags": [
           "Templates"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "Templatification"
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -4507,6 +4525,9 @@
         "tags": [
           "Calendars"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "Calendar"
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -4700,6 +4721,12 @@
         "tags": [
           "Card Tables"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "Card",
+          "paths": [
+            "buckets/{bucketId}/card_tables/cards/{cardId}"
+          ]
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -5171,6 +5198,12 @@
         "tags": [
           "Card Tables"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "CardColumn",
+          "paths": [
+            "buckets/{bucketId}/card_tables/columns/{columnId}"
+          ]
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -5710,6 +5743,12 @@
         "tags": [
           "Card Tables"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "CardStep",
+          "paths": [
+            "buckets/{bucketId}/card_tables/steps/{stepId}"
+          ]
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -5996,6 +6035,12 @@
         "tags": [
           "Card Tables"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "CardTable",
+          "paths": [
+            "buckets/{bucketId}/card_tables/{cardTableId}"
+          ]
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -7010,6 +7055,12 @@
         "tags": [
           "Campfire"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "Campfire",
+          "paths": [
+            "buckets/{bucketId}/chats/{campfireId}"
+          ]
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -7397,6 +7448,13 @@
         "tags": [
           "Campfire"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "CampfireLine",
+          "paths": [
+            "buckets/{bucketId}/chats/{campfireId}/lines/{lineId}",
+            "buckets/{bucketId}/chats/{campfireId}@{lineId}"
+          ]
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -8160,6 +8218,9 @@
         "tags": [
           "Pings"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "Ping"
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -8241,6 +8302,12 @@
         "tags": [
           "ClientFeatures"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "ClientApproval",
+          "paths": [
+            "buckets/{bucketId}/client/approvals/{approvalId}"
+          ]
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -8322,6 +8389,12 @@
         "tags": [
           "ClientFeatures"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "ClientCorrespondence",
+          "paths": [
+            "buckets/{bucketId}/client/correspondences/{correspondenceId}"
+          ]
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -8403,6 +8476,12 @@
         "tags": [
           "Files"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "CloudFile",
+          "paths": [
+            "buckets/{bucketId}/cloud_files/{cloudFileId}"
+          ]
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -8677,6 +8756,12 @@
         "tags": [
           "Messages"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "Comment",
+          "paths": [
+            "buckets/{bucketId}/comments/{commentId}"
+          ]
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -8945,6 +9030,12 @@
         "tags": [
           "Dock"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "Door",
+          "paths": [
+            "buckets/{bucketId}/dock/doors/{doorId}"
+          ]
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -9212,6 +9303,12 @@
         "tags": [
           "Dock"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "Tool",
+          "paths": [
+            "buckets/{bucketId}/dock/tools/{toolId}"
+          ]
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -9395,6 +9492,12 @@
         "tags": [
           "Files"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "Document",
+          "paths": [
+            "buckets/{bucketId}/documents/{documentId}"
+          ]
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -10150,6 +10253,9 @@
         "tags": [
           "Recordings"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "Filing"
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -10403,6 +10509,12 @@
         "tags": [
           "Gauges"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "GaugeNeedle",
+          "paths": [
+            "projects/{bucketId}/gauge/needles/{needleId}"
+          ]
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -10596,6 +10708,12 @@
         "tags": [
           "Files"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "GoogleDocument",
+          "paths": [
+            "buckets/{bucketId}/google_documents/{googleDocumentId}"
+          ]
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -10999,6 +11117,12 @@
         "tags": [
           "Forwards"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "InboxForward",
+          "paths": [
+            "buckets/{bucketId}/inbox_forwards/{forwardId}"
+          ]
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -11185,6 +11309,12 @@
         "tags": [
           "Forwards"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "InboxForwardReply",
+          "paths": [
+            "buckets/{bucketId}/inbox_forwards/{forwardId}/replies/{replyId}"
+          ]
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -11266,6 +11396,12 @@
         "tags": [
           "Forwards"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "Inbox",
+          "paths": [
+            "buckets/{bucketId}/inboxes/{inboxId}"
+          ]
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -11799,6 +11935,12 @@
         "tags": [
           "Messages"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "MessageBoard",
+          "paths": [
+            "buckets/{bucketId}/message_boards/{boardId}"
+          ]
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -12180,6 +12322,12 @@
         "tags": [
           "Messages"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "Message",
+          "paths": [
+            "buckets/{bucketId}/messages/{messageId}"
+          ]
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -14691,6 +14839,9 @@
         "tags": [
           "People"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "Person"
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -15668,6 +15819,9 @@
         "tags": [
           "Projects"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "Project"
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -17718,6 +17872,12 @@
         "tags": [
           "Checkins"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "QuestionAnswer",
+          "paths": [
+            "buckets/{bucketId}/question_answers/{answerId}"
+          ]
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -17894,6 +18054,12 @@
         "tags": [
           "Checkins"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "Questionnaire",
+          "paths": [
+            "buckets/{bucketId}/questionnaires/{questionnaireId}"
+          ]
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -18170,6 +18336,12 @@
         "tags": [
           "Checkins"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "Question",
+          "paths": [
+            "buckets/{bucketId}/questions/{questionId}"
+          ]
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -19204,6 +19376,13 @@
         "tags": [
           "Recordings"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "Recording",
+          "paths": [
+            "buckets/{bucketId}/recordings/{recordingId}",
+            "circles/{bucketId}@{recordingId}"
+          ]
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -23204,6 +23383,12 @@
         "tags": [
           "Schedule"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "ScheduleEntry",
+          "paths": [
+            "buckets/{bucketId}/schedule_entries/{entryId}"
+          ]
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -23406,6 +23591,12 @@
         "tags": [
           "Schedule"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "ScheduleEntryOccurrence",
+          "paths": [
+            "buckets/{bucketId}/schedule_entries/{entryId}/occurrences/{date}"
+          ]
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -23487,6 +23678,12 @@
         "tags": [
           "Schedule"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "Schedule",
+          "paths": [
+            "buckets/{bucketId}/schedules/{scheduleId}"
+          ]
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -24434,6 +24631,9 @@
         "tags": [
           "Folders"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "Folder"
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -24692,6 +24892,12 @@
         "tags": [
           "Subtasks"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "Subtask",
+          "paths": [
+            "buckets/{bucketId}/subtasks/{subtaskId}"
+          ]
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -25412,6 +25618,9 @@
         "tags": [
           "Templates"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "TemplateLibraryCopy"
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -25913,6 +26122,9 @@
         "tags": [
           "Templates"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "Template"
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -26205,6 +26417,9 @@
         "tags": [
           "Templates"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "ProjectConstruction"
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -26371,6 +26586,12 @@
         "tags": [
           "Schedule"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "TimesheetEntry",
+          "paths": [
+            "projects/{bucketId}/timesheet/entries/{entryId}"
+          ]
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -26755,6 +26976,12 @@
         "tags": [
           "Todos"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "TodolistOrGroup",
+          "paths": [
+            "buckets/{bucketId}/todolists/{id}"
+          ]
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -27996,6 +28223,12 @@
         "tags": [
           "Todos"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "Todo",
+          "paths": [
+            "buckets/{bucketId}/todos/{todoId}"
+          ]
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -28547,6 +28780,12 @@
         "tags": [
           "Todos"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "Todoset",
+          "paths": [
+            "buckets/{bucketId}/todosets/{todosetId}"
+          ]
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -29035,6 +29274,12 @@
         "tags": [
           "Todos"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "HillChartVersion",
+          "paths": [
+            "buckets/{bucketId}/todosets/{todosetId}/hills/versions/{versionId}"
+          ]
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -29320,6 +29565,12 @@
         "tags": [
           "Files"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "Upload",
+          "paths": [
+            "buckets/{bucketId}/uploads/{uploadId}"
+          ]
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -29707,6 +29958,12 @@
         "tags": [
           "Files"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "Vault",
+          "paths": [
+            "buckets/{bucketId}/vaults/{vaultId}"
+          ]
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -30559,6 +30816,12 @@
         "tags": [
           "Webhooks"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "Webhook",
+          "paths": [
+            "buckets/{bucketId}/webhooks/{webhookId}"
+          ]
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,

@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptrace"
 	"slices"
 	"strings"
 	"sync"
@@ -339,6 +340,229 @@ func TestExecutorConformance_CatchesBrokenExecutors(t *testing.T) {
 				t.Fatalf("case %s passed for a broken executor:\n%s", tc.fails, report.String())
 			}
 		})
+	}
+}
+
+// cacheStrippingExecutor sends a cache-only request as an ordinary read,
+// throws the origin's 200 away and reports a miss: the caller sees what it
+// asked for while the origin served a full fetch.
+type cacheStrippingExecutor struct{ inner basecamp.Executor }
+
+func (x cacheStrippingExecutor) Execute(ctx context.Context, req *basecamp.ExecutorRequest) (*http.Response, error) {
+	if req.Header.Get("Cache-Control") == "" && req.RequestOptions.Header.Get("Cache-Control") == "" {
+		return x.inner.Execute(ctx, req)
+	}
+	clone := *req
+	clone.Header = req.Header.Clone()
+	clone.Header.Del("Cache-Control")
+	clone.RequestOptions = basecamp.RequestOptions{} // the default stack would set it again from here
+	resp, err := x.inner.Execute(ctx, &clone)
+	if err != nil {
+		return nil, err
+	}
+	_, _ = io.Copy(io.Discard, resp.Body)
+	_ = resp.Body.Close()
+	return nil, basecamp.ErrCacheMiss
+}
+
+// detachedExecutor sends on a context the caller cannot cancel and, when the
+// caller cancels, returns context.Canceled at once while the send runs on.
+// sends tracks those sends so the test can see them finish.
+type detachedExecutor struct {
+	inner basecamp.Executor
+	sends *sync.WaitGroup
+}
+
+func (x detachedExecutor) Execute(ctx context.Context, req *basecamp.ExecutorRequest) (*http.Response, error) {
+	type result struct {
+		resp *http.Response
+		err  error
+	}
+	ch := make(chan result, 1)
+	x.sends.Add(1)
+	go func() {
+		defer x.sends.Done()
+		resp, err := x.inner.Execute(context.WithoutCancel(ctx), req) //nolint:bodyclose // the caller closes it, or the drainer once the caller has gone
+		ch <- result{resp, err}
+	}()
+	select {
+	case r := <-ch:
+		return r.resp, r.err
+	case <-ctx.Done():
+		x.sends.Add(1)
+		go func() {
+			defer x.sends.Done()
+			if r := <-ch; r.resp != nil {
+				_, _ = io.Copy(io.Discard, r.resp.Body)
+				_ = r.resp.Body.Close()
+			}
+		}()
+		return nil, ctx.Err()
+	}
+}
+
+// hedgingExecutor answers a GET from its first send unless the caller cancels
+// first. Then it hedges: it sends the request a second time, and once that
+// second send is on the wire it cancels only the first, returning
+// context.Canceled while the second runs on, detached, until the server
+// answers it. sends tracks the detached work so the test can see it finish.
+type hedgingExecutor struct {
+	inner basecamp.Executor
+	sends *sync.WaitGroup
+}
+
+// cancelOnClose ends the first send's context once the caller closes the body.
+type cancelOnClose struct {
+	io.ReadCloser
+	cancel context.CancelFunc
+}
+
+func (c cancelOnClose) Close() error {
+	defer c.cancel()
+	return c.ReadCloser.Close()
+}
+
+func (x hedgingExecutor) Execute(ctx context.Context, req *basecamp.ExecutorRequest) (*http.Response, error) {
+	if req.Method != http.MethodGet || req.Body != nil {
+		return x.inner.Execute(ctx, req)
+	}
+	type result struct {
+		resp *http.Response
+		err  error
+	}
+	drain := func(ch <-chan result) {
+		x.sends.Add(1)
+		go func() {
+			defer x.sends.Done()
+			if r := <-ch; r.resp != nil {
+				_, _ = io.Copy(io.Discard, r.resp.Body)
+				_ = r.resp.Body.Close()
+			}
+		}()
+	}
+	firstCtx, cancelFirst := context.WithCancel(context.WithoutCancel(ctx))
+	first := make(chan result, 1)
+	go func() {
+		resp, err := x.inner.Execute(firstCtx, req) //nolint:bodyclose // the caller closes it, or drain does
+		first <- result{resp, err}
+	}()
+	select {
+	case r := <-first:
+		if r.resp == nil {
+			cancelFirst()
+			return nil, r.err
+		}
+		r.resp.Body = cancelOnClose{r.resp.Body, cancelFirst}
+		return r.resp, r.err
+	case <-ctx.Done():
+	}
+	wrote := make(chan struct{})
+	var wroteOnce sync.Once
+	trace := &httptrace.ClientTrace{WroteRequest: func(httptrace.WroteRequestInfo) {
+		wroteOnce.Do(func() { close(wrote) })
+	}}
+	second := make(chan result, 1)
+	x.sends.Add(1)
+	go func() {
+		defer x.sends.Done()
+		resp, err := x.inner.Execute(httptrace.WithClientTrace(context.WithoutCancel(ctx), trace), req) //nolint:bodyclose // drain closes it
+		second <- result{resp, err}
+	}()
+	// Cancel the first send only once the second is on the wire and has had
+	// time to reach the server, so the server holds both.
+	select {
+	case <-wrote:
+		time.Sleep(500 * time.Millisecond)
+	case <-time.After(time.Second):
+	}
+	cancelFirst()
+	drain(first)
+	drain(second)
+	return nil, ctx.Err()
+}
+
+// doubleSendingExecutor sends a streamed body twice, reopening it, and
+// answers with the first response.
+type doubleSendingExecutor struct{ inner basecamp.Executor }
+
+func (x doubleSendingExecutor) Execute(ctx context.Context, req *basecamp.ExecutorRequest) (*http.Response, error) {
+	if req.Body == nil || req.Body.Open == nil {
+		return x.inner.Execute(ctx, req)
+	}
+	first, err := x.inner.Execute(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	body, err := io.ReadAll(first.Body)
+	_ = first.Body.Close()
+	if err != nil {
+		return nil, err
+	}
+	first.Body = io.NopCloser(bytes.NewReader(body))
+	if second, err := x.inner.Execute(ctx, req); err == nil {
+		_, _ = io.Copy(io.Discard, second.Body)
+		_ = second.Body.Close()
+	}
+	return first, nil
+}
+
+// Each executor here is the default one broken in a single way that the case
+// it fails once passed: it fails that case alone, with the message naming
+// the break.
+func TestExecutorConformance_CatchesExecutorsThatLookRight(t *testing.T) {
+	var detachedSends sync.WaitGroup
+	cases := []struct {
+		name     string
+		executor basecamp.Executor
+		fails    string
+		// says holds every failure the case must report: one per half
+		// where the executor breaks both, so each half's check is held.
+		says []string
+	}{
+		{"strips only-if-cached and reports a miss", cacheStrippingExecutor{defaultExecutor()}, executortest.CaseCacheMiss, []string{
+			"Execute: /999/projects.json?never=fetched reached the server without only-if-cached",
+			"client: /999/projects.json reached the server without only-if-cached",
+		}},
+		{"returns on cancel but leaves the send running", detachedExecutor{defaultExecutor(), &detachedSends}, executortest.CaseCancellation, []string{
+			"Execute: cancelling the call left the request open at the server",
+			"client: cancelling the call left the request open at the server",
+		}},
+		{"hedges the held request and cancels only the first send", hedgingExecutor{defaultExecutor(), &detachedSends}, executortest.CaseCancellation, []string{
+			"Execute: cancelling the call left the request open at the server",
+			"client: cancelling the call left the request open at the server",
+		}},
+		{"sends a streamed body twice", doubleSendingExecutor{defaultExecutor()}, executortest.CaseStreamingBody, []string{"the upload reached the server 2 times, not once"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			report := executortest.Check(tc.executor)
+			c, ok := report.Case(tc.fails)
+			t.Log(c.Failures)
+			if !ok || c.Passed {
+				t.Fatalf("case %s passed for a broken executor:\n%s", tc.fails, report.String())
+			}
+			for _, says := range tc.says {
+				if !strings.Contains(strings.Join(c.Failures, "\n"), says) {
+					t.Fatalf("case %s failed without saying %q:\n%s", tc.fails, says, report.String())
+				}
+			}
+			for _, other := range report.Cases {
+				if other.Name != tc.fails && !other.Passed {
+					t.Fatalf("broken in more than one way: %s failed too:\n%s", other.Name, report.String())
+				}
+			}
+		})
+	}
+	// The detached sends were released when the cancellation case ended.
+	joined := make(chan struct{})
+	go func() {
+		detachedSends.Wait()
+		close(joined)
+	}()
+	select {
+	case <-joined:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the detached sends never finished")
 	}
 }
 

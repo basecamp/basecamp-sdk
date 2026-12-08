@@ -1,0 +1,14 @@
+{
+  "$comment": "Origin families for the URL resolver (SPEC.md §25 acceptedOrigins). A client whose base URL is exactly one origin of a family accepts URLs on every origin of that family. Source: bc3 lib/bc3.rb DUAL_DOMAIN_API_HOSTS and APP_DOMAINS (production and rollout), the domain migration from 3.basecamp.com to app.basecamp.com.",
+  "origin_families": [
+    {
+      "name": "production",
+      "origins": [
+        "https://3.basecampapi.com",
+        "https://api.basecamp.com",
+        "https://3.basecamp.com",
+        "https://app.basecamp.com"
+      ]
+    }
+  ]
+}

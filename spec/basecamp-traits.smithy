@@ -347,6 +347,33 @@ structure basecampLinkAction {
     pathSuffix: String
 }
 
+/// Marks a read operation as the one a URL of the named kind addresses, for
+/// the offline URL resolver (SPEC.md §25). `paths` lists the further URL
+/// paths, relative to the account segment and in @http label syntax, that
+/// address the same read: a bucket-scoped API spelling or a web page's path.
+/// The operation's own @http uri always addresses it and is not repeated.
+///
+/// A path's labels are exactly the operation's path labels other than
+/// accountId, plus optionally the reserved {bucketId}; two labels may share a
+/// segment around one literal `@`. scripts/check-resource-routes.rb holds
+/// the table unambiguous and every path to a route bc3 serves.
+///
+/// Emits x-basecamp-resource-route extension to OpenAPI for SDK code generators.
+@trait(selector: "operation")
+@specificationExtension(as: "x-basecamp-resource-route")
+structure basecampResourceRoute {
+    /// The resource kind, unique across operations: one kind, one read.
+    @required
+    kind: String
+
+    /// Further URL paths that address this read.
+    paths: ResourceRoutePaths
+}
+
+list ResourceRoutePaths {
+    member: String
+}
+
 // ============================================================================
 // Legacy Traits - Keep for backward compatibility (not emitted to OpenAPI)
 // ============================================================================

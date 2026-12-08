@@ -18,13 +18,21 @@ import io.ktor.http.Headers
 import io.ktor.http.HttpMethod
 import io.ktor.utils.io.ByteReadChannel
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
+import java.io.IOException
+import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.net.ServerSocket
+import java.net.Socket
+import java.net.SocketTimeoutException
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
@@ -65,13 +73,20 @@ import java.util.concurrent.atomic.AtomicReference
  *   each (a 304 to api_error, a 429 with its Retry-After of 1).
  * - **non-idempotent-once**: a non-idempotent POST answered 503 is sent once.
  * - **cache-miss**: an `only-if-cached` read with nothing cached either throws
- *   [ExecutorException.CacheMiss] or returns the 504, and is not retried.
- * - **streaming-body**: a 1 MiB streamed body arrives whole and in order; when
+ *   [ExecutorException.CacheMiss] or returns the 504, and is not retried; an
+ *   executor may answer it from its own store without sending, but whatever
+ *   it does send carries `only-if-cached`, so the origin can say "nothing
+ *   stored" instead of serving (and the executor discarding) a full read.
+ * - **streaming-body**: a 1 MiB streamed body arrives whole and in order, and
+ *   reaches the server exactly once (a POST sent twice is two uploads); when
  *   the executor declares [RequestExecutor.supportsUploadProgress], the last
  *   progress report's sent count equals its length.
  * - **cancellation**: cancelling the caller while the server stalls ends
  *   [RequestExecutor.execute] with cancellation, promptly: execute itself
- *   ends by throwing it, never by returning or swallowing it.
+ *   ends by throwing it, never by returning or swallowing it, and the request
+ *   it abandoned ends at the server too: every connection it opened for the
+ *   held request closes while the server still holds the reply, none left
+ *   running detached from the caller.
  * - **errors-pass-through**: a client on an executor the suite supplies, which
  *   throws an exception of a suite-private type, surfaces that same instance,
  *   unwrapped (SPEC §13 "The executor's own errors are the app's"). It checks
@@ -124,6 +139,9 @@ object ExecutorConformance {
     private const val REVALIDATED_PROJECT = """{"id":7,"status":"active","created_at":"2025-01-01T00:00:00Z",""" +
         """"updated_at":"2025-01-01T00:00:00Z","name":"Revalidated","url":"https://x/7.json","app_url":"https://x/7"}"""
 
+    /** How long the case waits, once cancelled, for the server to see the held connection close. */
+    private const val PROBE_MILLIS = 3_000L
+
     /**
      * A client built on [executor], for the cases that prove the mapping a
      * client makes of what the executor returns. Its executes are counted.
@@ -164,11 +182,15 @@ object ExecutorConformance {
         }
     }
 
-    /** Runs every case, blocking the calling thread. */
+    /** Runs every case, blocking the calling thread; see [run]. */
     @JvmStatic
     fun check(executorFor: (baseUrl: String) -> RequestExecutor): Report = runBlocking { run(executorFor) }
 
-    /** Runs every case. */
+    /**
+     * Runs every case. [executorFor] is called twice: once for the suite's
+     * server, and once for the cancellation case's stall listener, an origin
+     * of its own (127.0.0.1 on another port).
+     */
     suspend fun run(executorFor: (baseUrl: String) -> RequestExecutor): Report {
         val server = Loopback()
         try {
@@ -179,7 +201,9 @@ object ExecutorConformance {
                 "non-idempotent-once" to { nonIdempotentOnce(executor, server) },
                 "cache-miss" to { cacheMiss(executor, server) },
                 "streaming-body" to { streamingBody(executor, server) },
-                "cancellation" to { cancellation(executor, server) },
+                // Its stall is served on an origin of its own (see Loopback),
+                // so it gets an executor built for that origin.
+                "cancellation" to { cancellation(executorFor(server.stallUrl), server) },
                 "errors-pass-through" to { errorsPassThrough(server) },
                 "revalidation" to { revalidation(executor, server) },
             )
@@ -228,7 +252,7 @@ object ExecutorConformance {
     ) = ExecutorRequest(
         operation = OperationInfo("Conformance", "Conformance", "conformance", !idempotent),
         method = method,
-        url = server.baseUrl + path,
+        url = (if (path == "/stall") server.stallUrl else server.baseUrl) + path,
         headers = headers,
         body = body,
         idempotent = idempotent,
@@ -361,6 +385,7 @@ object ExecutorConformance {
     }
 
     private suspend fun cacheMiss(executor: RequestExecutor, server: Loopback): String {
+        val cachedBefore = server.arrivals()
         val outcome = try {
             val response = executor.execute(
                 request(
@@ -387,7 +412,13 @@ object ExecutorConformance {
         }
         val sent = server.count("/cached")
         expect(sent <= 1) { "an only-if-cached miss was sent $sent times" }
+        // Sending is allowed, sending it as a plain read is not: the origin
+        // would serve the whole resource for the executor to throw away.
+        expect(server.arrivalsSince(cachedBefore).filter { it.first == "/cached" }.all { it.second.cacheOnly() }) {
+            "/cached reached the server without only-if-cached"
+        }
         val readsBefore = server.countWhere(::isProjectsList)
+        val arrivedBefore = server.arrivals()
         val (thrown, executes) = readThroughClient(
             executor,
             server,
@@ -399,6 +430,8 @@ object ExecutorConformance {
         expect(executes == 1) { "a client on the executor executed a cache-only miss $executes times" }
         val reads = server.countWhere(::isProjectsList) - readsBefore
         expect(reads <= 1) { "a client on the executor's cache-only miss reached the server $reads times" }
+        val plain = server.arrivalsSince(arrivedBefore).firstOrNull { isProjectsList(it.first) && !it.second.cacheOnly() }
+        expect(plain == null) { "${plain?.first} reached the server without only-if-cached" }
         return "$outcome; a client on the executor surfaces cache_miss"
     }
 
@@ -482,6 +515,8 @@ object ExecutorConformance {
         expect(response.status == 200) { "expected 200, got ${response.status}" }
         expect(opens.get() >= 1) { "the stream was never opened" }
         expect(seen.body.contentEquals(bytes)) { "expected ${bytes.size} bytes as streamed, got ${seen.body.size}" }
+        val uploads = server.count("/upload")
+        expect(uploads == 1) { "the upload reached the server $uploads times, not once" }
         if (executor.supportsUploadProgress) {
             expect(lastSent.get() == bytes.size.toLong()) { "the last progress report said ${lastSent.get()} bytes sent, not ${bytes.size}" }
             return "${bytes.size} bytes arrived whole, progress reported to the end"
@@ -505,25 +540,40 @@ object ExecutorConformance {
                 outcome.set("threw ${e::class.simpleName}")
             }
         }
+        // The stall is released only after the verdict, pass or fail, so an
+        // executor whose send outlives the caller can finish and nothing leaks:
+        // a send that arrives only after the arrival wait gave up included.
         try {
-            withTimeout(5_000) { server.stallReached.await() }
-        } catch (e: TimeoutCancellationException) {
+            try {
+                withTimeout(5_000) { server.stalls.first { it.arrived > 0 } }
+            } catch (e: TimeoutCancellationException) {
+                call.cancel()
+                throw Failure("the stalled request never reached the server")
+            }
             call.cancel()
-            throw Failure("the stalled request never reached the server")
-        }
-        call.cancel()
-        try {
-            withTimeout(5_000) { call.join() }
-        } catch (e: TimeoutCancellationException) {
-            // Let the stalled exchange answer, so an executor that ignores
-            // cancellation can finish and this scope can end.
+            try {
+                withTimeout(5_000) { call.join() }
+            } catch (e: TimeoutCancellationException) {
+                throw Failure("execute did not end within 5s of cancellation")
+            }
+            expect(outcome.get() == "cancelled") {
+                "execute ${outcome.get()} instead of ending with the cancellation"
+            }
+            // Ending the caller is not enough: a send left running detached
+            // still holds a connection and still reaches the app's handlers.
+            // The stall server watches each held connection by reading it, and
+            // has written nothing, so only the client can have closed it. Every
+            // one that arrived must close: an executor that sent the request
+            // twice and cancelled one send leaves the other running.
+            val closed = withTimeoutOrNull(PROBE_MILLIS) { server.stalls.first { it.closed == it.arrived } } != null
+            expect(closed) {
+                val stalls = server.stalls.value
+                "cancelling the call left the request open at the server (${stalls.closed} of ${stalls.arrived} held exchanges closed)"
+            }
+        } finally {
             server.releaseStall()
-            throw Failure("execute did not end within 5s of cancellation")
         }
-        expect(outcome.get() == "cancelled") {
-            "execute ${outcome.get()} instead of ending with the cancellation"
-        }
-        "ended with cancellation"
+        "ended with cancellation; the server saw the request closed"
     }
 
     /**
@@ -576,7 +626,15 @@ object ExecutorConformance {
 
         fun header(name: String): String? =
             headers.entries.firstOrNull { it.key.equals(name, ignoreCase = true) }?.value?.firstOrNull()
+
+        /** Whether any Cache-Control value carries the only-if-cached directive. */
+        fun cacheOnly(): Boolean = headers.entries.filter { it.key.equals("Cache-Control", ignoreCase = true) }
+            .flatMap { it.value }
+            .flatMap { it.split(',') }
+            .any { it.trim().equals("only-if-cached", ignoreCase = true) }
     }
+
+    private data class Stalls(val arrived: Int, val closed: Int)
 
     /** The loopback server: 127.0.0.1 on an ephemeral port. */
     private class Loopback {
@@ -585,15 +643,28 @@ object ExecutorConformance {
             Thread(r, "executor-conformance").apply { isDaemon = true }
         }
         private val seen = ConcurrentHashMap<String, MutableList<Seen>>()
+        // Every request in arrival order, for checks that span paths.
+        private val arrived = Collections.synchronizedList(mutableListOf<Pair<String, Seen>>())
         private val release = CountDownLatch(1)
-        val stallReached = CompletableDeferred<Unit>()
+
+        // The cancellation case's /stall is served over a raw socket of its
+        // own: com.sun.net.httpserver gives no disconnect signal, and a
+        // connection the server only reads (having written nothing) can be
+        // closed by nobody but the client.
+        private val stallListener = ServerSocket(0, 8, InetAddress.getByName("127.0.0.1"))
+        // Held exchanges that arrived (a whole request head read) and, of
+        // those, the ones the client closed.
+        val stalls = MutableStateFlow(Stalls(0, 0))
         val baseUrl: String
+        val stallUrl: String
 
         init {
             server.createContext("/") { exchange -> handle(exchange) }
             server.executor = pool
             server.start()
             baseUrl = "http://127.0.0.1:${server.address.port}"
+            stallUrl = "http://127.0.0.1:${stallListener.localPort}"
+            pool.execute { acceptStalls() }
         }
 
         fun last(path: String): Seen? = seen[path]?.lastOrNull()
@@ -604,10 +675,16 @@ object ExecutorConformance {
 
         fun lastWhere(path: (String) -> Boolean): Seen? = seen.entries.firstOrNull { path(it.key) }?.value?.lastOrNull()
 
+        /** A mark for [arrivalsSince]. */
+        fun arrivals(): Int = arrived.size
+
+        fun arrivalsSince(mark: Int): List<Pair<String, Seen>> = synchronized(arrived) { arrived.drop(mark) }
+
         fun releaseStall() = release.countDown()
 
         fun stop() {
             release.countDown()
+            runCatching { stallListener.close() }
             server.stop(0)
             pool.shutdownNow()
         }
@@ -617,11 +694,10 @@ object ExecutorConformance {
                 val path = exchange.requestURI.path
                 val body = exchange.requestBody.readBytes()
                 val headers = exchange.requestHeaders.mapValues { it.value.toList() }
-                seen.computeIfAbsent(path) { Collections.synchronizedList(mutableListOf()) }
-                    .add(Seen(exchange.requestMethod, exchange.requestURI.rawQuery, headers, body))
-                val onlyIfCached = exchange.requestHeaders["Cache-Control"].orEmpty()
-                    .flatMap { it.split(',') }
-                    .any { it.trim().equals("only-if-cached", ignoreCase = true) }
+                val request = Seen(exchange.requestMethod, exchange.requestURI.rawQuery, headers, body)
+                seen.computeIfAbsent(path) { Collections.synchronizedList(mutableListOf()) }.add(request)
+                arrived.add(path to request)
+                val onlyIfCached = request.cacheOnly()
                 val answer = exchange.requestHeaders.getFirst(ANSWER_HEADER)?.toIntOrNull()
                 when {
                     onlyIfCached -> reply(exchange, 504, "nothing cached")
@@ -642,12 +718,64 @@ object ExecutorConformance {
                         reply(exchange, 200, SENDS_REPLY)
                     }
                     path == "/unavailable" -> reply(exchange, 503, "unavailable")
-                    path == "/stall" -> {
-                        stallReached.complete(Unit)
-                        release.await(CASE_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)
-                        reply(exchange, 200, "late")
-                    }
                     else -> reply(exchange, 200, "{}")
+                }
+            }
+        }
+
+        private fun acceptStalls() {
+            while (!stallListener.isClosed) {
+                val socket = try {
+                    stallListener.accept()
+                } catch (e: IOException) {
+                    return
+                }
+                pool.execute { socket.use { stall(it) } }
+            }
+        }
+
+        /**
+         * Reads a request head, then holds the reply until released, reading
+         * the connection meanwhile: end of stream or a reset is the client
+         * closing it, counted in [stalls]. Released, it answers 200.
+         */
+        private fun stall(socket: Socket) {
+            val input = socket.getInputStream()
+            // Every read is bounded, the head's too, so an idle or half-sent
+            // connection ends with the release (stop releases) or the deadline.
+            socket.soTimeout = 50
+            val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(CASE_TIMEOUT_MILLIS)
+            var tail = 0
+            while (tail != 0x0D0A0D0A) {
+                if (System.nanoTime() >= deadline || release.count == 0L) return
+                val byte = try {
+                    input.read()
+                } catch (e: SocketTimeoutException) {
+                    continue
+                }
+                if (byte < 0) return
+                tail = (tail shl 8) or byte
+            }
+            stalls.update { it.copy(arrived = it.arrived + 1) }
+            while (System.nanoTime() < deadline && release.count > 0) {
+                try {
+                    // A GET carries no body, so nothing more is due: end of
+                    // stream is the close, and stray bytes are only skipped.
+                    if (input.read() < 0) {
+                        stalls.update { it.copy(closed = it.closed + 1) }
+                        return
+                    }
+                } catch (e: SocketTimeoutException) {
+                    continue
+                } catch (e: IOException) {
+                    stalls.update { it.copy(closed = it.closed + 1) }
+                    return
+                }
+            }
+            runCatching {
+                socket.getOutputStream().apply {
+                    write("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 4\r\nConnection: close\r\n\r\nlate".encodeToByteArray())
+                    flush()
                 }
             }
         }
