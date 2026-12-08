@@ -927,7 +927,8 @@ case basecamp.ResolvedOtherAccount:
 case basecamp.ResolvedUnrecognized:
     // This client's Basecamp, but no modeled read: open it in a web view.
 case basecamp.ResolvedForeign:
-    // Not Basecamp: apply the app's policy for external links.
+    // Not on one of this client's origins (another host, or another
+    // deployment's): apply the app's policy for external links.
 case basecamp.ResolvedInvalid:
     // Not a URL to open.
 }

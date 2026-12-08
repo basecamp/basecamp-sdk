@@ -98,8 +98,10 @@ kinds.each do |kind|
     # Labels are bound by name, and bc3's routes name none (every one reads
     # :id), so a path that swapped two ids would match the documented route
     # and bind each to the other. Every path keeps the operation's own order.
-    ordered = used - ['bucketId']
-    if ordered != labels.reject { |l| l == 'bucketId' } && extra.empty? && missing.empty?
+    # A {bucketId} the operation does not take is the project scope, and comes
+    # first, as buckets/:bucket_id does.
+    expected = used.include?('bucketId') && !labels.include?('bucketId') ? ['bucketId'] + labels : labels
+    if used != expected && extra.empty? && missing.empty?
       errors << "#{name}: path #{path} binds the labels in another order than #{kind['operation']} takes them"
     end
     path.split('/').each do |seg|
