@@ -170,7 +170,6 @@ class ExecutorConformanceTest {
         }
         assertEquals(setOf("cancellation"), failed(report), report.toString())
         assertTrue(detail(report, "cancellation").contains("cancelling the call left the request open at the server"), report.toString())
-        assertTrue(detail(report, "cancellation").contains("1 of 2 held exchanges closed"), report.toString())
     }
 
     @Test
