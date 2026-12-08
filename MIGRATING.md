@@ -11,6 +11,26 @@ what wrong behaviour you get if you ignore one. This file is that half.
 
 ---
 
+# Unreleased
+
+### A timeline event's `bucket` is a `TimelineBucket`, with no `type`
+
+`TimelineEvent.bucket`, the project an event in `GetProgressReport`,
+`GetProjectTimeline` or `GetPersonProgress` happened in, was typed as the
+recording bucket `TodoBucket`, whose `type` is required. Basecamp never sends
+`type` there (`app/views/api/timelines/events/_event.json.jbuilder` renders
+`id`, `name`, `url` and `app_url`), so the strict decoders (Swift, Kotlin,
+Rust) failed on every non-empty timeline read. It is now a `TimelineBucket`:
+`id` and `name` (required), `url` and `app_url` (optional).
+
+Migration: code that names the field's type (`TodoBucket`) for a timeline
+event's bucket names `TimelineBucket` instead, and code that read
+`bucket.type` there drops it; it was never on the wire. Go's
+`basecamp.TimelineEvent.Bucket` keeps its `*Bucket` type and gains `URL` and
+`AppURL`; its `Type` stays empty, as it always was. Go code that uses the
+generated client directly sees `generated.TimelineEvent.Bucket` change to
+`generated.TimelineBucket`.
+
 # v0.42.0
 
 ### Swift: `BasecampCore` is now `BasecampSDKCore`

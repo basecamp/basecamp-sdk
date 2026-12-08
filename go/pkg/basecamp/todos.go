@@ -149,11 +149,14 @@ type Parent struct {
 	Bucket *Bucket `json:"bucket,omitempty"`
 }
 
-// Bucket represents the project (bucket) containing a todo.
+// Bucket represents the project (bucket) containing a todo. A timeline
+// event's bucket carries URL and AppURL instead of Type.
 type Bucket struct {
-	ID   int64  `json:"id"`
-	Name string `json:"name"`
-	Type string `json:"type"`
+	ID     int64  `json:"id"`
+	Name   string `json:"name"`
+	Type   string `json:"type"`
+	URL    string `json:"url,omitempty"`
+	AppURL string `json:"app_url,omitempty"`
 }
 
 // RichTextAttachment is the structured metadata for a downloadable file

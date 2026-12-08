@@ -4379,6 +4379,7 @@ the category slug is the filename (basename, `_` written as `-`).
 | status-codes | `status-codes.json` | §11 Response Semantics |
 | template-library | `template_library.json` | §3 Client Architecture (account path construction), §6 Error Taxonomy, §10 Type Fidelity, §11 Response Semantics |
 | templatifications | `templatifications.json` | §3 Client Architecture (account path construction), §10 Type Fidelity, §11 Response Semantics |
+| timeline-read | `timeline_read.json` | §10 Type Fidelity — a timeline event's bucket is `{id, name, url, app_url}` with no `type`, unlike a recording's bucket |
 | todolists-read | `todolists_read.json` | §5 Merge-Safe Write Surface (Todolists) — the flat read shape the composites read through |
 | todolists-write | `todolists_write.json` | §5 Merge-Safe Write Surface (Todolists), §18 Hand-Written Composite Methods |
 | todos-write | `todos_write.json` | §5 Merge-Safe Write Surface (Todos), §18 Hand-Written Composite Methods |
@@ -6947,6 +6948,7 @@ what `make doc-constants-check` asserts — not a case-by-case index.
 | `todos_write.json` | update-merge / edit-clear / replace-omission-clears | §5 (Todos), §18 |
 | `documents_write.json` | update-merge / edit-clear / replace-omission-clears | §5 (Documents), §18 |
 | `todolists_write.json` | update-merge / update-group / edit-clear / replace-omission-clears | §5 (Todolists), §18 |
+| `timeline_read.json` | GetProgressReport / GetProjectTimeline / GetPersonProgress decode an event whose bucket has no type | §10 |
 | `todolists_read.json` | list-read / group-read / group-list-read (one flat shape decodes for both variants) | §5 (Todolists) |
 | `cards_write.json` | Presence-aware update composite (5 cases: unaddressed fields stay off the wire, verbatim raw path, explicit `due_on` clear as `""`, explicit empty content/assignees) | §5 (Cards), §18 |
 | `schedule_entries_write.json` | Carve-out-aware replace/update/edit triad, plus the create-side #641 fields (11 cases: omission-preserves and explicit-clear pairs for `participant_ids`/`url`/`highlighted`, edit-touched vs edit-untouched, and `url`/`highlighted`/`status` present-when-set vs absent-when-unset on `CreateScheduleEntry`) | §5 (Schedule Entries), §18 |
