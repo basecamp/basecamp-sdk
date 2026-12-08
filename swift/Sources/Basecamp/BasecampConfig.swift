@@ -38,7 +38,7 @@ public struct BasecampConfig: Sendable {
     public let developmentHTTPHosts: Set<String>
 
     /// SDK version string.
-    public static let version = "0.42.0"
+    public static let version = "0.43.0"
 
     /// Basecamp API version this SDK targets.
     public static let apiVersion = "2026-11-29"
