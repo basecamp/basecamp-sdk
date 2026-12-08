@@ -6997,19 +6997,22 @@ to it, and its label would be an opaque token rather than an id or a date).
 Each is `Unrecognized`, and a caller opens it in a web view.
 
 **Listings.** A collection read is addressed only at a page bc3 writes as a
-record's own address, so that a URL a client was handed names it:
+record's own address (its `route`, or the `app_url` it serializes), so that a
+URL a client was handed names it. Being linked from a response is not enough:
+`cards_url` and `todolists_url` are linked too.
 `projects/:id/timesheet` is the project Timesheet recording's `route`
 (`app/models/timesheet.rb`), read by `GetProjectTimesheet` (`ProjectTimesheet`);
 `buckets/:bucket/todosets/:id/hills/versions` is the page a progress update's
 `app_url` anchors (`direct :threadable` in `config/routes.rb`), read by
 `ListHillChartVersions` (`HillChartVersions`, whose own path is the canonical
-`todosets/:id/hills/versions`). A page bc3 links to for a
-record that is not that record's address stays `Unrecognized`: a recording's
-timesheet (`projects/:p/recordings/:id/timesheet`, which `direct :timesheet`
-writes for the recording's menu and logging time redirects to; given the
-project Timesheet's own id it serves the whole ledger, whose address is
-`projects/:id/timesheet`), a column's `cards_url`, a to-do set's
-`todolists_url`.
+`todosets/:id/hills/versions`; a hill chart also links the bare page as
+`versions_url`, and the anchor is optional). A page bc3 links to for a record
+that is not that record's address stays `Unrecognized`: a recording's
+timesheet (`projects/:p/recordings/:id/timesheet`, which the recording's menu
+links through `project_recording_timesheet_path` and logging time redirects to
+through `timesheet_url`; given the project Timesheet's own id it serves the
+whole ledger, whose address is `projects/:id/timesheet`), a column's
+`cards_url`, a to-do set's `todolists_url`.
 
 A kind is added by adding the trait to its read and regenerating.
 
