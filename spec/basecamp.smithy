@@ -4683,7 +4683,8 @@ structure TodoRepetitionPattern {
   frequency: RecurrenceFrequency
 
   /// For `custom_month` without week_instance, and required there: the one
-  /// day of the month it repeats on, 1 through 31. Basecamp sets the days
+  /// day of the month it repeats on, 1 through 31. For `every_day`: the
+  /// weekdays it repeats on, 0 (Sunday) through 6. Basecamp sets the days
   /// itself from the to-do's date for the weekly frequencies, `every_month`,
   /// `every_day_of_month` and a `custom_month` with a week_instance.
   days: IntegerList

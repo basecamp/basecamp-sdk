@@ -283,11 +283,14 @@ type TodoRepetitionPattern struct {
 	// {"frequency":""}, never omitted.
 	Frequency RecurrenceFrequency `json:"frequency"`
 	// Days, for RecurrenceFrequencyCustomMonth without a WeekInstance (and
-	// required there), is the one day of the month it repeats on, 1-31.
-	// Basecamp sets the days itself for the other frequencies. nil omits it.
+	// required there), is the one day of the month it repeats on, 1-31; for
+	// RecurrenceFrequencyEveryDay, the weekdays (0 Sunday to 6) it repeats on.
+	// Basecamp sets the days itself for the weekly frequencies, every_month,
+	// every_day_of_month and a custom_month with a WeekInstance. nil omits it.
 	Days []int `json:"days,omitempty"`
-	// WeekInstance, for RecurrenceFrequencyCustomMonth, is the week of the
-	// month (1-4, or -1 for the last) to repeat on the start date's weekday.
+	// WeekInstance, for RecurrenceFrequencyEveryMonth (1 when omitted) and
+	// RecurrenceFrequencyCustomMonth, is the week of the month (1-4, or -1 for
+	// the last) to repeat on the start date's weekday.
 	WeekInstance *int `json:"week_instance,omitempty"`
 	// WeekInterval, for RecurrenceFrequencyCustomWeek and required there,
 	// repeats every 2-12 weeks.
@@ -464,9 +467,9 @@ func fieldsFromTodo(t *Todo) *TodoFields {
 		CompletionSubscriberIDs: make([]int64, 0, len(t.CompletionSubscribers)),
 		DueOn:                   t.DueOn,
 	}
-	// A start date with no due date is a legacy row Basecamp heals on its next save by dropping the start date
-	// (bc3 Todo), so it reads as no start date: a write that leaves it
-	// untouched sends neither date.
+	// A start date with no due date is a legacy row Basecamp heals on its
+	// next save by dropping the start date (bc3 Todo), so it reads as no
+	// start date: a write that leaves it untouched sends neither date.
 	if t.DueOn != "" {
 		f.StartsOn = t.StartsOn
 	}

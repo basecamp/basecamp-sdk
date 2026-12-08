@@ -2773,7 +2773,7 @@
                 "description": "The pattern of a to-do's repetition: the five keys BC3 permits under\n`repetition_schedule_attributes[schedule]`.",
                 "properties": {
                   "days": {
-                    "description": "For `custom_month` without week_instance, and required there: the one\nday of the month it repeats on, 1 through 31. Basecamp sets the days\nitself from the to-do's date for the weekly frequencies, `every_month`,\n`every_day_of_month` and a `custom_month` with a week_instance.",
+                    "description": "For `custom_month` without week_instance, and required there: the one\nday of the month it repeats on, 1 through 31. For `every_day`: the\nweekdays it repeats on, 0 (Sunday) through 6. Basecamp sets the days\nitself from the to-do's date for the weekly frequencies, `every_month`,\n`every_day_of_month` and a `custom_month` with a week_instance.",
                     "items": {
                       "format": "int32",
                       "type": "integer"
@@ -3034,7 +3034,7 @@
                 "description": "The pattern of a to-do's repetition: the five keys BC3 permits under\n`repetition_schedule_attributes[schedule]`.",
                 "properties": {
                   "days": {
-                    "description": "For `custom_month` without week_instance, and required there: the one\nday of the month it repeats on, 1 through 31. Basecamp sets the days\nitself from the to-do's date for the weekly frequencies, `every_month`,\n`every_day_of_month` and a `custom_month` with a week_instance.",
+                    "description": "For `custom_month` without week_instance, and required there: the one\nday of the month it repeats on, 1 through 31. For `every_day`: the\nweekdays it repeats on, 0 (Sunday) through 6. Basecamp sets the days\nitself from the to-do's date for the weekly frequencies, `every_month`,\n`every_day_of_month` and a `custom_month` with a week_instance.",
                     "items": {
                       "format": "int32",
                       "type": "integer"
@@ -12823,7 +12823,7 @@
                 "description": "The pattern of a to-do's repetition: the five keys BC3 permits under\n`repetition_schedule_attributes[schedule]`.",
                 "properties": {
                   "days": {
-                    "description": "For `custom_month` without week_instance, and required there: the one\nday of the month it repeats on, 1 through 31. Basecamp sets the days\nitself from the to-do's date for the weekly frequencies, `every_month`,\n`every_day_of_month` and a `custom_month` with a week_instance.",
+                    "description": "For `custom_month` without week_instance, and required there: the one\nday of the month it repeats on, 1 through 31. For `every_day`: the\nweekdays it repeats on, 0 (Sunday) through 6. Basecamp sets the days\nitself from the to-do's date for the weekly frequencies, `every_month`,\n`every_day_of_month` and a `custom_month` with a week_instance.",
                     "items": {
                       "format": "int32",
                       "type": "integer"

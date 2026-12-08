@@ -290,7 +290,7 @@
           "repetition_schedule": {
             "frequency": "every_week",
             "days": [
-              1
+              4
             ],
             "hour": 0,
             "minute": 0,
@@ -365,7 +365,7 @@
           "repetition_schedule": {
             "frequency": "every_week",
             "days": [
-              1
+              4
             ],
             "hour": 0,
             "minute": 0,
@@ -545,7 +545,7 @@
           "repetition_schedule": {
             "frequency": "every_week",
             "days": [
-              1
+              4
             ],
             "hour": 0,
             "minute": 0,
@@ -620,7 +620,7 @@
           "repetition_schedule": {
             "frequency": "every_week",
             "days": [
-              1
+              4
             ],
             "hour": 0,
             "minute": 0,
@@ -787,7 +787,7 @@
           "repetition_schedule": {
             "frequency": "every_week",
             "days": [
-              1
+              4
             ],
             "hour": 0,
             "minute": 0,
@@ -862,7 +862,7 @@
           "repetition_schedule": {
             "frequency": "every_week",
             "days": [
-              1
+              4
             ],
             "hour": 0,
             "minute": 0,
@@ -1027,7 +1027,7 @@
           "repetition_schedule": {
             "frequency": "every_week",
             "days": [
-              1
+              4
             ],
             "hour": 0,
             "minute": 0,
@@ -1233,7 +1233,7 @@
           "repetition_schedule": {
             "frequency": "every_week",
             "days": [
-              1
+              4
             ],
             "hour": 0,
             "minute": 0,
@@ -1308,7 +1308,7 @@
           "repetition_schedule": {
             "frequency": "every_week",
             "days": [
-              1
+              4
             ],
             "hour": 0,
             "minute": 0,
@@ -2709,19 +2709,16 @@
       },
       {
         "type": "requestBody",
-        "path": "repetition_schedule_attributes",
         "expected": {
-          "schedule": {
-            "frequency": "custom_week",
-            "week_interval": 2
+          "content": "Water the plants",
+          "due_on": "2024-03-01",
+          "repetition_schedule_attributes": {
+            "schedule": {
+              "frequency": "custom_week",
+              "week_interval": 2
+            }
           }
         },
-        "index": 0
-      },
-      {
-        "type": "requestBody",
-        "path": "content",
-        "expected": "Water the plants",
         "index": 0
       },
       {

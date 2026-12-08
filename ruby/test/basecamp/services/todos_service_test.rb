@@ -497,6 +497,17 @@ class TodosServiceTest < Minitest::Test
   ID_LIST_BODY_KEYS = { "assignees" => "assignee_ids",
                         "completion_subscribers" => "completion_subscriber_ids" }.freeze
 
+  # A legacy start date with no due date is dropped, but it is still validated first.
+  def test_update_refuses_a_malformed_start_date_on_an_undated_todo
+    stub_todo_get_and_put(todo: full_todo("due_on" => nil, "starts_on" => []))
+
+    assert_raises(Basecamp::ApiError) do
+      @account.todos.update(todo_id: 456, content: "New title")
+    end
+
+    assert_not_requested :put, "#{BASE_URL}/12345/todos/456.json"
+  end
+
   WRITABLE_STRINGS.each do |field|
     MALFORMED_VALUES.each do |malformed|
       define_method("test_update_refuses_a_malformed_#{field}_#{malformed.inspect}") do

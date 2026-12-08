@@ -38,16 +38,18 @@ def _fields_from_todo(todo: dict[str, Any]) -> dict[str, Any]:
     """
     body = require_mapping(todo, record="Todo", operation="GetTodo", escape=_ESCAPE)
     due_on = writable_string(body, "due_on", record="Todo", escape=_ESCAPE)
+    # Validated even when it is then dropped, so a malformed value still refuses the write.
+    starts_on = writable_string(body, "starts_on", record="Todo", escape=_ESCAPE)
     return {
         "content": writable_string(body, "content", record="Todo", escape=_ESCAPE),
         "description": writable_string(body, "description", record="Todo", escape=_ESCAPE),
         "assignee_ids": writable_id_list(body, "assignees", record="Todo", escape=_ESCAPE),
         "completion_subscriber_ids": writable_id_list(body, "completion_subscribers", record="Todo", escape=_ESCAPE),
         "due_on": due_on,
-        # A start date with no due date is a legacy row Basecamp heals on its next save by dropping the start date
-        # (bc3 ``Todo``), so it reads as no start date: a write that leaves it
-        # untouched sends neither date.
-        "starts_on": writable_string(body, "starts_on", record="Todo", escape=_ESCAPE) if due_on else "",
+        # A start date with no due date is a legacy row Basecamp heals on its
+        # next save by dropping the start date (bc3 ``Todo``), so it reads as no
+        # start date: a write that leaves it untouched sends neither date.
+        "starts_on": starts_on if due_on else "",
         # Send directive, not todo state: never populated from the current
         # todo; sent only when True.
         "notify": False,

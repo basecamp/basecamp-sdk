@@ -676,6 +676,18 @@ class TestMalformedResponseFields:
         assert not put_route.called, "the guard must fire BEFORE the full-replace PUT"
 
     @respx.mock
+    def test_update_refuses_a_malformed_start_date_on_an_undated_todo(self):
+        # A legacy start date with no due date is dropped, but it is still
+        # validated first.
+        get_route, put_route = _malformed_routes(_todo(due_on=None, starts_on=[]))
+
+        with pytest.raises(ApiError):
+            _sync_todos().update(todo_id=42, content="New title")
+
+        assert get_route.called
+        assert not put_route.called
+
+    @respx.mock
     @pytest.mark.parametrize("field", _WRITABLE_STRINGS)
     def test_edit_refuses_a_non_string_before_writing(self, field):
         get_route, put_route = _malformed_routes(_todo(**{field: 42}))

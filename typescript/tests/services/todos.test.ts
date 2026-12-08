@@ -342,26 +342,32 @@ describe("TodosService", () => {
     });
 
     it("reads a null schedule as unset, never sending null, which Basecamp takes as a stop", async () => {
-      const put = capturePut(repeating());
+      const updated = capturePut(repeating());
       await client.todos.update(42, { content: "x", repetitionScheduleAttributes: null as never });
-      expect(put.body).not.toHaveProperty("repetition_schedule_attributes");
+      expect(updated.body).not.toHaveProperty("repetition_schedule_attributes");
 
+      const edited = capturePut(repeating());
       await client.todos.edit(42, (t) => {
         t.repetitionScheduleAttributes = null as never;
       });
-      expect(put.body).not.toHaveProperty("repetition_schedule_attributes");
+      expect(edited.body).not.toHaveProperty("repetition_schedule_attributes");
     });
 
     it("drops a legacy start date with no due date rather than making it a due date", async () => {
       const legacy = { ...fullTodo(), due_on: null, starts_on: "2024-01-20" };
-      const put = capturePut(legacy);
+      const retitled = capturePut(legacy);
       await client.todos.update(42, { content: "Retitled" });
-      expect(put.body).not.toHaveProperty("due_on");
-      expect(put.body).not.toHaveProperty("starts_on");
+      expect(retitled.body).not.toHaveProperty("due_on");
+      expect(retitled.body).not.toHaveProperty("starts_on");
 
+      const started = capturePut(legacy);
       await client.todos.update(42, { startsOn: "2024-02-01" });
-      expect(put.body.starts_on).toBe("2024-02-01");
-      expect(put.body.due_on).toBe("2024-02-01");
+      expect(started.body.starts_on).toBe("2024-02-01");
+      expect(started.body.due_on).toBe("2024-02-01");
+
+      // A malformed start date still refuses the write, though a legacy one is dropped.
+      capturePut({ ...legacy, starts_on: [] });
+      await expect(client.todos.update(42, { content: "Retitled" })).rejects.toThrow();
     });
 
     it("makes a start date on an undated to-do its due date too", async () => {
@@ -467,6 +473,7 @@ describe("TodosService", () => {
       await client.todos.edit(42, (t) => {
         t.dueOn = "";
       });
+      expect(putBody.content).toBe("Buy milk");
       expect(putBody).not.toHaveProperty("due_on");
       expect(putBody).not.toHaveProperty("starts_on");
 

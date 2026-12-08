@@ -140,9 +140,9 @@ class TodosService(client: AccountClient) :
         // A CalendarDate renders as the YYYY-MM-DD it was read from, so an
         // untouched date is resent byte-identical.
         dueOn = todo.dueOn?.toString() ?: "",
-        // A start date with no due date is a legacy row Basecamp heals on its next save by dropping the start date
-        // (bc3 `Todo`), so it reads as no start date: a write that leaves it
-        // untouched sends neither date.
+        // A start date with no due date is a legacy row Basecamp heals on its
+        // next save by dropping the start date (bc3 `Todo`), so it reads as no
+        // start date: a write that leaves it untouched sends neither date.
         startsOn = if (todo.dueOn == null) "" else todo.startsOn?.toString() ?: "",
     )
 
@@ -150,7 +150,7 @@ class TodosService(client: AccountClient) :
      * PUTs the full writable state via `replace`: content, description,
      * and both ID lists are always sent (empties included, so clears
      * survive); dates only when non-empty (the server clears an omitted
-     * date, and `""` is a format error); notify only when true; the
+     * date, so omission is how a date is cleared); notify only when true; the
      * repetition schedule only when set.
      */
     private suspend fun putFields(todoId: Long, fields: TodoFields, requestOptions: RequestOptions): Todo = replace(

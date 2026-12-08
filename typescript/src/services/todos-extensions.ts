@@ -197,16 +197,18 @@ export class TodosService extends GeneratedTodosService {
     });
     const opts = { record: "Todo", escape: ESCAPE };
     const dueOn = writableString(current, "due_on", opts);
+    // Validated even when it is then dropped, so a malformed value still refuses the write.
+    const startsOn = writableString(current, "starts_on", opts);
     return {
       content: writableString(current, "content", opts),
       description: writableString(current, "description", opts),
       assigneeIds: writableIdList(current, "assignees", opts),
       completionSubscriberIds: writableIdList(current, "completion_subscribers", opts),
       dueOn,
-      // A start date with no due date is a legacy row Basecamp heals on its next save by dropping the start date
-      // (bc3 `Todo`), so it reads as no start date: a write that leaves it
-      // untouched sends neither date.
-      startsOn: dueOn === "" ? "" : writableString(current, "starts_on", opts),
+      // A start date with no due date is a legacy row Basecamp heals on its
+      // next save by dropping the start date (bc3 `Todo`), so it reads as no
+      // start date: a write that leaves it untouched sends neither date.
+      startsOn: dueOn === "" ? "" : startsOn,
       notify: false,
     };
   }
@@ -215,7 +217,7 @@ export class TodosService extends GeneratedTodosService {
    * PUTs the full writable state via `replace`: content, description, and
    * both ID lists are always sent (empties included, so clears survive);
    * dates are sent only when non-empty (the server clears an omitted date,
-   * and `""` is a format error); notify is sent only when true.
+   * so omission is how a date is cleared); notify is sent only when true.
    */
   private putFields(todoId: number, f: TodoFields, requestOptions?: RequestOptions): Promise<Todo> {
     return this.replace(todoId, {

@@ -1620,7 +1620,7 @@ func TestTodosService_EditClearsDateByOmission(t *testing.T) {
 	svc, reqs := testTodosCaptureServer(t, fixture, fixture, nil)
 
 	// Clearing a date means setting it empty; the wire encoding is omission
-	// (the server clears an omitted date, and "" would be a format error).
+	// (the server clears an omitted date).
 	_, err := svc.Edit(context.Background(), 1069479520, func(f *TodoFields) error {
 		if f.DueOn != "2022-12-01" {
 			t.Errorf("expected DueOn from GET, got %q", f.DueOn)

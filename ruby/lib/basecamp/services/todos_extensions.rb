@@ -129,6 +129,8 @@ module Basecamp
       def fields_from_todo(todo)
         body = MergeSafe.require_hash(todo, record: "Todo", operation: "GetTodo", escape: ESCAPE_HATCH)
         due_on = MergeSafe.writable_string(body, "due_on", record: "Todo", escape: ESCAPE_HATCH)
+        # Validated even when it is then dropped, so a malformed value still refuses the write.
+        starts_on = MergeSafe.writable_string(body, "starts_on", record: "Todo", escape: ESCAPE_HATCH)
         TodoFields.new(
           content: MergeSafe.writable_string(body, "content", record: "Todo", escape: ESCAPE_HATCH),
           description: MergeSafe.writable_string(body, "description", record: "Todo", escape: ESCAPE_HATCH),
@@ -137,10 +139,10 @@ module Basecamp
             body, "completion_subscribers", record: "Todo", escape: ESCAPE_HATCH
           ),
           due_on: due_on,
-          # A start date with no due date is a legacy row Basecamp heals on its next save by dropping the start date
-          # (bc3 +Todo+), so it reads as no start date: a write that leaves it
-          # untouched sends neither date.
-          starts_on: due_on.to_s.empty? ? "" : MergeSafe.writable_string(body, "starts_on", record: "Todo", escape: ESCAPE_HATCH),
+          # A start date with no due date is a legacy row Basecamp heals on its
+          # next save by dropping the start date (bc3 +Todo+), so it reads as no
+          # start date: a write that leaves it untouched sends neither date.
+          starts_on: due_on.to_s.empty? ? "" : starts_on,
           notify: false
         )
       end
@@ -167,7 +169,7 @@ module Basecamp
       # PUTs the full writable state via +replace+: content, description,
       # and both ID lists are always sent (empties included, so clears
       # survive); dates only when non-empty (the server clears an omitted
-      # date, and +""+ is a format error); notify only when true; the
+      # date, so omission is how a date is cleared); notify only when true; the
       # repetition schedule only when set (+nil+ is dropped by the generated
       # call, so Basecamp keeps the current schedule).
       def put_fields(todo_id, fields, request_options = nil)

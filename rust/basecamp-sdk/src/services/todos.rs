@@ -92,9 +92,9 @@ impl TodoFields {
             assignee_ids: ids_of(todo.assignees.as_deref()),
             completion_subscriber_ids: ids_of(todo.completion_subscribers.as_deref()),
             due_on: todo.due_on,
-            // A start date with no due date is a legacy row Basecamp heals on its next save by dropping the start date
-            // (bc3 `Todo`), so it reads as no start date: a write that leaves it
-            // untouched sends neither date.
+            // A start date with no due date is a legacy row Basecamp heals on its
+            // next save by dropping the start date (bc3 `Todo`), so it reads as no
+            // start date: a write that leaves it untouched sends neither date.
             starts_on: todo.due_on.and(todo.starts_on),
             notify: false,
             repetition_schedule_attributes: None,

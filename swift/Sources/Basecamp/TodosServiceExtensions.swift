@@ -74,9 +74,9 @@ public struct TodoFields: Sendable {
         // A `CalendarDate` re-renders exactly the YYYY-MM-DD it decoded, so
         // the date this composite resends is byte-identical to the one read.
         dueOn = todo.dueOn?.description ?? ""
-        // A start date with no due date is a legacy row Basecamp heals on its next save by dropping the start date
-        // (bc3 `Todo`), so it reads as no start date: a write that leaves it
-        // untouched sends neither date.
+        // A start date with no due date is a legacy row Basecamp heals on its
+        // next save by dropping the start date (bc3 `Todo`), so it reads as no
+        // start date: a write that leaves it untouched sends neither date.
         startsOn = todo.dueOn == nil ? "" : todo.startsOn?.description ?? ""
         notify = false
         repetitionScheduleAttributes = nil
@@ -151,8 +151,8 @@ extension TodosService {
 
     /// PUTs the full writable state via `replace`: content, description, and
     /// both ID lists are always sent (empties included, so clears survive);
-    /// dates only when non-empty (the server clears an omitted date, and `""`
-    /// is a format error); notify only when true; the repetition schedule only
+    /// dates only when non-empty (the server clears an omitted date, so
+    /// omission is how a date is cleared); notify only when true; the repetition schedule only
     /// when set.
     private func putFields(todoId: Int, fields: TodoFields, requestOptions: RequestOptions) async throws -> Todo {
         try await replace(todoId: todoId, req: ReplaceTodoRequest(
