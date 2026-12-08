@@ -18,6 +18,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
@@ -221,5 +222,120 @@ func TestReadSnapshot_RejectsSkipMarkerWithPages(t *testing.T) {
 		`{"operation":"GetCalendar","skipped":true,"pages":[{"status":200,"bodyText":"{}"}],"pages_count":1}`)
 	if _, err := r.readSnapshot("Test"); err == nil {
 		t.Fatal("readSnapshot should reject a skip marker that carries pages; got nil")
+	}
+}
+
+// replayCase builds a replay dir and a fixture for the missing-snapshot tests.
+// The fixture holds the live tests whose synthetic snapshots replay-testdata
+// carries, plus, for broken "absent" or "failed", one more: a test whose
+// snapshot is absent (a capture that timed out), or whose capture failed
+// before any response (pages: []). It returns the replay dir, the fixture
+// path, and the present tests' snapshot file names.
+func replayCase(t *testing.T, broken string) (string, string, []string) {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join("..", "..", "tests", "live-my-surface.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var all []json.RawMessage
+	if err := json.Unmarshal(raw, &all); err != nil {
+		t.Fatal(err)
+	}
+	src := filepath.Join("..", "replay-testdata", "bc5", "wire")
+	dir := t.TempDir()
+	wire := filepath.Join(dir, "bc5", "wire")
+	if err := os.MkdirAll(wire, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	var fixture []json.RawMessage
+	var present []string
+	added := false
+	for _, entry := range all {
+		var tc fixtureTest
+		if err := json.Unmarshal(entry, &tc); err != nil {
+			t.Fatal(err)
+		}
+		if tc.Mode != "live" {
+			continue
+		}
+		name := safeName(tc.Name) + ".json"
+		data, err := os.ReadFile(filepath.Join(src, name))
+		switch {
+		case err == nil:
+			if err := os.WriteFile(filepath.Join(wire, name), data, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			present = append(present, name)
+			fixture = append(fixture, entry)
+		case broken == "absent" && !added:
+			added = true // no snapshot written at all
+			fixture = append(fixture, entry)
+		case broken == "failed" && !added:
+			added = true
+			failed := fmt.Sprintf(`{"operation":%q,"pages":[],"pages_count":0}`, tc.Operation)
+			if err := os.WriteFile(filepath.Join(wire, name), []byte(failed), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			fixture = append(fixture, entry)
+		}
+	}
+	if len(present) != 2 || added != (broken != "none") {
+		t.Fatalf("replay-testdata gave %d present cases (want 2); broken %q added=%v", len(present), broken, added)
+	}
+	fixturePath := filepath.Join(dir, "fixture.json")
+	out, err := json.Marshal(fixture)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(fixturePath, out, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return dir, fixturePath, present
+}
+
+// A capture that never wrote some tests' snapshots (two live tests timed out
+// in a local-bc3 run) used to refuse the whole replay at the coverage gate, so
+// no runner decoded the snapshots it did have. Now an absent snapshot, or one
+// whose capture failed before any response, fails its own test; the rest
+// still decode; and the same fixture without the broken case passes, so the
+// failure is its. Each broken kind runs alone, so neither can hide behind
+// the other.
+func TestRun_BrokenSnapshotsFailOnlyTheirOwnTests(t *testing.T) {
+	openapi := filepath.Join("..", "..", "..", "openapi.json")
+	for broken, want := range map[string]int{"absent": 1, "failed": 1, "none": 0} {
+		dir, fixture, present := replayCase(t, broken)
+		r, err := NewReplayRunner(dir, "bc5", fixture, openapi)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := r.Run(); got != want {
+			t.Fatalf("broken=%s: Run() = %d; want %d", broken, got, want)
+		}
+		decoded, err := os.ReadDir(filepath.Join(dir, "bc5", "decode", "go"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(decoded) != len(present) {
+			t.Errorf("broken=%s: %d decode results; want one per present snapshot (%d)", broken, len(decoded), len(present))
+		}
+		for _, name := range present {
+			raw, err := os.ReadFile(filepath.Join(dir, "bc5", "decode", "go", name))
+			if err != nil {
+				t.Fatalf("no decode result for %s: %v", name, err)
+			}
+			var result ReplayResult
+			if err := json.Unmarshal(raw, &result); err != nil {
+				t.Fatal(err)
+			}
+			if len(result.Pages) == 0 {
+				t.Fatalf("%s decoded no pages", name)
+			}
+			for _, p := range result.Pages {
+				if !p.Decoded || len(p.MissingRequired) > 0 {
+					t.Errorf("%s: decoded=%v missing_required=%v", name, p.Decoded, p.MissingRequired)
+				}
+			}
+		}
 	}
 }

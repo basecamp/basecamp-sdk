@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # Auto-generated from OpenAPI spec. Do not edit manually.
-# Generated: 2026-12-08T09:38:14Z
+# Generated: 2026-12-08T13:03:34Z
 
 require "json"
 require "time"
@@ -3604,7 +3604,7 @@ module Basecamp
         @bookmark_url = data["bookmark_url"]
         @boosts_count = parse_integer(data["boosts_count"])
         @boosts_url = data["boosts_url"]
-        @category = parse_type(data["category"], "MessageType")
+        @category = parse_type(data["category"], "RecordingCategory")
         @comments_count = parse_integer(data["comments_count"])
         @comments_url = data["comments_url"]
         @subscription_url = data["subscription_url"]

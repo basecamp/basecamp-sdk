@@ -4,6 +4,7 @@ import BasecampSDKCore
 import BasecampSharedDoorService
 import BasecampSharedPerson
 import BasecampSharedRecordingBucket
+import BasecampSharedRecordingCategory
 import BasecampSharedRecordingParent
 import BasecampSharedRecordingStatus
 import BasecampSharedRichTextAttachment

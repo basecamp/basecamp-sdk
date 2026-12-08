@@ -6163,7 +6163,7 @@ export interface components {
             name: string;
             enabled: boolean;
             /** Format: int32 */
-            position?: number;
+            position?: number | null;
             url: string;
             app_url: string;
         };
@@ -6714,7 +6714,7 @@ export interface components {
             content?: string;
             content_attachments: components["schemas"]["RichTextAttachment"][];
             subject: string;
-            from?: string;
+            from?: string | null;
             /** Format: int32 */
             replies_count?: number;
             replies_url?: string;
@@ -7332,7 +7332,7 @@ export interface components {
             subject: string;
             content: string;
             content_attachments: components["schemas"]["RichTextAttachment"][];
-            category?: components["schemas"]["MessageType"];
+            category?: components["schemas"]["RecordingCategory"];
             /** Format: int32 */
             boosts_count?: number;
             boosts_url?: string;
@@ -7449,9 +7449,9 @@ export interface components {
             app_url?: string;
             content?: string;
             /** Format: date */
-            starts_on?: string;
+            starts_on?: string | null;
             /** Format: date */
-            due_on?: string;
+            due_on?: string | null;
             bucket?: components["schemas"]["MyAssignmentBucket"];
             completed?: boolean;
             type?: string;
@@ -7620,9 +7620,9 @@ export interface components {
             /** Format: int32 */
             unread_count?: number;
             /** Format: date-time */
-            unread_at?: string;
+            unread_at?: string | null;
             /** Format: date-time */
-            read_at?: string;
+            read_at?: string | null;
             readable_sgid?: string;
             readable_identifier?: string;
             title?: string;
@@ -7733,7 +7733,7 @@ export interface components {
             id: number;
             /** Label for system actors (e.g. "basecamp"). Present when personable_type is "LocalPerson". */
             system_label?: string;
-            attachable_sgid?: string;
+            attachable_sgid?: string | null;
             /** Format: password */
             name: string;
             /** Format: password */
@@ -7989,7 +7989,7 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
             name: string;
-            description?: string;
+            description?: string | null;
             purpose?: components["schemas"]["ProjectPurpose"];
             /** Format: date */
             start_date?: string;
@@ -8391,7 +8391,7 @@ export interface components {
              *     address is `url` (not this field); `app_url` is the Basecamp redirector.
              *     See `spec/api-gaps/external-links-doors.md`.
              */
-            description?: string;
+            description?: string | null;
             service?: components["schemas"]["DoorService"];
             parent?: components["schemas"]["RecordingParent"];
             bucket: components["schemas"]["RecordingBucket"];
@@ -9429,9 +9429,9 @@ export interface components {
             app_url?: string;
             creator?: components["schemas"]["Person"];
             action?: string;
-            target?: string;
+            target?: string | null;
             title?: string;
-            summary_excerpt?: string;
+            summary_excerpt?: string | null;
             /**
              * @description Avatar URLs of participants — populated for chat_transcript_rollup events
              *     (the people summarized in the rollup); an empty array otherwise.
