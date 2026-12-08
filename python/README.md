@@ -154,16 +154,28 @@ Configuration is immutable (frozen dataclass). Create a new `Config` to change s
 
 ### Local Development on a Device
 
-The base URL must use HTTPS, except on localhost. An app on a phone or another machine reaches a local Basecamp over a LAN name instead, so name those hosts in `development_http_hosts` to let them use plain http too:
+The base URL must use HTTPS, except on localhost. An app on a phone or another machine reaches a local Basecamp over a LAN name instead, so name those hosts in `development_http_hosts` to let them use plain http too. Pass your application's development-mode flag to this helper, keeping it false in production. Do not use Python's `__debug__` as that flag: it is true in ordinary production runs too.
 
 ```python
-config = Config(
-    base_url="http://3.basecamp.10.0.1.1.nip.io:3001",
-    development_http_hosts={"3.basecamp.10.0.1.1.nip.io", "storage.3.basecamp.10.0.1.1.nip.io"},
-)
+from basecamp import Config
+
+
+def basecamp_config(*, development: bool = False) -> Config:
+    if development:
+        return Config(
+            base_url="http://3.basecamp.10.0.1.1.nip.io:3001",
+            development_http_hosts={
+                "3.basecamp.10.0.1.1.nip.io",
+                "storage.3.basecamp.10.0.1.1.nip.io",
+            },
+        )
+    return Config()  # Default HTTPS origin, empty development-host set.
+
+
+config = basecamp_config()  # Production defaults; no HTTP exception.
 ```
 
-Set it only in debug builds. It is code-only: `Config.from_env()` never reads it. Each entry is a bare host (no scheme, port, path, userinfo or wildcard; a malformed one raises `UsageError`), matched exactly and case-insensitively, on any port: listing `a.test` does not admit `x.a.test`. It exempts those exact hosts from HTTPS only, not from the same-origin checks: credentials still go only to the base URL's origin, and a Link, absolute URL or server-provided link to another listed host is refused. It is the client's version of Apple's ATS `NSExceptionDomains` and Android's `network_security_config` `cleartextTrafficPermitted` domain config.
+Enable the exception only in development. It is code-only: `Config.from_env()` never reads it. Each entry is a bare host (no scheme, port, path, userinfo or wildcard; a malformed one raises `UsageError`), matched exactly and case-insensitively, on any port: listing `a.test` does not admit `x.a.test`. It exempts those exact hosts from HTTPS only, not from the same-origin checks: credentials still go only to the base URL's origin, and a Link, absolute URL or server-provided link to another listed host is refused. It is the client's version of Apple's ATS `NSExceptionDomains` and Android's `network_security_config` `cleartextTrafficPermitted` domain config.
 
 ### Your Own Transport and Per-Call Request Options
 

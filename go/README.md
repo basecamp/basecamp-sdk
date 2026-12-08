@@ -474,18 +474,31 @@ cfg, err := basecamp.LoadConfig("/path/to/config.json")
 
 The client refuses a plain `http://` base URL except for localhost. A mobile app on a
 physical device reaches a local Basecamp over a LAN name instead, so name those hosts
-with `WithDevelopmentHTTPHosts`, and set it only in debug builds:
+with `WithDevelopmentHTTPHosts`, and set it only in debug builds. Pass your
+application's build-controlled debug flag to this helper; it must be false in
+release builds. The release path keeps the default HTTPS origin and no HTTP
+exceptions:
 
 ```go
-client := basecamp.NewClient(
-	&basecamp.Config{BaseURL: "http://3.basecamp.10.0.1.1.nip.io:3001"},
-	tokenProvider,
-	basecamp.WithDevelopmentHTTPHosts(
-		"3.basecamp.10.0.1.1.nip.io",
-		"storage.3.basecamp.10.0.1.1.nip.io",
-		"preview.3.basecamp.10.0.1.1.nip.io",
-	),
-)
+func newBasecampClient(tokenProvider basecamp.TokenProvider, debugBuild bool) *basecamp.Client {
+	cfg := basecamp.DefaultConfig()
+	var opts []basecamp.ClientOption
+	if debugBuild {
+		cfg.BaseURL = "http://3.basecamp.10.0.1.1.nip.io:3001"
+		opts = append(opts, basecamp.WithDevelopmentHTTPHosts(
+			"3.basecamp.10.0.1.1.nip.io",
+			"storage.3.basecamp.10.0.1.1.nip.io",
+			"preview.3.basecamp.10.0.1.1.nip.io",
+		))
+	}
+	return basecamp.NewClient(cfg, tokenProvider, opts...)
+}
+```
+
+For a release build:
+
+```go
+client := newBasecampClient(tokenProvider, false)
 ```
 
 It is code-only: no `Config` field, environment variable or config file sets it. Each

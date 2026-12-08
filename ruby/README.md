@@ -126,14 +126,26 @@ client = Basecamp::Client.new(config: config, token_provider: token_provider)
 
 An app on a physical device can't reach `localhost` on your machine, so it
 talks to a local Basecamp over a LAN name instead, usually plain http. Name
-those hosts in `development_http_hosts`, and set it only in debug builds:
+those hosts in `development_http_hosts`, and enable them only in development.
+Pass your application's development-mode flag to this helper; it must be false
+in production. Omitting it keeps the default HTTPS origin and an empty HTTP
+allowlist:
 
 ```ruby
-config = Basecamp::Config.new(
-  base_url: "http://3.basecamp.10.0.1.1.nip.io:3001",
-  development_http_hosts: [ "3.basecamp.10.0.1.1.nip.io" ]
-)
-# or: Basecamp.client(access_token: token, base_url: ..., development_http_hosts: [...])
+require "basecamp"
+
+def basecamp_config(development: false)
+  if development
+    Basecamp::Config.new(
+      base_url: "http://3.basecamp.10.0.1.1.nip.io:3001",
+      development_http_hosts: [ "3.basecamp.10.0.1.1.nip.io" ]
+    )
+  else
+    Basecamp::Config.new
+  end
+end
+
+config = basecamp_config # Production defaults; no HTTP exception.
 ```
 
 Each entry is a bare host (no scheme, port, path or wildcard), matched exactly
