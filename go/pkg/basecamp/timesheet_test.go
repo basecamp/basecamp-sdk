@@ -609,8 +609,9 @@ func TestTimesheetService_Report_NoFiltersSendsNoQuery(t *testing.T) {
 }
 
 func TestTimesheetService_Report_BadRequest(t *testing.T) {
-	// start_date without end_date: params.require raises ParameterMissing,
-	// which Rails renders as a bodiless 400.
+	// start_date without end_date: params.require raises ParameterMissing, a
+	// 400 (an unparseable date is the controller's bodiless head :bad_request).
+	// This pins the status mapping and the start-only query, not a body.
 	var rawQuery string
 	svc := testTimesheetServer(t, func(w http.ResponseWriter, r *http.Request) {
 		rawQuery = r.URL.RawQuery

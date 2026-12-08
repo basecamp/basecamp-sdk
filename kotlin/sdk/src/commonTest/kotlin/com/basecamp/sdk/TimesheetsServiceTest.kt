@@ -71,8 +71,7 @@ class TimesheetsServiceTest {
         }
         assertEquals(400, e.httpStatus)
         val params = capturedRequest!!.url.parameters
-        assertEquals(setOf("start_date"), params.names())
-        assertEquals("2024-01-01", params["start_date"])
+        assertEquals(mapOf("start_date" to listOf("2024-01-01")), params.entries().associate { it.key to it.value })
 
         client.close()
     }

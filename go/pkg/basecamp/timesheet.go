@@ -74,9 +74,13 @@ type TimesheetReportOptions struct {
 	// PersonID filters entries to one person, sent as people_ids[] together
 	// with PersonIDs.
 	PersonID int64
-	// PersonIDs filters entries to these people (people_ids[]).
+	// PersonIDs filters entries to these people (people_ids[]). Basecamp keeps
+	// only team members (not clients) the caller can see, and if none remain it
+	// doesn't filter by person, so the report can be wider than asked.
 	PersonIDs []int64
-	// BucketIDs filters entries to these projects (bucket_ids[]).
+	// BucketIDs filters entries to these projects (bucket_ids[]). Basecamp keeps
+	// only projects the caller can see, and if none remain it doesn't filter by
+	// project.
 	BucketIDs []int64
 
 	// Limit is the maximum number of entries to return.
@@ -267,7 +271,8 @@ func (s *TimesheetService) ProjectReport(ctx context.Context, projectID int64, o
 // §8 "Single-Page Reads").
 //
 // An empty continuation reads the first page: ProjectReport's first request,
-// with this call's filters, where a positive page starts at that page (0 or
+// which refuses a date, person or project filter with a usage error, as
+// ProjectReport does, and where a positive page starts at that page (0 or
 // negative pins none). A non-empty continuation (a previous Page.Next) wins: it
 // is sent verbatim with its own query, and this call's filters and page are
 // ignored. No item cap (Limit or a per-operation default) applies. A
@@ -407,7 +412,8 @@ func (s *TimesheetService) RecordingReport(ctx context.Context, recordingID int6
 // (SPEC §8 "Single-Page Reads").
 //
 // An empty continuation reads the first page: RecordingReport's first request,
-// with this call's filters, where a positive page starts at that page (0 or
+// which refuses a date, person or project filter with a usage error, as
+// RecordingReport does, and where a positive page starts at that page (0 or
 // negative pins none). A non-empty continuation (a previous Page.Next) wins: it
 // is sent verbatim with its own query, and this call's filters and page are
 // ignored. No item cap (Limit or a per-operation default) applies. A

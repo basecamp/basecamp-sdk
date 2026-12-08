@@ -1724,6 +1724,16 @@ async fn timesheets_report_start_without_end_is_a_bad_request() {
         .await
         .unwrap_err();
     assert_eq!(error.http_status(), Some(400));
+    let requests = server.received_requests().await.unwrap();
+    let pairs: Vec<(String, String)> = requests[0]
+        .url
+        .query_pairs()
+        .map(|(k, v)| (k.into_owned(), v.into_owned()))
+        .collect();
+    assert_eq!(
+        pairs,
+        vec![("start_date".to_owned(), "2024-01-01".to_owned())]
+    );
 }
 
 #[tokio::test]

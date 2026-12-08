@@ -27,9 +27,10 @@ follow. See SPEC.md §25.
 ### Timesheet report: the date and person filters reach Basecamp
 
 `GetTimesheetReport` (`GET /reports/timesheet.json`) sent `from`, `to` and
-`person_id`. Basecamp reads none of them: it reads `start_date`, `end_date`,
-`people_ids[]` and `bucket_ids[]`, and ignores every other key. Every filtered
-call got the unfiltered report for the last month, with no error.
+`person_id`. Basecamp (BC5) reads none of them: it reads `start_date`,
+`end_date`, `people_ids[]` and `bucket_ids[]`, and ignores every other key.
+Every filtered call got the unfiltered report for the last month, with no
+error. (BC4 read `person_id`; it is no longer served.)
 
 What the SDK now sends:
 
