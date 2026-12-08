@@ -2230,7 +2230,7 @@ them again with its own decoder must get the same values.
 | Python | `DateTimeString` (alias of `str`) | `DateString` (alias of `str`) | `DateOrDateTimeString` (alias of `str`); `basecamp.parse_flexible_time` reads it as a `date` or an aware `datetime` |
 | Ruby | `Time` in `Basecamp::Types` models, `String` in service hashes | `String` | `String`; `Basecamp::FlexibleTime.parse` reads it as a `Date` or a `Time` |
 
-Swift and Kotlin type dates in response models only: request bodies keep `String` dates, because the merge-safe composites clear a date by sending `""` (`CardsService` `due_on`, `TodoFields`), which a date type cannot spell. TypeScript, Python and Ruby (outside the `Basecamp::Types` models, which parse instants to `Time` as before) keep the JSON string: their generated reads return
+Swift and Kotlin type dates in response models only: request bodies keep `String` dates, because the merge-safe composites take `""` as a cleared date (`CardsService` sends it as `due_on`; `TodoFields` omits the date from the PUT), which a date type cannot spell. TypeScript, Python and Ruby (outside the `Basecamp::Types` models, which parse instants to `Time` as before) keep the JSON string: their generated reads return
 the decoded JSON itself (`openapi-fetch` objects, `dict`s, hashes), so a parsed
 value would need a conversion layer over every response, and a string compares
 and sorts correctly in these formats. The format is still in the generated

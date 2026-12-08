@@ -112,9 +112,10 @@ def _schedule_attributes(value: TodoRepetitionScheduleAttributes | None) -> dict
     # never puts null on the wire (SPEC.md §18).
     if value is None:
         return None
-    attrs = {k: v for k, v in value.items() if v is not None}
-    if isinstance(attrs.get("schedule"), dict):
-        attrs["schedule"] = {k: v for k, v in attrs["schedule"].items() if v is not None}
+    attrs: dict[str, Any] = {k: v for k, v in value.items() if v is not None}
+    schedule = attrs.get("schedule")
+    if isinstance(schedule, dict):
+        attrs["schedule"] = {k: v for k, v in schedule.items() if v is not None}
     return attrs
 
 

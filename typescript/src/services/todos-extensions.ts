@@ -244,7 +244,9 @@ function scheduleAttributes(
   if (value == null) return undefined;
   const drop = <T extends object>(o: T): T =>
     Object.fromEntries(Object.entries(o).filter(([, v]) => v !== null)) as T;
-  return { ...drop(value), schedule: drop(value.schedule) };
+  const attrs = drop(value);
+  if (attrs.schedule != null) attrs.schedule = drop(attrs.schedule);
+  return attrs;
 }
 
 /**
