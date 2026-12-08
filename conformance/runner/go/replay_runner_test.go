@@ -227,11 +227,11 @@ func TestReadSnapshot_RejectsSkipMarkerWithPages(t *testing.T) {
 
 // replayCase builds a replay dir and a fixture for the missing-snapshot tests.
 // The fixture holds the live tests whose synthetic snapshots replay-testdata
-// carries, plus, when withBroken is set, two more: one whose snapshot is
-// absent (a capture that timed out) and one whose capture failed before any
-// response (pages: []). It returns the replay dir, the fixture path, and the
-// present tests' snapshot file names.
-func replayCase(t *testing.T, withBroken bool) (string, string, []string) {
+// carries, plus, for broken "absent" or "failed", one more: a test whose
+// snapshot is absent (a capture that timed out), or whose capture failed
+// before any response (pages: []). It returns the replay dir, the fixture
+// path, and the present tests' snapshot file names.
+func replayCase(t *testing.T, broken string) (string, string, []string) {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join("..", "..", "tests", "live-my-surface.json"))
 	if err != nil {
@@ -250,7 +250,7 @@ func replayCase(t *testing.T, withBroken bool) (string, string, []string) {
 
 	var fixture []json.RawMessage
 	var present []string
-	broken := 0
+	added := false
 	for _, entry := range all {
 		var tc fixtureTest
 		if err := json.Unmarshal(entry, &tc); err != nil {
@@ -268,11 +268,11 @@ func replayCase(t *testing.T, withBroken bool) (string, string, []string) {
 			}
 			present = append(present, name)
 			fixture = append(fixture, entry)
-		case withBroken && broken == 0:
-			broken++ // absent: no snapshot written at all
+		case broken == "absent" && !added:
+			added = true // no snapshot written at all
 			fixture = append(fixture, entry)
-		case withBroken && broken == 1:
-			broken++
+		case broken == "failed" && !added:
+			added = true
 			failed := fmt.Sprintf(`{"operation":%q,"pages":[],"pages_count":0}`, tc.Operation)
 			if err := os.WriteFile(filepath.Join(wire, name), []byte(failed), 0o644); err != nil {
 				t.Fatal(err)
@@ -280,8 +280,8 @@ func replayCase(t *testing.T, withBroken bool) (string, string, []string) {
 			fixture = append(fixture, entry)
 		}
 	}
-	if len(present) != 2 || (withBroken && broken != 2) {
-		t.Fatalf("replay-testdata gave %d present and %d broken cases; want 2 and 2", len(present), broken)
+	if len(present) != 2 || added != (broken != "none") {
+		t.Fatalf("replay-testdata gave %d present cases (want 2); broken %q added=%v", len(present), broken, added)
 	}
 	fixturePath := filepath.Join(dir, "fixture.json")
 	out, err := json.Marshal(fixture)
@@ -298,29 +298,26 @@ func replayCase(t *testing.T, withBroken bool) (string, string, []string) {
 // in a local-bc3 run) used to refuse the whole replay at the coverage gate, so
 // no runner decoded the snapshots it did have. Now an absent snapshot, or one
 // whose capture failed before any response, fails its own test; the rest
-// still decode; and the same fixture without the broken cases passes, so the
-// failure is theirs.
+// still decode; and the same fixture without the broken case passes, so the
+// failure is its. Each broken kind runs alone, so neither can hide behind
+// the other.
 func TestRun_BrokenSnapshotsFailOnlyTheirOwnTests(t *testing.T) {
 	openapi := filepath.Join("..", "..", "..", "openapi.json")
-	for _, withBroken := range []bool{true, false} {
-		dir, fixture, present := replayCase(t, withBroken)
+	for broken, want := range map[string]int{"absent": 1, "failed": 1, "none": 0} {
+		dir, fixture, present := replayCase(t, broken)
 		r, err := NewReplayRunner(dir, "bc5", fixture, openapi)
 		if err != nil {
 			t.Fatal(err)
 		}
-		want := 0
-		if withBroken {
-			want = 1
-		}
 		if got := r.Run(); got != want {
-			t.Fatalf("withBroken=%v: Run() = %d; want %d", withBroken, got, want)
+			t.Fatalf("broken=%s: Run() = %d; want %d", broken, got, want)
 		}
 		decoded, err := os.ReadDir(filepath.Join(dir, "bc5", "decode", "go"))
 		if err != nil {
 			t.Fatal(err)
 		}
 		if len(decoded) != len(present) {
-			t.Errorf("withBroken=%v: %d decode results; want one per present snapshot (%d)", withBroken, len(decoded), len(present))
+			t.Errorf("broken=%s: %d decode results; want one per present snapshot (%d)", broken, len(decoded), len(present))
 		}
 		for _, name := range present {
 			raw, err := os.ReadFile(filepath.Join(dir, "bc5", "decode", "go", name))

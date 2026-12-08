@@ -78,22 +78,23 @@ end
 # A capture that never wrote some tests' snapshots (two live tests timed out in
 # a local-bc3 run) used to refuse the whole replay at the coverage gate, so no
 # runner decoded the snapshots it did have. The fixture here holds the live
-# tests whose synthetic snapshots replay-testdata carries, plus two broken
-# ones: one absent, one whose capture failed before any response (pages: []).
-# The same fixture without the broken cases passes, so the failure is theirs.
+# tests whose synthetic snapshots replay-testdata carries, plus one broken
+# test: its snapshot absent, or its capture failed before any response
+# (pages: []). The same fixture without it passes, so the failure is its. Each
+# broken kind runs alone, so neither can hide behind the other.
 class BrokenSnapshotTest < Minitest::Test
   TESTDATA = File.expand_path("../replay-testdata/bc5/wire", __dir__)
   LIVE_FIXTURE = File.expand_path("../../tests/live-my-surface.json", __dir__)
   OPENAPI = File.expand_path("../../../openapi.json", __dir__)
 
   def test_broken_snapshots_fail_only_their_own_tests
-    [true, false].each do |with_broken|
+    { "absent" => 1, "failed" => 1, "none" => 0 }.each do |broken, want|
       Dir.mktmpdir do |dir|
-        fixture, present = replay_case(dir, with_broken)
+        fixture, present = replay_case(dir, broken)
 
         status = nil
         capture_io { status = ReplayRunner.new(dir, "bc5", fixture, OPENAPI).run }
-        assert_equal (with_broken ? 1 : 0), status, "with_broken=#{with_broken}"
+        assert_equal want, status, "broken=#{broken}"
 
         decode = File.join(dir, "bc5", "decode", "ruby")
         assert_equal present.sort, Dir.children(decode).sort
@@ -111,13 +112,13 @@ class BrokenSnapshotTest < Minitest::Test
 
   private
 
-  def replay_case(dir, with_broken)
+  def replay_case(dir, broken)
     wire = File.join(dir, "bc5", "wire")
     FileUtils.mkdir_p(wire)
     runner = ReplayRunner.allocate
     fixture = []
     present = []
-    broken = 0
+    added = false
     JSON.parse(File.read(LIVE_FIXTURE, encoding: "UTF-8")).each do |tc|
       next unless tc["mode"] == "live"
 
@@ -127,17 +128,17 @@ class BrokenSnapshotTest < Minitest::Test
         FileUtils.cp(src, wire)
         present << name
         fixture << tc
-      elsif with_broken && broken.zero?
-        broken += 1 # absent: no snapshot written at all
+      elsif broken == "absent" && !added
+        added = true # no snapshot written at all
         fixture << tc
-      elsif with_broken && broken == 1
-        broken += 1
+      elsif broken == "failed" && !added
+        added = true
         File.write(File.join(wire, name), JSON.generate(operation: tc["operation"], pages: [], pages_count: 0))
         fixture << tc
       end
     end
     assert_equal 2, present.size
-    assert_equal (with_broken ? 2 : 0), broken
+    assert_equal broken != "none", added
 
     path = File.join(dir, "fixture.json")
     File.write(path, JSON.generate(fixture))

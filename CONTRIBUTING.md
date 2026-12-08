@@ -466,25 +466,33 @@ Each gate prints which operations triggered it so the operator can fix the
 right side: TS dispatch, the fixture, or the replay runner.
 
 **Snapshot completeness** is checked per test, not as a gate: a live test with
-no snapshot file at `<path>/<backend>/wire/` (a capture that timed out, say)
-fails that test with a `Snapshot missing` line, and the runner still replays
-every other snapshot and exits non-zero. A test that skipped on purpose leaves
-a skip marker, so a missing file always means the capture didn't finish it.
+no snapshot file at `<path>/<backend>/wire/` (a capture that timed out, say),
+or one whose capture failed before any response (`pages: []`), fails that test
+alone, and the runner still replays every other snapshot and exits non-zero. A
+test that skipped on purpose leaves a skip marker, so a missing file always
+means the capture didn't finish it. `make conformance-live` refuses a record
+dir that already holds snapshots for the backend, since a stale one would
+stand in for a missing one.
 
 Two-stage flow:
 
 ```bash
+# One fresh, absolute directory for both stages: each target runs from its
+# own runner directory, so a relative path resolves differently in each, and
+# a reused one can hold another run's snapshots.
+CANARY_DIR=$(mktemp -d)
+
 # Step 1: TS captures canonical wire snapshots (live HTTP, requires creds).
 BASECAMP_LIVE=1 \
 BASECAMP_TOKEN=<token> \
 BASECAMP_ACCOUNT_ID=<account> \
 BASECAMP_BACKEND=bc5 \
-LIVE_RECORD_DIR=tmp/canary \
+LIVE_RECORD_DIR="$CANARY_DIR" \
 make conformance-typescript-live
 
 # Step 2: each language replays those snapshots through its SDK (offline).
 for lang in ruby python go kotlin; do
-  WIRE_REPLAY_DIR=tmp/canary BASECAMP_BACKEND=bc5 \
+  WIRE_REPLAY_DIR="$CANARY_DIR" BASECAMP_BACKEND=bc5 \
     make conformance-$lang-replay
 done
 ```

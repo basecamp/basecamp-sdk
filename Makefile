@@ -1168,6 +1168,9 @@ conformance-live: check-replay-decoder-parity
 	@# path (e.g. the documented tmp/live-canary) would scatter snapshots
 	@# under conformance/runner/*/ while the pairwise compare reads from
 	@# the repo root — missing-snapshot errors instead of a comparison.
+	@# The canonical path goes to each child as a command-line assignment:
+	@# `make conformance-live LIVE_RECORD_DIR=tmp/x` puts the relative value
+	@# in MAKEFLAGS, where it would override an environment assignment.
 	@LRD="$$LIVE_RECORD_DIR"; case "$$LRD" in /*) ;; *) LRD="$$(pwd)/$$LRD" ;; esac; \
 	if [ -n "$$(ls -A "$$LRD/$$BASECAMP_BACKEND/wire" 2>/dev/null)" ]; then \
 		echo "ERROR: $$LRD/$$BASECAMP_BACKEND/wire holds snapshots from an earlier run." >&2; \
@@ -1178,12 +1181,12 @@ conformance-live: check-replay-decoder-parity
 	fi; \
 	echo "==> conformance-live: capturing canonical wire snapshots (TypeScript)..." && \
 	status=0; \
-	LIVE_RECORD_DIR="$$LRD" $(MAKE) conformance-typescript-live || status=1; \
+	$(MAKE) conformance-typescript-live LIVE_RECORD_DIR="$LRD" || status=1; \
 	echo "==> Running cross-language wire-replay against just-captured snapshots..." && \
-	WIRE_REPLAY_DIR="$$LRD" $(MAKE) conformance-ruby-replay || status=1; \
-	WIRE_REPLAY_DIR="$$LRD" $(MAKE) conformance-python-replay || status=1; \
-	WIRE_REPLAY_DIR="$$LRD" $(MAKE) conformance-go-replay || status=1; \
-	WIRE_REPLAY_DIR="$$LRD" $(MAKE) conformance-kotlin-replay || status=1; \
+	$(MAKE) conformance-ruby-replay WIRE_REPLAY_DIR="$LRD" || status=1; \
+	$(MAKE) conformance-python-replay WIRE_REPLAY_DIR="$LRD" || status=1; \
+	$(MAKE) conformance-go-replay WIRE_REPLAY_DIR="$LRD" || status=1; \
+	$(MAKE) conformance-kotlin-replay WIRE_REPLAY_DIR="$LRD" || status=1; \
 	exit $$status
 	@echo "==> conformance-live: capture + replay complete for backend $$BASECAMP_BACKEND"
 

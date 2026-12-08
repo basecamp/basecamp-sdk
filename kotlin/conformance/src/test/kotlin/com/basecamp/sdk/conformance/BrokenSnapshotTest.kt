@@ -21,9 +21,10 @@ import kotlin.test.assertTrue
  * A capture that never wrote some tests' snapshots (two live tests timed out
  * in a local-bc3 run) used to refuse the whole replay at the coverage gate, so
  * no runner decoded the snapshots it did have. The fixture here holds the live
- * tests whose synthetic snapshots replay-testdata carries, plus two broken
- * ones: one absent, one whose capture failed before any response (pages: []).
- * The same fixture without the broken cases passes, so the failure is theirs.
+ * tests whose synthetic snapshots replay-testdata carries, plus one broken
+ * test: its snapshot absent, or its capture failed before any response
+ * (pages: []). The same fixture without it passes, so the failure is its. Each
+ * broken kind runs alone, so neither can hide behind the other.
  */
 class BrokenSnapshotTest {
     // Gradle runs tests with workingDir = kotlin/ (see ReplayDecodersTest).
@@ -33,12 +34,12 @@ class BrokenSnapshotTest {
 
     @Test
     fun brokenSnapshotsFailOnlyTheirOwnTests() {
-        for (withBroken in listOf(true, false)) {
+        for ((broken, want) in listOf("absent" to 1, "failed" to 1, "none" to 0)) {
             val dir = Files.createTempDirectory("replay-broken").toFile()
             try {
-                val (fixture, present) = replayCase(dir, withBroken)
+                val (fixture, present) = replayCase(dir, broken)
                 val status = ReplayRunner(dir.toPath(), "bc5", fixture.toPath(), openapi.toPath()).run()
-                assertEquals(if (withBroken) 1 else 0, status, "withBroken=$withBroken")
+                assertEquals(want, status, "broken=$broken")
 
                 val decode = File(dir, "bc5/decode/kotlin")
                 assertEquals(present.sorted(), decode.list().orEmpty().sorted())
@@ -57,11 +58,11 @@ class BrokenSnapshotTest {
         }
     }
 
-    private fun replayCase(dir: File, withBroken: Boolean): Pair<File, List<String>> {
+    private fun replayCase(dir: File, broken: String): Pair<File, List<String>> {
         val wire = File(dir, "bc5/wire").apply { mkdirs() }
         val fixture = mutableListOf<JsonObject>()
         val present = mutableListOf<String>()
-        var broken = 0
+        var added = false
         for (el in Json.parseToJsonElement(liveFixture.readText()).jsonArray) {
             val tc = el.jsonObject
             if (tc["mode"]?.jsonPrimitive?.content != "live") continue
@@ -73,12 +74,12 @@ class BrokenSnapshotTest {
                     present += name
                     fixture += tc
                 }
-                withBroken && broken == 0 -> {
-                    broken++ // absent: no snapshot written at all
+                broken == "absent" && !added -> {
+                    added = true // no snapshot written at all
                     fixture += tc
                 }
-                withBroken && broken == 1 -> {
-                    broken++
+                broken == "failed" && !added -> {
+                    added = true
                     val failed = buildJsonObject {
                         put("operation", tc["operation"]!!.jsonPrimitive.content)
                         put("pages", JsonArray(emptyList()))
@@ -90,7 +91,7 @@ class BrokenSnapshotTest {
             }
         }
         assertEquals(2, present.size)
-        assertEquals(if (withBroken) 2 else 0, broken)
+        assertEquals(broken != "none", added)
         val path = File(dir, "fixture.json")
         path.writeText(JsonArray(fixture).toString())
         return path to present
