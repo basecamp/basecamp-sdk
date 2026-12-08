@@ -962,7 +962,7 @@ async fn messages_list_reaches_the_wire() {
 async fn messages_get_reads_the_embedded_category() {
     let server = MockServer::start().await;
     Mock::given(method("GET"))
-        .and(path("/999/messages/100"))
+        .and(path("/999/messages/100.json"))
         .respond_with(ResponseTemplate::new(200).set_body_raw(
             include_str!("../../../spec/fixtures/messages/get.json"),
             "application/json",
