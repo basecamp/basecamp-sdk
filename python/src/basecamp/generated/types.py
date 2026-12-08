@@ -1033,7 +1033,7 @@ class DockItem(TypedDict):
     enabled: bool
     id: int
     name: str
-    position: NotRequired[int]
+    position: NotRequired[Optional[int]]
     title: str
     url: str
 
@@ -1280,7 +1280,7 @@ Forward = TypedDict(
         "content_attachments": list["RichTextAttachment"],
         "created_at": DateTimeString,
         "creator": "Person",
-        "from": NotRequired[str],
+        "from": NotRequired[Optional[str]],
         "id": int,
         "inherits_status": bool,
         "parent": "RecordingParent",
@@ -1581,7 +1581,7 @@ class Message(TypedDict):
     boosts_count: NotRequired[int]
     boosts_url: NotRequired[str]
     bucket: TodoBucket
-    category: NotRequired[MessageType]
+    category: NotRequired[RecordingCategory]
     comments_count: NotRequired[int]
     comments_url: NotRequired[str]
     content: str
@@ -1659,12 +1659,12 @@ class MyAssignment(TypedDict):
     comments_count: NotRequired[int]
     completed: NotRequired[bool]
     content: NotRequired[str]
-    due_on: NotRequired[DateString]
+    due_on: NotRequired[Optional[DateString]]
     has_description: NotRequired[bool]
     id: int
     parent: NotRequired[MyAssignmentParent]
     priority_recording_id: NotRequired[int]
-    starts_on: NotRequired[DateString]
+    starts_on: NotRequired[Optional[DateString]]
     type: NotRequired[str]
 
 
@@ -1766,7 +1766,7 @@ class Notification(TypedDict):
     named: NotRequired[bool]
     participants: NotRequired[list[Person]]
     previewable_attachments: NotRequired[list[PreviewableAttachment]]
-    read_at: NotRequired[DateTimeString]
+    read_at: NotRequired[Optional[DateTimeString]]
     readable_identifier: NotRequired[str]
     readable_sgid: NotRequired[str]
     section: NotRequired[str]
@@ -1774,7 +1774,7 @@ class Notification(TypedDict):
     subscription_url: NotRequired[SubscriptionLink]
     title: NotRequired[str]
     type: NotRequired[str]
-    unread_at: NotRequired[DateTimeString]
+    unread_at: NotRequired[Optional[DateTimeString]]
     unread_count: NotRequired[int]
     unread_url: NotRequired[UnreadLink]
     updated_at: DateTimeString
@@ -1811,7 +1811,7 @@ class PeopleConfirmationRequiredErrorResponseContent(TypedDict):
 
 class Person(TypedDict):
     admin: NotRequired[bool]
-    attachable_sgid: NotRequired[str]
+    attachable_sgid: NotRequired[Optional[str]]
     avatar_url: NotRequired[str]
     bio: NotRequired[str | None]
     can_access_hill_charts: NotRequired[bool]
@@ -1944,7 +1944,7 @@ class Project(TypedDict):
     # deprecated (source-only): This shape is deprecated since 2024-01: Use Client Visibility feature instead
     clientside: NotRequired[ClientSide]
     created_at: DateTimeString
-    description: NotRequired[str]
+    description: NotRequired[Optional[str]]
     dock: NotRequired[list[DockItem]]
     end_date: NotRequired[DateString]
     id: int
@@ -2140,7 +2140,7 @@ Recording = TypedDict(
         "content_attachments": NotRequired[list["RichTextAttachment"]],
         "created_at": DateTimeString,
         "creator": "Person",
-        "description": NotRequired[str],
+        "description": NotRequired[Optional[str]],
         "description_attachments": NotRequired[list["RichTextAttachment"]],
         "from": NotRequired[str],
         "group_on": NotRequired[DateString],
@@ -2590,8 +2590,8 @@ class TimelineEvent(TypedDict):
     id: NotRequired[int]
     kind: NotRequired[str]
     parent_recording_id: NotRequired[int]
-    summary_excerpt: NotRequired[str]
-    target: NotRequired[str]
+    summary_excerpt: NotRequired[Optional[str]]
+    target: NotRequired[Optional[str]]
     title: NotRequired[str]
     url: NotRequired[str]
 

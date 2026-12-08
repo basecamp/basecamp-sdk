@@ -1,9 +1,9 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
 import BasecampSDKCore
-import BasecampSharedMessageType
 import BasecampSharedPerson
 import BasecampSharedRecordingBucket
+import BasecampSharedRecordingCategory
 import BasecampSharedRecordingParent
 import BasecampSharedRecordingStatus
 import BasecampSharedRichTextAttachment

@@ -11,6 +11,7 @@ import Foundation
 @_exported import BasecampSharedProject
 @_exported import BasecampSharedRecording
 @_exported import BasecampSharedRecordingBucket
+@_exported import BasecampSharedRecordingCategory
 @_exported import BasecampSharedRecordingParent
 @_exported import BasecampSharedRecordingStatus
 @_exported import BasecampSharedRichTextAttachment

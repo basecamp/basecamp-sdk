@@ -12,6 +12,7 @@
 @_exported import BasecampSharedTodoBucket
 @_exported import BasecampSharedSubtask
 @_exported import BasecampSharedDoorService
+@_exported import BasecampSharedRecordingCategory
 @_exported import BasecampSharedRecording
 @_exported import BasecampSharedTodo
 @_exported import BasecampSharedCardColumnOnHold
@@ -24,7 +25,6 @@
 @_exported import BasecampSharedCardTable
 @_exported import BasecampSharedEventDetails
 @_exported import BasecampSharedFilingStatus
-@_exported import BasecampSharedMessageType
 @_exported import BasecampSharedProject
 @_exported import BasecampSharedTimelineEvent
 @_exported import BasecampAccount

@@ -1,12 +1,6 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
 import BasecampSDKCore
-import BasecampSharedDoorService
-import BasecampSharedPerson
-import BasecampSharedRecordingBucket
-import BasecampSharedRecordingParent
-import BasecampSharedRecordingStatus
-import BasecampSharedRichTextAttachment
 
 public struct RecordingCategory: Codable, Sendable {
     public let id: Int

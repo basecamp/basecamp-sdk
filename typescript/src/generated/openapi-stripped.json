@@ -34149,7 +34149,8 @@
           },
           "position": {
             "type": "integer",
-            "format": "int32"
+            "format": "int32",
+            "nullable": true
           },
           "url": {
             "type": "string"
@@ -35337,7 +35338,8 @@
             "type": "string"
           },
           "from": {
-            "type": "string"
+            "type": "string",
+            "nullable": true
           },
           "replies_count": {
             "type": "integer",
@@ -37284,7 +37286,7 @@
             }
           },
           "category": {
-            "$ref": "#/components/schemas/MessageType"
+            "$ref": "#/components/schemas/RecordingCategory"
           },
           "boosts_count": {
             "type": "integer",
@@ -37539,7 +37541,8 @@
             "x-go-type": "types.Date",
             "x-go-type-import": {
               "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
-            }
+            },
+            "nullable": true
           },
           "due_on": {
             "type": "string",
@@ -37547,7 +37550,8 @@
             "x-go-type": "types.Date",
             "x-go-type-import": {
               "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
-            }
+            },
+            "nullable": true
           },
           "bucket": {
             "$ref": "#/components/schemas/MyAssignmentBucket"
@@ -37995,7 +37999,8 @@
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
-            }
+            },
+            "nullable": true
           },
           "read_at": {
             "type": "string",
@@ -38003,7 +38008,8 @@
             "x-go-type": "time.Time",
             "x-go-type-import": {
               "path": "time"
-            }
+            },
+            "nullable": true
           },
           "readable_sgid": {
             "type": "string"
@@ -38241,7 +38247,8 @@
             }
           },
           "attachable_sgid": {
-            "type": "string"
+            "type": "string",
+            "nullable": true
           },
           "name": {
             "type": "string",
@@ -38815,7 +38822,8 @@
             "type": "string"
           },
           "description": {
-            "type": "string"
+            "type": "string",
+            "nullable": true
           },
           "purpose": {
             "$ref": "#/components/schemas/ProjectPurpose"
@@ -39744,7 +39752,8 @@
           },
           "description": {
             "type": "string",
-            "description": "Rich-text (HTML) description shown beneath an external link. Present only\non `Door` recordings returned by the `type=Door` recordings query (the only\nendpoint that returns the full door shape). The external destination\naddress is `url` (not this field); `app_url` is the Basecamp redirector.\nSee `spec/api-gaps/external-links-doors.md`."
+            "description": "Rich-text (HTML) description shown beneath an external link. Present only\non `Door` recordings returned by the `type=Door` recordings query (the only\nendpoint that returns the full door shape). The external destination\naddress is `url` (not this field); `app_url` is the Basecamp redirector.\nSee `spec/api-gaps/external-links-doors.md`.",
+            "nullable": true
           },
           "service": {
             "$ref": "#/components/schemas/DoorService"
@@ -41717,13 +41726,15 @@
             "type": "string"
           },
           "target": {
-            "type": "string"
+            "type": "string",
+            "nullable": true
           },
           "title": {
             "type": "string"
           },
           "summary_excerpt": {
-            "type": "string"
+            "type": "string",
+            "nullable": true
           },
           "avatars_sample": {
             "type": "array",

@@ -8,7 +8,16 @@
  */
 
 import { describe, it, expect } from "vitest";
+import * as fs from "node:fs";
+import * as path from "node:path";
+import { fileURLToPath } from "node:url";
 import { validateResponse } from "./schema-validator.js";
+
+const FIXTURES_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../spec/fixtures");
+
+function sharedFixture(name: string): any {
+  return JSON.parse(fs.readFileSync(path.join(FIXTURES_DIR, name), "utf-8"));
+}
 
 // =============================================================================
 // ListProjects (array response — Project[])
@@ -178,5 +187,68 @@ describe("validateResponse — bodyless success responses", () => {
     const result = validateResponse("DeleteBoost", { unexpected: "payload" });
     expect(result.ok).toBe(false);
     expect(result.errors.some((e) => e.includes("DeleteBoost"))).toBe(true);
+  });
+});
+
+// =============================================================================
+// Fields bc3 sends as JSON null
+// =============================================================================
+//
+// A live canary run against a local bc3 failed liveSchemaValidate on each of
+// these: bc3 writes the key with a null value, and the schema typed it as a
+// plain string or integer. Each case takes a shared fixture, puts in the null
+// the wire carried (synthetic values, the real shape), and must validate. On a
+// schema without the nullable marks, every case here fails.
+
+describe("validateResponse — fields bc3 sends as null", () => {
+  it("GetProject: a project with no description, and a dock tool with no position", () => {
+    const project = sharedFixture("projects/get.json");
+    project.description = null;
+    project.dock[0].position = null;
+    const result = validateResponse("GetProject", project);
+    expect(result.errors).toEqual([]);
+  });
+
+  it("GetMyAssignments: an assignment with neither a start nor a due date", () => {
+    const body = {
+      priorities: [],
+      non_priorities: [{ id: 1, content: "Undated", starts_on: null, due_on: null }],
+    };
+    const result = validateResponse("GetMyAssignments", body);
+    expect(result.errors).toEqual([]);
+  });
+
+  it("GetForward: a forward with no from address", () => {
+    const forward = sharedFixture("forwards/get.json");
+    forward.from = null;
+    const result = validateResponse("GetForward", forward);
+    expect(result.errors).toEqual([]);
+  });
+
+  it("GetMyNotifications: an unread reading has no read_at; a read one, created by the system actor, has no unread_at and no attachable_sgid", () => {
+    const body = sharedFixture("my_notifications/get.json");
+    body.unreads[0].read_at = null;
+    const read = structuredClone(body.unreads[0]);
+    read.read_at = "2026-01-02T00:00:00Z";
+    read.unread_at = null;
+    read.creator.attachable_sgid = null;
+    body.reads = [read];
+    const result = validateResponse("GetMyNotifications", body);
+    expect(result.errors).toEqual([]);
+  });
+
+  it("GetProjectTimeline: an event with no target and no summary excerpt", () => {
+    const result = validateResponse("GetProjectTimeline", [
+      { id: 1, kind: "todo_created", target: null, summary_excerpt: null },
+    ]);
+    expect(result.errors).toEqual([]);
+  });
+
+  it("ListRecordings: a door with no description", () => {
+    const recording = sharedFixture("recordings/list.json")[0];
+    recording.type = "Door";
+    recording.description = null;
+    const result = validateResponse("ListRecordings", [recording]);
+    expect(result.errors).toEqual([]);
   });
 });
