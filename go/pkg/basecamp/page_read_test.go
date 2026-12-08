@@ -740,13 +740,14 @@ func TestTodosListPage_RefusesAnotherListsContinuation(t *testing.T) {
 // Arguments a continuation makes irrelevant are not validated with one: a
 // continuation carries its walk's query, and step 2c needs only the path
 // (SPEC section 8). A page read that resumes a search, a recordings list or a
-// todo list needs no query, type or status, and an out-of-range page is never
-// sent.
+// todo list needs no query, type or status, an out-of-range page is never
+// sent, and a timesheet ledger's continuation isn't refused for a filter it
+// would ignore.
 func TestPageSiblings_IgnoreQueryArgumentsWithAContinuation(t *testing.T) {
 	// Built at run time: the constant math.MaxInt32+1 does not fit a 32-bit int
 	// and would not compile there.
 	outOfRangePage := int64(math.MaxInt32) + 1
-	ps := newPageServer(t, pageResponse{body: "[]"}, pageResponse{body: "[]"}, pageResponse{body: "[]"}, pageResponse{body: "[]"})
+	ps := newPageServer(t, pageResponse{body: "[]"}, pageResponse{body: "[]"}, pageResponse{body: "[]"}, pageResponse{body: "[]"}, pageResponse{body: "[]"}, pageResponse{body: "[]"})
 	account := ps.account()
 	reads := []struct {
 		name string
@@ -765,6 +766,14 @@ func TestPageSiblings_IgnoreQueryArgumentsWithAContinuation(t *testing.T) {
 			_, err := account.Todos().ListPage(t.Context(), 1, &TodoListOptions{Status: "bogus"}, ps.URL+"/12345/todolists/1/todos.json?page=2")
 			return err
 		}, "/12345/todolists/1/todos.json?page=2"},
+		{"project timesheet with a filter", func() error {
+			_, err := account.Timesheet().ProjectReportPage(t.Context(), 1, &TimesheetReportOptions{From: "2024-01-01"}, ps.URL+"/12345/projects/1/timesheet.json?page=2")
+			return err
+		}, "/12345/projects/1/timesheet.json?page=2"},
+		{"recording timesheet with a filter", func() error {
+			_, err := account.Timesheet().RecordingReportPage(t.Context(), 1, &TimesheetReportOptions{PersonID: 7}, ps.URL+"/12345/recordings/1/timesheet.json?page=2")
+			return err
+		}, "/12345/recordings/1/timesheet.json?page=2"},
 		{"projects with an out-of-range page", func() error {
 			_, err := account.Projects().ListPage(t.Context(), &ProjectListOptions{Page: int(outOfRangePage)}, ps.URL+"/12345/projects.json?page=2")
 			return err

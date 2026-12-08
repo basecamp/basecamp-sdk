@@ -1657,6 +1657,85 @@ async fn timesheets_for_project_reaches_the_wire() {
         .unwrap();
 }
 
+// bc3's Reports::TimesheetsController reads start_date/end_date and
+// permit(bucket_ids: [], people_ids: []); it never read from, to or person_id.
+#[tokio::test]
+async fn timesheets_report_sends_the_names_bc3_reads() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/999/reports/timesheet.json"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!([])))
+        .expect(1)
+        .mount(&server)
+        .await;
+    account(&server)
+        .timesheets()
+        .report(
+            &basecamp_sdk::services::timesheets::GetTimesheetReportParams {
+                start_date: Some("2024-01-01".into()),
+                end_date: Some("2024-01-31".into()),
+                people_ids: Some(vec![7, 8]),
+                bucket_ids: Some(vec![100, 101]),
+            },
+        )
+        .await
+        .unwrap();
+    let requests = server.received_requests().await.unwrap();
+    let mut pairs: Vec<(String, String)> = requests[0]
+        .url
+        .query_pairs()
+        .map(|(k, v)| (k.into_owned(), v.into_owned()))
+        .collect();
+    pairs.sort();
+    let mut want: Vec<(String, String)> = [
+        ("start_date", "2024-01-01"),
+        ("end_date", "2024-01-31"),
+        ("people_ids[]", "7"),
+        ("people_ids[]", "8"),
+        ("bucket_ids[]", "100"),
+        ("bucket_ids[]", "101"),
+    ]
+    .iter()
+    .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+    .collect();
+    want.sort();
+    assert_eq!(pairs, want);
+}
+
+#[tokio::test]
+async fn timesheets_report_start_without_end_is_a_bad_request() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/999/reports/timesheet.json"))
+        .and(wiremock::matchers::query_param("start_date", "2024-01-01"))
+        .and(wiremock::matchers::query_param_is_missing("end_date"))
+        .respond_with(ResponseTemplate::new(400))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let error = account(&server)
+        .timesheets()
+        .report(
+            &basecamp_sdk::services::timesheets::GetTimesheetReportParams {
+                start_date: Some("2024-01-01".into()),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(error.http_status(), Some(400));
+    let requests = server.received_requests().await.unwrap();
+    let pairs: Vec<(String, String)> = requests[0]
+        .url
+        .query_pairs()
+        .map(|(k, v)| (k.into_owned(), v.into_owned()))
+        .collect();
+    assert_eq!(
+        pairs,
+        vec![("start_date".to_owned(), "2024-01-01".to_owned())]
+    );
+}
+
 #[tokio::test]
 async fn todolist_groups_list_reaches_the_wire() {
     let server = MockServer::start().await;

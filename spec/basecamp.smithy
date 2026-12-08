@@ -4767,7 +4767,7 @@ structure ReplaceScheduleEntryOutput {
 operation GetTimesheetReport {
   input: GetTimesheetReportInput
   output: GetTimesheetReportOutput
-  errors: [NotFoundError, UnauthorizedError, ForbiddenError, InternalServerError]
+  errors: [BadRequestError, NotFoundError, UnauthorizedError, ForbiddenError, InternalServerError]
 }
 
 structure GetTimesheetReportInput {
@@ -4775,14 +4775,37 @@ structure GetTimesheetReportInput {
   @httpLabel
   accountId: AccountId
 
-  @httpQuery("from")
-  from: ISO8601Date
+  // These are the names Reports::TimesheetsController reads (bc3 master
+  // b22a43a81f2, 2026-12-07): set_window calls
+  // date_range_from_params(:start_date, :end_date) only when start_date is
+  // present, and filter_params is params.permit(bucket_ids: [], people_ids: []).
+  // Until this was fixed the SDK sent from, to and person_id, none of which
+  // that controller reads, so a filtered call answered with the unfiltered
+  // last-month report. doc/api/sections/timesheets.md documents start_date and
+  // end_date correctly but names person_id and bucket_id singular: those are
+  // the four branch's names (compatibility pin 9d73959a), and master's own
+  // API test filters with bucket_ids[]. BC5 replaced BC4 in production
+  // (COORDINATION.md), so the singular names are not modeled; a sync that
+  // "corrects" these back to the doc's singulars reintroduces the bug.
+  //
+  // Kept to one doc line each: the Kotlin service emitter inlines a member's
+  // documentation into the method KDoc verbatim.
 
-  @httpQuery("to")
-  to: ISO8601Date
+  /// First day of the report, `YYYY-MM-DD`; requires end_date, and BC3 answers 400 without it or for a date it can't parse. Omit both for the last month.
+  @httpQuery("start_date")
+  start_date: ISO8601Date
 
-  @httpQuery("person_id")
-  person_id: PersonId
+  /// Last day of the report, `YYYY-MM-DD`; read only with start_date, and ignored without it.
+  @httpQuery("end_date")
+  end_date: ISO8601Date
+
+  /// Only entries for these people: team members (not clients) the caller can see. Other ids are dropped, and if none remain the report is not filtered by person.
+  @httpQuery("people_ids[]")
+  people_ids: PersonIdList
+
+  /// Only entries in these projects. Ids the caller can't see are dropped, and if none remain the report is not filtered by project.
+  @httpQuery("bucket_ids[]")
+  bucket_ids: ProjectIdList
 }
 
 structure GetTimesheetReportOutput {
@@ -4810,14 +4833,11 @@ structure GetProjectTimesheetInput {
   @httpLabel
   projectId: ProjectId
 
-  @httpQuery("from")
-  from: ISO8601Date
-
-  @httpQuery("to")
-  to: ISO8601Date
-
-  @httpQuery("person_id")
-  person_id: PersonId
+  // No date or person filter: TimesheetsController#show renders the whole
+  // ledger (Timesheet::Ledger.new(@recording)) and reads no filter param, on
+  // master (b22a43a81f2, 2026-12-07) and on the four branch alike. The from, to
+  // and person_id this input used to carry were never read. Filter by date or
+  // person through GetTimesheetReport (bucket_ids[] for a project).
 
   /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
   @httpQuery("page")
@@ -4849,14 +4869,11 @@ structure GetRecordingTimesheetInput {
   @httpLabel
   recordingId: RecordingId
 
-  @httpQuery("from")
-  from: ISO8601Date
-
-  @httpQuery("to")
-  to: ISO8601Date
-
-  @httpQuery("person_id")
-  person_id: PersonId
+  // No date or person filter: TimesheetsController#show renders the whole
+  // ledger (Timesheet::Ledger.new(@recording)) and reads no filter param, on
+  // master (b22a43a81f2, 2026-12-07) and on the four branch alike. The from, to
+  // and person_id this input used to carry were never read. Filter by date or
+  // person through GetTimesheetReport (bucket_ids[] for a project).
 
   /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
   @httpQuery("page")

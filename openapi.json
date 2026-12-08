@@ -19548,32 +19548,6 @@
             "required": true
           },
           {
-            "name": "from",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "format": "date",
-              "x-go-type": "string"
-            }
-          },
-          {
-            "name": "to",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "format": "date",
-              "x-go-type": "string"
-            }
-          },
-          {
-            "name": "person_id",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "format": "int64"
-            }
-          },
-          {
             "name": "page",
             "in": "query",
             "description": "Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.",
@@ -24706,32 +24680,6 @@
             "required": true
           },
           {
-            "name": "from",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "format": "date",
-              "x-go-type": "string"
-            }
-          },
-          {
-            "name": "to",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "format": "date",
-              "x-go-type": "string"
-            }
-          },
-          {
-            "name": "person_id",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "format": "int64"
-            }
-          },
-          {
             "name": "page",
             "in": "query",
             "description": "Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.",
@@ -25551,30 +25499,56 @@
             "required": true
           },
           {
-            "name": "from",
+            "name": "start_date",
             "in": "query",
+            "description": "First day of the report, `YYYY-MM-DD`; requires end_date, and BC3 answers 400 without it or for a date it can't parse. Omit both for the last month.",
             "schema": {
               "type": "string",
+              "description": "First day of the report, `YYYY-MM-DD`; requires end_date, and BC3 answers 400 without it or for a date it can't parse. Omit both for the last month.",
               "format": "date",
               "x-go-type": "string"
             }
           },
           {
-            "name": "to",
+            "name": "end_date",
             "in": "query",
+            "description": "Last day of the report, `YYYY-MM-DD`; read only with start_date, and ignored without it.",
             "schema": {
               "type": "string",
+              "description": "Last day of the report, `YYYY-MM-DD`; read only with start_date, and ignored without it.",
               "format": "date",
               "x-go-type": "string"
             }
           },
           {
-            "name": "person_id",
+            "name": "people_ids[]",
             "in": "query",
+            "description": "Only entries for these people: team members (not clients) the caller can see. Other ids are dropped, and if none remain the report is not filtered by person.",
+            "style": "form",
             "schema": {
-              "type": "integer",
-              "format": "int64"
-            }
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "description": "Only entries for these people: team members (not clients) the caller can see. Other ids are dropped, and if none remain the report is not filtered by person."
+            },
+            "explode": true
+          },
+          {
+            "name": "bucket_ids[]",
+            "in": "query",
+            "description": "Only entries in these projects. Ids the caller can't see are dropped, and if none remain the report is not filtered by project.",
+            "style": "form",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "description": "Only entries in these projects. Ids the caller can't see are dropped, and if none remain the report is not filtered by project."
+            },
+            "explode": true
           }
         ],
         "responses": {
@@ -25584,6 +25558,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/GetTimesheetReportResponseContent"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "BadRequestError 400 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BadRequestErrorResponseContent"
                 }
               }
             }

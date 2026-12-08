@@ -143,9 +143,6 @@ class TimesheetsService(client: AccountClient) : BaseService(client), Timesheets
             resourceId = null,
         )
         val qs = buildQueryString(
-            "from" to options?.from,
-            "to" to options?.to,
-            "person_id" to options?.personId,
             "page" to options?.page?.takeIf { it > 0 },
         )
         return requestPaginated(info, options?.toPaginationOptions(), requestOptions, {
@@ -183,9 +180,6 @@ class TimesheetsService(client: AccountClient) : BaseService(client), Timesheets
             resourceId = null,
         )
         val qs = buildQueryString(
-            "from" to options?.from,
-            "to" to options?.to,
-            "person_id" to options?.personId,
             "page" to options?.page?.takeIf { it > 0 },
         )
         return requestPage(info, continuation, "/projects/${projectId}/timesheet.json", requestOptions, {
@@ -211,9 +205,6 @@ class TimesheetsService(client: AccountClient) : BaseService(client), Timesheets
             resourceId = recordingId,
         )
         val qs = buildQueryString(
-            "from" to options?.from,
-            "to" to options?.to,
-            "person_id" to options?.personId,
             "page" to options?.page?.takeIf { it > 0 },
         )
         return requestPaginated(info, options?.toPaginationOptions(), requestOptions, {
@@ -251,9 +242,6 @@ class TimesheetsService(client: AccountClient) : BaseService(client), Timesheets
             resourceId = recordingId,
         )
         val qs = buildQueryString(
-            "from" to options?.from,
-            "to" to options?.to,
-            "person_id" to options?.personId,
             "page" to options?.page?.takeIf { it > 0 },
         )
         return requestPage(info, continuation, "/recordings/${recordingId}/timesheet.json", requestOptions, {
@@ -305,9 +293,10 @@ class TimesheetsService(client: AccountClient) : BaseService(client), Timesheets
             resourceId = null,
         )
         val qs = buildQueryString(
-            "from" to options?.from,
-            "to" to options?.to,
-            "person_id" to options?.personId,
+            "start_date" to options?.startDate,
+            "end_date" to options?.endDate,
+            "people_ids[]" to options?.peopleIds,
+            "bucket_ids[]" to options?.bucketIds,
         )
         return request(info, requestOptions, {
             httpGet("/reports/timesheet.json" + qs, operationName = info.operation)

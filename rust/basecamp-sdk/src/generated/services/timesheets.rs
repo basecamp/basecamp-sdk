@@ -18,12 +18,6 @@ use crate::pagination::{Page, PageRead};
 /// Optional query parameters for `GetProjectTimesheet`.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct GetProjectTimesheetParams {
-    /// `from`.
-    pub from: Option<String>,
-    /// `to`.
-    pub to: Option<String>,
-    /// `person_id`.
-    pub person_id: Option<i64>,
     /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
     pub page: Option<i32>,
 }
@@ -31,12 +25,6 @@ pub struct GetProjectTimesheetParams {
 /// Optional query parameters for `GetRecordingTimesheet`.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct GetRecordingTimesheetParams {
-    /// `from`.
-    pub from: Option<String>,
-    /// `to`.
-    pub to: Option<String>,
-    /// `person_id`.
-    pub person_id: Option<i64>,
     /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
     pub page: Option<i32>,
 }
@@ -44,12 +32,14 @@ pub struct GetRecordingTimesheetParams {
 /// Optional query parameters for `GetTimesheetReport`.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct GetTimesheetReportParams {
-    /// `from`.
-    pub from: Option<String>,
-    /// `to`.
-    pub to: Option<String>,
-    /// `person_id`.
-    pub person_id: Option<i64>,
+    /// First day of the report, `YYYY-MM-DD`; requires end_date, and BC3 answers 400 without it or for a date it can't parse. Omit both for the last month.
+    pub start_date: Option<String>,
+    /// Last day of the report, `YYYY-MM-DD`; read only with start_date, and ignored without it.
+    pub end_date: Option<String>,
+    /// Only entries for these people: team members (not clients) the caller can see. Other ids are dropped, and if none remain the report is not filtered by person.
+    pub people_ids: Option<Vec<i64>>,
+    /// Only entries in these projects. Ids the caller can't see are dropped, and if none remain the report is not filtered by project.
+    pub bucket_ids: Option<Vec<i64>>,
 }
 
 /// `Timesheets` operations, sent through one [`AccountClient`].
@@ -104,9 +94,6 @@ impl<'a> TimesheetsService<'a> {
         let mut operation = self
             .client
             .operation(&routes::GET_PROJECT_TIMESHEET, &[&project_id]);
-        operation.query_optional("from", params.from.as_ref());
-        operation.query_optional("to", params.to.as_ref());
-        operation.query_optional("person_id", params.person_id.as_ref());
         operation.query_optional("page", params.page.as_ref());
         self.client.send_page(operation).await
     }
@@ -130,9 +117,6 @@ impl<'a> TimesheetsService<'a> {
         let mut operation = self
             .client
             .operation(&routes::GET_PROJECT_TIMESHEET, &[&project_id]);
-        operation.query_optional("from", params.from.as_ref());
-        operation.query_optional("to", params.to.as_ref());
-        operation.query_optional("person_id", params.person_id.as_ref());
         operation.query_optional("page", params.page.as_ref());
         self.client
             .read_page::<GetProjectTimesheetResponseContent>(operation, continuation)
@@ -150,9 +134,6 @@ impl<'a> TimesheetsService<'a> {
         let mut operation = self
             .client
             .operation(&routes::GET_RECORDING_TIMESHEET, &[&recording_id]);
-        operation.query_optional("from", params.from.as_ref());
-        operation.query_optional("to", params.to.as_ref());
-        operation.query_optional("person_id", params.person_id.as_ref());
         operation.query_optional("page", params.page.as_ref());
         self.client.send_page(operation).await
     }
@@ -176,9 +157,6 @@ impl<'a> TimesheetsService<'a> {
         let mut operation = self
             .client
             .operation(&routes::GET_RECORDING_TIMESHEET, &[&recording_id]);
-        operation.query_optional("from", params.from.as_ref());
-        operation.query_optional("to", params.to.as_ref());
-        operation.query_optional("person_id", params.person_id.as_ref());
         operation.query_optional("page", params.page.as_ref());
         self.client
             .read_page::<GetRecordingTimesheetResponseContent>(operation, continuation)
@@ -203,9 +181,10 @@ impl<'a> TimesheetsService<'a> {
         params: &GetTimesheetReportParams,
     ) -> Result<GetTimesheetReportResponseContent, Error> {
         let mut operation = self.client.operation(&routes::GET_TIMESHEET_REPORT, &[]);
-        operation.query_optional("from", params.from.as_ref());
-        operation.query_optional("to", params.to.as_ref());
-        operation.query_optional("person_id", params.person_id.as_ref());
+        operation.query_optional("start_date", params.start_date.as_ref());
+        operation.query_optional("end_date", params.end_date.as_ref());
+        operation.query_list_optional("people_ids[]", params.people_ids.as_deref());
+        operation.query_list_optional("bucket_ids[]", params.bucket_ids.as_deref());
         self.client.send(operation).await
     }
 
