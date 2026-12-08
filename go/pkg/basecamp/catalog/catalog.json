@@ -7780,30 +7780,6 @@
           }
         },
         {
-          "name": "from",
-          "in": "query",
-          "schema": {
-            "format": "date",
-            "type": "string"
-          }
-        },
-        {
-          "name": "to",
-          "in": "query",
-          "schema": {
-            "format": "date",
-            "type": "string"
-          }
-        },
-        {
-          "name": "person_id",
-          "in": "query",
-          "schema": {
-            "format": "int64",
-            "type": "integer"
-          }
-        },
-        {
           "name": "page",
           "in": "query",
           "description": "Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.",
@@ -8017,30 +7993,6 @@
           "name": "recordingId",
           "in": "path",
           "required": true,
-          "schema": {
-            "format": "int64",
-            "type": "integer"
-          }
-        },
-        {
-          "name": "from",
-          "in": "query",
-          "schema": {
-            "format": "date",
-            "type": "string"
-          }
-        },
-        {
-          "name": "to",
-          "in": "query",
-          "schema": {
-            "format": "date",
-            "type": "string"
-          }
-        },
-        {
-          "name": "person_id",
-          "in": "query",
           "schema": {
             "format": "int64",
             "type": "integer"
@@ -8568,27 +8520,49 @@
           }
         },
         {
-          "name": "from",
+          "name": "start_date",
           "in": "query",
+          "description": "First day of the report, `YYYY-MM-DD`; requires end_date, and BC3 answers 400 without it or for a date it can't parse. Omit both for the last month.",
           "schema": {
+            "description": "First day of the report, `YYYY-MM-DD`; requires end_date, and BC3 answers 400 without it or for a date it can't parse. Omit both for the last month.",
             "format": "date",
             "type": "string"
           }
         },
         {
-          "name": "to",
+          "name": "end_date",
           "in": "query",
+          "description": "Last day of the report, `YYYY-MM-DD`; read only with start_date, and ignored without it.",
           "schema": {
+            "description": "Last day of the report, `YYYY-MM-DD`; read only with start_date, and ignored without it.",
             "format": "date",
             "type": "string"
           }
         },
         {
-          "name": "person_id",
+          "name": "people_ids[]",
           "in": "query",
+          "description": "Only entries for these people: team members (not clients) the caller can see. Other ids are dropped, and if none remain the report is not filtered by person.",
           "schema": {
-            "format": "int64",
-            "type": "integer"
+            "description": "Only entries for these people: team members (not clients) the caller can see. Other ids are dropped, and if none remain the report is not filtered by person.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          }
+        },
+        {
+          "name": "bucket_ids[]",
+          "in": "query",
+          "description": "Only entries in these projects. Ids the caller can't see are dropped, and if none remain the report is not filtered by project.",
+          "schema": {
+            "description": "Only entries in these projects. Ids the caller can't see are dropped, and if none remain the report is not filtered by project.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
           }
         }
       ]

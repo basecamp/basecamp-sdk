@@ -24,6 +24,57 @@ resolving URLs from outside the program should use `ResolveURL`, which checks
 the origin and account and never guesses from a path's shape. The other SDKs
 follow. See SPEC.md §25.
 
+### Timesheet report: the date and person filters reach Basecamp
+
+`GetTimesheetReport` (`GET /reports/timesheet.json`) sent `from`, `to` and
+`person_id`. Basecamp (BC5) reads none of them: it reads `start_date`,
+`end_date`, `people_ids[]` and `bucket_ids[]`, and ignores every other key.
+Every filtered call got the unfiltered report for the last month, with no
+error. (BC4 read `person_id`; it is no longer served.)
+
+What the SDK now sends:
+
+| Before | Now | Basecamp |
+|---|---|---|
+| `from` | `start_date` | `YYYY-MM-DD`; requires `end_date`, and answers `400` without it or for a date it can't parse |
+| `to` | `end_date` | read only together with `start_date`; alone it is ignored |
+| `person_id` | `people_ids[]` (repeated) | one or more people; only team members (not clients) count |
+| (none) | `bucket_ids[]` (repeated) | one or more projects |
+
+Basecamp drops ids the caller can't see, and people who aren't team members
+(clients), and when none survive it does not filter by that field at all, so
+such an id widens the report rather than emptying it. With no dates the report still covers the last month.
+
+The request members are renamed, which breaks source in every typed SDK. Go's
+`TimesheetReportOptions` keeps its fields, so keyed literals still compile:
+
+- TypeScript: `from`/`to`/`personId` become `startDate`/`endDate`/`peopleIds`
+  (an array); `bucketIds` is new.
+- Ruby and Python: `from:`/`to:`/`person_id:` (Python `from_`) become
+  `start_date:`/`end_date:`/`people_ids:` (a list); `bucket_ids:` is new.
+- Kotlin, Swift and Rust rename the same way (`startDate`, `endDate`,
+  `peopleIds`, `bucketIds`; Rust `start_date`, `end_date`, `people_ids`,
+  `bucket_ids`).
+- Go keeps `TimesheetReportOptions.From`, `To` and `PersonID`, now sent as
+  `start_date`, `end_date` and `people_ids[]`, and adds `PersonIDs` and
+  `BucketIDs`. `PersonID` and `PersonIDs` combine. Code that set `From`
+  without `To` now gets the `400` above instead of a silently unfiltered report.
+  The new slice fields break positional (unkeyed) literals and make the struct
+  no longer comparable with `==` or usable as a map key. The generated
+  `generated.GetTimesheetReportParams` loses `From`, `To` and `PersonId` for
+  `StartDate`, `EndDate`, `PeopleIds` and `BucketIds`.
+
+### Project and recording timesheets: the filters are gone
+
+`GetProjectTimesheet` and `GetRecordingTimesheet` also carried `from`, `to`
+and `person_id`. Basecamp reads no filter on those routes and always returns
+the whole timesheet, so the members are removed in every SDK but Go, where
+`Timesheet().ProjectReport` and `Timesheet().RecordingReport` now return a
+usage error, before any request, when given `From`, `To`, `PersonID`,
+`PersonIDs` or `BucketIDs`. `Limit` and `Page` work as before. To filter
+one project's entries by date or person, use the account report with
+`bucket_ids[]`.
+
 # v0.42.0
 
 ### Swift: `BasecampCore` is now `BasecampSDKCore`

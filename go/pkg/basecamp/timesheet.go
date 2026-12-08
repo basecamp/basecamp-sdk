@@ -58,13 +58,30 @@ type TimesheetListResult struct {
 }
 
 // TimesheetReportOptions specifies options for timesheet reports.
+//
+// From, To, PersonID, PersonIDs and BucketIDs filter the account-wide Report
+// only. A project's or recording's own timesheet (ProjectReport,
+// RecordingReport) is its whole ledger: Basecamp reads no filter there, so
+// those methods refuse them with a usage error rather than answer unfiltered.
 type TimesheetReportOptions struct {
-	// From filters entries on or after this date (ISO 8601 format, e.g., "2024-01-01").
+	// From is the report's first day ("2024-01-01"), sent as start_date.
+	// Basecamp needs To with it and answers 400 without it. With neither, the
+	// report covers the last month.
 	From string
-	// To filters entries on or before this date (ISO 8601 format, e.g., "2024-01-31").
+	// To is the report's last day ("2024-01-31"), sent as end_date. Basecamp
+	// reads it only with From and ignores it alone.
 	To string
-	// PersonID filters entries by a specific person.
+	// PersonID filters entries to one person, sent as people_ids[] together
+	// with PersonIDs.
 	PersonID int64
+	// PersonIDs filters entries to these people (people_ids[]). Basecamp keeps
+	// only team members (not clients) the caller can see, and if none remain it
+	// doesn't filter by person, so the report can be wider than asked.
+	PersonIDs []int64
+	// BucketIDs filters entries to these projects (bucket_ids[]). Basecamp keeps
+	// only projects the caller can see, and if none remain it doesn't filter by
+	// project.
+	BucketIDs []int64
 
 	// Limit is the maximum number of entries to return.
 	// If 0 (default), returns all entries.
@@ -91,16 +108,49 @@ func (s *TimesheetService) buildTimesheetParams(opts *TimesheetReportOptions) *g
 		return nil
 	}
 
+	people := opts.peopleIDs()
+
 	// Only create params if there are actual filter values
-	if opts.From == "" && opts.To == "" && opts.PersonID == 0 {
+	if opts.From == "" && opts.To == "" && len(people) == 0 && len(opts.BucketIDs) == 0 {
 		return nil
 	}
 
-	return &generated.GetTimesheetReportParams{
-		From:     omitzero(opts.From),
-		To:       omitzero(opts.To),
-		PersonId: omitzero(opts.PersonID),
+	params := &generated.GetTimesheetReportParams{
+		StartDate: omitzero(opts.From),
+		EndDate:   omitzero(opts.To),
 	}
+	if len(people) > 0 {
+		params.PeopleIds = &people
+	}
+	if len(opts.BucketIDs) > 0 {
+		buckets := append([]int64(nil), opts.BucketIDs...)
+		params.BucketIds = &buckets
+	}
+	return params
+}
+
+// peopleIDs is PersonID followed by PersonIDs, zeros dropped, in a new slice.
+func (o *TimesheetReportOptions) peopleIDs() []int64 {
+	var ids []int64
+	if o.PersonID != 0 {
+		ids = append(ids, o.PersonID)
+	}
+	for _, id := range o.PersonIDs {
+		if id != 0 {
+			ids = append(ids, id)
+		}
+	}
+	return ids
+}
+
+// ledgerFilterError refuses report filters on a ledger read (ProjectReport,
+// RecordingReport), whose bc3 action reads none of them: sent, they would
+// answer with every entry instead of the ones asked for.
+func (o *TimesheetReportOptions) ledgerFilterError(method string) error {
+	if o == nil || (o.From == "" && o.To == "" && o.PersonID == 0 && len(o.PersonIDs) == 0 && len(o.BucketIDs) == 0) {
+		return nil
+	}
+	return ErrUsage(method + " takes no date, person or project filter: Basecamp returns the whole timesheet there; filter with Report")
 }
 
 // Report returns the account-wide timesheet report.
@@ -221,7 +271,8 @@ func (s *TimesheetService) ProjectReport(ctx context.Context, projectID int64, o
 // §8 "Single-Page Reads").
 //
 // An empty continuation reads the first page: ProjectReport's first request,
-// with this call's filters, where a positive page starts at that page (0 or
+// which refuses a date, person or project filter with a usage error, as
+// ProjectReport does, and where a positive page starts at that page (0 or
 // negative pins none). A non-empty continuation (a previous Page.Next) wins: it
 // is sent verbatim with its own query, and this call's filters and page are
 // ignored. No item cap (Limit or a per-operation default) applies. A
@@ -251,13 +302,16 @@ func (s *TimesheetService) ProjectReportPage(ctx context.Context, projectID int6
 // checks its status.
 func (s *TimesheetService) projectReportFirst(ctx context.Context, projectID int64, opts *TimesheetReportOptions) (*generated.GetProjectTimesheetResponse, error) {
 	var err error
+	// A continuation resumes the read without the call's options (SPEC section 8
+	// step 2d), so a probe for one doesn't refuse them.
+	if !probingPath(ctx) {
+		if err = opts.ledgerFilterError("Timesheet().ProjectReport"); err != nil {
+			return nil, err
+		}
+	}
 	var params *generated.GetProjectTimesheetParams
 	if opts != nil {
-		params = &generated.GetProjectTimesheetParams{
-			From:     omitzero(opts.From),
-			To:       omitzero(opts.To),
-			PersonId: omitzero(opts.PersonID),
-		}
+		params = &generated.GetProjectTimesheetParams{}
 		if opts.Page > 0 {
 			var page *int32
 			if page, err = pageParam(ctx, opts.Page); err != nil {
@@ -358,7 +412,8 @@ func (s *TimesheetService) RecordingReport(ctx context.Context, recordingID int6
 // (SPEC §8 "Single-Page Reads").
 //
 // An empty continuation reads the first page: RecordingReport's first request,
-// with this call's filters, where a positive page starts at that page (0 or
+// which refuses a date, person or project filter with a usage error, as
+// RecordingReport does, and where a positive page starts at that page (0 or
 // negative pins none). A non-empty continuation (a previous Page.Next) wins: it
 // is sent verbatim with its own query, and this call's filters and page are
 // ignored. No item cap (Limit or a per-operation default) applies. A
@@ -388,13 +443,16 @@ func (s *TimesheetService) RecordingReportPage(ctx context.Context, recordingID 
 // checks its status.
 func (s *TimesheetService) recordingReportFirst(ctx context.Context, recordingID int64, opts *TimesheetReportOptions) (*generated.GetRecordingTimesheetResponse, error) {
 	var err error
+	// A continuation resumes the read without the call's options (SPEC section 8
+	// step 2d), so a probe for one doesn't refuse them.
+	if !probingPath(ctx) {
+		if err = opts.ledgerFilterError("Timesheet().RecordingReport"); err != nil {
+			return nil, err
+		}
+	}
 	var params *generated.GetRecordingTimesheetParams
 	if opts != nil {
-		params = &generated.GetRecordingTimesheetParams{
-			From:     omitzero(opts.From),
-			To:       omitzero(opts.To),
-			PersonId: omitzero(opts.PersonID),
-		}
+		params = &generated.GetRecordingTimesheetParams{}
 		if opts.Page > 0 {
 			var page *int32
 			if page, err = pageParam(ctx, opts.Page); err != nil {

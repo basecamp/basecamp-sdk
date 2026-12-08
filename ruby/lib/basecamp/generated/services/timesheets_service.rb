@@ -9,16 +9,13 @@ module Basecamp
 
       # Get timesheet for a specific project
       # @param project_id [Integer] project id ID
-      # @param from [String, nil] from
-      # @param to [String, nil] to
-      # @param person_id [Integer, nil] person id
       # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
       # @param max_items [Integer, nil] cap on items yielded across pages; nil or non-positive means no cap
       # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [ListEnumerator<Hash>] lazily paginated results (#meta carries pagination metadata)
-      def for_project(project_id:, from: nil, to: nil, person_id: nil, page: nil, max_items: nil, request_options: nil)
+      def for_project(project_id:, page: nil, max_items: nil, request_options: nil)
         wrap_paginated(service: "timesheets", operation: "for_project", is_mutation: false, project_id: project_id) do
-          params = compact_query_params(from: from, to: to, person_id: person_id, page: page)
+          params = compact_query_params(page: page)
           paginate("/projects/#{project_id}/timesheet.json", params: params, operation: "GetProjectTimesheet", max_items: max_items, request_options: request_options)
         end
       end
@@ -32,32 +29,26 @@ module Basecamp
       # One not on the configured base URL's origin, or whose path is not the one
       # this call's path parameters build, raises UsageError before any request.
       # @param project_id [Integer] project id ID
-      # @param from [String, nil] from
-      # @param to [String, nil] to
-      # @param person_id [Integer, nil] person id
       # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
       # @param continuation [String, nil] a previous page's #next from this method; when non-empty it wins over the filters and page; nil or empty reads the first page
       # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
-      def for_project_page(project_id:, from: nil, to: nil, person_id: nil, page: nil, continuation: nil, request_options: nil)
+      def for_project_page(project_id:, page: nil, continuation: nil, request_options: nil)
         with_operation(service: "timesheets", operation: "for_project", is_mutation: false, project_id: project_id) do
-          params = compact_query_params(from: from, to: to, person_id: person_id, page: page)
+          params = compact_query_params(page: page)
           read_page("/projects/#{project_id}/timesheet.json", params: params, operation: "GetProjectTimesheet", continuation: continuation, request_options: request_options)
         end
       end
 
       # Get timesheet for a specific recording
       # @param recording_id [Integer] recording id ID
-      # @param from [String, nil] from
-      # @param to [String, nil] to
-      # @param person_id [Integer, nil] person id
       # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
       # @param max_items [Integer, nil] cap on items yielded across pages; nil or non-positive means no cap
       # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [ListEnumerator<Hash>] lazily paginated results (#meta carries pagination metadata)
-      def for_recording(recording_id:, from: nil, to: nil, person_id: nil, page: nil, max_items: nil, request_options: nil)
+      def for_recording(recording_id:, page: nil, max_items: nil, request_options: nil)
         wrap_paginated(service: "timesheets", operation: "for_recording", is_mutation: false, resource_id: recording_id) do
-          params = compact_query_params(from: from, to: to, person_id: person_id, page: page)
+          params = compact_query_params(page: page)
           paginate("/recordings/#{recording_id}/timesheet.json", params: params, operation: "GetRecordingTimesheet", max_items: max_items, request_options: request_options)
         end
       end
@@ -71,16 +62,13 @@ module Basecamp
       # One not on the configured base URL's origin, or whose path is not the one
       # this call's path parameters build, raises UsageError before any request.
       # @param recording_id [Integer] recording id ID
-      # @param from [String, nil] from
-      # @param to [String, nil] to
-      # @param person_id [Integer, nil] person id
       # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
       # @param continuation [String, nil] a previous page's #next from this method; when non-empty it wins over the filters and page; nil or empty reads the first page
       # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
-      def for_recording_page(recording_id:, from: nil, to: nil, person_id: nil, page: nil, continuation: nil, request_options: nil)
+      def for_recording_page(recording_id:, page: nil, continuation: nil, request_options: nil)
         with_operation(service: "timesheets", operation: "for_recording", is_mutation: false, resource_id: recording_id) do
-          params = compact_query_params(from: from, to: to, person_id: person_id, page: page)
+          params = compact_query_params(page: page)
           read_page("/recordings/#{recording_id}/timesheet.json", params: params, operation: "GetRecordingTimesheet", continuation: continuation, request_options: request_options)
         end
       end
@@ -100,14 +88,15 @@ module Basecamp
       end
 
       # Get account-wide timesheet report
-      # @param from [String, nil] from
-      # @param to [String, nil] to
-      # @param person_id [Integer, nil] person id
+      # @param start_date [String, nil] First day of the report, `YYYY-MM-DD`; requires end_date, and BC3 answers 400 without it or for a date it can't parse. Omit both for the last month.
+      # @param end_date [String, nil] Last day of the report, `YYYY-MM-DD`; read only with start_date, and ignored without it.
+      # @param people_ids [Array, nil] Only entries for these people: team members (not clients) the caller can see. Other ids are dropped, and if none remain the report is not filtered by person.
+      # @param bucket_ids [Array, nil] Only entries in these projects. Ids the caller can't see are dropped, and if none remain the report is not filtered by project.
       # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Array<Hash>] response data
-      def report(from: nil, to: nil, person_id: nil, request_options: nil)
+      def report(start_date: nil, end_date: nil, people_ids: nil, bucket_ids: nil, request_options: nil)
         with_operation(service: "timesheets", operation: "report", is_mutation: false) do
-          http_get("/reports/timesheet.json", params: compact_query_params(from: from, to: to, person_id: person_id), operation: "GetTimesheetReport", request_options: request_options).json(operation: "GetTimesheetReport")
+          http_get("/reports/timesheet.json", params: compact_query_params(start_date: start_date, end_date: end_date, people_ids: people_ids, bucket_ids: bucket_ids), operation: "GetTimesheetReport", request_options: request_options).json(operation: "GetTimesheetReport")
         end
       end
 
