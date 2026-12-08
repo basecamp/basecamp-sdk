@@ -57,7 +57,8 @@ it links every service.
 | Product | What it is |
 |---|---|
 | `BasecampSDKCore` | `BasecampClient`, `AccountClient`, configuration, errors, pagination, hooks and transport |
-| `Basecamp<Service>` | One per service (`BasecampTodos`, `BasecampProjects`, `BasecampBookmarks`, …): the service, its `account.<service>` accessor, and the models only it returns. Each re-exports `BasecampSDKCore` and the shared models it returns. || `BasecampMentions` | `Mentions` and `CommentsService.expandMentions` / `createWithMentions` |
+| `Basecamp<Service>` | One per service (`BasecampTodos`, `BasecampProjects`, `BasecampBookmarks`, …): the service, its `account.<service>` accessor, and the models only it returns. Each re-exports `BasecampSDKCore` and the shared models it returns. |
+| `BasecampMentions` | `Mentions` and `CommentsService.expandMentions` / `createWithMentions` |
 | `BasecampRecordingSummaries` | `RecordingsService.summarize(_:)`, which reads through every recording type's service |
 | `Basecamp` | Everything above, re-exported |
 | `BasecampDynamic` | `Basecamp` as a dynamic framework (below) |
