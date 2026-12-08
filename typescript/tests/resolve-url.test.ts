@@ -37,9 +37,31 @@ const client = createBasecampClient({
   baseUrl: vectors.config.base_url,
 });
 
+const baseUrlVectors = JSON.parse(
+  readFileSync(repo("conformance/vectors/url-resolution-base-urls.json"), "utf8"),
+) as { cases: { name: string; base_url: string; url: string; client_may_refuse?: boolean; expect: { outcome: string } }[] };
+
+describe("resolveUrl base-URL conformance (conformance/vectors/url-resolution-base-urls.json)", () => {
+  it("has cases", () => {
+    expect(baseUrlVectors.cases.length).toBeGreaterThan(0);
+  });
+
+  it.each(baseUrlVectors.cases.map((c) => [c.name, c] as const))("%s", (_name, c) => {
+    let built: ReturnType<typeof createBasecampClient> | undefined;
+    try {
+      built = createBasecampClient({ accountId: "1234567", accessToken: "tok", baseUrl: c.base_url });
+    } catch {
+      // A base URL the client refuses contributes no origin.
+      expect(c.client_may_refuse || c.expect.outcome === "foreign").toBe(true);
+      return;
+    }
+    expect(built.resolveUrl(c.url).outcome).toBe(c.expect.outcome);
+  });
+});
+
 describe("resolveUrl conformance (conformance/vectors/url-resolution.json)", () => {
   it("has the cases", () => {
-    expect(vectors.cases.length).toBeGreaterThanOrEqual(378);
+    expect(vectors.cases.length).toBe(378);
   });
 
   it.each(vectors.cases.map((c) => [c.name, c] as const))("%s", (_name, c) => {

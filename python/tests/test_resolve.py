@@ -42,6 +42,7 @@ def _check(got, expect):
     assert got.outcome == expect["outcome"], repr(got)
     if expect["outcome"] in ("foreign", "invalid"):
         assert not dataclasses.fields(got)
+        assert got.account_id is None
         return
     assert got.account_id == expect.get("account_id"), repr(got)
     if expect["outcome"] != "resource":
@@ -59,6 +60,22 @@ def _check(got, expect):
     assert list(ref.params.items()) == want
     for _, value in ref.params.items():
         assert type(value) in (int, str)
+
+
+BASE_URL_VECTORS = json.loads((ROOT / "conformance" / "vectors" / "url-resolution-base-urls.json").read_text())
+
+
+@pytest.mark.parametrize("case", BASE_URL_VECTORS["cases"], ids=[c["name"] for c in BASE_URL_VECTORS["cases"]])
+def test_base_url_conformance(case):
+    # A client that refuses the base URL passes a case expecting foreign (such
+    # a base URL contributes no origin, SPEC.md section 25) or marked
+    # client_may_refuse.
+    try:
+        account = Client(config=Config(base_url=case["base_url"]), access_token="test").for_account("1234567")
+    except (basecamp.BasecampError, ValueError):
+        assert case.get("client_may_refuse") or case["expect"]["outcome"] == "foreign"
+        return
+    assert account.resolve_url(case["url"]).outcome == case["expect"]["outcome"]
 
 
 @pytest.mark.parametrize("case", VECTORS["cases"], ids=[c["name"] for c in VECTORS["cases"]])
@@ -85,7 +102,7 @@ def test_conformance_async_client(case):
 
 
 def test_vectors_are_all_here():
-    assert len(VECTORS["cases"]) >= 378
+    assert len(VECTORS["cases"]) == 378
 
 
 def test_emitted_table_matches_the_spec_table():

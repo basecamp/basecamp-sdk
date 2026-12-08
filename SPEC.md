@@ -6778,13 +6778,14 @@ carries it as source, so none reads JSON at runtime:
 
 One invocation, `make resource-routes` (no arguments), writes the table and
 every copy but Swift's, which `make generate` emits next; `--out-dir DIR`
-writes the same tree under `DIR` instead and touches nothing in the checkout.
+writes the same tree under `DIR` instead.
 `resource-routes-check` regenerates into scratch that way and compares every
 file it wrote with the same path under the root it checks (the checkout, or a
 scratch root its self-test builds to make one copy stale at a time), so a copy
 added to the generator is checked with nothing else to edit. Swift's copy is
 the Generated tree's like the rest of the Swift generator's output; the gate
-runs without a Swift toolchain, so it reads only the fingerprint. The matching
+runs without a Swift toolchain, so it reads only the fingerprint, and
+`swift-check-drift` holds the rest of that file to the Swift generator. The matching
 algorithm below is the only hand-written part. `scripts/check-resource-routes.rb` (run by
 `make check`) holds the invariants:
 
@@ -6994,27 +6995,37 @@ for, listed below.
 | Go | `(*AccountClient).ResolveURL(rawURL string, opts ...ResolveOption) (ResolvedURL, error)` (error only for a bad `WithOrigins`) | struct: `Outcome` (`ResolvedResource`, `ResolvedOtherAccount`, `ResolvedUnrecognized`, `ResolvedForeign`, `ResolvedInvalid`), `AccountID string`, `Resource *ResourceRef` | `type ResourceKind string` constants | |
 | TypeScript | `client.resolveUrl(url, { origins? })` (throws `BasecampError` `usage` only for a bad origin) | union discriminated on `outcome`, with `accountId` and `resource: ResourceRef` | string-literal union | `ResourceRef` is a union discriminated on `kind`, whose `params` object is typed per kind (`ResourceParams`) |
 | Ruby | `account.resolve_url(url, origins: nil)` (raises `Basecamp::UsageError` only for a bad origin) | `Basecamp::ResolvedUrl` (frozen `Data`: `#outcome` symbol, `#account_id`, `#resource`) | snake_case symbols (`:campfire_line`), listed in `Basecamp::ResourceRoutes::KINDS` | `#resource?` … `#invalid?`; `ResourceRef#params` keyed by the generated read's keywords, so `account.todos.get(**ref.params)` |
-| Python | `account.resolve_url(url, *, origins=None)` (raises `UsageError` only for a bad origin) | frozen dataclasses, one per outcome: `ResolvedResource(account_id, resource: ResourceRef)`, `ResolvedOtherAccount`, `ResolvedUnrecognized`, `ResolvedForeign`, `ResolvedInvalid` | `ResourceKind(StrEnum)` | `ResourceRef.kwargs`, `params` keyed by the generated method's keywords |
+| Python | `account.resolve_url(url, *, origins=None)` (raises `UsageError` only for a bad origin) | frozen dataclasses, one per outcome: `ResolvedResource(account_id, resource: ResourceRef)`, `ResolvedOtherAccount`, `ResolvedUnrecognized`, `ResolvedForeign`, `ResolvedInvalid` | `ResourceKind(StrEnum)` | `ResourceRef.kwargs`: the ids keyed by the generated method's keywords (`params` keeps the labels) |
 | Kotlin | `account.resolveUrl(url, origins = emptyList())` (throws `BasecampException.Usage` only for a bad origin) | `sealed interface ResolvedUrl` (`accountId` on every outcome): `Resource(accountId, resource: ResourceRef)`, `OtherAccount`, `Unrecognized`, `Foreign`, `Invalid` | `enum class ResourceKind` (each entry carries its `operation`) | `params: List<ResourceParam>` (`Id` or `Date`) |
 | Swift | `account.resolveURL(_:origins:) throws` (`BasecampError.usage` only for a bad origin), in the product `BasecampURLResolution`, which depends on `BasecampSDKCore` alone | `enum ResolvedURL` (`.resource(ResourceRef)`, `.otherAccount`, `.unrecognized`, `.foreign`, `.invalid`; `accountId` on the enum) | `enum ResourceKind: String` | `ResourceRef.address`, a generated `enum ResourceAddress` with one case per kind carrying its labels typed |
 | Rust | `account.resolve_url(url, origins) -> Result<ResolvedUrl, Error>` (a `usage` error only for a bad origin) | `enum ResolvedUrl` (`Resource(ResourceRef)`, `OtherAccount`, `Unrecognized`, `Foreign`, `Invalid`; `account_id()`) | `#[non_exhaustive] enum ResourceKind` (`as_str()`, `operation()`) | |
 
 **Which configuration it reads.** config.base_url is the base URL the client
 was built with, read only for its origin, and config.account_id is the account
-it acts for: the same two values §24's link validation reads, so a link and a
-resolved URL agree on what is this client's. Where an SDK's base URL carries
-the account path (TypeScript's `baseUrl` defaults to
-`https://3.basecampapi.com/{accountId}`, and a caller's override usually
-spells one), that path is not read: the account compared is the one the client
-was created with, as §24 step 5 compares it. origin(base_url) is the base URL's
-scheme and host, lowercased, with userinfo dropped and the host as written (no
-SDK normalizes an IP literal such as `127.1`, which no URL being resolved gets
-either), and its port as a decimal number (`:000443` is 443) or the scheme's
-default. A base URL from which no origin can be read accepts only the caller's
-`origins`. A caller's `origins` entry is judged for plain http on its host as
-written. §24's `appOrigin` takes no part: the production family already
-contains the app hosts, and a staging or local app origin comes only from
-`origins`.
+it acts for. Where an SDK's base URL carries the account path (TypeScript's
+`baseUrl` defaults to `https://3.basecampapi.com/{accountId}`, and a caller's
+override usually spells one), that path is not read: the account compared is
+the one the client was created with. origin(base_url) is read from the text as
+configured, by one rule every SDK applies, not by its URL parser: the scheme
+(`http` or `https`, any case); the authority, up to the first `/`, `?` or
+`#`, with any userinfo dropped through its last `@`; the host by step 1b's
+grammar, lowercased but otherwise as written (no SDK decodes `%33` or folds the
+IP literal `127.1`, which no URL being resolved gets either); and the port as a
+decimal number of any width (`:000443` is 443) or the scheme's default. An
+authority holding a character step 1a refuses, a host outside the grammar, or a
+port that is not digits or is out of range gives no origin, and the client then
+accepts only the caller's `origins`. A parser would read some of those as
+another host (the one after a backslash, a decoded `%33`, a port it drops as
+unreadable), and the resolver must not borrow that host's family. A caller's
+`origins` entry is judged for plain http on its host as written; Rust matches
+its development hosts as its transport does (`ClientBuilder::development_http_hosts`
+normalizes them), so an entry spelled `10.1` matches a host configured as
+`10.0.0.1`, an origin its own transport would also reach over plain http.
+§24's `appOrigin` takes no part: the production family already contains the
+app hosts, and a staging or local app origin comes only from `origins`. The
+cases in `conformance/vectors/url-resolution-base-urls.json` hold every SDK to
+this rule; an SDK whose client refuses to be built with one of those base URLs
+passes a case expecting `foreign` or marked `client_may_refuse`.
 
 ### Classification
 
@@ -7033,7 +7044,9 @@ sense, and new code resolving a URL from outside uses `resolveUrl`.
 ### Conformance
 
 `conformance/vectors/url-resolution.json` holds the cases, with each expected
-outcome written out by hand, and every SDK's unit tests run all of them:
+outcome written out by hand, and every SDK's unit tests run all of them (and
+the base-URL cases of `url-resolution-base-urls.json`, "Which configuration it
+reads" above):
 
 - every distinct shape of Basecamp `url` and `app_url` in bc3's response
   examples (ids replaced), renumbered with synthetic ids, each with its outcome

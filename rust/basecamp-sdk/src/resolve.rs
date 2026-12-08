@@ -204,7 +204,7 @@ impl AccountClient {
     /// caller's origins, each checked.
     fn accepted_origins(&self, extra: &[&str]) -> Result<HashSet<Origin>, Error> {
         let mut accepted = HashSet::new();
-        if let Some(origin) = base_origin(&self.config().base_url, self.base_url()) {
+        if let Some(origin) = base_origin(&self.config().base_url) {
             for family in RESOURCE_ORIGIN_FAMILIES {
                 let members: Vec<Origin> = family.iter().filter_map(|m| origin_of(m)).collect();
                 if members.contains(&origin) {
@@ -472,33 +472,40 @@ fn bind_label<'p>(
     Some((name, value))
 }
 
-/// The base URL's origin: its scheme and port as the client parsed them (so a port written
-/// `000443` is 443, as the transport dials it), and its host as written, by the same grammar
-/// as the URLs it is compared with: the parsed host would fold `127.1` into `127.0.0.1`,
-/// which no URL as written spells. A host outside that grammar (an IPv6 literal) gives none.
-fn base_origin(configured: &str, parsed: &Url) -> Option<Origin> {
-    // A backslash or anything step 1a refuses is read differently by the URL parser (as a
-    // path separator, say) than by this grammar, so such a base URL gives no origin rather
-    // than one the client does not use.
-    if has_forbidden_byte(configured) {
+/// The configured base URL's origin, by SPEC §25 "Which configuration it reads": the
+/// authority with any userinfo dropped through the last `@`, the host by step 1b's grammar as
+/// written (the parsed host would fold `127.1` into `127.0.0.1`, which no URL as written
+/// spells), and the port as a decimal number of any width (`000443` is 443). A step-1a byte in
+/// the authority, a host outside the grammar (an IPv6 literal) or a port out of range gives
+/// none. The path is not read.
+fn base_origin(configured: &str) -> Option<Origin> {
+    let lower = configured
+        .get(..8)
+        .unwrap_or(configured)
+        .to_ascii_lowercase();
+    let prefix = if lower.starts_with("https://") {
+        "https://"
+    } else if lower.starts_with("http://") {
+        "http://"
+    } else {
+        return None;
+    };
+    let rest = &configured[prefix.len()..];
+    let authority = &rest[..rest.find(['/', '?', '#']).unwrap_or(rest.len())];
+    if has_forbidden_byte(authority) {
         return None;
     }
-    let after = configured.split_once("://")?.1;
-    let authority = &after[..after.find(['/', '?', '#']).unwrap_or(after.len())];
     let authority = authority
         .rsplit_once('@')
         .map_or(authority, |(_, host)| host);
-    let host = authority
-        .rsplit_once(':')
-        .map_or(authority, |(host, _)| host);
-    if !valid_host(host) {
-        return None;
-    }
-    Some((
-        parsed.scheme().to_owned(),
-        host.to_ascii_lowercase(),
-        parsed.port_or_known_default()?,
-    ))
+    let rebuilt = match authority.split_once(':') {
+        Some((host, digits)) if !digits.is_empty() && all_digits(digits) => {
+            format!("{prefix}{host}:{}", digits.trim_start_matches('0'))
+        }
+        Some(_) => return None,
+        None => format!("{prefix}{authority}"),
+    };
+    split_authority(&rebuilt).map(|split| split.origin)
 }
 
 /// Whether a caller origin may use plain `http`: its host, as written and lowercased, is this

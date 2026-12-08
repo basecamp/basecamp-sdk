@@ -16,7 +16,6 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import ClassVar, Literal
-from urllib.parse import urlsplit
 
 from basecamp import _security
 from basecamp.errors import UsageError
@@ -107,12 +106,22 @@ class ResolvedForeign:
 
     outcome: ClassVar[Literal["foreign"]] = "foreign"
 
+    @property
+    def account_id(self) -> None:
+        """Always None: no account is read from a foreign URL."""
+        return None
+
 
 @dataclass(frozen=True, slots=True)
 class ResolvedInvalid:
     """Not a URL the resolver will read."""
 
     outcome: ClassVar[Literal["invalid"]] = "invalid"
+
+    @property
+    def account_id(self) -> None:
+        """Always None: no account is read from an invalid URL."""
+        return None
 
 
 ResolvedUrl = ResolvedResource | ResolvedOtherAccount | ResolvedUnrecognized | ResolvedForeign | ResolvedInvalid
@@ -174,19 +183,28 @@ def _accepted_origins(base_url: str, origins: Iterable[str] | None, development_
 
 
 def _base_origin(url: str) -> _Origin | None:
-    # The configured base URL is the program's own, already checked by Config;
-    # read it leniently, as Go's url.Parse does, and accept nothing when it
-    # has no host.
-    try:
-        parts = urlsplit(url)
-        host = parts.hostname
-        port = parts.port
-    except ValueError:
+    # SPEC.md section 25 "Which configuration it reads": the authority with any
+    # userinfo dropped through the last "@", the host by step 1b as written,
+    # and the port as a decimal number of any width. A step-1a character in the
+    # authority, a host outside the grammar or a port out of range gives no
+    # origin. The path is not read.
+    lower = url[:8].lower()
+    scheme = "https://" if lower.startswith("https://") else "http://" if lower.startswith("http://") else None
+    if scheme is None:
         return None
-    scheme = parts.scheme.lower()
-    if not host or scheme not in _DEFAULT_PORTS:
+    rest = url[len(scheme) :]
+    cut = min((i for i in (rest.find("/"), rest.find("?"), rest.find("#")) if i >= 0), default=len(rest))
+    authority = rest[:cut]
+    if _has_forbidden_char(authority):
         return None
-    return (scheme, host.lower(), port if port is not None else _DEFAULT_PORTS[scheme])
+    authority = authority.rpartition("@")[2]
+    host, sep, digits = authority.partition(":")
+    if sep:
+        if not _all_digits(digits):
+            return None
+        authority = f"{host}:{digits.lstrip('0')}"
+    split = _split_authority(scheme + authority)
+    return _origin_key(split[0], split[1], split[2]) if split else None
 
 
 def _origin_key(scheme: str, host: str, port: str) -> _Origin:

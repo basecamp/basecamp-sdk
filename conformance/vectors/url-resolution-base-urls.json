@@ -1,0 +1,110 @@
+{
+  "$comment": "URL resolver base-URL vectors (SPEC.md §25 \"Which configuration it reads\"). Each case builds a client with base_url and account_id 1234567, then resolves url with no origins. An SDK's client may refuse to be built with a base URL; that is loud, not a misreading, so it passes a case expecting foreign (such a base URL contributes no origin) or marked client_may_refuse, and fails any other. Expected outcomes are written by hand.",
+  "cases": [
+    {
+      "name": "a zero-padded default port is the default port",
+      "base_url": "https://3.basecampapi.com:000443",
+      "url": "https://app.basecamp.com/1234567/todos/1",
+      "expect": {
+        "outcome": "resource"
+      }
+    },
+    {
+      "name": "userinfo is dropped",
+      "base_url": "https://user@3.basecampapi.com",
+      "url": "https://app.basecamp.com/1234567/todos/1",
+      "expect": {
+        "outcome": "resource"
+      }
+    },
+    {
+      "name": "the scheme and host are read case-insensitively",
+      "base_url": "HTTPS://3.BaseCampAPI.com",
+      "url": "https://app.basecamp.com/1234567/todos/1",
+      "expect": {
+        "outcome": "resource"
+      }
+    },
+    {
+      "name": "the path is not read, even the account path",
+      "base_url": "https://3.basecampapi.com/1234567",
+      "url": "https://app.basecamp.com/1234567/todos/1",
+      "expect": {
+        "outcome": "resource"
+      }
+    },
+    {
+      "name": "the path is not read, even a non-ASCII one",
+      "base_url": "https://3.basecampapi.com/café",
+      "url": "https://app.basecamp.com/1234567/todos/1",
+      "expect": {
+        "outcome": "resource"
+      },
+      "client_may_refuse": true
+    },
+    {
+      "name": "a non-default port leaves the production family",
+      "base_url": "https://3.basecampapi.com:8443",
+      "url": "https://app.basecamp.com/1234567/todos/1",
+      "expect": {
+        "outcome": "foreign"
+      }
+    },
+    {
+      "name": "a non-default port is its own origin",
+      "base_url": "https://3.basecampapi.com:8443",
+      "url": "https://3.basecampapi.com:8443/1234567/todos/1",
+      "expect": {
+        "outcome": "resource"
+      }
+    },
+    {
+      "name": "the host is read as written",
+      "base_url": "https://127.1",
+      "url": "https://127.1/1234567/todos/1",
+      "expect": {
+        "outcome": "resource"
+      }
+    },
+    {
+      "name": "the host is only read as written, not as a parser folds it",
+      "base_url": "https://127.1",
+      "url": "https://127.0.0.1/1234567/todos/1",
+      "expect": {
+        "outcome": "foreign"
+      }
+    },
+    {
+      "name": "a backslash in the authority gives no origin, not the host after it",
+      "base_url": "https://staging.example.test\\@3.basecampapi.com",
+      "url": "https://app.basecamp.com/1234567/todos/1",
+      "expect": {
+        "outcome": "foreign"
+      }
+    },
+    {
+      "name": "a percent-encoded host gives no origin, not its decoding",
+      "base_url": "https://%33.basecampapi.com",
+      "url": "https://app.basecamp.com/1234567/todos/1",
+      "expect": {
+        "outcome": "foreign"
+      }
+    },
+    {
+      "name": "a port out of range gives no origin, not the default",
+      "base_url": "https://3.basecampapi.com:99999999999999999999999",
+      "url": "https://app.basecamp.com/1234567/todos/1",
+      "expect": {
+        "outcome": "foreign"
+      }
+    },
+    {
+      "name": "a control character in the host gives no origin, not the host without it",
+      "base_url": "https://3.basecampapi.co\nm",
+      "url": "https://app.basecamp.com/1234567/todos/1",
+      "expect": {
+        "outcome": "foreign"
+      }
+    }
+  ]
+}

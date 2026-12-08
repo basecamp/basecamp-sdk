@@ -153,12 +153,27 @@ internal fun acceptedOrigins(baseUrl: String, extra: List<String>, devHosts: Set
     return accepted
 }
 
-/** The scheme and authority of the configured base URL, by step 1b, or null when they fail it. */
+/**
+ * The configured base URL's origin, by SPEC.md §25 "Which configuration it
+ * reads": the authority with any userinfo dropped through the last `@`, the
+ * host by step 1b as written, and the port as a decimal number of any width.
+ * A step-1a character in the authority, a host outside the grammar or a port
+ * out of range gives no origin. The path is not read.
+ */
 private fun baseOrigin(baseUrl: String): Authority? {
     val start = baseUrl.indexOf("://").takeIf { it >= 0 } ?: return null
     val end = baseUrl.indexOfFirst(start + 3) { it == '/' || it == '?' || it == '#' }
-    val head = if (end >= 0) baseUrl.substring(0, end) else baseUrl
-    return if (hasForbiddenChar(head)) null else splitAuthority(head)
+    val scheme = baseUrl.substring(0, start + 3)
+    var authority = baseUrl.substring(start + 3, if (end >= 0) end else baseUrl.length)
+    if (hasForbiddenChar(scheme) || hasForbiddenChar(authority)) return null
+    authority = authority.substringAfterLast('@')
+    val colon = authority.indexOf(':')
+    if (colon >= 0) {
+        val digits = authority.substring(colon + 1)
+        if (!allDigits(digits)) return null
+        authority = authority.substring(0, colon) + ":" + digits.trimStart('0')
+    }
+    return splitAuthority(scheme + authority)
 }
 
 private inline fun String.indexOfFirst(from: Int, predicate: (Char) -> Boolean): Int {

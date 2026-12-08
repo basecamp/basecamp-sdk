@@ -93,13 +93,22 @@ module Basecamp
 
     # The configured base URL's origin key, read as the client reads it
     # (URI.parse; the config has already validated it), or nil.
+    # SPEC.md §25 "Which configuration it reads": the authority with any
+    # userinfo dropped through the last "@", the host by step 1b as written,
+    # and the port as a decimal number of any width. A step-1a byte in the
+    # authority, a host outside the grammar or a port out of range gives no
+    # origin. The path is not read.
     def base_origin(base_url)
-      uri = URI.parse(base_url.to_s)
-      scheme = uri.scheme&.downcase
-      host = uri.host&.downcase
-      [ scheme, host, uri.port ].join(":") if DEFAULT_PORTS.key?(scheme) && host && !host.empty? && uri.port
-    rescue URI::Error
-      nil
+      match = base_url.to_s.b.match(%r{\A(https?://)([^/?#]*)}i)
+      authority = match && !match[2].match?(FORBIDDEN_BYTE) ? match[2].rpartition("@").last : nil
+      host, colon, digits = authority&.partition(":")
+      parts = \
+        if authority.nil? || (!colon.empty? && !digits.match?(/\A[0-9]+\z/))
+          nil
+        else
+          split_authority("#{match[1]}#{host}#{colon}#{digits.sub(/\A0+/, "")}".force_encoding(Encoding::UTF_8))
+        end
+      parts&.take(3)&.join(":")
     end
 
     def caller_origin!(origin, development_hosts)

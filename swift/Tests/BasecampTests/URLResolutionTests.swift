@@ -20,6 +20,30 @@ final class URLResolutionTests: XCTestCase {
         ).forAccount(id)
     }
 
+    /// SPEC §25 "Which configuration it reads", one base URL per case.
+    func testBaseURLVectors() throws {
+        let data = try Data(contentsOf: Self.repoRoot.appendingPathComponent("conformance/vectors/url-resolution-base-urls.json"))
+        let root = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let cases = try XCTUnwrap(root["cases"] as? [[String: Any]])
+        XCTAssertFalse(cases.isEmpty, "no cases")
+        for c in cases {
+            let name = try XCTUnwrap(c["name"] as? String)
+            let base = try XCTUnwrap(c["base_url"] as? String)
+            let url = try XCTUnwrap(c["url"] as? String)
+            let want = try XCTUnwrap((c["expect"] as? [String: Any])?["outcome"] as? String)
+            let got = try account(base: base, id: "1234567").resolveURL(url)
+            let outcome: String
+            switch got {
+            case .resource: outcome = "resource"
+            case .otherAccount: outcome = "other_account"
+            case .unrecognized: outcome = "unrecognized"
+            case .foreign: outcome = "foreign"
+            case .invalid: outcome = "invalid"
+            }
+            XCTAssertEqual(outcome, want, name)
+        }
+    }
+
     func testConformanceVectors() throws {
         let data = try Data(contentsOf: Self.repoRoot.appendingPathComponent("conformance/vectors/url-resolution.json"))
         let root = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])

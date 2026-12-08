@@ -61,9 +61,9 @@ export type ResolvedUrl =
   /** This client's Basecamp, but no modeled read; `accountId` is set when the path named this client's account. */
   | { readonly outcome: "unrecognized"; readonly accountId?: string }
   /** Not one of this client's Basecamp origins. */
-  | { readonly outcome: "foreign" }
+  | { readonly outcome: "foreign"; readonly accountId?: undefined }
   /** Not a URL the resolver will read. */
-  | { readonly outcome: "invalid" };
+  | { readonly outcome: "invalid"; readonly accountId?: undefined };
 
 /** Options for one `resolveUrl` call. */
 export interface ResolveUrlOptions {
@@ -137,19 +137,36 @@ function acceptedOrigins(context: ResolverContext, extra: readonly string[] | un
   return accepted;
 }
 
-const BASE_ORIGIN = /^(https?):\/\/(?:[^/?#]*@)?([^:@/?#]+)(?::([0-9]*))?(?:[/?#]|$)/i;
-
 /**
- * The configured base URL's origin: its host as written and its port as a
- * decimal number, as Go's url.Parse reads them. A base URL is the program's own
- * configuration, already accepted by createBasecampClient, so a port spelled
- * `:000443` is 443 here, where step 1b refuses it in a URL being resolved.
+ * The configured base URL's origin (SPEC section 25 "Which configuration it
+ * reads"): its authority with any userinfo dropped through the last `@`, the
+ * host by step 1b's grammar as written, and the port as a decimal number of
+ * any width (`:000443` is 443). An authority holding a step-1a character, a
+ * host outside the grammar or a port out of range gives no origin. The path
+ * is not read.
  */
 function baseOrigin(baseUrl: string): string | null {
-  const m = BASE_ORIGIN.exec(baseUrl);
-  if (!m) return null;
-  const port = m[3] ?? "";
-  return originKey(m[1]!, m[2]!, port);
+  const authority = baseAuthority(baseUrl);
+  const parts = authority === null ? null : splitAuthority(authority);
+  return parts ? originKey(parts.scheme, parts.host, parts.port) : null;
+}
+
+/** The base URL's scheme and authority, userinfo dropped and port unpadded, or null. */
+function baseAuthority(baseUrl: string): string | null {
+  const scheme = /^https?:\/\//i.exec(baseUrl)?.[0];
+  if (!scheme) return null;
+  const rest = baseUrl.slice(scheme.length);
+  const cut = rest.search(/[/?#]/);
+  let authority = cut >= 0 ? rest.slice(0, cut) : rest;
+  if (hasForbiddenChar(authority)) return null;
+  authority = authority.slice(authority.lastIndexOf("@") + 1);
+  const colon = authority.indexOf(":");
+  if (colon >= 0) {
+    const digits = authority.slice(colon + 1);
+    if (!DIGITS.test(digits)) return null;
+    authority = `${authority.slice(0, colon)}:${digits.replace(/^0+/, "")}`;
+  }
+  return scheme + authority;
 }
 
 function memberKey(origin: string): string {

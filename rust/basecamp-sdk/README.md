@@ -147,7 +147,7 @@ match account.resolve_url(url, &[])? {
 ```
 
 URLs on any production Basecamp host (`https://` on the default port: `3.basecampapi.com`,
-`api.basecamp.com`, `3.basecamp.com`, `app.basecamp.com`) resolve for a client on any of them; pass a staging or
+`api.basecamp.com`, `3.basecamp.com`, `app.basecamp.com`) resolve for a client on any of them (https, default port); pass a staging or
 local bc3's app origin in `origins` (`&["https://app.bc4-staging.com"]`). A plain `http`
 origin is accepted only for localhost or a [development host](crate::ClientBuilder::development_http_hosts).
 Paths the table does not know (collection pages, `edit` pages, a reply whose read needs its

@@ -52,6 +52,43 @@ class ResolveUrlConformanceTest {
         println("url-resolution: ${cases.size} of ${cases.size} vectors pass")
     }
 
+    /** SPEC.md §25 "Which configuration it reads", one base URL per case. */
+    @Test
+    fun everyBaseUrlVector() {
+        val doc = Json.parseToJsonElement(File(root, "conformance/vectors/url-resolution-base-urls.json").readText()).jsonObject
+        val cases = doc["cases"]!!.jsonArray.map { it.jsonObject }
+        assertTrue(cases.isNotEmpty(), "no cases")
+        val failures = cases.mapNotNull { case ->
+            val want = case["expect"]!!.jsonObject.string("outcome")
+            val client = runCatching {
+                testBasecampClient {
+                    accessToken("test")
+                    baseUrl = case.string("base_url")!!
+                    engine = MockEngine { respondOk("") }
+                }
+            }.getOrNull()
+            // A client that refuses the base URL passes a case expecting foreign
+            // (such a base URL contributes no origin) or marked client_may_refuse.
+            val got = if (client == null) {
+                if (case.string("client_may_refuse") == "true") want else "foreign"
+            } else {
+                try {
+                    when (client.forAccount("1234567").resolveUrl(case.string("url")!!)) {
+                        is ResolvedUrl.Resource -> "resource"
+                        is ResolvedUrl.OtherAccount -> "other_account"
+                        is ResolvedUrl.Unrecognized -> "unrecognized"
+                        ResolvedUrl.Foreign -> "foreign"
+                        ResolvedUrl.Invalid -> "invalid"
+                    }
+                } finally {
+                    client.close()
+                }
+            }
+            if (got == want) null else "${case.string("name")}: $got, want $want"
+        }
+        if (failures.isNotEmpty()) fail(failures.joinToString("\n"))
+    }
+
     private fun JsonObject.string(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull
 
     private fun check(account: AccountClient, case: JsonObject) {

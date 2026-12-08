@@ -762,7 +762,7 @@ every outcome that names one has `accountId`) and a `ResourceRef`: the kind
 scoped by, and the read's ids by the generated method's parameter
 names, in order (`params`; `id(name)` and `date(name)` look one up). URLs on any
 production Basecamp host (`3.basecampapi.com`, `api.basecamp.com`,
-`3.basecamp.com`, `app.basecamp.com`) resolve for a client on any of them; pass
+`3.basecamp.com`, `app.basecamp.com`) resolve for a client on any of them (https, default port); pass
 a staging or local bc3's app origin in `origins` (plain http only for localhost
 and `developmentHttpHosts`). A malformed origin throws
 `BasecampException.Usage`; every outcome for the URL itself is a value. A URL for

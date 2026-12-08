@@ -24,6 +24,26 @@ class ResolveUrlTest < Minitest::Test
     assert VECTORS["cases"].any? { |c| c["expect"]["anchor"] }
   end
 
+  BASE_URL_VECTORS = JSON.parse(File.read(File.expand_path("../../../conformance/vectors/url-resolution-base-urls.json", __dir__), encoding: "UTF-8"))
+
+  # SPEC.md §25 "Which configuration it reads": a client that refuses a base
+  # URL passes a case expecting foreign (that base gives no origin) or marked
+  # client_may_refuse.
+  def test_every_base_url_vector
+    assert_not_empty BASE_URL_VECTORS["cases"]
+    failures = BASE_URL_VECTORS["cases"].filter_map do |c|
+      got = \
+        begin
+          account(base_url: c["base_url"], account_id: "1234567").resolve_url(c["url"]).outcome.to_s
+        rescue Basecamp::Error, ArgumentError
+          c["client_may_refuse"] ? c["expect"]["outcome"] : "foreign"
+        end
+      "#{c["name"]}: #{got}, want #{c["expect"]["outcome"]}" unless got == c["expect"]["outcome"]
+    end
+
+    assert_empty failures, failures.join("\n")
+  end
+
   def test_every_conformance_vector
     resolver = account
     failures = VECTORS["cases"].filter_map do |c|

@@ -802,7 +802,7 @@ switch (r.outcome) {
 project it is scoped by (`bucketId`), and the operation's ids in `params` by
 their label names (an occurrence's `date` is a `YYYY-MM-DD` string). URLs on
 any production Basecamp host (`3.basecampapi.com`, `api.basecamp.com`,
-`3.basecamp.com`, `app.basecamp.com`) resolve for a client on any of them;
+`3.basecamp.com`, `app.basecamp.com`) resolve for a client on any of them (https, default port);
 pass a staging or local bc3's app origin as
 `client.resolveUrl(url, { origins: ["https://app.bc4-staging.com"] })` (plain
 http only for localhost or a `developmentHttpHosts` entry). The account

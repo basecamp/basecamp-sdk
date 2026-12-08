@@ -549,7 +549,7 @@ class AccountClient internal constructor(
      *
      * URLs on the base URL's origin resolve, and on every origin of its family
      * (all four production hosts, `3.basecampapi.com`, `api.basecamp.com`,
-     * `3.basecamp.com` and `app.basecamp.com`, for a client on any of them).
+     * `3.basecamp.com` and `app.basecamp.com`, for a client on any of them over https on the default port).
      * [origins] adds others: a staging or local bc3's app origin, each a scheme
      * and authority with no path, https unless its host may use plain http
      * under this client's configuration.

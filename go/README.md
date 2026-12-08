@@ -937,7 +937,7 @@ case basecamp.ResolvedInvalid:
 `Resource` carries the kind, the generated operation's id (`GetTodo`), the
 project it is scoped by, and the operation's ids by their label names. URLs on
 any production Basecamp host (`3.basecampapi.com`, `api.basecamp.com`,
-`3.basecamp.com`, `app.basecamp.com`) resolve for a client on any of them;
+`3.basecamp.com`, `app.basecamp.com`) resolve for a client on any of them (https, default port);
 pass a staging or local bc3's app origin with `basecamp.WithOrigins(...)`. A URL
 for another account is `ResolvedOtherAccount`, never resolved against this
 client. Paths the table does not know (collection pages, `edit` pages, a reply

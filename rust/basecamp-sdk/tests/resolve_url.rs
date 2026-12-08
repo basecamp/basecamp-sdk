@@ -108,6 +108,43 @@ fn every_conformance_vector_resolves_as_written() {
     );
 }
 
+/// SPEC §25 "Which configuration it reads", one base URL per case. A client that refuses the
+/// base URL passes a case expecting `foreign` or marked `client_may_refuse`.
+#[test]
+fn every_base_url_vector() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../conformance/vectors/url-resolution-base-urls.json");
+    let v: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    let cases = v["cases"].as_array().unwrap();
+    assert!(!cases.is_empty(), "no cases");
+    let mut failures = Vec::new();
+    for case in cases {
+        let want = case["expect"]["outcome"].as_str().unwrap();
+        let got = match Client::builder(
+            Config::default().with_base_url(case["base_url"].as_str().unwrap()),
+        )
+        .access_token("test")
+        .build()
+        {
+            Ok(client) => {
+                outcome(
+                    &client
+                        .for_account("1234567")
+                        .resolve_url(case["url"].as_str().unwrap(), &[])
+                        .unwrap(),
+                )
+                .0
+            }
+            Err(_) if case["client_may_refuse"].as_bool() == Some(true) => want,
+            Err(_) => "foreign",
+        };
+        if got != want {
+            failures.push(format!("{}: {got}, want {want}", case["name"]));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
 #[test]
 fn a_development_host_may_be_a_plain_http_origin() {
     let account = Client::builder(Config::default().with_base_url("http://bc3.example.test:3001"))

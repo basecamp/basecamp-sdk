@@ -196,11 +196,8 @@ enum URLResolver {
     /// the caller's origins, each validated.
     static func acceptedOrigins(baseURL: String, origins: [String], developmentHosts: Set<String>) throws -> Set<String> {
         var accepted = Set<String>()
-        // The configured base URL is the program's own, read as a URL parser
-        // reads it (as Go's url.Parse does), not by the strict grammar for links.
-        if let base = URLComponents(string: baseURL), let scheme = base.scheme?.lowercased(),
-           scheme == "https" || scheme == "http", let host = base.host, !host.isEmpty {
-            let origin = originKey(Authority(scheme: scheme, host: host, port: base.port.map(String.init), rest: ""))
+        if let base = baseAuthority(baseURL) {
+            let origin = originKey(base)
             accepted.insert(origin)
             for family in resourceOriginFamilies {
                 let members = family.compactMap(splitAuthority).map(originKey)
@@ -223,6 +220,30 @@ enum URLResolver {
             accepted.insert(originKey(authority))
         }
         return accepted
+    }
+
+    /// The configured base URL's origin, by SPEC §25 "Which configuration it
+    /// reads": the authority with any userinfo dropped through the last `@`,
+    /// the host by step 1b as written, and the port as a decimal number of any
+    /// width. A step-1a byte in the authority, a host outside the grammar or a
+    /// port out of range gives no origin. The path is not read.
+    static func baseAuthority(_ baseURL: String) -> Authority? {
+        let lower = baseURL.lowercased()
+        let prefix = lower.hasPrefix("https://") ? "https://" : lower.hasPrefix("http://") ? "http://" : nil
+        guard let prefix else { return nil }
+        let rest = baseURL.utf8.dropFirst(prefix.utf8.count)
+        let end = rest.firstIndex { $0 == UInt8(ascii: "/") || $0 == UInt8(ascii: "?") || $0 == UInt8(ascii: "#") }
+            ?? rest.endIndex
+        let authorityBytes = rest[..<end]
+        guard !authorityBytes.contains(where: { $0 <= 0x20 || $0 >= 0x7f || $0 == UInt8(ascii: "\\") }) else { return nil }
+        var authority = String(decoding: authorityBytes, as: UTF8.self)
+        if let at = authority.lastIndex(of: "@") { authority = String(authority[authority.index(after: at)...]) }
+        if let colon = authority.firstIndex(of: ":") {
+            let digits = authority[authority.index(after: colon)...]
+            guard !digits.isEmpty, allDigits(digits) else { return nil }
+            authority = String(authority[..<colon]) + ":" + String(digits.drop { $0 == "0" })
+        }
+        return splitAuthority(prefix + authority)
     }
 
     /// An origin with its scheme and host lowercased and its port always written.

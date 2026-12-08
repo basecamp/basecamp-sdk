@@ -595,7 +595,7 @@ end
 Every outcome is a value, frozen; `resolved.resource?` and its siblings ask
 for one. `Basecamp::ResourceRoutes::KINDS` lists every kind. URLs on any
 production Basecamp host (`3.basecampapi.com`, `api.basecamp.com`,
-`3.basecamp.com`, `app.basecamp.com`) resolve for a client on any of them;
+`3.basecamp.com`, `app.basecamp.com`) resolve for a client on any of them (https, default port);
 pass a staging or local bc3's app origin with `origins:`
 (`account.resolve_url(url, origins: [ "http://bc3.localhost:3000" ])`), which
 must be https unless its host may use plain http under the client's

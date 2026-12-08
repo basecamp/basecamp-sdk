@@ -244,8 +244,9 @@ module Basecamp
     #
     # URLs on the base URL's origin resolve, and on every origin of its family:
     # a client on any production host (3.basecampapi.com, api.basecamp.com,
-    # 3.basecamp.com, app.basecamp.com) accepts all four. A staging or local
-    # bc3's app origin is passed in +origins:+.
+    # 3.basecamp.com, app.basecamp.com), over https on the default port,
+    # accepts all four. A staging or local bc3's app origin is passed in
+    # +origins:+.
     #
     # @example
     #   resolved = account.resolve_url("https://app.basecamp.com/5951425/buckets/41/todos/1069")
