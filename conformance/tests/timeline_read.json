@@ -1,0 +1,162 @@
+[
+  {
+    "name": "GetProgressReport decodes a timeline event whose bucket has no type",
+    "description": "A timeline event's bucket carries id, name, url and app_url, and no type (bc3 app/views/api/timelines/events/_event.json.jbuilder; doc/api/sections/timeline.md). A strict decoder that required the recording bucket's type failed every non-empty feed.",
+    "operation": "GetProgressReport",
+    "method": "GET",
+    "path": "/reports/progress.json",
+    "mockResponses": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "id": 6001,
+            "created_at": "2026-01-15T10:00:00.000Z",
+            "kind": "todo_created",
+            "parent_recording_id": 2001,
+            "url": "https://3.basecampapi.com/999/buckets/3001/todos/4001.json",
+            "app_url": "https://3.basecamp.com/999/buckets/3001/todos/4001",
+            "creator": {
+              "id": 5001,
+              "name": "Synthetic Person"
+            },
+            "action": "added a to-do",
+            "target": "Synthetic to-do",
+            "title": "Synthetic to-do",
+            "summary_excerpt": "",
+            "avatars_sample": [],
+            "bucket": {
+              "id": 3001,
+              "name": "Synthetic Project",
+              "url": "https://3.basecampapi.com/999/projects/3001.json",
+              "app_url": "https://3.basecamp.com/999/projects/3001"
+            }
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "timeline",
+      "decode"
+    ]
+  },
+  {
+    "name": "GetProjectTimeline decodes a timeline event whose bucket has no type",
+    "description": "A timeline event's bucket carries id, name, url and app_url, and no type (bc3 app/views/api/timelines/events/_event.json.jbuilder; doc/api/sections/timeline.md). A strict decoder that required the recording bucket's type failed every non-empty feed.",
+    "operation": "GetProjectTimeline",
+    "method": "GET",
+    "path": "/projects/{projectId}/timeline.json",
+    "pathParams": {
+      "projectId": 3001
+    },
+    "mockResponses": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "id": 6002,
+            "created_at": "2026-01-15T10:00:00.000Z",
+            "kind": "todo_created",
+            "parent_recording_id": 2001,
+            "url": "https://3.basecampapi.com/999/buckets/3001/todos/4001.json",
+            "app_url": "https://3.basecamp.com/999/buckets/3001/todos/4001",
+            "creator": {
+              "id": 5001,
+              "name": "Synthetic Person"
+            },
+            "action": "added a to-do",
+            "target": "Synthetic to-do",
+            "title": "Synthetic to-do",
+            "summary_excerpt": "",
+            "avatars_sample": [],
+            "bucket": {
+              "id": 3001,
+              "name": "Synthetic Project",
+              "url": "https://3.basecampapi.com/999/projects/3001.json",
+              "app_url": "https://3.basecamp.com/999/projects/3001"
+            }
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "timeline",
+      "decode"
+    ]
+  },
+  {
+    "name": "GetPersonProgress decodes a timeline event whose bucket has no type",
+    "description": "A timeline event's bucket carries id, name, url and app_url, and no type (bc3 app/views/api/timelines/events/_event.json.jbuilder; doc/api/sections/timeline.md). A strict decoder that required the recording bucket's type failed every non-empty feed.",
+    "operation": "GetPersonProgress",
+    "method": "GET",
+    "path": "/reports/users/progress/{personId}.json",
+    "pathParams": {
+      "personId": 5001
+    },
+    "mockResponses": [
+      {
+        "status": 200,
+        "body": {
+          "person": {
+            "id": 5001,
+            "name": "Synthetic Person"
+          },
+          "events": [
+            {
+              "id": 6003,
+              "created_at": "2026-01-15T10:00:00.000Z",
+              "kind": "todo_created",
+              "parent_recording_id": 2001,
+              "url": "https://3.basecampapi.com/999/buckets/3001/todos/4001.json",
+              "app_url": "https://3.basecamp.com/999/buckets/3001/todos/4001",
+              "creator": {
+                "id": 5001,
+                "name": "Synthetic Person"
+              },
+              "action": "added a to-do",
+              "target": "Synthetic to-do",
+              "title": "Synthetic to-do",
+              "summary_excerpt": "",
+              "avatars_sample": [],
+              "bucket": {
+                "id": 3001,
+                "name": "Synthetic Project",
+                "url": "https://3.basecampapi.com/999/projects/3001.json",
+                "app_url": "https://3.basecamp.com/999/projects/3001"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "noError"
+      },
+      {
+        "type": "responseBody",
+        "path": "events.0.bucket.name",
+        "expected": "Synthetic Project"
+      },
+      {
+        "type": "responseBody",
+        "path": "events.0.bucket.app_url",
+        "expected": "https://3.basecamp.com/999/projects/3001"
+      }
+    ],
+    "tags": [
+      "timeline",
+      "decode"
+    ]
+  }
+]

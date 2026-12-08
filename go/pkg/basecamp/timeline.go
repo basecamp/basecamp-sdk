@@ -644,10 +644,10 @@ func timelineEventFromGenerated(ge generated.TimelineEvent) TimelineEvent {
 	}
 
 	if ge.Bucket != nil {
+		// A timeline event's bucket carries no type: Type stays empty.
 		e.Bucket = &Bucket{
 			ID:   ge.Bucket.Id,
 			Name: ge.Bucket.Name,
-			Type: ge.Bucket.Type,
 		}
 	}
 
