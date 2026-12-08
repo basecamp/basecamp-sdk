@@ -7,8 +7,8 @@
 #      match regeneration from openapi.json;
 #   2. every kind sits on a GET whose required inputs are its path labels alone,
 #      kinds and operations are unique, every path's labels are exactly the
-#      operation's labels plus an optional {bucketId}, each at most once, and
-#      every label is an integer or a date;
+#      operation's labels plus an optional {bucketId}, each at most once and in
+#      the operation's order, and every label is an integer or a date;
 #   3. no two paths can match one URL path under §25's matching rules;
 #   4. every path, an operation's own included, is a GET route bc3 documents
 #      (spec/bc3-routes.json) or is in spec/resource-route-allowlist.yml, and
@@ -95,6 +95,13 @@ kinds.each do |kind|
     missing = labels - used
     errors << "#{name}: path #{path} has labels the operation does not take: #{extra.join(', ')}" unless extra.empty?
     errors << "#{name}: path #{path} lacks the operation's labels: #{missing.join(', ')}" unless missing.empty?
+    # Labels are bound by name, and bc3's routes name none (every one reads
+    # :id), so a path that swapped two ids would match the documented route
+    # and bind each to the other. Every path keeps the operation's own order.
+    ordered = used - ['bucketId']
+    if ordered != labels.reject { |l| l == 'bucketId' } && extra.empty? && missing.empty?
+      errors << "#{name}: path #{path} binds the labels in another order than #{kind['operation']} takes them"
+    end
     path.split('/').each do |seg|
       next if seg.match?(/\A[a-z_]+\z/) || seg.match?(/\A\{\w+\}\z/) || seg.match?(/\A\{\w+\}@\{\w+\}\z/)
 

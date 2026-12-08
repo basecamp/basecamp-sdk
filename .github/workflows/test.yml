@@ -435,6 +435,15 @@ jobs:
         env:
           LC_ALL: C
 
+      # The URL resolver's route table (SPEC.md §25): freshness of the table
+      # and its emitted copies, and its invariants. Offline, like the gate
+      # above. No CI job runs the full `make check`, so it runs here.
+      - name: URL resolver route table
+        run: make resource-routes-check
+
+      - name: URL resolver route-table gate self-test
+        run: make test-check-resource-routes
+
       # Static (bash+grep), so it runs here rather than in a language job: it
       # reads the Makefile, this workflow, and the runner trees. Catches the
       # #572 shape — a runner test file no target's discovery reaches.

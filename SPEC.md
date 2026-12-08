@@ -6773,15 +6773,18 @@ algorithm below is the only hand-written part. `scripts/check-resource-routes.rb
 - the artifact matches regeneration from `openapi.json`;
 - every trait sits on a GET with no request body whose only required input is
   its path labels; kinds are unique; every path's labels are exactly the operation's
-  labels, plus optional `{bucketId}`; every label is an integer id, or the
-  `ISO8601Date` `date` of `GetScheduleEntryOccurrence`;
+  labels, plus optional `{bucketId}`, in the operation's order (bc3's routes
+  name no label, so order is what binds a documented position to a name);
+  every label is an integer id or an ISO 8601 date (today only
+  `GetScheduleEntryOccurrence`'s `date`);
 - no two paths, of one kind or two, can match the same URL path under the matching
   rules below, so match order never matters;
 - every path, an operation's own included, is a GET route bc3 documents
   (`spec/bc3-routes.json`, a label read as `:id`) or is listed in
   `spec/resource-route-allowlist.yml` with the `config/routes.rb` draw that
-  serves it and the bc3 revision that was read; `bc3-route-parity` waives some
-  routes, and the resolver must not address a waived one.
+  serves it and the bc3 revision that was read. A `bc3-route-parity` waiver is
+  not evidence: an operation's own path that parity waives needs a documented
+  route or an allowlisted draw like any other.
 
 Where the paths come from (bc3 `config/routes.rb`, the `route` methods of
 `app/models/**`, and the response examples in `doc/api/sections`): an `app_url`

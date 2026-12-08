@@ -10,7 +10,8 @@
 # through `git show`, so a dirty checkout cannot change the answer. Every JSON
 # example is parsed (tolerating the trailing commas some examples carry); every
 # object with a `url` or `app_url` on a Basecamp host is reduced to its shape
-# (ids replaced by N). A shape is covered when a vector's `doc_shape` names it.
+# (ids replaced by N). A shape is covered when a vector's `doc_shape` names it,
+# and a vector's doc_shape must be the shape of its own url.
 #
 # Run at upstream sync, beside generate-bc3-routes; CI has no bc3 checkout.
 #
@@ -69,6 +70,7 @@ files.each do |f|
   end
 end
 
+mislabelled = vectors.fetch('cases').select { |c| c['doc_shape'] && shape(c['url']) != c['doc_shape'] }
 covered = vectors.fetch('cases').map { |c| c['doc_shape'] }.compact.to_set
 dispositions = vectors.fetch('unparsed_examples', {})
 missing = shapes.keys.sort.reject { |s| covered.include?(s) }
@@ -81,6 +83,7 @@ if ARGV.include?('--list')
 end
 
 problems = []
+mislabelled.each { |c| problems << "vector #{c['name'].inspect}: its url's shape is #{shape(c['url']).inspect}, not its doc_shape" }
 problems << "shapes with no vector: #{missing.join(' ')}" unless missing.empty?
 problems << "unparsed examples with no disposition in unparsed_examples: #{undisposed.join(' ')}" unless undisposed.empty?
 problems << "vectors name shapes the documentation no longer renders: #{stale.to_a.join(' ')}" unless stale.empty?

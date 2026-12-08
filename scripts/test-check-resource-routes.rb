@@ -57,6 +57,9 @@ end
 results << run_case('a path lacks a label', "lacks the operation's labels") do |o|
   route_of(o, 'GetCampfireLine')['paths'] << 'buckets/{bucketId}/lines/{lineId}'
 end
+results << run_case('a path swaps two ids', 'in another order') do |o|
+  route_of(o, 'GetCampfireLine')['paths'] = ['buckets/{bucketId}/chats/{lineId}/lines/{campfireId}']
+end
 results << run_case('a path has a foreign label', 'has labels the operation does not take') do |o|
   route_of(o, 'GetTodo')['paths'] << 'buckets/{bucketId}/todos/{todoId}/x/{otherId}'
 end
