@@ -298,20 +298,28 @@ describe("runExecutorConformance", () => {
 
   it("cancellation fails an executor that sends the held request twice and cancels only the first", async () => {
     const detachedSends: Promise<unknown>[] = [];
-    // Hedges: two concurrent sends of the same request. The first carries the
-    // caller's signal; the second runs on its own and is left open on abort.
-    const hedging: RequestExecutor = (r) => {
+    // The hedge's send is marked so the MSW handler, which every loopback
+    // request passes through, can say when it is in flight.
+    let hedgeInFlight!: () => void;
+    const hedged = new Promise<void>((resolve) => { hedgeInFlight = resolve; });
+    server.use(http.all(/^http:\/\/127\.0\.0\.1:\d+\//, ({ request }) => {
+      if (request.headers.has("X-Conformance-Hedge")) hedgeInFlight();
+      return passthrough();
+    }));
+    // Hedges: two sends of the same request. The hedge runs on its own and is
+    // left open on abort; the caller's send, which carries its signal, goes
+    // out only once the hedge is in flight, so the hedge reaches the server
+    // before the call can be cancelled (no wall-clock lag).
+    const hedging: RequestExecutor = async (r) => {
       const signal = r.signal;
       if (!signal || signal.aborted) return base(r);
-      // The first send's abort lags the caller's by 500 ms, so the second has
-      // reached the server before the first closes, as a hedge in flight has.
-      const lagging = new AbortController();
-      signal.addEventListener("abort", () => setTimeout(() => lagging.abort(signal.reason), 500), { once: true });
       const { signal: _dropped, ...requestOptions } = r.requestOptions;
-      const first = base({ ...r, signal: lagging.signal, requestOptions: { ...requestOptions, signal: lagging.signal } });
-      const second = base({ ...r, signal: undefined, requestOptions });
-      detachedSends.push(second.then(async (response) => { await response.arrayBuffer(); return response.status; }, () => "failed"));
-      return first;
+      const headers = new Headers(r.headers);
+      headers.set("X-Conformance-Hedge", "1");
+      const hedge = base({ ...r, headers, signal: undefined, requestOptions });
+      detachedSends.push(hedge.then(async (response) => { await response.arrayBuffer(); return response.status; }, () => "failed"));
+      await hedged;
+      return base(r);
     };
     const report = await runExecutorConformance(hedging, { only: ["cancellation"], caseTimeoutMs: 20_000 });
     expect(report.failed).toEqual(["cancellation"]);
