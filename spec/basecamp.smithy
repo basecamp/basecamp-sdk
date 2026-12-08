@@ -12124,6 +12124,17 @@ list TimelineEventList {
   member: TimelineEvent
 }
 
+/// A timeline event's project: id, name and its two URLs, without the type a
+/// recording's bucket carries.
+structure TimelineBucket {
+  @required
+  id: ProjectId
+  @required
+  name: String
+  url: String
+  app_url: String
+}
+
 structure TimelineEvent {
   id: Long
   created_at: ISO8601Timestamp
@@ -12152,7 +12163,10 @@ structure TimelineEvent {
   /// (the people summarized in the rollup); an empty array otherwise.
   avatars_sample: StringList
 
-  bucket: TodoBucket
+  /// The project the event happened in. The timeline partial renders only
+  /// id, name, url and app_url here; unlike a recording's bucket it carries
+  /// no type.
+  bucket: TimelineBucket
 
   /// Event-specific payload. Present only for schedule_entry_created and
   /// schedule_entry_rescheduled events, where it carries the entry's timing.
