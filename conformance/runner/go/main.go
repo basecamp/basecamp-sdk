@@ -3263,6 +3263,13 @@ func todoRepetitionParam(body map[string]interface{}) (*basecamp.TodoRepetitionS
 	if !ok {
 		return nil, nil
 	}
+	// The typed value can't tell a blank frequency from a missing one, so the
+	// fixture must spell it: a stop is an explicit "".
+	attrsMap, _ := raw.(map[string]interface{})
+	schedule, _ := attrsMap["schedule"].(map[string]interface{})
+	if _, isString := schedule["frequency"].(string); !isString {
+		return nil, fmt.Errorf("repetition_schedule_attributes: schedule.frequency must be a string")
+	}
 	b, err := json.Marshal(raw)
 	if err != nil {
 		return nil, fmt.Errorf("repetition_schedule_attributes: %w", err)

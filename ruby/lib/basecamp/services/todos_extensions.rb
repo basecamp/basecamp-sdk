@@ -147,6 +147,19 @@ module Basecamp
         )
       end
 
+      # The schedule as sent: a nil member is left out, here and in the
+      # schedule, since a composite never puts null on the wire (SPEC.md §18).
+      # A "" frequency (stop repeating) goes out as is.
+      def schedule_attributes(value)
+        if value.is_a?(Hash)
+          value.compact.to_h do |key, member|
+            [ key, key.to_s == "schedule" && member.is_a?(Hash) ? member.compact : member ]
+          end
+        else
+          value
+        end
+      end
+
       # Makes the dates the PUT sends the dates Basecamp will store. A to-do
       # with a start date always has a due date: Basecamp's +Todo#starts_on=+
       # fills a blank due date with the start date, and a blank due date
@@ -185,7 +198,7 @@ module Basecamp
           due_on: fields.due_on.to_s.empty? ? nil : fields.due_on,
           starts_on: fields.starts_on.to_s.empty? ? nil : fields.starts_on,
           notify: fields.notify ? true : nil,
-          repetition_schedule_attributes: fields.repetition_schedule_attributes,
+          repetition_schedule_attributes: schedule_attributes(fields.repetition_schedule_attributes),
           request_options: request_options
         )
       end

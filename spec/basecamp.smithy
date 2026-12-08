@@ -4660,9 +4660,10 @@ structure ScheduleEntryRecurrence {
 
 /// How a to-do repeats, as written on create and replace. BC3 permits exactly
 /// `schedule` and `repeats_until` (`TodosController#new_todo`). Basecamp
-/// derives the start date, time of day and days the weekly and monthly
-/// frequencies repeat on from the to-do's dates, so they read back in
-/// repetition_schedule rather than being written here.
+/// derives the start date and time of day from the to-do's dates, and the
+/// days for every frequency but `every_day` and a `custom_month` without a
+/// week_instance, which take them from `schedule.days`. What it derives reads
+/// back in repetition_schedule rather than being written here.
 structure TodoRepetitionScheduleAttributes {
   /// The repeating pattern. A frequency of "" (the web form's "Don't
   /// repeat") stops the to-do repeating.

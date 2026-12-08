@@ -228,9 +228,23 @@ export class TodosService extends GeneratedTodosService {
       dueOn: f.dueOn === "" ? undefined : f.dueOn,
       startsOn: f.startsOn === "" ? undefined : f.startsOn,
       notify: f.notify ? true : undefined,
-      repetitionScheduleAttributes: f.repetitionScheduleAttributes ?? undefined,
+      repetitionScheduleAttributes: scheduleAttributes(f.repetitionScheduleAttributes),
     }, requestOptions);
   }
+}
+
+/**
+ * The schedule as sent: a null member is left out, here and in the schedule,
+ * since a composite never puts null on the wire (SPEC.md §18). A `""`
+ * frequency (stop repeating) goes out as is.
+ */
+function scheduleAttributes(
+  value: TodoRepetitionScheduleAttributes | null | undefined,
+): TodoRepetitionScheduleAttributes | undefined {
+  if (value == null) return undefined;
+  const drop = <T extends object>(o: T): T =>
+    Object.fromEntries(Object.entries(o).filter(([, v]) => v !== null)) as T;
+  return { ...drop(value), schedule: drop(value.schedule) };
 }
 
 /**

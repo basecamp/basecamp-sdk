@@ -5,6 +5,7 @@ import com.basecamp.sdk.RequestOptions
 import com.basecamp.sdk.generated.models.Todo
 import com.basecamp.sdk.generated.services.ReplaceTodoBody
 import com.basecamp.sdk.generated.services.UpdateTodoBody
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 
 /**
@@ -163,7 +164,7 @@ class TodosService(client: AccountClient) :
             dueOn = fields.dueOn.ifEmpty { null },
             startsOn = fields.startsOn.ifEmpty { null },
             notify = if (fields.notify) true else null,
-            repetitionScheduleAttributes = fields.repetitionScheduleAttributes,
+            repetitionScheduleAttributes = fields.repetitionScheduleAttributes?.let(::withoutNulls),
         ),
         requestOptions = requestOptions,
     )
@@ -184,3 +185,14 @@ class TodosService(client: AccountClient) :
         return fields
     }
 }
+
+/**
+ * The schedule as sent: a null member is left out, here and in the schedule,
+ * since a composite never puts null on the wire (SPEC.md §18). A `""`
+ * frequency (stop repeating) goes out as is.
+ */
+private fun withoutNulls(attrs: JsonObject): JsonObject = JsonObject(
+    attrs.filterValues { it != JsonNull }.mapValues { (key, value) ->
+        if (key == "schedule" && value is JsonObject) JsonObject(value.filterValues { it != JsonNull }) else value
+    },
+)

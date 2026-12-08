@@ -85,9 +85,10 @@ def _replace_kwargs(fields: dict[str, Any]) -> dict[str, Any]:
 
     Content, description, and both ID lists are always sent (empties
     included, so clears survive the PUT); dates are sent only when
-    non-empty (the server clears an omitted date, and ``""`` is a format
-    error); notify is sent only when True; the repetition schedule is
-    sent only when set, verbatim (a ``""`` frequency included).
+    non-empty (the server clears an omitted date, so omission is how a
+    date is cleared); notify is sent only when True; the repetition
+    schedule is sent only when set, without its None members (a ``""``
+    frequency included).
     """
     for key in ("assignee_ids", "completion_subscriber_ids"):
         if fields[key] is None:
@@ -106,8 +107,15 @@ def _replace_kwargs(fields: dict[str, Any]) -> dict[str, Any]:
 
 def _schedule_attributes(value: TodoRepetitionScheduleAttributes | None) -> dict[str, Any] | None:
     # A plain dict for the generated transport's ``dict`` parameter. A copy,
-    # not a rewrite: a ``""`` frequency (stop repeating) goes out as is.
-    return None if value is None else dict(value)
+    # not a rewrite: a ``""`` frequency (stop repeating) goes out as is. A
+    # None member is left out, here and in the schedule, since a composite
+    # never puts null on the wire (SPEC.md §18).
+    if value is None:
+        return None
+    attrs = {k: v for k, v in value.items() if v is not None}
+    if isinstance(attrs.get("schedule"), dict):
+        attrs["schedule"] = {k: v for k, v in attrs["schedule"].items() if v is not None}
+    return attrs
 
 
 class _TodoEditBase:

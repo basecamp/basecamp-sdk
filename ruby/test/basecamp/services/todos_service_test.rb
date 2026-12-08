@@ -209,9 +209,9 @@ class TodosServiceTest < Minitest::Test
   def repeating_todo(**overrides)
     full_todo(
       "repetition_schedule" => {
-        "frequency" => "every_week", "days" => [ 1 ], "hour" => 9, "minute" => 0,
-        "week_instance" => nil, "week_interval" => 1, "month_interval" => nil,
-        "start_date" => "2024-03-01", "end_date" => nil, "duration" => nil
+        "frequency" => "every_week", "days" => [ 4 ], "hour" => 0, "minute" => 0,
+        "week_instance" => nil, "week_interval" => nil, "month_interval" => nil,
+        "start_date" => "2024-02-01", "end_date" => nil, "duration" => nil
       },
       **overrides
     )
@@ -241,6 +241,16 @@ class TodosServiceTest < Minitest::Test
     captured = stub_todo_get_and_put(todo: repeating_todo)
 
     @account.todos.update(todo_id: 456, repetition_schedule_attributes: { "schedule" => { "frequency" => "" } })
+
+    assert_equal({ "schedule" => { "frequency" => "" } }, captured[:body]["repetition_schedule_attributes"])
+  end
+
+  def test_update_leaves_a_schedules_nil_members_out
+    captured = stub_todo_get_and_put(todo: repeating_todo)
+
+    @account.todos.update(todo_id: 456, repetition_schedule_attributes: {
+      "schedule" => { "frequency" => "", "days" => nil }, "repeats_until" => nil
+    })
 
     assert_equal({ "schedule" => { "frequency" => "" } }, captured[:body]["repetition_schedule_attributes"])
   end
@@ -334,7 +344,7 @@ class TodosServiceTest < Minitest::Test
     typed = Basecamp::Types::Todo.new(todo)
     assert_kind_of Basecamp::Types::RecurrenceSchedule, typed.repetition_schedule
     assert_equal "every_week", typed.repetition_schedule.frequency
-    assert_equal [ 1 ], typed.repetition_schedule.days
+    assert_equal [ 4 ], typed.repetition_schedule.days
   end
 
   def test_edit_clears_description_and_ids_present_and_empty

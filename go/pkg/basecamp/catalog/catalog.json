@@ -2762,7 +2762,7 @@
             "type": "boolean"
           },
           "repetition_schedule_attributes": {
-            "description": "How a to-do repeats, as written on create and replace. BC3 permits exactly\n`schedule` and `repeats_until` (`TodosController#new_todo`). Basecamp\nderives the start date, time of day and days the weekly and monthly\nfrequencies repeat on from the to-do's dates, so they read back in\nrepetition_schedule rather than being written here.",
+            "description": "How a to-do repeats, as written on create and replace. BC3 permits exactly\n`schedule` and `repeats_until` (`TodosController#new_todo`). Basecamp\nderives the start date and time of day from the to-do's dates, and the\ndays for every frequency but `every_day` and a `custom_month` without a\nweek_instance, which take them from `schedule.days`. What it derives reads\nback in repetition_schedule rather than being written here.",
             "properties": {
               "repeats_until": {
                 "description": "The last date the to-do can repeat on, as `YYYY-MM-DD`. Omit it to\nrepeat indefinitely. Reads back as repetition_schedule.end_date.",
@@ -3023,7 +3023,7 @@
             "type": "boolean"
           },
           "repetition_schedule_attributes": {
-            "description": "How a to-do repeats, as written on create and replace. BC3 permits exactly\n`schedule` and `repeats_until` (`TodosController#new_todo`). Basecamp\nderives the start date, time of day and days the weekly and monthly\nfrequencies repeat on from the to-do's dates, so they read back in\nrepetition_schedule rather than being written here.",
+            "description": "How a to-do repeats, as written on create and replace. BC3 permits exactly\n`schedule` and `repeats_until` (`TodosController#new_todo`). Basecamp\nderives the start date and time of day from the to-do's dates, and the\ndays for every frequency but `every_day` and a `custom_month` without a\nweek_instance, which take them from `schedule.days`. What it derives reads\nback in repetition_schedule rather than being written here.",
             "properties": {
               "repeats_until": {
                 "description": "The last date the to-do can repeat on, as `YYYY-MM-DD`. Omit it to\nrepeat indefinitely. Reads back as repetition_schedule.end_date.",
@@ -12812,7 +12812,7 @@
             "type": "boolean"
           },
           "repetition_schedule_attributes": {
-            "description": "How a to-do repeats, as written on create and replace. BC3 permits exactly\n`schedule` and `repeats_until` (`TodosController#new_todo`). Basecamp\nderives the start date, time of day and days the weekly and monthly\nfrequencies repeat on from the to-do's dates, so they read back in\nrepetition_schedule rather than being written here.",
+            "description": "How a to-do repeats, as written on create and replace. BC3 permits exactly\n`schedule` and `repeats_until` (`TodosController#new_todo`). Basecamp\nderives the start date and time of day from the to-do's dates, and the\ndays for every frequency but `every_day` and a `custom_month` without a\nweek_instance, which take them from `schedule.days`. What it derives reads\nback in repetition_schedule rather than being written here.",
             "properties": {
               "repeats_until": {
                 "description": "The last date the to-do can repeat on, as `YYYY-MM-DD`. Omit it to\nrepeat indefinitely. Reads back as repetition_schedule.end_date.",

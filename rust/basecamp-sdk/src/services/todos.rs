@@ -1,7 +1,8 @@
 //! Todos: the generated wire methods plus the merge-safe `update` and read-modify-write
 //! `edit` of SPEC §5 "Merge-Safe Write Surface (Todos)".
 //!
-//! `PUT /todos/{todoId}` is a full replace: BC3 clears every writable field the body omits.
+//! `PUT /todos/{todoId}` is a full replace: BC3 clears every writable field the body omits,
+//! except `repetition_schedule_attributes`, which an omitted key keeps.
 //! The composites GET the current todo, change what the caller asked for, and PUT the
 //! whole representation back through [`TodosService::replace`], so hooks observe `GetTodo`
 //! then `ReplaceTodo` under their own identities.

@@ -341,6 +341,14 @@ describe("TodosService", () => {
       expect(put.body.repetition_schedule_attributes).toEqual({ schedule: { frequency: "" } });
     });
 
+    it("leaves a schedule's null members out, keeping the blank-frequency stop", async () => {
+      const put = capturePut(repeating());
+      await client.todos.update(42, {
+        repetitionScheduleAttributes: { schedule: { frequency: "", days: null }, repeats_until: null } as never,
+      });
+      expect(put.body.repetition_schedule_attributes).toEqual({ schedule: { frequency: "" } });
+    });
+
     it("reads a null schedule as unset, never sending null, which Basecamp takes as a stop", async () => {
       const updated = capturePut(repeating());
       await client.todos.update(42, { content: "x", repetitionScheduleAttributes: null as never });

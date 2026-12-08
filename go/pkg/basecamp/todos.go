@@ -264,10 +264,11 @@ type CreateTodoRequest struct {
 }
 
 // TodoRepetitionScheduleAttributes is how a to-do repeats, as written on
-// create, Replace, Update and Edit. Basecamp derives the start date, time of
-// day, and the days the weekly and monthly frequencies repeat on from the
-// to-do's dates, so those read back in Todo.RepetitionSchedule rather than
-// being written here.
+// create, Replace, Update and Edit. Basecamp derives the start date and time
+// of day from the to-do's dates, and the days for every frequency but
+// every_day and a custom_month without a WeekInstance, which take them from
+// Schedule.Days. What it derives reads back in Todo.RepetitionSchedule rather
+// than being written here.
 type TodoRepetitionScheduleAttributes struct {
 	// Schedule is the repetition pattern (required).
 	Schedule TodoRepetitionPattern `json:"schedule"`
@@ -486,8 +487,8 @@ func fieldsFromTodo(t *Todo) *TodoFields {
 // content, description, and both ID lists are always sent (empties included,
 // so clears survive the PUT — the description pointer and slice pointers are
 // non-nil even when empty, which `omitempty` preserves); dates are sent only
-// when non-empty (the server clears an omitted date, and "" is a format
-// error); notify is sent only when true; the repetition schedule is sent only
+// when non-empty (the server clears an omitted date, so omission is how a
+// date is cleared); notify is sent only when true; the repetition schedule is sent only
 // when set (Basecamp keeps one the PUT leaves out).
 func (f *TodoFields) fullBody() (generated.ReplaceTodoJSONRequestBody, error) {
 	if f.Content == "" {

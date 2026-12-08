@@ -58,9 +58,10 @@ module Basecamp
       # @param starts_on [String, nil] starts on (YYYY-MM-DD)
       # @param repetition_schedule_attributes [Hash, nil] How a to-do repeats, as written on create and replace. BC3 permits exactly
       #   `schedule` and `repeats_until` (`TodosController#new_todo`). Basecamp
-      #   derives the start date, time of day and days the weekly and monthly
-      #   frequencies repeat on from the to-do's dates, so they read back in
-      #   repetition_schedule rather than being written here.
+      #   derives the start date and time of day from the to-do's dates, and the
+      #   days for every frequency but `every_day` and a `custom_month` without a
+      #   week_instance, which take them from `schedule.days`. What it derives reads
+      #   back in repetition_schedule rather than being written here.
       # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
       def create_todoset_todo(bucket_id:, todoset_id:, content:, description: nil, assignee_ids: nil, completion_subscriber_ids: nil, notify: nil, due_on: nil, starts_on: nil, repetition_schedule_attributes: nil, request_options: nil)
@@ -117,9 +118,10 @@ module Basecamp
       # @param starts_on [String, nil] starts on (YYYY-MM-DD)
       # @param repetition_schedule_attributes [Hash, nil] How a to-do repeats, as written on create and replace. BC3 permits exactly
       #   `schedule` and `repeats_until` (`TodosController#new_todo`). Basecamp
-      #   derives the start date, time of day and days the weekly and monthly
-      #   frequencies repeat on from the to-do's dates, so they read back in
-      #   repetition_schedule rather than being written here.
+      #   derives the start date and time of day from the to-do's dates, and the
+      #   days for every frequency but `every_day` and a `custom_month` without a
+      #   week_instance, which take them from `schedule.days`. What it derives reads
+      #   back in repetition_schedule rather than being written here.
       # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
       def create(todolist_id:, content:, description: nil, assignee_ids: nil, completion_subscriber_ids: nil, notify: nil, due_on: nil, starts_on: nil, repetition_schedule_attributes: nil, request_options: nil)
@@ -149,9 +151,10 @@ module Basecamp
       # @param starts_on [String, nil] starts on (YYYY-MM-DD)
       # @param repetition_schedule_attributes [Hash, nil] How a to-do repeats, as written on create and replace. BC3 permits exactly
       #   `schedule` and `repeats_until` (`TodosController#new_todo`). Basecamp
-      #   derives the start date, time of day and days the weekly and monthly
-      #   frequencies repeat on from the to-do's dates, so they read back in
-      #   repetition_schedule rather than being written here.
+      #   derives the start date and time of day from the to-do's dates, and the
+      #   days for every frequency but `every_day` and a `custom_month` without a
+      #   week_instance, which take them from `schedule.days`. What it derives reads
+      #   back in repetition_schedule rather than being written here.
       # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
       def replace(todo_id:, content:, description: nil, assignee_ids: nil, completion_subscriber_ids: nil, notify: nil, due_on: nil, starts_on: nil, repetition_schedule_attributes: nil, request_options: nil)

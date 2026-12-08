@@ -519,7 +519,7 @@ class TodosServiceTest {
     private val repeatingExtras = """
         "due_on": "2024-03-01",
         "repetition_schedule": {
-            "frequency": "every_week", "days": [1], "hour": 9, "minute": 0,
+            "frequency": "every_week", "days": [5], "hour": 0, "minute": 0,
             "week_instance": null, "week_interval": null, "month_interval": null,
             "start_date": "2024-03-01", "end_date": null, "duration": null
         }
@@ -562,6 +562,20 @@ class TodosServiceTest {
         val stop = buildJsonObject {
             putJsonObject("schedule") { put("frequency", RecurrenceFrequency("").value) }
         }
+
+        client.forAccount("12345").todos.update(42, UpdateTodoBody(repetitionScheduleAttributes = stop))
+
+        val sent = capture.putBody!!["repetition_schedule_attributes"]
+        assertEquals(Json.parseToJsonElement("""{"schedule":{"frequency":""}}"""), sent)
+
+        client.close()
+    }
+
+    @Test
+    fun updateLeavesScheduleNullMembersOut() = runTest {
+        val capture = WriteCapture()
+        val client = captureClient(capture)
+        val stop = Json.parseToJsonElement("""{"schedule":{"frequency":"","days":null},"repeats_until":null}""").jsonObject
 
         client.forAccount("12345").todos.update(42, UpdateTodoBody(repetitionScheduleAttributes = stop))
 
@@ -671,9 +685,9 @@ class TodosServiceTest {
 
         val schedule = client.forAccount("12345").todos.get(todoId = 42).repetitionSchedule
         assertEquals(RecurrenceFrequency.EVERY_WEEK, schedule?.frequency)
-        assertEquals(listOf(1), schedule?.days)
+        assertEquals(listOf(5), schedule?.days)
         assertEquals("2024-03-01", schedule?.startDate.toString())
-        assertEquals(9, schedule?.hour)
+        assertEquals(0, schedule?.hour)
 
         client.close()
     }

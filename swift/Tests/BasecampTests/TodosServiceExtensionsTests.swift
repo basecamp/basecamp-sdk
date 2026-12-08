@@ -56,7 +56,7 @@ private final class OperationRecorder: BasecampHooks, @unchecked Sendable {
 func repeatingTodoJSON() -> [String: Any] {
     var todo = fullTodoJSON()
     todo["repetition_schedule"] = [
-        "frequency": "every_week", "days": [1], "hour": 0, "minute": 0,
+        "frequency": "every_week", "days": [4], "hour": 0, "minute": 0,
         "week_instance": NSNull(), "week_interval": NSNull(), "month_interval": NSNull(),
         "start_date": "2024-02-01", "duration": NSNull(), "end_date": NSNull(),
     ] as [String: Any]
@@ -327,7 +327,7 @@ final class TodosServiceExtensionsTests: XCTestCase {
 
         let schedule = try XCTUnwrap(todo.repetitionSchedule)
         XCTAssertEqual(schedule.frequency, .everyWeek)
-        XCTAssertEqual(schedule.days, [1])
+        XCTAssertEqual(schedule.days, [4])
         XCTAssertEqual(schedule.startDate.description, "2024-02-01")
         XCTAssertNil(schedule.weekInterval)
         XCTAssertNil(schedule.endDate)

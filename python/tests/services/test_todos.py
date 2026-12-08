@@ -409,6 +409,18 @@ class TestRepetitionSchedule:
         assert raw["repetition_schedule_attributes"] == {"schedule": {"frequency": ""}}
 
     @respx.mock
+    def test_update_leaves_a_schedules_none_members_out(self):
+        put_route = _mock_todo_routes(_todo())
+
+        _sync_todos().update(
+            todo_id=42,
+            repetition_schedule_attributes={"schedule": {"frequency": "", "days": None}, "repeats_until": None},
+        )
+
+        raw = json.loads(put_route.calls[-1].request.content)
+        assert raw["repetition_schedule_attributes"] == {"schedule": {"frequency": ""}}
+
+    @respx.mock
     def test_edit_schedule_is_write_only(self):
         put_route = _mock_todo_routes(_todo(repetition_schedule=load_fixture("todos/get.json")["repetition_schedule"]))
 
