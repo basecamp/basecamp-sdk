@@ -1883,6 +1883,17 @@ func TestTodo_DecodesRepetitionSchedule(t *testing.T) {
 	}
 }
 
+// putBody returns the body of a composite's PUT, failing unless the composite made
+// exactly its GET and then its PUT, so an assertion on the body can't pass on a write
+// that never happened.
+func putBody(t *testing.T, reqs []capturedTodoRequest) map[string]any {
+	t.Helper()
+	if len(reqs) != 2 || reqs[0].method != "GET" || reqs[1].method != "PUT" {
+		t.Fatalf("expected GET then PUT, got %+v", reqs)
+	}
+	return reqs[1].body
+}
+
 func TestTodosService_UpdateSendsRepetitionScheduleOnlyWhenSet(t *testing.T) {
 	// The fixture's to-do repeats, so a leaked read shape would show.
 	fixture := loadTodosFixture(t, "get.json")
@@ -1892,7 +1903,7 @@ func TestTodosService_UpdateSendsRepetitionScheduleOnlyWhenSet(t *testing.T) {
 		if _, err := svc.Update(context.Background(), 1069479520, &UpdateTodoRequest{Content: "x"}); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
-		body := (*reqs)[len(*reqs)-1].body
+		body := putBody(t, *reqs)
 		for _, key := range []string{"repetition_schedule_attributes", "repetition_schedule"} {
 			if _, ok := body[key]; ok {
 				t.Errorf("expected %s omitted, got %v", key, body[key])
@@ -1912,7 +1923,7 @@ func TestTodosService_UpdateSendsRepetitionScheduleOnlyWhenSet(t *testing.T) {
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
-		body := (*reqs)[len(*reqs)-1].body
+		body := putBody(t, *reqs)
 		want := `{"repeats_until":"2024-06-30","schedule":{"frequency":"custom_week","week_interval":2}}`
 		if got := todoRepetitionBodyJSON(t, body); got != want {
 			t.Errorf("repetition_schedule_attributes = %s, want %s", got, want)
@@ -1930,7 +1941,7 @@ func TestTodosService_UpdateSendsRepetitionScheduleOnlyWhenSet(t *testing.T) {
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
-		body := (*reqs)[len(*reqs)-1].body
+		body := putBody(t, *reqs)
 		want := `{"schedule":{"frequency":""}}`
 		if got := todoRepetitionBodyJSON(t, body); got != want {
 			t.Errorf("repetition_schedule_attributes = %s, want %s", got, want)
@@ -1971,7 +1982,7 @@ func TestTodosService_EditSendsRepetitionScheduleOnlyWhenSet(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if _, ok := (*reqs)[len(*reqs)-1].body["repetition_schedule_attributes"]; ok {
+	if _, ok := putBody(t, *reqs)["repetition_schedule_attributes"]; ok {
 		t.Error("expected repetition_schedule_attributes omitted when the closure leaves it unset")
 	}
 
@@ -1983,7 +1994,7 @@ func TestTodosService_EditSendsRepetitionScheduleOnlyWhenSet(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if got, want := todoRepetitionBodyJSON(t, (*reqs)[len(*reqs)-1].body), `{"schedule":{"frequency":""}}`; got != want {
+	if got, want := todoRepetitionBodyJSON(t, putBody(t, *reqs)), `{"schedule":{"frequency":""}}`; got != want {
 		t.Errorf("repetition_schedule_attributes = %s, want %s", got, want)
 	}
 }
@@ -2033,7 +2044,7 @@ func TestTodosService_UpdateSettlesDates(t *testing.T) {
 		if _, err := svc.Update(context.Background(), 1069479520, &UpdateTodoRequest{StartsOn: "2024-02-01"}); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
-		body := (*reqs)[len(*reqs)-1].body
+		body := putBody(t, *reqs)
 		if body["starts_on"] != "2024-02-01" || body["due_on"] != "2024-02-01" {
 			t.Errorf("expected starts_on and due_on 2024-02-01, got %v and %v", body["starts_on"], body["due_on"])
 		}
@@ -2044,7 +2055,7 @@ func TestTodosService_UpdateSettlesDates(t *testing.T) {
 		if _, err := svc.Update(context.Background(), 1069479520, &UpdateTodoRequest{StartsOn: "2022-11-20"}); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
-		body := (*reqs)[len(*reqs)-1].body
+		body := putBody(t, *reqs)
 		if body["starts_on"] != "2022-11-20" || body["due_on"] != "2022-12-01" {
 			t.Errorf("expected starts_on 2022-11-20 and due_on 2022-12-01, got %v and %v", body["starts_on"], body["due_on"])
 		}
@@ -2076,9 +2087,12 @@ func TestTodosService_EditSettlesDates(t *testing.T) {
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
-			body := (*reqs)[len(*reqs)-1].body
-			if body["due_on"] != tc.dueOn || body["starts_on"] != tc.start {
-				t.Errorf("due_on, starts_on = %v, %v; want %v, %v", body["due_on"], body["starts_on"], tc.dueOn, tc.start)
+			body := putBody(t, *reqs)
+			for key, want := range map[string]any{"due_on": tc.dueOn, "starts_on": tc.start} {
+				got, sent := body[key]
+				if sent != (want != nil) || got != want {
+					t.Errorf("%s = %v (sent %v); want %v", key, got, sent, want)
+				}
 			}
 		})
 	}

@@ -1643,7 +1643,9 @@ structure CreateTodosetTodoInput {
 /// The request body is the todo's full writable state: any writable field
 /// omitted from the request is cleared server-side (empty/missing
 /// assignee_ids clears assignees, missing description clears it, and so
-/// on). content is required — a request without it is rejected.
+/// on), except repetition_schedule_attributes: a request that omits it
+/// keeps the to-do's current schedule. content is required — a request
+/// without it is rejected.
 /// To set some fields while preserving the rest, use the SDK's merge-safe
 /// update or edit methods, which GET the current todo and PUT the full
 /// representation back. Those read-modify-write helpers are not atomic:
@@ -2515,8 +2517,8 @@ structure Todo {
   /// partial emits it under `if recording.repeating?`. The same ten keys a
   /// recurring schedule entry reads back (`RecurrenceSchedule#as_json`). For a
   /// to-do, hour and minute are 0, start_date is the date it repeats from
-  /// (starts_on, or due_on when it has no start date), end_date is its
-  /// repeats_until, and duration is null. Write it back through
+  /// (starts_on, or due_on when it has no start date), end_date is the last
+  /// date it can repeat on or null for no end, and duration is null. Write it back through
   /// repetition_schedule_attributes, not under this name.
   repetition_schedule: RecurrenceSchedule
 
@@ -4686,8 +4688,9 @@ structure TodoRepetitionPattern {
   /// `every_day_of_month` and a `custom_month` with a week_instance.
   days: IntegerList
 
-  /// For `custom_month`: the week of the month, 1 through 4, or -1 for the
-  /// last, to repeat on that week's weekday of the start date.
+  /// For `every_month` (1 when omitted) and `custom_month`: the week of the
+  /// month, 1 through 4, or -1 for the last, to repeat on that week's weekday
+  /// of the start date.
   week_instance: Integer
 
   /// For `custom_week`, and required there: repeat every 2 through 12 weeks.

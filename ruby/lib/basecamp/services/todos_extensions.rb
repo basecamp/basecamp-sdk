@@ -128,6 +128,7 @@ module Basecamp
       # {MergeSafe} and #576.
       def fields_from_todo(todo)
         body = MergeSafe.require_hash(todo, record: "Todo", operation: "GetTodo", escape: ESCAPE_HATCH)
+        due_on = MergeSafe.writable_string(body, "due_on", record: "Todo", escape: ESCAPE_HATCH)
         TodoFields.new(
           content: MergeSafe.writable_string(body, "content", record: "Todo", escape: ESCAPE_HATCH),
           description: MergeSafe.writable_string(body, "description", record: "Todo", escape: ESCAPE_HATCH),
@@ -135,8 +136,11 @@ module Basecamp
           completion_subscriber_ids: MergeSafe.writable_id_list(
             body, "completion_subscribers", record: "Todo", escape: ESCAPE_HATCH
           ),
-          due_on: MergeSafe.writable_string(body, "due_on", record: "Todo", escape: ESCAPE_HATCH),
-          starts_on: MergeSafe.writable_string(body, "starts_on", record: "Todo", escape: ESCAPE_HATCH),
+          due_on: due_on,
+          # A start date with no due date is a legacy row Basecamp heals on its next save by dropping the start date
+          # (bc3 +Todo+), so it reads as no start date: a write that leaves it
+          # untouched sends neither date.
+          starts_on: due_on.to_s.empty? ? "" : MergeSafe.writable_string(body, "starts_on", record: "Todo", escape: ESCAPE_HATCH),
           notify: false
         )
       end

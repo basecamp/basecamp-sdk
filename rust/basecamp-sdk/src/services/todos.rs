@@ -20,6 +20,12 @@ use crate::generated::types::{ReplaceTodoRequestContent, Todo, TodoRepetitionSch
 use crate::services::DateChange;
 use crate::types::Date;
 
+// The generator derives `Eq` for enums only. Every member of the two schedule types is
+// `Eq` (a frequency, dates and integer lists), so they are too, which keeps
+// `UpdateTodoRequest` and `TodoFields` deriving it as they did before the schedule.
+impl Eq for TodoRepetitionScheduleAttributes {}
+impl Eq for crate::generated::types::TodoRepetitionPattern {}
+
 /// The fields a merge-safe [`TodosService::update`] may set. A `None` member is left
 /// untouched on the todo, guaranteed; a `Some` member is written, so `Some(String::new())`
 /// and `Some(vec![])` clear. A repeating to-do keeps its schedule unless
@@ -28,7 +34,7 @@ use crate::types::Date;
 ///
 /// Dates follow what Basecamp stores (SPEC.md §5): clearing `due_on` clears `starts_on`
 /// too, and a `starts_on` on a to-do with no due date becomes its `due_on` as well.
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct UpdateTodoRequest {
     /// Text content. The server rejects an empty one.
     pub content: Option<String>,
@@ -53,7 +59,7 @@ pub struct UpdateTodoRequest {
 /// A todo's full writable state, handed to the [`TodosService::edit`] closure. The whole
 /// value is PUT back, so clearing a field means setting it empty — `""`, `vec![]` or
 /// `None` — there is no third state.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TodoFields {
     /// Text content. The server rejects an empty one.
     pub content: String,
@@ -86,7 +92,10 @@ impl TodoFields {
             assignee_ids: ids_of(todo.assignees.as_deref()),
             completion_subscriber_ids: ids_of(todo.completion_subscribers.as_deref()),
             due_on: todo.due_on,
-            starts_on: todo.starts_on,
+            // A start date with no due date is a legacy row Basecamp heals on its next save by dropping the start date
+            // (bc3 `Todo`), so it reads as no start date: a write that leaves it
+            // untouched sends neither date.
+            starts_on: todo.due_on.and(todo.starts_on),
             notify: false,
             repetition_schedule_attributes: None,
         }

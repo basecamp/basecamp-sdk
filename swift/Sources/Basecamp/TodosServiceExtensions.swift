@@ -74,7 +74,10 @@ public struct TodoFields: Sendable {
         // A `CalendarDate` re-renders exactly the YYYY-MM-DD it decoded, so
         // the date this composite resends is byte-identical to the one read.
         dueOn = todo.dueOn?.description ?? ""
-        startsOn = todo.startsOn?.description ?? ""
+        // A start date with no due date is a legacy row Basecamp heals on its next save by dropping the start date
+        // (bc3 `Todo`), so it reads as no start date: a write that leaves it
+        // untouched sends neither date.
+        startsOn = todo.dueOn == nil ? "" : todo.startsOn?.description ?? ""
         notify = false
         repetitionScheduleAttributes = nil
     }

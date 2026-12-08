@@ -124,7 +124,10 @@ export class TodosService extends GeneratedTodosService {
     if (req.dueOn !== undefined) fields.dueOn = req.dueOn;
     if (req.startsOn !== undefined) fields.startsOn = req.startsOn;
     if (req.notify !== undefined) fields.notify = req.notify;
-    if (req.repetitionScheduleAttributes !== undefined) {
+    // null reads as unset, as nil and None do in the Ruby and Python
+    // composites: a composite never sends null (SPEC.md §18), and Basecamp
+    // would take it as a stop.
+    if (req.repetitionScheduleAttributes != null) {
       fields.repetitionScheduleAttributes = req.repetitionScheduleAttributes;
     }
     return this.putFields(todoId, settleDates(fields, currentDueOn), requestOptions);
@@ -193,13 +196,17 @@ export class TodosService extends GeneratedTodosService {
       escape: ESCAPE,
     });
     const opts = { record: "Todo", escape: ESCAPE };
+    const dueOn = writableString(current, "due_on", opts);
     return {
       content: writableString(current, "content", opts),
       description: writableString(current, "description", opts),
       assigneeIds: writableIdList(current, "assignees", opts),
       completionSubscriberIds: writableIdList(current, "completion_subscribers", opts),
-      dueOn: writableString(current, "due_on", opts),
-      startsOn: writableString(current, "starts_on", opts),
+      dueOn,
+      // A start date with no due date is a legacy row Basecamp heals on its next save by dropping the start date
+      // (bc3 `Todo`), so it reads as no start date: a write that leaves it
+      // untouched sends neither date.
+      startsOn: dueOn === "" ? "" : writableString(current, "starts_on", opts),
       notify: false,
     };
   }
@@ -219,7 +226,7 @@ export class TodosService extends GeneratedTodosService {
       dueOn: f.dueOn === "" ? undefined : f.dueOn,
       startsOn: f.startsOn === "" ? undefined : f.startsOn,
       notify: f.notify ? true : undefined,
-      repetitionScheduleAttributes: f.repetitionScheduleAttributes,
+      repetitionScheduleAttributes: f.repetitionScheduleAttributes ?? undefined,
     }, requestOptions);
   }
 }

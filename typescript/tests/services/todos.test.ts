@@ -301,16 +301,23 @@ describe("TodosService", () => {
       },
     });
 
+    // The body of the composite's last PUT. Reading it before any PUT throws, so an
+    // assertion on it can't pass on a write that never happened.
     const capturePut = (getBody: object) => {
-      const captured: { body: Record<string, unknown> } = { body: {} };
+      let last: Record<string, unknown> | undefined;
       server.use(
         http.get(`${BASE_URL}/todos/42.json`, () => HttpResponse.json(getBody as JsonBodyType)),
         http.put(`${BASE_URL}/todos/42.json`, async ({ request }) => {
-          captured.body = (await request.json()) as Record<string, unknown>;
+          last = (await request.json()) as Record<string, unknown>;
           return HttpResponse.json(getBody as JsonBodyType);
         })
       );
-      return captured;
+      return {
+        get body(): Record<string, unknown> {
+          if (last === undefined) throw new Error("the composite made no PUT");
+          return last;
+        },
+      };
     };
 
     it("never sends a repeating to-do's schedule back unless it is set", async () => {
@@ -332,6 +339,29 @@ describe("TodosService", () => {
 
       await client.todos.update(42, { repetitionScheduleAttributes: { schedule: { frequency: "" } } });
       expect(put.body.repetition_schedule_attributes).toEqual({ schedule: { frequency: "" } });
+    });
+
+    it("reads a null schedule as unset, never sending null, which Basecamp takes as a stop", async () => {
+      const put = capturePut(repeating());
+      await client.todos.update(42, { content: "x", repetitionScheduleAttributes: null as never });
+      expect(put.body).not.toHaveProperty("repetition_schedule_attributes");
+
+      await client.todos.edit(42, (t) => {
+        t.repetitionScheduleAttributes = null as never;
+      });
+      expect(put.body).not.toHaveProperty("repetition_schedule_attributes");
+    });
+
+    it("drops a legacy start date with no due date rather than making it a due date", async () => {
+      const legacy = { ...fullTodo(), due_on: null, starts_on: "2024-01-20" };
+      const put = capturePut(legacy);
+      await client.todos.update(42, { content: "Retitled" });
+      expect(put.body).not.toHaveProperty("due_on");
+      expect(put.body).not.toHaveProperty("starts_on");
+
+      await client.todos.update(42, { startsOn: "2024-02-01" });
+      expect(put.body.starts_on).toBe("2024-02-01");
+      expect(put.body.due_on).toBe("2024-02-01");
     });
 
     it("makes a start date on an undated to-do its due date too", async () => {

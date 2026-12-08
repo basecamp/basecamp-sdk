@@ -140,7 +140,10 @@ class TodosService(client: AccountClient) :
         // A CalendarDate renders as the YYYY-MM-DD it was read from, so an
         // untouched date is resent byte-identical.
         dueOn = todo.dueOn?.toString() ?: "",
-        startsOn = todo.startsOn?.toString() ?: "",
+        // A start date with no due date is a legacy row Basecamp heals on its next save by dropping the start date
+        // (bc3 `Todo`), so it reads as no start date: a write that leaves it
+        // untouched sends neither date.
+        startsOn = if (todo.dueOn == null) "" else todo.startsOn?.toString() ?: "",
     )
 
     /**

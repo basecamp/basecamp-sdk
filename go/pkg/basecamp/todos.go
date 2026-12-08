@@ -463,7 +463,12 @@ func fieldsFromTodo(t *Todo) *TodoFields {
 		AssigneeIDs:             make([]int64, 0, len(t.Assignees)),
 		CompletionSubscriberIDs: make([]int64, 0, len(t.CompletionSubscribers)),
 		DueOn:                   t.DueOn,
-		StartsOn:                t.StartsOn,
+	}
+	// A start date with no due date is a legacy row Basecamp heals on its next save by dropping the start date
+	// (bc3 Todo), so it reads as no start date: a write that leaves it
+	// untouched sends neither date.
+	if t.DueOn != "" {
+		f.StartsOn = t.StartsOn
 	}
 	for _, p := range t.Assignees {
 		f.AssigneeIDs = append(f.AssigneeIDs, p.ID)
