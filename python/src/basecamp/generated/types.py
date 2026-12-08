@@ -2571,12 +2571,19 @@ class TimelineAttachment(TypedDict):
     width: NotRequired[Optional[int | float]]
 
 
+class TimelineBucket(TypedDict):
+    app_url: NotRequired[str]
+    id: int
+    name: str
+    url: NotRequired[str]
+
+
 class TimelineEvent(TypedDict):
     action: NotRequired[str]
     app_url: NotRequired[str]
     attachments: NotRequired[list[TimelineAttachment]]
     avatars_sample: NotRequired[list[str]]
-    bucket: NotRequired[TodoBucket]
+    bucket: NotRequired[TimelineBucket]
     created_at: NotRequired[DateTimeString]
     creator: NotRequired[Person]
     data: NotRequired[TimelineEventData]

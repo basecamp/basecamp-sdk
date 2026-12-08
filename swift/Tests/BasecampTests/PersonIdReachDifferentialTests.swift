@@ -261,6 +261,7 @@ final class PersonIdReachDifferentialTests: XCTestCase {
         ("TemplateLibraryTodolists", Basecamp.TemplateLibraryTodolists.self),
         ("Templatification", Basecamp.Templatification.self),
         ("TimelineAttachment", Basecamp.TimelineAttachment.self),
+        ("TimelineBucket", Basecamp.TimelineBucket.self),
         ("TimelineEvent", Basecamp.TimelineEvent.self),
         ("TimelineEventData", Basecamp.TimelineEventData.self),
         ("TimesheetEntry", Basecamp.TimesheetEntry.self),

@@ -33,7 +33,8 @@ func TestTimelineEvent_Unmarshal(t *testing.T) {
 		"bucket": {
 			"id": 456,
 			"name": "Test Project",
-			"type": "Project"
+			"url": "https://3.basecampapi.com/123/projects/456.json",
+			"app_url": "https://3.basecamp.com/123/projects/456"
 		}
 	}`
 
@@ -74,6 +75,9 @@ func TestTimelineEvent_Unmarshal(t *testing.T) {
 	}
 	if event.Bucket.Name != "Test Project" {
 		t.Errorf("expected Bucket.Name 'Test Project', got %q", event.Bucket.Name)
+	}
+	if event.Bucket.AppURL != "https://3.basecamp.com/123/projects/456" {
+		t.Errorf("expected Bucket.AppURL, got %q", event.Bucket.AppURL)
 	}
 
 	// Check timestamp
@@ -545,7 +549,7 @@ func timelineEventJSON(id int) string {
 		"url": "https://example.com/event/%d.json",
 		"app_url": "https://example.com/event/%d",
 		"creator": {"id": 1, "name": "User"},
-		"bucket": {"id": 1, "name": "Project", "type": "Project"}
+		"bucket": {"id": 1, "name": "Project", "url": "https://example.com/projects/1.json", "app_url": "https://example.com/projects/1"}
 	}`, id, id, id, id)
 }
 
@@ -698,7 +702,12 @@ func TestProgress_SinglePage(t *testing.T) {
 	}
 
 	if len(result.Events) != 5 {
-		t.Errorf("expected 5 events (single page), got %d", len(result.Events))
+		t.Fatalf("expected 5 events (single page), got %d", len(result.Events))
+	}
+	// A timeline event's bucket is id, name, url and app_url, with no type.
+	if b := result.Events[0].Bucket; b == nil || b.ID != 1 || b.Name != "Project" ||
+		b.URL != "https://example.com/projects/1.json" || b.AppURL != "https://example.com/projects/1" || b.Type != "" {
+		t.Errorf("expected bucket {1, Project, url, app_url} with no type, got %+v", b)
 	}
 	if result.Meta.TotalCount != 12 {
 		t.Errorf("expected TotalCount 12, got %d", result.Meta.TotalCount)

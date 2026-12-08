@@ -11,7 +11,7 @@ public struct TimelineEvent: Codable, Sendable {
     public var appUrl: String?
     public var attachments: [TimelineAttachment]?
     public var avatarsSample: [String]?
-    public var bucket: TodoBucket?
+    public var bucket: TimelineBucket?
     public var createdAt: Date?
     public var creator: Person?
     public var data: TimelineEventData?
@@ -28,7 +28,7 @@ public struct TimelineEvent: Codable, Sendable {
         appUrl: String? = nil,
         attachments: [TimelineAttachment]? = nil,
         avatarsSample: [String]? = nil,
-        bucket: TodoBucket? = nil,
+        bucket: TimelineBucket? = nil,
         createdAt: Date? = nil,
         creator: Person? = nil,
         data: TimelineEventData? = nil,
@@ -63,7 +63,7 @@ public struct TimelineEvent: Codable, Sendable {
         self.appUrl = try container.decodeIfPresent(String.self, forKey: "appUrl")
         self.attachments = try container.decodeIfPresent([TimelineAttachment].self, forKey: "attachments")
         self.avatarsSample = try container.decodeIfPresent([String].self, forKey: "avatarsSample")
-        self.bucket = try container.decodeIfPresent(TodoBucket.self, forKey: "bucket")
+        self.bucket = try container.decodeIfPresent(TimelineBucket.self, forKey: "bucket")
         self.createdAt = try container.decodeWireInstantIfPresent(forKey: "createdAt")
         self.creator = try container.decodeIfPresent(Person.self, forKey: "creator")
         self.data = try container.decodeIfPresent(TimelineEventData.self, forKey: "data")
