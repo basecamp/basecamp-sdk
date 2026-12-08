@@ -4616,6 +4616,7 @@ The following are must-pass criteria from the rubric. Each maps to a spec sectio
 | `sync-api-version-check` | `API_VERSION` constants match `openapi.json` `info.version` across all SDKs |
 | `doc-constants-check` | Constants restated in prose match their sources: `@api-version`-marked spans vs. `openapi.json` `info.version`, `@bc3-pin`-marked spans vs. `spec/api-provenance.json`, and §19's `@assertion-types` table vs. `conformance/schema.json`. Only marked spans are checked — `spec/api-gaps/` cites historical bc3 SHAs on purpose — and `spec/doc-constants.json` commits the exact per-file marker count, so neither deleting a marker nor adding an unrecorded one can silence the gate. It also bounds, by count and with a reason, the files allowed to name today's pin unmarked. `make sync-api-version` rewrites the two scalar constants, except in files listed `.writerExcludes` |
 | `url-routes-check` | `go/pkg/basecamp/url-routes.json` (embedded via `//go:embed`) matches regeneration from `openapi.json` |
+| `resource-routes-check` | The URL resolver's route table (`spec/resource-routes.json` and its emitted copies) matches regeneration from `openapi.json`, and holds §25's invariants: GET reads, exact labels, no two paths matching one URL, bc3 evidence for every path |
 | `go-check-drift` | Go generated services match current OpenAPI spec |
 | `kt-check-drift` | Kotlin generated services match current OpenAPI spec (operation-level coverage) |
 | `rs-check-drift` | Rust generated code matches current OpenAPI spec (regenerate + diff) |
@@ -6486,11 +6487,9 @@ requests. This section makes them first-class: a link is a typed value on the
 model, and each kind of link has a closed set of generated methods that send
 one operation's method, body and response contract to it.
 
-The URL-to-resource resolver — mapping an arbitrary Basecamp URL (a deep link,
-an `app_url`) to the operation that reads it — is **not** part of this section
-and is not implemented. It answers a different question (what is this URL?)
-than a link does (what can I do with it?), and needs routing knowledge this
-design deliberately keeps out of the SDKs. It is tracked as future work.
+Mapping an arbitrary Basecamp URL (a deep link, an `app_url`) to the resource it
+names is §25's resolver, not this section. It answers a different question (what
+is this URL?) than a link does (what can I do with it?), and never sends the URL.
 
 ### Model `[static]`
 
@@ -6709,6 +6708,311 @@ rewritten; any other host is refused.
 - The five operations added for this section (`BookmarkReadable`,
   `MarkReadableUnread`, `MarkReadableRead`, `StarBucket`, `UnstarBucket`) are
   served by bc3 but not documented in `doc/api`.
+
+---
+
+## §25. URL Resolution
+
+### What This Is
+
+Native apps get Basecamp URLs they did not ask for: a tapped deep link, a push
+notification's target, an `app_url` in a response, a URL pasted into a message.
+For years each app matched them with hand-written patterns, which broke whenever a
+route moved and never agreed with each other. The resolver answers one question,
+**which modeled read does this URL address?**, offline and without guessing: either
+a typed resource reference (the kind, the read's ids, and the generated operation)
+or a typed reason it addresses nothing the SDK can read.
+
+It is a different question from §24's. A link says what can be *done* with a URL
+the server handed out for that purpose, and is sent verbatim. A resolved URL is
+never sent: the caller reads the resource through the named generated operation,
+with the ids the resolver returns.
+
+A `Resource` result is the *modeled address* the URL spells, not a promise about
+what bc3 will serve there. bc3 redirects some addresses (a recurring entry's bare
+path to an occurrence, a Ping's `chats/{id}` to `circles/{id}`), and the record
+may since have been moved, trashed or never existed; the generated read is what
+finds out.
+
+### Model `[static]`
+
+The routing knowledge lives in the spec, once. A read operation a URL can address
+carries `@basecampResourceRoute(kind, paths)` (`spec/basecamp-traits.smithy`,
+projected as `x-basecamp-resource-route`):
+
+- `kind` names the resource (`Todo`, `CampfireLine`). Kinds are unique: one
+  kind, one read operation. The kind is named for what the read returns:
+  `GetTodolistOrGroup`'s kind is `TodolistOrGroup`, because bc3 spells a list
+  and a group the same way.
+- `paths` lists further URL paths that address it, relative to the account
+  segment, in `@http` label syntax: `buckets/{bucketId}/todos/{todoId}`. The
+  operation's own `@http` URI, account segment and `.json` removed, always
+  addresses it and is not repeated.
+
+A label in a path is one of the operation's own path labels (other than
+`accountId`) or the reserved `{bucketId}`, the project the URL is scoped by
+(where the operation itself takes `bucketId`, as `GetChatbot` does, it is
+both). Every one of the operation's labels appears in every path, so a match
+always yields everything the read needs. Two labels may share one segment around a
+literal `@` (`buckets/{bucketId}/chats/{campfireId}@{lineId}`, the web app's
+"around this line" page, which is a line's `app_url`; a Ping line's
+`circles/{bucketId}@{recordingId}` resolves as a `Recording`, because no line
+read takes a line without its chat and bc3 documents `GetRecording` for Ping
+lines).
+
+`scripts/generate-resource-routes` derives `spec/resource-routes.json` from
+`openapi.json` as part of `make generate`: every kind, its operation, its labels
+in `@http` order with their types, and its paths, plus the origin families
+below. That file is the roster; this section does not restate it. The same script
+emits it as source for each SDK that resolves (Go today:
+`go/pkg/basecamp/resource_routes_gen.go`), so no SDK reads JSON at runtime, and
+`resource-routes-check` regenerates and diffs every emitted copy. The matching
+algorithm below is the only hand-written part. `scripts/check-resource-routes.rb` (run by
+`make check`) holds the invariants:
+
+- the artifact matches regeneration from `openapi.json`;
+- every trait sits on a GET with no request body whose only required input is
+  its path labels; kinds are unique; every path's labels are exactly the operation's
+  labels, plus optional `{bucketId}`, in the operation's order (bc3's routes
+  name no label, so order is what binds a documented position to a name);
+  every label is an integer id or an ISO 8601 date (today only
+  `GetScheduleEntryOccurrence`'s `date`);
+- no two paths, of one kind or two, can match the same URL path under the matching
+  rules below, so match order never matters;
+- every path, an operation's own included, is a GET route bc3 documents
+  (`spec/bc3-routes.json`, a label read as `:id`) or is listed in
+  `spec/resource-route-allowlist.yml` with the `config/routes.rb` draw that
+  serves it and the bc3 revision that was read. A `bc3-route-parity` waiver is
+  not evidence: an operation's own path that parity waives needs a documented
+  route or an allowlisted draw like any other.
+
+Where the paths come from (bc3 `config/routes.rb`, the `route` methods of
+`app/models/**`, and the response examples in `doc/api/sections`): an `app_url`
+is usually `readable_url`/`recordable_url`, which spells a recording
+`buckets/:bucket_id/<plural>/:id` unless its recordable overrides `route`
+(Campfire lines, gauge needles, timesheet entries, hill versions, …); the flat
+paths the spec's operations use are bc3's "canonical unscoped routes" to the same
+controllers; and most `url`s bc3 renders in API responses are still the
+bucket-scoped spelling with `.json`.
+
+### Result `[conformance]`
+
+```
+UNION ResolvedUrl
+  Resource(kind, operation, account_id, bucket_id?, params, anchor?)
+      kind        : ResourceKind     -- generated closed enum, one value per kind
+      operation   : String           -- the operation id, e.g. "GetTodo"
+      account_id  : String           -- as bc3 writes it in a path: decimal, zero-padded to 7 digits
+      bucket_id   : Int?             -- from {bucketId}; absent otherwise (a Project's id is its projectId param)
+      params      : ordered (label → Int | Date)  -- the operation's labels other than
+                                                    -- accountId, in @http order
+      anchor      : Int?             -- an unverified focus id from "#__recording_<id>"
+  OtherAccount(account_id)           -- an address in an account other than this client's
+  Unrecognized(account_id?)          -- this client's Basecamp, but no modeled read
+  Foreign                            -- not one of this client's Basecamp origins
+  Invalid                            -- not a URL the resolver will read (step 1)
+END
+```
+
+`Int` is an id from 1 to 2^53 − 1 in every SDK. Basecamp's ids are far below
+that; the bound is the largest every SDK's generated reads take without rounding
+(TypeScript's take `number`, §10), so all seven return one result for one URL,
+and a larger id is `Unrecognized`, never rounded. `Date` is a calendar date,
+written ISO 8601 `YYYY-MM-DD` wherever the SDK holds it as a string, which is the
+`date` `GetScheduleEntryOccurrence` takes. `params` keeps the operation's
+label names (`todoId`, `campfireId`) so a caller passes them straight to the
+generated method; an occurrence's identity is the pair `(entryId, date)`.
+
+`anchor` is the recording a page was opened scrolled to. bc3 writes a comment's,
+a step's, a client or inbox reply's and an approval response's `app_url` as its
+parent's page with `#__recording_<id>` (a hill version's goes on its todoset's
+versions page, which no read addresses). The anchored recording's kind is not
+knowable from the URL, and nothing checks that it exists or belongs to the page:
+it is a focus id, not a reference, and the resolver names no operation for it. A
+caller that needs it reads it with `GetRecording`. Any other fragment
+(`#__event_<id>` on a completion, a heading) is ignored, not refused.
+
+### Resolution Algorithm `[conformance]`
+
+```
+FUNCTION resolveUrl(url, origins?) → ResolvedUrl
+  0. accepted ← acceptedOrigins(config.base_url, origins), which may throw for a
+     bad `origins` before url is read at all.
+  1. Read the string as written; no URL parser repairs or decodes it.
+     a. If it holds a character at or below U+0020, U+007F, a non-ASCII
+        character, or a `\` → Invalid.
+     b. It must begin with `https://` or `http://` (scheme in any case).
+        Split the rest at the first `/`, `?` or `#`: before is the authority,
+        after is the remainder. The authority is a host, optionally `:` and a
+        port: the host one or more dot-separated labels of ASCII letters, digits
+        and `-` (no label empty, none starting or ending with `-`), the port 1 to
+        5 ASCII digits from 1 to 65535. Anything else (empty, `@`, `%`, `[`,
+        a second `:`) → Invalid.
+     c. Split the remainder at the first `#` (fragment after it), then at the
+        first `?` (query after it, ignored). What is left is the path, which is
+        empty or starts with `/`. Any `%` in the path not followed by two hex
+        digits → Invalid.
+  2. origin ← (lowercased scheme, lowercased host, port or the scheme's default).
+     If origin is not in accepted → Foreign.
+  3. If the path is empty or `/` → Unrecognized(⊥). Drop one trailing `/`.
+     Split on `/` after the leading one. If any segment is empty, is `.` or `..`
+     in any letter case or percent-encoding, or contains `%2F` or `%5C` in
+     either case → Invalid.
+  4. The first segment is the account slug, as bc3's `AccountSlug` reads it: seven
+     or more ASCII digits. If it is not → Unrecognized(⊥). If its decimal value
+     is zero → Unrecognized(⊥). account_id ← that value zero-padded to seven
+     digits, the slug bc3 writes for it (`AccountSlug`'s `%07d`: `0001234`
+     stays `0001234`, `007654321` is `7654321`), so a client built from it
+     addresses the same account. If its value ≠ config.account_id's, compared as
+     decimal values → OtherAccount(account_id).
+  5. If the last segment ends in `.json`, remove that once and remember it.
+  6. Match the remaining segments against every path in the table:
+     - a literal segment matches itself exactly, letter case included;
+     - `{label}` matches a whole segment; `{a}@{b}` matches a segment holding
+       exactly one `@`, each side matched as a label;
+     - an integer label matches ASCII digits with no leading zero naming 1 to
+       2^53 − 1;
+     - the `date` label matches `YYYYMMDD` (what bc3 writes) or `YYYY-MM-DD`
+       (what `Date.parse` also reads) naming a real date in the proleptic
+       Gregorian calendar, years 0001 to 9999, and yields it as `YYYY-MM-DD`;
+     - a path with an `@` segment matches only without `.json`: bc3 serves
+       `chats/:id@:line.json` as the Campfire, not the line, and nothing writes
+       that spelling, so it is `Unrecognized`.
+     No path matches → Unrecognized(account_id). The table is unambiguous, so at
+     most one does.
+  7. anchor ← the id when the fragment is exactly `__recording_` followed by
+     an integer label's digits; otherwise absent.
+  8. → Resource(kind, operation, account_id, bucket_id, params, anchor).
+END
+
+FUNCTION acceptedOrigins(base_url, origins?) → Set<Origin>
+  1. S ← { origin(base_url) }.
+  2. For each origin family in spec/resource-routes.json that contains origin(base_url)
+     exactly (scheme, host and port), add every origin of the family.
+  3. For each of the caller's `origins`: it must be exactly a scheme, `://` and an
+     authority as in step 1b, with no path (a lone trailing `/` is allowed), and
+     pass the same scheme rule as config.base_url (§9: HTTPS, or a localhost or
+     configured development host); add it. An origin that fails →
+     ⊥ BasecampError(code: "usage") before anything is resolved: `origins` is
+     the program's own configuration, not data.
+  4. → S
+END
+```
+
+The query is ignored: web links carry tracking and view parameters, and no address
+in the table is chosen by one. A view parameter can change what a page shows
+around the address (`chats/1@2?before_recording_id=3` opens the Campfire at
+another window) but not the address, which is what the result names.
+bc3 reads an account slug only as seven or more digits, and pads a smaller id to
+seven when it writes one, so the resolver returns the padded form: a client for
+such an account must be built with it, since a path of `/1234/` reaches no
+account.
+
+The host grammar of step 1b admits names and dotted IPv4 literals; an IPv6
+literal (`http://[::1]:3000`) is `Invalid`, so a client configured on one
+resolves nothing. A config.account_id that is not a decimal number equals no slug, so for
+such a client every account path is `OtherAccount`.
+
+The one origin family today is production during bc3's domain migration
+(`lib/bc3.rb` `DUAL_DOMAIN_API_HOSTS` and `APP_DOMAINS`): `https://3.basecampapi.com`,
+`https://api.basecamp.com`, `https://3.basecamp.com`, `https://app.basecamp.com`.
+A client configured for any of them accepts URLs on all four. No rule derives an
+app host from an API host: staging (`app.bc4-staging.com` beside
+`staging-3.basecampapi.com`), beta and a local bc3 are passed as `origins` by the
+caller testing against them. §24's `appOrigin` is a separate, narrower rule for
+sending a link, and this section neither uses nor widens it.
+
+**Why results, not errors.** §24 refuses a bad link with `usage`, because a link
+handed to the wrong method is a programming error. A URL handed to the resolver is
+data from outside the program, and "not ours" is an ordinary answer, so every
+outcome is a value; only a malformed `origins` argument throws. The resolver
+sends nothing, reads nothing and calls no hook.
+
+**Why other accounts are not resolved.** A multi-account app routes a URL for
+account B to B's client. `OtherAccount` gives it B's id to do that; resolving the
+resource against A's client would invite reading it with A's credential, which is
+the cross-account accident §24 step 5 exists to stop.
+
+**Why the table, not the URL's shape.** A path such as `/buckets/1/todos/2` looks
+self-describing, and the earlier route matchers (below) read it that way: strip the
+bucket, take the last number, guess the type from the segment before it. That is
+right until it is not — `chats/1@2` is a line, `todos/1#__recording_3` is the
+to-do scrolled to a recording of unknown kind, `inbox_replies/4` addresses no
+read at all — and every guess is wrong in silence. The table names exactly the paths bc3 serves for each read,
+and anything else is `Unrecognized`.
+
+**Not addressed, on purpose:** a path whose read needs an id the path lacks
+(`buckets/:bucket/inbox_replies/:id` — `GetForwardReply` needs the forward;
+`buckets/:bucket/client/replies/:id` — `GetClientReply` needs the parent
+recording, and `GetRecording` is not offered as a fallback for either, because
+the URL would then resolve as a `Recording` where its own read exists);
+collection and filter pages; `edit`, `new` and every other action page; the
+legacy redirect spellings (`card_tables/tables/:id`, `columns/cards/:id`); and
+singletons with no id (`client/board`, `gauge`, `my/…`). Each is
+`Unrecognized`, and a caller opens it in a web view. A kind is added by adding
+the trait to its read and regenerating.
+
+### Surface `[static]`
+
+`resolveUrl` is a method of the AccountClient (TypeScript: the client; Python:
+both `AccountClient` and `AsyncAccountClient`, synchronous in both), because it
+needs the configured base URL and account id. It is pure and synchronous.
+
+| SDK | Method | Result | Kind |
+|-----|--------|--------|------|
+| Go | `(*AccountClient).ResolveURL(rawURL string, opts ...ResolveOption) (ResolvedURL, error)` (error only for a bad `WithOrigins`) | struct: `Outcome` (`ResolvedResource`, `ResolvedOtherAccount`, `ResolvedUnrecognized`, `ResolvedForeign`, `ResolvedInvalid`), `AccountID string`, `Resource *ResourceRef` | `type ResourceKind string` constants |
+| TypeScript | `client.resolveUrl(url, { origins? })` | discriminated union on `outcome` | string-literal union |
+| Ruby | `account.resolve_url(url, origins: nil)` | `Basecamp::ResolvedUrl` (frozen; `#outcome` symbol, `#account_id`, `#resource`) | symbols |
+| Python | `account.resolve_url(url, *, origins=None)` | frozen dataclasses, one per outcome | `enum.Enum` |
+| Kotlin | `account.resolveUrl(url, origins = emptyList())` | `sealed interface ResolvedUrl` | `enum class ResourceKind` |
+| Swift | `account.resolveURL(_:origins:) throws` | `enum ResolvedURL` with associated values | `enum ResourceKind: String` |
+| Rust | `account.resolve_url(url, origins) -> Result<ResolvedUrl, BasecampError>` | `enum ResolvedUrl` | `#[non_exhaustive] enum ResourceKind` |
+
+### Classification
+
+Infrastructure, not a composite (§18): it calls no operation, builds no request
+path and sends nothing. It reads a route table the generators emit from the spec.
+
+### Earlier Route Matchers
+
+Go's `Router` (`go/pkg/basecamp/url.go`, over `url-routes.json`) and Rust's
+`Router` (`rust/basecamp-sdk/src/url.rs`) recognize the path shape of any modeled
+operation, for any method, and check no origin or account. Go's also falls back to
+structural guesses for web paths. They stay, unchanged, for the callers that use
+them to name an operation from a path; they are not resolvers in this section's
+sense, and new code resolving a URL from outside uses `resolveUrl`.
+
+### Conformance
+
+`conformance/vectors/url-resolution.json` holds the cases, with each expected
+outcome written out by hand, and every SDK's unit tests run all of them:
+
+- every distinct shape of Basecamp `url` and `app_url` in bc3's response
+  examples (ids replaced), renumbered with synthetic ids, each with its outcome
+  written by hand, `url`s with no `app_url` beside them (a folder's, a
+  filing's) included. `scripts/extract-url-pairs` (`make url-pairs-check`, at
+  each repin, since CI has no bc3) reads the examples at the revision
+  `spec/api-provenance.json` pins and fails on a documented shape with no vector,
+  on a vector for a shape no longer documented, and on an example it cannot parse
+  that has no recorded disposition, so a new shape in the documentation is a new
+  decision, not a silent pass;
+- every path in the table, with and without `.json`. These restate the table, so
+  they hold each SDK's emitted copy and matcher to it rather than check the table;
+- each origin of the production family, a caller-supplied development origin, an
+  invalid `origins` entry, and foreign hosts (`app.basecamp.com.evil.example`,
+  `3.basecamp.com@evil.example`, a percent-encoded host, a production host on a
+  non-default port);
+- another account, a padded account slug, a slug under seven digits, a
+  non-numeric first segment, the account root;
+- every step-1 and step-3 refusal, one and two trailing slashes, a query, an
+  unknown fragment, an id with a leading zero or past 2^53 − 1, both date spellings
+  and an impossible date, and `chats/1@2` with and without `.json`.
+
+### Status
+
+Go is the reference implementation (`go/pkg/basecamp/resolve.go`). TypeScript,
+Ruby, Python, Kotlin, Swift and Rust are pending; until each ships, its row in the
+Surface table is the contract it will meet, not a method it has.
 
 ---
 

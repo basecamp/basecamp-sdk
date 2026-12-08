@@ -1,0 +1,95 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# List the URL shapes bc3's API documentation renders, for the URL resolver's
+# conformance vectors (SPEC.md §25 "Conformance"), and fail if any shape has no
+# vector in conformance/vectors/url-resolution.json or any example could not be
+# read without a recorded disposition.
+#
+# Reads doc/api/sections/*.md at the revision spec/api-provenance.json pins,
+# through `git show`, so a dirty checkout cannot change the answer. Every JSON
+# example is parsed (tolerating the trailing commas some examples carry); every
+# object with a `url` or `app_url` on a Basecamp host is reduced to its shape
+# (ids replaced by N). A shape is covered when a vector's `doc_shape` names it,
+# and a vector's doc_shape must be the shape of its own url.
+#
+# Run at upstream sync, beside generate-bc3-routes; CI has no bc3 checkout.
+#
+# Usage: BC3_REPO_PATH=/path/to/bc3 scripts/extract-url-pairs [--list]
+
+require 'json'
+require 'open3'
+require 'set'
+
+ROOT = File.expand_path('..', __dir__)
+bc3 = ENV['BC3_REPO_PATH'] or abort 'ERROR: BC3_REPO_PATH is not set'
+pin = JSON.parse(File.read(File.join(ROOT, 'spec', 'api-provenance.json'))).dig('bc3', 'revision')
+vectors = JSON.parse(File.read(File.join(ROOT, 'conformance', 'vectors', 'url-resolution.json')))
+
+def git(repo, *args)
+  out, err, status = Open3.capture3('git', '-C', repo, *args)
+  abort "ERROR: git #{args.join(' ')}: #{err.strip}" unless status.success?
+  out
+end
+
+BASECAMP_HOST = %r{\Ahttps://(3\.basecampapi\.com|3\.basecamp\.com|app\.basecamp\.com|api\.basecamp\.com)(/[^?#]*)?([?#].*)?\z}
+
+def shape(url)
+  m = BASECAMP_HOST.match(url) or return nil
+  host = m[1].include?('api') ? 'api' : 'app'
+  "#{host}:#{m[2].to_s.gsub(/\d+/, 'N')}#{m[3].to_s.gsub(/\d+/, 'N')}"
+end
+
+files = git(bc3, 'ls-tree', '--name-only', pin, 'doc/api/sections/').lines(chomp: true).select { |f| f.end_with?('.md') }
+shapes = Hash.new { |h, k| h[k] = Set.new }
+unparsed = []
+files.each do |f|
+  git(bc3, 'show', "#{pin}:#{f}").scan(/```json\n(.*?)```/m).flatten.each_with_index do |block, i|
+    data = begin
+      JSON.parse(block)
+    rescue JSON::ParserError
+      begin
+        JSON.parse(block.gsub(/,(\s*[}\]])/, '\\1'))
+      rescue JSON::ParserError
+        unparsed << "#{File.basename(f)}##{i + 1}"
+        next
+      end
+    end
+    walk = lambda do |o|
+      case o
+      when Array then o.each(&walk)
+      when Hash
+        %w[url app_url].each do |key|
+          s = o[key].is_a?(String) && shape(o[key])
+          shapes[s] << File.basename(f) if s
+        end
+        o.each_value(&walk)
+      end
+    end
+    walk.call(data)
+  end
+end
+
+mislabelled = vectors.fetch('cases').select { |c| c['doc_shape'] && shape(c['url']) != c['doc_shape'] }
+covered = vectors.fetch('cases').map { |c| c['doc_shape'] }.compact.to_set
+dispositions = vectors.fetch('unparsed_examples', {})
+missing = shapes.keys.sort.reject { |s| covered.include?(s) }
+undisposed = unparsed.reject { |u| dispositions.key?(u) }
+stale = covered.reject { |s| shapes.key?(s) }
+
+if ARGV.include?('--list')
+  shapes.keys.sort.each { |s| puts "#{covered.include?(s) ? ' ' : '!'} #{s}  (#{shapes[s].to_a.sort.join(', ')})" }
+  puts "unparsed: #{unparsed.join(', ')}" unless unparsed.empty?
+end
+
+problems = []
+mislabelled.each { |c| problems << "vector #{c['name'].inspect}: its url's shape is #{shape(c['url']).inspect}, not its doc_shape" }
+problems << "shapes with no vector: #{missing.join(' ')}" unless missing.empty?
+problems << "unparsed examples with no disposition in unparsed_examples: #{undisposed.join(' ')}" unless undisposed.empty?
+problems << "vectors name shapes the documentation no longer renders: #{stale.to_a.join(' ')}" unless stale.empty?
+if problems.empty?
+  puts "url shapes: #{shapes.size} documented at #{pin[0, 12]}, all covered; #{unparsed.size} unparsed examples, all disposed"
+else
+  problems.each { |p| warn "ERROR: #{p}" }
+  exit 1
+end
