@@ -13,6 +13,7 @@
 @_exported import BasecampSharedSubtask
 @_exported import BasecampSharedDoorService
 @_exported import BasecampSharedRecordingCategory
+@_exported import BasecampSharedRecurrenceSchedule
 @_exported import BasecampSharedRecording
 @_exported import BasecampSharedTodo
 @_exported import BasecampSharedCardColumnOnHold

@@ -31530,7 +31530,7 @@
         }
       },
       "put": {
-        "description": "Replace a todo with a new complete representation.\nThe request body is the todo's full writable state: any writable field\nomitted from the request is cleared server-side (empty/missing\nassignee_ids clears assignees, missing description clears it, and so\non). content is required — a request without it is rejected.\nTo set some fields while preserving the rest, use the SDK's merge-safe\nupdate or edit methods, which GET the current todo and PUT the full\nrepresentation back. Those read-modify-write helpers are not atomic:\na concurrent write between the GET and PUT is overwritten (last write\nwins for the whole representation; the window is one round-trip).",
+        "description": "Replace a todo with a new complete representation.\nThe request body is the todo's full writable state: any writable field\nomitted from the request is cleared server-side (empty/missing\nassignee_ids clears assignees, missing description clears it, and so\non), except repetition_schedule_attributes: a request that omits it\nkeeps the to-do's current schedule. content is required — a request\nwithout it is rejected.\nTo set some fields while preserving the rest, use the SDK's merge-safe\nupdate or edit methods, which GET the current todo and PUT the full\nrepresentation back. Those read-modify-write helpers are not atomic:\na concurrent write between the GET and PUT is overwritten (last write\nwins for the whole representation; the window is one round-trip).",
         "operationId": "ReplaceTodo",
         "requestBody": {
           "content": {
@@ -45854,7 +45854,7 @@
           },
           "week_instance": {
             "type": "integer",
-            "description": "For `custom_month`: the week of the month, 1 through 4, or -1 for the\nlast, to repeat on that week's weekday of the start date.",
+            "description": "For `every_month` (1 when omitted) and `custom_month`: the week of the\nmonth, 1 through 4, or -1 for the last, to repeat on that week's weekday\nof the start date.",
             "format": "int32"
           },
           "week_interval": {

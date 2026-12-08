@@ -9849,8 +9849,9 @@ pub struct TodoRepetitionPattern {
     /// `every_day_of_month` and a `custom_month` with a week_instance.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub days: Option<Vec<i32>>,
-    /// For `custom_month`: the week of the month, 1 through 4, or -1 for the
-    /// last, to repeat on that week's weekday of the start date.
+    /// For `every_month` (1 when omitted) and `custom_month`: the week of the
+    /// month, 1 through 4, or -1 for the last, to repeat on that week's weekday
+    /// of the start date.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub week_instance: Option<i32>,
     /// For `custom_week`, and required there: repeat every 2 through 12 weeks.

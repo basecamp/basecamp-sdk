@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # Auto-generated from OpenAPI spec. Do not edit manually.
-# Generated: 2026-12-08T13:03:34Z
+# Generated: 2026-12-08T14:49:07Z
 
 require "json"
 require "time"
@@ -6705,7 +6705,7 @@ module Basecamp
       #   @return [String, nil] calendar date as sent, YYYY-MM-DD (format: date)
       # @!attribute [rw] starts_on
       #   @return [String, nil] calendar date as sent, YYYY-MM-DD (format: date)
-      attr_accessor :app_url, :bucket, :content, :created_at, :creator, :description_attachments, :id, :inherits_status, :parent, :status, :title, :type, :updated_at, :url, :visible_to_clients, :assignees, :bookmark_url, :boosts_count, :boosts_url, :can_archive_or_trash, :can_move, :can_share_publicly, :comments_count, :comments_url, :completed, :completion, :completion_subscribers, :completion_url, :description, :due_on, :position, :starts_on, :steps, :subscription_url, :subtasks_completed_count, :subtasks_count, :subtasks_url
+      attr_accessor :app_url, :bucket, :content, :created_at, :creator, :description_attachments, :id, :inherits_status, :parent, :status, :title, :type, :updated_at, :url, :visible_to_clients, :assignees, :bookmark_url, :boosts_count, :boosts_url, :can_archive_or_trash, :can_move, :can_share_publicly, :comments_count, :comments_url, :completed, :completion, :completion_subscribers, :completion_url, :description, :due_on, :position, :repetition_schedule, :starts_on, :steps, :subscription_url, :subtasks_completed_count, :subtasks_count, :subtasks_url
 
       # @return [Array<Symbol>]
       def self.required_fields
@@ -6744,6 +6744,7 @@ module Basecamp
         @description = data["description"]
         @due_on = data["due_on"]
         @position = parse_integer(data["position"])
+        @repetition_schedule = parse_type(data["repetition_schedule"], "RecurrenceSchedule")
         @starts_on = data["starts_on"]
         @steps = parse_array(data["steps"], "Subtask")
         @subscription_url = data["subscription_url"]
@@ -6785,6 +6786,7 @@ module Basecamp
           "description" => @description,
           "due_on" => @due_on,
           "position" => @position,
+          "repetition_schedule" => @repetition_schedule,
           "starts_on" => @starts_on,
           "steps" => @steps,
           "subscription_url" => @subscription_url,
@@ -6855,6 +6857,70 @@ module Basecamp
           "title" => @title,
           "type" => @type,
           "url" => @url,
+        }.compact
+      end
+
+      def to_json(*args)
+        to_h.to_json(*args)
+      end
+    end
+
+    # TodoRepetitionPattern
+    class TodoRepetitionPattern
+      include TypeHelpers
+      # @!attribute [rw] frequency
+      #   @return [String] one of Basecamp::Types::RecurrenceFrequency::ALL, or a value BC3 added since (open enum: kept as sent)
+      attr_accessor :frequency, :days, :month_interval, :week_instance, :week_interval
+
+      # @return [Array<Symbol>]
+      def self.required_fields
+        %i[frequency].freeze
+      end
+
+      def initialize(data = {})
+        @frequency = data["frequency"]
+        @days = data["days"]
+        @month_interval = parse_integer(data["month_interval"])
+        @week_instance = parse_integer(data["week_instance"])
+        @week_interval = parse_integer(data["week_interval"])
+      end
+
+      def to_h
+        {
+          "frequency" => @frequency,
+          "days" => @days,
+          "month_interval" => @month_interval,
+          "week_instance" => @week_instance,
+          "week_interval" => @week_interval,
+        }.compact
+      end
+
+      def to_json(*args)
+        to_h.to_json(*args)
+      end
+    end
+
+    # TodoRepetitionScheduleAttributes
+    class TodoRepetitionScheduleAttributes
+      include TypeHelpers
+      # @!attribute [rw] repeats_until
+      #   @return [String, nil] calendar date as sent, YYYY-MM-DD (format: date)
+      attr_accessor :schedule, :repeats_until
+
+      # @return [Array<Symbol>]
+      def self.required_fields
+        %i[schedule].freeze
+      end
+
+      def initialize(data = {})
+        @schedule = parse_type(data["schedule"], "TodoRepetitionPattern")
+        @repeats_until = data["repeats_until"]
+      end
+
+      def to_h
+        {
+          "schedule" => @schedule,
+          "repeats_until" => @repeats_until,
         }.compact
       end
 

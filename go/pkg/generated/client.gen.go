@@ -5892,8 +5892,9 @@ type TodoRepetitionPattern struct {
 	// MonthInterval For `custom_month`, and required there: repeat every 2 through 12 months.
 	MonthInterval *int32 `json:"month_interval,omitempty"`
 
-	// WeekInstance For `custom_month`: the week of the month, 1 through 4, or -1 for the
-	// last, to repeat on that week's weekday of the start date.
+	// WeekInstance For `every_month` (1 when omitted) and `custom_month`: the week of the
+	// month, 1 through 4, or -1 for the last, to repeat on that week's weekday
+	// of the start date.
 	WeekInstance *int32 `json:"week_instance,omitempty"`
 
 	// WeekInterval For `custom_week`, and required there: repeat every 2 through 12 weeks.
