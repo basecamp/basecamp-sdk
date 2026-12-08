@@ -5,6 +5,8 @@ import com.basecamp.sdk.RequestOptions
 import com.basecamp.sdk.generated.models.Todo
 import com.basecamp.sdk.generated.services.ReplaceTodoBody
 import com.basecamp.sdk.generated.services.UpdateTodoBody
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
 
 /**
  * A todo's full writable state, the receiver of the [TodosService.edit]
@@ -31,6 +33,16 @@ class TodoFields internal constructor(
      * about this write.
      */
     var notify: Boolean = false,
+    /**
+     * How the to-do repeats, as written (`repetition_schedule_attributes`:
+     * a `schedule` object of `frequency`, `days`, `week_instance`,
+     * `week_interval` and `month_interval`, plus `repeats_until`).
+     * Write-only, like [notify]: never populated from the current todo, and
+     * sent only when set, so leaving it null keeps the current schedule. A
+     * schedule whose `frequency` is `""` (`{"schedule":{"frequency":""}}`)
+     * stops the to-do repeating.
+     */
+    var repetitionScheduleAttributes: JsonObject? = null,
 )
 
 /**
@@ -54,9 +66,15 @@ class TodosService(client: AccountClient) :
      * the current todo, overlays the explicitly-set (non-null) body
      * fields, and PUTs the full representation back. A null field is
      * untouched, guaranteed; an explicitly-passed empty list clears.
-     * A repeating to-do's schedule is the exception: no field carries it,
-     * and Basecamp ends the repetition on any update until it keeps a
-     * schedule the PUT doesn't mention (SPEC.md §5).
+     * A repeating to-do keeps its schedule unless
+     * [UpdateTodoBody.repetitionScheduleAttributes] is set: the schedule is
+     * never sent back, and Basecamp keeps one a PUT doesn't mention. A
+     * schedule whose `frequency` is `""` stops the to-do repeating.
+     *
+     * Dates follow what Basecamp stores (SPEC.md §5): clearing `dueOn`
+     * clears `startsOn` too, and a `startsOn` on a to-do with no due date
+     * becomes its `dueOn` as well. Clearing both dates stops a repeating
+     * to-do.
      *
      * Not atomic — see the class docs for the GET→PUT race.
      */
@@ -66,6 +84,7 @@ class TodosService(client: AccountClient) :
         requestOptions: RequestOptions = RequestOptions.Default,
     ): Todo {
         val fields = fieldsFromTodo(get(todoId, requestOptions = requestOptions.forMergeRead()))
+        val currentDueOn = fields.dueOn
         body.content?.let { fields.content = it }
         body.description?.let { fields.description = it }
         body.assigneeIds?.let { fields.assigneeIds = it }
@@ -73,7 +92,8 @@ class TodosService(client: AccountClient) :
         body.dueOn?.let { fields.dueOn = it }
         body.startsOn?.let { fields.startsOn = it }
         body.notify?.let { fields.notify = it }
-        return putFields(todoId, fields, requestOptions)
+        body.repetitionScheduleAttributes?.let { fields.repetitionScheduleAttributes = it }
+        return putFields(todoId, settleDates(fields, currentDueOn), requestOptions)
     }
 
     /**
@@ -83,6 +103,12 @@ class TodosService(client: AccountClient) :
      * setting it empty (`""` / `emptyList()`) — an untouched field keeps
      * its current value. If the block throws, the edit aborts and nothing
      * is written.
+     *
+     * Dates follow what Basecamp stores (SPEC.md §5): clearing `dueOn`
+     * clears `startsOn` too, and a `startsOn` on a to-do with no due date
+     * becomes its `dueOn` as well. A repeating to-do keeps its schedule
+     * unless the block sets [TodoFields.repetitionScheduleAttributes]; a
+     * schedule whose `frequency` is `""` stops it repeating.
      *
      * ```kotlin
      * account.todos.edit(todoId) {
@@ -102,8 +128,9 @@ class TodosService(client: AccountClient) :
      */
     suspend fun edit(todoId: Long, requestOptions: RequestOptions, block: TodoFields.() -> Unit): Todo {
         val fields = fieldsFromTodo(get(todoId, requestOptions = requestOptions.forMergeRead()))
+        val currentDueOn = fields.dueOn
         fields.block()
-        return putFields(todoId, fields, requestOptions)
+        return putFields(todoId, settleDates(fields, currentDueOn), requestOptions)
     }
 
     private fun fieldsFromTodo(todo: Todo): TodoFields = TodoFields(
@@ -114,14 +141,18 @@ class TodosService(client: AccountClient) :
         // A CalendarDate renders as the YYYY-MM-DD it was read from, so an
         // untouched date is resent byte-identical.
         dueOn = todo.dueOn?.toString() ?: "",
-        startsOn = todo.startsOn?.toString() ?: "",
+        // A start date with no due date is a legacy row Basecamp heals on its
+        // next save by dropping the start date (bc3 `Todo`), so it reads as no
+        // start date: a write that leaves it untouched sends neither date.
+        startsOn = if (todo.dueOn == null) "" else todo.startsOn?.toString() ?: "",
     )
 
     /**
      * PUTs the full writable state via `replace`: content, description,
      * and both ID lists are always sent (empties included, so clears
      * survive); dates only when non-empty (the server clears an omitted
-     * date, and `""` is a format error); notify only when true.
+     * date, so omission is how a date is cleared); notify only when true; the
+     * repetition schedule only when set.
      */
     private suspend fun putFields(todoId: Long, fields: TodoFields, requestOptions: RequestOptions): Todo = replace(
         todoId,
@@ -133,7 +164,35 @@ class TodosService(client: AccountClient) :
             dueOn = fields.dueOn.ifEmpty { null },
             startsOn = fields.startsOn.ifEmpty { null },
             notify = if (fields.notify) true else null,
+            repetitionScheduleAttributes = fields.repetitionScheduleAttributes?.let(::withoutNulls),
         ),
         requestOptions = requestOptions,
     )
+
+    /**
+     * Makes the dates the PUT sends the dates Basecamp will store. A to-do
+     * with a start date always has a due date: Basecamp's `Todo#starts_on=`
+     * fills a blank due date with the start date, and a blank due date
+     * clears the start date. So a start date left without a due date means
+     * one of two things. When the to-do had a due date ([currentDueOn]), the
+     * write cleared it, and the start date goes with it. When it had none,
+     * the write set a start date, and the due date becomes that day too.
+     */
+    private fun settleDates(fields: TodoFields, currentDueOn: String): TodoFields {
+        if (fields.dueOn.isEmpty() && fields.startsOn.isNotEmpty()) {
+            if (currentDueOn.isNotEmpty()) fields.startsOn = "" else fields.dueOn = fields.startsOn
+        }
+        return fields
+    }
 }
+
+/**
+ * The schedule as sent: a null member is left out, here and in the schedule,
+ * since a composite never puts null on the wire (SPEC.md §18). A `""`
+ * frequency (stop repeating) goes out as is.
+ */
+private fun withoutNulls(attrs: JsonObject): JsonObject = JsonObject(
+    attrs.filterValues { it != JsonNull }.mapValues { (key, value) ->
+        if (key == "schedule" && value is JsonObject) JsonObject(value.filterValues { it != JsonNull }) else value
+    },
+)

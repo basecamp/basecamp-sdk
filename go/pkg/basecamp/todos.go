@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"net/http"
 	"time"
 
@@ -80,6 +81,10 @@ type Todo struct {
 	CanMove           *bool `json:"can_move,omitempty"`
 	CanArchiveOrTrash *bool `json:"can_archive_or_trash,omitempty"`
 	CanSharePublicly  *bool `json:"can_share_publicly,omitempty"`
+	// RepetitionSchedule is how the to-do repeats, as Basecamp reports it, or
+	// nil when it does not repeat. It is read-only: write a schedule with
+	// RepetitionScheduleAttributes on create, Replace, Update or Edit.
+	RepetitionSchedule *RecurrenceSchedule `json:"repetition_schedule,omitempty"`
 }
 
 // RecordingCompletion is who completed a to-do, card or subtask, and when.
@@ -253,6 +258,108 @@ type CreateTodoRequest struct {
 	DueOn string `json:"due_on,omitempty"`
 	// StartsOn is the start date in ISO 8601 format (YYYY-MM-DD).
 	StartsOn string `json:"starts_on,omitempty"`
+	// RepetitionScheduleAttributes makes the to-do repeat (optional). nil
+	// creates a to-do that does not repeat.
+	RepetitionScheduleAttributes *TodoRepetitionScheduleAttributes `json:"repetition_schedule_attributes,omitempty"`
+}
+
+// TodoRepetitionScheduleAttributes is how a to-do repeats, as written on
+// create, Replace, Update and Edit. Basecamp derives the start date and time
+// of day from the to-do's dates, and the days for every frequency but
+// every_day and a custom_month without a WeekInstance, which take them from
+// Schedule.Days. What it derives reads back in Todo.RepetitionSchedule rather
+// than being written here.
+type TodoRepetitionScheduleAttributes struct {
+	// Schedule is the repetition pattern (required).
+	Schedule TodoRepetitionPattern `json:"schedule"`
+	// RepeatsUntil is the last date the to-do can repeat on, YYYY-MM-DD.
+	// Empty repeats indefinitely. Reads back as RepetitionSchedule.EndDate.
+	RepeatsUntil string `json:"repeats_until,omitempty"`
+}
+
+// TodoRepetitionPattern is the pattern of a to-do's repetition.
+type TodoRepetitionPattern struct {
+	// Frequency is how often the to-do repeats. RecurrenceFrequency is an open
+	// enum: the blank value "" stops a repeating to-do, and is sent as
+	// {"frequency":""}, never omitted.
+	Frequency RecurrenceFrequency `json:"frequency"`
+	// Days, for RecurrenceFrequencyCustomMonth without a WeekInstance (and
+	// required there), is the one day of the month it repeats on, 1-31; for
+	// RecurrenceFrequencyEveryDay, the weekdays (0 Sunday to 6) it repeats on.
+	// Basecamp sets the days itself for the weekly frequencies, every_month,
+	// every_day_of_month and a custom_month with a WeekInstance. nil omits it.
+	Days []int `json:"days,omitempty"`
+	// WeekInstance, for RecurrenceFrequencyEveryMonth (1 when omitted) and
+	// RecurrenceFrequencyCustomMonth, is the week of the month (1-4, or -1 for
+	// the last) to repeat on the start date's weekday.
+	WeekInstance *int `json:"week_instance,omitempty"`
+	// WeekInterval, for RecurrenceFrequencyCustomWeek and required there,
+	// repeats every 2-12 weeks.
+	WeekInterval *int `json:"week_interval,omitempty"`
+	// MonthInterval, for RecurrenceFrequencyCustomMonth and required there,
+	// repeats every 2-12 months.
+	MonthInterval *int `json:"month_interval,omitempty"`
+}
+
+// toGenerated converts the attributes to the generated request member,
+// verbatim: Basecamp, not the SDK, judges the pattern, and the blank stop
+// frequency passes through. nil converts to nil (the member is omitted).
+func (a *TodoRepetitionScheduleAttributes) toGenerated() (*generated.TodoRepetitionScheduleAttributes, error) {
+	if a == nil {
+		return nil, nil
+	}
+	p := a.Schedule
+	weekInstance, err := todoRepetitionInt32("week_instance", p.WeekInstance)
+	if err != nil {
+		return nil, err
+	}
+	weekInterval, err := todoRepetitionInt32("week_interval", p.WeekInterval)
+	if err != nil {
+		return nil, err
+	}
+	monthInterval, err := todoRepetitionInt32("month_interval", p.MonthInterval)
+	if err != nil {
+		return nil, err
+	}
+	ga := &generated.TodoRepetitionScheduleAttributes{
+		Schedule: generated.TodoRepetitionPattern{
+			Frequency:     p.Frequency,
+			WeekInstance:  weekInstance,
+			WeekInterval:  weekInterval,
+			MonthInterval: monthInterval,
+		},
+	}
+	if p.Days != nil {
+		days := make([]int32, 0, len(p.Days))
+		for _, day := range p.Days {
+			d, err := todoRepetitionInt32("days", &day)
+			if err != nil {
+				return nil, err
+			}
+			days = append(days, *d)
+		}
+		ga.Schedule.Days = &days
+	}
+	if a.RepeatsUntil != "" {
+		d, err := types.ParseDate(a.RepeatsUntil)
+		if err != nil {
+			return nil, ErrUsage("todo repeats_until must be in YYYY-MM-DD format")
+		}
+		ga.RepeatsUntil = &d
+	}
+	return ga, nil
+}
+
+// todoRepetitionInt32 narrows an optional pattern number to the wire's int32,
+// refusing one that does not fit rather than wrapping it.
+func todoRepetitionInt32(name string, v *int) (*int32, error) {
+	if v == nil {
+		return nil, nil
+	}
+	if *v < math.MinInt32 || *v > math.MaxInt32 {
+		return nil, ErrUsage(fmt.Sprintf("todo repetition %s is out of range", name))
+	}
+	return ptr(int32(*v)), nil // #nosec G115 -- bounds checked above
 }
 
 // UpdateTodoRequest specifies the fields to set when updating a todo.
@@ -274,10 +381,15 @@ type UpdateTodoRequest struct {
 	DueOn string `json:"due_on,omitempty"`
 	// StartsOn is the start date in ISO 8601 format (YYYY-MM-DD).
 	StartsOn string `json:"starts_on,omitempty"`
+	// RepetitionScheduleAttributes sets how the to-do repeats. It is sent only
+	// when non-nil, so nil keeps a repeating to-do's current schedule. A
+	// schedule whose Frequency is "" stops the to-do repeating.
+	RepetitionScheduleAttributes *TodoRepetitionScheduleAttributes `json:"repetition_schedule_attributes,omitempty"`
 }
 
 // ReplaceTodoRequest specifies the new complete representation of a todo
-// for TodosService.Replace. Omitted fields are cleared server-side.
+// for TodosService.Replace. Omitted fields are cleared server-side, except
+// the repetition schedule: Basecamp keeps a schedule the request leaves out.
 type ReplaceTodoRequest struct {
 	// Content is the todo text (required).
 	Content string `json:"content"`
@@ -293,6 +405,10 @@ type ReplaceTodoRequest struct {
 	DueOn string `json:"due_on,omitempty"`
 	// StartsOn is the start date in ISO 8601 format (YYYY-MM-DD).
 	StartsOn string `json:"starts_on,omitempty"`
+	// RepetitionScheduleAttributes sets how the to-do repeats. nil leaves it
+	// out, and Basecamp keeps the current schedule. A schedule whose Frequency
+	// is "" stops the to-do repeating.
+	RepetitionScheduleAttributes *TodoRepetitionScheduleAttributes `json:"repetition_schedule_attributes,omitempty"`
 }
 
 // TodoFields holds a todo's full writable state for TodosService.Update
@@ -317,6 +433,30 @@ type TodoFields struct {
 	// from the current todo and is sent only when true, asking the server
 	// to notify assignees about this write.
 	Notify bool
+	// RepetitionScheduleAttributes is a write directive like Notify: it is
+	// never populated from the current todo (Todo.RepetitionSchedule is the
+	// read shape) and is sent only when set, so leaving it nil keeps a
+	// repeating to-do's schedule. A schedule whose Frequency is "" stops the
+	// to-do repeating.
+	RepetitionScheduleAttributes *TodoRepetitionScheduleAttributes
+}
+
+// settleDates makes the dates the PUT sends the dates Basecamp will store. A
+// to-do with a start date always has a due date: Basecamp fills a blank due
+// date with the start date, and a blank due date clears the start date. So a
+// start date left without a due date means one of two things. When the to-do
+// as read had a due date, the write cleared it, and the start date goes with
+// it. When it had none, the write set a start date, and the due date becomes
+// that day too. Nothing else changes: clearing only the start date keeps the
+// due date, and a start after the due date is left for Basecamp to refuse.
+func (f *TodoFields) settleDates(currentDueOn string) {
+	if f.DueOn == "" && f.StartsOn != "" {
+		if currentDueOn != "" {
+			f.StartsOn = ""
+		} else {
+			f.DueOn = f.StartsOn
+		}
+	}
 }
 
 // fieldsFromTodo derives the full writable state from a fetched todo.
@@ -327,7 +467,12 @@ func fieldsFromTodo(t *Todo) *TodoFields {
 		AssigneeIDs:             make([]int64, 0, len(t.Assignees)),
 		CompletionSubscriberIDs: make([]int64, 0, len(t.CompletionSubscribers)),
 		DueOn:                   t.DueOn,
-		StartsOn:                t.StartsOn,
+	}
+	// A start date with no due date is a legacy row Basecamp heals on its
+	// next save by dropping the start date (bc3 Todo), so it reads as no
+	// start date: a write that leaves it untouched sends neither date.
+	if t.DueOn != "" {
+		f.StartsOn = t.StartsOn
 	}
 	for _, p := range t.Assignees {
 		f.AssigneeIDs = append(f.AssigneeIDs, p.ID)
@@ -342,8 +487,9 @@ func fieldsFromTodo(t *Todo) *TodoFields {
 // content, description, and both ID lists are always sent (empties included,
 // so clears survive the PUT — the description pointer and slice pointers are
 // non-nil even when empty, which `omitempty` preserves); dates are sent only
-// when non-empty (the server clears an omitted date, and "" is a format
-// error); notify is sent only when true.
+// when non-empty (the server clears an omitted date, so omission is how a
+// date is cleared); notify is sent only when true; the repetition schedule is sent only
+// when set (Basecamp keeps one the PUT leaves out).
 func (f *TodoFields) fullBody() (generated.ReplaceTodoJSONRequestBody, error) {
 	if f.Content == "" {
 		return generated.ReplaceTodoJSONRequestBody{}, ErrUsage("todo content is required")
@@ -380,6 +526,11 @@ func (f *TodoFields) fullBody() (generated.ReplaceTodoJSONRequestBody, error) {
 		notify := true
 		body.Notify = &notify
 	}
+	repetition, err := f.RepetitionScheduleAttributes.toGenerated()
+	if err != nil {
+		return generated.ReplaceTodoJSONRequestBody{}, err
+	}
+	body.RepetitionScheduleAttributes = repetition
 	return body, nil
 }
 
@@ -700,6 +851,10 @@ func (s *TodosService) Create(ctx context.Context, todolistID int64, req *Create
 		body.StartsOn = &d
 	}
 
+	if body.RepetitionScheduleAttributes, err = req.RepetitionScheduleAttributes.toGenerated(); err != nil {
+		return nil, err
+	}
+
 	resp, err := s.client.parent.gen.CreateTodoWithResponse(ctx, s.client.accountID, todolistID, body)
 	if err != nil {
 		return nil, err
@@ -772,6 +927,10 @@ func (s *TodosService) CreateInTodoset(ctx context.Context, projectID, todosetID
 		body.StartsOn = &d
 	}
 
+	if body.RepetitionScheduleAttributes, err = req.RepetitionScheduleAttributes.toGenerated(); err != nil {
+		return nil, err
+	}
+
 	resp, err := s.client.parent.gen.CreateTodosetTodoWithResponse(ctx, s.client.accountID, projectID, todosetID, body)
 	if err != nil {
 		return nil, err
@@ -796,9 +955,13 @@ func (s *TodosService) CreateInTodoset(ctx context.Context, projectID, todosetID
 // Strings and dates cannot be cleared through Update — use Edit or
 // Replace to clear.
 //
-// A repeating to-do's schedule is the exception: no field here carries it,
-// and Basecamp ends the repetition on any update until it keeps a schedule
-// the PUT doesn't mention (SPEC.md §5).
+// A repeating to-do keeps its schedule unless RepetitionScheduleAttributes
+// is set: the schedule read back is never sent, and Basecamp keeps one the
+// PUT leaves out. A schedule whose Frequency is "" stops the repetition.
+//
+// Dates follow what Basecamp stores (SPEC.md §5): a StartsOn on a to-do with
+// no due date becomes its DueOn as well. (Clearing a due date, which clears
+// the start date too, is Edit's to do.)
 //
 // Hooks observe the two wire operations (Todos.Get then Todos.Replace),
 // not a synthetic composite.
@@ -840,6 +1003,10 @@ func (s *TodosService) Update(ctx context.Context, todoID int64, req *UpdateTodo
 	if req.Notify {
 		fields.Notify = true
 	}
+	if req.RepetitionScheduleAttributes != nil {
+		fields.RepetitionScheduleAttributes = req.RepetitionScheduleAttributes
+	}
+	fields.settleDates(current.DueOn)
 
 	return s.replaceTodo(ctx, todoID, fields.fullBody)
 }
@@ -849,6 +1016,11 @@ func (s *TodosService) Update(ctx context.Context, todoID int64, req *UpdateTodo
 // thing back. Clearing a field means setting it empty ("", or an empty
 // slice) — an untouched field keeps its current value. If fn returns an
 // error, the edit aborts and nothing is written.
+//
+// Dates follow what Basecamp stores (SPEC.md §5): clearing DueOn clears
+// StartsOn too, and a StartsOn on a to-do with no due date becomes its DueOn
+// as well. A repeating to-do keeps its schedule unless fn sets
+// RepetitionScheduleAttributes; a schedule whose Frequency is "" stops it.
 //
 // Hooks observe the two wire operations (Todos.Get then Todos.Replace),
 // not a synthetic composite.
@@ -872,6 +1044,7 @@ func (s *TodosService) Edit(ctx context.Context, todoID int64, fn func(*TodoFiel
 	if err := fn(fields); err != nil {
 		return nil, err
 	}
+	fields.settleDates(current.DueOn)
 
 	return s.replaceTodo(ctx, todoID, fields.fullBody)
 }
@@ -880,7 +1053,9 @@ func (s *TodosService) Edit(ctx context.Context, todoID int64, fn func(*TodoFiel
 // representation — the server's native PUT semantics. No GET is issued,
 // and any field omitted from the request is cleared server-side (empty or
 // missing assignee_ids clears assignees, a missing description clears it,
-// and so on). Content is required. Use Update or Edit to preserve
+// and so on). The repetition schedule is the exception: Basecamp keeps a
+// schedule the request leaves out, and RepetitionScheduleAttributes, when
+// set, replaces it (a Frequency of "" stops it). Content is required. Use Update or Edit to preserve
 // unspecified fields.
 // Returns the updated todo.
 func (s *TodosService) Replace(ctx context.Context, todoID int64, req *ReplaceTodoRequest) (*Todo, error) {
@@ -919,6 +1094,11 @@ func (s *TodosService) Replace(ctx context.Context, todoID int64, req *ReplaceTo
 			}
 			body.StartsOn = &d
 		}
+		repetition, err := req.RepetitionScheduleAttributes.toGenerated()
+		if err != nil {
+			return generated.ReplaceTodoJSONRequestBody{}, err
+		}
+		body.RepetitionScheduleAttributes = repetition
 		return body, nil
 	})
 }
@@ -1136,6 +1316,11 @@ func todoFromGenerated(gt generated.Todo) Todo {
 	t.CanMove = gt.CanMove
 	t.CanArchiveOrTrash = gt.CanArchiveOrTrash
 	t.CanSharePublicly = gt.CanSharePublicly
+
+	if gt.RepetitionSchedule != nil {
+		repetition := recurrenceScheduleFromGenerated(*gt.RepetitionSchedule)
+		t.RepetitionSchedule = &repetition
+	}
 
 	return t
 }

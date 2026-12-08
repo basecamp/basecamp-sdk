@@ -1588,6 +1588,7 @@ class OperationMapper
   # Fixture requestBody keys map 1:1 to the todo write kwargs.
   TODO_WRITE_KEYS = %w[
     content description assignee_ids completion_subscriber_ids due_on starts_on notify
+    repetition_schedule_attributes
   ].freeze
 
   # The full writable vocabulary of PUT /schedule_entries/{id}: five full-state

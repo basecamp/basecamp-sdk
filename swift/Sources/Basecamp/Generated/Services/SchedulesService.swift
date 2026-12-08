@@ -5,6 +5,7 @@ import BasecampSharedPerson
 import BasecampSharedRecordingBucket
 import BasecampSharedRecordingParent
 import BasecampSharedRecordingStatus
+import BasecampSharedRecurrenceSchedule
 import BasecampSharedRichTextAttachment
 import BasecampSharedTodoBucket
 

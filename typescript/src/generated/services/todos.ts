@@ -57,6 +57,13 @@ export interface CreateTodosetTodoTodoRequest {
   dueOn?: string;
   /** Start date (YYYY-MM-DD) */
   startsOn?: string;
+  /** How a to-do repeats, as written on create and replace. BC3 permits exactly
+`schedule` and `repeats_until` (`TodosController#new_todo`). Basecamp
+derives the start date and time of day from the to-do's dates, and the
+days for every frequency but `every_day` and a `custom_month` without a
+week_instance, which take them from `schedule.days`. What it derives reads
+back in repetition_schedule rather than being written here. */
+  repetitionScheduleAttributes?: components["schemas"]["TodoRepetitionScheduleAttributes"];
 }
 
 /**
@@ -95,6 +102,13 @@ export interface CreateTodoRequest {
   dueOn?: string;
   /** Start date (YYYY-MM-DD) */
   startsOn?: string;
+  /** How a to-do repeats, as written on create and replace. BC3 permits exactly
+`schedule` and `repeats_until` (`TodosController#new_todo`). Basecamp
+derives the start date and time of day from the to-do's dates, and the
+days for every frequency but `every_day` and a `custom_month` without a
+week_instance, which take them from `schedule.days`. What it derives reads
+back in repetition_schedule rather than being written here. */
+  repetitionScheduleAttributes?: components["schemas"]["TodoRepetitionScheduleAttributes"];
 }
 
 /**
@@ -115,6 +129,13 @@ export interface ReplaceTodoRequest {
   dueOn?: string;
   /** Start date (YYYY-MM-DD) */
   startsOn?: string;
+  /** How a to-do repeats, as written on create and replace. BC3 permits exactly
+`schedule` and `repeats_until` (`TodosController#new_todo`). Basecamp
+derives the start date and time of day from the to-do's dates, and the
+days for every frequency but `every_day` and a `custom_month` without a
+week_instance, which take them from `schedule.days`. What it derives reads
+back in repetition_schedule rather than being written here. */
+  repetitionScheduleAttributes?: components["schemas"]["TodoRepetitionScheduleAttributes"];
 }
 
 /**
@@ -271,6 +292,7 @@ export class TodosService extends BaseService {
             notify: req.notify,
             due_on: req.dueOn,
             starts_on: req.startsOn,
+            repetition_schedule_attributes: req.repetitionScheduleAttributes,
           },
         })
       , requestOptions
@@ -405,6 +427,7 @@ export class TodosService extends BaseService {
             notify: req.notify,
             due_on: req.dueOn,
             starts_on: req.startsOn,
+            repetition_schedule_attributes: req.repetitionScheduleAttributes,
           },
         })
       , requestOptions
@@ -490,6 +513,7 @@ export class TodosService extends BaseService {
             notify: req.notify,
             due_on: req.dueOn,
             starts_on: req.startsOn,
+            repetition_schedule_attributes: req.repetitionScheduleAttributes,
           },
         })
       , requestOptions

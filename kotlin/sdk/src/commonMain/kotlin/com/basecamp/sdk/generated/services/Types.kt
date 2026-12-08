@@ -1874,7 +1874,8 @@ data class CreateTodosetTodoBody(
     val completionSubscriberIds: List<Long>? = null,
     val notify: Boolean? = null,
     val dueOn: String? = null,
-    val startsOn: String? = null
+    val startsOn: String? = null,
+    val repetitionScheduleAttributes: JsonObject? = null
 )
 
 /** Options for ListTodos. */
@@ -1907,7 +1908,8 @@ data class CreateTodoBody(
     val completionSubscriberIds: List<Long>? = null,
     val notify: Boolean? = null,
     val dueOn: String? = null,
-    val startsOn: String? = null
+    val startsOn: String? = null,
+    val repetitionScheduleAttributes: JsonObject? = null
 )
 
 /** Request body for ReplaceTodo. */
@@ -1918,7 +1920,8 @@ data class ReplaceTodoBody(
     val completionSubscriberIds: List<Long>? = null,
     val notify: Boolean? = null,
     val dueOn: String? = null,
-    val startsOn: String? = null
+    val startsOn: String? = null,
+    val repetitionScheduleAttributes: JsonObject? = null
 )
 
 /** Request body for RepositionTodo. */

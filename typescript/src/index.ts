@@ -149,6 +149,7 @@ export {
   TodosService,
   type UpdateTodoRequest,
   type TodoFields,
+  type TodoRepetitionScheduleAttributes,
 } from "./services/todos-extensions.js";
 export {
   type Todo,

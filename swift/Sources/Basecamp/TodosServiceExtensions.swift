@@ -12,6 +12,10 @@ public struct UpdateTodoRequest: Codable, Sendable {
     public var description: String?
     public var dueOn: String?
     public var notify: Bool?
+    /// How the to-do repeats. Sent only when set, so leaving it `nil` keeps
+    /// the current schedule. A schedule whose `frequency` is `""`
+    /// (`RecurrenceFrequency(rawValue: "")`) stops the to-do repeating.
+    public var repetitionScheduleAttributes: TodoRepetitionScheduleAttributes?
     public var startsOn: String?
 
     public init(
@@ -21,6 +25,7 @@ public struct UpdateTodoRequest: Codable, Sendable {
         description: String? = nil,
         dueOn: String? = nil,
         notify: Bool? = nil,
+        repetitionScheduleAttributes: TodoRepetitionScheduleAttributes? = nil,
         startsOn: String? = nil
     ) {
         self.assigneeIds = assigneeIds
@@ -29,6 +34,7 @@ public struct UpdateTodoRequest: Codable, Sendable {
         self.description = description
         self.dueOn = dueOn
         self.notify = notify
+        self.repetitionScheduleAttributes = repetitionScheduleAttributes
         self.startsOn = startsOn
     }
 }
@@ -54,6 +60,11 @@ public struct TodoFields: Sendable {
     /// and sent only when true, asking the server to notify assignees about
     /// this write.
     public var notify: Bool
+    /// Write-only, like `notify`: never populated from the current todo, and
+    /// sent only when set, so leaving it `nil` keeps the current schedule. A
+    /// schedule whose `frequency` is `""` (`RecurrenceFrequency(rawValue: "")`)
+    /// stops the to-do repeating.
+    public var repetitionScheduleAttributes: TodoRepetitionScheduleAttributes?
 
     init(from todo: Todo) {
         content = todo.content
@@ -63,8 +74,12 @@ public struct TodoFields: Sendable {
         // A `CalendarDate` re-renders exactly the YYYY-MM-DD it decoded, so
         // the date this composite resends is byte-identical to the one read.
         dueOn = todo.dueOn?.description ?? ""
-        startsOn = todo.startsOn?.description ?? ""
+        // A start date with no due date is a legacy row Basecamp heals on its
+        // next save by dropping the start date (bc3 `Todo`), so it reads as no
+        // start date: a write that leaves it untouched sends neither date.
+        startsOn = todo.dueOn == nil ? "" : todo.startsOn?.description ?? ""
         notify = false
+        repetitionScheduleAttributes = nil
     }
 }
 
@@ -81,13 +96,18 @@ extension TodosService {
     /// the current todo, overlays the explicitly-set (non-`nil`) request
     /// fields, and PUTs the full representation back. A `nil` field is
     /// untouched, guaranteed; an explicitly-passed empty array clears.
-    /// A repeating to-do's schedule is the exception: no field carries it,
-    /// and Basecamp ends the repetition on any update until it keeps a
-    /// schedule the PUT doesn't mention (SPEC.md §5).
+    /// A repeating to-do keeps its schedule unless
+    /// `repetitionScheduleAttributes` is set: the schedule is never sent back,
+    /// and Basecamp keeps one a PUT doesn't mention.
+    ///
+    /// Dates follow what Basecamp stores (SPEC.md §5): clearing `dueOn` clears
+    /// `startsOn` too, and a `startsOn` on a to-do with no due date becomes its
+    /// `dueOn` as well. Clearing both dates stops a repeating to-do.
     ///
     /// Not atomic — see the extension docs for the GET→PUT race.
     public func update(todoId: Int, req: UpdateTodoRequest, requestOptions: RequestOptions = .init()) async throws -> Todo {
         var fields = TodoFields(from: try await get(todoId: todoId, requestOptions: try requestOptions.forMergeRead()))
+        let currentDueOn = fields.dueOn
         if let content = req.content { fields.content = content }
         if let description = req.description { fields.description = description }
         if let assigneeIds = req.assigneeIds { fields.assigneeIds = assigneeIds }
@@ -95,6 +115,8 @@ extension TodosService {
         if let dueOn = req.dueOn { fields.dueOn = dueOn }
         if let startsOn = req.startsOn { fields.startsOn = startsOn }
         if let notify = req.notify { fields.notify = notify }
+        if let schedule = req.repetitionScheduleAttributes { fields.repetitionScheduleAttributes = schedule }
+        Self.settleDates(&fields, currentDueOn: currentDueOn)
         return try await putFields(todoId: todoId, fields: fields, requestOptions: requestOptions)
     }
 
@@ -103,6 +125,11 @@ extension TodosService {
     /// and PUTs the whole thing back. Clearing a field means setting it empty
     /// (`""` / `[]`) — an untouched field keeps its current value. If the
     /// closure throws, the edit aborts and nothing is written.
+    ///
+    /// Dates follow what Basecamp stores (SPEC.md §5): clearing `dueOn` clears
+    /// `startsOn` too, and a `startsOn` on a to-do with no due date becomes its
+    /// `dueOn` as well. A repeating to-do keeps its schedule unless the closure
+    /// sets `repetitionScheduleAttributes`.
     ///
     /// ```swift
     /// try await account.todos.edit(todoId: 123) {
@@ -116,14 +143,17 @@ extension TodosService {
         todoId: Int, requestOptions: RequestOptions = .init(), _ mutate: (inout TodoFields) throws -> Void
     ) async throws -> Todo {
         var fields = TodoFields(from: try await get(todoId: todoId, requestOptions: try requestOptions.forMergeRead()))
+        let currentDueOn = fields.dueOn
         try mutate(&fields)
+        Self.settleDates(&fields, currentDueOn: currentDueOn)
         return try await putFields(todoId: todoId, fields: fields, requestOptions: requestOptions)
     }
 
     /// PUTs the full writable state via `replace`: content, description, and
     /// both ID lists are always sent (empties included, so clears survive);
-    /// dates only when non-empty (the server clears an omitted date, and `""`
-    /// is a format error); notify only when true.
+    /// dates only when non-empty (the server clears an omitted date, so
+    /// omission is how a date is cleared); notify only when true; the repetition schedule only
+    /// when set.
     private func putFields(todoId: Int, fields: TodoFields, requestOptions: RequestOptions) async throws -> Todo {
         try await replace(todoId: todoId, req: ReplaceTodoRequest(
             assigneeIds: fields.assigneeIds,
@@ -132,7 +162,25 @@ extension TodosService {
             description: fields.description,
             dueOn: fields.dueOn.isEmpty ? nil : fields.dueOn,
             notify: fields.notify ? true : nil,
+            repetitionScheduleAttributes: fields.repetitionScheduleAttributes,
             startsOn: fields.startsOn.isEmpty ? nil : fields.startsOn
         ), requestOptions: requestOptions)
+    }
+
+    /// Makes the dates the PUT sends the dates Basecamp will store. A to-do
+    /// with a start date always has a due date: Basecamp's `Todo#starts_on=`
+    /// fills a blank due date with the start date, and a blank due date clears
+    /// the start date. So a start date left without a due date means one of
+    /// two things. When the to-do had a due date, the write cleared it, and the
+    /// start date goes with it. When it had none, the write set a start date,
+    /// and the due date becomes that day too.
+    private static func settleDates(_ fields: inout TodoFields, currentDueOn: String) {
+        if fields.dueOn.isEmpty && !fields.startsOn.isEmpty {
+            if currentDueOn.isEmpty {
+                fields.dueOn = fields.startsOn
+            } else {
+                fields.startsOn = ""
+            }
+        }
     }
 }

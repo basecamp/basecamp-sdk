@@ -230,8 +230,8 @@ type ScheduleEntryRecurrence struct {
 	MonthInterval *int                `json:"month_interval,omitempty"`
 }
 
-// RecurrenceSchedule is a recurring schedule entry's pattern as BC3 reports
-// it. Frequency, Hour, Minute and StartDate are always set; the others are
+// RecurrenceSchedule is a recurring schedule entry's or repeating to-do's
+// pattern as BC3 reports it. Frequency, Hour, Minute and StartDate are always set; the others are
 // nil (or empty) when they do not apply to the frequency or the entry has no
 // end.
 type RecurrenceSchedule struct {

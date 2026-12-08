@@ -363,6 +363,7 @@ const TODO_WIRE_TO_SDK: Record<string, string> = {
   due_on: "dueOn",
   starts_on: "startsOn",
   notify: "notify",
+  repetition_schedule_attributes: "repetitionScheduleAttributes",
 };
 
 /** Map only the keys present in the fixture requestBody onto SDK param names. */

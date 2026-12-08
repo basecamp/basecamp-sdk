@@ -48,7 +48,16 @@ from basecamp.errors import (
 
 # Wire keys for todo write operations; identical to the Python kwarg /
 # edit-attribute names, so fixtures map onto the SDK surface directly.
-_TODO_WRITE_FIELDS = ("content", "description", "assignee_ids", "completion_subscriber_ids", "due_on", "starts_on", "notify")
+_TODO_WRITE_FIELDS = (
+    "content",
+    "description",
+    "assignee_ids",
+    "completion_subscriber_ids",
+    "due_on",
+    "starts_on",
+    "notify",
+    "repetition_schedule_attributes",
+)
 # The todolist writable set is exactly this pair, and it is the same pair for a
 # todolist group — the composite is deliberately variant-agnostic, so nothing
 # downstream branches on which shape came back from the GET.

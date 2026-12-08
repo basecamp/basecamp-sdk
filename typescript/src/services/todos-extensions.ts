@@ -1,6 +1,7 @@
 import { TodosService as GeneratedTodosService } from "../generated/services/todos.js";
 import { snapshotRequestOptions, type RequestOptions } from "../request-options.js";
 import type { Todo } from "../generated/services/todos.js";
+import type { components } from "../generated/schema.js";
 import { mergeReadOptions, requireRecord, writableIdList, writableString } from "./merge-safe.js";
 
 /** The deliberate-overwrite escape hatch named in this composite's error hints. */
@@ -26,7 +27,16 @@ export interface UpdateTodoRequest {
   dueOn?: string;
   /** Start date (YYYY-MM-DD) */
   startsOn?: string;
+  /**
+   * How the to-do repeats. Sent only when set, so leaving it out keeps the
+   * current schedule. A schedule whose `frequency` is `""` stops the to-do
+   * repeating.
+   */
+  repetitionScheduleAttributes?: TodoRepetitionScheduleAttributes;
 }
+
+/** How a to-do repeats, as written. */
+export type TodoRepetitionScheduleAttributes = components["schemas"]["TodoRepetitionScheduleAttributes"];
 
 /**
  * A todo's full writable state, handed to the `edit` callback. The whole
@@ -53,6 +63,12 @@ export interface TodoFields {
    * this write.
    */
   notify: boolean;
+  /**
+   * Write-only, like `notify`: never populated from the current todo, and
+   * sent only when set, so leaving it unset keeps the current schedule. A
+   * schedule whose `frequency` is `""` stops the to-do repeating.
+   */
+  repetitionScheduleAttributes?: TodoRepetitionScheduleAttributes;
 }
 
 /**
@@ -69,9 +85,13 @@ export class TodosService extends GeneratedTodosService {
    * the current todo, overlays the explicitly-set request fields, and PUTs
    * the full representation back. An omitted (`undefined`) field is
    * untouched, guaranteed; an explicitly-passed empty array clears.
-   * A repeating to-do's schedule is the exception: no field here carries
-   * it, and Basecamp ends the repetition on any update until it keeps a
-   * schedule the PUT doesn't mention (SPEC.md §5).
+   * A repeating to-do keeps its schedule unless `repetitionScheduleAttributes`
+   * is set: the schedule is never sent back, and Basecamp keeps one a PUT
+   * doesn't mention.
+   *
+   * Dates follow what Basecamp stores (SPEC.md §5): clearing `dueOn` clears
+   * `startsOn` too, and a `startsOn` on a to-do with no due date becomes its
+   * `dueOn` as well. Clearing both dates stops a repeating to-do.
    *
    * Not atomic: there is no conditional-update signal on this endpoint, so
    * a concurrent write between the GET and PUT is overwritten — last write
@@ -94,6 +114,7 @@ export class TodosService extends GeneratedTodosService {
     // The call's one frozen snapshot, used by every read and write it makes.
     requestOptions = snapshotRequestOptions(requestOptions);
     const fields = await this.currentFields(todoId, requestOptions);
+    const currentDueOn = fields.dueOn;
     if (req.content !== undefined) fields.content = req.content;
     if (req.description !== undefined) fields.description = req.description;
     if (req.assigneeIds !== undefined) fields.assigneeIds = req.assigneeIds;
@@ -103,7 +124,13 @@ export class TodosService extends GeneratedTodosService {
     if (req.dueOn !== undefined) fields.dueOn = req.dueOn;
     if (req.startsOn !== undefined) fields.startsOn = req.startsOn;
     if (req.notify !== undefined) fields.notify = req.notify;
-    return this.putFields(todoId, fields, requestOptions);
+    // null reads as unset, as nil and None do in the Ruby and Python
+    // composites: a composite never sends null (SPEC.md §18), and Basecamp
+    // would take it as a stop.
+    if (req.repetitionScheduleAttributes != null) {
+      fields.repetitionScheduleAttributes = req.repetitionScheduleAttributes;
+    }
+    return this.putFields(todoId, settleDates(fields, currentDueOn), requestOptions);
   }
 
   /**
@@ -112,6 +139,11 @@ export class TodosService extends GeneratedTodosService {
    * whole thing back. Clearing a field means setting it empty (`""` or
    * `[]`) — an untouched field keeps its current value. If the callback
    * throws (or rejects), the edit aborts and nothing is written.
+   *
+   * Dates follow what Basecamp stores (SPEC.md §5): clearing `dueOn` clears
+   * `startsOn` too, and a `startsOn` on a to-do with no due date becomes its
+   * `dueOn` as well. A repeating to-do keeps its schedule unless the
+   * callback sets `repetitionScheduleAttributes`.
    *
    * Not atomic: there is no conditional-update signal on this endpoint, so
    * a concurrent write between the GET and PUT is overwritten — last write
@@ -140,8 +172,9 @@ export class TodosService extends GeneratedTodosService {
     // The call's one frozen snapshot, used by every read and write it makes.
     requestOptions = snapshotRequestOptions(requestOptions);
     const fields = await this.currentFields(todoId, requestOptions);
+    const currentDueOn = fields.dueOn;
     await fn(fields);
-    return this.putFields(todoId, fields, requestOptions);
+    return this.putFields(todoId, settleDates(fields, currentDueOn), requestOptions);
   }
 
   /**
@@ -163,13 +196,19 @@ export class TodosService extends GeneratedTodosService {
       escape: ESCAPE,
     });
     const opts = { record: "Todo", escape: ESCAPE };
+    const dueOn = writableString(current, "due_on", opts);
+    // Validated even when it is then dropped, so a malformed value still refuses the write.
+    const startsOn = writableString(current, "starts_on", opts);
     return {
       content: writableString(current, "content", opts),
       description: writableString(current, "description", opts),
       assigneeIds: writableIdList(current, "assignees", opts),
       completionSubscriberIds: writableIdList(current, "completion_subscribers", opts),
-      dueOn: writableString(current, "due_on", opts),
-      startsOn: writableString(current, "starts_on", opts),
+      dueOn,
+      // A start date with no due date is a legacy row Basecamp heals on its
+      // next save by dropping the start date (bc3 `Todo`), so it reads as no
+      // start date: a write that leaves it untouched sends neither date.
+      startsOn: dueOn === "" ? "" : startsOn,
       notify: false,
     };
   }
@@ -178,7 +217,7 @@ export class TodosService extends GeneratedTodosService {
    * PUTs the full writable state via `replace`: content, description, and
    * both ID lists are always sent (empties included, so clears survive);
    * dates are sent only when non-empty (the server clears an omitted date,
-   * and `""` is a format error); notify is sent only when true.
+   * so omission is how a date is cleared); notify is sent only when true.
    */
   private putFields(todoId: number, f: TodoFields, requestOptions?: RequestOptions): Promise<Todo> {
     return this.replace(todoId, {
@@ -189,6 +228,40 @@ export class TodosService extends GeneratedTodosService {
       dueOn: f.dueOn === "" ? undefined : f.dueOn,
       startsOn: f.startsOn === "" ? undefined : f.startsOn,
       notify: f.notify ? true : undefined,
+      repetitionScheduleAttributes: scheduleAttributes(f.repetitionScheduleAttributes),
     }, requestOptions);
   }
+}
+
+/**
+ * The schedule as sent: a null member is left out, here and in the schedule,
+ * since a composite never puts null on the wire (SPEC.md §18). A `""`
+ * frequency (stop repeating) goes out as is.
+ */
+function scheduleAttributes(
+  value: TodoRepetitionScheduleAttributes | null | undefined,
+): TodoRepetitionScheduleAttributes | undefined {
+  if (value == null) return undefined;
+  const drop = <T extends object>(o: T): T =>
+    Object.fromEntries(Object.entries(o).filter(([, v]) => v !== null)) as T;
+  const attrs = drop(value);
+  if (attrs.schedule != null) attrs.schedule = drop(attrs.schedule);
+  return attrs;
+}
+
+/**
+ * Makes the dates the PUT sends the dates Basecamp will store. A to-do with a
+ * start date always has a due date: Basecamp's `Todo#starts_on=` fills a blank
+ * due date with the start date, and a blank due date clears the start date.
+ * So a start date left without a due date means one of two things. When the
+ * to-do had a due date, the write cleared it, and the start date goes with it.
+ * When it had none, the write set a start date, and the due date becomes that
+ * day too.
+ */
+function settleDates(f: TodoFields, currentDueOn: string): TodoFields {
+  if (f.dueOn === "" && f.startsOn !== "") {
+    if (currentDueOn !== "") f.startsOn = "";
+    else f.dueOn = f.startsOn;
+  }
+  return f;
 }

@@ -9,6 +9,8 @@
 // left untouched rather than cleared.
 package com.basecamp.sdk.generated.services
 
+import kotlinx.serialization.json.JsonObject
+
 /** Request body for the merge-safe Todos update: null fields are untouched. */
 data class UpdateTodoBody(
     val content: String? = null,
@@ -17,5 +19,12 @@ data class UpdateTodoBody(
     val completionSubscriberIds: List<Long>? = null,
     val notify: Boolean? = null,
     val dueOn: String? = null,
-    val startsOn: String? = null
+    val startsOn: String? = null,
+    /**
+     * How the to-do repeats, as written (`repetition_schedule_attributes`).
+     * Sent only when set, so leaving it null keeps the current schedule. A
+     * schedule whose `frequency` is `""` (`{"schedule":{"frequency":""}}`)
+     * stops the to-do repeating.
+     */
+    val repetitionScheduleAttributes: JsonObject? = null
 )

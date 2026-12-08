@@ -112,5 +112,19 @@
   ],
   "can_move": true,
   "can_archive_or_trash": true,
-  "can_share_publicly": true
+  "can_share_publicly": true,
+  "repetition_schedule": {
+    "frequency": "every_week",
+    "days": [
+      4
+    ],
+    "hour": 0,
+    "minute": 0,
+    "week_instance": null,
+    "week_interval": null,
+    "month_interval": null,
+    "start_date": "2022-12-01",
+    "duration": null,
+    "end_date": "2023-06-30"
+  }
 }

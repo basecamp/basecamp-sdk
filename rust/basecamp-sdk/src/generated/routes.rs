@@ -5108,7 +5108,7 @@ pub static REPLACE_TODO: Route = Route {
     pagination: Pagination::None,
     write: Some(&WriteSemantics {
         clears_omitted: true,
-        preserved_on_omission: &[],
+        preserved_on_omission: &["repetition_schedule_attributes"],
     }),
     deprecated: false,
     metadata: &metadata::REPLACE_TODO,

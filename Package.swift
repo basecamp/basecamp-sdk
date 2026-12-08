@@ -106,6 +106,15 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
         ]
     ),
     (
+        "BasecampSharedRecurrenceSchedule",
+        [
+            "Generated/Models/RecurrenceFrequency.swift", "Generated/Models/RecurrenceSchedule.swift",
+        ],
+        [
+            "BasecampSDKCore",
+        ]
+    ),
+    (
         "BasecampSharedRecording",
         [
             "Generated/Models/Recording.swift",
@@ -124,8 +133,8 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
         ],
         [
             "BasecampSDKCore", "BasecampSharedPerson", "BasecampSharedRecordingParent",
-            "BasecampSharedRecordingStatus", "BasecampSharedRichTextAttachment", "BasecampSharedSubtask",
-            "BasecampSharedTodoBucket",
+            "BasecampSharedRecordingStatus", "BasecampSharedRecurrenceSchedule",
+            "BasecampSharedRichTextAttachment", "BasecampSharedSubtask", "BasecampSharedTodoBucket",
         ]
     ),
     (
@@ -573,8 +582,8 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "BasecampSDKCore", "BasecampSharedCard", "BasecampSharedDoorService", "BasecampSharedPerson",
             "BasecampSharedRecording", "BasecampSharedRecordingBucket", "BasecampSharedRecordingCategory",
             "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus",
-            "BasecampSharedRichTextAttachment", "BasecampSharedSubtask", "BasecampSharedTodo",
-            "BasecampSharedTodoBucket",
+            "BasecampSharedRecurrenceSchedule", "BasecampSharedRichTextAttachment", "BasecampSharedSubtask",
+            "BasecampSharedTodo", "BasecampSharedTodoBucket",
         ]
     ),
     (
@@ -824,8 +833,8 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
         [
             "BasecampSDKCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
             "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus",
-            "BasecampSharedRichTextAttachment", "BasecampSharedSubtask", "BasecampSharedTimelineEvent",
-            "BasecampSharedTodo", "BasecampSharedTodoBucket",
+            "BasecampSharedRecurrenceSchedule", "BasecampSharedRichTextAttachment", "BasecampSharedSubtask",
+            "BasecampSharedTimelineEvent", "BasecampSharedTodo", "BasecampSharedTodoBucket",
         ]
     ),
     (
@@ -833,7 +842,6 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
         [
             "Generated/Accessors/AccountClient+Schedules.swift",
             "Generated/Models/CreateScheduleEntryRequest.swift",
-            "Generated/Models/RecurrenceFrequency.swift", "Generated/Models/RecurrenceSchedule.swift",
             "Generated/Models/ReplaceScheduleEntryRequest.swift", "Generated/Models/Schedule.swift",
             "Generated/Models/ScheduleEntry.swift", "Generated/Models/ScheduleEntryRecurrence.swift",
             "Generated/Models/UpdateScheduleSettingsRequest.swift",
@@ -842,7 +850,8 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
         [
             "BasecampSDKCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
             "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus",
-            "BasecampSharedRichTextAttachment", "BasecampSharedTodoBucket",
+            "BasecampSharedRecurrenceSchedule", "BasecampSharedRichTextAttachment",
+            "BasecampSharedTodoBucket",
         ]
     ),
     (
@@ -905,8 +914,9 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "BasecampSharedFilingStatus", "BasecampSharedPerson", "BasecampSharedProject",
             "BasecampSharedRecording", "BasecampSharedRecordingBucket", "BasecampSharedRecordingCategory",
             "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus",
-            "BasecampSharedRichTextAttachment", "BasecampSharedSubtask", "BasecampSharedTodo",
-            "BasecampSharedTodoBucket", "BasecampSharedTodolist", "BasecampSharedWormhole",
+            "BasecampSharedRecurrenceSchedule", "BasecampSharedRichTextAttachment", "BasecampSharedSubtask",
+            "BasecampSharedTodo", "BasecampSharedTodoBucket", "BasecampSharedTodolist",
+            "BasecampSharedWormhole",
         ]
     ),
     (
@@ -944,8 +954,8 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
         [
             "BasecampSDKCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
             "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus",
-            "BasecampSharedRichTextAttachment", "BasecampSharedSubtask", "BasecampSharedTodo",
-            "BasecampSharedTodoBucket", "BasecampSharedTodolist",
+            "BasecampSharedRecurrenceSchedule", "BasecampSharedRichTextAttachment", "BasecampSharedSubtask",
+            "BasecampSharedTodo", "BasecampSharedTodoBucket", "BasecampSharedTodolist",
         ]
     ),
     (
@@ -960,8 +970,8 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
         [
             "BasecampSDKCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
             "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus",
-            "BasecampSharedRichTextAttachment", "BasecampSharedSubtask", "BasecampSharedTodo",
-            "BasecampSharedTodoBucket", "BasecampSharedTodolist",
+            "BasecampSharedRecurrenceSchedule", "BasecampSharedRichTextAttachment", "BasecampSharedSubtask",
+            "BasecampSharedTodo", "BasecampSharedTodoBucket", "BasecampSharedTodolist",
         ]
     ),
     (
@@ -969,14 +979,15 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
         [
             "Generated/Accessors/AccountClient+Todos.swift", "Generated/Models/CreateTodoRequest.swift",
             "Generated/Models/CreateTodosetTodoRequest.swift", "Generated/Models/ReplaceTodoRequest.swift",
-            "Generated/Models/RepositionTodoRequest.swift", "Generated/Services/TodosService.swift",
-            "TodosServiceExtensions.swift",
+            "Generated/Models/RepositionTodoRequest.swift", "Generated/Models/TodoRepetitionPattern.swift",
+            "Generated/Models/TodoRepetitionScheduleAttributes.swift",
+            "Generated/Services/TodosService.swift", "TodosServiceExtensions.swift",
         ],
         [
             "BasecampSDKCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
             "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus",
-            "BasecampSharedRichTextAttachment", "BasecampSharedSubtask", "BasecampSharedTodo",
-            "BasecampSharedTodoBucket",
+            "BasecampSharedRecurrenceSchedule", "BasecampSharedRichTextAttachment", "BasecampSharedSubtask",
+            "BasecampSharedTodo", "BasecampSharedTodoBucket",
         ]
     ),
     (
@@ -1104,18 +1115,19 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "BasecampSDKCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
             "BasecampSharedRecordingStatus", "BasecampSharedRecordingParent",
             "BasecampSharedRichTextAttachment", "BasecampSharedTodoBucket", "BasecampSharedSubtask",
-            "BasecampSharedDoorService", "BasecampSharedRecordingCategory", "BasecampSharedRecording",
-            "BasecampSharedTodo", "BasecampSharedCardColumnOnHold", "BasecampSharedCardColumn",
-            "BasecampSharedTodolist", "BasecampSharedWormhole", "BasecampSharedAdmissionsPolicy",
-            "BasecampSharedCampfireLineOriginal", "BasecampSharedCard", "BasecampSharedCardTable",
-            "BasecampSharedEventDetails", "BasecampSharedFilingStatus", "BasecampSharedProject",
-            "BasecampSharedTimelineEvent", "BasecampAccount", "BasecampAttachments", "BasecampBookmarks",
-            "BasecampBoosts", "BasecampBubbleUps", "BasecampCalendars", "BasecampCampfires",
-            "BasecampCardColumns", "BasecampCardSteps", "BasecampCardTables", "BasecampCards",
-            "BasecampCheckins", "BasecampClientApprovals", "BasecampClientCorrespondences",
-            "BasecampClientReplies", "BasecampClientVisibility", "BasecampCloudFiles", "BasecampComments",
-            "BasecampDocuments", "BasecampDoors", "BasecampDrafts", "BasecampEmbeds", "BasecampEventFeed",
-            "BasecampEvents", "BasecampEverything", "BasecampFolders", "BasecampForwards", "BasecampGauges",
+            "BasecampSharedDoorService", "BasecampSharedRecordingCategory",
+            "BasecampSharedRecurrenceSchedule", "BasecampSharedRecording", "BasecampSharedTodo",
+            "BasecampSharedCardColumnOnHold", "BasecampSharedCardColumn", "BasecampSharedTodolist",
+            "BasecampSharedWormhole", "BasecampSharedAdmissionsPolicy", "BasecampSharedCampfireLineOriginal",
+            "BasecampSharedCard", "BasecampSharedCardTable", "BasecampSharedEventDetails",
+            "BasecampSharedFilingStatus", "BasecampSharedProject", "BasecampSharedTimelineEvent",
+            "BasecampAccount", "BasecampAttachments", "BasecampBookmarks", "BasecampBoosts",
+            "BasecampBubbleUps", "BasecampCalendars", "BasecampCampfires", "BasecampCardColumns",
+            "BasecampCardSteps", "BasecampCardTables", "BasecampCards", "BasecampCheckins",
+            "BasecampClientApprovals", "BasecampClientCorrespondences", "BasecampClientReplies",
+            "BasecampClientVisibility", "BasecampCloudFiles", "BasecampComments", "BasecampDocuments",
+            "BasecampDoors", "BasecampDrafts", "BasecampEmbeds", "BasecampEventFeed", "BasecampEvents",
+            "BasecampEverything", "BasecampFolders", "BasecampForwards", "BasecampGauges",
             "BasecampGoogleDocuments", "BasecampHillCharts", "BasecampMyAssignments", "BasecampPings",
             "BasecampInternal", "BasecampLineup", "BasecampMessageBoards", "BasecampMessageTypes",
             "BasecampMessages", "BasecampMyNotes", "BasecampMyNotifications", "BasecampPeople",

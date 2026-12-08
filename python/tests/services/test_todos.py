@@ -355,6 +355,190 @@ class TestAsyncReplace:
         assert "description" not in body
 
 
+_WEEKLY = {"schedule": {"frequency": "every_week"}, "repeats_until": "2024-06-30"}
+_STOP = {"schedule": {"frequency": ""}}
+
+
+def _mock_todo_routes(todo: dict):
+    respx.get(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=todo))
+    return respx.put(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=todo))
+
+
+class TestRepetitionSchedule:
+    """The schedule is sent only when set (SPEC.md §5 "Repetition schedule")."""
+
+    def test_get_decodes_repetition_schedule(self):
+        with respx.mock:
+            respx.get(f"{BASE}/todos/42.json").mock(
+                return_value=httpx.Response(200, json=load_fixture("todos/get.json"))
+            )
+            todo = _sync_todos().get(todo_id=42)
+
+        schedule = todo["repetition_schedule"]
+        assert schedule["frequency"] == "every_week"
+        assert schedule["days"] == [4]
+        assert schedule["end_date"] == "2023-06-30"
+
+    @respx.mock
+    def test_update_omits_schedule_when_unset(self):
+        put_route = _mock_todo_routes(_todo(repetition_schedule=load_fixture("todos/get.json")["repetition_schedule"]))
+
+        _sync_todos().update(todo_id=42, content="no schedule change")
+
+        body = _put_body(put_route)
+        assert "repetition_schedule_attributes" not in body
+        assert "repetition_schedule" not in body
+
+    @respx.mock
+    def test_update_sends_set_schedule_verbatim(self):
+        put_route = _mock_todo_routes(_todo())
+
+        _sync_todos().update(todo_id=42, repetition_schedule_attributes=_WEEKLY)
+
+        body = _put_body(put_route)
+        assert body["repetition_schedule_attributes"] == _WEEKLY
+        assert body["content"] == "Buy milk"
+
+    @respx.mock
+    def test_update_blank_frequency_encodes_as_blank(self):
+        put_route = _mock_todo_routes(_todo())
+
+        _sync_todos().update(todo_id=42, repetition_schedule_attributes=_STOP)
+
+        raw = json.loads(put_route.calls[-1].request.content)
+        assert raw["repetition_schedule_attributes"] == {"schedule": {"frequency": ""}}
+
+    @respx.mock
+    def test_update_leaves_a_schedules_none_members_out(self):
+        put_route = _mock_todo_routes(_todo())
+
+        _sync_todos().update(
+            todo_id=42,
+            repetition_schedule_attributes={"schedule": {"frequency": "", "days": None}, "repeats_until": None},
+        )
+
+        raw = json.loads(put_route.calls[-1].request.content)
+        assert raw["repetition_schedule_attributes"] == {"schedule": {"frequency": ""}}
+
+    @respx.mock
+    def test_edit_schedule_is_write_only(self):
+        put_route = _mock_todo_routes(_todo(repetition_schedule=load_fixture("todos/get.json")["repetition_schedule"]))
+
+        with _sync_todos().edit(todo_id=42) as t:
+            assert t.repetition_schedule_attributes is None
+            t.content = "untouched schedule"
+
+        assert "repetition_schedule_attributes" not in _put_body(put_route)
+
+    @respx.mock
+    def test_edit_sends_schedule_set_in_block(self):
+        put_route = _mock_todo_routes(_todo())
+
+        with _sync_todos().edit(todo_id=42) as t:
+            t.repetition_schedule_attributes = _STOP
+
+        assert _put_body(put_route)["repetition_schedule_attributes"] == {"schedule": {"frequency": ""}}
+
+    @respx.mock
+    @pytest.mark.asyncio
+    async def test_async_update_sends_schedule_only_when_set(self):
+        put_route = _mock_todo_routes(_todo())
+
+        await _async_todos().update(todo_id=42, content="plain")
+        assert "repetition_schedule_attributes" not in _put_body(put_route)
+
+        await _async_todos().update(todo_id=42, repetition_schedule_attributes=_WEEKLY)
+        assert _put_body(put_route)["repetition_schedule_attributes"] == _WEEKLY
+
+
+class TestDateSettling:
+    """A start date never goes out without a due date (SPEC.md §5 "Dates")."""
+
+    @respx.mock
+    def test_update_start_on_undated_todo_becomes_due(self):
+        put_route = _mock_todo_routes(_todo(due_on=None, starts_on=None))
+
+        _sync_todos().update(todo_id=42, starts_on="2024-02-01")
+
+        body = _put_body(put_route)
+        assert body["starts_on"] == "2024-02-01"
+        assert body["due_on"] == "2024-02-01"
+
+    @respx.mock
+    def test_update_clearing_due_clears_start(self):
+        put_route = _mock_todo_routes(_todo())
+
+        _sync_todos().update(todo_id=42, due_on="")
+
+        body = _put_body(put_route)
+        assert "due_on" not in body
+        assert "starts_on" not in body
+
+    @respx.mock
+    def test_edit_clearing_due_clears_start(self):
+        put_route = _mock_todo_routes(_todo())
+
+        with _sync_todos().edit(todo_id=42) as t:
+            t.due_on = ""
+
+        body = _put_body(put_route)
+        assert "due_on" not in body
+        assert "starts_on" not in body
+
+    @respx.mock
+    def test_edit_clearing_only_start_keeps_due(self):
+        put_route = _mock_todo_routes(_todo())
+
+        with _sync_todos().edit(todo_id=42) as t:
+            t.starts_on = ""
+
+        body = _put_body(put_route)
+        assert body["due_on"] == "2024-03-01"
+        assert "starts_on" not in body
+
+    @respx.mock
+    def test_edit_start_on_undated_todo_becomes_due(self):
+        put_route = _mock_todo_routes(_todo(due_on=None, starts_on=None))
+
+        with _sync_todos().edit(todo_id=42) as t:
+            t.starts_on = "2024-02-01"
+
+        body = _put_body(put_route)
+        assert body["starts_on"] == "2024-02-01"
+        assert body["due_on"] == "2024-02-01"
+
+    @respx.mock
+    def test_start_after_due_is_left_for_the_server(self):
+        put_route = _mock_todo_routes(_todo())
+
+        _sync_todos().update(todo_id=42, starts_on="2024-04-01")
+
+        body = _put_body(put_route)
+        assert body["starts_on"] == "2024-04-01"
+        assert body["due_on"] == "2024-03-01"
+
+    @respx.mock
+    @pytest.mark.asyncio
+    async def test_async_update_start_on_undated_todo_becomes_due(self):
+        put_route = _mock_todo_routes(_todo(due_on=None, starts_on=None))
+
+        await _async_todos().update(todo_id=42, starts_on="2024-02-01")
+
+        assert _put_body(put_route)["due_on"] == "2024-02-01"
+
+    @respx.mock
+    @pytest.mark.asyncio
+    async def test_async_edit_clearing_due_clears_start(self):
+        put_route = _mock_todo_routes(_todo())
+
+        async with _async_todos().edit(todo_id=42) as t:
+            t.due_on = ""
+
+        body = _put_body(put_route)
+        assert "due_on" not in body
+        assert "starts_on" not in body
+
+
 class TestDescriptionAttachments:
     @respx.mock
     def test_get_preserves_dimension_float_and_none(self):
@@ -504,6 +688,18 @@ class TestMalformedResponseFields:
         assert not put_route.called, "the guard must fire BEFORE the full-replace PUT"
 
     @respx.mock
+    def test_update_refuses_a_malformed_start_date_on_an_undated_todo(self):
+        # A legacy start date with no due date is dropped, but it is still
+        # validated first.
+        get_route, put_route = _malformed_routes(_todo(due_on=None, starts_on=[]))
+
+        with pytest.raises(ApiError):
+            _sync_todos().update(todo_id=42, content="New title")
+
+        assert get_route.called
+        assert not put_route.called
+
+    @respx.mock
     @pytest.mark.parametrize("field", _WRITABLE_STRINGS)
     def test_edit_refuses_a_non_string_before_writing(self, field):
         get_route, put_route = _malformed_routes(_todo(**{field: 42}))
@@ -534,7 +730,11 @@ class TestMalformedResponseFields:
         # are empty. Guarding types must not turn a legitimately blank field
         # into an error. The call overlays an ID list rather than a string so
         # that no writable string under test is overwritten by the caller.
-        todo = _todo()
+        # A to-do with no due date has no start date in Basecamp (SPEC.md §5
+        # "Dates"), so a blank due_on reads beside a blank starts_on; a start
+        # date alone would be settled into the due date, which is a different
+        # test (TestDateSettling).
+        todo = _todo(starts_on=None) if field == "due_on" else _todo()
         if absent:
             todo.pop(field, None)
         else:

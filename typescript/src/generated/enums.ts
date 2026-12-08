@@ -226,8 +226,8 @@ export const RecordingType = {
 export type RecordingType = components["schemas"]["RecordingType"];
 
 /**
- * How often a recurring schedule entry repeats: the nine values BC3's
- * `RecurrenceSchedule` validates frequency against.
+ * How often a recurring schedule entry or repeating to-do repeats: the nine
+ * values BC3's `RecurrenceSchedule` validates frequency against.
  */
 export const RecurrenceFrequency = {
   EveryDay: "every_day",

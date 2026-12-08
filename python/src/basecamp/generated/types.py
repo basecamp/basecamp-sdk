@@ -209,8 +209,8 @@ class RecordingType(StrEnum):
 
 
 class RecurrenceFrequency(StrEnum):
-    """How often a recurring schedule entry repeats: the nine values BC3's
-    `RecurrenceSchedule` validates frequency against."""
+    """How often a recurring schedule entry or repeating to-do repeats: the nine
+    values BC3's `RecurrenceSchedule` validates frequency against."""
 
     EVERY_DAY = "every_day"
     EVERY_WEEKDAY = "every_weekday"
@@ -958,6 +958,7 @@ class CreateTodoRequestContent(TypedDict):
     description: NotRequired[str]
     due_on: NotRequired[DateString]
     notify: NotRequired[bool]
+    repetition_schedule_attributes: NotRequired[TodoRepetitionScheduleAttributes]
     starts_on: NotRequired[DateString]
 
 
@@ -978,6 +979,7 @@ class CreateTodosetTodoRequestContent(TypedDict):
     description: NotRequired[str]
     due_on: NotRequired[DateString]
     notify: NotRequired[bool]
+    repetition_schedule_attributes: NotRequired[TodoRepetitionScheduleAttributes]
     starts_on: NotRequired[DateString]
 
 
@@ -2234,6 +2236,7 @@ class ReplaceTodoRequestContent(TypedDict):
     description: NotRequired[str]
     due_on: NotRequired[DateString]
     notify: NotRequired[bool]
+    repetition_schedule_attributes: NotRequired[TodoRepetitionScheduleAttributes]
     starts_on: NotRequired[DateString]
 
 
@@ -2649,6 +2652,7 @@ class Todo(TypedDict):
     inherits_status: bool
     parent: TodoParent
     position: NotRequired[int]
+    repetition_schedule: NotRequired[RecurrenceSchedule]
     starts_on: NotRequired[Optional[DateString]]
     status: RecordingStatus | str
     steps: NotRequired[list[Subtask]]
@@ -2675,6 +2679,19 @@ class TodoParent(TypedDict):
     title: str
     type: RecordingType | str
     url: str
+
+
+class TodoRepetitionPattern(TypedDict):
+    days: NotRequired[list[int]]
+    frequency: RecurrenceFrequency | str
+    month_interval: NotRequired[int]
+    week_instance: NotRequired[int]
+    week_interval: NotRequired[int]
+
+
+class TodoRepetitionScheduleAttributes(TypedDict):
+    repeats_until: NotRequired[DateString]
+    schedule: TodoRepetitionPattern
 
 
 class Todolist(TypedDict):

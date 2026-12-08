@@ -214,7 +214,9 @@ impl<'a> TodosService<'a> {
     /// The request body is the todo's full writable state: any writable field
     /// omitted from the request is cleared server-side (empty/missing
     /// assignee_ids clears assignees, missing description clears it, and so
-    /// on). content is required — a request without it is rejected.
+    /// on), except repetition_schedule_attributes: a request that omits it
+    /// keeps the to-do's current schedule. content is required — a request
+    /// without it is rejected.
     /// To set some fields while preserving the rest, use the SDK's merge-safe
     /// update or edit methods, which GET the current todo and PUT the full
     /// representation back. Those read-modify-write helpers are not atomic:

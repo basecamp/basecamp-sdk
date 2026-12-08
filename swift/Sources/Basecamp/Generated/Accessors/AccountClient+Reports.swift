@@ -5,6 +5,7 @@ import Foundation
 @_exported import BasecampSharedRecordingBucket
 @_exported import BasecampSharedRecordingParent
 @_exported import BasecampSharedRecordingStatus
+@_exported import BasecampSharedRecurrenceSchedule
 @_exported import BasecampSharedRichTextAttachment
 @_exported import BasecampSharedSubtask
 @_exported import BasecampSharedTimelineEvent

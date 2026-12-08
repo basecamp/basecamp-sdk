@@ -265,6 +265,7 @@ open class TodosService(client: AccountClient) : BaseService(client), TodosApi {
                 body.notify?.let { put("notify", kotlinx.serialization.json.JsonPrimitive(it)) }
                 body.dueOn?.let { put("due_on", kotlinx.serialization.json.JsonPrimitive(it)) }
                 body.startsOn?.let { put("starts_on", kotlinx.serialization.json.JsonPrimitive(it)) }
+                body.repetitionScheduleAttributes?.let { put("repetition_schedule_attributes", it) }
             }), operationName = info.operation)
         }) { body ->
             json.decodeFromString<Todo>(body)
@@ -361,6 +362,7 @@ open class TodosService(client: AccountClient) : BaseService(client), TodosApi {
                 body.notify?.let { put("notify", kotlinx.serialization.json.JsonPrimitive(it)) }
                 body.dueOn?.let { put("due_on", kotlinx.serialization.json.JsonPrimitive(it)) }
                 body.startsOn?.let { put("starts_on", kotlinx.serialization.json.JsonPrimitive(it)) }
+                body.repetitionScheduleAttributes?.let { put("repetition_schedule_attributes", it) }
             }), operationName = info.operation)
         }) { body ->
             json.decodeFromString<Todo>(body)
@@ -412,6 +414,7 @@ open class TodosService(client: AccountClient) : BaseService(client), TodosApi {
                 body.notify?.let { put("notify", kotlinx.serialization.json.JsonPrimitive(it)) }
                 body.dueOn?.let { put("due_on", kotlinx.serialization.json.JsonPrimitive(it)) }
                 body.startsOn?.let { put("starts_on", kotlinx.serialization.json.JsonPrimitive(it)) }
+                body.repetitionScheduleAttributes?.let { put("repetition_schedule_attributes", it) }
             }), operationName = info.operation)
         }) { body ->
             json.decodeFromString<Todo>(body)
