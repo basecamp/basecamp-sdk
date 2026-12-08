@@ -458,6 +458,51 @@ walk(
 |
 .components.schemas.RecurrenceSchedule.properties.duration += { "nullable": true }
 |
+# Fifth-j pass: fields a local-bc3 decode sweep saw arrive as JSON null, each
+# traced to the bc3 view or column that can write it. All stay optional, as
+# they were; nullable only lets the schema (AJV) accept the null and the static
+# SDKs type it, the way Fifth-g does for the to-do dates.
+#   Project.description: projects/_project.json.jbuilder writes
+#     project.description, a nullable text column.
+#   DockItem.position: the same partial writes recording.positioning.try(:position),
+#     nil for a tool with no positioning row.
+#   MyAssignment.starts_on/due_on: my/assignments/_assignable.json.jbuilder
+#     writes an explicit nil when the recordable has no such date, or none at all.
+#   Forward.from: inboxes/forwards/_forward.json.jbuilder writes the nullable
+#     from column of the forward.
+#   Notification.unread_at/read_at: my/readings/_reading.json.jbuilder writes
+#     both columns, and a reading has only one of them set: unread_at is nil on
+#     a read reading, read_at on an unread one (spec/fixtures/my_notifications
+#     already carried the read_at null).
+#   Person.attachable_sgid: people/_person.json.jbuilder writes it for every
+#     person, and LocalPerson (the "basecamp" system actor that creates
+#     reminders) returns nil.
+#   TimelineEvent.target/summary_excerpt: timelines/events/_event.json.jbuilder
+#     writes what its helpers return, nil for an event kind they do not name or
+#     one with no recording.
+#   Recording.description: the door shape writes doors.description, nullable.
+.components.schemas.Project.properties.description += { "nullable": true }
+|
+.components.schemas.DockItem.properties.position += { "nullable": true }
+|
+.components.schemas.MyAssignment.properties.starts_on += { "nullable": true }
+|
+.components.schemas.MyAssignment.properties.due_on += { "nullable": true }
+|
+.components.schemas.Forward.properties.from += { "nullable": true }
+|
+.components.schemas.Notification.properties.unread_at += { "nullable": true }
+|
+.components.schemas.Notification.properties.read_at += { "nullable": true }
+|
+.components.schemas.Person.properties.attachable_sgid += { "nullable": true }
+|
+.components.schemas.TimelineEvent.properties.target += { "nullable": true }
+|
+.components.schemas.TimelineEvent.properties.summary_excerpt += { "nullable": true }
+|
+.components.schemas.Recording.properties.description += { "nullable": true }
+|
 # Sixth pass: Person.id → types.FlexibleInt64
 # The API sometimes returns person IDs as JSON strings (e.g. in notification
 # responses); Go rejects those into int64 fields. Scoped to Person schema only.

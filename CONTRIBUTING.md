@@ -414,6 +414,12 @@ Optional env:
 - `LIVE_RECORD_DIR=<path>` — persists wire snapshots to
   `<path>/<backend>/wire/<test>.json`. Consumed by the cross-language
   replay runners (`make conformance-*-replay`).
+- `LIVE_TEST_TIMEOUT_MS=<ms>` — each live test's budget, 120000 by default
+  (read only with `BASECAMP_LIVE=1`; at most 2147483647). A test that runs
+  past it fails. Vitest can't stop its body, so the next test waits for that
+  body to end before making requests of its own, and no snapshot carries
+  another test's traffic. Vitest's own 5 s default was too short for a
+  paginated feed or a 429 backoff.
 - `BASECAMP_BC5_PROJECT_ID` / `BASECAMP_PROJECT_ID` etc. — explicit
   fixture-IDs override the runner's discovery walk. The `BASECAMP_<BACKEND>_*`
   form keys off `BASECAMP_BACKEND` (`bc5` for the canary). Same pattern applies
@@ -447,34 +453,46 @@ runner. Decode results land at
 `<path>/<backend>/decode/<language>/<test>.json` with the format
 `{ schema_version, operation, pages: [{decoded, decode_error, missing_required, extras_seen}] }`.
 
-Each runner enforces three coverage gates at startup before doing any decode
+Each runner enforces two coverage gates at startup before doing any decode
 work:
 
 1. **Decoder coverage** — every operation in `live-my-surface.json` has a
    decode case in this runner.
-2. **Snapshot completeness** — every operation in `live-my-surface.json` has
-   a corresponding snapshot file at `<path>/<backend>/wire/`.
-3. **Snapshot recognition** — every snapshot's `operation` field is in
+2. **Snapshot recognition** — every snapshot's `operation` field is in
    `live-my-surface.json` (catches drift between TS dispatch and the shared
    fixture).
 
 Each gate prints which operations triggered it so the operator can fix the
 right side: TS dispatch, the fixture, or the replay runner.
 
+**Snapshot completeness** is checked per test, not as a gate: a live test with
+no snapshot file at `<path>/<backend>/wire/` (a capture that timed out, say),
+or one whose capture failed before any response (`pages: []`), fails that test
+alone, and the runner still replays every other snapshot and exits non-zero. A
+test that skipped on purpose leaves a skip marker, so a missing file always
+means the capture didn't finish it. `make conformance-live` refuses a record
+dir that already holds snapshots for the backend, since a stale one would
+stand in for a missing one.
+
 Two-stage flow:
 
 ```bash
+# One fresh, absolute directory for both stages: each target runs from its
+# own runner directory, so a relative path resolves differently in each, and
+# a reused one can hold another run's snapshots.
+CANARY_DIR=$(mktemp -d)
+
 # Step 1: TS captures canonical wire snapshots (live HTTP, requires creds).
 BASECAMP_LIVE=1 \
 BASECAMP_TOKEN=<token> \
 BASECAMP_ACCOUNT_ID=<account> \
 BASECAMP_BACKEND=bc5 \
-LIVE_RECORD_DIR=tmp/canary \
+LIVE_RECORD_DIR="$CANARY_DIR" \
 make conformance-typescript-live
 
 # Step 2: each language replays those snapshots through its SDK (offline).
 for lang in ruby python go kotlin; do
-  WIRE_REPLAY_DIR=tmp/canary BASECAMP_BACKEND=bc5 \
+  WIRE_REPLAY_DIR="$CANARY_DIR" BASECAMP_BACKEND=bc5 \
     make conformance-$lang-replay
 done
 ```
@@ -494,7 +512,7 @@ added to:
 - `conformance/runner/go/replay_runner.go` — Go decoder.
 - `kotlin/conformance/src/main/kotlin/com/basecamp/sdk/conformance/ReplayRunner.kt` — Kotlin decoder.
 
-Each runner's coverage gate refuses to start until all five are in place —
+Each runner's decoder-coverage gate refuses to start until all five are in place —
 but that gate only fires during a live canary, and the scheduled canary skips
 whenever its secrets are unconfigured, so for a long stretch four of the five
 tables sat twenty operations behind the fixture with CI fully green (#553).

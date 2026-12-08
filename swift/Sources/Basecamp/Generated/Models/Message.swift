@@ -1,9 +1,9 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
 import BasecampSDKCore
-import BasecampSharedMessageType
 import BasecampSharedPerson
 import BasecampSharedRecordingBucket
+import BasecampSharedRecordingCategory
 import BasecampSharedRecordingParent
 import BasecampSharedRecordingStatus
 import BasecampSharedRichTextAttachment
@@ -29,7 +29,7 @@ public struct Message: Codable, Sendable {
     public var bookmarkUrl: String?
     public var boostsCount: Int32?
     public var boostsUrl: String?
-    public var category: MessageType?
+    public var category: RecordingCategory?
     public var commentsCount: Int32?
     public var commentsUrl: String?
     public var subscriptionUrl: String?
@@ -54,7 +54,7 @@ public struct Message: Codable, Sendable {
         bookmarkUrl: String? = nil,
         boostsCount: Int32? = nil,
         boostsUrl: String? = nil,
-        category: MessageType? = nil,
+        category: RecordingCategory? = nil,
         commentsCount: Int32? = nil,
         commentsUrl: String? = nil,
         subscriptionUrl: String? = nil
@@ -105,7 +105,7 @@ public struct Message: Codable, Sendable {
         self.bookmarkUrl = try container.decodeIfPresent(String.self, forKey: "bookmarkUrl")
         self.boostsCount = try container.decodeIfPresent(Int32.self, forKey: "boostsCount")
         self.boostsUrl = try container.decodeIfPresent(String.self, forKey: "boostsUrl")
-        self.category = try container.decodeIfPresent(MessageType.self, forKey: "category")
+        self.category = try container.decodeIfPresent(RecordingCategory.self, forKey: "category")
         self.commentsCount = try container.decodeIfPresent(Int32.self, forKey: "commentsCount")
         self.commentsUrl = try container.decodeIfPresent(String.self, forKey: "commentsUrl")
         self.subscriptionUrl = try container.decodeIfPresent(String.self, forKey: "subscriptionUrl")

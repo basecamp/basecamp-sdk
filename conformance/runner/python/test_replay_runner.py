@@ -33,6 +33,8 @@ Run: ``uv run python -m unittest test_replay_runner -v``
 
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import tempfile
 import unittest
@@ -283,6 +285,73 @@ class SchemaWalkerUtf8Test(unittest.TestCase):
             self.assertIsNotNone(schema)
             self.assertEqual(UTF8_SCHEMA_DESCRIPTION, schema["description"])
 
+
+
+REPLAY_TESTDATA = Path(__file__).parent.parent / "replay-testdata"
+OPENAPI = Path(__file__).parent.parent.parent.parent / "openapi.json"
+
+
+def _replay_case(root: Path, broken: str) -> tuple[Path, list[str]]:
+    """Builds a replay dir and fixture under root for the missing-snapshot test.
+
+    The fixture holds the live tests whose synthetic snapshots replay-testdata
+    carries, plus, for broken "absent" or "failed", one more: a test whose
+    snapshot is absent (a capture that timed out), or whose capture failed
+    before any response (pages: []). Returns the fixture path and the present
+    snapshot names.
+    """
+    wire = root / "bc5" / "wire"
+    wire.mkdir(parents=True)
+    fixture, present, added = [], [], False
+    for tc in json.loads(LIVE_FIXTURE.read_text(encoding="utf-8")):
+        if tc.get("mode") != "live":
+            continue
+        name = f"{_safe_name(tc['name'])}.json"
+        src = REPLAY_TESTDATA / "bc5" / "wire" / name
+        if src.exists():
+            (wire / name).write_bytes(src.read_bytes())
+            present.append(name)
+            fixture.append(tc)
+        elif broken == "absent" and not added:
+            added = True  # no snapshot written at all
+            fixture.append(tc)
+        elif broken == "failed" and not added:
+            added = True
+            (wire / name).write_text(json.dumps({"operation": tc["operation"], "pages": [], "pages_count": 0}))
+            fixture.append(tc)
+    assert len(present) == 2 and added == (broken != "none"), (present, broken)
+    fixture_path = root / "fixture.json"
+    fixture_path.write_text(json.dumps(fixture))
+    return fixture_path, present
+
+
+class BrokenSnapshotTest(unittest.TestCase):
+    """An absent or failed snapshot fails its own test; the rest still replay.
+
+    A capture that never wrote some tests' snapshots (two live tests timed out
+    in a local-bc3 run) used to refuse the whole replay at the coverage gate,
+    so no runner decoded the snapshots it did have. The same fixture without
+    the broken case passes, so the failure is its. Each broken kind runs
+    alone, so neither can hide behind the other.
+    """
+
+    def test_broken_snapshots_fail_only_their_own_tests(self) -> None:
+        for broken, want in (("absent", 1), ("failed", 1), ("none", 0)):
+            with self.subTest(broken=broken), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                fixture, present = _replay_case(root, broken)
+                with contextlib.redirect_stderr(io.StringIO()), contextlib.redirect_stdout(io.StringIO()):
+                    status = ReplayRunner(root, "bc5", fixture, OPENAPI).run()
+                self.assertEqual(status, want)
+
+                decode = root / "bc5" / "decode" / "python"
+                self.assertEqual(sorted(p.name for p in decode.glob("*.json")), sorted(present))
+                for name in present:
+                    result = json.loads((decode / name).read_text(encoding="utf-8"))
+                    self.assertTrue(result["pages"], f"{name} decoded no pages")
+                    for page in result["pages"]:
+                        self.assertTrue(page["decoded"], f"{name}: {page['decode_error']}")
+                        self.assertEqual(page["missing_required"], [], name)
 
 if __name__ == "__main__":
     unittest.main()

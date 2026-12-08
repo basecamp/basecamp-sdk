@@ -5,6 +5,7 @@ import BasecampSharedDoorService
 import BasecampSharedPerson
 import BasecampSharedRecording
 import BasecampSharedRecordingBucket
+import BasecampSharedRecordingCategory
 import BasecampSharedRecordingParent
 import BasecampSharedRecordingStatus
 import BasecampSharedRichTextAttachment
