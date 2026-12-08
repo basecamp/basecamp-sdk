@@ -5,6 +5,7 @@ import BasecampSharedPerson
 import BasecampSharedRecordingBucket
 import BasecampSharedRecordingParent
 import BasecampSharedRecordingStatus
+import BasecampSharedRecurrenceSchedule
 import BasecampSharedRichTextAttachment
 import BasecampSharedSubtask
 import BasecampSharedTodo
@@ -17,6 +18,7 @@ public struct CreateTodosetTodoRequest: Codable, Sendable {
     public var description: String?
     public var dueOn: String?
     public var notify: Bool?
+    public var repetitionScheduleAttributes: TodoRepetitionScheduleAttributes?
     public var startsOn: String?
 
     public init(
@@ -26,6 +28,7 @@ public struct CreateTodosetTodoRequest: Codable, Sendable {
         description: String? = nil,
         dueOn: String? = nil,
         notify: Bool? = nil,
+        repetitionScheduleAttributes: TodoRepetitionScheduleAttributes? = nil,
         startsOn: String? = nil
     ) {
         self.assigneeIds = assigneeIds
@@ -34,6 +37,7 @@ public struct CreateTodosetTodoRequest: Codable, Sendable {
         self.description = description
         self.dueOn = dueOn
         self.notify = notify
+        self.repetitionScheduleAttributes = repetitionScheduleAttributes
         self.startsOn = startsOn
     }
 }

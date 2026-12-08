@@ -120,6 +120,7 @@ class TodosService(BaseService):
         notify: bool | None = None,
         due_on: str | None = None,
         starts_on: str | None = None,
+        repetition_schedule_attributes: dict | None = None,
         request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Create a to-do directly under a project's to-do set, outside any to-do list.
@@ -137,6 +138,11 @@ class TodosService(BaseService):
             notify: The notify.
             due_on: The due on.
             starts_on: The starts on.
+            repetition_schedule_attributes: How a to-do repeats, as written on create and replace.
+                BC3 permits exactly `schedule` and `repeats_until` (`TodosController#new_todo`).
+                Basecamp derives the start date, time of day and days the weekly and monthly
+                frequencies repeat on from the to-do's dates, so they read back in
+                repetition_schedule rather than being written here.
         """
         return self._request(
             OperationInfo(
@@ -156,6 +162,7 @@ class TodosService(BaseService):
                 notify=notify,
                 due_on=due_on,
                 starts_on=starts_on,
+                repetition_schedule_attributes=repetition_schedule_attributes,
             ),
             operation="CreateTodosetTodo",
             request_options=request_options,
@@ -243,6 +250,7 @@ class TodosService(BaseService):
         notify: bool | None = None,
         due_on: str | None = None,
         starts_on: str | None = None,
+        repetition_schedule_attributes: dict | None = None,
         request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Create a new todo in a todolist.
@@ -256,6 +264,11 @@ class TodosService(BaseService):
             notify: The notify.
             due_on: The due on.
             starts_on: The starts on.
+            repetition_schedule_attributes: How a to-do repeats, as written on create and replace.
+                BC3 permits exactly `schedule` and `repeats_until` (`TodosController#new_todo`).
+                Basecamp derives the start date, time of day and days the weekly and monthly
+                frequencies repeat on from the to-do's dates, so they read back in
+                repetition_schedule rather than being written here.
         """
         return self._request(
             OperationInfo(service="todos", operation="create", is_mutation=True, resource_id=todolist_id),
@@ -269,6 +282,7 @@ class TodosService(BaseService):
                 notify=notify,
                 due_on=due_on,
                 starts_on=starts_on,
+                repetition_schedule_attributes=repetition_schedule_attributes,
             ),
             operation="CreateTodo",
             request_options=request_options,
@@ -299,6 +313,7 @@ class TodosService(BaseService):
         notify: bool | None = None,
         due_on: str | None = None,
         starts_on: str | None = None,
+        repetition_schedule_attributes: dict | None = None,
         request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Replace a todo with a new complete representation.
@@ -321,6 +336,11 @@ class TodosService(BaseService):
             notify: The notify.
             due_on: The due on.
             starts_on: The starts on.
+            repetition_schedule_attributes: How a to-do repeats, as written on create and replace.
+                BC3 permits exactly `schedule` and `repeats_until` (`TodosController#new_todo`).
+                Basecamp derives the start date, time of day and days the weekly and monthly
+                frequencies repeat on from the to-do's dates, so they read back in
+                repetition_schedule rather than being written here.
         """
         return self._request(
             OperationInfo(service="todos", operation="replace", is_mutation=True, resource_id=todo_id),
@@ -334,6 +354,7 @@ class TodosService(BaseService):
                 notify=notify,
                 due_on=due_on,
                 starts_on=starts_on,
+                repetition_schedule_attributes=repetition_schedule_attributes,
             ),
             operation="ReplaceTodo",
             request_options=request_options,
@@ -550,6 +571,7 @@ class AsyncTodosService(AsyncBaseService):
         notify: bool | None = None,
         due_on: str | None = None,
         starts_on: str | None = None,
+        repetition_schedule_attributes: dict | None = None,
         request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Create a to-do directly under a project's to-do set, outside any to-do list.
@@ -567,6 +589,11 @@ class AsyncTodosService(AsyncBaseService):
             notify: The notify.
             due_on: The due on.
             starts_on: The starts on.
+            repetition_schedule_attributes: How a to-do repeats, as written on create and replace.
+                BC3 permits exactly `schedule` and `repeats_until` (`TodosController#new_todo`).
+                Basecamp derives the start date, time of day and days the weekly and monthly
+                frequencies repeat on from the to-do's dates, so they read back in
+                repetition_schedule rather than being written here.
         """
         return await self._request(
             OperationInfo(
@@ -586,6 +613,7 @@ class AsyncTodosService(AsyncBaseService):
                 notify=notify,
                 due_on=due_on,
                 starts_on=starts_on,
+                repetition_schedule_attributes=repetition_schedule_attributes,
             ),
             operation="CreateTodosetTodo",
             request_options=request_options,
@@ -673,6 +701,7 @@ class AsyncTodosService(AsyncBaseService):
         notify: bool | None = None,
         due_on: str | None = None,
         starts_on: str | None = None,
+        repetition_schedule_attributes: dict | None = None,
         request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Create a new todo in a todolist.
@@ -686,6 +715,11 @@ class AsyncTodosService(AsyncBaseService):
             notify: The notify.
             due_on: The due on.
             starts_on: The starts on.
+            repetition_schedule_attributes: How a to-do repeats, as written on create and replace.
+                BC3 permits exactly `schedule` and `repeats_until` (`TodosController#new_todo`).
+                Basecamp derives the start date, time of day and days the weekly and monthly
+                frequencies repeat on from the to-do's dates, so they read back in
+                repetition_schedule rather than being written here.
         """
         return await self._request(
             OperationInfo(service="todos", operation="create", is_mutation=True, resource_id=todolist_id),
@@ -699,6 +733,7 @@ class AsyncTodosService(AsyncBaseService):
                 notify=notify,
                 due_on=due_on,
                 starts_on=starts_on,
+                repetition_schedule_attributes=repetition_schedule_attributes,
             ),
             operation="CreateTodo",
             request_options=request_options,
@@ -729,6 +764,7 @@ class AsyncTodosService(AsyncBaseService):
         notify: bool | None = None,
         due_on: str | None = None,
         starts_on: str | None = None,
+        repetition_schedule_attributes: dict | None = None,
         request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Replace a todo with a new complete representation.
@@ -751,6 +787,11 @@ class AsyncTodosService(AsyncBaseService):
             notify: The notify.
             due_on: The due on.
             starts_on: The starts on.
+            repetition_schedule_attributes: How a to-do repeats, as written on create and replace.
+                BC3 permits exactly `schedule` and `repeats_until` (`TodosController#new_todo`).
+                Basecamp derives the start date, time of day and days the weekly and monthly
+                frequencies repeat on from the to-do's dates, so they read back in
+                repetition_schedule rather than being written here.
         """
         return await self._request(
             OperationInfo(service="todos", operation="replace", is_mutation=True, resource_id=todo_id),
@@ -764,6 +805,7 @@ class AsyncTodosService(AsyncBaseService):
                 notify=notify,
                 due_on=due_on,
                 starts_on=starts_on,
+                repetition_schedule_attributes=repetition_schedule_attributes,
             ),
             operation="ReplaceTodo",
             request_options=request_options,

@@ -11,8 +11,8 @@ import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 
 /**
- * How often a recurring schedule entry repeats: the nine values BC3's
- * `RecurrenceSchedule` validates frequency against.
+ * How often a recurring schedule entry or repeating to-do repeats: the nine
+ * values BC3's `RecurrenceSchedule` validates frequency against.
  *
  * An open enum: the wire value is kept as [value], so a value this SDK
  * version does not know decodes without failing and re-encodes unchanged.

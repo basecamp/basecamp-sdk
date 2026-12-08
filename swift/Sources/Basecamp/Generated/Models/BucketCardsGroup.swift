@@ -9,6 +9,7 @@ import BasecampSharedRecordingBucket
 import BasecampSharedRecordingCategory
 import BasecampSharedRecordingParent
 import BasecampSharedRecordingStatus
+import BasecampSharedRecurrenceSchedule
 import BasecampSharedRichTextAttachment
 import BasecampSharedSubtask
 import BasecampSharedTodo

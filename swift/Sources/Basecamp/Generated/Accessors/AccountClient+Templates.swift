@@ -14,6 +14,7 @@ import Foundation
 @_exported import BasecampSharedRecordingCategory
 @_exported import BasecampSharedRecordingParent
 @_exported import BasecampSharedRecordingStatus
+@_exported import BasecampSharedRecurrenceSchedule
 @_exported import BasecampSharedRichTextAttachment
 @_exported import BasecampSharedSubtask
 @_exported import BasecampSharedTodo

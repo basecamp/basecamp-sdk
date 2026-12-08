@@ -1542,6 +1542,12 @@ structure CreateTodoInput {
   notify: Boolean
   due_on: ISO8601Date
   starts_on: ISO8601Date
+
+  /// How the to-do repeats. Basecamp repeats it from starts_on, or due_on
+  /// when it has no start date, so it needs one of them; without one, or with
+  /// a schedule that can't repeat at least twice, the to-do is saved without
+  /// repeating and the response carries no repetition_schedule.
+  repetition_schedule_attributes: TodoRepetitionScheduleAttributes
 }
 
 structure CreateTodoOutput {
@@ -1625,6 +1631,12 @@ structure CreateTodosetTodoInput {
   notify: Boolean
   due_on: ISO8601Date
   starts_on: ISO8601Date
+
+  /// How the to-do repeats. Basecamp repeats it from starts_on, or due_on
+  /// when it has no start date, so it needs one of them; without one, or with
+  /// a schedule that can't repeat at least twice, the to-do is saved without
+  /// repeating and the response carries no repetition_schedule.
+  repetition_schedule_attributes: TodoRepetitionScheduleAttributes
 }
 
 /// Replace a todo with a new complete representation.
@@ -1640,7 +1652,7 @@ structure CreateTodosetTodoInput {
 @idempotent
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @basecampIdempotent(natural: true)
-@basecampWriteSemantics(mode: "replace", clearsOmitted: true)
+@basecampWriteSemantics(mode: "replace", clearsOmitted: true, preservedOnOmission: ["repetition_schedule_attributes"])
 @http(method: "PUT", uri: "/{accountId}/todos/{todoId}")
 operation ReplaceTodo {
   input: ReplaceTodoInput
@@ -1666,6 +1678,18 @@ structure ReplaceTodoInput {
   notify: Boolean
   due_on: ISO8601Date
   starts_on: ISO8601Date
+
+  /// How the to-do repeats. Basecamp repeats it from starts_on, or due_on
+  /// when it has no start date, so it needs one of them; without one, or with
+  /// a schedule that can't repeat at least twice, the to-do is saved without
+  /// repeating and the response carries no repetition_schedule.
+  ///
+  /// The one member a replace keeps when omitted (BC3 #14824): a PUT that
+  /// leaves it out keeps the current schedule, which then repeats from the
+  /// dates the PUT leaves and stops if it leaves neither. Sending it decides
+  /// the schedule, and a schedule whose frequency is "" stops the to-do
+  /// repeating.
+  repetition_schedule_attributes: TodoRepetitionScheduleAttributes
 }
 
 structure ReplaceTodoOutput {
@@ -2486,6 +2510,15 @@ structure Todo {
   completion_url: String
   boosts_count: Integer
   boosts_url: String
+
+  /// A repeating to-do's schedule, present only while it repeats: the to-do
+  /// partial emits it under `if recording.repeating?`. The same ten keys a
+  /// recurring schedule entry reads back (`RecurrenceSchedule#as_json`). For a
+  /// to-do, hour and minute are 0, start_date is the date it repeats from
+  /// (starts_on, or due_on when it has no start date), end_date is its
+  /// repeats_until, and duration is null. Write it back through
+  /// repetition_schedule_attributes, not under this name.
+  repetition_schedule: RecurrenceSchedule
 
   /// Subtask accounting (BC3 #12659). `subtasks_count` is the real total,
   /// `subtasks_completed_count` how many are done, and `subtasks_url` the
@@ -4623,8 +4656,49 @@ structure ScheduleEntryRecurrence {
   month_interval: Integer
 }
 
-/// How often a recurring schedule entry repeats: the nine values BC3's
-/// `RecurrenceSchedule` validates frequency against.
+/// How a to-do repeats, as written on create and replace. BC3 permits exactly
+/// `schedule` and `repeats_until` (`TodosController#new_todo`). Basecamp
+/// derives the start date, time of day and days the weekly and monthly
+/// frequencies repeat on from the to-do's dates, so they read back in
+/// repetition_schedule rather than being written here.
+structure TodoRepetitionScheduleAttributes {
+  /// The repeating pattern. A frequency of "" (the web form's "Don't
+  /// repeat") stops the to-do repeating.
+  @required
+  schedule: TodoRepetitionPattern
+
+  /// The last date the to-do can repeat on, as `YYYY-MM-DD`. Omit it to
+  /// repeat indefinitely. Reads back as repetition_schedule.end_date.
+  repeats_until: ISO8601Date
+}
+
+/// The pattern of a to-do's repetition: the five keys BC3 permits under
+/// `repetition_schedule_attributes[schedule]`.
+structure TodoRepetitionPattern {
+  /// How often the to-do repeats, or "" to stop it repeating. An open enum,
+  /// so the blank stop value is a string the type still carries.
+  @required
+  frequency: RecurrenceFrequency
+
+  /// For `custom_month` without week_instance, and required there: the one
+  /// day of the month it repeats on, 1 through 31. Basecamp sets the days
+  /// itself from the to-do's date for the weekly frequencies, `every_month`,
+  /// `every_day_of_month` and a `custom_month` with a week_instance.
+  days: IntegerList
+
+  /// For `custom_month`: the week of the month, 1 through 4, or -1 for the
+  /// last, to repeat on that week's weekday of the start date.
+  week_instance: Integer
+
+  /// For `custom_week`, and required there: repeat every 2 through 12 weeks.
+  week_interval: Integer
+
+  /// For `custom_month`, and required there: repeat every 2 through 12 months.
+  month_interval: Integer
+}
+
+/// How often a recurring schedule entry or repeating to-do repeats: the nine
+/// values BC3's `RecurrenceSchedule` validates frequency against.
 enum RecurrenceFrequency {
   EVERY_DAY = "every_day"
   EVERY_WEEKDAY = "every_weekday"
@@ -5637,8 +5711,9 @@ structure ScheduleEntry {
   recurrence_schedule: RecurrenceSchedule
 }
 
-/// A recurring schedule entry's pattern, as BC3 renders it:
-/// `RecurrenceSchedule#as_json`, which always emits all ten keys.
+/// A recurring schedule entry's or repeating to-do's pattern, as BC3 renders
+/// it: `RecurrenceSchedule#as_json`, which always emits all ten keys. A
+/// to-do's reads back with hour and minute 0 and duration null.
 ///
 /// frequency, hour, minute and start_date are always populated. The other six
 /// are null when they do not apply: the frequency-gated readers return nil for

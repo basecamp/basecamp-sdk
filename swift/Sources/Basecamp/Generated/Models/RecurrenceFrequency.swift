@@ -1,15 +1,9 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
 import BasecampSDKCore
-import BasecampSharedPerson
-import BasecampSharedRecordingBucket
-import BasecampSharedRecordingParent
-import BasecampSharedRecordingStatus
-import BasecampSharedRichTextAttachment
-import BasecampSharedTodoBucket
 
-/// How often a recurring schedule entry repeats: the nine values BC3's
-/// `RecurrenceSchedule` validates frequency against.
+/// How often a recurring schedule entry or repeating to-do repeats: the nine
+/// values BC3's `RecurrenceSchedule` validates frequency against.
 ///
 /// An open enum (SPEC §10, Open Enums): BC3 may send a value this SDK does not
 /// know yet. It decodes with its raw string, never as an error, and encodes back

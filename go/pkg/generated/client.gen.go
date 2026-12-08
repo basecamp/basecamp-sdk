@@ -1884,7 +1884,14 @@ type CreateTodoRequestContent struct {
 	Description             *string     `json:"description,omitempty"`
 	DueOn                   *types.Date `json:"due_on,omitempty"`
 	Notify                  *bool       `json:"notify,omitempty"`
-	StartsOn                *types.Date `json:"starts_on,omitempty"`
+
+	// RepetitionScheduleAttributes How a to-do repeats, as written on create and replace. BC3 permits exactly
+	// `schedule` and `repeats_until` (`TodosController#new_todo`). Basecamp
+	// derives the start date, time of day and days the weekly and monthly
+	// frequencies repeat on from the to-do's dates, so they read back in
+	// repetition_schedule rather than being written here.
+	RepetitionScheduleAttributes *TodoRepetitionScheduleAttributes `json:"repetition_schedule_attributes,omitempty"`
+	StartsOn                     *types.Date                       `json:"starts_on,omitempty"`
 }
 
 // CreateTodoResponseContent defines model for CreateTodoResponseContent.
@@ -1954,7 +1961,14 @@ type CreateTodosetTodoRequestContent struct {
 	Description             *string     `json:"description,omitempty"`
 	DueOn                   *types.Date `json:"due_on,omitempty"`
 	Notify                  *bool       `json:"notify,omitempty"`
-	StartsOn                *types.Date `json:"starts_on,omitempty"`
+
+	// RepetitionScheduleAttributes How a to-do repeats, as written on create and replace. BC3 permits exactly
+	// `schedule` and `repeats_until` (`TodosController#new_todo`). Basecamp
+	// derives the start date, time of day and days the weekly and monthly
+	// frequencies repeat on from the to-do's dates, so they read back in
+	// repetition_schedule rather than being written here.
+	RepetitionScheduleAttributes *TodoRepetitionScheduleAttributes `json:"repetition_schedule_attributes,omitempty"`
+	StartsOn                     *types.Date                       `json:"starts_on,omitempty"`
 }
 
 // CreateTodosetTodoResponseContent defines model for CreateTodosetTodoResponseContent.
@@ -4651,12 +4665,13 @@ type RecordingStatus string
 // keeps its exact string, and is sent back unchanged.
 type RecordingType string
 
-// RecurrenceFrequency How often a recurring schedule entry repeats: the nine values BC3's
-// `RecurrenceSchedule` validates frequency against.
+// RecurrenceFrequency How often a recurring schedule entry or repeating to-do repeats: the nine
+// values BC3's `RecurrenceSchedule` validates frequency against.
 type RecurrenceFrequency string
 
-// RecurrenceSchedule A recurring schedule entry's pattern, as BC3 renders it:
-// `RecurrenceSchedule#as_json`, which always emits all ten keys.
+// RecurrenceSchedule A recurring schedule entry's or repeating to-do's pattern, as BC3 renders
+// it: `RecurrenceSchedule#as_json`, which always emits all ten keys. A
+// to-do's reads back with hour and minute 0 and duration null.
 //
 // frequency, hour, minute and start_date are always populated. The other six
 // are null when they do not apply: the frequency-gated readers return nil for
@@ -4780,7 +4795,14 @@ type ReplaceTodoRequestContent struct {
 	Description             *string     `json:"description,omitempty"`
 	DueOn                   *types.Date `json:"due_on,omitempty"`
 	Notify                  *bool       `json:"notify,omitempty"`
-	StartsOn                *types.Date `json:"starts_on,omitempty"`
+
+	// RepetitionScheduleAttributes How a to-do repeats, as written on create and replace. BC3 permits exactly
+	// `schedule` and `repeats_until` (`TodosController#new_todo`). Basecamp
+	// derives the start date, time of day and days the weekly and monthly
+	// frequencies repeat on from the to-do's dates, so they read back in
+	// repetition_schedule rather than being written here.
+	RepetitionScheduleAttributes *TodoRepetitionScheduleAttributes `json:"repetition_schedule_attributes,omitempty"`
+	StartsOn                     *types.Date                       `json:"starts_on,omitempty"`
 }
 
 // ReplaceTodoResponseContent defines model for ReplaceTodoResponseContent.
@@ -4949,8 +4971,9 @@ type ScheduleEntry struct {
 	Parent       RecordingParent `json:"parent"`
 	Participants []Person        `json:"participants,omitempty"`
 
-	// RecurrenceSchedule A recurring schedule entry's pattern, as BC3 renders it:
-	// `RecurrenceSchedule#as_json`, which always emits all ten keys.
+	// RecurrenceSchedule A recurring schedule entry's or repeating to-do's pattern, as BC3 renders
+	// it: `RecurrenceSchedule#as_json`, which always emits all ten keys. A
+	// to-do's reads back with hour and minute 0 and duration null.
 	//
 	// frequency, hour, minute and start_date are always populated. The other six
 	// are null when they do not apply: the frequency-gated readers return nil for
@@ -5006,8 +5029,8 @@ type ScheduleEntryRecurrence struct {
 	// for `every_weekday` and `every_year`.
 	Days *[]int32 `json:"days,omitempty"`
 
-	// Frequency How often a recurring schedule entry repeats: the nine values BC3's
-	// `RecurrenceSchedule` validates frequency against.
+	// Frequency How often a recurring schedule entry or repeating to-do repeats: the nine
+	// values BC3's `RecurrenceSchedule` validates frequency against.
 	Frequency RecurrenceFrequency `json:"frequency"`
 
 	// MonthInterval For `custom_month`, and required there: repeat every 2 through 12 months.
@@ -5789,7 +5812,19 @@ type Todo struct {
 	InheritsStatus         bool                 `json:"inherits_status"`
 	Parent                 TodoParent           `json:"parent"`
 	Position               *int32               `json:"position,omitempty"`
-	StartsOn               *types.Date          `json:"starts_on,omitempty"`
+
+	// RepetitionSchedule A recurring schedule entry's or repeating to-do's pattern, as BC3 renders
+	// it: `RecurrenceSchedule#as_json`, which always emits all ten keys. A
+	// to-do's reads back with hour and minute 0 and duration null.
+	//
+	// frequency, hour, minute and start_date are always populated. The other six
+	// are null when they do not apply: the frequency-gated readers return nil for
+	// week_instance, week_interval and month_interval outside their frequencies,
+	// days may be null for `every_day` and `every_weekday`, duration is null when
+	// the entry has no end, and end_date is null when the entry recurs
+	// indefinitely. They are modeled optional and nullable.
+	RepetitionSchedule *RecurrenceSchedule `json:"repetition_schedule,omitempty"`
+	StartsOn           *types.Date         `json:"starts_on,omitempty"`
 
 	// Status A recording's status. Values from bc3 app/models/recording/status.rb
 	// (`enum_with_change_tracking :status`). Every recording type shares it; the
@@ -5839,6 +5874,45 @@ type TodoParent struct {
 	// keeps its exact string, and is sent back unchanged.
 	Type RecordingType `json:"type"`
 	Url  string        `json:"url"`
+}
+
+// TodoRepetitionPattern The pattern of a to-do's repetition: the five keys BC3 permits under
+// `repetition_schedule_attributes[schedule]`.
+type TodoRepetitionPattern struct {
+	// Days For `custom_month` without week_instance, and required there: the one
+	// day of the month it repeats on, 1 through 31. Basecamp sets the days
+	// itself from the to-do's date for the weekly frequencies, `every_month`,
+	// `every_day_of_month` and a `custom_month` with a week_instance.
+	Days *[]int32 `json:"days,omitempty"`
+
+	// Frequency How often the to-do repeats, or "" to stop it repeating. An open enum,
+	// so the blank stop value is a string the type still carries.
+	Frequency RecurrenceFrequency `json:"frequency"`
+
+	// MonthInterval For `custom_month`, and required there: repeat every 2 through 12 months.
+	MonthInterval *int32 `json:"month_interval,omitempty"`
+
+	// WeekInstance For `custom_month`: the week of the month, 1 through 4, or -1 for the
+	// last, to repeat on that week's weekday of the start date.
+	WeekInstance *int32 `json:"week_instance,omitempty"`
+
+	// WeekInterval For `custom_week`, and required there: repeat every 2 through 12 weeks.
+	WeekInterval *int32 `json:"week_interval,omitempty"`
+}
+
+// TodoRepetitionScheduleAttributes How a to-do repeats, as written on create and replace. BC3 permits exactly
+// `schedule` and `repeats_until` (`TodosController#new_todo`). Basecamp
+// derives the start date, time of day and days the weekly and monthly
+// frequencies repeat on from the to-do's dates, so they read back in
+// repetition_schedule rather than being written here.
+type TodoRepetitionScheduleAttributes struct {
+	// RepeatsUntil The last date the to-do can repeat on, as `YYYY-MM-DD`. Omit it to
+	// repeat indefinitely. Reads back as repetition_schedule.end_date.
+	RepeatsUntil *types.Date `json:"repeats_until,omitempty"`
+
+	// Schedule The pattern of a to-do's repetition: the five keys BC3 permits under
+	// `repetition_schedule_attributes[schedule]`.
+	Schedule TodoRepetitionPattern `json:"schedule"`
 }
 
 // Todolist A to-do list, or a group inside one. There is only this shape.

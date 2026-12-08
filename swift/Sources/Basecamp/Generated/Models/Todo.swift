@@ -4,6 +4,7 @@ import BasecampSDKCore
 import BasecampSharedPerson
 import BasecampSharedRecordingParent
 import BasecampSharedRecordingStatus
+import BasecampSharedRecurrenceSchedule
 import BasecampSharedRichTextAttachment
 import BasecampSharedSubtask
 import BasecampSharedTodoBucket
@@ -40,6 +41,7 @@ public struct Todo: Codable, Sendable {
     public var description: String?
     public var dueOn: CalendarDate?
     public var position: Int32?
+    public var repetitionSchedule: RecurrenceSchedule?
     public var startsOn: CalendarDate?
     public var steps: [Subtask]?
     public var subscriptionUrl: String?
@@ -79,6 +81,7 @@ public struct Todo: Codable, Sendable {
         description: String? = nil,
         dueOn: CalendarDate? = nil,
         position: Int32? = nil,
+        repetitionSchedule: RecurrenceSchedule? = nil,
         startsOn: CalendarDate? = nil,
         steps: [Subtask]? = nil,
         subscriptionUrl: String? = nil,
@@ -117,6 +120,7 @@ public struct Todo: Codable, Sendable {
         self.description = description
         self.dueOn = dueOn
         self.position = position
+        self.repetitionSchedule = repetitionSchedule
         self.startsOn = startsOn
         self.steps = steps
         self.subscriptionUrl = subscriptionUrl
@@ -158,6 +162,7 @@ public struct Todo: Codable, Sendable {
         self.description = try container.decodeIfPresent(String.self, forKey: "description")
         self.dueOn = try container.decodeIfPresent(CalendarDate.self, forKey: "dueOn")
         self.position = try container.decodeIfPresent(Int32.self, forKey: "position")
+        self.repetitionSchedule = try container.decodeIfPresent(RecurrenceSchedule.self, forKey: "repetitionSchedule")
         self.startsOn = try container.decodeIfPresent(CalendarDate.self, forKey: "startsOn")
         self.steps = try container.decodeIfPresent([Subtask].self, forKey: "steps")
         self.subscriptionUrl = try container.decodeIfPresent(String.self, forKey: "subscriptionUrl")
@@ -199,6 +204,7 @@ public struct Todo: Codable, Sendable {
         try container.encodeIfPresent(self.description, forKey: "description")
         try container.encodeIfPresent(self.dueOn, forKey: "dueOn")
         try container.encodeIfPresent(self.position, forKey: "position")
+        try container.encodeIfPresent(self.repetitionSchedule, forKey: "repetitionSchedule")
         try container.encodeIfPresent(self.startsOn, forKey: "startsOn")
         try container.encodeIfPresent(self.steps, forKey: "steps")
         try container.encodeIfPresent(self.subscriptionUrl, forKey: "subscriptionUrl")

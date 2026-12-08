@@ -56,11 +56,16 @@ module Basecamp
       # @param notify [Boolean, nil] notify
       # @param due_on [String, nil] due on (YYYY-MM-DD)
       # @param starts_on [String, nil] starts on (YYYY-MM-DD)
+      # @param repetition_schedule_attributes [Hash, nil] How a to-do repeats, as written on create and replace. BC3 permits exactly
+      #   `schedule` and `repeats_until` (`TodosController#new_todo`). Basecamp
+      #   derives the start date, time of day and days the weekly and monthly
+      #   frequencies repeat on from the to-do's dates, so they read back in
+      #   repetition_schedule rather than being written here.
       # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
-      def create_todoset_todo(bucket_id:, todoset_id:, content:, description: nil, assignee_ids: nil, completion_subscriber_ids: nil, notify: nil, due_on: nil, starts_on: nil, request_options: nil)
+      def create_todoset_todo(bucket_id:, todoset_id:, content:, description: nil, assignee_ids: nil, completion_subscriber_ids: nil, notify: nil, due_on: nil, starts_on: nil, repetition_schedule_attributes: nil, request_options: nil)
         with_operation(service: "todos", operation: "create_todoset_todo", is_mutation: true, project_id: bucket_id, resource_id: todoset_id) do
-          http_post("/buckets/#{bucket_id}/todosets/#{todoset_id}/todos.json", body: compact_params(content: content, description: description, assignee_ids: assignee_ids, completion_subscriber_ids: completion_subscriber_ids, notify: notify, due_on: due_on, starts_on: starts_on), operation: "CreateTodosetTodo", request_options: request_options).json(operation: "CreateTodosetTodo")
+          http_post("/buckets/#{bucket_id}/todosets/#{todoset_id}/todos.json", body: compact_params(content: content, description: description, assignee_ids: assignee_ids, completion_subscriber_ids: completion_subscriber_ids, notify: notify, due_on: due_on, starts_on: starts_on, repetition_schedule_attributes: repetition_schedule_attributes), operation: "CreateTodosetTodo", request_options: request_options).json(operation: "CreateTodosetTodo")
         end
       end
 
@@ -110,11 +115,16 @@ module Basecamp
       # @param notify [Boolean, nil] notify
       # @param due_on [String, nil] due on (YYYY-MM-DD)
       # @param starts_on [String, nil] starts on (YYYY-MM-DD)
+      # @param repetition_schedule_attributes [Hash, nil] How a to-do repeats, as written on create and replace. BC3 permits exactly
+      #   `schedule` and `repeats_until` (`TodosController#new_todo`). Basecamp
+      #   derives the start date, time of day and days the weekly and monthly
+      #   frequencies repeat on from the to-do's dates, so they read back in
+      #   repetition_schedule rather than being written here.
       # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
-      def create(todolist_id:, content:, description: nil, assignee_ids: nil, completion_subscriber_ids: nil, notify: nil, due_on: nil, starts_on: nil, request_options: nil)
+      def create(todolist_id:, content:, description: nil, assignee_ids: nil, completion_subscriber_ids: nil, notify: nil, due_on: nil, starts_on: nil, repetition_schedule_attributes: nil, request_options: nil)
         with_operation(service: "todos", operation: "create", is_mutation: true, resource_id: todolist_id) do
-          http_post("/todolists/#{todolist_id}/todos.json", body: compact_params(content: content, description: description, assignee_ids: assignee_ids, completion_subscriber_ids: completion_subscriber_ids, notify: notify, due_on: due_on, starts_on: starts_on), operation: "CreateTodo", request_options: request_options).json(operation: "CreateTodo")
+          http_post("/todolists/#{todolist_id}/todos.json", body: compact_params(content: content, description: description, assignee_ids: assignee_ids, completion_subscriber_ids: completion_subscriber_ids, notify: notify, due_on: due_on, starts_on: starts_on, repetition_schedule_attributes: repetition_schedule_attributes), operation: "CreateTodo", request_options: request_options).json(operation: "CreateTodo")
         end
       end
 
@@ -137,11 +147,16 @@ module Basecamp
       # @param notify [Boolean, nil] notify
       # @param due_on [String, nil] due on (YYYY-MM-DD)
       # @param starts_on [String, nil] starts on (YYYY-MM-DD)
+      # @param repetition_schedule_attributes [Hash, nil] How a to-do repeats, as written on create and replace. BC3 permits exactly
+      #   `schedule` and `repeats_until` (`TodosController#new_todo`). Basecamp
+      #   derives the start date, time of day and days the weekly and monthly
+      #   frequencies repeat on from the to-do's dates, so they read back in
+      #   repetition_schedule rather than being written here.
       # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
-      def replace(todo_id:, content:, description: nil, assignee_ids: nil, completion_subscriber_ids: nil, notify: nil, due_on: nil, starts_on: nil, request_options: nil)
+      def replace(todo_id:, content:, description: nil, assignee_ids: nil, completion_subscriber_ids: nil, notify: nil, due_on: nil, starts_on: nil, repetition_schedule_attributes: nil, request_options: nil)
         with_operation(service: "todos", operation: "replace", is_mutation: true, resource_id: todo_id) do
-          http_put("/todos/#{todo_id}.json", body: compact_params(content: content, description: description, assignee_ids: assignee_ids, completion_subscriber_ids: completion_subscriber_ids, notify: notify, due_on: due_on, starts_on: starts_on), operation: "ReplaceTodo", request_options: request_options).json(operation: "ReplaceTodo")
+          http_put("/todos/#{todo_id}.json", body: compact_params(content: content, description: description, assignee_ids: assignee_ids, completion_subscriber_ids: completion_subscriber_ids, notify: notify, due_on: due_on, starts_on: starts_on, repetition_schedule_attributes: repetition_schedule_attributes), operation: "ReplaceTodo", request_options: request_options).json(operation: "ReplaceTodo")
         end
       end
 

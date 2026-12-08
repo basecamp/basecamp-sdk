@@ -2582,6 +2582,9 @@ pub struct CreateTodoRequestContent {
     /// `starts_on`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub starts_on: Option<Date>,
+    /// `repetition_schedule_attributes`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repetition_schedule_attributes: Option<TodoRepetitionScheduleAttributes>,
 }
 
 impl CreateTodoRequestContent {
@@ -2597,6 +2600,7 @@ impl CreateTodoRequestContent {
             notify: None,
             due_on: None,
             starts_on: None,
+            repetition_schedule_attributes: None,
         }
     }
 }
@@ -2674,6 +2678,9 @@ pub struct CreateTodosetTodoRequestContent {
     /// `starts_on`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub starts_on: Option<Date>,
+    /// `repetition_schedule_attributes`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repetition_schedule_attributes: Option<TodoRepetitionScheduleAttributes>,
 }
 
 impl CreateTodosetTodoRequestContent {
@@ -2689,6 +2696,7 @@ impl CreateTodosetTodoRequestContent {
             notify: None,
             due_on: None,
             starts_on: None,
+            repetition_schedule_attributes: None,
         }
     }
 }
@@ -7954,8 +7962,8 @@ impl<'de> Deserialize<'de> for RecordingType {
     }
 }
 
-/// How often a recurring schedule entry repeats: the nine values BC3's
-/// `RecurrenceSchedule` validates frequency against.
+/// How often a recurring schedule entry or repeating to-do repeats: the nine
+/// values BC3's `RecurrenceSchedule` validates frequency against.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum RecurrenceFrequency {
@@ -8066,8 +8074,9 @@ impl<'de> Deserialize<'de> for RecurrenceFrequency {
     }
 }
 
-/// A recurring schedule entry's pattern, as BC3 renders it:
-/// `RecurrenceSchedule#as_json`, which always emits all ten keys.
+/// A recurring schedule entry's or repeating to-do's pattern, as BC3 renders
+/// it: `RecurrenceSchedule#as_json`, which always emits all ten keys. A
+/// to-do's reads back with hour and minute 0 and duration null.
 ///
 /// frequency, hour, minute and start_date are always populated. The other six
 /// are null when they do not apply: the frequency-gated readers return nil for
@@ -8251,6 +8260,9 @@ pub struct ReplaceTodoRequestContent {
     /// `starts_on`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub starts_on: Option<Date>,
+    /// `repetition_schedule_attributes`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repetition_schedule_attributes: Option<TodoRepetitionScheduleAttributes>,
 }
 
 impl ReplaceTodoRequestContent {
@@ -8266,6 +8278,7 @@ impl ReplaceTodoRequestContent {
             notify: None,
             due_on: None,
             starts_on: None,
+            repetition_schedule_attributes: None,
         }
     }
 }
@@ -9737,6 +9750,9 @@ pub struct Todo {
     /// `boosts_url`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub boosts_url: Option<String>,
+    /// `repetition_schedule`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repetition_schedule: Option<RecurrenceSchedule>,
     /// Subtask accounting (BC3 #12659). `subtasks_count` is the real total,
     /// `subtasks_completed_count` how many are done, and `subtasks_url` the
     /// paginated listing of all of them (`ListSubtasks`).
@@ -9818,6 +9834,71 @@ pub struct TodoParent {
     pub url: String,
     /// `app_url`.
     pub app_url: String,
+}
+
+/// The pattern of a to-do's repetition: the five keys BC3 permits under
+/// `repetition_schedule_attributes\[schedule\]`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TodoRepetitionPattern {
+    /// How often the to-do repeats, or "" to stop it repeating. An open enum,
+    /// so the blank stop value is a string the type still carries.
+    pub frequency: RecurrenceFrequency,
+    /// For `custom_month` without week_instance, and required there: the one
+    /// day of the month it repeats on, 1 through 31. Basecamp sets the days
+    /// itself from the to-do's date for the weekly frequencies, `every_month`,
+    /// `every_day_of_month` and a `custom_month` with a week_instance.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub days: Option<Vec<i32>>,
+    /// For `custom_month`: the week of the month, 1 through 4, or -1 for the
+    /// last, to repeat on that week's weekday of the start date.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub week_instance: Option<i32>,
+    /// For `custom_week`, and required there: repeat every 2 through 12 weeks.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub week_interval: Option<i32>,
+    /// For `custom_month`, and required there: repeat every 2 through 12 months.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub month_interval: Option<i32>,
+}
+
+impl TodoRepetitionPattern {
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    pub fn new(frequency: RecurrenceFrequency) -> Self {
+        Self {
+            frequency,
+            days: None,
+            week_instance: None,
+            week_interval: None,
+            month_interval: None,
+        }
+    }
+}
+
+/// How a to-do repeats, as written on create and replace. BC3 permits exactly
+/// `schedule` and `repeats_until` (`TodosController#new_todo`). Basecamp
+/// derives the start date, time of day and days the weekly and monthly
+/// frequencies repeat on from the to-do's dates, so they read back in
+/// repetition_schedule rather than being written here.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TodoRepetitionScheduleAttributes {
+    /// `schedule`.
+    pub schedule: TodoRepetitionPattern,
+    /// The last date the to-do can repeat on, as `YYYY-MM-DD`. Omit it to
+    /// repeat indefinitely. Reads back as repetition_schedule.end_date.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repeats_until: Option<Date>,
+}
+
+impl TodoRepetitionScheduleAttributes {
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    pub fn new(schedule: TodoRepetitionPattern) -> Self {
+        Self {
+            schedule,
+            repeats_until: None,
+        }
+    }
 }
 
 /// A to-do list, or a group inside one. There is only this shape.
