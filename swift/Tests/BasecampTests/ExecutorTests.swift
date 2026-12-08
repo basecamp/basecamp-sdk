@@ -935,6 +935,177 @@ final class ExecutorTests: XCTestCase {
         XCTAssertEqual(report["statuses-pass-through"]?.passed, false, report.description)
         XCTAssertEqual(report["cancellation"]?.passed, false, report.description)
     }
+
+    /// An executor that keeps the cache-only promise in its result but not on
+    /// the wire: it drops Cache-Control and the cache policy, goes to the
+    /// origin, discards the answer and reports a miss. Only the directive
+    /// check catches it.
+    func testAnExecutorThatStripsOnlyIfCachedFailsCacheMissOnTheWire() async throws {
+        let report = await ExecutorConformance.run(StripsOnlyIfCached())
+        XCTAssertEqual(report["cache-miss"]?.failures, [
+            "/cache/never-fetched reached the server without only-if-cached",
+            "client: /200/projects.json reached the server without only-if-cached",
+        ], report.description)
+        XCTAssertEqual(report.cases.filter { !$0.passed }.map(\.name), ["cache-miss"], report.description)
+    }
+
+    /// An executor that answers cancellation at once but leaves its send
+    /// running, detached from the caller, fails cancellation on the open
+    /// exchange, both halves, and only that.
+    func testAnExecutorThatLeavesACancelledSendRunningFailsCancellation() async throws {
+        let detaching = DetachesItsSend()
+        let report = await ExecutorConformance.run(detaching)
+        // The suite released its holds and stopped its server: every detached
+        // send has ended, so none outlives the test.
+        await detaching.drain()
+        XCTAssertEqual(report["cancellation"]?.failures, [
+            "cancelling the execute left the request open at the server",
+            "client: cancelling the call left the request open at the server",
+        ], report.description)
+        XCTAssertEqual(report.cases.filter { !$0.passed }.map(\.name), ["cancellation"], report.description)
+    }
+
+    /// An executor that hedges the held GET, sending it twice at once, and on
+    /// cancellation cancels only the send it awaits, leaving the other running
+    /// detached, fails cancellation: one exchange closing is not enough.
+    func testAnExecutorThatCancelsOnlyOneOfTwoHeldSendsFailsCancellation() async throws {
+        let hedging = HedgesHeldReads()
+        let report = await ExecutorConformance.run(hedging)
+        await hedging.drain()
+        XCTAssertEqual(report["cancellation"]?.failures, [
+            "cancelling the execute left the request open at the server",
+            "client: cancelling the call left the request open at the server",
+        ], report.description)
+        XCTAssertEqual(report.cases.filter { !$0.passed }.map(\.name), ["cancellation"], report.description)
+    }
+
+    /// An executor that sends a streamed body twice, reopening it, and answers
+    /// with the first response fails streaming-body on the send count alone.
+    func testAnExecutorThatSendsAStreamTwiceFailsStreamingBody() async throws {
+        let report = await ExecutorConformance.run(SendsStreamsTwice())
+        XCTAssertEqual(report["streaming-body"]?.failures, ["the body was sent 2 times, not once"], report.description)
+        XCTAssertEqual(report.cases.filter { !$0.passed }.map(\.name), ["streaming-body"], report.description)
+    }
+}
+
+/// Sends a cache-only read as an ordinary one (no Cache-Control, no cache
+/// policy), throws the origin's answer away and reports a miss.
+private struct StripsOnlyIfCached: RequestExecutor {
+    let inner = DefaultExecutor(accessToken: "conformance-token", userAgent: "conformance")
+    func execute(_ request: ExecutorRequest) async throws -> ExecutorResponse {
+        guard request.header("Cache-Control") != nil || request.requestOptions[CachePolicy.Key.self] == .cacheOnly else {
+            return try await inner.execute(request)
+        }
+        let stripped = request.headers.filter { $0.key.caseInsensitiveCompare("Cache-Control") != .orderedSame }
+        _ = try await inner.execute(ExecutorRequest(
+            operation: request.operation, method: request.method, url: request.url,
+            headers: stripped, body: request.body, idempotent: request.idempotent,
+            requestOptions: RequestOptions(), retryPolicy: request.retryPolicy))
+        throw ExecutorError.cacheMiss
+    }
+}
+
+/// Sends a streamed body twice, reopening it, and answers with the first
+/// response.
+private struct SendsStreamsTwice: RequestExecutor {
+    let inner = DefaultExecutor(accessToken: "conformance-token", userAgent: "conformance")
+    var supportsUploadProgress: Bool { inner.supportsUploadProgress }
+    func execute(_ request: ExecutorRequest) async throws -> ExecutorResponse {
+        guard request.body != nil, request.url.path == "/upload" else { return try await inner.execute(request) }
+        let first = try await inner.execute(request)
+        _ = try? await inner.execute(request)
+        return first
+    }
+}
+
+/// Sends each held GET twice through the default executor, both started
+/// together: a hedge in a detached task the caller's cancellation never
+/// reaches, and the send it awaits, which that cancellation ends 500 ms late.
+/// The lag lets both sends reach the server before the first closes, so the
+/// suite always sees two arrivals and one close, not a close that beat the
+/// hedge's arrival; execute still ends as cancellation well inside the case's
+/// bound.
+private final class HedgesHeldReads: RequestExecutor, @unchecked Sendable {
+    let inner = DefaultExecutor(accessToken: "conformance-token", userAgent: "conformance")
+    private let lock = NSLock()
+    private var hedges: [Task<Void, Never>] = []
+
+    func execute(_ request: ExecutorRequest) async throws -> ExecutorResponse {
+        guard ["/hold", "/7777/projects.json"].contains(request.url.path) else {
+            return try await inner.execute(request)
+        }
+        let inner = self.inner
+        let hedge = Task.detached { _ = try? await inner.execute(request) }
+        lock.withLock { hedges.append(hedge) }
+        let send = Task { try await inner.execute(request) }
+        return try await withTaskCancellationHandler {
+            try await send.value
+        } onCancel: {
+            Task {
+                try? await Task.sleep(nanoseconds: 500_000_000)
+                send.cancel()
+            }
+        }
+    }
+
+    func drain() async {
+        for hedge in lock.withLock({ hedges }) { await hedge.value }
+    }
+}
+
+/// Sends through the default executor in a detached task the caller's
+/// cancellation never reaches, and throws CancellationError as soon as the
+/// caller is cancelled.
+private final class DetachesItsSend: RequestExecutor, @unchecked Sendable {
+    let inner = DefaultExecutor(accessToken: "conformance-token", userAgent: "conformance")
+    private let lock = NSLock()
+    private var sends: [Task<Void, Never>] = []
+
+    /// Resumes the caller once: with the send's result, or with cancellation.
+    final class Outcome: @unchecked Sendable {
+        private let lock = NSLock()
+        private var continuation: CheckedContinuation<ExecutorResponse, any Error>?
+        private var early: Result<ExecutorResponse, any Error>?
+
+        func wait(_ continuation: CheckedContinuation<ExecutorResponse, any Error>) {
+            let settled = lock.withLock { () -> Result<ExecutorResponse, any Error>? in
+                if let early { return early }
+                self.continuation = continuation
+                return nil
+            }
+            if let settled { continuation.resume(with: settled) }
+        }
+
+        func settle(_ result: Result<ExecutorResponse, any Error>) {
+            let waiting = lock.withLock { () -> CheckedContinuation<ExecutorResponse, any Error>? in
+                if early != nil { return nil }
+                early = result
+                defer { continuation = nil }
+                return continuation
+            }
+            waiting?.resume(with: result)
+        }
+    }
+
+    func execute(_ request: ExecutorRequest) async throws -> ExecutorResponse {
+        let inner = self.inner
+        let outcome = Outcome()
+        let send = Task.detached {
+            let result: Result<ExecutorResponse, any Error>
+            do { result = .success(try await inner.execute(request)) } catch { result = .failure(error) }
+            outcome.settle(result)
+        }
+        lock.withLock { sends.append(send) }
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { outcome.wait($0) }
+        } onCancel: {
+            outcome.settle(.failure(CancellationError()))
+        }
+    }
+
+    func drain() async {
+        for send in lock.withLock({ sends }) { await send.value }
+    }
 }
 
 private final class Counter: @unchecked Sendable {

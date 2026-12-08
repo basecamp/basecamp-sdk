@@ -5,7 +5,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { http, passthrough } from "msw";
 import { server } from "./setup.js";
-import { BasecampError, defaultExecutor, isNotModified, markNotModified, type RequestExecutor } from "../src/index.js";
+import { BasecampError, CacheMissError, defaultExecutor, isNotModified, markNotModified, type RequestExecutor } from "../src/index.js";
 import { runExecutorConformance, EXECUTOR_CONFORMANCE_CASES, type ExecutorConformanceCaseName } from "../src/executor-conformance/index.js";
 
 beforeEach(() => {
@@ -244,6 +244,82 @@ describe("runExecutorConformance", () => {
     ["streaming-body", (r) => base({ ...r, body: r.body && { ...r.body, source: new Uint8Array([1]) } })],
     ["cancellation", (r) => base({ ...r, signal: undefined, requestOptions: {} })],
   ];
+
+  it("cache-miss fails an executor that sends the read without only-if-cached and then reports the miss", async () => {
+    // Strips the directive, gets the server's 200 for a plain read, discards it
+    // and reports the typed miss: the outcome is right, the wire is not.
+    const stripping = (when: (r: Parameters<RequestExecutor>[0]) => boolean): RequestExecutor => async (r) => {
+      if (!when(r)) return base(r);
+      const headers = new Headers(r.headers);
+      headers.delete("Cache-Control");
+      const response = await base({ ...r, headers, requestOptions: {} });
+      await response.arrayBuffer();
+      throw new CacheMissError();
+    };
+    const direct = await runExecutorConformance(stripping(() => true), { only: ["cache-miss"] });
+    expect(direct.failed).toEqual(["cache-miss"]);
+    expect(direct.cases[0]?.detail).toMatch(/^\/conformance\/uncached\/\d+ reached the server without only-if-cached$/);
+    // Only the client's read: the direct half passes, so the client half's check is the one that fails.
+    const client = await runExecutorConformance(stripping((r) => r.operation.operation === "GetProject"), { only: ["cache-miss"] });
+    expect(client.failed).toEqual(["cache-miss"]);
+    expect(client.cases[0]?.detail).toMatch(/^\/999\/projects\/\d+(\.json)? reached the server without only-if-cached$/);
+  });
+
+  it("cache-miss passes an executor that answers the miss from its own store without sending", async () => {
+    const storeOnly: RequestExecutor = async (r) => {
+      if (/only-if-cached/i.test(r.headers.get("Cache-Control") ?? "")) throw new CacheMissError();
+      return base(r);
+    };
+    expect((await runExecutorConformance(storeOnly, { only: ["cache-miss"] })).failed).toEqual([]);
+  });
+
+  it("cancellation fails an executor that rejects on abort but leaves its send open at the server", async () => {
+    const detachedSends: Promise<unknown>[] = [];
+    // Sends without the caller's signal, and surfaces the platform's
+    // cancellation as soon as the caller aborts, while the send runs on.
+    const detaching: RequestExecutor = (r) => {
+      const signal = r.signal;
+      if (!signal) return base(r);
+      if (signal.aborted) return Promise.reject(signal.reason);
+      const { signal: _dropped, ...requestOptions } = r.requestOptions;
+      const send = base({ ...r, signal: undefined, requestOptions });
+      detachedSends.push(send.then(async (response) => { await response.arrayBuffer(); return response.status; }, () => "failed"));
+      return new Promise<Response>((resolve, reject) => {
+        signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+        send.then(resolve, reject);
+      });
+    };
+    const report = await runExecutorConformance(detaching, { only: ["cancellation"], caseTimeoutMs: 20_000 });
+    expect(report.failed).toEqual(["cancellation"]);
+    expect(report.cases[0]?.detail).toBe("executor: cancelling the call left the request open at the server");
+    // The suite released the held reply after its verdict, so the detached send got its answer.
+    expect(await Promise.all(detachedSends)).toEqual([200]);
+  }, 30_000);
+
+  it("cancellation fails an executor that sends the held request twice and cancels only the first", async () => {
+    const detachedSends: Promise<unknown>[] = [];
+    // Hedges: two concurrent sends of the same request. The first carries the
+    // caller's signal; the second runs on its own and is left open on abort.
+    const hedging: RequestExecutor = (r) => {
+      const signal = r.signal;
+      if (!signal || signal.aborted) return base(r);
+      // The first send's abort lags the caller's by 500 ms, so the second has
+      // reached the server before the first closes, as a hedge in flight has.
+      const lagging = new AbortController();
+      signal.addEventListener("abort", () => setTimeout(() => lagging.abort(signal.reason), 500), { once: true });
+      const { signal: _dropped, ...requestOptions } = r.requestOptions;
+      const first = base({ ...r, signal: lagging.signal, requestOptions: { ...requestOptions, signal: lagging.signal } });
+      const second = base({ ...r, signal: undefined, requestOptions });
+      detachedSends.push(second.then(async (response) => { await response.arrayBuffer(); return response.status; }, () => "failed"));
+      return first;
+    };
+    const report = await runExecutorConformance(hedging, { only: ["cancellation"], caseTimeoutMs: 20_000 });
+    expect(report.failed).toEqual(["cancellation"]);
+    expect(report.cases[0]?.detail).toBe("executor: cancelling the call left the request open at the server");
+    // The suite released the held reply after its verdict, so the detached send got its answer.
+    expect(await Promise.all(detachedSends)).toEqual([200]);
+  }, 30_000);
+
 
   it("an executor that replaces User-Agent with the app's own passes sends-as-given", async () => {
     const replacing: RequestExecutor = (r) => {

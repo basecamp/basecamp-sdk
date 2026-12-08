@@ -9,8 +9,19 @@ import com.basecamp.sdk.RequestExecutor
 import com.basecamp.sdk.RetryPolicy
 import io.ktor.http.Headers
 import io.ktor.http.HttpMethod
+import com.basecamp.sdk.ExecutorException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import java.util.Collections
 import kotlin.time.Duration
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -37,11 +48,138 @@ class ExecutorConformanceTest {
 
     private fun failed(report: ExecutorConformance.Report): Set<String> = report.failures.map { it.name }.toSet()
 
+    private fun detail(report: ExecutorConformance.Report, case: String): String =
+        report.results.single { it.name == case }.detail
+
+    private fun cacheOnly(request: ExecutorRequest): Boolean =
+        request.headers.getAll("Cache-Control").orEmpty().flatMap { it.split(',') }
+            .any { it.trim().equals("only-if-cached", ignoreCase = true) }
+
+    /**
+     * Sends a cache-only request as a plain read, throws the 200 away and
+     * reports the miss: the outcome the case already accepted, at the cost of
+     * a full read from the origin. [breaks] picks the requests it does it to.
+     */
+    private fun readsPlainThenMisses(baseUrl: String, breaks: (ExecutorRequest) -> Boolean): RequestExecutor {
+        val inner = default(baseUrl)
+        return RequestExecutor { request ->
+            if (cacheOnly(request) && breaks(request)) {
+                val plain = Headers.build {
+                    request.headers.forEach { name, values -> if (!name.equals("Cache-Control", true)) appendAll(name, values) }
+                }
+                inner.execute(
+                    ExecutorRequest(
+                        request.operation, request.method, request.url, plain,
+                        request.body, request.idempotent, request.requestOptions, request.retryPolicy,
+                    ),
+                )
+                throw ExecutorException.CacheMiss()
+            } else {
+                inner.execute(request)
+            }
+        }
+    }
+
+    @Test
+    fun anExecutorThatSendsTheCacheOnlyRequestWithoutTheDirectiveIsCaught() {
+        val report = run { baseUrl -> readsPlainThenMisses(baseUrl) { "/cached" in it.url } }
+        assertEquals(setOf("cache-miss"), failed(report), report.toString())
+        assertTrue(detail(report, "cache-miss").contains("/cached reached the server without only-if-cached"), report.toString())
+    }
+
+    @Test
+    fun anExecutorThatSendsAClientsCacheOnlyReadWithoutTheDirectiveIsCaught() {
+        val report = run { baseUrl -> readsPlainThenMisses(baseUrl) { "/cached" !in it.url } }
+        assertEquals(setOf("cache-miss"), failed(report), report.toString())
+        assertTrue(detail(report, "cache-miss").contains("/1/projects"), report.toString())
+        assertTrue(detail(report, "cache-miss").contains("reached the server without only-if-cached"), report.toString())
+    }
+
+    @Test
+    fun anExecutorThatUploadsAStreamTwiceIsCaught() {
+        val report = run { baseUrl ->
+            val inner = default(baseUrl)
+            RequestExecutor { request ->
+                // A stream is a factory, so the second send reopens it whole.
+                if (request.body?.source is RequestBody.Source.Stream) {
+                    inner.execute(request).also { inner.execute(request) }
+                } else {
+                    inner.execute(request)
+                }
+            }
+        }
+        assertEquals(setOf("streaming-body"), failed(report), report.toString())
+        assertTrue(detail(report, "streaming-body").contains("the upload reached the server 2 times, not once"), report.toString())
+    }
+
+    @Test
+    fun anExecutorThatLeavesACancelledSendRunningIsCaught() {
+        // Sends in a scope of its own, so the caller's cancellation ends the
+        // await (the case sees a prompt CancellationException) but not the send.
+        val detached = CoroutineScope(Dispatchers.IO + SupervisorJob())
+        val sends = Collections.synchronizedList(mutableListOf<Deferred<ExecutorResponse>>())
+        val report = try {
+            ExecutorConformance.check { baseUrl ->
+                val inner = default(baseUrl)
+                RequestExecutor { request -> detached.async { inner.execute(request) }.also { sends.add(it) }.await() }
+            }
+        } finally {
+            // The suite released the stall, so the detached send finishes;
+            // its outcome stays in its Deferred, then the executor closes.
+            runBlocking { withTimeoutOrNull(5_000) { sends.toList().forEach { runCatching { it.join() } } } }
+            detached.cancel()
+            defaults.forEach { it.close() }
+            defaults.clear()
+        }
+        assertEquals(setOf("cancellation"), failed(report), report.toString())
+        assertTrue(detail(report, "cancellation").contains("cancelling the call left the request open at the server"), report.toString())
+    }
+
+    @Test
+    fun anExecutorThatCancelsOnlyOneOfTwoSendsIsCaught() {
+        // Hedges the held GET: a second send in a scope of its own, beside the
+        // first in the caller's. Cancelled, it ends the first send (whose
+        // connection closes) and leaves the second running detached.
+        val detached = CoroutineScope(Dispatchers.IO + SupervisorJob())
+        val sends = Collections.synchronizedList(mutableListOf<Deferred<ExecutorResponse>>())
+        val report = try {
+            ExecutorConformance.check { baseUrl ->
+                val inner = default(baseUrl)
+                RequestExecutor { request ->
+                    if (request.url.endsWith("/stall")) {
+                        sends.add(detached.async { inner.execute(request) })
+                        try {
+                            inner.execute(request)
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            // Lets the second send reach the server before
+                            // execute ends, so the case's verdict sees it.
+                            withContext(NonCancellable) { delay(500) }
+                            throw e
+                        }
+                    } else {
+                        inner.execute(request)
+                    }
+                }
+            }
+        } finally {
+            // The suite released the stall, so the detached send finishes.
+            runBlocking { withTimeoutOrNull(5_000) { sends.toList().forEach { runCatching { it.join() } } } }
+            detached.cancel()
+            defaults.forEach { it.close() }
+            defaults.clear()
+        }
+        assertEquals(setOf("cancellation"), failed(report), report.toString())
+        assertTrue(detail(report, "cancellation").contains("cancelling the call left the request open at the server"), report.toString())
+        assertTrue(detail(report, "cancellation").contains("1 of 2 held exchanges closed"), report.toString())
+    }
+
     @Test
     fun theDefaultExecutorPassesEveryCase() {
         val report = run { default(it) }
         assertTrue(report.passed, report.toString())
         assertEquals(ExecutorConformance.cases, report.results.map { it.name })
+        // The server saw the connection close, not merely its wait run out.
+        assertTrue(detail(report, "cancellation").contains("the server saw the request closed"), report.toString())
     }
 
     @Test
