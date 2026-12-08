@@ -9486,6 +9486,23 @@ impl TimelineAttachment {
     }
 }
 
+/// A timeline event's project: id, name and its two URLs, without the type a
+/// recording's bucket carries.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct TimelineBucket {
+    /// `id`.
+    pub id: i64,
+    /// `name`.
+    pub name: String,
+    /// `url`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    /// `app_url`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app_url: Option<String>,
+}
+
 /// The `TimelineEvent` shape of the Basecamp API.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
@@ -9537,7 +9554,7 @@ pub struct TimelineEvent {
     pub avatars_sample: Option<Vec<String>>,
     /// `bucket`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub bucket: Option<TodoBucket>,
+    pub bucket: Option<TimelineBucket>,
     /// `data`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub data: Option<TimelineEventData>,

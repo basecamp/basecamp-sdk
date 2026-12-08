@@ -241,8 +241,8 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
         "BasecampSharedTimelineEvent",
         [
             "Generated/Models/GetPersonProgressResponseContent.swift",
-            "Generated/Models/TimelineAttachment.swift", "Generated/Models/TimelineEvent.swift",
-            "Generated/Models/TimelineEventData.swift",
+            "Generated/Models/TimelineAttachment.swift", "Generated/Models/TimelineBucket.swift",
+            "Generated/Models/TimelineEvent.swift", "Generated/Models/TimelineEventData.swift",
         ],
         [
             "BasecampSDKCore", "BasecampSharedPerson", "BasecampSharedRecordingParent",

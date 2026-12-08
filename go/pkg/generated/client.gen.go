@@ -5636,6 +5636,15 @@ type TimelineAttachment struct {
 	Width *types.FlexInt `json:"width,omitempty"`
 }
 
+// TimelineBucket A timeline event's project: id, name and its two URLs, without the type a
+// recording's bucket carries.
+type TimelineBucket struct {
+	AppUrl *string `json:"app_url,omitempty"`
+	Id     int64   `json:"id"`
+	Name   string  `json:"name"`
+	Url    *string `json:"url,omitempty"`
+}
+
 // TimelineEvent defines model for TimelineEvent.
 type TimelineEvent struct {
 	Action *string `json:"action,omitempty"`
@@ -5650,10 +5659,13 @@ type TimelineEvent struct {
 
 	// AvatarsSample Avatar URLs of participants — populated for chat_transcript_rollup events
 	// (the people summarized in the rollup); an empty array otherwise.
-	AvatarsSample []string    `json:"avatars_sample,omitempty"`
-	Bucket        *TodoBucket `json:"bucket,omitempty"`
-	CreatedAt     *time.Time  `json:"created_at,omitempty"`
-	Creator       *Person     `json:"creator,omitempty"`
+	AvatarsSample []string `json:"avatars_sample,omitempty"`
+
+	// Bucket A timeline event's project: id, name and its two URLs, without the type a
+	// recording's bucket carries.
+	Bucket    *TimelineBucket `json:"bucket,omitempty"`
+	CreatedAt *time.Time      `json:"created_at,omitempty"`
+	Creator   *Person         `json:"creator,omitempty"`
 
 	// Data Schedule-entry timing carried on schedule_entry_* timeline events. starts_at
 	// and ends_at are date-or-timestamp: a full ISO 8601 timestamp for timed

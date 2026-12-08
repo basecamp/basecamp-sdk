@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # Auto-generated from OpenAPI spec. Do not edit manually.
-# Generated: 2026-12-08T08:19:42Z
+# Generated: 2026-12-08T09:38:14Z
 
 require "json"
 require "time"
@@ -6511,6 +6511,37 @@ module Basecamp
       end
     end
 
+    # TimelineBucket
+    class TimelineBucket
+      include TypeHelpers
+      attr_accessor :id, :name, :app_url, :url
+
+      # @return [Array<Symbol>]
+      def self.required_fields
+        %i[id name].freeze
+      end
+
+      def initialize(data = {})
+        @id = parse_integer(data["id"])
+        @name = data["name"]
+        @app_url = data["app_url"]
+        @url = data["url"]
+      end
+
+      def to_h
+        {
+          "id" => @id,
+          "name" => @name,
+          "app_url" => @app_url,
+          "url" => @url,
+        }.compact
+      end
+
+      def to_json(*args)
+        to_h.to_json(*args)
+      end
+    end
+
     # TimelineEvent
     class TimelineEvent
       include TypeHelpers
@@ -6523,7 +6554,7 @@ module Basecamp
         @app_url = data["app_url"]
         @attachments = parse_array(data["attachments"], "TimelineAttachment")
         @avatars_sample = data["avatars_sample"]
-        @bucket = parse_type(data["bucket"], "TodoBucket")
+        @bucket = parse_type(data["bucket"], "TimelineBucket")
         @created_at = parse_datetime(data["created_at"])
         @creator = parse_type(data["creator"], "Person")
         @data = parse_type(data["data"], "TimelineEventData")

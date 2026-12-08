@@ -45349,6 +45349,29 @@
           }
         }
       },
+      "TimelineBucket": {
+        "type": "object",
+        "description": "A timeline event's project: id, name and its two URLs, without the type a\nrecording's bucket carries.",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "app_url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
       "TimelineEvent": {
         "type": "object",
         "properties": {
@@ -45402,7 +45425,7 @@
             "x-go-type-skip-optional-pointer": true
           },
           "bucket": {
-            "$ref": "#/components/schemas/TodoBucket"
+            "$ref": "#/components/schemas/TimelineBucket"
           },
           "data": {
             "$ref": "#/components/schemas/TimelineEventData"
