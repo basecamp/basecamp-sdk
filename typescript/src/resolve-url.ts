@@ -305,7 +305,7 @@ function resolveRaw(raw: string, accepted: Set<string>, accountId: string): Reso
       resource.params = Object.freeze(params);
       // Step 7. A fragment directive (":~:text=…") is not part of the
       // anchor; browsers append it and strip it again.
-      const focus = fragment.split(":~:", 1)[0];
+      const focus = fragment.split(":~:", 1)[0] ?? "";
       if (focus.startsWith("__recording_")) {
         const anchor = parseId(focus.slice("__recording_".length));
         if (anchor !== null) resource.anchor = anchor;
