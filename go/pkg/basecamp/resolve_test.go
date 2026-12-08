@@ -35,6 +35,61 @@ type resolutionVectors struct {
 	} `json:"cases"`
 }
 
+func TestResolveURLBaseURLConformance(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("..", "..", "..", "conformance", "vectors", "url-resolution-base-urls.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var v struct {
+		Cases []struct {
+			Name            string `json:"name"`
+			BaseURL         string `json:"base_url"`
+			ClientMayRefuse bool   `json:"client_may_refuse"`
+			URL             string `json:"url"`
+			Expect          struct {
+				Outcome string `json:"outcome"`
+			} `json:"expect"`
+		} `json:"cases"`
+	}
+	if err := json.Unmarshal(data, &v); err != nil {
+		t.Fatal(err)
+	}
+	if len(v.Cases) == 0 {
+		t.Fatal("no cases")
+	}
+	for _, c := range v.Cases {
+		t.Run(c.Name, func(t *testing.T) {
+			ac, built := baseURLClient(c.BaseURL)
+			if !built {
+				if c.Expect.Outcome != string(ResolvedForeign) && !c.ClientMayRefuse {
+					t.Fatalf("the client refused base URL %q; want %s", c.BaseURL, c.Expect.Outcome)
+				}
+				return
+			}
+			got, err := ac.ResolveURL(c.URL)
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if string(got.Outcome) != c.Expect.Outcome {
+				t.Fatalf("outcome = %q, want %q", got.Outcome, c.Expect.Outcome)
+			}
+		})
+	}
+}
+
+// baseURLClient builds an account client on baseURL, reporting false when
+// NewClient refuses it.
+func baseURLClient(baseURL string) (ac *AccountClient, built bool) {
+	defer func() {
+		if recover() != nil {
+			ac, built = nil, false
+		}
+	}()
+	cfg := DefaultConfig()
+	cfg.BaseURL = baseURL
+	return NewClient(cfg, &StaticTokenProvider{Token: "test"}).ForAccount("1234567"), true
+}
+
 func TestResolveURLConformance(t *testing.T) {
 	data, err := os.ReadFile(filepath.Join("..", "..", "..", "conformance", "vectors", "url-resolution.json"))
 	if err != nil {

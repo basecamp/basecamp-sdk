@@ -275,7 +275,7 @@ func isLocalhost(_ urlString: String) -> Bool {
 /// test `isLocalhost` alone; a listed host still has to pass every
 /// same-origin check, so callers test this after (or beside) that check,
 /// never in place of it.
-func permitsCleartext(_ urlString: String, developmentHosts: Set<String>) -> Bool {
+package func permitsCleartext(_ urlString: String, developmentHosts: Set<String>) -> Bool {
     if isLocalhost(urlString) { return true }
     guard !developmentHosts.isEmpty,
           let url = URL(string: urlString),

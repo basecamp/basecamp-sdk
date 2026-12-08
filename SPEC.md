@@ -4169,7 +4169,7 @@ All wire operations are generated (rubric 1A.6). One narrow exception is sanctio
 2. **Composition, not substitution.** It composes existing generated operations (e.g. GET → overlay → full PUT); it never introduces a wire operation the spec lacks — fix the spec and regenerate instead.
 3. **Native hook identities.** Hooks observe the constituent wire operations under their normal per-language identities; composites never mint synthetic operation names.
 4. **Conformance-covered.** The composite's behavior is encoded in `conformance/tests/` fixtures run by every runner. All seven SDKs now have one, so a native test mirror is no longer a substitute for fixture coverage.
-5. **Declared placement.** The composite lives in the language's designated hand-written extension point (Kotlin generator `EXTENSIBLE_SERVICES`/`HAND_WRITTEN_SERVICES`, TS `src/services/*-extensions.ts` wired in `client.ts`, Ruby zeitwerk `prepend` module, Python service subclass re-exported by the client, Swift extension in the service's own module or in a composite target the generator declares in `swift/Sources/BasecampGenerator/TargetPlan.swift` (`BasecampMentions`, `BasecampRecordingSummaries`), Rust `src/services/*.rs` extension impls) so regeneration can never silently drop or fork it.
+5. **Declared placement.** The composite lives in the language's designated hand-written extension point (Kotlin generator `EXTENSIBLE_SERVICES`/`HAND_WRITTEN_SERVICES`, TS `src/services/*-extensions.ts` wired in `client.ts`, Ruby zeitwerk `prepend` module, Python service subclass re-exported by the client, Swift extension in the service's own module or in a composite target the generator declares in `swift/Sources/BasecampGenerator/TargetPlan.swift` (`BasecampMentions`, `BasecampRecordingSummaries`; the same declaration places §25's URL resolver, which is infrastructure and not a composite, in `BasecampURLResolution`), Rust `src/services/*.rs` extension impls) so regeneration can never silently drop or fork it.
 6. **The raw operation stays reachable.** When a composite takes over the plain method name, the generated single-request method is renamed (via `METHOD_NAME_OVERRIDES`) rather than hidden, and gets its own conformance case asserting it makes exactly one request with no read-before-write. Without that second case, later generator drift could silently turn both public methods into composite behavior and nothing would notice.
 7. **Request options reach every constituent call, and a read before a write revalidates.** A composite takes the caller's request options (§13) and passes them to every generated call it makes. One override: the read a read-modify-write composite makes before its write (a merge-safe `update`/`edit`'s GET) always goes to the origin, whatever the caller's cache policy. It carries the caller's headers, values and `configure`, but its cache policy is replaced with networkOnly and it sends `Cache-Control: no-cache` (replacing a caller `Cache-Control`), so any HTTP cache beneath it revalidates: the SDK store, a transport's URLCache or OkHttp cache, and an app executor that ignores the SDK's policy key but honours the header. A merge read served from a cache writes stale fields back over a concurrent change: a read after a networkOnly refresh, held fresh for days by an app cache, overwrote another client's edit in a measured Android run. A read-only composite (`recordings.summarize`, the mention helpers) keeps the caller's policy, and the write is unchanged. Conformance: `request_options.json` "A merge-safe update's read revalidates whatever the caller's cache policy".
 
@@ -6764,10 +6764,29 @@ lines).
 `scripts/generate-resource-routes` derives `spec/resource-routes.json` from
 `openapi.json` as part of `make generate`: every kind, its operation, its labels
 in `@http` order with their types, and its paths, plus the origin families
-below. That file is the roster; this section does not restate it. The same script
-emits it as source for each SDK that resolves (Go today:
-`go/pkg/basecamp/resource_routes_gen.go`), so no SDK reads JSON at runtime, and
-`resource-routes-check` regenerates and diffs every emitted copy. The matching
+below. That file is the roster; this section does not restate it. Every SDK
+carries it as source, so none reads JSON at runtime:
+
+| SDK | Copy | Emitted by | Held to the table by |
+|-----|------|------------|----------------------|
+| Go | `go/pkg/basecamp/resource_routes_gen.go` | `scripts/generate-resource-routes` | byte-for-byte regeneration |
+| TypeScript | `typescript/src/generated/resource-routes.ts` (also the kind union and each kind's typed params) | `scripts/generate-resource-routes` | byte-for-byte regeneration |
+| Ruby | `ruby/lib/basecamp/generated/resource_routes.rb` (also each kind's symbol and each label's keyword) | `scripts/generate-resource-routes` | byte-for-byte regeneration |
+| Python | `python/src/basecamp/generated/resource_routes.py` (also each label's keyword) | `scripts/generate-resource-routes` | byte-for-byte regeneration |
+| Kotlin | `kotlin/sdk/src/commonMain/kotlin/com/basecamp/sdk/ResourceRoutes.kt` | `scripts/generate-resource-routes` | byte-for-byte regeneration |
+| Rust | `rust/basecamp-sdk/src/resource_routes_gen.rs` | `scripts/generate-resource-routes` | byte-for-byte regeneration |
+| Swift | `swift/Sources/Basecamp/Generated/ResourceRoutes.swift` (also `ResourceAddress`, one case per kind) | the Swift generator (`make swift-generate`), from `spec/resource-routes.json` | the FNV-1a 64 fingerprint of the table's bytes in its header; `swift-check-drift` holds the rest of the file to the generator |
+
+One invocation, `make resource-routes` (no arguments), writes the table and
+every copy but Swift's, which `make generate` emits next; `--out-dir DIR`
+writes the same tree under `DIR` instead.
+`resource-routes-check` regenerates into scratch that way and compares every
+file it wrote with the same path under the root it checks (the checkout, or a
+scratch root its self-test builds to make one copy stale at a time), so a copy
+added to the generator is checked with nothing else to edit. Swift's copy is
+the Generated tree's like the rest of the Swift generator's output; the gate
+runs without a Swift toolchain, so it reads only the fingerprint, and
+`swift-check-drift` holds the rest of that file to the Swift generator. The matching
 algorithm below is the only hand-written part. `scripts/check-resource-routes.rb` (run by
 `make check`) holds the invariants:
 
@@ -6822,7 +6841,10 @@ and a larger id is `Unrecognized`, never rounded. `Date` is a calendar date,
 written ISO 8601 `YYYY-MM-DD` wherever the SDK holds it as a string, which is the
 `date` `GetScheduleEntryOccurrence` takes. `params` keeps the operation's
 label names (`todoId`, `campfireId`) so a caller passes them straight to the
-generated method; an occurrence's identity is the pair `(entryId, date)`.
+generated method; where that method takes them under another spelling, the SDK
+also gives them in it, emitted with the table (Ruby's `params` are keyed by
+its keywords, `todo_id:`; Python's `ResourceRef.kwargs`). An occurrence's
+identity is the pair `(entryId, date)`.
 
 `anchor` is the recording a page was opened scrolled to. bc3 writes a comment's,
 a step's, a client or inbox reply's and an approval response's `app_url` as its
@@ -6910,8 +6932,8 @@ such an account must be built with it, since a path of `/1234/` reaches no
 account.
 
 The host grammar of step 1b admits names and dotted IPv4 literals; an IPv6
-literal (`http://[::1]:3000`) is `Invalid`, so a client configured on one
-resolves nothing. A config.account_id that is not a decimal number equals no slug, so for
+literal (`http://[::1]:3000`) is `Invalid`, so a base URL on one contributes
+no origin and its client resolves only URLs on the caller's `origins`. A config.account_id that is not a decimal number equals no slug, so for
 such a client every account path is `OtherAccount`.
 
 The one origin family today is production during bc3's domain migration
@@ -6959,15 +6981,52 @@ the trait to its read and regenerating.
 both `AccountClient` and `AsyncAccountClient`, synchronous in both), because it
 needs the configured base URL and account id. It is pure and synchronous.
 
-| SDK | Method | Result | Kind |
-|-----|--------|--------|------|
-| Go | `(*AccountClient).ResolveURL(rawURL string, opts ...ResolveOption) (ResolvedURL, error)` (error only for a bad `WithOrigins`) | struct: `Outcome` (`ResolvedResource`, `ResolvedOtherAccount`, `ResolvedUnrecognized`, `ResolvedForeign`, `ResolvedInvalid`), `AccountID string`, `Resource *ResourceRef` | `type ResourceKind string` constants |
-| TypeScript | `client.resolveUrl(url, { origins? })` | discriminated union on `outcome` | string-literal union |
-| Ruby | `account.resolve_url(url, origins: nil)` | `Basecamp::ResolvedUrl` (frozen; `#outcome` symbol, `#account_id`, `#resource`) | symbols |
-| Python | `account.resolve_url(url, *, origins=None)` | frozen dataclasses, one per outcome | `enum.Enum` |
-| Kotlin | `account.resolveUrl(url, origins = emptyList())` | `sealed interface ResolvedUrl` | `enum class ResourceKind` |
-| Swift | `account.resolveURL(_:origins:) throws` | `enum ResolvedURL` with associated values | `enum ResourceKind: String` |
-| Rust | `account.resolve_url(url, origins) -> Result<ResolvedUrl, BasecampError>` | `enum ResolvedUrl` | `#[non_exhaustive] enum ResourceKind` |
+Every SDK returns the same core shape. The result is one of the five outcomes,
+and the account the path names (`account_id`, for `Resource`, `OtherAccount`
+and an `Unrecognized` that named this client's account) is readable on the
+result whatever its outcome. A `Resource` carries a `ResourceRef`: `kind`,
+`operation`, `bucket_id`, `params` (the labels in `@http` order) and
+`anchor`; where `params` is a list, `id(name)` and `date(name)` look one
+up. Swift's and Rust's `ResourceRef` also carry `accountId`, since their
+`resource` case holds the ref alone. Each SDK adds only what its idiom calls
+for, listed below.
+
+| SDK | Method | Result | Kind | Idiomatic extras |
+|-----|--------|--------|------|------------------|
+| Go | `(*AccountClient).ResolveURL(rawURL string, opts ...ResolveOption) (ResolvedURL, error)` (error only for a bad `WithOrigins`) | struct: `Outcome` (`ResolvedResource`, `ResolvedOtherAccount`, `ResolvedUnrecognized`, `ResolvedForeign`, `ResolvedInvalid`), `AccountID string`, `Resource *ResourceRef` | `type ResourceKind string` constants | |
+| TypeScript | `client.resolveUrl(url, { origins? })` (throws `BasecampError` `usage` only for a bad origin) | union discriminated on `outcome`, with `accountId` and `resource: ResourceRef` | string-literal union | `ResourceRef` is a union discriminated on `kind`, whose `params` object is typed per kind (`ResourceParams`) |
+| Ruby | `account.resolve_url(url, origins: nil)` (raises `Basecamp::UsageError` only for a bad origin) | `Basecamp::ResolvedUrl` (frozen `Data`: `#outcome` symbol, `#account_id`, `#resource`) | snake_case symbols (`:campfire_line`), listed in `Basecamp::ResourceRoutes::KINDS` | `#resource?` … `#invalid?`; `ResourceRef#params` keyed by the generated read's keywords, so `account.todos.get(**ref.params)` |
+| Python | `account.resolve_url(url, *, origins=None)` (raises `UsageError` only for a bad origin) | frozen dataclasses, one per outcome: `ResolvedResource(account_id, resource: ResourceRef)`, `ResolvedOtherAccount`, `ResolvedUnrecognized`, `ResolvedForeign`, `ResolvedInvalid` | `ResourceKind(StrEnum)` | `ResourceRef.kwargs`: the read's path parameters keyed by the generated method's keywords (`params` keeps the labels) |
+| Kotlin | `account.resolveUrl(url, origins = emptyList())` (throws `BasecampException.Usage` only for a bad origin) | `sealed interface ResolvedUrl` (`accountId` on every outcome): `Resource(accountId, resource: ResourceRef)`, `OtherAccount`, `Unrecognized`, `Foreign`, `Invalid` | `enum class ResourceKind` (each entry carries its `operation`) | `params: List<ResourceParam>` (`Id` or `Date`) |
+| Swift | `account.resolveURL(_:origins:) throws` (`BasecampError.usage` only for a bad origin), in the product `BasecampURLResolution`, which depends on `BasecampSDKCore` alone | `enum ResolvedURL` (`.resource(ResourceRef)`, `.otherAccount`, `.unrecognized`, `.foreign`, `.invalid`; `accountId` on the enum) | `enum ResourceKind: String` | `ResourceRef.address`, a generated `enum ResourceAddress` with one case per kind carrying its labels typed |
+| Rust | `account.resolve_url(url, origins) -> Result<ResolvedUrl, Error>` (a `usage` error only for a bad origin) | `enum ResolvedUrl` (`Resource(ResourceRef)`, `OtherAccount`, `Unrecognized`, `Foreign`, `Invalid`; `account_id()`) | `#[non_exhaustive] enum ResourceKind` (`as_str()`, `operation()`) | |
+
+**Which configuration it reads.** config.base_url is the base URL the client
+was built with, read only for its origin, and config.account_id is the account
+it acts for. Where an SDK's base URL carries the account path (TypeScript's
+`baseUrl` defaults to `https://3.basecampapi.com/{accountId}`, and a caller's
+override usually spells one), that path is not read: the account compared is
+the one the client was created with. origin(base_url) is read from the text as
+configured, by one rule every SDK applies, not by its URL parser: the scheme
+(`http` or `https`, any case); the authority, up to the first `/`, `?` or
+`#`, with any userinfo dropped through its last `@`; the host by step 1b's
+grammar, lowercased but otherwise as written (no SDK decodes `%33` or folds the
+IP literal `127.1`, which no URL being resolved gets either); and the port as a
+decimal number of any width (`:000443` is 443) or the scheme's default. An
+authority holding a character step 1a refuses, a host outside the grammar, or a
+port that is not digits or is out of range gives no origin, and the client then
+accepts only the caller's `origins`. A parser would read some of those as
+another host (the one after a backslash, a decoded `%33`, a port it drops as
+unreadable), and the resolver must not borrow that host's family. A caller's
+`origins` entry is judged for plain http on its host as written; Rust matches
+its development hosts as its transport does (`ClientBuilder::development_http_hosts`
+normalizes them), so an entry spelled `10.1` matches a host configured as
+`10.0.0.1`, an origin its own transport would also reach over plain http.
+§24's `appOrigin` takes no part: the production family already contains the
+app hosts, and a staging or local app origin comes only from `origins`. The
+cases in `conformance/vectors/url-resolution-base-urls.json` hold every SDK to
+this rule; an SDK whose client refuses to be built with one of those base URLs
+passes a case expecting `foreign` or marked `client_may_refuse`.
 
 ### Classification
 
@@ -6986,7 +7045,9 @@ sense, and new code resolving a URL from outside uses `resolveUrl`.
 ### Conformance
 
 `conformance/vectors/url-resolution.json` holds the cases, with each expected
-outcome written out by hand, and every SDK's unit tests run all of them:
+outcome written out by hand, and every SDK's unit tests run all of them (and
+the base-URL cases of `url-resolution-base-urls.json`, "Which configuration it
+reads" above):
 
 - every distinct shape of Basecamp `url` and `app_url` in bc3's response
   examples (ids replaced), renumbered with synthetic ids, each with its outcome
@@ -7011,9 +7072,14 @@ outcome written out by hand, and every SDK's unit tests run all of them:
 
 ### Status
 
-Go is the reference implementation (`go/pkg/basecamp/resolve.go`). TypeScript,
-Ruby, Python, Kotlin, Swift and Rust are pending; until each ships, its row in the
-Surface table is the contract it will meet, not a method it has.
+Every SDK implements it. Go is the reference (`go/pkg/basecamp/resolve.go`); the
+others port it: TypeScript `typescript/src/resolve-url.ts`, Ruby
+`ruby/lib/basecamp/url_resolver.rb`, Python `python/src/basecamp/resolve.py`,
+Kotlin `kotlin/sdk/src/commonMain/kotlin/com/basecamp/sdk/ResolveUrl.kt`, Swift
+`swift/Sources/Basecamp/URLResolution.swift` and Rust
+`rust/basecamp-sdk/src/resolve.rs`. Each runs every case in
+`conformance/vectors/url-resolution.json` in its unit tests and checks its
+emitted table against `spec/resource-routes.json`.
 
 ---
 

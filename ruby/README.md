@@ -562,6 +562,49 @@ as every generated operation does, and under an app executor it hands the
 executor the same request the id-addressed method would, with the link's URL as
 written; a refused link never reaches the executor.
 
+## Resolving Basecamp URLs
+
+A deep link, a push notification's target or an `app_url` names a resource by
+URL. `resolve_url` says which read it addresses, offline, from a route table
+generated from the spec, and never guesses:
+
+```ruby
+resolved = account.resolve_url("https://app.basecamp.com/5951425/buckets/41/todos/1069#__recording_1071")
+
+case resolved.outcome
+when :resource
+  ref = resolved.resource
+  ref.kind       # => :todo
+  ref.operation  # => "GetTodo"
+  ref.bucket_id  # => 41
+  ref.params     # => { todo_id: 1069 }, the generated read's keywords
+  todo = account.todos.get(**ref.params) if ref.kind == :todo
+  # ref.anchor, when set, is the recording the page was scrolled to
+  # (a comment, say): account.recordings.get(recording_id: ref.anchor)
+when :other_account
+  # Hand it to the client for resolved.account_id.
+when :unrecognized
+  # This client's Basecamp, but no modeled read: open it in a web view.
+when :foreign
+  # Not on one of this client's origins: apply the app's policy for external links.
+when :invalid
+  # Not a URL to open.
+end
+```
+
+Every outcome is a value, frozen; `resolved.resource?` and its siblings ask
+for one. `Basecamp::ResourceRoutes::KINDS` lists every kind. URLs on any
+production Basecamp host (`3.basecampapi.com`, `api.basecamp.com`,
+`3.basecamp.com`, `app.basecamp.com`) resolve for a client on any of them (https, default port);
+pass a staging or local bc3's app origin with `origins:`
+(`account.resolve_url(url, origins: [ "http://bc3.localhost:3000" ])`), which
+must be https unless its host may use plain http under the client's
+configuration. A malformed origin raises `Basecamp::UsageError`. A URL for
+another account is `:other_account`, never resolved against this client, and
+its `account_id` is written as bc3 writes it, zero-padded to seven digits.
+Paths the table does not know (collection pages, `edit` pages, a reply whose
+read needs its parent) are `:unrecognized`. See SPEC.md §25.
+
 ## Retry Behavior
 
 Only plain GET requests retry — automatically, with exponential backoff. Mutation operations (POST, PUT, DELETE) do **not** retry to prevent data duplication, and the raw upload path skips the retry loop entirely — it is strictly one request. The download flow's authenticated first hop does retry, but under its own declared status set (`429`, `502`, `503`, `504` — never `500`); its second hop, the fetch from the signed URL, is a single unauthenticated request.

@@ -12,6 +12,7 @@ import io.ktor.http.*
 import com.basecamp.sdk.http.materializerClient
 import com.basecamp.sdk.http.NO_ENGINE_DOWNLOAD_MESSAGE
 import com.basecamp.sdk.http.defaultEngineAvailable
+import kotlin.jvm.JvmOverloads
 import kotlin.time.Duration
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -539,4 +540,29 @@ class AccountClient internal constructor(
         @Suppress("UNCHECKED_CAST")
         (serviceCache.getOrPut(key) { factory() } as T)
 
+    /**
+     * Resolves a Basecamp URL from outside the program (a deep link, a push
+     * notification's target, an `app_url`) to the modeled read it addresses,
+     * offline, by SPEC.md §25: a [ResolvedUrl.Resource] naming the
+     * [ResourceKind] and the read's ids, or why it addresses none. It sends
+     * nothing and never guesses from a path's shape.
+     *
+     * URLs on the base URL's origin resolve, and on every origin of its family
+     * (all four production hosts, `3.basecampapi.com`, `api.basecamp.com`,
+     * `3.basecamp.com` and `app.basecamp.com`, for a client on any of them over https on the default port).
+     * [origins] adds others: a staging or local bc3's app origin, each a scheme
+     * and authority with no path, https unless its host may use plain http
+     * under this client's configuration.
+     *
+     * A resolved account id is bc3's path spelling, zero-padded to seven
+     * digits; a URL for this account resolves however this client's id was
+     * written, but reads go to the path this client was built with, so build
+     * it with the padded id (`forAccount("0001234")`, not `"1234"`).
+     *
+     * @throws BasecampException.Usage for a malformed [origins] entry, before
+     *   [url] is read. Every outcome for [url] itself is a value.
+     */
+    @JvmOverloads
+    fun resolveUrl(url: String, origins: List<String> = emptyList()): ResolvedUrl =
+        resolveBasecampUrl(url, origins, parent.config.baseUrl, accountId, parent.config.normalizedDevelopmentHttpHosts)
 }

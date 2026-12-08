@@ -690,6 +690,54 @@ moved onto `3.basecampapi.com`), in this client's account, and shaped like its
 kind; otherwise `UsageError` is raised. A link of the wrong kind is a mypy
 error where the service's type is known.
 
+## Resolving Basecamp URLs
+
+A Basecamp URL from outside your program (a tapped deep link, a push
+notification's target, an `app_url`) resolves to the read it addresses,
+offline: `resolve_url` sends nothing and never guesses. It is synchronous on
+both `AccountClient` and `AsyncAccountClient`, and every outcome is a frozen
+dataclass:
+
+```python
+from basecamp import (
+    ResolvedForeign,
+    ResolvedInvalid,
+    ResolvedOtherAccount,
+    ResolvedResource,
+    ResolvedUnrecognized,
+    ResourceKind,
+    ResourceRef,
+)
+
+match account.resolve_url("https://3.basecamp.com/1234567/buckets/1/todos/2#__recording_3"):
+    case ResolvedResource(resource=ResourceRef(kind=ResourceKind.TODO) as todo):
+        todo.operation    # "GetTodo"
+        todo.bucket_id    # 1
+        todo.params       # {"todoId": 2}, the operation's labels as the spec names them
+        todo.anchor       # 3: the recording the page was scrolled to, of unknown kind
+        account.todos.get(**todo.kwargs)    # kwargs: {"todo_id": 2}
+    case ResolvedOtherAccount(account_id=other):
+        ...  # route it to that account's client, for_account(other)
+    case ResolvedUnrecognized() | ResolvedForeign() | ResolvedInvalid():
+        ...  # open it in a web view, or not at all
+```
+
+A `ResolvedResource` carries the account and a `ResourceRef`, the address the
+URL spells, not a promise the record exists: the generated read finds out.
+The ref's `kind` is a `ResourceKind` (`StrEnum`,
+one member per addressable read), `operation` the generated operation id, and
+`kwargs` the same values keyed by the generated method's parameter names. An
+occurrence's `date` is a `YYYY-MM-DD` string. The result's `account_id` is the account
+as bc3 writes it in a path, zero-padded to seven digits.
+
+URLs on the base URL's origin are accepted, and for a client on production
+(https, default port) on all of `3.basecampapi.com`, `api.basecamp.com`,
+`3.basecamp.com` and `app.basecamp.com`. A staging or local bc3's app origin is passed as
+`origins=["https://app.bc4-staging.com"]`; a malformed one (a path, userinfo,
+plain http on a host that is neither localhost nor a configured development
+host) raises `UsageError`. The route table is generated from the spec
+(SPEC.md §25); a path not in it is `ResolvedUnrecognized`.
+
 ## Recording Summaries and Mentions
 
 `account.recordings.summarize` turns the pointer an account event feed row or a

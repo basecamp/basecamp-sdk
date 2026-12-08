@@ -76,6 +76,16 @@ export { type DownloadResult, filenameFromURL } from "./download.js";
 // (BookmarkLink, UnreadLink, ...) and its constructor (bookmarkLink(url), ...),
 // all generated from the spec's link kinds.
 export * from "./generated/links.js";
+// URL resolution (SPEC section 25): client.resolveUrl's result types, and the
+// generated kind union with each kind's operation and params.
+export type {
+  ResolvedUrl,
+  ResolveUrlOptions,
+  ResourceRef,
+  ResourceKind,
+  ResourceOperations,
+  ResourceParams,
+} from "./resolve-url.js";
 
 // Errors
 export {

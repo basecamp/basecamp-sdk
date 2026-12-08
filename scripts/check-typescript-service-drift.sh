@@ -75,6 +75,17 @@ fi
 
 REGEN="$PROJ/src/generated"
 
+# The URL resolver's route table (SPEC.md §25) is emitted by the shared
+# scripts/generate-resource-routes, not by `npm run generate`; regenerate it from
+# the same openapi.json copy so the empty-tree diff below expects it too.
+RR="$TMPBASE/resource-routes"
+if ! ruby "$ROOT_DIR/scripts/generate-resource-routes" --out-dir "$RR" --openapi "$TMPBASE/openapi.json" >> "$GEN_LOG" 2>&1; then
+  echo "ERROR: resource-route generation failed:" >&2
+  cat "$GEN_LOG" >&2
+  exit 1
+fi
+cp "$RR/typescript/src/generated/resource-routes.ts" "$REGEN/resource-routes.ts"
+
 # Snapshot the committed tree (never mutate it) so the timestamp line can be
 # canonicalized on both sides before diffing.
 CMT="$TMPBASE/committed"

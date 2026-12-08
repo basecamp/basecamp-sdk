@@ -146,8 +146,7 @@ func (ac *AccountClient) ResolveURL(rawURL string, opts ...ResolveOption) (Resol
 // origin family, and the caller's origins, each validated.
 func (ac *AccountClient) acceptedOrigins(extra []string) (map[string]bool, error) {
 	accepted := map[string]bool{}
-	if base, err := url.Parse(ac.parent.cfg.BaseURL); err == nil && base.Host != "" {
-		origin := originKey(base.Scheme, base.Hostname(), base.Port())
+	if origin, ok := baseOrigin(ac.parent.cfg.BaseURL); ok {
 		accepted[origin] = true
 		for _, family := range resourceOriginFamilies {
 			if containsOrigin(family, origin) {
@@ -169,6 +168,49 @@ func (ac *AccountClient) acceptedOrigins(extra []string) (map[string]bool, error
 		accepted[originKey(scheme, host, port)] = true
 	}
 	return accepted, nil
+}
+
+// baseOrigin reads the configured base URL's origin by SPEC §25 "Which
+// configuration it reads": its authority (up to the first /, ? or #) with
+// any userinfo dropped through the last @, the host by step 1b's grammar as
+// written, and the port as a decimal number of any width. An authority with a
+// forbidden byte, a host outside the grammar or a port out of range gives no
+// origin, so the base URL then contributes nothing. The path is not read.
+func baseOrigin(raw string) (string, bool) {
+	lower := strings.ToLower(raw)
+	var scheme, rest string
+	switch {
+	case strings.HasPrefix(lower, "https://"):
+		scheme, rest = "https", raw[len("https://"):]
+	case strings.HasPrefix(lower, "http://"):
+		scheme, rest = "http", raw[len("http://"):]
+	default:
+		return "", false
+	}
+	authority := rest
+	if i := strings.IndexAny(rest, "/?#"); i >= 0 {
+		authority = rest[:i]
+	}
+	if hasForbiddenByte(authority) {
+		return "", false
+	}
+	if i := strings.LastIndexByte(authority, '@'); i >= 0 {
+		authority = authority[i+1:]
+	}
+	host, port := authority, ""
+	if i := strings.IndexByte(authority, ':'); i >= 0 {
+		host, port = authority[:i], strings.TrimLeft(authority[i+1:], "0")
+		if !allDigits(authority[i+1:]) || len(port) > 5 {
+			return "", false
+		}
+		if n, _ := strconv.Atoi(port); n < 1 || n > 65535 {
+			return "", false
+		}
+	}
+	if !validHost(host) {
+		return "", false
+	}
+	return originKey(scheme, host, port), true
 }
 
 func containsOrigin(family []string, origin string) bool {

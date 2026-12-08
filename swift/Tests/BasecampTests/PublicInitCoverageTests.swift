@@ -458,6 +458,7 @@ final class PublicInitCoverageTests: XCTestCase {
     private static let compositeConsumers = [
         (target: "BasecampMentionsConsumer", module: "BasecampMentions"),
         (target: "BasecampRecordingSummariesConsumer", module: "BasecampRecordingSummaries"),
+        (target: "BasecampURLResolutionConsumer", module: "BasecampURLResolution"),
     ]
 
     /// Every import declaration in a source, attributes and access modifiers
