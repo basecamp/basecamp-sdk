@@ -730,9 +730,9 @@ one member per addressable read), `operation` the generated operation id, and
 occurrence's `date` is a `YYYY-MM-DD` string. The result's `account_id` is the account
 as bc3 writes it in a path, zero-padded to seven digits.
 
-URLs on the base URL's origin are accepted, and on production on all of
-`3.basecampapi.com`, `api.basecamp.com`, `3.basecamp.com` and
-`app.basecamp.com`. A staging or local bc3's app origin is passed as
+URLs on the base URL's origin are accepted, and for a client on production
+(https, default port) on all of `3.basecampapi.com`, `api.basecamp.com`,
+`3.basecamp.com` and `app.basecamp.com`. A staging or local bc3's app origin is passed as
 `origins=["https://app.bc4-staging.com"]`; a malformed one (a path, userinfo,
 plain http on a host that is neither localhost nor a configured development
 host) raises `UsageError`. The route table is generated from the spec

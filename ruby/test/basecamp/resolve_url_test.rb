@@ -32,11 +32,19 @@ class ResolveUrlTest < Minitest::Test
   def test_every_base_url_vector
     assert_not_empty BASE_URL_VECTORS["cases"]
     failures = BASE_URL_VECTORS["cases"].filter_map do |c|
-      got = \
+      resolver = \
         begin
-          account(base_url: c["base_url"], account_id: "1234567").resolve_url(c["url"]).outcome.to_s
+          account(base_url: c["base_url"], account_id: "1234567")
         rescue Basecamp::Error, ArgumentError
-          c["client_may_refuse"] ? c["expect"]["outcome"] : "foreign"
+          nil
+        end
+      got = \
+        if resolver
+          resolver.resolve_url(c["url"]).outcome.to_s
+        elsif c["client_may_refuse"]
+          c["expect"]["outcome"]
+        else
+          "foreign"
         end
       "#{c["name"]}: #{got}, want #{c["expect"]["outcome"]}" unless got == c["expect"]["outcome"]
     end

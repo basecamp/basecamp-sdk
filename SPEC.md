@@ -6931,8 +6931,8 @@ such an account must be built with it, since a path of `/1234/` reaches no
 account.
 
 The host grammar of step 1b admits names and dotted IPv4 literals; an IPv6
-literal (`http://[::1]:3000`) is `Invalid`, so a client configured on one
-resolves nothing. A config.account_id that is not a decimal number equals no slug, so for
+literal (`http://[::1]:3000`) is `Invalid`, so a base URL on one contributes
+no origin and its client resolves only URLs on the caller's `origins`. A config.account_id that is not a decimal number equals no slug, so for
 such a client every account path is `OtherAccount`.
 
 The one origin family today is production during bc3's domain migration
@@ -6995,7 +6995,7 @@ for, listed below.
 | Go | `(*AccountClient).ResolveURL(rawURL string, opts ...ResolveOption) (ResolvedURL, error)` (error only for a bad `WithOrigins`) | struct: `Outcome` (`ResolvedResource`, `ResolvedOtherAccount`, `ResolvedUnrecognized`, `ResolvedForeign`, `ResolvedInvalid`), `AccountID string`, `Resource *ResourceRef` | `type ResourceKind string` constants | |
 | TypeScript | `client.resolveUrl(url, { origins? })` (throws `BasecampError` `usage` only for a bad origin) | union discriminated on `outcome`, with `accountId` and `resource: ResourceRef` | string-literal union | `ResourceRef` is a union discriminated on `kind`, whose `params` object is typed per kind (`ResourceParams`) |
 | Ruby | `account.resolve_url(url, origins: nil)` (raises `Basecamp::UsageError` only for a bad origin) | `Basecamp::ResolvedUrl` (frozen `Data`: `#outcome` symbol, `#account_id`, `#resource`) | snake_case symbols (`:campfire_line`), listed in `Basecamp::ResourceRoutes::KINDS` | `#resource?` … `#invalid?`; `ResourceRef#params` keyed by the generated read's keywords, so `account.todos.get(**ref.params)` |
-| Python | `account.resolve_url(url, *, origins=None)` (raises `UsageError` only for a bad origin) | frozen dataclasses, one per outcome: `ResolvedResource(account_id, resource: ResourceRef)`, `ResolvedOtherAccount`, `ResolvedUnrecognized`, `ResolvedForeign`, `ResolvedInvalid` | `ResourceKind(StrEnum)` | `ResourceRef.kwargs`: the ids keyed by the generated method's keywords (`params` keeps the labels) |
+| Python | `account.resolve_url(url, *, origins=None)` (raises `UsageError` only for a bad origin) | frozen dataclasses, one per outcome: `ResolvedResource(account_id, resource: ResourceRef)`, `ResolvedOtherAccount`, `ResolvedUnrecognized`, `ResolvedForeign`, `ResolvedInvalid` | `ResourceKind(StrEnum)` | `ResourceRef.kwargs`: the read's path parameters keyed by the generated method's keywords (`params` keeps the labels) |
 | Kotlin | `account.resolveUrl(url, origins = emptyList())` (throws `BasecampException.Usage` only for a bad origin) | `sealed interface ResolvedUrl` (`accountId` on every outcome): `Resource(accountId, resource: ResourceRef)`, `OtherAccount`, `Unrecognized`, `Foreign`, `Invalid` | `enum class ResourceKind` (each entry carries its `operation`) | `params: List<ResourceParam>` (`Id` or `Date`) |
 | Swift | `account.resolveURL(_:origins:) throws` (`BasecampError.usage` only for a bad origin), in the product `BasecampURLResolution`, which depends on `BasecampSDKCore` alone | `enum ResolvedURL` (`.resource(ResourceRef)`, `.otherAccount`, `.unrecognized`, `.foreign`, `.invalid`; `accountId` on the enum) | `enum ResourceKind: String` | `ResourceRef.address`, a generated `enum ResourceAddress` with one case per kind carrying its labels typed |
 | Rust | `account.resolve_url(url, origins) -> Result<ResolvedUrl, Error>` (a `usage` error only for a bad origin) | `enum ResolvedUrl` (`Resource(ResourceRef)`, `OtherAccount`, `Unrecognized`, `Foreign`, `Invalid`; `account_id()`) | `#[non_exhaustive] enum ResourceKind` (`as_str()`, `operation()`) | |

@@ -65,6 +65,10 @@ def _check(got, expect):
 BASE_URL_VECTORS = json.loads((ROOT / "conformance" / "vectors" / "url-resolution-base-urls.json").read_text())
 
 
+def test_base_url_vectors_are_here():
+    assert BASE_URL_VECTORS["cases"]
+
+
 @pytest.mark.parametrize("case", BASE_URL_VECTORS["cases"], ids=[c["name"] for c in BASE_URL_VECTORS["cases"]])
 def test_base_url_conformance(case):
     # A client that refuses the base URL passes a case expecting foreign (such
