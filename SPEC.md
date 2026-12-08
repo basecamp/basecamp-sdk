@@ -7000,9 +7000,10 @@ Each is `Unrecognized`, and a caller opens it in a web view.
 record's own address, so that a URL a client was handed names it:
 `projects/:id/timesheet` is the project Timesheet recording's `route`
 (`app/models/timesheet.rb`), read by `GetProjectTimesheet` (`ProjectTimesheet`);
-`todosets/:id/hills/versions` is the page a progress update's `app_url`
-anchors (`direct :threadable` in `config/routes.rb`), read by
-`ListHillChartVersions` (`HillChartVersions`). A page bc3 links to for a
+`buckets/:bucket/todosets/:id/hills/versions` is the page a progress update's
+`app_url` anchors (`direct :threadable` in `config/routes.rb`), read by
+`ListHillChartVersions` (`HillChartVersions`, whose own path is the canonical
+`todosets/:id/hills/versions`). A page bc3 links to for a
 record that is not that record's address stays `Unrecognized`: a recording's
 timesheet (`projects/:p/recordings/:id/timesheet`, which `direct :timesheet`
 writes for the recording's menu and logging time redirects to; given the
