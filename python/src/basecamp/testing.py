@@ -27,7 +27,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import hashlib
-import select
+import selectors
 import socket
 import threading
 import time
@@ -298,16 +298,20 @@ def _handler(state: _State) -> type[BaseHTTPRequestHandler]:
             exchange: True. Released or timed out first: False.
             """
             deadline = time.monotonic() + 30
-            while not state.release.is_set() and time.monotonic() < deadline:
-                try:
-                    readable, _, _ = select.select([self.connection], [], [], 0.02)
-                    if readable and self.connection.recv(1, socket.MSG_PEEK) == b"":
+            # A selector, not select.select: that refuses a descriptor past
+            # FD_SETSIZE, which a host process with many files open hands out.
+            with selectors.DefaultSelector() as watch:
+                watch.register(self.connection, selectors.EVENT_READ)
+                while not state.release.is_set() and time.monotonic() < deadline:
+                    try:
+                        readable = bool(watch.select(0.02))
+                        if readable and self.connection.recv(1, socket.MSG_PEEK) == b"":
+                            return True
+                    except OSError:
                         return True
-                except OSError:
-                    return True
-                if readable:
-                    # Bytes past the request (none are expected): hold on, without spinning.
-                    time.sleep(0.02)
+                    if readable:
+                        # Bytes past the request (none are expected): hold on, without spinning.
+                        time.sleep(0.02)
             return False
 
         do_GET = _handle  # noqa: N815
@@ -880,22 +884,27 @@ async def run_executor_conformance_async(executor: Any) -> ExecutorConformanceRe
 
         async def cancellation() -> None:
             task = asyncio.ensure_future(account(executor).projects.get(project_id=_HOLD_PROJECT))
+            # A call that outlives the case ends once the reply is released;
+            # retrieving its outcome then keeps asyncio from reporting it.
+            task.add_done_callback(lambda t: t.cancelled() or t.exception())
             loop = asyncio.get_running_loop()
-            held = await loop.run_in_executor(None, state.held.wait, _HOLD_WAIT_S)
-            if not held:
-                # Never leave the call running past the case.
-                task.cancel()
-                with contextlib.suppress(BaseException):
-                    await task
-                raise _Failed("the held request never reached the server")
             # The held reply is released only after the verdict, pass or fail,
             # so a send the executor left running can finish and nothing leaks.
+            # Every wait on the call is bounded: an executor that defers or
+            # ignores the cancel fails the case rather than stalling the suite.
             try:
+                held = await loop.run_in_executor(None, state.held.wait, _HOLD_WAIT_S)
+                if not held:
+                    task.cancel()
+                    await asyncio.wait({task}, timeout=_CLOSE_WAIT_S)
+                    raise _Failed("the held request never reached the server")
                 _check(not task.done(), "the call finished while the server held its response")
                 task.cancel()
+                done, _ = await asyncio.wait({task}, timeout=_CLOSE_WAIT_S)
+                _check(bool(done), "cancelling the call did not end it while the server held its response")
                 outcome: BaseException | None = None
                 try:
-                    await task
+                    task.result()
                 except asyncio.CancelledError as e:
                     outcome = e
                 except Exception as e:  # noqa: BLE001

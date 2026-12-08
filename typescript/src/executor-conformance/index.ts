@@ -516,13 +516,14 @@ const CASES: Record<ExecutorConformanceCaseName, CaseFn> = {
         arrived();
       }
     });
+    const controller = new AbortController();
     try {
-      const controller = new AbortController();
       const pending = executor(request(loopback, { method: "GET", path: "/conformance/hang", signal: controller.signal })).then(
         (response) => ({ settled: "resolved" as const, detail: `status ${response.status}` }),
         (error: unknown) => ({ settled: "rejected" as const, detail: describe(error), error }),
       );
-      await arrival;
+      // Bounded inside the case, so a send that never arrives still reaches the finally below.
+      await withTimeout(arrival, 5000, "the held request never reached the server");
       controller.abort();
       const outcome = await withTimeout(pending, 2000, "the call was still pending 2s after its signal aborted");
       check(outcome.settled === "rejected", `the aborted call resolved (${outcome.detail})`);
@@ -541,6 +542,7 @@ const CASES: Record<ExecutorConformanceCaseName, CaseFn> = {
       check(mapped !== undefined, "a client on the executor resolved a call whose signal was already aborted");
       check(!(mapped instanceof BasecampError), `a client on the executor wrapped a cancellation as ${describe(mapped)}`);
     } finally {
+      controller.abort();
       // Released only after the verdict, so an executor's detached send finishes instead of leaking.
       for (const res of held) {
         if (!res.writableEnded && !res.destroyed) reply(200, {})({} as Received, res);

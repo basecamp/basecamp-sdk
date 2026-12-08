@@ -540,15 +540,16 @@ object ExecutorConformance {
                 outcome.set("threw ${e::class.simpleName}")
             }
         }
-        try {
-            withTimeout(5_000) { server.stalls.first { it.arrived > 0 } }
-        } catch (e: TimeoutCancellationException) {
-            call.cancel()
-            throw Failure("the stalled request never reached the server")
-        }
         // The stall is released only after the verdict, pass or fail, so an
-        // executor whose send outlives the caller can finish and nothing leaks.
+        // executor whose send outlives the caller can finish and nothing leaks:
+        // a send that arrives only after the arrival wait gave up included.
         try {
+            try {
+                withTimeout(5_000) { server.stalls.first { it.arrived > 0 } }
+            } catch (e: TimeoutCancellationException) {
+                call.cancel()
+                throw Failure("the stalled request never reached the server")
+            }
             call.cancel()
             try {
                 withTimeout(5_000) { call.join() }
