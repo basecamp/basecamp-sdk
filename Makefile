@@ -1181,12 +1181,12 @@ conformance-live: check-replay-decoder-parity
 	fi; \
 	echo "==> conformance-live: capturing canonical wire snapshots (TypeScript)..." && \
 	status=0; \
-	$(MAKE) conformance-typescript-live LIVE_RECORD_DIR="$LRD" || status=1; \
+	$(MAKE) conformance-typescript-live LIVE_RECORD_DIR="$$LRD" || status=1; \
 	echo "==> Running cross-language wire-replay against just-captured snapshots..." && \
-	$(MAKE) conformance-ruby-replay WIRE_REPLAY_DIR="$LRD" || status=1; \
-	$(MAKE) conformance-python-replay WIRE_REPLAY_DIR="$LRD" || status=1; \
-	$(MAKE) conformance-go-replay WIRE_REPLAY_DIR="$LRD" || status=1; \
-	$(MAKE) conformance-kotlin-replay WIRE_REPLAY_DIR="$LRD" || status=1; \
+	$(MAKE) conformance-ruby-replay WIRE_REPLAY_DIR="$$LRD" || status=1; \
+	$(MAKE) conformance-python-replay WIRE_REPLAY_DIR="$$LRD" || status=1; \
+	$(MAKE) conformance-go-replay WIRE_REPLAY_DIR="$$LRD" || status=1; \
+	$(MAKE) conformance-kotlin-replay WIRE_REPLAY_DIR="$$LRD" || status=1; \
 	exit $$status
 	@echo "==> conformance-live: capture + replay complete for backend $$BASECAMP_BACKEND"
 
