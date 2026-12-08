@@ -902,6 +902,42 @@ values) and an app executor (`WithExecutor`) apply to it exactly as to the
 id-addressed method: the `ExecutorRequest` carries the operation's ID,
 idempotency and retry policy, and its URL is the link's path as written.
 
+## Resolving Basecamp URLs
+
+A deep link, a push notification's target or an `app_url` names a resource by
+URL. `ResolveURL` says which read it addresses, offline, from a route table
+generated from the spec, and never guesses:
+
+```go
+r, err := account.ResolveURL("https://app.basecamp.com/5951425/buckets/41/todos/1069#__recording_1071")
+if err != nil {
+    return err // only a malformed WithOrigins origin is an error
+}
+switch r.Outcome {
+case basecamp.ResolvedResource:
+    if r.Resource.Kind == basecamp.ResourceKindTodo {
+        todoID, _ := r.Resource.ID("todoId")
+        todo, err := account.Todos().Get(ctx, todoID)
+        // r.Resource.Anchor, when set, is the recording the page was
+        // scrolled to (a comment, say): read it with Recordings().Get.
+        _, _ = todo, err
+    }
+case basecamp.ResolvedOtherAccount:
+    // Hand it to the client for r.AccountID.
+case basecamp.ResolvedUnrecognized, basecamp.ResolvedForeign, basecamp.ResolvedInvalid:
+    // Open it in a web view, or not at all.
+}
+```
+
+`Resource` carries the kind, the generated operation's id (`GetTodo`), the
+project it is scoped by, and the operation's ids by their label names. URLs on
+any production Basecamp host (`3.basecampapi.com`, `api.basecamp.com`,
+`3.basecamp.com`, `app.basecamp.com`) resolve for a client on any of them;
+pass a staging or local bc3's app origin with `basecamp.WithOrigins(...)`. A URL
+for another account is `ResolvedOtherAccount`, never resolved against this
+client. Paths the table does not know (collection pages, `edit` pages, a reply
+whose read needs its parent) are `ResolvedUnrecognized`. See SPEC.md §25.
+
 ## Working with Webhooks
 
 ```go

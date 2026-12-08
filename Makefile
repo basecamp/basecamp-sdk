@@ -125,6 +125,30 @@ url-routes-check:
 	@rm -f go/pkg/basecamp/url-routes.json.tmp
 	@echo "url-routes.json is up to date"
 
+.PHONY: resource-routes resource-routes-check test-check-resource-routes url-pairs-check
+
+# Generate the URL resolver's route table (SPEC.md §25): spec/resource-routes.json
+# and the Go SDK's copy, from openapi.json's x-basecamp-resource-route traits.
+resource-routes:
+	@./scripts/generate-resource-routes
+
+# Freshness, operation and label shape, unambiguity, bc3 evidence for every path,
+# and origin families (scripts/check-resource-routes.rb's header).
+resource-routes-check:
+	@echo "==> Checking resource routes..."
+	@ruby ./scripts/check-resource-routes.rb
+
+# Drive that gate from outside: each case breaks one invariant on a copy of the
+# inputs and asserts the gate names it.
+test-check-resource-routes:
+	@ruby ./scripts/test-check-resource-routes.rb
+
+# Every url/app_url shape in bc3's API documentation has a resolver vector.
+# Needs BC3_REPO_PATH, so it is NOT in `make check`: run it when you repin,
+# beside bc3-routes-check.
+url-pairs-check:
+	@./scripts/extract-url-pairs
+
 .PHONY: catalog catalog-check
 
 # Generate go/pkg/basecamp/catalog/catalog.json — the distilled, embedded tool
@@ -1916,7 +1940,7 @@ test-assert-lockfiles-unchanged:
 # from sources that are now current, and writes nothing when they already match.
 generate:
 	@$(MAKE) smithy-build
-	@$(MAKE) behavior-model url-routes catalog provenance-sync
+	@$(MAKE) behavior-model url-routes resource-routes catalog provenance-sync
 	@$(MAKE) ts-generate ts-generate-services \
 	         rb-generate rb-generate-services \
 	         py-generate \
@@ -1955,7 +1979,7 @@ check:
 	 if [ $$rc -ne 0 ]; then exit $$rc; fi; \
 	 echo "==> All checks passed"
 
-check-targets: check-links check-gradle-serialization test-check-gradle-serialization test-promote-migrating lint-actions sync-spec-version-check smithy-check smithy-mapper-test behavior-model-check provenance-check sync-api-version-check doc-constants-check url-routes-check catalog-check bc3-route-parity test-bc3-route-parity go-check-drift go-check-wrapper-drift go-check-generated-drift check-grouped-client-coverage test-check-grouped-client-coverage auth-routable-check check-service-inventory-parity test-check-service-inventory-parity check-internal-visibility test-check-internal-visibility check-operation-assignment-parity test-check-operation-assignment-parity kt-check-drift swift-check-drift rs-check-drift go-check ts-check rb-check kt-check swift-check py-check rs-check check-required-tags test-check-required-tags check-bucket-flat-parity validate-api-gaps check-deprecation-parity check-fixture-coverage kt-check-optional-arrays-and-scalars go-check-optional-pointers test-enhance-request-reachability check-idempotency-parity check-write-semantics-parity check-retry-metadata-parity check-runner-test-reachability conformance check-fixture-execution check-replay-decoder-parity check-readme-env-vars test-check-readme-env-vars check-orphaned-doc-comments test-check-orphaned-doc-comments lint-npm-lockfile-writes test-lint-npm-lockfile-writes test-assert-sdk-built test-assert-lockfiles-unchanged check-projected-examples test-generator-verb-inversion test-deprecated-alias-refusal check-open-enum-readers
+check-targets: check-links check-gradle-serialization test-check-gradle-serialization test-promote-migrating lint-actions sync-spec-version-check smithy-check smithy-mapper-test behavior-model-check provenance-check sync-api-version-check doc-constants-check url-routes-check resource-routes-check test-check-resource-routes catalog-check bc3-route-parity test-bc3-route-parity go-check-drift go-check-wrapper-drift go-check-generated-drift check-grouped-client-coverage test-check-grouped-client-coverage auth-routable-check check-service-inventory-parity test-check-service-inventory-parity check-internal-visibility test-check-internal-visibility check-operation-assignment-parity test-check-operation-assignment-parity kt-check-drift swift-check-drift rs-check-drift go-check ts-check rb-check kt-check swift-check py-check rs-check check-required-tags test-check-required-tags check-bucket-flat-parity validate-api-gaps check-deprecation-parity check-fixture-coverage kt-check-optional-arrays-and-scalars go-check-optional-pointers test-enhance-request-reachability check-idempotency-parity check-write-semantics-parity check-retry-metadata-parity check-runner-test-reachability conformance check-fixture-execution check-replay-decoder-parity check-readme-env-vars test-check-readme-env-vars check-orphaned-doc-comments test-check-orphaned-doc-comments lint-npm-lockfile-writes test-lint-npm-lockfile-writes test-assert-sdk-built test-assert-lockfiles-unchanged check-projected-examples test-generator-verb-inversion test-deprecated-alias-refusal check-open-enum-readers
 	@:
 
 # Clean all build artifacts
@@ -1981,6 +2005,9 @@ help:
 	@echo "URL Routes:"
 	@echo "  url-routes           Generate url-routes.json from OpenAPI spec"
 	@echo "  url-routes-check     Verify url-routes.json is up to date"
+	@echo "  resource-routes      Generate the URL resolver's route table (spec/resource-routes.json)"
+	@echo "  resource-routes-check  Verify the resolver's route table and its invariants"
+	@echo "  url-pairs-check      Verify every documented bc3 URL shape has a resolver vector (needs BC3_REPO_PATH)"
 	@echo "  catalog              Generate catalog.json (distilled embedded tool Catalog)"
 	@echo "  catalog-check        Verify catalog.json is up to date"
 	@echo ""

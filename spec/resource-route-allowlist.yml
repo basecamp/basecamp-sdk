@@ -1,0 +1,49 @@
+# Paths in spec/resource-routes.json that bc3's API documentation does not list
+# (so spec/bc3-routes.json lacks them), each with the config/routes.rb draw that
+# serves it. scripts/check-resource-routes.rb requires every path in the table,
+# an operation's own included, to be documented or listed here, every entry here
+# to be a path in the table that is not documented, and revision to be the
+# provenance pin, so the list can neither hide a path nor go stale: a repin
+# re-reads each draw.
+#
+# Verified against the bc3 revision below (an as-of fact: line numbers are at
+# that revision). "In buckets" means inside `resources :buckets do` (lines
+# 1044-1466), which prefixes buckets/:bucket_id.
+revision: e759e8f2749117bae34e68bb333a2cea99bb2dfd
+paths:
+  "circles/{bucketId}@{recordingId}":
+    draw: 'routes.rb:929: get "circles/:id@:around_recording_id", to: "circles#show", as: :circle_around_line'
+    why: A Ping line's app_url (direct :readable, /chat_lines/ branch, circle bucket). HTML only. No line read takes a line without its chat, but GetRecording reads a Ping line by its recording id (doc/api/sections/pings.md).
+  "card_tables/steps/{stepId}":
+    draw: 'routes.rb:1470: resources :subtasks, path: "card_tables/steps", as: :kanban_steps, only: %i[ show update destroy ]'
+    why: GetCardStep's own path, a legacy route bc3 keeps for compatibility; the documentation spells steps card_tables/cards/:id/steps.
+  "schedule_entries/{entryId}/occurrences/{date}":
+    draw: 'routes.rb:133, inside resources :schedule_entries: resources :occurrences, param: :occurrence, only: %i[ show ]'
+    why: GetScheduleEntryOccurrence's own path; the documentation names it only in prose (schedule_entries.md), which bc3-routes.json does not extract.
+  "buckets/{bucketId}/chats/{campfireId}@{lineId}":
+    draw: 'routes.rb:1116, in buckets: get "chats/:id@:around_recording_id", to: "chats#show", as: :chat_around_line'
+    why: A Campfire line's app_url (direct :readable, /chat_lines/ branch). HTML only; the .json spelling renders the Campfire, so the resolver matches it without .json alone.
+  "buckets/{bucketId}/card_tables/steps/{stepId}":
+    draw: 'routes.rb:1458, in buckets: get "card_tables/steps/:id", to: "kanban/steps#show", as: :kanban_step'
+    why: Bucket-scoped spelling of GetCardStep's own legacy path.
+  "buckets/{bucketId}/cloud_files/{cloudFileId}":
+    draw: 'routes.rb:1178, in buckets: resources :cloud_files'
+    why: A cloud file's app_url (bucket_cloud_file_url); its url is the file's own off-Basecamp address.
+  "buckets/{bucketId}/dock/doors/{doorId}":
+    draw: 'routes.rb:1107, in buckets, inside resource :dock: resources :doors, constraints: { id: /\d+/ }'
+    why: A door's app_url (Door#route, bucket_dock_door); its url is the linked site.
+  "buckets/{bucketId}/google_documents/{googleDocumentId}":
+    draw: 'routes.rb:1177, in buckets: resources :google_documents'
+    why: A Google document's app_url (bucket_google_document_url).
+  "buckets/{bucketId}/todosets/{todosetId}/hills/versions/{versionId}":
+    draw: 'routes.rb:1216, in buckets, inside resources :todosets and namespace :hills: resources :versions'
+    why: A hill chart version's API url as bc3 renders it (todosets/hills/versions/_version.json.jbuilder).
+  "buckets/{bucketId}/schedule_entries/{entryId}/occurrences/{date}":
+    draw: 'routes.rb:1353, in buckets: resources :schedule_entries do resources :occurrences, param: :occurrence'
+    why: A recurring entry's app_url and API url (Schedule::Entry#route, Occurrence#route).
+  "buckets/{bucketId}/subtasks/{subtaskId}":
+    draw: 'routes.rb:1167, in buckets: resources :subtasks, only: %i[ show edit update destroy ]'
+    why: A step's API url as bc3 renders it in the card examples.
+  "projects/{bucketId}/timesheet/entries/{entryId}":
+    draw: 'routes.rb:877-878, inside resources :projects: resource :timesheet do resources :entries'
+    why: A timesheet entry's app_url and API url (Timesheet::Entry#route, project_timesheet_entry).

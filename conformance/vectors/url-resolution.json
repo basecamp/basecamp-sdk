@@ -1,0 +1,5784 @@
+{
+  "$comment": "URL resolver conformance vectors (SPEC.md §25 \"Conformance\"). Every expected outcome is written by hand; ids are synthetic. The documented cases carry doc_shape, the shape scripts/extract-url-pairs reads from bc3's API documentation, which fails when a documented shape has no case here. Each SDK's unit tests run every case against a client configured with config.",
+  "config": {
+    "base_url": "https://3.basecampapi.com",
+    "account_id": "1234567"
+  },
+  "unparsed_examples": {
+    "event_feed.md#10": "two NDJSON stream lines, not one JSON value; no URL in them",
+    "projects.md#3": "a bare \"wallpaper\": {...} member, not a JSON value; its url is a wallpaper image, which addresses no read",
+    "schedule_entries.md#3": "a bare \"recurrence_schedule\": {...} member, not a JSON value; no URL in it"
+  },
+  "cases": [
+    {
+      "name": "documented api:/N/blobs/bNeNaNfNedcNfNaccNceNeNc/previews/full",
+      "url": "https://3.basecampapi.com/1234567/blobs/b2000001e2000002a2000003f2000004edc2000005f2000006acc2000007ce2000008e2000009c/previews/full",
+      "doc_shape": "api:/N/blobs/bNeNaNfNedcNfNaccNceNeNc/previews/full",
+      "expect": {
+        "outcome": "unrecognized",
+        "account_id": "1234567"
+      }
+    },
+    {
+      "name": "documented api:/N/buckets/N/boardsets/N.json",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/boardsets/2000002.json",
+      "doc_shape": "api:/N/buckets/N/boardsets/N.json",
+      "expect": {
+        "outcome": "unrecognized",
+        "account_id": "1234567"
+      }
+    },
+    {
+      "name": "documented api:/N/buckets/N/card_tables/N.json",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/card_tables/2000002.json",
+      "doc_shape": "api:/N/buckets/N/card_tables/N.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "CardTable",
+        "operation": "GetCardTable",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "cardTableId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "documented api:/N/buckets/N/card_tables/cards/N.json",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/card_tables/cards/2000002.json",
+      "doc_shape": "api:/N/buckets/N/card_tables/cards/N.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Card",
+        "operation": "GetCard",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "cardId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "documented api:/N/buckets/N/card_tables/columns/N.json",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/card_tables/columns/2000002.json",
+      "doc_shape": "api:/N/buckets/N/card_tables/columns/N.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "CardColumn",
+        "operation": "GetCardColumn",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "columnId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "documented api:/N/buckets/N/chats/N.json",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/chats/2000002.json",
+      "doc_shape": "api:/N/buckets/N/chats/N.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Campfire",
+        "operation": "GetCampfire",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "campfireId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "documented api:/N/buckets/N/chats/N/integrations/N.json",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/chats/2000002/integrations/2000003.json",
+      "doc_shape": "api:/N/buckets/N/chats/N/integrations/N.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Chatbot",
+        "operation": "GetChatbot",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "bucketId",
+            "value": 2000001
+          },
+          {
+            "name": "campfireId",
+            "value": 2000002
+          },
+          {
+            "name": "chatbotId",
+            "value": 2000003
+          }
+        ]
+      }
+    },
+    {
+      "name": "documented api:/N/buckets/N/chats/N/lines/N.json",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/chats/2000002/lines/2000003.json",
+      "doc_shape": "api:/N/buckets/N/chats/N/lines/N.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "CampfireLine",
+        "operation": "GetCampfireLine",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "campfireId",
+            "value": 2000002
+          },
+          {
+            "name": "lineId",
+            "value": 2000003
+          }
+        ]
+      }
+    },
+    {
+      "name": "documented api:/N/buckets/N/client/approvals/N.json",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/client/approvals/2000002.json",
+      "doc_shape": "api:/N/buckets/N/client/approvals/N.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "ClientApproval",
+        "operation": "GetClientApproval",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "approvalId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "documented api:/N/buckets/N/client/board.json",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/client/board.json",
+      "doc_shape": "api:/N/buckets/N/client/board.json",
+      "expect": {
+        "outcome": "unrecognized",
+        "account_id": "1234567"
+      }
+    },
+    {
+      "name": "documented api:/N/buckets/N/client/correspondences/N.json",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/client/correspondences/2000002.json",
+      "doc_shape": "api:/N/buckets/N/client/correspondences/N.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "ClientCorrespondence",
+        "operation": "GetClientCorrespondence",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "correspondenceId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "documented api:/N/buckets/N/client/replies/N.json",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/client/replies/2000002.json",
+      "doc_shape": "api:/N/buckets/N/client/replies/N.json",
+      "expect": {
+        "outcome": "unrecognized",
+        "account_id": "1234567"
+      }
+    },
+    {
+      "name": "documented api:/N/buckets/N/comments/N.json",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/comments/2000002.json",
+      "doc_shape": "api:/N/buckets/N/comments/N.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Comment",
+        "operation": "GetComment",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "commentId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "documented api:/N/buckets/N/dock.json",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/dock.json",
+      "doc_shape": "api:/N/buckets/N/dock.json",
+      "expect": {
+        "outcome": "unrecognized",
+        "account_id": "1234567"
+      }
+    },
+    {
+      "name": "documented api:/N/buckets/N/dock/doors/N",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/dock/doors/2000002",
+      "doc_shape": "api:/N/buckets/N/dock/doors/N",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Door",
+        "operation": "GetDoor",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "doorId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "documented api:/N/buckets/N/documents/N.json",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/documents/2000002.json",
+      "doc_shape": "api:/N/buckets/N/documents/N.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Document",
+        "operation": "GetDocument",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "documentId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "documented api:/N/buckets/N/google_documents/N.json",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/google_documents/2000002.json",
+      "doc_shape": "api:/N/buckets/N/google_documents/N.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "GoogleDocument",
+        "operation": "GetGoogleDocument",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "googleDocumentId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "documented api:/N/buckets/N/inbox_forwards/N.json",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/inbox_forwards/2000002.json",
+      "doc_shape": "api:/N/buckets/N/inbox_forwards/N.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "InboxForward",
+        "operation": "GetForward",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "forwardId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "documented api:/N/buckets/N/inbox_replies/N.json",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/inbox_replies/2000002.json",
+      "doc_shape": "api:/N/buckets/N/inbox_replies/N.json",
+      "expect": {
+        "outcome": "unrecognized",
+        "account_id": "1234567"
+      }
+    },
+    {
+      "name": "documented api:/N/buckets/N/inboxes/N.json",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/inboxes/2000002.json",
+      "doc_shape": "api:/N/buckets/N/inboxes/N.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Inbox",
+        "operation": "GetInbox",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "inboxId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "documented api:/N/buckets/N/message_boards/N.json",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/message_boards/2000002.json",
+      "doc_shape": "api:/N/buckets/N/message_boards/N.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "MessageBoard",
+        "operation": "GetMessageBoard",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "boardId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "documented api:/N/buckets/N/messages/N.json",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/messages/2000002.json",
+      "doc_shape": "api:/N/buckets/N/messages/N.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Message",
+        "operation": "GetMessage",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "messageId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "documented api:/N/buckets/N/question_answers/N.json",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/question_answers/2000002.json",
+      "doc_shape": "api:/N/buckets/N/question_answers/N.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "QuestionAnswer",
+        "operation": "GetAnswer",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "answerId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "documented api:/N/buckets/N/questionnaires/N.json",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/questionnaires/2000002.json",
+      "doc_shape": "api:/N/buckets/N/questionnaires/N.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Questionnaire",
+        "operation": "GetQuestionnaire",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "questionnaireId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "documented api:/N/buckets/N/questions/N.json",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/questions/2000002.json",
+      "doc_shape": "api:/N/buckets/N/questions/N.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Question",
+        "operation": "GetQuestion",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "questionId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "documented api:/N/buckets/N/recordings/N/subscription.json",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/recordings/2000002/subscription.json",
+      "doc_shape": "api:/N/buckets/N/recordings/N/subscription.json",
+      "expect": {
+        "outcome": "unrecognized",
+        "account_id": "1234567"
+      }
+    },
+    {
+      "name": "documented api:/N/buckets/N/recordings/N/templatifications/N.json",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/recordings/2000002/templatifications/2000003.json",
+      "doc_shape": "api:/N/buckets/N/recordings/N/templatifications/N.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Templatification",
+        "operation": "GetTemplatification",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "bucketId",
+            "value": 2000001
+          },
+          {
+            "name": "recordingId",
+            "value": 2000002
+          },
+          {
+            "name": "templatificationId",
+            "value": 2000003
+          }
+        ]
+      }
+    },
+    {
+      "name": "documented api:/N/buckets/N/schedule_entries/N.json",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/schedule_entries/2000002.json",
+      "doc_shape": "api:/N/buckets/N/schedule_entries/N.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "ScheduleEntry",
+        "operation": "GetScheduleEntry",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "entryId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "documented api:/N/buckets/N/schedule_entries/N/occurrences/N.json",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/schedule_entries/2000002/occurrences/20261201.json",
+      "doc_shape": "api:/N/buckets/N/schedule_entries/N/occurrences/N.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "ScheduleEntryOccurrence",
+        "operation": "GetScheduleEntryOccurrence",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "entryId",
+            "value": 2000002
+          },
+          {
+            "name": "date",
+            "value": "2026-12-01"
+          }
+        ]
+      }
+    },
+    {
+      "name": "documented api:/N/buckets/N/schedules/N.json",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/schedules/2000002.json",
+      "doc_shape": "api:/N/buckets/N/schedules/N.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Schedule",
+        "operation": "GetSchedule",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "scheduleId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "documented api:/N/buckets/N/subtasks/N.json",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/subtasks/2000002.json",
+      "doc_shape": "api:/N/buckets/N/subtasks/N.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Subtask",
+        "operation": "GetSubtask",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "subtaskId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "documented api:/N/buckets/N/todolists/N.json",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/todolists/2000002.json",
+      "doc_shape": "api:/N/buckets/N/todolists/N.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "TodolistOrGroup",
+        "operation": "GetTodolistOrGroup",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "id",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "documented api:/N/buckets/N/todos/N.json",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/todos/2000002.json",
+      "doc_shape": "api:/N/buckets/N/todos/N.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Todo",
+        "operation": "GetTodo",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "todoId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "documented api:/N/buckets/N/todosets/N.json",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/todosets/2000002.json",
+      "doc_shape": "api:/N/buckets/N/todosets/N.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Todoset",
+        "operation": "GetTodoset",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "todosetId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "documented api:/N/buckets/N/todosets/N/hills/versions/N.json",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/todosets/2000002/hills/versions/2000003.json",
+      "doc_shape": "api:/N/buckets/N/todosets/N/hills/versions/N.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "HillChartVersion",
+        "operation": "GetHillChartVersion",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "todosetId",
+            "value": 2000002
+          },
+          {
+            "name": "versionId",
+            "value": 2000003
+          }
+        ]
+      }
+    },
+    {
+      "name": "documented api:/N/buckets/N/uploads/N.json",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/uploads/2000002.json",
+      "doc_shape": "api:/N/buckets/N/uploads/N.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Upload",
+        "operation": "GetUpload",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "uploadId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "documented api:/N/buckets/N/vaults/N.json",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/vaults/2000002.json",
+      "doc_shape": "api:/N/buckets/N/vaults/N.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Vault",
+        "operation": "GetVault",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "vaultId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "documented api:/N/buckets/N/webhooks/N.json",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/webhooks/2000002.json",
+      "doc_shape": "api:/N/buckets/N/webhooks/N.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Webhook",
+        "operation": "GetWebhook",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "webhookId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "documented api:/N/calendars/N.json",
+      "url": "https://3.basecampapi.com/1234567/calendars/2000001.json",
+      "doc_shape": "api:/N/calendars/N.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Calendar",
+        "operation": "GetCalendar",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "calendarId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "documented api:/N/circles/N.json",
+      "url": "https://3.basecampapi.com/1234567/circles/2000001.json",
+      "doc_shape": "api:/N/circles/N.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Ping",
+        "operation": "GetPing",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "pingId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "documented api:/N/filings/N.json",
+      "url": "https://3.basecampapi.com/1234567/filings/2000001.json",
+      "doc_shape": "api:/N/filings/N.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Filing",
+        "operation": "GetFiling",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "filingId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "documented api:/N/my/notes.json",
+      "url": "https://3.basecampapi.com/1234567/my/notes.json",
+      "doc_shape": "api:/N/my/notes.json",
+      "expect": {
+        "outcome": "unrecognized",
+        "account_id": "1234567"
+      }
+    },
+    {
+      "name": "documented api:/N/my/preferences.json",
+      "url": "https://3.basecampapi.com/1234567/my/preferences.json",
+      "doc_shape": "api:/N/my/preferences.json",
+      "expect": {
+        "outcome": "unrecognized",
+        "account_id": "1234567"
+      }
+    },
+    {
+      "name": "documented api:/N/projects/N.json",
+      "url": "https://3.basecampapi.com/1234567/projects/2000001.json",
+      "doc_shape": "api:/N/projects/N.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Project",
+        "operation": "GetProject",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "projectId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "documented api:/N/projects/N/gauge.json",
+      "url": "https://3.basecampapi.com/1234567/projects/2000001/gauge.json",
+      "doc_shape": "api:/N/projects/N/gauge.json",
+      "expect": {
+        "outcome": "unrecognized",
+        "account_id": "1234567"
+      }
+    },
+    {
+      "name": "documented api:/N/projects/N/gauge/needles/N.json",
+      "url": "https://3.basecampapi.com/1234567/projects/2000001/gauge/needles/2000002.json",
+      "doc_shape": "api:/N/projects/N/gauge/needles/N.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "GaugeNeedle",
+        "operation": "GetGaugeNeedle",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "needleId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "documented api:/N/projects/N/logo?v=N",
+      "url": "https://3.basecampapi.com/1234567/projects/2000001/logo?v=2000002",
+      "doc_shape": "api:/N/projects/N/logo?v=N",
+      "expect": {
+        "outcome": "unrecognized",
+        "account_id": "1234567"
+      }
+    },
+    {
+      "name": "documented api:/N/projects/N/timesheet/entries/N.json",
+      "url": "https://3.basecampapi.com/1234567/projects/2000001/timesheet/entries/2000002.json",
+      "doc_shape": "api:/N/projects/N/timesheet/entries/N.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "TimesheetEntry",
+        "operation": "GetTimesheetEntry",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "entryId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "documented api:/N/stacks/N.json",
+      "url": "https://3.basecampapi.com/1234567/stacks/2000001.json",
+      "doc_shape": "api:/N/stacks/N.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Folder",
+        "operation": "GetFolder",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "folderId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "documented api:/N/template_library/copies/N.json",
+      "url": "https://3.basecampapi.com/1234567/template_library/copies/2000001.json",
+      "doc_shape": "api:/N/template_library/copies/N.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "TemplateLibraryCopy",
+        "operation": "GetTemplateLibraryCopy",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "copyId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "documented api:/N/templates/N.json",
+      "url": "https://3.basecampapi.com/1234567/templates/2000001.json",
+      "doc_shape": "api:/N/templates/N.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Template",
+        "operation": "GetTemplate",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "templateId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "documented api:/N/templates/N/project_constructions/N.json",
+      "url": "https://3.basecampapi.com/1234567/templates/2000001/project_constructions/2000002.json",
+      "doc_shape": "api:/N/templates/N/project_constructions/N.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "ProjectConstruction",
+        "operation": "GetProjectConstruction",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "templateId",
+            "value": 2000001
+          },
+          {
+            "name": "constructionId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "documented app:/N/buckets/N",
+      "url": "https://3.basecamp.com/1234567/buckets/2000001",
+      "doc_shape": "app:/N/buckets/N",
+      "expect": {
+        "outcome": "unrecognized",
+        "account_id": "1234567"
+      }
+    },
+    {
+      "name": "documented app:/N/buckets/N/boardsets/N",
+      "url": "https://3.basecamp.com/1234567/buckets/2000001/boardsets/2000002",
+      "doc_shape": "app:/N/buckets/N/boardsets/N",
+      "expect": {
+        "outcome": "unrecognized",
+        "account_id": "1234567"
+      }
+    },
+    {
+      "name": "documented app:/N/buckets/N/card_tables/N",
+      "url": "https://3.basecamp.com/1234567/buckets/2000001/card_tables/2000002",
+      "doc_shape": "app:/N/buckets/N/card_tables/N",
+      "expect": {
+        "outcome": "resource",
+        "kind": "CardTable",
+        "operation": "GetCardTable",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "cardTableId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "documented app:/N/buckets/N/card_tables/cards/N",
+      "url": "https://3.basecamp.com/1234567/buckets/2000001/card_tables/cards/2000002",
+      "doc_shape": "app:/N/buckets/N/card_tables/cards/N",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Card",
+        "operation": "GetCard",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "cardId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "documented app:/N/buckets/N/card_tables/cards/N#__recording_N",
+      "url": "https://3.basecamp.com/1234567/buckets/2000001/card_tables/cards/2000002#__recording_2000003",
+      "doc_shape": "app:/N/buckets/N/card_tables/cards/N#__recording_N",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Card",
+        "operation": "GetCard",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "cardId",
+            "value": 2000002
+          }
+        ],
+        "anchor": 2000003
+      }
+    },
+    {
+      "name": "documented app:/N/buckets/N/card_tables/columns/N",
+      "url": "https://3.basecamp.com/1234567/buckets/2000001/card_tables/columns/2000002",
+      "doc_shape": "app:/N/buckets/N/card_tables/columns/N",
+      "expect": {
+        "outcome": "resource",
+        "kind": "CardColumn",
+        "operation": "GetCardColumn",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "columnId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "documented app:/N/buckets/N/chats/N",
+      "url": "https://3.basecamp.com/1234567/buckets/2000001/chats/2000002",
+      "doc_shape": "app:/N/buckets/N/chats/N",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Campfire",
+        "operation": "GetCampfire",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "campfireId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "documented app:/N/buckets/N/chats/N/integrations/N",
+      "url": "https://3.basecamp.com/1234567/buckets/2000001/chats/2000002/integrations/2000003",
+      "doc_shape": "app:/N/buckets/N/chats/N/integrations/N",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Chatbot",
+        "operation": "GetChatbot",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "bucketId",
+            "value": 2000001
+          },
+          {
+            "name": "campfireId",
+            "value": 2000002
+          },
+          {
+            "name": "chatbotId",
+            "value": 2000003
+          }
+        ]
+      }
+    },
+    {
+      "name": "documented app:/N/buckets/N/chats/N@N",
+      "url": "https://3.basecamp.com/1234567/buckets/2000001/chats/2000002@2000003",
+      "doc_shape": "app:/N/buckets/N/chats/N@N",
+      "expect": {
+        "outcome": "resource",
+        "kind": "CampfireLine",
+        "operation": "GetCampfireLine",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "campfireId",
+            "value": 2000002
+          },
+          {
+            "name": "lineId",
+            "value": 2000003
+          }
+        ]
+      }
+    },
+    {
+      "name": "documented app:/N/buckets/N/client/approvals/N",
+      "url": "https://3.basecamp.com/1234567/buckets/2000001/client/approvals/2000002",
+      "doc_shape": "app:/N/buckets/N/client/approvals/N",
+      "expect": {
+        "outcome": "resource",
+        "kind": "ClientApproval",
+        "operation": "GetClientApproval",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "approvalId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "documented app:/N/buckets/N/client/approvals/N#__recording_N",
+      "url": "https://3.basecamp.com/1234567/buckets/2000001/client/approvals/2000002#__recording_2000003",
+      "doc_shape": "app:/N/buckets/N/client/approvals/N#__recording_N",
+      "expect": {
+        "outcome": "resource",
+        "kind": "ClientApproval",
+        "operation": "GetClientApproval",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "approvalId",
+            "value": 2000002
+          }
+        ],
+        "anchor": 2000003
+      }
+    },
+    {
+      "name": "documented app:/N/buckets/N/client/board",
+      "url": "https://3.basecamp.com/1234567/buckets/2000001/client/board",
+      "doc_shape": "app:/N/buckets/N/client/board",
+      "expect": {
+        "outcome": "unrecognized",
+        "account_id": "1234567"
+      }
+    },
+    {
+      "name": "documented app:/N/buckets/N/client/correspondences/N",
+      "url": "https://3.basecamp.com/1234567/buckets/2000001/client/correspondences/2000002",
+      "doc_shape": "app:/N/buckets/N/client/correspondences/N",
+      "expect": {
+        "outcome": "resource",
+        "kind": "ClientCorrespondence",
+        "operation": "GetClientCorrespondence",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "correspondenceId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "documented app:/N/buckets/N/client/correspondences/N#__recording_N",
+      "url": "https://3.basecamp.com/1234567/buckets/2000001/client/correspondences/2000002#__recording_2000003",
+      "doc_shape": "app:/N/buckets/N/client/correspondences/N#__recording_N",
+      "expect": {
+        "outcome": "resource",
+        "kind": "ClientCorrespondence",
+        "operation": "GetClientCorrespondence",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "correspondenceId",
+            "value": 2000002
+          }
+        ],
+        "anchor": 2000003
+      }
+    },
+    {
+      "name": "documented app:/N/buckets/N/cloud_files/N",
+      "url": "https://3.basecamp.com/1234567/buckets/2000001/cloud_files/2000002",
+      "doc_shape": "app:/N/buckets/N/cloud_files/N",
+      "expect": {
+        "outcome": "resource",
+        "kind": "CloudFile",
+        "operation": "GetCloudFile",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "cloudFileId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "documented app:/N/buckets/N/documents/N",
+      "url": "https://3.basecamp.com/1234567/buckets/2000001/documents/2000002",
+      "doc_shape": "app:/N/buckets/N/documents/N",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Document",
+        "operation": "GetDocument",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "documentId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "documented app:/N/buckets/N/google_documents/N",
+      "url": "https://3.basecamp.com/1234567/buckets/2000001/google_documents/2000002",
+      "doc_shape": "app:/N/buckets/N/google_documents/N",
+      "expect": {
+        "outcome": "resource",
+        "kind": "GoogleDocument",
+        "operation": "GetGoogleDocument",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "googleDocumentId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "documented app:/N/buckets/N/inbox_forwards/N",
+      "url": "https://3.basecamp.com/1234567/buckets/2000001/inbox_forwards/2000002",
+      "doc_shape": "app:/N/buckets/N/inbox_forwards/N",
+      "expect": {
+        "outcome": "resource",
+        "kind": "InboxForward",
+        "operation": "GetForward",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "forwardId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "documented app:/N/buckets/N/inbox_forwards/N#__recording_N",
+      "url": "https://3.basecamp.com/1234567/buckets/2000001/inbox_forwards/2000002#__recording_2000003",
+      "doc_shape": "app:/N/buckets/N/inbox_forwards/N#__recording_N",
+      "expect": {
+        "outcome": "resource",
+        "kind": "InboxForward",
+        "operation": "GetForward",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "forwardId",
+            "value": 2000002
+          }
+        ],
+        "anchor": 2000003
+      }
+    },
+    {
+      "name": "documented app:/N/buckets/N/inboxes/N",
+      "url": "https://3.basecamp.com/1234567/buckets/2000001/inboxes/2000002",
+      "doc_shape": "app:/N/buckets/N/inboxes/N",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Inbox",
+        "operation": "GetInbox",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "inboxId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "documented app:/N/buckets/N/message_boards/N",
+      "url": "https://3.basecamp.com/1234567/buckets/2000001/message_boards/2000002",
+      "doc_shape": "app:/N/buckets/N/message_boards/N",
+      "expect": {
+        "outcome": "resource",
+        "kind": "MessageBoard",
+        "operation": "GetMessageBoard",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "boardId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "documented app:/N/buckets/N/messages/N",
+      "url": "https://3.basecamp.com/1234567/buckets/2000001/messages/2000002",
+      "doc_shape": "app:/N/buckets/N/messages/N",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Message",
+        "operation": "GetMessage",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "messageId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "documented app:/N/buckets/N/messages/N#__recording_N",
+      "url": "https://3.basecamp.com/1234567/buckets/2000001/messages/2000002#__recording_2000003",
+      "doc_shape": "app:/N/buckets/N/messages/N#__recording_N",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Message",
+        "operation": "GetMessage",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "messageId",
+            "value": 2000002
+          }
+        ],
+        "anchor": 2000003
+      }
+    },
+    {
+      "name": "documented app:/N/buckets/N/question_answers/N",
+      "url": "https://3.basecamp.com/1234567/buckets/2000001/question_answers/2000002",
+      "doc_shape": "app:/N/buckets/N/question_answers/N",
+      "expect": {
+        "outcome": "resource",
+        "kind": "QuestionAnswer",
+        "operation": "GetAnswer",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "answerId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "documented app:/N/buckets/N/questionnaires/N",
+      "url": "https://3.basecamp.com/1234567/buckets/2000001/questionnaires/2000002",
+      "doc_shape": "app:/N/buckets/N/questionnaires/N",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Questionnaire",
+        "operation": "GetQuestionnaire",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "questionnaireId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "documented app:/N/buckets/N/questions/N",
+      "url": "https://3.basecamp.com/1234567/buckets/2000001/questions/2000002",
+      "doc_shape": "app:/N/buckets/N/questions/N",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Question",
+        "operation": "GetQuestion",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "questionId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "documented app:/N/buckets/N/schedule_entries/N",
+      "url": "https://3.basecamp.com/1234567/buckets/2000001/schedule_entries/2000002",
+      "doc_shape": "app:/N/buckets/N/schedule_entries/N",
+      "expect": {
+        "outcome": "resource",
+        "kind": "ScheduleEntry",
+        "operation": "GetScheduleEntry",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "entryId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "documented app:/N/buckets/N/schedule_entries/N/occurrences/N",
+      "url": "https://3.basecamp.com/1234567/buckets/2000001/schedule_entries/2000002/occurrences/20261201",
+      "doc_shape": "app:/N/buckets/N/schedule_entries/N/occurrences/N",
+      "expect": {
+        "outcome": "resource",
+        "kind": "ScheduleEntryOccurrence",
+        "operation": "GetScheduleEntryOccurrence",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "entryId",
+            "value": 2000002
+          },
+          {
+            "name": "date",
+            "value": "2026-12-01"
+          }
+        ]
+      }
+    },
+    {
+      "name": "documented app:/N/buckets/N/schedules/N",
+      "url": "https://3.basecamp.com/1234567/buckets/2000001/schedules/2000002",
+      "doc_shape": "app:/N/buckets/N/schedules/N",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Schedule",
+        "operation": "GetSchedule",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "scheduleId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "documented app:/N/buckets/N/todolists/N",
+      "url": "https://3.basecamp.com/1234567/buckets/2000001/todolists/2000002",
+      "doc_shape": "app:/N/buckets/N/todolists/N",
+      "expect": {
+        "outcome": "resource",
+        "kind": "TodolistOrGroup",
+        "operation": "GetTodolistOrGroup",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "id",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "documented app:/N/buckets/N/todos/N",
+      "url": "https://3.basecamp.com/1234567/buckets/2000001/todos/2000002",
+      "doc_shape": "app:/N/buckets/N/todos/N",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Todo",
+        "operation": "GetTodo",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "todoId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "documented app:/N/buckets/N/todos/N#__recording_N",
+      "url": "https://3.basecamp.com/1234567/buckets/2000001/todos/2000002#__recording_2000003",
+      "doc_shape": "app:/N/buckets/N/todos/N#__recording_N",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Todo",
+        "operation": "GetTodo",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "todoId",
+            "value": 2000002
+          }
+        ],
+        "anchor": 2000003
+      }
+    },
+    {
+      "name": "documented app:/N/buckets/N/todosets/N",
+      "url": "https://3.basecamp.com/1234567/buckets/2000001/todosets/2000002",
+      "doc_shape": "app:/N/buckets/N/todosets/N",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Todoset",
+        "operation": "GetTodoset",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "todosetId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "documented app:/N/buckets/N/todosets/N/hills/versions#__recording_N",
+      "url": "https://3.basecamp.com/1234567/buckets/2000001/todosets/2000002/hills/versions#__recording_2000003",
+      "doc_shape": "app:/N/buckets/N/todosets/N/hills/versions#__recording_N",
+      "expect": {
+        "outcome": "unrecognized",
+        "account_id": "1234567"
+      }
+    },
+    {
+      "name": "documented app:/N/buckets/N/uploads/N",
+      "url": "https://3.basecamp.com/1234567/buckets/2000001/uploads/2000002",
+      "doc_shape": "app:/N/buckets/N/uploads/N",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Upload",
+        "operation": "GetUpload",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "uploadId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "documented app:/N/buckets/N/vaults/N",
+      "url": "https://3.basecamp.com/1234567/buckets/2000001/vaults/2000002",
+      "doc_shape": "app:/N/buckets/N/vaults/N",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Vault",
+        "operation": "GetVault",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "vaultId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "documented app:/N/buckets/N/webhooks/N",
+      "url": "https://3.basecamp.com/1234567/buckets/2000001/webhooks/2000002",
+      "doc_shape": "app:/N/buckets/N/webhooks/N",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Webhook",
+        "operation": "GetWebhook",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "webhookId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "documented app:/N/calendars/N",
+      "url": "https://3.basecamp.com/1234567/calendars/2000001",
+      "doc_shape": "app:/N/calendars/N",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Calendar",
+        "operation": "GetCalendar",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "calendarId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "documented app:/N/circles/N",
+      "url": "https://3.basecamp.com/1234567/circles/2000001",
+      "doc_shape": "app:/N/circles/N",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Ping",
+        "operation": "GetPing",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "pingId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "documented app:/N/my/navigation/notes",
+      "url": "https://3.basecamp.com/1234567/my/navigation/notes",
+      "doc_shape": "app:/N/my/navigation/notes",
+      "expect": {
+        "outcome": "unrecognized",
+        "account_id": "1234567"
+      }
+    },
+    {
+      "name": "documented app:/N/my/preferences",
+      "url": "https://3.basecamp.com/1234567/my/preferences",
+      "doc_shape": "app:/N/my/preferences",
+      "expect": {
+        "outcome": "unrecognized",
+        "account_id": "1234567"
+      }
+    },
+    {
+      "name": "documented app:/N/projects/N",
+      "url": "https://3.basecamp.com/1234567/projects/2000001",
+      "doc_shape": "app:/N/projects/N",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Project",
+        "operation": "GetProject",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "projectId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "documented app:/N/projects/N/gauge",
+      "url": "https://3.basecamp.com/1234567/projects/2000001/gauge",
+      "doc_shape": "app:/N/projects/N/gauge",
+      "expect": {
+        "outcome": "unrecognized",
+        "account_id": "1234567"
+      }
+    },
+    {
+      "name": "documented app:/N/projects/N/gauge/needles/N",
+      "url": "https://3.basecamp.com/1234567/projects/2000001/gauge/needles/2000002",
+      "doc_shape": "app:/N/projects/N/gauge/needles/N",
+      "expect": {
+        "outcome": "resource",
+        "kind": "GaugeNeedle",
+        "operation": "GetGaugeNeedle",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "needleId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "documented app:/N/projects/N/timesheet/entries/N",
+      "url": "https://3.basecamp.com/1234567/projects/2000001/timesheet/entries/2000002",
+      "doc_shape": "app:/N/projects/N/timesheet/entries/N",
+      "expect": {
+        "outcome": "resource",
+        "kind": "TimesheetEntry",
+        "operation": "GetTimesheetEntry",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "entryId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "documented app:/N/templates/N",
+      "url": "https://3.basecamp.com/1234567/templates/2000001",
+      "doc_shape": "app:/N/templates/N",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Template",
+        "operation": "GetTemplate",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "templateId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Boost boosts/{boostId}",
+      "url": "https://3.basecampapi.com/1234567/boosts/2000001",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Boost",
+        "operation": "GetBoost",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "boostId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Boost boosts/{boostId}.json",
+      "url": "https://3.basecampapi.com/1234567/boosts/2000001.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Boost",
+        "operation": "GetBoost",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "boostId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Boost buckets/{bucketId}/boosts/{boostId}",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/boosts/2000002",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Boost",
+        "operation": "GetBoost",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "boostId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Boost buckets/{bucketId}/boosts/{boostId}.json",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/boosts/2000002.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Boost",
+        "operation": "GetBoost",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "boostId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Calendar calendars/{calendarId}",
+      "url": "https://3.basecampapi.com/1234567/calendars/2000001",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Calendar",
+        "operation": "GetCalendar",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "calendarId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Calendar calendars/{calendarId}.json",
+      "url": "https://3.basecampapi.com/1234567/calendars/2000001.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Calendar",
+        "operation": "GetCalendar",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "calendarId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Campfire chats/{campfireId}",
+      "url": "https://3.basecampapi.com/1234567/chats/2000001",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Campfire",
+        "operation": "GetCampfire",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "campfireId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Campfire chats/{campfireId}.json",
+      "url": "https://3.basecampapi.com/1234567/chats/2000001.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Campfire",
+        "operation": "GetCampfire",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "campfireId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Campfire buckets/{bucketId}/chats/{campfireId}",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/chats/2000002",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Campfire",
+        "operation": "GetCampfire",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "campfireId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Campfire buckets/{bucketId}/chats/{campfireId}.json",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/chats/2000002.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Campfire",
+        "operation": "GetCampfire",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "campfireId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "table CampfireLine chats/{campfireId}/lines/{lineId}",
+      "url": "https://3.basecampapi.com/1234567/chats/2000001/lines/2000002",
+      "expect": {
+        "outcome": "resource",
+        "kind": "CampfireLine",
+        "operation": "GetCampfireLine",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "campfireId",
+            "value": 2000001
+          },
+          {
+            "name": "lineId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "table CampfireLine chats/{campfireId}/lines/{lineId}.json",
+      "url": "https://3.basecampapi.com/1234567/chats/2000001/lines/2000002.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "CampfireLine",
+        "operation": "GetCampfireLine",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "campfireId",
+            "value": 2000001
+          },
+          {
+            "name": "lineId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "table CampfireLine buckets/{bucketId}/chats/{campfireId}/lines/{lineId}",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/chats/2000002/lines/2000003",
+      "expect": {
+        "outcome": "resource",
+        "kind": "CampfireLine",
+        "operation": "GetCampfireLine",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "campfireId",
+            "value": 2000002
+          },
+          {
+            "name": "lineId",
+            "value": 2000003
+          }
+        ]
+      }
+    },
+    {
+      "name": "table CampfireLine buckets/{bucketId}/chats/{campfireId}/lines/{lineId}.json",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/chats/2000002/lines/2000003.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "CampfireLine",
+        "operation": "GetCampfireLine",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "campfireId",
+            "value": 2000002
+          },
+          {
+            "name": "lineId",
+            "value": 2000003
+          }
+        ]
+      }
+    },
+    {
+      "name": "table CampfireLine buckets/{bucketId}/chats/{campfireId}@{lineId}",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/chats/2000002@2000003",
+      "expect": {
+        "outcome": "resource",
+        "kind": "CampfireLine",
+        "operation": "GetCampfireLine",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "campfireId",
+            "value": 2000002
+          },
+          {
+            "name": "lineId",
+            "value": 2000003
+          }
+        ]
+      }
+    },
+    {
+      "name": "table CampfireLine buckets/{bucketId}/chats/{campfireId}@{lineId}.json",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/chats/2000002@2000003.json",
+      "expect": {
+        "outcome": "unrecognized",
+        "account_id": "1234567"
+      }
+    },
+    {
+      "name": "table Card card_tables/cards/{cardId}",
+      "url": "https://3.basecampapi.com/1234567/card_tables/cards/2000001",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Card",
+        "operation": "GetCard",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "cardId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Card card_tables/cards/{cardId}.json",
+      "url": "https://3.basecampapi.com/1234567/card_tables/cards/2000001.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Card",
+        "operation": "GetCard",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "cardId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Card buckets/{bucketId}/card_tables/cards/{cardId}",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/card_tables/cards/2000002",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Card",
+        "operation": "GetCard",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "cardId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Card buckets/{bucketId}/card_tables/cards/{cardId}.json",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/card_tables/cards/2000002.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Card",
+        "operation": "GetCard",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "cardId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "table CardColumn card_tables/columns/{columnId}",
+      "url": "https://3.basecampapi.com/1234567/card_tables/columns/2000001",
+      "expect": {
+        "outcome": "resource",
+        "kind": "CardColumn",
+        "operation": "GetCardColumn",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "columnId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table CardColumn card_tables/columns/{columnId}.json",
+      "url": "https://3.basecampapi.com/1234567/card_tables/columns/2000001.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "CardColumn",
+        "operation": "GetCardColumn",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "columnId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table CardColumn buckets/{bucketId}/card_tables/columns/{columnId}",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/card_tables/columns/2000002",
+      "expect": {
+        "outcome": "resource",
+        "kind": "CardColumn",
+        "operation": "GetCardColumn",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "columnId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "table CardColumn buckets/{bucketId}/card_tables/columns/{columnId}.json",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/card_tables/columns/2000002.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "CardColumn",
+        "operation": "GetCardColumn",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "columnId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "table CardStep card_tables/steps/{stepId}",
+      "url": "https://3.basecampapi.com/1234567/card_tables/steps/2000001",
+      "expect": {
+        "outcome": "resource",
+        "kind": "CardStep",
+        "operation": "GetCardStep",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "stepId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table CardStep card_tables/steps/{stepId}.json",
+      "url": "https://3.basecampapi.com/1234567/card_tables/steps/2000001.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "CardStep",
+        "operation": "GetCardStep",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "stepId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table CardStep buckets/{bucketId}/card_tables/steps/{stepId}",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/card_tables/steps/2000002",
+      "expect": {
+        "outcome": "resource",
+        "kind": "CardStep",
+        "operation": "GetCardStep",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "stepId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "table CardStep buckets/{bucketId}/card_tables/steps/{stepId}.json",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/card_tables/steps/2000002.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "CardStep",
+        "operation": "GetCardStep",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "stepId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "table CardTable card_tables/{cardTableId}",
+      "url": "https://3.basecampapi.com/1234567/card_tables/2000001",
+      "expect": {
+        "outcome": "resource",
+        "kind": "CardTable",
+        "operation": "GetCardTable",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "cardTableId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table CardTable card_tables/{cardTableId}.json",
+      "url": "https://3.basecampapi.com/1234567/card_tables/2000001.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "CardTable",
+        "operation": "GetCardTable",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "cardTableId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table CardTable buckets/{bucketId}/card_tables/{cardTableId}",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/card_tables/2000002",
+      "expect": {
+        "outcome": "resource",
+        "kind": "CardTable",
+        "operation": "GetCardTable",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "cardTableId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "table CardTable buckets/{bucketId}/card_tables/{cardTableId}.json",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/card_tables/2000002.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "CardTable",
+        "operation": "GetCardTable",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "cardTableId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Chatbot buckets/{bucketId}/chats/{campfireId}/integrations/{chatbotId}",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/chats/2000002/integrations/2000003",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Chatbot",
+        "operation": "GetChatbot",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "bucketId",
+            "value": 2000001
+          },
+          {
+            "name": "campfireId",
+            "value": 2000002
+          },
+          {
+            "name": "chatbotId",
+            "value": 2000003
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Chatbot buckets/{bucketId}/chats/{campfireId}/integrations/{chatbotId}.json",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/chats/2000002/integrations/2000003.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Chatbot",
+        "operation": "GetChatbot",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "bucketId",
+            "value": 2000001
+          },
+          {
+            "name": "campfireId",
+            "value": 2000002
+          },
+          {
+            "name": "chatbotId",
+            "value": 2000003
+          }
+        ]
+      }
+    },
+    {
+      "name": "table ClientApproval client/approvals/{approvalId}",
+      "url": "https://3.basecampapi.com/1234567/client/approvals/2000001",
+      "expect": {
+        "outcome": "resource",
+        "kind": "ClientApproval",
+        "operation": "GetClientApproval",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "approvalId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table ClientApproval client/approvals/{approvalId}.json",
+      "url": "https://3.basecampapi.com/1234567/client/approvals/2000001.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "ClientApproval",
+        "operation": "GetClientApproval",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "approvalId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table ClientApproval buckets/{bucketId}/client/approvals/{approvalId}",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/client/approvals/2000002",
+      "expect": {
+        "outcome": "resource",
+        "kind": "ClientApproval",
+        "operation": "GetClientApproval",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "approvalId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "table ClientApproval buckets/{bucketId}/client/approvals/{approvalId}.json",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/client/approvals/2000002.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "ClientApproval",
+        "operation": "GetClientApproval",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "approvalId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "table ClientCorrespondence client/correspondences/{correspondenceId}",
+      "url": "https://3.basecampapi.com/1234567/client/correspondences/2000001",
+      "expect": {
+        "outcome": "resource",
+        "kind": "ClientCorrespondence",
+        "operation": "GetClientCorrespondence",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "correspondenceId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table ClientCorrespondence client/correspondences/{correspondenceId}.json",
+      "url": "https://3.basecampapi.com/1234567/client/correspondences/2000001.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "ClientCorrespondence",
+        "operation": "GetClientCorrespondence",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "correspondenceId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table ClientCorrespondence buckets/{bucketId}/client/correspondences/{correspondenceId}",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/client/correspondences/2000002",
+      "expect": {
+        "outcome": "resource",
+        "kind": "ClientCorrespondence",
+        "operation": "GetClientCorrespondence",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "correspondenceId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "table ClientCorrespondence buckets/{bucketId}/client/correspondences/{correspondenceId}.json",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/client/correspondences/2000002.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "ClientCorrespondence",
+        "operation": "GetClientCorrespondence",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "correspondenceId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "table ClientReply buckets/{bucketId}/client/recordings/{recordingId}/replies/{replyId}",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/client/recordings/2000002/replies/2000003",
+      "expect": {
+        "outcome": "resource",
+        "kind": "ClientReply",
+        "operation": "GetClientReply",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "bucketId",
+            "value": 2000001
+          },
+          {
+            "name": "recordingId",
+            "value": 2000002
+          },
+          {
+            "name": "replyId",
+            "value": 2000003
+          }
+        ]
+      }
+    },
+    {
+      "name": "table ClientReply buckets/{bucketId}/client/recordings/{recordingId}/replies/{replyId}.json",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/client/recordings/2000002/replies/2000003.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "ClientReply",
+        "operation": "GetClientReply",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "bucketId",
+            "value": 2000001
+          },
+          {
+            "name": "recordingId",
+            "value": 2000002
+          },
+          {
+            "name": "replyId",
+            "value": 2000003
+          }
+        ]
+      }
+    },
+    {
+      "name": "table CloudFile cloud_files/{cloudFileId}",
+      "url": "https://3.basecampapi.com/1234567/cloud_files/2000001",
+      "expect": {
+        "outcome": "resource",
+        "kind": "CloudFile",
+        "operation": "GetCloudFile",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "cloudFileId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table CloudFile cloud_files/{cloudFileId}.json",
+      "url": "https://3.basecampapi.com/1234567/cloud_files/2000001.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "CloudFile",
+        "operation": "GetCloudFile",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "cloudFileId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table CloudFile buckets/{bucketId}/cloud_files/{cloudFileId}",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/cloud_files/2000002",
+      "expect": {
+        "outcome": "resource",
+        "kind": "CloudFile",
+        "operation": "GetCloudFile",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "cloudFileId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "table CloudFile buckets/{bucketId}/cloud_files/{cloudFileId}.json",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/cloud_files/2000002.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "CloudFile",
+        "operation": "GetCloudFile",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "cloudFileId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Comment comments/{commentId}",
+      "url": "https://3.basecampapi.com/1234567/comments/2000001",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Comment",
+        "operation": "GetComment",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "commentId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Comment comments/{commentId}.json",
+      "url": "https://3.basecampapi.com/1234567/comments/2000001.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Comment",
+        "operation": "GetComment",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "commentId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Comment buckets/{bucketId}/comments/{commentId}",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/comments/2000002",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Comment",
+        "operation": "GetComment",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "commentId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Comment buckets/{bucketId}/comments/{commentId}.json",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/comments/2000002.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Comment",
+        "operation": "GetComment",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "commentId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Document documents/{documentId}",
+      "url": "https://3.basecampapi.com/1234567/documents/2000001",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Document",
+        "operation": "GetDocument",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "documentId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Document documents/{documentId}.json",
+      "url": "https://3.basecampapi.com/1234567/documents/2000001.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Document",
+        "operation": "GetDocument",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "documentId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Document buckets/{bucketId}/documents/{documentId}",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/documents/2000002",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Document",
+        "operation": "GetDocument",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "documentId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Document buckets/{bucketId}/documents/{documentId}.json",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/documents/2000002.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Document",
+        "operation": "GetDocument",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "documentId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Door dock/doors/{doorId}",
+      "url": "https://3.basecampapi.com/1234567/dock/doors/2000001",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Door",
+        "operation": "GetDoor",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "doorId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Door dock/doors/{doorId}.json",
+      "url": "https://3.basecampapi.com/1234567/dock/doors/2000001.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Door",
+        "operation": "GetDoor",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "doorId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Door buckets/{bucketId}/dock/doors/{doorId}",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/dock/doors/2000002",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Door",
+        "operation": "GetDoor",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "doorId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Door buckets/{bucketId}/dock/doors/{doorId}.json",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/dock/doors/2000002.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Door",
+        "operation": "GetDoor",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "doorId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Filing filings/{filingId}",
+      "url": "https://3.basecampapi.com/1234567/filings/2000001",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Filing",
+        "operation": "GetFiling",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "filingId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Filing filings/{filingId}.json",
+      "url": "https://3.basecampapi.com/1234567/filings/2000001.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Filing",
+        "operation": "GetFiling",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "filingId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Folder stacks/{folderId}",
+      "url": "https://3.basecampapi.com/1234567/stacks/2000001",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Folder",
+        "operation": "GetFolder",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "folderId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Folder stacks/{folderId}.json",
+      "url": "https://3.basecampapi.com/1234567/stacks/2000001.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Folder",
+        "operation": "GetFolder",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "folderId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table GaugeNeedle gauge_needles/{needleId}",
+      "url": "https://3.basecampapi.com/1234567/gauge_needles/2000001",
+      "expect": {
+        "outcome": "resource",
+        "kind": "GaugeNeedle",
+        "operation": "GetGaugeNeedle",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "needleId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table GaugeNeedle gauge_needles/{needleId}.json",
+      "url": "https://3.basecampapi.com/1234567/gauge_needles/2000001.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "GaugeNeedle",
+        "operation": "GetGaugeNeedle",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "needleId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table GaugeNeedle projects/{bucketId}/gauge/needles/{needleId}",
+      "url": "https://3.basecampapi.com/1234567/projects/2000001/gauge/needles/2000002",
+      "expect": {
+        "outcome": "resource",
+        "kind": "GaugeNeedle",
+        "operation": "GetGaugeNeedle",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "needleId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "table GaugeNeedle projects/{bucketId}/gauge/needles/{needleId}.json",
+      "url": "https://3.basecampapi.com/1234567/projects/2000001/gauge/needles/2000002.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "GaugeNeedle",
+        "operation": "GetGaugeNeedle",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "needleId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "table GoogleDocument google_documents/{googleDocumentId}",
+      "url": "https://3.basecampapi.com/1234567/google_documents/2000001",
+      "expect": {
+        "outcome": "resource",
+        "kind": "GoogleDocument",
+        "operation": "GetGoogleDocument",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "googleDocumentId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table GoogleDocument google_documents/{googleDocumentId}.json",
+      "url": "https://3.basecampapi.com/1234567/google_documents/2000001.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "GoogleDocument",
+        "operation": "GetGoogleDocument",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "googleDocumentId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table GoogleDocument buckets/{bucketId}/google_documents/{googleDocumentId}",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/google_documents/2000002",
+      "expect": {
+        "outcome": "resource",
+        "kind": "GoogleDocument",
+        "operation": "GetGoogleDocument",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "googleDocumentId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "table GoogleDocument buckets/{bucketId}/google_documents/{googleDocumentId}.json",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/google_documents/2000002.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "GoogleDocument",
+        "operation": "GetGoogleDocument",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "googleDocumentId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "table HillChartVersion todosets/{todosetId}/hills/versions/{versionId}",
+      "url": "https://3.basecampapi.com/1234567/todosets/2000001/hills/versions/2000002",
+      "expect": {
+        "outcome": "resource",
+        "kind": "HillChartVersion",
+        "operation": "GetHillChartVersion",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "todosetId",
+            "value": 2000001
+          },
+          {
+            "name": "versionId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "table HillChartVersion todosets/{todosetId}/hills/versions/{versionId}.json",
+      "url": "https://3.basecampapi.com/1234567/todosets/2000001/hills/versions/2000002.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "HillChartVersion",
+        "operation": "GetHillChartVersion",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "todosetId",
+            "value": 2000001
+          },
+          {
+            "name": "versionId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "table HillChartVersion buckets/{bucketId}/todosets/{todosetId}/hills/versions/{versionId}",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/todosets/2000002/hills/versions/2000003",
+      "expect": {
+        "outcome": "resource",
+        "kind": "HillChartVersion",
+        "operation": "GetHillChartVersion",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "todosetId",
+            "value": 2000002
+          },
+          {
+            "name": "versionId",
+            "value": 2000003
+          }
+        ]
+      }
+    },
+    {
+      "name": "table HillChartVersion buckets/{bucketId}/todosets/{todosetId}/hills/versions/{versionId}.json",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/todosets/2000002/hills/versions/2000003.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "HillChartVersion",
+        "operation": "GetHillChartVersion",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "todosetId",
+            "value": 2000002
+          },
+          {
+            "name": "versionId",
+            "value": 2000003
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Inbox inboxes/{inboxId}",
+      "url": "https://3.basecampapi.com/1234567/inboxes/2000001",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Inbox",
+        "operation": "GetInbox",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "inboxId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Inbox inboxes/{inboxId}.json",
+      "url": "https://3.basecampapi.com/1234567/inboxes/2000001.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Inbox",
+        "operation": "GetInbox",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "inboxId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Inbox buckets/{bucketId}/inboxes/{inboxId}",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/inboxes/2000002",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Inbox",
+        "operation": "GetInbox",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "inboxId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Inbox buckets/{bucketId}/inboxes/{inboxId}.json",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/inboxes/2000002.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Inbox",
+        "operation": "GetInbox",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "inboxId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "table InboxForward inbox_forwards/{forwardId}",
+      "url": "https://3.basecampapi.com/1234567/inbox_forwards/2000001",
+      "expect": {
+        "outcome": "resource",
+        "kind": "InboxForward",
+        "operation": "GetForward",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "forwardId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table InboxForward inbox_forwards/{forwardId}.json",
+      "url": "https://3.basecampapi.com/1234567/inbox_forwards/2000001.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "InboxForward",
+        "operation": "GetForward",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "forwardId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table InboxForward buckets/{bucketId}/inbox_forwards/{forwardId}",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/inbox_forwards/2000002",
+      "expect": {
+        "outcome": "resource",
+        "kind": "InboxForward",
+        "operation": "GetForward",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "forwardId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "table InboxForward buckets/{bucketId}/inbox_forwards/{forwardId}.json",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/inbox_forwards/2000002.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "InboxForward",
+        "operation": "GetForward",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "forwardId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "table InboxForwardReply inbox_forwards/{forwardId}/replies/{replyId}",
+      "url": "https://3.basecampapi.com/1234567/inbox_forwards/2000001/replies/2000002",
+      "expect": {
+        "outcome": "resource",
+        "kind": "InboxForwardReply",
+        "operation": "GetForwardReply",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "forwardId",
+            "value": 2000001
+          },
+          {
+            "name": "replyId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "table InboxForwardReply inbox_forwards/{forwardId}/replies/{replyId}.json",
+      "url": "https://3.basecampapi.com/1234567/inbox_forwards/2000001/replies/2000002.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "InboxForwardReply",
+        "operation": "GetForwardReply",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "forwardId",
+            "value": 2000001
+          },
+          {
+            "name": "replyId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "table InboxForwardReply buckets/{bucketId}/inbox_forwards/{forwardId}/replies/{replyId}",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/inbox_forwards/2000002/replies/2000003",
+      "expect": {
+        "outcome": "resource",
+        "kind": "InboxForwardReply",
+        "operation": "GetForwardReply",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "forwardId",
+            "value": 2000002
+          },
+          {
+            "name": "replyId",
+            "value": 2000003
+          }
+        ]
+      }
+    },
+    {
+      "name": "table InboxForwardReply buckets/{bucketId}/inbox_forwards/{forwardId}/replies/{replyId}.json",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/inbox_forwards/2000002/replies/2000003.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "InboxForwardReply",
+        "operation": "GetForwardReply",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "forwardId",
+            "value": 2000002
+          },
+          {
+            "name": "replyId",
+            "value": 2000003
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Message messages/{messageId}",
+      "url": "https://3.basecampapi.com/1234567/messages/2000001",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Message",
+        "operation": "GetMessage",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "messageId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Message messages/{messageId}.json",
+      "url": "https://3.basecampapi.com/1234567/messages/2000001.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Message",
+        "operation": "GetMessage",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "messageId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Message buckets/{bucketId}/messages/{messageId}",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/messages/2000002",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Message",
+        "operation": "GetMessage",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "messageId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Message buckets/{bucketId}/messages/{messageId}.json",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/messages/2000002.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Message",
+        "operation": "GetMessage",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "messageId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "table MessageBoard message_boards/{boardId}",
+      "url": "https://3.basecampapi.com/1234567/message_boards/2000001",
+      "expect": {
+        "outcome": "resource",
+        "kind": "MessageBoard",
+        "operation": "GetMessageBoard",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "boardId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table MessageBoard message_boards/{boardId}.json",
+      "url": "https://3.basecampapi.com/1234567/message_boards/2000001.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "MessageBoard",
+        "operation": "GetMessageBoard",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "boardId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table MessageBoard buckets/{bucketId}/message_boards/{boardId}",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/message_boards/2000002",
+      "expect": {
+        "outcome": "resource",
+        "kind": "MessageBoard",
+        "operation": "GetMessageBoard",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "boardId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "table MessageBoard buckets/{bucketId}/message_boards/{boardId}.json",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/message_boards/2000002.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "MessageBoard",
+        "operation": "GetMessageBoard",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "boardId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "table MessageType buckets/{bucketId}/categories/{typeId}",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/categories/2000002",
+      "expect": {
+        "outcome": "resource",
+        "kind": "MessageType",
+        "operation": "GetMessageType",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "bucketId",
+            "value": 2000001
+          },
+          {
+            "name": "typeId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "table MessageType buckets/{bucketId}/categories/{typeId}.json",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/categories/2000002.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "MessageType",
+        "operation": "GetMessageType",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "bucketId",
+            "value": 2000001
+          },
+          {
+            "name": "typeId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Person people/{personId}",
+      "url": "https://3.basecampapi.com/1234567/people/2000001",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Person",
+        "operation": "GetPerson",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "personId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Person people/{personId}.json",
+      "url": "https://3.basecampapi.com/1234567/people/2000001.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Person",
+        "operation": "GetPerson",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "personId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Ping circles/{pingId}",
+      "url": "https://3.basecampapi.com/1234567/circles/2000001",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Ping",
+        "operation": "GetPing",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "pingId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Ping circles/{pingId}.json",
+      "url": "https://3.basecampapi.com/1234567/circles/2000001.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Ping",
+        "operation": "GetPing",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "pingId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Project projects/{projectId}",
+      "url": "https://3.basecampapi.com/1234567/projects/2000001",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Project",
+        "operation": "GetProject",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "projectId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Project projects/{projectId}.json",
+      "url": "https://3.basecampapi.com/1234567/projects/2000001.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Project",
+        "operation": "GetProject",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "projectId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table ProjectConstruction templates/{templateId}/project_constructions/{constructionId}",
+      "url": "https://3.basecampapi.com/1234567/templates/2000001/project_constructions/2000002",
+      "expect": {
+        "outcome": "resource",
+        "kind": "ProjectConstruction",
+        "operation": "GetProjectConstruction",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "templateId",
+            "value": 2000001
+          },
+          {
+            "name": "constructionId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "table ProjectConstruction templates/{templateId}/project_constructions/{constructionId}.json",
+      "url": "https://3.basecampapi.com/1234567/templates/2000001/project_constructions/2000002.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "ProjectConstruction",
+        "operation": "GetProjectConstruction",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "templateId",
+            "value": 2000001
+          },
+          {
+            "name": "constructionId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Question questions/{questionId}",
+      "url": "https://3.basecampapi.com/1234567/questions/2000001",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Question",
+        "operation": "GetQuestion",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "questionId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Question questions/{questionId}.json",
+      "url": "https://3.basecampapi.com/1234567/questions/2000001.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Question",
+        "operation": "GetQuestion",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "questionId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Question buckets/{bucketId}/questions/{questionId}",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/questions/2000002",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Question",
+        "operation": "GetQuestion",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "questionId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Question buckets/{bucketId}/questions/{questionId}.json",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/questions/2000002.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Question",
+        "operation": "GetQuestion",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "questionId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "table QuestionAnswer question_answers/{answerId}",
+      "url": "https://3.basecampapi.com/1234567/question_answers/2000001",
+      "expect": {
+        "outcome": "resource",
+        "kind": "QuestionAnswer",
+        "operation": "GetAnswer",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "answerId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table QuestionAnswer question_answers/{answerId}.json",
+      "url": "https://3.basecampapi.com/1234567/question_answers/2000001.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "QuestionAnswer",
+        "operation": "GetAnswer",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "answerId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table QuestionAnswer buckets/{bucketId}/question_answers/{answerId}",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/question_answers/2000002",
+      "expect": {
+        "outcome": "resource",
+        "kind": "QuestionAnswer",
+        "operation": "GetAnswer",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "answerId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "table QuestionAnswer buckets/{bucketId}/question_answers/{answerId}.json",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/question_answers/2000002.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "QuestionAnswer",
+        "operation": "GetAnswer",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "answerId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Questionnaire questionnaires/{questionnaireId}",
+      "url": "https://3.basecampapi.com/1234567/questionnaires/2000001",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Questionnaire",
+        "operation": "GetQuestionnaire",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "questionnaireId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Questionnaire questionnaires/{questionnaireId}.json",
+      "url": "https://3.basecampapi.com/1234567/questionnaires/2000001.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Questionnaire",
+        "operation": "GetQuestionnaire",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "questionnaireId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Questionnaire buckets/{bucketId}/questionnaires/{questionnaireId}",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/questionnaires/2000002",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Questionnaire",
+        "operation": "GetQuestionnaire",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "questionnaireId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Questionnaire buckets/{bucketId}/questionnaires/{questionnaireId}.json",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/questionnaires/2000002.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Questionnaire",
+        "operation": "GetQuestionnaire",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "questionnaireId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Recording recordings/{recordingId}",
+      "url": "https://3.basecampapi.com/1234567/recordings/2000001",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Recording",
+        "operation": "GetRecording",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "recordingId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Recording recordings/{recordingId}.json",
+      "url": "https://3.basecampapi.com/1234567/recordings/2000001.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Recording",
+        "operation": "GetRecording",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "recordingId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Recording buckets/{bucketId}/recordings/{recordingId}",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/recordings/2000002",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Recording",
+        "operation": "GetRecording",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "recordingId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Recording buckets/{bucketId}/recordings/{recordingId}.json",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/recordings/2000002.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Recording",
+        "operation": "GetRecording",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "recordingId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Recording circles/{bucketId}@{recordingId}",
+      "url": "https://3.basecampapi.com/1234567/circles/2000001@2000002",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Recording",
+        "operation": "GetRecording",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "recordingId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Recording circles/{bucketId}@{recordingId}.json",
+      "url": "https://3.basecampapi.com/1234567/circles/2000001@2000002.json",
+      "expect": {
+        "outcome": "unrecognized",
+        "account_id": "1234567"
+      }
+    },
+    {
+      "name": "table Schedule schedules/{scheduleId}",
+      "url": "https://3.basecampapi.com/1234567/schedules/2000001",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Schedule",
+        "operation": "GetSchedule",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "scheduleId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Schedule schedules/{scheduleId}.json",
+      "url": "https://3.basecampapi.com/1234567/schedules/2000001.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Schedule",
+        "operation": "GetSchedule",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "scheduleId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Schedule buckets/{bucketId}/schedules/{scheduleId}",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/schedules/2000002",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Schedule",
+        "operation": "GetSchedule",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "scheduleId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Schedule buckets/{bucketId}/schedules/{scheduleId}.json",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/schedules/2000002.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Schedule",
+        "operation": "GetSchedule",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "scheduleId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "table ScheduleEntry schedule_entries/{entryId}",
+      "url": "https://3.basecampapi.com/1234567/schedule_entries/2000001",
+      "expect": {
+        "outcome": "resource",
+        "kind": "ScheduleEntry",
+        "operation": "GetScheduleEntry",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "entryId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table ScheduleEntry schedule_entries/{entryId}.json",
+      "url": "https://3.basecampapi.com/1234567/schedule_entries/2000001.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "ScheduleEntry",
+        "operation": "GetScheduleEntry",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "entryId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table ScheduleEntry buckets/{bucketId}/schedule_entries/{entryId}",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/schedule_entries/2000002",
+      "expect": {
+        "outcome": "resource",
+        "kind": "ScheduleEntry",
+        "operation": "GetScheduleEntry",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "entryId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "table ScheduleEntry buckets/{bucketId}/schedule_entries/{entryId}.json",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/schedule_entries/2000002.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "ScheduleEntry",
+        "operation": "GetScheduleEntry",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "entryId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "table ScheduleEntryOccurrence schedule_entries/{entryId}/occurrences/{date}",
+      "url": "https://3.basecampapi.com/1234567/schedule_entries/2000001/occurrences/20261201",
+      "expect": {
+        "outcome": "resource",
+        "kind": "ScheduleEntryOccurrence",
+        "operation": "GetScheduleEntryOccurrence",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "entryId",
+            "value": 2000001
+          },
+          {
+            "name": "date",
+            "value": "2026-12-01"
+          }
+        ]
+      }
+    },
+    {
+      "name": "table ScheduleEntryOccurrence schedule_entries/{entryId}/occurrences/{date}.json",
+      "url": "https://3.basecampapi.com/1234567/schedule_entries/2000001/occurrences/20261201.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "ScheduleEntryOccurrence",
+        "operation": "GetScheduleEntryOccurrence",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "entryId",
+            "value": 2000001
+          },
+          {
+            "name": "date",
+            "value": "2026-12-01"
+          }
+        ]
+      }
+    },
+    {
+      "name": "table ScheduleEntryOccurrence buckets/{bucketId}/schedule_entries/{entryId}/occurrences/{date}",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/schedule_entries/2000002/occurrences/20261201",
+      "expect": {
+        "outcome": "resource",
+        "kind": "ScheduleEntryOccurrence",
+        "operation": "GetScheduleEntryOccurrence",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "entryId",
+            "value": 2000002
+          },
+          {
+            "name": "date",
+            "value": "2026-12-01"
+          }
+        ]
+      }
+    },
+    {
+      "name": "table ScheduleEntryOccurrence buckets/{bucketId}/schedule_entries/{entryId}/occurrences/{date}.json",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/schedule_entries/2000002/occurrences/20261201.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "ScheduleEntryOccurrence",
+        "operation": "GetScheduleEntryOccurrence",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "entryId",
+            "value": 2000002
+          },
+          {
+            "name": "date",
+            "value": "2026-12-01"
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Subtask subtasks/{subtaskId}",
+      "url": "https://3.basecampapi.com/1234567/subtasks/2000001",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Subtask",
+        "operation": "GetSubtask",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "subtaskId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Subtask subtasks/{subtaskId}.json",
+      "url": "https://3.basecampapi.com/1234567/subtasks/2000001.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Subtask",
+        "operation": "GetSubtask",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "subtaskId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Subtask buckets/{bucketId}/subtasks/{subtaskId}",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/subtasks/2000002",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Subtask",
+        "operation": "GetSubtask",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "subtaskId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Subtask buckets/{bucketId}/subtasks/{subtaskId}.json",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/subtasks/2000002.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Subtask",
+        "operation": "GetSubtask",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "subtaskId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Template templates/{templateId}",
+      "url": "https://3.basecampapi.com/1234567/templates/2000001",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Template",
+        "operation": "GetTemplate",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "templateId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Template templates/{templateId}.json",
+      "url": "https://3.basecampapi.com/1234567/templates/2000001.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Template",
+        "operation": "GetTemplate",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "templateId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table TemplateLibraryCopy template_library/copies/{copyId}",
+      "url": "https://3.basecampapi.com/1234567/template_library/copies/2000001",
+      "expect": {
+        "outcome": "resource",
+        "kind": "TemplateLibraryCopy",
+        "operation": "GetTemplateLibraryCopy",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "copyId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table TemplateLibraryCopy template_library/copies/{copyId}.json",
+      "url": "https://3.basecampapi.com/1234567/template_library/copies/2000001.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "TemplateLibraryCopy",
+        "operation": "GetTemplateLibraryCopy",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "copyId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Templatification buckets/{bucketId}/recordings/{recordingId}/templatifications/{templatificationId}",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/recordings/2000002/templatifications/2000003",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Templatification",
+        "operation": "GetTemplatification",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "bucketId",
+            "value": 2000001
+          },
+          {
+            "name": "recordingId",
+            "value": 2000002
+          },
+          {
+            "name": "templatificationId",
+            "value": 2000003
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Templatification buckets/{bucketId}/recordings/{recordingId}/templatifications/{templatificationId}.json",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/recordings/2000002/templatifications/2000003.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Templatification",
+        "operation": "GetTemplatification",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "bucketId",
+            "value": 2000001
+          },
+          {
+            "name": "recordingId",
+            "value": 2000002
+          },
+          {
+            "name": "templatificationId",
+            "value": 2000003
+          }
+        ]
+      }
+    },
+    {
+      "name": "table TimesheetEntry timesheet_entries/{entryId}",
+      "url": "https://3.basecampapi.com/1234567/timesheet_entries/2000001",
+      "expect": {
+        "outcome": "resource",
+        "kind": "TimesheetEntry",
+        "operation": "GetTimesheetEntry",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "entryId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table TimesheetEntry timesheet_entries/{entryId}.json",
+      "url": "https://3.basecampapi.com/1234567/timesheet_entries/2000001.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "TimesheetEntry",
+        "operation": "GetTimesheetEntry",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "entryId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table TimesheetEntry projects/{bucketId}/timesheet/entries/{entryId}",
+      "url": "https://3.basecampapi.com/1234567/projects/2000001/timesheet/entries/2000002",
+      "expect": {
+        "outcome": "resource",
+        "kind": "TimesheetEntry",
+        "operation": "GetTimesheetEntry",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "entryId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "table TimesheetEntry projects/{bucketId}/timesheet/entries/{entryId}.json",
+      "url": "https://3.basecampapi.com/1234567/projects/2000001/timesheet/entries/2000002.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "TimesheetEntry",
+        "operation": "GetTimesheetEntry",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "entryId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Todo todos/{todoId}",
+      "url": "https://3.basecampapi.com/1234567/todos/2000001",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Todo",
+        "operation": "GetTodo",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "todoId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Todo todos/{todoId}.json",
+      "url": "https://3.basecampapi.com/1234567/todos/2000001.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Todo",
+        "operation": "GetTodo",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "todoId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Todo buckets/{bucketId}/todos/{todoId}",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/todos/2000002",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Todo",
+        "operation": "GetTodo",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "todoId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Todo buckets/{bucketId}/todos/{todoId}.json",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/todos/2000002.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Todo",
+        "operation": "GetTodo",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "todoId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "table TodolistOrGroup todolists/{id}",
+      "url": "https://3.basecampapi.com/1234567/todolists/2000001",
+      "expect": {
+        "outcome": "resource",
+        "kind": "TodolistOrGroup",
+        "operation": "GetTodolistOrGroup",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "id",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table TodolistOrGroup todolists/{id}.json",
+      "url": "https://3.basecampapi.com/1234567/todolists/2000001.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "TodolistOrGroup",
+        "operation": "GetTodolistOrGroup",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "id",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table TodolistOrGroup buckets/{bucketId}/todolists/{id}",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/todolists/2000002",
+      "expect": {
+        "outcome": "resource",
+        "kind": "TodolistOrGroup",
+        "operation": "GetTodolistOrGroup",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "id",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "table TodolistOrGroup buckets/{bucketId}/todolists/{id}.json",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/todolists/2000002.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "TodolistOrGroup",
+        "operation": "GetTodolistOrGroup",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "id",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Todoset todosets/{todosetId}",
+      "url": "https://3.basecampapi.com/1234567/todosets/2000001",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Todoset",
+        "operation": "GetTodoset",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "todosetId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Todoset todosets/{todosetId}.json",
+      "url": "https://3.basecampapi.com/1234567/todosets/2000001.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Todoset",
+        "operation": "GetTodoset",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "todosetId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Todoset buckets/{bucketId}/todosets/{todosetId}",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/todosets/2000002",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Todoset",
+        "operation": "GetTodoset",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "todosetId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Todoset buckets/{bucketId}/todosets/{todosetId}.json",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/todosets/2000002.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Todoset",
+        "operation": "GetTodoset",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "todosetId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Tool dock/tools/{toolId}",
+      "url": "https://3.basecampapi.com/1234567/dock/tools/2000001",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Tool",
+        "operation": "GetTool",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "toolId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Tool dock/tools/{toolId}.json",
+      "url": "https://3.basecampapi.com/1234567/dock/tools/2000001.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Tool",
+        "operation": "GetTool",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "toolId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Tool buckets/{bucketId}/dock/tools/{toolId}",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/dock/tools/2000002",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Tool",
+        "operation": "GetTool",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "toolId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Tool buckets/{bucketId}/dock/tools/{toolId}.json",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/dock/tools/2000002.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Tool",
+        "operation": "GetTool",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "toolId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Upload uploads/{uploadId}",
+      "url": "https://3.basecampapi.com/1234567/uploads/2000001",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Upload",
+        "operation": "GetUpload",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "uploadId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Upload uploads/{uploadId}.json",
+      "url": "https://3.basecampapi.com/1234567/uploads/2000001.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Upload",
+        "operation": "GetUpload",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "uploadId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Upload buckets/{bucketId}/uploads/{uploadId}",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/uploads/2000002",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Upload",
+        "operation": "GetUpload",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "uploadId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Upload buckets/{bucketId}/uploads/{uploadId}.json",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/uploads/2000002.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Upload",
+        "operation": "GetUpload",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "uploadId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Vault vaults/{vaultId}",
+      "url": "https://3.basecampapi.com/1234567/vaults/2000001",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Vault",
+        "operation": "GetVault",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "vaultId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Vault vaults/{vaultId}.json",
+      "url": "https://3.basecampapi.com/1234567/vaults/2000001.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Vault",
+        "operation": "GetVault",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "vaultId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Vault buckets/{bucketId}/vaults/{vaultId}",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/vaults/2000002",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Vault",
+        "operation": "GetVault",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "vaultId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Vault buckets/{bucketId}/vaults/{vaultId}.json",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/vaults/2000002.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Vault",
+        "operation": "GetVault",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "vaultId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Webhook webhooks/{webhookId}",
+      "url": "https://3.basecampapi.com/1234567/webhooks/2000001",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Webhook",
+        "operation": "GetWebhook",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "webhookId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Webhook webhooks/{webhookId}.json",
+      "url": "https://3.basecampapi.com/1234567/webhooks/2000001.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Webhook",
+        "operation": "GetWebhook",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "webhookId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Webhook buckets/{bucketId}/webhooks/{webhookId}",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/webhooks/2000002",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Webhook",
+        "operation": "GetWebhook",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "webhookId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "table Webhook buckets/{bucketId}/webhooks/{webhookId}.json",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/webhooks/2000002.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Webhook",
+        "operation": "GetWebhook",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "webhookId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "production family https://3.basecampapi.com",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/todos/2000002",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Todo",
+        "operation": "GetTodo",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "todoId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "production family https://api.basecamp.com",
+      "url": "https://api.basecamp.com/1234567/buckets/2000001/todos/2000002",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Todo",
+        "operation": "GetTodo",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "todoId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "production family https://3.basecamp.com",
+      "url": "https://3.basecamp.com/1234567/buckets/2000001/todos/2000002",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Todo",
+        "operation": "GetTodo",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "todoId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "production family https://app.basecamp.com",
+      "url": "https://app.basecamp.com/1234567/buckets/2000001/todos/2000002",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Todo",
+        "operation": "GetTodo",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "todoId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "origin host in upper case",
+      "url": "https://APP.Basecamp.COM/1234567/buckets/2000001/todos/2000002",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Todo",
+        "operation": "GetTodo",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "todoId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "scheme in upper case",
+      "url": "HTTPS://app.basecamp.com/1234567/buckets/2000001/todos/2000002",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Todo",
+        "operation": "GetTodo",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "todoId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "default port written",
+      "url": "https://app.basecamp.com:443/1234567/buckets/2000001/todos/2000002",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Todo",
+        "operation": "GetTodo",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "todoId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "production host on a non-default port",
+      "url": "https://app.basecamp.com:8443/1234567/buckets/2000001/todos/2000002",
+      "expect": {
+        "outcome": "foreign"
+      }
+    },
+    {
+      "name": "production host over http",
+      "url": "http://app.basecamp.com/1234567/buckets/2000001/todos/2000002",
+      "expect": {
+        "outcome": "foreign"
+      }
+    },
+    {
+      "name": "look-alike host suffix",
+      "url": "https://app.basecamp.com.evil.example/1234567/buckets/2000001/todos/2000002",
+      "expect": {
+        "outcome": "foreign"
+      }
+    },
+    {
+      "name": "other host",
+      "url": "https://example.com/1234567/buckets/2000001/todos/2000002",
+      "expect": {
+        "outcome": "foreign"
+      }
+    },
+    {
+      "name": "staging app host without origins",
+      "url": "https://app.bc4-staging.com/1234567/buckets/2000001/todos/2000002",
+      "expect": {
+        "outcome": "foreign"
+      }
+    },
+    {
+      "name": "userinfo in authority",
+      "url": "https://3.basecamp.com@evil.example/1234567/buckets/2000001/todos/2000002",
+      "expect": {
+        "outcome": "invalid"
+      }
+    },
+    {
+      "name": "percent-encoded host",
+      "url": "https://app%2ebasecamp.com/1234567/buckets/2000001/todos/2000002",
+      "expect": {
+        "outcome": "invalid"
+      }
+    },
+    {
+      "name": "IPv6 literal",
+      "url": "http://[::1]:3000/1234567/buckets/2000001/todos/2000002",
+      "expect": {
+        "outcome": "invalid"
+      }
+    },
+    {
+      "name": "empty authority",
+      "url": "https:///1234567/buckets/2000001/todos/2000002",
+      "expect": {
+        "outcome": "invalid"
+      }
+    },
+    {
+      "name": "port zero",
+      "url": "https://app.basecamp.com:0/1234567/buckets/2000001/todos/2000002",
+      "expect": {
+        "outcome": "invalid"
+      }
+    },
+    {
+      "name": "port past 65535",
+      "url": "https://app.basecamp.com:65536/1234567/buckets/2000001/todos/2000002",
+      "expect": {
+        "outcome": "invalid"
+      }
+    },
+    {
+      "name": "second colon",
+      "url": "https://app.basecamp.com:443:1/1234567/buckets/2000001/todos/2000002",
+      "expect": {
+        "outcome": "invalid"
+      }
+    },
+    {
+      "name": "label starting with hyphen",
+      "url": "https://-app.basecamp.com/1234567/buckets/2000001/todos/2000002",
+      "expect": {
+        "outcome": "invalid"
+      }
+    },
+    {
+      "name": "empty host label",
+      "url": "https://app..basecamp.com/1234567/buckets/2000001/todos/2000002",
+      "expect": {
+        "outcome": "invalid"
+      }
+    },
+    {
+      "name": "caller origin: development app",
+      "url": "http://bc3.localhost:3000/1234567/buckets/2000001/todos/2000002",
+      "origins": [
+        "http://bc3.localhost:3000"
+      ],
+      "expect": {
+        "outcome": "resource",
+        "kind": "Todo",
+        "operation": "GetTodo",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "todoId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "caller origin with trailing slash",
+      "url": "https://app.bc4-staging.com/1234567/buckets/2000001/todos/2000002",
+      "origins": [
+        "https://app.bc4-staging.com/"
+      ],
+      "expect": {
+        "outcome": "resource",
+        "kind": "Todo",
+        "operation": "GetTodo",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "todoId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "caller origin does not match another port",
+      "url": "http://bc3.localhost:3001/1234567/buckets/2000001/todos/2000002",
+      "origins": [
+        "http://bc3.localhost:3000"
+      ],
+      "expect": {
+        "outcome": "foreign"
+      }
+    },
+    {
+      "name": "caller origin with a path is a usage error",
+      "url": "https://app.basecamp.com/1234567/buckets/2000001/todos/2000002",
+      "origins": [
+        "https://app.bc4-staging.com/x"
+      ],
+      "expect": {
+        "error": "usage"
+      }
+    },
+    {
+      "name": "caller origin over plain http to a public host is a usage error",
+      "url": "https://app.basecamp.com/1234567/buckets/2000001/todos/2000002",
+      "origins": [
+        "http://example.com"
+      ],
+      "expect": {
+        "error": "usage"
+      }
+    },
+    {
+      "name": "caller origin with userinfo is a usage error",
+      "url": "https://app.basecamp.com/1234567/buckets/2000001/todos/2000002",
+      "origins": [
+        "https://u@example.com"
+      ],
+      "expect": {
+        "error": "usage"
+      }
+    },
+    {
+      "name": "bad origins throw before the url is read",
+      "url": "not a url",
+      "origins": [
+        "ftp://example.com"
+      ],
+      "expect": {
+        "error": "usage"
+      }
+    },
+    {
+      "name": "non-http scheme",
+      "url": "ftp://app.basecamp.com/1234567/buckets/2000001/todos/2000002",
+      "expect": {
+        "outcome": "invalid"
+      }
+    },
+    {
+      "name": "relative url",
+      "url": "/1234567/buckets/2000001/todos/2000002",
+      "expect": {
+        "outcome": "invalid"
+      }
+    },
+    {
+      "name": "scheme-relative url",
+      "url": "//app.basecamp.com/1234567/buckets/2000001/todos/2000002",
+      "expect": {
+        "outcome": "invalid"
+      }
+    },
+    {
+      "name": "another account",
+      "url": "https://app.basecamp.com/7654321/buckets/2000001/todos/2000002",
+      "expect": {
+        "outcome": "other_account",
+        "account_id": "7654321"
+      }
+    },
+    {
+      "name": "another account, unmodeled path",
+      "url": "https://app.basecamp.com/7654321/my/preferences",
+      "expect": {
+        "outcome": "other_account",
+        "account_id": "7654321"
+      }
+    },
+    {
+      "name": "padded account slug",
+      "url": "https://app.basecamp.com/0001234/buckets/2000001/todos/2000002",
+      "expect": {
+        "outcome": "other_account",
+        "account_id": "1234"
+      }
+    },
+    {
+      "name": "padded slug of this account",
+      "url": "https://app.basecamp.com/01234567/buckets/2000001/todos/2000002",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Todo",
+        "operation": "GetTodo",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "todoId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "slug under seven digits",
+      "url": "https://app.basecamp.com/123456/buckets/2000001/todos/2000002",
+      "expect": {
+        "outcome": "unrecognized"
+      }
+    },
+    {
+      "name": "slug of zeros",
+      "url": "https://app.basecamp.com/0000000/buckets/2000001/todos/2000002",
+      "expect": {
+        "outcome": "unrecognized"
+      }
+    },
+    {
+      "name": "non-numeric first segment",
+      "url": "https://app.basecamp.com/signin",
+      "expect": {
+        "outcome": "unrecognized"
+      }
+    },
+    {
+      "name": "account root",
+      "url": "https://app.basecamp.com/1234567",
+      "expect": {
+        "outcome": "unrecognized",
+        "account_id": "1234567"
+      }
+    },
+    {
+      "name": "account root with slash",
+      "url": "https://app.basecamp.com/1234567/",
+      "expect": {
+        "outcome": "unrecognized",
+        "account_id": "1234567"
+      }
+    },
+    {
+      "name": "origin root",
+      "url": "https://app.basecamp.com/",
+      "expect": {
+        "outcome": "unrecognized"
+      }
+    },
+    {
+      "name": "origin with no path",
+      "url": "https://app.basecamp.com",
+      "expect": {
+        "outcome": "unrecognized"
+      }
+    },
+    {
+      "name": "account slug with .json",
+      "url": "https://3.basecampapi.com/1234567.json",
+      "expect": {
+        "outcome": "unrecognized"
+      }
+    },
+    {
+      "name": "one trailing slash",
+      "url": "https://app.basecamp.com/1234567/buckets/2000001/todos/2000002/",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Todo",
+        "operation": "GetTodo",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "todoId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "two trailing slashes",
+      "url": "https://app.basecamp.com/1234567/buckets/2000001/todos/2000002//",
+      "expect": {
+        "outcome": "invalid"
+      }
+    },
+    {
+      "name": "empty segment",
+      "url": "https://app.basecamp.com/1234567//buckets/2000001/todos/2000002",
+      "expect": {
+        "outcome": "invalid"
+      }
+    },
+    {
+      "name": "dot segment",
+      "url": "https://app.basecamp.com/1234567/buckets/./2000001/todos/2000002",
+      "expect": {
+        "outcome": "invalid"
+      }
+    },
+    {
+      "name": "dot-dot segment",
+      "url": "https://app.basecamp.com/1234567/buckets/2000001/../todos/2000002",
+      "expect": {
+        "outcome": "invalid"
+      }
+    },
+    {
+      "name": "encoded dot segment",
+      "url": "https://app.basecamp.com/1234567/buckets/%2e/2000001/todos/2000002",
+      "expect": {
+        "outcome": "invalid"
+      }
+    },
+    {
+      "name": "encoded dot-dot, mixed case",
+      "url": "https://app.basecamp.com/1234567/buckets/%2E%2e/todos/2000002",
+      "expect": {
+        "outcome": "invalid"
+      }
+    },
+    {
+      "name": "encoded slash",
+      "url": "https://app.basecamp.com/1234567/buckets/2000001%2Ftodos/2000002",
+      "expect": {
+        "outcome": "invalid"
+      }
+    },
+    {
+      "name": "encoded backslash",
+      "url": "https://app.basecamp.com/1234567/buckets/2000001%5ctodos/2000002",
+      "expect": {
+        "outcome": "invalid"
+      }
+    },
+    {
+      "name": "literal backslash",
+      "url": "https://app.basecamp.com/1234567/buckets/2000001\\todos/2000002",
+      "expect": {
+        "outcome": "invalid"
+      }
+    },
+    {
+      "name": "space",
+      "url": "https://app.basecamp.com/1234567/buckets/2000001/todos/2000002 ",
+      "expect": {
+        "outcome": "invalid"
+      }
+    },
+    {
+      "name": "tab",
+      "url": "https://app.basecamp.com/1234567/buckets/2000001/todos/2000002\t",
+      "expect": {
+        "outcome": "invalid"
+      }
+    },
+    {
+      "name": "non-ASCII",
+      "url": "https://app.basecamp.com/1234567/buckets/2000001/todos/2000002é",
+      "expect": {
+        "outcome": "invalid"
+      }
+    },
+    {
+      "name": "bad percent escape",
+      "url": "https://app.basecamp.com/1234567/buckets/2000001/todos/20%zz",
+      "expect": {
+        "outcome": "invalid"
+      }
+    },
+    {
+      "name": "truncated percent escape",
+      "url": "https://app.basecamp.com/1234567/buckets/2000001/todos/2000002%2",
+      "expect": {
+        "outcome": "invalid"
+      }
+    },
+    {
+      "name": "percent-encoded digit is not a label",
+      "url": "https://app.basecamp.com/1234567/buckets/2000001/todos/%32000002",
+      "expect": {
+        "outcome": "unrecognized",
+        "account_id": "1234567"
+      }
+    },
+    {
+      "name": "query ignored",
+      "url": "https://app.basecamp.com/1234567/buckets/2000001/todos/2000002?utm_source=email&x=1",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Todo",
+        "operation": "GetTodo",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "todoId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "query ignored after .json",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/todos/2000002.json?page=2",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Todo",
+        "operation": "GetTodo",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "todoId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "query with bad escape is not read",
+      "url": "https://app.basecamp.com/1234567/buckets/2000001/todos/2000002?q=%zz",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Todo",
+        "operation": "GetTodo",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "todoId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "unknown fragment ignored",
+      "url": "https://app.basecamp.com/1234567/buckets/2000001/todos/2000002#__event_2000009",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Todo",
+        "operation": "GetTodo",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "todoId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "heading fragment ignored",
+      "url": "https://app.basecamp.com/1234567/buckets/2000001/todos/2000002#notes",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Todo",
+        "operation": "GetTodo",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "todoId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "anchor",
+      "url": "https://app.basecamp.com/1234567/buckets/2000001/todos/2000002#__recording_2000003",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Todo",
+        "operation": "GetTodo",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "todoId",
+            "value": 2000002
+          }
+        ],
+        "anchor": 2000003
+      }
+    },
+    {
+      "name": "anchor after query",
+      "url": "https://app.basecamp.com/1234567/buckets/2000001/todos/2000002?x=1#__recording_2000003",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Todo",
+        "operation": "GetTodo",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "todoId",
+            "value": 2000002
+          }
+        ],
+        "anchor": 2000003
+      }
+    },
+    {
+      "name": "anchor with leading zero is ignored",
+      "url": "https://app.basecamp.com/1234567/buckets/2000001/todos/2000002#__recording_02000003",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Todo",
+        "operation": "GetTodo",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "todoId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "anchor with trailing text is ignored",
+      "url": "https://app.basecamp.com/1234567/buckets/2000001/todos/2000002#__recording_2000003x",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Todo",
+        "operation": "GetTodo",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "todoId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "anchor past 2^53 - 1 is ignored",
+      "url": "https://app.basecamp.com/1234567/buckets/2000001/todos/2000002#__recording_9007199254740992",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Todo",
+        "operation": "GetTodo",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "todoId",
+            "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "anchor on an unrecognized path",
+      "url": "https://app.basecamp.com/1234567/buckets/2000001/todosets/2000002/hills/versions#__recording_2000003",
+      "expect": {
+        "outcome": "unrecognized",
+        "account_id": "1234567"
+      }
+    },
+    {
+      "name": "id with leading zero",
+      "url": "https://app.basecamp.com/1234567/buckets/2000001/todos/02000002",
+      "expect": {
+        "outcome": "unrecognized",
+        "account_id": "1234567"
+      }
+    },
+    {
+      "name": "id zero",
+      "url": "https://app.basecamp.com/1234567/buckets/2000001/todos/0",
+      "expect": {
+        "outcome": "unrecognized",
+        "account_id": "1234567"
+      }
+    },
+    {
+      "name": "id 2^53 - 1",
+      "url": "https://app.basecamp.com/1234567/buckets/2000001/todos/9007199254740991",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Todo",
+        "operation": "GetTodo",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "todoId",
+            "value": 9007199254740991
+          }
+        ]
+      }
+    },
+    {
+      "name": "id 2^53",
+      "url": "https://app.basecamp.com/1234567/buckets/2000001/todos/9007199254740992",
+      "expect": {
+        "outcome": "unrecognized",
+        "account_id": "1234567"
+      }
+    },
+    {
+      "name": "id far past 2^64",
+      "url": "https://app.basecamp.com/1234567/buckets/2000001/todos/99999999999999999999999",
+      "expect": {
+        "outcome": "unrecognized",
+        "account_id": "1234567"
+      }
+    },
+    {
+      "name": "id with sign",
+      "url": "https://app.basecamp.com/1234567/buckets/2000001/todos/+2000002",
+      "expect": {
+        "outcome": "unrecognized",
+        "account_id": "1234567"
+      }
+    },
+    {
+      "name": "literal in another case",
+      "url": "https://app.basecamp.com/1234567/buckets/2000001/Todos/2000002",
+      "expect": {
+        "outcome": "unrecognized",
+        "account_id": "1234567"
+      }
+    },
+    {
+      "name": ".json twice",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/todos/2000002.json.json",
+      "expect": {
+        "outcome": "unrecognized",
+        "account_id": "1234567"
+      }
+    },
+    {
+      "name": ".json in upper case",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/todos/2000002.JSON",
+      "expect": {
+        "outcome": "unrecognized",
+        "account_id": "1234567"
+      }
+    },
+    {
+      "name": ".json on a literal segment",
+      "url": "https://3.basecampapi.com/1234567/buckets/2000001/todos.json",
+      "expect": {
+        "outcome": "unrecognized",
+        "account_id": "1234567"
+      }
+    },
+    {
+      "name": "edit action page",
+      "url": "https://app.basecamp.com/1234567/buckets/2000001/todos/2000002/edit",
+      "expect": {
+        "outcome": "unrecognized",
+        "account_id": "1234567"
+      }
+    },
+    {
+      "name": "collection page",
+      "url": "https://app.basecamp.com/1234567/buckets/2000001/todos",
+      "expect": {
+        "outcome": "unrecognized",
+        "account_id": "1234567"
+      }
+    },
+    {
+      "name": "occurrence date YYYYMMDD",
+      "url": "https://app.basecamp.com/1234567/buckets/2000001/schedule_entries/2000002/occurrences/20261201",
+      "expect": {
+        "outcome": "resource",
+        "kind": "ScheduleEntryOccurrence",
+        "operation": "GetScheduleEntryOccurrence",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "entryId",
+            "value": 2000002
+          },
+          {
+            "name": "date",
+            "value": "2026-12-01"
+          }
+        ]
+      }
+    },
+    {
+      "name": "occurrence date YYYY-MM-DD",
+      "url": "https://app.basecamp.com/1234567/buckets/2000001/schedule_entries/2000002/occurrences/2026-12-01",
+      "expect": {
+        "outcome": "resource",
+        "kind": "ScheduleEntryOccurrence",
+        "operation": "GetScheduleEntryOccurrence",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "entryId",
+            "value": 2000002
+          },
+          {
+            "name": "date",
+            "value": "2026-12-01"
+          }
+        ]
+      }
+    },
+    {
+      "name": "occurrence leap day",
+      "url": "https://app.basecamp.com/1234567/buckets/2000001/schedule_entries/2000002/occurrences/20240229",
+      "expect": {
+        "outcome": "resource",
+        "kind": "ScheduleEntryOccurrence",
+        "operation": "GetScheduleEntryOccurrence",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "entryId",
+            "value": 2000002
+          },
+          {
+            "name": "date",
+            "value": "2024-02-29"
+          }
+        ]
+      }
+    },
+    {
+      "name": "occurrence impossible date",
+      "url": "https://app.basecamp.com/1234567/buckets/2000001/schedule_entries/2000002/occurrences/20230229",
+      "expect": {
+        "outcome": "unrecognized",
+        "account_id": "1234567"
+      }
+    },
+    {
+      "name": "occurrence month 13",
+      "url": "https://app.basecamp.com/1234567/buckets/2000001/schedule_entries/2000002/occurrences/20261301",
+      "expect": {
+        "outcome": "unrecognized",
+        "account_id": "1234567"
+      }
+    },
+    {
+      "name": "occurrence year 0000",
+      "url": "https://app.basecamp.com/1234567/buckets/2000001/schedule_entries/2000002/occurrences/00000101",
+      "expect": {
+        "outcome": "unrecognized",
+        "account_id": "1234567"
+      }
+    },
+    {
+      "name": "occurrence year 0001",
+      "url": "https://app.basecamp.com/1234567/buckets/2000001/schedule_entries/2000002/occurrences/00010101",
+      "expect": {
+        "outcome": "resource",
+        "kind": "ScheduleEntryOccurrence",
+        "operation": "GetScheduleEntryOccurrence",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "entryId",
+            "value": 2000002
+          },
+          {
+            "name": "date",
+            "value": "0001-01-01"
+          }
+        ]
+      }
+    },
+    {
+      "name": "occurrence date too short",
+      "url": "https://app.basecamp.com/1234567/buckets/2000001/schedule_entries/2000002/occurrences/2026121",
+      "expect": {
+        "outcome": "unrecognized",
+        "account_id": "1234567"
+      }
+    },
+    {
+      "name": "occurrence mixed date spelling",
+      "url": "https://app.basecamp.com/1234567/buckets/2000001/schedule_entries/2000002/occurrences/2026-1201",
+      "expect": {
+        "outcome": "unrecognized",
+        "account_id": "1234567"
+      }
+    },
+    {
+      "name": "occurrence date as id-like digits",
+      "url": "https://app.basecamp.com/1234567/buckets/2000001/schedule_entries/2000002/occurrences/2000003",
+      "expect": {
+        "outcome": "unrecognized",
+        "account_id": "1234567"
+      }
+    },
+    {
+      "name": "campfire line around page",
+      "url": "https://app.basecamp.com/1234567/buckets/2000001/chats/2000002@2000003",
+      "expect": {
+        "outcome": "resource",
+        "kind": "CampfireLine",
+        "operation": "GetCampfireLine",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "campfireId",
+            "value": 2000002
+          },
+          {
+            "name": "lineId",
+            "value": 2000003
+          }
+        ]
+      }
+    },
+    {
+      "name": "campfire line around page with .json",
+      "url": "https://app.basecamp.com/1234567/buckets/2000001/chats/2000002@2000003.json",
+      "expect": {
+        "outcome": "unrecognized",
+        "account_id": "1234567"
+      }
+    },
+    {
+      "name": "campfire line around page with view query",
+      "url": "https://app.basecamp.com/1234567/buckets/2000001/chats/2000002@2000003?before_recording_id=2000004",
+      "expect": {
+        "outcome": "resource",
+        "kind": "CampfireLine",
+        "operation": "GetCampfireLine",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "campfireId",
+            "value": 2000002
+          },
+          {
+            "name": "lineId",
+            "value": 2000003
+          }
+        ]
+      }
+    },
+    {
+      "name": "two @ in one segment",
+      "url": "https://app.basecamp.com/1234567/buckets/2000001/chats/2000002@2000003@2000004",
+      "expect": {
+        "outcome": "unrecognized",
+        "account_id": "1234567"
+      }
+    },
+    {
+      "name": "empty side of @",
+      "url": "https://app.basecamp.com/1234567/buckets/2000001/chats/2000002@",
+      "expect": {
+        "outcome": "unrecognized",
+        "account_id": "1234567"
+      }
+    },
+    {
+      "name": "ping line",
+      "url": "https://app.basecamp.com/1234567/circles/2000001@2000003",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Recording",
+        "operation": "GetRecording",
+        "account_id": "1234567",
+        "bucket_id": 2000001,
+        "params": [
+          {
+            "name": "recordingId",
+            "value": 2000003
+          }
+        ]
+      }
+    },
+    {
+      "name": "inbox reply needs its forward",
+      "url": "https://app.basecamp.com/1234567/buckets/2000001/inbox_replies/2000002",
+      "expect": {
+        "outcome": "unrecognized",
+        "account_id": "1234567"
+      }
+    },
+    {
+      "name": "client reply needs its parent",
+      "url": "https://app.basecamp.com/1234567/buckets/2000001/client/replies/2000002",
+      "expect": {
+        "outcome": "unrecognized",
+        "account_id": "1234567"
+      }
+    },
+    {
+      "name": "legacy card table spelling",
+      "url": "https://app.basecamp.com/1234567/buckets/2000001/card_tables/tables/2000002",
+      "expect": {
+        "outcome": "unrecognized",
+        "account_id": "1234567"
+      }
+    }
+  ]
+}
