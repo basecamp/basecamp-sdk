@@ -79,6 +79,26 @@ extension Optional where Wrapped == [String: JSON] {
         return narrowed
     }
 
+    /// A to-do's `repetition_schedule_attributes`, decoded into the SDK's typed
+    /// value through its own decoder. The typed value must re-encode to exactly
+    /// what the fixture wrote: a key the type doesn't carry would otherwise be
+    /// dropped here, and the requestBody assertion would pin a body the fixture
+    /// never asked the SDK to send.
+    func optRepetitionSchedule(_ key: String) throws -> TodoRepetitionScheduleAttributes? {
+        guard let value = self?[key] else { return nil }
+        guard case .object = value else {
+            throw RunnerError.badParameter(
+                "parameter \"\(key)\" must be an object, got \(value.display)")
+        }
+        let decoded = try BaseService.decoder.decode(
+            TodoRepetitionScheduleAttributes.self, from: JSONEncoder().encode(value))
+        guard JSON.parse(try BaseService.encoder.encode(decoded)) == value else {
+            throw RunnerError.badParameter(
+                "parameter \"\(key)\" does not round-trip through TodoRepetitionScheduleAttributes: \(value.display)")
+        }
+        return decoded
+    }
+
     func optBool(_ key: String) throws -> Bool? {
         guard let value = self?[key] else { return nil }
         guard let bool = value.boolValue else {
@@ -785,6 +805,7 @@ func dispatchOperation(_ tc: TestCase, _ account: AccountClient) async throws ->
                 description: rb.optString("description"),
                 dueOn: rb.optString("due_on"),
                 notify: rb.optBool("notify"),
+                repetitionScheduleAttributes: rb.optRepetitionSchedule("repetition_schedule_attributes"),
                 startsOn: rb.optString("starts_on")),
             requestOptions: tc.sdkRequestOptions)
         return DispatchResult()
@@ -1036,6 +1057,7 @@ func dispatchOperation(_ tc: TestCase, _ account: AccountClient) async throws ->
         let editDueOn = try rb.optString("due_on")
         let editStartsOn = try rb.optString("starts_on")
         let editNotify = try rb.optBool("notify")
+        let editSchedule = try rb.optRepetitionSchedule("repetition_schedule_attributes")
         _ = try await account.todos.edit(todoId: pathParams.longParam("todoId")) { fields in
             if let editContent { fields.content = editContent }
             if let editDescription { fields.description = editDescription }
@@ -1044,6 +1066,7 @@ func dispatchOperation(_ tc: TestCase, _ account: AccountClient) async throws ->
             if let editDueOn { fields.dueOn = editDueOn }
             if let editStartsOn { fields.startsOn = editStartsOn }
             if let editNotify { fields.notify = editNotify }
+            if let editSchedule { fields.repetitionScheduleAttributes = editSchedule }
         }
         return DispatchResult()
 
@@ -1057,6 +1080,7 @@ func dispatchOperation(_ tc: TestCase, _ account: AccountClient) async throws ->
                 description: rb.optString("description"),
                 dueOn: rb.optString("due_on"),
                 notify: rb.optBool("notify"),
+                repetitionScheduleAttributes: rb.optRepetitionSchedule("repetition_schedule_attributes"),
                 startsOn: rb.optString("starts_on")))
         return DispatchResult()
 

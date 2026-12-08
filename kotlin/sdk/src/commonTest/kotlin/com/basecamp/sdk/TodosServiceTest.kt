@@ -7,7 +7,11 @@ import com.basecamp.sdk.generated.todos
 import io.ktor.client.engine.mock.*
 import io.ktor.http.*
 import kotlinx.coroutines.test.runTest
+import com.basecamp.sdk.generated.models.RecurrenceFrequency
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -483,6 +487,193 @@ class TodosServiceTest {
         for (field in listOf("description", "assignee_ids", "completion_subscriber_ids", "notify", "due_on", "starts_on")) {
             assertTrue(field !in body, "$field must be omitted from a sparse replace")
         }
+
+        client.close()
+    }
+
+    // -- Repetition schedule and date settling (SPEC.md §5) --
+
+    private fun undatedTodoJson(id: Long = 42) = todoJson(
+        id, "Buy milk",
+        extras = """
+            "description": "",
+            "assignees": [],
+            "completion_subscribers": []
+        """.trimIndent(),
+    )
+
+    private fun captureClientServing(capture: WriteCapture, todo: String): BasecampClient = mockClient { request ->
+        capture.methods.add(request.method.value)
+        if (request.method == HttpMethod.Put) {
+            capture.putBody = json.parseToJsonElement(
+                (request.body as io.ktor.http.content.TextContent).text
+            ).jsonObject
+        }
+        respond(
+            content = todo,
+            status = HttpStatusCode.OK,
+            headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
+        )
+    }
+
+    private val repeatingExtras = """
+        "due_on": "2024-03-01",
+        "repetition_schedule": {
+            "frequency": "every_week", "days": [1], "hour": 9, "minute": 0,
+            "week_instance": null, "week_interval": null, "month_interval": null,
+            "start_date": "2024-03-01", "end_date": null, "duration": null
+        }
+    """.trimIndent()
+
+    @Test
+    fun updateOmitsRepetitionScheduleUnlessSet() = runTest {
+        val capture = WriteCapture()
+        val client = captureClientServing(capture, todoJson(42, "Buy milk", extras = repeatingExtras))
+
+        client.forAccount("12345").todos.update(42, UpdateTodoBody(content = "New title"))
+
+        val body = capture.putBody!!
+        assertTrue("repetition_schedule_attributes" !in body, "an unset schedule must not be sent")
+        assertTrue("repetition_schedule" !in body, "the read shape must never be sent back")
+
+        client.close()
+    }
+
+    @Test
+    fun updateSendsRepetitionScheduleWhenSet() = runTest {
+        val capture = WriteCapture()
+        val client = captureClient(capture)
+        val schedule = buildJsonObject {
+            putJsonObject("schedule") { put("frequency", RecurrenceFrequency.EVERY_WEEK.value) }
+            put("repeats_until", "2024-06-30")
+        }
+
+        client.forAccount("12345").todos.update(42, UpdateTodoBody(repetitionScheduleAttributes = schedule))
+
+        assertEquals(schedule, capture.putBody!!["repetition_schedule_attributes"])
+
+        client.close()
+    }
+
+    @Test
+    fun updateBlankFrequencyEncodesAsEmptyString() = runTest {
+        val capture = WriteCapture()
+        val client = captureClient(capture)
+        val stop = buildJsonObject {
+            putJsonObject("schedule") { put("frequency", RecurrenceFrequency("").value) }
+        }
+
+        client.forAccount("12345").todos.update(42, UpdateTodoBody(repetitionScheduleAttributes = stop))
+
+        val sent = capture.putBody!!["repetition_schedule_attributes"]
+        assertEquals(Json.parseToJsonElement("""{"schedule":{"frequency":""}}"""), sent)
+
+        client.close()
+    }
+
+    @Test
+    fun editSendsRepetitionScheduleOnlyWhenSet() = runTest {
+        val capture = WriteCapture()
+        val client = captureClientServing(capture, todoJson(42, "Buy milk", extras = repeatingExtras))
+
+        client.forAccount("12345").todos.edit(42) {
+            assertNull(repetitionScheduleAttributes, "never populated from the GET")
+            content = "renamed"
+        }
+        assertTrue("repetition_schedule_attributes" !in capture.putBody!!)
+
+        val schedule = buildJsonObject { putJsonObject("schedule") { put("frequency", "every_day") } }
+        client.forAccount("12345").todos.edit(42) { repetitionScheduleAttributes = schedule }
+        assertEquals(schedule, capture.putBody!!["repetition_schedule_attributes"])
+
+        client.close()
+    }
+
+    @Test
+    fun updateClearingDueOnClearsStartsOn() = runTest {
+        val capture = WriteCapture()
+        val client = captureClient(capture) // reads due_on 2024-03-01, starts_on 2024-02-01
+
+        client.forAccount("12345").todos.update(42, UpdateTodoBody(dueOn = ""))
+
+        val body = capture.putBody!!
+        assertTrue("due_on" !in body, "cleared due_on must be omitted")
+        assertTrue("starts_on" !in body, "starts_on must be cleared with due_on")
+
+        client.close()
+    }
+
+    @Test
+    fun updateStartsOnOnUndatedTodoBecomesDueOn() = runTest {
+        val capture = WriteCapture()
+        val client = captureClientServing(capture, undatedTodoJson())
+
+        client.forAccount("12345").todos.update(42, UpdateTodoBody(startsOn = "2024-02-01"))
+
+        val body = capture.putBody!!
+        assertEquals("2024-02-01", body["starts_on"]?.jsonPrimitive?.content)
+        assertEquals("2024-02-01", body["due_on"]?.jsonPrimitive?.content)
+
+        client.close()
+    }
+
+    @Test
+    fun editClearingDueOnClearsStartsOn() = runTest {
+        val capture = WriteCapture()
+        val client = captureClient(capture)
+
+        client.forAccount("12345").todos.edit(42) { dueOn = "" }
+
+        val body = capture.putBody!!
+        assertTrue("due_on" !in body)
+        assertTrue("starts_on" !in body, "starts_on must be cleared with due_on")
+
+        client.close()
+    }
+
+    @Test
+    fun editClearingOnlyStartsOnKeepsDueOn() = runTest {
+        val capture = WriteCapture()
+        val client = captureClient(capture)
+
+        client.forAccount("12345").todos.edit(42) { startsOn = "" }
+
+        val body = capture.putBody!!
+        assertTrue("starts_on" !in body)
+        assertEquals("2024-03-01", body["due_on"]?.jsonPrimitive?.content)
+
+        client.close()
+    }
+
+    @Test
+    fun editStartsOnOnUndatedTodoBecomesDueOn() = runTest {
+        val capture = WriteCapture()
+        val client = captureClientServing(capture, undatedTodoJson())
+
+        client.forAccount("12345").todos.edit(42) { startsOn = "2024-02-01" }
+
+        val body = capture.putBody!!
+        assertEquals("2024-02-01", body["starts_on"]?.jsonPrimitive?.content)
+        assertEquals("2024-02-01", body["due_on"]?.jsonPrimitive?.content)
+
+        client.close()
+    }
+
+    @Test
+    fun getDecodesRepetitionSchedule() = runTest {
+        val client = mockClient { _ ->
+            respond(
+                content = todoJson(42, "Buy milk", extras = repeatingExtras),
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
+            )
+        }
+
+        val schedule = client.forAccount("12345").todos.get(todoId = 42).repetitionSchedule
+        assertEquals(RecurrenceFrequency.EVERY_WEEK, schedule?.frequency)
+        assertEquals(listOf(1), schedule?.days)
+        assertEquals("2024-03-01", schedule?.startDate.toString())
+        assertEquals(9, schedule?.hour)
 
         client.close()
     }

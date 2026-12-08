@@ -268,6 +268,8 @@ final class PersonIdReachDifferentialTests: XCTestCase {
         ("Todo", Basecamp.Todo.self),
         ("TodoBucket", Basecamp.TodoBucket.self),
         ("TodoParent", Basecamp.TodoParent.self),
+        ("TodoRepetitionPattern", Basecamp.TodoRepetitionPattern.self),
+        ("TodoRepetitionScheduleAttributes", Basecamp.TodoRepetitionScheduleAttributes.self),
         ("Todolist", Basecamp.Todolist.self),
         ("Todoset", Basecamp.Todoset.self),
         ("TodosetTodolist", Basecamp.TodosetTodolist.self),

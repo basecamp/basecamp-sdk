@@ -51,6 +51,26 @@ private final class OperationRecorder: BasecampHooks, @unchecked Sendable {
     }
 }
 
+/// A repeating to-do: the full todo plus the ten-key `repetition_schedule`
+/// read shape.
+func repeatingTodoJSON() -> [String: Any] {
+    var todo = fullTodoJSON()
+    todo["repetition_schedule"] = [
+        "frequency": "every_week", "days": [1], "hour": 0, "minute": 0,
+        "week_instance": NSNull(), "week_interval": NSNull(), "month_interval": NSNull(),
+        "start_date": "2024-02-01", "duration": NSNull(), "end_date": NSNull(),
+    ] as [String: Any]
+    return todo
+}
+
+/// The full todo with neither a due date nor a start date.
+func undatedTodoJSON() -> [String: Any] {
+    var todo = fullTodoJSON()
+    todo.removeValue(forKey: "due_on")
+    todo.removeValue(forKey: "starts_on")
+    return todo
+}
+
 /// Full todo JSON on wire (snake_case) keys, with description, dates,
 /// an assignee, and a completion subscriber populated.
 func fullTodoJSON(id: Int = 42) -> [String: Any] {
@@ -87,9 +107,10 @@ final class TodosServiceExtensionsTests: XCTestCase {
 
     private func makeTodosClient(
         log: RequestLog,
-        hooks: (any BasecampHooks)? = nil
+        hooks: (any BasecampHooks)? = nil,
+        todo: [String: Any] = fullTodoJSON()
     ) throws -> AccountClient {
-        let todoData = try JSONSerialization.data(withJSONObject: fullTodoJSON())
+        let todoData = try JSONSerialization.data(withJSONObject: todo)
         let transport = MockTransport { request in
             log.record(request)
             return (
@@ -235,6 +256,138 @@ final class TodosServiceExtensionsTests: XCTestCase {
         }
 
         XCTAssertEqual(recorder.operations, ["GetTodo", "ReplaceTodo"])
+    }
+
+    // MARK: - repetition schedule (write-only, sent only when set)
+
+    func testUpdate_sendsRepetitionScheduleOnlyWhenSet() async throws {
+        let unsetLog = RequestLog()
+        let unset = try makeTodosClient(log: unsetLog, todo: repeatingTodoJSON())
+        _ = try await unset.todos.update(todoId: 42, req: UpdateTodoRequest(content: "New title"))
+        let unsetBody = try XCTUnwrap(unsetLog.putBody)
+        XCTAssertNil(unsetBody["repetition_schedule_attributes"], "an unset schedule must not be sent")
+        XCTAssertNil(unsetBody["repetition_schedule"], "the read shape must never be sent back")
+
+        let setLog = RequestLog()
+        let set = try makeTodosClient(log: setLog, todo: repeatingTodoJSON())
+        _ = try await set.todos.update(todoId: 42, req: UpdateTodoRequest(
+            repetitionScheduleAttributes: TodoRepetitionScheduleAttributes(
+                schedule: TodoRepetitionPattern(frequency: .everyWeek), repeatsUntil: "2024-06-30")))
+        let setBody = try XCTUnwrap(setLog.putBody)
+        XCTAssertEqual(
+            setBody["repetition_schedule_attributes"] as? NSDictionary,
+            ["schedule": ["frequency": "every_week"], "repeats_until": "2024-06-30"] as NSDictionary)
+        XCTAssertNil(setBody["repetition_schedule"])
+        XCTAssertEqual(setBody["content"] as? String, "Buy milk")
+    }
+
+    func testUpdate_blankFrequencyStopsRepeating() async throws {
+        let log = RequestLog()
+        let account = try makeTodosClient(log: log, todo: repeatingTodoJSON())
+
+        _ = try await account.todos.update(todoId: 42, req: UpdateTodoRequest(
+            repetitionScheduleAttributes: TodoRepetitionScheduleAttributes(
+                schedule: TodoRepetitionPattern(frequency: RecurrenceFrequency(rawValue: "")))))
+
+        let body = try XCTUnwrap(log.putBody)
+        XCTAssertEqual(
+            body["repetition_schedule_attributes"] as? NSDictionary,
+            ["schedule": ["frequency": ""]] as NSDictionary,
+            "the stop is a blank frequency, never null or omitted")
+    }
+
+    func testEdit_sendsRepetitionScheduleOnlyWhenClosureSetsIt() async throws {
+        let unsetLog = RequestLog()
+        let unset = try makeTodosClient(log: unsetLog, todo: repeatingTodoJSON())
+        _ = try await unset.todos.edit(todoId: 42) { fields in
+            XCTAssertNil(fields.repetitionScheduleAttributes, "never populated from the GET")
+            fields.content = "New title"
+        }
+        let unsetBody = try XCTUnwrap(unsetLog.putBody)
+        XCTAssertNil(unsetBody["repetition_schedule_attributes"])
+        XCTAssertNil(unsetBody["repetition_schedule"])
+
+        let setLog = RequestLog()
+        let set = try makeTodosClient(log: setLog, todo: repeatingTodoJSON())
+        _ = try await set.todos.edit(todoId: 42) { fields in
+            fields.repetitionScheduleAttributes = TodoRepetitionScheduleAttributes(
+                schedule: TodoRepetitionPattern(frequency: .customWeek, weekInterval: 2))
+        }
+        let setBody = try XCTUnwrap(setLog.putBody)
+        XCTAssertEqual(
+            setBody["repetition_schedule_attributes"] as? NSDictionary,
+            ["schedule": ["frequency": "custom_week", "week_interval": 2]] as NSDictionary)
+    }
+
+    func testGet_decodesRepetitionSchedule() async throws {
+        let data = try JSONSerialization.data(withJSONObject: repeatingTodoJSON())
+        let account = makeTestAccountClient(transport: MockTransport(statusCode: 200, data: data))
+
+        let todo = try await account.todos.get(todoId: 42)
+
+        let schedule = try XCTUnwrap(todo.repetitionSchedule)
+        XCTAssertEqual(schedule.frequency, .everyWeek)
+        XCTAssertEqual(schedule.days, [1])
+        XCTAssertEqual(schedule.startDate.description, "2024-02-01")
+        XCTAssertNil(schedule.weekInterval)
+        XCTAssertNil(schedule.endDate)
+    }
+
+    // MARK: - date settling (SPEC.md §5 "Dates")
+
+    func testUpdate_startDateOnUndatedTodoBecomesDueDate() async throws {
+        let log = RequestLog()
+        let account = try makeTodosClient(log: log, todo: undatedTodoJSON())
+
+        _ = try await account.todos.update(todoId: 42, req: UpdateTodoRequest(startsOn: "2024-02-01"))
+
+        let body = try XCTUnwrap(log.putBody)
+        XCTAssertEqual(body["starts_on"] as? String, "2024-02-01")
+        XCTAssertEqual(body["due_on"] as? String, "2024-02-01")
+    }
+
+    func testUpdate_clearingDueDateClearsStartDate() async throws {
+        let log = RequestLog()
+        let account = try makeTodosClient(log: log)
+
+        _ = try await account.todos.update(todoId: 42, req: UpdateTodoRequest(dueOn: ""))
+
+        let body = try XCTUnwrap(log.putBody)
+        XCTAssertNil(body["due_on"])
+        XCTAssertNil(body["starts_on"], "a start date never outlives the due date")
+    }
+
+    func testEdit_clearingDueDateClearsStartDate() async throws {
+        let log = RequestLog()
+        let account = try makeTodosClient(log: log)
+
+        _ = try await account.todos.edit(todoId: 42) { $0.dueOn = "" }
+
+        let body = try XCTUnwrap(log.putBody)
+        XCTAssertNil(body["due_on"])
+        XCTAssertNil(body["starts_on"])
+    }
+
+    func testEdit_clearingOnlyStartDateKeepsDueDate() async throws {
+        let log = RequestLog()
+        let account = try makeTodosClient(log: log)
+
+        _ = try await account.todos.edit(todoId: 42) { $0.startsOn = "" }
+
+        let body = try XCTUnwrap(log.putBody)
+        XCTAssertEqual(body["due_on"] as? String, "2024-03-01")
+        XCTAssertNil(body["starts_on"])
+    }
+
+    func testEdit_startDateOnUndatedTodoBecomesDueDate() async throws {
+        let log = RequestLog()
+        let account = try makeTodosClient(log: log, todo: undatedTodoJSON())
+
+        _ = try await account.todos.edit(todoId: 42) { $0.startsOn = "2024-02-01" }
+
+        let body = try XCTUnwrap(log.putBody)
+        XCTAssertEqual(body["starts_on"] as? String, "2024-02-01")
+        XCTAssertEqual(body["due_on"] as? String, "2024-02-01")
     }
 
     // MARK: - replace (server-native verbatim PUT)

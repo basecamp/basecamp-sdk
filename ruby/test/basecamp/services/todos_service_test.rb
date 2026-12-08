@@ -200,7 +200,141 @@ class TodosServiceTest < Minitest::Test
 
     body = captured[:body]
     assert_not_includes body.keys, "due_on"
+    # Clearing the due date clears the start date too: Basecamp stores no
+    # start without a due date.
+    assert_not_includes body.keys, "starts_on"
     assert_equal "Test todo", body["content"]
+  end
+
+  def repeating_todo(**overrides)
+    full_todo(
+      "repetition_schedule" => {
+        "frequency" => "every_week", "days" => [ 1 ], "hour" => 9, "minute" => 0,
+        "week_instance" => nil, "week_interval" => 1, "month_interval" => nil,
+        "start_date" => "2024-03-01", "end_date" => nil, "duration" => nil
+      },
+      **overrides
+    )
+  end
+
+  def test_update_keeps_repetition_schedule_unless_set
+    captured = stub_todo_get_and_put(todo: repeating_todo)
+
+    @account.todos.update(todo_id: 456, content: "Renamed")
+
+    body = captured[:body]
+    assert_not_includes body.keys, "repetition_schedule_attributes"
+    assert_not_includes body.keys, "repetition_schedule"
+    assert_equal "Renamed", body["content"]
+  end
+
+  def test_update_sends_repetition_schedule_when_set
+    captured = stub_todo_get_and_put(todo: repeating_todo)
+    schedule = { "schedule" => { "frequency" => "every_month", "month_interval" => 2 }, "repeats_until" => "2025-01-01" }
+
+    @account.todos.update(todo_id: 456, repetition_schedule_attributes: schedule)
+
+    assert_equal schedule, captured[:body]["repetition_schedule_attributes"]
+  end
+
+  def test_update_blank_frequency_stops_repetition
+    captured = stub_todo_get_and_put(todo: repeating_todo)
+
+    @account.todos.update(todo_id: 456, repetition_schedule_attributes: { "schedule" => { "frequency" => "" } })
+
+    assert_equal({ "schedule" => { "frequency" => "" } }, captured[:body]["repetition_schedule_attributes"])
+  end
+
+  def test_update_typed_blank_frequency_stops_repetition
+    captured = stub_todo_get_and_put(todo: repeating_todo)
+    attrs = Basecamp::Types::TodoRepetitionScheduleAttributes.new("schedule" => { "frequency" => "" })
+
+    @account.todos.update(todo_id: 456, repetition_schedule_attributes: attrs)
+
+    assert_equal({ "schedule" => { "frequency" => "" } }, captured[:body]["repetition_schedule_attributes"])
+  end
+
+  def test_edit_repetition_schedule_is_write_only
+    captured = stub_todo_get_and_put(todo: repeating_todo)
+
+    @account.todos.edit(todo_id: 456) do |t|
+      assert_nil t.repetition_schedule_attributes
+      t.content = "Renamed"
+    end
+
+    assert_not_includes captured[:body].keys, "repetition_schedule_attributes"
+  end
+
+  def test_edit_sends_repetition_schedule_when_set
+    captured = stub_todo_get_and_put(todo: repeating_todo)
+
+    @account.todos.edit(todo_id: 456) do |t|
+      t.repetition_schedule_attributes = { "schedule" => { "frequency" => "" } }
+    end
+
+    assert_equal({ "schedule" => { "frequency" => "" } }, captured[:body]["repetition_schedule_attributes"])
+  end
+
+  def test_update_clearing_due_on_clears_starts_on
+    captured = stub_todo_get_and_put
+
+    @account.todos.update(todo_id: 456, due_on: "")
+
+    body = captured[:body]
+    assert_not_includes body.keys, "due_on"
+    assert_not_includes body.keys, "starts_on"
+  end
+
+  def test_update_starts_on_without_due_date_becomes_due_on
+    captured = stub_todo_get_and_put(todo: full_todo("due_on" => nil, "starts_on" => nil))
+
+    @account.todos.update(todo_id: 456, starts_on: "2024-04-01")
+
+    body = captured[:body]
+    assert_equal "2024-04-01", body["starts_on"]
+    assert_equal "2024-04-01", body["due_on"]
+  end
+
+  def test_update_clearing_only_starts_on_keeps_due_on
+    captured = stub_todo_get_and_put
+
+    @account.todos.update(todo_id: 456, starts_on: "")
+
+    body = captured[:body]
+    assert_equal "2024-03-01", body["due_on"]
+    assert_not_includes body.keys, "starts_on"
+  end
+
+  def test_edit_starts_on_without_due_date_becomes_due_on
+    captured = stub_todo_get_and_put(todo: full_todo("due_on" => nil, "starts_on" => nil))
+
+    @account.todos.edit(todo_id: 456) { |t| t.starts_on = "2024-04-01" }
+
+    body = captured[:body]
+    assert_equal "2024-04-01", body["starts_on"]
+    assert_equal "2024-04-01", body["due_on"]
+  end
+
+  def test_edit_nil_due_on_clears_starts_on
+    captured = stub_todo_get_and_put
+
+    @account.todos.edit(todo_id: 456) { |t| t.due_on = nil }
+
+    body = captured[:body]
+    assert_not_includes body.keys, "due_on"
+    assert_not_includes body.keys, "starts_on"
+  end
+
+  def test_get_todo_decodes_repetition_schedule
+    stub_get("/12345/todos/456.json", response_body: repeating_todo)
+
+    todo = @account.todos.get(todo_id: 456)
+
+    assert_equal "every_week", todo.dig("repetition_schedule", "frequency")
+    typed = Basecamp::Types::Todo.new(todo)
+    assert_kind_of Basecamp::Types::RecurrenceSchedule, typed.repetition_schedule
+    assert_equal "every_week", typed.repetition_schedule.frequency
+    assert_equal [ 1 ], typed.repetition_schedule.days
   end
 
   def test_edit_clears_description_and_ids_present_and_empty
@@ -394,7 +528,11 @@ class TodosServiceTest < Minitest::Test
     # empty. The call overlays an id list rather than a string so that no
     # writable string under test is overwritten by the caller.
     define_method("test_missing_#{field}_stays_genuinely_empty") do
-      captured = stub_todo_get_and_put(todo: full_todo.except(field))
+      # Basecamp never stores a start date without a due date, so a read with
+      # no due date carries no start date either (SPEC.md §5 Dates).
+      todo = full_todo.except(field)
+      todo = todo.except("starts_on") if field == "due_on"
+      captured = stub_todo_get_and_put(todo: todo)
 
       @account.todos.update(todo_id: 456, assignee_ids: [ 100 ])
 
@@ -408,7 +546,9 @@ class TodosServiceTest < Minitest::Test
     end
 
     define_method("test_nil_#{field}_stays_genuinely_empty") do
-      captured = stub_todo_get_and_put(todo: full_todo(field => nil))
+      todo = full_todo(field => nil)
+      todo = todo.except("starts_on") if field == "due_on"
+      captured = stub_todo_get_and_put(todo: todo)
 
       @account.todos.update(todo_id: 456, assignee_ids: [ 100 ])
 

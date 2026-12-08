@@ -598,6 +598,7 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
                 due_on: date_param(body, "due_on")?,
                 starts_on: date_param(body, "starts_on")?,
                 notify: optional_bool_param(body, "notify"),
+                repetition_schedule_attributes: repetition_schedule_param(body)?,
                 ..ReplaceTodoRequestContent::new(string_param(body, "content"))
             };
             unit(account.todos().replace(id("todoId"), &request).await)
@@ -699,6 +700,7 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
                 due_on: date_change_param(body, "due_on")?,
                 starts_on: date_change_param(body, "starts_on")?,
                 notify: optional_bool_param(body, "notify"),
+                repetition_schedule_attributes: repetition_schedule_param(body)?,
             };
             unit(account.todos().update(id("todoId"), &request).await)
         }
@@ -713,6 +715,7 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
             let due_on = date_change_param(body, "due_on")?;
             let starts_on = date_change_param(body, "starts_on")?;
             let notify = optional_bool_param(body, "notify");
+            let repetition_schedule_attributes = repetition_schedule_param(body)?;
             unit(
                 account
                     .todos()
@@ -743,6 +746,9 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
                         }
                         if let Some(notify) = notify {
                             fields.notify = notify;
+                        }
+                        if let Some(schedule) = repetition_schedule_attributes {
+                            fields.repetition_schedule_attributes = Some(schedule);
                         }
                         Ok(())
                     })
@@ -1722,6 +1728,24 @@ fn date_change_param(params: &Params, key: &str) -> Result<Option<DateChange>, E
         })
         .transpose()
 }
+/// A to-do's repetition schedule the fixture carries, decoded into the typed value the
+/// request sends: absent stays absent, and a shape the type cannot hold is a harness error
+/// rather than a silent drop.
+fn repetition_schedule_param(
+    params: &Params,
+) -> Result<Option<TodoRepetitionScheduleAttributes>, Error> {
+    params
+        .get("repetition_schedule_attributes")
+        .map(|value| {
+            serde_json::from_value(value.clone()).map_err(|error| {
+                harness(format!(
+                    "repetition_schedule_attributes={value} is not a schedule ({error})"
+                ))
+            })
+        })
+        .transpose()
+}
+
 /// A required integer read without rounding: a fixture id past 2^53 must survive.
 fn exact_int64(params: &Params, key: &str) -> Result<i64, Error> {
     match params.get(key) {

@@ -20,9 +20,14 @@ module Basecamp
       # setting it empty (+""+ for strings and dates, +[]+ for ID lists) —
       # there is no third state. +notify+ is a send directive, not todo
       # state: never populated from the current todo, sent only when true.
+      # +repetition_schedule_attributes+ is write-only in the same way: never
+      # populated from the current todo, +nil+ by default, and sent only when
+      # the block sets it, so leaving it unset keeps a repeating to-do's
+      # current schedule. A schedule whose +frequency+ is +""+ stops the to-do
+      # repeating: <tt>{ "schedule" => { "frequency" => "" } }</tt>.
       TodoFields = Struct.new(
         :content, :description, :assignee_ids, :completion_subscriber_ids,
-        :due_on, :starts_on, :notify,
+        :due_on, :starts_on, :notify, :repetition_schedule_attributes,
         keyword_init: true
       )
 
@@ -34,9 +39,14 @@ module Basecamp
       # GETs the current todo, overlays the explicitly-passed keyword
       # arguments, and PUTs the full representation back. An omitted
       # (+nil+) field is untouched, guaranteed; an explicitly-passed empty
-      # array clears. A repeating to-do's schedule is the exception: no
-      # argument carries it, and Basecamp ends the repetition on any update
-      # until it keeps a schedule the PUT doesn't mention (SPEC.md §5).
+      # array clears. A repeating to-do keeps its schedule unless
+      # +repetition_schedule_attributes+ is passed: the schedule is never sent
+      # back, and Basecamp keeps one a PUT doesn't mention.
+      #
+      # Dates follow what Basecamp stores (SPEC.md §5): clearing +due_on+
+      # clears +starts_on+ too, and a +starts_on+ on a to-do with no due date
+      # becomes its +due_on+ as well. Clearing both dates stops a repeating
+      # to-do.
       #
       # Not atomic — see the module docs for the GET→PUT race. Use
       # {#replace} to overwrite deliberately, or {#edit} to clear fields.
@@ -49,11 +59,16 @@ module Basecamp
       # @param notify [Boolean, nil] notify assignees about this write
       # @param due_on [String, nil] due date YYYY-MM-DD (nil = keep current)
       # @param starts_on [String, nil] start date YYYY-MM-DD (nil = keep current)
+      # @param repetition_schedule_attributes [Hash, Types::TodoRepetitionScheduleAttributes, nil]
+      #   how the to-do repeats, sent only when given (nil = keep the current
+      #   schedule). A schedule whose +frequency+ is +""+ stops the to-do
+      #   repeating: <tt>{ "schedule" => { "frequency" => "" } }</tt>.
       # @param request_options [RequestOptions, nil] per-call options (SPEC §13), passed to
       #   each generated call this makes (the read and the write)
       # @return [Hash] the updated todo
-      def update(todo_id:, content: nil, description: nil, assignee_ids: nil, completion_subscriber_ids: nil, notify: nil, due_on: nil, starts_on: nil, request_options: nil)
+      def update(todo_id:, content: nil, description: nil, assignee_ids: nil, completion_subscriber_ids: nil, notify: nil, due_on: nil, starts_on: nil, repetition_schedule_attributes: nil, request_options: nil)
         fields = fields_from_todo(get(todo_id: todo_id, request_options: MergeSafe.merge_read_options(request_options)))
+        had_due_on = !fields.due_on.to_s.empty?
         fields.content = content unless content.nil?
         fields.description = description unless description.nil?
         fields.assignee_ids = assignee_ids unless assignee_ids.nil?
@@ -61,7 +76,8 @@ module Basecamp
         fields.due_on = due_on unless due_on.nil?
         fields.starts_on = starts_on unless starts_on.nil?
         fields.notify = notify unless notify.nil?
-        put_fields(todo_id, fields, request_options)
+        fields.repetition_schedule_attributes = repetition_schedule_attributes unless repetition_schedule_attributes.nil?
+        put_fields(todo_id, settle_dates(fields, had_due_on), request_options)
       end
 
       # Applies a read-modify-write block to a todo: GETs the current todo,
@@ -69,6 +85,12 @@ module Basecamp
       # thing back. Clearing a field means setting it empty (+""+ / +[]+) —
       # an untouched field keeps its current value. If the block raises,
       # the edit aborts and nothing is written.
+      #
+      # Dates follow what Basecamp stores (SPEC.md §5): clearing +due_on+
+      # clears +starts_on+ too, and a +starts_on+ on a to-do with no due date
+      # becomes its +due_on+ as well. A repeating to-do keeps its schedule
+      # unless the block sets +repetition_schedule_attributes+; a schedule
+      # whose +frequency+ is +""+ stops it repeating.
       #
       # Not atomic — see the module docs for the GET→PUT race.
       #
@@ -87,8 +109,9 @@ module Basecamp
         raise ArgumentError, "edit requires a block" unless block_given?
 
         fields = fields_from_todo(get(todo_id: todo_id, request_options: MergeSafe.merge_read_options(request_options)))
+        had_due_on = !fields.due_on.to_s.empty?
         yield fields
-        put_fields(todo_id, fields, request_options)
+        put_fields(todo_id, settle_dates(fields, had_due_on), request_options)
       end
 
       private
@@ -118,10 +141,31 @@ module Basecamp
         )
       end
 
+      # Makes the dates the PUT sends the dates Basecamp will store. A to-do
+      # with a start date always has a due date: Basecamp's +Todo#starts_on=+
+      # fills a blank due date with the start date, and a blank due date
+      # clears the start date. So a start date left without a due date means
+      # one of two things. When the to-do had a due date, the write cleared
+      # it, and the start date goes with it. When it had none, the write set a
+      # start date, and the due date becomes that day too. Nothing else is
+      # touched: a start after the due date is left for the server's 422.
+      def settle_dates(fields, had_due_on)
+        if fields.due_on.to_s.empty? && !fields.starts_on.to_s.empty?
+          if had_due_on
+            fields.starts_on = ""
+          else
+            fields.due_on = fields.starts_on
+          end
+        end
+        fields
+      end
+
       # PUTs the full writable state via +replace+: content, description,
       # and both ID lists are always sent (empties included, so clears
       # survive); dates only when non-empty (the server clears an omitted
-      # date, and +""+ is a format error); notify only when true.
+      # date, and +""+ is a format error); notify only when true; the
+      # repetition schedule only when set (+nil+ is dropped by the generated
+      # call, so Basecamp keeps the current schedule).
       def put_fields(todo_id, fields, request_options = nil)
         %i[assignee_ids completion_subscriber_ids].each do |key|
           raise UsageError, "#{key} must be an array of person IDs; use [] to clear — a full write has no nil state" if fields[key].nil?
@@ -135,6 +179,7 @@ module Basecamp
           due_on: fields.due_on.to_s.empty? ? nil : fields.due_on,
           starts_on: fields.starts_on.to_s.empty? ? nil : fields.starts_on,
           notify: fields.notify ? true : nil,
+          repetition_schedule_attributes: fields.repetition_schedule_attributes,
           request_options: request_options
         )
       end

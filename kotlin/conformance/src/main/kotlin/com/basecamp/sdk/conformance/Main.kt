@@ -1809,6 +1809,7 @@ private suspend fun dispatchOperation(tc: TestCase, account: AccountClient): Dis
                 notify = rb?.get("notify")?.jsonPrimitive?.booleanOrNull,
                 dueOn = rb?.get("due_on")?.jsonPrimitive?.contentOrNull,
                 startsOn = rb?.get("starts_on")?.jsonPrimitive?.contentOrNull,
+                repetitionScheduleAttributes = rb?.get("repetition_schedule_attributes")?.jsonObject,
             ), requestOptionsOf(tc))
             DispatchResult()
         }
@@ -1960,6 +1961,7 @@ private suspend fun dispatchOperation(tc: TestCase, account: AccountClient): Dis
                 rb?.get("due_on")?.jsonPrimitive?.content?.let { dueOn = it }
                 rb?.get("starts_on")?.jsonPrimitive?.content?.let { startsOn = it }
                 rb?.get("notify")?.jsonPrimitive?.booleanOrNull?.let { notify = it }
+                rb?.get("repetition_schedule_attributes")?.jsonObject?.let { repetitionScheduleAttributes = it }
             }
             DispatchResult()
         }
@@ -1975,6 +1977,7 @@ private suspend fun dispatchOperation(tc: TestCase, account: AccountClient): Dis
                 notify = rb?.get("notify")?.jsonPrimitive?.booleanOrNull,
                 dueOn = rb?.get("due_on")?.jsonPrimitive?.contentOrNull,
                 startsOn = rb?.get("starts_on")?.jsonPrimitive?.contentOrNull,
+                repetitionScheduleAttributes = rb?.get("repetition_schedule_attributes")?.jsonObject,
             ))
             DispatchResult()
         }

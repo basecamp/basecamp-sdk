@@ -1837,3 +1837,249 @@ func TestTodosService_Complete_RetriesOn503(t *testing.T) {
 		t.Errorf("expected 2 attempts (initial 503 + 1 retry), got %d", attempts)
 	}
 }
+
+// todoRepetitionBodyJSON is a PUT or POST body's repetition_schedule_attributes
+// re-encoded as canonical JSON (sorted keys), so a test can compare the exact
+// wire shape.
+func todoRepetitionBodyJSON(t *testing.T, body map[string]any) string {
+	t.Helper()
+	v, ok := body["repetition_schedule_attributes"]
+	if !ok {
+		return "<absent>"
+	}
+	b, err := json.Marshal(v)
+	if err != nil {
+		t.Fatalf("marshal repetition_schedule_attributes: %v", err)
+	}
+	return string(b)
+}
+
+func TestTodo_DecodesRepetitionSchedule(t *testing.T) {
+	fixture := loadTodosFixture(t, "get.json")
+	svc, _ := testTodosCaptureServer(t, fixture, fixture, nil)
+
+	todo, err := svc.Get(context.Background(), 1069479520)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	rs := todo.RepetitionSchedule
+	if rs == nil {
+		t.Fatal("expected RepetitionSchedule decoded from the response, got nil")
+	}
+	if rs.Frequency != RecurrenceFrequencyEveryWeek || len(rs.Days) != 1 || rs.Days[0] != 4 ||
+		rs.StartDate != "2022-12-01" || rs.EndDate != "2023-06-30" || rs.WeekInterval != nil || rs.Duration != nil {
+		t.Errorf("unexpected RepetitionSchedule: %+v", *rs)
+	}
+
+	// A to-do that does not repeat reads back nil.
+	plain := patchTodoFixture(t, fixture, map[string]any{"repetition_schedule": nil})
+	svc, _ = testTodosCaptureServer(t, plain, plain, nil)
+	todo, err = svc.Get(context.Background(), 1069479520)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if todo.RepetitionSchedule != nil {
+		t.Errorf("expected nil RepetitionSchedule, got %+v", *todo.RepetitionSchedule)
+	}
+}
+
+func TestTodosService_UpdateSendsRepetitionScheduleOnlyWhenSet(t *testing.T) {
+	// The fixture's to-do repeats, so a leaked read shape would show.
+	fixture := loadTodosFixture(t, "get.json")
+
+	t.Run("unset keeps the schedule off the wire", func(t *testing.T) {
+		svc, reqs := testTodosCaptureServer(t, fixture, fixture, nil)
+		if _, err := svc.Update(context.Background(), 1069479520, &UpdateTodoRequest{Content: "x"}); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		body := (*reqs)[len(*reqs)-1].body
+		for _, key := range []string{"repetition_schedule_attributes", "repetition_schedule"} {
+			if _, ok := body[key]; ok {
+				t.Errorf("expected %s omitted, got %v", key, body[key])
+			}
+		}
+	})
+
+	t.Run("set is sent verbatim", func(t *testing.T) {
+		svc, reqs := testTodosCaptureServer(t, fixture, fixture, nil)
+		interval := 2
+		_, err := svc.Update(context.Background(), 1069479520, &UpdateTodoRequest{
+			RepetitionScheduleAttributes: &TodoRepetitionScheduleAttributes{
+				Schedule:     TodoRepetitionPattern{Frequency: RecurrenceFrequencyCustomWeek, WeekInterval: &interval},
+				RepeatsUntil: "2024-06-30",
+			},
+		})
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		body := (*reqs)[len(*reqs)-1].body
+		want := `{"repeats_until":"2024-06-30","schedule":{"frequency":"custom_week","week_interval":2}}`
+		if got := todoRepetitionBodyJSON(t, body); got != want {
+			t.Errorf("repetition_schedule_attributes = %s, want %s", got, want)
+		}
+		if _, ok := body["repetition_schedule"]; ok {
+			t.Errorf("expected the read shape never sent, got %v", body["repetition_schedule"])
+		}
+	})
+
+	t.Run("a blank frequency stops it", func(t *testing.T) {
+		svc, reqs := testTodosCaptureServer(t, fixture, fixture, nil)
+		_, err := svc.Update(context.Background(), 1069479520, &UpdateTodoRequest{
+			RepetitionScheduleAttributes: &TodoRepetitionScheduleAttributes{Schedule: TodoRepetitionPattern{Frequency: ""}},
+		})
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		body := (*reqs)[len(*reqs)-1].body
+		want := `{"schedule":{"frequency":""}}`
+		if got := todoRepetitionBodyJSON(t, body); got != want {
+			t.Errorf("repetition_schedule_attributes = %s, want %s", got, want)
+		}
+	})
+
+	t.Run("a malformed repeats_until is refused before the PUT", func(t *testing.T) {
+		svc, reqs := testTodosCaptureServer(t, fixture, fixture, nil)
+		_, err := svc.Update(context.Background(), 1069479520, &UpdateTodoRequest{
+			RepetitionScheduleAttributes: &TodoRepetitionScheduleAttributes{
+				Schedule:     TodoRepetitionPattern{Frequency: RecurrenceFrequencyEveryWeek},
+				RepeatsUntil: "June 30",
+			},
+		})
+		var sdkErr *Error
+		if !errors.As(err, &sdkErr) || sdkErr.Code != CodeUsage {
+			t.Fatalf("expected a usage error, got %v", err)
+		}
+		for _, r := range *reqs {
+			if r.method == "PUT" {
+				t.Fatal("expected no PUT after a usage error")
+			}
+		}
+	})
+}
+
+func TestTodosService_EditSendsRepetitionScheduleOnlyWhenSet(t *testing.T) {
+	fixture := loadTodosFixture(t, "get.json")
+
+	svc, reqs := testTodosCaptureServer(t, fixture, fixture, nil)
+	_, err := svc.Edit(context.Background(), 1069479520, func(f *TodoFields) error {
+		if f.RepetitionScheduleAttributes != nil {
+			t.Errorf("expected RepetitionScheduleAttributes unset from the GET, got %+v", *f.RepetitionScheduleAttributes)
+		}
+		f.Content = "x"
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if _, ok := (*reqs)[len(*reqs)-1].body["repetition_schedule_attributes"]; ok {
+		t.Error("expected repetition_schedule_attributes omitted when the closure leaves it unset")
+	}
+
+	svc, reqs = testTodosCaptureServer(t, fixture, fixture, nil)
+	_, err = svc.Edit(context.Background(), 1069479520, func(f *TodoFields) error {
+		f.RepetitionScheduleAttributes = &TodoRepetitionScheduleAttributes{Schedule: TodoRepetitionPattern{Frequency: ""}}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if got, want := todoRepetitionBodyJSON(t, (*reqs)[len(*reqs)-1].body), `{"schedule":{"frequency":""}}`; got != want {
+		t.Errorf("repetition_schedule_attributes = %s, want %s", got, want)
+	}
+}
+
+func TestTodosService_ReplaceAndCreateSendRepetitionSchedule(t *testing.T) {
+	fixture := loadTodosFixture(t, "get.json")
+	day := 15
+	interval := 3
+	attrs := &TodoRepetitionScheduleAttributes{
+		Schedule: TodoRepetitionPattern{Frequency: RecurrenceFrequencyCustomMonth, Days: []int{day}, MonthInterval: &interval},
+	}
+	want := `{"schedule":{"days":[15],"frequency":"custom_month","month_interval":3}}`
+
+	svc, reqs := testTodosCaptureServer(t, fixture, fixture, nil)
+	if _, err := svc.Replace(context.Background(), 1069479520, &ReplaceTodoRequest{Content: "x", RepetitionScheduleAttributes: attrs}); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if got := todoRepetitionBodyJSON(t, (*reqs)[0].body); got != want {
+		t.Errorf("replace repetition_schedule_attributes = %s, want %s", got, want)
+	}
+
+	var created map[string]any
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		created = decodeRequestBody(t, r)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(201)
+		w.Write(fixture)
+	}))
+	t.Cleanup(server.Close)
+	cfg := DefaultConfig()
+	cfg.BaseURL = server.URL
+	client := NewClient(cfg, &StaticTokenProvider{Token: "test-token"})
+	if _, err := client.ForAccount("99999").Todos().Create(context.Background(), 1, &CreateTodoRequest{Content: "x", RepetitionScheduleAttributes: attrs}); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if got := todoRepetitionBodyJSON(t, created); got != want {
+		t.Errorf("create repetition_schedule_attributes = %s, want %s", got, want)
+	}
+}
+
+func TestTodosService_UpdateSettlesDates(t *testing.T) {
+	fixture := loadTodosFixture(t, "get.json")
+
+	t.Run("a start date on an undated to-do becomes its due date too", func(t *testing.T) {
+		undated := patchTodoFixture(t, fixture, map[string]any{"due_on": nil, "starts_on": nil})
+		svc, reqs := testTodosCaptureServer(t, undated, fixture, nil)
+		if _, err := svc.Update(context.Background(), 1069479520, &UpdateTodoRequest{StartsOn: "2024-02-01"}); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		body := (*reqs)[len(*reqs)-1].body
+		if body["starts_on"] != "2024-02-01" || body["due_on"] != "2024-02-01" {
+			t.Errorf("expected starts_on and due_on 2024-02-01, got %v and %v", body["starts_on"], body["due_on"])
+		}
+	})
+
+	t.Run("a start date on a dated to-do keeps its due date", func(t *testing.T) {
+		svc, reqs := testTodosCaptureServer(t, fixture, fixture, nil)
+		if _, err := svc.Update(context.Background(), 1069479520, &UpdateTodoRequest{StartsOn: "2022-11-20"}); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		body := (*reqs)[len(*reqs)-1].body
+		if body["starts_on"] != "2022-11-20" || body["due_on"] != "2022-12-01" {
+			t.Errorf("expected starts_on 2022-11-20 and due_on 2022-12-01, got %v and %v", body["starts_on"], body["due_on"])
+		}
+	})
+}
+
+func TestTodosService_EditSettlesDates(t *testing.T) {
+	fixture := loadTodosFixture(t, "get.json")
+	dated := patchTodoFixture(t, fixture, map[string]any{"starts_on": "2022-11-20"})
+	undated := patchTodoFixture(t, fixture, map[string]any{"due_on": nil, "starts_on": nil})
+
+	cases := []struct {
+		name         string
+		get          []byte
+		edit         func(*TodoFields)
+		dueOn, start any // nil means omitted
+	}{
+		{"clearing the due date clears the start date too", dated, func(f *TodoFields) { f.DueOn = "" }, nil, nil},
+		{"clearing only the start date keeps the due date", dated, func(f *TodoFields) { f.StartsOn = "" }, "2022-12-01", nil},
+		{"a start date on an undated to-do becomes its due date too", undated, func(f *TodoFields) { f.StartsOn = "2024-02-01" }, "2024-02-01", "2024-02-01"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			svc, reqs := testTodosCaptureServer(t, tc.get, fixture, nil)
+			_, err := svc.Edit(context.Background(), 1069479520, func(f *TodoFields) error {
+				tc.edit(f)
+				return nil
+			})
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			body := (*reqs)[len(*reqs)-1].body
+			if body["due_on"] != tc.dueOn || body["starts_on"] != tc.start {
+				t.Errorf("due_on, starts_on = %v, %v; want %v, %v", body["due_on"], body["starts_on"], tc.dueOn, tc.start)
+			}
+		})
+	}
+}

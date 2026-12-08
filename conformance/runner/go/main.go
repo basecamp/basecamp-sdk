@@ -1742,7 +1742,12 @@ func executeOperation(ctx context.Context, account *basecamp.AccountClient, tc T
 		if ids, ok := getInt64SliceParam(tc.RequestBody, "completion_subscriber_ids"); ok {
 			req.CompletionSubscriberIDs = ids
 		}
-		_, err := account.Todos().Update(ctx, todoID, req)
+		repetition, err := todoRepetitionParam(tc.RequestBody)
+		if err != nil {
+			return operationResult{err: err}
+		}
+		req.RepetitionScheduleAttributes = repetition
+		_, err = account.Todos().Update(ctx, todoID, req)
 		return operationResult{err: err}
 
 	// Threads the three #641 members through the PUBLIC create request, which is
@@ -1883,7 +1888,11 @@ func executeOperation(ctx context.Context, account *basecamp.AccountClient, tc T
 		// edit closure, assigning each fixture requestBody key onto the
 		// corresponding TodoFields member (data-driven mutation).
 		todoID := getInt64Param(tc.PathParams, "todoId")
-		_, err := account.Todos().Edit(ctx, todoID, func(f *basecamp.TodoFields) error {
+		repetition, err := todoRepetitionParam(tc.RequestBody)
+		if err != nil {
+			return operationResult{err: err}
+		}
+		_, err = account.Todos().Edit(ctx, todoID, func(f *basecamp.TodoFields) error {
 			if _, ok := tc.RequestBody["content"]; ok {
 				f.Content = getStringParam(tc.RequestBody, "content")
 			}
@@ -1905,6 +1914,9 @@ func executeOperation(ctx context.Context, account *basecamp.AccountClient, tc T
 			if _, ok := tc.RequestBody["notify"]; ok {
 				f.Notify = getBoolParam(tc.RequestBody, "notify")
 			}
+			if repetition != nil {
+				f.RepetitionScheduleAttributes = repetition
+			}
 			return nil
 		})
 		return operationResult{err: err}
@@ -1924,7 +1936,12 @@ func executeOperation(ctx context.Context, account *basecamp.AccountClient, tc T
 		if ids, ok := getInt64SliceParam(tc.RequestBody, "completion_subscriber_ids"); ok {
 			req.CompletionSubscriberIDs = ids
 		}
-		_, err := account.Todos().Replace(ctx, todoID, req)
+		repetition, err := todoRepetitionParam(tc.RequestBody)
+		if err != nil {
+			return operationResult{err: err}
+		}
+		req.RepetitionScheduleAttributes = repetition
+		_, err = account.Todos().Replace(ctx, todoID, req)
 		return operationResult{err: err}
 
 	case "UpdateTodolist":
@@ -3236,6 +3253,25 @@ func digPath(obj map[string]interface{}, path string) (interface{}, bool) {
 		}
 	}
 	return current, true
+}
+
+// todoRepetitionParam decodes the fixture's repetition_schedule_attributes
+// into the SDK's typed value through its wire tags. Absent stays nil, so the
+// member is never sent unless the fixture names it.
+func todoRepetitionParam(body map[string]interface{}) (*basecamp.TodoRepetitionScheduleAttributes, error) {
+	raw, ok := body["repetition_schedule_attributes"]
+	if !ok {
+		return nil, nil
+	}
+	b, err := json.Marshal(raw)
+	if err != nil {
+		return nil, fmt.Errorf("repetition_schedule_attributes: %w", err)
+	}
+	var attrs basecamp.TodoRepetitionScheduleAttributes
+	if err := json.Unmarshal(b, &attrs); err != nil {
+		return nil, fmt.Errorf("repetition_schedule_attributes: %w", err)
+	}
+	return &attrs, nil
 }
 
 // jsonEqual compares two values by canonical JSON encoding, which handles

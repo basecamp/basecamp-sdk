@@ -17,6 +17,7 @@ from typing import Any
 from basecamp.errors import UsageError
 from basecamp.generated.services.todos import AsyncTodosService as _GeneratedAsyncTodosService
 from basecamp.generated.services.todos import TodosService as _GeneratedTodosService
+from basecamp.generated.types import TodoRepetitionScheduleAttributes
 from basecamp.request_options import RequestOptions
 from basecamp.services._merge_safe import require_mapping, revalidating, writable_id_list, writable_string
 
@@ -46,7 +47,31 @@ def _fields_from_todo(todo: dict[str, Any]) -> dict[str, Any]:
         # Send directive, not todo state: never populated from the current
         # todo; sent only when True.
         "notify": False,
+        # Write-only directive, like notify: the read shape
+        # (repetition_schedule) is not the write shape, so it is never
+        # populated from the current todo and sent only when set. Omitted,
+        # Basecamp keeps the current schedule.
+        "repetition_schedule_attributes": None,
     }
+
+
+def _settle_dates(fields: dict[str, Any], current_due_on: str) -> dict[str, Any]:
+    """Make the dates the PUT sends the dates Basecamp will store.
+
+    A to-do with a start date always has a due date: Basecamp's
+    ``Todo#starts_on=`` fills a blank due date with the start date, and a
+    blank due date clears the start date. So a start date left without a due
+    date means one of two things. When the to-do had a due date, the write
+    cleared it, and the start date goes with it. When it had none, the write
+    set a start date, and the due date becomes that day too. Nothing else is
+    adjusted (SPEC.md §5 "Dates").
+    """
+    if not fields["due_on"] and fields["starts_on"]:
+        if current_due_on:
+            fields["starts_on"] = ""
+        else:
+            fields["due_on"] = fields["starts_on"]
+    return fields
 
 
 def _replace_kwargs(fields: dict[str, Any]) -> dict[str, Any]:
@@ -55,7 +80,8 @@ def _replace_kwargs(fields: dict[str, Any]) -> dict[str, Any]:
     Content, description, and both ID lists are always sent (empties
     included, so clears survive the PUT); dates are sent only when
     non-empty (the server clears an omitted date, and ``""`` is a format
-    error); notify is sent only when True.
+    error); notify is sent only when True; the repetition schedule is
+    sent only when set, verbatim (a ``""`` frequency included).
     """
     for key in ("assignee_ids", "completion_subscriber_ids"):
         if fields[key] is None:
@@ -68,7 +94,14 @@ def _replace_kwargs(fields: dict[str, Any]) -> dict[str, Any]:
         "due_on": fields["due_on"] or None,
         "starts_on": fields["starts_on"] or None,
         "notify": True if fields["notify"] else None,
+        "repetition_schedule_attributes": _schedule_attributes(fields["repetition_schedule_attributes"]),
     }
+
+
+def _schedule_attributes(value: TodoRepetitionScheduleAttributes | None) -> dict[str, Any] | None:
+    # A plain dict for the generated transport's ``dict`` parameter. A copy,
+    # not a rewrite: a ``""`` frequency (stop repeating) goes out as is.
+    return None if value is None else dict(value)
 
 
 class _TodoEditBase:
@@ -80,6 +113,11 @@ class _TodoEditBase:
     ``notify``. Clearing a field means setting it empty (``""`` for
     strings and dates, ``[]`` for ID lists) — an untouched field keeps its
     current value.
+
+    ``repetition_schedule_attributes`` is write-only, like ``notify``: never
+    populated from the current todo (it starts as ``None``), and sent only
+    when set, so leaving it unset keeps a repeating to-do's schedule. A
+    schedule whose ``frequency`` is ``""`` stops the to-do repeating.
     """
 
     content: str
@@ -89,17 +127,23 @@ class _TodoEditBase:
     due_on: str
     starts_on: str
     notify: bool
+    repetition_schedule_attributes: TodoRepetitionScheduleAttributes | None
 
     def __init__(self, todo_id: int) -> None:
         self._todo_id = todo_id
+        self._current_due_on = ""
         self._result: dict[str, Any] | None = None
         self._completed = False
 
     def _load(self, todo: dict[str, Any]) -> None:
         for key, value in _fields_from_todo(todo).items():
             setattr(self, key, value)
+        self._current_due_on = self.due_on
 
     def _fields(self) -> dict[str, Any]:
+        return _settle_dates(self._raw_fields(), self._current_due_on)
+
+    def _raw_fields(self) -> dict[str, Any]:
         return {
             "content": self.content,
             "description": self.description,
@@ -108,6 +152,7 @@ class _TodoEditBase:
             "due_on": self.due_on,
             "starts_on": self.starts_on,
             "notify": self.notify,
+            "repetition_schedule_attributes": self.repetition_schedule_attributes,
         }
 
     @property
@@ -185,6 +230,7 @@ class TodosService(_GeneratedTodosService):
         notify: bool | None = None,
         due_on: str | None = None,
         starts_on: str | None = None,
+        repetition_schedule_attributes: TodoRepetitionScheduleAttributes | None = None,
         request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Set the given fields on a todo and preserve everything else.
@@ -192,18 +238,26 @@ class TodosService(_GeneratedTodosService):
         GETs the current todo, overlays the explicitly-passed keyword
         arguments, and PUTs the full representation back. An omitted
         (``None``) field is untouched, guaranteed; an explicitly-passed
-        empty list clears. A repeating to-do's schedule is the exception:
-        no argument carries it, and Basecamp ends the repetition on any
-        update until it keeps a schedule the PUT doesn't mention
-        (SPEC.md §5).
+        empty list clears. A repeating to-do keeps its schedule unless
+        ``repetition_schedule_attributes`` is passed: the schedule is never
+        sent back, and Basecamp keeps one a PUT doesn't mention. Passed, it is
+        sent verbatim and decides the schedule; a schedule whose
+        ``frequency`` is ``""`` stops the to-do repeating.
+
+        Dates follow what Basecamp stores (SPEC.md §5): clearing ``due_on``
+        clears ``starts_on`` too, and a ``starts_on`` on a to-do with no due
+        date becomes its ``due_on`` as well. Clearing both dates stops a
+        repeating to-do.
 
         Not atomic: a concurrent write between the GET and PUT is
         overwritten (last write wins for the whole representation; the
         window is one round-trip). Use :meth:`replace` to overwrite
         deliberately, or :meth:`edit` to clear fields.
         """
+        current = _fields_from_todo(self.get(todo_id=todo_id, request_options=revalidating(request_options)))
+        current_due_on = current["due_on"]
         fields = _overlay(
-            _fields_from_todo(self.get(todo_id=todo_id, request_options=revalidating(request_options))),
+            current,
             content=content,
             description=description,
             assignee_ids=assignee_ids,
@@ -211,8 +265,13 @@ class TodosService(_GeneratedTodosService):
             notify=notify,
             due_on=due_on,
             starts_on=starts_on,
+            repetition_schedule_attributes=repetition_schedule_attributes,
         )
-        return self.replace(todo_id=todo_id, request_options=request_options, **_replace_kwargs(fields))
+        return self.replace(
+            todo_id=todo_id,
+            request_options=request_options,
+            **_replace_kwargs(_settle_dates(fields, current_due_on)),
+        )
 
     def edit(self, *, todo_id: int, request_options: RequestOptions | None = None) -> TodoEdit:
         """Open a read-modify-write edit of a todo, as a context manager.
@@ -227,6 +286,12 @@ class TodosService(_GeneratedTodosService):
                 t.content = f"🚨 {t.content}"
                 t.due_on = ""  # clearing = setting empty on a full object
             updated = t.result
+
+        Dates follow what Basecamp stores (SPEC.md §5): clearing ``due_on``
+        clears ``starts_on`` too, and a ``starts_on`` on a to-do with no due
+        date becomes its ``due_on`` as well. A repeating to-do keeps its
+        schedule unless the block sets ``repetition_schedule_attributes``; a
+        schedule whose ``frequency`` is ``""`` stops it repeating.
 
         Not atomic: a concurrent write between the GET and PUT is
         overwritten (last write wins for the whole representation; the
@@ -249,11 +314,14 @@ class AsyncTodosService(_GeneratedAsyncTodosService):
         notify: bool | None = None,
         due_on: str | None = None,
         starts_on: str | None = None,
+        repetition_schedule_attributes: TodoRepetitionScheduleAttributes | None = None,
         request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Async twin of :meth:`TodosService.update`."""
+        current = _fields_from_todo(await self.get(todo_id=todo_id, request_options=revalidating(request_options)))
+        current_due_on = current["due_on"]
         fields = _overlay(
-            _fields_from_todo(await self.get(todo_id=todo_id, request_options=revalidating(request_options))),
+            current,
             content=content,
             description=description,
             assignee_ids=assignee_ids,
@@ -261,8 +329,13 @@ class AsyncTodosService(_GeneratedAsyncTodosService):
             notify=notify,
             due_on=due_on,
             starts_on=starts_on,
+            repetition_schedule_attributes=repetition_schedule_attributes,
         )
-        return await self.replace(todo_id=todo_id, request_options=request_options, **_replace_kwargs(fields))
+        return await self.replace(
+            todo_id=todo_id,
+            request_options=request_options,
+            **_replace_kwargs(_settle_dates(fields, current_due_on)),
+        )
 
     def edit(self, *, todo_id: int, request_options: RequestOptions | None = None) -> AsyncTodoEdit:
         """Async twin of :meth:`TodosService.edit`, for ``async with``::

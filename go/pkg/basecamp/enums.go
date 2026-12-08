@@ -210,8 +210,9 @@ const (
 	RecordingTypeVault                     RecordingType = generated.RecordingTypeVault
 )
 
-// RecurrenceFrequency is how often a recurring schedule entry repeats
-// (ScheduleEntryRecurrence.Frequency, RecurrenceSchedule.Frequency).
+// RecurrenceFrequency is how often a recurring schedule entry or repeating
+// to-do repeats (ScheduleEntryRecurrence.Frequency,
+// RecurrenceSchedule.Frequency, TodoRepetitionPattern.Frequency).
 type RecurrenceFrequency = generated.RecurrenceFrequency
 
 // RecurrenceFrequency values.
