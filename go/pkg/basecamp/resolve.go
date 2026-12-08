@@ -42,8 +42,8 @@ const (
 // malformed WithOrigins argument is an error.
 type ResolvedURL struct {
 	Outcome ResolveOutcome `json:"outcome"`
-	// AccountID is the account the path names, as a decimal with no leading
-	// zeros: set for ResolvedResource and ResolvedOtherAccount, and for
+	// AccountID is the account the path names, as bc3 writes it in a path:
+	// its decimal id, zero-padded to seven digits. Set for ResolvedResource and ResolvedOtherAccount, and for
 	// ResolvedUnrecognized when the path named this client's account.
 	AccountID string `json:"account_id,omitempty"`
 	// Resource is set for ResolvedResource only.
@@ -56,8 +56,8 @@ type ResourceRef struct {
 	Kind ResourceKind `json:"kind"`
 	// Operation is the generated operation id, e.g. "GetTodo".
 	Operation string `json:"operation"`
-	// BucketID is the project the URL is scoped by, or the project itself for
-	// a Project; nil when the URL names none.
+	// BucketID is the project the URL is scoped by ({bucketId}); nil when the
+	// URL names none. A Project's own id is its projectId param.
 	BucketID *int64 `json:"bucket_id,omitempty"`
 	// Params are the operation's path labels other than accountId, in the
 	// operation's order, named as the operation names them.
@@ -317,7 +317,13 @@ func resolveRaw(raw string, accepted map[string]bool, accountID string) Resolved
 	if account == "" {
 		return ResolvedURL{Outcome: ResolvedUnrecognized}
 	}
-	if account != strings.TrimLeft(accountID, "0") {
+	same := account == strings.TrimLeft(accountID, "0")
+	// The id as bc3 writes it in a path, padded to seven digits (AccountSlug's
+	// "%07d"), so a client built from it addresses the same account.
+	if len(account) < 7 {
+		account = strings.Repeat("0", 7-len(account)) + account
+	}
+	if !same {
 		return ResolvedURL{Outcome: ResolvedOtherAccount, AccountID: account}
 	}
 
@@ -343,8 +349,6 @@ func resolveRaw(raw string, accepted map[string]bool, accountID string) Resolved
 			}
 			if b, ok := values["bucketId"]; ok {
 				ref.BucketID = &b.ID
-			} else if route.kind == ResourceKindProject {
-				ref.BucketID = &values["projectId"].ID
 			}
 			// Step 7.
 			if digits, ok := strings.CutPrefix(fragment, "__recording_"); ok {

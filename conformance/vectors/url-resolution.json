@@ -737,7 +737,6 @@
         "kind": "Project",
         "operation": "GetProject",
         "account_id": "1234567",
-        "bucket_id": 2000001,
         "params": [
           {
             "name": "projectId",
@@ -1585,7 +1584,6 @@
         "kind": "Project",
         "operation": "GetProject",
         "account_id": "1234567",
-        "bucket_id": 2000001,
         "params": [
           {
             "name": "projectId",
@@ -3429,7 +3427,6 @@
         "kind": "Project",
         "operation": "GetProject",
         "account_id": "1234567",
-        "bucket_id": 2000001,
         "params": [
           {
             "name": "projectId",
@@ -3446,7 +3443,6 @@
         "kind": "Project",
         "operation": "GetProject",
         "account_id": "1234567",
-        "bucket_id": 2000001,
         "params": [
           {
             "name": "projectId",
@@ -5055,7 +5051,7 @@
       "url": "https://app.basecamp.com/0001234/buckets/2000001/todos/2000002",
       "expect": {
         "outcome": "other_account",
-        "account_id": "1234"
+        "account_id": "0001234"
       }
     },
     {
@@ -5778,6 +5774,14 @@
       "expect": {
         "outcome": "unrecognized",
         "account_id": "1234567"
+      }
+    },
+    {
+      "name": "over-padded slug of another account",
+      "url": "https://app.basecamp.com/007654321/buckets/2000001/todos/2000002",
+      "expect": {
+        "outcome": "other_account",
+        "account_id": "7654321"
       }
     }
   ]
