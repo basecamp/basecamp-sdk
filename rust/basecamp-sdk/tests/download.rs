@@ -572,60 +572,233 @@ async fn a_named_signed_download_client_carries_hop_two_under_an_executor() {
     assert_bare(&storage).await;
 }
 
-#[tokio::test]
-async fn the_configured_timeout_bounds_hop_two_on_a_caller_http_client() {
-    let (api, storage) = api_and_storage(Duration::from_secs(30)).await;
-    let caller = Stamping::new();
-    let account = basecamp_sdk::Client::builder(
-        no_jitter()
-            .with_base_url(api.uri())
-            .with_timeout(Duration::from_millis(300)),
-    )
-    .access_token("t")
-    .http_client(caller.clone())
-    .build()
-    .unwrap()
-    .for_account("999");
+/// The bound the hop-2 tests configure: short, so nothing sleeps long, and wide enough that a
+/// loaded host does not trip it.
+const BOUND: Duration = Duration::from_millis(500);
+
+/// Which client carries a download's second hop.
+#[derive(Clone, Copy, Debug)]
+enum HopTwo {
+    /// The one the SDK builds beside its shipped client.
+    Shipped,
+    /// The one the SDK builds beside a caller's [`ClientBuilder::http_client`].
+    BesideCaller,
+    /// A named [`ClientBuilder::signed_download_client`] that applies no bound of its own.
+    Named,
+}
+
+async fn hop_two_account(
+    via: HopTwo,
+    storage: &support::Storage,
+) -> (MockServer, basecamp_sdk::AccountClient) {
+    let api = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/999999999/blobs/abcd1234/download/logo.png"))
+        .respond_with(
+            ResponseTemplate::new(302).insert_header("Location", storage.signed_url().as_str()),
+        )
+        .mount(&api)
+        .await;
+    let builder =
+        basecamp_sdk::Client::builder(no_jitter().with_base_url(api.uri()).with_timeout(BOUND))
+            .access_token("t");
+    let builder = match via {
+        HopTwo::Shipped => builder,
+        HopTwo::BesideCaller => builder.http_client(Stamping::new()),
+        HopTwo::Named => builder.signed_download_client(
+            basecamp_sdk::http::ReqwestClient::with_timeout(Duration::from_secs(86_400)).unwrap(),
+        ),
+    };
+    let account = builder.build().unwrap().for_account("999");
+    (api, account)
+}
+
+/// Downloads through `via` from a storage host serving as `serve`, and how long it took.
+async fn hop_two(
+    via: HopTwo,
+    serve: support::Serve,
+) -> (
+    Result<basecamp_sdk::DownloadResult, basecamp_sdk::Error>,
+    Duration,
+) {
+    let storage = support::storage(serve).await;
+    let (api, account) = hop_two_account(via, &storage).await;
     let started = std::time::Instant::now();
-    let error = tokio::time::timeout(
-        Duration::from_secs(10),
+    let outcome = tokio::time::timeout(
+        Duration::from_secs(30),
         account.download_url(&blob_url(&api)),
     )
     .await
-    .expect("hop 2 was not bounded by the configured timeout")
-    .unwrap_err();
-    assert!(started.elapsed() < Duration::from_secs(5));
-    assert_eq!(error.code(), ErrorCode::Network);
+    .unwrap_or_else(|_| panic!("hop 2 on {via:?} was never bounded"));
+    (outcome, started.elapsed())
+}
+
+/// A stalled hop 2 fails, within the bound and with slack, as a timed-out network error that
+/// names the storage host's origin and nothing past it.
+fn assert_stalled(
+    via: HopTwo,
+    outcome: Result<basecamp_sdk::DownloadResult, basecamp_sdk::Error>,
+    took: Duration,
+    phase: &str,
+) {
+    let error = outcome.expect_err("a stalled hop 2 succeeded");
+    assert!(
+        took >= BOUND,
+        "{via:?}: failed in {took:?}, before the bound"
+    );
+    assert!(took < BOUND * 10, "{via:?}: took {took:?}");
+    assert_eq!(error.code(), ErrorCode::Network, "{via:?}: {error:?}");
+    assert!(error.is_timeout(), "{via:?}: {error:?}");
+    let shown = format!("{error} {error:?}");
+    assert!(shown.contains(phase), "{via:?}: {shown}");
+    assert!(shown.contains("http://127.0.0.1:"), "{via:?}: {shown}");
+    for secret in ["SECRET", "X-Amz-Signature", "/signed"] {
+        assert!(
+            !shown.contains(secret),
+            "{via:?} rendered {secret}: {shown}"
+        );
+    }
+}
+
+const ALL: [HopTwo; 3] = [HopTwo::Shipped, HopTwo::BesideCaller, HopTwo::Named];
+
+/// SPEC §14 "Hop Transports": a storage host that takes the request and never answers is
+/// cut off after the configured timeout, on whichever client carries hop 2.
+#[tokio::test]
+async fn hop_two_waiting_for_an_answer_is_bounded_by_the_configured_timeout() {
+    for via in ALL {
+        let (outcome, took) = hop_two(via, support::Serve::Hold).await;
+        assert_stalled(
+            via,
+            outcome,
+            took,
+            "waiting for the storage service to answer",
+        );
+    }
+}
+
+/// A body that stops arriving partway is cut off after the configured timeout of silence.
+#[tokio::test]
+async fn a_hop_two_body_that_stalls_is_bounded_by_the_configured_timeout() {
+    for via in ALL {
+        let serve = support::Serve::Stall {
+            chunks: 3,
+            size: 64,
+            every: Duration::from_millis(50),
+        };
+        let (outcome, took) = hop_two(via, serve).await;
+        assert_stalled(via, outcome, took, "stalled reading the file");
+    }
+}
+
+/// The bound is on silence, not on the whole download: a file that keeps arriving, each piece
+/// well inside the bound, downloads whole however long it takes in all.
+#[tokio::test]
+async fn a_slow_but_progressing_hop_two_is_not_cut_off() {
+    for via in ALL {
+        let serve = support::Serve::Dribble {
+            chunks: 30,
+            size: 100,
+            every: Duration::from_millis(50),
+        };
+        let (outcome, took) = hop_two(via, serve).await;
+        let result = outcome.unwrap_or_else(|error| panic!("{via:?}: {error:?}"));
+        assert_eq!(result.body.len(), 3000, "{via:?}");
+        assert!(result.body.iter().all(|&byte| byte == b'x'), "{via:?}");
+        assert!(took > BOUND * 2, "{via:?}: took only {took:?}");
+    }
+}
+
+/// A scripted client, named the hop-2 transport too, bounded by [`BOUND`], whose hop 1
+/// redirects to a signed URL and whose hop 2 answers with `body`.
+fn scripted_hop_two(body: Answer) -> basecamp_sdk::AccountClient {
+    scripted_hop_two_within(body, BOUND)
+}
+
+fn scripted_hop_two_within(body: Answer, timeout: Duration) -> basecamp_sdk::AccountClient {
+    let script = Scripted::new(vec![
+        Answer::Status(
+            302,
+            vec![(
+                "location",
+                "https://3.basecampapi.com/signed/logo.png?X-Amz-Signature=SECRET",
+            )],
+            "",
+        ),
+        body,
+    ]);
+    basecamp_sdk::Client::builder(
+        no_jitter()
+            .with_base_url("https://3.basecampapi.com")
+            .with_timeout(timeout),
+    )
+    .access_token("test-token")
+    .http_client(script.clone())
+    .signed_download_client(script)
+    .build()
+    .unwrap()
+    .for_account("999")
+}
+
+fn assert_renders_only_the_origin(error: &basecamp_sdk::Error) {
+    let shown = format!("{error} {error:?}");
+    for secret in ["SECRET", "X-Amz-Signature", "/signed"] {
+        assert!(!shown.contains(secret), "rendered {secret}: {shown}");
+    }
+}
+
+/// A named transport's body that is always ready with an empty piece makes no progress, and
+/// is cut off after the configured timeout like any stalled body. It runs on a thread of its
+/// own, joined on the wall clock: a download that spins without yielding would never let a
+/// tokio timer fire, so only an outside clock can fail it.
+#[test]
+fn a_named_hop_two_body_of_endless_empty_pieces_is_bounded() {
+    let started = std::time::Instant::now();
+    let (sent, outcome) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let result =
+            runtime.block_on(scripted_hop_two(Answer::EmptyChunks(200)).download_url(
+                "https://3.basecampapi.com/999999999/blobs/abcd1234/download/logo.png",
+            ));
+        let _ = sent.send(result.map(|_| ()));
+    });
+    let error = outcome
+        .recv_timeout(Duration::from_secs(30))
+        .expect("an always-ready empty body was never bounded")
+        .expect_err("an always-ready empty body succeeded");
+    let took = started.elapsed();
+    assert!(took >= BOUND, "failed in {took:?}, before the bound");
+    assert!(took < BOUND * 10, "took {took:?}");
+    assert_eq!(error.code(), ErrorCode::Network, "{error:?}");
     assert!(error.is_timeout(), "{error:?}");
-    assert!(!error.message().contains("SECRET"), "{}", error.message());
-    assert!(!error.message().contains("/signed"), "{}", error.message());
-    assert_eq!(caller.sent(), 1);
-    drop(storage);
+    assert!(!error.is_deadline_exceeded(), "{error:?}");
+    assert!(
+        format!("{error} {error:?}").contains("stalled reading the file"),
+        "{error:?}"
+    );
+    assert_renders_only_the_origin(&error);
+}
+
+/// A named transport's body read that reports the operation deadline is the deadline still.
+#[tokio::test]
+async fn a_named_hop_two_body_reporting_the_deadline_stays_the_deadline() {
+    let error = scripted_hop_two(Answer::DeadlineBody(200))
+        .download_url("https://3.basecampapi.com/999999999/blobs/abcd1234/download/logo.png")
+        .await
+        .expect_err("a body reporting the deadline succeeded");
+    assert!(error.is_deadline_exceeded(), "{error:?}");
+    assert_renders_only_the_origin(&error);
 }
 
 #[tokio::test]
-async fn the_configured_timeout_bounds_hop_two_on_a_named_signed_download_client() {
-    let (api, _storage) = api_and_storage(Duration::from_secs(30)).await;
-    let slow =
-        basecamp_sdk::http::ReqwestClient::with_timeout(Duration::from_secs(86_400)).unwrap();
-    let account = basecamp_sdk::Client::builder(
-        no_jitter()
-            .with_base_url(api.uri())
-            .with_timeout(Duration::from_millis(300)),
-    )
-    .access_token("t")
-    .signed_download_client(slow)
-    .build()
-    .unwrap()
-    .for_account("999");
-    let error = tokio::time::timeout(
-        Duration::from_secs(10),
-        account.download_url(&blob_url(&api)),
-    )
-    .await
-    .expect("hop 2 was not bounded by the configured timeout")
-    .unwrap_err();
-    assert_eq!(error.code(), ErrorCode::Network);
-    assert!(error.is_timeout(), "{error:?}");
-    assert!(!error.message().contains("SECRET"), "{}", error.message());
+async fn a_timeout_too_large_for_the_clock_leaves_hop_two_unbounded() {
+    let result = scripted_hop_two_within(Answer::Status(200, vec![], "file"), Duration::MAX)
+        .download_url("https://3.basecampapi.com/999999999/blobs/abcd1234/download/logo.png")
+        .await
+        .expect("a huge timeout failed the download");
+    assert_eq!(&result.body[..], b"file");
 }

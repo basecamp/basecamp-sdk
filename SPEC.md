@@ -3272,7 +3272,7 @@ other API request on that client is. Only the redirect policy differs: hop 1 nev
 **Hop 2 is not an API request** and must carry no credential, so it never goes through the
 executor and gets none of the caller's request-level layers, which are where an app adds its own
 credentials (an auth plugin, a cookie jar, default headers, middleware, a wrapping `fetch`). It runs
-on a transport the SDK builds, bounded by the SDK's configured timeout. The caller's own object
+on a transport the SDK builds, bounded as "Hop-2 Bounds" below says. The caller's own object
 carries it only where the SDK's injection point is the connection layer alone, below every place an
 app authenticates (Kotlin's engine, Python's httpx transport, Ruby's adapter with the connection's
 TLS and proxy), or where the caller names a hop-2 transport explicitly. Where the injection point is
@@ -3284,12 +3284,12 @@ proxy, TLS and timeouts), and offers a named seam for the rest:
 | SDK | Hop-2 seam | Default |
 |---|---|---|
 | Swift | `Transport.signedDownloadTransport`; `BasecampClient(executor:…, signedDownloadTransport:)` | a shared bare `URLSession`; `URLSessionTransport(session:)` derives one from its session's configuration |
-| Rust | `ClientBuilder::signed_download_client` | the shipped reqwest client, built with `Config::timeout` |
-| TypeScript | `signedDownloadFetch` | `globalThis.fetch` |
+| Rust | `ClientBuilder::signed_download_client` | a reqwest client the SDK builds beside the shipped one, with `connect_timeout` and no total timeout (Hop-2 Bounds) |
+| TypeScript | `signedDownloadFetch` | `globalThis.fetch` (undici in Node; the browser's own `fetch` in a browser) |
 
-A named hop-2 transport receives only the bare signed GET, carrying the SDK's timeout (an abort
-signal, `timeoutInterval`, a timeout the SDK enforces around the call in Rust); where the SDK hands
-the timeout to the transport rather than enforcing it, a transport that ignores it isn't bounded.
+A named hop-2 transport receives only the bare signed GET, carrying the SDK's bounds (an abort
+signal, `timeoutInterval`, the idle bounds the SDK enforces around the call in Rust); where the SDK hands
+a bound to the transport rather than enforcing it, a transport that ignores it isn't bounded.
 Where the SDK has to build hop 2's transport and the platform has none to build it on (Kotlin and
 Rust without a bundled HTTP stack, TypeScript without a global `fetch`), a download that redirects
 fails with `usage`, raised before hop 2 is sent and never as `network`, since no retry would find a
@@ -3308,23 +3308,77 @@ tokens, so its `loadTokens` runs again, and a refresh on hop 1 isn't seen by the
 `ResponseException` from the caller's own response validator is taken as its response. Ktor's
 `followRedirects` governs only the `HttpRedirect` it installs itself, so a caller's explicit
 `HttpRedirect` would follow hop 1's redirect to the storage host with every plugin aboard: on such a
-client hop 1 runs on the engine alone, as hop 2 does, authenticated by the SDK. Hop 2 runs on `HttpClient(engine)` with no plugins, `followRedirects = false` and
-`BasecampConfig.timeout`. `DefaultExecutor` sends hop 1 the same way on its own client. Under an
-app executor, hop 2 runs on a client built on first use from the classpath's engine; with none on
+client hop 1 runs on the engine alone, as hop 2 does, authenticated by the SDK. Hop 2 runs on `HttpClient(engine)` with no plugin but `HttpTimeout` (no request cap; connect and
+socket at the configured timeout, the engine's own when it is infinite; none on an engine without the
+timeout capability; see Hop-2 Bounds), `followRedirects = false`. `DefaultExecutor` sends hop 1 the same way on its own client. Under an
+app executor, hop 2 runs on a client built the same way on first use from the classpath's engine (no
+`HttpTimeout` there either when that engine lacks the capability); with none on
 the classpath, the download fails with `BasecampException.Usage` naming the remedies: add an
 engine, or have the executor follow the redirect.
+
+#### Hop-2 Bounds
+
+Hop 2 is bounded in every phase where no bytes move, and **never as a whole**. Its body is a file of
+any size on a link of any speed, so a timeout over the whole transfer fails a large download that is
+still arriving — the failure this section exists to rule out. The phases: connecting (TCP, TLS, an
+HTTPS proxy's `CONNECT`); waiting for the answer once the request is sent; and the body, where a
+stall is a gap with no bytes for the bound, re-armed by every chunk. A body stall fails the hop: the
+body is the payload. Where the body is handed to the caller as a stream (Go, TypeScript), time the
+caller spends not reading it counts for nothing; elsewhere the SDK reads it whole. A bound that
+lapses is the SDK's `network` error, retryable as every network error is; the SDK itself still never
+retries hop 2 (step 4a), so a caller that retries the download re-runs hop 1. It renders no part of
+the signed URL beyond what step 4a allows, and where the SDK can tell, names the phase
+(`stalled: no bytes moved for 2m0s while reading the file from the storage service`).
+
+The bound is the SDK's configured timeout (default 30 s), applied as an idle timer rather than a cap,
+wherever the SDK has one that hop 2 already honoured; Go's configured timeout is a whole-request
+`http.Client.Timeout`, which hop 2 has always run without, so Go uses a fixed stall bound instead:
+
+| SDK | Connect / TLS / proxy `CONNECT` | Answer, then body | Phase named |
+|---|---|---|---|
+| Go | a stall watchdog, 2 min, armed before the dial and cancelling the request's context, until the request is sent; `newSignedTransport` sets no bound of its own and keeps whatever the process set on `http.DefaultTransport` (by default dial 30 s, TLS 10 s), and net/http's own one-minute `CONNECT` bound | the same watchdog, re-armed once the request is sent; over the body it runs only inside the caller's `Read` | yes |
+| TypeScript | in Node, undici's connect timeout, 10 s for TCP and TLS together; the SDK's `requestTimeoutMs` until headers covers all three | `requestTimeoutMs` until headers; then, in Node, undici's `bodyTimeout` (300 s idle, paused only while the stream applies backpressure, so time a caller spends before reading an answer smaller than undici's buffer still counts) | no |
+| Python | httpx `connect` (TCP and TLS); a proxy `CONNECT` under `write`/`read` | httpx `read`, per socket read | no |
+| Ruby | Net::HTTP `open_timeout` (TCP, then TLS, each its own budget); `CONNECT` under `read`/`write` | `read_timeout`, per read wait | no |
+| Swift | `timeoutInterval`, URLSession's idle timer, over every phase | the same | no |
+| Kotlin | the engine's connect and socket timeouts; the SDK's own timer until headers, on any engine, one budget for connecting and the answer | the SDK's per-read bound; no `requestTimeoutMillis` | yes |
+| Rust | `connect_timeout` (TCP, TLS and `CONNECT` together) on the SDK-built client; the SDK's bound until headers, one budget for connecting and the answer | the SDK's bound per chunk with bytes in it, on any hop-2 client | yes |
+
+Known limits, each a platform's and not argued away: TypeScript's body bound is undici's 300 s,
+which no option of the platform `fetch` can shorten without a dispatcher, and in a browser the body
+has only the browser's own bounds (a browser reaches hop 2 only through an executor that hands back
+the redirect, since its `fetch` hides a manual redirect's `Location`); Ruby's and Python's timers
+restart on every read wait, so a peer that dribbles a byte per wait is never cut off (it is still
+progressing); in Kotlin and Rust connecting and waiting for the answer share one budget, since
+neither SDK sees the request leave on every engine, so a slow handshake leaves less for the answer;
+TypeScript's body failures (a stall, a reset) reach the caller as undici's own stream error, not the
+SDK's, since the body is handed over as the platform's stream; Go counts the bytes its caller reads, which for a gzip-encoded answer net/http has decoded: the
+decoder can hold up to 32 KiB of output back, so a decoded rate under 32 KiB per 2 min (about
+270 B/s) reads as a stall, and over HTTP/2 a body read that must send flow-control credit on a
+connection whose writes block waits in net/http's own write path, which the watchdog's cancellation
+does not interrupt, and a dial the watchdog cuts short ends the request but not the dial, which
+net/http lets run on, detached from the request, under the transport's own dial and TLS bounds as
+the process set them; Rust's `Config::operation_deadline`, when the caller sets one, bounds the
+whole download, hop 2 included, as the caller's own cap; Swift inherits a derived session's `timeoutIntervalForResource` (7 days unless the
+app's own configuration shortened it, which is the app's choice for its own requests too); a caller's
+named transport (`signedDownloadFetch`, `signedDownloadTransport`, Python's `transport=`, Ruby's
+adapter, Kotlin's engine — an OkHttp client's own `callTimeout` among them) keeps whatever its own stack does, beneath the bounds the SDK enforces itself. That is the whole
+guarantee for anything the caller or the process supplies, a dialer installed on Go's
+`http.DefaultTransport` included: the SDK bounds what it enforces itself, and how the caller's
+object behaves beneath those bounds is the caller's. Hop 1 is an
+API request and keeps its own bounds.
 
 **Conformance.** Each SDK against this section (Go as of #1183):
 
 | SDK | Hop 1 | Hop 2 | Notes; known exceptions marked ✗ |
 |---|---|---|---|
-| Go | executor, else `WithHTTPClient`'s client or `WithTransport`'s transport | `newDefaultTransport()`, never the caller's | ✗ hop 1 and hop 2 carry no timeout (`Timeout: 0`, for the streamed body) |
+| Go | executor, else `WithHTTPClient`'s client or `WithTransport`'s transport | `newSignedTransport()`, never the caller's | ✗ hop 1 carries no timeout (`Timeout: 0`, for the streamed body); hop 2 is bounded per Hop-2 Bounds |
 | TypeScript | executor, else the caller's `fetch`, `redirect: "manual"` | `signedDownloadFetch`, else `globalThis.fetch`; `requestTimeoutMs` until headers, and the call's signal | hop 1 on a caller's `fetch` keeps `requestTimeoutMs`, as every TypeScript API request does |
 | Python | executor, else the SDK's httpx client over the caller's `transport=` | a fresh bare client over the caller's `transport=`, never closed by the SDK; else SDK-built | a transport that adds a credential itself carries it to storage; httpx authenticates above the transport (`auth=`), so that is the app's choice |
 | Ruby | executor, else the Faraday connection with the caller's `faraday:` setup | a bare connection with the caller's adapter, TLS and proxy, no middleware; under an executor, `Faraday.default_adapter` | ✗ an adapter that follows redirects itself follows on hop 2 (Hop-2 Redirect Policy) |
 | Swift | executor, else the caller's `Transport` | `signedDownloadTransport` | hop 1 on a caller's `Transport` keeps `timeoutInterval`, as every Swift API request does; a delegate's pinning or client certificate doesn't reach the derived hop-2 session |
 | Kotlin | executor, else the caller's configuration replayed without redirects | the engine alone | under an app executor, hop 2 uses the classpath's engine, not a wrapped `DefaultExecutor`'s |
-| Rust | executor, else `ClientBuilder::http_client` | `signed_download_client`, else the shipped client; without the `reqwest` feature and a named client, `usage` | `Config::timeout` bounds the whole hop-2 transfer, body included (reqwest's timeout is total) |
+| Rust | executor, else `ClientBuilder::http_client` | `signed_download_client`, else a client built beside the shipped one with no total timeout; without the `reqwest` feature and a named client, `usage` | a named client's own total `timeout` still caps every download it carries |
 
 ### DownloadResult RECORD
 

@@ -67,7 +67,7 @@ pub(crate) struct Shared {
     /// one (SPEC §13 "Request Executor"); `None` is the default stack.
     pub(crate) executor: Option<Arc<dyn RequestExecutor>>,
     /// What a download's signed second hop goes out on (SPEC §14 "Hop Transports"): the
-    /// caller's [`ClientBuilder::signed_download_client`], else a bare shipped client, else
+    /// caller's [`ClientBuilder::signed_download_client`], else a bare client the SDK builds, else
     /// nothing, and the download fails with `usage`. Never the caller's
     /// [`ClientBuilder::http_client`], which carries their own credentials and layers.
     pub(crate) signed_download: Option<Arc<dyn HttpClient>>,
@@ -197,7 +197,7 @@ impl ClientBuilder {
     /// A download's second hop, the signed storage URL, never goes out on it (SPEC §14 "Hop
     /// Transports"): that URL is itself the credential, and this client may add credentials,
     /// cookies or headers of its own to whatever it sends. Hop 2 goes on a bare client the
-    /// SDK builds with the configured timeout (the `reqwest` feature), or on the one named
+    /// SDK builds (the `reqwest` feature), or on the one named
     /// with [`ClientBuilder::signed_download_client`]. So this client's proxy, TLS roots or
     /// pinning do not reach hop 2 unless that one carries them too; without the `reqwest`
     /// feature and without that one, a download that redirects fails with `usage`.
@@ -219,8 +219,8 @@ impl ClientBuilder {
     /// A download's first hop is one `execute`; a redirect it answers is followed by the
     /// SDK, and that second hop (the signed storage URL) never goes through the executor
     /// (SPEC §14 "Hop Transports"). It goes out bare on the client named with
-    /// [`ClientBuilder::signed_download_client`], else on one the SDK builds with the
-    /// configured timeout (the `reqwest` feature). With neither, a download whose first hop
+    /// [`ClientBuilder::signed_download_client`], else on one the SDK builds (the
+    /// `reqwest` feature). With neither, a download whose first hop
     /// redirects fails with `usage` before anything is sent: name a client, enable
     /// `reqwest`, or have the executor follow the redirect itself and answer the file.
     pub fn executor(mut self, executor: impl RequestExecutor + 'static) -> ClientBuilder {
@@ -231,15 +231,18 @@ impl ClientBuilder {
     /// The HTTP client a download's second hop goes out on (SPEC §14 "Hop Transports"):
     /// the GET of the signed storage URL hop 1 redirected to. Given with or without
     /// [`ClientBuilder::http_client`] or [`ClientBuilder::executor`]; without it, hop 2
-    /// goes on a bare client the SDK builds with the configured timeout (the `reqwest`
-    /// feature), and never on either of those.
+    /// goes on a bare client the SDK builds (the `reqwest` feature), and never on either
+    /// of those.
     ///
     /// The signed URL is itself a credential and must reach the storage host bare, so give
     /// a client that adds nothing — no `Authorization`, no cookie store, no default headers
     /// — and follows no redirect (SPEC §14 "Hop-2 Redirect Policy"; see [`HttpClient`]).
     /// The SDK sends it one request with no credential and no request options, fires no
-    /// hooks for it, never retries it, and bounds it — send and body read — by the
-    /// configured timeout as well as any the client applies itself.
+    /// hooks for it, never retries it, and bounds it where nothing arrives — the wait for
+    /// the answer, and each wait for the next piece of the body — by the configured
+    /// timeout, never as a whole. Any timeout the client applies itself still applies too:
+    /// a total one (`reqwest`'s `timeout`) caps every download at that, so leave it off
+    /// this client and bound the connection with `connect_timeout` instead.
     ///
     /// This is the way to keep a proxy, private root certificates or pinning on hop 2:
     /// build a second [`ReqwestClient`](crate::http::ReqwestClient) from the same
@@ -311,8 +314,9 @@ impl ClientBuilder {
         let development_http_hosts = development_hosts(&self.development_http_hosts)?;
         let base_url = parse_base_url(&self.config.base_url, &development_http_hosts)?;
         self.config.validate()?;
-        // Hop 2 never goes on the caller's own client (SPEC §14 "Hop Transports"); the
-        // shipped one adds nothing to what it sends, so it can carry both hops.
+        // Hop 2 never goes on the caller's own client (SPEC §14 "Hop Transports"), nor on the
+        // shipped one: its timeout bounds a request as a whole, and hop 2 is bounded only
+        // where nothing arrives. Built once, here, unless one is named.
         let (http, signed_download) = if let Some(http) = self.http {
             let signed = self
                 .signed_download
@@ -320,8 +324,10 @@ impl ClientBuilder {
             (http, signed)
         } else {
             let shipped = shipped_http_client(self.config.timeout)?;
-            let signed = self.signed_download.unwrap_or_else(|| shipped.clone());
-            (shipped, Some(signed))
+            let signed = self
+                .signed_download
+                .or_else(|| bare_http_client(self.config.timeout));
+            (shipped, signed)
         };
         #[cfg(all(test, feature = "reqwest"))]
         let campfires = match self.campfire_clock {
@@ -1395,12 +1401,16 @@ fn shipped_http_client(timeout: Duration) -> Result<Arc<dyn HttpClient>, Error> 
     Ok(Arc::new(crate::http::ReqwestClient::with_timeout(timeout)?))
 }
 
-/// A fresh shipped client for a download's second hop, which adds nothing to what it sends;
-/// `None` without the `reqwest` feature, or if one cannot be built, and the download then
-/// fails with `usage` rather than the client build.
+/// The client a download's second hop goes out on when none is named: it adds nothing to
+/// what it sends, bounds the connection by `timeout` and never the request as a whole
+/// (the SDK bounds each wait for the answer and the body itself). `None` without the
+/// `reqwest` feature, or if one cannot be built, and the download then fails with `usage`
+/// rather than the client build.
 #[cfg(feature = "reqwest")]
 fn bare_http_client(timeout: Duration) -> Option<Arc<dyn HttpClient>> {
-    shipped_http_client(timeout).ok()
+    crate::http::ReqwestClient::for_signed_download(timeout)
+        .ok()
+        .map(|client| Arc::new(client) as Arc<dyn HttpClient>)
 }
 
 #[cfg(not(feature = "reqwest"))]

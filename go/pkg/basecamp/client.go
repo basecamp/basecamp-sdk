@@ -73,6 +73,9 @@ type Client struct {
 	// never the caller's: the signed URL's host gets no credential, and a
 	// caller's transport may add one (SPEC §14 "Two-Hop Algorithm").
 	signedTransport http.RoundTripper
+	// signedStall overrides hop 2's stall bound (signedStallTimeout); tests
+	// only, so they need not wait two minutes.
+	signedStall time.Duration
 	// credentials records every header the auth strategy has set, so the
 	// ETag store keys an entry on all of them (SPEC §13). A pointer keeps
 	// Client comparable.

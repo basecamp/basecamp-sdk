@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
+	"net/http/httptrace"
 	"net/url"
 	"path"
 	"time"
@@ -15,12 +17,23 @@ import (
 
 // fetchSignedDownload fetches content from a signed download URL (e.g., S3).
 // Uses the bare transport (no loggingTransport, no auth headers) and no
-// client-level timeout so the caller owns the streaming lifecycle. It follows
+// client-level timeout, which would cap the whole transfer and kill a large
+// download still progressing: a stall watchdog bounds every phase where no
+// bytes move instead (signed_stall.go), and the body it returns runs that
+// watchdog only while the caller is reading it. It follows
 // no redirect: the signed URL is the one destination the API host named, and
 // a redirect from it is surfaced, not dialled (SPEC §14 "Hop-2 Redirect Policy").
 func (c *Client) fetchSignedDownload(ctx context.Context, downloadURL string) (*http.Response, error) {
-	req, err := http.NewRequestWithContext(ctx, "GET", downloadURL, nil)
+	// Fails the hop when no bytes move for the stall bound, in any phase. Its
+	// context outlives this call on success: the body returned carries it and
+	// releases it on Close.
+	hop, watchdog := startSignedWatchdog(ctx, c.signedStallLimit())
+	hop = httptrace.WithClientTrace(hop, &httptrace.ClientTrace{
+		WroteRequest: func(httptrace.WroteRequestInfo) { watchdog.enter(signedAwaiting) },
+	})
+	req, err := http.NewRequestWithContext(hop, "GET", downloadURL, nil)
 	if err != nil {
+		watchdog.stop()
 		// SPEC §9: the construction error renders the signed URL — fixed
 		// message, nothing chained.
 		return nil, errors.New("failed to create download request")
@@ -48,9 +61,27 @@ func (c *Client) fetchSignedDownload(ctx context.Context, downloadURL string) (*
 
 	resp, err := httpClient.Do(req) // #nosec G704 -- SDK HTTP client: URL is caller-configured
 	if err != nil {
+		watchdog.stop()
 		// SPEC §9: the transport error renders the signed URL, so neither its
 		// text nor the error itself survives. The bare context sentinel is
 		// chained when one applies, so errors.Is classification still works.
+		// A stall is checked first: it ended the hop by cancelling its
+		// context, which would otherwise read as a cancellation. Then the
+		// transport's own bounds, as the process set them (dial, TLS
+		// handshake, response headers) and the stdlib's proxy CONNECT
+		// minute, which lapses as DeadlineExceeded with the caller's context
+		// live, named by phase.
+		if s := watchdog.stalled(hop); s != nil {
+			return nil, signedTimeout(s)
+		}
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			// The caller's cancellation or deadline, whatever cause it was
+			// given, propagates as its bare sentinel.
+			return nil, ctxErr
+		}
+		if isTimeout(err) {
+			return nil, signedTimeout(&signedTimeoutError{phase: watchdog.current()})
+		}
 		if sentinel := contextSentinel(err); sentinel != nil {
 			if ctx.Err() != nil {
 				return nil, sentinel // the caller's cancellation propagates unwrapped
@@ -59,6 +90,10 @@ func (c *Client) fetchSignedDownload(ctx context.Context, downloadURL string) (*
 		}
 		return nil, errors.New("failed to download file")
 	}
+
+	watchdog.enter(signedReceiving)
+	watchdog.pause() // until the caller reads the body
+	resp.Body = &signedBody{rc: resp.Body, hop: hop, w: watchdog}
 
 	if isRedirectStatus(resp.StatusCode) {
 		_ = resp.Body.Close()
@@ -388,6 +423,13 @@ func contextSentinel(err error) error {
 		return context.DeadlineExceeded
 	}
 	return nil
+}
+
+// isTimeout reports whether err is a transport timeout: a net.Error that says
+// so, or a deadline the transport set itself.
+func isTimeout(err error) bool {
+	var ne net.Error
+	return errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &ne) && ne.Timeout())
 }
 
 // isRedirectStatus reports whether status is one of the redirects the

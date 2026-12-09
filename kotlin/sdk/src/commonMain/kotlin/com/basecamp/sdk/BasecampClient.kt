@@ -66,7 +66,11 @@ class BasecampClientBuilder {
     /** Maximum pages to follow during pagination (safety cap). */
     var maxPages: Int = BasecampConfig.DEFAULT_MAX_PAGES
 
-    /** Request timeout. Use [Duration.INFINITE] to disable. */
+    /**
+     * Request timeout; a download's second hop takes it as an idle bound, not
+     * a whole-request cap ([BasecampConfig.timeout]). Use [Duration.INFINITE]
+     * to disable.
+     */
     var timeout: Duration = BasecampConfig.DEFAULT_TIMEOUT
 
     /** Observability hooks. */
@@ -336,25 +340,25 @@ class BasecampClient internal constructor(
         if (ownsHttpClient) {
             httpClient.httpClient.close()
         }
-        if (downloadClientDelegate.isInitialized()) downloadClient.close()
+        if (downloadClientDelegate.isInitialized()) {
+            val (engineOwner, hop2) = downloadClientDelegate.value
+            hop2.close()
+            engineOwner.close()
+        }
     }
 
+    /**
+     * The platform's default engine, held by a client that sends nothing and
+     * closes it, and hop 2's client on that engine. Built in that order so hop
+     * 2's client sees the engine's capabilities before deciding on HttpTimeout
+     * (SPEC §14 "Hop Transports"), as on a caller's engine.
+     */
     private val downloadClientDelegate = lazy {
         // A usage error, never the transport failure hop 2's own try would
         // make of it (retryable, naming nothing): no retry finds an engine.
         if (!defaultEngineAvailable()) throw BasecampException.Usage(NO_ENGINE_DOWNLOAD_MESSAGE)
-        val timeoutMs = installedTimeoutMillis
-        HttpClient {
-            followRedirects = false
-            expectSuccess = false
-            if (timeoutMs != null) {
-                install(HttpTimeout) {
-                    requestTimeoutMillis = timeoutMs
-                    connectTimeoutMillis = timeoutMs
-                    socketTimeoutMillis = timeoutMs
-                }
-            }
-        }
+        val engineOwner = HttpClient()
+        engineOwner to storageHopClient(engineOwner.engine, installedTimeoutMillis)
     }
 
     /**
@@ -364,7 +368,7 @@ class BasecampClient internal constructor(
      * first use with the platform's default engine, closed by [close]; with
      * none, [BasecampException.Usage] carrying [NO_ENGINE_DOWNLOAD_MESSAGE].
      */
-    internal val downloadClient: HttpClient by downloadClientDelegate
+    internal val downloadClient: HttpClient get() = downloadClientDelegate.value.second
 
     /**
      * Whether a stream body's [RequestBody.onProgress] fires on this client:
