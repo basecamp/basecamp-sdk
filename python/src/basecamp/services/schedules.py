@@ -39,10 +39,13 @@ so hooks observe the two wire operations (``get_entry`` then ``replace_entry``),
 not a synthetic composite.
 
 **Non-recurring entries only.** BC3's ``ensure_non_recurring_event`` 302-redirects
-both ``show`` and ``update`` for a recurring entry, so this route serves
-non-recurring entries. A recurring entry surfaces as a redirect the SDK does not
-follow for the PUT, or as an unexpected body on the GET — which the read guards
-below refuse before anything is written.
+both ``show`` and ``update`` for a recurring entry to one of its occurrences,
+so this route serves non-recurring entries. The SDK follows no redirect of a write
+(SPEC section 13, "Redirect Handling"), so ``replace_entry`` on a recurring entry
+raises the 302 as an api error. Both composites refuse a read carrying a
+``recurrence_schedule``, or another entry's id (what a transport that follows
+the GET's redirect returns), with a ``UsageError`` before anything is written;
+read one occurrence with ``get_entry_occurrence``.
 
 Neither composite is atomic: there is no conditional-update signal on this
 endpoint, so a concurrent write between the GET and PUT is overwritten — last
@@ -81,8 +84,32 @@ _FULL_STATE = ("summary", "starts_at", "ends_at", "description", "all_day")
 _CARVE_OUTS = frozenset({"participant_ids", "url", "highlighted", "notify"})
 
 
-def _require_entry(entry: object) -> dict[str, Any]:
-    return require_mapping(entry, record=_RECORD, operation="GetScheduleEntry", escape=_ESCAPE)
+def _require_entry(entry: object, entry_id: int) -> dict[str, Any]:
+    body = require_mapping(entry, record=_RECORD, operation="GetScheduleEntry", escape=_ESCAPE)
+    _refuse_another_entrys_read(entry_id, body)
+    return body
+
+
+def _refuse_another_entrys_read(entry_id: int, body: dict[str, Any]) -> None:
+    """Stop the composites before they write back a read that is not ``entry_id``'s own state.
+
+    A recurring entry's GET, followed to one of its occurrences, carries that
+    occurrence's fields and a ``recurrence_schedule``; a read answering for
+    another id was not addressed by this call. Either way the PUT would write
+    fields never read from this entry, so this refuses before the block runs or
+    a PUT is sent.
+    """
+    if str(body.get("id")) != str(entry_id):
+        raise UsageError(
+            f"The read of schedule entry {entry_id} answered for entry {body.get('id')!r}; "
+            "the merge-safe update_entry/edit_entry write back only the entry they read",
+            hint="Use replace_entry to write the entry deliberately.",
+        )
+    if body.get("recurrence_schedule") is not None:
+        raise UsageError(
+            f"Schedule entry {entry_id} recurs; the merge-safe update_entry/edit_entry serve non-recurring entries only",
+            hint="Read one occurrence with get_entry_occurrence.",
+        )
 
 
 def _fields_from_entry(body: dict[str, Any]) -> dict[str, Any]:
@@ -226,7 +253,7 @@ class _ScheduleEntryEditBase:
         object.__setattr__(self, name, value)
 
     def _load(self, entry: dict[str, Any]) -> None:
-        body = _require_entry(entry)
+        body = _require_entry(entry, self._entry_id)
         for key, value in _fields_from_entry(body).items():
             setattr(self, key, value)
         # Seeded for reading only. Going through object.__setattr__ keeps the
@@ -347,13 +374,14 @@ class SchedulesService(_GeneratedSchedulesService):
         response returns as ``join_url``.
 
         Non-recurring entries only: BC3 302-redirects both hops for a recurring
-        entry. Not atomic — a concurrent write between the GET and PUT is
+        entry, and a read carrying a recurrence (or another entry's id) raises
+        :class:`UsageError` before anything is written. Not atomic — a concurrent write between the GET and PUT is
         overwritten (last write wins for the whole representation; the window is
         one round-trip). Use :meth:`replace_entry` to overwrite deliberately.
         """
         fields = _overlay(
             _fields_from_entry(
-                _require_entry(self.get_entry(entry_id=entry_id, request_options=revalidating(request_options)))
+                _require_entry(self.get_entry(entry_id=entry_id, request_options=revalidating(request_options)), entry_id)
             ),
             summary=summary,
             starts_at=starts_at,
@@ -415,7 +443,9 @@ class AsyncSchedulesService(_GeneratedAsyncSchedulesService):
         """Async twin of :meth:`SchedulesService.update_entry`."""
         fields = _overlay(
             _fields_from_entry(
-                _require_entry(await self.get_entry(entry_id=entry_id, request_options=revalidating(request_options)))
+                _require_entry(
+                    await self.get_entry(entry_id=entry_id, request_options=revalidating(request_options)), entry_id
+                )
             ),
             summary=summary,
             starts_at=starts_at,

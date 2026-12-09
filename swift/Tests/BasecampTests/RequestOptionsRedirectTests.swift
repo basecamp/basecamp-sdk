@@ -129,10 +129,10 @@ final class RequestOptionsRedirectTests: XCTestCase {
     }
 
     /// bc3 302s a recurring entry's PUT to its occurrence, which takes a PUT as
-    /// a one-off edit: a write's same-origin redirect is never followed,
-    /// whatever the stack left on the proposed hop. Its cross-origin hop is
-    /// followed with every credential stripped.
-    func testAWriteIsNeverRedirectedOnItsOrigin() {
+    /// a one-off edit: a write's redirect is never followed, on any origin,
+    /// whatever the stack left on the proposed hop (SPEC §13 "Redirect
+    /// Handling").
+    func testAWriteIsNeverRedirected() {
         for method in ["PUT", "POST", "DELETE", "PATCH"] {
             var original = URLRequest(url: URL(string: "https://3.basecampapi.com/1/schedule_entries/2.json")!)
             original.httpMethod = method
@@ -149,13 +149,7 @@ final class RequestOptionsRedirectTests: XCTestCase {
                     hop, originalURL: original.url, callerHeaderNames: ["Cookie"], refusesCrossOrigin: false,
                     authHeaderNames: ["authorization"], redirectedFrom: original.url,
                     originalRequest: original, chainLeftOrigin: !target.hasPrefix("https://3.basecampapi.com"))
-                if target.hasPrefix("https://3.basecampapi.com") {
-                    XCTAssertNil(followed, "\(method) \(target)")
-                } else {
-                    XCTAssertNotNil(followed, "\(method) \(target)")
-                    XCTAssertNil(followed?.value(forHTTPHeaderField: "Authorization"), "\(method) \(target)")
-                    XCTAssertNil(followed?.value(forHTTPHeaderField: "Cookie"), "\(method) \(target)")
-                }
+                XCTAssertNil(followed, "\(method) \(target)")
             }
         }
     }

@@ -516,13 +516,13 @@ The three-method surface:
 - `starts_at`/`ends_at` are `@required` on both sides — `Schedule::Entry` presence-validates both and `Recording` validates the associated recordable on update, so omitting either is a `422` rather than a clear. Their wire value is a bare **date** (`2016-06-01`) for an all-day entry and a full timestamp otherwise, because BC3 renders `starts_at_date_or_time`. They target `ISO8601DateOrTimestamp`, which carries no `format` and `x-basecamp-date-or-date-time: true` (§10, Date/Time Fields), so both shapes decode; the composites round-trip the value verbatim rather than parsing and re-rendering it. **`CreateScheduleEntry` takes the same two forms** — `base_schedule_entry_params` is the one permit list behind both `new_schedule_entry_params` and `update_schedule_entry_params` — so an SDK that narrows the create bound to a timestamp makes an all-day entry reachable by replace and unreachable by create (#634). Modelling it as a date-time type is wrong in both directions: it cannot parse the bare date, and it re-renders whatever it did parse.
 - `join_url` and `highlighted` are optional on the response, and as of the `UpcomingScheduleEntry` carve-out they are **under**-modelled rather than correctly modelled. Both are emitted unconditionally by `api/schedules/entries/_entry.json.jbuilder`, which every operation still returning `ScheduleEntry` renders. They were optional because the reduced `api/schedules/calendar/_entry.json.jbuilder` reached the same shape through `GetUpcomingSchedule`; that report now has its own projection, so the reason is retired. Tightening them (`join_url` required-and-nullable, `highlighted` plain required) is a separate contract change across five operations and every inline stub, deliberately not ridden along.
 
-**Recurring entries are unreachable on this route.** `ensure_non_recurring_event` 302-redirects both `show` and `update` to the entry's occurrence, so `ReplaceScheduleEntry` and its composites serve non-recurring entries only; read a recurring entry through `GetScheduleEntryOccurrence`. What a recurring entry's `ReplaceScheduleEntry` does depends on the SDK's redirect handling (§13 "Redirect Handling"): most surface the 302 or never send the PUT to the occurrence, and TypeScript's follows it there, where bc3 applies it as a one-off edit of that occurrence. `time_zone_name` is deliberately **not modeled** — BC3 forces it to nil for any entry that is not both recurring and timed. Recurrence is modeled on create and read: `CreateScheduleEntry` takes `recurrence_schedule` and `recurs_until`, and `ScheduleEntry` reads back `recurrence_schedule`.
+**Recurring entries are refused on this route.** `ensure_non_recurring_event` 302-redirects both `show` and `update` to the entry's occurrence, so `ReplaceScheduleEntry` and its composites serve non-recurring entries only; read a recurring entry through `GetScheduleEntryOccurrence`. No SDK follows a redirect of a write (§13 "Redirect Handling"), so a recurring entry's `ReplaceScheduleEntry` surfaces the 302 as `api_error` and the PUT never reaches the occurrence, where bc3 would apply it as a one-off edit of that occurrence. A stack that follows the GET's redirect reads the occurrence instead: its body carries the entry's id and a `recurrence_schedule`. So `updateEntry`/`editEntry` refuse, with `usage` and before the caller's block runs or any PUT is sent, a read carrying a non-null `recurrence_schedule` or an id other than the one addressed; a stack that does not follow surfaces the GET's 302 as `api_error` first. `time_zone_name` is deliberately **not modeled** — BC3 forces it to nil for any entry that is not both recurring and timed. Recurrence is modeled on create and read: `CreateScheduleEntry` takes `recurrence_schedule` and `recurs_until`, and `ScheduleEntry` reads back `recurrence_schedule`.
 
 **Hook contract:** update/edit compose the public `getEntry` + `replaceEntry`, so hooks observe the wire operations under each SDK's native identities — never a synthetic composite.
 
 **Race:** update/edit are read-modify-write, not atomic. A concurrent write between the GET and PUT is overwritten — last write wins for the whole representation, window of one round-trip. Use `replaceEntry` to overwrite deliberately.
 
-Conformance: `conformance/tests/schedule_entries_write.json`, 11 cases. Nine cover this surface: `replace-omission-clears`, `replace-clears-carve-outs`, `replace-single-request`, `update-merge`, `update-addresses-carve-outs`, `update-clears-carve-outs`, `edit-clear`, `edit-untouched-carve-outs`, `edit-touched-carve-outs`. The other two, `create-join-link` and `create-omits-unset`, do not: `CreateScheduleEntry` is a plain wire write with no read-back and nothing to preserve, and the pair pins that `url`, `highlighted` and `status` (#641) reach the wire when the caller sets them and stay off it when they are unset — the same absent-versus-zero-value distinction as the carve-outs, one operation earlier. They share the file because they share the fixture's entry shapes, not because create is merge-safe.
+Conformance: `conformance/tests/schedule_entries_write.json`, 13 cases. Eleven cover this surface: `replace-omission-clears`, `replace-clears-carve-outs`, `replace-single-request`, `update-merge`, `update-addresses-carve-outs`, `update-clears-carve-outs`, `edit-clear`, `edit-untouched-carve-outs`, `edit-touched-carve-outs`, `update-refuses-recurring`, `edit-refuses-other-entry`. The other two, `create-join-link` and `create-omits-unset`, do not: `CreateScheduleEntry` is a plain wire write with no read-back and nothing to preserve, and the pair pins that `url`, `highlighted` and `status` (#641) reach the wire when the caller sets them and stay off it when they are unset — the same absent-versus-zero-value distinction as the carve-outs, one operation earlier. They share the file because they share the fixture's entry shapes, not because create is merge-safe.
 
 ### Internal Operations
 
@@ -2473,27 +2473,39 @@ flow's own dispatch — the SDK reads `Location` itself and decides what to do w
 redirect on hop 2 is refused outright (§14 "Hop-2 Redirect Policy"). Redirect responses are
 handled explicitly, never by the HTTP stack's default policy.
 
-A redirect that stays on the API origin keeps the credential the request carried: a
-following stack sends the hop with the `Authorization` and every other header the auth
-strategy set, as the first hop sent them (less a body header, such as `Content-Type`, on a
-hop that drops the body, as a 303 does). bc3 relies on it: a recurring schedule entry's
-read 302s to its occurrence on the same origin, and an unauthenticated hop answers 401.
+**A write's redirect is never followed**, on any origin and whatever its status: only a
+GET or HEAD is. The 3xx answering a POST, PUT, PATCH or DELETE surfaces as `api_error`
+carrying its status and request id (§6), and nothing is sent to its `Location`. A
+redirected write is never what the caller asked for: bc3 302s a recurring schedule
+entry's PUT to its occurrence, which takes a PUT as a one-off edit of that occurrence
+(resending it there is silently a different write); a 301, 302 or 303 turns the write into
+a bodiless GET in most stacks, whose `200` reads as the write's success though nothing was
+written; and a 307 or 308 would resend the body, and with it the credential, to a target
+the caller never chose. Each SDK enforces it in the redirect policy it owns: Go's
+`CheckRedirect`, TypeScript's default transport (outside a browser it refuses the hop
+itself; in a browser it sends every write with `redirect: "error"`, so a redirected write
+fails closed as a `network` error there), Swift's `URLSessionTransport`, and the Ktor
+client Kotlin builds (whose `HttpRedirect` follows only GET and HEAD by default; the SDK
+refuses the rest itself, whatever the plugin's configuration). Python, Ruby and Rust follow
+no redirect at all. A transport or client the app injects keeps its own policy.
+`conformance/tests/security.json` pins it: a PUT answered by a same-origin 302 fails with
+`api_error` and status 302 after exactly one request.
+
+A redirect of a read that stays on the API origin keeps the credential the request
+carried: a following stack sends the hop with the `Authorization` and every other header
+the auth strategy set, as the first hop sent them. bc3 relies on it: a recurring schedule
+entry's read 302s to its occurrence on the same origin, and an unauthenticated hop
+answers 401.
 Apple's URLSession drops `Authorization` from every redirect, same-origin included, so
 Swift's `URLSessionTransport` puts the strategy's headers back itself, for a GET or HEAD
 and only while every hop so far has stayed on the origin: a chain that left it and comes
-home was addressed by the other host. Swift does not follow a write's same-origin redirect
-at all, and surfaces the 3xx: bc3 redirects a recurring entry's PUT to its occurrence,
-which takes a PUT as a one-off edit of that occurrence, and a same-origin hop keeps the
-caller's headers. The SDKs differ on that write today: Kotlin's stack follows only GET and
-HEAD, Go's `net/http` turns a 302's PUT into a bodiless GET, whose `200` decodes as the
-replace's answer though nothing was written, Python, Ruby and Rust follow nothing, and TypeScript's `redirect.ts` resends the PUT, body and credential with it, to
-the occurrence. `conformance/tests/security.json` pins the same-origin hop of a read for
-every runner whose stack follows.
+home was addressed by the other host. `conformance/tests/security.json` pins the
+same-origin hop of a read for every runner whose stack follows.
 
 A redirect that leaves the API origin carries **no credential**: not `Authorization`, not
 `Cookie`, and not any other header the auth strategy (§4) set on the request. An SDK that
-follows one sends the cross-origin hop only `User-Agent`, `Accept`, and `Content-Type` when a
-body goes with the hop, less any of those the strategy set: an allowlist, because a header
+follows one sends the cross-origin hop only `User-Agent` and `Accept` (no body goes with a
+hop, since only a read is followed), less either of those the strategy set: an allowlist, because a header
 an app executor or `configure` added is as unknown to the SDK as a strategy's. Simpler where
 the stack allows, an SDK does not follow a cross-origin redirect of an API request at all
 and surfaces the 3xx (§6 maps it). Under the default stack a 3xx answering an API request (outside the §14
@@ -2640,12 +2652,13 @@ hop that leaves the API origin loses the caller's headers as it loses `Authoriza
 `configure` is set, since they cannot tell what `configure` changed. A transport or client the app injects
 (a Swift `Transport`, a Ktor `HttpClient`, a TypeScript `fetch`) follows its own redirect
 policy. TypeScript's default transport, outside a browser, sends every API request with
-`redirect: "manual"` and follows a redirect itself, at most 10 hops: a same-origin hop
+`redirect: "manual"` and follows a read's redirect itself, at most 10 hops (a write's
+redirect is never followed, Redirect Handling above): a same-origin hop
 keeps every header, and a cross-origin hop loses `Authorization` and the caller's headers,
 and is not followed at all when `configure` is set, as in Swift and Kotlin. In a browser,
 where a manual redirect is opaque and its target cannot be checked, a request carrying
-caller headers or a `configure` is sent with `redirect: "error"`, so a redirect fails
-closed as a `network` error; an uncustomized request follows the browser's own policy,
+caller headers or a `configure`, and every write, is sent with `redirect: "error"`, so a
+redirect fails closed as a `network` error; an uncustomized read follows the browser's own policy,
 which drops `Authorization` across origins. (The download helpers are hand-written and do
 not take request options yet.)
 

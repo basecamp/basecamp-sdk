@@ -15,6 +15,7 @@ import kotlinx.serialization.json.long
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertSame
@@ -420,6 +421,47 @@ class SchedulesServiceTest {
         assertEquals(listOf("GET"), capture.methods)
 
         client.close()
+    }
+
+    // -- A read that is not this entry's own state --
+
+    private suspend fun assertRefusesWithoutPut(body: String, block: suspend (AccountClient) -> Unit) {
+        val capture = WriteCapture()
+        val client = captureClient(capture, body)
+        val e = assertFailsWith<BasecampException.Usage> { block(client.forAccount("999")) }
+        assertEquals(BasecampException.CODE_USAGE, e.code)
+        assertTrue(e.hint != null, "expected a hint naming the escape hatch")
+        assertEquals(listOf("GET"), capture.methods)
+        client.close()
+    }
+
+    private fun recurringEntryJson() = fullEntryJson().trimEnd().removeSuffix("}") +
+        """, "recurrence_schedule": {"frequency": "every_week", "days": [5], "hour": 6, "minute": 0, "start_date": "2026-06-05"}}"""
+
+    @Test
+    fun updateRefusesARecurringEntryBeforeAnyPut() = runTest {
+        assertRefusesWithoutPut(recurringEntryJson()) {
+            it.schedules.updateEntry(1069479523, summary = "never written")
+        }
+    }
+
+    @Test
+    fun editRefusesARecurringEntryBeforeTheBlockRuns() = runTest {
+        var ran = false
+        assertRefusesWithoutPut(recurringEntryJson()) {
+            it.schedules.editEntry(1069479523) { ran = true }
+        }
+        assertFalse(ran, "the block ran on an occurrence's read")
+    }
+
+    @Test
+    fun updateAndEditRefuseAReadForAnotherEntry() = runTest {
+        assertRefusesWithoutPut(fullEntryJson(id = 1069479999)) {
+            it.schedules.updateEntry(1069479523, summary = "never written")
+        }
+        assertRefusesWithoutPut(fullEntryJson(id = 1069479999)) {
+            it.schedules.editEntry(1069479523) { summary = "never written" }
+        }
     }
 
     // -- Raw replace --

@@ -669,6 +669,53 @@ class SchedulesServiceTest < Minitest::Test
     assert_raises(ArgumentError) { @account.schedules.edit_entry(entry_id: 789) }
   end
 
+  # A recurring entry's GET, followed to one of its occurrences, reads that
+  # occurrence: writing it back would replace the entry with one occurrence's
+  # fields. Both composites stop before the block runs or a PUT is sent.
+  RECURRENCE = {
+    "frequency" => "every_week", "days" => [ 5 ], "hour" => 6, "minute" => 0, "start_date" => "2026-06-05"
+  }.freeze
+
+  def test_update_entry_refuses_a_recurring_entry_before_any_put
+    captured = stub_entry_get_and_put(entry: full_entry("recurrence_schedule" => RECURRENCE))
+
+    error = assert_raises(Basecamp::UsageError) do
+      @account.schedules.update_entry(entry_id: 789, summary: "never written")
+    end
+
+    assert_equal "usage", error.code
+    assert_includes error.hint, "get_entry_occurrence"
+    assert_empty captured[:bodies]
+    assert_not_requested :put, ENTRY_URL
+  end
+
+  def test_edit_entry_refuses_a_recurring_entry_before_the_block_runs
+    captured = stub_entry_get_and_put(entry: full_entry("recurrence_schedule" => RECURRENCE))
+    ran = false
+
+    assert_raises(Basecamp::UsageError) do
+      @account.schedules.edit_entry(entry_id: 789) { |_entry| ran = true }
+    end
+
+    assert_not ran, "the block ran on an occurrence's read"
+    assert_empty captured[:bodies]
+  end
+
+  def test_update_and_edit_entry_refuse_a_read_for_another_entry
+    captured = stub_entry_get_and_put(entry: full_entry("id" => 790))
+
+    update_error = assert_raises(Basecamp::UsageError) do
+      @account.schedules.update_entry(entry_id: 789, summary: "never written")
+    end
+    assert_raises(Basecamp::UsageError) do
+      @account.schedules.edit_entry(entry_id: 789) { |entry| entry.summary = "never written" }
+    end
+
+    assert_includes update_error.hint, "replace_entry"
+    assert_empty captured[:bodies]
+    assert_not_requested :put, ENTRY_URL
+  end
+
   def test_edit_entry_hooks_observe_get_entry_then_replace_entry
     events = []
     account = create_account_client(account_id: "12345", hooks: TrackingHooks.new(events))

@@ -497,6 +497,15 @@ func checkRedirect(req *http.Request, via []*http.Request, refuseCrossOrigin boo
 	if len(via) >= 10 {
 		return http.ErrUseLastResponse // the hop budget is spent
 	}
+	// A write is never followed, on any origin: its 3xx is its answer. bc3
+	// 302s a recurring schedule entry's PUT to its occurrence, which takes a
+	// PUT as a one-off edit of that occurrence, and net/http would resend a
+	// 307/308 there or turn a 301/302/303 into a bodiless GET whose 200 reads
+	// as the write's answer though nothing was written. via[0] is the request
+	// as sent: req's method is already the rewritten one.
+	if m := via[0].Method; m != http.MethodGet && m != http.MethodHead {
+		return http.ErrUseLastResponse
+	}
 	// A hop to a scheme other than http(s), or from https down to http.
 	if req.URL.Scheme != "https" && req.URL.Scheme != "http" ||
 		via[len(via)-1].URL.Scheme == "https" && req.URL.Scheme == "http" {

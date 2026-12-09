@@ -13,6 +13,33 @@ what wrong behaviour you get if you ignore one. This file is that half.
 
 # v0.43.0
 
+### No SDK follows a redirect of a write
+
+A 3xx answering a POST, PUT, PATCH or DELETE is now an `api_error` carrying
+its status and request id in every SDK, on any origin, and nothing is sent to
+its `Location` (SPEC §13 "Redirect Handling"). Basecamp 302s a recurring
+schedule entry's PUT to one of its occurrences. TypeScript resent the PUT
+there, where Basecamp applies it as a one-off edit of that occurrence; Go
+turned it into a GET whose `200` read as the write's success though nothing
+was written; Swift followed a write's cross-origin redirect. Python, Ruby and
+Rust already followed none, and Kotlin's client followed only GET and HEAD.
+In a browser, TypeScript sends every write with `redirect: "error"`, so a
+redirected write fails there as a `network` error. A direct upload's PUT
+answered by a 307 now fails too, rather than being resent to the new
+`Location`.
+
+The merge-safe schedule entry composites (`updateEntry`/`editEntry` and
+each SDK's spelling) now refuse, with a `usage` error and before the block
+runs or any PUT is sent, a read that carries a `recurrence_schedule` or an
+id other than the one addressed: what a stack that follows the GET's redirect
+reads for a recurring entry is one occurrence. Read an occurrence with
+`getEntryOccurrence`. This route has no write for a recurring entry:
+Basecamp answers its PUT with the 302, which `replaceEntry` now surfaces.
+
+Migration: code that relied on a redirected write succeeding catches the
+`api_error` (status 3xx) instead. Code that called `updateEntry` or
+`editEntry` on a recurring entry catches the `usage` error.
+
 ### A timeline event's `bucket` is a `TimelineBucket`, with no `type`
 
 `TimelineEvent.bucket`, the project an event in `GetProgressReport`,

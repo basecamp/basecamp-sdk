@@ -20,8 +20,12 @@
 //!
 //! Both composites go through [`SchedulesService::get_entry`] and
 //! [`SchedulesService::replace_entry`], so hooks observe `GetScheduleEntry` then
-//! `ReplaceScheduleEntry` under their own identities. Recurring entries are unreachable
-//! here: BC3 redirects both reads and writes of one to its occurrence.
+//! `ReplaceScheduleEntry` under their own identities. Recurring entries are refused
+//! here: BC3 redirects both reads and writes of one to its occurrence. The SDK follows no
+//! redirect of a write (SPEC §13 "Redirect Handling"), so `replace_entry` on a recurring
+//! entry returns the 302 as an api error, and both composites refuse a read carrying a
+//! `recurrence_schedule`, or another entry's id, with a usage error before the closure
+//! runs or a PUT is sent. Read one occurrence with `get_entry_occurrence`.
 //!
 //! Neither composite is atomic: a concurrent write between the GET and the PUT is
 //! overwritten, last write wins, with a window of one round-trip. Use `replace_entry` to
@@ -150,7 +154,8 @@ impl ScheduleEntryFields {
     /// bounds are NOT NULL columns — so a blank one in a 2xx body is malformed rather than
     /// empty: resending it would blank the real value on a call that touched something
     /// else. `all_day` is taken as decoded, `false` included.
-    fn from_entry(entry: &ScheduleEntry) -> Result<ScheduleEntryFields, Error> {
+    fn from_entry(entry_id: i64, entry: &ScheduleEntry) -> Result<ScheduleEntryFields, Error> {
+        refuse_another_entrys_read(entry_id, entry)?;
         require_rendered(&entry.summary, "summary")?;
         require_rendered(entry.starts_at.as_str(), "starts_at")?;
         require_rendered(entry.ends_at.as_str(), "ends_at")?;
@@ -225,6 +230,30 @@ impl ScheduleEntryFields {
     }
 }
 
+/// Stops the composites before they write back a read that is not `entry_id`'s own
+/// state. A recurring entry's GET, followed to one of its occurrences, carries that
+/// occurrence's fields and a `recurrence_schedule`; a read answering for another id was
+/// not addressed by this call. Either way the PUT would write fields never read from this
+/// entry.
+fn refuse_another_entrys_read(entry_id: i64, entry: &ScheduleEntry) -> Result<(), Error> {
+    if entry.id != entry_id {
+        Err(Error::usage(format!(
+            "the read of schedule entry {entry_id} answered for entry {}; the merge-safe \
+             update_entry/edit_entry write back only the entry they read",
+            entry.id
+        ))
+        .with_hint("Use replace_entry to write the entry deliberately."))
+    } else if entry.recurrence_schedule.is_some() {
+        Err(Error::usage(format!(
+            "schedule entry {entry_id} recurs; the merge-safe update_entry/edit_entry serve \
+             non-recurring entries only"
+        ))
+        .with_hint("Read one occurrence with get_entry_occurrence."))
+    } else {
+        Ok(())
+    }
+}
+
 fn require_rendered(value: &str, key: &str) -> Result<(), Error> {
     if value.trim().is_empty() {
         Err(Error::malformed_response(format!(
@@ -255,6 +284,7 @@ impl SchedulesService<'_> {
         request: &UpdateScheduleEntryRequest,
     ) -> Result<ScheduleEntry, Error> {
         let mut fields = ScheduleEntryFields::from_entry(
+            entry_id,
             &self
                 .client()
                 .revalidating()
@@ -293,6 +323,7 @@ impl SchedulesService<'_> {
         F: FnOnce(&mut ScheduleEntryFields) -> Result<(), Error>,
     {
         let mut fields = ScheduleEntryFields::from_entry(
+            entry_id,
             &self
                 .client()
                 .revalidating()

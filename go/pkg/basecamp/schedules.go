@@ -477,8 +477,13 @@ func recurrenceScheduleFromGenerated(gr generated.RecurrenceSchedule) Recurrence
 //     entry's subscriber list.
 //
 // This route serves non-recurring entries only: ensure_non_recurring_event
-// 302-redirects both show and update for a recurring entry, and the SDK does
-// not follow a redirect on a PUT.
+// 302-redirects both show and update for a recurring entry to one of its
+// occurrences. The SDK follows the GET's same-origin redirect, so what it reads
+// for a recurring entry is that occurrence, and UpdateEntry and EditEntry
+// refuse it as a usage error before anything is written. The PUT's redirect is
+// never followed (no SDK follows a redirect of a write, SPEC §13 "Redirect
+// Handling"), so ReplaceEntry on a recurring entry surfaces the 302 as an
+// api_error.
 
 // UpdateScheduleEntryRequest specifies the fields to set on a schedule entry,
 // preserving everything the caller leaves unset.
@@ -1090,9 +1095,11 @@ func (s *SchedulesService) listEntriesFirst(ctx context.Context, scheduleID int6
 
 // GetEntry returns a schedule entry by ID.
 //
-// A recurring entry answers with a 302 rather than an entry:
-// ensure_non_recurring_event redirects both show and update, and this route
-// therefore serves non-recurring entries only.
+// A recurring entry answers with a 302 to one of its occurrences:
+// ensure_non_recurring_event redirects both show and update. The SDK follows
+// the read's same-origin redirect, so what comes back for a recurring entry is
+// that occurrence, carrying a RecurrenceSchedule. Use GetEntryOccurrence to
+// read a chosen occurrence.
 func (s *SchedulesService) GetEntry(ctx context.Context, entryID int64) (*ScheduleEntry, error) {
 	entry, _, err := s.getEntryWithBody(ctx, entryID)
 	return entry, err
@@ -1271,8 +1278,9 @@ func (s *SchedulesService) CreateEntry(ctx context.Context, scheduleID int64, re
 // overwrite deliberately.
 //
 // Non-recurring entries only. ensure_non_recurring_event 302-redirects both show
-// and update for a recurring entry, so one surfaces here as an unexpected body
-// on the GET rather than as an update.
+// and update for a recurring entry to one of its occurrences, so the GET reads
+// that occurrence. An entry read back with a RecurrenceSchedule, or with another
+// ID than entryID, is refused as a usage error before any PUT.
 func (s *SchedulesService) UpdateEntry(ctx context.Context, entryID int64, req *UpdateScheduleEntryRequest) (*ScheduleEntry, error) {
 	if req == nil {
 		return nil, ErrUsage("update request is required")
@@ -1280,6 +1288,9 @@ func (s *SchedulesService) UpdateEntry(ctx context.Context, entryID int64, req *
 
 	current, body, err := s.getEntryWithBody(mergeReadContext(ctx), entryID)
 	if err != nil {
+		return nil, err
+	}
+	if err := refuseAnotherEntrysRead(entryID, current); err != nil {
 		return nil, err
 	}
 
@@ -1340,6 +1351,9 @@ func (s *SchedulesService) EditEntry(ctx context.Context, entryID int64, fn func
 	if err != nil {
 		return nil, err
 	}
+	if err := refuseAnotherEntrysRead(entryID, current); err != nil {
+		return nil, err
+	}
 
 	fields, err := scheduleEntryFieldsFrom(current, body)
 	if err != nil {
@@ -1350,6 +1364,26 @@ func (s *SchedulesService) EditEntry(ctx context.Context, entryID int64, fn func
 	}
 
 	return s.replaceScheduleEntry(ctx, entryID, fields.fullBody)
+}
+
+// refuseAnotherEntrysRead stops UpdateEntry and EditEntry before they write
+// back a read that is not entryID's own state. A recurring entry's GET follows
+// bc3's same-origin redirect to one of its occurrences, whose fields belong to
+// that occurrence, and a read answering for another ID was not addressed by
+// this call. Either way the composite would PUT fields the caller never read
+// from this entry, so it stops before the callback runs or a PUT is sent.
+func refuseAnotherEntrysRead(entryID int64, current *ScheduleEntry) error {
+	if current.ID != entryID {
+		return ErrUsageHint(
+			fmt.Sprintf("the read of schedule entry %d answered for entry %d; the merge-safe UpdateEntry/EditEntry write back only the entry they read", entryID, current.ID),
+			"Use ReplaceEntry to write the entry deliberately.")
+	}
+	if current.RecurrenceSchedule != nil {
+		return ErrUsageHint(
+			fmt.Sprintf("schedule entry %d recurs; the merge-safe UpdateEntry/EditEntry serve non-recurring entries only", entryID),
+			"Read one occurrence with GetEntryOccurrence.")
+	}
+	return nil
 }
 
 // ReplaceEntry overwrites a schedule entry with the given representation

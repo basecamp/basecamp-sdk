@@ -175,6 +175,48 @@ async fn update_clears_carve_outs_an_explicitly_empty_join_link_empty_participan
 }
 
 #[tokio::test]
+async fn update_refuses_recurring_a_recurring_entry_is_refused_before_any_put() {
+    run(
+        FIXTURE,
+        "update-refuses-recurring: a recurring entry is refused before any PUT",
+        |account| async move {
+            account
+                .schedules()
+                .update_entry(
+                    ENTRY,
+                    &UpdateScheduleEntryRequest {
+                        summary: Some("never written".to_string()),
+                        ..Default::default()
+                    },
+                )
+                .await
+        },
+    )
+    .await
+    .expect_err("refused");
+}
+
+#[tokio::test]
+async fn edit_refuses_other_entry_a_read_that_answers_for_another_entry_is_refused_before_any_put()
+{
+    run(
+        FIXTURE,
+        "edit-refuses-other-entry: a read that answers for another entry is refused before any PUT",
+        |account| async move {
+            account
+                .schedules()
+                .edit_entry(ENTRY, |entry| {
+                    entry.summary = "never written".to_string();
+                    Ok(())
+                })
+                .await
+        },
+    )
+    .await
+    .expect_err("refused");
+}
+
+#[tokio::test]
 async fn edit_clear_clearing_the_description_keeps_every_other_field() {
     run(
         FIXTURE,

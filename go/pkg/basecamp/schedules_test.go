@@ -2481,3 +2481,60 @@ func TestSchedulesService_CreateEntrySendsTheTimeZone(t *testing.T) {
 		t.Errorf("time_zone_name was sent without being set: %v", *body)
 	}
 }
+
+// A recurring entry's GET follows bc3's same-origin redirect to one of its
+// occurrences, so what UpdateEntry and EditEntry read is that occurrence. Its
+// fields are not the entry's to write back: both refuse it as a usage error
+// before the callback runs or a PUT is sent.
+func TestSchedulesService_MergeSafeWritesRefuseARecurringRead(t *testing.T) {
+	recurring := patchScheduleEntryFixture(t, scheduleEntryReadBack(t), map[string]any{
+		"recurrence_schedule": map[string]any{
+			"frequency": "every_week", "days": []int{2}, "hour": 10, "minute": 0,
+			"start_date": "2022-11-01", "end_date": nil, "duration": 3600,
+		},
+	})
+	t.Run("update", func(t *testing.T) {
+		svc, reqs := testSchedulesCaptureServer(t, recurring, recurring, nil)
+		_, err := svc.UpdateEntry(context.Background(), 1069479400, &UpdateScheduleEntryRequest{Summary: strPtr("x")})
+		assertUsageNoPUT(t, err, reqs)
+	})
+	t.Run("edit", func(t *testing.T) {
+		svc, reqs := testSchedulesCaptureServer(t, recurring, recurring, nil)
+		ran := false
+		_, err := svc.EditEntry(context.Background(), 1069479400, func(*ScheduleEntryFields) error {
+			ran = true
+			return nil
+		})
+		assertUsageNoPUT(t, err, reqs)
+		if ran {
+			t.Error("the edit callback ran on a recurring entry's read")
+		}
+	})
+}
+
+// A read that answers for another entry is not this entry's state either.
+func TestSchedulesService_MergeSafeWritesRefuseAnotherEntrysRead(t *testing.T) {
+	other := patchScheduleEntryFixture(t, scheduleEntryReadBack(t), map[string]any{"id": 1069479999})
+	t.Run("update", func(t *testing.T) {
+		svc, reqs := testSchedulesCaptureServer(t, other, other, nil)
+		_, err := svc.UpdateEntry(context.Background(), 1069479400, &UpdateScheduleEntryRequest{Summary: strPtr("x")})
+		assertUsageNoPUT(t, err, reqs)
+	})
+	t.Run("edit", func(t *testing.T) {
+		svc, reqs := testSchedulesCaptureServer(t, other, other, nil)
+		_, err := svc.EditEntry(context.Background(), 1069479400, func(*ScheduleEntryFields) error { return nil })
+		assertUsageNoPUT(t, err, reqs)
+	})
+}
+
+func assertUsageNoPUT(t *testing.T, err error, reqs *[]capturedScheduleRequest) {
+	t.Helper()
+	var sdkErr *Error
+	if !errors.As(err, &sdkErr) || sdkErr.Code != CodeUsage {
+		t.Fatalf("err = %v, want a usage error", err)
+	}
+	assertNoPUT(t, reqs)
+	if len(*reqs) != 1 {
+		t.Fatalf("requests = %+v, want the GET alone", *reqs)
+	}
+}

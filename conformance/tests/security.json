@@ -270,5 +270,127 @@
       {"type": "requestHeaderValue", "path": "Authorization", "expected": "Bearer conformance-test-token", "index": -1}
     ],
     "tags": ["security", "redirect", "same-origin", "auth"]
+  },
+  {
+    "name": "A same-origin redirect of an API write is not followed",
+    "description": "bc3 answers a recurring schedule entry's PUT with a 302 to its occurrence on the same origin, and applies a PUT sent there as a one-off edit of that occurrence: a different write than the caller asked for. A stack that turns the 302 into a GET reads the occurrence back as the replace's answer though nothing was written. No SDK follows a redirect of a request other than GET or HEAD (SPEC §13 \"Redirect Handling\"): the 3xx surfaces as api_error carrying its status, and the Location is never requested. The second mock response is what a follower would get back, so a follower fails on requestCount rather than passing on a 200.",
+    "operation": "ReplaceScheduleEntry",
+    "method": "PUT",
+    "path": "/schedule_entries/{entryId}.json",
+    "pathParams": {
+      "entryId": 1069479523
+    },
+    "requestBody": {
+      "summary": "Team Meeting",
+      "starts_at": "2026-06-05T06:00:00Z",
+      "ends_at": "2026-06-05T08:30:00Z"
+    },
+    "mockResponses": [
+      {
+        "status": 302,
+        "headers": {
+          "Location": "/999/schedule_entries/1069479523/occurrences/20260605.json"
+        },
+        "body": []
+      },
+      {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "id": 1069479523,
+          "status": "active",
+          "visible_to_clients": false,
+          "created_at": "2026-01-01T00:00:00Z",
+          "updated_at": "2026-01-01T00:00:00Z",
+          "title": "Team Meeting",
+          "inherits_status": true,
+          "type": "Schedule::Entry",
+          "url": "https://3.basecampapi.com/999/buckets/1/schedule_entries/1069479523.json",
+          "app_url": "https://3.basecamp.com/999/buckets/1/schedule_entries/1069479523",
+          "bookmark_url": "https://3.basecampapi.com/999/my/bookmarks/abc123.json",
+          "subscription_url": "https://3.basecampapi.com/999/buckets/1/recordings/1069479523/subscription.json",
+          "comments_count": 0,
+          "comments_url": "https://3.basecampapi.com/999/buckets/1/recordings/1069479523/comments.json",
+          "summary": "Team Meeting",
+          "description": "<div>Agenda in the doc.</div>",
+          "description_attachments": [],
+          "all_day": false,
+          "starts_at": "2026-06-05T06:00:00Z",
+          "ends_at": "2026-06-05T08:30:00Z",
+          "join_url": "https://meet.example.com/team",
+          "highlighted": true,
+          "participants": [
+            {
+              "id": 1049715914,
+              "name": "Victor Cooper"
+            },
+            {
+              "id": 1049715915,
+              "name": "Annie Bryan"
+            }
+          ],
+          "parent": {
+            "id": 1069479521,
+            "title": "Schedule",
+            "type": "Schedule",
+            "url": "https://3.basecampapi.com/999/buckets/1/schedules/1069479521.json",
+            "app_url": "https://3.basecamp.com/999/buckets/1/schedules/1069479521"
+          },
+          "bucket": {
+            "id": 1,
+            "name": "The Leto Laptop",
+            "type": "Project"
+          },
+          "creator": {
+            "id": 1049715914,
+            "name": "Victor Cooper",
+            "email_address": "victor@honchodesign.com",
+            "created_at": "2026-01-01T00:00:00Z",
+            "updated_at": "2026-01-01T00:00:00Z"
+          },
+          "recurrence_schedule": {
+            "frequency": "every_week",
+            "days": [
+              5
+            ],
+            "hour": 6,
+            "minute": 0,
+            "week_instance": null,
+            "week_interval": null,
+            "month_interval": null,
+            "start_date": "2026-06-05",
+            "end_date": null,
+            "duration": 9000
+          }
+        }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 1
+      },
+      {
+        "type": "requestMethod",
+        "expected": "PUT",
+        "index": 0
+      },
+      {
+        "type": "statusCode",
+        "expected": 302
+      },
+      {
+        "type": "errorCode",
+        "expected": "api_error"
+      }
+    ],
+    "tags": [
+      "security",
+      "redirect",
+      "same-origin",
+      "write"
+    ]
   }
 ]

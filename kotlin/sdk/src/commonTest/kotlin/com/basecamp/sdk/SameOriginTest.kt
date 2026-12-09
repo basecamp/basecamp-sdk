@@ -261,6 +261,36 @@ class SameOriginTest {
         }
     }
 
+    /**
+     * SPEC §13 "Redirect Handling": a write's redirect is never followed, on
+     * any origin and whatever its status. bc3 302s a recurring schedule
+     * entry's PUT to its occurrence, which would take it as a one-off edit.
+     */
+    @Test fun aWritesRedirectIsNeverFollowed() = runTest {
+        val statuses = listOf(
+            HttpStatusCode.MovedPermanently, HttpStatusCode.Found, HttpStatusCode.SeeOther,
+            HttpStatusCode.TemporaryRedirect, HttpStatusCode.PermanentRedirect,
+        )
+        for (status in statuses) {
+            for (target in listOf("https://3.basecampapi.com/12345/projects/9.json", "https://elsewhere.example/x")) {
+                val sent = mutableListOf<String>()
+                val client = clientWith(MockEngine { req ->
+                    sent += "${req.method.value} ${req.url}"
+                    respond("", status, headersOf(HttpHeaders.Location to listOf(target), "X-Request-Id" to listOf("req-3xx")))
+                })
+                val e = assertFailsWith<BasecampException.Api>("${status.value} $target") {
+                    client.forAccount("12345").projects.create(CreateProjectBody(name = "n"))
+                }
+                assertEquals(1, sent.size, "${status.value} $target: $sent")
+                assertTrue(sent.single().startsWith("POST https://3.basecampapi.com/"), sent.single())
+                assertEquals(status.value, e.httpStatus)
+                assertEquals(BasecampException.CODE_API, e.code)
+                assertEquals("req-3xx", e.requestId)
+                client.close()
+            }
+        }
+    }
+
     @Test fun aLaterHopDownToHttpIsRefusedToo() = runTest {
         val sent = mutableListOf<String>()
         val client = clientWith(MockEngine { req ->

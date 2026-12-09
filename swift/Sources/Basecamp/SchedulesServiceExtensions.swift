@@ -194,9 +194,10 @@ public struct ScheduleEntryFields: Sendable {
 // 302-redirects both `show` and `update` for a recurring entry, so this route
 // serves non-recurring entries only. The GET follows that same-origin redirect
 // with its credential, so what it reads for a recurring entry is the
-// occurrence it lands on, not the entry. The PUT's redirect is not
-// followed (Swift follows no write's redirect on its own origin), so it fails
-// rather than edit that one occurrence. Use `getEntryOccurrence` to read a single occurrence.
+// occurrence it lands on, not the entry, and the composites refuse it before
+// any PUT. The PUT's redirect is not followed (no SDK follows a write's
+// redirect, SPEC §13 "Redirect Handling"), so `replaceEntry` on a recurring
+// entry fails rather than edit that one occurrence. Use `getEntryOccurrence` to read a single occurrence.
 extension SchedulesService {
     /// Sets the given fields on a schedule entry and preserves everything else:
     /// GETs the current entry, overlays the explicitly-set (non-`nil`) request
@@ -319,7 +320,14 @@ extension SchedulesService {
         // A recurring entry's GET follows bc3's same-origin redirect to an
         // occurrence. Its fields are not this entry's to write back, so stop
         // here, before `editEntry`'s closure runs or a PUT is sent.
-        guard entry.id == entryId, entry.recurrenceSchedule == nil else {
+        // A read answering for another id was not addressed by this call.
+        guard entry.id == entryId else {
+            throw BasecampError.usage(
+                message: "The read of schedule entry \(entryId) answered for entry \(entry.id); "
+                    + "the merge-safe updateEntry/editEntry write back only the entry they read.",
+                hint: "Use replaceEntry(entryId:req:) to write the entry deliberately.")
+        }
+        guard entry.recurrenceSchedule == nil else {
             throw BasecampError.usage(
                 message: "Schedule entry \(entryId) recurs; the merge-safe updateEntry/editEntry "
                     + "serve non-recurring entries only.",

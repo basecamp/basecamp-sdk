@@ -12,7 +12,7 @@ import { createServer, type IncomingHttpHeaders, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { http, HttpResponse, passthrough } from "msw";
 import { server } from "./setup.js";
-import { createDefaultTransport, isBrowserRuntime, MAX_REDIRECTS, recordCredentialHeaders, setBodyReopener } from "../src/redirect.js";
+import { createDefaultTransport, isBrowserRuntime, MAX_REDIRECTS, recordCredentialHeaders } from "../src/redirect.js";
 import { bindRequestOptions, validateRequestOptions, type RequestOptions } from "../src/request-options.js";
 import { retryPolicyFor } from "../src/executor.js";
 import { mergeReadOptions } from "../src/services/merge-safe.js";
@@ -145,14 +145,11 @@ describe("default transport outside a browser", () => {
     expect(t.sent).toHaveLength(MAX_REDIRECTS + 1);
   });
 
-  it("a cross-origin hop is an allowlist: User-Agent, Accept, and Content-Type only with a body", async () => {
-    const t = scripted([redirect(307, OTHER + "/put"), ok, redirect(302, OTHER + "/get"), ok]);
+  it("a cross-origin hop is an allowlist: User-Agent and Accept only", async () => {
+    const t = scripted([redirect(302, OTHER + "/get"), ok]);
     const headers = { Accept: "application/json", "Content-Type": "application/json", "X-Raw-Key": "k", "If-None-Match": '"e"', "X-Forwarded-For": "10.0.0.1" };
-    await transport(t.fetchImpl)(apiRequest("/things.json", undefined, { method: "PUT", body: '{"a":1}', headers }));
-    expect(Object.keys(t.sent[1]!.headers).sort()).toEqual(["accept", "content-type", "user-agent"]);
-    expect(t.sent[1]!.body).toBe('{"a":1}');
-    await transport(t.fetchImpl)(apiRequest("/things.json", undefined, { headers: { ...headers, "Content-Type": "application/json" } }));
-    expect(Object.keys(t.sent[3]!.headers).sort()).toEqual(["accept", "user-agent"]);
+    await transport(t.fetchImpl)(apiRequest("/things.json", undefined, { headers }));
+    expect(Object.keys(t.sent[1]!.headers).sort()).toEqual(["accept", "user-agent"]);
   });
 
   it("a cross-origin hop drops an allowlisted header the auth strategy set or changed", async () => {
@@ -161,19 +158,28 @@ describe("default transport outside a browser", () => {
     expect(Object.keys(t.sent[1]!.headers).sort()).toEqual(["accept"]);
   });
 
-  it("a 303 turns a POST into a bodiless GET", async () => {
-    const t = scripted([redirect(303, "/done"), ok]);
-    await transport(t.fetchImpl)(apiRequest("/things.json", undefined, { method: "POST", body: '{"a":1}', headers: { "Content-Type": "application/json" } }));
-    expect(t.sent[1]!.method).toBe("GET");
-    expect(t.sent[1]!.body).toBeNull();
-    expect(t.sent[1]!.headers["content-type"]).toBeUndefined();
-  });
-
-  it("a 307 resends the method and the body", async () => {
-    const t = scripted([redirect(307, "/again"), ok]);
-    await transport(t.fetchImpl)(apiRequest("/things.json", undefined, { method: "PUT", body: '{"a":1}' }));
-    expect(t.sent[1]!.method).toBe("PUT");
-    expect(t.sent[1]!.body).toBe('{"a":1}');
+  // bc3 302s a recurring schedule entry's PUT to its occurrence, which takes a
+  // PUT as a one-off edit of that occurrence (SPEC §13 "Redirect Handling").
+  describe("a write's redirect is never followed, on any origin, whatever its status", () => {
+    for (const method of ["PUT", "POST", "PATCH", "DELETE"]) {
+      for (const status of [301, 302, 303, 307, 308]) {
+        for (const [where, location] of [["same-origin", "/999/occurrences/20260605.json"], ["cross-origin", OTHER + "/x"]] as const) {
+          it(`${method} ${status} ${where}`, async () => {
+            const t = scripted([
+              () => new Response(null, { status, headers: { Location: location, "X-Request-Id": "req-3xx" } }),
+              ok,
+            ]);
+            const error = await transport(t.fetchImpl)(apiRequest("/things.json", undefined, { method, body: '{"a":1}' })).catch((e) => e);
+            expect(error).toBeInstanceOf(BasecampError);
+            expect((error as BasecampError).code).toBe("api_error");
+            expect((error as BasecampError).httpStatus).toBe(status);
+            expect((error as BasecampError).requestId).toBe("req-3xx");
+            expect((error as BasecampError).message).toContain(`redirect of a ${method} request`);
+            expect(t.sent).toHaveLength(1);
+          });
+        }
+      }
+    }
   });
 
 
@@ -214,6 +220,19 @@ describe("default transport in a browser", () => {
     const t = scripted([ok]);
     await transport(t.fetchImpl)(sdkRequest({ values: { k: 1 } }));
     expect(t.sent[0]!.init).toBeUndefined();
+  });
+
+  it("an uncustomized write is sent with redirect: error, since a browser follows a PUT's 302 as a PUT", async () => {
+    for (const method of ["PUT", "POST", "PATCH", "DELETE"]) {
+      const t = scripted([ok]);
+      const request = new Request(API + "/things.json", {
+        method,
+        body: '{"a":1}',
+        headers: { Authorization: "Bearer tok", "User-Agent": "ua", Accept: "application/json", "Content-Type": "application/json" },
+      });
+      await transport(t.fetchImpl)(request);
+      expect(t.sent[0]!.init?.redirect).toBe("error");
+    }
   });
 
   it("a request carrying any header the SDK does not set (one added through client.raw, say) is sent with redirect: error", async () => {
@@ -432,7 +451,7 @@ describe("a 3xx the default transport does not follow is never success (SPEC §1
 
     it("is refused on a later hop too, after an https hop elsewhere", async () => {
       const t = scripted([redirect(302, OTHER + "/a"), redirect(307, "http://elsewhere.example/b"), ok]);
-      const error = await transport(t.fetchImpl)(apiRequest("/things.json", undefined, { method: "PUT", body: "x" })).catch((e) => e);
+      const error = await transport(t.fetchImpl)(apiRequest("/things.json")).catch((e) => e);
       expect((error as BasecampError).code).toBe("api_error");
       expect((error as BasecampError).httpStatus).toBe(307);
       expect(t.sent).toHaveLength(2);
@@ -440,12 +459,12 @@ describe("a 3xx the default transport does not follow is never success (SPEC §1
 
     it("an https hop, and an http hop from an http origin, are still followed", async () => {
       const t = scripted([redirect(307, "https://3.basecampapi.com/999/again.json"), ok]);
-      expect((await transport(t.fetchImpl)(apiRequest("/things.json", undefined, { method: "PUT", body: "x" }))).status).toBe(200);
-      expect(t.sent[1]!.body).toBe("x");
+      expect((await transport(t.fetchImpl)(apiRequest("/things.json"))).status).toBe(200);
+      expect(t.sent[1]!.url).toBe("https://3.basecampapi.com/999/again.json");
       const local = scripted([redirect(307, "http://localhost:3000/again.json"), ok]);
-      const request = new Request("http://localhost:3000/things.json", { method: "PUT", body: "x", headers: { "User-Agent": "ua" } });
+      const request = new Request("http://localhost:3000/things.json", { headers: { "User-Agent": "ua" } });
       expect((await transport(local.fetchImpl)(request)).status).toBe(200);
-      expect(local.sent[1]!.body).toBe("x");
+      expect(local.sent[1]!.url).toBe("http://localhost:3000/again.json");
     });
 
     it("through the client, a 307 down to http is api_error 307 and the http origin sees nothing", async () => {
@@ -546,26 +565,6 @@ describe("redirect handling reads the headers validation saw, not the caller's l
   });
 });
 
-describe("once a hop turns the request into a GET, the body is gone (review of #1143)", () => {
-  const transport = (fetchImpl: (r: Request, i?: RequestInit) => Promise<Response>) => createDefaultTransport(fetchImpl, () => false);
-
-  it("POST, 303, then 307: both GETs are bodiless (buffered body)", async () => {
-    const t = scripted([redirect(303, "/a"), redirect(307, "/b"), ok]);
-    await transport(t.fetchImpl)(apiRequest("/projects.json", undefined, { method: "POST", body: "payload", headers: { "Content-Type": "text/plain" } }));
-    expect(t.sent.map((s) => [s.method, s.body])).toEqual([["POST", "payload"], ["GET", null], ["GET", null]]);
-  });
-
-  it("POST, 303, then 307: both GETs are bodiless (reopenable body)", async () => {
-    let reopened = 0;
-    const t = scripted([redirect(303, "/a"), redirect(307, "/b"), ok]);
-    const request = apiRequest("/projects.json", undefined, { method: "POST", body: "payload", headers: { "Content-Type": "text/plain" } });
-    setBodyReopener(request, () => { reopened++; return "payload"; });
-    await transport(t.fetchImpl)(request);
-    expect(t.sent.map((s) => [s.method, s.body])).toEqual([["POST", "payload"], ["GET", null], ["GET", null]]);
-    expect(reopened).toBe(0);
-  });
-});
-
 describe("a 307 resend of a stream body configure replaced (SPEC §13)", () => {
   const SGID = "sgid-1";
   const PUT = `${API}/attachments/direct_uploads/${SGID}.json`;
@@ -602,13 +601,16 @@ describe("a 307 resend of a stream body configure replaced (SPEC §13)", () => {
     expect(bodies).toEqual(["configured"]);
   });
 
-  it("the client's stack still reopens the caller's stream when configure keeps the request", async () => {
+  it("the client's stack sends the caller's stream once and refuses the 307 when configure keeps the request", async () => {
     const bodies = redirectingPut();
     const client = createBasecampClient({ accountId: "999", accessToken: "tok", baseUrl: API });
-    await client.attachments.uploadDirectUpload(SGID, { source: original, length: 8 }, "text/plain", {
-      configure: (request) => { request.headers.set("X-Kept", "1"); },
-    });
-    expect(bodies).toEqual(["original", "original"]);
+    const error = await client.attachments
+      .uploadDirectUpload(SGID, { source: original, length: 8 }, "text/plain", {
+        configure: (request) => { request.headers.set("X-Kept", "1"); },
+      })
+      .catch((e: unknown) => e);
+    expect((error as BasecampError).httpStatus).toBe(307);
+    expect(bodies).toEqual(["original"]);
   });
 
   it("defaultExecutor sends configure's bytes once and refuses the 307, resending neither body", async () => {

@@ -7,27 +7,30 @@
  * across an origin, so a caller header (an API key, a tenant tag) would follow
  * a redirect to wherever it points.
  *
+ * Only a read (GET or HEAD) is ever followed. A write's 3xx is its answer,
+ * on any origin: bc3 302s a recurring schedule entry's PUT to its occurrence,
+ * which takes a PUT as a one-off edit of that occurrence.
+ *
  * - **Outside a browser** every request goes out with `redirect: "manual"`
- *   and the SDK follows at most {@link MAX_REDIRECTS} hops itself. A
+ *   and the SDK follows a read at most {@link MAX_REDIRECTS} hops itself. A
  *   same-origin hop keeps every header. A hop that leaves the request's origin
  *   carries no credential (SPEC §13 "Redirect Handling"): it keeps only
- *   `User-Agent`, `Accept` and, with a body, `Content-Type`, and none of
- *   those the auth strategy set (see {@link recordCredentialHeaders}); it is
- *   not followed at all
+ *   `User-Agent` and `Accept`, and neither when the auth strategy set it
+ *   (see {@link recordCredentialHeaders}); it is not followed at all
  *   when the call set `configure` (as in Swift and Kotlin), since the SDK
  *   cannot tell what `configure` added. A 3xx the transport does not follow
- *   (that one, a missing or invalid Location, a hop past the limit, a
- *   non-HTTP scheme, a hop from https down to http, a status it does not
- *   follow) is never success: it is an
- *   `api_error` carrying the status, whose message names the Location's
- *   origin and never its path or query. A 304 is not a redirect and passes.
+ *   (a write's, that one, a missing or invalid Location, a hop past the
+ *   limit, a non-HTTP scheme, a hop from https down to http, a status it does
+ *   not follow) is never success: it is an `api_error` carrying the status
+ *   and the response's request id, whose message names the Location's origin
+ *   and never its path or query. A 304 is not a redirect and passes.
  * - **In a browser** a manual redirect is opaque (status 0, no Location), so
- *   its target cannot be checked. A request carrying caller headers or a
- *   `configure`, any header the SDK does not set itself, or a header the auth
- *   strategy set other than `Authorization`, is sent with `redirect: "error"`, failing closed as a network error; any
- *   other request follows the browser's own policy, which drops
- *   `Authorization` across origins (and a browser never lets script set
- *   `Cookie`).
+ *   its target cannot be checked. A write, a request carrying caller headers
+ *   or a `configure`, any header the SDK does not set itself, or a header the
+ *   auth strategy set other than `Authorization`, is sent with
+ *   `redirect: "error"`, failing closed as a network error; any other read
+ *   follows the browser's own policy, which drops `Authorization` across
+ *   origins (and a browser never lets script set `Cookie`).
  */
 
 import type { AuthStrategy } from "./auth-strategy.js";
@@ -41,23 +44,28 @@ const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 
 /**
  * The only headers a hop that leaves the API origin carries (an allowlist, as
- * in Go and Swift): Content-Type only while a body goes with the hop, and none
- * of them when the auth strategy set or changed it. Everything else, whoever
- * set it (a caller header, configure, a raw-client header, a live map changed
- * after validation), stays behind.
+ * in Go and Swift), and neither when the auth strategy set or changed it. Only
+ * a read is followed, so no body, and no Content-Type, goes with a hop.
+ * Everything else, whoever set it (a caller header, configure, a raw-client
+ * header, a live map changed after validation), stays behind.
  */
-const CROSS_ORIGIN_HEADERS = ["user-agent", "accept", "content-type"];
+const CROSS_ORIGIN_HEADERS = ["user-agent", "accept"];
+
+/** Whether a request is a read: the only kind the default transport follows. */
+function isRead(method: string): boolean {
+  const upper = method.toUpperCase();
+  return upper === "GET" || upper === "HEAD";
+}
+
+function requestIdOf(response: Response): string | undefined {
+  return response.headers.get("X-Request-Id") ?? undefined;
+}
 
 /**
  * Headers the SDK itself sets on a request. In a browser, whose redirects the
  * SDK cannot see, a request carrying any other is customized and fails closed.
  */
 const SDK_HEADERS = new Set(["authorization", "user-agent", "accept", "content-type", "if-none-match", "cache-control"]);
-
-/** Headers that describe a request body, dropped when a redirect turns the request into a GET. */
-const BODY_HEADERS = ["content-type", "content-encoding", "content-language", "content-location"];
-
-type RequestBodyInit = RequestInit["body"];
 
 type FetchLike = (request: Request, init?: RequestInit) => Promise<Response>;
 
@@ -121,14 +129,17 @@ function customizes(request: Request, options: RequestOptions | undefined, crede
 
 /**
  * The error for a 3xx the default transport does not follow (SPEC §13
- * "Redirect Handling"): never success, always `api_error` with the status.
- * The message names the Location's origin only; its path or query may be signed.
+ * "Redirect Handling"): never success, always `api_error` with the status and
+ * the response's request id. The message names the Location's origin only; its
+ * path or query may be signed.
  */
-function notFollowed(status: number, location: URL | null, why: string): BasecampError {
+function notFollowed(response: Response, location: URL | null, why: string): BasecampError {
+  const status = response.status;
   const where = location ? ` to ${location.protocol === "http:" || location.protocol === "https:" ? location.origin : location.protocol}` : "";
   return new BasecampError("api_error", `A ${status} redirect${where} was not followed: ${why}`, {
     httpStatus: status,
     retryable: false,
+    requestId: requestIdOf(response),
   });
 }
 
@@ -226,73 +237,6 @@ export function recordCredentialHeaders(strategy: AuthStrategy, names: Set<strin
 }
 
 /**
- * Request bodies that can be opened again for a resend without buffering:
- * the bodies of `RequestBody` uploads, a stream from its factory and bytes or
- * a Blob as themselves (so a resend keeps its length, and a Blob is never
- * teed into memory). Anything else is replayed from a clone taken before the
- * first send.
- */
-const reopeners = new WeakMap<Request, () => RequestBodyInit>();
-
-/** Registers how to re-open `request`'s body for a redirect resend. */
-export function setBodyReopener(request: Request, reopen: () => RequestBodyInit): void {
-  reopeners.set(request, reopen);
-}
-
-/**
- * Requests whose body the transport neither clones nor resends, each with the
- * reason a 307 or 308 that would resend it is refused: a caller's upload
- * stream handed on by configure (see noteConfiguredBody), or one that can be
- * read only once (see noteSentOnce).
- */
-const unreplayable = new WeakMap<Request, string>();
-
-/**
- * Records that configure replaced a request whose body is the caller's
- * reopenable upload stream. A replacement can carry that stream on in more
- * ways than the transport can tell apart: built from the SDK's request, given
- * `request.body`, a `clone()` (a tee of it), or a body derived from it by a
- * `pipeThrough` or a reader. Reopening the SDK's stream could resend bytes
- * configure transformed, and cloning the replacement could hold the whole
- * upload in memory. So any replacement with a body is sent once, and a 307 or
- * 308 that would resend it is refused, even when its body is configure's own.
- */
-export function noteConfiguredBody(original: Request, sent: Request): void {
-  if (sent !== original && sent.body !== null) {
-    unreplayable.set(
-      sent,
-      "it would resend an upload body that configure replaced, which the SDK can neither reopen as sent nor hold in memory",
-    );
-  }
-}
-
-/** Request bodies the SDK's own auth middleware passed on (see noteSdkBody). */
-const sdkBodies = new WeakSet<ReadableStream<Uint8Array>>();
-
-/**
- * Records `request`'s body as the one the SDK built. A later middleware that
- * sets a body of its own, or rebuilds the request, gives it another stream,
- * so carriesSdkBody tells whether the request still carries the SDK's.
- */
-export function noteSdkBody(request: Request): void {
-  if (request.body !== null) sdkBodies.add(request.body);
-}
-
-/** True when `request`'s body is the one noteSdkBody recorded. */
-export function carriesSdkBody(request: Request): boolean {
-  return request.body !== null && sdkBodies.has(request.body);
-}
-
-/**
- * Records that `request`'s body is a stream that can be read only once (a
- * caller's bare `ReadableStream`): it is sent once, and a 307 or 308 that
- * would resend it is refused rather than followed with nothing to send.
- */
-export function noteSentOnce(request: Request): void {
-  if (request.body !== null) unreplayable.set(request, "it would resend an upload stream that can be read only once");
-}
-
-/**
  * The SDK's default transport: the platform `fetch` (resolved per request, so
  * test interceptors that patch `globalThis.fetch` are honoured) under the
  * redirect policy above.
@@ -315,7 +259,11 @@ export function createDefaultTransport(
       return response;
     }
     if (browser()) {
-      return customizes(request, options, credentialHeaders) ? fetchImpl(request, { redirect: "error" }) : fetchImpl(request);
+      // A browser follows a write's 302 as the write (a PUT stays a PUT), so
+      // a write, like a customized request, fails closed on any redirect.
+      return !isRead(request.method) || customizes(request, options, credentialHeaders)
+        ? fetchImpl(request, { redirect: "error" })
+        : fetchImpl(request);
     }
     return followManually(request, options, fetchImpl, credentialHeaders);
   };
@@ -328,18 +276,11 @@ async function followManually(
   credentialHeaders: ReadonlySet<string>,
 ): Promise<Response> {
   const origin = new URL(request.url).origin;
-  const reopen = reopeners.get(request);
-  // A replay source for 307/308, which resend the body. A stream body the
-  // caller can re-open is opened again instead; any other is cloned before the
-  // first send consumes it.
-  const once = unreplayable.get(request);
-  const source = !reopen && once === undefined && request.body !== null ? request.clone() : undefined;
+  // Only a read is ever followed, so no hop carries a body.
+  const reads = isRead(request.method);
 
   let current = request;
   let left = false;
-  // Once a hop turns the request into a GET its body is gone for the rest of
-  // the chain: a later 307/308 resends the GET as it is, never the original body.
-  let bodyGone = false;
   for (let hops = 0; ; hops++) {
     const response = await fetchImpl(current, { redirect: "manual" });
     if (response.type === "opaqueredirect") {
@@ -355,6 +296,7 @@ async function followManually(
       throw new BasecampError("api_error", "A 304 answered a redirected request that carried no validator", {
         httpStatus: 304,
         retryable: false,
+        requestId: requestIdOf(response),
       });
     }
     if (status < 300 || status > 399 || status === 304) return response;
@@ -362,66 +304,56 @@ async function followManually(
     const location = response.headers.get("Location")?.trim() || null;
     void response.body?.cancel().catch(() => {});
     if (!REDIRECT_STATUSES.has(status) || location === null) {
-      throw notFollowed(status, null, location === null ? "it carries no Location" : "the SDK follows only 301, 302, 303, 307 and 308");
+      throw notFollowed(response, null, location === null ? "it carries no Location" : "the SDK follows only 301, 302, 303, 307 and 308");
     }
 
     let next: URL;
     try {
       next = new URL(location, current.url);
     } catch {
-      throw notFollowed(status, null, "its Location is not a valid URL");
+      throw notFollowed(response, null, "its Location is not a valid URL");
+    }
+    // A write is never followed, on any origin: its 3xx is its answer. bc3
+    // 302s a recurring schedule entry's PUT to its occurrence, which takes a
+    // PUT as a one-off edit of that occurrence; a followed write would make
+    // that edit, or, turned into a GET, read the occurrence back as the
+    // write's answer though nothing was written.
+    if (!reads) {
+      throw notFollowed(response, next, `the SDK does not follow a redirect of a ${request.method.toUpperCase()} request`);
     }
     if (hops + 1 > MAX_REDIRECTS) {
-      throw notFollowed(status, next, `the request was already redirected ${MAX_REDIRECTS} times`);
+      throw notFollowed(response, next, `the request was already redirected ${MAX_REDIRECTS} times`);
     }
     if (next.protocol !== "http:" && next.protocol !== "https:") {
-      throw notFollowed(status, next, `the SDK does not follow a redirect to ${next.protocol}`);
+      throw notFollowed(response, next, `the SDK does not follow a redirect to ${next.protocol}`);
     }
-    // A hop from https down to http would send the request, and a 307/308's
-    // body, in plaintext (SPEC §13 "Redirect Handling"), as Go and Ktor refuse.
+    // A hop from https down to http would send the request in plaintext
+    // (SPEC §13 "Redirect Handling"), as Go and Ktor refuse.
     if (next.protocol === "http:" && new URL(current.url).protocol === "https:") {
-      throw notFollowed(status, next, "it would downgrade the request from https to http");
+      throw notFollowed(response, next, "it would downgrade the request from https to http");
     }
 
     const crossOrigin = next.origin !== origin;
     if (crossOrigin && options?.configure) {
       throw notFollowed(
-        status,
+        response,
         next,
         "it leaves the API origin and the call's request options set configure, which may have added a credential the SDK cannot see by name",
       );
     }
 
-    const method = current.method.toUpperCase();
-    const toGet = (status === 303 && method !== "HEAD") || ((status === 301 || status === 302) && method === "POST");
     let headers = new Headers(current.headers);
-    let body: RequestBodyInit = null;
-    if (toGet) {
-      for (const name of BODY_HEADERS) headers.delete(name);
-      bodyGone = true;
-    } else if (!bodyGone && once !== undefined) {
-      throw notFollowed(status, next, once);
-    } else if (!bodyGone && (current.body !== null || source || reopen)) {
-      body = reopen ? reopen() : source ? source.clone().body : null;
-    }
     if (crossOrigin || left) {
       const kept = new Headers();
       for (const name of CROSS_ORIGIN_HEADERS) {
         const value = headers.get(name);
         if (value === null || credentialHeaders.has(name)) continue;
-        if (name === "content-type" && body === null) continue;
         kept.set(name, value);
       }
       headers = kept;
       left = true;
     }
 
-    current = new Request(next, {
-      method: toGet ? "GET" : current.method,
-      headers,
-      body,
-      signal: request.signal,
-      ...(body !== null ? { duplex: "half" } : {}),
-    } as RequestInit);
+    current = new Request(next, { method: current.method, headers, signal: request.signal });
   }
 }

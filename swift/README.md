@@ -723,14 +723,15 @@ let projects = try await account.projects.list(
   and page, after the SDK's own headers and yours, and may change anything but
   the request's origin: a changed scheme, host or port throws
   `BasecampError.usage` and that request is not sent.
-- **Redirects:** `URLSessionTransport` strips your header names, with
-  `Authorization`, from a redirect that leaves the API origin, and does not
-  follow such a redirect at all when `configure` is set (the 3xx surfaces as
-  an error). A read's same-origin redirect keeps every header, the credential
-  included, until a hop leaves the origin: a chain that left it never gets the
-  credential back. A write's same-origin redirect is not followed (the 3xx
-  surfaces as an error), since bc3 redirects a recurring schedule entry's PUT
-  to one occurrence, which would take it as an edit of that occurrence.
+- **Redirects:** `URLSessionTransport` follows only a read's redirect. It
+  strips your header names, with `Authorization`, from a redirect that leaves
+  the API origin, and does not follow such a redirect at all when `configure`
+  is set (the 3xx surfaces as an error). A read's same-origin redirect keeps
+  every header, the credential included, until a hop leaves the origin: a
+  chain that left it never gets the credential back. A write's redirect is
+  never followed, on any origin (the 3xx surfaces as an error), since bc3
+  redirects a recurring schedule entry's PUT to one occurrence, which would
+  take it as an edit of that occurrence.
 - The default `data(for:requestOptions:)` forwards to `data(for:)`, so existing
   transports compile and behave unchanged. Downloads (`downloadURL`) take no
   request options. Hooks are unchanged.

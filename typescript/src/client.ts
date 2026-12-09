@@ -19,16 +19,7 @@ import { parseNextLink, resolveURL, isSameOrigin, DEFAULT_MAX_PAGES, assertValid
 import type { Page } from "./pagination.js";
 import { type AuthStrategy, bearerAuth } from "./auth-strategy.js";
 import { createDownloadURL, type DownloadResult } from "./download.js";
-import {
-  carriesSdkBody,
-  createDefaultTransport,
-  noteConfiguredBody,
-  noteSdkBody,
-  noteSentOnce,
-  recordCredentialHeaders,
-  refuseUnsendableCredentials,
-  setBodyReopener,
-} from "./redirect.js";
+import { createDefaultTransport, recordCredentialHeaders, refuseUnsendableCredentials } from "./redirect.js";
 import { CACHE_POLICY, noteRevalidation, observe, observePages, policyOf, untalliedSignal, type Observed, type ObservedPages } from "./cache.js";
 import {
   bodyLength,
@@ -1059,9 +1050,7 @@ function createAuthMiddleware(authStrategy: AuthStrategy, userAgent: string, req
       // frames an upload with its Content-Length, which bc3's docs require.
       // A non-empty init resets the referrer and its policy (Fetch), so they
       // are carried over.
-      const rebuilt = new Request(request, { signal, referrer: request.referrer, referrerPolicy: request.referrerPolicy });
-      noteSdkBody(rebuilt);
-      return rebuilt;
+      return new Request(request, { signal, referrer: request.referrer, referrerPolicy: request.referrerPolicy });
     },
   };
 }
@@ -1795,23 +1784,6 @@ function createRetryingFetch(
         prepared = applyRequestOptions(attemptRequest, requestOptions);
       } catch (error) {
         throw new TerminalRetryError(error);
-      }
-      // A redirect resend reopens the caller's body: a stream from its
-      // factory, bytes or a Blob as themselves (never a tee of them, which
-      // would hold the whole body in memory while it is sent), unless
-      // configure replaced the request: then a stream is sent once and never
-      // resent. A stream that opens once is never resent either. Bytes or a
-      // Blob are reopened only while the request still carries the body the
-      // SDK built (a retry rebuilds it from them): one a middleware set is
-      // resent as a tee of itself, never swapped back for the caller's.
-      if (given) {
-        if (prepared !== attemptRequest) {
-          if (typeof given.source === "function") noteConfiguredBody(attemptRequest, prepared);
-        } else if (sendsOnce(given)) {
-          noteSentOnce(prepared);
-        } else if (typeof given.source === "function" || attempt > 1 || carriesSdkBody(prepared)) {
-          setBodyReopener(prepared, () => openBody(given).init);
-        }
       }
       const response = noteCacheDirective(prepared.headers, await transport(prepared));
       reportWholeBodySent(given);

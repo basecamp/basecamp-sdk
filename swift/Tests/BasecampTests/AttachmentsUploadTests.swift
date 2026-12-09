@@ -798,7 +798,8 @@ final class AttachmentsUploadTests: XCTestCase {
 
     #if canImport(Darwin)
     /// The SDK's own URLSessionTransport, over a URLProtocol that answers every
-    /// PUT on the API origin with a 307 elsewhere and anything elsewhere with 204.
+    /// GET or PUT on the API origin with a 307 elsewhere and anything elsewhere
+    /// with 204.
     func testTheSDKsOwnTransportDoesNotFollowARedirectedUpload() async throws {
         let log = RedirectingProtocol.log
         log.reset(create: createJSON())
@@ -811,10 +812,11 @@ final class AttachmentsUploadTests: XCTestCase {
             config: BasecampConfig(baseURL: "https://3.basecampapi.com"), transport: transport
         ).forAccount("999999999")
 
-        // The control: another PUT's redirect is followed, so the protocol can redirect.
+        // The control: a read's redirect is followed, so the protocol can
+        // redirect. No write's is (SPEC §13 "Redirect Handling").
         var other = URLRequest(url: URL(string: "https://3.basecampapi.com/999999999/projects/1.json")!)
-        other.httpMethod = "PUT"
-        _ = try await transport.data(for: other, body: .data(Data("{}".utf8), contentType: "application/json"), requestOptions: .init())
+        other.httpMethod = "GET"
+        _ = try await transport.data(for: other, requestOptions: .init())
         XCTAssertTrue(log.hosts.contains("elsewhere.example.net"), "\(log.hosts)")
 
         log.reset(create: createJSON())
@@ -876,7 +878,7 @@ private final class RedirectingProtocol: URLProtocol, @unchecked Sendable {
     override func startLoading() {
         let url = request.url!
         Self.log.record(url.host ?? "")
-        if url.host == "3.basecampapi.com", request.httpMethod == "PUT" {
+        if url.host == "3.basecampapi.com", request.httpMethod == "PUT" || request.httpMethod == "GET" {
             let target = URL(string: "https://elsewhere.example.net/landing")!
             let response = HTTPURLResponse(
                 url: url, statusCode: 307, httpVersion: "HTTP/1.1", headerFields: ["Location": target.absoluteString])!
