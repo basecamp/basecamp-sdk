@@ -53,3 +53,6 @@ paths:
   "projects/{bucketId}/timesheet/entries/{entryId}":
     draw: 'routes.rb:877-878, inside resources :projects: resource :timesheet do resources :entries'
     why: A timesheet entry's app_url and API url (Timesheet::Entry#route, project_timesheet_entry).
+  "my/navigation/notes":
+    draw: 'routes.rb:732, inside namespace "my" (line 570) and namespace :navigation (line 721): resource :notes, only: [ :show, :update ]'
+    why: The note's app_url as bc3 renders it (doc/api/sections/my_notes.md, my_navigation_notes_url). HTML only; the note's API url is my/notes.json, GetMyNote's own path.

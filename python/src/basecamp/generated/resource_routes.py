@@ -36,6 +36,8 @@ class ResourceKind(StrEnum):
     MESSAGE = "Message"
     MESSAGE_BOARD = "MessageBoard"
     MESSAGE_TYPE = "MessageType"
+    MY_NOTE = "MyNote"
+    MY_PREFERENCES = "MyPreferences"
     PERSON = "Person"
     PING = "Ping"
     PROJECT = "Project"
@@ -529,6 +531,23 @@ RESOURCE_ROUTES: tuple[ResourceRoute, ...] = (
             ),
         ),
         ("buckets/{bucketId}/categories/{typeId}",),
+    ),
+    (
+        ResourceKind.MY_NOTE,
+        "GetMyNote",
+        (
+        ),
+        (
+            "my/notes",
+            "my/navigation/notes",
+        ),
+    ),
+    (
+        ResourceKind.MY_PREFERENCES,
+        "GetMyPreferences",
+        (
+        ),
+        ("my/preferences",),
     ),
     (
         ResourceKind.PERSON,

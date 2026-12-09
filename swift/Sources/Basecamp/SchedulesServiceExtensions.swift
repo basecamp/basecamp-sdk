@@ -192,9 +192,10 @@ public struct ScheduleEntryFields: Sendable {
 //
 // Recurring entries are out of reach here: `ensure_non_recurring_event`
 // 302-redirects both `show` and `update` for a recurring entry, so this route
-// serves non-recurring entries only. The SDK does not follow a redirect on a
-// PUT, and the GET's redirect surfaces as an unexpected body rather than an
-// entry. Use `getEntryOccurrence` to read a single occurrence.
+// serves non-recurring entries only. The GET follows that same-origin redirect
+// with its credential, so what it reads for a recurring entry is the
+// occurrence it lands on, not the entry, and the PUT is redirected away from
+// the entry too. Use `getEntryOccurrence` to read a single occurrence.
 extension SchedulesService {
     /// Sets the given fields on a schedule entry and preserves everything else:
     /// GETs the current entry, overlays the explicitly-set (non-`nil`) request

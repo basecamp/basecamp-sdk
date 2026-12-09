@@ -91,6 +91,12 @@ const ResourceKindMessageBoard ResourceKind = "MessageBoard"
 // ResourceKindMessageType is the kind GetMessageType reads.
 const ResourceKindMessageType ResourceKind = "MessageType"
 
+// ResourceKindMyNote is the kind GetMyNote reads.
+const ResourceKindMyNote ResourceKind = "MyNote"
+
+// ResourceKindMyPreferences is the kind GetMyPreferences reads.
+const ResourceKindMyPreferences ResourceKind = "MyPreferences"
+
 // ResourceKindPerson is the kind GetPerson reads.
 const ResourceKindPerson ResourceKind = "Person"
 
@@ -196,6 +202,8 @@ var resourceRoutes = []resourceRoute{
 	{kind: ResourceKindMessage, operation: "GetMessage", labels: []resourceLabel{{name: "messageId", date: false}}, paths: []string{"messages/{messageId}", "buckets/{bucketId}/messages/{messageId}"}},
 	{kind: ResourceKindMessageBoard, operation: "GetMessageBoard", labels: []resourceLabel{{name: "boardId", date: false}}, paths: []string{"message_boards/{boardId}", "buckets/{bucketId}/message_boards/{boardId}"}},
 	{kind: ResourceKindMessageType, operation: "GetMessageType", labels: []resourceLabel{{name: "bucketId", date: false}, {name: "typeId", date: false}}, paths: []string{"buckets/{bucketId}/categories/{typeId}"}},
+	{kind: ResourceKindMyNote, operation: "GetMyNote", labels: []resourceLabel{}, paths: []string{"my/notes", "my/navigation/notes"}},
+	{kind: ResourceKindMyPreferences, operation: "GetMyPreferences", labels: []resourceLabel{}, paths: []string{"my/preferences"}},
 	{kind: ResourceKindPerson, operation: "GetPerson", labels: []resourceLabel{{name: "personId", date: false}}, paths: []string{"people/{personId}"}},
 	{kind: ResourceKindPing, operation: "GetPing", labels: []resourceLabel{{name: "pingId", date: false}}, paths: []string{"circles/{pingId}"}},
 	{kind: ResourceKindProject, operation: "GetProject", labels: []resourceLabel{{name: "projectId", date: false}}, paths: []string{"projects/{projectId}"}},

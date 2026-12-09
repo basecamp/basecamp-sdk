@@ -15080,6 +15080,7 @@ structure Calendar {
 @readonly
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @http(method: "GET", uri: "/{accountId}/my/notes.json")
+@basecampResourceRoute(kind: "MyNote", paths: ["my/navigation/notes"])
 operation GetMyNote {
   input: GetMyNoteInput
   output: MyNoteOutput
@@ -15813,6 +15814,7 @@ structure OutOfOfficePerson {
 @readonly
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @http(method: "GET", uri: "/{accountId}/my/preferences.json")
+@basecampResourceRoute(kind: "MyPreferences")
 operation GetMyPreferences {
   input: GetMyPreferencesInput
   output: GetMyPreferencesOutput

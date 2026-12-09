@@ -447,6 +447,23 @@
       ]
     },
     {
+      "kind": "MyNote",
+      "operation": "GetMyNote",
+      "labels": [],
+      "paths": [
+        "my/notes",
+        "my/navigation/notes"
+      ]
+    },
+    {
+      "kind": "MyPreferences",
+      "operation": "GetMyPreferences",
+      "labels": [],
+      "paths": [
+        "my/preferences"
+      ]
+    },
+    {
       "kind": "Person",
       "operation": "GetPerson",
       "labels": [

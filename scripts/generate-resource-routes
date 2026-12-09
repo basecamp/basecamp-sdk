@@ -256,7 +256,9 @@ def ts_source(table)
   lines << 'export interface ResourceParams {'
   kinds.each do |k|
     fields = k['labels'].map { |l| "readonly #{l['name']}: #{l['type'] == 'date' ? 'string' : 'number'}" }
-    lines << "  #{k['kind']}: { #{fields.join('; ')} };"
+    # A singleton (GetMyNote) takes no label: an empty object, spelled so
+    # that no key fits it.
+    lines << (fields.empty? ? "  #{k['kind']}: Record<string, never>;" : "  #{k['kind']}: { #{fields.join('; ')} };")
   end
   lines << '}'
   lines << ''

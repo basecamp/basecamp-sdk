@@ -2473,6 +2473,17 @@ flow's own dispatch — the SDK reads `Location` itself and decides what to do w
 redirect on hop 2 is refused outright (§14 "Hop-2 Redirect Policy"). Redirect responses are
 handled explicitly, never by the HTTP stack's default policy.
 
+A redirect that stays on the API origin keeps the credential the request carried: a
+following stack sends the hop with the `Authorization` and every other header the auth
+strategy set, as the first hop sent them. bc3 relies on it: a recurring schedule entry's
+read 302s to its occurrence on the same origin, and an unauthenticated hop answers 401.
+Foundation's URLSession drops `Authorization` from every redirect, same-origin included,
+so Swift's `URLSessionTransport` puts the strategy's headers back itself, and only while
+every hop so far has stayed on the origin: a chain that left it and comes home was
+addressed by the other host, and stays unauthenticated. (Go's `net/http` copies the first
+request's headers onto any hop back to its host.) `conformance/tests/security.json` pins
+the same-origin hop for every runner whose stack follows.
+
 A redirect that leaves the API origin carries **no credential**: not `Authorization`, not
 `Cookie`, and not any other header the auth strategy (§4) set on the request. An SDK that
 follows one sends the cross-origin hop only `User-Agent`, `Accept`, and `Content-Type` when a
@@ -6987,7 +6998,13 @@ recording, and `GetRecording` is not offered as a fallback for either, because
 the URL would then resolve as a `Recording` where its own read exists);
 collection and filter pages, but for the listings below; `edit`, `new` and
 every other action page; the legacy redirect spellings (`card_tables/tables/:id`,
-`columns/cards/:id`); singletons with no id (`client/board`, `gauge`, `my/…`);
+`columns/cards/:id`); singletons no read is modeled for (`client/board`; a
+project's `gauge`, which the spec only writes, `PUT projects/:id/gauge.json`;
+`my/…` pages but the two below); a project's `dock` (`buckets/:bucket/dock.json`,
+which no read is modeled for: `GetProject` carries the dock); a template
+library's `boardsets/:id`, likewise unmodeled; the bare `buckets/:id`, which
+bc3's `buckets#show` redirects to whatever the bucket holds (a project, a
+template, a Ping's circle, …), so the URL does not say which read applies;
 paths bc3 serves nothing at (`card_tables/lists/:id`: bc3 draws
 `resources :lists, only: []`, so only a column's `cards` and `subscription`
 live under that spelling, and a column's own address is
@@ -7013,6 +7030,12 @@ links through `project_recording_timesheet_path` and logging time redirects to
 through `timesheet_url`; given the project Timesheet's own id it serves the
 whole ledger, whose address is `projects/:id/timesheet`), a column's
 `cards_url`, a to-do set's `todolists_url`.
+
+**Singletons.** A read whose only label is the account addresses a page with
+no id, and resolves with empty `params`: `my/notes` and the note's `app_url`
+`my/navigation/notes` as `GetMyNote` (`MyNote`), `my/preferences` as
+`GetMyPreferences` (`MyPreferences`). Both are pages bc3 writes as the
+record's own `url` and `app_url` (`my_notes.md`, `people.md`).
 
 A kind is added by adding the trait to its read and regenerating.
 
@@ -7312,6 +7335,7 @@ what `make doc-constants-check` asserts — not a case-by-case index.
 | `security.json` | Development hosts: HTTPS exemption for listed hosts only, never an origin exemption | §9 |
 | `security.json` | Same-origin pagination | §8 |
 | `security.json` | Protocol downgrade rejected | §8, §9 |
+| `security.json` | A same-origin redirect of an API read keeps the credential | §13 |
 | `pagination.json` | First page with Link header | §8 |
 | `pagination.json` | X-Total-Count accessible | §8 |
 | `pagination.json` | Auto-pagination follows links | §8 |

@@ -84,6 +84,50 @@ final class RequestOptionsRedirectTests: XCTestCase {
         }
     }
 
+    func testASameOriginHopGetsTheOriginalCredentialBack() {
+        var original = URLRequest(url: URL(string: "https://3.basecampapi.com/1/schedule_entries/2.json")!)
+        original.setValue("Bearer t", forHTTPHeaderField: "Authorization")
+        original.setValue("session=s", forHTTPHeaderField: "Cookie")
+        // What URLSession hands the delegate: the hop with Authorization gone.
+        let hop = URLRequest(url: URL(string: "https://3.basecampapi.com/1/schedule_entries/2/occurrences/20261206.json")!)
+
+        let followed = redirectRequest(
+            hop, originalURL: original.url, callerHeaderNames: [], refusesCrossOrigin: false,
+            authHeaderNames: ["authorization", "cookie"], redirectedFrom: original.url, originalRequest: original)
+
+        XCTAssertEqual(followed?.value(forHTTPHeaderField: "Authorization"), "Bearer t")
+        XCTAssertEqual(followed?.value(forHTTPHeaderField: "Cookie"), "session=s")
+    }
+
+    func testACrossOriginHopGetsNoCredentialBack() {
+        var original = URLRequest(url: URL(string: "https://3.basecampapi.com/1/projects/1.json")!)
+        original.setValue("Bearer t", forHTTPHeaderField: "Authorization")
+        let hop = URLRequest(url: URL(string: "https://evil.example/x")!)
+
+        let followed = redirectRequest(
+            hop, originalURL: original.url, callerHeaderNames: [], refusesCrossOrigin: false,
+            authHeaderNames: ["authorization"], redirectedFrom: original.url, originalRequest: original)
+
+        XCTAssertNotNil(followed)
+        XCTAssertNil(followed?.value(forHTTPHeaderField: "Authorization"))
+    }
+
+    /// A chain that left the origin and comes back: the hop home was addressed
+    /// by the foreign host, so it is not re-authenticated.
+    func testAHopBackToTheOriginFromAnotherGetsNoCredential() {
+        var original = URLRequest(url: URL(string: "https://3.basecampapi.com/1/projects/1.json")!)
+        original.setValue("Bearer t", forHTTPHeaderField: "Authorization")
+        let home = URLRequest(url: URL(string: "https://3.basecampapi.com/1/people/1.json")!)
+
+        let followed = redirectRequest(
+            home, originalURL: original.url, callerHeaderNames: [], refusesCrossOrigin: false,
+            authHeaderNames: ["authorization"], redirectedFrom: URL(string: "https://evil.example/x"),
+            originalRequest: original)
+
+        XCTAssertNotNil(followed)
+        XCTAssertNil(followed?.value(forHTTPHeaderField: "Authorization"))
+    }
+
     func testCrossOriginRedirectRefusedWhenConfigureRan() {
         let foreign = URLRequest(url: URL(string: "https://evil.example/x")!)
         XCTAssertNil(redirectRequest(
@@ -273,11 +317,43 @@ final class RequestOptionsRedirectTests: XCTestCase {
         let landed = api.requests[1]
         XCTAssertEqual(landed[":path"], "/landed")
         XCTAssertEqual(landed["x-request-tag"], "tag")
-        // No Authorization assertion: Foundation's URLSession drops it from
-        // every redirect, same-origin included, which also means the cross-
-        // origin test's Authorization check passes with or without the
-        // delegate. The caller header is the discriminating one.
+        // Foundation's URLSession drops Authorization from every redirect,
+        // same-origin included; the transport puts it back (restoringCredentials).
+        XCTAssertEqual(landed["authorization"], "Bearer secret-token")
         XCTAssertTrue(foreign.requests.isEmpty)
+    }
+
+    /// bc3 302s a recurring schedule entry's read to its occurrence on the same
+    /// origin; the landed request must be authenticated, or bc3 answers 401.
+    func testSameOriginRedirectKeepsTheCredential() async throws {
+        let (api, foreign) = try await makeOrigins(redirectToForeign: false)
+        defer { api.stop(); foreign.stop() }
+
+        _ = try await account(apiPort: api.port).projects.get(projectId: 1)
+
+        XCTAssertEqual(api.requests.count, 2)
+        XCTAssertEqual(api.requests[1][":path"], "/landed")
+        XCTAssertEqual(api.requests[1]["authorization"], "Bearer secret-token")
+        XCTAssertTrue(foreign.requests.isEmpty)
+    }
+
+    func testSameOriginRedirectKeepsEverythingTheAuthStrategySet() async throws {
+        let (api, foreign) = try await makeOrigins(redirectToForeign: false)
+        defer { api.stop(); foreign.stop() }
+        let account = BasecampClient(
+            auth: CookieAndBearerAuth(),
+            userAgent: "test-suite",
+            config: BasecampConfig(baseURL: "http://127.0.0.1:\(api.port)", enableRetry: false),
+            transport: URLSessionTransport(session: URLSession(configuration: .ephemeral))
+        ).forAccount("999999999")
+
+        _ = try await account.projects.get(projectId: 1)
+
+        XCTAssertEqual(api.requests.count, 2)
+        let landed = api.requests[1]
+        XCTAssertEqual(landed["authorization"], "Bearer secret-token")
+        XCTAssertEqual(landed["cookie"], "session=secret-cookie")
+        XCTAssertEqual(landed["x-auth-signature"], "signed-secret")
     }
 
     func testCrossOriginRedirectNotFollowedWhenConfigureRan() async throws {

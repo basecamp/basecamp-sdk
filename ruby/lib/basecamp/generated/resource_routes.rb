@@ -39,6 +39,8 @@ module Basecamp
       :message,
       :message_board,
       :message_type,
+      :my_note,
+      :my_preferences,
       :person,
       :ping,
       :project,
@@ -420,6 +422,27 @@ module Basecamp
         ].freeze,
         paths: [
           "buckets/{bucketId}/categories/{typeId}",
+        ].freeze
+      }.freeze,
+      {
+        kind: :my_note,
+        name: "MyNote",
+        operation: "GetMyNote",
+        labels: [
+        ].freeze,
+        paths: [
+          "my/notes",
+          "my/navigation/notes",
+        ].freeze
+      }.freeze,
+      {
+        kind: :my_preferences,
+        name: "MyPreferences",
+        operation: "GetMyPreferences",
+        labels: [
+        ].freeze,
+        paths: [
+          "my/preferences",
         ].freeze
       }.freeze,
       {
