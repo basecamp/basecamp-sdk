@@ -516,7 +516,7 @@ The three-method surface:
 - `starts_at`/`ends_at` are `@required` on both sides — `Schedule::Entry` presence-validates both and `Recording` validates the associated recordable on update, so omitting either is a `422` rather than a clear. Their wire value is a bare **date** (`2016-06-01`) for an all-day entry and a full timestamp otherwise, because BC3 renders `starts_at_date_or_time`. They target `ISO8601DateOrTimestamp`, which carries no `format` and `x-basecamp-date-or-date-time: true` (§10, Date/Time Fields), so both shapes decode; the composites round-trip the value verbatim rather than parsing and re-rendering it. **`CreateScheduleEntry` takes the same two forms** — `base_schedule_entry_params` is the one permit list behind both `new_schedule_entry_params` and `update_schedule_entry_params` — so an SDK that narrows the create bound to a timestamp makes an all-day entry reachable by replace and unreachable by create (#634). Modelling it as a date-time type is wrong in both directions: it cannot parse the bare date, and it re-renders whatever it did parse.
 - `join_url` and `highlighted` are optional on the response, and as of the `UpcomingScheduleEntry` carve-out they are **under**-modelled rather than correctly modelled. Both are emitted unconditionally by `api/schedules/entries/_entry.json.jbuilder`, which every operation still returning `ScheduleEntry` renders. They were optional because the reduced `api/schedules/calendar/_entry.json.jbuilder` reached the same shape through `GetUpcomingSchedule`; that report now has its own projection, so the reason is retired. Tightening them (`join_url` required-and-nullable, `highlighted` plain required) is a separate contract change across five operations and every inline stub, deliberately not ridden along.
 
-**Recurring entries are unreachable on this route.** `ensure_non_recurring_event` 302-redirects both `show` and `update` to the entry's occurrence, so `ReplaceScheduleEntry` and its composites serve non-recurring entries only; read a recurring entry through `GetScheduleEntryOccurrence`. `time_zone_name` is deliberately **not modeled** — BC3 forces it to nil for any entry that is not both recurring and timed. Recurrence is modeled on create and read: `CreateScheduleEntry` takes `recurrence_schedule` and `recurs_until`, and `ScheduleEntry` reads back `recurrence_schedule`.
+**Recurring entries are unreachable on this route.** `ensure_non_recurring_event` 302-redirects both `show` and `update` to the entry's occurrence, so `ReplaceScheduleEntry` and its composites serve non-recurring entries only; read a recurring entry through `GetScheduleEntryOccurrence`. What a recurring entry's `ReplaceScheduleEntry` does depends on the SDK's redirect handling (§13 "Redirect Handling"): most surface the 302 or never send the PUT to the occurrence, and TypeScript's follows it there, where bc3 applies it as a one-off edit of that occurrence. `time_zone_name` is deliberately **not modeled** — BC3 forces it to nil for any entry that is not both recurring and timed. Recurrence is modeled on create and read: `CreateScheduleEntry` takes `recurrence_schedule` and `recurs_until`, and `ScheduleEntry` reads back `recurrence_schedule`.
 
 **Hook contract:** update/edit compose the public `getEntry` + `replaceEntry`, so hooks observe the wire operations under each SDK's native identities — never a synthetic composite.
 
@@ -2473,6 +2473,23 @@ flow's own dispatch — the SDK reads `Location` itself and decides what to do w
 redirect on hop 2 is refused outright (§14 "Hop-2 Redirect Policy"). Redirect responses are
 handled explicitly, never by the HTTP stack's default policy.
 
+A redirect that stays on the API origin keeps the credential the request carried: a
+following stack sends the hop with the `Authorization` and every other header the auth
+strategy set, as the first hop sent them (less a body header, such as `Content-Type`, on a
+hop that drops the body, as a 303 does). bc3 relies on it: a recurring schedule entry's
+read 302s to its occurrence on the same origin, and an unauthenticated hop answers 401.
+Apple's URLSession drops `Authorization` from every redirect, same-origin included, so
+Swift's `URLSessionTransport` puts the strategy's headers back itself, for a GET or HEAD
+and only while every hop so far has stayed on the origin: a chain that left it and comes
+home was addressed by the other host. Swift does not follow a write's same-origin redirect
+at all, and surfaces the 3xx: bc3 redirects a recurring entry's PUT to its occurrence,
+which takes a PUT as a one-off edit of that occurrence, and a same-origin hop keeps the
+caller's headers. The SDKs differ on that write today: Kotlin's stack follows only GET and
+HEAD, Go's `net/http` turns a 302's PUT into a bodiless GET, whose `200` decodes as the
+replace's answer though nothing was written, Python, Ruby and Rust follow nothing, and TypeScript's `redirect.ts` resends the PUT, body and credential with it, to
+the occurrence. `conformance/tests/security.json` pins the same-origin hop of a read for
+every runner whose stack follows.
+
 A redirect that leaves the API origin carries **no credential**: not `Authorization`, not
 `Cookie`, and not any other header the auth strategy (§4) set on the request. An SDK that
 follows one sends the cross-origin hop only `User-Agent`, `Accept`, and `Content-Type` when a
@@ -2485,8 +2502,10 @@ the stack follows it same-origin, or raises `api_error` carrying the status, wit
 message naming the `Location`'s origin and never the whole `Location`, whose path or
 query may be signed. An SDK that doesn't follow redirects pins this with a unit test. A strategy is caller code: a cookie or a signed header it adds is as much
 a credential as a bearer token, and an HTTP stack's own policy (Ktor's `HttpRedirect`,
-`fetch`, URLSession) strips only `Authorization`. `[manual]`: the conformance mock server
-has one origin, so each SDK pins this with a unit test over two loopback origins (an auth
+`fetch`, URLSession) strips only `Authorization`. `[manual]`: a runner whose stack does
+not follow never reaches the second mock origin, and the per-request assertions index
+every recorded request together, so no one case reads the foreign hop's headers for
+every runner; each SDK pins this with a unit test over two loopback origins (an auth
 strategy setting `Cookie`, a same-origin request that 302s to the other origin, which
 must see neither `Cookie` nor `Authorization` nor a caller header).
 
@@ -6987,7 +7006,14 @@ recording, and `GetRecording` is not offered as a fallback for either, because
 the URL would then resolve as a `Recording` where its own read exists);
 collection and filter pages, but for the listings below; `edit`, `new` and
 every other action page; the legacy redirect spellings (`card_tables/tables/:id`,
-`columns/cards/:id`); singletons with no id (`client/board`, `gauge`, `my/…`);
+`columns/cards/:id`); singletons no read is modeled for (`client/board`; a
+project's `gauge`, which the spec only writes, `PUT projects/:id/gauge.json`);
+the other `my/…` pages, outside the table whether or not a read serves them
+(`GetMyProfile` reads `my/profile.json`; no route names it yet); a project's `dock` (`buckets/:bucket/dock.json`,
+which no read is modeled for: `GetProject` carries the dock); a template
+library's `boardsets/:id`, likewise unmodeled; the bare `buckets/:id`, which
+bc3's `buckets#show` redirects to whatever the bucket holds (a project, a
+template, a Ping's circle, …), so the URL does not say which read applies;
 paths bc3 serves nothing at (`card_tables/lists/:id`: bc3 draws
 `resources :lists, only: []`, so only a column's `cards` and `subscription`
 live under that spelling, and a column's own address is
@@ -7013,6 +7039,14 @@ links through `project_recording_timesheet_path` and logging time redirects to
 through `timesheet_url`; given the project Timesheet's own id it serves the
 whole ledger, whose address is `projects/:id/timesheet`), a column's
 `cards_url`, a to-do set's `todolists_url`.
+
+**Singletons.** A route whose read takes no label but the account addresses a
+page with no id, and resolves with empty `params`. Two are in the table:
+`my/notes` and the note's `app_url`
+`my/navigation/notes` as `GetMyNote` (`MyNote`), `my/preferences` as
+`GetMyPreferences` (`MyPreferences`). Both are pages bc3 writes as the
+record's own `url` and `app_url` (`my_notes.md`, `people.md`). Another such read
+with no route, such as `GetMyProfile`, leaves its URL `Unrecognized`.
 
 A kind is added by adding the trait to its read and regenerating.
 
@@ -7312,6 +7346,7 @@ what `make doc-constants-check` asserts — not a case-by-case index.
 | `security.json` | Development hosts: HTTPS exemption for listed hosts only, never an origin exemption | §9 |
 | `security.json` | Same-origin pagination | §8 |
 | `security.json` | Protocol downgrade rejected | §8, §9 |
+| `security.json` | A same-origin redirect of an API read keeps the credential | §13 |
 | `pagination.json` | First page with Link header | §8 |
 | `pagination.json` | X-Total-Count accessible | §8 |
 | `pagination.json` | Auto-pagination follows links | §8 |

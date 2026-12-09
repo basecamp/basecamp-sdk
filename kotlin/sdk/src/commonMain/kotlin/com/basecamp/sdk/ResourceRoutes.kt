@@ -66,6 +66,10 @@ enum class ResourceKind(val operation: String) {
     MessageBoard("GetMessageBoard"),
     /** Read by `GetMessageType`. */
     MessageType("GetMessageType"),
+    /** Read by `GetMyNote`. */
+    MyNote("GetMyNote"),
+    /** Read by `GetMyPreferences`. */
+    MyPreferences("GetMyPreferences"),
     /** Read by `GetPerson`. */
     Person("GetPerson"),
     /** Read by `GetPing`. */
@@ -149,6 +153,8 @@ internal val resourceRoutes: List<ResourceRoute> = listOf(
     ResourceRoute(ResourceKind.Message, listOf(ResourceLabel("messageId", date = false)), listOf("messages/{messageId}", "buckets/{bucketId}/messages/{messageId}")),
     ResourceRoute(ResourceKind.MessageBoard, listOf(ResourceLabel("boardId", date = false)), listOf("message_boards/{boardId}", "buckets/{bucketId}/message_boards/{boardId}")),
     ResourceRoute(ResourceKind.MessageType, listOf(ResourceLabel("bucketId", date = false), ResourceLabel("typeId", date = false)), listOf("buckets/{bucketId}/categories/{typeId}")),
+    ResourceRoute(ResourceKind.MyNote, listOf(), listOf("my/notes", "my/navigation/notes")),
+    ResourceRoute(ResourceKind.MyPreferences, listOf(), listOf("my/preferences")),
     ResourceRoute(ResourceKind.Person, listOf(ResourceLabel("personId", date = false)), listOf("people/{personId}")),
     ResourceRoute(ResourceKind.Ping, listOf(ResourceLabel("pingId", date = false)), listOf("circles/{pingId}")),
     ResourceRoute(ResourceKind.Project, listOf(ResourceLabel("projectId", date = false)), listOf("projects/{projectId}")),

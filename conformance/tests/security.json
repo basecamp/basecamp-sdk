@@ -250,5 +250,25 @@
       {"type": "urlOrigin", "expected": "rejected"}
     ],
     "tags": ["security", "https-downgrade", "pagination"]
+  },
+  {
+    "name": "A same-origin redirect of an API read keeps the credential",
+    "description": "bc3 answers a recurring schedule entry's read with a 302 to its occurrence on the same origin. An SDK whose stack follows it must send the hop with the credential the request carried (SPEC §13 \"Redirect Handling\"), or bc3 answers 401: Foundation's URLSession drops Authorization from every redirect, same-origin included, and Swift once sent the hop without it. Every recorded request, the first and the last, carries the bearer token: for a stack that follows, the last is the hop; for one that does not (Python, Ruby, Rust, and Swift's scripted runner transport, whose URLSession hop is pinned by RequestOptionsRedirectTests), the first is the last and the 302 surfaces as api_error, which no assertion here rules on. So a following runner that stopped following, or retried the first URL, would pass too: what this case kills is a hop sent without the credential. The cross-origin half, that a hop off the origin carries no credential, stays a per-SDK unit test over two loopback origins: no per-request assertion reads the foreign origin's requests for a stack that never reaches it.",
+    "operation": "GetProject",
+    "method": "GET",
+    "path": "/projects/{projectId}.json",
+    "pathParams": {"projectId": 12345},
+    "mockResponses": [
+      {"status": 302, "headers": {"Location": "/moved/projects/12345.json"}, "body": []},
+      {
+        "status": 200,
+        "body": {"id": 12345, "status": "active", "created_at": "2025-01-01T00:00:00Z", "updated_at": "2025-01-01T00:00:00Z", "name": "Project", "url": "https://3.basecampapi.com/999/projects/12345.json", "app_url": "https://3.basecamp.com/999/projects/12345"}
+      }
+    ],
+    "assertions": [
+      {"type": "requestHeaderValue", "path": "Authorization", "expected": "Bearer conformance-test-token", "index": 0},
+      {"type": "requestHeaderValue", "path": "Authorization", "expected": "Bearer conformance-test-token", "index": -1}
+    ],
+    "tags": ["security", "redirect", "same-origin", "auth"]
   }
 ]

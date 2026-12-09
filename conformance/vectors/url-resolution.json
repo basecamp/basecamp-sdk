@@ -724,8 +724,11 @@
       "url": "https://3.basecampapi.com/1234567/my/notes.json",
       "doc_shape": "api:/N/my/notes.json",
       "expect": {
-        "outcome": "unrecognized",
-        "account_id": "1234567"
+        "outcome": "resource",
+        "kind": "MyNote",
+        "operation": "GetMyNote",
+        "account_id": "1234567",
+        "params": []
       }
     },
     {
@@ -733,8 +736,11 @@
       "url": "https://3.basecampapi.com/1234567/my/preferences.json",
       "doc_shape": "api:/N/my/preferences.json",
       "expect": {
-        "outcome": "unrecognized",
-        "account_id": "1234567"
+        "outcome": "resource",
+        "kind": "MyPreferences",
+        "operation": "GetMyPreferences",
+        "account_id": "1234567",
+        "params": []
       }
     },
     {
@@ -1581,8 +1587,11 @@
       "url": "https://3.basecamp.com/1234567/my/navigation/notes",
       "doc_shape": "app:/N/my/navigation/notes",
       "expect": {
-        "outcome": "unrecognized",
-        "account_id": "1234567"
+        "outcome": "resource",
+        "kind": "MyNote",
+        "operation": "GetMyNote",
+        "account_id": "1234567",
+        "params": []
       }
     },
     {
@@ -1590,8 +1599,11 @@
       "url": "https://3.basecamp.com/1234567/my/preferences",
       "doc_shape": "app:/N/my/preferences",
       "expect": {
-        "outcome": "unrecognized",
-        "account_id": "1234567"
+        "outcome": "resource",
+        "kind": "MyPreferences",
+        "operation": "GetMyPreferences",
+        "account_id": "1234567",
+        "params": []
       }
     },
     {
@@ -3504,6 +3516,72 @@
             "value": 2000002
           }
         ]
+      }
+    },
+    {
+      "name": "table MyNote my/notes",
+      "url": "https://3.basecampapi.com/1234567/my/notes",
+      "expect": {
+        "outcome": "resource",
+        "kind": "MyNote",
+        "operation": "GetMyNote",
+        "account_id": "1234567",
+        "params": []
+      }
+    },
+    {
+      "name": "table MyNote my/notes.json",
+      "url": "https://3.basecampapi.com/1234567/my/notes.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "MyNote",
+        "operation": "GetMyNote",
+        "account_id": "1234567",
+        "params": []
+      }
+    },
+    {
+      "name": "table MyNote my/navigation/notes",
+      "url": "https://3.basecampapi.com/1234567/my/navigation/notes",
+      "expect": {
+        "outcome": "resource",
+        "kind": "MyNote",
+        "operation": "GetMyNote",
+        "account_id": "1234567",
+        "params": []
+      }
+    },
+    {
+      "name": "table MyNote my/navigation/notes.json",
+      "url": "https://3.basecampapi.com/1234567/my/navigation/notes.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "MyNote",
+        "operation": "GetMyNote",
+        "account_id": "1234567",
+        "params": []
+      }
+    },
+    {
+      "name": "table MyPreferences my/preferences",
+      "url": "https://3.basecampapi.com/1234567/my/preferences",
+      "expect": {
+        "outcome": "resource",
+        "kind": "MyPreferences",
+        "operation": "GetMyPreferences",
+        "account_id": "1234567",
+        "params": []
+      }
+    },
+    {
+      "name": "table MyPreferences my/preferences.json",
+      "url": "https://3.basecampapi.com/1234567/my/preferences.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "MyPreferences",
+        "operation": "GetMyPreferences",
+        "account_id": "1234567",
+        "params": []
       }
     },
     {

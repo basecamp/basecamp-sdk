@@ -192,9 +192,11 @@ public struct ScheduleEntryFields: Sendable {
 //
 // Recurring entries are out of reach here: `ensure_non_recurring_event`
 // 302-redirects both `show` and `update` for a recurring entry, so this route
-// serves non-recurring entries only. The SDK does not follow a redirect on a
-// PUT, and the GET's redirect surfaces as an unexpected body rather than an
-// entry. Use `getEntryOccurrence` to read a single occurrence.
+// serves non-recurring entries only. The GET follows that same-origin redirect
+// with its credential, so what it reads for a recurring entry is the
+// occurrence it lands on, not the entry. The PUT's redirect is not
+// followed (Swift follows no write's redirect on its own origin), so it fails
+// rather than edit that one occurrence. Use `getEntryOccurrence` to read a single occurrence.
 extension SchedulesService {
     /// Sets the given fields on a schedule entry and preserves everything else:
     /// GETs the current entry, overlays the explicitly-set (non-`nil`) request
@@ -299,8 +301,9 @@ extension SchedulesService {
         // the same malformed body with a better hint, and dropping it would tell
         // the conformance runner (and any caller) this was not a decode failure
         // (#750).
+        let entry: ScheduleEntry
         do {
-            return try await getEntry(entryId: entryId, requestOptions: try requestOptions.forMergeRead())
+            entry = try await getEntry(entryId: entryId, requestOptions: try requestOptions.forMergeRead())
         } catch let error as BasecampError {
             guard let decodeFailure = error.decodeFailure else { throw error }
             throw BasecampError.api(
@@ -313,5 +316,15 @@ extension SchedulesService {
                 decodeFailure: decodeFailure, retryAfterSeconds: nil
             )
         }
+        // A recurring entry's GET follows bc3's same-origin redirect to an
+        // occurrence. Its fields are not this entry's to write back, so stop
+        // here, before `editEntry`'s closure runs or a PUT is sent.
+        guard entry.id == entryId, entry.recurrenceSchedule == nil else {
+            throw BasecampError.usage(
+                message: "Schedule entry \(entryId) recurs; the merge-safe updateEntry/editEntry "
+                    + "serve non-recurring entries only.",
+                hint: "Read one occurrence with getEntryOccurrence(entryId:date:).")
+        }
+        return entry
     }
 }

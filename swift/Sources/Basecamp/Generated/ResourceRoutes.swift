@@ -1,5 +1,5 @@
 // @generated from spec/resource-routes.json by BasecampGenerator — do not edit
-// resource-routes.json fingerprint (FNV-1a 64): b4d03c7efb8ba5ee
+// resource-routes.json fingerprint (FNV-1a 64): 45d46af4c7817462
 //
 // The URL resolver's route table (SPEC.md §25) as Swift. The matcher is
 // URLResolution.swift; this file is data.
@@ -65,6 +65,10 @@ public enum ResourceKind: String, Sendable, Hashable, CaseIterable {
     case messageBoard = "MessageBoard"
     /// Read by `GetMessageType`.
     case messageType = "MessageType"
+    /// Read by `GetMyNote`.
+    case myNote = "MyNote"
+    /// Read by `GetMyPreferences`.
+    case myPreferences = "MyPreferences"
     /// Read by `GetPerson`.
     case person = "Person"
     /// Read by `GetPing`.
@@ -180,6 +184,10 @@ public enum ResourceAddress: Sendable, Hashable {
     case messageBoard(boardId: Int)
     /// Read with `GetMessageType`.
     case messageType(bucketId: Int, typeId: Int)
+    /// Read with `GetMyNote`.
+    case myNote
+    /// Read with `GetMyPreferences`.
+    case myPreferences
     /// Read with `GetPerson`.
     case person(personId: Int)
     /// Read with `GetPing`.
@@ -265,6 +273,8 @@ extension ResourceRef {
         case .message: return .message(messageId: idParam(at: 0))
         case .messageBoard: return .messageBoard(boardId: idParam(at: 0))
         case .messageType: return .messageType(bucketId: idParam(at: 0), typeId: idParam(at: 1))
+        case .myNote: return .myNote
+        case .myPreferences: return .myPreferences
         case .person: return .person(personId: idParam(at: 0))
         case .ping: return .ping(pingId: idParam(at: 0))
         case .project: return .project(projectId: idParam(at: 0))
@@ -411,6 +421,14 @@ let resourceRoutes: [ResourceRoute] = [
         kind: .messageType, operation: "GetMessageType",
         labels: [ResourceLabel(name: "bucketId", isDate: false), ResourceLabel(name: "typeId", isDate: false)],
         paths: ["buckets/{bucketId}/categories/{typeId}"]),
+    ResourceRoute(
+        kind: .myNote, operation: "GetMyNote",
+        labels: [],
+        paths: ["my/notes", "my/navigation/notes"]),
+    ResourceRoute(
+        kind: .myPreferences, operation: "GetMyPreferences",
+        labels: [],
+        paths: ["my/preferences"]),
     ResourceRoute(
         kind: .person, operation: "GetPerson",
         labels: [ResourceLabel(name: "personId", isDate: false)],

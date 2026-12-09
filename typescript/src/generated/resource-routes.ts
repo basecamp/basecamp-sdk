@@ -34,6 +34,8 @@ export type ResourceKind =
   | "Message"
   | "MessageBoard"
   | "MessageType"
+  | "MyNote"
+  | "MyPreferences"
   | "Person"
   | "Ping"
   | "Project"
@@ -91,6 +93,8 @@ export interface ResourceOperations {
   Message: "GetMessage";
   MessageBoard: "GetMessageBoard";
   MessageType: "GetMessageType";
+  MyNote: "GetMyNote";
+  MyPreferences: "GetMyPreferences";
   Person: "GetPerson";
   Ping: "GetPing";
   Project: "GetProject";
@@ -153,6 +157,8 @@ export interface ResourceParams {
   Message: { readonly messageId: number };
   MessageBoard: { readonly boardId: number };
   MessageType: { readonly bucketId: number; readonly typeId: number };
+  MyNote: Record<string, never>;
+  MyPreferences: Record<string, never>;
   Person: { readonly personId: number };
   Ping: { readonly pingId: number };
   Project: { readonly projectId: number };
@@ -218,6 +224,8 @@ export const RESOURCE_ROUTES: readonly ResourceRoute[] = [
   { kind: "Message", operation: "GetMessage", labels: [{ name: "messageId", date: false }], paths: ["messages/{messageId}", "buckets/{bucketId}/messages/{messageId}"] },
   { kind: "MessageBoard", operation: "GetMessageBoard", labels: [{ name: "boardId", date: false }], paths: ["message_boards/{boardId}", "buckets/{bucketId}/message_boards/{boardId}"] },
   { kind: "MessageType", operation: "GetMessageType", labels: [{ name: "bucketId", date: false }, { name: "typeId", date: false }], paths: ["buckets/{bucketId}/categories/{typeId}"] },
+  { kind: "MyNote", operation: "GetMyNote", labels: [], paths: ["my/notes", "my/navigation/notes"] },
+  { kind: "MyPreferences", operation: "GetMyPreferences", labels: [], paths: ["my/preferences"] },
   { kind: "Person", operation: "GetPerson", labels: [{ name: "personId", date: false }], paths: ["people/{personId}"] },
   { kind: "Ping", operation: "GetPing", labels: [{ name: "pingId", date: false }], paths: ["circles/{pingId}"] },
   { kind: "Project", operation: "GetProject", labels: [{ name: "projectId", date: false }], paths: ["projects/{projectId}"] },

@@ -67,6 +67,10 @@ pub enum ResourceKind {
     MessageBoard,
     /// The kind `GetMessageType` reads.
     MessageType,
+    /// The kind `GetMyNote` reads.
+    MyNote,
+    /// The kind `GetMyPreferences` reads.
+    MyPreferences,
     /// The kind `GetPerson` reads.
     Person,
     /// The kind `GetPing` reads.
@@ -152,6 +156,8 @@ impl ResourceKind {
             ResourceKind::Message => "Message",
             ResourceKind::MessageBoard => "MessageBoard",
             ResourceKind::MessageType => "MessageType",
+            ResourceKind::MyNote => "MyNote",
+            ResourceKind::MyPreferences => "MyPreferences",
             ResourceKind::Person => "Person",
             ResourceKind::Ping => "Ping",
             ResourceKind::Project => "Project",
@@ -212,6 +218,8 @@ impl ResourceKind {
             ResourceKind::Message => "GetMessage",
             ResourceKind::MessageBoard => "GetMessageBoard",
             ResourceKind::MessageType => "GetMessageType",
+            ResourceKind::MyNote => "GetMyNote",
+            ResourceKind::MyPreferences => "GetMyPreferences",
             ResourceKind::Person => "GetPerson",
             ResourceKind::Ping => "GetPing",
             ResourceKind::Project => "GetProject",
@@ -533,6 +541,23 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
         ],
         paths: &[
             "buckets/{bucketId}/categories/{typeId}",
+        ],
+    },
+    ResourceRoute {
+        kind: ResourceKind::MyNote,
+        labels: &[
+        ],
+        paths: &[
+            "my/notes",
+            "my/navigation/notes",
+        ],
+    },
+    ResourceRoute {
+        kind: ResourceKind::MyPreferences,
+        labels: &[
+        ],
+        paths: &[
+            "my/preferences",
         ],
     },
     ResourceRoute {

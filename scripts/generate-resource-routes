@@ -195,15 +195,20 @@ def python_source(table)
     lines << '    ('
     lines << "        ResourceKind.#{python_member(k['kind'])},"
     lines << "        #{k['operation'].to_json},"
-    lines << '        ('
-    k['labels'].each do |l|
-      lines << '            ('
-      lines << "                #{l['name'].to_json},"
-      lines << "                #{python_kwarg(l['name']).to_json},"
-      lines << "                #{l['type'] == 'date' ? 'True' : 'False'},"
-      lines << '            ),'
+    # ruff format writes an empty tuple as (), on one line.
+    if k['labels'].empty?
+      lines << '        (),'
+    else
+      lines << '        ('
+      k['labels'].each do |l|
+        lines << '            ('
+        lines << "                #{l['name'].to_json},"
+        lines << "                #{python_kwarg(l['name']).to_json},"
+        lines << "                #{l['type'] == 'date' ? 'True' : 'False'},"
+        lines << '            ),'
+      end
+      lines << '        ),'
     end
-    lines << '        ),'
     # ruff format collapses a one-item tuple of strings onto one line.
     if k['paths'].size == 1
       lines << "        (#{k['paths'][0].to_json},),"
@@ -256,7 +261,9 @@ def ts_source(table)
   lines << 'export interface ResourceParams {'
   kinds.each do |k|
     fields = k['labels'].map { |l| "readonly #{l['name']}: #{l['type'] == 'date' ? 'string' : 'number'}" }
-    lines << "  #{k['kind']}: { #{fields.join('; ')} };"
+    # A singleton (GetMyNote) takes no label: an empty object, spelled so
+    # that no key fits it.
+    lines << (fields.empty? ? "  #{k['kind']}: Record<string, never>;" : "  #{k['kind']}: { #{fields.join('; ')} };")
   end
   lines << '}'
   lines << ''

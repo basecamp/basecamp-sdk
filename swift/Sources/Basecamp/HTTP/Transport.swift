@@ -172,8 +172,11 @@ public struct URLSessionTransport: Transport, Sendable {
     /// caller's header names are stripped from it along with `Authorization`,
     /// and when `configure` is set the redirect is not followed at all — the
     /// transport cannot tell what `configure` changed, so it cannot undo it,
-    /// and the 3xx is returned as the response instead. Same-origin redirects
-    /// are followed with every header intact.
+    /// and the 3xx is returned as the response instead. A read's same-origin
+    /// redirect is followed with every header intact, the credential included
+    /// (`restoringCredentials`), while the chain stays on the origin; a write's
+    /// same-origin redirect is not followed, and its 3xx is the response
+    /// (`redirectRequest`).
     public func data(for request: URLRequest, requestOptions: RequestOptions) async throws -> (Data, URLResponse) {
         guard !requestOptions.headers.isEmpty || requestOptions.configure != nil else {
             return try await data(for: request)
@@ -187,7 +190,7 @@ public struct URLSessionTransport: Transport, Sendable {
 
     /// Sends a `RequestBody` (SPEC §13 "Bodies"): bytes as `httpBody`, a file
     /// or stream as `httpBodyStream`, opened here — so once per attempt — and
-    /// again if URLSession asks for a fresh stream (a same-origin redirect, an
+    /// again if URLSession asks for a fresh stream (a 307/308 off the origin, an
     /// auth challenge). Progress comes from the task delegate's
     /// `didSendBodyData` where the platform reports it (Apple platforms; on
     /// Linux FoundationNetworking, as far as it does), and a final report of
@@ -268,23 +271,81 @@ func sanitizedRedirectRequest(
 
 /// The redirect policy of `URLSessionTransport`: a hop from https down to
 /// http is never followed (nil, so the 3xx surfaces), since it would send the
-/// request, and a 307/308's body, in plaintext; same-origin hops are followed
-/// untouched; a cross-origin hop is refused when `configure` ran, and
-/// otherwise followed with `Authorization` and the caller's header names
-/// stripped. `redirectedFrom` is the URL that answered with the 3xx.
+/// request, and a 307/308's body, in plaintext; a write's same-origin hop is
+/// refused too; a read's same-origin hop is followed with the credential it was
+/// sent with (`restoringCredentials`); a cross-origin hop is refused when
+/// `configure` ran, and otherwise followed with `Authorization` and the
+/// caller's header names stripped.
+/// `redirectedFrom` is the URL that answered with the 3xx, `originalRequest`
+/// the request as the SDK sent it, and `chainLeftOrigin` whether an earlier hop
+/// of this task, or this one's source, was off the original origin.
 func redirectRequest(
     _ request: URLRequest, originalURL: URL?, callerHeaderNames: [String], refusesCrossOrigin: Bool,
-    authHeaderNames: Set<String> = [], hasBody: Bool? = nil, redirectedFrom: URL? = nil
+    authHeaderNames: Set<String> = [], hasBody: Bool? = nil, redirectedFrom: URL? = nil,
+    originalRequest: URLRequest? = nil, chainLeftOrigin: Bool = false
 ) -> URLRequest? {
     if isDowngrade(from: redirectedFrom, to: request.url) {
+        return nil
+    }
+    // A write redirected on its own origin is not followed: the 3xx is its
+    // answer. bc3 302s a recurring schedule entry's PUT to its occurrence, which
+    // takes a PUT as a one-off edit of that occurrence, so a followed write
+    // could change what the caller never named, with whatever a same-origin hop
+    // keeps (the caller's headers, a cookie or a signature among them, or every
+    // header, where FoundationNetworking copies them); URLSession may also turn
+    // the hop into a GET, whose answer would read as the write's. A write's
+    // cross-origin hop is still followed, stripped of every credential below.
+    if let method = originalRequest?.httpMethod?.uppercased(), method != "GET", method != "HEAD",
+       let original = originalRequest?.url?.absoluteString, let target = request.url?.absoluteString,
+       isSameOrigin(target, original) {
         return nil
     }
     if refusesCrossOrigin, !isSameOriginRedirect(request, originalURL: originalURL) {
         return nil
     }
-    return sanitizedRedirectRequest(
+    let sanitized = sanitizedRedirectRequest(
         request, originalURL: originalURL, callerHeaderNames: callerHeaderNames,
         authHeaderNames: authHeaderNames, hasBody: hasBody)
+    return restoringCredentials(
+        sanitized, originalRequest: originalRequest, authHeaderNames: authHeaderNames,
+        chainLeftOrigin: chainLeftOrigin)
+}
+
+/// Puts the credential back on a same-origin redirect of a read (SPEC §13
+/// "Redirect Handling"). Apple's URLSession drops `Authorization` from every
+/// redirect it builds, same-origin included, so without this a same-origin 302
+/// (bc3's recurring schedule entry, to its occurrence) is re-sent
+/// unauthenticated and answers 401, where Go, TypeScript and Kotlin keep it.
+///
+/// The headers restored are `Authorization` and every header the auth strategy
+/// set (`authHeaderNames`), with the values `originalRequest` carried: the
+/// redirect is part of the same attempt, so it is sent with the credential that
+/// attempt was authenticated with rather than by running the strategy again.
+///
+/// Only while the chain has stayed on the original origin (`chainLeftOrigin`
+/// false, and this hop's target same-origin with `originalRequest`): a chain
+/// that left it was stripped on the way out and never gets the credential back,
+/// on any later hop home, since those hops were addressed by the other host.
+/// And only for a GET or HEAD: a write's same-origin hop is refused
+/// (`redirectRequest`), and a write that left the origin stays stripped.
+func restoringCredentials(
+    _ request: URLRequest, originalRequest: URLRequest?, authHeaderNames: Set<String>,
+    chainLeftOrigin: Bool
+) -> URLRequest {
+    let method = originalRequest?.httpMethod?.uppercased() ?? "GET"
+    let credentialNames = authHeaderNames.union(["authorization"])
+    guard !chainLeftOrigin, method == "GET" || method == "HEAD",
+          let originalRequest, let original = originalRequest.url?.absoluteString,
+          let target = request.url?.absoluteString, isSameOrigin(target, original) else {
+        return request
+    }
+    var restored = request
+    for name in credentialNames {
+        if let value = originalRequest.value(forHTTPHeaderField: name) {
+            restored.setValue(value, forHTTPHeaderField: name)
+        }
+    }
+    return restored
 }
 
 /// Whether a hop goes from https down to http (SPEC §13 "Redirect Handling").
@@ -312,6 +373,9 @@ private final class CredentialSanitizingRedirectDelegate: NSObject, URLSessionTa
     private let lock = NSLock()
     // Guarded by `lock`.
     private var lastReported: Int64 = -1
+    // Guarded by `lock`: whether a hop of this task has left the original
+    // request's origin. Once set it stays set (`restoringCredentials`).
+    private var leftOrigin = false
 
     init(
         callerHeaderNames: [String] = [], authHeaderNames: Set<String> = [],
@@ -373,11 +437,22 @@ private final class CredentialSanitizingRedirectDelegate: NSObject, URLSessionTa
             completionHandler(nil)
             return
         }
+        let redirectedFrom = response.url ?? task.currentRequest?.url
+        let original = task.originalRequest?.url?.absoluteString
+        let hopLeaves = [redirectedFrom?.absoluteString, request.url?.absoluteString].contains { url in
+            guard let url, let original else { return true }
+            return !isSameOrigin(url, original)
+        }
+        let chainLeftOrigin = lock.withLock { () -> Bool in
+            leftOrigin = leftOrigin || hopLeaves
+            return leftOrigin
+        }
         completionHandler(redirectRequest(
             request, originalURL: task.originalRequest?.url,
             callerHeaderNames: callerHeaderNames, refusesCrossOrigin: refusesCrossOrigin,
             authHeaderNames: authHeaderNames, hasBody: bodyFollows,
-            redirectedFrom: response.url ?? task.currentRequest?.url))
+            redirectedFrom: redirectedFrom, originalRequest: task.originalRequest,
+            chainLeftOrigin: chainLeftOrigin))
     }
 }
 
