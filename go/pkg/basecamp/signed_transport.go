@@ -26,13 +26,16 @@ func newSignedTransport() http.RoundTripper {
 	if t, ok := rt.(*http.Transport); ok {
 		// A dialer the process installed on http.DefaultTransport (private
 		// DNS, a tunnel) keeps routing hop 2; it is given the connect bound.
+		// A legacy Dial installed there (with no DialContext) is the
+		// process's own too and is left as it is, under the stall watchdog:
+		// a DialContext set here would take precedence over it.
 		if dial := t.DialContext; dial != nil {
 			t.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
 				ctx, cancel := context.WithTimeout(ctx, signedConnectTimeout)
 				defer cancel()
 				return dial(ctx, network, addr)
 			}
-		} else {
+		} else if t.Dial == nil {
 			t.DialContext = (&net.Dialer{Timeout: signedConnectTimeout, KeepAlive: 30 * time.Second}).DialContext
 		}
 		t.TLSHandshakeTimeout = signedTLSHandshakeTimeout

@@ -365,6 +365,28 @@ func TestSignedHop_CallerCancelCauseWhileReadingProjectsToItsSentinel(t *testing
 	}
 }
 
+func TestSignedTransportKeepsTheProcessLegacyDial(t *testing.T) {
+	process := http.DefaultTransport.(*http.Transport).Clone()
+	process.DialContext = nil
+	var routed bool
+	process.Dial = func(network, addr string) (net.Conn, error) { //nolint:staticcheck // the legacy hook under test
+		routed = true
+		return nil, errors.New("the process's dialer")
+	}
+	saved := http.DefaultTransport
+	http.DefaultTransport = process
+	t.Cleanup(func() { http.DefaultTransport = saved })
+
+	tr := newSignedTransport().(*http.Transport)
+	if tr.DialContext != nil {
+		t.Fatal("hop 2 installed a DialContext over the process's Dial")
+	}
+	_, err := tr.Dial("tcp", "storage.invalid:443") //nolint:staticcheck // the legacy hook under test
+	if !routed || err == nil {
+		t.Fatalf("hop 2 bypassed the process's Dial: routed=%v err=%v", routed, err)
+	}
+}
+
 func TestSignedTransportKeepsTheProcessDialerUnderTheConnectBound(t *testing.T) {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {

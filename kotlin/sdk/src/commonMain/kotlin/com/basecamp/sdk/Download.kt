@@ -377,6 +377,9 @@ private suspend fun fetchSigned(
             }
         }
     } catch (e: BasecampException) {
+        // A sibling's SDK failure carried as the caller's cancellation cause,
+        // unwrapped by Ktor as below, is the caller's cancellation here.
+        currentCoroutineContext().ensureActive()
         throw e
     } catch (e: StorageHopStalled) {
         throw BasecampException.Network(message = e.phase.message, cause = null)
@@ -414,6 +417,9 @@ private fun storageHopFailure(e: Throwable, phase: StorageHopPhase): BasecampExc
     return BasecampException.Network(message = timedOut?.message ?: "Download failed", cause = null)
 }
 
+/** The largest array the JVM reliably allocates. */
+private const val MAX_DOWNLOAD_BYTES = Int.MAX_VALUE - 8
+
 /** [channel] read to its end, each read bounded afresh by [idleTimeoutMs] (none when null). */
 private suspend fun readIdleBounded(channel: ByteReadChannel, idleTimeoutMs: Long?): ByteArray {
     val chunks = mutableListOf<ByteArray>()
@@ -434,6 +440,13 @@ private suspend fun readIdleBounded(channel: ByteReadChannel, idleTimeoutMs: Lon
             break
         }
         if (read > 0) {
+            // A file past what one ByteArray can hold can't be returned:
+            // that is the caller's request, not a (retryable) network fault.
+            if (read > MAX_DOWNLOAD_BYTES - total) {
+                throw BasecampException.Usage(
+                    "download exceeds $MAX_DOWNLOAD_BYTES bytes, the most a ByteArray can hold",
+                )
+            }
             chunks += buffer.copyOf(read)
             total += read
         }

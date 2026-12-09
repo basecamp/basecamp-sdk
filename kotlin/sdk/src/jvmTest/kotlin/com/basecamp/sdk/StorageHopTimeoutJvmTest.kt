@@ -231,6 +231,7 @@ class StorageHopTimeoutJvmTest {
     private fun assertCallerCancellationWithAnIoCauseSurfacesAsCancellation(
         stackOf: (Api, Duration) -> BasecampClient,
         mode: Mode,
+        cause: Throwable = IOException("socket closed under the caller"),
     ) {
         val files = storage(mode)
         val api = api(files)
@@ -252,7 +253,7 @@ class StorageHopTimeoutJvmTest {
             // Before headers: the host holds the request. Mid-body: one chunk
             // leaves after 100 ms, then the host holds the rest.
             delay(if (mode == Mode.StallBody) 400 else 100)
-            job.cancel(CancellationException("caller cancelled", IOException("socket closed under the caller")))
+            job.cancel(CancellationException("caller cancelled", cause))
             job.join()
         }
         val thrown = runBlocking { withTimeout(5_000) { outcome.await() } }
@@ -279,7 +280,31 @@ class StorageHopTimeoutJvmTest {
 
     /** The caller's cancellation with an IOException cause during hop 1 (an API host that holds the request) is terminal too. */
     @Test
-    fun callerCancellationWithAnIoCauseDuringHopOneStaysCancellationOnTheDefaultStack() {
+    fun callerCancellationWithAnIoCauseDuringHopOneStaysCancellationOnTheDefaultStack() =
+        assertCallerCancellationDuringHopOneSurfacesAsCancellation(IOException("socket closed under the caller"))
+
+    /**
+     * A sibling's SDK failure carried as the caller's cancellation cause (Ktor
+     * unwraps it to that cause) is the caller's cancellation here too, never
+     * this download's Network error.
+     */
+    @Test
+    fun callerCancellationWithAnSdkCauseDuringHopOneStaysCancellationOnTheDefaultStack() =
+        assertCallerCancellationDuringHopOneSurfacesAsCancellation(BasecampException.Network("a sibling failed"))
+
+    @Test
+    fun callerCancellationWithAnSdkCauseBeforeHeadersStaysCancellationOnTheDefaultStack() =
+        assertCallerCancellationWithAnIoCauseSurfacesAsCancellation(::defaultStack, Mode.NeverAnswer, BasecampException.Network("a sibling failed"))
+
+    @Test
+    fun callerCancellationWithAnSdkCauseMidBodyStaysCancellationOnTheDefaultStack() =
+        assertCallerCancellationWithAnIoCauseSurfacesAsCancellation(::defaultStack, Mode.StallBody, BasecampException.Network("a sibling failed"))
+
+    @Test
+    fun callerCancellationWithAnSdkCauseBeforeHeadersStaysCancellationUnderAnAppExecutor() =
+        assertCallerCancellationWithAnIoCauseSurfacesAsCancellation(::executorStack, Mode.NeverAnswer, BasecampException.Network("a sibling failed"))
+
+    private fun assertCallerCancellationDuringHopOneSurfacesAsCancellation(cause: Throwable) {
         val held = java.util.concurrent.CountDownLatch(1)
         val release = java.util.concurrent.CountDownLatch(1)
         val apiServer = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
@@ -312,7 +337,7 @@ class StorageHopTimeoutJvmTest {
             }
             assertTrue(held.await(5, java.util.concurrent.TimeUnit.SECONDS), "hop 1 reached the API host")
             delay(100)
-            job.cancel(CancellationException("caller cancelled", IOException("socket closed under the caller")))
+            job.cancel(CancellationException("caller cancelled", cause))
             job.join()
         }
         val thrown = runBlocking { withTimeout(5_000) { outcome.await() } }
