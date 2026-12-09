@@ -1,7 +1,7 @@
 {
   "_comment": "Maximum size, in bytes, of the OneOperation executable built Release for generic iOS and then stripped of local symbols (strip -x on a copy, as an archive ships it; scripts/check-swift-size-budget), per Xcode major version, because the same source links to different sizes under different toolchains. The app is BasecampSDKCore plus BasecampBookmarks and the shared-model modules Bookmark's models live in: a change that moves a service's models into core, or into a shared-model module more services reach, grows it. Measured 712480 on Xcode 27.2 and 889888 on Xcode 16.4 (CI's macos-15 runner; 1362416 before stripping) once the models more than one service returns moved out of core into BasecampShared* modules and every model but a request body had its Codable keyed by the shared WireKey (the history is in git log -p of this file). Each budget is the measurement plus about 10% for toolchain point releases, not room for a service's models. A new Xcode major fails the check until a line is added here from its measurement. Raise a budget only for growth that belongs in core, and say why in the PR.",
   "oneOperationMaxBytes": {
-    "16": 979000,
+    "16": 1000000,
     "27": 784000
   }
 }

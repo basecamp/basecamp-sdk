@@ -127,7 +127,7 @@ type ConfigOverrides struct {
 	// requests are dialed to the mock server whatever their host
 	// (routeAllToMock).
 	DevelopmentHTTPHosts []string `json:"developmentHttpHosts"`
-	// WebOrigins are passed through WithWebOrigins. No request goes to one.
+	// WebOrigins are passed through WithWebOrigins, {{foreignOrigin}} resolved.
 	WebOrigins []string `json:"webOrigins"`
 }
 
@@ -629,7 +629,11 @@ func runTest(tc TestCase) TestResult {
 			opts = append(opts, basecamp.WithMaxPages(tc.ConfigOverrides.MaxPages))
 		}
 		if tc.ConfigOverrides != nil && len(tc.ConfigOverrides.WebOrigins) > 0 {
-			opts = append(opts, basecamp.WithWebOrigins(tc.ConfigOverrides.WebOrigins...))
+			origins := make([]string, len(tc.ConfigOverrides.WebOrigins))
+			for i, origin := range tc.ConfigOverrides.WebOrigins {
+				origins[i] = strings.ReplaceAll(origin, foreignOriginToken, foreignOrigin)
+			}
+			opts = append(opts, basecamp.WithWebOrigins(origins...))
 		}
 		var inner http.RoundTripper = http.DefaultTransport
 		if tc.ConfigOverrides != nil && len(tc.ConfigOverrides.DevelopmentHTTPHosts) > 0 {
@@ -644,6 +648,7 @@ func runTest(tc TestCase) TestResult {
 		account := client.ForAccount(testAccountID)
 
 		tc.Link = strings.ReplaceAll(tc.Link, "{origin}", server.URL)
+		tc.Link = strings.ReplaceAll(tc.Link, foreignOriginToken, foreignOrigin)
 		opResult = executeOperation(requestOptionsContext(context.Background(), tc.RequestOptions), account, tc, server.URL)
 	}()
 

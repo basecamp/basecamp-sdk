@@ -652,7 +652,7 @@ impl AccountClient {
         let url = crate::links::validate_link(
             link.as_str(),
             &self.shared.base_url,
-            &self.shared.web_origins,
+            &crate::resolve::accepted_origins(&self.config().base_url, &self.shared.web_origins),
             &self.account_id,
             L::KIND.path_suffix(),
         )?;

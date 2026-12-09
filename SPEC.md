@@ -4372,7 +4372,8 @@ A header value MAY also carry **`{{foreignOrigin}}`**, anywhere inside it (a `Li
 API's that the SDK's HTTPS rule admits, answered from the same `mockResponses` queue in the same
 order, whose requests `foreignRequestCount` counts. It lets a fixture point a link or a redirect at
 another origin that a transport, or an SDK whose origin check failed, would really reach, so the
-case observes the reach itself rather than an unresolvable host's dial error.
+case observes the reach itself rather than an unresolvable host's dial error. A case's `link` and
+`configOverrides.webOrigins` (§24) may carry it too.
 
 ### Assertion Types
 

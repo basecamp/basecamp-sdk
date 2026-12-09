@@ -69,6 +69,9 @@ data class BasecampConfig(
      */
     val webOrigins: Set<String> = emptySet(),
 ) {
+    /** [webOrigins] as they were at construction, whatever the caller does to its set. */
+    internal val acceptedWebOrigins: Set<String> = webOrigins.toSet()
+
     /** [developmentHttpHosts], validated and lowercased. */
     internal val normalizedDevelopmentHttpHosts: Set<String> =
         developmentHttpHosts.mapTo(LinkedHashSet()) { normalizeDevelopmentHttpHost(it) }
@@ -84,7 +87,7 @@ data class BasecampConfig(
         require(maxPages > 0) {
             "maxPages must be > 0, got: $maxPages"
         }
-        for (origin in webOrigins) {
+        for (origin in acceptedWebOrigins) {
             val refusal = listedOriginRefusal(origin, normalizedDevelopmentHttpHosts)
             require(refusal == null) { "webOrigins entry refused: $refusal" }
         }

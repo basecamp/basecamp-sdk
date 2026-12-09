@@ -102,6 +102,23 @@ async fn the_match_is_exact_and_a_refusal_sends_nothing() {
     assert!(script.sent.lock().unwrap().is_empty());
 }
 
+/// A base URL's family is read off the string as written (SPEC §25), for links as for
+/// `resolve_url`: a host the URL parser repairs into production's is not production's.
+#[tokio::test]
+async fn a_base_urls_family_is_read_as_written() {
+    let script = Scripted::new(vec![]);
+    let account = Client::builder(Config::default().with_base_url("https://%33.basecampapi.com"))
+        .access_token("test-token")
+        .http_client(script.clone())
+        .build()
+        .unwrap()
+        .for_account("999");
+    let link = SubscriptionLink::new(format!("https://app.basecamp.com{PATH}"));
+    let error = account.subscriptions().unsubscribe_by_link(&link).await;
+    assert_eq!(error.unwrap_err().code(), ErrorCode::Usage);
+    assert!(script.sent.lock().unwrap().is_empty());
+}
+
 #[test]
 fn a_malformed_entry_is_refused_at_construction() {
     for entry in [

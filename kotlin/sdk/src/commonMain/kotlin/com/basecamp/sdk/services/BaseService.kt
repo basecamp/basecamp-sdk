@@ -86,7 +86,7 @@ abstract class BaseService(
         val config = accountClient.parent.config
         return validateLink(
             link, kind, pathSuffix, config.baseUrl, accountClient.accountId,
-            webOrigins = config.webOrigins,
+            webOrigins = config.acceptedWebOrigins,
             devHosts = config.normalizedDevelopmentHttpHosts,
         )
     }

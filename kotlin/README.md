@@ -739,7 +739,7 @@ val client = BasecampClient {
 
 An entry is a scheme and a host, with its port if it has one and no path, matched
 exactly; plain http needs localhost or a development host. A malformed one throws
-`BasecampException.Usage` when the client is built.
+`IllegalArgumentException` when the client is built.
 Nothing is ever sent to a listed origin: a link's request goes to the base URL's
 origin. URL resolving accepts the same list.
 

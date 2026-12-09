@@ -36,10 +36,13 @@
 //! sent to the API origin, path kept. A link with userinfo, a query, a fragment, or an empty
 //! or dot path segment is refused too.
 
+use std::collections::HashSet;
+
 use url::Url;
 
 use crate::error::Error;
 pub use crate::generated::links::*;
+use crate::resolve::Origin;
 use crate::security::{is_same_origin, redact_url};
 
 /// A server-provided link of one kind: what every `<Kind>Link` value is.
@@ -56,7 +59,7 @@ pub trait Link {
 pub(crate) fn validate_link(
     link: &str,
     base_url: &Url,
-    web_origins: &[crate::resolve::Origin],
+    accepted: &HashSet<Origin>,
     account_id: &str,
     path_suffix: &str,
 ) -> Result<Url, Error> {
@@ -68,9 +71,7 @@ pub(crate) fn validate_link(
         .ok_or_else(|| Error::usage("link is not an absolute URL"))?;
     // 2. The API origin, one of its family, or a listed web origin.
     if !is_same_origin(&parsed, base_url)
-        && !crate::resolve::origin_of(link).is_some_and(|origin| {
-            crate::resolve::accepted_origins(base_url.as_str(), web_origins).contains(&origin)
-        })
+        && !crate::resolve::origin_of(link).is_some_and(|origin| accepted.contains(&origin))
     {
         return Err(Error::usage(format!(
             "link is not on the client's API origin or an accepted web origin: {}",
@@ -239,12 +240,17 @@ mod tests {
 
     const BOOKMARK: &str = "my/bookmarks/*";
 
+    /// What a client on `base` with no web origins listed accepts.
+    fn implied(base: &Url) -> HashSet<Origin> {
+        crate::resolve::accepted_origins(base.as_str(), &[])
+    }
+
     fn base() -> Url {
         Url::parse("https://3.basecampapi.com").unwrap()
     }
 
     fn check(link: &str, suffix: &str) -> Result<String, Error> {
-        validate_link(link, &base(), &[], "999", suffix).map(|url| url.to_string())
+        validate_link(link, &base(), &implied(&base()), "999", suffix).map(|url| url.to_string())
     }
 
     fn refused(link: &str, suffix: &str) {
@@ -478,7 +484,7 @@ mod tests {
         let local = Url::parse("http://localhost:3000").unwrap();
         let link = "http://localhost:3000/999/my/bookmarks/x.json";
         assert_eq!(
-            validate_link(link, &local, &[], "999", BOOKMARK)
+            validate_link(link, &local, &implied(&local), "999", BOOKMARK)
                 .unwrap()
                 .as_str(),
             link
@@ -486,7 +492,7 @@ mod tests {
         let error = validate_link(
             "https://3.basecamp.com/999/my/bookmarks/x",
             &local,
-            &[],
+            &implied(&local),
             "999",
             BOOKMARK,
         )
@@ -574,7 +580,7 @@ mod tests {
         let url = validate_link(
             "https://3.basecampapi.com/a%20b/stars.json",
             &base(),
-            &[],
+            &implied(&base()),
             "a b",
             "stars",
         )
@@ -707,7 +713,7 @@ mod tests {
         let error = validate_link(
             "https://3.basecampapi.com/999%2F1/my/bookmarks/x",
             &base(),
-            &[],
+            &implied(&base()),
             "999/1",
             BOOKMARK,
         )

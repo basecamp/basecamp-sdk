@@ -118,7 +118,7 @@ public struct BasecampConfig: Sendable {
         self.developmentHTTPHosts = Set(developmentHTTPHosts.map { $0.lowercased() })
         for entry in webOrigins {
             if let refusal = Origins.refusal(of: entry, developmentHosts: self.developmentHTTPHosts) {
-                preconditionFailure("webOrigins entry \"\(entry)\" refused: \(refusal); give an origin such as \"https://app.example.com\"")
+                preconditionFailure("webOrigins entry refused: \(refusal); give an origin such as \"https://app.example.com\"")
             }
         }
         self.webOrigins = webOrigins

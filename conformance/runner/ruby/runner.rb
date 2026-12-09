@@ -275,6 +275,12 @@ module HeaderTokens
   HTTPDATE = /\Ahttpdate\+(\d{1,9})s\z/
   FOREIGN_ORIGIN = "{{foreignOrigin}}"
 
+  # The second mock origin for a client on `api_origin`.
+  def self.foreign_origin_for(api_origin)
+    candidate = "http://127.0.0.1:9"
+    candidate == api_origin ? "http://127.0.0.1:10" : candidate
+  end
+
   # `{{foreignOrigin}}` may sit anywhere in a value (a Link target, a Location)
   # and is replaced by the runner's second mock origin before anything else.
   # Any other `{{`, closed or not, left anywhere in the value is an error too, not only a
@@ -1915,8 +1921,7 @@ class TestRunner
   # on a port no API origin here uses (the port is never dialled; WebMock
   # answers it).
   def foreign_origin
-    candidate = "http://127.0.0.1:9"
-    candidate == api_origin ? "http://127.0.0.1:10" : candidate
+    HeaderTokens.foreign_origin_for(api_origin)
   end
 
   def auto_paginates?
@@ -1926,10 +1931,10 @@ class TestRunner
   end
 
   # The case's link (SPEC §24 link siblings), {origin} replaced by the mock
-  # server's origin wherever it appears (a case may put a space before it);
-  # nil for every other case.
+  # server's origin wherever it appears (a case may put a space before it) and
+  # {{foreignOrigin}} by the second mock origin; nil for every other case.
   def case_link
-    @test["link"]&.gsub("{origin}") { api_origin }
+    @test["link"]&.gsub("{origin}") { api_origin }&.gsub(HeaderTokens::FOREIGN_ORIGIN) { foreign_origin }
   end
 
   # The active API origin: configOverrides.baseUrl when present, else the
@@ -2473,7 +2478,10 @@ class ConformanceRunner
     # Through the SDK's own option. A listed host need not resolve: the stubs
     # key on api_origin, so WebMock answers whatever host the base URL names.
     config_opts[:development_http_hosts] = overrides["developmentHttpHosts"] if overrides.key?("developmentHttpHosts")
-    config_opts[:web_origins] = overrides["webOrigins"] if overrides.key?("webOrigins")
+    if overrides.key?("webOrigins")
+      foreign = HeaderTokens.foreign_origin_for(config_opts[:base_url])
+      config_opts[:web_origins] = overrides["webOrigins"].map { |origin| origin.gsub(HeaderTokens::FOREIGN_ORIGIN) { foreign } }
+    end
 
     begin
       config = Basecamp::Config.new(**config_opts)

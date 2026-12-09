@@ -664,10 +664,10 @@
     "description": "The path goes to the configured base URL whatever accepted origin the link was written on; the listed origin gets no request (SPEC §24 step 3).",
     "operation": "UnsubscribeByLink",
     "method": "DELETE",
-    "link": "https://app.example.test/999/buckets/5/recordings/42/subscription",
+    "link": "{{foreignOrigin}}/999/buckets/5/recordings/42/subscription",
     "configOverrides": {
       "webOrigins": [
-        "https://app.example.test"
+        "{{foreignOrigin}}"
       ]
     },
     "tags": [
@@ -686,6 +686,10 @@
       {
         "type": "requestCount",
         "expected": 1
+      },
+      {
+        "type": "foreignRequestCount",
+        "expected": 0
       },
       {
         "type": "requestMethod",

@@ -66,6 +66,14 @@ class WebOriginsTest {
     }
 
     @Test
+    fun theListIsReadOnceAtConstruction() {
+        val origins = mutableSetOf("https://app.example.test")
+        val config = BasecampConfig(webOrigins = origins)
+        origins += "https://other.example.test"
+        assertEquals(setOf("https://app.example.test"), config.acceptedWebOrigins)
+    }
+
+    @Test
     fun aMalformedEntryFailsConstruction() {
         for (entry in listOf(
             "", "app.example.test", "https://", "https://*.example.test", "https://app.example.test/999", "https://app.example.test//",

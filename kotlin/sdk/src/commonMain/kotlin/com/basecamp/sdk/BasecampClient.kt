@@ -579,6 +579,6 @@ class AccountClient internal constructor(
     @JvmOverloads
     fun resolveUrl(url: String, origins: List<String> = emptyList()): ResolvedUrl =
         resolveBasecampUrl(
-            url, origins, parent.config.baseUrl, accountId, parent.config.normalizedDevelopmentHttpHosts, parent.config.webOrigins,
+            url, origins, parent.config.baseUrl, accountId, parent.config.normalizedDevelopmentHttpHosts, parent.config.acceptedWebOrigins,
         )
 }

@@ -39,7 +39,7 @@ use crate::fixtures::{
     Params, TestCase, int64_param, optional_bool_param, optional_int64_list_param,
     optional_string_list_param, optional_string_param, string_param, string_param_or,
 };
-use crate::transport::{Probe, ScriptedTransport};
+use crate::transport::{FOREIGN_ORIGIN, Probe, ScriptedTransport};
 
 const CONFORMANCE_TOKEN: &str = "conformance-test-token";
 /// Default account for conformance cases.
@@ -131,7 +131,12 @@ fn client_for(case: &TestCase, transport: ScriptedTransport) -> Result<AccountCl
         .http_client(transport.clone())
         .signed_download_client(transport)
         .development_http_hosts(overrides.development_http_hosts.iter().cloned())
-        .web_origins(overrides.web_origins.iter().cloned())
+        .web_origins(
+            overrides
+                .web_origins
+                .iter()
+                .map(|origin| origin.replace("{{foreignOrigin}}", FOREIGN_ORIGIN)),
+        )
         .build()?;
     let account = client.for_account(ACCOUNT_ID);
     // SPEC §13: the case's headers become caller headers and its probe an opaque value
@@ -264,18 +269,20 @@ async fn list_with<P: PageItems + DeserializeOwned>(
     })
 }
 
-/// A link case's `link`, its leading `{origin}` replaced by the client's API origin. A case
-/// without one is a harness failure, never an SDK error.
+/// A link case's `link`, its leading `{origin}` replaced by the client's API origin and
+/// `{{foreignOrigin}}` by the second mock origin. A case without one is a harness failure, never an SDK error.
 fn link(account: &AccountClient, case: &TestCase) -> Result<String, Error> {
     let link = case
         .link
         .as_deref()
         .ok_or_else(|| harness(format!("{} names no link", case.operation)))?;
     // Anywhere in the link: a case may put text before it (a leading space).
-    Ok(link.replace(
-        "{origin}",
-        &account.base_url().origin().ascii_serialization(),
-    ))
+    Ok(link
+        .replace(
+            "{origin}",
+            &account.base_url().origin().ascii_serialization(),
+        )
+        .replace("{{foreignOrigin}}", FOREIGN_ORIGIN))
 }
 
 fn harness(message: impl std::fmt::Display) -> Error {
