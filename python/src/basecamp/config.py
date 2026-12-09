@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from basecamp import _security
+from basecamp.resolve import normalize_web_origins
 
 DEFAULT_BASE_URL = "https://3.basecampapi.com"
 DEFAULT_TIMEOUT = 30.0
@@ -95,6 +96,23 @@ class Config:
     #: on any port. It exempts those hosts from HTTPS only, never from the
     #: same-origin checks. Any iterable of str; stored as a lowercased frozenset.
     development_http_hosts: Iterable[str] = frozenset()
+    # Web origins that are this client's Basecamp beyond the ones its base URL
+    # already implies: a staging, beta or local Basecamp's web app, e.g.
+    # ("https://app.staging.example.com",). Production needs none.
+    #
+    # Basecamp writes some links (a message's bookmark_url) on its web origin,
+    # so the *_by_link methods refuse such a link until its origin is listed,
+    # and resolve_url reports it foreign. Listing an origin never sends it
+    # anything: a link's path goes to the base URL's origin, credential and
+    # all, whatever origin it came on. The list is there to catch a mistake, a
+    # link from another environment or another site, which would otherwise act
+    # on whatever has the same path here.
+    #
+    # Each entry is a scheme and an authority with no path, matched exactly,
+    # port included: no wildcard, and no subdomain of a listed host. It is
+    # https, unless its host is localhost or in development_http_hosts.
+    # UsageError for any other. Never read from the environment.
+    web_origins: Iterable[str] = ()
 
     def __post_init__(self) -> None:
         # Normalize trailing slash
@@ -104,6 +122,7 @@ class Config:
             "development_http_hosts",
             _security.normalize_development_http_hosts(self.development_http_hosts),
         )
+        object.__setattr__(self, "web_origins", normalize_web_origins(self.web_origins, self.development_http_hosts))
 
         # HTTPS enforcement (skip for the default URL, localhost and a listed
         # development host)

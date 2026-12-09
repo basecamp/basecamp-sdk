@@ -12,13 +12,16 @@
 
 import { BasecampError, truncateErrorMessage } from "./errors.js";
 import type { LinkKind } from "./generated/links.js";
+import { acceptedOrigins, originOf } from "./resolve-url.js";
 
 /** What a link is checked against: the configured base URL and the client's account. */
 export interface LinkContext {
-  /** The configured base URL (its origin is the only one a link may name). */
+  /** The configured base URL: every link is sent to its origin. */
   baseUrl: string;
   /** The account the client acts for; a link's first path segment must be it. */
   accountId: string;
+  /** The client's `webOrigins` option as origin keys (`normalizeWebOrigins`). */
+  webOrigins?: ReadonlySet<string>;
 }
 
 // Keyed by the raw openapi-fetch client every service of one
@@ -35,22 +38,6 @@ export function registerLinkContext(client: object, context: LinkContext): void 
 /** The link context of a raw client, or undefined when it was not built by createBasecampClient. */
 export function linkContextOf(client: object): LinkContext | undefined {
   return contexts.get(client);
-}
-
-/**
- * The one other origin Basecamp writes links on (SPEC section 24 appOrigin):
- * `https://<label>.basecamp.com` for a base URL on `<label>.basecampapi.com`,
- * otherwise none.
- */
-export function appOrigin(baseUrl: string): string | null {
-  let host: string;
-  try {
-    host = new URL(baseUrl).hostname;
-  } catch {
-    return null;
-  }
-  const m = /^([^.]+)\.basecampapi\.com$/.exec(host);
-  return m ? `https://${m[1]}.basecamp.com` : null;
 }
 
 /**
@@ -90,8 +77,8 @@ function isDotPart(part: string): boolean {
 
 /**
  * SPEC section 24 "Link Validation": checks a link before anything is sent and
- * returns the URL to send to, rewritten from the app origin to the API origin
- * when step 2 applies. Every refusal is a BasecampError with code "usage".
+ * returns the URL to send to: the link's path on the configured base URL's
+ * origin, whichever accepted origin the link is on. Every refusal is a BasecampError with code "usage".
  *
  * @param link - The link string exactly as received (or persisted)
  * @param kind - The kind the calling operation acts on (named in refusals)
@@ -170,19 +157,17 @@ export function validateLink(
     refuse(`${kind} link has no host`, link, hint);
   }
 
-  // Step 2: the app origin the base URL implies stands for the API origin.
-  // Origins compare as URL origins do: scheme, host and port, so an http://
-  // app link is not the https:// app origin.
+  // Step 2: the link is on the configured base URL's origin (letter case and a
+  // written default port aside), one of that origin's family, or a listed web
+  // origin. Step 3: whichever it is, what is sent is the configured origin
+  // with the path as written, never the link's origin.
   const base = new URL(context.baseUrl);
-  const app = appOrigin(context.baseUrl);
-  const linkOrigin = app !== null && url.origin === app ? base.origin : url.origin;
-
-  // Step 3: same origin as the configured base URL (letter case and a written
-  // default port aside). What is sent is the configured origin with the path
-  // as written, never the link's spelling of the origin.
-  if (linkOrigin !== base.origin) {
-    refuse(`${kind} link is not on the configured origin ${base.origin}`, link,
-      "A link is only valid on a client configured for the host that issued it.");
+  if (url.origin !== base.origin) {
+    const origin = originOf(link);
+    if (origin === null || !acceptedOrigins(context.baseUrl, context.webOrigins).has(origin)) {
+      refuse(`${kind} link is not on the configured origin ${base.origin} or an accepted web origin`, link,
+        "A link is only valid on a client for the Basecamp that issued it. For that Basecamp's own web origin, see the webOrigins option.");
+    }
   }
 
   // Step 4: the path as written, split on "/", has no empty segment, no dot

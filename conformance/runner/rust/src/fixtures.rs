@@ -67,6 +67,9 @@ pub struct ConfigOverrides {
     /// `ClientBuilder::development_http_hosts`. No socket is involved, so a host that does
     /// not resolve is answered by the scripted transport like any other.
     pub development_http_hosts: Vec<String>,
+    /// Web origins the client takes links on (SPEC §24), passed through
+    /// `ClientBuilder::web_origins`.
+    pub web_origins: Vec<String>,
 }
 
 #[derive(Debug, Default, Clone, Deserialize)]

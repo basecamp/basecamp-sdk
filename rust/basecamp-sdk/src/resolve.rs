@@ -175,7 +175,7 @@ pub(crate) struct ResourceRoute {
 const MAX_RESOLVED_ID: u64 = (1 << 53) - 1;
 
 /// An origin with its scheme and host lowercased and its port always written.
-type Origin = (String, String, u16);
+pub(crate) type Origin = (String, String, u16);
 
 impl AccountClient {
     /// Resolves `url` to the modeled read it addresses, by SPEC §25's algorithm.
@@ -184,9 +184,11 @@ impl AccountClient {
     /// any production host (`https://3.basecampapi.com`, `https://api.basecamp.com`,
     /// `https://3.basecamp.com`, `https://app.basecamp.com`, each on the default port)
     /// accepts all four. Hosts are names or dotted IPv4 literals, read as written: a base URL
-    /// on an IPv6 literal contributes no origin of its own (only `origins` can). `origins` adds others, such as a staging or local
-    /// bc3's app origin; each must be a scheme and an authority with no path, and use HTTPS
-    /// unless its host may use plain HTTP under this client's configuration (localhost, or a
+    /// on an IPv6 literal contributes no origin of its own (only a listed one can). So do the client's
+    /// [web origins](crate::ClientBuilder::web_origins), which is where a staging or local
+    /// bc3's app origin belongs. `origins` adds others for this call; each must be a scheme
+    /// and an authority with no path, and use HTTPS unless its host may use plain HTTP under
+    /// this client's configuration (localhost, or a
     /// [development host](crate::ClientBuilder::development_http_hosts)).
     ///
     /// Pure and synchronous: it sends nothing, reads nothing and calls no hook.
@@ -196,51 +198,63 @@ impl AccountClient {
     /// A `usage` error, before `url` is read, for a malformed entry of `origins`. Every
     /// outcome for `url` itself is a [`ResolvedUrl`].
     pub fn resolve_url(&self, url: &str, origins: &[&str]) -> Result<ResolvedUrl, Error> {
-        let accepted = self.accepted_origins(origins)?;
+        let mut accepted = accepted_origins(&self.config().base_url, &self.shared().web_origins);
+        for raw in origins {
+            accepted.insert(listed_origin(
+                raw,
+                &self.shared().development_http_hosts,
+                "resolver origin refused",
+            )?);
+        }
         Ok(resolve(url, &accepted, self.account_id()))
-    }
-
-    /// SPEC §25 `acceptedOrigins`: the base URL's origin, its origin family, and the
-    /// caller's origins, each checked.
-    fn accepted_origins(&self, extra: &[&str]) -> Result<HashSet<Origin>, Error> {
-        let mut accepted = HashSet::new();
-        if let Some(origin) = base_origin(&self.config().base_url) {
-            for family in RESOURCE_ORIGIN_FAMILIES {
-                let members: Vec<Origin> = family.iter().filter_map(|m| origin_of(m)).collect();
-                if members.contains(&origin) {
-                    accepted.extend(members);
-                }
-            }
-            accepted.insert(origin);
-        }
-        for raw in extra {
-            let refused = || {
-                Error::usage(
-                    "resolver origin refused: it is not a scheme and authority with no path",
-                )
-            };
-            if has_forbidden_byte(raw) {
-                return Err(refused());
-            }
-            let split = split_authority(raw).ok_or_else(refused)?;
-            if !(split.rest.is_empty() || split.rest == "/") {
-                return Err(refused());
-            }
-            if split.origin.0 != "https"
-                && !permits_cleartext(raw, &split.origin.1, &self.shared().development_http_hosts)
-            {
-                return Err(Error::usage(
-                    "resolver origin refused: plain http is allowed only for localhost and development hosts",
-                ));
-            }
-            accepted.insert(split.origin);
-        }
-        Ok(accepted)
     }
 }
 
-/// An origin string of the route table, as an [`Origin`].
-fn origin_of(s: &str) -> Option<Origin> {
+/// SPEC §25 `acceptedOrigins`: the base URL's origin, its origin family, and the client's web
+/// origins. SPEC §24's links are checked against the same set.
+pub(crate) fn accepted_origins(base_url: &str, web_origins: &[Origin]) -> HashSet<Origin> {
+    let mut accepted: HashSet<Origin> = web_origins.iter().cloned().collect();
+    if let Some(origin) = base_origin(base_url) {
+        for family in RESOURCE_ORIGIN_FAMILIES {
+            let members: Vec<Origin> = family.iter().filter_map(|m| origin_of(m)).collect();
+            if members.contains(&origin) {
+                accepted.extend(members);
+            }
+        }
+        accepted.insert(origin);
+    }
+    accepted
+}
+
+/// One listed origin (SPEC §25 `acceptedOrigins` step 3): a scheme and an authority with no
+/// path, on HTTPS unless its host may use plain HTTP. `refused` opens the error for any other.
+pub(crate) fn listed_origin(
+    raw: &str,
+    development_hosts: &[String],
+    refused: &str,
+) -> Result<Origin, Error> {
+    let malformed = || {
+        Error::usage(format!(
+            "{refused}: it is not a scheme and authority with no path"
+        ))
+    };
+    if has_forbidden_byte(raw) {
+        return Err(malformed());
+    }
+    let split = split_authority(raw).ok_or_else(malformed)?;
+    if !(split.rest.is_empty() || split.rest == "/") {
+        return Err(malformed());
+    }
+    if split.origin.0 != "https" && !permits_cleartext(raw, &split.origin.1, development_hosts) {
+        return Err(Error::usage(format!(
+            "{refused}: plain http is allowed only for localhost and development hosts"
+        )));
+    }
+    Ok(split.origin)
+}
+
+/// A URL's origin, read from the string as written.
+pub(crate) fn origin_of(s: &str) -> Option<Origin> {
     split_authority(s).map(|split| split.origin)
 }
 

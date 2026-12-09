@@ -118,8 +118,9 @@ func TestValidateLink(t *testing.T) {
 		{"account cannot stand in for the suffix", api + "/999", "Star", "999", api, ""},
 		{"star does not match a bare .json mid-path", api + "/999/todos/.json/completion.json", "TodoCompletion", "todos/*/completion", api, ""},
 		{"bare .json last segment matches nothing", api + "/999/buckets/5/recordings/42/.json", "Subscription", "subscription", api, ""},
-		// Step 2: the app host Basecamp writes some links on.
+		// Step 2: the base URL's origin family.
 		{"app host rewritten to the API origin", "https://3.basecamp.com/999/buckets/5/recordings/42/subscription", "Subscription", "subscription", api, api + "/999/buckets/5/recordings/42/subscription"},
+		{"current app host sent to the API origin", "https://app.basecamp.com/999/my/bookmarks/BAh7", "Bookmark", "my/bookmarks/*", api, api + "/999/my/bookmarks/BAh7"},
 		{"app host link with a query refused", "https://3.basecamp.com/999/buckets/5/recordings/42/subscription?x=1", "Subscription", "subscription", api, ""},
 		{"app host for another label refused", "https://4.basecamp.com/999/buckets/5/recordings/42/subscription", "Subscription", "subscription", api, ""},
 		{"app host lookalike refused", "https://evil.basecamp.com/999/my/bookmarks/BAh7", "Bookmark", "my/bookmarks/*", api, ""},
@@ -128,12 +129,23 @@ func TestValidateLink(t *testing.T) {
 		{"app host rewrite still checks the account", "https://3.basecamp.com/1234/my/bookmarks/BAh7", "Bookmark", "my/bookmarks/*", api, ""},
 		{"app host rewrite still checks the suffix", "https://3.basecamp.com/999/my/bookmarks/BAh7", "Unread", "my/unreads/*", api, ""},
 		{"localhost base: link on its own origin", "http://localhost:3000/999/my/unreads/BAh7.json", "Unread", "my/unreads/*", "http://localhost:3000", "http://localhost:3000/999/my/unreads/BAh7.json"},
+		{"every member of the production family", "https://api.basecamp.com/999/my/bookmarks/BAh7", "Bookmark", "my/bookmarks/*", api, api + "/999/my/bookmarks/BAh7"},
+		{"the family covers a base on its app host", api + "/999/my/bookmarks/BAh7", "Bookmark", "my/bookmarks/*", "https://app.basecamp.com", "https://app.basecamp.com/999/my/bookmarks/BAh7"},
+		{"another port of the app host refused", "https://app.basecamp.com:8443/999/my/bookmarks/BAh7", "Bookmark", "my/bookmarks/*", api, ""},
+		{"trailing-dot app host refused", "https://app.basecamp.com./999/my/bookmarks/BAh7", "Bookmark", "my/bookmarks/*", api, ""},
+		{"a staging base has no family", "https://app.basecamp.com/999/my/bookmarks/BAh7", "Bookmark", "my/bookmarks/*", "https://staging-3.basecampapi.com", ""},
+		{"IPv6 base: link on its own origin", "http://[::1]:3000/999/my/bookmarks/BAh7", "Bookmark", "my/bookmarks/*", "http://[::1]:3000", "http://[::1]:3000/999/my/bookmarks/BAh7"},
 		{"localhost base: no app origin", "https://3.basecamp.com/999/my/unreads/BAh7.json", "Unread", "my/unreads/*", "http://localhost:3000", ""},
 		{"localhost base: other localhost port", "http://localhost:3001/999/my/unreads/BAh7.json", "Unread", "my/unreads/*", "http://localhost:3000", ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := validateLink(tc.link, tc.kind, tc.suffix, tc.base, "999")
+			ac := NewClient(&Config{BaseURL: tc.base}, &StaticTokenProvider{Token: "t"}).ForAccount("999")
+			accepted, err := ac.acceptedOrigins(nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := validateLink(tc.link, tc.kind, tc.suffix, tc.base, "999", accepted)
 			if tc.want == "" {
 				if err == nil {
 					t.Fatalf("validateLink(%q) = %q, want a usage error", tc.link, got)
@@ -148,25 +160,6 @@ func TestValidateLink(t *testing.T) {
 				t.Fatalf("validateLink(%q) = %q, want %q", tc.link, got, tc.want)
 			}
 		})
-	}
-}
-
-func TestAppOrigin(t *testing.T) {
-	cases := map[string]string{
-		"https://3.basecampapi.com":         "https://3.basecamp.com",
-		"https://3.basecampapi.com/":        "https://3.basecamp.com",
-		"https://3.BasecampAPI.com":         "https://3.basecamp.com",
-		"http://3.basecampapi.com":          "https://3.basecamp.com",
-		"https://a.b.basecampapi.com":       "",
-		"https://basecampapi.com":           "",
-		"https://3.basecampapi.com.evil.io": "",
-		"http://localhost:3000":             "",
-		"https://api.example.com":           "",
-	}
-	for base, want := range cases {
-		if got := appOrigin(base); got != want {
-			t.Errorf("appOrigin(%q) = %q, want %q", base, got, want)
-		}
 	}
 }
 
@@ -678,7 +671,7 @@ func TestLinkSiblingAppHostRewrite(t *testing.T) {
 	cfg.BaseURL = "https://3.basecampapi.com"
 	client := NewClient(cfg, &StaticTokenProvider{Token: "test-token"}, WithTransport(transport))
 	ac := client.ForAccount("999")
-	msg := Message{SubscriptionURL: "https://3.basecamp.com/999/buckets/5/recordings/42/subscription"}
+	msg := Message{SubscriptionURL: "https://app.basecamp.com/999/buckets/5/recordings/42/subscription"}
 	if err := ac.Subscriptions().UnsubscribeByLink(context.Background(), msg.SubscriptionLink()); err != nil {
 		t.Fatalf("UnsubscribeByLink: %v", err)
 	}

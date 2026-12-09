@@ -49,7 +49,29 @@ data class BasecampConfig(
      * Apple ATS NSExceptionDomains. Code-only: never read from the environment.
      */
     val developmentHttpHosts: Set<String> = emptySet(),
+    /**
+     * Web origins that are this client's Basecamp beyond the ones [baseUrl]
+     * already implies: a staging, beta or local Basecamp's web app, e.g.
+     * `setOf("https://app.staging.example.com")`. Production needs none.
+     *
+     * Basecamp writes some links (a message's `bookmark_url`) on its web
+     * origin, so the `…ByLink` methods refuse such a link until its origin is
+     * listed, and [AccountClient.resolveUrl] reports it foreign. Listing an
+     * origin never sends it anything: a link's path goes to the base URL's
+     * origin, credential and all, whatever origin it came on. The list is
+     * there to catch a mistake, a link from another environment or another
+     * site, which would otherwise act on whatever has the same path here.
+     *
+     * Each entry is a scheme and an authority with no path, matched exactly,
+     * port included: no wildcard, and no subdomain of a listed host. It is
+     * https, unless its host is localhost or in [developmentHttpHosts].
+     * Code-only: never read from the environment.
+     */
+    val webOrigins: Set<String> = emptySet(),
 ) {
+    /** [webOrigins] as they were at construction, whatever the caller does to its set. */
+    internal val acceptedWebOrigins: Set<String> = webOrigins.toSet()
+
     /** [developmentHttpHosts], validated and lowercased. */
     internal val normalizedDevelopmentHttpHosts: Set<String> =
         developmentHttpHosts.mapTo(LinkedHashSet()) { normalizeDevelopmentHttpHost(it) }
@@ -64,6 +86,10 @@ data class BasecampConfig(
         // require. SPEC.md §2 step 5.
         require(maxPages > 0) {
             "maxPages must be > 0, got: $maxPages"
+        }
+        for (origin in acceptedWebOrigins) {
+            val refusal = listedOriginRefusal(origin, normalizedDevelopmentHttpHosts)
+            require(refusal == null) { "webOrigins entry refused: $refusal" }
         }
     }
 

@@ -27,18 +27,6 @@ extension BasecampLink {
     public var description: String { url }
 }
 
-/// The one other origin Basecamp writes links on: the app host that pairs with
-/// an API host `<label>.basecampapi.com` (SPEC §24 `appOrigin`). Nil for any
-/// other base URL, localhost included.
-func appOrigin(of baseURL: String) -> String? {
-    guard let host = URL(string: baseURL)?.host?.lowercased() else { return nil }
-    let apiSuffix = ".basecampapi.com"
-    guard host.hasSuffix(apiSuffix) else { return nil }
-    let label = host.dropLast(apiSuffix.count)
-    guard !label.isEmpty, !label.contains(".") else { return nil }
-    return "https://\(label).basecamp.com"
-}
-
 /// SPEC §24 "Link Validation": the URL a link of `kind` may be sent to from
 /// a client for `accountId` on `baseURL`, or `.usage` naming why not.
 ///
@@ -48,7 +36,8 @@ func appOrigin(of baseURL: String) -> String? {
 /// on both. The result is `baseURL`'s origin as configured followed by the
 /// link's path as written, so the path checked is the path sent.
 func validateLink(
-    _ link: String, kind: String, pathSuffix: String, baseURL: String, accountId: String
+    _ link: String, kind: String, pathSuffix: String, baseURL: String, accountId: String,
+    webOrigins: Set<String>
 ) throws -> String {
     func refused(_ reason: String) -> BasecampError {
         let shown = redactedLink(link).map { ": \(BasecampError.truncate($0))" } ?? ""
@@ -96,12 +85,14 @@ func validateLink(
     else { throw refused("is not an absolute URL") }
     let path = String(afterScheme.dropFirst(authority.count))
 
-    // 2 and 3. On the configured origin, or on the app origin paired with it;
-    //    either way the request goes to the configured origin as written there,
-    //    with the link's path as written.
-    let onAppOrigin = appOrigin(of: baseURL).map { isSameOrigin(link, $0) } ?? false
-    guard onAppOrigin || isSameOrigin(link, baseURL) else {
-        throw refused("is not on the configured API origin")
+    // 2 and 3. On the configured origin, one of its family, or a listed web
+    //    origin; whichever it is, the request goes to the configured origin as
+    //    written there, with the link's path as written.
+    let onWebOrigin = Origins.splitAuthority(link).map {
+        Origins.accepted(baseURL: baseURL, webOrigins: webOrigins).contains(Origins.key($0))
+    } ?? false
+    guard onWebOrigin || isSameOrigin(link, baseURL) else {
+        throw refused("is not on the configured API origin or an accepted web origin")
     }
     guard let baseSchemeEnd = baseURL.range(of: "://") else {
         throw refused("cannot be sent to the configured API origin")
@@ -179,9 +170,10 @@ extension BaseService {
     /// and its account id. Called by every generated `...ByLink` method before
     /// it sends anything or fires any hook.
     package func linkTarget<Link: BasecampLink>(_ link: Link) throws -> String {
-        try validateLink(
+        let config = accountClient.client.config
+        return try validateLink(
             link.url, kind: Link.kind, pathSuffix: Link.pathSuffix,
-            baseURL: accountClient.client.config.baseURL,
-            accountId: accountClient.accountId)
+            baseURL: config.baseURL, accountId: accountClient.accountId,
+            webOrigins: config.webOrigins)
     }
 }

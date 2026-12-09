@@ -1,4 +1,5 @@
 import Basecamp
+import ConformanceSupport
 import Foundation
 
 enum RunnerError: Error, CustomStringConvertible {
@@ -131,7 +132,10 @@ extension TestCase {
     func linkParam(_ account: AccountClient) throws -> String {
         guard let link else { throw RunnerError.badParameter("missing \"link\"") }
         // Anywhere in the link, so a case can put characters before the origin.
-        return link.replacingOccurrences(of: "{origin}", with: account.client.config.baseURL)
+        // `{{foreignOrigin}}` is the second mock origin, as in a mock's headers.
+        let baseURL = account.client.config.baseURL
+        return link.replacingOccurrences(of: "{origin}", with: baseURL)
+            .replacingOccurrences(of: "{{foreignOrigin}}", with: foreignOrigin(for: baseURL))
     }
 }
 

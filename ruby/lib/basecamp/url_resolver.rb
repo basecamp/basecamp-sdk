@@ -57,17 +57,19 @@ module Basecamp
     # @param account_id [String] the account client's id
     # @param origins [Enumerable<String>, nil] further origins to accept
     # @param development_hosts [Array<String>, nil] hosts that may use plain http
+    # @param web_origins [Array<String>] the client's configured web origins
     # @return [ResolvedUrl]
     # @raise [UsageError] for a malformed origin, before +url+ is read
-    def resolve(url, base_url:, account_id:, origins: nil, development_hosts: nil)
-      accepted = accepted_origins(base_url, origins, development_hosts)
+    def resolve(url, base_url:, account_id:, origins: nil, development_hosts: nil, web_origins: [])
+      accepted = accepted_origins(base_url, web_origins, development_hosts)
+      each_origin(origins) { |origin| accepted << exact_origin!(origin, development_hosts) }
       resolve_raw(url, accepted, account_id.to_s)
     end
 
     # SPEC.md §25 acceptedOrigins: the base URL's origin, its origin family,
-    # and the caller's origins, each validated.
-    def accepted_origins(base_url, origins, development_hosts)
-      accepted = Set.new
+    # and the client's web origins. §24's links are checked against the same set.
+    def accepted_origins(base_url, web_origins, development_hosts)
+      accepted = web_origins.to_set { |origin| exact_origin!(origin, development_hosts) }
       base = base_origin(base_url)
       if base
         accepted << base
@@ -76,7 +78,6 @@ module Basecamp
           accepted.merge(members) if members.include?(base)
         end
       end
-      each_origin(origins) { |origin| accepted << caller_origin!(origin, development_hosts) }
       accepted
     end
 
@@ -111,13 +112,15 @@ module Basecamp
       parts&.take(3)&.join(":")
     end
 
-    def caller_origin!(origin, development_hosts)
+    # The origin key of one listed origin: a scheme and an authority with no
+    # path, exact. +refused+ opens the usage error for any other.
+    def exact_origin!(origin, development_hosts, refused: "resolver origin refused")
       ascii = String === origin && !origin.b.match?(FORBIDDEN_BYTE) ? origin.b.force_encoding(Encoding::UTF_8) : nil
       parts = ascii && split_authority(ascii)
       if parts.nil? || ![ "", "/" ].include?(parts[3])
-        raise UsageError.new("resolver origin refused: it is not a scheme and authority with no path")
+        raise UsageError.new("#{refused}: it is not a scheme and authority with no path")
       elsif parts[0] != "https" && !Security.permits_cleartext?(ascii, development_hosts)
-        raise UsageError.new("resolver origin refused: plain http is allowed only for localhost and development hosts")
+        raise UsageError.new("#{refused}: plain http is allowed only for localhost and development hosts")
       else
         parts.take(3).join(":")
       end

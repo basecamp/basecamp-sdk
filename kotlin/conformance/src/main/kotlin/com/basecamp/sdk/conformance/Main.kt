@@ -642,6 +642,8 @@ data class ConfigOverrides(
     val maxRetries: Int? = null,
     /** Hosts the client lets use plain http (SPEC §9 "Development Hosts"). */
     val developmentHttpHosts: List<String>? = null,
+    /** Web origins the client takes links on (SPEC §24 "Web Origins"). */
+    val webOrigins: List<String>? = null,
 )
 
 @kotlinx.serialization.Serializable
@@ -844,6 +846,9 @@ private fun runTest(tc: TestCase): TestResult {
             // MockEngine answers every host, so a development host that does
             // not resolve (nip.io) is served by the mock like any other.
             tc.configOverrides?.developmentHttpHosts?.let { developmentHttpHosts = it.toSet() }
+            tc.configOverrides?.webOrigins?.let { origins ->
+                webOrigins = origins.map { it.replace("{{foreignOrigin}}", foreignOrigin) }.toSet()
+            }
             // Kotlin's transport floors the cap at one attempt on every path
             // (computeMaxAttempts), so a 0 here is "no retries, exactly one
             // attempt" rather than "no request" — the contract SPEC §2
@@ -1445,7 +1450,8 @@ private fun caseLink(tc: TestCase): String {
     val origin = (tc.configOverrides?.baseUrl ?: MOCK_ORIGIN).trimEnd('/')
     // Anywhere, not only at the start: " {origin}/…" (a leading space) must reach
     // the validator as the real origin, or its refusal would prove nothing.
-    return link.replace("{origin}", origin)
+    // {{foreignOrigin}} is the second mock origin, as in a mock's headers.
+    return link.replace("{origin}", origin).replace("{{foreignOrigin}}", foreignOriginFor(origin))
 }
 
 /**

@@ -103,6 +103,8 @@ module Basecamp
   #   takes it; with one, no access_token or auth is needed
   # @param development_http_hosts [Enumerable<String>, nil] hosts that may use
   #   plain http, as {Config#initialize} takes them; set only in debug builds
+  # @param web_origins [Enumerable<String>, nil] further web origins whose links
+  #   are this client's Basecamp's, as {Config#initialize} takes them
   # @return [Client, AccountClient] Client if no account_id, AccountClient if account_id provided
   #
   # @example With access token
@@ -119,12 +121,13 @@ module Basecamp
     hooks: nil,
     faraday: nil,
     executor: nil,
-    development_http_hosts: nil
+    development_http_hosts: nil,
+    web_origins: nil
   )
     raise ArgumentError, "provide either access_token or auth, not both" if access_token && auth
     raise ArgumentError, "provide access_token or auth" if !access_token && !auth && !executor
 
-    config = Config.new(base_url: base_url, development_http_hosts: development_http_hosts)
+    config = Config.new(base_url: base_url, development_http_hosts: development_http_hosts, web_origins: web_origins)
 
     client = if auth
       Client.new(config: config, auth_strategy: auth, hooks: hooks, faraday: faraday, executor: executor)

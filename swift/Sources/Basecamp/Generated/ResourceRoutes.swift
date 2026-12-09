@@ -530,7 +530,3 @@ let resourceRoutes: [ResourceRoute] = [
         labels: [ResourceLabel(name: "webhookId", isDate: false)],
         paths: ["webhooks/{webhookId}", "buckets/{bucketId}/webhooks/{webhookId}"]),
 ]
-
-let resourceOriginFamilies: [[String]] = [
-    ["https://3.basecampapi.com", "https://api.basecamp.com", "https://3.basecamp.com", "https://app.basecamp.com"],
-]

@@ -4372,7 +4372,8 @@ A header value MAY also carry **`{{foreignOrigin}}`**, anywhere inside it (a `Li
 API's that the SDK's HTTPS rule admits, answered from the same `mockResponses` queue in the same
 order, whose requests `foreignRequestCount` counts. It lets a fixture point a link or a redirect at
 another origin that a transport, or an SDK whose origin check failed, would really reach, so the
-case observes the reach itself rather than an unresolvable host's dial error.
+case observes the reach itself rather than an unresolvable host's dial error. A case's `link` and
+`configOverrides.webOrigins` (§24) may carry it too.
 
 ### Assertion Types
 
@@ -6726,13 +6727,14 @@ FUNCTION validateLink(link, kind, pathSuffix) → URL
      reads `\` as `/` or `:+443` as 443, where another refuses. Refusing
      them means the request target is exactly the path as written, which
      every HTTP stack sends as given.
-  2. If isSameOrigin(link, appOrigin(config.base_url)): replace link's origin
-     with config.base_url's origin, path kept (the §14 download rewrite,
-     narrowed to the one other origin Basecamp itself writes).
-  3. If not isSameOrigin(link, config.base_url) → ⊥ BasecampError(code: "usage").
-     Origins compare as URLs do (scheme and host in any letter case, a
-     default port written or not); the request goes to config.base_url's
-     origin as configured, with link's path as written.
+  2. If not isSameOrigin(link, config.base_url), and link's origin, read from
+     the string by §25 step 1b, is not in
+     acceptedOrigins(config.base_url, config.web_origins) (§25)
+     → ⊥ BasecampError(code: "usage"). Origins compare as URLs do (scheme
+     and host in any letter case, a default port written or not).
+  3. Whichever origin link is on, the request goes to config.base_url's
+     origin as configured, with link's path as written (the §14 download
+     rewrite, narrowed to this client's own Basecamp).
   4. Split the path (as written, before any percent-decoding) on `/`. If any
      segment after the leading one is empty; is `.` or `..` in any letter case
      or percent-encoding (`%2e`, `.%2E`, `%2E%2E`, …); or contains a literal
@@ -6755,18 +6757,13 @@ FUNCTION validateLink(link, kind, pathSuffix) → URL
      Anywhere else (the account segment, a segment before the suffix, a
      literal suffix segment, a mid-suffix `*` such as a to-do id) → ⊥ usage.
      Fewer segments than the suffix, or any mismatch → ⊥ usage.
-  7. → link (rewritten by step 2 if it applied).
+  7. → step 3's URL.
 END
+```
 
 A refusal's message may name the rule a link broke and the link's origin and
 path, never its userinfo, query or fragment: a signed URL handed to the wrong
 link method must not put its signature in a log (§9).
-
-FUNCTION appOrigin(base_url) → String?
-  1. If base_url's host is `<label>.basecampapi.com` → "https://<label>.basecamp.com".
-  2. Otherwise → null (no app origin; step 2 never applies).
-END
-```
 
 All checks run before any request and before the operation's hooks, like a
 generated method's other client-side validation.
@@ -6785,13 +6782,49 @@ route change in bc3 makes the SDK refuse a valid link until the spec follows;
 a route change is a spec change anyway, and the refusal is a clear `usage`
 error, not a silent misdirection.
 
-Step 2 exists because bc3 writes some links on the app host:
-`api/messages/show.json.jbuilder` renders `bookmark_url` and
-`subscription_url` with `api_app_url_options`, so `GetMessage` answers them
-on `3.basecamp.com` without `.json` (registered in `spec/api-gaps/`). The same
-path is served on the API host, which is what §14 already relies on for
-downloads. Only the app origin derived from the configured base URL is
-rewritten; any other host is refused.
+Step 2 accepts more than the base URL's origin because bc3 writes some links on
+its web host: `api/messages/show.json.jbuilder` renders `bookmark_url` and
+`subscription_url` with `api_app_url_options`, so in production `GetMessage`
+answers them on `app.basecamp.com`, or on the older `3.basecamp.com`, without
+`.json` (registered in `spec/api-gaps/`). The same path is served on the API
+host, which is what §14 already relies on for downloads.
+
+**What the origin check is for.** Not for keeping the credential in: step 3 sends
+every link to the configured origin whatever step 2 let through, so no origin
+that is accepted, listed or forged ever receives a request. It catches an honest
+mistake, a link from another environment or another site. Two environments can
+hold the same account and recording ids, and a path alone can't say which was
+meant, so a staging link acted on by a production client could write to an
+unrelated recording. Accepting another origin therefore says only that it is the same Basecamp as
+`base_url`.
+
+### Web Origins `[conformance]`
+
+Production needs no configuration: §25's origin family says which hosts are one
+Basecamp. Every other pairing is the app's to state, because no rule derives a
+web host from an API host and this document publishes no staging or beta host.
+A client takes a list of **web origins**, `config.web_origins`: Go
+`WithWebOrigins(...)`, TypeScript and Kotlin `webOrigins`, Ruby and Python
+`web_origins`, Rust `ClientBuilder::web_origins`, Swift
+`BasecampConfig(webOrigins:)`.
+
+- **Opt-in, code only.** Empty by default, and never read from an environment
+  variable or a config file.
+- **Exact origins.** Each entry passes §25 `acceptedOrigins` step 3: a scheme and
+  an authority with no path, matched exactly, port included. No wildcard and no
+  subdomain rule. A malformed entry fails construction with `usage`, as a
+  malformed development host does (§9).
+- **Accepted, never contacted.** It widens which links step 2 takes and which URLs
+  §25 resolves, and nothing else: pagination links, redirects, downloads and the
+  credential's origin guards do not read it.
+- **Development hosts (§9).** An `http` entry is accepted only for localhost or a
+  host listed in `development_http_hosts`. A local Basecamp reached over a LAN
+  name lists its API host there, and its web host in both. Being a development
+  host does not make a host a web origin.
+
+Conformance cases in `links.json` (tag `web-origins`) pin that a link on a listed
+origin is sent to the base URL's origin, that a subdomain of a listed origin is
+refused, and that a listed origin excuses a link from no other check.
 
 ### Known Gaps (informational)
 
@@ -6965,8 +6998,8 @@ a directive and the resolver does not guess where an id ends.
 
 ```
 FUNCTION resolveUrl(url, origins?) → ResolvedUrl
-  0. accepted ← acceptedOrigins(config.base_url, origins), which may throw for a
-     bad `origins` before url is read at all.
+  0. accepted ← acceptedOrigins(config.base_url, config.web_origins ∪ origins),
+     which may throw for a bad `origins` before url is read at all.
   1. Read the string as written; no URL parser repairs or decodes it.
      a. If it holds a character at or below U+0020, U+007F, a non-ASCII
         character, or a `\` → Invalid.
@@ -7015,11 +7048,11 @@ FUNCTION resolveUrl(url, origins?) → ResolvedUrl
   8. → Resource(kind, operation, account_id, bucket_id, params, anchor).
 END
 
-FUNCTION acceptedOrigins(base_url, origins?) → Set<Origin>
+FUNCTION acceptedOrigins(base_url, origins) → Set<Origin>
   1. S ← { origin(base_url) }.
   2. For each origin family in spec/resource-routes.json that contains origin(base_url)
      exactly (scheme, host and port), add every origin of the family.
-  3. For each of the caller's `origins`: it must be exactly a scheme, `://` and an
+  3. For each of `origins`: it must be exactly a scheme, `://` and an
      authority as in step 1b, with no path (a lone trailing `/` is allowed), and
      pass the same scheme rule as config.base_url (§9: HTTPS, or a localhost or
      configured development host); add it. An origin that fails →
@@ -7040,17 +7073,17 @@ account.
 
 The host grammar of step 1b admits names and dotted IPv4 literals; an IPv6
 literal (`http://[::1]:3000`) is `Invalid`, so a base URL on one contributes
-no origin and its client resolves only URLs on the caller's `origins`. A config.account_id that is not a decimal number equals no slug, so for
+no origin and its client resolves only URLs on `config.web_origins` and the caller's
+`origins`. A config.account_id that is not a decimal number equals no slug, so for
 such a client every account path is `OtherAccount`.
 
 The one origin family today is production during bc3's domain migration
 (`lib/bc3.rb` `DUAL_DOMAIN_API_HOSTS` and `APP_DOMAINS`): `https://3.basecampapi.com`,
 `https://api.basecamp.com`, `https://3.basecamp.com`, `https://app.basecamp.com`.
 A client configured for any of them accepts URLs on all four. No rule derives an
-app host from an API host: staging (`app.bc4-staging.com` beside
-`staging-3.basecampapi.com`), beta and a local bc3 are passed as `origins` by the
-caller testing against them. §24's `appOrigin` is a separate, narrower rule for
-sending a link, and this section neither uses nor widens it.
+app host from an API host: an app that talks to staging, beta or a local bc3
+lists its web origins in the client's configuration (§24 "Web Origins"), or passes
+them as `origins` to a call. §24 accepts a link on this same set of origins.
 
 **Why results, not errors.** §24 refuses a bad link with `usage`, because a link
 handed to the wrong method is a programming error. A URL handed to the resolver is
@@ -7162,16 +7195,15 @@ IP literal `127.1`, which no URL being resolved gets either); and the port as a
 decimal number of any width (`:000443` is 443) or the scheme's default. An
 authority holding a character step 1a refuses, a host outside the grammar, or a
 port that is not digits or is out of range gives no origin, and the client then
-accepts only the caller's `origins`. A parser would read some of those as
+accepts only `config.web_origins` and the caller's `origins`. A parser would read some of those as
 another host (the one after a backslash, a decoded `%33`, a port it drops as
 unreadable), and the resolver must not borrow that host's family. A caller's
 `origins` entry is judged for plain http on its host as written; Rust matches
 its development hosts as its transport does (`ClientBuilder::development_http_hosts`
 normalizes them), so an entry spelled `10.1` matches a host configured as
 `10.0.0.1`, an origin its own transport would also reach over plain http.
-§24's `appOrigin` takes no part: the production family already contains the
-app hosts, and a staging or local app origin comes only from `origins`. The
-cases in `conformance/vectors/url-resolution-base-urls.json` hold every SDK to
+The production family already contains the app hosts; a staging or local app
+origin comes only from `config.web_origins` and `origins`. The cases in `conformance/vectors/url-resolution-base-urls.json` hold every SDK to
 this rule; an SDK whose client refuses to be built with one of those base URLs
 passes a case expecting `foreign` or marked `client_may_refuse`.
 

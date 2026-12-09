@@ -3,7 +3,7 @@
  * refusal is a usage error raised before anything could be sent.
  */
 import { describe, it, expect } from "vitest";
-import { appOrigin, validateLink, type LinkContext } from "../src/links.js";
+import { validateLink, type LinkContext } from "../src/links.js";
 import { BasecampError } from "../src/errors.js";
 import { bookmarkLink, LINK_KINDS, subscriptionLink } from "../src/generated/links.js";
 
@@ -100,9 +100,11 @@ describe("validateLink", () => {
     expect(err.message).toContain("does not end in stars");
   });
 
-  it("rewrites the app origin to the API origin, path kept", () => {
-    const url = validateLink(`https://3.basecamp.com/999/my/bookmarks/${SGID}`, "Bookmark", "my/bookmarks/*", API);
-    expect(url.href).toBe(`https://3.basecampapi.com/999/my/bookmarks/${SGID}`);
+  it("sends a link on any production host to the API origin, path kept", () => {
+    for (const host of ["3.basecamp.com", "app.basecamp.com", "api.basecamp.com", "APP.basecamp.com:443"]) {
+      const url = validateLink(`https://${host}/999/my/bookmarks/${SGID}`, "Bookmark", "my/bookmarks/*", API);
+      expect(url.href).toBe(`https://3.basecampapi.com/999/my/bookmarks/${SGID}`);
+    }
   });
 
   it("refuses a query, a fragment or userinfo, even an empty one", () => {
@@ -185,7 +187,9 @@ describe("validateLink", () => {
     refusal(() => validateLink("https://3.basecampapi.com/999/buckets/5/recordings/42/.json", "Subscription", "subscription", API));
   });
 
-  it("rewrites only the app origin the base URL implies", () => {
+  it("takes only the origins the base URL implies", () => {
+    refusal(() => validateLink(`https://app.basecamp.com:8443/999/my/bookmarks/${SGID}`, "Bookmark", "my/bookmarks/*", API));
+    refusal(() => validateLink(`https://app.basecamp.com./999/my/bookmarks/${SGID}`, "Bookmark", "my/bookmarks/*", API));
     refusal(() => validateLink(`https://evil.basecamp.com/999/my/bookmarks/${SGID}`, "Bookmark", "my/bookmarks/*", API));
     refusal(() => validateLink(`https://4.basecamp.com/999/my/bookmarks/${SGID}`, "Bookmark", "my/bookmarks/*", API));
     refusal(() => validateLink(`http://3.basecamp.com/999/my/bookmarks/${SGID}`, "Bookmark", "my/bookmarks/*", API));
@@ -293,21 +297,6 @@ describe("validateLink: refusals keep secrets out (SPEC section 9)", () => {
       expect(JSON.stringify({ m: err.message, h: err.hint })).not.toContain("s3cr3t");
     });
   }
-});
-
-describe("appOrigin", () => {
-  it("maps <label>.basecampapi.com to https://<label>.basecamp.com", () => {
-    expect(appOrigin("https://3.basecampapi.com/999")).toBe("https://3.basecamp.com");
-    expect(appOrigin("https://staging.basecampapi.com")).toBe("https://staging.basecamp.com");
-  });
-
-  it("has none for any other host", () => {
-    expect(appOrigin("http://localhost:9876/999")).toBeNull();
-    expect(appOrigin("https://a.b.basecampapi.com/999")).toBeNull();
-    expect(appOrigin("https://basecampapi.com/999")).toBeNull();
-    expect(appOrigin("https://3.basecampapi.com.evil.com/999")).toBeNull();
-    expect(appOrigin("not a url")).toBeNull();
-  });
 });
 
 describe("link constructors", () => {

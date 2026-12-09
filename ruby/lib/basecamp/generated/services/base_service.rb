@@ -189,8 +189,9 @@ module Basecamp
       # @return [String] the absolute URL to send
       # @raise [Basecamp::UsageError] when the link is refused
       def link_url(link, link_class)
-        LinkValidation.validate!(link, link_class: link_class, base_url: @client.config.base_url, \
-          account_id: @account_id)
+        config = @client.config
+        LinkValidation.validate!(link, link_class: link_class, base_url: config.base_url, account_id: @account_id, \
+          web_origins: config.web_origins, development_hosts: config.development_http_hosts)
       end
 
       # Helper to remove nil values from a hash.

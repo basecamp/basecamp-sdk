@@ -57,6 +57,12 @@ module Basecamp
     # @return [Array<String>]
     attr_reader :development_http_hosts
 
+    # Web origins that are this client's Basecamp beyond the ones its base URL
+    # implies (see #initialize). Validated and frozen at construction. Settable
+    # in code only: never read from the environment or a config file.
+    # @return [Array<String>]
+    attr_reader :web_origins
+
     # One bare host name or IPv4 literal: dot-separated labels of letters,
     # digits, "_" and "-". No scheme, port, path, userinfo, wildcard or empty
     # label.
@@ -157,7 +163,23 @@ module Basecamp
     #   same-origin checks: credentials still go only to the base URL's
     #   origin. The platform analogues are Apple ATS NSExceptionDomains and
     #   Android network_security_config cleartextTrafficPermitted.
-    # @raise [UsageError] when an entry is not a bare host
+    # @param web_origins [Enumerable<String>, nil] web origins that are this
+    #   client's Basecamp beyond the ones its base URL already implies: a
+    #   staging, beta or local Basecamp's web app, say
+    #   +https://app.staging.example.com+. Production needs none.
+    #
+    #   Basecamp writes some links (a message's +bookmark_url+) on its web
+    #   origin, so the +_by_link+ methods refuse such a link until its origin
+    #   is listed, and {AccountClient#resolve_url} reports it foreign. Listing
+    #   an origin never sends it anything: a link's path goes to the base URL's
+    #   origin, credential and all, whatever origin it came on. The list is
+    #   there to catch a mistake, a link from another environment or another
+    #   site, which would otherwise act on whatever has the same path here.
+    #
+    #   Each entry is a scheme and an authority with no path, matched exactly,
+    #   port included: no wildcard, and no subdomain of a listed host. It is
+    #   https, unless its host is localhost or in +development_http_hosts+.
+    # @raise [UsageError] when an entry is not a bare host, or not an origin
     def initialize(
       base_url: DEFAULT_BASE_URL,
       timeout: DEFAULT_TIMEOUT,
@@ -165,9 +187,11 @@ module Basecamp
       base_delay: DEFAULT_BASE_DELAY,
       max_jitter: DEFAULT_MAX_JITTER,
       max_pages: DEFAULT_MAX_PAGES,
-      development_http_hosts: nil
+      development_http_hosts: nil,
+      web_origins: nil
     )
       @development_http_hosts = normalize_development_http_hosts(development_http_hosts)
+      @web_origins = normalize_web_origins(web_origins)
       @base_url = normalize_url(base_url)
       @timeout = timeout
       @max_retries = max_retries
@@ -267,6 +291,19 @@ module Basecamp
         raise Basecamp::UsageError.new("development_http_hosts must be a list of host names, not a #{hosts.class}")
       else
         hosts.map { |entry| normalize_development_http_host(entry) }.uniq.freeze
+      end
+    end
+
+    def normalize_web_origins(origins)
+      if origins.nil?
+        [].freeze
+      elsif origins.is_a?(String) || !origins.is_a?(Enumerable)
+        raise Basecamp::UsageError.new("web_origins must be a list of origins, not a #{origins.class}")
+      else
+        origins.map do |origin|
+          Basecamp::UrlResolver.exact_origin!(origin, @development_http_hosts, refused: "web_origins entry refused")
+          origin.dup.freeze
+        end.freeze
       end
     end
 

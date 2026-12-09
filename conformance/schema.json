@@ -83,7 +83,7 @@
     },
     "link": {
       "type": "string",
-      "description": "Link siblings only (operation ids ending in ByLink, SPEC section 24 Server-Provided Links): the link passed to the sibling, verbatim but for a leading {origin}, which the runner replaces with the mock server's origin. The runner passes it as the operation's typed link value, constructed from the string."
+      "description": "Link siblings only (operation ids ending in ByLink, SPEC section 24 Server-Provided Links): the link passed to the sibling, verbatim but for {origin}, which the runner replaces with the mock server's origin, and {{foreignOrigin}}, which it replaces with its second mock origin. The runner passes it as the operation's typed link value, constructed from the string."
     },
     "requestBody": {
       "type": "object",
@@ -305,6 +305,11 @@
           "type": "array",
           "items": {"type": "string"},
           "description": "Hosts the client is configured to let use plain HTTP, as the SPEC section 9 localhost carve-out does (exact match, case-insensitive, any port). Each runner passes them through its SDK's own option: Go WithDevelopmentHTTPHosts, TypeScript developmentHttpHosts, Ruby/Python development_http_hosts, Rust ClientBuilder::development_http_hosts, Swift BasecampConfig.developmentHTTPHosts, Kotlin developmentHttpHosts. A case using a host that does not resolve relies on the runner routing every request to its mock regardless of host."
+        },
+        "webOrigins": {
+          "type": "array",
+          "items": {"type": "string"},
+          "description": "Web origins the client is configured to take server-provided links on, beyond its base URL's own (SPEC section 24 \"Web Origins\"). Each runner passes them through its SDK's own option: Go WithWebOrigins, TypeScript and Kotlin webOrigins, Ruby/Python web_origins, Rust ClientBuilder::web_origins, Swift BasecampConfig.webOrigins. An entry may be {{foreignOrigin}}, the runner's second mock origin, so a case can assert with foreignRequestCount that nothing is sent to a listed origin."
         },
         "maxRetries": {
           "type": "integer",

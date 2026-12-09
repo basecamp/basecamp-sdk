@@ -307,27 +307,22 @@ class ServerLinksTest {
             "$api/999/my/bookmarks/BAh7--0a1b",
             validate("https://3.basecamp.com:443/999/my/bookmarks/BAh7--0a1b"),
         )
+        for (host in listOf("app.basecamp.com", "api.basecamp.com")) {
+            assertEquals("$api/999/my/bookmarks/BAh7--0a1b", validate("https://$host/999/my/bookmarks/BAh7--0a1b"))
+        }
         // The rewrite does not bypass the other checks.
         assertRefused("https://3.basecamp.com/1234/my/bookmarks/x")
         assertRefused("https://3.basecamp.com/999/my/unreads/x")
     }
 
     @Test
-    fun onlyTheDerivedAppOriginIsRewritten() {
+    fun onlyTheOriginsTheBaseUrlImpliesAreTaken() {
+        assertRefused("https://app.basecamp.com:8443/999/my/bookmarks/x")
+        assertRefused("https://app.basecamp.com./999/my/bookmarks/x")
         assertRefused("https://evil.basecamp.com/999/my/bookmarks/x")
         assertRefused("http://3.basecamp.com/999/my/bookmarks/x")
         assertRefused("https://4.basecamp.com/999/my/bookmarks/x")
         assertRefused("https://basecamp.com/999/my/bookmarks/x")
-    }
-
-    @Test
-    fun appOriginIsDerivedFromABasecampApiHostOnly() {
-        assertEquals("https://3.basecamp.com", appOrigin("https://3.basecampapi.com"))
-        assertEquals("https://3.basecamp.com", appOrigin("https://3.basecampapi.com/"))
-        assertNull(appOrigin("http://localhost:3000"))
-        assertNull(appOrigin("https://basecampapi.com"))
-        assertNull(appOrigin("https://a.b.basecampapi.com"))
-        assertNull(appOrigin("https://3.basecampapi.com.evil.example"))
     }
 
     @Test

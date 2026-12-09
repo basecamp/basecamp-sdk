@@ -149,20 +149,30 @@ def resolve_url(
     account_id: str,
     origins: Iterable[str] | None = None,
     development_hosts: Iterable[str] = frozenset(),
+    web_origins: Iterable[str] = (),
 ) -> ResolvedUrl:
     """SPEC.md section 25 resolveUrl. The account clients' ``resolve_url`` call this.
 
     Raises :class:`~basecamp.errors.UsageError` only for a malformed ``origins``
     entry; every outcome for ``raw_url`` is a value.
     """
-    accepted = _accepted_origins(base_url, origins, development_hosts)
+    accepted = accepted_origins(base_url, web_origins, development_hosts)
+    if origins is not None:
+        if isinstance(origins, (str, bytes)) or not isinstance(origins, Iterable):
+            raise UsageError("resolve_url origins must be a collection of origin strings")
+        for raw in origins:
+            accepted.add(_exact_origin(raw, development_hosts, "resolver origin refused"))
     if not isinstance(raw_url, str):
         return ResolvedInvalid()
     return _resolve(raw_url, accepted, account_id)
 
 
-def _accepted_origins(base_url: str, origins: Iterable[str] | None, development_hosts: Iterable[str]) -> set[_Origin]:
-    accepted: set[_Origin] = set()
+def accepted_origins(base_url: str, web_origins: Iterable[str], development_hosts: Iterable[str]) -> set[_Origin]:
+    """SPEC.md section 25 acceptedOrigins: the base URL's origin, its origin family and the client's web origins.
+
+    Section 24's links are checked against the same set.
+    """
+    accepted = {_exact_origin(raw, development_hosts, "web origin refused") for raw in web_origins}
     base = _base_origin(base_url)
     if base is not None:
         accepted.add(base)
@@ -170,21 +180,36 @@ def _accepted_origins(base_url: str, origins: Iterable[str] | None, development_
             members = [_base_origin(m) for m in family]
             if base in members:
                 accepted.update(m for m in members if m is not None)
-    if origins is None:
-        return accepted
-    if isinstance(origins, (str, bytes)) or not isinstance(origins, Iterable):
-        raise UsageError("resolve_url origins must be a collection of origin strings")
-    for raw in origins:
-        if not isinstance(raw, str):
-            raise UsageError("resolver origin refused: it is not a string")
-        split = _split_authority(raw)
-        if split is None or split[3] not in ("", "/") or _has_forbidden_char(raw):
-            raise UsageError("resolver origin refused: it is not a scheme and authority with no path")
-        scheme, host, port, _ = split
-        if scheme != "https" and not _security.permits_cleartext(raw, development_hosts):
-            raise UsageError("resolver origin refused: plain http is allowed only for localhost and development hosts")
-        accepted.add(_origin_key(scheme, host, port))
     return accepted
+
+
+def normalize_web_origins(origins: object, development_hosts: Iterable[str]) -> tuple[str, ...]:
+    """The ``web_origins`` setting as a tuple, or ``UsageError`` for a malformed entry."""
+    if isinstance(origins, (str, bytes)) or not isinstance(origins, Iterable):
+        raise UsageError("web_origins must be a collection of origin strings")
+    listed = tuple(origins)
+    for raw in listed:
+        _exact_origin(raw, development_hosts, "web_origins entry refused")
+    return listed
+
+
+def origin_of(url: str) -> _Origin | None:
+    """A URL's origin, read from the string as written, or None when it has none."""
+    split = _split_authority(url)
+    return _origin_key(split[0], split[1], split[2]) if split else None
+
+
+def _exact_origin(raw: object, development_hosts: Iterable[str], refused: str) -> _Origin:
+    # Section 25 acceptedOrigins step 3: one listed origin.
+    if not isinstance(raw, str):
+        raise UsageError(f"{refused}: it is not a string")
+    split = _split_authority(raw)
+    if split is None or split[3] not in ("", "/") or _has_forbidden_char(raw):
+        raise UsageError(f"{refused}: it is not a scheme and authority with no path")
+    scheme, host, port, _ = split
+    if scheme != "https" and not _security.permits_cleartext(raw, development_hosts):
+        raise UsageError(f"{refused}: plain http is allowed only for localhost and development hosts")
+    return _origin_key(scheme, host, port)
 
 
 def _base_origin(url: str) -> _Origin | None:
@@ -208,8 +233,7 @@ def _base_origin(url: str) -> _Origin | None:
         if not _all_digits(digits):
             return None
         authority = f"{host}:{digits.lstrip('0')}"
-    split = _split_authority(scheme + authority)
-    return _origin_key(split[0], split[1], split[2]) if split else None
+    return origin_of(scheme + authority)
 
 
 def _origin_key(scheme: str, host: str, port: str) -> _Origin:

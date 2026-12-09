@@ -215,7 +215,7 @@ describe("link siblings", () => {
     const { client } = observed();
 
     await client.subscriptions.unsubscribeByLink(
-      subscriptionLink("https://3.basecamp.com/999/buckets/5/recordings/42/subscription"),
+      subscriptionLink("https://app.basecamp.com/999/buckets/5/recordings/42/subscription"),
     );
 
     expect(seen[0]!.url).toBe(`${ORIGIN}/999/buckets/5/recordings/42/subscription`);

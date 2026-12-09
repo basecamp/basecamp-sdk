@@ -105,6 +105,7 @@ interface TestCase {
     page?: number;
     maxRetries?: number;
     developmentHttpHosts?: string[];
+    webOrigins?: string[];
   };
   /** SPEC §13 per-call request options the runner attaches to the case's call. */
   requestOptions?: {
@@ -169,6 +170,10 @@ async function probeTransport(request: Request): Promise<Response> {
  * baseUrl happens to be the first.
  */
 const FOREIGN_ORIGIN_CANDIDATES = ["http://127.0.0.1:9877", "http://127.0.0.1:9878"];
+
+function foreignOriginFor(origin: string): string {
+  return FOREIGN_ORIGIN_CANDIDATES.find((candidate) => candidate !== origin)!;
+}
 
 /**
  * Tests the TS SDK cannot pass, each with its reason. Kept per-line in sync
@@ -892,7 +897,9 @@ async function executeOperation(
     }
     const baseUrl = tc.configOverrides?.baseUrl ?? `http://localhost:9876/${TEST_ACCOUNT_ID}`;
     const origin = new URL(baseUrl).origin;
-    return tc.link.replaceAll("{origin}", () => origin);
+    return tc.link
+      .replaceAll("{origin}", () => origin)
+      .replaceAll("{{foreignOrigin}}", () => foreignOriginFor(origin));
   };
 
   try {
@@ -2030,7 +2037,7 @@ function installMockHandlers(tc: TestCase): {
   const originPatternOf = (o: string) =>
     new RegExp(`^${o.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/`);
   const originPattern = originPatternOf(origin);
-  const foreignOrigin = FOREIGN_ORIGIN_CANDIDATES.find((candidate) => candidate !== origin)!;
+  const foreignOrigin = foreignOriginFor(origin);
 
   const respond = async ({ request }: { request: Request }) => {
     count++;
@@ -3057,6 +3064,12 @@ for (const { filename, tests } of suites) {
             // (a nip.io LAN name) still reaches the mock.
             ...(tc.configOverrides?.developmentHttpHosts
               ? { developmentHttpHosts: tc.configOverrides.developmentHttpHosts }
+              : {}),
+            ...(tc.configOverrides?.webOrigins
+              ? {
+                  webOrigins: tc.configOverrides.webOrigins.map((entry) =>
+                    entry.replaceAll("{{foreignOrigin}}", () => tracker.foreignOrigin)),
+                }
               : {}),
             // The probe transport only where a case carries request options;
             // every other case keeps the default transport.

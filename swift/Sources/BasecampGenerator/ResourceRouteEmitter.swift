@@ -16,7 +16,10 @@ import Foundation
 /// The path of the emitted table, relative to the generator's output directory.
 let resourceRoutesFileName = "ResourceRoutes.swift"
 
-/// The target the resolver and its table live in, a composite over core alone.
+/// The path of the emitted origin families, beside it.
+let resourceOriginsFileName = "ResourceOrigins.swift"
+
+/// The target the resolver and its routes live in, a composite over core alone.
 let urlResolutionTargetName = "BasecampURLResolution"
 
 struct ResourceRouteError: Error, CustomStringConvertible {
@@ -34,21 +37,21 @@ func fnv1a64(_ data: Data) -> UInt64 {
     return hash
 }
 
-/// Renders spec/resource-routes.json as Swift source. Anything it cannot
+// The table holds route paths, kinds, operation ids and origins: printable
+// ASCII with nothing a plain Swift string literal would need to escape.
+private func plain(_ s: String) -> Bool {
+    s.unicodeScalars.allSatisfy { $0.value >= 0x20 && $0.value < 0x7f && $0 != "\"" && $0 != "\\" }
+}
+private func literal(_ s: String) -> String { "\"\(s)\"" }
+
+/// Renders spec/resource-routes.json's routes as Swift source. Anything it cannot
 /// represent stops the run rather than dropping a kind.
 func emitResourceRoutes(_ data: Data) throws -> String {
     guard let table = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-          let kinds = table["kinds"] as? [[String: Any]],
-          let families = table["origin_families"] as? [[String: Any]]
+          let kinds = table["kinds"] as? [[String: Any]]
     else {
-        throw ResourceRouteError(description: "resource-routes.json: expected an object with kinds and origin_families")
+        throw ResourceRouteError(description: "resource-routes.json: expected an object with kinds")
     }
-    // The table holds route paths, kinds, operation ids and origins: printable
-    // ASCII with nothing a plain Swift string literal would need to escape.
-    func plain(_ s: String) -> Bool {
-        s.unicodeScalars.allSatisfy { $0.value >= 0x20 && $0.value < 0x7f && $0 != "\"" && $0 != "\\" }
-    }
-    func literal(_ s: String) -> String { "\"\(s)\"" }
     // A kind's case name, escaped where it is a Swift keyword.
     let keywords: Set<String> = [
         "as", "associatedtype", "break", "case", "catch", "class", "continue", "default", "defer", "deinit",
@@ -158,8 +161,21 @@ func emitResourceRoutes(_ data: Data) throws -> String {
         out += "        labels: [\(labels)],\n"
         out += "        paths: [\(paths)]),\n"
     }
-    out += """
-    ]
+    out += "]\n"
+    return out
+}
+
+/// Renders spec/resource-routes.json's origin families as Swift source: their
+/// own file, in core, because a server-provided link is checked against them
+/// (SPEC.md §24) as a URL being resolved is (§25).
+func emitResourceOrigins(_ data: Data) throws -> String {
+    guard let table = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+          let families = table["origin_families"] as? [[String: Any]]
+    else {
+        throw ResourceRouteError(description: "resource-routes.json: expected an object with origin_families")
+    }
+    var out = """
+    // @generated from spec/resource-routes.json by BasecampGenerator \u{2014} do not edit
 
     let resourceOriginFamilies: [[String]] = [
 

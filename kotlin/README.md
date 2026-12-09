@@ -289,6 +289,7 @@ val client = BasecampClient {
 | `maxPages` | `10_000` | Maximum pages to follow during pagination |
 | `baseRetryDelay` | `1s` | Base delay for exponential backoff (fixed; not settable via the builder) |
 | `developmentHttpHosts` | empty | Hosts allowed to use plain http (see [Local development on a device](#local-development-on-a-device)) |
+| `webOrigins` | empty | More web origins to take Basecamp links on (staging, beta or a local Basecamp) |
 
 ### Local development on a device
 
@@ -717,13 +718,30 @@ account.todos.completeByLink(TodoCompletionLink(savedCompletionUrl))
 ```
 
 A link of one kind does not compile where another is expected. Before sending,
-the SDK refuses a link that is not absolute, is off the configured base URL's
-origin, belongs to another account, or does not have its kind's path, with a
-`BasecampException.Usage`; links Basecamp writes on its app host
-(`3.basecamp.com`) are sent to the API host. The request otherwise goes exactly
+the SDK refuses a link that is not absolute, is not on the client's Basecamp,
+belongs to another account, or does not have its kind's path, with a
+`BasecampException.Usage`; a link on `app.basecamp.com` is sent to
+`3.basecampapi.com`. The request otherwise goes exactly
 like the id-addressed method's: same auth, hooks, retry, error mapping and
 per-call `requestOptions`, through the same request executor when one is
 configured. See SPEC section 24.
+
+Production needs no setup. A staging, beta or local Basecamp writes some links on
+a web host of its own, so list that web origin in `webOrigins`:
+
+```kotlin
+val client = BasecampClient {
+    accessToken(token)
+    baseUrl = "https://staging-api.example.com"
+    webOrigins = setOf("https://staging.example.com")
+}
+```
+
+An entry is a scheme and a host, with its port if it has one and no path, matched
+exactly; plain http needs localhost or a development host. A malformed one throws
+`IllegalArgumentException` when the client is built.
+Nothing is ever sent to a listed origin: a link's request goes to the base URL's
+origin. URL resolving accepts the same list.
 
 ## Resolving Basecamp URLs
 
@@ -762,8 +780,8 @@ every outcome that names one has `accountId`) and a `ResourceRef`: the kind
 scoped by, and the read's ids by the generated method's parameter
 names, in order (`params`; `id(name)` and `date(name)` look one up). URLs on any
 production Basecamp host (`3.basecampapi.com`, `api.basecamp.com`,
-`3.basecamp.com`, `app.basecamp.com`) resolve for a client on any of them (https, default port); pass
-a staging or local bc3's app origin in `origins` (plain http only for localhost
+`3.basecamp.com`, `app.basecamp.com`) resolve for a client on any of them (https, default port); list
+a staging or local bc3's app origin in `webOrigins`, or pass it to one call in `origins` (plain http only for localhost
 and `developmentHttpHosts`). A malformed origin throws
 `BasecampException.Usage`; every outcome for the URL itself is a value. A URL for
 another account is `OtherAccount`, never resolved against this client. Paths the

@@ -816,7 +816,7 @@ class BaseService:
         """Validate a server-provided link for a link sibling (SPEC section 24).
 
         Returns the URL to send, the link itself (moved onto the configured
-        origin when Basecamp wrote it on the app host); raises ``UsageError``
+        origin when Basecamp wrote it on a web origin); raises ``UsageError``
         before any request and before the operation's hooks otherwise. The
         sibling then sends it through the same ``_request``/``_request_void``
         path its id-addressed method uses: an absolute URL passes
@@ -828,6 +828,8 @@ class BaseService:
             path_suffix=path_suffix,
             base_url=self._client.config.base_url,
             account_id=self._client.account_id,
+            web_origins=self._client.config.web_origins,
+            development_hosts=self._client.config.development_http_hosts,
         )
 
     def _compact(self, **kwargs: Any) -> dict:

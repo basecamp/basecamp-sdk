@@ -21,7 +21,8 @@ bc3_refs:
 
 `app/views/api/messages/show.json.jbuilder` renders `bookmark_url` and
 `subscription_url` with `api_app_url_options` (host: the app host), so
-`GetMessage` answers them as `https://3.basecamp.com/…` without `.json`. Every
+`GetMessage` answers them as `https://app.basecamp.com/…` (once
+`https://3.basecamp.com/…`) without `.json`. Every
 other jbuilder writes these links with `api_url_options` on the API host.
 `doc/api/sections/messages.md` shows both forms. Verified against bc3
 `8355de35dab4`.
@@ -29,9 +30,10 @@ other jbuilder writes these links with `api_url_options` on the API host.
 ## Why it matters
 
 A client that follows the link as given sends API credentials to the app host.
-SPEC §24 "Link Validation" rewrites the one app origin derived from the
-configured base URL to the API origin (the §14 download rewrite), so the SDKs
-work today; the fix belongs upstream: `api_url_options` in that jbuilder.
+SPEC §24 "Link Validation" sends such a link to the configured base URL's origin
+(the §14 download rewrite): on production's hosts with no setup, and on any other
+web host once the app lists it (`webOrigins`, "Web Origins"). So the SDKs work
+today; the fix belongs upstream: `api_url_options` in that jbuilder.
 
 ## Suggested API shape
 

@@ -52,7 +52,7 @@ import {
   type RequestOptions,
 } from "./request-options.js";
 import { registerLinkContext } from "./links.js";
-import { resolveUrl, type ResolvedUrl, type ResolveUrlOptions } from "./resolve-url.js";
+import { normalizeWebOrigins, resolveUrl, type ResolvedUrl, type ResolveUrlOptions } from "./resolve-url.js";
 import type { Link, LinkKind } from "./generated/links.js";
 import {
   DEFAULT_RETRY_CONFIG,
@@ -435,6 +435,26 @@ export interface BasecampClientOptions {
    */
   developmentHttpHosts?: readonly string[];
   /**
+   * Web origins that are this client's Basecamp beyond the ones its base URL
+   * already implies: a staging, beta or local Basecamp's web app, e.g.
+   * `["https://app.staging.example.com"]`. Production needs none.
+   *
+   * Basecamp writes some links (a message's `bookmark_url`) on its web origin,
+   * so the `...ByLink` methods refuse such a link until its origin is listed,
+   * and `resolveUrl` reports it foreign. Listing an origin never sends it
+   * anything: a link's path goes to the base URL's origin, credential and all,
+   * whatever origin it came on. The list is there to catch a mistake, a link
+   * from another environment or another site, which would otherwise act on
+   * whatever has the same path here.
+   *
+   * Each entry is a scheme and an authority with no path, matched exactly,
+   * port included: no wildcard, and no subdomain of a listed host. It is
+   * https, unless its host is localhost or in `developmentHttpHosts`. Any
+   * other is refused with `usage` at construction. Read from code alone,
+   * never from the environment. Defaults to none.
+   */
+  webOrigins?: readonly string[];
+  /**
    * The transport every service-method request to the API origin is handed
    * to: each attempt of each call, each page a walk follows, and multipart
    * uploads. Receives a fully built `Request` (auth, User-Agent, caller
@@ -515,6 +535,7 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
     signedDownloadFetch,
     executor,
     developmentHttpHosts,
+    webOrigins: webOriginsOption,
   } = options;
 
   if (signedDownloadFetch !== undefined && typeof signedDownloadFetch !== "function") {
@@ -591,6 +612,7 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
   // development hosts in dev/test)
   // A malformed development host is refused here, never ignored.
   const developmentHosts = normalizeDevelopmentHttpHosts(developmentHttpHosts);
+  const webOrigins = normalizeWebOrigins(webOriginsOption, developmentHosts);
   if (baseUrl) assertCredentialBaseUrl(baseUrl, developmentHosts);
 
   // One lifecycle, shared between the retrying fetch and the lifecycle
@@ -641,7 +663,7 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
   // Link siblings (SPEC section 24) validate a link against this origin and
   // account before sending it; every service shares this raw client.
   if (baseUrl) {
-    registerLinkContext(client, { baseUrl, accountId: String(accountId) });
+    registerLinkContext(client, { baseUrl, accountId: String(accountId), webOrigins });
   }
 
   // Create enhanced client with additional properties
@@ -663,6 +685,7 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
     baseUrl,
     accountId: String(accountId),
     developmentHosts,
+    webOrigins,
   });
   Object.defineProperty(enhancedClient, "resolveUrl", {
     value: (url: string, resolveOptions?: ResolveUrlOptions) => resolveUrl(resolverContext, url, resolveOptions),

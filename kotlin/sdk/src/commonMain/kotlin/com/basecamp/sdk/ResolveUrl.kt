@@ -119,10 +119,15 @@ internal fun resolveBasecampUrl(
     baseUrl: String,
     accountId: String,
     devHosts: Set<String>,
-): ResolvedUrl = resolveRaw(url, acceptedOrigins(baseUrl, origins, devHosts), accountId)
+    webOrigins: Set<String> = emptySet(),
+): ResolvedUrl = resolveRaw(url, acceptedOrigins(baseUrl, webOrigins + origins, devHosts), accountId)
 
-/** §25 acceptedOrigins: the base URL's origin, its origin family, and the caller's origins, each validated. */
-internal fun acceptedOrigins(baseUrl: String, extra: List<String>, devHosts: Set<String>): Set<String> {
+/**
+ * §25 acceptedOrigins: the base URL's origin, its origin family, and the
+ * [listed] origins (the client's web origins, the caller's own), each
+ * validated. §24's links are checked against the same set.
+ */
+internal fun acceptedOrigins(baseUrl: String, listed: Iterable<String>, devHosts: Set<String>): Set<String> {
     val accepted = HashSet<String>()
     // The base URL is read by step 1b's grammar too, not Ktor's parser, which
     // repairs what it reads (":0" becomes the default port): a base URL the
@@ -132,25 +137,28 @@ internal fun acceptedOrigins(baseUrl: String, extra: List<String>, devHosts: Set
         val origin = originKey(base.scheme, base.host, base.port)
         accepted += origin
         for (family in resourceOriginFamilies) {
-            val members = family.mapNotNull { familyOriginKey(it) }
+            val members = family.mapNotNull { originOf(it) }
             if (origin in members) accepted += members
         }
     }
-    for (raw in extra) {
-        // The forbidden-character check comes first: splitAuthority's
-        // case-insensitive scheme match would fold U+017F onto 's'.
-        val parts = if (hasForbiddenChar(raw)) null else splitAuthority(raw)
-        if (parts == null || (parts.rest != "" && parts.rest != "/")) {
-            throw BasecampException.Usage("resolver origin refused: it is not a scheme and authority with no path")
-        }
-        if (parts.scheme != "https" && !permitsCleartext(raw, devHosts)) {
-            throw BasecampException.Usage(
-                "resolver origin refused: plain http is allowed only for localhost and development hosts",
-            )
-        }
-        accepted += originKey(parts.scheme, parts.host, parts.port)
+    for (raw in listed) {
+        listedOriginRefusal(raw, devHosts)?.let { throw BasecampException.Usage("resolver origin refused: $it") }
+        originOf(raw)?.let { accepted += it }
     }
     return accepted
+}
+
+/** Why [raw] is not a listed origin (§25 acceptedOrigins step 3), or null when it is one. */
+internal fun listedOriginRefusal(raw: String, devHosts: Set<String>): String? {
+    // The forbidden-character check comes first: splitAuthority's
+    // case-insensitive scheme match would fold U+017F onto 's'.
+    val parts = if (hasForbiddenChar(raw)) null else splitAuthority(raw)
+    return when {
+        parts == null || (parts.rest != "" && parts.rest != "/") -> "it is not a scheme and authority with no path"
+        parts.scheme != "https" && !permitsCleartext(raw, devHosts) ->
+            "plain http is allowed only for localhost and development hosts"
+        else -> null
+    }
 }
 
 /**
@@ -181,8 +189,9 @@ private inline fun String.indexOfFirst(from: Int, predicate: (Char) -> Boolean):
     return -1
 }
 
-private fun familyOriginKey(origin: String): String? =
-    splitAuthority(origin)?.let { originKey(it.scheme, it.host, it.port) }
+/** The origin key of a URL as written, or null when step 1b refuses it. */
+internal fun originOf(url: String): String? =
+    splitAuthority(url)?.let { originKey(it.scheme, it.host, it.port) }
 
 /** An origin with its scheme and host lowercased and its port always written. */
 private fun originKey(scheme: String, host: String, port: String): String {

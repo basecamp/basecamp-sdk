@@ -119,6 +119,7 @@ const client = createBasecampClient({
   fetch: myFetch, // Transport for service-method API requests (default: globalThis.fetch)
   signedDownloadFetch: myStorageFetch, // Transport for a download's signed second hop (default: globalThis.fetch)
   developmentHttpHosts: [], // Hosts allowed plain http in debug builds (default: none; see below)
+  webOrigins: [], // More web origins to take Basecamp links on (default: none; see Server-provided links)
 });
 ```
 
@@ -758,13 +759,30 @@ await client.bookmarks.deleteBookmarkByLink(bookmarkLink(savedUrl));
 ```
 
 A link of one kind does not compile where another is expected. Before
-anything is sent, the link must be an absolute URL on the client's API origin
-(`https://3.basecamp.com` links are moved to `https://3.basecampapi.com`),
+anything is sent, the link must be an absolute URL on the client's Basecamp
+(one on `https://app.basecamp.com` is sent to `https://3.basecampapi.com`),
 for the client's account, ending in the path of its kind; otherwise the call
 throws a `BasecampError` with code `usage`, and nothing reaches the transport
 or request executor. A `ByLink` method takes per-call request options like
 every generated method; hooks, retries, the executor and error mapping are
 those of the id-addressed method.
+
+Production needs no setup. A staging, beta or local Basecamp writes some links on
+a web host of its own, so list that web origin in `webOrigins`:
+
+```ts
+const client = createBasecampClient({
+  accountId: "12345",
+  accessToken: token,
+  baseUrl: "https://staging-api.example.com/12345",
+  webOrigins: ["https://staging.example.com"],
+});
+```
+
+An entry is a scheme and a host, with its port if it has one and no path, matched
+exactly; plain http needs localhost or a development host. A malformed one is refused with `usage` when the client is built.
+Nothing is ever sent to a listed origin: a link's request goes to the base URL's
+origin. URL resolving accepts the same list.
 
 ## Resolving Basecamp URLs
 
@@ -803,8 +821,8 @@ project it is scoped by (`bucketId`), and the operation's ids in `params` by
 their label names (an occurrence's `date` is a `YYYY-MM-DD` string). URLs on
 any production Basecamp host (`3.basecampapi.com`, `api.basecamp.com`,
 `3.basecamp.com`, `app.basecamp.com`) resolve for a client on any of them (https, default port);
-pass a staging or local bc3's app origin as
-`client.resolveUrl(url, { origins: ["https://app.bc4-staging.com"] })` (plain
+list a staging or local bc3's app origin in `webOrigins`, or pass it to one call as
+`client.resolveUrl(url, { origins: ["https://staging.example.com"] })` (plain
 http only for localhost or a `developmentHttpHosts` entry). The account
 compared is the client's `accountId`; only `baseUrl`'s origin is read. A URL
 for another account is `other_account`, never resolved against this client.

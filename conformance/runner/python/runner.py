@@ -622,6 +622,11 @@ _ANY_TOKEN = re.compile(r"\{\{\S*")
 FOREIGN_ORIGIN_CANDIDATES = ("http://127.0.0.1:9877", "http://127.0.0.1:9878")
 
 
+def foreign_origin_for(origin: str) -> str:
+    """The second mock origin for a client on `origin`."""
+    return next(c for c in FOREIGN_ORIGIN_CANDIDATES if c != origin)
+
+
 def resolve_header_value(value: str, now: float, foreign_origin: str) -> str:
     """Substitute the tokens a fixture header value may carry, `{{httpdate+Ns}}` and `{{foreignOrigin}}`.
 
@@ -1061,11 +1066,14 @@ def case_origin(overrides: dict | None) -> str:
 def resolve_link(link: str | None, overrides: dict | None) -> str | None:
     """A case's link with its `{origin}` replaced by the case's origin.
 
+    `{{foreignOrigin}}` becomes the second mock origin, as in a mock's headers.
+
     Not only a leading one: "leading whitespace is refused" writes ` {origin}/...`.
     """
     if link is None:
         return link
-    return link.replace("{origin}", case_origin(overrides), 1)
+    origin = case_origin(overrides)
+    return link.replace("{origin}", origin, 1).replace(_FOREIGN_ORIGIN_TOKEN, foreign_origin_for(origin))
 
 
 class OperationMapper:
@@ -1845,7 +1853,7 @@ class TestRunner:
         response_queue = list(responses)
         call_count = [0]
         origin = self._api_origin()
-        self.foreign_origin = next(c for c in FOREIGN_ORIGIN_CANDIDATES if c != origin)
+        self.foreign_origin = foreign_origin_for(origin)
 
         def side_effect(request: httpx.Request) -> httpx.Response:
             # read() first: a streamed upload body (a RequestBody file or
@@ -2457,6 +2465,9 @@ class ConformanceRunner:
             ):
                 if key in overrides:
                     config_opts[option] = overrides[key]
+            if "webOrigins" in overrides:
+                foreign = foreign_origin_for(case_origin(overrides))
+                config_opts["web_origins"] = [o.replace(_FOREIGN_ORIGIN_TOKEN, foreign) for o in overrides["webOrigins"]]
             config = Config(**config_opts)
             # The probe transport only where a case carries requestOptions, so
             # every other case still runs the SDK's default transport.

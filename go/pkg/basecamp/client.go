@@ -83,6 +83,10 @@ type Client struct {
 	// devHosts are the hosts WithDevelopmentHTTPHosts lets use plain http,
 	// nil for none. A pointer keeps Client comparable.
 	devHosts *devhosts.Set
+	// webOrigins are the origins WithWebOrigins listed, as written until
+	// NewClient reads each into its origin key; nil for none. A pointer keeps
+	// Client comparable.
+	webOrigins *[]string
 
 	// Generated client (single shared instance, account passed per operation)
 	genOnce sync.Once
@@ -343,6 +347,40 @@ func (c *Client) DevelopmentHTTPHosts() []string {
 	return c.devHosts.Hosts()
 }
 
+// WithWebOrigins lists web origins that are this client's Basecamp beyond the
+// ones its base URL already implies: a staging, beta or local Basecamp's web
+// app, e.g.
+//
+//	basecamp.WithWebOrigins("https://app.staging.example.com")
+//
+// Production needs none: a client on https://3.basecampapi.com takes links on
+// 3.basecamp.com and app.basecamp.com already.
+//
+// Basecamp writes some links (a message's bookmark_url) on its web origin, so
+// the ByLink methods refuse such a link until its origin is listed, and
+// ResolveURL reports it foreign. Listing an origin never sends it anything: a
+// link's path goes to the base URL's origin, credential and all, whatever
+// origin it came on. The list is there to catch a mistake, a link from another
+// environment or another site, which would otherwise act on whatever has the
+// same path here.
+//
+// Each entry is a scheme and an authority with no path, matched exactly, port
+// included: no wildcard, and no subdomain of a listed host. It is https,
+// unless its host is localhost or one WithDevelopmentHTTPHosts lists.
+// NewClient panics with a usage error on any other. Repeated options add to
+// the list. Like WithDevelopmentHTTPHosts it is code-only: there is no Config
+// field or environment variable for it.
+func WithWebOrigins(origins ...string) ClientOption {
+	return func(client *Client) {
+		var listed []string
+		if client.webOrigins != nil {
+			listed = *client.webOrigins
+		}
+		listed = append(listed[:len(listed):len(listed)], origins...)
+		client.webOrigins = &listed
+	}
+}
+
 // NewClient creates a new API client with spec-driven defaults.
 //
 // The client automatically:
@@ -461,6 +499,19 @@ func NewClient(cfg *Config, tokenProvider TokenProvider, opts ...ClientOption) *
 		if err := requireHTTPS(c.cfg.BaseURL); err != nil {
 			panic("basecamp: base URL must use HTTPS: " + c.cfg.BaseURL)
 		}
+	}
+	// Read once every option has run: an entry's http is checked against
+	// WithDevelopmentHTTPHosts, whichever came first.
+	if c.webOrigins != nil {
+		read := make([]string, 0, len(*c.webOrigins))
+		for _, raw := range *c.webOrigins {
+			origin, err := exactOrigin(raw, c.devHosts)
+			if err != nil {
+				panic(ErrUsage("basecamp: WithWebOrigins: origin refused: " + err.Error()))
+			}
+			read = append(read, origin)
+		}
+		c.webOrigins = &read
 	}
 	if c.httpOpts.Timeout <= 0 {
 		panic("basecamp: timeout must be positive")

@@ -11,9 +11,6 @@ module Basecamp
   # same-origin guards for development; a link gets no such carve-out, so a
   # link refused here is never sent.
   module LinkValidation
-    # +<label>.basecampapi.com+, one DNS label, case-insensitive.
-    API_HOST = /\A([a-z0-9](?:[a-z0-9-]*[a-z0-9])?)\.basecampapi\.com\z/i
-
     module_function
 
     # Validates +link+ for an operation that acts on +link_class+'s kind and
@@ -27,12 +24,13 @@ module Basecamp
     #    carrying no userinfo, query or fragment (an empty "@", "?" or "#"
     #    counts). Parsers disagree on each of these, so refusing them leaves
     #    the request target exactly the path as written.
-    # 2. A link on the app origin of the configured base URL
-    #    (+https://3.basecamp.com+ for +https://3.basecampapi.com+) is moved to
-    #    the base URL's origin.
-    # 3. The link must then be on the base URL's origin (scheme and host in any
-    #    case, a default port written or not). The URL sent is always the base
-    #    URL's origin as configured with the link's path as written.
+    # 2. It must be on the base URL's origin (scheme and host in any case, a
+    #    default port written or not), one of that origin's family
+    #    (+https://app.basecamp.com+ for +https://3.basecampapi.com+), or one
+    #    of +web_origins+.
+    # 3. Whichever it is on, the URL sent is the base URL's origin as
+    #    configured with the link's path as written: step 2 only tells a link
+    #    of this Basecamp from another's.
     # 4. Its path, split on "/" as written (before percent-decoding), may hold
     #    no empty segment, no "." or ".." in any case or percent-encoding, and
     #    no encoded backslash (%5C, either case): a server could normalise
@@ -54,12 +52,16 @@ module Basecamp
     # @param link_class [Class] the kind's {LinkValue} subclass
     # @param base_url [String] the client's configured base URL
     # @param account_id [String, Integer] the account client's id
+    # @param web_origins [Array<String>] the client's configured web origins
+    # @param development_hosts [Array<String>, nil] hosts that may use plain http
     # @return [String] the base URL's origin with the link's path as written
     # @raise [UsageError] when any step refuses the link
-    def validate!(link, link_class:, base_url:, account_id:)
+    def validate!(link, link_class:, base_url:, account_id:, web_origins: [], development_hosts: nil)
       raw = link_string(link, link_class)
       path = path_as_written(raw)
-      url = on_base_origin(absolute!(raw), raw, path, base_url)
+      url = on_base_origin(absolute!(raw), raw, path, base_url) do
+        UrlResolver.accepted_origins(base_url, web_origins, development_hosts)
+      end
       path_segments = path.split("/", -1).drop(1)
       suffix_problem = path_segments.empty? ? nil : suffix_problem(path_segments.drop(1), link_class)
 
@@ -72,20 +74,6 @@ module Basecamp
       else
         url
       end
-    end
-
-    # SPEC.md section 24 +appOrigin+: the app origin Basecamp writes some
-    # links on, derived from the API base URL, or nil when there is none.
-    #
-    # @param base_url [String]
-    # @return [String, nil] e.g. "https://3.basecamp.com"
-    def app_origin(base_url)
-      label = begin
-        URI.parse(base_url.to_s).host.to_s[API_HOST, 1]
-      rescue URI::Error
-        nil
-      end
-      label && "https://#{label.downcase}.basecamp.com"
     end
 
     # Step 4: a segment a server could resolve to some other path.
@@ -201,15 +189,15 @@ module Basecamp
     end
 
     # Steps 2 and 3: the URL to send, the base URL's origin as configured with
-    # the link's path as written, whichever of the two origins it was on.
+    # the link's path as written, whichever accepted origin the link is on. The
+    # block answers the accepted origins other than the base URL's own.
     def on_base_origin(uri, raw, path, base_url)
       origin = "#{uri.scheme}://#{uri.host}:#{uri.port}"
-      app = app_origin(base_url)
 
-      if (app && Security.same_origin?(origin, app)) || Security.same_origin?(origin, base_url)
+      if Security.same_origin?(origin, base_url) || yield.include?(UrlResolver.origin_of(raw))
         rebase(path, base_url)
       else
-        refuse(raw, "is not on the configured base URL's origin")
+        refuse(raw, "is not on the configured base URL's origin or an accepted web origin")
       end
     end
 

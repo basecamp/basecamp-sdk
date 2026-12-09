@@ -86,6 +86,14 @@ class BasecampClientBuilder {
      */
     var developmentHttpHosts: Set<String> = emptySet()
 
+    /**
+     * Further web origins whose links are this client's Basecamp's (see
+     * [BasecampConfig.webOrigins]): a staging, beta or local Basecamp's web
+     * app, each exact, e.g. `webOrigins = setOf("https://app.staging.example.com")`.
+     * A malformed entry fails [build] with an IllegalArgumentException.
+     */
+    var webOrigins: Set<String> = emptySet()
+
     /** Custom Ktor [HttpClientEngine] (e.g., for testing with MockEngine). */
     var engine: HttpClientEngine? = null
 
@@ -167,6 +175,7 @@ class BasecampClientBuilder {
             maxRetries = maxRetries,
             maxPages = maxPages,
             developmentHttpHosts = developmentHttpHosts,
+            webOrigins = webOrigins,
         )
 
         // Validate HTTPS (allow localhost and the listed development hosts)
@@ -554,9 +563,10 @@ class AccountClient internal constructor(
      * URLs on the base URL's origin resolve, and on every origin of its family
      * (all four production hosts, `3.basecampapi.com`, `api.basecamp.com`,
      * `3.basecamp.com` and `app.basecamp.com`, for a client on any of them over https on the default port).
-     * [origins] adds others: a staging or local bc3's app origin, each a scheme
-     * and authority with no path, https unless its host may use plain http
-     * under this client's configuration.
+     * So do the client's [BasecampConfig.webOrigins], which is where a staging
+     * or local bc3's app origin belongs. [origins] adds others for this call,
+     * each a scheme and authority with no path, https unless its host may use
+     * plain http under this client's configuration.
      *
      * A resolved account id is bc3's path spelling, zero-padded to seven
      * digits; a URL for this account resolves however this client's id was
@@ -568,5 +578,7 @@ class AccountClient internal constructor(
      */
     @JvmOverloads
     fun resolveUrl(url: String, origins: List<String> = emptyList()): ResolvedUrl =
-        resolveBasecampUrl(url, origins, parent.config.baseUrl, accountId, parent.config.normalizedDevelopmentHttpHosts)
+        resolveBasecampUrl(
+            url, origins, parent.config.baseUrl, accountId, parent.config.normalizedDevelopmentHttpHosts, parent.config.acceptedWebOrigins,
+        )
 }

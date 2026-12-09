@@ -11,6 +11,25 @@ what wrong behaviour you get if you ignore one. This file is that half.
 
 ---
 
+# Unreleased
+
+### Link methods take links on Basecamp's web hosts
+
+A `…ByLink` method used to take a link on one web host, guessed from the base
+URL (`3.basecampapi.com` gave `3.basecamp.com`), so it refused the links
+production now writes on `app.basecamp.com`. A client on a production host now
+takes links on all of them (`3.basecampapi.com`, `api.basecamp.com`,
+`3.basecamp.com`, `app.basecamp.com`) and sends each to its base URL, as before
+(SPEC §24).
+
+Migration: nothing for production. For staging, beta or a local Basecamp, list the
+web origin its links are written on: Go `WithWebOrigins`, TypeScript, Swift and
+Kotlin `webOrigins`, Ruby and Python `web_origins`, Rust
+`ClientBuilder::web_origins`. The URL resolver reads the same list, so an app that
+passes `origins` to every `resolveUrl` call can drop that. The old guess is
+gone: a base URL on some other `<name>.basecampapi.com` no longer takes links on
+`<name>.basecamp.com` unless they are listed.
+
 # v0.44.0
 
 ### No SDK follows a redirect of a write

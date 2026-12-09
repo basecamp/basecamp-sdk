@@ -223,8 +223,8 @@ class AsyncAccountClient:
         Pure and synchronous on the async client too: it sends nothing. Every outcome is a
         value (``ResolvedResource``, ``ResolvedOtherAccount``, ``ResolvedUnrecognized``,
         ``ResolvedForeign``, ``ResolvedInvalid``). ``origins`` adds origins whose URLs
-        count as this client's Basecamp beyond the base URL's origin family (a
-        staging or local bc3's app origin); a malformed one raises
+        count as this client's Basecamp for this call, beyond the base URL's
+        origin family and the config's ``web_origins``; a malformed one raises
         :class:`~basecamp.errors.UsageError`.
         """
         return resolve_url(
@@ -233,6 +233,7 @@ class AsyncAccountClient:
             account_id=self._account_id,
             origins=origins,
             development_hosts=self.config.development_http_hosts,
+            web_origins=self.config.web_origins,
         )
 
     def _service(self, name: str, factory):

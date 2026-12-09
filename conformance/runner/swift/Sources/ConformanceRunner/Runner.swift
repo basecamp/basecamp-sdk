@@ -367,7 +367,10 @@ struct Runner {
                     // in the TypeScript runner.
                     enableRetry: (tc.configOverrides?.maxRetries).map { $0 > 1 } ?? true,
                     maxPages: tc.configOverrides?.maxPages ?? 10_000,
-                    developmentHTTPHosts: Set(developmentHosts)
+                    developmentHTTPHosts: Set(developmentHosts),
+                    webOrigins: Set((tc.configOverrides?.webOrigins ?? []).map {
+                        $0.replacingOccurrences(of: "{{foreignOrigin}}", with: foreignOrigin(for: baseURL))
+                    })
                 ),
                 transport: transport
             )

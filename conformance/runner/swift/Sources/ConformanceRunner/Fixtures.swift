@@ -206,6 +206,9 @@ struct ConfigOverrides: Decodable {
     /// Hosts allowed plain HTTP (SPEC §9 "Development Hosts"), passed through
     /// `BasecampConfig.developmentHTTPHosts`.
     let developmentHttpHosts: [String]?
+    /// Web origins links are taken on (SPEC §24), passed through
+    /// `BasecampConfig.webOrigins`.
+    let webOrigins: [String]?
 }
 
 struct MockResponse: Decodable, Sendable {
