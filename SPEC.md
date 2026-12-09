@@ -2475,7 +2475,8 @@ handled explicitly, never by the HTTP stack's default policy.
 
 A redirect that stays on the API origin keeps the credential the request carried: a
 following stack sends the hop with the `Authorization` and every other header the auth
-strategy set, as the first hop sent them. bc3 relies on it: a recurring schedule entry's
+strategy set, as the first hop sent them (less a body header, such as `Content-Type`, on a
+hop that drops the body, as a 303 does). bc3 relies on it: a recurring schedule entry's
 read 302s to its occurrence on the same origin, and an unauthenticated hop answers 401.
 Apple's URLSession drops `Authorization` from every redirect, same-origin included, so
 Swift's `URLSessionTransport` puts the strategy's headers back itself, for a GET or HEAD

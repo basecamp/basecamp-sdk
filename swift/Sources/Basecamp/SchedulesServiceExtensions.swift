@@ -195,8 +195,8 @@ public struct ScheduleEntryFields: Sendable {
 // serves non-recurring entries only. The GET follows that same-origin redirect
 // with its credential, so what it reads for a recurring entry is the
 // occurrence it lands on, not the entry. The PUT's redirect is not
-// followed (a write's never is), so it fails rather than edit that one
-// occurrence. Use `getEntryOccurrence` to read a single occurrence.
+// followed (Swift follows no write's redirect on its own origin), so it fails
+// rather than edit that one occurrence. Use `getEntryOccurrence` to read a single occurrence.
 extension SchedulesService {
     /// Sets the given fields on a schedule entry and preserves everything else:
     /// GETs the current entry, overlays the explicitly-set (non-`nil`) request
