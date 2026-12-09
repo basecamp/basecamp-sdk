@@ -24,8 +24,8 @@ turned it into a GET whose `200` read as the write's success though nothing
 was written; Swift followed a write's cross-origin redirect. Python, Ruby and
 Rust already followed none, and Kotlin's client followed only GET and HEAD.
 In a browser, TypeScript sends every write with `redirect: "manual"` and
-raises its redirect as a non-retryable `api_error` with no status or request
-id, which the browser hides. A direct upload's PUT
+raises its redirect as a non-retryable `api_error`; an opaque redirect carries
+no status or request id, which the browser hides. A direct upload's PUT
 answered by a 307 now fails too, rather than being resent to the new
 `Location`.
 

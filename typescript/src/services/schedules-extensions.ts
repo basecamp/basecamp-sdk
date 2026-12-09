@@ -397,6 +397,15 @@ export class SchedulesService extends GeneratedSchedulesService {
       operation: "GetScheduleEntry",
       escape: ESCAPE,
     });
+    // Recurrence first: an occurrence bc3 redirects to renders its own id, so
+    // a recurring entry's read fails both checks and is named for what it is.
+    if (current.recurrence_schedule != null) {
+      throw new BasecampError(
+        "usage",
+        `Schedule entry ${entryId} recurs; the merge-safe updateEntry/editEntry serve non-recurring entries only`,
+        { hint: "Read one occurrence with getEntryOccurrence." },
+      );
+    }
     // Strictly the number addressed: a string, an array or a missing id is
     // not a read this call can tell is this entry's.
     if (current.id !== entryId) {
@@ -404,13 +413,6 @@ export class SchedulesService extends GeneratedSchedulesService {
         "usage",
         `The read of schedule entry ${entryId} answered for entry ${JSON.stringify(current.id) ?? "(none)"}; the merge-safe updateEntry/editEntry write back only the entry they read`,
         { hint: "Use replaceEntry to write the entry deliberately." },
-      );
-    }
-    if (current.recurrence_schedule != null) {
-      throw new BasecampError(
-        "usage",
-        `Schedule entry ${entryId} recurs; the merge-safe updateEntry/editEntry serve non-recurring entries only`,
-        { hint: "Read one occurrence with getEntryOccurrence." },
       );
     }
     return current;

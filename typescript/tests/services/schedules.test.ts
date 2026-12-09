@@ -903,7 +903,8 @@ describe("SchedulesService", () => {
       week_instance: null, week_interval: null, month_interval: null,
       start_date: "2026-06-02", end_date: null, duration: 3600,
     };
-    const occurrence = sampleEntry(4101, { recurrence_schedule: recurrence });
+    // bc3 renders the occurrence's own id, with the entry's recurrence.
+    const occurrence = sampleEntry(4199, { recurrence_schedule: recurrence });
 
     function routes(get: () => Response) {
       const seen: string[] = [];
@@ -930,6 +931,8 @@ describe("SchedulesService", () => {
       const seen = routes(redirected);
       const error = await service.updateEntry(4101, { summary: "x" }).catch((e: unknown) => e);
       expect((error as BasecampError).code).toBe("usage");
+      // Named as recurring, though its id differs too: replaceEntry would get the same 302.
+      expect((error as BasecampError).hint).toContain("getEntryOccurrence");
       expect(seen).toEqual(["GET entry", "GET occurrence"]);
     });
 

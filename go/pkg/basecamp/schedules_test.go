@@ -2487,7 +2487,9 @@ func TestSchedulesService_CreateEntrySendsTheTimeZone(t *testing.T) {
 // fields are not the entry's to write back: both refuse it as a usage error
 // before the callback runs or a PUT is sent.
 func TestSchedulesService_MergeSafeWritesRefuseARecurringRead(t *testing.T) {
+	// bc3 renders the occurrence's own id beside the entry's recurrence.
 	recurring := patchScheduleEntryFixture(t, scheduleEntryReadBack(t), map[string]any{
+		"id": 1069479499,
 		"recurrence_schedule": map[string]any{
 			"frequency": "every_week", "days": []int{2}, "hour": 10, "minute": 0,
 			"start_date": "2022-11-01", "end_date": nil, "duration": 3600,
@@ -2497,6 +2499,11 @@ func TestSchedulesService_MergeSafeWritesRefuseARecurringRead(t *testing.T) {
 		svc, reqs := testSchedulesCaptureServer(t, recurring, recurring, nil)
 		_, err := svc.UpdateEntry(context.Background(), 1069479400, &UpdateScheduleEntryRequest{Summary: strPtr("x")})
 		assertUsageNoPUT(t, err, reqs)
+		// Named as recurring, though its id differs too: ReplaceEntry would get the same 302.
+		var sdkErr *Error
+		if errors.As(err, &sdkErr) && !strings.Contains(sdkErr.Hint, "GetEntryOccurrence") {
+			t.Errorf("hint = %q, want it to point at GetEntryOccurrence", sdkErr.Hint)
+		}
 	})
 	t.Run("edit", func(t *testing.T) {
 		svc, reqs := testSchedulesCaptureServer(t, recurring, recurring, nil)

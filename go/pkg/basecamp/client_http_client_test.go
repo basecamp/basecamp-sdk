@@ -790,3 +790,29 @@ func TestRedirect_RefusedResendClosesReopenedBody(t *testing.T) {
 		t.Fatalf("stream opened %d times, closed %d; want one open, for the send, closed", s.opens, s.closes)
 	}
 }
+
+// TestRedirect_WriteIsNotFollowedAcrossOrigins pins the write rule on the
+// SDK's own transport (no WithTransport, whose wrapper refuses a cross-origin
+// hop for its own reason): a write's redirect to another origin surfaces as
+// the 3xx, and the other origin is never asked.
+func TestRedirect_WriteIsNotFollowedAcrossOrigins(t *testing.T) {
+	p := newRedirectPair(t, func(foreign string) string { return foreign + "/elsewhere" })
+	p.api.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		w.Header().Set("Location", p.foreign.URL+"/elsewhere")
+		w.Header().Set("X-Request-Id", "req-xo")
+		w.WriteHeader(http.StatusFound)
+	})
+	client := NewClient(p.config(), &StaticTokenProvider{Token: "t"}, WithMaxRetries(1))
+	_, err := client.Put(context.Background(), "/entry.json", map[string]string{"summary": "x"})
+	var apiErr *Error
+	if !errors.As(err, &apiErr) || apiErr.Code != CodeAPI || apiErr.HTTPStatus != http.StatusFound {
+		t.Fatalf("err = %#v, want the 302 surfaced as api_error", err)
+	}
+	if apiErr.RequestID != "req-xo" {
+		t.Errorf("RequestID = %q, want the 3xx's X-Request-Id", apiErr.RequestID)
+	}
+	if n := p.foreign.count(); n != 0 {
+		t.Fatalf("foreign origin received %d requests, want 0", n)
+	}
+}

@@ -1372,16 +1372,18 @@ func (s *SchedulesService) EditEntry(ctx context.Context, entryID int64, fn func
 // that occurrence, and a read answering for another ID was not addressed by
 // this call. Either way the composite would PUT fields the caller never read
 // from this entry, so it stops before the callback runs or a PUT is sent.
+// Recurrence is checked first: an occurrence bc3 redirects to renders its own
+// ID, so a recurring entry's read fails both checks and is named for what it is.
 func refuseAnotherEntrysRead(entryID int64, current *ScheduleEntry) error {
-	if current.ID != entryID {
-		return ErrUsageHint(
-			fmt.Sprintf("the read of schedule entry %d answered for entry %d; the merge-safe UpdateEntry/EditEntry write back only the entry they read", entryID, current.ID),
-			"Use ReplaceEntry to write the entry deliberately.")
-	}
 	if current.RecurrenceSchedule != nil {
 		return ErrUsageHint(
 			fmt.Sprintf("schedule entry %d recurs; the merge-safe UpdateEntry/EditEntry serve non-recurring entries only", entryID),
 			"Read one occurrence with GetEntryOccurrence.")
+	}
+	if current.ID != entryID {
+		return ErrUsageHint(
+			fmt.Sprintf("the read of schedule entry %d answered for entry %d; the merge-safe UpdateEntry/EditEntry write back only the entry they read", entryID, current.ID),
+			"Use ReplaceEntry to write the entry deliberately.")
 	}
 	return nil
 }

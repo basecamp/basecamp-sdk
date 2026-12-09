@@ -319,19 +319,21 @@ extension SchedulesService {
         }
         // A recurring entry's GET follows bc3's same-origin redirect to an
         // occurrence. Its fields are not this entry's to write back, so stop
-        // here, before `editEntry`'s closure runs or a PUT is sent.
+        // here, before `editEntry`'s closure runs or a PUT is sent. Recurrence
+        // first: the occurrence renders its own id, so a recurring entry's read
+        // fails both checks and is named for what it is.
+        guard entry.recurrenceSchedule == nil else {
+            throw BasecampError.usage(
+                message: "Schedule entry \(entryId) recurs; the merge-safe updateEntry/editEntry "
+                    + "serve non-recurring entries only.",
+                hint: "Read one occurrence with getEntryOccurrence(entryId:date:).")
+        }
         // A read answering for another id was not addressed by this call.
         guard entry.id == entryId else {
             throw BasecampError.usage(
                 message: "The read of schedule entry \(entryId) answered for entry \(entry.id); "
                     + "the merge-safe updateEntry/editEntry write back only the entry they read.",
                 hint: "Use replaceEntry(entryId:req:) to write the entry deliberately.")
-        }
-        guard entry.recurrenceSchedule == nil else {
-            throw BasecampError.usage(
-                message: "Schedule entry \(entryId) recurs; the merge-safe updateEntry/editEntry "
-                    + "serve non-recurring entries only.",
-                hint: "Read one occurrence with getEntryOccurrence(entryId:date:).")
         }
         return entry
     }

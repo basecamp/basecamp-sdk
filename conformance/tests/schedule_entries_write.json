@@ -1883,7 +1883,7 @@
   },
   {
     "name": "update-refuses-recurring: a recurring entry is refused before any PUT",
-    "description": "bc3 302s a recurring entry's GET to its occurrence, which a following stack reads back with a 200; its fields belong to that one occurrence, not to the entry, and the entry's own PUT would be redirected too. So the merge-safe update checks what it read: an entry carrying a recurrence_schedule is refused as a usage error, and nothing is written. The read answers 200 here, not 302, so the guard is exercised in every SDK, including those whose stack never follows the read. The second mock response is what a PUT would get back, so an SDK that wrote anyway fails on requestCount.",
+    "description": "bc3 302s a recurring entry's GET to its occurrence, which a following stack reads back with a 200; it renders the occurrence's own id and fields, which belong to that one occurrence, not to the entry, and the entry's own PUT would be redirected too. So the merge-safe update checks what it read: an entry carrying a recurrence_schedule is refused as a usage error (named as recurring, though its id differs too), and nothing is written. The read answers 200 here, not 302, so the guard is exercised in every SDK, including those whose stack never follows the read. The second mock response is what a PUT would get back, so an SDK that wrote anyway fails on requestCount.",
     "operation": "UpdateScheduleEntry",
     "method": "PUT",
     "path": "/schedule_entries/{entryId}.json",
@@ -1900,7 +1900,7 @@
           "Content-Type": "application/json"
         },
         "body": {
-          "id": 1069479523,
+          "id": 1069479600,
           "status": "active",
           "visible_to_clients": false,
           "created_at": "2026-01-01T00:00:00Z",

@@ -236,19 +236,21 @@ impl ScheduleEntryFields {
 /// not addressed by this call. Either way the PUT would write fields never read from this
 /// entry.
 fn refuse_another_entrys_read(entry_id: i64, entry: &ScheduleEntry) -> Result<(), Error> {
-    if entry.id != entry_id {
+    // Recurrence first: the occurrence renders its own id, so a recurring entry's read
+    // fails both checks and is named for what it is.
+    if entry.recurrence_schedule.is_some() {
+        Err(Error::usage(format!(
+            "schedule entry {entry_id} recurs; the merge-safe update_entry/edit_entry serve \
+             non-recurring entries only"
+        ))
+        .with_hint("Read one occurrence with get_entry_occurrence."))
+    } else if entry.id != entry_id {
         Err(Error::usage(format!(
             "the read of schedule entry {entry_id} answered for entry {}; the merge-safe \
              update_entry/edit_entry write back only the entry they read",
             entry.id
         ))
         .with_hint("Use replace_entry to write the entry deliberately."))
-    } else if entry.recurrence_schedule.is_some() {
-        Err(Error::usage(format!(
-            "schedule entry {entry_id} recurs; the merge-safe update_entry/edit_entry serve \
-             non-recurring entries only"
-        ))
-        .with_hint("Read one occurrence with get_entry_occurrence."))
     } else {
         Ok(())
     }

@@ -99,17 +99,19 @@ def _refuse_another_entrys_read(entry_id: int, body: dict[str, Any]) -> None:
     fields never read from this entry, so this refuses before the block runs or
     a PUT is sent.
     """
-    if str(body.get("id")) != str(entry_id):
-        raise UsageError(
-            f"The read of schedule entry {entry_id} answered for entry {body.get('id')!r}; "
-            "the merge-safe update_entry/edit_entry write back only the entry they read",
-            hint="Use replace_entry to write the entry deliberately.",
-        )
+    # Recurrence first: the occurrence renders its own id, so a recurring
+    # entry's read fails both checks and is named for what it is.
     if body.get("recurrence_schedule") is not None:
         raise UsageError(
             f"Schedule entry {entry_id} recurs; the merge-safe update_entry/edit_entry"
             " serve non-recurring entries only",
             hint="Read one occurrence with get_entry_occurrence.",
+        )
+    if str(body.get("id")) != str(entry_id):
+        raise UsageError(
+            f"The read of schedule entry {entry_id} answered for entry {body.get('id')!r}; "
+            "the merge-safe update_entry/edit_entry write back only the entry they read",
+            hint="Use replace_entry to write the entry deliberately.",
         )
 
 

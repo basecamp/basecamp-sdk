@@ -343,18 +343,20 @@ class SchedulesService(client: AccountClient) :
      * entry, so it stops before the block runs or a PUT is sent.
      */
     private fun refuseAnotherEntrysRead(entryId: Long, entry: ScheduleEntry) {
-        if (entry.id != entryId) {
-            throw BasecampException.Usage(
-                "The read of schedule entry $entryId answered for entry ${entry.id}; the merge-safe " +
-                    "updateEntry/editEntry write back only the entry they read",
-                hint = "Use replaceEntry to write the entry deliberately.",
-            )
-        }
+        // Recurrence first: the occurrence renders its own id, so a recurring
+        // entry's read fails both checks and is named for what it is.
         if (entry.recurrenceSchedule != null) {
             throw BasecampException.Usage(
                 "Schedule entry $entryId recurs; the merge-safe updateEntry/editEntry serve " +
                     "non-recurring entries only",
                 hint = "Read one occurrence with getEntryOccurrence.",
+            )
+        }
+        if (entry.id != entryId) {
+            throw BasecampException.Usage(
+                "The read of schedule entry $entryId answered for entry ${entry.id}; the merge-safe " +
+                    "updateEntry/editEntry write back only the entry they read",
+                hint = "Use replaceEntry to write the entry deliberately.",
             )
         }
     }

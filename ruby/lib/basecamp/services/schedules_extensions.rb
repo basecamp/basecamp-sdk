@@ -352,17 +352,19 @@ module Basecamp
       # addressed by this call. Either way the PUT would write fields never
       # read from this entry.
       def refuse_another_entrys_read(entry_id, body)
-        if body["id"].to_s != entry_id.to_s
-          raise UsageError.new(
-            "The read of schedule entry #{entry_id} answered for entry #{body["id"].inspect}; " \
-              "the merge-safe update_entry/edit_entry write back only the entry they read",
-            hint: "Use replace_entry to write the entry deliberately."
-          )
-        elsif !body["recurrence_schedule"].nil?
+        # Recurrence first: the occurrence renders its own id, so a recurring
+        # entry's read fails both checks and is named for what it is.
+        if !body["recurrence_schedule"].nil?
           raise UsageError.new(
             "Schedule entry #{entry_id} recurs; the merge-safe update_entry/edit_entry " \
               "serve non-recurring entries only",
             hint: "Read one occurrence with get_entry_occurrence."
+          )
+        elsif body["id"].to_s != entry_id.to_s
+          raise UsageError.new(
+            "The read of schedule entry #{entry_id} answered for entry #{body["id"].inspect}; " \
+              "the merge-safe update_entry/edit_entry write back only the entry they read",
+            hint: "Use replace_entry to write the entry deliberately."
           )
         end
       end
