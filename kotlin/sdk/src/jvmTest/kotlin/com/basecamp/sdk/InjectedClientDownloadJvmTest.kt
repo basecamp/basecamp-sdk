@@ -129,6 +129,22 @@ class InjectedClientDownloadJvmTest {
     }
 
     @Test
+    fun aHopTwoBodyClosedByAFailureIsNotTheWholeFile() = runBlocking {
+        val http = bodyFedBy { channel ->
+            channel.writeFully("first-chunk".encodeToByteArray())
+            delay(50)
+            channel.cancel(java.io.IOException("connection reset, reading https://storage.example/x?X-Amz-Signature=SECRET"))
+        }
+        val client = client(http, 2_000.milliseconds)
+        val e = assertFailsWith<BasecampException.Network> { client.forAccount("12345").downloadURL(url) }
+        assertEquals("Download failed", e.message, "the truncated body is a failure, its cause unrendered")
+        assertNull(e.cause)
+        kotlin.test.assertFalse("SECRET" in e.stackTraceToString())
+        client.close()
+        http.close()
+    }
+
+    @Test
     fun aProgressingHopTwoBodyOutlastsTheBoundOnAnEngineThatEnforcesNone() = runBlocking {
         val chunk = ByteArray(512) { 7 }
         val http = bodyFedBy { channel ->

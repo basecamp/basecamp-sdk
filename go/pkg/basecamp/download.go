@@ -73,7 +73,12 @@ func (c *Client) fetchSignedDownload(ctx context.Context, downloadURL string) (*
 		if s := watchdog.stalled(hop); s != nil {
 			return nil, signedTimeout(s)
 		}
-		if ctx.Err() == nil && isTimeout(err) {
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			// The caller's cancellation or deadline, whatever cause it was
+			// given, propagates as its bare sentinel.
+			return nil, ctxErr
+		}
+		if isTimeout(err) {
 			return nil, signedTimeout(&signedTimeoutError{phase: watchdog.current()})
 		}
 		if sentinel := contextSentinel(err); sentinel != nil {

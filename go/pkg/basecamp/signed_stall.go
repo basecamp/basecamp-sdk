@@ -197,8 +197,11 @@ func (b *signedBody) Read(p []byte) (int, error) {
 	return n, err
 }
 
+// Close stops the watchdog before closing the body: a Read blocked inside the
+// transport (a gzip header that never comes, holding the decoder's lock) is
+// released by the hop's cancellation rather than left for the watchdog to
+// report as a stall.
 func (b *signedBody) Close() error {
-	err := b.rc.Close()
 	b.w.stop()
-	return err
+	return b.rc.Close()
 }

@@ -216,11 +216,11 @@ func TestSignedHop_StalledBodyFailsTheRead(t *testing.T) {
 }
 
 func TestSignedHop_SlowButProgressingDownloadSucceeds(t *testing.T) {
-	// Ten chunks 100ms apart: a second in all, five times the stall bound,
-	// with no gap reaching it. A whole-transfer timeout would fail this.
-	const chunks = 10
+	// Twelve chunks 100ms apart: 1.2s in all, three times the stall bound,
+	// with every gap a quarter of it. A whole-transfer timeout would fail this.
+	const chunks = 12
 	storage := newRawStorage(t, answersThen(
-		"HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\n",
+		"HTTP/1.1 200 OK\r\nContent-Length: 12\r\n\r\n",
 		func(conn net.Conn) {
 			for range chunks {
 				time.Sleep(100 * time.Millisecond)
@@ -229,7 +229,7 @@ func TestSignedHop_SlowButProgressingDownloadSucceeds(t *testing.T) {
 				}
 			}
 		}))
-	ac := signedStallClient(t, storage.url("http"), 200*time.Millisecond)
+	ac := signedStallClient(t, storage.url("http"), 400*time.Millisecond)
 
 	start := time.Now()
 	result, err := ac.DownloadURL(context.Background(), anyDownload)
@@ -244,7 +244,7 @@ func TestSignedHop_SlowButProgressingDownloadSucceeds(t *testing.T) {
 	if string(got) != strings.Repeat("x", chunks) {
 		t.Errorf("body %q", got)
 	}
-	if elapsed := time.Since(start); elapsed < 800*time.Millisecond {
+	if elapsed := time.Since(start); elapsed < time.Second {
 		t.Errorf("took only %s; the test didn't outlast the bound", elapsed)
 	}
 }
@@ -290,6 +290,18 @@ type zeroReader struct{}
 func (zeroReader) Read(p []byte) (int, error) {
 	clear(p)
 	return len(p), nil
+}
+
+func TestSignedHop_CallerCancelCauseProjectsToItsSentinel(t *testing.T) {
+	storage := newRawStorage(t, readsAndNeverAnswers)
+	ac := signedStallClient(t, storage.url("http"), time.Hour)
+
+	ctx, cancel := context.WithCancelCause(context.Background())
+	time.AfterFunc(100*time.Millisecond, func() { cancel(errors.New("the caller's own reason")) })
+	_, err := ac.DownloadURL(ctx, anyDownload)
+	if err != context.Canceled {
+		t.Fatalf("got %v, want context.Canceled itself", err)
+	}
 }
 
 func TestSignedHop_CallerCancellationIsNotAStall(t *testing.T) {

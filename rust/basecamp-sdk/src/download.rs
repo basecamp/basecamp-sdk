@@ -573,6 +573,9 @@ fn projected(error: &Error, url: &Url) -> Error {
 /// What a hop-2 send was doing when its configured timeout ran out.
 const ANSWER_PHASE: &str = "timed out waiting for the storage service to answer";
 
+/// What a hop-2 body read was doing when no piece of it came for the configured timeout.
+const BODY_PHASE: &str = "stalled reading the file";
+
 /// The phase a transport's own timeout of a hop-2 send names: connecting, when the shipped
 /// client says so, else waiting for the answer.
 fn send_phase(error: &Error) -> &'static str {
@@ -610,17 +613,23 @@ async fn collect_within(
         return Err(Error::response_too_large(limit));
     }
     let mut collected = bytes::BytesMut::new();
+    // Only a piece with bytes in it re-arms the bound: an empty one is no progress.
+    let mut until = tokio::time::Instant::now() + idle;
     loop {
-        let chunk = match tokio::time::timeout(idle, body.chunk()).await {
-            Err(_) => return Err(hop_two_timed_out(origin, "stalled reading the file")),
+        let chunk = match tokio::time::timeout_at(until, body.chunk()).await {
+            Err(_) => return Err(hop_two_timed_out(origin, BODY_PHASE)),
             Ok(Ok(None)) => return Ok(collected.freeze()),
             Ok(Ok(Some(chunk))) => chunk,
             Ok(Err(error)) if error.code() != ErrorCode::Network => return Err(error),
             Ok(Err(error)) if error.is_timeout() => {
-                return Err(Error::network_at(origin).timed_out());
+                return Err(hop_two_timed_out(origin, BODY_PHASE));
             }
             Ok(Err(_)) => return Err(Error::network_at(origin)),
         };
+        if chunk.is_empty() {
+            continue;
+        }
+        until = tokio::time::Instant::now() + idle;
         if collected.len() + chunk.len() > limit {
             return Err(Error::response_too_large(limit));
         }

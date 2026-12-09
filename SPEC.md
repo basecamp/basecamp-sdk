@@ -3320,16 +3320,19 @@ wherever the SDK has one that hop 2 already honoured; Go's configured timeout is
 | Python | httpx `connect` (TCP and TLS); a proxy `CONNECT` under `write`/`read` | httpx `read`, per socket read | no |
 | Ruby | Net::HTTP `open_timeout` (TCP, then TLS, each its own budget); `CONNECT` under `read`/`write` | `read_timeout`, per read wait | no |
 | Swift | `timeoutInterval`, URLSession's idle timer, over every phase | the same | no |
-| Kotlin | the engine's connect and socket timeouts; the SDK's own timer until headers, on any engine | the SDK's per-read bound; no `requestTimeoutMillis` | yes |
-| Rust | `connect_timeout` (TCP, TLS and `CONNECT` together) on the SDK-built client | the SDK's bound until headers, then per chunk, on any hop-2 client | yes |
+| Kotlin | the engine's connect and socket timeouts; the SDK's own timer until headers, on any engine, one budget for connecting and the answer | the SDK's per-read bound; no `requestTimeoutMillis` | yes |
+| Rust | `connect_timeout` (TCP, TLS and `CONNECT` together) on the SDK-built client; the SDK's bound until headers, one budget for connecting and the answer | the SDK's bound per chunk with bytes in it, on any hop-2 client | yes |
 
 Known limits, each a platform's and not argued away: TypeScript's body bound is undici's 300 s,
 which no option of the platform `fetch` can shorten without a dispatcher; Ruby's and Python's timers
 restart on every read wait, so a peer that dribbles a byte per wait is never cut off (it is still
-progressing); Swift inherits a derived session's `timeoutIntervalForResource` (7 days unless the
+progressing); in Kotlin and Rust connecting and waiting for the answer share one budget, since
+neither SDK sees the request leave on every engine, so a slow handshake leaves less for the answer;
+TypeScript's body failures (a stall, a reset) reach the caller as undici's own stream error, not the
+SDK's, since the body is handed over as the platform's stream; Swift inherits a derived session's `timeoutIntervalForResource` (7 days unless the
 app's own configuration shortened it, which is the app's choice for its own requests too); a caller's
 named transport (`signedDownloadFetch`, `signedDownloadTransport`, Python's `transport=`, Ruby's
-adapter) keeps whatever its own stack does, beneath the bounds the SDK enforces itself. Hop 1 is an
+adapter, Kotlin's engine — an OkHttp client's own `callTimeout` among them) keeps whatever its own stack does, beneath the bounds the SDK enforces itself. Hop 1 is an
 API request and keeps its own bounds.
 
 **Conformance.** Each SDK against this section (Go as of #1183):

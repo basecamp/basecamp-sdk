@@ -419,7 +419,13 @@ private suspend fun readIdleBounded(channel: ByteReadChannel, idleTimeoutMs: Lon
             withTimeoutOrNull(idleTimeoutMs) { channel.readAvailable(buffer, 0, buffer.size) }
                 ?: throw StorageHopStalled(StorageHopPhase.Body)
         }
-        if (read < 0) break
+        if (read < 0) {
+            // A channel closed by a failure reads as its end too: the engine's
+            // socket error or reset between two reads must not return the
+            // bytes so far as the whole file.
+            channel.closedCause?.let { throw it }
+            break
+        }
         if (read > 0) {
             chunks += buffer.copyOf(read)
             total += read
