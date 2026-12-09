@@ -752,15 +752,16 @@ export abstract class BaseService {
 
     this.client = client;
     this.hooks = hooks;
+    // Without the client's fetch, still the SDK's redirect policy (SPEC §13):
+    // the platform's would follow a write's redirect, and carry a read's
+    // headers across origins.
+    const transport = createDefaultTransport();
     this.fetchPage = fetchPage ?? ((url, requestOptions) =>
-      fetch(applyRequestOptions(
+      transport(applyRequestOptions(
         new Request(url, { headers: { Accept: "application/json" }, signal: requestOptions?.signal }),
         requestOptions,
       )));
     this.#maxPages = maxPages ?? DEFAULT_MAX_PAGES;
-    // Without the client's fetch, still the SDK's redirect policy (SPEC §13):
-    // the platform's would follow a write's redirect.
-    const transport = createDefaultTransport();
     this.authenticatedFetch = authenticatedFetch ?? ((url, init, requestOptions) =>
       transport(applyRequestOptions(
         new Request(url, requestOptions?.signal ? { ...init, signal: requestOptions.signal } : init),
