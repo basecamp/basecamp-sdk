@@ -194,6 +194,16 @@ describe("default transport outside a browser", () => {
     expect(t.sent).toHaveLength(1);
   });
 
+  it("a write's readable 3xx in a browser is refused with its status and request id", async () => {
+    const t = scripted([() => new Response(null, { status: 300, headers: { "X-Request-Id": "req-300" } })]);
+    const write = new Request(API + "/things.json", { method: "PUT", body: "{}" });
+    const error = await createDefaultTransport(t.fetchImpl, () => true)(write).catch((e: unknown) => e);
+    expect((error as BasecampError).code).toBe("api_error");
+    expect((error as BasecampError).httpStatus).toBe(300);
+    expect((error as BasecampError).requestId).toBe("req-300");
+    expect(t.sent).toHaveLength(1);
+  });
+
   it("a write's opaque redirect is a terminal api_error on every path, sent once", async () => {
     for (const manual of [false, true]) {
       const sent: Request[] = [];

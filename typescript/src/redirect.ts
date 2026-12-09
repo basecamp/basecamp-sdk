@@ -254,7 +254,21 @@ export function createDefaultTransport(
   // loop never resends the write.
   const send: FetchLike = async (request, init) => {
     const response = await fetchImpl(request, init);
-    if (response.type === "opaqueredirect" && !isRead(request.method)) {
+    if (isRead(request.method)) return response;
+    // A readable 3xx (any path: manual through `configure`, a browser's
+    // readable 300) is refused with its status and request id kept.
+    if (response.status >= 300 && response.status <= 399 && response.status !== 304) {
+      void response.body?.cancel().catch(() => {});
+      const raw = response.headers.get("Location")?.trim() || null;
+      let location: URL | null = null;
+      try {
+        location = raw === null ? null : new URL(raw, request.url);
+      } catch {
+        location = null;
+      }
+      throw notFollowed(response, location, `the SDK does not follow a redirect of a ${request.method.toUpperCase()} request`);
+    }
+    if (response.type === "opaqueredirect") {
       void response.body?.cancel().catch(() => {});
       throw new BasecampError(
         "api_error",
@@ -269,20 +283,9 @@ export function createDefaultTransport(
     // A request built not to be followed (a download's hop 1) goes out as it
     // is, and its 3xx comes back to the caller.
     if (request.redirect === "manual") {
+      // A write's 3xx, readable or opaque, is refused in `send`; only a
+      // read's (a download's hop 1) comes back to dispatch on.
       const response = await send(request, { redirect: "manual" });
-      // A write asked for manual (through `configure`) still gets its 3xx
-      // as the refusal every other path gives, status and request id kept;
-      // only a read's 3xx (a download's hop 1) comes back to dispatch on.
-      if (!isRead(request.method) && response.status >= 300 && response.status <= 399 && response.status !== 304) {
-        void response.body?.cancel().catch(() => {});
-        let location: URL | null = null;
-        try {
-          location = new URL(response.headers.get("Location")?.trim() ?? "", request.url);
-        } catch {
-          location = null;
-        }
-        throw notFollowed(response, response.headers.get("Location")?.trim() ? location : null, `the SDK does not follow a redirect of a ${request.method.toUpperCase()} request`);
-      }
       // A browser's answer to it is opaque: no status, no Location to dispatch on.
       if (response.type === "opaqueredirect") {
         throw new TypeError("redirect could not be read: the platform returned an opaque redirect");

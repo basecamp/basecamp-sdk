@@ -2531,8 +2531,9 @@ outside a browser, Swift's `URLSessionTransport` and the Ktor client Kotlin buil
 Python, Ruby and Rust follow no redirect of an API request at all. A transport the app
 injects keeps its own policy, and so does an uncustomized TypeScript request in a
 browser, which follows the browser's. `[manual]`: the conformance mock server has one
-plain-`http` origin, so each following SDK pins this with a unit test (a 307 or 308 with
-a body to an `http` Location, which must be sent nowhere).
+plain-`http` origin, so each following SDK pins this with a unit test (a GET or HEAD
+redirected to an `http` Location, which must be sent nowhere: a write's redirect is refused
+by the rule above whatever its scheme, so only a read probes this one).
 
 ### Per-Call Request Options `[conformance]`
 
