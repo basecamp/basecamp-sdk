@@ -172,9 +172,11 @@ public struct URLSessionTransport: Transport, Sendable {
     /// caller's header names are stripped from it along with `Authorization`,
     /// and when `configure` is set the redirect is not followed at all — the
     /// transport cannot tell what `configure` changed, so it cannot undo it,
-    /// and the 3xx is returned as the response instead. Same-origin redirects
-    /// are followed with every header intact, the credential included
-    /// (`restoringCredentials`).
+    /// and the 3xx is returned as the response instead. A read's same-origin
+    /// redirect is followed with every header intact, the credential included
+    /// (`restoringCredentials`), while the chain stays on the origin; a write's
+    /// same-origin redirect is not followed, and its 3xx is the response
+    /// (`redirectRequest`).
     public func data(for request: URLRequest, requestOptions: RequestOptions) async throws -> (Data, URLResponse) {
         guard !requestOptions.headers.isEmpty || requestOptions.configure != nil else {
             return try await data(for: request)
@@ -188,7 +190,7 @@ public struct URLSessionTransport: Transport, Sendable {
 
     /// Sends a `RequestBody` (SPEC §13 "Bodies"): bytes as `httpBody`, a file
     /// or stream as `httpBodyStream`, opened here — so once per attempt — and
-    /// again if URLSession asks for a fresh stream (a same-origin redirect, an
+    /// again if URLSession asks for a fresh stream (a 307/308 off the origin, an
     /// auth challenge). Progress comes from the task delegate's
     /// `didSendBodyData` where the platform reports it (Apple platforms; on
     /// Linux FoundationNetworking, as far as it does), and a final report of

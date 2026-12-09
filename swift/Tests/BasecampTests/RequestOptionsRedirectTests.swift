@@ -414,7 +414,10 @@ final class RequestOptionsRedirectTests: XCTestCase {
         do {
             try await account(apiPort: api.port).projects.archive(projectId: 1)
             XCTFail("a refused redirect surfaces as an error")
-        } catch {}
+        } catch let error as BasecampError {
+            guard case .api(_, let status, _, _, _, _) = error else { return XCTFail("Expected .api, got \(error)") }
+            XCTAssertEqual(status, 302)
+        }
 
         XCTAssertEqual(api.requests.count, 1)
         XCTAssertFalse(api.requests.contains { ($0[":path"] ?? "").hasPrefix("/moved") })

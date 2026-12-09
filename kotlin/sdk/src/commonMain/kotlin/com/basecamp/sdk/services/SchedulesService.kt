@@ -154,8 +154,9 @@ class ScheduleEntryFields internal constructor(
  * ## Non-recurring entries only
  *
  * `ensure_non_recurring_event` 302-redirects both `show` and `update` for a
- * recurring entry, and the SDK follows neither: the PUT surfaces as a redirect
- * and the GET as a body this composite refuses rather than reads. Recurrence
+ * recurring entry to its occurrence, and the SDK follows only the GET: the PUT
+ * surfaces as a redirect, and the GET reads the occurrence, a body this
+ * composite refuses rather than reads. Recurrence
  * itself (`recurrence_schedule`, `recurs_until`, `time_zone_name`) is unmodeled
  * here: the first two are nil on a non-recurring entry, and BC3 keeps a stored
  * `time_zone_name` when the PUT omits it.

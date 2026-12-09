@@ -2484,8 +2484,8 @@ home was addressed by the other host. Swift does not follow a write's same-origi
 at all, and surfaces the 3xx: bc3 redirects a recurring entry's PUT to its occurrence,
 which takes a PUT as a one-off edit of that occurrence, and a same-origin hop keeps the
 caller's headers. The SDKs differ on that write today: Kotlin's stack follows only GET and
-HEAD, Go's `net/http` turns a 302's PUT into a bodiless GET, Python, Ruby and Rust follow
-nothing, and TypeScript's `redirect.ts` resends the PUT, body and credential with it, to
+HEAD, Go's `net/http` turns a 302's PUT into a bodiless GET, whose `200` decodes as the
+replace's answer though nothing was written, Python, Ruby and Rust follow nothing, and TypeScript's `redirect.ts` resends the PUT, body and credential with it, to
 the occurrence. `conformance/tests/security.json` pins the same-origin hop of a read for
 every runner whose stack follows.
 
