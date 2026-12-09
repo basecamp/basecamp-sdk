@@ -301,8 +301,9 @@ extension SchedulesService {
         // the same malformed body with a better hint, and dropping it would tell
         // the conformance runner (and any caller) this was not a decode failure
         // (#750).
+        let entry: ScheduleEntry
         do {
-            return try await getEntry(entryId: entryId, requestOptions: try requestOptions.forMergeRead())
+            entry = try await getEntry(entryId: entryId, requestOptions: try requestOptions.forMergeRead())
         } catch let error as BasecampError {
             guard let decodeFailure = error.decodeFailure else { throw error }
             throw BasecampError.api(
@@ -315,5 +316,15 @@ extension SchedulesService {
                 decodeFailure: decodeFailure, retryAfterSeconds: nil
             )
         }
+        // A recurring entry's GET follows bc3's same-origin redirect to an
+        // occurrence. Its fields are not this entry's to write back, so stop
+        // here, before `editEntry`'s closure runs or a PUT is sent.
+        guard entry.id == entryId, entry.recurrenceSchedule == nil else {
+            throw BasecampError.usage(
+                message: "Schedule entry \(entryId) recurs; the merge-safe updateEntry/editEntry "
+                    + "serve non-recurring entries only.",
+                hint: "Read one occurrence with getEntryOccurrence(entryId:date:).")
+        }
+        return entry
     }
 }

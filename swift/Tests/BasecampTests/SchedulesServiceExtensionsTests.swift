@@ -136,6 +136,38 @@ final class SchedulesServiceExtensionsTests: XCTestCase {
         return makeTestAccountClient(transport: transport, hooks: hooks)
     }
 
+    // MARK: - Recurring entries
+
+    /// A recurring entry's GET lands on an occurrence (bc3's same-origin 302,
+    /// followed with the credential): the composites refuse it before the
+    /// closure runs or a PUT is sent.
+    func testTheCompositesRefuseARecurringEntryBeforeWriting() async throws {
+        var recurring = fullScheduleEntryJSON()
+        recurring["recurrence_schedule"] = [
+            "frequency": "every_week", "hour": 9, "minute": 0, "start_date": "2026-06-05",
+        ] as [String: Any]
+        for body in [recurring, fullScheduleEntryJSON(id: 1069479999)] {
+            let log = ScheduleEntryRequestLog()
+            let account = try makeSchedulesClient(log: log, body: body)
+            var ran = false
+            do {
+                _ = try await account.schedules.editEntry(entryId: 1069479523) { _ in ran = true }
+                XCTFail("Expected a usage error")
+            } catch let error as BasecampError {
+                guard case .usage = error else { return XCTFail("Expected .usage, got \(error)") }
+            }
+            XCTAssertFalse(ran)
+            do {
+                _ = try await account.schedules.updateEntry(
+                    entryId: 1069479523, req: UpdateScheduleEntryRequest(summary: "x"))
+                XCTFail("Expected a usage error")
+            } catch let error as BasecampError {
+                guard case .usage = error else { return XCTFail("Expected .usage, got \(error)") }
+            }
+            XCTAssertEqual(log.methods, ["GET", "GET"])
+        }
+    }
+
     // MARK: - updateEntry (merge-safe)
 
     func testUpdateEntry_mergesUnsetFullStateFields() async throws {

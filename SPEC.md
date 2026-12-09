@@ -7040,11 +7040,13 @@ through `timesheet_url`; given the project Timesheet's own id it serves the
 whole ledger, whose address is `projects/:id/timesheet`), a column's
 `cards_url`, a to-do set's `todolists_url`.
 
-**Singletons.** A read whose only label is the account addresses a page with
-no id, and resolves with empty `params`: `my/notes` and the note's `app_url`
+**Singletons.** A route whose read takes no label but the account addresses a
+page with no id, and resolves with empty `params`. Two are in the table:
+`my/notes` and the note's `app_url`
 `my/navigation/notes` as `GetMyNote` (`MyNote`), `my/preferences` as
 `GetMyPreferences` (`MyPreferences`). Both are pages bc3 writes as the
-record's own `url` and `app_url` (`my_notes.md`, `people.md`).
+record's own `url` and `app_url` (`my_notes.md`, `people.md`). Another such read
+with no route, such as `GetMyProfile`, leaves its URL `Unrecognized`.
 
 A kind is added by adding the trait to its read and regenerating.
 
