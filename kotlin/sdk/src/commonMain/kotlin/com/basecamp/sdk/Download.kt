@@ -24,6 +24,7 @@ import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -387,6 +388,12 @@ private suspend fun fetchSigned(
         if (!currentCoroutineContext().isActive) throw e
         throw storageHopFailure(e, phase)
     } catch (e: Exception) {
+        // Ktor's JVM HttpStatement unwraps a cancellation carrying a
+        // non-cancellation cause to that cause, so the caller's
+        // cancel(CancellationException(.., IOException())) can land here as
+        // the IOException: a cancelled caller surfaces its cancellation, never
+        // a (retryable) Network error.
+        currentCoroutineContext().ensureActive()
         throw storageHopFailure(e, phase)
     }
 }

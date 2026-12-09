@@ -53,6 +53,10 @@ pub enum Answer {
     BrokenBody(u16),
     /// A status and headers arrive, then the body never does.
     StalledBody(u16),
+    /// A status and headers arrive, then a body that is always ready with an empty piece.
+    EmptyChunks(u16),
+    /// A status and headers arrive, then the body's read reports the operation deadline.
+    DeadlineBody(u16),
 }
 
 impl Scripted {
@@ -99,6 +103,20 @@ impl HttpClient for Scripted {
             Answer::StalledBody(status) => {
                 let mut response =
                     Response::new(Body::from_stream(futures_util::stream::pending(), None));
+                *response.status_mut() = StatusCode::from_u16(status).unwrap();
+                Ok(response)
+            }
+            Answer::EmptyChunks(status) => {
+                let chunks = futures_util::stream::repeat_with(|| Ok(Bytes::new()));
+                let mut response = Response::new(Body::from_stream(chunks, None));
+                *response.status_mut() = StatusCode::from_u16(status).unwrap();
+                Ok(response)
+            }
+            Answer::DeadlineBody(status) => {
+                let chunks = futures_util::stream::iter([Err(Error::deadline_exceeded(
+                    Duration::from_secs(1),
+                ))]);
+                let mut response = Response::new(Body::from_stream(chunks, None));
                 *response.status_mut() = StatusCode::from_u16(status).unwrap();
                 Ok(response)
             }

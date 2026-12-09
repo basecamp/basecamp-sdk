@@ -1,9 +1,21 @@
 package com.basecamp.sdk
 
 import com.sun.net.httpserver.HttpServer
-import io.ktor.client.plugins.HttpTimeout
-import io.ktor.client.plugins.pluginOrNull
+import io.ktor.client.HttpClient
+import io.ktor.client.plugins.HttpSend
+import io.ktor.client.plugins.HttpTimeoutCapability
+import io.ktor.client.plugins.HttpTimeoutConfig
+import io.ktor.client.plugins.plugin
+import io.ktor.client.request.get
+import io.ktor.client.statement.readRawBytes
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import java.io.IOException
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
@@ -20,6 +32,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
 /**
@@ -207,25 +220,156 @@ class StorageHopTimeoutJvmTest {
     fun aStalledBodyFailsWithinTheBoundUnderAnAppExecutor() =
         assertStallFailsWithinTheBound(::executorStack, Mode.StallBody, "stalled reading the file")
 
+
+    /**
+     * The caller's cancellation of hop 2 is terminal and surfaces as itself,
+     * even when the CancellationException carries a non-cancellation cause:
+     * Ktor's JVM HttpStatement unwraps such a cancellation to its cause, so an
+     * IOException can reach the SDK in place of the cancellation, and must not
+     * be mapped to a (retryable) BasecampException.Network.
+     */
+    private fun assertCallerCancellationWithAnIoCauseSurfacesAsCancellation(
+        stackOf: (Api, Duration) -> BasecampClient,
+        mode: Mode,
+    ) {
+        val files = storage(mode)
+        val api = api(files)
+        val client = stackOf(api, 10.seconds)
+        val outcome = CompletableDeferred<Throwable?>()
+        runBlocking {
+            val job = launch(Dispatchers.IO) {
+                try {
+                    client.forAccount("12345").downloadURL("${api.origin}/12345/attachments/abc/download/report.bin")
+                    outcome.complete(null)
+                } catch (t: Throwable) {
+                    outcome.complete(t)
+                    throw t
+                }
+            }
+            val deadline = TimeSource.Monotonic.markNow() + 5.seconds
+            while (files.requests.isEmpty() && deadline.hasNotPassedNow()) delay(10)
+            assertEquals(1, files.requests.size, "hop 2 reached the storage host")
+            // Before headers: the host holds the request. Mid-body: one chunk
+            // leaves after 100 ms, then the host holds the rest.
+            delay(if (mode == Mode.StallBody) 400 else 100)
+            job.cancel(CancellationException("caller cancelled", IOException("socket closed under the caller")))
+            job.join()
+        }
+        val thrown = runBlocking { withTimeout(5_000) { outcome.await() } }
+        assertNotNull(thrown, "the download did not complete")
+        assertFalse(thrown is BasecampException, "caller cancellation is not mapped to an SDK error: $thrown")
+        assertTrue(thrown is CancellationException, "the caller sees its cancellation: $thrown")
+    }
+
+    @Test
+    fun callerCancellationWithAnIoCauseBeforeHeadersStaysCancellationOnTheDefaultStack() =
+        assertCallerCancellationWithAnIoCauseSurfacesAsCancellation(::defaultStack, Mode.NeverAnswer)
+
+    @Test
+    fun callerCancellationWithAnIoCauseMidBodyStaysCancellationOnTheDefaultStack() =
+        assertCallerCancellationWithAnIoCauseSurfacesAsCancellation(::defaultStack, Mode.StallBody)
+
+    @Test
+    fun callerCancellationWithAnIoCauseBeforeHeadersStaysCancellationUnderAnAppExecutor() =
+        assertCallerCancellationWithAnIoCauseSurfacesAsCancellation(::executorStack, Mode.NeverAnswer)
+
+    @Test
+    fun callerCancellationWithAnIoCauseMidBodyStaysCancellationUnderAnAppExecutor() =
+        assertCallerCancellationWithAnIoCauseSurfacesAsCancellation(::executorStack, Mode.StallBody)
+
+    /** The caller's cancellation with an IOException cause during hop 1 (an API host that holds the request) is terminal too. */
+    @Test
+    fun callerCancellationWithAnIoCauseDuringHopOneStaysCancellationOnTheDefaultStack() {
+        val held = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val apiServer = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            executor = java.util.concurrent.Executors.newCachedThreadPool { r -> Thread(r).apply { isDaemon = true } }
+            createContext("/") { exchange ->
+                exchange.use {
+                    held.countDown()
+                    release.await(10, java.util.concurrent.TimeUnit.SECONDS)
+                }
+            }
+            start()
+        }
+        closers += { release.countDown(); apiServer.stop(0) }
+        val client = BasecampClient {
+            accessToken("secret-token")
+            baseUrl = "http://127.0.0.1:${apiServer.address.port}"
+            timeout = 10.seconds
+            maxRetries = 3
+        }.also { closers += it::close }
+        val outcome = CompletableDeferred<Throwable?>()
+        runBlocking {
+            val job = launch(Dispatchers.IO) {
+                try {
+                    client.forAccount("12345").downloadURL("http://example.invalid/12345/attachments/abc/download/report.bin")
+                    outcome.complete(null)
+                } catch (t: Throwable) {
+                    outcome.complete(t)
+                    throw t
+                }
+            }
+            assertTrue(held.await(5, java.util.concurrent.TimeUnit.SECONDS), "hop 1 reached the API host")
+            delay(100)
+            job.cancel(CancellationException("caller cancelled", IOException("socket closed under the caller")))
+            job.join()
+        }
+        val thrown = runBlocking { withTimeout(5_000) { outcome.await() } }
+        assertNotNull(thrown, "the download did not complete")
+        assertFalse(thrown is BasecampException, "caller cancellation is not mapped to an SDK error: $thrown")
+        assertTrue(thrown is CancellationException, "the caller sees its cancellation: $thrown")
+    }
+
     /**
      * An infinite timeout must not leave hop 2 to CIO's own 15 s request
      * timeout, which CIO applies only to a request carrying no HttpTimeout
-     * capability (Ktor 3.6.1 CIO Endpoint.kt getRequestTimeout). Asserted on
-     * the clients' configuration rather than by a 15 s wait: both hop-2
-     * clients carry HttpTimeout, so every request on them carries the
-     * capability and CIO arms no timer of its own.
+     * capability (Ktor 3.6.1 CIO Endpoint.kt getRequestTimeout), nor install a
+     * whole-request cap of the SDK's own. Asserted on the timeout capability
+     * each hop-2 request actually carries when it is sent, rather than by a
+     * 15 s wait: present, so CIO arms no timer of its own, and with no finite
+     * request timeout, so a slow but progressing transfer is never cut off.
      */
     @Test
     fun anInfiniteTimeoutLeavesHopTwoUnboundedRatherThanOnCiosDefault() {
         val files = storage(Mode.Dribble, gapMs = 0)
         val api = api(files)
-        val default = defaultStack(api, Duration.INFINITE)
-        default.httpClient.downloadHop2Client().use { hop2 ->
-            assertNotNull(hop2.pluginOrNull(HttpTimeout), "the default stack's hop-2 client carries HttpTimeout")
+
+        fun HttpClient.recordTimeouts(into: MutableList<HttpTimeoutConfig?>) =
+            plugin(HttpSend).intercept { request ->
+                into += request.getCapabilityOrNull(HttpTimeoutCapability)
+                execute(request)
+            }
+
+        fun assertUnbounded(seen: List<HttpTimeoutConfig?>, path: String) {
+            assertEquals(1, seen.size, "$path: one hop-2 request was sent")
+            val timeouts = assertNotNull(seen.single(), "$path: the hop-2 request carries the HttpTimeout capability")
+            val request = timeouts.requestTimeoutMillis
+            assertTrue(
+                request == null || request == HttpTimeoutConfig.INFINITE_TIMEOUT_MS,
+                "$path: no whole-request cap on hop 2 (requestTimeoutMillis = $request)",
+            )
         }
+
+        // The default stack builds its hop-2 client per download; this is that
+        // factory's client, sending the signed request as hop 2 does.
+        val default = defaultStack(api, Duration.INFINITE)
+        val defaultSeen = Collections.synchronizedList(mutableListOf<HttpTimeoutConfig?>())
+        default.httpClient.downloadHop2Client().use { hop2 ->
+            hop2.recordTimeouts(defaultSeen)
+            val body = runBlocking { hop2.get("${files.origin}/blob/42").readRawBytes() }
+            assertContentEquals(files.body, body)
+        }
+        assertUnbounded(defaultSeen, "default stack")
+
+        // Under an app executor the hop-2 client lives on the BasecampClient,
+        // so the download itself sends the observed request.
         val underExecutor = executorStack(api, Duration.INFINITE)
+        val executorSeen = Collections.synchronizedList(mutableListOf<HttpTimeoutConfig?>())
+        underExecutor.downloadClient.recordTimeouts(executorSeen)
         assertContentEquals(files.body, downloadFrom(underExecutor, api).body)
-        assertNotNull(underExecutor.downloadClient.pluginOrNull(HttpTimeout), "the executor path's hop-2 client carries HttpTimeout")
+        assertUnbounded(executorSeen, "app executor")
+
         assertContentEquals(files.body, downloadFrom(default, api).body)
     }
 }

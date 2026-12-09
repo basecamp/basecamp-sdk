@@ -2,7 +2,6 @@ package basecamp
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -92,6 +91,7 @@ type signedWatchdog struct {
 
 	mu      sync.Mutex
 	timer   *time.Timer
+	cause   *signedTimeoutError // the stall this watchdog recorded, if any
 	last    time.Time
 	phase   signedPhase
 	paused  bool
@@ -120,7 +120,8 @@ func (w *signedWatchdog) fire() {
 		return
 	}
 	w.stopped = true
-	w.cancel(&signedTimeoutError{phase: w.phase, after: w.limit})
+	w.cause = &signedTimeoutError{phase: w.phase, after: w.limit}
+	w.cancel(w.cause)
 }
 
 // enter records the hop reaching phase, which re-arms the clock.
@@ -167,10 +168,14 @@ func (w *signedWatchdog) stop() {
 	w.cancel(nil)
 }
 
-// stalled is the stall that ended the hop whose context is hop, if one did.
+// stalled is the stall this watchdog recorded, if it ended the hop. Only its
+// own: a caller's context can carry another download's stall as its cause (an
+// errgroup cancelling siblings), which is the caller's cancellation here.
 func (w *signedWatchdog) stalled(hop context.Context) *signedTimeoutError {
-	var s *signedTimeoutError
-	if errors.As(context.Cause(hop), &s) {
+	w.mu.Lock()
+	s := w.cause
+	w.mu.Unlock()
+	if s != nil && context.Cause(hop) == error(s) {
 		return s
 	}
 	return nil
@@ -192,6 +197,11 @@ func (b *signedBody) Read(p []byte) (int, error) {
 	if err != nil && err != io.EOF {
 		if s := b.w.stalled(b.hop); s != nil {
 			return n, signedTimeout(s)
+		}
+		// The caller's cancellation or deadline, whatever cause it was given,
+		// reads as its bare sentinel.
+		if ctxErr := b.w.parent.Err(); ctxErr != nil {
+			return n, ctxErr
 		}
 	}
 	return n, err

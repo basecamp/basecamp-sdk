@@ -3265,8 +3265,8 @@ proxy, TLS and timeouts), and offers a named seam for the rest:
 | SDK | Hop-2 seam | Default |
 |---|---|---|
 | Swift | `Transport.signedDownloadTransport`; `BasecampClient(executor:…, signedDownloadTransport:)` | a shared bare `URLSession`; `URLSessionTransport(session:)` derives one from its session's configuration |
-| Rust | `ClientBuilder::signed_download_client` | the shipped reqwest client, built with `Config::timeout` |
-| TypeScript | `signedDownloadFetch` | `globalThis.fetch` |
+| Rust | `ClientBuilder::signed_download_client` | a reqwest client the SDK builds beside the shipped one, with `connect_timeout` and no total timeout (Hop-2 Bounds) |
+| TypeScript | `signedDownloadFetch` | `globalThis.fetch` (undici in Node; the browser's own `fetch` in a browser) |
 
 A named hop-2 transport receives only the bare signed GET, carrying the SDK's bounds (an abort
 signal, `timeoutInterval`, the idle bounds the SDK enforces around the call in Rust); where the SDK hands
@@ -3316,7 +3316,7 @@ wherever the SDK has one that hop 2 already honoured; Go's configured timeout is
 | SDK | Connect / TLS / proxy `CONNECT` | Answer, then body | Phase named |
 |---|---|---|---|
 | Go | dial 30 s and TLS 10 s on `newSignedTransport`; net/http's own one-minute `CONNECT` bound | a stall watchdog, 2 min with no bytes, armed before the dial; over the body it runs only inside the caller's `Read` | yes |
-| TypeScript | undici's connect timeout, 10 s for TCP and TLS together; the SDK's `requestTimeoutMs` until headers covers all three | `requestTimeoutMs` until headers; then undici's `bodyTimeout` (300 s idle, paused while the caller isn't reading) | no |
+| TypeScript | in Node, undici's connect timeout, 10 s for TCP and TLS together; the SDK's `requestTimeoutMs` until headers covers all three | `requestTimeoutMs` until headers; then, in Node, undici's `bodyTimeout` (300 s idle, paused while the caller isn't reading) | no |
 | Python | httpx `connect` (TCP and TLS); a proxy `CONNECT` under `write`/`read` | httpx `read`, per socket read | no |
 | Ruby | Net::HTTP `open_timeout` (TCP, then TLS, each its own budget); `CONNECT` under `read`/`write` | `read_timeout`, per read wait | no |
 | Swift | `timeoutInterval`, URLSession's idle timer, over every phase | the same | no |
@@ -3324,15 +3324,23 @@ wherever the SDK has one that hop 2 already honoured; Go's configured timeout is
 | Rust | `connect_timeout` (TCP, TLS and `CONNECT` together) on the SDK-built client; the SDK's bound until headers, one budget for connecting and the answer | the SDK's bound per chunk with bytes in it, on any hop-2 client | yes |
 
 Known limits, each a platform's and not argued away: TypeScript's body bound is undici's 300 s,
-which no option of the platform `fetch` can shorten without a dispatcher; Ruby's and Python's timers
+which no option of the platform `fetch` can shorten without a dispatcher, and in a browser the body
+has only the browser's own bounds (a browser reaches hop 2 only through an executor that hands back
+the redirect, since its `fetch` hides a manual redirect's `Location`); Ruby's and Python's timers
 restart on every read wait, so a peer that dribbles a byte per wait is never cut off (it is still
 progressing); in Kotlin and Rust connecting and waiting for the answer share one budget, since
 neither SDK sees the request leave on every engine, so a slow handshake leaves less for the answer;
 TypeScript's body failures (a stall, a reset) reach the caller as undici's own stream error, not the
-SDK's, since the body is handed over as the platform's stream; Swift inherits a derived session's `timeoutIntervalForResource` (7 days unless the
+SDK's, since the body is handed over as the platform's stream; Go counts the bytes its caller reads, which for a gzip-encoded answer net/http has decoded: the
+decoder can hold up to 32 KiB of output back, so a decoded rate under 32 KiB per 2 min (about
+270 B/s) reads as a stall; Rust's `Config::operation_deadline`, when the caller sets one, bounds the
+whole download, hop 2 included, as the caller's own cap; Swift inherits a derived session's `timeoutIntervalForResource` (7 days unless the
 app's own configuration shortened it, which is the app's choice for its own requests too); a caller's
 named transport (`signedDownloadFetch`, `signedDownloadTransport`, Python's `transport=`, Ruby's
-adapter, Kotlin's engine — an OkHttp client's own `callTimeout` among them) keeps whatever its own stack does, beneath the bounds the SDK enforces itself. Hop 1 is an
+adapter, Kotlin's engine — an OkHttp client's own `callTimeout` among them) keeps whatever its own stack does, beneath the bounds the SDK enforces itself. That is the whole
+guarantee for anything the caller or the process supplies, a dialer installed on Go's
+`http.DefaultTransport` included: the SDK bounds what it enforces itself, and how the caller's
+object behaves beneath those bounds is the caller's. Hop 1 is an
 API request and keeps its own bounds.
 
 **Conformance.** Each SDK against this section (Go as of #1183):

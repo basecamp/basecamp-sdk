@@ -319,3 +319,82 @@ func TestSignedHop_CallerCancellationIsNotAStall(t *testing.T) {
 		t.Errorf("the caller's deadline reads as a stall: %v", err)
 	}
 }
+
+// A sibling download's stall, carried in as the cause of the caller's
+// cancellation (errgroup.WithContext cancels the group with the first error),
+// is the caller's cancellation here, not this download's stall.
+func siblingStall() error {
+	return signedTimeout(&signedTimeoutError{phase: signedReceiving, after: time.Minute})
+}
+
+func TestSignedHop_SiblingStallWhileAwaitingIsTheCallersCancellation(t *testing.T) {
+	storage := newRawStorage(t, readsAndNeverAnswers)
+	ac := signedStallClient(t, storage.url("http"), time.Hour)
+
+	ctx, cancel := context.WithCancelCause(context.Background())
+	time.AfterFunc(100*time.Millisecond, func() { cancel(siblingStall()) })
+	_, err := ac.DownloadURL(ctx, anyDownload)
+	if err != context.Canceled {
+		t.Fatalf("got %v, want context.Canceled itself", err)
+	}
+}
+
+func TestSignedHop_CallerCancelCauseWhileReadingProjectsToItsSentinel(t *testing.T) {
+	for name, cause := range map[string]error{
+		"a sibling's stall":       siblingStall(),
+		"the caller's own reason": errors.New("the caller's own reason"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			storage := newRawStorage(t, answersThen(
+				"HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\nfirst",
+				readsAndNeverAnswers))
+			ac := signedStallClient(t, storage.url("http"), time.Hour)
+
+			ctx, cancel := context.WithCancelCause(context.Background())
+			result, err := ac.DownloadURL(ctx, anyDownload)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer result.Body.Close()
+			time.AfterFunc(100*time.Millisecond, func() { cancel(cause) })
+			_, err = io.ReadAll(result.Body)
+			if err != context.Canceled {
+				t.Fatalf("got %v, want context.Canceled itself", err)
+			}
+		})
+	}
+}
+
+func TestSignedTransportKeepsTheProcessDialerUnderTheConnectBound(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+
+	var routed bool
+	var deadline time.Time
+	process := http.DefaultTransport.(*http.Transport).Clone()
+	process.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		routed = true
+		deadline, _ = ctx.Deadline()
+		var d net.Dialer
+		return d.DialContext(ctx, network, ln.Addr().String())
+	}
+	saved := http.DefaultTransport
+	http.DefaultTransport = process
+	t.Cleanup(func() { http.DefaultTransport = saved })
+
+	tr := newSignedTransport().(*http.Transport)
+	conn, err := tr.DialContext(context.Background(), "tcp", "storage.invalid:443")
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn.Close()
+	if !routed {
+		t.Fatal("hop 2 bypassed the process's dialer")
+	}
+	if left := time.Until(deadline); left <= 0 || left > signedConnectTimeout {
+		t.Errorf("dial deadline %s away, want within %s", left, signedConnectTimeout)
+	}
+}

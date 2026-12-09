@@ -708,3 +708,87 @@ async fn a_slow_but_progressing_hop_two_is_not_cut_off() {
         assert!(took > BOUND * 2, "{via:?}: took only {took:?}");
     }
 }
+
+/// A scripted client, named the hop-2 transport too, bounded by [`BOUND`], whose hop 1
+/// redirects to a signed URL and whose hop 2 answers with `body`.
+fn scripted_hop_two(body: Answer) -> basecamp_sdk::AccountClient {
+    scripted_hop_two_within(body, BOUND)
+}
+
+fn scripted_hop_two_within(body: Answer, timeout: Duration) -> basecamp_sdk::AccountClient {
+    let script = Scripted::new(vec![
+        Answer::Status(
+            302,
+            vec![(
+                "location",
+                "https://3.basecampapi.com/signed/logo.png?X-Amz-Signature=SECRET",
+            )],
+            "",
+        ),
+        body,
+    ]);
+    basecamp_sdk::Client::builder(
+        no_jitter()
+            .with_base_url("https://3.basecampapi.com")
+            .with_timeout(timeout),
+    )
+    .access_token("test-token")
+    .http_client(script.clone())
+    .signed_download_client(script)
+    .build()
+    .unwrap()
+    .for_account("999")
+}
+
+fn assert_renders_only_the_origin(error: &basecamp_sdk::Error) {
+    let shown = format!("{error} {error:?}");
+    for secret in ["SECRET", "X-Amz-Signature", "/signed"] {
+        assert!(!shown.contains(secret), "rendered {secret}: {shown}");
+    }
+}
+
+/// A named transport's body that is always ready with an empty piece makes no progress, and
+/// is cut off after the configured timeout like any stalled body.
+#[tokio::test]
+async fn a_named_hop_two_body_of_endless_empty_pieces_is_bounded() {
+    let client = scripted_hop_two(Answer::EmptyChunks(200));
+    let started = std::time::Instant::now();
+    let error = tokio::time::timeout(
+        Duration::from_secs(30),
+        client.download_url("https://3.basecampapi.com/999999999/blobs/abcd1234/download/logo.png"),
+    )
+    .await
+    .expect("an always-ready empty body was never bounded")
+    .expect_err("an always-ready empty body succeeded");
+    let took = started.elapsed();
+    assert!(took >= BOUND, "failed in {took:?}, before the bound");
+    assert!(took < BOUND * 10, "took {took:?}");
+    assert_eq!(error.code(), ErrorCode::Network, "{error:?}");
+    assert!(error.is_timeout(), "{error:?}");
+    assert!(!error.is_deadline_exceeded(), "{error:?}");
+    assert!(
+        format!("{error} {error:?}").contains("stalled reading the file"),
+        "{error:?}"
+    );
+    assert_renders_only_the_origin(&error);
+}
+
+/// A named transport's body read that reports the operation deadline is the deadline still.
+#[tokio::test]
+async fn a_named_hop_two_body_reporting_the_deadline_stays_the_deadline() {
+    let error = scripted_hop_two(Answer::DeadlineBody(200))
+        .download_url("https://3.basecampapi.com/999999999/blobs/abcd1234/download/logo.png")
+        .await
+        .expect_err("a body reporting the deadline succeeded");
+    assert!(error.is_deadline_exceeded(), "{error:?}");
+    assert_renders_only_the_origin(&error);
+}
+
+#[tokio::test]
+async fn a_timeout_too_large_for_the_clock_leaves_hop_two_unbounded() {
+    let result = scripted_hop_two_within(Answer::Status(200, vec![], "file"), Duration::MAX)
+        .download_url("https://3.basecampapi.com/999999999/blobs/abcd1234/download/logo.png")
+        .await
+        .expect("a huge timeout failed the download");
+    assert_eq!(&result.body[..], b"file");
+}

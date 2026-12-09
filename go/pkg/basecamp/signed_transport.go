@@ -1,6 +1,7 @@
 package basecamp
 
 import (
+	"context"
 	"net"
 	"net/http"
 	"time"
@@ -15,13 +16,25 @@ import (
 // TLS config is its own, so the process default is left as it was.
 //
 // Its dial and TLS handshake bounds are pinned rather than inherited from
-// whatever http.DefaultTransport holds (signed_stall.go has the values). It
+// whatever http.DefaultTransport holds (signed_stall.go has the values); a
+// dialer installed there still routes hop 2, under the connect bound, and a
+// DialTLSContext installed there is the process's own and is left as it is. It
 // sets no ResponseHeaderTimeout: the stall watchdog bounds the wait for the
 // answer and names the phase, and a transport timer would race it.
 func newSignedTransport() http.RoundTripper {
 	rt := newDefaultTransport()
 	if t, ok := rt.(*http.Transport); ok {
-		t.DialContext = (&net.Dialer{Timeout: signedConnectTimeout, KeepAlive: 30 * time.Second}).DialContext
+		// A dialer the process installed on http.DefaultTransport (private
+		// DNS, a tunnel) keeps routing hop 2; it is given the connect bound.
+		if dial := t.DialContext; dial != nil {
+			t.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+				ctx, cancel := context.WithTimeout(ctx, signedConnectTimeout)
+				defer cancel()
+				return dial(ctx, network, addr)
+			}
+		} else {
+			t.DialContext = (&net.Dialer{Timeout: signedConnectTimeout, KeepAlive: 30 * time.Second}).DialContext
+		}
 		t.TLSHandshakeTimeout = signedTLSHandshakeTimeout
 		t.ResponseHeaderTimeout = 0
 		if t.TLSClientConfig != nil {

@@ -614,12 +614,21 @@ async fn collect_within(
     }
     let mut collected = bytes::BytesMut::new();
     // Only a piece with bytes in it re-arms the bound: an empty one is no progress.
-    let mut until = tokio::time::Instant::now() + idle;
+    // A bound too large to add to the clock is no bound, as `Deadline` reads one.
+    let rearm = || tokio::time::Instant::now().checked_add(idle);
+    let mut until = rearm();
     loop {
-        let chunk = match tokio::time::timeout_at(until, body.chunk()).await {
+        let next = match until {
+            Some(at) => tokio::time::timeout_at(at, body.chunk()).await,
+            None => Ok(body.chunk().await),
+        };
+        let chunk = match next {
             Err(_) => return Err(hop_two_timed_out(origin, BODY_PHASE)),
             Ok(Ok(None)) => return Ok(collected.freeze()),
             Ok(Ok(Some(chunk))) => chunk,
+            // The operation deadline, as a transport may report it, stays the deadline, as
+            // it renders nothing of the URL.
+            Ok(Err(error)) if error.is_deadline_exceeded() => return Err(error),
             Ok(Err(error)) if error.code() != ErrorCode::Network => return Err(error),
             Ok(Err(error)) if error.is_timeout() => {
                 return Err(hop_two_timed_out(origin, BODY_PHASE));
@@ -627,9 +636,16 @@ async fn collect_within(
             Ok(Err(_)) => return Err(Error::network_at(origin)),
         };
         if chunk.is_empty() {
+            // A body forever ready with empty pieces never lets `timeout_at` reach its
+            // timer, nor this task yield to an enclosing deadline's: check the bound here,
+            // and yield.
+            if until.is_some_and(|at| tokio::time::Instant::now() >= at) {
+                return Err(hop_two_timed_out(origin, BODY_PHASE));
+            }
+            tokio::task::yield_now().await;
             continue;
         }
-        until = tokio::time::Instant::now() + idle;
+        until = rearm();
         if collected.len() + chunk.len() > limit {
             return Err(Error::response_too_large(limit));
         }
