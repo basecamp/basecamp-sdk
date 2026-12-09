@@ -34163,9 +34163,20 @@ func WithAuthTransport(tokenProvider TokenProvider, userAgent string) ClientOpti
 }
 
 // stripAuthorizationAcrossOrigins is the default redirect policy: follow up to
-// 10 redirects, dropping the Authorization header whenever a hop leaves the
-// origin of the initial request.
+// 10 redirects of a read, dropping the Authorization header whenever a hop
+// leaves the origin of the initial request. A write's redirect is never
+// followed (SPEC §13 "Redirect Handling"): its 3xx is returned as the answer,
+// since bc3 redirects a recurring schedule entry's PUT to an occurrence, where
+// a resent PUT is a different write and a GET reads back as a false success.
 func stripAuthorizationAcrossOrigins(req *http.Request, via []*http.Request) error {
+	if m := via[0].Method; m != http.MethodGet && m != http.MethodHead {
+		// On a 307 or 308 net/http has already reopened the body (GetBody)
+		// for the hop it will not send, and returns without closing it.
+		if req.Body != nil && req.Body != http.NoBody {
+			_ = req.Body.Close()
+		}
+		return http.ErrUseLastResponse
+	}
 	if len(via) >= 10 {
 		return fmt.Errorf("stopped after 10 redirects")
 	}
@@ -34314,20 +34325,25 @@ func (t *CachingTransport) RoundTrip(req *http.Request) (*http.Response, error) 
 // WithCachingTransport returns a ClientOption that enables ETag-based caching.
 func WithCachingTransport(cache ResponseCache) ClientOption {
 	return func(c *Client) error {
-		// Wrap the existing client's transport
-		existingTransport := http.DefaultTransport
-		if c.Client != nil {
-			if httpClient, ok := c.Client.(*http.Client); ok && httpClient.Transport != nil {
-				existingTransport = httpClient.Transport
-			}
+		// Wrap the existing client's transport, keeping the rest of that
+		// client: its CheckRedirect is the redirect policy (WithAuthTransport's
+		// never follows a write's redirect, nor carries Authorization off the
+		// origin), and a fresh client would follow every redirect.
+		httpClient := &http.Client{}
+		if existing, ok := c.Client.(*http.Client); ok {
+			clone := *existing
+			httpClient = &clone
+		}
+		existingTransport := httpClient.Transport
+		if existingTransport == nil {
+			existingTransport = http.DefaultTransport
 		}
 
-		cachingTransport := &CachingTransport{
+		httpClient.Transport = &CachingTransport{
 			Cache: cache,
 			Base:  existingTransport,
 		}
-
-		c.Client = &http.Client{Transport: cachingTransport}
+		c.Client = httpClient
 		return nil
 	}
 }

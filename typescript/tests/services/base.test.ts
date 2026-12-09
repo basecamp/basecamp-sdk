@@ -9,6 +9,7 @@ import { BasecampError } from "../../src/errors.js";
 import { createBasecampClient } from "../../src/client.js";
 import { ListResult, type PaginationOptions } from "../../src/pagination.js";
 import type { BasecampHooks, OperationInfo } from "../../src/hooks.js";
+import { ProjectsService } from "../../src/generated/services/projects.js";
 
 const BASE_URL = "https://3.basecampapi.com/12345";
 
@@ -991,5 +992,28 @@ describe("BaseService", () => {
       const result = await serviceNoHooks.testGet("/test", info);
       expect(result).toBeDefined();
     });
+  });
+});
+
+describe("a service constructed without the client's fetch", () => {
+  it("keeps the SDK's redirect policy: a multipart write's 302 is refused, its target never asked", async () => {
+    const hits: string[] = [];
+    server.use(
+      http.put(`${BASE_URL}/projects/1/logo.json`, () => {
+        hits.push("logo");
+        return new HttpResponse(null, { status: 302, headers: { Location: `${BASE_URL}/elsewhere.json`, "X-Request-Id": "req-logo" } });
+      }),
+      http.put(`${BASE_URL}/elsewhere.json`, () => {
+        hits.push("elsewhere");
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const client = createBasecampClient({ accountId: "12345", accessToken: "test-token" });
+    const projects = new ProjectsService(client.raw, undefined, undefined, undefined, undefined, BASE_URL);
+    const error = await projects.updateProjectLogo(1, new Blob(["png"]), "logo.png").catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(BasecampError);
+    expect((error as BasecampError).code).toBe("api_error");
+    expect((error as BasecampError).httpStatus).toBe(302);
+    expect(hits).toEqual(["logo"]);
   });
 });

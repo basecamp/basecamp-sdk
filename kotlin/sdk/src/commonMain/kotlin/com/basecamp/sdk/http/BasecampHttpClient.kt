@@ -964,6 +964,16 @@ internal class BasecampHttpClient(
             if (response.request.url.protocol.name == "https" && origin.startsWith("http://")) {
                 throw redirectNotFollowed(status, origin, "it would downgrade the request from https to http", response.headers)
             }
+            // A write is never followed, on any origin: its 3xx is its answer
+            // (SPEC §13 "Redirect Handling"). bc3 302s a recurring schedule
+            // entry's PUT to its occurrence, which takes a PUT as a one-off
+            // edit of that occurrence. Ktor's HttpRedirect follows only GET
+            // and HEAD by default; refusing here keeps the rule the SDK's,
+            // whatever the plugin's configuration.
+            val method = response.request.method
+            if (method != HttpMethod.Get && method != HttpMethod.Head) {
+                throw redirectNotFollowed(status, origin, "the SDK does not follow a redirect of a ${method.value} request", response.headers)
+            }
             val hops = request.attributes.getOrNull(HOP_COUNT) ?: 1
             if (hops > MAX_REDIRECT_HOPS) {
                 throw redirectNotFollowed(status, origin, "more than $MAX_REDIRECT_HOPS redirects", response.headers)

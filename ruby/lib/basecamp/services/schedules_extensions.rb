@@ -49,9 +49,14 @@ module Basecamp
     # == Recurring entries
     #
     # +ensure_non_recurring_event+ 302-redirects both +show+ and +update+ for a
-    # recurring entry, so this route serves non-recurring entries only. The SDK
-    # does not follow redirects on a PUT, and the GET's redirect lands on a body
-    # this composite refuses rather than reads. Recurrence itself
+    # recurring entry to one of its occurrences, so this route serves
+    # non-recurring entries only. The SDK follows no redirect of a write (SPEC
+    # section 13, "Redirect Handling"), so +replace_entry+ on a recurring entry
+    # raises the 302 as an api error. Both composites refuse a read carrying a
+    # +recurrence_schedule+, or another entry's id (what a transport that
+    # follows the GET's redirect returns), with a UsageError before the block
+    # runs or a PUT is sent; read one occurrence with +get_entry_occurrence+.
+    # Recurrence itself
     # (+recurrence_schedule+, +recurs_until+, +time_zone_name+) is unmodelled
     # here and stays unmodelled: the first two are nil on a non-recurring entry,
     # and BC3 keeps a stored +time_zone_name+ when the PUT omits it.
@@ -234,7 +239,9 @@ module Basecamp
       def edit_entry(entry_id:, request_options: nil)
         raise ArgumentError, "edit_entry requires a block" unless block_given?
 
-        fields = fields_from_entry(get_entry(entry_id: entry_id, request_options: MergeSafe.merge_read_options(request_options)))
+        fields = fields_from_entry(
+          get_entry(entry_id: entry_id, request_options: MergeSafe.merge_read_options(request_options)), entry_id
+        )
         yield fields
         put_entry_fields(entry_id, fields, request_options)
       end
@@ -282,10 +289,11 @@ module Basecamp
       # from the reduced calendar partial +GetUpcomingSchedule+ renders, so a
       # missing one is genuinely "not highlighted" rather than malformed — but a
       # <tt>"yes"</tt> or a +1+ is refused, not coerced.
-      def fields_from_entry(entry)
+      def fields_from_entry(entry, entry_id)
         body = MergeSafe.require_hash(
           entry, record: RECORD, operation: "GetScheduleEntry", escape: ESCAPE_HATCH
         )
+        refuse_another_entrys_read(entry_id, body)
         ScheduleEntryFields.new(
           summary: required_string(body, "summary"),
           starts_at: required_string(body, "starts_at"),
@@ -337,6 +345,31 @@ module Basecamp
 
       # Normalises a nil the caller left or assigned into that member's empty
       # spelling, and refuses it where the member has none.
+      # Stops the composites before they write back a read that is not
+      # +entry_id+'s own state. A recurring entry's GET, followed to one of its
+      # occurrences, carries that occurrence's fields and a
+      # +recurrence_schedule+; a read answering for another id was not
+      # addressed by this call. Either way the PUT would write fields never
+      # read from this entry.
+      def refuse_another_entrys_read(entry_id, body)
+        # Recurrence first: the occurrence renders its own id, so a recurring
+        # entry's read fails both checks and is named for what it is.
+        if !body["recurrence_schedule"].nil?
+          raise UsageError.new(
+            "Schedule entry #{entry_id} recurs; the merge-safe update_entry/edit_entry " \
+              "serve non-recurring entries only",
+            hint: "Read one occurrence with get_entry_occurrence."
+          )
+        elsif body["id"].to_s != entry_id.to_s
+          raise UsageError.new(
+            "The read of schedule entry #{entry_id} answered for " \
+              "#{body["id"].is_a?(Integer) ? "entry #{body["id"]}" : "no numeric id"}; " \
+              "the merge-safe update_entry/edit_entry write back only the entry they read",
+            hint: "Use replace_entry to write the entry deliberately."
+          )
+        end
+      end
+
       def caller_value(value, key)
         if value.nil?
           CLEARED.fetch(key) { raise nil_boolean(key) }

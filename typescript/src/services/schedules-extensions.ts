@@ -1,4 +1,5 @@
 import { SchedulesService as GeneratedSchedulesService } from "../generated/services/schedules.js";
+import { BasecampError } from "../errors.js";
 import { snapshotRequestOptions, type RequestOptions } from "../request-options.js";
 import type {
   ReplaceEntryScheduleRequest,
@@ -160,11 +161,20 @@ type CarveOutRequest = Pick<ReplaceEntryScheduleRequest, CarveOut>;
  * composite.
  *
  * **Non-recurring entries only.** `ensure_non_recurring_event` 302-redirects
- * both `show` and `update` for a recurring entry, and the SDK follows neither:
- * the GET surfaces as an unexpected body and the PUT as a redirect. Recurrence
- * itself (`recurrence_schedule`, `recurs_until`, `time_zone_name`) is unmodeled
- * here: the first two are nil on a non-recurring entry, and BC3 keeps a stored
- * `time_zone_name` when the PUT omits it.
+ * both `show` and `update` for a recurring entry to one of its occurrences.
+ * The default transport follows the GET's same-origin redirect (save a
+ * customized read in a browser, sent with `redirect: "error"`, which fails
+ * there as `network`), so what it reads for a recurring entry is that
+ * occurrence: both composites refuse a read
+ * carrying a `recurrence_schedule`, or another entry's id, as a `usage` error
+ * before anything is written. The PUT's redirect is never followed (no SDK
+ * follows a redirect of a write), so `replaceEntry` on a recurring entry
+ * surfaces it as an `api_error`, carrying the 302's status and request id
+ * where the response is readable (a browser's opaque redirect hides both). Use `getEntryOccurrence` to read one
+ * occurrence. Recurrence itself (`recurrence_schedule`, `recurs_until`,
+ * `time_zone_name`) is not written here: the first two are nil on a
+ * non-recurring entry, and BC3 keeps a stored `time_zone_name` when the PUT
+ * omits it.
  */
 export class SchedulesService extends GeneratedSchedulesService {
   /**
@@ -377,13 +387,38 @@ export class SchedulesService extends GeneratedSchedulesService {
    * property off `null` throws a raw `TypeError` instead of the documented
    * statusless `api_error`, and reading one off an array or string silently
    * yields `undefined`, which the field guards would then take at face value.
+   *
+   * Then that the read is this entry's own state. A recurring entry's GET
+   * follows bc3's same-origin redirect to one of its occurrences, whose fields
+   * belong to that occurrence, and a read answering for another id was not
+   * addressed by this call. Either is refused as a `usage` error, before the
+   * `editEntry` callback runs or a PUT is sent.
    */
   private async readEntry(entryId: number, requestOptions?: RequestOptions): Promise<Record<string, unknown>> {
-    return requireRecord(await this.getEntry(entryId, mergeReadOptions(requestOptions)), {
+    const current = requireRecord(await this.getEntry(entryId, mergeReadOptions(requestOptions)), {
       record: RECORD,
       operation: "GetScheduleEntry",
       escape: ESCAPE,
     });
+    // Recurrence first: an occurrence bc3 redirects to renders its own id, so
+    // a recurring entry's read fails both checks and is named for what it is.
+    if (current.recurrence_schedule != null) {
+      throw new BasecampError(
+        "usage",
+        `Schedule entry ${entryId} recurs; the merge-safe updateEntry/editEntry serve non-recurring entries only`,
+        { hint: "Read one occurrence with getEntryOccurrence." },
+      );
+    }
+    // Strictly the number addressed: a string, an array or a missing id is
+    // not a read this call can tell is this entry's.
+    if (current.id !== entryId) {
+      throw new BasecampError(
+        "usage",
+        `The read of schedule entry ${entryId} answered for ${typeof current.id === "number" ? `entry ${current.id}` : "no numeric id"}; the merge-safe updateEntry/editEntry write back only the entry they read`,
+        { hint: "Use replaceEntry to write the entry deliberately." },
+      );
+    }
+    return current;
   }
 
   /**

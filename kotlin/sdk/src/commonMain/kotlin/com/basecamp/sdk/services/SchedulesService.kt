@@ -154,11 +154,17 @@ class ScheduleEntryFields internal constructor(
  * ## Non-recurring entries only
  *
  * `ensure_non_recurring_event` 302-redirects both `show` and `update` for a
- * recurring entry, and the SDK follows neither: the PUT surfaces as a redirect
- * and the GET as a body this composite refuses rather than reads. Recurrence
- * itself (`recurrence_schedule`, `recurs_until`, `time_zone_name`) is unmodeled
- * here: the first two are nil on a non-recurring entry, and BC3 keeps a stored
- * `time_zone_name` when the PUT omits it.
+ * recurring entry to one of its occurrences. The client the SDK builds follows
+ * the GET's same-origin redirect, so what it reads for a recurring entry is that
+ * occurrence: both composites refuse a read carrying a `recurrenceSchedule`,
+ * or another entry's id, with [BasecampException.Usage] before the block runs
+ * or a PUT is sent. The PUT's redirect is never followed (no SDK follows a
+ * redirect of a write, SPEC §13 "Redirect Handling"), so [replaceEntry] on a
+ * recurring entry surfaces the 302 as an api error. Use `getEntryOccurrence`
+ * to read one occurrence. Recurrence itself (`recurrence_schedule`,
+ * `recurs_until`, `time_zone_name`) is not written here: the first two are
+ * nil on a non-recurring entry, and BC3 keeps a stored `time_zone_name` when
+ * the PUT omits it.
  *
  * Both composites call the public `getEntry` and `replaceEntry`, so hooks
  * observe the two wire operations (`GetScheduleEntry` then
@@ -326,7 +332,34 @@ class SchedulesService(client: AccountClient) :
                 hint = MALFORMED_HINT,
                 decodeFailure = decodeFailure,
             )
+        }.also { refuseAnotherEntrysRead(entryId, it) }
+
+    /**
+     * Stops [updateEntry] and [editEntry] before they write back a read that is
+     * not [entryId]'s own state. A recurring entry's GET follows bc3's
+     * same-origin redirect to one of its occurrences, whose fields belong to
+     * that occurrence, and a read answering for another id was not addressed by
+     * this call. Either way the composite would PUT fields never read from this
+     * entry, so it stops before the block runs or a PUT is sent.
+     */
+    private fun refuseAnotherEntrysRead(entryId: Long, entry: ScheduleEntry) {
+        // Recurrence first: the occurrence renders its own id, so a recurring
+        // entry's read fails both checks and is named for what it is.
+        if (entry.recurrenceSchedule != null) {
+            throw BasecampException.Usage(
+                "Schedule entry $entryId recurs; the merge-safe updateEntry/editEntry serve " +
+                    "non-recurring entries only",
+                hint = "Read one occurrence with getEntryOccurrence.",
+            )
         }
+        if (entry.id != entryId) {
+            throw BasecampException.Usage(
+                "The read of schedule entry $entryId answered for entry ${entry.id}; the merge-safe " +
+                    "updateEntry/editEntry write back only the entry they read",
+                hint = "Use replaceEntry to write the entry deliberately.",
+            )
+        }
+    }
 
     /**
      * Reads the writable state out of a fetched entry.

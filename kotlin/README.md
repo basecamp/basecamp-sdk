@@ -929,6 +929,9 @@ that follows the redirect itself returns the file, and needs none.
 
 `DefaultExecutor { … }` is the SDK's own stack behind the same interface, configured with the same
 builder. Wrap it to log, or to route some operations to your own stack and the rest to the SDK's.
+It returns every response whole save a redirect its interceptor refuses (a write's, on any origin, or
+a hop down to http, among others): that throws `BasecampException.Api` with the 3xx's status and
+request id, so a wrapper that logs failures catches it there.
 
 ### Over OkHttp
 

@@ -45,6 +45,7 @@ import {
   type RequestOptions,
 } from "../request-options.js";
 import { linkContextOf, validateLink } from "../links.js";
+import { createDefaultTransport } from "../redirect.js";
 import type { LinkKind } from "../generated/links.js";
 
 /**
@@ -751,14 +752,18 @@ export abstract class BaseService {
 
     this.client = client;
     this.hooks = hooks;
+    // Without the client's fetch, still the SDK's redirect policy (SPEC §13):
+    // the platform's would follow a write's redirect, and carry a read's
+    // headers across origins.
+    const transport = createDefaultTransport();
     this.fetchPage = fetchPage ?? ((url, requestOptions) =>
-      fetch(applyRequestOptions(
+      transport(applyRequestOptions(
         new Request(url, { headers: { Accept: "application/json" }, signal: requestOptions?.signal }),
         requestOptions,
       )));
     this.#maxPages = maxPages ?? DEFAULT_MAX_PAGES;
     this.authenticatedFetch = authenticatedFetch ?? ((url, init, requestOptions) =>
-      fetch(applyRequestOptions(
+      transport(applyRequestOptions(
         new Request(url, requestOptions?.signal ? { ...init, signal: requestOptions.signal } : init),
         requestOptions,
       )));
@@ -770,7 +775,8 @@ export abstract class BaseService {
    * Bytes and strings pass as they are, unserialized. A caller-built
    * {@link RequestBody} is sent from its source — a stream opened lazily, on
    * the platform's first pull — and bound to the request that carries it, so
-   * a retry or a 307/308 re-opens it and an app executor receives it as given.
+   * a retry re-opens it (a write's 307/308 is never followed) and an app
+   * executor receives it as given.
    */
   protected rawBody(
     init: RequestCallInit | undefined,

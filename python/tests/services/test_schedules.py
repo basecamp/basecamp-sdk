@@ -428,6 +428,75 @@ class TestSyncEdit:
         assert hooks.operations == ["schedules.get_entry", "schedules.replace_entry"]
 
 
+# --- a read that is not this entry's own state --------------------------------
+
+_RECURRENCE = {"frequency": "every_week", "days": [5], "hour": 6, "minute": 0, "start_date": "2026-06-05"}
+
+
+class TestRefusesAnotherEntrysRead:
+    """A recurring entry's GET, followed to one of its occurrences, reads that
+    occurrence; a read answering for another id was not addressed by the call.
+    Both composites, sync and async, stop before the block runs or a PUT is sent."""
+
+    @respx.mock
+    def test_update_refuses_a_recurring_entry(self):
+        _, put_route = _routes(_entry(recurrence_schedule=_RECURRENCE))
+
+        with pytest.raises(UsageError) as info:
+            _sync_schedules().update_entry(entry_id=5001, summary="never written")
+
+        assert info.value.code == "usage"
+        assert "get_entry_occurrence" in (info.value.hint or "")
+        assert not put_route.called
+
+    @respx.mock
+    def test_edit_refuses_a_recurring_entry_before_the_block_runs(self):
+        _, put_route = _routes(_entry(recurrence_schedule=_RECURRENCE))
+        ran = False
+
+        with pytest.raises(UsageError), _sync_schedules().edit_entry(entry_id=5001) as e:
+            ran = True
+            e.summary = "never written"
+
+        assert not ran
+        assert not put_route.called
+
+    @respx.mock
+    def test_update_and_edit_refuse_a_read_for_another_entry(self):
+        _, put_route = _routes(_entry(entry_id=5002))
+
+        with pytest.raises(UsageError) as info:
+            _sync_schedules().update_entry(entry_id=5001, summary="never written")
+        with pytest.raises(UsageError), _sync_schedules().edit_entry(entry_id=5001) as e:
+            e.summary = "never written"
+
+        assert "replace_entry" in (info.value.hint or "")
+        assert not put_route.called
+
+    @respx.mock
+    @pytest.mark.asyncio
+    async def test_async_update_and_edit_refuse_a_recurring_entry(self):
+        _, put_route = _routes(_entry(recurrence_schedule=_RECURRENCE))
+
+        with pytest.raises(UsageError):
+            await _async_schedules().update_entry(entry_id=5001, summary="never written")
+        with pytest.raises(UsageError):
+            async with _async_schedules().edit_entry(entry_id=5001) as e:
+                e.summary = "never written"
+
+        assert not put_route.called
+
+    @respx.mock
+    @pytest.mark.asyncio
+    async def test_async_update_refuses_a_read_for_another_entry(self):
+        _, put_route = _routes(_entry(entry_id=5002))
+
+        with pytest.raises(UsageError):
+            await _async_schedules().update_entry(entry_id=5001, summary="never written")
+
+        assert not put_route.called
+
+
 class TestSyncReplace:
     @respx.mock
     def test_sparse_replace_issues_no_get_and_omits_unset(self):

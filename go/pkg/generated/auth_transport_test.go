@@ -3,12 +3,16 @@ package generated_test
 import (
 	"context"
 	"errors"
+	"fmt"
+	"io"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/url"
 	"slices"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -248,4 +252,138 @@ func TestWithAuthTransport_DefaultCheckRedirectStripsOuterAuthorization(t *testi
 
 	assertHeaders(t, "api", &apiRec, "Bearer "+testToken)
 	assertHeaders(t, "foreign port", &foreignRec, "")
+}
+
+// A write's redirect is never followed (SPEC §13): bc3 302s a recurring
+// schedule entry's PUT to an occurrence, and net/http would read it back with
+// a GET whose 200 looks like the write's answer. The 3xx is the response.
+func TestWithAuthTransport_DefaultCheckRedirectNeverFollowsAWrite(t *testing.T) {
+	var rec recorder
+	api := newServer(t, &rec, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/occurrence.json" {
+			okJSON(w, r)
+			return
+		}
+		http.Redirect(w, r, "/occurrence.json", http.StatusFound)
+	})
+	client := newClient(t, api.URL, withAuth())
+	for _, method := range []string{http.MethodPut, http.MethodPost, http.MethodDelete} {
+		req, err := http.NewRequestWithContext(context.Background(), method, api.URL+"/1/schedule_entries/5.json", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp, err := client.Client.Do(req)
+		if err != nil {
+			t.Fatalf("%s: %v", method, err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusFound {
+			t.Errorf("%s answered %d, want the 302 itself", method, resp.StatusCode)
+		}
+	}
+	if n := len(rec.headers()); n != 3 {
+		t.Errorf("server saw %d requests, want the three writes alone", n)
+	}
+}
+
+// WithCachingTransport wraps the client it finds rather than replacing it, so
+// either order keeps WithAuthTransport's redirect policy: a write's 302 is the
+// answer, never followed.
+func TestWithCachingTransport_KeepsTheRedirectPolicyInEitherOrder(t *testing.T) {
+	for _, name := range []string{"auth then cache", "cache then auth"} {
+		t.Run(name, func(t *testing.T) {
+			var rec recorder
+			api := newServer(t, &rec, func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/occurrence.json" {
+					okJSON(w, r)
+					return
+				}
+				http.Redirect(w, r, "/occurrence.json", http.StatusFound)
+			})
+			cache := generated.WithCachingTransport(generated.NewInMemoryCache())
+			opts := []generated.ClientOption{withAuth(), cache}
+			if name == "cache then auth" {
+				opts = []generated.ClientOption{cache, withAuth()}
+			}
+			client := newClient(t, api.URL, opts...)
+			req, err := http.NewRequestWithContext(context.Background(), http.MethodPut, api.URL+"/1/schedule_entries/5.json", nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			resp, err := client.Client.Do(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			resp.Body.Close()
+			if resp.StatusCode != http.StatusFound {
+				t.Errorf("PUT answered %d, want the 302 itself", resp.StatusCode)
+			}
+			if n := len(rec.headers()); n != 1 {
+				t.Errorf("server saw %d requests, want the PUT alone", n)
+			}
+		})
+	}
+}
+
+type countingCloser struct {
+	io.Reader
+	closed *atomic.Int32
+}
+
+func (c countingCloser) Close() error {
+	c.closed.Add(1)
+	return nil
+}
+
+// A refused 307 or 308 closes the body net/http reopened for the hop it never
+// sends, so a replay source backed by a file does not leak a handle.
+func TestWithAuthTransport_RefusedWriteRedirectClosesTheReopenedBody(t *testing.T) {
+	for _, status := range []int{http.StatusTemporaryRedirect, http.StatusPermanentRedirect} {
+		t.Run(fmt.Sprint(status), func(t *testing.T) {
+			var rec recorder
+			api := newServer(t, &rec, func(w http.ResponseWriter, r *http.Request) {
+				_, _ = io.ReadAll(r.Body)
+				w.Header().Set("Location", "/elsewhere")
+				w.WriteHeader(status)
+			})
+			client := newClient(t, api.URL, withAuth())
+			var mu sync.Mutex
+			var opened []*atomic.Int32
+			open := func() (io.ReadCloser, error) {
+				closed := new(atomic.Int32)
+				mu.Lock()
+				opened = append(opened, closed)
+				mu.Unlock()
+				return countingCloser{Reader: strings.NewReader("body"), closed: closed}, nil
+			}
+			first, _ := open()
+			req, err := http.NewRequestWithContext(context.Background(), http.MethodPut, api.URL+"/1/schedule_entries/5.json", first)
+			if err != nil {
+				t.Fatal(err)
+			}
+			req.ContentLength = 4
+			req.GetBody = open
+			resp, err := client.Client.Do(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			resp.Body.Close()
+			if resp.StatusCode != status {
+				t.Errorf("PUT answered %d, want the %d itself", resp.StatusCode, status)
+			}
+			if n := len(rec.headers()); n != 1 {
+				t.Errorf("server saw %d requests, want the PUT alone", n)
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			if len(opened) < 2 {
+				t.Fatalf("body opened %d times, want the hop's reopen too", len(opened))
+			}
+			for i, closed := range opened {
+				if closed.Load() == 0 {
+					t.Errorf("open %d was never closed", i+1)
+				}
+			}
+		})
+	}
 }

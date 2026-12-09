@@ -18,7 +18,7 @@ import type { TokenProvider } from "./client.js";
 import { BasecampError, Errors, noteCacheDirective, renderThrown } from "./errors.js";
 import metadata from "./generated/metadata.js";
 import type { OperationInfo } from "./hooks.js";
-import { createDefaultTransport, noteConfiguredBody, noteSentOnce, recordCredentialHeaders, refuseUnsendableCredentials, setBodyReopener } from "./redirect.js";
+import { createDefaultTransport, recordCredentialHeaders, refuseUnsendableCredentials } from "./redirect.js";
 import { applyConfigure, bindRequestOptions, type RequestOptions } from "./request-options.js";
 import { assertCredentialBaseUrl, assertRequestTimeoutMs, isSameOriginAllowingLocalhost, normalizeDevelopmentHttpHosts } from "./security.js";
 import {
@@ -37,8 +37,8 @@ import {
 /**
  * Where a request body's bytes come from: bytes in memory, a `Blob` (a
  * `File` included), or a function that opens a fresh stream of them. The
- * function may be called again for a resend (a retry, a 307/308), so it must
- * start from the first byte each time.
+ * function may be called again for a resend (a retry; a write's 307/308 is
+ * never followed), so it must start from the first byte each time.
  */
 export type RequestBodySource = Uint8Array | Blob | (() => ReadableStream<Uint8Array>);
 
@@ -439,7 +439,11 @@ function retryConfigFor(request: ExecutorRequest): RetryConfig {
  * a wrapper's change to them stands. A request off `baseUrl`'s origin is
  * refused with `usage` before any credential is applied. A request
  * that outlives `requestTimeoutMs` rejects with {@link TimeoutError}, and a
- * failure to send with the SDK's `network` error, its cause kept. What the
+ * failure to send with the SDK's `network` error, its cause kept. A write's
+ * redirect, refused on any origin, rejects with a non-retryable `api_error`
+ * carrying the 3xx's status and request id where the response is readable;
+ * it never resolves. In a browser a read's refused redirect (a customized
+ * read sent with `redirect: "error"`) rejects as `network`. What the
  * auth strategy or `configure` throws is the app's own and rejects as thrown;
  * a client reads it as any executor's throw, so one shaped like a §13 outcome
  * reads as that outcome.
@@ -516,22 +520,11 @@ export function defaultExecutor(options: DefaultExecutorOptions = {}): RequestEx
         ...(request.operation.operation === DOWNLOAD_HOP_1 ? { redirect: "manual" } : {}),
         ...(opened?.stream ? { duplex: "half" } : {}),
       } as RequestInit);
-      // A redirect resend reopens the body: a stream from its factory, bytes
-      // or a Blob as themselves (never a tee of them, which would hold the
-      // whole body in memory). One that opens once is never resent.
-      if (body) {
-        if (sendsOnce(body)) noteSentOnce(built);
-        else setBodyReopener(built, () => openBody(body).init);
-      }
       bindRequestOptions(built, request.requestOptions);
       try {
         // The request's headers are the complete set (the call's included,
         // as the app may have changed them): only configure runs here.
-        // The reopener stays with the request built above. A replacement
-        // configure returns for a stream body is sent once, never resent.
-        const sdkBuilt = built;
         built = applyConfigure(built, request.requestOptions);
-        if (opened?.stream) noteConfiguredBody(sdkBuilt, built);
       } catch (error) {
         throw new TerminalRetryError(error);
       }

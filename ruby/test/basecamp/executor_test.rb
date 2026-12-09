@@ -814,7 +814,7 @@ class ExecutorTest < Minitest::Test
     bodies = {
       "GetTodolistOrGroup" => { "name" => "List", "description" => "" },
       "GetDocument" => { "title" => "Doc", "content" => "" },
-      "GetScheduleEntry" => { "summary" => "Meet", "starts_at" => "2026-01-01T00:00:00Z",
+      "GetScheduleEntry" => { "id" => 1, "summary" => "Meet", "starts_at" => "2026-01-01T00:00:00Z",
                               "ends_at" => "2026-01-01T01:00:00Z", "description" => "", "all_day" => false,
                               "participants" => [] },
       "GetPerson" => { "id" => 9, "attachable_sgid" => person_sgid(9), "name" => "Nine" },

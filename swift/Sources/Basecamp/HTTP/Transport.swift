@@ -175,8 +175,8 @@ public struct URLSessionTransport: Transport, Sendable {
     /// and the 3xx is returned as the response instead. A read's same-origin
     /// redirect is followed with every header intact, the credential included
     /// (`restoringCredentials`), while the chain stays on the origin; a write's
-    /// same-origin redirect is not followed, and its 3xx is the response
-    /// (`redirectRequest`).
+    /// redirect is not followed on any origin, and its 3xx is the response
+    /// (`redirectRequest`, SPEC §13 "Redirect Handling").
     public func data(for request: URLRequest, requestOptions: RequestOptions) async throws -> (Data, URLResponse) {
         guard !requestOptions.headers.isEmpty || requestOptions.configure != nil else {
             return try await data(for: request)
@@ -190,8 +190,8 @@ public struct URLSessionTransport: Transport, Sendable {
 
     /// Sends a `RequestBody` (SPEC §13 "Bodies"): bytes as `httpBody`, a file
     /// or stream as `httpBodyStream`, opened here — so once per attempt — and
-    /// again if URLSession asks for a fresh stream (a 307/308 off the origin, an
-    /// auth challenge). Progress comes from the task delegate's
+    /// again if URLSession asks for a fresh stream (an auth challenge; a write's
+    /// redirect is never followed, so never for a 307 or 308). Progress comes from the task delegate's
     /// `didSendBodyData` where the platform reports it (Apple platforms; on
     /// Linux FoundationNetworking, as far as it does), and a final report of
     /// the whole length is made once the response arrives if the last one
@@ -271,9 +271,9 @@ func sanitizedRedirectRequest(
 
 /// The redirect policy of `URLSessionTransport`: a hop from https down to
 /// http is never followed (nil, so the 3xx surfaces), since it would send the
-/// request, and a 307/308's body, in plaintext; a write's same-origin hop is
-/// refused too; a read's same-origin hop is followed with the credential it was
-/// sent with (`restoringCredentials`); a cross-origin hop is refused when
+/// request in plaintext; a write's redirect is refused on any origin; a read's
+/// same-origin hop is followed with the credential it was sent with
+/// (`restoringCredentials`); a read's cross-origin hop is refused when
 /// `configure` ran, and otherwise followed with `Authorization` and the
 /// caller's header names stripped.
 /// `redirectedFrom` is the URL that answered with the 3xx, `originalRequest`
@@ -287,17 +287,15 @@ func redirectRequest(
     if isDowngrade(from: redirectedFrom, to: request.url) {
         return nil
     }
-    // A write redirected on its own origin is not followed: the 3xx is its
-    // answer. bc3 302s a recurring schedule entry's PUT to its occurrence, which
-    // takes a PUT as a one-off edit of that occurrence, so a followed write
-    // could change what the caller never named, with whatever a same-origin hop
-    // keeps (the caller's headers, a cookie or a signature among them, or every
-    // header, where FoundationNetworking copies them); URLSession may also turn
-    // the hop into a GET, whose answer would read as the write's. A write's
-    // cross-origin hop is still followed, stripped of every credential below.
-    if let method = originalRequest?.httpMethod?.uppercased(), method != "GET", method != "HEAD",
-       let original = originalRequest?.url?.absoluteString, let target = request.url?.absoluteString,
-       isSameOrigin(target, original) {
+    // A write's redirect is not followed, on any origin: the 3xx is its
+    // answer (SPEC §13 "Redirect Handling", one rule in every SDK). bc3 302s a
+    // recurring schedule entry's PUT to its occurrence, which takes a PUT as a
+    // one-off edit of that occurrence, so a followed write could change what
+    // the caller never named, with whatever the hop keeps (the caller's
+    // headers, a cookie or a signature among them, or every header, where
+    // FoundationNetworking copies them); URLSession may also turn the hop into
+    // a GET, whose answer would read as the write's.
+    if let method = originalRequest?.httpMethod?.uppercased(), method != "GET", method != "HEAD" {
         return nil
     }
     if refusesCrossOrigin, !isSameOriginRedirect(request, originalURL: originalURL) {
@@ -326,8 +324,8 @@ func redirectRequest(
 /// false, and this hop's target same-origin with `originalRequest`): a chain
 /// that left it was stripped on the way out and never gets the credential back,
 /// on any later hop home, since those hops were addressed by the other host.
-/// And only for a GET or HEAD: a write's same-origin hop is refused
-/// (`redirectRequest`), and a write that left the origin stays stripped.
+/// And only for a GET or HEAD: a write's redirect is refused on any origin
+/// (`redirectRequest`).
 func restoringCredentials(
     _ request: URLRequest, originalRequest: URLRequest?, authHeaderNames: Set<String>,
     chainLeftOrigin: Bool

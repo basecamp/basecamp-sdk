@@ -128,6 +128,69 @@ func TestRedirect_PreservesAuthOnSameOrigin(t *testing.T) {
 	}
 }
 
+// TestRedirect_WriteIsNeverFollowed pins that no redirect of a write is
+// followed, same-origin or not, whatever its status: bc3 302s a recurring
+// schedule entry's PUT to its occurrence, and net/http would resend a 307 or
+// 308 there, or turn a 301, 302 or 303 into a GET whose 200 reads as the
+// write's answer though nothing was written (SPEC §13 "Redirect Handling").
+// The 3xx surfaces as an api_error carrying its status and request id.
+func TestRedirect_WriteIsNeverFollowed(t *testing.T) {
+	type call struct {
+		method string
+		do     func(*Client) (*Response, error)
+	}
+	calls := []call{
+		{http.MethodPut, func(c *Client) (*Response, error) {
+			return c.Put(context.Background(), "/entry.json", map[string]string{"summary": "x"})
+		}},
+		{http.MethodPost, func(c *Client) (*Response, error) {
+			return c.Post(context.Background(), "/entry.json", map[string]string{"summary": "x"})
+		}},
+		{http.MethodDelete, func(c *Client) (*Response, error) {
+			return c.Delete(context.Background(), "/entry.json")
+		}},
+	}
+	for _, status := range []int{301, 302, 303, 307, 308} {
+		for _, cl := range calls {
+			t.Run(fmt.Sprintf("%s %d", cl.method, status), func(t *testing.T) {
+				var mu sync.Mutex
+				var seen []string
+				srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					mu.Lock()
+					seen = append(seen, r.Method+" "+r.URL.Path)
+					mu.Unlock()
+					if r.URL.Path == "/occurrence.json" {
+						w.WriteHeader(200)
+						fmt.Fprint(w, `{"id":1}`)
+						return
+					}
+					w.Header().Set("Location", "/occurrence.json")
+					w.Header().Set("X-Request-Id", "req-302")
+					w.WriteHeader(status)
+				}))
+				defer srv.Close()
+
+				client := NewClient(&Config{BaseURL: srv.URL}, &StaticTokenProvider{Token: "t"},
+					WithTransport(srv.Client().Transport), WithMaxRetries(1))
+				_, err := cl.do(client)
+
+				var apiErr *Error
+				if !errors.As(err, &apiErr) || apiErr.Code != CodeAPI || apiErr.HTTPStatus != status {
+					t.Fatalf("err = %#v, want an api_error carrying %d", err, status)
+				}
+				if apiErr.RequestID != "req-302" {
+					t.Errorf("RequestID = %q, want the 3xx's X-Request-Id", apiErr.RequestID)
+				}
+				mu.Lock()
+				defer mu.Unlock()
+				if len(seen) != 1 {
+					t.Fatalf("requests = %v, want only the write: its Location must never be requested", seen)
+				}
+			})
+		}
+	}
+}
+
 // =============================================================================
 // 1.2 Link Header SSRF / Token Leakage
 // =============================================================================

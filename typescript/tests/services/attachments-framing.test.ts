@@ -2,8 +2,8 @@
  * How an upload is framed on the wire by Node's real fetch (SPEC §18
  * "Attachment Uploads"): bc3's docs list the PUT's Content-Length as
  * required, so a body whose length the platform knows (bytes, an ArrayBuffer,
- * a Blob or File) goes out with it on every attempt and across a 307, never
- * chunked. A caller's stream goes out as the stream it is.
+ * a Blob or File) goes out with it on every attempt, never chunked. A 307
+ * is refused, never followed: no SDK follows a redirect of a write. A caller's stream goes out as the stream it is.
  *
  * And a stream that can be read once is sent once (SPEC §18): the server's
  * answer to it reaches the caller as §6 maps it.
@@ -109,41 +109,16 @@ describe("AttachmentsService.upload framing on Node's fetch", () => {
     ["an ArrayBuffer", () => bytes().buffer],
     ["a Blob", () => new Blob([bytes()], { type: "image/png" })],
     ["a File", () => new File([bytes()], "logo.png", { type: "image/png" })],
-  ] as const)("resends %s, with the same bytes and Content-Length, across a 307", async (_label, source) => {
+  ] as const)("sends %s once, with its Content-Length, and refuses a 307 rather than resend it", async (_label, source) => {
+    // No SDK follows a redirect of a write (SPEC §13 "Redirect Handling").
     putStatuses = [307];
-    await client().attachments.upload(source(), { filename: "logo.png" });
-    expect(seen.map((s) => s.method)).toEqual(["POST", "PUT", "PUT"]);
-    expect(seen[2]!.path).toContain("?moved=1");
-    for (const put of seen.slice(1)) {
-      expect(put.body).toBe("hello upload");
-      expectKnownLength(put, 12);
-    }
-  });
-
-  it.each([
-    ["a Uint8Array", () => bytes()],
-    ["a Blob", () => new Blob([bytes()], { type: "image/png" })],
-  ] as const)("reopens %s for a 307 resend, never teeing the PUT, which would hold the whole body in memory", async (_label, source) => {
-    putStatuses = [307];
-    // Only the SDK's own clones count: MSW, which this suite runs under, clones
-    // every request it sees.
-    const original = Request.prototype.clone;
-    const sdkClones: string[] = [];
-    const clone = vi.spyOn(Request.prototype, "clone").mockImplementation(function (this: Request) {
-      // A clone the SDK made runs synchronously under one of its frames; one
-      // MSW made shows the SDK only as an async frame, the fetch it awaits.
-      const caller = new Error().stack?.split("\n").find((frame) => /^\s*at (?!async )[^(]*\(.*\/src\/[^)]*\.ts/.test(frame)) ?? "";
-      if (this.method === "PUT" && caller !== "") sdkClones.push(caller.trim());
-      return original.call(this);
-    });
-    try {
-      await client().attachments.upload(source(), { filename: "logo.png" });
-      expect(sdkClones).toEqual([]);
-    } finally {
-      clone.mockRestore();
-    }
-    expect(seen.map((s) => s.method)).toEqual(["POST", "PUT", "PUT"]);
-    expect(seen[2]!.body).toBe("hello upload");
+    const error = await client().attachments.upload(source(), { filename: "logo.png" }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(BasecampError);
+    expect((error as BasecampError).code).toBe("api_error");
+    expect((error as BasecampError).httpStatus).toBe(307);
+    expect(seen.map((s) => s.method)).toEqual(["POST", "PUT"]);
+    expect(seen[1]!.body).toBe("hello upload");
+    expectKnownLength(seen[1]!, 12);
   });
 
   it("sends a known-length stream chunked: the platform frames a stream itself", async () => {
@@ -164,18 +139,6 @@ describe("AttachmentsService.upload framing on Node's fetch", () => {
     await c.attachments.upload(bytes(), { filename: "logo.png" });
     expect(seen[1]!.body).toBe("transformed upload");
     expectKnownLength(seen[1]!, 18);
-  });
-
-  it("resends the body an onRequest middleware chose across a 307, not the caller's", async () => {
-    putStatuses = [307];
-    const c = client();
-    c.raw.use({
-      onRequest: ({ request }) =>
-        request.method === "PUT" ? new Request(request, { body: "transformed upload" }) : undefined,
-    });
-    await c.attachments.upload(bytes(), { filename: "logo.png" });
-    expect(seen.map((s) => s.method)).toEqual(["POST", "PUT", "PUT"]);
-    expect(seen.slice(1).map((s) => s.body)).toEqual(["transformed upload", "transformed upload"]);
   });
 
   describe("a ReadableStream, which can be read once", () => {
@@ -206,7 +169,7 @@ describe("AttachmentsService.upload framing on Node's fetch", () => {
       const err = error as BasecampError;
       expect(err.code).toBe("api_error");
       expect(err.httpStatus).toBe(307);
-      expect(err.message).toMatch(/read only once/);
+      expect(err.message).toMatch(/redirect of a PUT request/);
       expect(seen.map((s) => s.method)).toEqual(["POST", "PUT"]);
     });
 
