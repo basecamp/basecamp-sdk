@@ -106,7 +106,7 @@ def test_conformance_async_client(case):
 
 
 def test_vectors_are_all_here():
-    assert len(VECTORS["cases"]) == 404
+    assert len(VECTORS["cases"]) == 410
 
 
 def test_emitted_table_matches_the_spec_table():

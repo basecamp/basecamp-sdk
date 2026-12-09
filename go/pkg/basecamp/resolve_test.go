@@ -145,7 +145,7 @@ func TestResolveURLConformance(t *testing.T) {
 			if !reflect.DeepEqual(r.Anchor, c.Expect.Anchor) {
 				t.Errorf("anchor = %v, want %v", optionalID(r.Anchor), optionalID(c.Expect.Anchor))
 			}
-			var want []ResourceParam
+			want := []ResourceParam{}
 			for _, p := range c.Expect.Params {
 				var id int64
 				var date string
@@ -168,6 +168,31 @@ func optionalID(p *int64) any {
 		return nil
 	}
 	return *p
+}
+
+// A singleton (GetMyNote) takes no label; its params serialize as [], as
+// every other SDK writes them, not null.
+func TestResolveURLSingletonParamsAreEmpty(t *testing.T) {
+	cfg := DefaultConfig()
+	ac := NewClient(cfg, &StaticTokenProvider{Token: "test"}).ForAccount("1234567")
+	got, err := ac.ResolveURL("https://3.basecamp.com/1234567/my/navigation/notes")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Outcome != ResolvedResource || got.Resource.Kind != ResourceKindMyNote {
+		t.Fatalf("got %+v", got)
+	}
+	encoded, err := json.Marshal(got.Resource)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(encoded, &fields); err != nil {
+		t.Fatal(err)
+	}
+	if string(fields["params"]) != "[]" {
+		t.Fatalf("params = %s, want []", fields["params"])
+	}
 }
 
 func TestResolveURLDevelopmentHostOrigin(t *testing.T) {

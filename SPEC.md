@@ -2477,12 +2477,13 @@ A redirect that stays on the API origin keeps the credential the request carried
 following stack sends the hop with the `Authorization` and every other header the auth
 strategy set, as the first hop sent them. bc3 relies on it: a recurring schedule entry's
 read 302s to its occurrence on the same origin, and an unauthenticated hop answers 401.
-Foundation's URLSession drops `Authorization` from every redirect, same-origin included,
-so Swift's `URLSessionTransport` puts the strategy's headers back itself, and only while
-every hop so far has stayed on the origin: a chain that left it and comes home was
-addressed by the other host, and stays unauthenticated. (Go's `net/http` copies the first
-request's headers onto any hop back to its host.) `conformance/tests/security.json` pins
-the same-origin hop for every runner whose stack follows.
+Apple's URLSession drops `Authorization` from every redirect, same-origin included, so
+Swift's `URLSessionTransport` puts the strategy's headers back itself, for a GET or HEAD
+and only while every hop so far has stayed on the origin: a chain that left it and comes
+home was addressed by the other host, and a redirected write is not re-authenticated,
+because bc3 redirects a recurring entry's PUT to its occurrence, which takes a PUT as a
+one-off edit of that occurrence. `conformance/tests/security.json` pins the same-origin
+hop of a read for every runner whose stack follows.
 
 A redirect that leaves the API origin carries **no credential**: not `Authorization`, not
 `Cookie`, and not any other header the auth strategy (§4) set on the request. An SDK that
@@ -2496,8 +2497,10 @@ the stack follows it same-origin, or raises `api_error` carrying the status, wit
 message naming the `Location`'s origin and never the whole `Location`, whose path or
 query may be signed. An SDK that doesn't follow redirects pins this with a unit test. A strategy is caller code: a cookie or a signed header it adds is as much
 a credential as a bearer token, and an HTTP stack's own policy (Ktor's `HttpRedirect`,
-`fetch`, URLSession) strips only `Authorization`. `[manual]`: the conformance mock server
-has one origin, so each SDK pins this with a unit test over two loopback origins (an auth
+`fetch`, URLSession) strips only `Authorization`. `[manual]`: a runner whose stack does
+not follow never reaches the second mock origin, and the per-request assertions index
+every recorded request together, so no one case reads the foreign hop's headers for
+every runner; each SDK pins this with a unit test over two loopback origins (an auth
 strategy setting `Cookie`, a same-origin request that 302s to the other origin, which
 must see neither `Cookie` nor `Authorization` nor a caller header).
 
@@ -7000,7 +7003,7 @@ collection and filter pages, but for the listings below; `edit`, `new` and
 every other action page; the legacy redirect spellings (`card_tables/tables/:id`,
 `columns/cards/:id`); singletons no read is modeled for (`client/board`; a
 project's `gauge`, which the spec only writes, `PUT projects/:id/gauge.json`;
-`my/…` pages but the two below); a project's `dock` (`buckets/:bucket/dock.json`,
+the other `my/…` pages, which no route names yet, whether or not a read serves them); a project's `dock` (`buckets/:bucket/dock.json`,
 which no read is modeled for: `GetProject` carries the dock); a template
 library's `boardsets/:id`, likewise unmodeled; the bare `buckets/:id`, which
 bc3's `buckets#show` redirects to whatever the bucket holds (a project, a

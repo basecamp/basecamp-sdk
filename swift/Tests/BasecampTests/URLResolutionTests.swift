@@ -164,7 +164,15 @@ final class URLResolutionTests: XCTestCase {
                 // The address is the kind's case, carrying the params by name,
                 // in order, with their values.
                 let address = Mirror(reflecting: ref.address)
-                let payload = try XCTUnwrap(address.children.first, path)
+                // A kind with no label (a singleton, GetMyNote) is a case with
+                // no payload: its name is the address, and its params are empty.
+                guard let payload = address.children.first else {
+                    XCTAssertTrue(ref.params.isEmpty, path)
+                    XCTAssertEqual(
+                        "\(ref.address)", ref.kind.rawValue.prefix(1).lowercased() + ref.kind.rawValue.dropFirst(), path)
+                    checked += 1
+                    continue
+                }
                 XCTAssertEqual(payload.label, ref.kind.rawValue.prefix(1).lowercased() + ref.kind.rawValue.dropFirst(), path)
                 let values = Mirror(reflecting: payload.value).children.map { child -> ResourceParam in
                     let value: ResourceParam.Value = (child.value as? Int).map { .id($0) } ?? .date(child.value as! String)

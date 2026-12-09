@@ -122,10 +122,28 @@ final class RequestOptionsRedirectTests: XCTestCase {
         let followed = redirectRequest(
             home, originalURL: original.url, callerHeaderNames: [], refusesCrossOrigin: false,
             authHeaderNames: ["authorization"], redirectedFrom: URL(string: "https://evil.example/x"),
-            originalRequest: original)
+            originalRequest: original, chainLeftOrigin: true)
 
         XCTAssertNotNil(followed)
         XCTAssertNil(followed?.value(forHTTPHeaderField: "Authorization"))
+    }
+
+    /// bc3 302s a recurring entry's PUT to its occurrence, which takes a PUT as
+    /// a one-off edit: a redirected write is never re-authenticated.
+    func testASameOriginHopOfAWriteGetsNoCredentialBack() {
+        for method in ["PUT", "POST", "DELETE", "PATCH"] {
+            var original = URLRequest(url: URL(string: "https://3.basecampapi.com/1/schedule_entries/2.json")!)
+            original.httpMethod = method
+            original.setValue("Bearer t", forHTTPHeaderField: "Authorization")
+            var hop = URLRequest(url: URL(string: "https://3.basecampapi.com/1/schedule_entries/2/occurrences/20261206.json")!)
+            hop.httpMethod = method
+
+            let followed = redirectRequest(
+                hop, originalURL: original.url, callerHeaderNames: [], refusesCrossOrigin: false,
+                authHeaderNames: ["authorization"], redirectedFrom: original.url, originalRequest: original)
+
+            XCTAssertNil(followed?.value(forHTTPHeaderField: "Authorization"), method)
+        }
     }
 
     func testCrossOriginRedirectRefusedWhenConfigureRan() {
@@ -354,6 +372,32 @@ final class RequestOptionsRedirectTests: XCTestCase {
         XCTAssertEqual(landed["authorization"], "Bearer secret-token")
         XCTAssertEqual(landed["cookie"], "session=secret-cookie")
         XCTAssertEqual(landed["x-auth-signature"], "signed-secret")
+    }
+
+    /// A chain that leaves the origin and comes back stays unauthenticated on
+    /// every hop home, the second included: once off the origin, the hops are
+    /// addressed by the other host.
+    func testAChainThatLeftTheOriginStaysUnauthenticatedHome() async throws {
+        final class Port: @unchecked Sendable { var value: UInt16 = 0 }
+        let apiPort = Port()
+        let foreign = try await LocalHTTPServer { _, _ in .redirect("http://127.0.0.1:\(apiPort.value)/home1") }
+        let foreignPort = foreign.port
+        let api = try await LocalHTTPServer { path, ownPort in
+            if path.hasPrefix("/home2") { return .ok(Self.projectJSON) }
+            if path.hasPrefix("/home1") { return .redirect("http://127.0.0.1:\(ownPort)/home2") }
+            return .redirect("http://127.0.0.1:\(foreignPort)/away")
+        }
+        apiPort.value = api.port
+        defer { api.stop(); foreign.stop() }
+
+        _ = try await account(apiPort: api.port).projects.get(projectId: 1)
+
+        XCTAssertEqual(api.requests.map { $0[":path"] ?? "" }.suffix(2), ["/home1", "/home2"])
+        XCTAssertEqual(api.requests.first?["authorization"], "Bearer secret-token")
+        for home in api.requests.dropFirst() {
+            XCTAssertNil(home["authorization"], home[":path"] ?? "")
+        }
+        XCTAssertNil(foreign.requests.first?["authorization"])
     }
 
     func testCrossOriginRedirectNotFollowedWhenConfigureRan() async throws {

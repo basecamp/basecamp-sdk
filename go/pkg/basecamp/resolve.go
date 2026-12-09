@@ -385,7 +385,9 @@ func resolveRaw(raw string, accepted map[string]bool, accountID string) Resolved
 			if !ok {
 				continue
 			}
-			ref := &ResourceRef{Kind: route.kind, Operation: route.operation}
+			// Params is never nil: a singleton (GetMyNote) has none, and
+			// serializes as [] like every other SDK's, not null.
+			ref := &ResourceRef{Kind: route.kind, Operation: route.operation, Params: []ResourceParam{}}
 			for _, l := range route.labels {
 				ref.Params = append(ref.Params, *values[l.name])
 			}
