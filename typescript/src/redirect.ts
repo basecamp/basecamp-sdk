@@ -98,9 +98,10 @@ export interface RuntimeGlobals {
  *    is not a browser.
  *
  * Getting it wrong fails closed either way: a browser taken for a server gets
- * an opaque redirect back, which {@link createDefaultTransport} refuses as a
- * network error; a server taken for a browser sends customized requests with
- * `redirect: "error"`.
+ * an opaque redirect back, which {@link createDefaultTransport} refuses (a
+ * read's as a network error, a write's as a terminal `api_error`); a server
+ * taken for a browser sends customized reads with `redirect: "error"` and
+ * writes with `redirect: "manual"`.
  */
 export function isBrowserRuntime(g: RuntimeGlobals = globalThis as RuntimeGlobals): boolean {
   const proc = g.process;

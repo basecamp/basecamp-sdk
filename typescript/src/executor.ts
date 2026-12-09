@@ -37,8 +37,8 @@ import {
 /**
  * Where a request body's bytes come from: bytes in memory, a `Blob` (a
  * `File` included), or a function that opens a fresh stream of them. The
- * function may be called again for a resend (a retry, a 307/308), so it must
- * start from the first byte each time.
+ * function may be called again for a resend (a retry; a write's 307/308 is
+ * never followed), so it must start from the first byte each time.
  */
 export type RequestBodySource = Uint8Array | Blob | (() => ReadableStream<Uint8Array>);
 
