@@ -270,6 +270,19 @@ export function createDefaultTransport(
     // is, and its 3xx comes back to the caller.
     if (request.redirect === "manual") {
       const response = await send(request, { redirect: "manual" });
+      // A write asked for manual (through `configure`) still gets its 3xx
+      // as the refusal every other path gives, status and request id kept;
+      // only a read's 3xx (a download's hop 1) comes back to dispatch on.
+      if (!isRead(request.method) && response.status >= 300 && response.status <= 399 && response.status !== 304) {
+        void response.body?.cancel().catch(() => {});
+        let location: URL | null = null;
+        try {
+          location = new URL(response.headers.get("Location")?.trim() ?? "", request.url);
+        } catch {
+          location = null;
+        }
+        throw notFollowed(response, response.headers.get("Location")?.trim() ? location : null, `the SDK does not follow a redirect of a ${request.method.toUpperCase()} request`);
+      }
       // A browser's answer to it is opaque: no status, no Location to dispatch on.
       if (response.type === "opaqueredirect") {
         throw new TypeError("redirect could not be read: the platform returned an opaque redirect");

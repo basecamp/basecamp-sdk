@@ -7418,6 +7418,7 @@ what `make doc-constants-check` asserts — not a case-by-case index.
 | `security.json` | Same-origin pagination | §8 |
 | `security.json` | Protocol downgrade rejected | §8, §9 |
 | `security.json` | A same-origin redirect of an API read keeps the credential | §13 |
+| `security.json` | A same-origin redirect of an API write is not followed | §13 |
 | `pagination.json` | First page with Link header | §8 |
 | `pagination.json` | X-Total-Count accessible | §8 |
 | `pagination.json` | Auto-pagination follows links | §8 |

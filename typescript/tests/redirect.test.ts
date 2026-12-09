@@ -183,6 +183,17 @@ describe("default transport outside a browser", () => {
   });
 
 
+  it("a write asked for manual still gets its readable 3xx as the refusal, status and request id kept", async () => {
+    const t = scripted([() => new Response(null, { status: 302, headers: { Location: API + "/occurrences/1.json", "X-Request-Id": "req-m" } })]);
+    const write = new Request(API + "/things.json", { method: "PUT", body: "{}", redirect: "manual" });
+    const error = await transport(t.fetchImpl)(write).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(BasecampError);
+    expect((error as BasecampError).code).toBe("api_error");
+    expect((error as BasecampError).httpStatus).toBe(302);
+    expect((error as BasecampError).requestId).toBe("req-m");
+    expect(t.sent).toHaveLength(1);
+  });
+
   it("a write's opaque redirect is a terminal api_error on every path, sent once", async () => {
     for (const manual of [false, true]) {
       const sent: Request[] = [];
