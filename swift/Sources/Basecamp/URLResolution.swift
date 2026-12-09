@@ -123,17 +123,25 @@ extension AccountClient {
     ///
     /// - Parameters:
     ///   - url: The URL, as received.
-    ///   - origins: Origins whose URLs count as this client's Basecamp beyond
-    ///     the base URL's origin family (a staging or local bc3's app origin).
-    ///     Each must be a scheme and an authority with no path, and use https
+    ///   - origins: Origins whose URLs count as this client's Basecamp for this
+    ///     call, beyond the base URL's origin family and
+    ///     `BasecampConfig.webOrigins` (where a staging or local bc3's app
+    ///     origin belongs). Each must be a scheme and an authority with no path, and use https
     ///     unless its host may use plain http under the client's configuration
     ///     (localhost, or `BasecampConfig.developmentHTTPHosts`).
     /// - Throws: `BasecampError.usage` for a malformed origin, before `url`
     ///   is read. Nothing about `url` throws.
     public func resolveURL(_ url: String, origins: [String] = []) throws -> ResolvedURL {
-        let accepted = try URLResolver.acceptedOrigins(
-            baseURL: client.config.baseURL, origins: origins,
-            developmentHosts: client.config.developmentHTTPHosts)
+        let config = client.config
+        for origin in origins {
+            if let refusal = Origins.refusal(of: origin, developmentHosts: config.developmentHTTPHosts) {
+                throw BasecampError.usage(
+                    message: "resolver origin refused: \(refusal)",
+                    hint: "Pass an origin such as https://app.example.com, on https unless BasecampConfig.developmentHTTPHosts lists its host")
+            }
+        }
+        let accepted = Origins.accepted(
+            baseURL: config.baseURL, webOrigins: config.webOrigins.union(origins))
         return URLResolver.resolve(url, accepted: accepted, accountId: accountId)
     }
 }
@@ -183,137 +191,8 @@ enum URLResolver {
         }
     }
 
-    // MARK: Origins
-
-    struct Authority {
-        let scheme: String
-        let host: String
-        let port: String?
-        let rest: Substring
-    }
-
-    /// SPEC §25 acceptedOrigins: the base URL's origin, its origin family, and
-    /// the caller's origins, each validated.
-    static func acceptedOrigins(baseURL: String, origins: [String], developmentHosts: Set<String>) throws -> Set<String> {
-        var accepted = Set<String>()
-        if let base = baseAuthority(baseURL) {
-            let origin = originKey(base)
-            accepted.insert(origin)
-            for family in resourceOriginFamilies {
-                let members = family.compactMap(splitAuthority).map(originKey)
-                if members.contains(origin) { accepted.formUnion(members) }
-            }
-        }
-        for raw in origins {
-            guard !hasForbiddenByte(raw), let authority = splitAuthority(raw),
-                  authority.rest.isEmpty || authority.rest == "/"
-            else {
-                throw BasecampError.usage(
-                    message: "resolver origin refused: it is not a scheme and authority with no path",
-                    hint: "Pass an origin such as https://app.example.com")
-            }
-            guard authority.scheme == "https" || permitsCleartext(raw, developmentHosts: developmentHosts) else {
-                throw BasecampError.usage(
-                    message: "resolver origin refused: plain http is allowed only for localhost and development hosts",
-                    hint: "Use https, or list the host in BasecampConfig.developmentHTTPHosts")
-            }
-            accepted.insert(originKey(authority))
-        }
-        return accepted
-    }
-
-    /// The configured base URL's origin, by SPEC §25 "Which configuration it
-    /// reads": the authority with any userinfo dropped through the last `@`,
-    /// the host by step 1b as written, and the port as a decimal number of any
-    /// width. A step-1a byte in the authority, a host outside the grammar or a
-    /// port out of range gives no origin. The path is not read.
-    static func baseAuthority(_ baseURL: String) -> Authority? {
-        let lower = baseURL.lowercased()
-        let prefix = lower.hasPrefix("https://") ? "https://" : lower.hasPrefix("http://") ? "http://" : nil
-        guard let prefix else { return nil }
-        let rest = baseURL.utf8.dropFirst(prefix.utf8.count)
-        let end = rest.firstIndex { $0 == UInt8(ascii: "/") || $0 == UInt8(ascii: "?") || $0 == UInt8(ascii: "#") }
-            ?? rest.endIndex
-        let authorityBytes = rest[..<end]
-        guard !authorityBytes.contains(where: { $0 <= 0x20 || $0 >= 0x7f || $0 == UInt8(ascii: "\\") }) else { return nil }
-        var authority = String(decoding: authorityBytes, as: UTF8.self)
-        if let at = authority.lastIndex(of: "@") { authority = String(authority[authority.index(after: at)...]) }
-        if let colon = authority.firstIndex(of: ":") {
-            let digits = authority[authority.index(after: colon)...]
-            guard !digits.isEmpty, allDigits(digits) else { return nil }
-            authority = String(authority[..<colon]) + ":" + String(digits.drop { $0 == "0" })
-        }
-        return splitAuthority(prefix + authority)
-    }
-
-    /// An origin with its scheme and host lowercased and its port always written.
-    static func originKey(_ a: Authority) -> String {
-        let port = a.port.flatMap { Int($0) } ?? (a.scheme == "https" ? 443 : 80)
-        return "\(a.scheme)://\(a.host.lowercased()):\(port)"
-    }
-
-    static func hasForbiddenByte(_ s: String) -> Bool {
-        s.utf8.contains { $0 <= 0x20 || $0 >= 0x7f || $0 == UInt8(ascii: "\\") }
-    }
-
-    /// Step 1b: the scheme, host and optional port of a string as written, and
-    /// what follows the authority. Callers have refused non-ASCII bytes, so
-    /// every index below is a byte.
-    static func splitAuthority(_ s: String) -> Authority? {
-        let lower = s.lowercased()
-        let scheme: String
-        let afterScheme: Substring
-        if lower.hasPrefix("https://") {
-            scheme = "https"
-            afterScheme = s.dropFirst("https://".count)
-        } else if lower.hasPrefix("http://") {
-            scheme = "http"
-            afterScheme = s.dropFirst("http://".count)
-        } else {
-            return nil
-        }
-        let end = afterScheme.firstIndex { $0 == "/" || $0 == "?" || $0 == "#" } ?? afterScheme.endIndex
-        let authority = afterScheme[..<end]
-        var host = authority
-        var port: String?
-        if let colon = authority.firstIndex(of: ":") {
-            host = authority[..<colon]
-            let p = authority[authority.index(after: colon)...]
-            guard validPort(p) else { return nil }
-            port = String(p)
-        }
-        guard validHost(host) else { return nil }
-        return Authority(scheme: scheme, host: String(host), port: port, rest: afterScheme[end...])
-    }
-
-    static func validPort<S: StringProtocol>(_ p: S) -> Bool {
-        guard (1...5).contains(p.utf8.count), allDigits(p), let n = Int(p) else { return false }
-        return (1...65535).contains(n)
-    }
-
-    static func validHost<S: StringProtocol>(_ h: S) -> Bool {
-        guard !h.isEmpty else { return false }
-        for label in h.split(separator: ".", omittingEmptySubsequences: false) {
-            let bytes = Array(label.utf8)
-            guard let first = bytes.first, let last = bytes.last,
-                  first != UInt8(ascii: "-"), last != UInt8(ascii: "-"),
-                  bytes.allSatisfy(isLDH)
-            else { return false }
-        }
-        return true
-    }
-
-    /// An ASCII letter, digit or hyphen.
-    static func isLDH(_ c: UInt8) -> Bool {
-        (c >= 0x61 && c <= 0x7a) || (c >= 0x41 && c <= 0x5a) || isDigit(c) || c == UInt8(ascii: "-")
-    }
-
-    static func isDigit(_ c: UInt8) -> Bool { c >= 0x30 && c <= 0x39 }
-
-    static func allDigits<S: StringProtocol>(_ s: S) -> Bool { s.utf8.allSatisfy(isDigit) }
-
     static func isHex(_ c: UInt8) -> Bool {
-        isDigit(c) || (c >= 0x61 && c <= 0x66) || (c >= 0x41 && c <= 0x46)
+        Origins.isDigit(c) || (c >= 0x61 && c <= 0x66) || (c >= 0x41 && c <= 0x46)
     }
 
     // MARK: Resolution
@@ -321,7 +200,7 @@ enum URLResolver {
     /// SPEC §25 steps 1 to 8.
     static func resolve(_ raw: String, accepted: Set<String>, accountId: String) -> ResolvedURL {
         // Step 1.
-        guard !hasForbiddenByte(raw), let authority = splitAuthority(raw) else { return .invalid }
+        guard !Origins.hasForbiddenByte(raw), let authority = Origins.splitAuthority(raw) else { return .invalid }
         var path = authority.rest
         var fragment: Substring = ""
         if let hash = path.firstIndex(of: "#") {
@@ -337,7 +216,7 @@ enum URLResolver {
         }
 
         // Step 2.
-        guard accepted.contains(originKey(authority)) else { return .foreign }
+        guard accepted.contains(Origins.key(authority)) else { return .foreign }
 
         // Step 3.
         if path.isEmpty || path == "/" { return .unrecognized(accountId: nil) }
@@ -353,7 +232,7 @@ enum URLResolver {
 
         // Step 4.
         let slug = segments[0]
-        guard slug.utf8.count >= 7, allDigits(slug) else { return .unrecognized(accountId: nil) }
+        guard slug.utf8.count >= 7, Origins.allDigits(slug) else { return .unrecognized(accountId: nil) }
         var account = String(slug.drop { $0 == "0" })
         guard !account.isEmpty else { return .unrecognized(accountId: nil) }
         let same = account == String(accountId.drop { $0 == "0" })
@@ -421,7 +300,7 @@ enum URLResolver {
 
     /// An integer label: ASCII digits, no leading zero, 1 to 2^53 − 1.
     static func parseID<S: StringProtocol>(_ s: S) -> Int? {
-        guard let first = s.utf8.first, first != UInt8(ascii: "0"), s.utf8.count <= 16, allDigits(s),
+        guard let first = s.utf8.first, first != UInt8(ascii: "0"), s.utf8.count <= 16, Origins.allDigits(s),
               let n = Int(s), n <= maxID
         else { return nil }
         return n
@@ -440,7 +319,7 @@ enum URLResolver {
         } else {
             return nil
         }
-        guard digits.allSatisfy(isDigit) else { return nil }
+        guard digits.allSatisfy(Origins.isDigit) else { return nil }
         func number(_ range: Range<Int>) -> Int { digits[range].reduce(0) { $0 * 10 + Int($1 - 0x30) } }
         let year = number(0..<4), month = number(4..<6), day = number(6..<8)
         guard year >= 1, (1...12).contains(month) else { return nil }

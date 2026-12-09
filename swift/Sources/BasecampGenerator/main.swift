@@ -103,8 +103,10 @@ func run() throws {
         exit(1)
     }
     let resourceRoutesCode: String
+    let resourceOriginsCode: String
     do {
         resourceRoutesCode = try emitResourceRoutes(routesData)
+        resourceOriginsCode = try emitResourceOrigins(routesData)
     } catch {
         printError("Error: \(error)\n")
         exit(1)
@@ -269,6 +271,7 @@ func run() throws {
     let exportsPath = resolvedOutput + "/Exports.swift"
     let linksPath = resolvedOutput + "/Links.swift"
     let resourceRoutesPath = resolvedOutput + "/" + resourceRoutesFileName
+    let resourceOriginsPath = resolvedOutput + "/" + resourceOriginsFileName
     let queryStringHelper = """
     // @generated from OpenAPI spec \u{2014} do not edit directly
     import Foundation
@@ -298,7 +301,7 @@ func run() throws {
             services: serviceSources.mapValues { ((relative($0.service.path), $0.service.code),
                                                   (relative($0.accessor.path), $0.accessor.code)) },
             handWritten: handWritten,
-            generatedCore: [relative(metadataPath), relative(queryStringPath), relative(linksPath)],
+            generatedCore: [relative(metadataPath), relative(queryStringPath), relative(linksPath), relative(resourceOriginsPath)],
             exports: relative(exportsPath))
     } catch {
         printError("Error: \(error)\n")
@@ -324,6 +327,7 @@ func run() throws {
     rendered.append((linksPath, emitLinksFile(operations: operations, schemas: schemas)))
     rendered.append((queryStringPath, queryStringHelper))
     rendered.append((resourceRoutesPath, resourceRoutesCode))
+    rendered.append((resourceOriginsPath, resourceOriginsCode))
     rendered.append((exportsPath, emitUmbrellaExports(targets)))
     let sharedCount = targets.filter { $0.name.hasPrefix(sharedModelsTargetPrefix) }.count
     print("Placed \(registry.models.count) models: \(homes.values.filter { $0 == coreTargetName }.count) in \(coreTargetName), \(homes.values.filter { $0.hasPrefix(sharedModelsTargetPrefix) }.count) in \(sharedCount) shared-models targets, the rest in \(targets.count - 2 - sharedCount) service and composite targets")

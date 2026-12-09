@@ -424,7 +424,7 @@ def test_an_app_host_link_is_sent_to_the_api_origin():
     account = Client(config=_config(), access_token="test-token").for_account("999")
 
     account.subscriptions.unsubscribe_by_link(
-        SubscriptionLink("https://3.basecamp.com/999/buckets/5/recordings/42/subscription")
+        SubscriptionLink("https://app.basecamp.com/999/buckets/5/recordings/42/subscription")
     )
 
     assert route.call_count == 1

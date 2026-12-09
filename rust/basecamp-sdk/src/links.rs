@@ -28,11 +28,13 @@
 //! ```
 //!
 //! Every sibling checks its link first (SPEC §24 Link Validation) and refuses one that is not
-//! absolute, not on the client's API origin, not in the client's account, or not ending in its
-//! kind's path suffix, with a `usage` error before anything is sent and before any hook
-//! fires. A link Basecamp wrote on the app host (`https://3.basecamp.com/…` for an API at
-//! `https://3.basecampapi.com`) is sent to the API origin, path kept. A link with userinfo, a
-//! query, a fragment, or an empty or dot path segment is refused too.
+//! absolute, not on an origin of the client's Basecamp, not in the client's account, or not
+//! ending in its kind's path suffix, with a `usage` error before anything is sent and before
+//! any hook fires. Those origins are the API's, the other production hosts for an API on one
+//! of them (`https://app.basecamp.com` for `https://3.basecampapi.com`), and
+//! [`ClientBuilder::web_origins`](crate::ClientBuilder::web_origins); a link on any of them is
+//! sent to the API origin, path kept. A link with userinfo, a query, a fragment, or an empty
+//! or dot path segment is refused too.
 
 use url::Url;
 
@@ -54,6 +56,7 @@ pub trait Link {
 pub(crate) fn validate_link(
     link: &str,
     base_url: &Url,
+    web_origins: &[crate::resolve::Origin],
     account_id: &str,
     path_suffix: &str,
 ) -> Result<Url, Error> {
@@ -63,15 +66,18 @@ pub(crate) fn validate_link(
         .ok()
         .filter(|url| !url.cannot_be_a_base() && url.host_str().is_some_and(|h| !h.is_empty()))
         .ok_or_else(|| Error::usage("link is not an absolute URL"))?;
-    // 2. The one other origin Basecamp itself writes links on: the app host.
-    let on_app_host = app_origin(base_url).is_some_and(|app| is_same_origin(&parsed, &app));
-    // 3. The API origin; the request goes to it as configured, with the path as written.
-    if !on_app_host && !is_same_origin(&parsed, base_url) {
+    // 2. The API origin, one of its family, or a listed web origin.
+    if !is_same_origin(&parsed, base_url)
+        && !crate::resolve::origin_of(link).is_some_and(|origin| {
+            crate::resolve::accepted_origins(base_url.as_str(), web_origins).contains(&origin)
+        })
+    {
         return Err(Error::usage(format!(
-            "link is not on the client's API origin: {}",
+            "link is not on the client's API origin or an accepted web origin: {}",
             redact_url(&parsed)
         )));
     }
+    // 3. Whichever it is on, the request goes to the API origin, with the path as written.
     let mut url = base_url.clone();
     url.set_path(written.path);
     url.set_query(None);
@@ -182,17 +188,6 @@ fn is_dot(lower: &str) -> bool {
     decoded == "." || decoded == ".."
 }
 
-/// SPEC §24's `appOrigin`: `https://<label>.basecamp.com` for an API at
-/// `<label>.basecampapi.com`, and nothing for any other base URL.
-pub(crate) fn app_origin(base_url: &Url) -> Option<Url> {
-    let host = base_url.host_str()?;
-    let label = host.strip_suffix(".basecampapi.com")?;
-    if label.is_empty() || label.contains('.') {
-        return None;
-    }
-    Url::parse(&format!("https://{label}.basecamp.com")).ok()
-}
-
 /// Whether a segment carries an encoded `/`, which only a last-segment `*` may (SPEC §24 step 6).
 fn has_encoded_slash(segment: &str) -> bool {
     segment.to_ascii_lowercase().contains("%2f")
@@ -249,7 +244,7 @@ mod tests {
     }
 
     fn check(link: &str, suffix: &str) -> Result<String, Error> {
-        validate_link(link, &base(), "999", suffix).map(|url| url.to_string())
+        validate_link(link, &base(), &[], "999", suffix).map(|url| url.to_string())
     }
 
     fn refused(link: &str, suffix: &str) {
@@ -460,7 +455,15 @@ mod tests {
             .unwrap(),
             "https://3.basecampapi.com/999/my/bookmarks/BAh7--0a1b"
         );
-        // Only the app origin derived from the base URL is rewritten.
+        for host in ["app.basecamp.com", "api.basecamp.com"] {
+            assert_eq!(
+                check(&format!("https://{host}/999/my/bookmarks/x"), BOOKMARK).unwrap(),
+                "https://3.basecampapi.com/999/my/bookmarks/x"
+            );
+        }
+        // Only the origins the base URL implies are taken.
+        refused("https://app.basecamp.com:8443/999/my/bookmarks/x", BOOKMARK);
+        refused("https://app.basecamp.com./999/my/bookmarks/x", BOOKMARK);
         refused("https://evil.basecamp.com/999/my/bookmarks/x", BOOKMARK);
         refused("https://4.basecamp.com/999/my/bookmarks/x", BOOKMARK);
         refused("http://3.basecamp.com/999/my/bookmarks/x", BOOKMARK);
@@ -471,40 +474,11 @@ mod tests {
     }
 
     #[test]
-    fn the_app_origin_follows_the_base_url() {
-        assert_eq!(
-            app_origin(&base()).map(|url| url.to_string()),
-            Some("https://3.basecamp.com/".to_string())
-        );
-        assert_eq!(
-            app_origin(&Url::parse("https://12.basecampapi.com:8443/api").unwrap())
-                .map(|url| url.to_string()),
-            Some("https://12.basecamp.com/".to_string())
-        );
-        assert_eq!(
-            app_origin(&Url::parse("http://localhost:3000").unwrap()),
-            None
-        );
-        assert_eq!(
-            app_origin(&Url::parse("https://basecampapi.com").unwrap()),
-            None
-        );
-        assert_eq!(
-            app_origin(&Url::parse("https://a.b.basecampapi.com").unwrap()),
-            None
-        );
-        assert_eq!(
-            app_origin(&Url::parse("https://3.basecampapi.com.evil.com").unwrap()),
-            None
-        );
-    }
-
-    #[test]
     fn a_localhost_base_has_no_app_origin_to_rewrite() {
         let local = Url::parse("http://localhost:3000").unwrap();
         let link = "http://localhost:3000/999/my/bookmarks/x.json";
         assert_eq!(
-            validate_link(link, &local, "999", BOOKMARK)
+            validate_link(link, &local, &[], "999", BOOKMARK)
                 .unwrap()
                 .as_str(),
             link
@@ -512,6 +486,7 @@ mod tests {
         let error = validate_link(
             "https://3.basecamp.com/999/my/bookmarks/x",
             &local,
+            &[],
             "999",
             BOOKMARK,
         )
@@ -599,6 +574,7 @@ mod tests {
         let url = validate_link(
             "https://3.basecampapi.com/a%20b/stars.json",
             &base(),
+            &[],
             "a b",
             "stars",
         )
@@ -731,6 +707,7 @@ mod tests {
         let error = validate_link(
             "https://3.basecampapi.com/999%2F1/my/bookmarks/x",
             &base(),
+            &[],
             "999/1",
             BOOKMARK,
         )

@@ -105,6 +105,7 @@ interface TestCase {
     page?: number;
     maxRetries?: number;
     developmentHttpHosts?: string[];
+    webOrigins?: string[];
   };
   /** SPEC §13 per-call request options the runner attaches to the case's call. */
   requestOptions?: {
@@ -3057,6 +3058,9 @@ for (const { filename, tests } of suites) {
             // (a nip.io LAN name) still reaches the mock.
             ...(tc.configOverrides?.developmentHttpHosts
               ? { developmentHttpHosts: tc.configOverrides.developmentHttpHosts }
+              : {}),
+            ...(tc.configOverrides?.webOrigins
+              ? { webOrigins: tc.configOverrides.webOrigins }
               : {}),
             // The probe transport only where a case carries request options;
             // every other case keeps the default transport.

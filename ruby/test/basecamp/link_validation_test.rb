@@ -297,6 +297,9 @@ class LinkValidationTest < Minitest::Test
     assert_refused("https://3.basecamp.com/999/buckets/5/recordings/42/subscription?x=1", Basecamp::Links::SubscriptionLink)
     assert_equal "#{API}/999/my/bookmarks/abc",
       validate("https://3.BASECAMP.com:443/999/my/bookmarks/abc")
+    %w[app.basecamp.com api.basecamp.com].each do |host|
+      assert_equal "#{API}/999/my/bookmarks/abc", validate("https://#{host}/999/my/bookmarks/abc")
+    end
   end
 
   def test_the_app_host_rewrite_still_checks_account_and_kind
@@ -304,23 +307,14 @@ class LinkValidationTest < Minitest::Test
     assert_refused("https://3.basecamp.com/999/my/unreads/abc", Basecamp::Links::BookmarkLink, /Bookmark/)
   end
 
-  def test_only_the_app_origin_of_the_base_url_is_rewritten
+  def test_only_the_origins_the_base_url_implies_are_taken
+    assert_refused("https://app.basecamp.com:8443/999/my/bookmarks/abc", Basecamp::Links::BookmarkLink, /origin/)
+    assert_refused("https://app.basecamp.com./999/my/bookmarks/abc")
     assert_refused("https://evil.basecamp.com/999/my/bookmarks/abc", Basecamp::Links::BookmarkLink, /origin/)
     assert_refused("https://4.basecamp.com/999/my/bookmarks/abc")
     assert_refused("http://3.basecamp.com/999/my/bookmarks/abc", Basecamp::Links::BookmarkLink, /origin/)
     assert_refused("https://3.basecamp.com:8443/999/my/bookmarks/abc")
     assert_refused("https://basecamp.com/999/my/bookmarks/abc")
-  end
-
-  def test_app_origin
-    assert_equal "https://3.basecamp.com", Basecamp::LinkValidation.app_origin("https://3.basecampapi.com")
-    assert_equal "https://3.basecamp.com", Basecamp::LinkValidation.app_origin("https://3.BasecampAPI.com/")
-    assert_equal "https://3.basecamp.com", Basecamp::LinkValidation.app_origin("http://3.basecampapi.com")
-    assert_nil Basecamp::LinkValidation.app_origin("http://localhost:3000")
-    assert_nil Basecamp::LinkValidation.app_origin("https://a.b.basecampapi.com")
-    assert_nil Basecamp::LinkValidation.app_origin("https://basecampapi.com")
-    assert_nil Basecamp::LinkValidation.app_origin("https://3.basecampapi.com.evil.example")
-    assert_nil Basecamp::LinkValidation.app_origin("::not a url")
   end
 
   def test_a_localhost_base_has_no_app_origin_to_rewrite

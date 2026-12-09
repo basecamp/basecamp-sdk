@@ -301,7 +301,7 @@ async fn an_error_answer_maps_like_the_operations() {
 async fn an_app_host_link_is_sent_to_the_api_origin() {
     let (script, _, account) = setup(vec![Answer::Status(204, vec![], "")]);
     let link =
-        SubscriptionLink::new("https://3.basecamp.com/999/buckets/5/recordings/42/subscription");
+        SubscriptionLink::new("https://app.basecamp.com/999/buckets/5/recordings/42/subscription");
     account
         .subscriptions()
         .unsubscribe_by_link(&link)

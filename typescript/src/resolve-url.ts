@@ -68,8 +68,8 @@ export type ResolvedUrl =
 /** Options for one `resolveUrl` call. */
 export interface ResolveUrlOptions {
   /**
-   * Origins whose URLs count as this client's Basecamp, beyond the base URL's
-   * origin family: a staging or local bc3's app origin, say. Each must be a
+   * Origins whose URLs count as this client's Basecamp for this call, beyond
+   * the base URL's origin family and the client's `webOrigins`. Each must be a
    * scheme and an authority with no path (a lone trailing `/` is allowed),
    * and use https unless its host may use plain http under the client's
    * configuration (localhost, or a `developmentHttpHosts` entry). A malformed
@@ -85,6 +85,8 @@ export interface ResolverContext {
   /** The client's account id, compared as a decimal value. */
   accountId: string;
   developmentHosts: DevelopmentHttpHosts;
+  /** The client's `webOrigins` option as origin keys (`normalizeWebOrigins`). */
+  webOrigins?: ReadonlySet<string>;
 }
 
 /** 2^53 - 1, the largest id every SDK's generated reads take without rounding (SPEC section 25 "Result"). */
@@ -96,18 +98,31 @@ const FROZEN_INVALID: ResolvedUrl = Object.freeze({ outcome: "invalid" });
 
 /** SPEC section 25 resolveUrl: acceptedOrigins, then steps 1 to 8. */
 export function resolveUrl(context: ResolverContext, url: string, options?: ResolveUrlOptions): ResolvedUrl {
-  const accepted = acceptedOrigins(context, options?.origins);
+  const accepted = acceptedOrigins(context.baseUrl, context.webOrigins);
+  const extra: unknown = options?.origins;
+  if (extra !== undefined) {
+    if (!Array.isArray(extra)) {
+      throw new BasecampError("usage", "resolver 'origins' must be an array of origins");
+    }
+    for (const raw of extra as unknown[]) {
+      accepted.add(exactOrigin(raw, context.developmentHosts, "resolver origin refused"));
+    }
+  }
   if (typeof url !== "string") return FROZEN_INVALID;
   return resolveRaw(url, accepted, context.accountId);
 }
 
-/** SPEC section 25 acceptedOrigins: the base URL's origin, its family, and the caller's origins, each validated. */
-function acceptedOrigins(context: ResolverContext, extra: readonly string[] | undefined): Set<string> {
-  const accepted = new Set<string>();
+/**
+ * SPEC section 25 acceptedOrigins, as origin keys: the base URL's origin, its
+ * family, and the client's web origins. Section 24's links are checked
+ * against the same set.
+ */
+export function acceptedOrigins(baseUrl: string, webOrigins?: ReadonlySet<string>): Set<string> {
+  const accepted = new Set<string>(webOrigins);
   // The base URL's origin is read from its text, not through `new URL`, whose
   // host normalization (`127.1` to `127.0.0.1`) no URL being resolved gets.
   // Its path (TypeScript's carries the account) is ignored.
-  const origin = baseOrigin(context.baseUrl);
+  const origin = baseOrigin(baseUrl);
   if (origin !== null) {
     accepted.add(origin);
     for (const family of RESOURCE_ORIGIN_FAMILIES) {
@@ -115,26 +130,36 @@ function acceptedOrigins(context: ResolverContext, extra: readonly string[] | un
       if (members.includes(origin)) members.forEach((m) => accepted.add(m));
     }
   }
-  if (extra === undefined) return accepted;
-  if (!Array.isArray(extra)) {
-    throw new BasecampError("usage", "resolver 'origins' must be an array of origins");
-  }
-  for (const raw of extra as unknown[]) {
-    const parts = typeof raw === "string" && !hasForbiddenChar(raw) ? splitAuthority(raw) : null;
-    if (!parts || (parts.rest !== "" && parts.rest !== "/")) {
-      throw new BasecampError("usage", "resolver origin refused: it is not a scheme and authority with no path");
-    }
-    // The cleartext rule of permitsCleartext, judged on the host as written.
-    const host = parts.host.toLowerCase();
-    if (parts.scheme !== "https" && !isLocalhost(host) && !context.developmentHosts.has(host)) {
-      throw new BasecampError(
-        "usage",
-        "resolver origin refused: plain http is allowed only for localhost and development hosts",
-      );
-    }
-    accepted.add(originKey(parts.scheme, parts.host, parts.port));
-  }
   return accepted;
+}
+
+/** Validates a `webOrigins` option: its origin keys, or a usage error on a malformed entry. */
+export function normalizeWebOrigins(origins: unknown, developmentHosts: DevelopmentHttpHosts): ReadonlySet<string> {
+  if (origins === undefined) return new Set();
+  if (!Array.isArray(origins)) {
+    throw new BasecampError("usage", "'webOrigins' must be an array of origins");
+  }
+  return new Set(origins.map((raw: unknown) => exactOrigin(raw, developmentHosts, "'webOrigins' entry refused")));
+}
+
+/** A URL's origin key, read from the string as written; null when it has none. */
+export function originOf(url: string): string | null {
+  const parts = splitAuthority(url);
+  return parts ? originKey(parts.scheme, parts.host, parts.port) : null;
+}
+
+/** Section 25 acceptedOrigins step 3: the key of one listed origin, or a usage error. */
+function exactOrigin(raw: unknown, developmentHosts: DevelopmentHttpHosts, refused: string): string {
+  const parts = typeof raw === "string" && !hasForbiddenChar(raw) ? splitAuthority(raw) : null;
+  if (!parts || (parts.rest !== "" && parts.rest !== "/")) {
+    throw new BasecampError("usage", `${refused}: it is not a scheme and authority with no path`);
+  }
+  // The cleartext rule of permitsCleartext, judged on the host as written.
+  const host = parts.host.toLowerCase();
+  if (parts.scheme !== "https" && !isLocalhost(host) && !developmentHosts.has(host)) {
+    throw new BasecampError("usage", `${refused}: plain http is allowed only for localhost and development hosts`);
+  }
+  return originKey(parts.scheme, parts.host, parts.port);
 }
 
 /**
@@ -147,8 +172,7 @@ function acceptedOrigins(context: ResolverContext, extra: readonly string[] | un
  */
 function baseOrigin(baseUrl: string): string | null {
   const authority = baseAuthority(baseUrl);
-  const parts = authority === null ? null : splitAuthority(authority);
-  return parts ? originKey(parts.scheme, parts.host, parts.port) : null;
+  return authority === null ? null : originOf(authority);
 }
 
 /** The base URL's scheme and authority, userinfo dropped and port unpadded, or null. */
@@ -170,8 +194,7 @@ function baseAuthority(baseUrl: string): string | null {
 }
 
 function memberKey(origin: string): string {
-  const parts = splitAuthority(origin);
-  return parts ? originKey(parts.scheme, parts.host, parts.port) : origin;
+  return originOf(origin) ?? origin;
 }
 
 /** An origin with its scheme and host lowercased and its port always written. */

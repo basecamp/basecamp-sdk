@@ -127,6 +127,8 @@ type ConfigOverrides struct {
 	// requests are dialed to the mock server whatever their host
 	// (routeAllToMock).
 	DevelopmentHTTPHosts []string `json:"developmentHttpHosts"`
+	// WebOrigins are passed through WithWebOrigins. No request goes to one.
+	WebOrigins []string `json:"webOrigins"`
 }
 
 // routeAllToMock is a transport that dials every request, whatever its host,
@@ -625,6 +627,9 @@ func runTest(tc TestCase) TestResult {
 		}
 		if tc.ConfigOverrides != nil && tc.ConfigOverrides.MaxPages > 0 {
 			opts = append(opts, basecamp.WithMaxPages(tc.ConfigOverrides.MaxPages))
+		}
+		if tc.ConfigOverrides != nil && len(tc.ConfigOverrides.WebOrigins) > 0 {
+			opts = append(opts, basecamp.WithWebOrigins(tc.ConfigOverrides.WebOrigins...))
 		}
 		var inner http.RoundTripper = http.DefaultTransport
 		if tc.ConfigOverrides != nil && len(tc.ConfigOverrides.DevelopmentHTTPHosts) > 0 {

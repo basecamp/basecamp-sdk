@@ -121,6 +121,7 @@ client = Basecamp::Client.new(config: config, token_provider: token_provider)
 | `max_jitter` | `0.1` | Maximum random jitter added to delays |
 | `max_pages` | `10_000` | Maximum pages to fetch during pagination |
 | `development_http_hosts` | `[]` | Hosts that may use plain http (see below); code only, never read from the environment or a config file |
+| `web_origins` | `[]` | More web origins to take Basecamp links on (see [Server-provided links](#server-provided-links)); code only |
 
 ### Local development on a device
 
@@ -551,9 +552,8 @@ can store `link.to_s` and act on it later. A link value of another kind is
 refused: convert explicitly with `UnreadLink.new(link.to_s)`.
 
 Before anything is sent, and before the operation's hooks fire, the link must be
-an absolute URL on the configured base URL's origin (a link Basecamp wrote on
-the app host, `https://3.basecamp.com` for `https://3.basecampapi.com`, is
-moved to the API host), with no userinfo, query, fragment, empty or dot segment,
+an absolute URL on the client's Basecamp (a link on `https://app.basecamp.com`
+is sent to `https://3.basecampapi.com`), with no userinfo, query, fragment, empty or dot segment,
 for this client's account, and its path must end the way that kind's links do. Anything else raises `Basecamp::UsageError`. The
 sibling then sends the operation's method and body to the link through the same
 call as the id-addressed method: authentication, retry, hooks under the same
@@ -561,6 +561,22 @@ operation name, error mapping and response decoding. It takes `request_options:`
 as every generated operation does, and under an app executor it hands the
 executor the same request the id-addressed method would, with the link's URL as
 written; a refused link never reaches the executor.
+
+Production needs no setup. A staging, beta or local Basecamp writes some links on
+a web host of its own, so list that web origin in `web_origins`:
+
+```ruby
+config = Basecamp::Config.new(
+  base_url: "https://staging-api.example.com",
+  web_origins: [ "https://staging.example.com" ]
+)
+```
+
+An entry is a scheme and a host, with its port if it has one and no path, matched
+exactly; plain http needs localhost or a development host. A malformed one raises
+`Basecamp::UsageError`.
+Nothing is ever sent to a listed origin: a link's request goes to the base URL's
+origin. URL resolving accepts the same list.
 
 ## Resolving Basecamp URLs
 
@@ -596,7 +612,7 @@ Every outcome is a value, frozen; `resolved.resource?` and its siblings ask
 for one. `Basecamp::ResourceRoutes::KINDS` lists every kind. URLs on any
 production Basecamp host (`3.basecampapi.com`, `api.basecamp.com`,
 `3.basecamp.com`, `app.basecamp.com`) resolve for a client on any of them (https, default port);
-pass a staging or local bc3's app origin with `origins:`
+list a staging or local bc3's app origin in `web_origins`, or pass it to one call with `origins:`
 (`account.resolve_url(url, origins: [ "http://bc3.localhost:3000" ])`), which
 must be https unless its host may use plain http under the client's
 configuration. A malformed origin raises `Basecamp::UsageError`. A URL for

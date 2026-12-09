@@ -685,10 +685,25 @@ at="tomorrow")`) and returns what the id-addressed method returns, through the
 same hooks, retries and errors, and takes `request_options=` like every
 generated method: under `Client(executor=...)` the executor receives it as it
 receives the id-addressed call, the link's URL as its request URL. Before anything is sent the link must be an
-absolute URL on the configured origin (a link written on `3.basecamp.com` is
-moved onto `3.basecampapi.com`), in this client's account, and shaped like its
+absolute URL on the client's Basecamp (a link on `app.basecamp.com` is sent to
+`3.basecampapi.com`), in this client's account, and shaped like its
 kind; otherwise `UsageError` is raised. A link of the wrong kind is a mypy
 error where the service's type is known.
+
+Production needs no setup. A staging, beta or local Basecamp writes some links on
+a web host of its own, so list that web origin in `web_origins`:
+
+```python
+config = Config(
+    base_url="https://staging-api.example.com",
+    web_origins=["https://staging.example.com"],
+)
+```
+
+An entry is a scheme and a host, with its port if it has one and no path, matched
+exactly; plain http needs localhost or a development host. A malformed one raises `UsageError`.
+Nothing is ever sent to a listed origin: a link's request goes to the base URL's
+origin. URL resolving accepts the same list.
 
 ## Resolving Basecamp URLs
 
@@ -732,8 +747,8 @@ as bc3 writes it in a path, zero-padded to seven digits.
 
 URLs on the base URL's origin are accepted, and for a client on production
 (https, default port) on all of `3.basecampapi.com`, `api.basecamp.com`,
-`3.basecamp.com` and `app.basecamp.com`. A staging or local bc3's app origin is passed as
-`origins=["https://app.bc4-staging.com"]`; a malformed one (a path, userinfo,
+`3.basecamp.com` and `app.basecamp.com`. A staging or local bc3's app origin goes in
+`Config(web_origins=...)`, or to one call as `origins=["https://staging.example.com"]`; a malformed one (a path, userinfo,
 plain http on a host that is neither localhost nor a configured development
 host) raises `UsageError`. The route table is generated from the spec
 (SPEC.md §25); a path not in it is `ResolvedUnrecognized`.

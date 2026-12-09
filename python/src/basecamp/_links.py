@@ -4,8 +4,8 @@ A link is a URL the server handed out for acting on a resource (a recording's
 ``bookmark_url``, a notification's ``unread_url``). A link sibling sends its
 operation's method to that URL verbatim, so before anything is sent the URL is
 held to the client it is about to be sent with: an absolute URL, on the
-configured origin (or Basecamp's own app host for that origin, rewritten onto
-it), in the client's account, ending with the path every link of its kind ends
+configured origin (or another web origin of the same Basecamp, moved onto it),
+in the client's account, ending with the path every link of its kind ends
 with. Every refusal is a :class:`~basecamp.errors.UsageError` raised before any
 request and before the operation's hooks.
 
@@ -17,31 +17,15 @@ while parsing and would hide the ``/999/../1234/...`` that step 4 refuses.
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 
 import httpx
 
 from basecamp import _security
 from basecamp.errors import UsageError
-
-# ``<label>.basecampapi.com`` — one DNS label, so ``a.b.basecampapi.com`` has no app origin.
-_API_HOST = re.compile(r"^([a-z0-9-]+)\.basecampapi\.com$")
+from basecamp.resolve import accepted_origins, origin_of
 
 _JSON = ".json"
-
-
-def app_origin(base_url: str) -> str | None:
-    """The app origin Basecamp writes links on for ``base_url``, or None.
-
-    ``https://<label>.basecampapi.com`` has ``https://<label>.basecamp.com``;
-    any other base URL (a localhost server, a proxy) has none.
-    """
-    try:
-        host = httpx.URL(base_url).host.lower()
-    except (httpx.InvalidURL, TypeError, ValueError):
-        return None
-    match = _API_HOST.match(host)
-    return f"https://{match.group(1)}.basecamp.com" if match else None
-
 
 # A character no link bc3 writes holds and parsers disagree on: every control and
 # space (U+0000-U+0020), DEL, and anything outside ASCII (SPEC section 24 step 1).
@@ -120,16 +104,27 @@ def path_matches_suffix(segments: list[str], path_suffix: str) -> bool:
     return True
 
 
-def validate_link(link: object, *, kind: str, path_suffix: str, base_url: str, account_id: str) -> str:
+def validate_link(
+    link: object,
+    *,
+    kind: str,
+    path_suffix: str,
+    base_url: str,
+    account_id: str,
+    web_origins: Iterable[str] = (),
+    development_hosts: Iterable[str] = frozenset(),
+) -> str:
     """Return the URL to send for ``link``, or raise ``UsageError`` (SPEC section 24, Link Validation).
 
     1. As written, it may hold no control, space, DEL or non-ASCII character,
        no backslash before the path, and no ``%`` without two hex digits. It
        must parse as an absolute URL (scheme and host) whose port, if written,
        is plain digits, with no userinfo, query or fragment.
-    2. A link on the app origin of ``base_url`` (see :func:`app_origin`) is
-       moved onto ``base_url``'s origin, path kept.
-    3. It must then share ``base_url``'s origin.
+    2. It must be on ``base_url``'s origin, one of that origin's family
+       (``https://app.basecamp.com`` for ``https://3.basecampapi.com``), or one
+       of ``web_origins``.
+    3. Whichever it is on, its path goes to ``base_url``'s origin: step 2 only
+       tells a link of this Basecamp from another's.
     4. Its path as written, split on ``/``, may hold no empty segment, no dot
        segment in any case or encoding, and no backslash, literal or ``%5C``.
     5. Its first segment must be ``account_id``.
@@ -174,12 +169,10 @@ def validate_link(link: object, *, kind: str, path_suffix: str, base_url: str, a
     if port is not None and not (port.isascii() and port.isdigit()):
         raise _refuse(kind, link, "its port is not plain decimal digits")
 
-    origin = str(url)
-    app = app_origin(base_url)
-    if app is not None and _security.same_origin(origin, app):
-        origin = base_url
-    if not _security.same_origin(origin, base_url):
-        raise _refuse(kind, link, "it is not on the configured base URL's origin")
+    if not _security.same_origin(str(url), base_url):
+        origin = origin_of(link)
+        if origin is None or origin not in accepted_origins(base_url, web_origins, development_hosts):
+            raise _refuse(kind, link, "it is not on the configured base URL's origin or an accepted web origin")
 
     # As written: httpx resolves literal dot segments while parsing, which would
     # hide exactly what this step refuses.

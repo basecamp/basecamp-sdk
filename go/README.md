@@ -890,11 +890,26 @@ through the same authentication, hooks, retry policy and error mapping as the
 id-addressed method (`MarkReadableReadByLink` reports
 `MyNotifications.MarkReadableRead` to your hooks). Before anything is sent,
 the link must be an absolute URL with no userinfo, query or fragment, on the
-configured base URL's origin (a link Basecamp wrote on the app host,
-`https://3.basecamp.com`, goes to the API host), for this client's account,
+client's Basecamp (one on `https://app.basecamp.com` is sent to
+`https://3.basecampapi.com`), for this client's account,
 and shaped like its kind; otherwise the call returns a `usage` error that
 never repeats the link, and nothing is sent. Passing one kind of link where
 another is expected does not compile. See SPEC.md §24.
+
+Production needs no setup. A staging, beta or local Basecamp writes some links on
+a web host of its own, so list that web origin in `WithWebOrigins`:
+
+```go
+cfg := basecamp.DefaultConfig()
+cfg.BaseURL = "https://staging-api.example.com"
+client := basecamp.NewClient(cfg, tokenProvider,
+	basecamp.WithWebOrigins("https://staging.example.com"))
+```
+
+An entry is a scheme and a host, with its port if it has one and no path, matched
+exactly; plain http needs localhost or a development host. `NewClient` panics on a malformed one.
+Nothing is ever sent to a listed origin: a link's request goes to the base URL's
+origin. URL resolving accepts the same list.
 
 A `ByLink` call is the generated operation's own call with the link as its
 target, so per-call request options (`WithRequestOptions` and any context
@@ -938,7 +953,8 @@ case basecamp.ResolvedInvalid:
 project it is scoped by, and the operation's ids by their label names. URLs on
 any production Basecamp host (`3.basecampapi.com`, `api.basecamp.com`,
 `3.basecamp.com`, `app.basecamp.com`) resolve for a client on any of them (https, default port);
-pass a staging or local bc3's app origin with `basecamp.WithOrigins(...)`. A URL
+list a staging or local bc3's app origin with `basecamp.WithWebOrigins(...)`, or pass it to
+one call with `basecamp.WithOrigins(...)`. A URL
 for another account is `ResolvedOtherAccount`, never resolved against this
 client. Paths the table does not know (collection pages, `edit` pages, a reply
 whose read needs its parent) are `ResolvedUnrecognized`. See SPEC.md §25.

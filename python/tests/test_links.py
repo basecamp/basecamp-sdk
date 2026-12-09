@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 import basecamp
-from basecamp._links import app_origin, path_matches_suffix, validate_link
+from basecamp._links import path_matches_suffix, validate_link
 from basecamp.errors import UsageError
 
 API = "https://3.basecampapi.com"
@@ -304,8 +304,9 @@ class TestRefusalMessages:
 
 
 class TestAppHostRewrite:
-    def test_a_link_on_the_app_host_moves_onto_the_api_origin(self):
-        link = "https://3.basecamp.com/999/buckets/5/recordings/42/subscription"
+    @pytest.mark.parametrize("host", ["3.basecamp.com", "app.basecamp.com", "api.basecamp.com", "APP.basecamp.com:443"])
+    def test_a_link_on_any_production_host_moves_onto_the_api_origin(self, host):
+        link = f"https://{host}/999/buckets/5/recordings/42/subscription"
         assert _valid(link, suffix="subscription") == f"{API}/999/buckets/5/recordings/42/subscription"
 
     def test_the_rewritten_link_is_still_held_to_account_and_suffix(self):
@@ -320,18 +321,12 @@ class TestAppHostRewrite:
             "https://4.basecamp.com/999/my/bookmarks/x",
             "https://basecamp.com/999/my/bookmarks/x",
             "https://3.basecamp.com:8443/999/my/bookmarks/x",
+            "https://app.basecamp.com:8443/999/my/bookmarks/x",
+            "https://app.basecamp.com./999/my/bookmarks/x",
         ],
     )
     def test_any_other_basecamp_host_is_refused(self, link):
         _refused(link)
-
-    def test_app_origin(self):
-        assert app_origin(API) == "https://3.basecamp.com"
-        assert app_origin("https://7.BASECAMPAPI.com/") == "https://7.basecamp.com"
-        assert app_origin("http://localhost:3000") is None
-        assert app_origin("https://a.b.basecampapi.com") is None
-        assert app_origin("https://basecampapi.com") is None
-        assert app_origin("https://3.basecampapi.com.evil.com") is None
 
     def test_a_localhost_base_has_no_app_origin(self):
         base = "http://localhost:3000"

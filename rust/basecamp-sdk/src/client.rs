@@ -75,6 +75,9 @@ pub(crate) struct Shared {
     /// ([`ClientBuilder::development_http_hosts`]). An HTTPS exemption only: every
     /// same-origin check applies to them unchanged.
     pub(crate) development_http_hosts: Vec<String>,
+    /// The web origins beyond the base URL's own and its family's, checked
+    /// ([`ClientBuilder::web_origins`]).
+    pub(crate) web_origins: Vec<crate::resolve::Origin>,
 }
 
 /// What came back from Basecamp, before it is decoded. Its `Debug` form redacts the
@@ -134,6 +137,7 @@ pub struct ClientBuilder {
     executor: Option<Arc<dyn RequestExecutor>>,
     signed_download: Option<Arc<dyn HttpClient>>,
     development_http_hosts: Vec<String>,
+    web_origins: Vec<String>,
     /// Test-only: the discovery index reads real time unless a test hands it a clock, and
     /// the refresh floor cannot be crossed by waiting in a test.
     #[cfg(all(test, feature = "reqwest"))]
@@ -153,6 +157,7 @@ impl ClientBuilder {
             executor: None,
             signed_download: None,
             development_http_hosts: Vec::new(),
+            web_origins: Vec::new(),
             #[cfg(all(test, feature = "reqwest"))]
             campfire_clock: None,
         }
@@ -298,6 +303,32 @@ impl ClientBuilder {
         self
     }
 
+    /// Web origins that are this client's Basecamp beyond the ones its base URL already
+    /// implies: a staging, beta or local Basecamp's web app, say
+    /// `https://app.staging.example.com`. Production needs none.
+    ///
+    /// Basecamp writes some links (a message's `bookmark_url`) on its web origin, so the
+    /// `_by_link` methods refuse such a link until its origin is listed, and
+    /// [`AccountClient::resolve_url`] reports it foreign. Listing an origin never sends it
+    /// anything: a link's path goes to the base URL's origin, credential and all, whatever
+    /// origin it came on. The list is there to catch a mistake, a link from another
+    /// environment or another site, which would otherwise act on whatever has the same path
+    /// here.
+    ///
+    /// Each entry is a scheme and an authority with no path, matched exactly, port included:
+    /// no wildcard, and no subdomain of a listed host. It is HTTPS, unless its host is
+    /// localhost or in [`ClientBuilder::development_http_hosts`]. [`ClientBuilder::build`]
+    /// refuses any other with `usage`. Each call replaces the list; the default is empty.
+    /// Code only: nothing reads it from the environment.
+    pub fn web_origins<I, S>(mut self, origins: I) -> ClientBuilder
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        self.web_origins = origins.into_iter().map(Into::into).collect();
+        self
+    }
+
     /// Validates the configuration (SPEC §2) and builds the client.
     pub fn build(self) -> Result<Client, Error> {
         if self.executor.is_some() {
@@ -313,6 +344,7 @@ impl ClientBuilder {
             .ok_or_else(|| Error::usage("Either auth or access_token is required"))?;
         let development_http_hosts = development_hosts(&self.development_http_hosts)?;
         let base_url = parse_base_url(&self.config.base_url, &development_http_hosts)?;
+        let web_origins = web_origins(&self.web_origins, &development_http_hosts)?;
         self.config.validate()?;
         // Hop 2 never goes on the caller's own client (SPEC §14 "Hop Transports"), nor on the
         // shipped one: its timeout bounds a request as a whole, and hop 2 is bounded only
@@ -348,6 +380,7 @@ impl ClientBuilder {
                 executor: None,
                 signed_download,
                 development_http_hosts,
+                web_origins,
             }),
         })
     }
@@ -368,6 +401,7 @@ impl ClientBuilder {
         // refreshes the token, so a 401 is answered once.
         let development_http_hosts = development_hosts(&self.development_http_hosts)?;
         let base_url = parse_base_url(&self.config.base_url, &development_http_hosts)?;
+        let web_origins = web_origins(&self.web_origins, &development_http_hosts)?;
         self.config.validate()?;
         let signed_download = self
             .signed_download
@@ -384,9 +418,23 @@ impl ClientBuilder {
                 executor: self.executor,
                 signed_download,
                 development_http_hosts,
+                web_origins,
             }),
         })
     }
+}
+
+/// The [`ClientBuilder::web_origins`] entries, each checked.
+fn web_origins(
+    entries: &[String],
+    development_hosts: &[String],
+) -> Result<Vec<crate::resolve::Origin>, Error> {
+    entries
+        .iter()
+        .map(|entry| {
+            crate::resolve::listed_origin(entry, development_hosts, "web_origins entry refused")
+        })
+        .collect()
 }
 
 /// The credentials of a client whose executor authenticates: none.
@@ -457,6 +505,7 @@ impl Client {
                 executor: None,
                 signed_download: shared.signed_download.clone(),
                 development_http_hosts: shared.development_http_hosts.clone(),
+                web_origins: shared.web_origins.clone(),
             }),
         })
     }
@@ -588,7 +637,7 @@ impl AccountClient {
     }
 
     /// Starts a request for a route at a server-provided link (SPEC §24): the link checked
-    /// first — absolute, on the API origin (an app-host link rewritten to it), in this account,
+    /// first — absolute, on an accepted origin (and rewritten to the API's), in this account,
     /// ending in its kind's path suffix — so a refusal is a `usage` error before anything is
     /// sent and before any hook fires. Generated link siblings call this with their own route;
     /// it is not a way to send any method to any URL. Past validation the operation is an
@@ -603,6 +652,7 @@ impl AccountClient {
         let url = crate::links::validate_link(
             link.as_str(),
             &self.shared.base_url,
+            &self.shared.web_origins,
             &self.account_id,
             L::KIND.path_suffix(),
         )?;

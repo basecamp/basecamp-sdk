@@ -2473,6 +2473,7 @@ class ConformanceRunner
     # Through the SDK's own option. A listed host need not resolve: the stubs
     # key on api_origin, so WebMock answers whatever host the base URL names.
     config_opts[:development_http_hosts] = overrides["developmentHttpHosts"] if overrides.key?("developmentHttpHosts")
+    config_opts[:web_origins] = overrides["webOrigins"] if overrides.key?("webOrigins")
 
     begin
       config = Basecamp::Config.new(**config_opts)

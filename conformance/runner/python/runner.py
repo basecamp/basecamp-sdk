@@ -2454,6 +2454,7 @@ class ConformanceRunner:
                 ("maxPages", "max_pages"),
                 ("maxRetries", "max_retries"),
                 ("developmentHttpHosts", "development_http_hosts"),
+                ("webOrigins", "web_origins"),
             ):
                 if key in overrides:
                     config_opts[option] = overrides[key]

@@ -82,8 +82,14 @@ abstract class BaseService(
      * [BasecampException.Usage]. Generated siblings call it first, before their
      * OperationInfo exists, so a refused link fires no hook and sends nothing.
      */
-    protected fun linkTarget(link: String, kind: String, pathSuffix: String): String =
-        validateLink(link, kind, pathSuffix, accountClient.parent.config.baseUrl, accountClient.accountId)
+    protected fun linkTarget(link: String, kind: String, pathSuffix: String): String {
+        val config = accountClient.parent.config
+        return validateLink(
+            link, kind, pathSuffix, config.baseUrl, accountClient.accountId,
+            webOrigins = config.webOrigins,
+            devHosts = config.normalizedDevelopmentHttpHosts,
+        )
+    }
 
     /**
      * Builds a query string from key-value pairs, URL-encoding values.

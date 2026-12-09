@@ -37,6 +37,24 @@ public struct BasecampConfig: Sendable {
     /// only in code: the SDK reads it from nowhere else.
     public let developmentHTTPHosts: Set<String>
 
+    /// Web origins that are this client's Basecamp beyond the ones `baseURL`
+    /// already implies: a staging, beta or local Basecamp's web app, such as
+    /// `https://app.staging.example.com`. Production needs none.
+    ///
+    /// Basecamp writes some links (a message's `bookmark_url`) on its web
+    /// origin, so the `...ByLink` methods refuse such a link until its origin
+    /// is listed, and `AccountClient.resolveURL` reports it foreign. Listing
+    /// an origin never sends it anything: a link's path goes to `baseURL`'s
+    /// origin, credential and all, whatever origin it came on. The list is
+    /// there to catch a mistake, a link from another environment or another
+    /// site, which would otherwise act on whatever has the same path here.
+    ///
+    /// Each entry is a scheme and an authority with no path, matched exactly,
+    /// port included: no wildcard, and no subdomain of a listed host. It is
+    /// HTTPS, unless its host is localhost or in `developmentHTTPHosts`. Set
+    /// it only in code: the SDK reads it from nowhere else.
+    public let webOrigins: Set<String>
+
     /// SDK version string.
     public static let version = "0.44.0"
 
@@ -61,6 +79,10 @@ public struct BasecampConfig: Sendable {
     ///   - developmentHTTPHosts: Bare hosts that may use plain HTTP, for a
     ///     local server in a debug build (default: none). An entry that is
     ///     empty or carries a scheme, port, path, userinfo or `*` traps.
+    ///   - webOrigins: Web origins that are this client's Basecamp beyond the
+    ///     base URL's own, for a staging or local server (default: none). An
+    ///     entry that is not a scheme and authority with no path, or is plain
+    ///     HTTP for a host that may not use it, traps.
     public init(
         baseURL: String = defaultBaseURL,
         userAgent: String = defaultUserAgent,
@@ -68,7 +90,8 @@ public struct BasecampConfig: Sendable {
         enableCache: Bool = false,
         maxPages: Int = 10_000,
         timeoutInterval: TimeInterval = 30,
-        developmentHTTPHosts: Set<String> = []
+        developmentHTTPHosts: Set<String> = [],
+        webOrigins: Set<String> = []
     ) {
         // A non-positive cap is not a cap. `BaseService`'s pagination loops are
         // `for _ in 1..<maxPages`, and Swift traps forming a range whose upper
@@ -93,6 +116,12 @@ public struct BasecampConfig: Sendable {
         self.maxPages = maxPages
         self.timeoutInterval = timeoutInterval
         self.developmentHTTPHosts = Set(developmentHTTPHosts.map { $0.lowercased() })
+        for entry in webOrigins {
+            if let refusal = Origins.refusal(of: entry, developmentHosts: self.developmentHTTPHosts) {
+                preconditionFailure("webOrigins entry \"\(entry)\" refused: \(refusal); give an origin such as \"https://app.example.com\"")
+            }
+        }
+        self.webOrigins = webOrigins
     }
 
     /// Why `entry` is not a bare host, or nil when it is. The final check
@@ -120,6 +149,6 @@ public struct BasecampConfig: Sendable {
         BasecampConfig(
             baseURL: baseURL, userAgent: userAgent, enableRetry: enableRetry,
             enableCache: enableCache, maxPages: maxPages, timeoutInterval: timeoutInterval,
-            developmentHTTPHosts: developmentHTTPHosts)
+            developmentHTTPHosts: developmentHTTPHosts, webOrigins: webOrigins)
     }
 }

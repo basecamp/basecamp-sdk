@@ -11,7 +11,7 @@ final class LinkValidationTests: XCTestCase {
         _ link: String, suffix: String = "my/bookmarks/*", base: String = "https://3.basecampapi.com",
         account: String = "999"
     ) throws -> String {
-        try validateLink(link, kind: "Test", pathSuffix: suffix, baseURL: base, accountId: account)
+        try validateLink(link, kind: "Test", pathSuffix: suffix, baseURL: base, accountId: account, webOrigins: [])
     }
 
     private func assertRefused(
@@ -266,10 +266,17 @@ final class LinkValidationTests: XCTestCase {
         XCTAssertEqual(
             try validate("https://3.BASECAMP.com:443/999/my/bookmarks/BAh7%3D%3D--a1"),
             "https://3.basecampapi.com/999/my/bookmarks/BAh7%3D%3D--a1")
+        for host in ["app.basecamp.com", "api.basecamp.com"] {
+            XCTAssertEqual(
+                try validate("https://\(host)/999/my/bookmarks/abc.json"),
+                "https://3.basecampapi.com/999/my/bookmarks/abc.json")
+        }
         assertRefused("https://3.basecamp.com/999/my/bookmarks/..")
     }
 
-    func testOnlyThePairedAppOriginIsRewritten() {
+    func testOnlyTheOriginsTheBaseURLImpliesAreRewritten() {
+        assertRefused("https://app.basecamp.com:8443/999/my/bookmarks/abc.json")
+        assertRefused("https://app.basecamp.com./999/my/bookmarks/abc.json")
         assertRefused("https://evil.basecamp.com/999/my/bookmarks/abc.json")
         assertRefused("https://4.basecamp.com/999/my/bookmarks/abc.json")
         assertRefused("http://3.basecamp.com/999/my/bookmarks/abc.json")
@@ -277,15 +284,6 @@ final class LinkValidationTests: XCTestCase {
         // The rewrite does not excuse the account or suffix checks.
         assertRefused("https://3.basecamp.com/1234/my/bookmarks/abc.json")
         assertRefused("https://3.basecamp.com/999/my/unreads/abc.json")
-    }
-
-    func testAppOrigin() {
-        XCTAssertEqual(appOrigin(of: "https://3.basecampapi.com"), "https://3.basecamp.com")
-        XCTAssertEqual(appOrigin(of: "https://staging.basecampapi.com"), "https://staging.basecamp.com")
-        XCTAssertNil(appOrigin(of: "http://localhost:3000"))
-        XCTAssertNil(appOrigin(of: "https://a.b.basecampapi.com"))
-        XCTAssertNil(appOrigin(of: "https://basecampapi.com"))
-        XCTAssertNil(appOrigin(of: "https://example.com"))
     }
 
     func testALocalhostBaseHasNoAppOrigin() throws {

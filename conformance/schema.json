@@ -306,6 +306,11 @@
           "items": {"type": "string"},
           "description": "Hosts the client is configured to let use plain HTTP, as the SPEC section 9 localhost carve-out does (exact match, case-insensitive, any port). Each runner passes them through its SDK's own option: Go WithDevelopmentHTTPHosts, TypeScript developmentHttpHosts, Ruby/Python development_http_hosts, Rust ClientBuilder::development_http_hosts, Swift BasecampConfig.developmentHTTPHosts, Kotlin developmentHttpHosts. A case using a host that does not resolve relies on the runner routing every request to its mock regardless of host."
         },
+        "webOrigins": {
+          "type": "array",
+          "items": {"type": "string"},
+          "description": "Web origins the client is configured to take server-provided links on, beyond its base URL's own (SPEC section 24 \"Web Origins\"). Each runner passes them through its SDK's own option: Go WithWebOrigins, TypeScript and Kotlin webOrigins, Ruby/Python web_origins, Rust ClientBuilder::web_origins, Swift BasecampConfig.webOrigins. Nothing is ever sent to one, so no runner routes it to its mock."
+        },
         "maxRetries": {
           "type": "integer",
           "minimum": 0,

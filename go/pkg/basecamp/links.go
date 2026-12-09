@@ -83,26 +83,11 @@ func (ac *AccountClient) linkTarget(link, operationID string) (string, error) {
 	if !ok {
 		return "", ErrUsage(fmt.Sprintf("%s cannot be executed against a link", operationID))
 	}
-	return validateLink(link, action.Kind, action.PathSuffix, ac.parent.cfg.BaseURL, ac.accountID)
-}
-
-// apiHostPattern matches a Basecamp API host, <label>.basecampapi.com, whose
-// app host is <label>.basecamp.com.
-var apiHostPattern = regexp.MustCompile(`^([a-z0-9-]+)\.basecampapi\.com$`)
-
-// appOrigin returns the app origin Basecamp writes some links on for an API
-// base URL (https://3.basecampapi.com -> https://3.basecamp.com), or "" when
-// the base URL has none.
-func appOrigin(baseURL string) string {
-	u, err := url.Parse(baseURL)
+	accepted, err := ac.acceptedOrigins(nil)
 	if err != nil {
-		return ""
+		return "", err
 	}
-	m := apiHostPattern.FindStringSubmatch(strings.ToLower(u.Hostname()))
-	if m == nil {
-		return ""
-	}
-	return "https://" + m[1] + ".basecamp.com"
+	return validateLink(link, action.Kind, action.PathSuffix, ac.parent.cfg.BaseURL, ac.accountID, accepted)
 }
 
 // validateLink implements SPEC §24 Link Validation. It returns the URL to send
@@ -114,9 +99,10 @@ func appOrigin(baseURL string) string {
 //     character, no backslash, and no "%" without two hex digits; it parses
 //     as an absolute URL with no userinfo, query or fragment (an empty "@",
 //     "?" or "#" included), and any port it writes is plain decimal digits;
-//  2. a link on the app origin derived from baseURL counts as baseURL's;
-//  3. its origin must then be baseURL's (scheme and host in any case, a
-//     default port written or not);
+//  2. its origin must be baseURL's, or one of accepted: baseURL's origin
+//     family and the client's web origins (WithWebOrigins);
+//  3. that check only tells a link of this Basecamp from another's: whatever
+//     origin the link is on, the request goes to baseURL's;
 //  4. no path segment, as written, may be empty, "." or ".." in any case or
 //     percent-encoding, or hold a backslash (literal or %5C);
 //  5. its first path segment must be accountID;
@@ -125,7 +111,7 @@ func appOrigin(baseURL string) string {
 //     neither empty nor ".json". An encoded slash (%2F) may appear only in a
 //     "*" that is pathSuffix's last segment, and no part between encoded
 //     slashes there may be empty, "." or "..".
-func validateLink(link, kind, pathSuffix, baseURL, accountID string) (string, error) {
+func validateLink(link, kind, pathSuffix, baseURL, accountID string, accepted map[string]bool) (string, error) {
 	refuse := func(rule string) (string, error) {
 		return "", ErrUsage(kind + " link refused: " + rule)
 	}
@@ -170,15 +156,11 @@ func validateLink(link, kind, pathSuffix, baseURL, accountID string) (string, er
 	if err != nil || base.Scheme == "" || base.Host == "" {
 		return "", ErrUsage("configured base URL does not parse")
 	}
-	origin := linkOrigin(u)
-	onApp := false
-	if app := appOrigin(baseURL); app != "" {
-		if au, err := url.Parse(app); err == nil && origin == linkOrigin(au) {
-			onApp = true
+	if linkOrigin(u) != linkOrigin(base) {
+		scheme, host, port, _, ok := splitAuthority(link)
+		if !ok || !accepted[originKey(scheme, host, port)] {
+			return refuse("it is not on the configured base URL's origin, one of its origin family, or a listed web origin")
 		}
-	}
-	if !onApp && origin != linkOrigin(base) {
-		return refuse("it is not on the configured base URL's origin")
 	}
 
 	// Step 4.

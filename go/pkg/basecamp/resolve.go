@@ -1,11 +1,14 @@
 package basecamp
 
 import (
+	"errors"
 	"fmt"
 	"net/url"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/basecamp/basecamp-sdk/go/pkg/basecamp/internal/devhosts"
 )
 
 // URL resolution (SPEC §25).
@@ -104,9 +107,9 @@ type resolveOptions struct {
 	origins []string
 }
 
-// WithOrigins adds origins whose URLs count as this client's Basecamp, beyond
-// the base URL's origin family: a staging or local bc3's app origin, say. Each
-// must be a scheme and an authority with no path, and use https unless its
+// WithOrigins adds origins whose URLs count as this client's Basecamp for this
+// call, beyond the base URL's origin family and the client's WithWebOrigins.
+// Each must be a scheme and an authority with no path, and use https unless its
 // host may use plain http under the client's configuration.
 func WithOrigins(origins ...string) ResolveOption {
 	return func(o *resolveOptions) { o.origins = append(o.origins, origins...) }
@@ -143,9 +146,15 @@ func (ac *AccountClient) ResolveURL(rawURL string, opts ...ResolveOption) (Resol
 }
 
 // acceptedOrigins is SPEC §25 acceptedOrigins: the base URL's origin, its
-// origin family, and the caller's origins, each validated.
+// origin family, the client's web origins, and the caller's origins, each
+// validated.
 func (ac *AccountClient) acceptedOrigins(extra []string) (map[string]bool, error) {
 	accepted := map[string]bool{}
+	if ac.parent.webOrigins != nil {
+		for _, origin := range *ac.parent.webOrigins {
+			accepted[origin] = true
+		}
+	}
 	if origin, ok := baseOrigin(ac.parent.cfg.BaseURL); ok {
 		accepted[origin] = true
 		for _, family := range resourceOriginFamilies {
@@ -158,16 +167,28 @@ func (ac *AccountClient) acceptedOrigins(extra []string) (map[string]bool, error
 		}
 	}
 	for _, raw := range extra {
-		scheme, host, port, rest, ok := splitAuthority(raw)
-		if !ok || (rest != "" && rest != "/") || hasForbiddenByte(raw) {
-			return nil, ErrUsage("resolver origin refused: it is not a scheme and authority with no path")
+		origin, err := exactOrigin(raw, ac.parent.devHosts)
+		if err != nil {
+			return nil, ErrUsage("resolver origin refused: " + err.Error())
 		}
-		if !strings.EqualFold(scheme, "https") && !permitsCleartext(raw, ac.parent.devHosts) {
-			return nil, ErrUsage("resolver origin refused: plain http is allowed only for localhost and development hosts")
-		}
-		accepted[originKey(scheme, host, port)] = true
+		accepted[origin] = true
 	}
 	return accepted, nil
+}
+
+// exactOrigin reads one listed origin (SPEC §25 acceptedOrigins step 3): a
+// scheme and an authority with no path but a lone "/", on https unless dev or
+// localhost lets its host use plain http. The error names the rule broken,
+// never the entry.
+func exactOrigin(raw string, dev *devhosts.Set) (string, error) {
+	scheme, host, port, rest, ok := splitAuthority(raw)
+	if !ok || (rest != "" && rest != "/") || hasForbiddenByte(raw) {
+		return "", errors.New("it is not a scheme and authority with no path")
+	}
+	if !strings.EqualFold(scheme, "https") && !permitsCleartext(raw, dev) {
+		return "", errors.New("plain http is allowed only for localhost and development hosts")
+	}
+	return originKey(scheme, host, port), nil
 }
 
 // baseOrigin reads the configured base URL's origin by SPEC §25 "Which

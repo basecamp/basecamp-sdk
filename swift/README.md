@@ -219,6 +219,7 @@ let client = BasecampClient(
 | `maxPages` | `10_000` | Maximum pages to follow during pagination |
 | `timeoutInterval` | `30` | Request timeout in seconds |
 | `developmentHTTPHosts` | `[]` | Hosts allowed plain HTTP, for a local server in a debug build (below) |
+| `webOrigins` | `[]` | More web origins to take Basecamp links on, for staging, beta or a local server |
 
 ### Local development on a device
 
@@ -517,12 +518,28 @@ try await account.todos.completeByLink(TodoCompletionLink(savedCompletionURL))
 Each kind is its own type, so an `UnreadLink` cannot be passed where a
 `BookmarkLink` is expected. Before anything is sent, the link must be absolute
 with no userinfo, query or fragment, have no empty, dot or encoded-separator path
-segment, be on the configured base URL's origin (a link on the paired app host, e.g.
-`3.basecamp.com`, is moved to the API host), for this client's account, and end in
+segment, be on the client's Basecamp (a link on `app.basecamp.com` is sent to
+`3.basecampapi.com`), for this client's account, and end in
 its kind's path; otherwise the call throws `BasecampError.usage` and nothing is
 sent. A `...ByLink` method takes `requestOptions:` like every other operation and
 reaches the request executor the same way, so cache and retry policy apply
 unchanged.
+
+Production needs no setup. A staging, beta or local Basecamp writes some links on
+a web host of its own, so list that web origin in `webOrigins`:
+
+```swift
+let config = BasecampConfig(
+    baseURL: "https://staging-api.example.com",
+    webOrigins: ["https://staging.example.com"]
+)
+```
+
+An entry is a scheme and a host, with its port if it has one and no path, matched
+exactly; plain http needs localhost or a development host. A malformed one traps
+when the configuration is built.
+Nothing is ever sent to a listed origin: a link's request goes to the base URL's
+origin. URL resolving accepts the same list.
 
 ## Resolving Basecamp URLs
 
@@ -567,8 +584,8 @@ case .unrecognized, .foreign, .invalid:
   digits; build another account's client with that string.
 - Every production origin (https on the default port at `3.basecampapi.com`,
   `api.basecamp.com`, `3.basecamp.com` and `app.basecamp.com`) counts as this client's Basecamp when
-  the client is configured for any of them. Staging, beta or a local bc3 app
-  origin is passed in `origins`: `try account.resolveURL(link, origins:
+  the client is configured for any of them. A staging, beta or local bc3 app
+  origin goes in `BasecampConfig.webOrigins`, or to one call in `origins`: `try account.resolveURL(link, origins:
   ["http://bc3.localhost:3000"])`. Plain http is accepted only for localhost and
   `developmentHTTPHosts`.
 

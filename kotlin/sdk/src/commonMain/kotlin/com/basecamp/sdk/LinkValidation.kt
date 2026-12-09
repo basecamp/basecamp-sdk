@@ -12,26 +12,12 @@ package com.basecamp.sdk
 
 private val DOT_SEGMENTS = setOf(".", "..")
 
-/** One DNS label: what `<label>.basecampapi.com` may put before the API domain. */
-private val APP_LABEL = Regex("^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$")
-
-/**
- * The app origin Basecamp itself writes some links on, derived from the
- * configured base URL: `https://<label>.basecamp.com` for a base on
- * `<label>.basecampapi.com`, otherwise null (no app origin; nothing is rewritten).
- */
-internal fun appOrigin(baseUrl: String): String? {
-    val base = parseAbsoluteUrl(baseUrl) ?: return null
-    val host = base.host.lowercase()
-    val label = host.removeSuffix(".basecampapi.com")
-    return if (label != host && APP_LABEL.matches(label)) "https://$label.basecamp.com" else null
-}
-
 /**
  * Validates [link] for an operation acting on links of [kind] whose paths end
  * in [pathSuffix], and returns the URL to send: the configured base URL's
  * origin followed by [link]'s path exactly as written (SPEC.md §24 "Link
- * Validation", steps 1–7).
+ * Validation", steps 1–7). [webOrigins] and [devHosts] are the client's
+ * [BasecampConfig.webOrigins] and normalized development hosts.
  *
  * The string is judged AS WRITTEN, before any parser repairs it, and the path
  * is cut from the raw string rather than read back from the parser, so a
@@ -48,6 +34,8 @@ internal fun validateLink(
     pathSuffix: String,
     baseUrl: String,
     accountId: String,
+    webOrigins: Set<String> = emptySet(),
+    devHosts: Set<String> = emptySet(),
 ): String {
     fun refuse(reason: String): Nothing {
         val shown = redactedLink(link)
@@ -90,13 +78,12 @@ internal fun validateLink(
     }
     val rawPath = link.substring(authorityEnd)
 
-    // 2–3. On the app origin Basecamp writes some links on, or on the configured
-    //    origin (compared as URLs: any letter case, a default port written or
-    //    not). Either way the request goes to the configured origin, with the
-    //    link's path as written.
-    val app = appOrigin(baseUrl)
-    if (!(app != null && isSameOrigin(link, app)) && !isSameOrigin(link, baseUrl)) {
-        refuse("not on the configured base URL's origin")
+    // 2–3. On the configured origin (compared as URLs: any letter case, a
+    //    default port written or not), one of its family, or a listed web
+    //    origin. Whichever it is, the request goes to the configured origin,
+    //    with the link's path as written.
+    if (!isSameOrigin(link, baseUrl) && originOf(link) !in acceptedOrigins(baseUrl, webOrigins, devHosts)) {
+        refuse("not on the configured base URL's origin or an accepted web origin")
     }
     val target = baseOrigin(baseUrl) + rawPath
 

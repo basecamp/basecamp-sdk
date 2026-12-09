@@ -245,8 +245,9 @@ module Basecamp
     # URLs on the base URL's origin resolve, and on every origin of its family:
     # a client on any production host (3.basecampapi.com, api.basecamp.com,
     # 3.basecamp.com, app.basecamp.com), over https on the default port,
-    # accepts all four. A staging or local bc3's app origin is passed in
-    # +origins:+.
+    # accepts all four. So do the config's +web_origins+, which is where a
+    # staging or local bc3's app origin belongs; +origins:+ adds to them for
+    # this call.
     #
     # @example
     #   resolved = account.resolve_url("https://app.basecamp.com/5951425/buckets/41/todos/1069")
@@ -263,7 +264,7 @@ module Basecamp
     # @raise [UsageError] for a malformed origin, before +url+ is read
     def resolve_url(url, origins: nil)
       UrlResolver.resolve(url, base_url: config.base_url, account_id: account_id, origins: origins, \
-        development_hosts: config.development_http_hosts)
+        development_hosts: config.development_http_hosts, web_origins: config.web_origins)
     end
 
     # Performs a GET request scoped to this account.

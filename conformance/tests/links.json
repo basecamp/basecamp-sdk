@@ -658,5 +658,127 @@
         "expected": "usage"
       }
     ]
+  },
+  {
+    "name": "Link: a link on a listed web origin is sent to the base URL's origin",
+    "description": "The path goes to the configured base URL whatever accepted origin the link was written on; the listed origin gets no request (SPEC §24 step 3).",
+    "operation": "UnsubscribeByLink",
+    "method": "DELETE",
+    "link": "https://app.example.test/999/buckets/5/recordings/42/subscription",
+    "configOverrides": {
+      "webOrigins": [
+        "https://app.example.test"
+      ]
+    },
+    "tags": [
+      "links",
+      "web-origins"
+    ],
+    "mockResponses": [
+      {
+        "status": 204
+      }
+    ],
+    "assertions": [
+      {
+        "type": "noError"
+      },
+      {
+        "type": "requestCount",
+        "expected": 1
+      },
+      {
+        "type": "requestMethod",
+        "expected": "DELETE"
+      },
+      {
+        "type": "requestPath",
+        "expected": "/999/buckets/5/recordings/42/subscription"
+      }
+    ]
+  },
+  {
+    "name": "Link: a subdomain of a listed web origin is refused before sending",
+    "description": "A listed origin matches exactly.",
+    "operation": "UnsubscribeByLink",
+    "method": "DELETE",
+    "link": "https://x.app.example.test/999/buckets/5/recordings/42/subscription",
+    "configOverrides": {
+      "webOrigins": [
+        "https://app.example.test"
+      ]
+    },
+    "tags": [
+      "links",
+      "security",
+      "web-origins"
+    ],
+    "mockResponses": [],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 0
+      },
+      {
+        "type": "errorCode",
+        "expected": "usage"
+      }
+    ]
+  },
+  {
+    "name": "Link: a listed web origin on another port is refused before sending",
+    "description": "The port is part of the origin.",
+    "operation": "UnsubscribeByLink",
+    "method": "DELETE",
+    "link": "https://app.example.test:8443/999/buckets/5/recordings/42/subscription",
+    "configOverrides": {
+      "webOrigins": [
+        "https://app.example.test"
+      ]
+    },
+    "tags": [
+      "links",
+      "security",
+      "web-origins"
+    ],
+    "mockResponses": [],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 0
+      },
+      {
+        "type": "errorCode",
+        "expected": "usage"
+      }
+    ]
+  },
+  {
+    "name": "Link: a listed web origin does not excuse a link for another account",
+    "description": "Every other check still applies to a link on a listed origin.",
+    "operation": "UnsubscribeByLink",
+    "method": "DELETE",
+    "link": "https://app.example.test/1234/buckets/5/recordings/42/subscription",
+    "configOverrides": {
+      "webOrigins": [
+        "https://app.example.test"
+      ]
+    },
+    "tags": [
+      "links",
+      "security",
+      "web-origins"
+    ],
+    "mockResponses": [],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 0
+      },
+      {
+        "type": "errorCode",
+        "expected": "usage"
+      }
+    ]
   }
 ]

@@ -89,7 +89,7 @@ notification's `unread_url`, a to-do's `completion_url` (SPEC §24). Each model 
 string and answers it as a typed link (`bookmark_link()`, `unread_link()`, …), and each
 operation that acts on a kind of link has a `_by_link` sibling that sends it there, through
 the same hooks, retries, error mapping, request options and executor as the id-addressed
-method. A link is checked first — on the API origin, in this account, of the right kind — and
+method. A link is checked first — on the client's Basecamp, in this account, of the right kind — and
 refused with a `usage` error before anything is sent or any executor is called. A link you stored is a link again with `BookmarkLink::new(stored)`.
 
 ```rust,no_run
@@ -103,6 +103,28 @@ account.my_notifications().mark_readable_read_by_link(&UnreadLink::new(stored)).
 # Ok(())
 # }
 ```
+
+Production needs no setup. A staging, beta or local Basecamp writes some links on
+a web host of its own, so list that web origin in [`web_origins`](crate::ClientBuilder::web_origins):
+
+```rust,no_run
+use basecamp_sdk::{Client, Config};
+
+# fn example() -> Result<(), basecamp_sdk::Error> {
+let config = Config::default().with_base_url("https://staging-api.example.com");
+let client = Client::builder(config)
+    .access_token("token")
+    .web_origins(["https://staging.example.com"])
+    .build()?;
+# Ok(())
+# }
+```
+
+An entry is a scheme and a host, with its port if it has one and no path, matched
+exactly; plain http needs localhost or a development host. `build` refuses a malformed
+one with `usage`.
+Nothing is ever sent to a listed origin: a link's request goes to the base URL's
+origin. URL resolving accepts the same list.
 
 ## Resolving Basecamp URLs
 
@@ -147,8 +169,9 @@ match account.resolve_url(url, &[])? {
 ```
 
 URLs on any production Basecamp host (`https://` on the default port: `3.basecampapi.com`,
-`api.basecamp.com`, `3.basecamp.com`, `app.basecamp.com`) resolve for a client on any of them (https, default port); pass a staging or
-local bc3's app origin in `origins` (`&["https://app.bc4-staging.com"]`). A plain `http`
+`api.basecamp.com`, `3.basecamp.com`, `app.basecamp.com`) resolve for a client on any of them (https, default port); list a staging or
+local bc3's app origin in `web_origins`, or pass it to one call in `origins`
+(`&["https://staging.example.com"]`). A plain `http`
 origin is accepted only for localhost or a [development host](crate::ClientBuilder::development_http_hosts).
 Paths the table does not know (collection pages, `edit` pages, a reply whose read needs its
 parent) are `Unrecognized`. A resolved account id is zero-padded to seven digits, as bc3

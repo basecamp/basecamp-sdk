@@ -222,7 +222,7 @@ class LinksTest < Minitest::Test
   def test_a_subscription_link_written_on_the_app_host_is_sent_to_the_api_host
     stub = stub_request(:delete, "#{API}/999/buckets/5/recordings/42/subscription").to_return(status: 204)
 
-    @account.subscriptions.unsubscribe_by_link(link: "https://3.basecamp.com/999/buckets/5/recordings/42/subscription")
+    @account.subscriptions.unsubscribe_by_link(link: "https://app.basecamp.com/999/buckets/5/recordings/42/subscription")
 
     assert_requested stub, times: 1
     assert_equal [ "DELETE #{API}/999/buckets/5/recordings/42/subscription" ], request_urls
