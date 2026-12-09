@@ -6,11 +6,12 @@ package com.basecamp.sdk
  * [ExecutorRequest.idempotent]), the caller's headers, values and
  * `configure`, and the Ktor client beneath, exactly as a client built with no
  * executor sends. The final response is returned whole, whatever its status,
- * save a redirect its redirect interceptor refuses (a write's with a
- * `Location`, on any origin; a hop down to http; SPEC §13 "Redirect
- * Handling"): that throws [BasecampException.Api] carrying the 3xx's status
- * and request id. Any other 3xx (one without a `Location`, say) is returned,
- * and a service maps it to the same error.
+ * save any redirect its redirect interceptor refuses (SPEC §13 "Redirect
+ * Handling": a write's, on any origin; a hop down to http; a bad `Location`
+ * or one hop too many, for example): that throws [BasecampException.Api]
+ * carrying the 3xx's status and request id. A 3xx the interceptor passes
+ * through (one without a `Location`, say) is returned, and a service maps it
+ * to the same error.
  *
  * It exists to be wrapped: an app that wants to log every request, or route
  * some operations to its own runtime and the rest to the SDK's, builds one and
