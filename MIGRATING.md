@@ -31,18 +31,20 @@ answered by a 307 now fails too, rather than being resent to the new
 
 The merge-safe schedule entry composites (`updateEntry`/`editEntry` and
 each SDK's spelling) now refuse, with a `usage` error and before the block
-runs or any PUT is sent, a read that carries a `recurrence_schedule` or an
-id other than the one addressed: what a stack that follows the GET's redirect
+runs or any PUT is sent, a read that carries a non-null `recurrence_schedule`
+or an id other than the one addressed: what a stack that follows the GET's redirect
 reads for a recurring entry is one occurrence. Where the stack follows no
 redirect (Python, Ruby, Rust), the GET's 302 surfaces first, as an
-`api_error`. Read an occurrence with
+`api_error`; so does a customized TypeScript read in a browser, sent with
+`redirect: "error"`, as a `network` error. Read an occurrence with
 `getEntryOccurrence`. This route has no write for a recurring entry:
 Basecamp answers its PUT with the 302, which `replaceEntry` now surfaces.
 
 Migration: code that relied on a redirected write succeeding catches the
 `api_error` (status 3xx) instead. Code that called `updateEntry` or
-`editEntry` on a recurring entry catches the `usage` error (Go, TypeScript,
-Swift, Kotlin) or the GET's 3xx `api_error` (Python, Ruby, Rust).
+`editEntry` on a recurring entry catches the `usage` error where the GET
+reaches the guard (Go, TypeScript, Swift, Kotlin), or the GET's own error
+where it does not (an `api_error` in Python, Ruby and Rust).
 
 ### A timeline event's `bucket` is a `TimelineBucket`, with no `type`
 
