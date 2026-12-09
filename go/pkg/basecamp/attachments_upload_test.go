@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/iotest"
 	"time"
@@ -827,54 +828,96 @@ func TestAttachmentsService_Upload_EmptyFilenameRefused(t *testing.T) {
 	}
 }
 
-// A 307 or 308 answering a streamed write surfaces as the api_error it is,
-// with its request id, even for a source that cannot be opened twice:
-// net/http builds the hop's body before CheckRedirect refuses the hop, and
-// must not open the source for a hop that is never sent (SPEC §13 "Redirect
-// Handling").
-func TestAttachmentsService_UploadDirectUpload_RedirectNeverReopensTheSource(t *testing.T) {
+// A 307 or 308 answering a streamed write is never followed, even for a
+// source that cannot be opened twice: net/http reopens the body for the hop
+// before CheckRedirect refuses it, so such a source surfaces its reopen error
+// rather than the 3xx, and nothing more is sent (SPEC §13 "Redirect
+// Handling"). A source that can be reopened gets the 3xx as an api_error.
+func TestAttachmentsService_UploadDirectUpload_RedirectIsNeverFollowed(t *testing.T) {
 	for _, status := range []int{http.StatusTemporaryRedirect, http.StatusPermanentRedirect} {
-		t.Run(fmt.Sprint(status), func(t *testing.T) {
-			var mu sync.Mutex
-			var seen []string
+		for _, reopenable := range []bool{true, false} {
+			t.Run(fmt.Sprint(status, "/reopenable=", reopenable), func(t *testing.T) {
+				var mu sync.Mutex
+				var seen []string
+				server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					_, _ = io.ReadAll(r.Body)
+					mu.Lock()
+					seen = append(seen, r.Method+" "+r.URL.String())
+					mu.Unlock()
+					w.Header().Set("Location", r.URL.Path+"?moved=1")
+					w.Header().Set("X-Request-Id", "req-3xx")
+					w.WriteHeader(status)
+				}))
+				defer server.Close()
+
+				var opens atomic.Int32
+				stream := StreamBody("image/png", 12, func() (io.ReadCloser, error) {
+					if opens.Add(1) > 1 && !reopenable {
+						return nil, errors.New("this stream cannot be reopened")
+					}
+					return io.NopCloser(strings.NewReader("hello upload")), nil
+				})
+				cfg := DefaultConfig()
+				cfg.BaseURL = server.URL
+				client := NewClient(cfg, &StaticTokenProvider{Token: "test-token"}, WithMaxRetries(3))
+				err := client.ForAccount("999").Attachments().UploadDirectUploadFromBody(context.Background(), directUploadSGID, stream)
+
+				if err == nil {
+					t.Fatal("err = nil, want the redirect refused")
+				}
+				if reopenable {
+					var apiErr *Error
+					if !errors.As(err, &apiErr) || apiErr.Code != CodeAPI || apiErr.HTTPStatus != status {
+						t.Fatalf("err = %v, want an api_error carrying %d", err, status)
+					}
+					if apiErr.RequestID != "req-3xx" {
+						t.Errorf("RequestID = %q, want the 3xx's X-Request-Id", apiErr.RequestID)
+					}
+				}
+				mu.Lock()
+				defer mu.Unlock()
+				if len(seen) != 1 {
+					t.Errorf("requests = %v, want only the PUT", seen)
+				}
+			})
+		}
+	}
+}
+
+// A retried streamed upload whose source fails to reopen fails before the
+// retry is sent: the server sees the first PUT alone, never a PUT whose body
+// breaks off mid-send. The reopenable control proves the 503 is retried.
+func TestAttachmentsService_UploadDirectUpload_RetryReopenFailureSendsNothing(t *testing.T) {
+	for _, reopenable := range []bool{true, false} {
+		t.Run(fmt.Sprint("reopenable=", reopenable), func(t *testing.T) {
+			var puts atomic.Int32
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				_, _ = io.ReadAll(r.Body)
-				mu.Lock()
-				seen = append(seen, r.Method+" "+r.URL.String())
-				mu.Unlock()
-				w.Header().Set("Location", r.URL.Path+"?moved=1")
-				w.Header().Set("X-Request-Id", "req-3xx")
-				w.WriteHeader(status)
+				puts.Add(1)
+				w.WriteHeader(http.StatusServiceUnavailable)
 			}))
 			defer server.Close()
 
-			opens := 0
+			var opens atomic.Int32
 			stream := StreamBody("image/png", 12, func() (io.ReadCloser, error) {
-				opens++
-				if opens > 1 {
-					return nil, errors.New("this stream cannot be reopened")
+				if opens.Add(1) > 1 && !reopenable {
+					return nil, errors.New("the file is gone")
 				}
 				return io.NopCloser(strings.NewReader("hello upload")), nil
 			})
 			cfg := DefaultConfig()
 			cfg.BaseURL = server.URL
-			client := NewClient(cfg, &StaticTokenProvider{Token: "test-token"}, WithMaxRetries(1))
+			client := NewClient(cfg, &StaticTokenProvider{Token: "test-token"}, WithMaxRetries(3), WithBaseDelay(time.Millisecond))
 			err := client.ForAccount("999").Attachments().UploadDirectUploadFromBody(context.Background(), directUploadSGID, stream)
-
-			var apiErr *Error
-			if !errors.As(err, &apiErr) || apiErr.Code != CodeAPI || apiErr.HTTPStatus != status {
-				t.Fatalf("err = %v, want an api_error carrying %d", err, status)
+			if err == nil {
+				t.Fatal("err = nil, want a failure")
 			}
-			if apiErr.RequestID != "req-3xx" {
-				t.Errorf("RequestID = %q, want the 3xx's X-Request-Id", apiErr.RequestID)
+			want := int32(1)
+			if reopenable {
+				want = 3
 			}
-			if opens != 1 {
-				t.Errorf("the source was opened %d times, want once", opens)
-			}
-			mu.Lock()
-			defer mu.Unlock()
-			if len(seen) != 1 {
-				t.Errorf("requests = %v, want only the PUT", seen)
+			if got := puts.Load(); got != want {
+				t.Errorf("server saw %d PUTs, want %d", got, want)
 			}
 		})
 	}

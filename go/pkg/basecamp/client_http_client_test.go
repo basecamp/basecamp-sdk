@@ -762,9 +762,8 @@ func (c closeCounter) Close() error {
 }
 
 // TestRedirect_RefusedResendClosesReopenedBody pins that a refused 307 does
-// not leak a body: net/http builds the hop's body before CheckRedirect
-// refuses it, and that body opens the source only when read, so the stream is
-// opened once, for the send, and closed.
+// not leak the body net/http reopened for the hop: every open of a stream
+// upload is closed.
 func TestRedirect_RefusedResendClosesReopenedBody(t *testing.T) {
 	p := newRedirectPair(t, func(foreign string) string { return foreign + "/elsewhere" })
 	p.api.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -786,8 +785,8 @@ func TestRedirect_RefusedResendClosesReopenedBody(t *testing.T) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.opens != 1 || s.closes != 1 {
-		t.Fatalf("stream opened %d times, closed %d; want one open, for the send, closed", s.opens, s.closes)
+	if s.opens < 2 || s.opens != s.closes {
+		t.Fatalf("stream opened %d times, closed %d; want the hop's reopen and every open closed", s.opens, s.closes)
 	}
 }
 

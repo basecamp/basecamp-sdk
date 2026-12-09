@@ -278,7 +278,7 @@ func (req *ExecutorRequest) NewHTTPRequest(ctx context.Context) (*http.Request, 
 			hr.Body = http.NoBody
 		}
 		b := req.Body
-		hr.GetBody = reopenLazily(b.Reader)
+		hr.GetBody = func() (io.ReadCloser, error) { return b.Reader() }
 	}
 	return hr, nil
 }
@@ -772,5 +772,5 @@ func prepareStreamBody(req *http.Request) {
 		req.GetBody = func() (io.ReadCloser, error) { return http.NoBody, nil }
 		return
 	}
-	req.GetBody = reopenLazily(rb.Reader)
+	req.GetBody = func() (io.ReadCloser, error) { return rb.Reader() }
 }

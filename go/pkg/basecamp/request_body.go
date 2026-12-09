@@ -30,9 +30,9 @@ type RequestBody struct {
 	// Path is a file source, opened afresh for each send.
 	Path string
 	// Open is a stream source. It may be called again for a resend (a retry
-	// attempt, a token-refresh replay, or a 307/308 an app executor follows;
-	// the SDK's own stack never follows a write's redirect), and must then
-	// yield the same bytes from the start.
+	// attempt, a token-refresh replay, a 307/308 redirect: net/http reopens
+	// the body for the hop before the SDK refuses it), and must then yield
+	// the same bytes from the start.
 	Open func() (io.ReadCloser, error)
 	// OnProgress, when set, is told how many bytes have been read for the
 	// send in progress, and the total when known (-1 otherwise). A resend
@@ -240,58 +240,4 @@ func knownEmpty(rb *RequestBody) bool {
 		return rb.sized && rb.Length == 0
 	}
 	return false
-}
-
-// reopenLazily is a GetBody that defers reopening the source until net/http
-// reads the body. net/http calls GetBody to build a 307 or 308 hop before
-// CheckRedirect sees it, and the SDK refuses every redirect of a write (SPEC
-// §13 "Redirect Handling"): an eager reopen would open a file or a caller's
-// stream for a hop never sent, and a source that cannot be reopened would
-// replace the 3xx, with its status and request id, by its open error. A resend
-// net/http makes itself (a request it never wrote on a reused connection)
-// reads the body, so it opens the source then.
-func reopenLazily(open func() (io.ReadCloser, error)) func() (io.ReadCloser, error) {
-	return func() (io.ReadCloser, error) { return &lazyBody{open: open}, nil }
-}
-
-type lazyBody struct {
-	open func() (io.ReadCloser, error)
-
-	mu     sync.Mutex
-	rc     io.ReadCloser
-	err    error
-	closed bool
-}
-
-func (l *lazyBody) reader() (io.ReadCloser, error) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if l.closed {
-		return nil, errors.New("basecamp: request body read after close")
-	}
-	if l.rc == nil && l.err == nil {
-		l.rc, l.err = l.open()
-		if l.err == nil && l.rc == nil {
-			l.err = errors.New("basecamp: request body reopen returned no stream")
-		}
-	}
-	return l.rc, l.err
-}
-
-func (l *lazyBody) Read(p []byte) (int, error) {
-	rc, err := l.reader()
-	if err != nil {
-		return 0, err
-	}
-	return rc.Read(p)
-}
-
-func (l *lazyBody) Close() error {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	l.closed = true
-	if l.rc != nil {
-		return l.rc.Close()
-	}
-	return nil
 }
