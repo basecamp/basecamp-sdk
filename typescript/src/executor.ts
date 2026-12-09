@@ -439,10 +439,11 @@ function retryConfigFor(request: ExecutorRequest): RetryConfig {
  * a wrapper's change to them stands. A request off `baseUrl`'s origin is
  * refused with `usage` before any credential is applied. A request
  * that outlives `requestTimeoutMs` rejects with {@link TimeoutError}, and a
- * failure to send with the SDK's `network` error, its cause kept. A redirect
- * the default transport refuses (a write's, on any origin, among others)
- * rejects with a non-retryable `api_error` carrying the 3xx's status and
- * request id where the response is readable; it never resolves. What the
+ * failure to send with the SDK's `network` error, its cause kept. A write's
+ * redirect, refused on any origin, rejects with a non-retryable `api_error`
+ * carrying the 3xx's status and request id where the response is readable;
+ * it never resolves. In a browser a read's refused redirect (a customized
+ * read sent with `redirect: "error"`) rejects as `network`. What the
  * auth strategy or `configure` throws is the app's own and rejects as thrown;
  * a client reads it as any executor's throw, so one shaped like a §13 outcome
  * reads as that outcome.
