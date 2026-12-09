@@ -11,7 +11,7 @@ what wrong behaviour you get if you ignore one. This file is that half.
 
 ---
 
-# Unreleased
+# v0.45.0
 
 ### Link methods take links on Basecamp's web hosts
 
