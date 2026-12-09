@@ -3333,7 +3333,9 @@ neither SDK sees the request leave on every engine, so a slow handshake leaves l
 TypeScript's body failures (a stall, a reset) reach the caller as undici's own stream error, not the
 SDK's, since the body is handed over as the platform's stream; Go counts the bytes its caller reads, which for a gzip-encoded answer net/http has decoded: the
 decoder can hold up to 32 KiB of output back, so a decoded rate under 32 KiB per 2 min (about
-270 B/s) reads as a stall; Rust's `Config::operation_deadline`, when the caller sets one, bounds the
+270 B/s) reads as a stall, and over HTTP/2 a body read that must send flow-control credit on a
+connection whose writes block waits in net/http's own write path, which the watchdog's cancellation
+does not interrupt; Rust's `Config::operation_deadline`, when the caller sets one, bounds the
 whole download, hop 2 included, as the caller's own cap; Swift inherits a derived session's `timeoutIntervalForResource` (7 days unless the
 app's own configuration shortened it, which is the app's choice for its own requests too); a caller's
 named transport (`signedDownloadFetch`, `signedDownloadTransport`, Python's `transport=`, Ruby's
