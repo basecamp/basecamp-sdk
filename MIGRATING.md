@@ -11,7 +11,7 @@ what wrong behaviour you get if you ignore one. This file is that half.
 
 ---
 
-# v0.43.0
+# Unreleased
 
 ### No SDK follows a redirect of a write
 
@@ -47,6 +47,8 @@ opaque redirect carries none). Code that called `updateEntry` or
 `editEntry` on a recurring entry catches the `usage` error where the GET
 reaches the guard (Go, TypeScript, Swift, Kotlin), or the GET's own error
 where it does not (an `api_error` in Python, Ruby and Rust).
+
+# v0.43.0
 
 ### A timeline event's `bucket` is a `TimelineBucket`, with no `type`
 
