@@ -269,10 +269,11 @@ func sanitizedRedirectRequest(
 
 /// The redirect policy of `URLSessionTransport`: a hop from https down to
 /// http is never followed (nil, so the 3xx surfaces), since it would send the
-/// request, and a 307/308's body, in plaintext; a same-origin hop is followed
-/// with the credential a read was sent with (`restoringCredentials`); a
-/// cross-origin hop is refused when `configure` ran, and otherwise followed
-/// with `Authorization` and the caller's header names stripped.
+/// request, and a 307/308's body, in plaintext; a write's same-origin hop is
+/// refused too; a read's same-origin hop is followed with the credential it was
+/// sent with (`restoringCredentials`); a cross-origin hop is refused when
+/// `configure` ran, and otherwise followed with `Authorization` and the
+/// caller's header names stripped.
 /// `redirectedFrom` is the URL that answered with the 3xx, `originalRequest`
 /// the request as the SDK sent it, and `chainLeftOrigin` whether an earlier hop
 /// of this task, or this one's source, was off the original origin.
@@ -282,6 +283,19 @@ func redirectRequest(
     originalRequest: URLRequest? = nil, chainLeftOrigin: Bool = false
 ) -> URLRequest? {
     if isDowngrade(from: redirectedFrom, to: request.url) {
+        return nil
+    }
+    // A write redirected on its own origin is not followed: the 3xx is its
+    // answer. bc3 302s a recurring schedule entry's PUT to its occurrence, which
+    // takes a PUT as a one-off edit of that occurrence, so a followed write
+    // could change what the caller never named, with whatever a same-origin hop
+    // keeps (the caller's headers, a cookie or a signature among them, or every
+    // header, where FoundationNetworking copies them); URLSession may also turn
+    // the hop into a GET, whose answer would read as the write's. A write's
+    // cross-origin hop is still followed, stripped of every credential below.
+    if let method = originalRequest?.httpMethod?.uppercased(), method != "GET", method != "HEAD",
+       let original = originalRequest?.url?.absoluteString, let target = request.url?.absoluteString,
+       isSameOrigin(target, original) {
         return nil
     }
     if refusesCrossOrigin, !isSameOriginRedirect(request, originalURL: originalURL) {
@@ -306,31 +320,19 @@ func redirectRequest(
 /// redirect is part of the same attempt, so it is sent with the credential that
 /// attempt was authenticated with rather than by running the strategy again.
 ///
-/// Only for a GET or HEAD, and only while the chain has stayed on the original
-/// origin (`chainLeftOrigin` false, and this hop's target same-origin with
-/// `originalRequest`):
-/// - A write is never authenticated on a redirect. bc3 302s a recurring
-///   entry's PUT to its occurrence, which takes a PUT as a one-off edit of that
-///   occurrence; URLSession may also turn the hop into a GET, whose answer would
-///   read as the write's. So a write's hop has the credential taken off, even
-///   where the stack left it on (FoundationNetworking copies the previous
-///   request's headers onto a redirect), and fails unauthenticated, as it
-///   always has on Apple platforms.
-/// - A chain that left the origin was stripped on the way out and never gets the
-///   credential back, on any later hop home: those hops were addressed by the
-///   other host.
+/// Only while the chain has stayed on the original origin (`chainLeftOrigin`
+/// false, and this hop's target same-origin with `originalRequest`): a chain
+/// that left it was stripped on the way out and never gets the credential back,
+/// on any later hop home, since those hops were addressed by the other host.
+/// And only for a GET or HEAD: a write's same-origin hop is refused
+/// (`redirectRequest`), and a write that left the origin stays stripped.
 func restoringCredentials(
     _ request: URLRequest, originalRequest: URLRequest?, authHeaderNames: Set<String>,
     chainLeftOrigin: Bool
 ) -> URLRequest {
     let method = originalRequest?.httpMethod?.uppercased() ?? "GET"
     let credentialNames = authHeaderNames.union(["authorization"])
-    guard method == "GET" || method == "HEAD" else {
-        var stripped = request
-        for name in credentialNames { stripped.setValue(nil, forHTTPHeaderField: name) }
-        return stripped
-    }
-    guard !chainLeftOrigin,
+    guard !chainLeftOrigin, method == "GET" || method == "HEAD",
           let originalRequest, let original = originalRequest.url?.absoluteString,
           let target = request.url?.absoluteString, isSameOrigin(target, original) else {
         return request
