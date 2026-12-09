@@ -286,6 +286,10 @@ class SameOriginTest {
                 assertEquals(status.value, e.httpStatus)
                 assertEquals(BasecampException.CODE_API, e.code)
                 assertEquals("req-3xx", e.requestId)
+                // The SDK's own refusal, not Ktor's default method check: a
+                // 3xx Ktor merely declined to follow would map to the same
+                // status and code.
+                assertTrue("does not follow a redirect of a POST" in e.message!!, e.message)
                 client.close()
             }
         }

@@ -2658,8 +2658,10 @@ redirect is never followed, Redirect Handling above): a same-origin hop
 keeps every header, and a cross-origin hop loses `Authorization` and the caller's headers,
 and is not followed at all when `configure` is set, as in Swift and Kotlin. In a browser,
 where a manual redirect is opaque and its target cannot be checked, a request carrying
-caller headers or a `configure` is sent with `redirect: "error"`, so a redirect fails
-closed as a `network` error, and a write is never followed (Redirect Handling above); an
+caller headers or a `configure` is a read sent with `redirect: "error"`, so a redirect
+fails closed as a `network` error; a write, customized or not, is sent with
+`redirect: "manual"`, and its redirect is a non-retryable `api_error` with no status or
+request id, both of which the browser hides (Redirect Handling above); an
 uncustomized read follows the browser's own policy,
 which drops `Authorization` across origins. (The download helpers are hand-written and do
 not take request options yet.)

@@ -248,12 +248,28 @@ export function createDefaultTransport(
   browser: () => boolean = () => isBrowserRuntime(),
   credentialHeaders: ReadonlySet<string> = new Set(),
 ): (request: Request) => Promise<Response> {
+  // A write's redirect is its answer, never a network failure, whatever path
+  // sent it unfollowed (a browser, `configure` asking for manual, a runtime
+  // whose fetch answers like a browser's): refused as terminal, so the retry
+  // loop never resends the write.
+  const send: FetchLike = async (request, init) => {
+    const response = await fetchImpl(request, init);
+    if (response.type === "opaqueredirect" && !isRead(request.method)) {
+      void response.body?.cancel().catch(() => {});
+      throw new BasecampError(
+        "api_error",
+        `A redirect answering a ${request.method.toUpperCase()} request was not followed: the SDK does not follow a redirect of a write (the platform hides its status)`,
+        { retryable: false },
+      );
+    }
+    return response;
+  };
   return async (request) => {
     const options = requestOptionsFor(request);
     // A request built not to be followed (a download's hop 1) goes out as it
     // is, and its 3xx comes back to the caller.
     if (request.redirect === "manual") {
-      const response = await fetchImpl(request, { redirect: "manual" });
+      const response = await send(request, { redirect: "manual" });
       // A browser's answer to it is opaque: no status, no Location to dispatch on.
       if (response.type === "opaqueredirect") {
         throw new TypeError("redirect could not be read: the platform returned an opaque redirect");
@@ -261,27 +277,15 @@ export function createDefaultTransport(
       return response;
     }
     if (browser()) {
-      if (!isRead(request.method)) {
-        // A browser follows a write's 302 as the write (a PUT stays a PUT),
-        // so a write goes out unfollowed. Its redirect comes back opaque (no
-        // status, Location or request id), but it is the write's answer, not
-        // a network failure: refused as terminal, so it is never resent.
-        const response = await fetchImpl(request, { redirect: "manual" });
-        if (response.type === "opaqueredirect") {
-          throw new BasecampError(
-            "api_error",
-            `A redirect answering a ${request.method.toUpperCase()} request was not followed: the SDK does not follow a redirect of a write (the browser hides its status)`,
-            { retryable: false },
-          );
-        }
-        return response;
-      }
+      // A browser follows a write's 302 as the write (a PUT stays a PUT), so
+      // a write goes out unfollowed; its opaque redirect is refused in `send`.
+      if (!isRead(request.method)) return send(request, { redirect: "manual" });
       // A customized read fails closed on any redirect.
       return customizes(request, options, credentialHeaders)
         ? fetchImpl(request, { redirect: "error" })
         : fetchImpl(request);
     }
-    return followManually(request, options, fetchImpl, credentialHeaders);
+    return followManually(request, options, send, credentialHeaders);
   };
 }
 

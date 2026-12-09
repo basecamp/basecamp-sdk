@@ -183,6 +183,22 @@ describe("default transport outside a browser", () => {
   });
 
 
+  it("a write's opaque redirect is a terminal api_error on every path, sent once", async () => {
+    for (const manual of [false, true]) {
+      const sent: Request[] = [];
+      const opaque = async (r: Request) => {
+        sent.push(r);
+        return Object.defineProperty(new Response(null, { status: 200 }), "type", { value: "opaqueredirect" });
+      };
+      const write = new Request(API + "/things.json", { method: "PUT", body: "{}", redirect: manual ? "manual" : "follow" });
+      const error = await transport(opaque)(write).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(BasecampError);
+      expect((error as BasecampError).code).toBe("api_error");
+      expect((error as BasecampError).retryable).toBe(false);
+      expect(sent).toHaveLength(1);
+    }
+  });
+
   it("an opaque redirect (a browser's fetch, misdetected) fails closed", async () => {
     const t = scripted([() => Response.redirect(API + "/x", 302)]);
     const opaque = async (r: Request, i?: RequestInit) => {

@@ -402,7 +402,7 @@ export class SchedulesService extends GeneratedSchedulesService {
     if (current.id !== entryId) {
       throw new BasecampError(
         "usage",
-        `The read of schedule entry ${entryId} answered for entry ${String(current.id)}; the merge-safe updateEntry/editEntry write back only the entry they read`,
+        `The read of schedule entry ${entryId} answered for entry ${JSON.stringify(current.id) ?? "(none)"}; the merge-safe updateEntry/editEntry write back only the entry they read`,
         { hint: "Use replaceEntry to write the entry deliberately." },
       );
     }
