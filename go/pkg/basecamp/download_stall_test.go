@@ -292,12 +292,26 @@ func (zeroReader) Read(p []byte) (int, error) {
 	return len(p), nil
 }
 
+// cancelOnceReached runs cancel once storage has taken a connection, so the
+// cancellation lands on hop 2 and never on hop 1.
+func cancelOnceReached(t *testing.T, storage *rawStorage, cancel func()) {
+	t.Helper()
+	go func() {
+		deadline := time.Now().Add(5 * time.Second)
+		for storage.accepted.Load() == 0 && time.Now().Before(deadline) {
+			time.Sleep(5 * time.Millisecond)
+		}
+		time.Sleep(50 * time.Millisecond)
+		cancel()
+	}()
+}
+
 func TestSignedHop_CallerCancelCauseProjectsToItsSentinel(t *testing.T) {
 	storage := newRawStorage(t, readsAndNeverAnswers)
 	ac := signedStallClient(t, storage.url("http"), time.Hour)
 
 	ctx, cancel := context.WithCancelCause(context.Background())
-	time.AfterFunc(100*time.Millisecond, func() { cancel(errors.New("the caller's own reason")) })
+	cancelOnceReached(t, storage, func() { cancel(errors.New("the caller's own reason")) })
 	_, err := ac.DownloadURL(ctx, anyDownload)
 	if err != context.Canceled {
 		t.Fatalf("got %v, want context.Canceled itself", err)
@@ -308,11 +322,14 @@ func TestSignedHop_CallerCancellationIsNotAStall(t *testing.T) {
 	storage := newRawStorage(t, readsAndNeverAnswers)
 	ac := signedStallClient(t, storage.url("http"), time.Hour)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
 	_, err := ac.DownloadURL(ctx, anyDownload)
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("got %v, want the caller's deadline", err)
+	}
+	if storage.accepted.Load() == 0 {
+		t.Fatal("the deadline ended hop 1; hop 2 never reached storage")
 	}
 	var te *signedTimeoutError
 	if errors.As(err, &te) {
@@ -332,7 +349,7 @@ func TestSignedHop_SiblingStallWhileAwaitingIsTheCallersCancellation(t *testing.
 	ac := signedStallClient(t, storage.url("http"), time.Hour)
 
 	ctx, cancel := context.WithCancelCause(context.Background())
-	time.AfterFunc(100*time.Millisecond, func() { cancel(siblingStall()) })
+	cancelOnceReached(t, storage, func() { cancel(siblingStall()) })
 	_, err := ac.DownloadURL(ctx, anyDownload)
 	if err != context.Canceled {
 		t.Fatalf("got %v, want context.Canceled itself", err)
@@ -388,7 +405,7 @@ func TestSignedTransportKeepsTheProcessLegacyDial(t *testing.T) {
 }
 
 func TestSignedTransportKeepsTheProcessDialerUnderTheConnectBound(t *testing.T) {
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	ln, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}

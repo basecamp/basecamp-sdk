@@ -3316,7 +3316,7 @@ wherever the SDK has one that hop 2 already honoured; Go's configured timeout is
 | SDK | Connect / TLS / proxy `CONNECT` | Answer, then body | Phase named |
 |---|---|---|---|
 | Go | dial 30 s and TLS 10 s on `newSignedTransport`; net/http's own one-minute `CONNECT` bound | a stall watchdog, 2 min with no bytes, armed before the dial; over the body it runs only inside the caller's `Read` | yes |
-| TypeScript | in Node, undici's connect timeout, 10 s for TCP and TLS together; the SDK's `requestTimeoutMs` until headers covers all three | `requestTimeoutMs` until headers; then, in Node, undici's `bodyTimeout` (300 s idle, paused while the caller isn't reading) | no |
+| TypeScript | in Node, undici's connect timeout, 10 s for TCP and TLS together; the SDK's `requestTimeoutMs` until headers covers all three | `requestTimeoutMs` until headers; then, in Node, undici's `bodyTimeout` (300 s idle, paused only while the stream applies backpressure, so time a caller spends before reading an answer smaller than undici's buffer still counts) | no |
 | Python | httpx `connect` (TCP and TLS); a proxy `CONNECT` under `write`/`read` | httpx `read`, per socket read | no |
 | Ruby | Net::HTTP `open_timeout` (TCP, then TLS, each its own budget); `CONNECT` under `read`/`write` | `read_timeout`, per read wait | no |
 | Swift | `timeoutInterval`, URLSession's idle timer, over every phase | the same | no |

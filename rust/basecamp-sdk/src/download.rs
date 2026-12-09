@@ -600,6 +600,22 @@ fn hop_two_timed_out(origin: &str, phase: &str) -> Error {
 /// A hop-2 body read whole, up to `limit` bytes, each piece given `idle` to arrive: the
 /// bound is on silence, never on the read as a whole. A transport's failure keeps only the
 /// origin, and whether it was a timeout (SPEC §9).
+/// Yields to the executor once, so an enclosing deadline is polled: tokio's own
+/// `yield_now` needs its `rt` feature, which the SDK does not require.
+async fn yield_once() {
+    let mut yielded = false;
+    std::future::poll_fn(|cx| {
+        if yielded {
+            std::task::Poll::Ready(())
+        } else {
+            yielded = true;
+            cx.waker().wake_by_ref();
+            std::task::Poll::Pending
+        }
+    })
+    .await;
+}
+
 async fn collect_within(
     mut body: Body,
     limit: usize,
@@ -642,7 +658,7 @@ async fn collect_within(
             if until.is_some_and(|at| tokio::time::Instant::now() >= at) {
                 return Err(hop_two_timed_out(origin, BODY_PHASE));
             }
-            tokio::task::yield_now().await;
+            yield_once().await;
             continue;
         }
         until = rearm();
