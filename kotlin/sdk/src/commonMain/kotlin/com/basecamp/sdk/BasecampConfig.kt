@@ -27,7 +27,10 @@ data class BasecampConfig(
      * Request timeout, per attempt, on the client the SDK builds. With a
      * caller's own HttpClient its HttpTimeout applies instead, and this bounds
      * only a download's second hop, which the SDK sends on that client's
-     * engine alone (SPEC §14 "Hop Transports").
+     * engine alone (SPEC §14 "Hop Transports"). On that second hop, whatever
+     * the client, it is an idle bound, not a cap on the whole request: it
+     * bounds the wait for the storage host's answer and each stall in the
+     * file's body, so a large file on a slow but progressing link completes.
      */
     val timeout: Duration = DEFAULT_TIMEOUT,
     /** Maximum retry attempts for GET requests. */

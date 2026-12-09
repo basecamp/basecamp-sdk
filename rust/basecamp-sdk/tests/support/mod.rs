@@ -211,6 +211,102 @@ pub async fn unanswering_address() -> Unanswering {
     Unanswering { address, task }
 }
 
+/// How a [`storage`] server answers a download's second hop.
+#[derive(Clone, Copy)]
+pub enum Serve {
+    /// Reads the request and never answers.
+    Hold,
+    /// Sends headers, then `chunks` chunks of `size` bytes, one every `every`.
+    Dribble {
+        chunks: usize,
+        size: usize,
+        every: Duration,
+    },
+    /// Sends headers declaring more than it sends, then `chunks` chunks, then stalls.
+    Stall {
+        chunks: usize,
+        size: usize,
+        every: Duration,
+    },
+}
+
+/// A storage host on a real loopback socket, for a download's second hop: it reads each
+/// request to the end of its headers and answers as `serve` says. Connections are served
+/// one at a time and held by the task, so a held one stays open until the guard drops.
+pub async fn storage(serve: Serve) -> Storage {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let task = tokio::spawn(async move {
+        while let Ok((mut stream, _)) = listener.accept().await {
+            let _ = stream.set_nodelay(true);
+            let mut request = Vec::new();
+            let mut buffer = [0u8; 1024];
+            while !request.windows(4).any(|window| window == b"\r\n\r\n") {
+                match stream.read(&mut buffer).await {
+                    Ok(0) | Err(_) => break,
+                    Ok(read) => request.extend_from_slice(&buffer[..read]),
+                }
+            }
+            let (chunks, size, every, declared) = match serve {
+                Serve::Hold => {
+                    std::future::pending::<()>().await;
+                    unreachable!()
+                }
+                Serve::Dribble {
+                    chunks,
+                    size,
+                    every,
+                } => (chunks, size, every, chunks * size),
+                Serve::Stall {
+                    chunks,
+                    size,
+                    every,
+                } => (chunks, size, every, (chunks + 1) * size),
+            };
+            let head = format!(
+                "HTTP/1.1 200 OK\r\ncontent-type: application/octet-stream\r\ncontent-length: {declared}\r\nconnection: close\r\n\r\n"
+            );
+            if stream.write_all(head.as_bytes()).await.is_err() {
+                continue;
+            }
+            for _ in 0..chunks {
+                tokio::time::sleep(every).await;
+                if stream.write_all(&vec![b'x'; size]).await.is_err() {
+                    break;
+                }
+                let _ = stream.flush().await;
+            }
+            if declared > chunks * size {
+                std::future::pending::<()>().await;
+            }
+        }
+    });
+    Storage { address, task }
+}
+
+/// The guard [`storage`] returns; dropping it closes the listener and any held connection.
+pub struct Storage {
+    pub address: std::net::SocketAddr,
+    task: tokio::task::JoinHandle<()>,
+}
+
+impl Storage {
+    /// A signed URL on this host, its signature a credential the tests look for.
+    pub fn signed_url(&self) -> String {
+        format!(
+            "http://{}/signed/logo.png?X-Amz-Signature=SECRET",
+            self.address
+        )
+    }
+}
+
+impl Drop for Storage {
+    fn drop(&mut self) {
+        self.task.abort();
+    }
+}
+
 /// The guard [`unanswering_address`] returns; dropping it frees the port.
 pub struct Unanswering {
     pub address: std::net::SocketAddr,

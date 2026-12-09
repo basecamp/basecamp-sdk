@@ -178,11 +178,17 @@ A download's second hop is the exception (SPEC §14 "Hop Transports"). Hop 1, th
 authenticated API GET, goes on your client like any API request; the signed storage URL it
 redirects to is itself the credential, so hop 2 never goes on a client given to
 [`ClientBuilder::http_client`], which may add credentials, cookies or headers of its own.
-It goes out bare on a client the SDK builds with the configured timeout, or on one you name
-with [`ClientBuilder::signed_download_client`]. Name one to keep your proxy, root
-certificates or pinning on hop 2 (build a second [`ReqwestClient`](crate::http::ReqwestClient)
-from the same settings, minus any default headers), or to download at all without the
-`reqwest` feature: with neither, a download that redirects fails with `usage`.
+It goes out bare on a client the SDK builds, or on one you name with
+[`ClientBuilder::signed_download_client`]. Name one to keep your proxy, root certificates or
+pinning on hop 2 (build a second [`ReqwestClient`](crate::http::ReqwestClient) from the same
+settings, minus any default headers), or to download at all without the `reqwest` feature:
+with neither, a download that redirects fails with `usage`.
+
+Hop 2 is bounded where nothing arrives, never as a whole: the configured timeout bounds the
+wait for the storage host to answer and each wait for the next piece of the file, on
+whichever client carries it, so a large file on a slow link that keeps arriving downloads.
+A total timeout set on a client you name still applies to it, so leave one off that client
+(`connect_timeout` bounds its connection without capping the download).
 
 ```rust,no_run
 use basecamp_sdk::http::ReqwestClient;
@@ -190,15 +196,12 @@ use basecamp_sdk::{Client, Config};
 
 fn build(token: &str) -> Result<Client, Box<dyn std::error::Error>> {
     let proxy = reqwest::Proxy::all("http://proxy.internal:3128")?;
-    let settings = || {
-        reqwest::Client::builder()
-            .proxy(proxy.clone())
-            .timeout(std::time::Duration::from_secs(30))
-    };
+    let timeout = std::time::Duration::from_secs(30);
+    let settings = || reqwest::Client::builder().proxy(proxy.clone());
     Client::builder(Config::default())
         .access_token(token)
-        .http_client(ReqwestClient::from_builder(settings())?)
-        .signed_download_client(ReqwestClient::from_builder(settings())?)
+        .http_client(ReqwestClient::from_builder(settings().timeout(timeout))?)
+        .signed_download_client(ReqwestClient::from_builder(settings().connect_timeout(timeout))?)
         .build()
         .map_err(Into::into)
 }

@@ -8,13 +8,25 @@ import com.basecamp.sdk.http.safeOnRequestEnd
 import com.basecamp.sdk.http.safeOnRequestStart
 import com.basecamp.sdk.http.safeOnRetry
 import io.ktor.client.*
+import io.ktor.client.network.sockets.ConnectTimeoutException
+import io.ktor.client.network.sockets.SocketTimeoutException
 import io.ktor.client.plugins.HttpRequestTimeoutException
+import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.plugins.HttpTimeoutConfig
 import io.ktor.client.plugins.ResponseException
 import io.ktor.client.request.*
 import io.ktor.client.statement.*
 import io.ktor.http.*
+import io.ktor.utils.io.ByteReadChannel
+import io.ktor.utils.io.readAvailable
 import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * SPEC §14's declared hop-1 retry set for downloads — never 500, which stays
@@ -232,7 +244,7 @@ private suspend fun AccountClient.completeDownload(
             // transport failure below.
             val client = hop2Client()
             try {
-                fetchSigned(client, resolvedLocation, rawURL)
+                fetchSigned(client, resolvedLocation, rawURL, parent.config.timeout.takeIf { it.isFinite() }?.inWholeMilliseconds)
             } finally {
                 if (closeHop2Client) client.close()
             }
@@ -270,50 +282,156 @@ private suspend fun AccountClient.completeDownload(
     }
 }
 
-/** Hop 2 (SPEC §14 step 4): the signed URL, bare, on [client], read whole. */
-private suspend fun fetchSigned(client: HttpClient, resolvedLocation: String, rawURL: String): DownloadResult {
-    // Hop 2: fetch from signed URL (no auth, no hooks)
-    val signedResponse: HttpResponse
+/**
+ * The phases of hop 2 where no bytes move, each bounded by the configured
+ * timeout (SPEC §14 "Hop Transports"), and the message a stall in each
+ * surfaces with. None renders the signed URL, which is a credential.
+ */
+private enum class StorageHopPhase(val message: String) {
+    Connect("Download timed out connecting to the storage service"),
+    Answer("Download timed out waiting for the storage service to answer"),
+    Body("Download stalled reading the file from the storage service"),
+}
+
+/** The SDK's own idle bound fired in [phase]: carries no URL, no cause, no trace. */
+private class StorageHopStalled(val phase: StorageHopPhase) : Exception(phase.message) {
+    override fun fillInStackTrace(): Throwable = this
+}
+
+/**
+ * Installs hop 2's transport budgets (SPEC §14 "Hop Transports") on a hop-2
+ * client: connect and socket idle bounded by [idleTimeoutMs] (unbounded when
+ * null), and never a whole-request cap, so a large file on a slow but
+ * progressing link completes. Installed even when every value is infinite:
+ * a request carrying the HttpTimeout capability is one CIO arms no 15 s
+ * request timeout of its own for (Ktor 3.6.1 CIO `getRequestTimeout`).
+ * The engine's budgets cover connect and TLS where it honors them;
+ * [fetchSigned] enforces the idle bound itself, so it holds on any engine.
+ */
+internal fun HttpClientConfig<*>.installStorageHopTimeout(idleTimeoutMs: Long?) {
+    val idle = idleTimeoutMs ?: HttpTimeoutConfig.INFINITE_TIMEOUT_MS
+    install(HttpTimeout) {
+        requestTimeoutMillis = HttpTimeoutConfig.INFINITE_TIMEOUT_MS
+        connectTimeoutMillis = idle
+        socketTimeoutMillis = idle
+    }
+}
+
+/**
+ * Hop 2 (SPEC §14 step 4): the signed URL, bare, on [client], read whole.
+ *
+ * Bounded by [idleTimeoutMs] wherever no bytes move and never as a whole: a
+ * timer bounds the wait for the answer (connect, TLS and the response
+ * headers, as one budget) and is disarmed once the headers arrive; then each
+ * read of the body is bounded afresh, so only a body that stops for the
+ * bound fails. Null (an infinite configured timeout) arms nothing.
+ */
+private suspend fun fetchSigned(
+    client: HttpClient,
+    resolvedLocation: String,
+    rawURL: String,
+    idleTimeoutMs: Long?,
+): DownloadResult {
+    var phase = StorageHopPhase.Answer
     try {
-        signedResponse = client.request(resolvedLocation) {
-            method = HttpMethod.Get
-            // No auth, no User-Agent — bare request
+        return coroutineScope {
+            val answerTimer = idleTimeoutMs?.let { ms ->
+                launch {
+                    delay(ms)
+                    throw StorageHopStalled(StorageHopPhase.Answer)
+                }
+            }
+            try {
+                // No auth, no User-Agent — bare request
+                client.prepareRequest(resolvedLocation) { method = HttpMethod.Get }.execute { signedResponse ->
+                    answerTimer?.cancel()
+                    phase = StorageHopPhase.Body
+
+                    // The client above does not follow, so a redirect lands
+                    // here: the signed URL is the one destination the API host
+                    // named, and its Location is never dialled (#805).
+                    if (signedResponse.status.value in REDIRECT_STATUSES) {
+                        throw BasecampException.Api(
+                            "redirect ${signedResponse.status.value} on the signed download hop is not followed",
+                            signedResponse.status.value,
+                        )
+                    }
+
+                    if (signedResponse.status.value !in 200..299) {
+                        throw BasecampException.Api(
+                            "download failed with status ${signedResponse.status.value}",
+                            signedResponse.status.value,
+                        )
+                    }
+
+                    DownloadResult(
+                        body = readIdleBounded(signedResponse.bodyAsChannel(), idleTimeoutMs),
+                        contentType = signedResponse.headers[HttpHeaders.ContentType] ?: "",
+                        contentLength = parseContentLength(signedResponse.headers[HttpHeaders.ContentLength]),
+                        filename = filenameFromURL(rawURL),
+                    )
+                }
+            } finally {
+                answerTimer?.cancel()
+            }
         }
-    } catch (e: CancellationException) {
+    } catch (e: BasecampException) {
         throw e
+    } catch (e: StorageHopStalled) {
+        throw BasecampException.Network(message = e.phase.message, cause = null)
+    } catch (e: CancellationException) {
+        // The caller's own cancellation (or an enclosing withTimeout) is
+        // terminal and propagates raw. One that ends the call while this
+        // coroutine is still active is the transport's own: an engine that
+        // cancels the call when its timeout fires.
+        if (!currentCoroutineContext().isActive) throw e
+        throw storageHopFailure(e, phase)
     } catch (e: Exception) {
-        // SPEC §9: the transport error renders the signed URL —
-        // fixed message, no cause chained. Cancellation was
-        // rethrown raw above, so nothing here needs the chain.
-        throw BasecampException.Network(
-            message = "Download failed",
-            cause = null,
-        )
+        throw storageHopFailure(e, phase)
     }
+}
 
-    // The client above does not follow, so a redirect lands here: the
-    // signed URL is the one destination the API host named, and
-    // its Location is never dialled (#805).
-    if (signedResponse.status.value in REDIRECT_STATUSES) {
-        throw BasecampException.Api(
-            "redirect ${signedResponse.status.value} on the signed download hop is not followed",
-            signedResponse.status.value,
-        )
+/**
+ * SPEC §9: the transport's errors render the signed URL, so hop 2's failure
+ * is a fixed message naming at most the phase, with no cause chained. Only
+ * the exception types are read, never their text.
+ */
+private fun storageHopFailure(e: Throwable, phase: StorageHopPhase): BasecampException.Network {
+    val timedOut = generateSequence(e) { it.cause }.take(8).firstNotNullOfOrNull {
+        when (it) {
+            is ConnectTimeoutException -> StorageHopPhase.Connect
+            is SocketTimeoutException, is HttpRequestTimeoutException, is TimeoutCancellationException -> phase
+            else -> null
+        }
     }
+    return BasecampException.Network(message = timedOut?.message ?: "Download failed", cause = null)
+}
 
-    if (signedResponse.status.value !in 200..299) {
-        throw BasecampException.Api(
-            "download failed with status ${signedResponse.status.value}",
-            signedResponse.status.value,
-        )
+/** [channel] read to its end, each read bounded afresh by [idleTimeoutMs] (none when null). */
+private suspend fun readIdleBounded(channel: ByteReadChannel, idleTimeoutMs: Long?): ByteArray {
+    val chunks = mutableListOf<ByteArray>()
+    var total = 0
+    val buffer = ByteArray(64 * 1024)
+    while (true) {
+        val read = if (idleTimeoutMs == null) {
+            channel.readAvailable(buffer, 0, buffer.size)
+        } else {
+            withTimeoutOrNull(idleTimeoutMs) { channel.readAvailable(buffer, 0, buffer.size) }
+                ?: throw StorageHopStalled(StorageHopPhase.Body)
+        }
+        if (read < 0) break
+        if (read > 0) {
+            chunks += buffer.copyOf(read)
+            total += read
+        }
     }
-
-    return DownloadResult(
-        body = signedResponse.readRawBytes(),
-        contentType = signedResponse.headers[HttpHeaders.ContentType] ?: "",
-        contentLength = parseContentLength(signedResponse.headers[HttpHeaders.ContentLength]),
-        filename = filenameFromURL(rawURL),
-    )
+    val body = ByteArray(total)
+    var at = 0
+    for (chunk in chunks) {
+        chunk.copyInto(body, at)
+        at += chunk.size
+    }
+    return body
 }
 
 /**

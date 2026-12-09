@@ -11,6 +11,8 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import io.ktor.utils.io.ByteReadChannel
+import io.ktor.utils.io.writeFully
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import java.net.InetSocketAddress
@@ -80,7 +82,67 @@ class InjectedClientDownloadJvmTest {
         val http = slowHops(hop1Ms = 0, hop2Ms = 2_000)
         val client = client(http, 100.milliseconds)
         val e = assertFailsWith<BasecampException.Network> { client.forAccount("12345").downloadURL(url) }
-        assertEquals("Download failed", e.message, "the hop-2 transport failure, signed URL unrendered")
+        // MockEngine honors no HttpTimeout budget, so this is the SDK's own
+        // idle bound holding on an engine that enforces none.
+        assertEquals(
+            "Download timed out waiting for the storage service to answer", e.message,
+            "the hop-2 stall, its phase named, signed URL unrendered",
+        )
+        client.close()
+        http.close()
+    }
+
+    /**
+     * A caller's client whose engine (MockEngine, which honors no HttpTimeout
+     * budget) answers hop 2's headers at once and then writes the body through
+     * [feed]: what bounds the body here is the SDK's own per-read bound.
+     */
+    private fun bodyFedBy(feed: suspend (io.ktor.utils.io.ByteWriteChannel) -> Unit) =
+        HttpClient(MockEngine { request ->
+            if (request.url.host == "storage.example") {
+                val channel = io.ktor.utils.io.ByteChannel(autoFlush = true)
+                kotlinx.coroutines.GlobalScope.launch { feed(channel) }
+                respond(channel, HttpStatusCode.OK)
+            } else {
+                respond(ByteReadChannel(""), HttpStatusCode.Found, headersOf(HttpHeaders.Location, "$signed?X-Amz-Signature=SECRET"))
+            }
+        })
+
+    @Test
+    fun theSdkBoundsAStalledHopTwoBodyOnAnEngineThatEnforcesNone() = runBlocking {
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val http = bodyFedBy { channel ->
+            channel.writeFully("first-chunk".encodeToByteArray())
+            gate.await() // never closed while the download waits
+            channel.flushAndClose()
+        }
+        val client = client(http, 200.milliseconds)
+        val started = kotlin.time.TimeSource.Monotonic.markNow()
+        val e = assertFailsWith<BasecampException.Network> { client.forAccount("12345").downloadURL(url) }
+        gate.complete(Unit)
+        kotlin.test.assertTrue(started.elapsedNow() < 2_000.milliseconds, "within the bound: ${started.elapsedNow()}")
+        assertEquals("Download stalled reading the file from the storage service", e.message)
+        assertNull(e.cause)
+        kotlin.test.assertFalse("SECRET" in e.stackTraceToString())
+        client.close()
+        http.close()
+    }
+
+    @Test
+    fun aProgressingHopTwoBodyOutlastsTheBoundOnAnEngineThatEnforcesNone() = runBlocking {
+        val chunk = ByteArray(512) { 7 }
+        val http = bodyFedBy { channel ->
+            repeat(12) {
+                delay(50)
+                channel.writeFully(chunk)
+            }
+            channel.flushAndClose()
+        }
+        val client = client(http, 200.milliseconds)
+        val started = kotlin.time.TimeSource.Monotonic.markNow()
+        val result = client.forAccount("12345").downloadURL(url)
+        kotlin.test.assertTrue(started.elapsedNow() > 400.milliseconds, "the body outlasted the bound: ${started.elapsedNow()}")
+        assertEquals(12 * 512, result.body.size)
         client.close()
         http.close()
     }

@@ -30,6 +30,20 @@ impl ReqwestClient {
         ReqwestClient::from_builder(reqwest::Client::builder().timeout(timeout))
     }
 
+    /// The client a download's signed second hop goes out on when none is named (SPEC §14
+    /// "Hop Transports"): bare, and with no bound on the request as a whole, so a large file
+    /// on a slow link that keeps arriving downloads. `idle` bounds the connection — TCP, TLS
+    /// and a proxy's CONNECT together, reqwest having no knob for each — and the SDK bounds
+    /// the wait for the answer and each piece of the body by the same timeout itself.
+    pub(crate) fn for_signed_download(idle: Duration) -> Result<ReqwestClient, Error> {
+        let builder = reqwest::Client::builder().connect_timeout(idle);
+        // reqwest's 30 s `TCP_USER_TIMEOUT` would end a connection whose data goes
+        // unacknowledged sooner than a longer configured timeout would.
+        #[cfg(any(target_os = "android", target_os = "fuchsia", target_os = "linux"))]
+        let builder = builder.tcp_user_timeout(idle.max(Duration::from_secs(30)));
+        ReqwestClient::from_builder(builder)
+    }
+
     /// A client built from settings of the caller's own — a proxy, a root certificate, a
     /// timeout. Two settings the builder carries are replaced, because each would act
     /// beneath the SDK where it cannot see: redirects are never followed (the SDK follows

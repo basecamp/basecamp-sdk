@@ -401,21 +401,13 @@ impl AccountClient {
             .uri(target.as_str())
             .body(Bytes::new())
             .map_err(|error| Error::usage(format!("request could not be built: {error}")))?;
-        // The configured timeout bounds the whole hop, send and body read, whatever client
-        // carries it; the operation deadline bounds it from above.
-        let timeout = self.config().timeout;
-        let hop = async {
-            match tokio::time::timeout(
-                timeout,
-                self.hop_two_on(&*transport, request, target, filename, deadline),
-            )
+        // The configured timeout bounds each wait in which nothing arrives — until the
+        // answer's headers, then between pieces of the body — whatever client carries the
+        // hop, and never the hop as a whole: a large file on a slow link that keeps
+        // arriving downloads. The operation deadline bounds it from above.
+        deadline
+            .bound(self.hop_two_on(&*transport, request, target, filename, deadline))
             .await
-            {
-                Ok(outcome) => outcome,
-                Err(_) => Err(Error::network_at(&origin).timed_out()),
-            }
-        };
-        deadline.bound(hop).await
     }
 
     async fn hop_two_on(
@@ -427,18 +419,22 @@ impl AccountClient {
         deadline: &Deadline,
     ) -> Result<DownloadResult, Error> {
         let origin = origin_of(target.as_str());
-        let response = deadline
-            .bound(transport.send(request))
-            .await
-            .map_err(|error| {
-                if error.is_deadline_exceeded() {
-                    error
-                } else if error.is_timeout() {
-                    Error::network_at(&origin).timed_out()
-                } else {
-                    Error::network_at(&origin)
+        let timeout = self.config().timeout;
+        // Until the answer's headers: connect, TLS, a proxy's CONNECT and the wait for the
+        // storage host to answer share one configured timeout. A transport's own account of
+        // a failure may render the signed URL (SPEC §9): only the origin survives.
+        let answer = async {
+            match tokio::time::timeout(timeout, transport.send(request)).await {
+                Ok(Ok(response)) => Ok(response),
+                Ok(Err(error)) if error.is_deadline_exceeded() => Err(error),
+                Ok(Err(error)) if error.is_timeout() => {
+                    Err(hop_two_timed_out(&origin, send_phase(&error)))
                 }
-            })?;
+                Ok(Err(_)) => Err(Error::network_at(&origin)),
+                Err(_) => Err(hop_two_timed_out(&origin, ANSWER_PHASE)),
+            }
+        };
+        let response = deadline.bound(answer).await?;
         let status = response.status();
         if REDIRECTS.contains(&status.as_u16()) {
             return Err(Error::new(
@@ -454,7 +450,7 @@ impl AccountClient {
             )
             .with_status(status.as_u16()));
         }
-        self.read_download(target, filename, response, deadline)
+        self.read_download_within(target, filename, response, deadline, Some(timeout))
             .await
     }
 
@@ -465,6 +461,20 @@ impl AccountClient {
         response: Response<Body>,
         deadline: &Deadline,
     ) -> Result<DownloadResult, Error> {
+        self.read_download_within(url, filename, response, deadline, None)
+            .await
+    }
+
+    /// Reads a download's body; with `idle`, a wait that long for the next piece of it fails
+    /// the read as a timed-out network error (hop 2, SPEC §14 "Hop Transports").
+    async fn read_download_within(
+        &self,
+        url: &Url,
+        filename: String,
+        response: Response<Body>,
+        deadline: &Deadline,
+        idle: Option<Duration>,
+    ) -> Result<DownloadResult, Error> {
         let content_type = response
             .headers()
             .get("content-type")
@@ -474,22 +484,29 @@ impl AccountClient {
         let declared = response.body().content_length();
         let limit = self.config().max_response_body_bytes;
         let origin = origin_of(url.as_str());
-        let body = deadline
-            .bound(
-                response
-                    .into_body()
-                    .collect(limit, || Error::response_too_large(limit)),
-            )
-            .await
-            .map_err(|error| {
-                // A transport's account of a failing read may render the URL it was
-                // reading, which on hop 2 is a credential (SPEC §9): only the origin survives.
-                if error.code() == ErrorCode::Network && !error.is_deadline_exceeded() {
-                    Error::network_at(&origin)
-                } else {
-                    error
-                }
-            })?;
+        let body = match idle {
+            Some(idle) => {
+                deadline
+                    .bound(collect_within(response.into_body(), limit, idle, &origin))
+                    .await?
+            }
+            None => deadline
+                .bound(
+                    response
+                        .into_body()
+                        .collect(limit, || Error::response_too_large(limit)),
+                )
+                .await
+                .map_err(|error| {
+                    // A transport's account of a failing read may render the URL it was
+                    // reading (SPEC §9): only the origin survives.
+                    if error.code() == ErrorCode::Network && !error.is_deadline_exceeded() {
+                        Error::network_at(&origin)
+                    } else {
+                        error
+                    }
+                })?,
+        };
         let content_length = match declared {
             Some(length) => i64::try_from(length).unwrap_or(-1),
             None => i64::try_from(body.len()).unwrap_or(-1),
@@ -550,6 +567,64 @@ fn projected(error: &Error, url: &Url) -> Error {
         }
     } else {
         error.duplicate()
+    }
+}
+
+/// What a hop-2 send was doing when its configured timeout ran out.
+const ANSWER_PHASE: &str = "timed out waiting for the storage service to answer";
+
+/// The phase a transport's own timeout of a hop-2 send names: connecting, when the shipped
+/// client says so, else waiting for the answer.
+fn send_phase(error: &Error) -> &'static str {
+    #[cfg(feature = "reqwest")]
+    if error
+        .find_source::<reqwest::Error>()
+        .is_some_and(reqwest::Error::is_connect)
+    {
+        return "timed out connecting to the storage service";
+    }
+    let _ = error;
+    ANSWER_PHASE
+}
+
+/// A hop-2 timeout: the SDK's network error, timed out and retryable as any is (hop 2 is
+/// still never retried), naming the storage host's origin and the phase, and nothing of
+/// the signed URL past its origin (SPEC §9).
+fn hop_two_timed_out(origin: &str, phase: &str) -> Error {
+    Error::network_at(origin).timed_out().with_hint(phase)
+}
+
+/// A hop-2 body read whole, up to `limit` bytes, each piece given `idle` to arrive: the
+/// bound is on silence, never on the read as a whole. A transport's failure keeps only the
+/// origin, and whether it was a timeout (SPEC §9).
+async fn collect_within(
+    mut body: Body,
+    limit: usize,
+    idle: Duration,
+    origin: &str,
+) -> Result<Bytes, Error> {
+    if body
+        .content_length()
+        .is_some_and(|length| length > limit as u64)
+    {
+        return Err(Error::response_too_large(limit));
+    }
+    let mut collected = bytes::BytesMut::new();
+    loop {
+        let chunk = match tokio::time::timeout(idle, body.chunk()).await {
+            Err(_) => return Err(hop_two_timed_out(origin, "stalled reading the file")),
+            Ok(Ok(None)) => return Ok(collected.freeze()),
+            Ok(Ok(Some(chunk))) => chunk,
+            Ok(Err(error)) if error.code() != ErrorCode::Network => return Err(error),
+            Ok(Err(error)) if error.is_timeout() => {
+                return Err(Error::network_at(origin).timed_out());
+            }
+            Ok(Err(_)) => return Err(Error::network_at(origin)),
+        };
+        if collected.len() + chunk.len() > limit {
+            return Err(Error::response_too_large(limit));
+        }
+        collected.extend_from_slice(&chunk);
     }
 }
 

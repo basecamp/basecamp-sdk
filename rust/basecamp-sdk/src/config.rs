@@ -27,10 +27,13 @@ pub const MAX_RESPONSE_BODY_BYTES: usize = 52_428_800;
 pub struct Config {
     /// The API origin, without a trailing slash.
     pub base_url: String,
-    /// How long the shipped HTTP client gives one attempt. It also bounds a download's
-    /// signed second hop, send and body read, on whichever client carries it — the one
-    /// named with [`ClientBuilder::signed_download_client`](crate::ClientBuilder::signed_download_client)
-    /// included — so a long download needs a timeout long enough to read it.
+    /// How long the shipped HTTP client gives one attempt. On a download's signed second
+    /// hop it bounds each wait in which nothing arrives — connecting, the wait for the
+    /// storage host to answer, and each wait for the next piece of the file — on whichever
+    /// client carries it, the one named with
+    /// [`ClientBuilder::signed_download_client`](crate::ClientBuilder::signed_download_client)
+    /// included, and never the download as a whole: a large file on a slow link that keeps
+    /// arriving downloads however long it takes.
     pub timeout: Duration,
     /// Total attempts per request, the initial one included; `0` is one attempt and no
     /// retries. Each operation's own ceiling applies under it. The backoff curve itself is

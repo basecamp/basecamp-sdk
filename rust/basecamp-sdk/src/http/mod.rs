@@ -34,8 +34,9 @@ pub use self::reqwest::ReqwestClient;
 /// API origin. Timeouts belong to the implementation, since the SDK cannot interrupt a
 /// transport it does not know; the operation deadline of
 /// [`crate::ClientBuilder::operation_deadline`] bounds the whole call from above. The one
-/// exception is a download's signed second hop, which the configured timeout bounds on
-/// whichever client carries it (see [`crate::ClientBuilder::signed_download_client`]).
+/// exception is a download's signed second hop, where the configured timeout bounds each
+/// wait in which nothing arrives — never the request as a whole — on whichever client
+/// carries it (see [`crate::ClientBuilder::signed_download_client`]).
 ///
 /// A failure to get an answer at all — no connection, a timeout, a broken stream — is
 /// [`Error::network`]; a response with any status is `Ok`.

@@ -66,7 +66,11 @@ class BasecampClientBuilder {
     /** Maximum pages to follow during pagination (safety cap). */
     var maxPages: Int = BasecampConfig.DEFAULT_MAX_PAGES
 
-    /** Request timeout. Use [Duration.INFINITE] to disable. */
+    /**
+     * Request timeout; a download's second hop takes it as an idle bound, not
+     * a whole-request cap ([BasecampConfig.timeout]). Use [Duration.INFINITE]
+     * to disable.
+     */
     var timeout: Duration = BasecampConfig.DEFAULT_TIMEOUT
 
     /** Observability hooks. */
@@ -347,13 +351,8 @@ class BasecampClient internal constructor(
         HttpClient {
             followRedirects = false
             expectSuccess = false
-            if (timeoutMs != null) {
-                install(HttpTimeout) {
-                    requestTimeoutMillis = timeoutMs
-                    connectTimeoutMillis = timeoutMs
-                    socketTimeoutMillis = timeoutMs
-                }
-            }
+            // Hop 2's idle bound, never a whole-request cap (SPEC §14 "Hop Transports").
+            installStorageHopTimeout(timeoutMs)
         }
     }
 

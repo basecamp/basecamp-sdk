@@ -690,12 +690,19 @@ internal class BasecampHttpClient(
      * The client a download's hop 2 (the signed storage URL) is sent on when
      * the SDK is not under an app executor (SPEC §14 "Hop Transports"): this
      * client's engine and nothing else of it, so the caller's engine-level
-     * settings (an OkHttp engine's timeouts, proxy and TLS) apply and no
-     * plugin of theirs — auth, cookies, default headers — reaches the storage
-     * host; no redirect following, and the configured timeout. Built per
-     * download, on an engine it does not manage: the caller closes it.
+     * settings (proxy, TLS) apply and no plugin of theirs — auth, cookies,
+     * default headers — reaches the storage host; no redirect following, and
+     * the configured timeout as hop 2's idle bound, never a whole-request cap
+     * ([installStorageHopTimeout]). The connect and socket budgets it installs
+     * (infinite when the configured timeout is) take the place of the
+     * engine's own for this request.
+     * Built per download, on an engine it does not manage: the caller closes it.
      */
-    internal fun downloadHop2Client(): HttpClient = bareClient(configuredTimeoutMillis)
+    internal fun downloadHop2Client(): HttpClient = HttpClient(httpClient.engine) {
+        followRedirects = false
+        expectSuccess = false
+        installStorageHopTimeout(configuredTimeoutMillis)
+    }
 
     /**
      * [source] with its configuration replayed (Ktor's one way to keep a
