@@ -933,6 +933,15 @@ describe("SchedulesService", () => {
       expect(seen).toEqual(["GET entry", "GET occurrence"]);
     });
 
+    it("refuses an id it cannot establish as this entry's: a string or an array", async () => {
+      for (const id of ["4101", [4101]]) {
+        const seen = routes(() => HttpResponse.json({ ...sampleEntry(4101), id }));
+        const error = await service.updateEntry(4101, { summary: "x" }).catch((e: unknown) => e);
+        expect((error as BasecampError).code).toBe("usage");
+        expect(seen).toEqual(["GET entry"]);
+      }
+    });
+
     it("editEntry refuses a recurring entry before the callback runs", async () => {
       const seen = routes(() => HttpResponse.json(occurrence));
       let ran = false;

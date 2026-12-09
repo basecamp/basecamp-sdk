@@ -25,10 +25,12 @@
  *   and the response's request id, whose message names the Location's origin
  *   and never its path or query. A 304 is not a redirect and passes.
  * - **In a browser** a manual redirect is opaque (status 0, no Location), so
- *   its target cannot be checked. A write, a request carrying caller headers
- *   or a `configure`, any header the SDK does not set itself, or a header the
- *   auth strategy set other than `Authorization`, is sent with
- *   `redirect: "error"`, failing closed as a network error; any other read
+ *   its target cannot be checked. A write is sent with `redirect: "manual"`,
+ *   and its opaque redirect is a non-retryable `api_error`, never resent. A
+ *   read carrying caller headers or a `configure`, any header the SDK does
+ *   not set itself, or a header the auth strategy set other than
+ *   `Authorization`, is sent with `redirect: "error"`, failing closed as a
+ *   network error; any other read
  *   follows the browser's own policy, which drops `Authorization` across
  *   origins (and a browser never lets script set `Cookie`).
  */
@@ -259,9 +261,23 @@ export function createDefaultTransport(
       return response;
     }
     if (browser()) {
-      // A browser follows a write's 302 as the write (a PUT stays a PUT), so
-      // a write, like a customized request, fails closed on any redirect.
-      return !isRead(request.method) || customizes(request, options, credentialHeaders)
+      if (!isRead(request.method)) {
+        // A browser follows a write's 302 as the write (a PUT stays a PUT),
+        // so a write goes out unfollowed. Its redirect comes back opaque (no
+        // status, Location or request id), but it is the write's answer, not
+        // a network failure: refused as terminal, so it is never resent.
+        const response = await fetchImpl(request, { redirect: "manual" });
+        if (response.type === "opaqueredirect") {
+          throw new BasecampError(
+            "api_error",
+            `A redirect answering a ${request.method.toUpperCase()} request was not followed: the SDK does not follow a redirect of a write (the browser hides its status)`,
+            { retryable: false },
+          );
+        }
+        return response;
+      }
+      // A customized read fails closed on any redirect.
+      return customizes(request, options, credentialHeaders)
         ? fetchImpl(request, { redirect: "error" })
         : fetchImpl(request);
     }

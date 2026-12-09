@@ -273,7 +273,7 @@
   },
   {
     "name": "A same-origin redirect of an API write is not followed",
-    "description": "bc3 answers a recurring schedule entry's PUT with a 302 to its occurrence on the same origin, and applies a PUT sent there as a one-off edit of that occurrence: a different write than the caller asked for. A stack that turns the 302 into a GET reads the occurrence back as the replace's answer though nothing was written. No SDK follows a redirect of a request other than GET or HEAD (SPEC §13 \"Redirect Handling\"): the 3xx surfaces as api_error carrying its status, and the Location is never requested. The second mock response is what a follower would get back, so a follower fails on requestCount rather than passing on a 200.",
+    "description": "bc3 answers a recurring schedule entry's PUT with a 302 to its occurrence on the same origin, and applies a PUT sent there as a one-off edit of that occurrence: a different write than the caller asked for. A stack that turns the 302 into a GET reads the occurrence back as the replace's answer though nothing was written. No SDK follows a redirect of a request other than GET or HEAD (SPEC §13 \"Redirect Handling\"): the 3xx surfaces as api_error carrying its status and request id, and the Location is never requested. The second mock response is what a follower would get back, so a follower fails on requestCount rather than passing on a 200.",
     "operation": "ReplaceScheduleEntry",
     "method": "PUT",
     "path": "/schedule_entries/{entryId}.json",
@@ -289,7 +289,8 @@
       {
         "status": 302,
         "headers": {
-          "Location": "/999/schedule_entries/1069479523/occurrences/20260605.json"
+          "Location": "/999/schedule_entries/1069479523/occurrences/20260605.json",
+          "X-Request-Id": "req-302"
         },
         "body": []
       },
@@ -384,6 +385,11 @@
       {
         "type": "errorCode",
         "expected": "api_error"
+      },
+      {
+        "type": "errorField",
+        "path": "requestId",
+        "expected": "req-302"
       }
     ],
     "tags": [

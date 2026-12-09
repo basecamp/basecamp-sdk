@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -823,5 +824,58 @@ func TestAttachmentsService_Upload_EmptyFilenameRefused(t *testing.T) {
 	}
 	if got := len(server.recorded()); got != 0 {
 		t.Errorf("expected no request, got %d", got)
+	}
+}
+
+// A 307 or 308 answering a streamed write surfaces as the api_error it is,
+// with its request id, even for a source that cannot be opened twice:
+// net/http builds the hop's body before CheckRedirect refuses the hop, and
+// must not open the source for a hop that is never sent (SPEC §13 "Redirect
+// Handling").
+func TestAttachmentsService_UploadDirectUpload_RedirectNeverReopensTheSource(t *testing.T) {
+	for _, status := range []int{http.StatusTemporaryRedirect, http.StatusPermanentRedirect} {
+		t.Run(fmt.Sprint(status), func(t *testing.T) {
+			var mu sync.Mutex
+			var seen []string
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				_, _ = io.ReadAll(r.Body)
+				mu.Lock()
+				seen = append(seen, r.Method+" "+r.URL.String())
+				mu.Unlock()
+				w.Header().Set("Location", r.URL.Path+"?moved=1")
+				w.Header().Set("X-Request-Id", "req-3xx")
+				w.WriteHeader(status)
+			}))
+			defer server.Close()
+
+			opens := 0
+			stream := StreamBody("image/png", 12, func() (io.ReadCloser, error) {
+				opens++
+				if opens > 1 {
+					return nil, errors.New("this stream cannot be reopened")
+				}
+				return io.NopCloser(strings.NewReader("hello upload")), nil
+			})
+			cfg := DefaultConfig()
+			cfg.BaseURL = server.URL
+			client := NewClient(cfg, &StaticTokenProvider{Token: "test-token"}, WithMaxRetries(1))
+			err := client.ForAccount("999").Attachments().UploadDirectUploadFromBody(context.Background(), directUploadSGID, stream)
+
+			var apiErr *Error
+			if !errors.As(err, &apiErr) || apiErr.Code != CodeAPI || apiErr.HTTPStatus != status {
+				t.Fatalf("err = %v, want an api_error carrying %d", err, status)
+			}
+			if apiErr.RequestID != "req-3xx" {
+				t.Errorf("RequestID = %q, want the 3xx's X-Request-Id", apiErr.RequestID)
+			}
+			if opens != 1 {
+				t.Errorf("the source was opened %d times, want once", opens)
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			if len(seen) != 1 {
+				t.Errorf("requests = %v, want only the PUT", seen)
+			}
+		})
 	}
 }

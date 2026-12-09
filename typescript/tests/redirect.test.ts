@@ -222,16 +222,31 @@ describe("default transport in a browser", () => {
     expect(t.sent[0]!.init).toBeUndefined();
   });
 
-  it("an uncustomized write is sent with redirect: error, since a browser follows a PUT's 302 as a PUT", async () => {
+  it("a write is sent unfollowed, since a browser follows a PUT's 302 as a PUT; its opaque redirect is a terminal api_error", async () => {
     for (const method of ["PUT", "POST", "PATCH", "DELETE"]) {
+      const write = () =>
+        new Request(API + "/things.json", {
+          method,
+          body: '{"a":1}',
+          headers: { Authorization: "Bearer tok", "User-Agent": "ua", Accept: "application/json", "Content-Type": "application/json" },
+        });
       const t = scripted([ok]);
-      const request = new Request(API + "/things.json", {
-        method,
-        body: '{"a":1}',
-        headers: { Authorization: "Bearer tok", "User-Agent": "ua", Accept: "application/json", "Content-Type": "application/json" },
-      });
-      await transport(t.fetchImpl)(request);
-      expect(t.sent[0]!.init?.redirect).toBe("error");
+      await transport(t.fetchImpl)(write());
+      expect(t.sent[0]!.init?.redirect).toBe("manual");
+
+      // What a browser hands back for a redirect it was told not to follow.
+      const sent: Request[] = [];
+      const opaque = async (r: Request) => {
+        sent.push(r);
+        return Object.defineProperty(new Response(null, { status: 200 }), "type", { value: "opaqueredirect" });
+      };
+      const error = await transport(opaque)(write()).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(BasecampError);
+      expect((error as BasecampError).code).toBe("api_error");
+      // Not a network blip: the retry loop rethrows it rather than resend the write.
+      expect((error as BasecampError).retryable).toBe(false);
+      expect((error as BasecampError).message).toContain(`redirect of a write`);
+      expect(sent).toHaveLength(1);
     }
   });
 

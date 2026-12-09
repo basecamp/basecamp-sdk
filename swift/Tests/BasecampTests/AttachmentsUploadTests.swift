@@ -819,6 +819,16 @@ final class AttachmentsUploadTests: XCTestCase {
         _ = try await transport.data(for: other, requestOptions: .init())
         XCTAssertTrue(log.hosts.contains("elsewhere.example.net"), "\(log.hosts)")
 
+        // An ordinary API write's 307 off the origin is not followed either:
+        // the 307 is its answer, and the other host is never asked.
+        log.reset(create: createJSON())
+        var write = URLRequest(url: URL(string: "https://3.basecampapi.com/999999999/projects/1.json")!)
+        write.httpMethod = "PUT"
+        let (_, answer) = try await transport.data(
+            for: write, body: .data(Data("{}".utf8), contentType: "application/json"), requestOptions: .init())
+        XCTAssertEqual((answer as? HTTPURLResponse)?.statusCode, 307)
+        XCTAssertEqual(log.hosts, ["3.basecampapi.com"])
+
         log.reset(create: createJSON())
         do {
             _ = try await account.attachments.upload(.data(Data("hello upload".utf8)), filename: "logo.png")

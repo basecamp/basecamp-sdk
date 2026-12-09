@@ -175,8 +175,8 @@ public struct URLSessionTransport: Transport, Sendable {
     /// and the 3xx is returned as the response instead. A read's same-origin
     /// redirect is followed with every header intact, the credential included
     /// (`restoringCredentials`), while the chain stays on the origin; a write's
-    /// same-origin redirect is not followed, and its 3xx is the response
-    /// (`redirectRequest`).
+    /// redirect is not followed on any origin, and its 3xx is the response
+    /// (`redirectRequest`, SPEC §13 "Redirect Handling").
     public func data(for request: URLRequest, requestOptions: RequestOptions) async throws -> (Data, URLResponse) {
         guard !requestOptions.headers.isEmpty || requestOptions.configure != nil else {
             return try await data(for: request)
@@ -190,8 +190,8 @@ public struct URLSessionTransport: Transport, Sendable {
 
     /// Sends a `RequestBody` (SPEC §13 "Bodies"): bytes as `httpBody`, a file
     /// or stream as `httpBodyStream`, opened here — so once per attempt — and
-    /// again if URLSession asks for a fresh stream (a 307/308 off the origin, an
-    /// auth challenge). Progress comes from the task delegate's
+    /// again if URLSession asks for a fresh stream (an auth challenge; a write's
+    /// redirect is never followed, so never for a 307 or 308). Progress comes from the task delegate's
     /// `didSendBodyData` where the platform reports it (Apple platforms; on
     /// Linux FoundationNetworking, as far as it does), and a final report of
     /// the whole length is made once the response arrives if the last one

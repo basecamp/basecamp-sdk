@@ -240,3 +240,57 @@ func knownEmpty(rb *RequestBody) bool {
 	}
 	return false
 }
+
+// reopenLazily is a GetBody that defers reopening the source until net/http
+// reads the body. net/http calls GetBody to build a 307 or 308 hop before
+// CheckRedirect sees it, and the SDK refuses every redirect of a write (SPEC
+// §13 "Redirect Handling"): an eager reopen would open a file or a caller's
+// stream for a hop never sent, and a source that cannot be reopened would
+// replace the 3xx, with its status and request id, by its open error. A resend
+// net/http makes itself (a request it never wrote on a reused connection)
+// reads the body, so it opens the source then.
+func reopenLazily(open func() (io.ReadCloser, error)) func() (io.ReadCloser, error) {
+	return func() (io.ReadCloser, error) { return &lazyBody{open: open}, nil }
+}
+
+type lazyBody struct {
+	open func() (io.ReadCloser, error)
+
+	mu     sync.Mutex
+	rc     io.ReadCloser
+	err    error
+	closed bool
+}
+
+func (l *lazyBody) reader() (io.ReadCloser, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.closed {
+		return nil, errors.New("basecamp: request body read after close")
+	}
+	if l.rc == nil && l.err == nil {
+		l.rc, l.err = l.open()
+		if l.err == nil && l.rc == nil {
+			l.err = errors.New("basecamp: request body reopen returned no stream")
+		}
+	}
+	return l.rc, l.err
+}
+
+func (l *lazyBody) Read(p []byte) (int, error) {
+	rc, err := l.reader()
+	if err != nil {
+		return 0, err
+	}
+	return rc.Read(p)
+}
+
+func (l *lazyBody) Close() error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.closed = true
+	if l.rc != nil {
+		return l.rc.Close()
+	}
+	return nil
+}

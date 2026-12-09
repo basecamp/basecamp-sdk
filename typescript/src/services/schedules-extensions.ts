@@ -397,7 +397,9 @@ export class SchedulesService extends GeneratedSchedulesService {
       operation: "GetScheduleEntry",
       escape: ESCAPE,
     });
-    if (String(current.id) !== String(entryId)) {
+    // Strictly the number addressed: a string, an array or a missing id is
+    // not a read this call can tell is this entry's.
+    if (current.id !== entryId) {
       throw new BasecampError(
         "usage",
         `The read of schedule entry ${entryId} answered for entry ${String(current.id)}; the merge-safe updateEntry/editEntry write back only the entry they read`,

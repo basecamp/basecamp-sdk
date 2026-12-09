@@ -522,7 +522,7 @@ The three-method surface:
 
 **Race:** update/edit are read-modify-write, not atomic. A concurrent write between the GET and PUT is overwritten — last write wins for the whole representation, window of one round-trip. Use `replaceEntry` to overwrite deliberately.
 
-Conformance: `conformance/tests/schedule_entries_write.json`, 13 cases. Eleven cover this surface: `replace-omission-clears`, `replace-clears-carve-outs`, `replace-single-request`, `update-merge`, `update-addresses-carve-outs`, `update-clears-carve-outs`, `edit-clear`, `edit-untouched-carve-outs`, `edit-touched-carve-outs`, `update-refuses-recurring`, `edit-refuses-other-entry`. The other two, `create-join-link` and `create-omits-unset`, do not: `CreateScheduleEntry` is a plain wire write with no read-back and nothing to preserve, and the pair pins that `url`, `highlighted` and `status` (#641) reach the wire when the caller sets them and stay off it when they are unset — the same absent-versus-zero-value distinction as the carve-outs, one operation earlier. They share the file because they share the fixture's entry shapes, not because create is merge-safe.
+Conformance: `conformance/tests/schedule_entries_write.json`, 14 cases. Eleven cover this surface: `replace-omission-clears`, `replace-clears-carve-outs`, `replace-single-request`, `update-merge`, `update-addresses-carve-outs`, `update-clears-carve-outs`, `edit-clear`, `edit-untouched-carve-outs`, `edit-touched-carve-outs`, `update-refuses-recurring`, `edit-refuses-other-entry`. The other three, `create-join-link`, `create-omits-unset` and `create-all-day-bare-date`, do not: `CreateScheduleEntry` is a plain wire write with no read-back and nothing to preserve, and the first pair pins that `url`, `highlighted` and `status` (#641) reach the wire when the caller sets them and stay off it when they are unset — the same absent-versus-zero-value distinction as the carve-outs, one operation earlier — while `create-all-day-bare-date` pins that a bare date reaches the wire on create as it does on replace. They share the file because they share the fixture's entry shapes, not because create is merge-safe.
 
 ### Internal Operations
 
@@ -2483,8 +2483,9 @@ a bodiless GET in most stacks, whose `200` reads as the write's success though n
 written; and a 307 or 308 would resend the body, and with it the credential, to a target
 the caller never chose. Each SDK enforces it in the redirect policy it owns: Go's
 `CheckRedirect`, TypeScript's default transport (outside a browser it refuses the hop
-itself; in a browser it sends every write with `redirect: "error"`, so a redirected write
-fails closed as a `network` error there), Swift's `URLSessionTransport`, and the Ktor
+itself; in a browser it sends every write with `redirect: "manual"`, whose opaque answer
+it raises as a non-retryable `api_error` with no status or request id, which the browser
+hides), Swift's `URLSessionTransport`, and the Ktor
 client Kotlin builds (whose `HttpRedirect` follows only GET and HEAD by default; the SDK
 refuses the rest itself, whatever the plugin's configuration). Python, Ruby and Rust follow
 no redirect at all. A transport or client the app injects keeps its own policy.
@@ -2657,8 +2658,9 @@ redirect is never followed, Redirect Handling above): a same-origin hop
 keeps every header, and a cross-origin hop loses `Authorization` and the caller's headers,
 and is not followed at all when `configure` is set, as in Swift and Kotlin. In a browser,
 where a manual redirect is opaque and its target cannot be checked, a request carrying
-caller headers or a `configure`, and every write, is sent with `redirect: "error"`, so a
-redirect fails closed as a `network` error; an uncustomized read follows the browser's own policy,
+caller headers or a `configure` is sent with `redirect: "error"`, so a redirect fails
+closed as a `network` error, and a write is never followed (Redirect Handling above); an
+uncustomized read follows the browser's own policy,
 which drops `Authorization` across origins. (The download helpers are hand-written and do
 not take request options yet.)
 
@@ -7464,7 +7466,7 @@ what `make doc-constants-check` asserts — not a case-by-case index.
 | `timeline_read.json` | GetProgressReport / GetProjectTimeline / GetPersonProgress decode an event whose bucket has no type | §10 |
 | `todolists_read.json` | list-read / group-read / group-list-read (one flat shape decodes for both variants) | §5 (Todolists) |
 | `cards_write.json` | Presence-aware update composite (5 cases: unaddressed fields stay off the wire, verbatim raw path, explicit `due_on` clear as `""`, explicit empty content/assignees) | §5 (Cards), §18 |
-| `schedule_entries_write.json` | Carve-out-aware replace/update/edit triad, plus the create-side #641 fields (11 cases: omission-preserves and explicit-clear pairs for `participant_ids`/`url`/`highlighted`, edit-touched vs edit-untouched, and `url`/`highlighted`/`status` present-when-set vs absent-when-unset on `CreateScheduleEntry`) | §5 (Schedule Entries), §18 |
+| `schedule_entries_write.json` | Carve-out-aware replace/update/edit triad, plus the create-side #641 fields (14 cases: omission-preserves and explicit-clear pairs for `participant_ids`/`url`/`highlighted`, edit-touched vs edit-untouched, a recurring or another entry's read refused before any PUT, `url`/`highlighted`/`status` present-when-set vs absent-when-unset on `CreateScheduleEntry`, and a bare all-day date on create) | §5 (Schedule Entries), §18 |
 | `upcoming_schedule.json` | The reduced calendar projection: entry, recurring occurrence, assignable, empty envelope (4 cases) | §10 (Type Fidelity) |
 | `search.json` | The polymorphic search projection: the generic recording envelope plus all four special branches, and the file-attachment branch in isolation (2 cases) | §10 (Type Fidelity) |
 | `template_library.json` | Per-kind library reads, card table template creation, copy creation, completed-copy decoding for both kinds, and people-confirmation validation (8 cases) | §3, §6, §10, §11 |
