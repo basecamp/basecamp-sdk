@@ -67,9 +67,10 @@ func (c *Client) fetchSignedDownload(ctx context.Context, downloadURL string) (*
 		// chained when one applies, so errors.Is classification still works.
 		// A stall is checked first: it ended the hop by cancelling its
 		// context, which would otherwise read as a cancellation. Then the
-		// transport's own bounds (dial, TLS handshake, the stdlib's proxy
-		// CONNECT minute, which lapses as DeadlineExceeded with the caller's
-		// context live), named by phase.
+		// transport's own bounds, as the process set them (dial, TLS
+		// handshake, response headers) and the stdlib's proxy CONNECT
+		// minute, which lapses as DeadlineExceeded with the caller's context
+		// live, named by phase.
 		if s := watchdog.stalled(hop); s != nil {
 			return nil, signedTimeout(s)
 		}

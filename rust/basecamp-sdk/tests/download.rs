@@ -748,18 +748,28 @@ fn assert_renders_only_the_origin(error: &basecamp_sdk::Error) {
 }
 
 /// A named transport's body that is always ready with an empty piece makes no progress, and
-/// is cut off after the configured timeout like any stalled body.
-#[tokio::test]
-async fn a_named_hop_two_body_of_endless_empty_pieces_is_bounded() {
-    let client = scripted_hop_two(Answer::EmptyChunks(200));
+/// is cut off after the configured timeout like any stalled body. It runs on a thread of its
+/// own, joined on the wall clock: a download that spins without yielding would never let a
+/// tokio timer fire, so only an outside clock can fail it.
+#[test]
+fn a_named_hop_two_body_of_endless_empty_pieces_is_bounded() {
     let started = std::time::Instant::now();
-    let error = tokio::time::timeout(
-        Duration::from_secs(30),
-        client.download_url("https://3.basecampapi.com/999999999/blobs/abcd1234/download/logo.png"),
-    )
-    .await
-    .expect("an always-ready empty body was never bounded")
-    .expect_err("an always-ready empty body succeeded");
+    let (sent, outcome) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let result =
+            runtime.block_on(scripted_hop_two(Answer::EmptyChunks(200)).download_url(
+                "https://3.basecampapi.com/999999999/blobs/abcd1234/download/logo.png",
+            ));
+        let _ = sent.send(result.map(|_| ()));
+    });
+    let error = outcome
+        .recv_timeout(Duration::from_secs(30))
+        .expect("an always-ready empty body was never bounded")
+        .expect_err("an always-ready empty body succeeded");
     let took = started.elapsed();
     assert!(took >= BOUND, "failed in {took:?}, before the bound");
     assert!(took < BOUND * 10, "took {took:?}");

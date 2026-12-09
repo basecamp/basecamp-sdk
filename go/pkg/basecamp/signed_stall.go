@@ -11,19 +11,17 @@ import (
 
 // Download hop 2's bounds (SPEC §14 "Hop Transports"). The signed storage GET
 // is bounded in every phase where no bytes move and never as a whole: a large
-// file on a slow but progressing link must arrive. The transport bounds the
-// dial and the TLS handshake (newSignedTransport); net/http bounds a proxy
-// CONNECT at one minute on its own (transport.go's
-// testHookProxyConnectTimeout, not configurable). Everything else, the wait
-// for the answer and a stalled body, is the stall watchdog's.
-const (
-	signedConnectTimeout      = 30 * time.Second
-	signedTLSHandshakeTimeout = 10 * time.Second
-	// signedStallTimeout is how long hop 2 may go with no bytes moving: from
-	// the request being sent to the answer's headers, and between the body's
-	// chunks while the caller is reading it.
-	signedStallTimeout = 2 * time.Minute
-)
+// file on a slow but progressing link must arrive. The stall watchdog bounds
+// every phase through the request's context: connecting (dial, TLS, a proxy's
+// CONNECT), the wait for the answer, and a stalled body. The transport adds
+// none of its own (newSignedTransport inherits the process's), though any it
+// inherits still apply, as does net/http's own one-minute proxy CONNECT bound
+// (transport.go's testHookProxyConnectTimeout, not configurable).
+//
+// signedStallTimeout is how long hop 2 may go with no bytes moving: from the
+// start until the request is sent, from then to the answer's headers, and
+// between the body's chunks while the caller is reading it.
+const signedStallTimeout = 2 * time.Minute
 
 // signedPhase is how far a hop-2 attempt has got. Phases only advance.
 type signedPhase int

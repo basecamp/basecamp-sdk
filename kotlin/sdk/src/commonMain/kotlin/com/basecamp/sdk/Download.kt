@@ -11,7 +11,9 @@ import io.ktor.client.*
 import io.ktor.client.network.sockets.ConnectTimeoutException
 import io.ktor.client.network.sockets.SocketTimeoutException
 import io.ktor.client.plugins.HttpRequestTimeoutException
+import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.plugins.HttpTimeoutCapability
 import io.ktor.client.plugins.HttpTimeoutConfig
 import io.ktor.client.plugins.ResponseException
 import io.ktor.client.request.*
@@ -323,6 +325,22 @@ internal fun HttpClientConfig<*>.installStorageHopTimeout(idleTimeoutMs: Long?) 
             connectTimeoutMillis = idleTimeoutMs
             socketTimeoutMillis = idleTimeoutMs
         }
+    }
+}
+
+/**
+ * A client for hop 2 on [engine], which it does not manage: no plugin of the
+ * caller's, no redirect following, and [installStorageHopTimeout] where the
+ * engine advertises the timeout capability. An engine that doesn't would
+ * refuse every request carrying it; on such an engine nothing is installed,
+ * and [fetchSigned]'s own bounds hold alone. Every hop-2 client, on a
+ * caller's engine or under an app executor, is built here.
+ */
+internal fun storageHopClient(engine: HttpClientEngine, idleTimeoutMs: Long?): HttpClient = HttpClient(engine) {
+    followRedirects = false
+    expectSuccess = false
+    if (HttpTimeoutCapability in engine.supportedCapabilities) {
+        installStorageHopTimeout(idleTimeoutMs)
     }
 }
 

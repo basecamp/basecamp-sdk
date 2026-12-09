@@ -134,21 +134,25 @@ func assertSignedStall(t *testing.T, err error, phase signedPhase) {
 	}
 }
 
-func TestSignedTransportBoundsTheConnection(t *testing.T) {
+// The signed transport is the process's own, less the TLS client identity:
+// its bounds are inherited, not pinned, since the watchdog bounds hop 2.
+func TestSignedTransportInheritsTheProcessTransport(t *testing.T) {
+	process := http.DefaultTransport.(*http.Transport).Clone()
+	process.TLSHandshakeTimeout = 7 * time.Second
+	process.ResponseHeaderTimeout = 9 * time.Second
+	saved := http.DefaultTransport
+	http.DefaultTransport = process
+	t.Cleanup(func() { http.DefaultTransport = saved })
+
 	tr, ok := newSignedTransport().(*http.Transport)
 	if !ok {
 		t.Fatalf("signed transport is %T", newSignedTransport())
 	}
-	if tr.TLSHandshakeTimeout != signedTLSHandshakeTimeout || tr.DialContext == nil {
-		t.Errorf("TLS handshake %s, dialer set %v", tr.TLSHandshakeTimeout, tr.DialContext != nil)
+	if tr.TLSHandshakeTimeout != 7*time.Second || tr.ResponseHeaderTimeout != 9*time.Second {
+		t.Errorf("TLS handshake %s, response header %s; want the process's 7s and 9s", tr.TLSHandshakeTimeout, tr.ResponseHeaderTimeout)
 	}
-	// The watchdog bounds the answer; a transport timer would race it and
-	// name no phase.
-	if tr.ResponseHeaderTimeout != 0 {
-		t.Errorf("ResponseHeaderTimeout = %s", tr.ResponseHeaderTimeout)
-	}
-	if signedStallTimeout != 2*time.Minute || signedConnectTimeout != 30*time.Second || signedTLSHandshakeTimeout != 10*time.Second {
-		t.Errorf("bounds %s/%s/%s", signedStallTimeout, signedConnectTimeout, signedTLSHandshakeTimeout)
+	if signedStallTimeout != 2*time.Minute {
+		t.Errorf("stall bound %s", signedStallTimeout)
 	}
 	if (&Client{}).signedStallLimit() != signedStallTimeout {
 		t.Error("an unset override doesn't fall back to signedStallTimeout")
@@ -293,15 +297,23 @@ func (zeroReader) Read(p []byte) (int, error) {
 }
 
 // cancelOnceReached runs cancel once storage has taken a connection, so the
-// cancellation lands on hop 2 and never on hop 1.
+// cancellation lands on hop 2 and never on hop 1. Storage never reached fails
+// the test: the cancellation would then prove nothing about hop 2.
 func cancelOnceReached(t *testing.T, storage *rawStorage, cancel func()) {
 	t.Helper()
+	done := make(chan struct{})
+	t.Cleanup(func() { <-done })
 	go func() {
+		defer close(done)
 		deadline := time.Now().Add(5 * time.Second)
 		for storage.accepted.Load() == 0 && time.Now().Before(deadline) {
 			time.Sleep(5 * time.Millisecond)
 		}
-		time.Sleep(50 * time.Millisecond)
+		if storage.accepted.Load() == 0 {
+			t.Errorf("hop 2 never reached storage within 5s; the cancellation landed elsewhere")
+		} else {
+			time.Sleep(50 * time.Millisecond)
+		}
 		cancel()
 	}()
 }
@@ -404,36 +416,63 @@ func TestSignedTransportKeepsTheProcessLegacyDial(t *testing.T) {
 	}
 }
 
-func TestSignedTransportKeepsTheProcessDialerUnderTheConnectBound(t *testing.T) {
-	ln, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer ln.Close()
+// A dialer the process installed keeps routing hop 2, and one that never
+// connects is cut by the watchdog as a stall while connecting: the request
+// returns on the hop's cancellation, though no transport field bounds the
+// dial. (net/http lets a dial it began run on, detached from the request,
+// under the transport's own bounds; this one is released at cleanup.)
+func TestSignedHop_ProcessDialerThatNeverConnectsStalls(t *testing.T) {
+	// Hop 1 is built first, on the transport as it was.
+	ac := signedStallClient(t, "http://storage.invalid/bucket/file.bin?X-Amz-Signature="+signedSecret, 200*time.Millisecond)
 
-	var routed bool
-	var deadline time.Time
+	var routed atomic.Bool
 	process := http.DefaultTransport.(*http.Transport).Clone()
+	release := make(chan struct{})
+	t.Cleanup(func() { close(release) })
 	process.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
-		routed = true
-		deadline, _ = ctx.Deadline()
-		var d net.Dialer
-		return d.DialContext(ctx, network, ln.Addr().String())
+		routed.Store(true)
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-release:
+			return nil, errors.New("released")
+		}
 	}
 	saved := http.DefaultTransport
 	http.DefaultTransport = process
 	t.Cleanup(func() { http.DefaultTransport = saved })
 
-	tr := newSignedTransport().(*http.Transport)
-	conn, err := tr.DialContext(context.Background(), "tcp", "storage.invalid:443")
-	if err != nil {
-		t.Fatal(err)
+	ac.parent.signedTransport = newSignedTransport()
+
+	start := time.Now()
+	_, err := ac.DownloadURL(context.Background(), anyDownload)
+	if elapsed := time.Since(start); elapsed > 5*time.Second {
+		t.Errorf("took %s", elapsed)
 	}
-	conn.Close()
-	if !routed {
+	if !routed.Load() {
 		t.Fatal("hop 2 bypassed the process's dialer")
 	}
-	if left := time.Until(deadline); left <= 0 || left > signedConnectTimeout {
-		t.Errorf("dial deadline %s away, want within %s", left, signedConnectTimeout)
+	assertSignedStall(t, err, signedConnecting)
+}
+
+// A response-header bound the process set on http.DefaultTransport is
+// inherited, and when it lapses first it reads as hop 2's timeout in the phase
+// it cut, not as a cancellation.
+func TestSignedHop_InheritedResponseHeaderTimeoutNamesThePhase(t *testing.T) {
+	storage := newRawStorage(t, readsAndNeverAnswers)
+	ac := signedStallClient(t, storage.url("http"), time.Hour)
+
+	process := http.DefaultTransport.(*http.Transport).Clone()
+	process.ResponseHeaderTimeout = 100 * time.Millisecond
+	saved := http.DefaultTransport
+	http.DefaultTransport = process
+	t.Cleanup(func() { http.DefaultTransport = saved })
+	ac.parent.signedTransport = newSignedTransport()
+
+	start := time.Now()
+	_, err := ac.DownloadURL(context.Background(), anyDownload)
+	if elapsed := time.Since(start); elapsed > 5*time.Second {
+		t.Errorf("took %s", elapsed)
 	}
+	assertSignedStall(t, err, signedAwaiting)
 }

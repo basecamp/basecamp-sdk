@@ -10,7 +10,6 @@ import io.ktor.client.plugins.HttpRedirect
 import io.ktor.client.plugins.HttpRequestTimeoutException
 import io.ktor.client.plugins.pluginOrNull
 import io.ktor.client.plugins.HttpTimeout
-import io.ktor.client.plugins.HttpTimeoutCapability
 import io.ktor.client.plugins.ResponseException
 import io.ktor.client.plugins.onUpload
 import io.ktor.client.utils.EmptyContent
@@ -701,15 +700,7 @@ internal class BasecampHttpClient(
      * bounds in fetchSigned hold alone.
      * Built per download, on an engine it does not manage: the caller closes it.
      */
-    internal fun downloadHop2Client(): HttpClient = HttpClient(httpClient.engine) {
-        followRedirects = false
-        expectSuccess = false
-        // An engine that doesn't advertise the timeout capability would refuse
-        // every request carrying it; the SDK's own bounds hold on it anyway.
-        if (HttpTimeoutCapability in httpClient.engine.supportedCapabilities) {
-            installStorageHopTimeout(configuredTimeoutMillis)
-        }
-    }
+    internal fun downloadHop2Client(): HttpClient = storageHopClient(httpClient.engine, configuredTimeoutMillis)
 
     /**
      * [source] with its configuration replayed (Ktor's one way to keep a

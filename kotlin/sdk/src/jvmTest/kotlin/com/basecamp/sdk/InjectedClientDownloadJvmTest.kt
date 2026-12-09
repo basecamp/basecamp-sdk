@@ -7,6 +7,9 @@ import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.api.createClientPlugin
+import io.ktor.client.plugins.pluginOrNull
+import io.ktor.client.request.get
+import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
@@ -21,6 +24,7 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -97,6 +101,28 @@ class InjectedClientDownloadJvmTest {
             assertEquals("file-content", client.forAccount("12345").downloadURL(url).body.decodeToString(), "timeout $budget")
             client.close()
             http.close()
+        }
+    }
+
+    /**
+     * Hop 2's client under an app executor is built by the same
+     * [storageHopClient] as on a caller's engine: on an engine without the
+     * timeout capability it installs no HttpTimeout, which Ktor would refuse
+     * the request for, whatever the timeout.
+     */
+    @Test
+    fun theStorageHopClientRunsOnAnEngineWithoutTheTimeoutCapability(): Unit = runBlocking {
+        for (budget in listOf(2_000L, null)) {
+            val engine = NoCapabilityEngine { HttpStatusCode.OK to io.ktor.http.Headers.Empty }
+            storageHopClient(engine, budget).use { hop2 ->
+                assertNull(hop2.pluginOrNull(HttpTimeout), "timeout $budget")
+                assertEquals("file-content", hop2.get(signed).bodyAsText(), "timeout $budget")
+            }
+            engine.close()
+        }
+        // The capable engine the SDK finds by default still gets the bound.
+        CIO.create().use { engine ->
+            storageHopClient(engine, 2_000L).use { assertNotNull(it.pluginOrNull(HttpTimeout)) }
         }
     }
 

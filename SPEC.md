@@ -3292,7 +3292,8 @@ tokens, so its `loadTokens` runs again, and a refresh on hop 1 isn't seen by the
 client hop 1 runs on the engine alone, as hop 2 does, authenticated by the SDK. Hop 2 runs on `HttpClient(engine)` with no plugin but `HttpTimeout` (no request cap; connect and
 socket at the configured timeout, the engine's own when it is infinite; none on an engine without the
 timeout capability; see Hop-2 Bounds), `followRedirects = false`. `DefaultExecutor` sends hop 1 the same way on its own client. Under an
-app executor, hop 2 runs on a client built on first use from the classpath's engine; with none on
+app executor, hop 2 runs on a client built the same way on first use from the classpath's engine (no
+`HttpTimeout` there either when that engine lacks the capability); with none on
 the classpath, the download fails with `BasecampException.Usage` naming the remedies: add an
 engine, or have the executor follow the redirect.
 
@@ -3312,11 +3313,11 @@ the signed URL beyond what step 4a allows, and where the SDK can tell, names the
 
 The bound is the SDK's configured timeout (default 30 s), applied as an idle timer rather than a cap,
 wherever the SDK has one that hop 2 already honoured; Go's configured timeout is a whole-request
-`http.Client.Timeout`, which hop 2 has always run without, so Go uses fixed values instead:
+`http.Client.Timeout`, which hop 2 has always run without, so Go uses a fixed stall bound instead:
 
 | SDK | Connect / TLS / proxy `CONNECT` | Answer, then body | Phase named |
 |---|---|---|---|
-| Go | dial 30 s and TLS 10 s on `newSignedTransport`; net/http's own one-minute `CONNECT` bound | a stall watchdog, 2 min with no bytes, armed before the dial; over the body it runs only inside the caller's `Read` | yes |
+| Go | a stall watchdog, 2 min, armed before the dial and cancelling the request's context, until the request is sent; `newSignedTransport` sets no bound of its own and keeps whatever the process set on `http.DefaultTransport` (by default dial 30 s, TLS 10 s), and net/http's own one-minute `CONNECT` bound | the same watchdog, re-armed once the request is sent; over the body it runs only inside the caller's `Read` | yes |
 | TypeScript | in Node, undici's connect timeout, 10 s for TCP and TLS together; the SDK's `requestTimeoutMs` until headers covers all three | `requestTimeoutMs` until headers; then, in Node, undici's `bodyTimeout` (300 s idle, paused only while the stream applies backpressure, so time a caller spends before reading an answer smaller than undici's buffer still counts) | no |
 | Python | httpx `connect` (TCP and TLS); a proxy `CONNECT` under `write`/`read` | httpx `read`, per socket read | no |
 | Ruby | Net::HTTP `open_timeout` (TCP, then TLS, each its own budget); `CONNECT` under `read`/`write` | `read_timeout`, per read wait | no |
@@ -3336,7 +3337,9 @@ SDK's, since the body is handed over as the platform's stream; Go counts the byt
 decoder can hold up to 32 KiB of output back, so a decoded rate under 32 KiB per 2 min (about
 270 B/s) reads as a stall, and over HTTP/2 a body read that must send flow-control credit on a
 connection whose writes block waits in net/http's own write path, which the watchdog's cancellation
-does not interrupt; Rust's `Config::operation_deadline`, when the caller sets one, bounds the
+does not interrupt, and a dial the watchdog cuts short ends the request but not the dial, which
+net/http lets run on, detached from the request, under the transport's own dial and TLS bounds as
+the process set them; Rust's `Config::operation_deadline`, when the caller sets one, bounds the
 whole download, hop 2 included, as the caller's own cap; Swift inherits a derived session's `timeoutIntervalForResource` (7 days unless the
 app's own configuration shortened it, which is the app's choice for its own requests too); a caller's
 named transport (`signedDownloadFetch`, `signedDownloadTransport`, Python's `transport=`, Ruby's
