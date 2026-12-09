@@ -3289,8 +3289,9 @@ tokens, so its `loadTokens` runs again, and a refresh on hop 1 isn't seen by the
 `ResponseException` from the caller's own response validator is taken as its response. Ktor's
 `followRedirects` governs only the `HttpRedirect` it installs itself, so a caller's explicit
 `HttpRedirect` would follow hop 1's redirect to the storage host with every plugin aboard: on such a
-client hop 1 runs on the engine alone, as hop 2 does, authenticated by the SDK. Hop 2 runs on `HttpClient(engine)` with no plugin but `HttpTimeout` (no request cap; see Hop-2
-Bounds), `followRedirects = false`. `DefaultExecutor` sends hop 1 the same way on its own client. Under an
+client hop 1 runs on the engine alone, as hop 2 does, authenticated by the SDK. Hop 2 runs on `HttpClient(engine)` with no plugin but `HttpTimeout` (no request cap; connect and
+socket at the configured timeout, the engine's own when it is infinite; none on an engine without the
+timeout capability; see Hop-2 Bounds), `followRedirects = false`. `DefaultExecutor` sends hop 1 the same way on its own client. Under an
 app executor, hop 2 runs on a client built on first use from the classpath's engine; with none on
 the classpath, the download fails with `BasecampException.Usage` naming the remedies: add an
 engine, or have the executor follow the redirect.

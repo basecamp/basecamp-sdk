@@ -299,10 +299,15 @@ private class StorageHopStalled(val phase: StorageHopPhase) : Exception(phase.me
     override fun fillInStackTrace(): Throwable = this
 }
 
+/** An error hop 2 itself decided on (a status, a redirect, a size), carried out of the request as it is. */
+private class StorageHopAnswered(val error: BasecampException) : Exception() {
+    override fun fillInStackTrace(): Throwable = this
+}
+
 /**
  * Installs hop 2's transport budgets (SPEC §14 "Hop Transports") on a hop-2
- * client: connect and socket idle bounded by [idleTimeoutMs] (unbounded when
- * null), and never a whole-request cap, so a large file on a slow but
+ * client: connect and socket idle bounded by [idleTimeoutMs] (the engine's
+ * own when null), and never a whole-request cap, so a large file on a slow but
  * progressing link completes. Installed even when every value is infinite:
  * a request carrying the HttpTimeout capability is one CIO arms no 15 s
  * request timeout of its own for (Ktor 3.6.1 CIO `getRequestTimeout`).
@@ -310,11 +315,14 @@ private class StorageHopStalled(val phase: StorageHopPhase) : Exception(phase.me
  * [fetchSigned] enforces the idle bound itself, so it holds on any engine.
  */
 internal fun HttpClientConfig<*>.installStorageHopTimeout(idleTimeoutMs: Long?) {
-    val idle = idleTimeoutMs ?: HttpTimeoutConfig.INFINITE_TIMEOUT_MS
     install(HttpTimeout) {
         requestTimeoutMillis = HttpTimeoutConfig.INFINITE_TIMEOUT_MS
-        connectTimeoutMillis = idle
-        socketTimeoutMillis = idle
+        // With no bound configured, the engine's own connect and socket
+        // settings (an OkHttp client's read timeout) stand.
+        if (idleTimeoutMs != null) {
+            connectTimeoutMillis = idleTimeoutMs
+            socketTimeoutMillis = idleTimeoutMs
+        }
     }
 }
 
@@ -352,17 +360,17 @@ private suspend fun fetchSigned(
                     // here: the signed URL is the one destination the API host
                     // named, and its Location is never dialled (#805).
                     if (signedResponse.status.value in REDIRECT_STATUSES) {
-                        throw BasecampException.Api(
+                        throw StorageHopAnswered(BasecampException.Api(
                             "redirect ${signedResponse.status.value} on the signed download hop is not followed",
                             signedResponse.status.value,
-                        )
+                        ))
                     }
 
                     if (signedResponse.status.value !in 200..299) {
-                        throw BasecampException.Api(
+                        throw StorageHopAnswered(BasecampException.Api(
                             "download failed with status ${signedResponse.status.value}",
                             signedResponse.status.value,
-                        )
+                        ))
                     }
 
                     DownloadResult(
@@ -376,11 +384,12 @@ private suspend fun fetchSigned(
                 answerTimer?.cancel()
             }
         }
-    } catch (e: BasecampException) {
-        // A sibling's SDK failure carried as the caller's cancellation cause,
-        // unwrapped by Ktor as below, is the caller's cancellation here.
-        currentCoroutineContext().ensureActive()
-        throw e
+    } catch (e: StorageHopAnswered) {
+        // Only the SDK's own verdicts pass through. Any other BasecampException
+        // (an engine or plugin that raised one, possibly rendering the signed
+        // URL, or a sibling's carried as the caller's cancellation cause) takes
+        // the generic path below.
+        throw e.error
     } catch (e: StorageHopStalled) {
         throw BasecampException.Network(message = e.phase.message, cause = null)
     } catch (e: CancellationException) {
@@ -443,9 +452,9 @@ private suspend fun readIdleBounded(channel: ByteReadChannel, idleTimeoutMs: Lon
             // A file past what one ByteArray can hold can't be returned:
             // that is the caller's request, not a (retryable) network fault.
             if (read > MAX_DOWNLOAD_BYTES - total) {
-                throw BasecampException.Usage(
+                throw StorageHopAnswered(BasecampException.Usage(
                     "download exceeds $MAX_DOWNLOAD_BYTES bytes, the most a ByteArray can hold",
-                )
+                ))
             }
             chunks += buffer.copyOf(read)
             total += read

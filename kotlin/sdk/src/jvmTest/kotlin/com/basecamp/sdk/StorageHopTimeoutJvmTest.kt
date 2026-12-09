@@ -374,6 +374,10 @@ class StorageHopTimeoutJvmTest {
                 request == null || request == HttpTimeoutConfig.INFINITE_TIMEOUT_MS,
                 "$path: no whole-request cap on hop 2 (requestTimeoutMillis = $request)",
             )
+            // No bound configured: the engine's own connect and socket
+            // settings (an OkHttp client's read timeout) are left to stand.
+            assertNull(timeouts.connectTimeoutMillis, "$path: connect budget left to the engine")
+            assertNull(timeouts.socketTimeoutMillis, "$path: socket budget left to the engine")
         }
 
         // The default stack builds its hop-2 client per download; this is that

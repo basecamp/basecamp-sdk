@@ -10,6 +10,7 @@ import io.ktor.client.plugins.HttpRedirect
 import io.ktor.client.plugins.HttpRequestTimeoutException
 import io.ktor.client.plugins.pluginOrNull
 import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.plugins.HttpTimeoutCapability
 import io.ktor.client.plugins.ResponseException
 import io.ktor.client.plugins.onUpload
 import io.ktor.client.utils.EmptyContent
@@ -693,15 +694,21 @@ internal class BasecampHttpClient(
      * settings (proxy, TLS) apply and no plugin of theirs — auth, cookies,
      * default headers — reaches the storage host; no redirect following, and
      * the configured timeout as hop 2's idle bound, never a whole-request cap
-     * ([installStorageHopTimeout]). The connect and socket budgets it installs
-     * (infinite when the configured timeout is) take the place of the
-     * engine's own for this request.
+     * ([installStorageHopTimeout]). With a finite timeout, the connect and
+     * socket budgets it installs take the place of the engine's own for this
+     * request; with an infinite one, the engine's own stand. On an engine
+     * without the timeout capability it installs nothing, and the SDK's own
+     * bounds in fetchSigned hold alone.
      * Built per download, on an engine it does not manage: the caller closes it.
      */
     internal fun downloadHop2Client(): HttpClient = HttpClient(httpClient.engine) {
         followRedirects = false
         expectSuccess = false
-        installStorageHopTimeout(configuredTimeoutMillis)
+        // An engine that doesn't advertise the timeout capability would refuse
+        // every request carrying it; the SDK's own bounds hold on it anyway.
+        if (HttpTimeoutCapability in httpClient.engine.supportedCapabilities) {
+            installStorageHopTimeout(configuredTimeoutMillis)
+        }
     }
 
     /**

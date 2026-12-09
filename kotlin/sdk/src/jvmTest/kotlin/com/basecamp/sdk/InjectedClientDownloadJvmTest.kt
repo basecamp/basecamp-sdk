@@ -55,6 +55,51 @@ class InjectedClientDownloadJvmTest {
         httpClient = http
     }
 
+    /**
+     * An engine (or a plugin) that fails hop 2 with a BasecampException of its
+     * own, rendering the signed URL, is a transport failure like any other:
+     * the fixed message, no cause, nothing of the URL.
+     */
+    @Test
+    fun anSdkErrorRaisedByTheEngineOnHopTwoRendersNothingOfTheSignedUrl() = runBlocking {
+        val http = HttpClient(MockEngine { request ->
+            if (request.url.host == "storage.example") {
+                throw BasecampException.Network("failed GET ${request.url}", cause = java.io.IOException(request.url.toString()))
+            }
+            respond(ByteReadChannel(""), HttpStatusCode.Found, headersOf(HttpHeaders.Location, "$signed?X-Amz-Signature=SECRET"))
+        })
+        val client = client(http, 2_000.milliseconds)
+        val e = assertFailsWith<BasecampException.Network> { client.forAccount("12345").downloadURL(url) }
+        assertEquals("Download failed", e.message)
+        assertNull(e.cause)
+        kotlin.test.assertFalse("SECRET" in e.stackTraceToString())
+        client.close()
+        http.close()
+    }
+
+    /**
+     * An engine that advertises no timeout capability would refuse a request
+     * carrying one: hop 2 installs none on it, whatever the timeout, and the
+     * SDK's own bounds hold alone.
+     */
+    @Test
+    fun hopTwoRunsOnAnEngineWithoutTheTimeoutCapability() = runBlocking {
+        for (budget in listOf(2_000.milliseconds, Duration.INFINITE)) {
+            val mock: suspend (io.ktor.client.request.HttpRequestData) -> Pair<HttpStatusCode, io.ktor.http.Headers> = { request ->
+                if (request.url.host == "storage.example") {
+                    HttpStatusCode.OK to io.ktor.http.Headers.Empty
+                } else {
+                    HttpStatusCode.Found to headersOf(HttpHeaders.Location, signed)
+                }
+            }
+            val http = HttpClient(NoCapabilityEngine(mock))
+            val client = client(http, budget)
+            assertEquals("file-content", client.forAccount("12345").downloadURL(url).body.decodeToString(), "timeout $budget")
+            client.close()
+            http.close()
+        }
+    }
+
     @Test
     fun theSdkTimeoutDoesNotBoundHopOneOnACallerClient() = runBlocking {
         val http = slowHops(hop1Ms = 400, hop2Ms = 0)
@@ -215,5 +260,26 @@ class InjectedClientDownloadJvmTest {
         assertEquals(1, files.seen.size)
         assertNull(files.seen.single()["x-app-plugin"], "hop 2 is the SDK's bare request")
         assertNull(files.seen.single()["authorization"])
+    }
+}
+
+/**
+ * An engine that advertises no capability at all, as a minimal third-party
+ * engine may: Ktor refuses any request carrying a capability it lacks. It
+ * answers [answer]'s status and headers, with "file-content" as a 200's body.
+ */
+@OptIn(io.ktor.utils.io.InternalAPI::class)
+private class NoCapabilityEngine(
+    private val answer: suspend (io.ktor.client.request.HttpRequestData) -> Pair<HttpStatusCode, io.ktor.http.Headers>,
+) : io.ktor.client.engine.HttpClientEngineBase("no-capability") {
+    override val config = io.ktor.client.engine.HttpClientEngineConfig()
+
+    override suspend fun execute(data: io.ktor.client.request.HttpRequestData): io.ktor.client.request.HttpResponseData {
+        val (status, headers) = answer(data)
+        val body = if (status == HttpStatusCode.OK) "file-content" else ""
+        return io.ktor.client.request.HttpResponseData(
+            status, io.ktor.util.date.GMTDate(), headers, io.ktor.http.HttpProtocolVersion.HTTP_1_1,
+            ByteReadChannel(body), io.ktor.client.engine.callContext(),
+        )
     }
 }
