@@ -107,7 +107,8 @@ def _refuse_another_entrys_read(entry_id: int, body: dict[str, Any]) -> None:
         )
     if body.get("recurrence_schedule") is not None:
         raise UsageError(
-            f"Schedule entry {entry_id} recurs; the merge-safe update_entry/edit_entry serve non-recurring entries only",
+            f"Schedule entry {entry_id} recurs; the merge-safe update_entry/edit_entry"
+            " serve non-recurring entries only",
             hint="Read one occurrence with get_entry_occurrence.",
         )
 
@@ -381,7 +382,9 @@ class SchedulesService(_GeneratedSchedulesService):
         """
         fields = _overlay(
             _fields_from_entry(
-                _require_entry(self.get_entry(entry_id=entry_id, request_options=revalidating(request_options)), entry_id)
+                _require_entry(
+                    self.get_entry(entry_id=entry_id, request_options=revalidating(request_options)), entry_id
+                )
             ),
             summary=summary,
             starts_at=starts_at,
