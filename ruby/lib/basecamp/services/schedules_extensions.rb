@@ -362,7 +362,8 @@ module Basecamp
           )
         elsif body["id"].to_s != entry_id.to_s
           raise UsageError.new(
-            "The read of schedule entry #{entry_id} answered for entry #{body["id"].inspect}; " \
+            "The read of schedule entry #{entry_id} answered for " \
+              "#{body["id"].is_a?(Integer) ? "entry #{body["id"]}" : "no numeric id"}; " \
               "the merge-safe update_entry/edit_entry write back only the entry they read",
             hint: "Use replace_entry to write the entry deliberately."
           )

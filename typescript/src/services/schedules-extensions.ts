@@ -162,8 +162,10 @@ type CarveOutRequest = Pick<ReplaceEntryScheduleRequest, CarveOut>;
  *
  * **Non-recurring entries only.** `ensure_non_recurring_event` 302-redirects
  * both `show` and `update` for a recurring entry to one of its occurrences.
- * The default transport follows the GET's same-origin redirect, so what it
- * reads for a recurring entry is that occurrence: both composites refuse a read
+ * The default transport follows the GET's same-origin redirect (save a
+ * customized read in a browser, sent with `redirect: "error"`, which fails
+ * there as `network`), so what it reads for a recurring entry is that
+ * occurrence: both composites refuse a read
  * carrying a `recurrence_schedule`, or another entry's id, as a `usage` error
  * before anything is written. The PUT's redirect is never followed (no SDK
  * follows a redirect of a write), so `replaceEntry` on a recurring entry
@@ -411,7 +413,7 @@ export class SchedulesService extends GeneratedSchedulesService {
     if (current.id !== entryId) {
       throw new BasecampError(
         "usage",
-        `The read of schedule entry ${entryId} answered for entry ${JSON.stringify(current.id) ?? "(none)"}; the merge-safe updateEntry/editEntry write back only the entry they read`,
+        `The read of schedule entry ${entryId} answered for ${typeof current.id === "number" ? `entry ${current.id}` : "no numeric id"}; the merge-safe updateEntry/editEntry write back only the entry they read`,
         { hint: "Use replaceEntry to write the entry deliberately." },
       );
     }

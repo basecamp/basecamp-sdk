@@ -42,7 +42,8 @@ redirect (Python, Ruby, Rust), the GET's 302 surfaces first, as an
 Basecamp answers its PUT with the 302, which `replaceEntry` now surfaces.
 
 Migration: code that relied on a redirected write succeeding catches the
-`api_error` (status 3xx) instead. Code that called `updateEntry` or
+`api_error` instead, carrying the 3xx status (in a browser, TypeScript's
+opaque redirect carries none). Code that called `updateEntry` or
 `editEntry` on a recurring entry catches the `usage` error where the GET
 reaches the guard (Go, TypeScript, Swift, Kotlin), or the GET's own error
 where it does not (an `api_error` in Python, Ruby and Rust).

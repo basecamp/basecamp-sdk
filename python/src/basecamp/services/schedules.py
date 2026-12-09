@@ -90,6 +90,11 @@ def _require_entry(entry: object, entry_id: int) -> dict[str, Any]:
     return body
 
 
+def _rendered_id(value: Any) -> str:
+    """Name a read's id in a message only when it is an integer, never a raw value."""
+    return f"entry {value}" if isinstance(value, int) and not isinstance(value, bool) else "no numeric id"
+
+
 def _refuse_another_entrys_read(entry_id: int, body: dict[str, Any]) -> None:
     """Stop the composites before they write back a read that is not ``entry_id``'s own state.
 
@@ -109,7 +114,7 @@ def _refuse_another_entrys_read(entry_id: int, body: dict[str, Any]) -> None:
         )
     if str(body.get("id")) != str(entry_id):
         raise UsageError(
-            f"The read of schedule entry {entry_id} answered for entry {body.get('id')!r}; "
+            f"The read of schedule entry {entry_id} answered for {_rendered_id(body.get('id'))}; "
             "the merge-safe update_entry/edit_entry write back only the entry they read",
             hint="Use replace_entry to write the entry deliberately.",
         )

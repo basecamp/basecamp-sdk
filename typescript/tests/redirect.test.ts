@@ -519,10 +519,12 @@ describe("a 3xx the default transport does not follow is never success (SPEC §1
       expect(local.sent[1]!.url).toBe("http://localhost:3000/again.json");
     });
 
-    it("through the client, a 307 down to http is api_error 307 and the http origin sees nothing", async () => {
+    it("through the client, a read's 307 down to http is api_error 307 and the http origin sees nothing", async () => {
       let hops = 0;
       server.use(
-        http.put(`${API}/todos/42.json`, () => {
+        // A read: a write's redirect is refused by the write rule first, so
+        // only a read reaches the downgrade check.
+        http.get(`${API}/todos/42.json`, () => {
           hops++;
           return new HttpResponse(null, { status: 307, headers: { Location: INSECURE } });
         }),
@@ -531,10 +533,11 @@ describe("a 3xx the default transport does not follow is never success (SPEC §1
         }),
       );
       const client = createBasecampClient({ accountId: "999", accessToken: "tok", baseUrl: API });
-      const error = await client.todos.replace(42, { content: "x" }).catch((e: unknown) => e);
+      const error = await client.todos.get(42).catch((e: unknown) => e);
       expect(error).toBeInstanceOf(BasecampError);
       expect((error as BasecampError).code).toBe("api_error");
       expect((error as BasecampError).httpStatus).toBe(307);
+      expect((error as BasecampError).message).not.toContain("redirect of a");
       expect(hops).toBe(1);
     });
   });
