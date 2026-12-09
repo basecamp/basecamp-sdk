@@ -169,7 +169,8 @@ type CarveOutRequest = Pick<ReplaceEntryScheduleRequest, CarveOut>;
  * carrying a `recurrence_schedule`, or another entry's id, as a `usage` error
  * before anything is written. The PUT's redirect is never followed (no SDK
  * follows a redirect of a write), so `replaceEntry` on a recurring entry
- * surfaces the 302 as an `api_error`. Use `getEntryOccurrence` to read one
+ * surfaces it as an `api_error`, carrying the 302's status and request id
+ * where the response is readable (a browser's opaque redirect hides both). Use `getEntryOccurrence` to read one
  * occurrence. Recurrence itself (`recurrence_schedule`, `recurs_until`,
  * `time_zone_name`) is not written here: the first two are nil on a
  * non-recurring entry, and BC3 keeps a stored `time_zone_name` when the PUT
