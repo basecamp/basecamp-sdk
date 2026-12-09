@@ -2529,7 +2529,7 @@ stack does not follow. An SDK whose stack follows redirects refuses it itself ra
 trusting the stack's default: Go's `CheckRedirect`, TypeScript's default transport
 outside a browser, Swift's `URLSessionTransport` and the Ktor client Kotlin builds.
 Python, Ruby and Rust follow no redirect of an API request at all. A transport the app
-injects keeps its own policy, and so does an uncustomized TypeScript request in a
+injects keeps its own policy, and so does an uncustomized TypeScript read in a
 browser, which follows the browser's. `[manual]`: the conformance mock server has one
 plain-`http` origin, so each following SDK pins this with a unit test (a GET or HEAD
 redirected to an `http` Location, which must be sent nowhere: a write's redirect is refused

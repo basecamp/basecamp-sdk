@@ -34163,9 +34163,15 @@ func WithAuthTransport(tokenProvider TokenProvider, userAgent string) ClientOpti
 }
 
 // stripAuthorizationAcrossOrigins is the default redirect policy: follow up to
-// 10 redirects, dropping the Authorization header whenever a hop leaves the
-// origin of the initial request.
+// 10 redirects of a read, dropping the Authorization header whenever a hop
+// leaves the origin of the initial request. A write's redirect is never
+// followed (SPEC §13 "Redirect Handling"): its 3xx is returned as the answer,
+// since bc3 redirects a recurring schedule entry's PUT to an occurrence, where
+// a resent PUT is a different write and a GET reads back as a false success.
 func stripAuthorizationAcrossOrigins(req *http.Request, via []*http.Request) error {
+	if m := via[0].Method; m != http.MethodGet && m != http.MethodHead {
+		return http.ErrUseLastResponse
+	}
 	if len(via) >= 10 {
 		return fmt.Errorf("stopped after 10 redirects")
 	}

@@ -249,3 +249,35 @@ func TestWithAuthTransport_DefaultCheckRedirectStripsOuterAuthorization(t *testi
 	assertHeaders(t, "api", &apiRec, "Bearer "+testToken)
 	assertHeaders(t, "foreign port", &foreignRec, "")
 }
+
+// A write's redirect is never followed (SPEC §13): bc3 302s a recurring
+// schedule entry's PUT to an occurrence, and net/http would read it back with
+// a GET whose 200 looks like the write's answer. The 3xx is the response.
+func TestWithAuthTransport_DefaultCheckRedirectNeverFollowsAWrite(t *testing.T) {
+	var rec recorder
+	api := newServer(t, &rec, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/occurrence.json" {
+			okJSON(w, r)
+			return
+		}
+		http.Redirect(w, r, "/occurrence.json", http.StatusFound)
+	})
+	client := newClient(t, api.URL, withAuth())
+	for _, method := range []string{http.MethodPut, http.MethodPost, http.MethodDelete} {
+		req, err := http.NewRequestWithContext(context.Background(), method, api.URL+"/1/schedule_entries/5.json", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp, err := client.Client.Do(req)
+		if err != nil {
+			t.Fatalf("%s: %v", method, err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusFound {
+			t.Errorf("%s answered %d, want the 302 itself", method, resp.StatusCode)
+		}
+	}
+	if n := len(rec.headers()); n != 3 {
+		t.Errorf("server saw %d requests, want the three writes alone", n)
+	}
+}

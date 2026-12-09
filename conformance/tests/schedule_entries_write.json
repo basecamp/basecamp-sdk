@@ -2054,6 +2054,10 @@
       {
         "type": "errorCode",
         "expected": "usage"
+      },
+      {
+        "type": "errorMessage",
+        "expected": "recurs;"
       }
     ],
     "tags": [
