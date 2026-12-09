@@ -160,10 +160,8 @@ type CarveOutRequest = Pick<ReplaceEntryScheduleRequest, CarveOut>;
  * composite.
  *
  * **Non-recurring entries only.** `ensure_non_recurring_event` 302-redirects
- * both `show` and `update` for a recurring entry to its occurrence, on the
- * same origin, and the default transport follows both (SPEC §13 "Redirect
- * Handling"): the GET reads the occurrence rather than the entry, and the PUT
- * is resent to the occurrence, which BC3 applies as a one-off edit of it. Recurrence
+ * both `show` and `update` for a recurring entry, and the SDK follows neither:
+ * the GET surfaces as an unexpected body and the PUT as a redirect. Recurrence
  * itself (`recurrence_schedule`, `recurs_until`, `time_zone_name`) is unmodeled
  * here: the first two are nil on a non-recurring entry, and BC3 keeps a stored
  * `time_zone_name` when the PUT omits it.
