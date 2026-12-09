@@ -17,7 +17,8 @@ what wrong behaviour you get if you ignore one. This file is that half.
 
 A 3xx answering a POST, PUT, PATCH or DELETE is now an `api_error` carrying
 its status and request id in every SDK, on any origin, and nothing is sent to
-its `Location` (SPEC §13 "Redirect Handling"). Basecamp 302s a recurring
+its `Location` (SPEC §13 "Redirect Handling"). That holds for the SDK's own
+redirect policy; a transport or executor your app supplies keeps its own. Basecamp 302s a recurring
 schedule entry's PUT to one of its occurrences. TypeScript resent the PUT
 there, where Basecamp applies it as a one-off edit of that occurrence; Go
 turned it into a GET whose `200` read as the write's success though nothing

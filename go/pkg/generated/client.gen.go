@@ -34320,20 +34320,25 @@ func (t *CachingTransport) RoundTrip(req *http.Request) (*http.Response, error) 
 // WithCachingTransport returns a ClientOption that enables ETag-based caching.
 func WithCachingTransport(cache ResponseCache) ClientOption {
 	return func(c *Client) error {
-		// Wrap the existing client's transport
-		existingTransport := http.DefaultTransport
-		if c.Client != nil {
-			if httpClient, ok := c.Client.(*http.Client); ok && httpClient.Transport != nil {
-				existingTransport = httpClient.Transport
-			}
+		// Wrap the existing client's transport, keeping the rest of that
+		// client: its CheckRedirect is the redirect policy (WithAuthTransport's
+		// never follows a write's redirect, nor carries Authorization off the
+		// origin), and a fresh client would follow every redirect.
+		httpClient := &http.Client{}
+		if existing, ok := c.Client.(*http.Client); ok {
+			clone := *existing
+			httpClient = &clone
+		}
+		existingTransport := httpClient.Transport
+		if existingTransport == nil {
+			existingTransport = http.DefaultTransport
 		}
 
-		cachingTransport := &CachingTransport{
+		httpClient.Transport = &CachingTransport{
 			Cache: cache,
 			Base:  existingTransport,
 		}
-
-		c.Client = &http.Client{Transport: cachingTransport}
+		c.Client = httpClient
 		return nil
 	}
 }

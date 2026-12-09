@@ -281,3 +281,42 @@ func TestWithAuthTransport_DefaultCheckRedirectNeverFollowsAWrite(t *testing.T) 
 		t.Errorf("server saw %d requests, want the three writes alone", n)
 	}
 }
+
+// WithCachingTransport wraps the client it finds rather than replacing it, so
+// either order keeps WithAuthTransport's redirect policy: a write's 302 is the
+// answer, never followed.
+func TestWithCachingTransport_KeepsTheRedirectPolicyInEitherOrder(t *testing.T) {
+	for _, name := range []string{"auth then cache", "cache then auth"} {
+		t.Run(name, func(t *testing.T) {
+			var rec recorder
+			api := newServer(t, &rec, func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/occurrence.json" {
+					okJSON(w, r)
+					return
+				}
+				http.Redirect(w, r, "/occurrence.json", http.StatusFound)
+			})
+			cache := generated.WithCachingTransport(generated.NewInMemoryCache())
+			opts := []generated.ClientOption{withAuth(), cache}
+			if name == "cache then auth" {
+				opts = []generated.ClientOption{cache, withAuth()}
+			}
+			client := newClient(t, api.URL, opts...)
+			req, err := http.NewRequestWithContext(context.Background(), http.MethodPut, api.URL+"/1/schedule_entries/5.json", nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			resp, err := client.Client.Do(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			resp.Body.Close()
+			if resp.StatusCode != http.StatusFound {
+				t.Errorf("PUT answered %d, want the 302 itself", resp.StatusCode)
+			}
+			if n := len(rec.headers()); n != 1 {
+				t.Errorf("server saw %d requests, want the PUT alone", n)
+			}
+		})
+	}
+}
