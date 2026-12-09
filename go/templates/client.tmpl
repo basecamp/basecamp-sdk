@@ -1423,6 +1423,11 @@ func WithAuthTransport(tokenProvider TokenProvider, userAgent string) ClientOpti
 // a resent PUT is a different write and a GET reads back as a false success.
 func stripAuthorizationAcrossOrigins(req *http.Request, via []*http.Request) error {
 	if m := via[0].Method; m != http.MethodGet && m != http.MethodHead {
+		// On a 307 or 308 net/http has already reopened the body (GetBody)
+		// for the hop it will not send, and returns without closing it.
+		if req.Body != nil && req.Body != http.NoBody {
+			_ = req.Body.Close()
+		}
 		return http.ErrUseLastResponse
 	}
 	if len(via) >= 10 {
