@@ -2480,7 +2480,7 @@ read 302s to its occurrence on the same origin, and an unauthenticated hop answe
 Apple's URLSession drops `Authorization` from every redirect, same-origin included, so
 Swift's `URLSessionTransport` puts the strategy's headers back itself, for a GET or HEAD
 and only while every hop so far has stayed on the origin: a chain that left it and comes
-home was addressed by the other host, and a redirected write is not re-authenticated,
+home was addressed by the other host, and a redirected write carries no credential at all,
 because bc3 redirects a recurring entry's PUT to its occurrence, which takes a PUT as a
 one-off edit of that occurrence. `conformance/tests/security.json` pins the same-origin
 hop of a read for every runner whose stack follows.

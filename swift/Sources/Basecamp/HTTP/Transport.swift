@@ -309,11 +309,13 @@ func redirectRequest(
 /// Only for a GET or HEAD, and only while the chain has stayed on the original
 /// origin (`chainLeftOrigin` false, and this hop's target same-origin with
 /// `originalRequest`):
-/// - A write is never re-authenticated on a redirect. bc3 302s a recurring
+/// - A write is never authenticated on a redirect. bc3 302s a recurring
 ///   entry's PUT to its occurrence, which takes a PUT as a one-off edit of that
 ///   occurrence; URLSession may also turn the hop into a GET, whose answer would
-///   read as the write's. Unauthenticated, the hop fails instead, as it always
-///   has here.
+///   read as the write's. So a write's hop has the credential taken off, even
+///   where the stack left it on (FoundationNetworking copies the previous
+///   request's headers onto a redirect), and fails unauthenticated, as it
+///   always has on Apple platforms.
 /// - A chain that left the origin was stripped on the way out and never gets the
 ///   credential back, on any later hop home: those hops were addressed by the
 ///   other host.
@@ -322,13 +324,19 @@ func restoringCredentials(
     chainLeftOrigin: Bool
 ) -> URLRequest {
     let method = originalRequest?.httpMethod?.uppercased() ?? "GET"
-    guard !chainLeftOrigin, method == "GET" || method == "HEAD",
+    let credentialNames = authHeaderNames.union(["authorization"])
+    guard method == "GET" || method == "HEAD" else {
+        var stripped = request
+        for name in credentialNames { stripped.setValue(nil, forHTTPHeaderField: name) }
+        return stripped
+    }
+    guard !chainLeftOrigin,
           let originalRequest, let original = originalRequest.url?.absoluteString,
           let target = request.url?.absoluteString, isSameOrigin(target, original) else {
         return request
     }
     var restored = request
-    for name in authHeaderNames.union(["authorization"]) {
+    for name in credentialNames {
         if let value = originalRequest.value(forHTTPHeaderField: name) {
             restored.setValue(value, forHTTPHeaderField: name)
         }

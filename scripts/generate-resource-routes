@@ -195,15 +195,20 @@ def python_source(table)
     lines << '    ('
     lines << "        ResourceKind.#{python_member(k['kind'])},"
     lines << "        #{k['operation'].to_json},"
-    lines << '        ('
-    k['labels'].each do |l|
-      lines << '            ('
-      lines << "                #{l['name'].to_json},"
-      lines << "                #{python_kwarg(l['name']).to_json},"
-      lines << "                #{l['type'] == 'date' ? 'True' : 'False'},"
-      lines << '            ),'
+    # ruff format writes an empty tuple as (), on one line.
+    if k['labels'].empty?
+      lines << '        (),'
+    else
+      lines << '        ('
+      k['labels'].each do |l|
+        lines << '            ('
+        lines << "                #{l['name'].to_json},"
+        lines << "                #{python_kwarg(l['name']).to_json},"
+        lines << "                #{l['type'] == 'date' ? 'True' : 'False'},"
+        lines << '            ),'
+      end
+      lines << '        ),'
     end
-    lines << '        ),'
     # ruff format collapses a one-item tuple of strings onto one line.
     if k['paths'].size == 1
       lines << "        (#{k['paths'][0].to_json},),"

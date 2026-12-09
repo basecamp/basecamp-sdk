@@ -535,8 +535,7 @@ RESOURCE_ROUTES: tuple[ResourceRoute, ...] = (
     (
         ResourceKind.MY_NOTE,
         "GetMyNote",
-        (
-        ),
+        (),
         (
             "my/notes",
             "my/navigation/notes",
@@ -545,8 +544,7 @@ RESOURCE_ROUTES: tuple[ResourceRoute, ...] = (
     (
         ResourceKind.MY_PREFERENCES,
         "GetMyPreferences",
-        (
-        ),
+        (),
         ("my/preferences",),
     ),
     (

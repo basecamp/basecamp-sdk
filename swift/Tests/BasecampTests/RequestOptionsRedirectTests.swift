@@ -129,7 +129,8 @@ final class RequestOptionsRedirectTests: XCTestCase {
     }
 
     /// bc3 302s a recurring entry's PUT to its occurrence, which takes a PUT as
-    /// a one-off edit: a redirected write is never re-authenticated.
+    /// a one-off edit: a redirected write never carries the credential, even
+    /// when the stack proposed the hop with it on.
     func testASameOriginHopOfAWriteGetsNoCredentialBack() {
         for method in ["PUT", "POST", "DELETE", "PATCH"] {
             var original = URLRequest(url: URL(string: "https://3.basecampapi.com/1/schedule_entries/2.json")!)
@@ -137,12 +138,19 @@ final class RequestOptionsRedirectTests: XCTestCase {
             original.setValue("Bearer t", forHTTPHeaderField: "Authorization")
             var hop = URLRequest(url: URL(string: "https://3.basecampapi.com/1/schedule_entries/2/occurrences/20261206.json")!)
             hop.httpMethod = method
+            // FoundationNetworking proposes the hop with the previous
+            // request's headers still on it.
+            hop.setValue("Bearer t", forHTTPHeaderField: "Authorization")
+            hop.setValue("sig", forHTTPHeaderField: "X-Signature")
 
             let followed = redirectRequest(
                 hop, originalURL: original.url, callerHeaderNames: [], refusesCrossOrigin: false,
-                authHeaderNames: ["authorization"], redirectedFrom: original.url, originalRequest: original)
+                authHeaderNames: ["authorization", "x-signature"], redirectedFrom: original.url,
+                originalRequest: original)
 
+            XCTAssertNotNil(followed, method)
             XCTAssertNil(followed?.value(forHTTPHeaderField: "Authorization"), method)
+            XCTAssertNil(followed?.value(forHTTPHeaderField: "X-Signature"), method)
         }
     }
 
