@@ -574,6 +574,18 @@ final class ExecutorTests: XCTestCase {
         XCTAssertEqual(executor.storeAnswers(path: ExecutorConformance.downloadPath), 2, "reads 2 and 3 were the stored 302")
     }
 
+    func testAnExecutorThatAnswersHop1WithAnotherRedirectFailsRedirectedReadWhole() async throws {
+        let report = await ExecutorConformance.run(TestExecutor { request in
+            request.operation.operation == "DownloadURL"
+                ? ExecutorResponse(status: 302, headers: ["Location": "/elsewhere/download/file"], body: Data())
+                : ExecutorResponse(status: 200, headers: [:], body: Data())
+        })
+        XCTAssertEqual(report["redirected-read-whole"]?.failures.count, 3, report.description)
+        XCTAssertTrue(
+            report["redirected-read-whole"]?.failures.allSatisfy { $0.contains("not the redirect the server sent") } ?? false,
+            report.description)
+    }
+
     func testAnExecutorThatStoresA5xxFailsErrorKeepsStored() async throws {
         let report = await ExecutorConformance.run(StoringExecutor(.storesEveryStatus))
         XCTAssertEqual(report["error-keeps-stored"]?.failures, [

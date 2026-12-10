@@ -158,9 +158,11 @@ public enum ExecutorConformance {
                 if request.header("If-None-Match") == etag {
                     return .respond(status: 304, headers: [("ETag", etag)], body: Data())
                 }
-                return .respond(
-                    status: 200, headers: [("Content-Type", "application/json"), ("ETag", etag)],
-                    body: Data(body.utf8))
+                var headers = [("Content-Type", "application/json"), ("ETag", etag)]
+                // Fresh for an hour, so a cache that serves only-if-cached
+                // from fresh entries alone holds it through the 5xx.
+                if id == storedProjectId { headers.append(("Cache-Control", "max-age=3600")) }
+                return .respond(status: 200, headers: headers, body: Data(body.utf8))
             }
         }
         // A client call: /{account}/projects.json, the account naming the status.
@@ -706,7 +708,8 @@ private struct Suite {
             switch response.status {
             case 300...399:
                 let location = header(response, "Location") ?? ""
-                if !location.hasSuffix(ExecutorConformance.downloadFilePath) {
+                let resolved = URL(string: location, relativeTo: request.url)?.absoluteURL
+                if response.status != 302 || resolved != server.url(ExecutorConformance.downloadFilePath) {
                     failures.append("\(label): returned \(response.status) with Location \(location.isEmpty ? "missing" : location), not the redirect the server sent")
                 }
             case 200...299:
