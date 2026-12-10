@@ -37,10 +37,8 @@ bc3_refs:
 BC3 #12502 (merged 2026-08-03) added `highlighted` to the per-entry read
 (`schedules/entries/_entry.json.jbuilder`) and the occurrence read
 (`schedules/entries/occurrences/show.json.jbuilder`), which `ScheduleEntry`
-models. It did not touch the calendar partial. So knowing whether an upcoming
-event is highlighted takes another read: one per entry, or `ListScheduleEntries`
-on each schedule in view (it renders the same per-entry partial), matched by
-entry id across its pages.
+models. It did not touch the calendar partial, so the upcoming routes alone
+can't say whether an event is highlighted.
 
 `UpcomingScheduleEntry`'s own doc comment in `spec/basecamp.smithy` already
 lists `highlighted` among the keys this partial drops.
