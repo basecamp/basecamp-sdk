@@ -72,6 +72,11 @@ func (s *ReportsService) UpcomingScheduleMerged(ctx context.Context, startDate, 
 		return nil, err
 	}
 	if resp == nil {
+		// The generated read decodes only a JSON body; a 200 with anything
+		// else (a proxy's HTML page) comes back as no result and no error
+		// here, where MyUpcomingSchedule and the other raw reads answer
+		// "unexpected empty response". Answer the same, so both composites
+		// fail alike; typing that error is a sweep of every Go read.
 		return nil, fmt.Errorf("unexpected empty response")
 	}
 	return mergeUpcomingSchedule(windowStart, resp.ScheduleEntries, resp.RecurringScheduleEntryOccurrences, resp.Assignables)
@@ -98,6 +103,11 @@ func (s *ReportsService) MyUpcomingScheduleMerged(ctx context.Context, startDate
 		return nil, err
 	}
 	if resp == nil {
+		// The generated read decodes only a JSON body; a 200 with anything
+		// else (a proxy's HTML page) comes back as no result and no error
+		// here, where MyUpcomingSchedule and the other raw reads answer
+		// "unexpected empty response". Answer the same, so both composites
+		// fail alike; typing that error is a sweep of every Go read.
 		return nil, fmt.Errorf("unexpected empty response")
 	}
 	return mergeUpcomingSchedule(windowStart, resp.ScheduleEntries, resp.RecurringScheduleEntryOccurrences, resp.Assignables)

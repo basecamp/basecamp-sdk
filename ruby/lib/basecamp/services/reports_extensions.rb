@@ -79,7 +79,7 @@ module Basecamp
       # The window's first day as a Date, or a UsageError naming the value.
       def merge_window_start(value)
         date = begin
-          Date.iso8601(value) if value.is_a?(String) && value.match?(CALENDAR_DATE)
+          Date.iso8601(value, Date::GREGORIAN) if value.is_a?(String) && value.match?(CALENDAR_DATE)
         rescue ArgumentError
           nil
         end

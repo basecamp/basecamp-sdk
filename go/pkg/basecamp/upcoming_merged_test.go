@@ -270,3 +270,18 @@ func TestUpcomingScheduleMerged_EntryWithoutIdFails(t *testing.T) {
 		})
 	}
 }
+
+// A 200 whose body is not JSON (a proxy's HTML page) fails both composites
+// alike, with the error MyUpcomingSchedule and every other raw read gives it.
+func TestUpcomingScheduleMerged_NonJSONBodyFailsAlike(t *testing.T) {
+	svc := testReportsServer(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		w.WriteHeader(200)
+		w.Write([]byte("<html>maintenance</html>"))
+	})
+	_, accountErr := svc.UpcomingScheduleMerged(context.Background(), "2026-06-01", "2026-06-30")
+	_, myErr := svc.MyUpcomingScheduleMerged(context.Background(), "2026-06-01", "2026-06-30")
+	if accountErr == nil || myErr == nil || accountErr.Error() != myErr.Error() {
+		t.Fatalf("expected the same error from both, got %v and %v", accountErr, myErr)
+	}
+}

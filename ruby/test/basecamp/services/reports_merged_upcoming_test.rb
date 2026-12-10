@@ -170,7 +170,7 @@ class ReportsMergedUpcomingTest < Minitest::Test
   end
 
   def test_a_bad_window_start_is_a_usage_error_before_any_request
-    [ "June 1, 2026", "2026-02-30", "20260601", "2026-06-01T00:00:00Z", " 2026-06-01", "", nil,
+    [ "June 1, 2026", "2026-02-30", "1500-02-29", "20260601", "2026-06-01T00:00:00Z", " 2026-06-01", "", nil,
       Date.new(2026, 6, 1) ].each do |bad|
       %i[upcoming_merged my_upcoming_schedule_merged].each do |method|
         error = assert_raises(Basecamp::UsageError, "#{method}(#{bad.inspect})") do
