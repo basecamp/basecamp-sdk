@@ -51,7 +51,7 @@ class UpcomingScheduleDecodeTest {
                 "url": "https://3.basecampapi.com/999/buckets/2085958499/schedule_entries/1069479523.json",
                 "app_url": "https://3.basecamp.com/999/buckets/2085958499/schedule_entries/1069479523",
                 "type": "ScheduleEntry", "summary": "Team Meeting",
-                "all_day": false, "recurring": false,
+                "all_day": false, "highlighted": true, "recurring": false,
                 "starts_at": "2026-06-05T06:00:00.000Z", "ends_at": "2026-06-05T08:30:00.000Z",
                 "creator": {"id": 1049715914, "name": "Victor Cooper", "avatar_url": "https://3.basecampapi.com/999/people/1049715914/avatar"},
                 "participants": [
@@ -127,6 +127,7 @@ class UpcomingScheduleDecodeTest {
         // Emitted only by the calendar partial, and the flag that separates the
         // two envelope arrays.
         assertEquals(false, entry.recurring)
+        assertEquals(true, entry.highlighted)
         // id + name only: UpcomingScheduleBucket has no `type` member, which is
         // the nested omission that broke a strict decode against TodoBucket.
         assertEquals("The Leto Laptop", entry.bucket.name)
@@ -136,6 +137,9 @@ class UpcomingScheduleDecodeTest {
         val occurrence = result.recurringScheduleEntryOccurrences[0]
         assertTrue(occurrence.recurring)
         assertTrue(occurrence.allDay)
+        // This element carries no `highlighted`, as a server without BC3 #14912
+        // sends it: it still decodes, and reads as unknown rather than false.
+        assertNull(occurrence.highlighted)
         // An all-day entry reads back as a bare date, not a timestamp.
         assertEquals(FlexibleTime.Date(CalendarDate(2026, 6, 8)), occurrence.startsAt)
         assertEquals("2026-06-08", occurrence.startsAt.wireValue)

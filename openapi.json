@@ -47136,7 +47136,7 @@
       },
       "UpcomingScheduleEntry": {
         "type": "object",
-        "description": "One schedule entry as the upcoming-schedule report renders it.\n\nThis is NOT the ScheduleEntry projection. BC3 renders this report through\n`app/views/api/schedules/calendar/_entry.json.jbuilder`, a purpose-built\ncalendar partial, while GetScheduleEntry, GetScheduleEntryOccurrence,\nListScheduleEntries, CreateScheduleEntry and ReplaceScheduleEntry all render\n`schedules/entries/_entry.json.jbuilder` on top of the shared recording\npartial. The calendar partial does not render `recordings/_recording` at\nall — it writes its own keys — so relative to ScheduleEntry it drops\n`created_at`, `updated_at`, `title`, `inherits_status`, `parent`,\n`description_attachments`, `description`, `bookmark_url`,\n`subscription_url`, `comments_url`, `join_url`, `highlighted`,\n`boosts_count` and `boosts_url`, narrows `bucket` to id + name, and adds\n`recurring`, which no other schedule-entry projection emits.\n\nEvery member here is @required because the partial emits every key\nunconditionally: there is no `if` in it.",
+        "description": "One schedule entry as the upcoming-schedule report renders it.\n\nThis is NOT the ScheduleEntry projection. BC3 renders this report through\n`app/views/api/schedules/calendar/_entry.json.jbuilder`, a purpose-built\ncalendar partial, while GetScheduleEntry, GetScheduleEntryOccurrence,\nListScheduleEntries, CreateScheduleEntry and ReplaceScheduleEntry all render\n`schedules/entries/_entry.json.jbuilder` on top of the shared recording\npartial. The calendar partial does not render `recordings/_recording` at\nall — it writes its own keys — so relative to ScheduleEntry it drops\n`created_at`, `updated_at`, `title`, `inherits_status`,\n`description_attachments`, `description`, `bookmark_url`,\n`subscription_url`, `comments_url`, `join_url`, `boosts_count` and\n`boosts_url`, narrows `bucket` to id + name, narrows `parent` to id + title\n(written, but not modeled here yet), and adds `recurring`, which no other schedule-entry projection emits.\n\nEvery member here but `highlighted` is @required because the partial emits\nevery key unconditionally: there is no `if` in it. `highlighted` is the one\na server can lack (see it below).",
         "properties": {
           "id": {
             "type": "integer",
@@ -47165,6 +47165,10 @@
           "all_day": {
             "type": "boolean",
             "description": "Whether the entry occupies whole days rather than a time range.\nDiscriminates the two renderings of starts_at/ends_at below."
+          },
+          "highlighted": {
+            "type": "boolean",
+            "description": "Whether the entry is highlighted on its schedule. An occurrence reports\nits recurring entry's highlight: the report renders a copy of the entry's\nrecordable for each occurrence, as GetScheduleEntryOccurrence does.\n\nBC3 #14912 added it to the calendar partial. A server without that change\nomits the key, so it is optional rather than @required: a missing\n@required member fails a strict decoder on the whole response, which is\nhow this report became undecodable in Swift before (#635). Read an absent\nvalue as unknown, not as false."
           },
           "recurring": {
             "type": "boolean",

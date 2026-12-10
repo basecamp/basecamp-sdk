@@ -28,6 +28,7 @@ public struct UpcomingScheduleEntry: Codable, Sendable {
     public let type: String
     public let url: String
     public let visibleToClients: Bool
+    public var highlighted: Bool?
 
     public init(
         allDay: Bool,
@@ -44,7 +45,8 @@ public struct UpcomingScheduleEntry: Codable, Sendable {
         summary: String,
         type: String,
         url: String,
-        visibleToClients: Bool
+        visibleToClients: Bool,
+        highlighted: Bool? = nil
     ) {
         self.allDay = allDay
         self.appUrl = appUrl
@@ -61,6 +63,7 @@ public struct UpcomingScheduleEntry: Codable, Sendable {
         self.type = type
         self.url = url
         self.visibleToClients = visibleToClients
+        self.highlighted = highlighted
     }
 
     public init(from decoder: any Decoder) throws {
@@ -80,6 +83,7 @@ public struct UpcomingScheduleEntry: Codable, Sendable {
         self.type = try container.decode(String.self, forKey: "type")
         self.url = try container.decode(String.self, forKey: "url")
         self.visibleToClients = try container.decode(Bool.self, forKey: "visibleToClients")
+        self.highlighted = try container.decodeIfPresent(Bool.self, forKey: "highlighted")
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -99,5 +103,6 @@ public struct UpcomingScheduleEntry: Codable, Sendable {
         try container.encode(self.type, forKey: "type")
         try container.encode(self.url, forKey: "url")
         try container.encode(self.visibleToClients, forKey: "visibleToClients")
+        try container.encodeIfPresent(self.highlighted, forKey: "highlighted")
     }
 }

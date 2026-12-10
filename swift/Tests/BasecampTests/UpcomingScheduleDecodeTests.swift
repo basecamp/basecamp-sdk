@@ -49,6 +49,21 @@ final class UpcomingScheduleDecodeTests: XCTestCase {
         )
     }
 
+    /// A server without BC3 #14912 sends no `highlighted`. The response still
+    /// decodes, and the member reads as unknown rather than false.
+    func testAnEntryWithoutHighlightedStillDecodes() async throws {
+        var body = try XCTUnwrap(JSONSerialization.jsonObject(with: try sharedFixture()) as? [String: Any])
+        for key in ["schedule_entries", "recurring_schedule_entry_occurrences"] {
+            let entries = try XCTUnwrap(body[key] as? [[String: Any]])
+            body[key] = entries.map { $0.filter { $0.key != "highlighted" } }
+        }
+
+        let result = try await upcoming(body: try JSONSerialization.data(withJSONObject: body))
+
+        XCTAssertNil(result.scheduleEntries[0].highlighted)
+        XCTAssertNil(result.recurringScheduleEntryOccurrences[0].highlighted)
+    }
+
     /// The regression proof. Against the pre-#635 contract this throws
     /// `DecodingError.keyNotFound` on `bucket.type` — the nested omission a
     /// strict decoder reaches before any of the six top-level members the
@@ -67,6 +82,8 @@ final class UpcomingScheduleDecodeTests: XCTestCase {
         // the two envelope arrays: BC3 selects schedule_entries with
         // recurrence_schedule IS NULL and the occurrences with it NOT NULL.
         XCTAssertFalse(entry.recurring)
+        // Optional: a server without BC3 #14912 omits it.
+        XCTAssertEqual(entry.highlighted, true)
         XCTAssertEqual(entry.startsAt.wireValue, "2026-06-05T06:00:00.000Z")
         XCTAssertEqual(entry.startsAt.instant, Date(timeIntervalSince1970: 1_780_639_200))
         // id + name, no `type`: UpcomingScheduleBucket has no such member, so
@@ -80,6 +97,7 @@ final class UpcomingScheduleDecodeTests: XCTestCase {
         let occurrence = result.recurringScheduleEntryOccurrences[0]
         XCTAssertTrue(occurrence.recurring)
         XCTAssertTrue(occurrence.allDay)
+        XCTAssertEqual(occurrence.highlighted, false)
         // An all-day entry reads back as a bare date, not a timestamp.
         XCTAssertEqual(occurrence.startsAt.value, .date(CalendarDate(year: 2026, month: 6, day: 8)!))
         XCTAssertEqual(occurrence.endsAt.wireValue, "2026-06-08")

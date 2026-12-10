@@ -27,5 +27,6 @@ data class UpcomingScheduleEntry(
     val creator: UpcomingSchedulePerson,
     val participants: List<UpcomingSchedulePerson>,
     val bucket: UpcomingScheduleBucket,
-    @SerialName("comments_count") val commentsCount: Int
+    @SerialName("comments_count") val commentsCount: Int,
+    val highlighted: Boolean? = null
 )

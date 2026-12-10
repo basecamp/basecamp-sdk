@@ -55,12 +55,15 @@ class ReportsServiceTest < Minitest::Test
     # Emitted only by the calendar partial, and the flag that separates the two
     # entry arrays.
     assert_not entry["recurring"]
+    # Optional: a server without BC3 #14912 omits it.
+    assert_equal true, entry["highlighted"]
     # id + name only: the calendar partial writes json.(recording.bucket, :id, :name).
     assert_equal %w[id name].sort, entry["bucket"].keys.sort
 
     occurrence = result["recurring_schedule_entry_occurrences"].first
     assert occurrence["recurring"]
     assert occurrence["all_day"]
+    assert_equal false, occurrence["highlighted"]
     assert_equal "2026-06-08", occurrence["starts_at"]
 
     todo, card = result["assignables"]

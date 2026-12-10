@@ -12494,14 +12494,15 @@ list UpcomingScheduleEntryList {
 /// `schedules/entries/_entry.json.jbuilder` on top of the shared recording
 /// partial. The calendar partial does not render `recordings/_recording` at
 /// all — it writes its own keys — so relative to ScheduleEntry it drops
-/// `created_at`, `updated_at`, `title`, `inherits_status`, `parent`,
+/// `created_at`, `updated_at`, `title`, `inherits_status`,
 /// `description_attachments`, `description`, `bookmark_url`,
-/// `subscription_url`, `comments_url`, `join_url`, `highlighted`,
-/// `boosts_count` and `boosts_url`, narrows `bucket` to id + name, and adds
-/// `recurring`, which no other schedule-entry projection emits.
+/// `subscription_url`, `comments_url`, `join_url`, `boosts_count` and
+/// `boosts_url`, narrows `bucket` to id + name, narrows `parent` to id + title
+/// (written, but not modeled here yet), and adds `recurring`, which no other schedule-entry projection emits.
 ///
-/// Every member here is @required because the partial emits every key
-/// unconditionally: there is no `if` in it.
+/// Every member here but `highlighted` is @required because the partial emits
+/// every key unconditionally: there is no `if` in it. `highlighted` is the one
+/// a server can lack (see it below).
 structure UpcomingScheduleEntry {
   @required
   id: ScheduleEntryId
@@ -12527,6 +12528,16 @@ structure UpcomingScheduleEntry {
   /// Discriminates the two renderings of starts_at/ends_at below.
   @required
   all_day: Boolean
+  /// Whether the entry is highlighted on its schedule. An occurrence reports
+  /// its recurring entry's highlight: the report renders a copy of the entry's
+  /// recordable for each occurrence, as GetScheduleEntryOccurrence does.
+  ///
+  /// BC3 #14912 added it to the calendar partial. A server without that change
+  /// omits the key, so it is optional rather than @required: a missing
+  /// @required member fails a strict decoder on the whole response, which is
+  /// how this report became undecodable in Swift before (#635). Read an absent
+  /// value as unknown, not as false.
+  highlighted: Boolean
   /// Whether the entry repeats. Emitted only by this partial —
   /// `recording.schedule_entry.recurring?`, i.e. whether the entry carries a
   /// recurrence schedule.
