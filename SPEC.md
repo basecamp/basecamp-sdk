@@ -2793,8 +2793,8 @@ the SDK's own policy steps aside entirely:
    where it came from. A redirect answering a POST, PUT, PATCH or DELETE it never follows,
    on any origin: it returns the 3xx (or throws the SDK's own `api_error` carrying its
    status, as a wrapped default executor may: TypeScript's and Kotlin's reject the 3xx this
-   way, TypeScript's because a browser hides a write's redirect), and sends nothing to its
-   `Location` ("Redirect
+   way; a browser hides a write's redirect, status and all, so there the `api_error` carries
+   none), and sends nothing to its `Location` ("Redirect
    Handling": a followed write is a different write, or a bodiless GET whose 200 reads as
    the write's success). A 3xx it returns is mapped as any status. An executor that sends validators of its own
    resolves the 304 from its cache and returns the stored 200: the SDK sent no validator,
