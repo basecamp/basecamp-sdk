@@ -1,0 +1,28 @@
+package com.basecamp.sdk
+
+import kotlin.time.Instant
+
+/**
+ * An IANA time zone the SDK reads calendar dates in: the two conversions
+ * `ReportsService.upcomingMerged` keys its order on (SPEC.md §18, "Merged
+ * Upcoming Schedule"). The zone database is the platform's, so the SDK carries
+ * no date library (see `CalendarDate`).
+ */
+internal interface CalendarZone {
+    /** The calendar date [instant] falls on in this zone. */
+    fun dateOf(instant: Instant): CalendarDate
+
+    /**
+     * The first instant of [day] in this zone: local midnight, or where the
+     * zone skips midnight, the first instant that exists on that day (the end
+     * of the gap), as Rails' `Date#in_time_zone` reads it.
+     */
+    fun startOf(day: CalendarDate): Instant
+}
+
+/**
+ * The zone named by IANA zone name [id] (`America/Los_Angeles`, `UTC`), or
+ * null when the platform's zone database has no zone of that name. A fixed
+ * offset (`+02:00`, `UTC+1`) is not a zone name and resolves to null.
+ */
+internal expect fun calendarZoneOrNull(id: String): CalendarZone?

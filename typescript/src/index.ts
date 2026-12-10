@@ -586,6 +586,7 @@ export {
 export {
   ReportsService,
   type MergedUpcomingSchedule,
+  type UpcomingMergedOptions,
   type UpcomingScheduleEntry,
   type UpcomingAssignable,
 } from "./services/reports-extensions.js";

@@ -1603,11 +1603,14 @@ class OperationMapper:
                 )
             # The merged composites read their window from the case, unlike the
             # raw GetUpcomingSchedule above: the bad-window case is the point.
+            # The case's time_zone is the method's argument, never a query
+            # parameter: the composite does not send it.
             case "ReportsUpcomingMerged":
                 return _summarize_upcoming_merged(
                     self._account.reports.upcoming_merged(
                         window_starts_on=query_params["window_starts_on"],
                         window_ends_on=query_params["window_ends_on"],
+                        time_zone=query_params.get("time_zone"),
                     )
                 )
             case "ReportsMyUpcomingScheduleMerged":
@@ -1615,6 +1618,7 @@ class OperationMapper:
                     self._account.reports.my_upcoming_schedule_merged(
                         window_starts_on=query_params["window_starts_on"],
                         window_ends_on=query_params["window_ends_on"],
+                        time_zone=query_params.get("time_zone"),
                     )
                 )
             case "GetTool":

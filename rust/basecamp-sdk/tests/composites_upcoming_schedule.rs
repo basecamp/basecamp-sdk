@@ -62,7 +62,7 @@ async fn upcoming_merged_orders_entries_and_occurrences_upcoming_first() {
     serve(&server, UPCOMING, fixture_body("upcoming-merged:")).await;
     let merged = account(&server)
         .reports()
-        .upcoming_merged("2026-06-01", "2026-06-30")
+        .upcoming_merged("2026-06-01", "2026-06-30", None)
         .await
         .unwrap();
     assert_eq!(
@@ -85,7 +85,7 @@ async fn my_upcoming_schedule_merged_keeps_both_occurrences_of_one_entry() {
     serve(&server, MY_UPCOMING, fixture_body("my-upcoming-merged:")).await;
     let merged = account(&server)
         .reports()
-        .my_upcoming_schedule_merged("2026-06-01", "2026-06-30")
+        .my_upcoming_schedule_merged("2026-06-01", "2026-06-30", None)
         .await
         .unwrap();
     assert_eq!(order(&merged), "800/1,800/2");
@@ -100,12 +100,12 @@ async fn a_window_start_that_is_not_a_date_is_refused_before_any_request() {
     let reports = reports_account.reports();
     for bad in ["June 1, 2026", "2026-6-1", "2026-02-30", ""] {
         let error = reports
-            .upcoming_merged(bad, "2026-06-30")
+            .upcoming_merged(bad, "2026-06-30", None)
             .await
             .unwrap_err();
         assert_eq!(error.code(), ErrorCode::Usage, "{bad:?}");
         let error = reports
-            .my_upcoming_schedule_merged(bad, "2026-06-30")
+            .my_upcoming_schedule_merged(bad, "2026-06-30", None)
             .await
             .unwrap_err();
         assert_eq!(error.code(), ErrorCode::Usage, "{bad:?}");
@@ -127,10 +127,12 @@ async fn the_reads_error_is_the_composites_error() {
         let reports_account = account(&server);
         let reports = reports_account.reports();
         let error = if at == UPCOMING {
-            reports.upcoming_merged("2026-06-01", "2026-06-30").await
+            reports
+                .upcoming_merged("2026-06-01", "2026-06-30", None)
+                .await
         } else {
             reports
-                .my_upcoming_schedule_merged("2026-06-01", "2026-06-30")
+                .my_upcoming_schedule_merged("2026-06-01", "2026-06-30", None)
                 .await
         }
         .unwrap_err();
@@ -151,12 +153,12 @@ async fn request_options_and_cache_policy_reach_the_read_unchanged() {
     );
     scoped
         .reports()
-        .upcoming_merged("2026-06-01", "2026-06-30")
+        .upcoming_merged("2026-06-01", "2026-06-30", None)
         .await
         .unwrap();
     scoped
         .reports()
-        .my_upcoming_schedule_merged("2026-06-01", "2026-06-30")
+        .my_upcoming_schedule_merged("2026-06-01", "2026-06-30", None)
         .await
         .unwrap();
     let requests = server.received_requests().await.unwrap();
@@ -186,12 +188,12 @@ async fn hooks_see_the_generated_read_under_its_own_identity() {
         .for_account("999");
     account
         .reports()
-        .upcoming_merged("2026-06-01", "2026-06-30")
+        .upcoming_merged("2026-06-01", "2026-06-30", None)
         .await
         .unwrap();
     account
         .reports()
-        .my_upcoming_schedule_merged("2026-06-01", "2026-06-30")
+        .my_upcoming_schedule_merged("2026-06-01", "2026-06-30", None)
         .await
         .unwrap();
     let operations: Vec<String> = log
@@ -204,4 +206,130 @@ async fn hooks_see_the_generated_read_under_its_own_identity() {
         operations,
         vec!["GetUpcomingSchedule", "GetMyUpcomingSchedule"]
     );
+}
+
+/// The first case's body with its `schedule_entries` and occurrences replaced.
+fn body_with(entries: Vec<Value>, occurrences: Vec<Value>) -> Value {
+    let mut body = fixture_body("upcoming-merged:");
+    body["schedule_entries"] = Value::Array(entries);
+    body["recurring_schedule_entry_occurrences"] = Value::Array(occurrences);
+    body["assignables"] = Value::Array(vec![]);
+    body
+}
+
+/// The fixture's first entry with a new id, start and comments count.
+fn entry_at(id: i64, starts_at: &str, comments_count: i64) -> Value {
+    let mut entry = fixture_body("upcoming-merged:")["schedule_entries"][0].clone();
+    entry["id"] = id.into();
+    entry["starts_at"] = starts_at.into();
+    entry["ends_at"] = starts_at.into();
+    entry["all_day"] = (starts_at.len() == 10).into();
+    entry["comments_count"] = comments_count.into();
+    entry
+}
+
+#[tokio::test]
+async fn a_zone_keys_started_before_and_all_day_starts_in_that_zone() {
+    let server = MockServer::start().await;
+    let body = fixture_body("upcoming-merged-time-zone:");
+    Mock::given(method("GET"))
+        .and(path(UPCOMING))
+        .respond_with(ResponseTemplate::new(200).set_body_json(body))
+        .expect(2)
+        .mount(&server)
+        .await;
+    let reports_account = account(&server);
+    let reports = reports_account.reports();
+    let zoned = reports
+        .upcoming_merged("2026-06-01", "2026-06-30", Some("America/Los_Angeles"))
+        .await
+        .unwrap();
+    assert_eq!(order(&zoned), "10/1,11/2,4/4,5/5,12/3,13/6");
+    // The same body without a zone keys in UTC, where nothing started before the window.
+    let utc = reports
+        .upcoming_merged("2026-06-01", "2026-06-30", None)
+        .await
+        .unwrap();
+    assert_eq!(order(&utc), "10/1,12/3,13/6,11/2,5/5,4/4");
+    // The zone is never sent: each read's query is the window and nothing else.
+    for request in server.received_requests().await.unwrap() {
+        let mut query: Vec<(String, String)> = request
+            .url
+            .query_pairs()
+            .map(|(key, value)| (key.into_owned(), value.into_owned()))
+            .collect();
+        query.sort();
+        assert_eq!(
+            query,
+            vec![
+                ("window_ends_on".to_string(), "2026-06-30".to_string()),
+                ("window_starts_on".to_string(), "2026-06-01".to_string()),
+            ]
+        );
+    }
+}
+
+#[tokio::test]
+async fn an_unknown_zone_is_refused_before_any_request() {
+    let server = MockServer::start().await;
+    let reports_account = account(&server);
+    let reports = reports_account.reports();
+    for bad in ["Mars/Olympus_Mons", ""] {
+        let error = reports
+            .upcoming_merged("2026-06-01", "2026-06-30", Some(bad))
+            .await
+            .unwrap_err();
+        assert_eq!(error.code(), ErrorCode::Usage, "{bad:?}");
+        let error = reports
+            .my_upcoming_schedule_merged("2026-06-01", "2026-06-30", Some(bad))
+            .await
+            .unwrap_err();
+        assert_eq!(error.code(), ErrorCode::Usage, "{bad:?}");
+    }
+    assert!(server.received_requests().await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn an_explicit_utc_zone_orders_as_no_zone() {
+    let server = MockServer::start().await;
+    serve(
+        &server,
+        MY_UPCOMING,
+        fixture_body("upcoming-merged-time-zone:"),
+    )
+    .await;
+    let merged = account(&server)
+        .reports()
+        .my_upcoming_schedule_merged("2026-06-01", "2026-06-30", Some("UTC"))
+        .await
+        .unwrap();
+    assert_eq!(order(&merged), "10/1,12/3,13/6,11/2,5/5,4/4");
+}
+
+#[tokio::test]
+async fn an_all_day_start_in_a_zone_that_skips_midnight_is_the_first_instant_of_its_day() {
+    // America/Santiago skips 2026-09-06 00:00 local: at 04:00Z its clocks go from
+    // Sep 5 24:00 (UTC-4) to Sep 6 01:00 (UTC-3). The all-day entry starts at 04:00Z,
+    // after 03:30Z (still Sep 5 23:30 there, so inside a window opening Sep 5) and
+    // before 04:30Z.
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path(MY_UPCOMING))
+        .and(query_param("window_starts_on", "2026-09-05"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(body_with(
+            vec![
+                entry_at(3, "2026-09-06T04:30:00Z", 3),
+                entry_at(2, "2026-09-06", 2),
+            ],
+            vec![entry_at(1, "2026-09-06T03:30:00Z", 1)],
+        )))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let merged = account(&server)
+        .reports()
+        .my_upcoming_schedule_merged("2026-09-05", "2026-09-30", Some("America/Santiago"))
+        .await
+        .unwrap();
+    assert_eq!(order(&merged), "1/1,2/2,3/3");
 }

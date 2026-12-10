@@ -113,7 +113,8 @@ public enum PublicAPIConsumer {
         let merged: MergedUpcomingSchedule = try await account.reports.upcomingMerged(
             windowStartsOn: windowStartsOn, windowEndsOn: windowEndsOn)
         let mine = try await account.reports.myUpcomingScheduleMerged(
-            windowStartsOn: windowStartsOn, windowEndsOn: windowEndsOn, requestOptions: RequestOptions())
+            windowStartsOn: windowStartsOn, windowEndsOn: windowEndsOn, timeZone: "America/Los_Angeles",
+            requestOptions: RequestOptions())
         _ = MergedUpcomingSchedule(scheduleEntries: mine.scheduleEntries, assignables: mine.assignables)
         return merged.scheduleEntries.map { ($0.id, $0.startsAt) }
     }

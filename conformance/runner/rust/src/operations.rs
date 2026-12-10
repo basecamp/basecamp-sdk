@@ -1344,20 +1344,21 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
             Ok(Outcome::Json(summarize_upcoming(&result)))
         }
         // The merged composites (SPEC §18 "Merged Upcoming Schedule") read their window
-        // from the case: the bad-window case depends on it.
+        // from the case: the bad-window case depends on it. The case's time_zone query
+        // param is the method's zone argument, never sent.
         "ReportsUpcomingMerged" => {
-            let (starts_on, ends_on) = upcoming_window(case);
+            let (starts_on, ends_on, zone) = upcoming_window(case);
             let result = account
                 .reports()
-                .upcoming_merged(&starts_on, &ends_on)
+                .upcoming_merged(&starts_on, &ends_on, zone.as_deref())
                 .await?;
             Ok(Outcome::Json(summarize_merged_upcoming(&result)))
         }
         "ReportsMyUpcomingScheduleMerged" => {
-            let (starts_on, ends_on) = upcoming_window(case);
+            let (starts_on, ends_on, zone) = upcoming_window(case);
             let result = account
                 .reports()
-                .my_upcoming_schedule_merged(&starts_on, &ends_on)
+                .my_upcoming_schedule_merged(&starts_on, &ends_on, zone.as_deref())
                 .await?;
             Ok(Outcome::Json(summarize_merged_upcoming(&result)))
         }
@@ -1993,11 +1994,13 @@ fn summarize_upcoming(result: &GetUpcomingScheduleResponseContent) -> Value {
     summary
 }
 
-/// The case's `window_starts_on` and `window_ends_on` query params, as given.
-fn upcoming_window(case: &TestCase) -> (String, String) {
+/// The case's `window_starts_on` and `window_ends_on` query params, as given, and its
+/// `time_zone` when it names one: the composite's zone argument, which it never sends.
+fn upcoming_window(case: &TestCase) -> (String, String, Option<String>) {
     (
         string_param(&case.query_params, "window_starts_on"),
         string_param(&case.query_params, "window_ends_on"),
+        optional_string_param(&case.query_params, "time_zone"),
     )
 }
 

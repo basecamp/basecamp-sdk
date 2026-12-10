@@ -1192,19 +1192,22 @@ class OperationMapper
       )
     # The merged composites read their window from the case's queryParams (the
     # bad-window case needs a start that is not a date), unlike the raw reads
-    # above, whose fixed window predates requestQueryParam.
+    # above, whose fixed window predates requestQueryParam. A case's time_zone
+    # is the method's argument, never sent: the composite sends the window alone.
     when "ReportsUpcomingMerged"
       summarize_merged_upcoming(
         @account.reports.upcoming_merged(
           window_starts_on: query_params["window_starts_on"],
-          window_ends_on: query_params["window_ends_on"]
+          window_ends_on: query_params["window_ends_on"],
+          time_zone: query_params["time_zone"]
         )
       )
     when "ReportsMyUpcomingScheduleMerged"
       summarize_merged_upcoming(
         @account.reports.my_upcoming_schedule_merged(
           window_starts_on: query_params["window_starts_on"],
-          window_ends_on: query_params["window_ends_on"]
+          window_ends_on: query_params["window_ends_on"],
+          time_zone: query_params["time_zone"]
         )
       )
     when "RecordingsSummarize"

@@ -44,6 +44,46 @@ final class ReportsServiceExtensionsTests: XCTestCase {
         return try JSONSerialization.data(withJSONObject: try XCTUnwrap(response["body"]))
     }
 
+    /// The first mock body of the conformance case whose name starts with `name`.
+    private func fixtureBody(caseNamed name: String) throws -> Data {
+        let repoRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()  // BasecampTests
+            .deletingLastPathComponent()  // Tests
+            .deletingLastPathComponent()  // swift
+            .deletingLastPathComponent()  // <repo root>
+        let data = try Data(
+            contentsOf: repoRoot.appendingPathComponent("conformance/tests/upcoming_schedule_merged.json"))
+        let cases = try XCTUnwrap(try JSONSerialization.jsonObject(with: data) as? [[String: Any]])
+        let tc = try XCTUnwrap(cases.first { ($0["name"] as? String)?.hasPrefix(name + ":") == true })
+        let response = try XCTUnwrap((tc["mockResponses"] as? [[String: Any]])?.first)
+        return try JSONSerialization.data(withJSONObject: try XCTUnwrap(response["body"]))
+    }
+
+    /// An upcoming-schedule body whose `schedule_entries` are these, each
+    /// `(id, starts_at)` with `comments_count` its position, so `order` names
+    /// them by id and position.
+    private func scheduleBody(_ entries: [(id: Int, startsAt: String)]) throws -> Data {
+        let elements: [[String: Any]] = entries.enumerated().map { index, entry in
+            [
+                "id": entry.id, "status": "active", "visible_to_clients": false,
+                "url": "https://3.basecampapi.com/999/buckets/1/schedule_entries/\(entry.id).json",
+                "app_url": "https://3.basecamp.com/999/buckets/1/schedule_entries/\(entry.id)",
+                "type": "ScheduleEntry", "summary": "Entry \(entry.id)",
+                "all_day": entry.startsAt.count == 10, "recurring": false,
+                "starts_at": entry.startsAt, "ends_at": entry.startsAt,
+                "creator": [
+                    "id": 1, "name": "Victor Cooper",
+                    "avatar_url": "https://3.basecampapi.com/999/people/1/avatar",
+                ],
+                "participants": [], "bucket": ["id": 1, "name": "Project"],
+                "comments_count": index,
+            ]
+        }
+        return try JSONSerialization.data(withJSONObject: [
+            "schedule_entries": elements, "recurring_schedule_entry_occurrences": [], "assignables": [],
+        ] as [String: Any])
+    }
+
     private func makeClient(
         status: Int = 200, body: Data, hooks: (any BasecampHooks)? = nil
     ) -> (AccountClient, MockTransport) {
@@ -116,13 +156,15 @@ final class ReportsServiceExtensionsTests: XCTestCase {
             GetUpcomingScheduleResponseContent.self,
             from: try fixtureBody(operation: "ReportsUpcomingMerged"))
         let all = read.scheduleEntries + read.recurringScheduleEntryOccurrences
-        let windowStart = try XCTUnwrap(CalendarDate("2026-06-01")).startOfDay(in: TimeZone(secondsFromGMT: 0)!)
+        let windowStart = try XCTUnwrap(CalendarDate("2026-06-01"))
+        let utc = TimeZone(secondsFromGMT: 0)!
         let expected = ReportsService.mergeUpcoming(
             entries: read.scheduleEntries, occurrences: read.recurringScheduleEntryOccurrences,
-            assignables: read.assignables, windowStart: windowStart
+            assignables: read.assignables, windowStart: windowStart, timeZone: utc
         ).scheduleEntries.map { "\($0.id)/\($0.commentsCount)" }
         let reversed = ReportsService.mergeUpcoming(
-            entries: all.reversed(), occurrences: [], assignables: [], windowStart: windowStart
+            entries: all.reversed(), occurrences: [], assignables: [], windowStart: windowStart,
+            timeZone: utc
         ).scheduleEntries.map { "\($0.id)/\($0.commentsCount)" }
         XCTAssertEqual(reversed, expected)
 
@@ -137,8 +179,97 @@ final class ReportsServiceExtensionsTests: XCTestCase {
         let base = read.scheduleEntries[3]  // 300
         let tied = ReportsService.mergeUpcoming(
             entries: [copy(base, commentsCount: 2), copy(base, commentsCount: 1)],
-            occurrences: [copy(base, commentsCount: 0)], assignables: [], windowStart: windowStart)
+            occurrences: [copy(base, commentsCount: 0)], assignables: [], windowStart: windowStart,
+            timeZone: utc)
         XCTAssertEqual(tied.scheduleEntries.map { $0.commentsCount }, [2, 1, 0])
+    }
+
+    // MARK: - Zone
+
+    /// The conformance case's body read in Los Angeles: 12 (03:00Z, 20:00 on
+    /// 31 May there) and 13 (06:59Z, 23:59) started before the window and go
+    /// last; all-day 10 starts at LA midnight (07:00Z), before 11 (07:30Z); 4
+    /// (07:00Z on the 2nd, midnight there) ties all-day 5's LA midnight and
+    /// wins on id. With no zone, or "UTC", every element is in the window and
+    /// the order is by UTC instant. The zone is never sent.
+    func testATimeZoneKeysTheOrderInThatZoneAndIsNeverSent() async throws {
+        let (account, transport) = makeClient(body: try fixtureBody(caseNamed: "upcoming-merged-time-zone"))
+
+        let la = try await account.reports.upcomingMerged(
+            windowStartsOn: "2026-06-01", windowEndsOn: "2026-06-30", timeZone: "America/Los_Angeles")
+        let mine = try await account.reports.myUpcomingScheduleMerged(
+            windowStartsOn: "2026-06-01", windowEndsOn: "2026-06-30", timeZone: "America/Los_Angeles")
+        let none = try await account.reports.upcomingMerged(windowStartsOn: "2026-06-01", windowEndsOn: "2026-06-30")
+        let utc = try await account.reports.upcomingMerged(
+            windowStartsOn: "2026-06-01", windowEndsOn: "2026-06-30", timeZone: "UTC")
+
+        XCTAssertEqual(order(la), ["10/1", "11/2", "4/4", "5/5", "12/3", "13/6"])
+        XCTAssertEqual(order(mine), order(la))
+        XCTAssertEqual(order(none), ["10/1", "12/3", "13/6", "11/2", "5/5", "4/4"])
+        XCTAssertEqual(order(utc), order(none))
+        XCTAssertEqual(transport.requests.count, 4)
+        for recorded in transport.requests {
+            XCTAssertEqual(
+                query(recorded.request), ["window_starts_on": "2026-06-01", "window_ends_on": "2026-06-30"])
+        }
+    }
+
+    /// Santiago skips midnight on 6 September 2026 (24:00 on the 5th becomes
+    /// 01:00 on the 6th, UTC-4 to UTC-3), so all-day 3 on the 6th starts at
+    /// 04:00Z, the instant the day begins: after 1 (03:30Z, 23:30 on the 5th
+    /// there), tied with 2 (04:00Z, which wins on id), before 4 (04:30Z).
+    func testAnAllDayStartWhereTheZoneSkipsMidnightIsTheInstantTheDayBegins() async throws {
+        let santiago = try XCTUnwrap(TimeZone(identifier: "America/Santiago"))
+        let skipped = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-09-06T04:00:00Z"))
+        XCTAssertEqual(santiago.secondsFromGMT(for: skipped.addingTimeInterval(-1)), -4 * 3600)
+        XCTAssertEqual(santiago.secondsFromGMT(for: skipped), -3 * 3600)
+        XCTAssertEqual(try XCTUnwrap(CalendarDate("2026-09-06")).startOfDay(in: santiago), skipped)
+
+        let (account, _) = makeClient(body: try scheduleBody([
+            (4, "2026-09-06T04:30:00.000Z"), (3, "2026-09-06"),
+            (2, "2026-09-06T04:00:00.000Z"), (1, "2026-09-06T03:30:00.000Z"),
+        ]))
+        let merged = try await account.reports.upcomingMerged(
+            windowStartsOn: "2026-09-05", windowEndsOn: "2026-09-30", timeZone: "America/Santiago")
+        XCTAssertEqual(order(merged), ["1/3", "2/2", "3/1", "4/0"])
+    }
+
+    /// Started-before-the-window compares calendar dates, not instants: São
+    /// Paulo fell back across midnight on 17 February 2019 (00:00 at UTC-2
+    /// became 23:00 on the 16th at UTC-3), so 02:30Z comes after the 17th's
+    /// first instant (02:00Z) yet reads as 23:30 on the 16th, before the window.
+    func testStartedBeforeTheWindowComparesCalendarDatesInTheZone() async throws {
+        let (account, _) = makeClient(body: try scheduleBody([
+            (1, "2019-02-17T02:30:00.000Z"), (2, "2019-02-17T03:30:00.000Z"),
+        ]))
+        let merged = try await account.reports.upcomingMerged(
+            windowStartsOn: "2019-02-17", windowEndsOn: "2019-02-28", timeZone: "America/Sao_Paulo")
+        XCTAssertEqual(order(merged), ["2/1", "1/0"])
+    }
+
+    func testAnUnknownTimeZoneIsAUsageErrorBeforeAnyRequest() async throws {
+        let (account, transport) = makeClient(
+            body: Data(#"{"schedule_entries":[],"recurring_schedule_entry_occurrences":[],"assignables":[]}"#.utf8))
+        for bad in ["Mars/Olympus_Mons", ""] {
+            for call in [
+                {
+                    try await account.reports.upcomingMerged(
+                        windowStartsOn: "2026-06-01", windowEndsOn: "2026-06-30", timeZone: bad)
+                },
+                {
+                    try await account.reports.myUpcomingScheduleMerged(
+                        windowStartsOn: "2026-06-01", windowEndsOn: "2026-06-30", timeZone: bad)
+                },
+            ] as [() async throws -> MergedUpcomingSchedule] {
+                do {
+                    _ = try await call()
+                    XCTFail("Expected a usage error for \"\(bad)\"")
+                } catch let error as BasecampError {
+                    guard case .usage = error else { return XCTFail("Expected .usage, got \(error)") }
+                }
+            }
+        }
+        XCTAssertEqual(transport.requests.count, 0)
     }
 
     // MARK: - Refusal

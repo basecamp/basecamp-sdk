@@ -20,7 +20,7 @@ pub use crate::generated::services::reports::{
     GetProgressReportParams, ReportsService,
 };
 
-use jiff::tz::Offset;
+use jiff::tz::TimeZone;
 use serde::{Deserialize, Serialize};
 
 use crate::error::Error;
@@ -52,10 +52,13 @@ impl ReportsService<'_> {
     /// `Recording::Scheduled#upcoming_first_key` uses when it merges entries with
     /// occurrences:
     ///
-    /// 1. an element whose `starts_at`, as a UTC calendar date, is before
-    ///    `window_starts_on` sorts after every element that is not;
-    /// 2. then by `starts_at` as an instant: a bare date is midnight UTC that day, a
-    ///    timestamp the instant its offset names, never compared as text;
+    /// 1. an element whose `starts_at`, read as a calendar date in the zone, is before
+    ///    `window_starts_on` sorts after every element that is not (a bare date is its
+    ///    own calendar date in every zone);
+    /// 2. then by `starts_at` as an instant: a bare date is the first instant of that
+    ///    date in the zone (midnight, or the end of the skipped hour where the zone skips
+    ///    midnight, as Rails' `Date#in_time_zone` reads it), a timestamp the instant its
+    ///    offset names, never compared as text;
     /// 3. then by `id`, ascending;
     /// 4. then by position in the read, `schedule_entries` before the occurrences, each
     ///    in wire order, so the order is total whatever the sort's stability.
@@ -64,19 +67,30 @@ impl ReportsService<'_> {
     /// an element's identity is `id` with `starts_at`. `assignables` are returned as the
     /// read answered them.
     ///
+    /// The zone is `time_zone`, an IANA zone name such as `"America/Los_Angeles"`, or
+    /// UTC when it is `None`. Pass the zone the schedule is shown in (the device's, say)
+    /// to order the list as bc3's web calendar does for a viewer there. It is never sent:
+    /// it changes the order and nothing else. It is resolved from the platform's zone
+    /// database (`/usr/share/zoneinfo` on Unix, a copy bundled into the binary on
+    /// Windows and WebAssembly).
+    ///
     /// `window_starts_on` must be a `YYYY-MM-DD` calendar date: anything else is refused
-    /// with a `usage` error before any request, since the order needs it as a date.
-    /// `window_ends_on` is sent as given, for the server to judge. A failed read is this
-    /// call's error, unchanged.
+    /// with a `usage` error before any request, since the order needs it as a date. A
+    /// `time_zone` that is not a zone name the database knows (an empty one included) is
+    /// likewise a `usage` error before any request. `window_ends_on` is sent as given,
+    /// for the server to judge. A failed read is this call's error, unchanged.
     pub async fn upcoming_merged(
         &self,
         window_starts_on: &str,
         window_ends_on: &str,
+        time_zone: Option<&str>,
     ) -> Result<MergedUpcomingSchedule, Error> {
         let starts_on = window_start(window_starts_on)?;
+        let zone = zone(time_zone)?;
         let read = self.upcoming(window_starts_on, window_ends_on).await?;
         merge(
             starts_on,
+            &zone,
             read.schedule_entries,
             read.recurring_schedule_entry_occurrences,
             read.assignables,
@@ -87,19 +101,24 @@ impl ReportsService<'_> {
     /// merged into one list: one `GetMyUpcomingSchedule` read, merged and ordered exactly
     /// as [`upcoming_merged`](Self::upcoming_merged) does (bc3's
     /// `Recording::Scheduled#upcoming_first_key`, then position in the read). No
-    /// deduplication: an element's identity is `id` with `starts_at`. A
-    /// `window_starts_on` that is not `YYYY-MM-DD` is a `usage` error before any request.
+    /// deduplication: an element's identity is `id` with `starts_at`. `time_zone` is the
+    /// IANA zone the order reads calendar dates in, UTC when `None`, and is never sent.
+    /// A `window_starts_on` that is not `YYYY-MM-DD`, or a `time_zone` the zone database
+    /// does not know, is a `usage` error before any request.
     pub async fn my_upcoming_schedule_merged(
         &self,
         window_starts_on: &str,
         window_ends_on: &str,
+        time_zone: Option<&str>,
     ) -> Result<MergedUpcomingSchedule, Error> {
         let starts_on = window_start(window_starts_on)?;
+        let zone = zone(time_zone)?;
         let read = self
             .my_upcoming_schedule(window_starts_on, window_ends_on)
             .await?;
         merge(
             starts_on,
+            &zone,
             read.schedule_entries,
             read.recurring_schedule_entry_occurrences,
             read.assignables,
@@ -118,12 +137,30 @@ fn window_start(window_starts_on: &str) -> Result<Date, Error> {
     })
 }
 
+/// The caller's zone: UTC when none is given, else the IANA zone the platform's database
+/// names. An empty name, or one the database does not know, is the caller's mistake.
+fn zone(time_zone: Option<&str>) -> Result<TimeZone, Error> {
+    match time_zone {
+        None => Ok(TimeZone::UTC),
+        Some(name) => (!name.is_empty())
+            .then(|| TimeZone::get(name).ok())
+            .flatten()
+            .ok_or_else(|| {
+                Error::usage(format!(
+                    "time_zone must be an IANA time zone name, got {name:?}"
+                ))
+                .with_hint("Pass a zone such as \"America/Los_Angeles\", or None for UTC.")
+            }),
+    }
+}
+
 /// The full sort key of one element: started before the window, start instant, id, and
 /// position in the read.
 type Key = (bool, DateTime, i64, usize);
 
 fn merge(
     starts_on: Date,
+    zone: &TimeZone,
     entries: Vec<UpcomingScheduleEntry>,
     occurrences: Vec<UpcomingScheduleEntry>,
     assignables: Vec<UpcomingAssignable>,
@@ -133,7 +170,7 @@ fn merge(
         .chain(occurrences)
         .enumerate()
         .map(|(position, entry)| {
-            let (day, instant) = start(&entry)?;
+            let (day, instant) = start(zone, &entry)?;
             Ok(((day < starts_on, instant, entry.id, position), entry))
         })
         .collect::<Result<Vec<(Key, UpcomingScheduleEntry)>, Error>>()?;
@@ -145,18 +182,22 @@ fn merge(
     })
 }
 
-/// An element's start as its UTC calendar date and its instant. A bare date is midnight
-/// UTC on that day, as bc3's `in_time_zone` reads it on the API host. Decoding already
-/// refuses a `starts_at` that is neither form; one that reaches here anyway is a malformed
-/// response, never sorted somewhere.
-fn start(entry: &UpcomingScheduleEntry) -> Result<(Date, DateTime), Error> {
+/// An element's start as its calendar date in the zone and its instant. A bare date is its
+/// own calendar date, and its instant the first one of that date in the zone, as bc3's
+/// `Date#in_time_zone` reads it: midnight, or where the zone skips midnight the instant
+/// the day begins (jiff's `start_of_day`). Decoding already refuses a `starts_at` that
+/// is neither form; one that reaches here anyway is a malformed response, never sorted
+/// somewhere.
+fn start(zone: &TimeZone, entry: &UpcomingScheduleEntry) -> Result<(Date, DateTime), Error> {
     match entry.starts_at.value() {
         Some(FlexibleTimeValue::DateTime(instant)) => {
-            Ok((Date(Offset::UTC.to_datetime(instant).date()), instant))
+            Ok((Date(zone.to_datetime(instant).date()), instant))
         }
-        Some(FlexibleTimeValue::Date(day)) => Offset::UTC
-            .to_timestamp(day.0.to_datetime(jiff::civil::Time::midnight()))
-            .map(|midnight| (day, midnight))
+        Some(FlexibleTimeValue::Date(day)) => day
+            .0
+            .to_zoned_datetime(zone.clone())
+            .and_then(|zoned| zoned.start_of_day())
+            .map(|first| (day, first.timestamp()))
             .map_err(|error| unreadable(entry, &error.to_string())),
         None => Err(unreadable(
             entry,
@@ -234,7 +275,7 @@ mod tests {
             entry(500, "2026-06-09T15:00:00.000Z", 8),
             entry(150, "2026-06-10T00:00:00.000Z", 9),
         ];
-        let merged = merge(june(1), entries, occurrences, vec![]).unwrap();
+        let merged = merge(june(1), &TimeZone::UTC, entries, occurrences, vec![]).unwrap();
         assert_eq!(
             order(&merged),
             vec![
@@ -256,6 +297,7 @@ mod tests {
     fn full_ties_keep_read_position_entries_before_occurrences() {
         let merged = merge(
             june(1),
+            &TimeZone::UTC,
             vec![entry(1, "2026-06-02", 1), entry(1, "2026-06-02", 2)],
             vec![entry(1, "2026-06-02T00:00:00Z", 3)],
             vec![],
@@ -265,6 +307,7 @@ mod tests {
         // Reversed read: position, not stability, decides.
         let merged = merge(
             june(1),
+            &TimeZone::UTC,
             vec![entry(1, "2026-06-02T00:00:00Z", 3)],
             vec![entry(1, "2026-06-02", 2), entry(1, "2026-06-02", 1)],
             vec![],
@@ -277,8 +320,35 @@ mod tests {
     fn an_unreadable_start_is_a_malformed_response() {
         let mut bad = entry(9, "2026-06-02", 1);
         bad.starts_at = FlexibleTime::from("June 2");
-        let error = merge(june(1), vec![bad], vec![], vec![]).unwrap_err();
+        let error = merge(june(1), &TimeZone::UTC, vec![bad], vec![], vec![]).unwrap_err();
         assert_eq!(error.code(), ErrorCode::ApiError);
+    }
+
+    #[test]
+    fn the_zone_is_utc_when_absent_and_refused_when_unknown() {
+        assert_eq!(zone(None).unwrap(), TimeZone::UTC);
+        assert_eq!(zone(Some("UTC")).unwrap(), TimeZone::UTC);
+        assert!(zone(Some("America/Los_Angeles")).is_ok());
+        for bad in ["", "Mars/Olympus_Mons", "America/Nowhere"] {
+            assert_eq!(
+                zone(Some(bad)).unwrap_err().code(),
+                ErrorCode::Usage,
+                "{bad:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_bare_date_starts_at_the_first_instant_of_its_day_in_the_zone() {
+        // America/Santiago skips 2026-09-06 00:00 (UTC-4 to UTC-3 at 04:00Z): the day
+        // begins at 01:00 local, 04:00Z.
+        let santiago = zone(Some("America/Santiago")).unwrap();
+        let (day, instant) = start(&santiago, &entry(1, "2026-09-06", 1)).unwrap();
+        assert_eq!(day, Date(jiff::civil::date(2026, 9, 6)));
+        assert_eq!(instant.to_string(), "2026-09-06T04:00:00Z");
+        // A timestamp's calendar date is read in the zone: 03:30Z is still Sep 5 there.
+        let (day, _) = start(&santiago, &entry(2, "2026-09-06T03:30:00Z", 1)).unwrap();
+        assert_eq!(day, Date(jiff::civil::date(2026, 9, 5)));
     }
 
     #[test]

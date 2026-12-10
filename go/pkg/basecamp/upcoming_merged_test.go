@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // upcomingMergedCaseBody returns the 200 body of the named case in the
@@ -38,6 +39,33 @@ func upcomingMergedCaseBody(t *testing.T, operation string) []byte {
 	}
 	t.Fatalf("no %s case answering 200 in the fixture", operation)
 	return nil
+}
+
+// upcomingMergedNamedCase returns the 200 body and query of the shared
+// fixture's case whose name starts with prefix.
+func upcomingMergedNamedCase(t *testing.T, prefix string) ([]byte, map[string]string) {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join("..", "..", "..", "conformance", "tests", "upcoming_schedule_merged.json"))
+	if err != nil {
+		t.Fatalf("read fixture: %v", err)
+	}
+	var cases []struct {
+		Name          string            `json:"name"`
+		QueryParams   map[string]string `json:"queryParams"`
+		MockResponses []struct {
+			Body json.RawMessage `json:"body"`
+		} `json:"mockResponses"`
+	}
+	if err := json.Unmarshal(data, &cases); err != nil {
+		t.Fatalf("decode fixture: %v", err)
+	}
+	for _, c := range cases {
+		if strings.HasPrefix(c.Name, prefix) && len(c.MockResponses) > 0 {
+			return c.MockResponses[0].Body, c.QueryParams
+		}
+	}
+	t.Fatalf("no case named %s… in the fixture", prefix)
+	return nil, nil
 }
 
 func mergedOrder(result *MergedUpcomingSchedule) string {
@@ -86,7 +114,7 @@ func assertOneWindowRead(t *testing.T, requests []upcomingRequest, path, start, 
 func TestUpcomingScheduleMerged_MergesInUpcomingFirstOrder(t *testing.T) {
 	svc, requests := upcomingMergedServer(t, 200, upcomingMergedCaseBody(t, "ReportsUpcomingMerged"))
 
-	result, err := svc.UpcomingScheduleMerged(context.Background(), "2026-06-01", "2026-06-30")
+	result, err := svc.UpcomingScheduleMerged(context.Background(), "2026-06-01", "2026-06-30", nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -108,7 +136,7 @@ func TestUpcomingScheduleMerged_MergesInUpcomingFirstOrder(t *testing.T) {
 func TestMyUpcomingScheduleMerged_MergesTheCallersSchedule(t *testing.T) {
 	svc, requests := upcomingMergedServer(t, 200, upcomingMergedCaseBody(t, "ReportsMyUpcomingScheduleMerged"))
 
-	result, err := svc.MyUpcomingScheduleMerged(context.Background(), "2026-06-01", "2026-06-30")
+	result, err := svc.MyUpcomingScheduleMerged(context.Background(), "2026-06-01", "2026-06-30", nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -132,7 +160,7 @@ func TestUpcomingScheduleMerged_PositionBreaksAFullTie(t *testing.T) {
 		entry(1), entry(2), entry(3), entry(4))
 	svc, _ := upcomingMergedServer(t, 200, []byte(body))
 
-	result, err := svc.UpcomingScheduleMerged(context.Background(), "2026-06-01", "2026-06-30")
+	result, err := svc.UpcomingScheduleMerged(context.Background(), "2026-06-01", "2026-06-30", nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -145,12 +173,12 @@ func TestUpcomingScheduleMerged_RefusesABadWindowStartBeforeAnyRequest(t *testin
 	for _, start := range []string{"", "June 1, 2026", "2026-02-30", "2026-6-1", "2026-06-01T00:00:00Z"} {
 		t.Run(start, func(t *testing.T) {
 			svc, requests := upcomingMergedServer(t, 200, upcomingMergedCaseBody(t, "ReportsUpcomingMerged"))
-			calls := map[string]func(context.Context, string, string) (*MergedUpcomingSchedule, error){
+			calls := map[string]func(context.Context, string, string, *UpcomingMergedOptions) (*MergedUpcomingSchedule, error){
 				"UpcomingScheduleMerged":   svc.UpcomingScheduleMerged,
 				"MyUpcomingScheduleMerged": svc.MyUpcomingScheduleMerged,
 			}
 			for name, call := range calls {
-				_, err := call(context.Background(), start, "2026-06-30")
+				_, err := call(context.Background(), start, "2026-06-30", nil)
 				var apiErr *Error
 				if !errors.As(err, &apiErr) || apiErr.Code != CodeUsage {
 					t.Errorf("%s: expected a usage error, got %v", name, err)
@@ -166,10 +194,10 @@ func TestUpcomingScheduleMerged_RefusesABadWindowStartBeforeAnyRequest(t *testin
 func TestUpcomingScheduleMerged_ReadErrorPassesThrough(t *testing.T) {
 	for name, call := range map[string]func(*ReportsService) (*MergedUpcomingSchedule, error){
 		"UpcomingScheduleMerged": func(s *ReportsService) (*MergedUpcomingSchedule, error) {
-			return s.UpcomingScheduleMerged(context.Background(), "2026-06-01", "2026-06-30")
+			return s.UpcomingScheduleMerged(context.Background(), "2026-06-01", "2026-06-30", nil)
 		},
 		"MyUpcomingScheduleMerged": func(s *ReportsService) (*MergedUpcomingSchedule, error) {
-			return s.MyUpcomingScheduleMerged(context.Background(), "2026-06-01", "2026-06-30")
+			return s.MyUpcomingScheduleMerged(context.Background(), "2026-06-01", "2026-06-30", nil)
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -193,7 +221,7 @@ func TestUpcomingScheduleMerged_CarriesRequestOptionsToTheRead(t *testing.T) {
 	svc, requests := upcomingMergedServer(t, 200, upcomingMergedCaseBody(t, "ReportsUpcomingMerged"))
 	ctx := WithRequestOptions(context.Background(), RequestOptions{Header: http.Header{"X-Trace": {"abc"}}})
 
-	if _, err := svc.UpcomingScheduleMerged(ctx, "2026-06-01", "2026-06-30"); err != nil {
+	if _, err := svc.UpcomingScheduleMerged(ctx, "2026-06-01", "2026-06-30", nil); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if len(*requests) != 1 || (*requests)[0].header.Get("X-Trace") != "abc" {
@@ -209,7 +237,7 @@ func TestUpcomingScheduleMerged_UnreadableStartsAtFails(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			body := `{"schedule_entries":[{"id":5,"status":"active","visible_to_clients":false,"url":"u","app_url":"a","type":"ScheduleEntry","summary":"s","all_day":false,"recurring":false,"starts_at":` + startsAt + `,"ends_at":"2026-06-02T11:00:00Z","creator":{"id":1,"name":"n","avatar_url":"x"},"participants":[],"bucket":{"id":1,"name":"b"},"comments_count":0}],"recurring_schedule_entry_occurrences":[],"assignables":[]}`
 			svc, _ := upcomingMergedServer(t, 200, []byte(body))
-			result, err := svc.UpcomingScheduleMerged(context.Background(), "2026-06-01", "2026-06-30")
+			result, err := svc.UpcomingScheduleMerged(context.Background(), "2026-06-01", "2026-06-30", nil)
 			if err == nil {
 				t.Fatalf("expected an error, got %s", mergedOrder(result))
 			}
@@ -233,7 +261,7 @@ func TestUpcomingScheduleMerged_MissingArrayFails(t *testing.T) {
 					}
 				}
 				svc, _ := upcomingMergedServer(t, 200, []byte("{"+strings.Join(parts, ",")+"}"))
-				result, err := svc.UpcomingScheduleMerged(context.Background(), "2026-06-01", "2026-06-30")
+				result, err := svc.UpcomingScheduleMerged(context.Background(), "2026-06-01", "2026-06-30", nil)
 				if err == nil {
 					t.Fatalf("expected an error, got %s", mergedOrder(result))
 				}
@@ -259,7 +287,7 @@ func TestUpcomingScheduleMerged_EntryWithoutIdFails(t *testing.T) {
 	for name, body := range cases {
 		t.Run(name, func(t *testing.T) {
 			svc, _ := upcomingMergedServer(t, 200, []byte(body))
-			result, err := svc.UpcomingScheduleMerged(context.Background(), "2026-06-01", "2026-06-30")
+			result, err := svc.UpcomingScheduleMerged(context.Background(), "2026-06-01", "2026-06-30", nil)
 			if err == nil {
 				t.Fatalf("expected an error, got %s", mergedOrder(result))
 			}
@@ -279,9 +307,140 @@ func TestUpcomingScheduleMerged_NonJSONBodyFailsAlike(t *testing.T) {
 		w.WriteHeader(200)
 		w.Write([]byte("<html>maintenance</html>"))
 	})
-	_, accountErr := svc.UpcomingScheduleMerged(context.Background(), "2026-06-01", "2026-06-30")
-	_, myErr := svc.MyUpcomingScheduleMerged(context.Background(), "2026-06-01", "2026-06-30")
+	_, accountErr := svc.UpcomingScheduleMerged(context.Background(), "2026-06-01", "2026-06-30", nil)
+	_, myErr := svc.MyUpcomingScheduleMerged(context.Background(), "2026-06-01", "2026-06-30", nil)
 	if accountErr == nil || myErr == nil || accountErr.Error() != myErr.Error() {
 		t.Fatalf("expected the same error from both, got %v and %v", accountErr, myErr)
+	}
+}
+
+// The conformance case "upcoming-merged-time-zone": under America/Los_Angeles
+// 12 and 13 fall on May 31 local and sort last, all-day 10 starts at 07:00Z,
+// and all-day 5 ties 4's 07:00Z on June 2, broken by id. With no zone the same
+// body keys in UTC.
+func TestUpcomingScheduleMerged_OrdersInTheCallersZone(t *testing.T) {
+	body, query := upcomingMergedNamedCase(t, "upcoming-merged-time-zone:")
+	if query["time_zone"] != "America/Los_Angeles" {
+		t.Fatalf("fixture zone = %q", query["time_zone"])
+	}
+	for _, tc := range []struct {
+		name string
+		opts *UpcomingMergedOptions
+		want string
+	}{
+		{"Los Angeles", &UpcomingMergedOptions{TimeZone: "America/Los_Angeles"}, "10/1,11/2,4/4,5/5,12/3,13/6"},
+		{"nil options", nil, "10/1,12/3,13/6,11/2,5/5,4/4"},
+		{"empty zone", &UpcomingMergedOptions{}, "10/1,12/3,13/6,11/2,5/5,4/4"},
+		{"explicit UTC", &UpcomingMergedOptions{TimeZone: "UTC"}, "10/1,12/3,13/6,11/2,5/5,4/4"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			svc, requests := upcomingMergedServer(t, 200, body)
+			result, err := svc.UpcomingScheduleMerged(context.Background(), "2026-06-01", "2026-06-30", tc.opts)
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if got := mergedOrder(result); got != tc.want {
+				t.Errorf("order = %s\n want %s", got, tc.want)
+			}
+			// The zone is never sent: the read carries the window and nothing else.
+			assertOneWindowRead(t, *requests, "/99999/reports/schedules/upcoming.json", "2026-06-01", "2026-06-30")
+			if len((*requests)[0].query) != 2 {
+				t.Errorf("expected only the window in the query, got %v", (*requests)[0].query)
+			}
+		})
+	}
+}
+
+func TestUpcomingScheduleMerged_RefusesAnUnknownZoneBeforeAnyRequest(t *testing.T) {
+	for _, zone := range []string{"Mars/Olympus_Mons", "Local", "../etc/passwd"} {
+		t.Run(zone, func(t *testing.T) {
+			svc, requests := upcomingMergedServer(t, 200, upcomingMergedCaseBody(t, "ReportsUpcomingMerged"))
+			calls := map[string]func(context.Context, string, string, *UpcomingMergedOptions) (*MergedUpcomingSchedule, error){
+				"UpcomingScheduleMerged":   svc.UpcomingScheduleMerged,
+				"MyUpcomingScheduleMerged": svc.MyUpcomingScheduleMerged,
+			}
+			for name, call := range calls {
+				result, err := call(context.Background(), "2026-06-01", "2026-06-30", &UpcomingMergedOptions{TimeZone: zone})
+				var apiErr *Error
+				if !errors.As(err, &apiErr) || apiErr.Code != CodeUsage {
+					t.Errorf("%s: expected a usage error, got %v", name, err)
+				}
+				if result != nil {
+					t.Errorf("%s: expected no result, got %+v", name, result)
+				}
+			}
+			if len(*requests) != 0 {
+				t.Errorf("expected no request, got %d", len(*requests))
+			}
+		})
+	}
+}
+
+// America/Santiago skips 2026-09-06 00:00: clocks go from 24:00 on September 5
+// (UTC-4) to 01:00 on September 6 (UTC-3), at 04:00Z. An all-day September 6
+// therefore starts at 04:00Z, the end of the skipped hour, not at a local
+// midnight that does not exist (time.Date answers 03:00Z, 23:00 the day
+// before). 03:30Z is September 5 23:30 local, inside a window opening
+// September 5, and sorts before it; 04:30Z sorts after.
+func TestUpcomingScheduleMerged_AllDayStartsWhereTheZoneSkipsMidnight(t *testing.T) {
+	zone, err := time.LoadLocation("America/Santiago")
+	if err != nil {
+		t.Fatalf("load zone: %v", err)
+	}
+	transition := time.Date(2026, 9, 6, 4, 0, 0, 0, time.UTC)
+	if before := transition.Add(-time.Second).In(zone); before.Format(time.DateTime) != "2026-09-05 23:59:59" {
+		t.Fatalf("tz data disagrees: 03:59:59Z is %s", before)
+	}
+	if at := transition.In(zone); at.Format(time.DateTime) != "2026-09-06 01:00:00" {
+		t.Fatalf("tz data disagrees: 04:00Z is %s", at)
+	}
+
+	entry := func(id int, startsAt string) string {
+		return fmt.Sprintf(`{"id":%d,"status":"active","visible_to_clients":false,"url":"u","app_url":"a","type":"ScheduleEntry","summary":"s","all_day":false,"recurring":false,"starts_at":%q,"ends_at":%q,"creator":{"id":1,"name":"n","avatar_url":"x"},"participants":[],"bucket":{"id":1,"name":"b"},"comments_count":0}`, id, startsAt, startsAt)
+	}
+	// Ids run against the expected order, so only the instant can produce it.
+	body := fmt.Sprintf(`{"schedule_entries":[%s,%s,%s],"recurring_schedule_entry_occurrences":[],"assignables":[]}`,
+		entry(1, "2026-09-06T04:30:00Z"), entry(2, "2026-09-06"), entry(3, "2026-09-06T03:30:00Z"))
+	svc, _ := upcomingMergedServer(t, 200, []byte(body))
+
+	result, err := svc.UpcomingScheduleMerged(context.Background(), "2026-09-05", "2026-09-30", &UpcomingMergedOptions{TimeZone: "America/Santiago"})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if got := mergedOrder(result); got != "3/0,2/0,1/0" {
+		t.Errorf("order = %s, want 3/0,2/0,1/0", got)
+	}
+	if got := firstInstantOfDate(time.Date(2026, 9, 6, 0, 0, 0, 0, time.UTC), zone); !got.Equal(transition) {
+		t.Errorf("first instant of 2026-09-06 = %s, want %s", got.UTC(), transition)
+	}
+}
+
+// Where midnight repeats, the day starts at the earlier of the two (Rails reads
+// the ambiguous local time as DST): America/Havana fell back from 01:00 CDT to
+// 00:00 CST at 05:00Z on 2025-11-02, so that day's midnight came at 04:00Z and
+// again at 05:00Z. An ordinary day starts at its one local midnight.
+func TestFirstInstantOfDate_OrdinaryAndRepeatedMidnight(t *testing.T) {
+	havana, err := time.LoadLocation("America/Havana")
+	if err != nil {
+		t.Fatalf("load zone: %v", err)
+	}
+	fallBack := time.Date(2025, 11, 2, 5, 0, 0, 0, time.UTC)
+	if a, b := fallBack.In(havana).Format(time.DateTime), fallBack.Add(-time.Second).In(havana).Format(time.DateTime); a != "2025-11-02 00:00:00" || b != "2025-11-02 00:59:59" {
+		t.Fatalf("tz data disagrees: around 05:00Z Havana reads %s then %s", b, a)
+	}
+	if got, want := firstInstantOfDate(time.Date(2025, 11, 2, 0, 0, 0, 0, time.UTC), havana), time.Date(2025, 11, 2, 4, 0, 0, 0, time.UTC); !got.Equal(want) {
+		t.Errorf("Havana 2025-11-02 = %s, want %s", got.UTC(), want)
+	}
+
+	la, err := time.LoadLocation("America/Los_Angeles")
+	if err != nil {
+		t.Fatalf("load zone: %v", err)
+	}
+	day := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
+	if got, want := firstInstantOfDate(day, la), time.Date(2026, 6, 1, 7, 0, 0, 0, time.UTC); !got.Equal(want) {
+		t.Errorf("LA 2026-06-01 = %s, want %s", got.UTC(), want)
+	}
+	if got := firstInstantOfDate(day, time.UTC); !got.Equal(day) {
+		t.Errorf("UTC 2026-06-01 = %s, want %s", got.UTC(), day)
 	}
 }

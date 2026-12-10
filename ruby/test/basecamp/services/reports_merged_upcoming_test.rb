@@ -232,6 +232,130 @@ class ReportsMergedUpcomingTest < Minitest::Test
     assert_equal [ "upcoming" ], seen
   end
 
+  # The conformance case "upcoming-merged-time-zone", reduced to the keys the
+  # merge reads. Under America/Los_Angeles (UTC-7 in June) 03:00Z and 06:59Z on
+  # June 1 fall on May 31 local and started before the window; all-day June 1
+  # starts at 07:00Z, before 07:30Z; all-day June 2 ties 2026-06-02T07:00Z and
+  # falls to id.
+  def time_zone_body
+    {
+      "schedule_entries" => [
+        element(10, "2026-06-01", 1),
+        element(11, "2026-06-01T07:30:00.000Z", 2),
+        element(12, "2026-06-01T03:00:00.000Z", 3),
+        element(4, "2026-06-02T07:00:00.000Z", 4),
+        element(5, "2026-06-02", 5)
+      ],
+      "recurring_schedule_entry_occurrences" => [ element(13, "2026-06-01T06:59:00.000Z", 6) ]
+    }
+  end
+
+  def test_a_time_zone_keys_started_before_and_all_day_midnight_in_that_zone
+    stub = stub_upcoming(time_zone_body)
+
+    result = @account.reports.upcoming_merged(**WINDOW, time_zone: "America/Los_Angeles")
+
+    assert_requested stub, times: 1
+    assert_equal "10/1,11/2,4/4,5/5,12/3,13/6", order(result)
+  end
+
+  def test_without_a_time_zone_the_same_body_keys_in_utc
+    assert_equal "10/1,12/3,13/6,11/2,5/5,4/4", order(merged(time_zone_body))
+
+    stub_upcoming(time_zone_body)
+    assert_equal "10/1,12/3,13/6,11/2,5/5,4/4", order(@account.reports.upcoming_merged(**WINDOW, time_zone: "UTC"))
+  end
+
+  def test_my_upcoming_schedule_takes_the_time_zone_too
+    stub = stub_upcoming(time_zone_body, url: MY_UPCOMING_URL)
+
+    result = @account.reports.my_upcoming_schedule_merged(**WINDOW, time_zone: "America/Los_Angeles")
+
+    assert_requested stub, times: 1
+    assert_equal "10/1,11/2,4/4,5/5,12/3,13/6", order(result)
+  end
+
+  # The zone is the composite's argument, never a query parameter: the read
+  # sends the window and nothing else.
+  def test_the_time_zone_is_never_sent
+    %i[upcoming_merged my_upcoming_schedule_merged].each do |method|
+      url = method == :upcoming_merged ? UPCOMING_URL : MY_UPCOMING_URL
+      stub_request(:get, /#{Regexp.escape(url)}/)
+        .to_return(status: 200, body: EMPTY_ENVELOPE.to_json, headers: { "Content-Type" => "application/json" })
+
+      @account.reports.public_send(method, **WINDOW, time_zone: "America/Los_Angeles")
+
+      assert_requested(:get, /#{Regexp.escape(url)}/, times: 1) do |request|
+        assert_equal WINDOW.transform_keys(&:to_s), URI.decode_www_form(request.uri.query).to_h
+      end
+    end
+  end
+
+  def test_a_bad_time_zone_is_a_usage_error_before_any_request
+    [ "Mars/Olympus_Mons", "", "america/nowhere", "../zoneinfo/UTC", :UTC, 0 ].each do |bad|
+      %i[upcoming_merged my_upcoming_schedule_merged].each do |method|
+        error = assert_raises(Basecamp::UsageError, "#{method}(#{bad.inspect})") do
+          @account.reports.public_send(method, **WINDOW, time_zone: bad)
+        end
+        assert_equal "usage", error.code
+      end
+    end
+
+    assert_not_requested :any, /.*/
+  end
+
+  # Without tzinfo a zone cannot be read, so it is refused as usage, naming
+  # the gem; nil and "UTC" never need it.
+  def test_a_zone_without_tzinfo_installed_is_a_usage_error
+    reports = @account.reports
+    no_tzinfo = ->(name) { name == "tzinfo" ? raise(LoadError, "cannot load such file -- tzinfo") : super(name) }
+    reports.singleton_class.send(:define_method, :require, &no_tzinfo)
+
+    error = assert_raises(Basecamp::UsageError) { reports.upcoming_merged(**WINDOW, time_zone: "America/Los_Angeles") }
+    assert_equal "usage", error.code
+    assert_match(/tzinfo/, error.message)
+    assert_not_requested :any, /.*/
+
+    stub_upcoming({})
+    assert_equal [], reports.upcoming_merged(**WINDOW, time_zone: "UTC")["schedule_entries"]
+  end
+
+  # America/Santiago skips midnight on 2026-09-06 (24:00 Sep 5 -04 is 01:00
+  # Sep 6 -03), so all-day Sep 6 starts at the first instant that exists on
+  # it, 01:00 local, 04:00Z: after 03:30Z (23:30 Sep 5 local) and before 04:30Z.
+  def test_a_bare_date_whose_midnight_the_zone_skips_starts_at_the_jump
+    window = { window_starts_on: "2026-09-05", window_ends_on: "2026-09-30" }
+    stub_request(:get, UPCOMING_URL).with(query: window).to_return \
+      status: 200,
+      body: EMPTY_ENVELOPE.merge("schedule_entries" => [
+        element(1, "2026-09-06T04:30:00Z", 1),
+        element(2, "2026-09-06", 2),
+        element(3, "2026-09-06T03:30:00Z", 3),
+        element(4, "2026-09-06T04:00:00Z", 4)
+      ]).to_json,
+      headers: { "Content-Type" => "application/json" }
+
+    result = @account.reports.upcoming_merged(**window, time_zone: "America/Santiago")
+
+    assert_equal "3/3,2/2,4/4,1/1", order(result)
+  end
+
+  # Where clocks fall back over midnight, local midnight happens twice; the day
+  # starts at the earlier one. America/Havana, 2012-11-04: 01:00 -04 back to
+  # 00:00 -05, so midnight is 04:00Z and again 05:00Z.
+  def test_a_bare_date_whose_midnight_the_zone_repeats_starts_at_the_first
+    window = { window_starts_on: "2012-11-01", window_ends_on: "2012-11-30" }
+    stub_request(:get, UPCOMING_URL).with(query: window).to_return \
+      status: 200,
+      body: EMPTY_ENVELOPE.merge("schedule_entries" => [
+        element(1, "2012-11-04T04:30:00Z", 1),
+        element(2, "2012-11-04", 2)
+      ]).to_json,
+      headers: { "Content-Type" => "application/json" }
+
+    assert_equal "2/2,1/1", order(@account.reports.upcoming_merged(**window, time_zone: "America/Havana"))
+  end
+
   def test_an_unreadable_starts_at_is_a_decode_error
     [ "next tuesday", "2026-06-03T10:00:00", "2026-13-01", "2026-02-30T10:00:00Z", "2026-06-03Z",
       " 2026-06-03T10:00:00Z", "2026-06-03T25:00:00Z", "", nil, 20_260_603 ].each do |bad|

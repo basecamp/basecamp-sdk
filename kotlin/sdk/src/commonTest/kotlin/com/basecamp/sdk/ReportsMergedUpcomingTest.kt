@@ -213,6 +213,111 @@ class ReportsMergedUpcomingTest {
         }
     }
 
+    /**
+     * conformance case upcoming-merged-time-zone: under America/Los_Angeles
+     * (UTC-7 in June) 12 at 03:00Z and 13 at 06:59Z fall on May 31 local, so
+     * they started before the window; all-day 10 starts at local midnight
+     * (07:00Z), before 11 at 07:30Z; all-day 5 ties 4's 07:00Z on 2 June, and
+     * id breaks the tie.
+     */
+    private val losAngelesWindow = envelope(
+        entries = listOf(
+            entry(10, "2026-06-01", 1),
+            entry(11, "2026-06-01T07:30:00.000Z", 2),
+            entry(12, "2026-06-01T03:00:00.000Z", 3),
+            entry(4, "2026-06-02T07:00:00.000Z", 4),
+            entry(5, "2026-06-02", 5),
+        ),
+        occurrences = listOf(entry(13, "2026-06-01T06:59:00.000Z", 6, recurring = true)),
+        assignables = emptyList(),
+    )
+
+    @Test
+    fun aTimeZoneKeysStartedBeforeAndAllDayMidnightInThatZone() = runTest {
+        val capture = Capture()
+        val client = mockClient(capture, losAngelesWindow)
+        val reports = client.forAccount("999").reports
+        val order = { merged: com.basecamp.sdk.services.MergedUpcomingSchedule ->
+            merged.scheduleEntries.joinToString(",") { "${it.id}/${it.commentsCount}" }
+        }
+
+        assertEquals(
+            "10/1,11/2,4/4,5/5,12/3,13/6",
+            order(reports.upcomingMerged("2026-06-01", "2026-06-30", timeZone = "America/Los_Angeles")),
+        )
+        assertEquals(
+            "10/1,11/2,4/4,5/5,12/3,13/6",
+            order(reports.myUpcomingScheduleMerged("2026-06-01", "2026-06-30", "America/Los_Angeles")),
+        )
+        // The same body with no zone, or UTC named, orders in UTC: every start is
+        // in the window and 10, 12 and 13 come first by instant.
+        val utc = "10/1,12/3,13/6,11/2,5/5,4/4"
+        assertEquals(utc, order(reports.upcomingMerged("2026-06-01", "2026-06-30")))
+        assertEquals(utc, order(reports.upcomingMerged("2026-06-01", "2026-06-30", timeZone = "UTC")))
+        client.close()
+    }
+
+    @Test
+    fun theTimeZoneIsNeverSent() = runTest {
+        val capture = Capture()
+        val client = mockClient(capture, losAngelesWindow)
+
+        client.forAccount("999").reports.upcomingMerged("2026-06-01", "2026-06-30", timeZone = "America/Los_Angeles")
+        client.forAccount("999").reports.myUpcomingScheduleMerged("2026-06-01", "2026-06-30", timeZone = "America/Los_Angeles")
+
+        assertEquals(2, capture.requests.size)
+        for (request in capture.requests) {
+            assertEquals(setOf("window_starts_on", "window_ends_on"), request.url.parameters.names())
+            assertEquals("2026-06-01", request.url.parameters["window_starts_on"])
+            assertEquals("2026-06-30", request.url.parameters["window_ends_on"])
+        }
+        client.close()
+    }
+
+    @Test
+    fun aTimeZoneThatIsNotAnIanaNameIsRefusedBeforeAnyRequest() = runTest {
+        for (bad in listOf("Mars/Olympus_Mons", "", "+02:00", "UTC+01:00", "america/los_angeles")) {
+            val capture = Capture()
+            val client = mockClient(capture, envelope(emptyList(), emptyList(), emptyList()))
+            val account = client.forAccount("999")
+
+            val upcoming = assertFailsWith<BasecampException.Usage>(bad) {
+                account.reports.upcomingMerged("2026-06-01", "2026-06-30", timeZone = bad)
+            }
+            assertEquals(BasecampException.CODE_USAGE, upcoming.code)
+            assertFailsWith<BasecampException.Usage>(bad) {
+                account.reports.myUpcomingScheduleMerged("2026-06-01", "2026-06-30", timeZone = bad)
+            }
+            assertEquals(0, capture.requests.size, "no request for \"$bad\"")
+            client.close()
+        }
+    }
+
+    @Test
+    fun anAllDayStartOnADayThatSkipsMidnightIsTheEndOfTheGap() = runTest {
+        // America/Santiago skips 2026-09-06 00:00 local (UTC-4 to UTC-3 at
+        // 04:00Z), so all-day 2026-09-06 starts at 01:00 local, 04:00Z. 1 at
+        // 03:30Z is 23:30 on 5 Sep local, inside a window opening 5 Sep, and
+        // sorts before it; 3 at 04:30Z after it.
+        val capture = Capture()
+        val body = envelope(
+            entries = listOf(
+                entry(3, "2026-09-06T04:30:00Z", 3),
+                entry(2, "2026-09-06", 2),
+                entry(1, "2026-09-06T03:30:00Z", 1),
+            ),
+            occurrences = emptyList(),
+            assignables = emptyList(),
+        )
+        val client = mockClient(capture, body)
+
+        val merged = client.forAccount("999").reports.upcomingMerged(
+            "2026-09-05", "2026-09-30", timeZone = "America/Santiago")
+
+        assertEquals(listOf(1L, 2L, 3L), merged.scheduleEntries.map { it.id })
+        client.close()
+    }
+
     @Test
     fun theReadsErrorIsTheCompositesError() = runTest {
         val capture = Capture()
@@ -244,8 +349,8 @@ class ReportsMergedUpcomingTest {
         val client = mockClient(capture, envelope(emptyList(), emptyList(), emptyList()))
         val options = RequestOptions(headers = mapOf("X-Trace" to "merged"))
 
-        client.forAccount("999").reports.upcomingMerged("2026-06-01", "2026-06-30", options)
-        client.forAccount("999").reports.myUpcomingScheduleMerged("2026-06-01", "2026-06-30", options)
+        client.forAccount("999").reports.upcomingMerged("2026-06-01", "2026-06-30", requestOptions = options)
+        client.forAccount("999").reports.myUpcomingScheduleMerged("2026-06-01", "2026-06-30", requestOptions = options)
 
         assertEquals(listOf("merged", "merged"), capture.requests.map { it.headers["X-Trace"] })
         client.close()

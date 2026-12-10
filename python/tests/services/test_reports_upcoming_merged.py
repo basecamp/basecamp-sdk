@@ -36,6 +36,10 @@ _CASES = json.loads(
 )
 MERGE_BODY = _CASES[0]["mockResponses"][0]["body"]
 MERGE_ORDER = "60/3,700/10,500/6,250/7,300/4,500/8,150/9,200/5,100/1,50/2"
+ZONE_CASE = next(c for c in _CASES if c["name"].startswith("upcoming-merged-time-zone:"))
+ZONE_BODY = ZONE_CASE["mockResponses"][0]["body"]
+ZONE_ORDER = "10/1,11/2,4/4,5/5,12/3,13/6"
+ZONE_ORDER_UTC = "10/1,12/3,13/6,11/2,5/5,4/4"
 
 
 def _order(result: dict) -> str:
@@ -205,6 +209,65 @@ class TestSyncUpcomingMerged:
         assert "cache-control" not in request.headers
 
     @respx.mock
+    def test_a_time_zone_keys_started_before_and_all_day_midnight_in_that_zone(self):
+        route = respx.get(UPCOMING_URL).mock(return_value=httpx.Response(200, json=ZONE_BODY))
+        account = _account()
+
+        zoned = account.reports.upcoming_merged(**WINDOW, time_zone="America/Los_Angeles")
+        utc = account.reports.upcoming_merged(**WINDOW)
+        explicit_utc = account.reports.upcoming_merged(**WINDOW, time_zone="UTC")
+
+        assert _order(zoned) == ZONE_ORDER
+        assert _order(utc) == ZONE_ORDER_UTC
+        assert _order(explicit_utc) == ZONE_ORDER_UTC
+        # The zone is never sent: the query is the window alone.
+        assert route.call_count == 3
+        for call in route.calls:
+            assert dict(call.request.url.params) == WINDOW
+
+    @respx.mock
+    def test_my_upcoming_schedule_merged_takes_the_zone_and_does_not_send_it(self):
+        route = respx.get(MY_UPCOMING_URL).mock(return_value=httpx.Response(200, json=ZONE_BODY))
+
+        result = _account().reports.my_upcoming_schedule_merged(**WINDOW, time_zone="America/Los_Angeles")
+
+        assert _order(result) == ZONE_ORDER
+        assert dict(route.calls.last.request.url.params) == WINDOW
+
+    @respx.mock
+    def test_an_all_day_start_where_the_zone_skips_midnight_is_the_first_instant_that_exists(self):
+        # Chile springs forward at 24:00 on 2026-09-05 (UTC-4 to UTC-3), so
+        # 2026-09-06 has no 00:00 there; its first instant is 01:00-03 = 04:00Z.
+        body = _envelope(
+            entries=[_entry(1, "2026-09-06", 1), _entry(2, "2026-09-06T04:30:00Z", 2)],
+            occurrences=[_entry(3, "2026-09-06T03:30:00Z", 3), _entry(4, "2026-09-06T04:00:00Z", 4)],
+        )
+        respx.get(UPCOMING_URL).mock(return_value=httpx.Response(200, json=body))
+
+        result = _account().reports.upcoming_merged(
+            window_starts_on="2026-09-05", window_ends_on="2026-09-30", time_zone="America/Santiago"
+        )
+
+        # 03:30Z is 23:30 on Sep 5 local, in the window; the all-day 09-06 ties
+        # 04:00Z on the instant and wins on id.
+        assert _order(result) == "3/3,1/1,4/4,2/2"
+
+    @pytest.mark.parametrize("bad", ["Mars/Olympus_Mons", "", "America", "../etc/passwd", "a\x00b", 7])
+    @respx.mock
+    def test_a_zone_that_is_not_an_iana_name_is_usage_before_any_request(self, bad):
+        route = respx.get(UPCOMING_URL).mock(return_value=httpx.Response(200, json=_envelope()))
+        my_route = respx.get(MY_UPCOMING_URL).mock(return_value=httpx.Response(200, json=_envelope()))
+        account = _account()
+
+        with pytest.raises(UsageError) as raised:
+            account.reports.upcoming_merged(**WINDOW, time_zone=bad)
+        assert raised.value.code == "usage"
+        with pytest.raises(UsageError):
+            account.reports.my_upcoming_schedule_merged(**WINDOW, time_zone=bad)
+        assert route.call_count == 0
+        assert my_route.call_count == 0
+
+    @respx.mock
     def test_hooks_see_the_generated_read_under_its_own_name(self):
         seen: list[str] = []
 
@@ -268,6 +331,39 @@ class TestAsyncUpcomingMerged:
             await c.for_account("12345").reports.my_upcoming_schedule_merged(
                 window_starts_on="2026-02-30", window_ends_on="2026-06-30"
             )
+        await c.close()
+
+        assert route.call_count == 0
+        assert my_route.call_count == 0
+
+    @respx.mock
+    async def test_a_time_zone_orders_in_that_zone_and_is_not_sent(self):
+        route = respx.get(UPCOMING_URL).mock(return_value=httpx.Response(200, json=ZONE_BODY))
+        my_route = respx.get(MY_UPCOMING_URL).mock(return_value=httpx.Response(200, json=ZONE_BODY))
+
+        c = AsyncClient(access_token="test-token")
+        account = c.for_account("12345")
+        zoned = await account.reports.upcoming_merged(**WINDOW, time_zone="America/Los_Angeles")
+        my_zoned = await account.reports.my_upcoming_schedule_merged(**WINDOW, time_zone="America/Los_Angeles")
+        utc = await account.reports.upcoming_merged(**WINDOW)
+        await c.close()
+
+        assert _order(zoned) == ZONE_ORDER
+        assert _order(my_zoned) == ZONE_ORDER
+        assert _order(utc) == ZONE_ORDER_UTC
+        assert dict(route.calls.last.request.url.params) == WINDOW
+        assert dict(my_route.calls.last.request.url.params) == WINDOW
+
+    @respx.mock
+    async def test_an_unknown_zone_is_usage_before_any_request(self):
+        route = respx.get(UPCOMING_URL).mock(return_value=httpx.Response(200, json=_envelope()))
+        my_route = respx.get(MY_UPCOMING_URL).mock(return_value=httpx.Response(200, json=_envelope()))
+
+        c = AsyncClient(access_token="test-token")
+        with pytest.raises(UsageError):
+            await c.for_account("12345").reports.upcoming_merged(**WINDOW, time_zone="Mars/Olympus_Mons")
+        with pytest.raises(UsageError):
+            await c.for_account("12345").reports.my_upcoming_schedule_merged(**WINDOW, time_zone="Mars/Olympus_Mons")
         await c.close()
 
         assert route.call_count == 0

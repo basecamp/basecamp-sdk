@@ -46,6 +46,21 @@ export interface MergedUpcomingSchedule {
   assignables: UpcomingAssignable[];
 }
 
+/**
+ * Options for {@link ReportsService.upcomingMerged} and
+ * {@link ReportsService.myUpcomingScheduleMerged}. Nothing here is sent on the
+ * wire: it changes the order of the merged list and nothing else.
+ */
+export interface UpcomingMergedOptions {
+  /**
+   * The IANA zone name (`"America/Los_Angeles"`) the order reads calendar
+   * dates in: whether an element started before the window, and when an
+   * all-day element starts. Absent means UTC. Resolved with `Intl` before any
+   * request; a zone it cannot resolve is a `usage` error.
+   */
+  timeZone?: string;
+}
+
 type UpcomingEnvelope = components["schemas"]["GetUpcomingScheduleResponseContent"];
 
 const MALFORMED_HINT = "the response is malformed; the upcoming schedule cannot be merged from it";
@@ -65,10 +80,13 @@ export class ReportsService extends GeneratedReportsService {
    *
    * **Order** is bc3's `Recording::Scheduled#upcoming_first_key`
    * (`app/models/recording/scheduled.rb`), applied at every length:
-   * 1. elements whose `starts_at`, as a UTC calendar date, falls before
-   *    `windowStartsOn` sort after all that do not;
-   * 2. then `starts_at` as an instant — a bare date is midnight UTC that day, a
-   *    timestamp the instant its offset names, never compared as text;
+   * 1. elements whose `starts_at`, as a calendar date in the zone, falls
+   *    before `windowStartsOn` sort after all that do not (a bare date is its
+   *    own calendar date in every zone);
+   * 2. then `starts_at` as an instant — a bare date is the first instant of
+   *    that day in the zone (local midnight, or the end of the skipped hour
+   *    where the zone skips midnight, as Rails' `Date#in_time_zone` reads it),
+   *    a timestamp the instant its offset names, never compared as text;
    * 3. then `id`, ascending;
    * 4. then position in the read, `schedule_entries` before
    *    `recurring_schedule_entry_occurrences`, each in wire order.
@@ -78,10 +96,11 @@ export class ReportsService extends GeneratedReportsService {
    *
    * @param windowStartsOn - Inclusive first day of the window, `YYYY-MM-DD`
    * @param windowEndsOn - Inclusive last day of the window, `YYYY-MM-DD`; the server's to judge
+   * @param options - `timeZone`: the IANA zone the order reads calendar dates in; UTC when absent. Never sent
    * @param requestOptions - Per-call request options (SPEC §13), passed to the read unchanged
    * @returns The merged entries and the read's assignables
    * @throws {BasecampError} `usage` before any request when `windowStartsOn` is not a
-   *   `YYYY-MM-DD` calendar date; `api_error` when a `starts_at` is neither a date
+   *   `YYYY-MM-DD` calendar date, or `options.timeZone` is not a zone `Intl` resolves; `api_error` when a `starts_at` is neither a date
    *   nor a timestamp; otherwise the read's own error
    *
    * @example
@@ -92,11 +111,13 @@ export class ReportsService extends GeneratedReportsService {
   async upcomingMerged(
     windowStartsOn: string,
     windowEndsOn: string,
+    options?: UpcomingMergedOptions,
     requestOptions?: RequestOptions,
   ): Promise<MergedUpcomingSchedule> {
-    const windowStart = windowStartInstant(windowStartsOn, "upcomingMerged");
+    const windowStart = windowStartDate(windowStartsOn, "upcomingMerged");
+    const zone = resolveZone(options?.timeZone, "upcomingMerged");
     const envelope = await this.upcoming(windowStartsOn, windowEndsOn, requestOptions);
-    return mergeUpcoming(envelope, windowStart, "GetUpcomingSchedule");
+    return mergeUpcoming(envelope, windowStart, zone, "GetUpcomingSchedule");
   }
 
   /**
@@ -109,10 +130,13 @@ export class ReportsService extends GeneratedReportsService {
    *
    * **Order** is bc3's `Recording::Scheduled#upcoming_first_key`
    * (`app/models/recording/scheduled.rb`), applied at every length:
-   * 1. elements whose `starts_at`, as a UTC calendar date, falls before
-   *    `windowStartsOn` sort after all that do not;
-   * 2. then `starts_at` as an instant — a bare date is midnight UTC that day, a
-   *    timestamp the instant its offset names, never compared as text;
+   * 1. elements whose `starts_at`, as a calendar date in the zone, falls
+   *    before `windowStartsOn` sort after all that do not (a bare date is its
+   *    own calendar date in every zone);
+   * 2. then `starts_at` as an instant — a bare date is the first instant of
+   *    that day in the zone (local midnight, or the end of the skipped hour
+   *    where the zone skips midnight, as Rails' `Date#in_time_zone` reads it),
+   *    a timestamp the instant its offset names, never compared as text;
    * 3. then `id`, ascending;
    * 4. then position in the read, `schedule_entries` before
    *    `recurring_schedule_entry_occurrences`, each in wire order.
@@ -122,10 +146,11 @@ export class ReportsService extends GeneratedReportsService {
    *
    * @param windowStartsOn - Inclusive first day of the window, `YYYY-MM-DD`
    * @param windowEndsOn - Inclusive last day of the window, `YYYY-MM-DD`; the server's to judge
+   * @param options - `timeZone`: the IANA zone the order reads calendar dates in; UTC when absent. Never sent
    * @param requestOptions - Per-call request options (SPEC §13), passed to the read unchanged
    * @returns The merged entries and the read's assignables
    * @throws {BasecampError} `usage` before any request when `windowStartsOn` is not a
-   *   `YYYY-MM-DD` calendar date; `api_error` when a `starts_at` is neither a date
+   *   `YYYY-MM-DD` calendar date, or `options.timeZone` is not a zone `Intl` resolves; `api_error` when a `starts_at` is neither a date
    *   nor a timestamp; otherwise the read's own error
    *
    * @example
@@ -136,20 +161,22 @@ export class ReportsService extends GeneratedReportsService {
   async myUpcomingScheduleMerged(
     windowStartsOn: string,
     windowEndsOn: string,
+    options?: UpcomingMergedOptions,
     requestOptions?: RequestOptions,
   ): Promise<MergedUpcomingSchedule> {
-    const windowStart = windowStartInstant(windowStartsOn, "myUpcomingScheduleMerged");
+    const windowStart = windowStartDate(windowStartsOn, "myUpcomingScheduleMerged");
+    const zone = resolveZone(options?.timeZone, "myUpcomingScheduleMerged");
     const envelope = await this.myUpcomingSchedule(windowStartsOn, windowEndsOn, requestOptions);
-    return mergeUpcoming(envelope, windowStart, "GetMyUpcomingSchedule");
+    return mergeUpcoming(envelope, windowStart, zone, "GetMyUpcomingSchedule");
   }
 }
 
 /**
- * The window's first day as midnight UTC, in epoch milliseconds, or a `usage`
- * error. Only a real `YYYY-MM-DD` calendar date passes: the merge needs the
- * day to tell what started before the window, and a timestamp names no one day.
+ * The window's first day, validated, or a `usage` error. Only a real
+ * `YYYY-MM-DD` calendar date passes: the merge needs the day to tell what
+ * started before the window, and a timestamp names no one day.
  */
-function windowStartInstant(windowStartsOn: unknown, method: string): number {
+function windowStartDate(windowStartsOn: unknown, method: string): string {
   let parsed: ReturnType<typeof parseFlexibleTime> | undefined;
   if (typeof windowStartsOn === "string") {
     try {
@@ -164,12 +191,120 @@ function windowStartInstant(windowStartsOn: unknown, method: string): number {
       "pass the window's first day as YYYY-MM-DD, e.g. \"2026-06-01\"",
     );
   }
-  return midnightUTC(parsed.date);
+  return parsed.date;
 }
 
-/** Midnight UTC on a `YYYY-MM-DD` day. A date-only ISO string parses as UTC. */
+/** How the order reads calendar dates: in UTC, or in the caller's zone. */
+interface Zone {
+  /** The `YYYY-MM-DD` calendar date an instant (epoch ms) falls on. */
+  dateOf(instant: number): string;
+  /** The first instant (epoch ms) of a `YYYY-MM-DD` day. */
+  startOf(date: string): number;
+}
+
+const DAY_MS = 86_400_000;
+
+const UTC_ZONE: Zone = {
+  dateOf: (instant) => {
+    const d = new Date(instant);
+    return ymd(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate());
+  },
+  startOf: midnightUTC,
+};
+
+/**
+ * The caller's zone, or a `usage` error before any request. Absent is UTC.
+ * Anything else goes to `Intl`, never `undefined` (which `Intl` reads as the
+ * host's zone); `Intl` throws a RangeError for a name it cannot resolve,
+ * `""` included.
+ */
+function resolveZone(timeZone: unknown, method: string): Zone {
+  if (timeZone === undefined) return UTC_ZONE;
+  let format: Intl.DateTimeFormat | undefined;
+  if (typeof timeZone === "string") {
+    try {
+      format = new Intl.DateTimeFormat("en-US", {
+        timeZone,
+        hourCycle: "h23",
+        year: "numeric",
+        month: "numeric",
+        day: "numeric",
+        hour: "numeric",
+        minute: "numeric",
+        second: "numeric",
+      });
+    } catch {
+      format = undefined;
+    }
+  }
+  if (format === undefined) {
+    throw Errors.usage(
+      `${method}: timeZone must be an IANA time zone name, got ${JSON.stringify(timeZone)}`,
+      "pass a zone name such as \"America/Los_Angeles\", or omit timeZone for UTC",
+    );
+  }
+  return intlZone(format);
+}
+
+function intlZone(format: Intl.DateTimeFormat): Zone {
+  /** Wall-clock fields of an instant in the zone. */
+  const wall = (instant: number): Record<string, number> => {
+    const fields: Record<string, number> = {};
+    for (const part of format.formatToParts(instant)) {
+      if (part.type !== "literal") fields[part.type] = Number(part.value);
+    }
+    return fields;
+  };
+  const dateOf = (instant: number): string => {
+    const w = wall(instant);
+    return ymd(w["year"]!, w["month"]!, w["day"]!);
+  };
+  /** The zone's UTC offset at an instant, in ms (whole seconds). */
+  const offsetAt = (instant: number): number => {
+    const w = wall(instant);
+    const local = Date.UTC(w["year"]!, w["month"]! - 1, w["day"]!, w["hour"]!, w["minute"]!, w["second"]!);
+    return local - Math.floor(instant / 1000) * 1000;
+  };
+  const cache = new Map<string, number>();
+  const startOf = (date: string): number => {
+    const known = cache.get(date);
+    if (known !== undefined) return known;
+    const midnight = midnightUTC(date);
+    // The offsets a day either side of midnight are the two a transition near
+    // it moves between; each makes one candidate for local midnight.
+    const candidates = [midnight - offsetAt(midnight - DAY_MS), midnight - offsetAt(midnight + DAY_MS)].sort(
+      (a, b) => a - b,
+    );
+    // The earliest that reads back as midnight on the day (an ambiguous
+    // midnight resolves to its first occurrence).
+    let start = candidates.find((t) => offsetAt(t) === midnight - t);
+    if (start === undefined) {
+      // Midnight is skipped: the day starts at the transition, the first
+      // instant whose local date is the day, found to the second between the
+      // candidate before it and the one after it.
+      let lo = candidates[0]! / 1000;
+      let hi = candidates[1]! / 1000;
+      while (hi - lo > 1) {
+        const mid = Math.floor((lo + hi) / 2);
+        if (dateOf(mid * 1000) < date) lo = mid;
+        else hi = mid;
+      }
+      start = hi * 1000;
+    }
+    cache.set(date, start);
+    return start;
+  };
+  return { dateOf, startOf };
+}
+
+/** Midnight UTC on a `YYYY-MM-DD` day. */
 function midnightUTC(date: string): number {
   return Date.parse(`${date}T00:00:00Z`);
+}
+
+/** `YYYY-MM-DD`, comparable as text with any other this module builds. */
+function ymd(year: number, month: number, day: number): string {
+  return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
 
 /** One element with its full sort key. */
@@ -183,7 +318,8 @@ interface Keyed {
 
 function mergeUpcoming(
   envelope: UpcomingEnvelope,
-  windowStart: number,
+  windowStart: string,
+  zone: Zone,
   operation: string,
 ): MergedUpcomingSchedule {
   const entries = wireArray<UpcomingScheduleEntry>(envelope, "schedule_entries", operation);
@@ -195,10 +331,12 @@ function mergeUpcoming(
   const assignables = wireArray<UpcomingAssignable>(envelope, "assignables", operation);
 
   const keyed: Keyed[] = [...entries, ...occurrences].map((entry, position) => {
-    const instant = startInstant(entry, operation);
-    // The UTC calendar date of starts_at is before the window's first day
-    // exactly when the instant is before that day's midnight UTC.
-    return { startedBefore: instant < windowStart ? 1 : 0, instant, id: entry.id, position, entry };
+    const start = parseStart(entry, operation);
+    // Calendar dates compared as YYYY-MM-DD text: a bare date is its own day
+    // in every zone, a timestamp the day it falls on in the zone.
+    const date = start.kind === "date" ? start.date : zone.dateOf(start.instant.getTime());
+    const instant = start.kind === "date" ? zone.startOf(start.date) : start.instant.getTime();
+    return { startedBefore: date < windowStart ? 1 : 0, instant, id: entry.id, position, entry };
   });
 
   // A full key, so the order does not lean on the sort's stability.
@@ -229,12 +367,12 @@ function wireArray<T>(envelope: unknown, key: string, operation: string): T[] {
 }
 
 /**
- * An element's `starts_at` as epoch milliseconds: a bare date is midnight UTC
- * (bc3's `in_time_zone` on a UTC host), a timestamp the instant it names.
- * Anything else, or an element that is not an object or has no numeric id,
- * fails the call as a statusless `api_error` rather than sorting somewhere.
+ * An element's `starts_at`, parsed: a bare date or a timestamp with an
+ * offset. Anything else, or an element that is not an object or has no
+ * numeric id, fails the call as a statusless `api_error` rather than sorting
+ * somewhere.
  */
-function startInstant(entry: unknown, operation: string): number {
+function parseStart(entry: unknown, operation: string): ReturnType<typeof parseFlexibleTime> {
   const record =
     entry !== null && typeof entry === "object" && !Array.isArray(entry)
       ? (entry as Record<string, unknown>)
@@ -259,5 +397,5 @@ function startInstant(entry: unknown, operation: string): number {
       { retryable: false, hint: MALFORMED_HINT },
     );
   }
-  return parsed.kind === "date" ? midnightUTC(parsed.date) : parsed.instant.getTime();
+  return parsed;
 }

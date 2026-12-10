@@ -47,7 +47,10 @@ futures-util = { version = "0.3", default-features = false, features = ["std"] }
 hmac = "0.13"
 http = "1"
 md-5 = { version = "0.11", default-features = false }
-jiff = { version = "1.0.1", default-features = false, features = ["serde", "std"] }
+# tzdb-zoneinfo reads the system's /usr/share/zoneinfo on Unix; tzdb-bundle-platform embeds
+# jiff-tzdb only where there is no system copy (Windows, wasm). Together they let
+# TimeZone::get resolve the caller's zone in reports().upcoming_merged.
+jiff = { version = "1.0.1", default-features = false, features = ["serde", "std", "tzdb-zoneinfo", "tzdb-bundle-platform"] }
 percent-encoding = "2"
 rand = "0.10"
 reqwest = { version = "0.13", default-features = false, features = ["http2", "stream"], optional = true }

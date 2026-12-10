@@ -23,9 +23,11 @@ const cases = JSON.parse(
     new URL("../../../conformance/tests/upcoming_schedule_merged.json", import.meta.url),
     "utf8",
   ),
-) as { operation: string; mockResponses: { body: unknown }[] }[];
+) as { operation: string; queryParams?: Record<string, string>; mockResponses: { body: unknown }[] }[];
 const mixedBody = cases[0]!.mockResponses[0]!.body;
 const myBody = cases[1]!.mockResponses[0]!.body;
+// The Los Angeles case: its body orders differently in that zone and in UTC.
+const zonedBody = cases.find((c) => c.queryParams?.time_zone === "America/Los_Angeles")!.mockResponses[0]!.body;
 
 function order(entries: { id: number; comments_count?: number }[]): string {
   return entries.map((e) => `${e.id}/${e.comments_count}`).join(",");
@@ -123,6 +125,68 @@ describe("ReportsService merged upcoming schedule", () => {
     },
   );
 
+  it("keys started-before-window and all-day midnight in the caller's zone, never sending it", async () => {
+    serve(UPCOMING, zonedBody);
+    serve(MY_UPCOMING, zonedBody);
+
+    const zoned = await client.reports.upcomingMerged("2026-06-01", "2026-06-30", {
+      timeZone: "America/Los_Angeles",
+    });
+    const myZoned = await client.reports.myUpcomingScheduleMerged("2026-06-01", "2026-06-30", {
+      timeZone: "America/Los_Angeles",
+    });
+    const utc = await client.reports.upcomingMerged("2026-06-01", "2026-06-30");
+    const explicitUtc = await client.reports.upcomingMerged("2026-06-01", "2026-06-30", { timeZone: "UTC" });
+
+    // 03:00Z and 06:59Z are May 31 in Los Angeles, so they go last; the all-day
+    // June 1 starts at 07:00Z, before 07:30Z; all-day June 2 ties 07:00Z, id decides.
+    expect(order(zoned.schedule_entries)).toBe("10/1,11/2,4/4,5/5,12/3,13/6");
+    expect(order(myZoned.schedule_entries)).toBe("10/1,11/2,4/4,5/5,12/3,13/6");
+    expect(order(utc.schedule_entries)).toBe("10/1,12/3,13/6,11/2,5/5,4/4");
+    expect(order(explicitUtc.schedule_entries)).toBe("10/1,12/3,13/6,11/2,5/5,4/4");
+    expect(requests).toHaveLength(4);
+    for (const url of requests) {
+      expect(Object.fromEntries(url.searchParams)).toEqual({
+        window_starts_on: "2026-06-01",
+        window_ends_on: "2026-06-30",
+      });
+    }
+  });
+
+  it("starts an all-day element at the first instant that exists on its day where the zone skips midnight", async () => {
+    // America/Santiago moves from UTC-4 to UTC-3 at 2026-09-06 00:00 local
+    // (04:00Z): the clock reads Sep 5 23:59:59 then Sep 6 01:00:00, so the day
+    // begins at 04:00Z. 03:30Z is Sep 5 23:30 local, inside a window from Sep 5.
+    serve(UPCOMING, {
+      schedule_entries: [entry(9, "2026-09-06", 1), entry(1, "2026-09-06T04:30:00Z", 2)],
+      recurring_schedule_entry_occurrences: [entry(8, "2026-09-06T03:30:00Z", 3), entry(7, "2026-09-06T04:00:00Z", 4), entry(10, "2026-09-06T04:00:00.000+00:00", 5)],
+      assignables: [],
+    });
+
+    const merged = await client.reports.upcomingMerged("2026-09-05", "2026-09-30", {
+      timeZone: "America/Santiago",
+    });
+
+    // 7 and 10 at exactly 04:00Z tie the all-day 9 and sort around it by id. A
+    // start before 04:00Z would put 9 ahead of 7, one after it 10 ahead of 9.
+    expect(order(merged.schedule_entries)).toBe("8/3,7/4,9/1,10/5,1/2");
+  });
+
+  it.each(["Mars/Olympus_Mons", ""])("refuses time zone %j as usage before any request", async (timeZone) => {
+    serve(UPCOMING, { schedule_entries: [], recurring_schedule_entry_occurrences: [], assignables: [] });
+    serve(MY_UPCOMING, { schedule_entries: [], recurring_schedule_entry_occurrences: [], assignables: [] });
+
+    for (const call of [
+      () => client.reports.upcomingMerged("2026-06-01", "2026-06-30", { timeZone }),
+      () => client.reports.myUpcomingScheduleMerged("2026-06-01", "2026-06-30", { timeZone }),
+    ]) {
+      const err = await call().catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(BasecampError);
+      expect((err as BasecampError).code).toBe("usage");
+    }
+    expect(requests).toHaveLength(0);
+  });
+
   it("passes the read's error through unchanged after one request", async () => {
     serve(UPCOMING, { error: "Not found" }, 404);
 
@@ -169,8 +233,10 @@ describe("ReportsService merged upcoming schedule", () => {
       }),
     );
 
-    await client.reports.upcomingMerged("2026-06-01", "2026-06-30", { headers: { "X-Trace": "abc" } });
-    await client.reports.myUpcomingScheduleMerged("2026-06-01", "2026-06-30", { headers: { "X-Trace": "def" } });
+    await client.reports.upcomingMerged("2026-06-01", "2026-06-30", undefined, { headers: { "X-Trace": "abc" } });
+    await client.reports.myUpcomingScheduleMerged("2026-06-01", "2026-06-30", undefined, {
+      headers: { "X-Trace": "def" },
+    });
 
     expect(seen.map((h) => h.get("x-trace"))).toEqual(["abc", "def"]);
     // A read-only composite keeps the caller's cache policy: no forced revalidation.

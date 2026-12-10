@@ -6,3 +6,6 @@ gem "basecamp-sdk", path: "../../../ruby"
 gem "webmock", "~> 3.42"
 gem "json"
 gem "minitest"
+# The merged-upcoming composites resolve a caller's time zone with tzinfo,
+# which the SDK loads only when one is given and does not depend on.
+gem "tzinfo", "~> 2.0"

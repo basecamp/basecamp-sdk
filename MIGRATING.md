@@ -11,6 +11,17 @@ what wrong behaviour you get if you ignore one. This file is that half.
 
 ---
 
+# Unreleased
+
+### Kotlin: `AccountClient.reports` returns the hand-written `ReportsService`
+
+`AccountClient.reports` now returns `com.basecamp.sdk.services.ReportsService`,
+which extends the generated `com.basecamp.sdk.generated.services.ReportsService`
+and adds `upcomingMerged` and `myUpcomingScheduleMerged` (SPEC §18 "Merged
+Upcoming Schedule"). Source that calls `reports` compiles unchanged, but the
+getter's JVM signature names the new return type, so code compiled against an
+earlier release must be recompiled.
+
 # v0.45.0
 
 ### Link methods take links on Basecamp's web hosts

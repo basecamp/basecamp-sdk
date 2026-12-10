@@ -497,6 +497,16 @@ function summarizeUpcoming(
 }
 
 /**
+ * The merged composites' options: a case's queryParams.time_zone is the zone
+ * argument (SPEC §18 "Merged Upcoming Schedule"), handed to the method and
+ * never sent on the wire. Absent, the composite keys dates in UTC.
+ */
+function mergedUpcomingOptions(tc: TestCase): { timeZone: string } | undefined {
+  const timeZone = tc.queryParams?.time_zone;
+  return timeZone === undefined ? undefined : { timeZone: String(timeZone) };
+}
+
+/**
  * Flattens a merged upcoming schedule: counts, and each merged entry as
  * `<id>/<comments_count>` in order (comments_count tells apart two occurrences
  * that share an id), read back through the SDK's own result type.
@@ -1860,13 +1870,14 @@ async function executeOperation(
 
       // The merged composites (SPEC §18 "Merged Upcoming Schedule") read their
       // window from the case: the bad-window case's start is the input under
-      // test. Projected flat, as summarizeUpcoming is, for the same reason.
+      // test. A time_zone there is the method's argument, never sent. Projected flat, as summarizeUpcoming is, for the same reason.
       case "ReportsUpcomingMerged":
         return {
           result: summarizeMergedUpcoming(
             await client.reports.upcomingMerged(
               String(tc.queryParams?.window_starts_on),
               String(tc.queryParams?.window_ends_on),
+              mergedUpcomingOptions(tc),
             ),
           ),
         };
@@ -1877,6 +1888,7 @@ async function executeOperation(
             await client.reports.myUpcomingScheduleMerged(
               String(tc.queryParams?.window_starts_on),
               String(tc.queryParams?.window_ends_on),
+              mergedUpcomingOptions(tc),
             ),
           ),
         };

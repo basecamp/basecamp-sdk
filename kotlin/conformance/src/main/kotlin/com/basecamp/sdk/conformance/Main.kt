@@ -204,6 +204,9 @@ private fun TestCase.windowParam(name: String): String =
     queryParams?.get(name)?.asString()
         ?: throw IllegalArgumentException("case ${this.name} names no queryParams.$name")
 
+/** The zone a merged-upcoming case hands the composite, or null (UTC) when it names none. */
+private fun TestCase.timeZoneParam(): String? = queryParams?.get("time_zone")?.asString()
+
 /** Exposes representative decoded template-library fields as portable scalars. */
 private fun summarizeTemplateLibraryTodolists(library: TemplateLibraryTodolists): JsonElement = buildJsonObject {
     put("bucket_id", library.bucket.id)
@@ -2754,16 +2757,17 @@ private suspend fun dispatchOperation(tc: TestCase, account: AccountClient): Dis
         }
 
         // SPEC §18 "Merged Upcoming Schedule": the window comes from the case,
-        // since the bad-window case's refusal is what it tests.
+        // since the bad-window case's refusal is what it tests. queryParams.time_zone
+        // is the composite's argument, never sent.
         "ReportsUpcomingMerged" -> {
             val merged = account.reports.upcomingMerged(
-                tc.windowParam("window_starts_on"), tc.windowParam("window_ends_on"))
+                tc.windowParam("window_starts_on"), tc.windowParam("window_ends_on"), tc.timeZoneParam())
             DispatchResult(resultJson = summarizeMergedUpcoming(merged))
         }
 
         "ReportsMyUpcomingScheduleMerged" -> {
             val merged = account.reports.myUpcomingScheduleMerged(
-                tc.windowParam("window_starts_on"), tc.windowParam("window_ends_on"))
+                tc.windowParam("window_starts_on"), tc.windowParam("window_ends_on"), tc.timeZoneParam())
             DispatchResult(resultJson = summarizeMergedUpcoming(merged))
         }
 
