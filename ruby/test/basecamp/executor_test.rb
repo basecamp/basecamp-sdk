@@ -1123,7 +1123,10 @@ class ExecutorTest < Minitest::Test
     report = with_loopback { Basecamp::ExecutorConformance.run(default_executor) }
 
     assert report.passed?, report.to_s
-    assert_equal Basecamp::ExecutorConformance::CASES, report.results.map(&:name)
+    assert_equal %w[
+      sends-as-given statuses-pass-through non-idempotent-once write-redirect-not-followed cache-miss revalidation
+      error-keeps-stored redirected-read-whole streaming-body cancellation errors-pass-through
+    ], report.results.map(&:name)
   end
 
   def test_an_executor_that_retries_a_non_idempotent_request_fails_conformance
@@ -1258,6 +1261,191 @@ class ExecutorTest < Minitest::Test
         default.call(request)
       end
     end
+  end
+
+  # --- write-redirect-not-followed, error-keeps-stored, redirected-read-whole -
+
+  # Follows every redirect its inner executor returns, writes included, with
+  # the same method, headers and body: what a transport that hands back every
+  # hop does to a PUT.
+  class FollowsRedirects
+    def initialize(inner)
+      @inner = inner
+    end
+
+    def call(request)
+      response = @inner.call(request)
+      hops = 0
+      while response.status.between?(300, 399) && hops < 5 && (location = location_of(response))
+        hops += 1
+        request = request.with(url: URI.join(request.url, location).to_s)
+        response = @inner.call(request)
+      end
+      response
+    end
+
+    private
+
+    def location_of(response)
+      response.headers&.find { |name, _| name.to_s.casecmp?("Location") }&.last
+    end
+  end
+
+  # An app executor with a store of its own, over Net::HTTP, which follows no
+  # redirect. A GET carrying only-if-cached is answered from the store or
+  # misses; one carrying no-cache goes to the origin; any other GET is
+  # answered from the store when it holds the URL. What it stores is its
+  # mode's:
+  # - :keeps_what_the_origin_sent keeps a 2xx or 3xx as sent; a 5xx leaves
+  #   the entry alone;
+  # - :stores_every_status (wrong) keeps whatever came back, a 5xx included;
+  # - :drops_on_error (wrong) removes the entry on anything but a 2xx or 3xx;
+  # - :keeps_redirects_as_200 (wrong) keeps a 3xx as a 200 with its empty body.
+  class StoringExecutor
+    def initialize(mode)
+      @mode = mode
+      @wire = NetHttpExecutor.new
+      @store = {}
+      @answered = []
+      @mutex = Mutex.new
+    end
+
+    # How many requests for path the store answered.
+    def store_answers(path)
+      @mutex.synchronize { @answered.count(path) }
+    end
+
+    def call(request)
+      directives = request.header("Cache-Control").to_s.split(",").map { |directive| directive.strip.downcase }
+      get = request.method == "GET"
+      hit = get && !directives.include?("no-cache") ? @mutex.synchronize { @store[request.url] } : nil
+      if hit
+        @mutex.synchronize { @answered << URI(request.url).path }
+        hit
+      elsif get && directives.include?("only-if-cached")
+        raise Basecamp::Executor::CacheMiss
+      else
+        @wire.call(request).tap { |response| @mutex.synchronize { keep(request.url, response) } if get }
+      end
+    end
+
+    private
+
+    def keep(url, response)
+      kept = response.status.between?(200, 399)
+      case @mode
+      when :keeps_what_the_origin_sent
+        @store[url] = response if kept
+      when :stores_every_status
+        @store[url] = response
+      when :drops_on_error
+        kept ? @store[url] = response : @store.delete(url)
+      when :keeps_redirects_as_200
+        @store[url] = response.status.between?(300, 399) ? response.with(status: 200) : response if kept
+      end
+    end
+  end
+
+  NEW_STORE_CASES = %w[write-redirect-not-followed error-keeps-stored redirected-read-whole].freeze
+
+  def test_an_executor_that_follows_a_writes_redirect_fails_write_redirect_not_followed
+    executor = FollowsRedirects.new(default_executor)
+    report = with_loopback { Basecamp::ExecutorConformance.run(executor, cases: %w[write-redirect-not-followed]) }
+    message = report["write-redirect-not-followed"].message.to_s
+
+    assert_match(/PUT answered 302 was followed: 1 request\(s\) reached its Location/, message)
+    assert_match(/POST answered 307 was followed: 1 request\(s\) reached its Location/, message)
+    assert_match(/client: the update's 302 was followed: 1 request\(s\) reached its Location/, message)
+  end
+
+  def test_an_executor_raising_the_sdks_api_error_for_a_writes_redirect_passes_write_redirect_not_followed
+    inner = default_executor
+    raising = lambda do |request|
+      inner.call(request).tap do |response|
+        if request.method != "GET" && response.status.between?(300, 399)
+          raise Basecamp::ApiError.from_status(response.status, "Redirect (HTTP #{response.status}) not followed")
+        end
+      end
+    end
+    report = with_loopback { Basecamp::ExecutorConformance.run(raising, cases: %w[write-redirect-not-followed]) }
+
+    assert report.passed?, report.to_s
+  end
+
+  def test_an_executor_raising_another_error_for_a_writes_redirect_fails_write_redirect_not_followed
+    inner = default_executor
+    raising = lambda do |request|
+      inner.call(request).tap do |response|
+        raise IOError, "redirected" if request.method != "GET" && response.status.between?(300, 399)
+      end
+    end
+    report = with_loopback { Basecamp::ExecutorConformance.run(raising, cases: %w[write-redirect-not-followed]) }
+
+    assert_match(/PUT answered 302: executor raised IOError: redirected instead of returning the 302/,
+      report["write-redirect-not-followed"].message.to_s)
+  end
+
+  def test_a_storing_executor_passes_from_its_store
+    executor = StoringExecutor.new(:keeps_what_the_origin_sent)
+    report = with_loopback { Basecamp::ExecutorConformance.run(executor, cases: NEW_STORE_CASES) }
+
+    assert report.passed?, report.to_s
+    assert_equal 3, executor.store_answers("/1/projects/#{Basecamp::ExecutorConformance::STORED_ID}.json"),
+      "the cache-only reads before and after each 5xx came from the store"
+    assert_equal 2, executor.store_answers(Basecamp::ExecutorConformance::DOWNLOAD_PATH),
+      "reads 2 and 3 were the stored 302"
+  end
+
+  def test_an_executor_that_stores_a_5xx_fails_error_keeps_stored
+    report = with_loopback do
+      Basecamp::ExecutorConformance.run(StoringExecutor.new(:stores_every_status), cases: %w[error-keeps-stored])
+    end
+
+    assert_equal [
+      "503: the cache-only read after it surfaced api_error (HTTP 503): the 503 replaced the stored copy",
+      "500: the cache-only read after it surfaced api_error (HTTP 500): the 500 replaced the stored copy"
+    ].join("; "), report["error-keeps-stored"].message
+  end
+
+  def test_an_executor_that_drops_its_entry_on_a_5xx_fails_error_keeps_stored
+    report = with_loopback do
+      Basecamp::ExecutorConformance.run(StoringExecutor.new(:drops_on_error), cases: %w[error-keeps-stored])
+    end
+
+    assert_equal [
+      "503: the cache-only read after it missed: the 503 removed the stored copy, which a 5xx leaves alone",
+      "500: the cache-only read after it missed: the 500 removed the stored copy, which a 5xx leaves alone"
+    ].join("; "), report["error-keeps-stored"].message
+  end
+
+  def test_an_executor_that_keeps_a_redirect_as_an_empty_200_fails_redirected_read_whole
+    report = with_loopback do
+      Basecamp::ExecutorConformance.run(StoringExecutor.new(:keeps_redirects_as_200), cases: %w[redirected-read-whole])
+    end
+
+    assert_equal [
+      "read 2: returned 200 with 0 bytes that are not the file; " \
+      "a redirect's empty body kept as a 200 is handed to the caller as the file",
+      "read 3: returned 200 with 0 bytes that are not the file; " \
+      "a redirect's empty body kept as a 200 is handed to the caller as the file"
+    ].join("; "), report["redirected-read-whole"].message
+  end
+
+  # The default executor keeps no store: it passes error-keeps-stored by
+  # missing, each cache-only read reaching the server with only-if-cached
+  # and answered 504.
+  def test_the_default_executor_keeps_no_store_through_a_5xx
+    executor = default_executor
+    statuses = []
+    recording = lambda do |request|
+      executor.call(request).tap do |response|
+        statuses << response.status if Basecamp::Http.only_if_cached?(request.header("Cache-Control"))
+      end
+    end
+    report = with_loopback { Basecamp::ExecutorConformance.run(recording, cases: %w[error-keeps-stored]) }
+
+    assert report.passed?, report.to_s
+    assert_equal [ 504, 504, 504 ], statuses
   end
 
   # --- review findings: wire behaviour on a real socket ----------------------
