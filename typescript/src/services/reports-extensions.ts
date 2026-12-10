@@ -262,7 +262,11 @@ function intlZone(format: Intl.DateTimeFormat): Zone {
   /** The zone's UTC offset at an instant, in ms (whole seconds). */
   const offsetAt = (instant: number): number => {
     const w = wall(instant);
-    const local = Date.UTC(w["year"]!, w["month"]! - 1, w["day"]!, w["hour"]!, w["minute"]!, w["second"]!);
+    // Date.UTC reads a year of 0–99 as 1900–1999; setUTCFullYear takes the year as written.
+    const wallClock = new Date(0);
+    wallClock.setUTCFullYear(w["year"]!, w["month"]! - 1, w["day"]!);
+    wallClock.setUTCHours(w["hour"]!, w["minute"]!, w["second"]!, 0);
+    const local = wallClock.getTime();
     return local - Math.floor(instant / 1000) * 1000;
   };
   const cache = new Map<string, number>();

@@ -193,7 +193,7 @@ module Basecamp
       # The calendar date an instant falls on in the zone.
       def zone_date(time, zone)
         local = zone ? zone.to_local(time) : time.getutc
-        Date.new(local.year, local.month, local.day)
+        Date.new(local.year, local.month, local.day, Date::GREGORIAN)
       end
 
       # The first instant of a calendar date in the zone, as Rails'

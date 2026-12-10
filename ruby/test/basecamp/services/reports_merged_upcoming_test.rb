@@ -259,6 +259,16 @@ class ReportsMergedUpcomingTest < Minitest::Test
     assert_equal "10/1,11/2,4/4,5/5,12/3,13/6", order(result)
   end
 
+  # 1582-10-10 falls in the Julian reform gap Date.new skips by default; the
+  # zone's calendar date is proleptic Gregorian, like the window's.
+  def test_a_zone_date_is_proleptic_gregorian
+    stub_upcoming({ "schedule_entries" => [ element(1, "1582-10-10T12:00:00Z", 1), element(2, "2026-06-02", 2) ] })
+
+    result = @account.reports.upcoming_merged(**WINDOW, time_zone: "UTC")
+
+    assert_equal "2/2,1/1", order(result)
+  end
+
   def test_without_a_time_zone_the_same_body_keys_in_utc
     assert_equal "10/1,12/3,13/6,11/2,5/5,4/4", order(merged(time_zone_body))
 

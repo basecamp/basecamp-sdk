@@ -125,6 +125,22 @@ describe("ReportsService merged upcoming schedule", () => {
     },
   );
 
+  it("keeps a year of 0-99 as written when a zone is given", async () => {
+    const body = {
+      schedule_entries: [entry(1, "0099-06-02", 1), entry(2, "0099-06-01T00:00:00Z", 2)],
+      recurring_schedule_entry_occurrences: [],
+      assignables: [],
+    };
+    serve(UPCOMING, body);
+
+    const zoned = await client.reports.upcomingMerged("0099-06-01", "0099-06-30", { timeZone: "UTC" });
+    const plain = await client.reports.upcomingMerged("0099-06-01", "0099-06-30");
+
+    // Date.UTC would read 99 as 1999 and give UTC a century-wide offset.
+    expect(order(zoned.schedule_entries)).toBe("2/2,1/1");
+    expect(order(plain.schedule_entries)).toBe("2/2,1/1");
+  });
+
   it("keys started-before-window and all-day midnight in the caller's zone, never sending it", async () => {
     serve(UPCOMING, zonedBody);
     serve(MY_UPCOMING, zonedBody);
