@@ -131,14 +131,18 @@ module Basecamp
         end
       end
 
+      # tzinfo 1.x loads too (Rails 5 pins it) but lacks Timezone#to_local, which
+      # the zoned date reads; refuse it here, before the request, not mid-merge.
       def load_tzinfo
         require "tzinfo"
+        TZInfo::Timezone.method_defined?(:to_local) \
+          or raise UsageError.new("time_zone needs tzinfo 2.0 or later, and an older tzinfo is loaded", hint: TZINFO_HINT)
       rescue LoadError
-        raise UsageError.new \
-          "time_zone needs the tzinfo gem, which is not installed",
-          hint: "Add tzinfo to your Gemfile (gem \"tzinfo\", \"~> 2.0\") to pass a time zone; " \
-            "without one the merge reads dates in UTC."
+        raise UsageError.new("time_zone needs the tzinfo gem, which is not installed", hint: TZINFO_HINT)
       end
+
+      TZINFO_HINT = "Add tzinfo to your Gemfile (gem \"tzinfo\", \"~> 2.0\") to pass a time zone; " \
+        "without one the merge reads dates in UTC."
 
       def bad_zone(value)
         UsageError.new \

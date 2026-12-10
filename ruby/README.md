@@ -419,9 +419,9 @@ schedule["schedule_entries"] # entries and occurrences, merged
 reads calendar dates in (what started before the window, and when an all-day
 entry starts), so pass the zone your app shows the schedule in. Any zone other
 than `"UTC"` is resolved with the `tzinfo` gem, which the SDK loads only then
-and does not depend on: add `gem "tzinfo"` to your Gemfile to use one (Rails
-apps already have it). An unknown zone, or a zone without `tzinfo` installed,
-raises `Basecamp::UsageError` before any request.
+and does not depend on: add `gem "tzinfo", "~> 2.0"` to your Gemfile to use one
+(Rails 6 and later already have it). An unknown zone, or a zone without
+`tzinfo` 2.0 or later loaded, raises `Basecamp::UsageError` before any request.
 
 ## Pagination
 

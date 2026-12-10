@@ -330,6 +330,21 @@ class ReportsMergedUpcomingTest < Minitest::Test
     assert_equal [], reports.upcoming_merged(**WINDOW, time_zone: "UTC")["schedule_entries"]
   end
 
+  # tzinfo 1.x (Rails 5) loads but has no Timezone#to_local: refused before
+  # the request, not as a NoMethodError mid-merge.
+  def test_a_zone_under_tzinfo_1_is_a_usage_error_before_any_request
+    require "tzinfo"
+    TZInfo::Timezone.singleton_class.send(:alias_method, :__method_defined_before_test, :method_defined?)
+    TZInfo::Timezone.define_singleton_method(:method_defined?) { |name, *rest| name.to_sym != :to_local && __method_defined_before_test(name, *rest) }
+
+    error = assert_raises(Basecamp::UsageError) { @account.reports.upcoming_merged(**WINDOW, time_zone: "America/Los_Angeles") }
+    assert_match(/tzinfo 2\.0/, error.message)
+    assert_not_requested :any, /.*/
+  ensure
+    TZInfo::Timezone.singleton_class.send(:alias_method, :method_defined?, :__method_defined_before_test)
+    TZInfo::Timezone.singleton_class.send(:remove_method, :__method_defined_before_test)
+  end
+
   # America/Santiago skips midnight on 2026-09-06 (24:00 Sep 5 -04 is 01:00
   # Sep 6 -03), so all-day Sep 6 starts at the first instant that exists on
   # it, 01:00 local, 04:00Z: after 03:30Z (23:30 Sep 5 local) and before 04:30Z.
