@@ -119,7 +119,7 @@ module Basecamp
           load_tzinfo
           begin
             TZInfo::Timezone.get(value)
-          rescue TZInfo::InvalidTimezoneIdentifier
+          rescue TZInfo::InvalidTimezoneIdentifier, EncodingError
             raise bad_zone(value)
           rescue TZInfo::DataSourceNotFound
             raise UsageError.new \

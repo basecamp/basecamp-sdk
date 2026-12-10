@@ -302,7 +302,7 @@ class ReportsMergedUpcomingTest < Minitest::Test
   end
 
   def test_a_bad_time_zone_is_a_usage_error_before_any_request
-    [ "Mars/Olympus_Mons", "", "america/nowhere", "../zoneinfo/UTC", :UTC, 0 ].each do |bad|
+    [ "Mars/Olympus_Mons", "", "america/nowhere", "../zoneinfo/UTC", "UTC\xFF".b, :UTC, 0 ].each do |bad|
       %i[upcoming_merged my_upcoming_schedule_merged].each do |method|
         error = assert_raises(Basecamp::UsageError, "#{method}(#{bad.inspect})") do
           @account.reports.public_send(method, **WINDOW, time_zone: bad)
