@@ -18,6 +18,7 @@
 
 import { Errors, truncateErrorMessage } from "../errors.js";
 import { parseFlexibleTime } from "../flexible-time.js";
+import { describeValue } from "./merge-safe.js";
 import { ReportsService as GeneratedReportsService } from "../generated/services/reports.js";
 import type { components } from "../generated/schema.js";
 import type { RequestOptions } from "../request-options.js";
@@ -187,7 +188,7 @@ function windowStartDate(windowStartsOn: unknown, method: string): string {
   }
   if (parsed?.kind !== "date") {
     throw Errors.usage(
-      `${method}: windowStartsOn must be a YYYY-MM-DD calendar date, got ${JSON.stringify(windowStartsOn)}`,
+      `${method}: windowStartsOn must be a YYYY-MM-DD calendar date, got ${describeValue(windowStartsOn)}`,
       "pass the window's first day as YYYY-MM-DD, e.g. \"2026-06-01\"",
     );
   }
@@ -240,7 +241,7 @@ function resolveZone(timeZone: unknown, method: string): Zone {
   }
   if (format === undefined) {
     throw Errors.usage(
-      `${method}: timeZone must be an IANA time zone name, got ${JSON.stringify(timeZone)}`,
+      `${method}: timeZone must be an IANA time zone name, got ${describeValue(timeZone)}`,
       "pass a zone name such as \"America/Los_Angeles\", or omit timeZone for UTC",
     );
   }

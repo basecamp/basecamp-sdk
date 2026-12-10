@@ -263,6 +263,20 @@ describe("ReportsService merged upcoming schedule", () => {
     expect(requests).toHaveLength(1);
   });
 
+  it.each([20260601n, { self: {} }])("refuses a non-string window start or zone %s as usage", async (bad) => {
+    const cyclic = bad as Record<string, unknown>;
+    if (typeof bad === "object") cyclic["self"] = cyclic;
+    for (const call of [
+      () => client.reports.upcomingMerged(bad as never, "2026-06-30"),
+      () => client.reports.upcomingMerged("2026-06-01", "2026-06-30", { timeZone: bad as never }),
+    ]) {
+      const err = await call().catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(BasecampError);
+      expect((err as BasecampError).code).toBe("usage");
+    }
+    expect(requests).toHaveLength(0);
+  });
+
   it.each([1.5, "1"])("fails an entry id of %j as a statusless api_error", async (id) => {
     serve(UPCOMING, {
       schedule_entries: [{ ...entry(1, "2026-06-02", 1), id }],
