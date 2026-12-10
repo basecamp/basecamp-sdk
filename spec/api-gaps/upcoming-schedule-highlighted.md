@@ -24,7 +24,8 @@ bc3_refs:
 > this entry was written. It adds `highlighted` to the calendar entry partial
 > both routes render. Until it ships, neither route sends the key, so the entry
 > stays `partial-coverage` (the routes are modeled, this one key is not) and
-> moves to `addressed-in-bc3-pr-14912` once #14912 merges.
+> moves to `addressed-in-bc3-pr-14912` once #14912 is deployed and the key is
+> live, not on merge alone.
 
 ## What's missing
 
@@ -36,8 +37,10 @@ bc3_refs:
 BC3 #12502 (merged 2026-08-03) added `highlighted` to the per-entry read
 (`schedules/entries/_entry.json.jbuilder`) and the occurrence read
 (`schedules/entries/occurrences/show.json.jbuilder`), which `ScheduleEntry`
-models. It did not touch the calendar partial. So the only way to know whether
-an upcoming event is highlighted is one more read per entry.
+models. It did not touch the calendar partial. So knowing whether an upcoming
+event is highlighted takes another read: one per entry, or `ListScheduleEntries`
+on each schedule in view (it renders the same per-entry partial), matched by
+entry id across its pages.
 
 `UpcomingScheduleEntry`'s own doc comment in `spec/basecamp.smithy` already
 lists `highlighted` among the keys this partial drops.
@@ -50,6 +53,11 @@ partial (`schedules/calendar/_entry_core.jbuilder`) writes `highlighted`. That
 route has no API-host template. `GetMyUpcomingSchedule` is its API-host
 equivalent, and it can't replace the web route while it lacks the one field My
 Stuff reads that the API partial doesn't write.
+
+The field is not the only difference. The web route puts one-off and recurring
+events together in `schedule_entries`; the API route splits recurring ones into
+`recurring_schedule_entry_occurrences`. A client that switches routes has to
+read both arrays, or its recurring events disappear.
 
 ## Suggested API shape
 
