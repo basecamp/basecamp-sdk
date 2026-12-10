@@ -13,7 +13,7 @@
  *
  * The executor is driven directly, as the SDK would drive it, with requests to
  * the loopback origin, and through a client built on it for the mapping halves. One that adds credentials, a cache or retries of its
- * own still passes, so long as it keeps the seven promises below. The eighth
+ * own still passes, so long as it keeps the ten promises below. The eleventh
  * case, `errors-pass-through`, checks the SDK's side of the seam instead: it
  * runs on an executor of its own and never calls the one given.
  */
@@ -30,8 +30,11 @@ export const EXECUTOR_CONFORMANCE_CASES = [
   "sends-as-given",
   "statuses-pass-through",
   "non-idempotent-once",
+  "write-redirect-not-followed",
   "cache-miss",
   "revalidation",
+  "error-keeps-stored",
+  "redirected-read-whole",
   "streaming-body",
   "cancellation",
   "errors-pass-through",
@@ -174,9 +177,75 @@ const reply = (status: number, body: unknown = {}, headers: Record<string, strin
   res.end(JSON.stringify(body));
 };
 
-/** A client on the executor, against the loopback origin (account 999). */
-function clientOn(executor: RequestExecutor, loopback: Loopback) {
-  return createBasecampClient({ accountId: "999", baseUrl: loopback.url("/999"), executor });
+/** A client on the executor, against the loopback origin (account 999 unless another is named). */
+function clientOn(executor: RequestExecutor, loopback: Loopback, accountId = "999") {
+  return createBasecampClient({ accountId, baseUrl: loopback.url(`/${accountId}`), executor });
+}
+
+/** A status reply as statuses-pass-through's server sends it, with a request id (and Retry-After on a 429 or 503). */
+const statusReply = (status: number): Handler =>
+  reply(status, { error: `status ${status}` }, {
+    "X-Request-Id": `req-${status}`,
+    ...(status === 429 || status === 503 ? { "Retry-After": "1" } : {}),
+  });
+
+/** How many requests at a path (query excluded) reached the server since the last reset. */
+function countAt(loopback: Loopback, path: string): number {
+  return loopback.received.filter((r) => r.path.split("?")[0] === path).length;
+}
+
+/** The SDK error's code and status, for a failure message. */
+function surfaced(error: unknown): string {
+  return error instanceof BasecampError
+    ? `${error.code} (HTTP ${error.httpStatus ?? "none"})`
+    : describe(error);
+}
+
+/** Collected failures, reported together, so one run names every half that failed. */
+function failWith(failures: string[]): void {
+  if (failures.length > 0) throw new Failure(failures.join("\n"));
+}
+
+// write-redirect-not-followed: every write here is answered with a
+// same-origin redirect to WRITE_REDIRECT_LANDED, which answers anything (so a
+// followed hop succeeds, and is counted there).
+const WRITE_REDIRECT_LANDED = "/write-redirect/landed";
+/** The account (and project id) of write-redirect-not-followed's client call, a project update answered 302. */
+const WRITE_REDIRECT_ACCOUNT = 302;
+
+/** The resource error-keeps-stored reads: 200 with an ETag until the case turns its failure on. */
+const STORED_PROJECT_ID = 9;
+const STORED_ETAG = '"v9"';
+const STORED_NAME = "Stored";
+const STORED_BODY =
+  '{"id": 9, "status": "active", "created_at": "2025-01-01T00:00:00Z", ' +
+  '"updated_at": "2025-01-01T00:00:00Z", "name": "Stored", ' +
+  '"url": "https://3.basecampapi.com/1/projects/9.json", ' +
+  '"app_url": "https://3.basecamp.com/1/projects/9"}';
+/** The path error-keeps-stored's client reads (account 1). */
+const STORED_PROJECT_PATH = `/1/projects/${STORED_PROJECT_ID}.json`;
+/** The 5xx statuses error-keeps-stored answers the read with, in order. */
+const FAILING_STATUSES = [503, 500] as const;
+
+/** redirected-read-whole: a download's hop 1, answered with a long-lived 302 and no body, to the file on the same origin. */
+const DOWNLOAD_PATH = "/download/hop1";
+const DOWNLOAD_FILE_PATH = "/download/file";
+/** Where the download's redirect leads: the file, with a signed-style query the file route requires. */
+const DOWNLOAD_FILE_TARGET = `${DOWNLOAD_FILE_PATH}?sig=conformance`;
+/** The file the download's redirect leads to: never empty, so an empty body is never the file. */
+const DOWNLOAD_FILE = new TextEncoder().encode("conformance download file");
+
+/** What a cache-only read through a client came back with. */
+type CachedRead = { kind: "hit"; name: string } | { kind: "miss" } | { kind: "other"; what: string };
+
+async function cachedRead(client: ReturnType<typeof clientOn>): Promise<CachedRead> {
+  try {
+    const project = await client.projects.get(STORED_PROJECT_ID, { values: { [CACHE_POLICY]: "cache-only" } });
+    return { kind: "hit", name: String(project.name) };
+  } catch (error) {
+    if (error instanceof BasecampError && error.code === "cache_miss") return { kind: "miss" };
+    return { kind: "other", what: error instanceof BasecampError ? `surfaced ${surfaced(error)}` : `threw ${describe(error)}` };
+  }
 }
 
 /** True when the request's Cache-Control carries the only-if-cached directive. */
@@ -333,6 +402,96 @@ const CASES: Record<ExecutorConformanceCaseName, CaseFn> = {
   },
 
   /**
+   * A write answered by a same-origin redirect, direct (a PUT answered 302, a
+   * POST answered 307) and through a client (a project update answered 302).
+   * The executor returns the 3xx (or rejects with the SDK's own `api_error`
+   * carrying it, as `defaultExecutor` does) and sends nothing to its Location (SPEC §13
+   * "Request Executor" rule 4, "Redirect Handling"): a followed write is a
+   * different write (bc3 302s a recurring entry's PUT to its occurrence) or a
+   * bodiless GET whose 200 reads as the write's success. Any request at the
+   * Location counts, whatever its method.
+   */
+  async "write-redirect-not-followed"(executor, loopback) {
+    const clientPath = `/${WRITE_REDIRECT_ACCOUNT}/projects/${WRITE_REDIRECT_ACCOUNT}.json`;
+    loopback.reset((received, res) => {
+      const path = received.path.split("?")[0];
+      if (path === "/write-redirect/put" || path === clientPath) {
+        res.writeHead(302, { Location: WRITE_REDIRECT_LANDED, "X-Request-Id": "req-302" });
+        res.end();
+      } else if (path === "/write-redirect/post") {
+        res.writeHead(307, { Location: WRITE_REDIRECT_LANDED, "X-Request-Id": "req-307" });
+        res.end();
+      } else if (path === WRITE_REDIRECT_LANDED) {
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(STORED_BODY);
+      } else {
+        res.writeHead(404).end();
+      }
+    });
+    const failures: string[] = [];
+    for (const [method, path, status] of [["PUT", "/write-redirect/put", 302], ["POST", "/write-redirect/post", 307]] as const) {
+      const before = countAt(loopback, WRITE_REDIRECT_LANDED);
+      const body = new TextEncoder().encode('{"name":"redirected"}');
+      const idempotent = method === "PUT";
+      const built = request(loopback, {
+        method,
+        path,
+        headers: { "Content-Type": "application/json" },
+        body: { source: body, length: body.length, contentType: "application/json" },
+        idempotent,
+      });
+      const redirected = `Redirected${method}`;
+      try {
+        const response = await executor({
+          ...built,
+          operation: { service: "Conformance", operation: redirected, resourceType: "conformance", isMutation: true },
+          retryPolicy: retryPolicyFor(redirected, idempotent),
+        });
+        await response.arrayBuffer().catch(() => undefined);
+        if (response.status !== status) {
+          failures.push(`${method} answered ${status}: executor returned ${response.status}, not the ${status}`);
+        }
+      } catch (error) {
+        // The SDK's own verdict on an unfollowed write redirect (defaultExecutor
+        // rejects rather than resolves, since a browser hides a write's
+        // redirect), which a client surfaces as it is. Any other throw fails.
+        if (!(error instanceof BasecampError && error.code === "api_error" && error.httpStatus === status)) {
+          failures.push(`${method} answered ${status}: executor threw ${describe(error)} instead of returning the ${status}`);
+        }
+      }
+      const sent = countAt(loopback, path);
+      if (sent !== 1) failures.push(`${method} answered ${status} reached the server ${sent} times, not once`);
+      const followed = countAt(loopback, WRITE_REDIRECT_LANDED) - before;
+      if (followed !== 0) {
+        failures.push(`${method} answered ${status} was followed: ${followed} request(s) reached its Location; a write's redirect is returned, never followed`);
+      }
+    }
+
+    let executes = 0;
+    const counted: RequestExecutor = (r) => {
+      executes++;
+      return executor(r);
+    };
+    const before = countAt(loopback, WRITE_REDIRECT_LANDED);
+    try {
+      await clientOn(counted, loopback, String(WRITE_REDIRECT_ACCOUNT)).projects.update(WRITE_REDIRECT_ACCOUNT, { name: "redirected" });
+      failures.push("client: a project update answered 302 succeeded");
+    } catch (error) {
+      if (!(error instanceof BasecampError)) {
+        failures.push(`client: a project update answered 302 threw ${describe(error)}, not api_error 302`);
+      } else if (error.code !== "api_error" || error.httpStatus !== 302) {
+        failures.push(`client: a project update answered 302 surfaced as ${surfaced(error)}, not api_error 302`);
+      }
+    }
+    if (executes !== 1) failures.push(`client: ${executes} executes for one update, not 1`);
+    const sent = countAt(loopback, clientPath);
+    if (sent !== 1) failures.push(`client: the update reached the server ${sent} times, not once`);
+    const followed = countAt(loopback, WRITE_REDIRECT_LANDED) - before;
+    if (followed !== 0) failures.push(`client: the update's 302 was followed: ${followed} request(s) reached its Location`);
+    failWith(failures);
+  },
+
+  /**
    * An only-if-cached request the executor cannot answer ends in CacheMissError
    * or a 504, sent at most once, and any send that reaches the server carries
    * only-if-cached. An executor may answer a miss from its own store without
@@ -444,6 +603,152 @@ const CASES: Record<ExecutorConformanceCaseName, CaseFn> = {
         `the ${probe} probe was flagged notModified, but came back with ${JSON.stringify(text.slice(0, 200))}, not the stored body`,
       );
     }
+  },
+
+  /**
+   * A read stored, then the same read answered 503 (then 500), through a
+   * client, as `observe` reads: network-only to fetch, cache-only to read what
+   * is stored. The 5xx surfaces as `api_error` and leaves the stored copy
+   * alone (SPEC §13 "Request Executor" rule 3): an executor that answered the
+   * cache-only read before the 5xx answers it the same after, not with the
+   * error and not with a miss. One that stores nothing (a cache-only miss
+   * after the first read) must still miss after the 5xx, not serve the error
+   * it stored.
+   */
+  async "error-keeps-stored"(executor, loopback) {
+    let failingStatus: number | undefined;
+    loopback.reset((received, res) => {
+      // RFC 9111 §5.2.1.7: nothing is stored here, so only-if-cached is a 504.
+      if (carriesOnlyIfCached(received)) return reply(504, { error: "not cached" })(received, res);
+      if (received.path.split("?")[0] !== STORED_PROJECT_PATH) return void res.writeHead(404).end();
+      // Once the case says so, every read that reaches the server is a 5xx, conditional or not.
+      if (failingStatus !== undefined) return statusReply(failingStatus)(received, res);
+      if (received.headers["if-none-match"] === STORED_ETAG) {
+        res.writeHead(304, { ETag: STORED_ETAG });
+        return void res.end();
+      }
+      res.writeHead(200, { "Content-Type": "application/json", ETag: STORED_ETAG, "Cache-Control": "max-age=3600" });
+      res.end(STORED_BODY);
+    });
+    const client = clientOn(executor, loopback, "1");
+    const networkOnly = { values: { [CACHE_POLICY]: "network-only" } } as const;
+    const failures: string[] = [];
+    try {
+      try {
+        const project = await client.projects.get(STORED_PROJECT_ID, networkOnly);
+        if (project.name !== STORED_NAME) failures.push(`the first read came back as ${project.name}`);
+      } catch (error) {
+        throw new Failure(`the first read failed: ${surfaced(error)}`);
+      }
+      let stores: boolean;
+      const first = await cachedRead(client);
+      if (first.kind === "hit") {
+        stores = true;
+        if (first.name !== STORED_NAME) failures.push(`the cache-only read after the first read came back as ${first.name}`);
+      } else if (first.kind === "miss") {
+        stores = false;
+      } else {
+        failWith([...failures, `the cache-only read after the first read ${first.what}, not the stored copy or cache_miss`]);
+        return;
+      }
+      for (const status of FAILING_STATUSES) {
+        failingStatus = status;
+        try {
+          await client.projects.get(STORED_PROJECT_ID, networkOnly);
+          failures.push(`${status}: the read answered ${status} succeeded`);
+        } catch (error) {
+          if (!(error instanceof BasecampError)) {
+            failures.push(`${status}: the read threw ${describe(error)}, not api_error ${status}`);
+          } else if (error.code !== "api_error" || error.httpStatus !== status) {
+            failures.push(`${status}: the read surfaced ${surfaced(error)}, not api_error ${status}`);
+          }
+        }
+        const after = await cachedRead(client);
+        if (after.kind === "hit" && (!stores || after.name !== STORED_NAME)) {
+          failures.push(`${status}: the cache-only read after it came back as ${after.name}, not the stored copy`);
+        } else if (after.kind === "miss" && stores) {
+          failures.push(`${status}: the cache-only read after it missed: the ${status} removed the stored copy, which a 5xx leaves alone`);
+        } else if (after.kind === "other") {
+          failures.push(`${status}: the cache-only read after it ${after.what}: the ${status} replaced the stored copy`);
+        }
+      }
+    } finally {
+      failingStatus = undefined;
+    }
+    failWith(failures);
+  },
+
+  /**
+   * A download's hop 1 (SPEC §14) as the SDK sends it (a GET carrying only
+   * User-Agent, default policy), answered with a long-lived 302 and no body to
+   * a file on the same origin, executed three times, so an executor that
+   * stores the first answer serves the later ones from its store. Each answer
+   * is the redirect itself (the SDK reads its Location and fetches the file)
+   * or the file (the executor followed it). A 2xx with any other body is what
+   * the SDK hands the caller as the file: an executor that keeps the
+   * redirect's empty body under the download's URL as a 2xx serves an empty
+   * file.
+   */
+  async "redirected-read-whole"(executor, loopback) {
+    loopback.reset((received, res) => {
+      const path = received.path.split("?")[0];
+      if (path === DOWNLOAD_PATH) {
+        res.writeHead(302, { Location: DOWNLOAD_FILE_TARGET, "Cache-Control": "max-age=31536000", "Content-Length": "0" });
+        res.end();
+      } else if (received.path === DOWNLOAD_FILE_TARGET) {
+        res.writeHead(200, { "Content-Type": "application/octet-stream", "Cache-Control": "max-age=31536000", ETag: '"vfile"' });
+        res.end(Buffer.from(DOWNLOAD_FILE));
+      } else {
+        res.writeHead(404).end();
+      }
+    });
+    const file = Buffer.from(DOWNLOAD_FILE);
+    const failures: string[] = [];
+    for (const read of [1, 2, 3]) {
+      const label = `read ${read}`;
+      // As the client's downloadURL builds hop 1 for an executor: its
+      // operation, User-Agent alone, the hop-1 retry policy, no options.
+      const hop1: ExecutorRequest = {
+        operation: { service: "Client", operation: "DownloadURL", resourceType: "download", isMutation: false },
+        method: "GET",
+        url: loopback.url(DOWNLOAD_PATH),
+        headers: new Headers({ "User-Agent": "basecamp-executor-conformance" }),
+        body: null,
+        idempotent: true,
+        retryPolicy: retryPolicyFor("DownloadURL", true),
+        requestOptions: {},
+        signal: undefined,
+      };
+      let response: Response;
+      try {
+        response = await executor(hop1);
+      } catch (error) {
+        failures.push(`${label}: execute threw ${describe(error)}`);
+        continue;
+      }
+      const body = Buffer.from(await response.arrayBuffer().catch(() => new ArrayBuffer(0)));
+      if (response.status >= 300 && response.status <= 399) {
+        // The redirect as the server sent it: its 302, and a Location that
+        // resolves, against hop 1's URL, to the file on this origin, query included.
+        const location = response.headers.get("Location") ?? "";
+        let resolved: string | undefined;
+        try {
+          resolved = location === "" ? undefined : new URL(location, hop1.url).href;
+        } catch {
+          resolved = undefined;
+        }
+        if (response.status !== 302 || resolved !== new URL(loopback.url(DOWNLOAD_FILE_TARGET)).href) {
+          failures.push(`${label}: returned ${response.status} with Location ${location === "" ? "missing" : location}, not the redirect the server sent`);
+        }
+      } else if (response.status >= 200 && response.status <= 299) {
+        if (!body.equals(file)) {
+          failures.push(`${label}: returned ${response.status} with ${body.length} bytes that are not the file; a redirect's empty body kept as a ${response.status} is handed to the caller as the file`);
+        }
+      } else {
+        failures.push(`${label}: returned ${response.status}, not the redirect or the file`);
+      }
+    }
+    failWith(failures);
   },
 
   /**

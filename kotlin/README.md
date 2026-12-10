@@ -1132,12 +1132,19 @@ client.observe { options -> account.projects.list(requestOptions = options) }
 
 `com.basecamp.sdk.testing.ExecutorConformance` (JVM) runs a test-framework-free suite against your
 executor over a loopback server: requests sent as given, statuses passed through, a non-idempotent
-request sent once, a cache-only miss, a streamed body, cancellation, errors passed through (a client on
-an executor the suite supplies, throwing a type of the suite's own, surfaces that same instance: this
-checks the SDK you link, not your executor), and revalidation: a resource
-answered 200 with an `ETag` and 304 to that validator must read twice with its body, so an executor
-that sends validators resolves the 304 from its own cache (a raw 304 handed back is `api_error`), and
-a response it flags `notModified` must be a 200 the origin confirmed with a 304 during that execute.
+request sent once, a write's redirect returned rather than followed (a PUT's 302, a POST's 307, and a
+client's update answered 302 must each reach the server once and come back as the 3xx, or as the SDK's
+own `api_error` carrying it as a wrapped `DefaultExecutor` throws, with nothing
+sent to the `Location`: an OkHttp client with `followRedirects` on fails, so turn it off for a method
+other than GET or HEAD), a cache-only miss, revalidation (a resource answered 200 with an `ETag` and
+304 to that validator must read twice with its body, so an executor that sends validators resolves the
+304 from its own cache, since a raw 304 handed back is `api_error`, and a response it flags
+`notModified` must be a 200 the origin confirmed with a 304 during that execute), a stored copy kept
+through a 503 and a 500 (a cache-only read that hit before the error must hit after it with the same
+body, and one that missed must miss), a download's hop 1 answered by a 302 coming back as the redirect
+or the file on every read (never the 302's empty body stored as a 200), a streamed body, cancellation,
+and errors passed through (a client on an executor the suite supplies, throwing a type of the suite's
+own, surfaces that same instance: this checks the SDK you link, not your executor).
 
 ```kotlin
 val report = ExecutorConformance.check { baseUrl -> OkHttpExecutor(ok, tokens) }

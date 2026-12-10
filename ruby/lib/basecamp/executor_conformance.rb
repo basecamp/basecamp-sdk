@@ -2,6 +2,7 @@
 
 require "digest"
 require "socket"
+require "uri"
 require "stringio"
 require "timeout"
 
@@ -28,8 +29,8 @@ module Basecamp
   module ExecutorConformance
     # The case names, in the order they run.
     CASES = %w[
-      sends-as-given statuses-pass-through non-idempotent-once cache-miss revalidation streaming-body cancellation
-      errors-pass-through
+      sends-as-given statuses-pass-through non-idempotent-once write-redirect-not-followed cache-miss revalidation
+      error-keeps-stored redirected-read-whole streaming-body cancellation errors-pass-through
     ].freeze
 
     # One case's outcome.
@@ -81,6 +82,36 @@ module Basecamp
     # The revalidation case's second resource, which it executes directly.
     PROBED_ID = 4243
     PROBED_BODY = %({"id":#{PROBED_ID},"name":"Probed"})
+    # The resource error-keeps-stored reads: 200 with an ETag until the suite
+    # turns its failure on.
+    STORED_ID = 9
+    STORED_ETAG = %("v9")
+    STORED_NAME = "Stored"
+    STORED_BODY = %({"id": 9, "status": "active", "created_at": "2025-01-01T00:00:00Z", ) +
+      %("updated_at": "2025-01-01T00:00:00Z", "name": "Stored", ) +
+      %("url": "https://3.basecampapi.com/1/projects/9.json", "app_url": "https://3.basecamp.com/1/projects/9"})
+    # The 5xx statuses error-keeps-stored answers the stored resource with, in turn.
+    FAILING_STATUSES = [ 503, 500 ].freeze
+    # The account (and project id) of write-redirect-not-followed's client
+    # call, a project update answered 302.
+    WRITE_REDIRECT_ACCOUNT = 302
+    # Where every write-redirect-not-followed redirect points; it answers
+    # anything, so a followed hop succeeds, and is counted there.
+    WRITE_REDIRECT_LANDED = "/write-redirect/landed"
+    # redirected-read-whole's download hop 1, and the file its redirect leads to.
+    DOWNLOAD_PATH = "/download/hop1"
+    DOWNLOAD_FILE_PATH = "/download/file"
+    # Where hop 1's redirect points: the file's path with a signed-style
+    # query, which the file's route requires (404 without it), so a redirect
+    # that drops the query is not the one the server sent.
+    DOWNLOAD_SIGNED_PATH = "#{DOWNLOAD_FILE_PATH}?sig=conformance".freeze
+    # The file: never empty, so an empty body is never the file.
+    DOWNLOAD_FILE = "conformance download file".b.freeze
+    # How a client read says cache-only and network-only: the Cache-Control
+    # a caller sets (this SDK has no cache policy of its own; an executor
+    # with a store reads the directive, SPEC §13 "Request Executor" rule 3).
+    CACHE_ONLY = RequestOptions.new(headers: { "Cache-Control" => "only-if-cached" })
+    NETWORK_ONLY = RequestOptions.new(headers: { "Cache-Control" => "no-cache" })
     # How long the cancellation case waits for the held request to arrive,
     # and for the cancelled call to return.
     ARRIVAL_LIMIT = 5
@@ -267,6 +298,144 @@ module Basecamp
         2.times { |index| probe_revalidation(index + 1) }
       end
 
+      # A write answered by a same-origin redirect, direct (a PUT answered
+      # 302, a POST answered 307) and through a client (a project update
+      # answered 302). The executor returns the 3xx and sends nothing to its
+      # Location (SPEC §13 "Request Executor" rule 4, "Redirect Handling"): a
+      # followed write is a different write (bc3 302s a recurring entry's PUT
+      # to its occurrence) or a bodiless GET whose 200 reads as the write's
+      # success. Any request at the Location counts, whatever its method.
+      def write_redirect_not_followed
+        failures = []
+        [ [ "PUT", "/write-redirect/put", 302 ], [ "POST", "/write-redirect/post", 307 ] ].each do |method, path, status|
+          before = @server.requests_for(WRITE_REDIRECT_LANDED).size
+          operation = OperationInfo.new(service: "ExecutorConformance", operation: "Redirected#{method}",
+            is_mutation: true)
+          outcome = capture do
+            @executor.call(request(method, path, headers: json_headers, operation: operation,
+              body: RequestBody.bytes('{"name":"redirected"}', content_type: "application/json"),
+              idempotent: method == "PUT"))
+          end
+          if outcome.is_a?(Basecamp::Error) && outcome.code == ErrorCode::API && outcome.http_status == status
+            # A wrapped default executor's verdict on the 3xx: the SDK's own
+            # api_error carrying it, which a client surfaces as it is.
+            nil
+          elsif outcome.is_a?(Exception)
+            failures << "#{method} answered #{status}: executor raised #{outcome.class}: #{outcome.message} " \
+              "instead of returning the #{status}"
+          elsif status_of(outcome) != status
+            failures << "#{method} answered #{status}: executor returned #{status_of(outcome).inspect}, not the #{status}"
+          end
+          sent = @server.requests_for(path).size
+          failures << "#{method} answered #{status} reached the server #{sent} times, not once" if sent != 1
+          followed = @server.requests_for(WRITE_REDIRECT_LANDED).size - before
+          if followed != 0
+            failures << "#{method} answered #{status} was followed: #{followed} request(s) reached its Location; " \
+              "a write's redirect is returned, never followed"
+          end
+        end
+
+        account = WRITE_REDIRECT_ACCOUNT
+        path = "/#{account}/projects/#{account}.json"
+        client, calls = counted_client(account.to_s)
+        before = @server.requests_for(WRITE_REDIRECT_LANDED).size
+        outcome = capture { client.projects.update(project_id: account, name: "redirected") }
+        if !outcome.is_a?(Exception)
+          failures << "client: a project update answered 302 succeeded"
+        elsif !(outcome.is_a?(Basecamp::Error) && outcome.code == ErrorCode::API && outcome.http_status == 302)
+          failures << "client: a project update answered 302 surfaced as #{describe(outcome)}, not api_error 302"
+        end
+        failures << "client: #{calls.size} executes for one update, not 1" if calls.size != 1
+        sent = @server.requests_for(path).size
+        failures << "client: the update reached the server #{sent} times, not once" if sent != 1
+        followed = @server.requests_for(WRITE_REDIRECT_LANDED).size - before
+        failures << "client: the update's 302 was followed: #{followed} request(s) reached its Location" if followed != 0
+        check(failures.empty?, failures.join("; "))
+      end
+
+      # A read stored, then the same read answered 503 (then 500), through a
+      # client, as an app's offline copy reads: network-only (Cache-Control:
+      # no-cache) to fetch, cache-only (only-if-cached) to read what is
+      # stored. The 5xx surfaces as api_error and leaves the stored copy alone
+      # (SPEC §13 "Request Executor" rule 3): an executor that answered the
+      # cache-only read before the 5xx answers it the same after, not with
+      # the error and not with a miss. One that stores nothing (a cache-only
+      # miss after the first read) must still miss after the 5xx, not serve
+      # the error it stored.
+      def error_keeps_stored
+        failures = []
+        client, = counted_client
+        projects = client.projects
+        first = capture { projects.get(project_id: STORED_ID, request_options: NETWORK_ONLY) }
+        check(first.is_a?(Hash), "the first read failed: #{describe(first)}")
+        failures << "the first read came back as #{first["name"].inspect}" if first["name"] != STORED_NAME
+        kind, what = cached_read(projects)
+        stores = kind == :hit
+        failures << "the cache-only read after the first read came back as #{what}" if stores && what != STORED_NAME
+        check(kind != :other, (failures + [ "the cache-only read after the first read #{what}, " \
+          "not the stored copy or cache_miss" ]).join("; "))
+        FAILING_STATUSES.each do |status|
+          @server.failing_status = status
+          outcome = capture { projects.get(project_id: STORED_ID, request_options: NETWORK_ONLY) }
+          if !outcome.is_a?(Exception)
+            failures << "#{status}: the read answered #{status} succeeded"
+          elsif !(outcome.is_a?(Basecamp::Error) && outcome.code == ErrorCode::API && outcome.http_status == status)
+            failures << "#{status}: the read #{surfaced(outcome)}, not api_error #{status}"
+          end
+          kind, what = cached_read(projects)
+          case kind
+          when :hit
+            failures << "#{status}: the cache-only read after it came back as #{what}, not the stored copy" \
+              unless stores && what == STORED_NAME
+          when :miss
+            failures << "#{status}: the cache-only read after it missed: the #{status} removed the stored copy, " \
+              "which a 5xx leaves alone" if stores
+          else
+            failures << "#{status}: the cache-only read after it #{what}: the #{status} replaced the stored copy"
+          end
+        end
+        check(failures.empty?, failures.join("; "))
+      ensure
+        @server.failing_status = nil
+      end
+
+      # A download's hop 1 (SPEC §14) as the SDK sends it (a GET carrying
+      # only User-Agent, the call's request options empty), answered with a
+      # long-lived 302 and no body to a file on the same origin, executed
+      # three times, so an executor that stores the first answer serves the
+      # later ones from its store. Each answer is the redirect itself (the
+      # SDK reads its Location and fetches the file) or the file (the
+      # executor followed it). A 2xx with any other body is what the SDK hands
+      # the caller as the file: an executor that keeps the redirect's empty
+      # body under the download's URL as a 2xx serves an empty file.
+      def redirected_read_whole
+        failures = []
+        hop1 = download_hop1
+        (1..3).each do |read|
+          label = "read #{read}"
+          response = capture { @executor.call(hop1) }
+          status = response.is_a?(Exception) ? nil : status_of(response)
+          if response.is_a?(Exception)
+            failures << "#{label}: execute raised #{response.class}: #{response.message}"
+          elsif status.is_a?(Integer) && status.between?(300, 399)
+            location = header_of(response, "Location").to_s
+            unless status == 302 && resolved_location(hop1.url, location) == "#{@server.base_url}#{DOWNLOAD_SIGNED_PATH}"
+              failures << "#{label}: returned #{status} with Location #{location.empty? ? "missing" : location}, " \
+                "not the redirect the server sent"
+            end
+          elsif status.is_a?(Integer) && status.between?(200, 299)
+            body = response.body.to_s.b
+            if body != DOWNLOAD_FILE
+              failures << "#{label}: returned #{status} with #{body.bytesize} bytes that are not the file; " \
+                "a redirect's empty body kept as a #{status} is handed to the caller as the file"
+            end
+          else
+            failures << "#{label}: returned #{status.inspect}, not the redirect or the file"
+          end
+        end
+        check(failures.empty?, failures.join("; "))
+      end
+
       def streaming_body
         data = (0..255).map(&:chr).join.b * (STREAM_LENGTH / 256)
         reports = []
@@ -368,18 +537,64 @@ module Basecamp
         end
       end
 
-      def request(method, path, headers: {}, body: nil, idempotent: true)
+      def request(method, path, headers: {}, body: nil, idempotent: true, operation: nil, operation_id: nil)
         ExecutorRequest.new(method: method, url: "#{@server.base_url}#{path}", headers: headers.freeze, body: body,
-          idempotent: idempotent, request_options: RequestOptions::EMPTY)
+          idempotent: idempotent, request_options: RequestOptions::EMPTY, operation: operation,
+          operation_id: operation_id)
+      end
+
+      # A cache-only read of error-keeps-stored's resource through projects:
+      # [:hit, name], [:miss] on cache_miss, or [:other, what came back].
+      def cached_read(projects)
+        project = projects.get(project_id: STORED_ID, request_options: CACHE_ONLY)
+        [ :hit, project.is_a?(Hash) ? project["name"].to_s : project.class.to_s ]
+      rescue Basecamp::Error => e
+        e.code == ErrorCode::CACHE_MISS ? [ :miss ] : [ :other, surfaced(e) ]
+      rescue StandardError => e
+        [ :other, "raised #{e.class}: #{e.message}" ]
+      end
+
+      # A download's hop 1 exactly as this SDK hands it to an executor: the
+      # request AccountClient#download_url builds (operation, operation id,
+      # headers, idempotent, the DownloadURL retry policy under a default
+      # Config's cap and delay), captured from a client on the suite's server
+      # whose executor records it and answers it without sending anything.
+      def download_hop1
+        captured = nil
+        recorder = lambda do |request|
+          captured = request
+          ExecutorResponse.new(status: 200, headers: { "Content-Type" => "application/octet-stream" }, body: DOWNLOAD_FILE)
+        end
+        Client.new(config: Config.new(base_url: @server.base_url), executor: recorder).for_account("1")
+          .download_url("#{@server.base_url}#{DOWNLOAD_PATH}")
+        captured or raise CaseFailed, "the SDK's download path handed the executor no hop-1 request"
+      end
+
+      # A Location resolved against the URL it answered, as the complete
+      # absolute URL string (scheme, userinfo, host, port, escaped path,
+      # query), or nil when it is missing or does not parse.
+      def resolved_location(url, location)
+        location.empty? ? nil : URI.join(url, location).to_s
+      rescue URI::Error
+        nil
+      end
+
+      # "surfaced api_error (HTTP 503)", or what else an outcome was.
+      def surfaced(outcome)
+        if outcome.is_a?(Basecamp::Error)
+          "surfaced #{outcome.code} (HTTP #{outcome.http_status || "none"})"
+        else
+          "gave #{describe(outcome)}"
+        end
       end
 
       def json_headers
         { "User-Agent" => Http::USER_AGENT, "Accept" => "application/json", "Content-Type" => "application/json" }
       end
 
-      # A client on the executor, bound to account 1, and the list of the
-      # requests it hands the executor.
-      def counted_client
+      # A client on the executor, bound to account (1 unless given), and the
+      # list of the requests it hands the executor.
+      def counted_client(account = "1")
         calls = []
         executor = @executor
         counting = lambda do |request|
@@ -387,7 +602,7 @@ module Basecamp
           executor.call(request)
         end
         config = Config.new(base_url: @server.base_url)
-        [ Client.new(config: config, executor: counting).for_account("1"), calls ]
+        [ Client.new(config: config, executor: counting).for_account(account), calls ]
       end
 
       # Whether a request for suffix reached the server within ARRIVAL_LIMIT.
@@ -464,6 +679,16 @@ module Basecamp
     #   the request carries If-None-Match: "v1"; .../projects/4243(.json)
     #   likewise with ETag "v2";
     # - .../status/NNN answers NNN (429 with Retry-After: 1);
+    # - .../projects/9(.json) answers 200 with ETag "v9" and
+    #   Cache-Control: max-age=3600, or a bare 304 to
+    #   If-None-Match: "v9", until {#failing_status=} sets a status, which then
+    #   answers every request for it that gets this far;
+    # - /write-redirect/put and /302/projects/302.json answer 302, and
+    #   /write-redirect/post 307, each to /write-redirect/landed, which
+    #   answers anything 200;
+    # - /download/hop1 answers a long-lived 302 with no body to
+    #   /download/file?sig=conformance, which answers 200 with the file (and
+    #   /download/file without that query 404);
     # - .../count/... answers 503;
     # - /upload/... answers 200 once the whole body has arrived;
     # - .../hold answers 200 only when released (or after 10 seconds), and
@@ -478,6 +703,7 @@ module Basecamp
         @requests = []
         @mutex = Mutex.new
         @released = false
+        @failing = nil
         @closed = []
         @threads = []
         @acceptor = Thread.new { accept_loop }
@@ -499,6 +725,16 @@ module Basecamp
           @requests.count { |r| held?(r) && r[:target].split("?", 2).first.end_with?(suffix) } -
             @closed.count { |path| path.end_with?(suffix) }
         end
+      end
+
+      # The status every request for error-keeps-stored's resource is
+      # answered with, or nil while it answers 200.
+      def failing_status
+        @mutex.synchronize { @failing }
+      end
+
+      def failing_status=(status)
+        @mutex.synchronize { @failing = status }
       end
 
       # Releases every held reply, now and from here on.
@@ -591,6 +827,23 @@ module Basecamp
         path = request[:target].split("?", 2).first
         if Http.only_if_cached?(request[:headers]["cache-control"])
           [ 504, {}, "" ]
+        elsif path == "/write-redirect/put" || path == "/#{WRITE_REDIRECT_ACCOUNT}/projects/#{WRITE_REDIRECT_ACCOUNT}.json"
+          [ 302, { "Location" => WRITE_REDIRECT_LANDED, "X-Request-Id" => "req-302" }, "" ]
+        elsif path == "/write-redirect/post"
+          [ 307, { "Location" => WRITE_REDIRECT_LANDED, "X-Request-Id" => "req-307" }, "" ]
+        elsif path == WRITE_REDIRECT_LANDED
+          [ 200, { "Content-Type" => "application/json" }, STORED_BODY ]
+        elsif path == DOWNLOAD_PATH
+          [ 302, { "Location" => DOWNLOAD_SIGNED_PATH, "Cache-Control" => "max-age=31536000" }, "" ]
+        elsif path == DOWNLOAD_FILE_PATH && request[:target] != DOWNLOAD_SIGNED_PATH
+          [ 404, { "Content-Type" => "application/json" }, '{"error":"unsigned"}' ]
+        elsif path == DOWNLOAD_FILE_PATH
+          [ 200, { "Content-Type" => "application/octet-stream", "Cache-Control" => "max-age=31536000",
+                   "ETag" => %("vfile") }, DOWNLOAD_FILE ]
+        elsif path.match?(%r{/projects/#{STORED_ID}(\.json)?\z})
+          status = failing_status
+          status ? status_response(status) : revalidated(request[:headers]["if-none-match"], STORED_ETAG, STORED_BODY,
+            "Cache-Control" => "max-age=3600")
         elsif path.start_with?("/echo/")
           [ 201, { "X-Conformance-Reply" => "reply-value", "Content-Type" => "text/plain" }, "echo-body" ]
         elsif path.match?(%r{/projects/#{REVALIDATED_ID}(\.json)?\z})
@@ -632,11 +885,11 @@ module Basecamp
         true
       end
 
-      def revalidated(validator, etag, body)
+      def revalidated(validator, etag, body, extra = {})
         if validator == etag
           [ 304, { "ETag" => etag }, "" ]
         else
-          [ 200, { "Content-Type" => "application/json", "ETag" => etag }, body ]
+          [ 200, { "Content-Type" => "application/json", "ETag" => etag }.merge(extra), body ]
         end
       end
 

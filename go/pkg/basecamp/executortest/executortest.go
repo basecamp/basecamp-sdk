@@ -1,9 +1,12 @@
 // Package executortest is the executor conformance suite (SPEC §13
 // "Request Executor"): an app runs it against its own basecamp.Executor to
 // show the executor sends what the SDK built, answers every status as a
-// response, sends a non-idempotent request once, reports a cache-only miss
-// without sending the request to the origin as an ordinary read, resolves its
-// own revalidation, streams a body whole and once, and honours cancellation by
+// response, sends a non-idempotent request once, returns a write's redirect
+// rather than following it, reports a cache-only miss without sending the
+// request to the origin as an ordinary read, resolves its own revalidation,
+// keeps what it stored through a 5xx, stores a redirected read as the redirect
+// or the file it leads to (never the redirect's empty body as a 2xx), streams
+// a body whole and once, and honours cancellation by
 // abandoning the request at the server, and that the SDK it runs against hands
 // an executor's own error to the caller unwrapped.
 //
@@ -38,8 +41,18 @@ const (
 	CaseSendsAsGiven        = "sends-as-given"
 	CaseStatusesPassThrough = "statuses-pass-through" // #nosec G101 -- a case name, not a credential
 	CaseNonIdempotentOnce   = "non-idempotent-once"
-	CaseCacheMiss           = "cache-miss"
-	CaseRevalidation        = "revalidation"
+	// CaseWriteRedirectNotFollowed is a write answered by a redirect: the
+	// executor returns the 3xx and sends nothing to its Location.
+	CaseWriteRedirectNotFollowed = "write-redirect-not-followed"
+	CaseCacheMiss                = "cache-miss"
+	CaseRevalidation             = "revalidation"
+	// CaseErrorKeepsStored is a stored read answered 503, then 500: the
+	// executor's stored copy is neither replaced nor removed.
+	CaseErrorKeepsStored = "error-keeps-stored"
+	// CaseRedirectedReadWhole is a download's hop 1 answered by a 302: every
+	// answer is the redirect as sent or the file, never the redirect's empty
+	// body as a 2xx.
+	CaseRedirectedReadWhole = "redirected-read-whole"
 	CaseStreamingBody       = "streaming-body"
 	CaseCancellation        = "cancellation"
 	CaseErrorsPassThrough   = "errors-pass-through" // #nosec G101 -- a case name, not a credential
@@ -125,8 +138,11 @@ func Check(e basecamp.Executor) Report {
 		{CaseSendsAsGiven, (*suite).sendsAsGiven},
 		{CaseStatusesPassThrough, (*suite).statusesPassThrough},
 		{CaseNonIdempotentOnce, (*suite).nonIdempotentOnce},
+		{CaseWriteRedirectNotFollowed, (*suite).writeRedirectNotFollowed},
 		{CaseCacheMiss, (*suite).cacheMiss},
 		{CaseRevalidation, (*suite).revalidation},
+		{CaseErrorKeepsStored, (*suite).errorKeepsStored},
+		{CaseRedirectedReadWhole, (*suite).redirectedReadWhole},
 		{CaseStreamingBody, (*suite).streamingBody},
 		{CaseCancellation, (*suite).cancellation},
 		{CaseErrorsPassThrough, (*suite).errorsPassThrough},
@@ -248,6 +264,11 @@ func (s *suite) execute(ctx context.Context, req *basecamp.ExecutorRequest) (*an
 	if resp == nil {
 		return nil, nil, errors.New("executor returned neither a response nor an error")
 	}
+	// A response with no Body (a redirect an executor built itself, say) is
+	// read as empty.
+	if resp.Body == nil {
+		return &answered{StatusCode: resp.StatusCode, Header: resp.Header}, nil, nil
+	}
 	defer func() { _ = resp.Body.Close() }()
 	body, err := io.ReadAll(resp.Body)
 	return &answered{StatusCode: resp.StatusCode, Header: resp.Header}, body, err
@@ -267,13 +288,18 @@ func (c *countingExecutor) Execute(ctx context.Context, req *basecamp.ExecutorRe
 // account returns an account client on the executor under test, wrapped to
 // count executes.
 func (s *suite) account() (*basecamp.AccountClient, *countingExecutor) {
+	return s.accountFor(accountID)
+}
+
+// accountFor is account for the account id.
+func (s *suite) accountFor(id string) (*basecamp.AccountClient, *countingExecutor) {
 	counter := &countingExecutor{inner: s.e}
 	// The client fills each request's retry policy from its own settings, and
 	// an executor honouring it waits that long: a millisecond keeps the
 	// suite's retry checks quick.
 	client := basecamp.NewClient(&basecamp.Config{BaseURL: s.srv.URL}, nil, basecamp.WithExecutor(counter),
 		basecamp.WithBaseDelay(time.Millisecond), basecamp.WithMaxJitter(time.Millisecond))
-	return client.ForAccount(accountID), counter
+	return client.ForAccount(id), counter
 }
 
 func (s *suite) sendsAsGiven() {
@@ -458,6 +484,122 @@ func (s *suite) nonIdempotentOnce() {
 	}
 }
 
+// writeRedirectPaths are the write-redirect-not-followed server's paths: a
+// PUT answered 302, a POST answered 307, the client's project update
+// (account and project 302) answered 302, and the Location all three name,
+// which answers anything so a followed hop succeeds and is counted there.
+const (
+	writeRedirectPut     = "/write-redirect/put"
+	writeRedirectPost    = "/write-redirect/post"
+	writeRedirectLanded  = "/write-redirect/landed"
+	writeRedirectAccount = 302
+)
+
+// pathCounts counts the requests the server saw at each path.
+type pathCounts struct {
+	mu     sync.Mutex
+	counts map[string]int
+}
+
+func (p *pathCounts) add(path string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.counts == nil {
+		p.counts = map[string]int{}
+	}
+	p.counts[path]++
+}
+
+func (p *pathCounts) of(path string) int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.counts[path]
+}
+
+// writeRedirectNotFollowed: a write answered by a same-origin redirect,
+// directly (a PUT answered 302, a POST answered 307) and through a client (a
+// project update answered 302). The executor returns the 3xx and sends
+// nothing to its Location (SPEC §13 "Request Executor" rule 4, "Redirect
+// Handling"): a followed write is a different write (bc3 302s a recurring
+// entry's PUT to its occurrence) or a bodiless GET whose 200 reads as the
+// write's success. Any request at the Location counts, whatever its method.
+func (s *suite) writeRedirectNotFollowed() {
+	clientPath := fmt.Sprintf("/%d/projects/%d.json", writeRedirectAccount, writeRedirectAccount)
+	var seen pathCounts
+	s.serve(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		seen.add(r.URL.Path)
+		switch r.URL.Path {
+		case writeRedirectPut, clientPath:
+			w.Header().Set("Location", writeRedirectLanded)
+			w.Header().Set("X-Request-Id", "req-302")
+			w.WriteHeader(http.StatusFound)
+		case writeRedirectPost:
+			w.Header().Set("Location", writeRedirectLanded)
+			w.Header().Set("X-Request-Id", "req-307")
+			w.WriteHeader(http.StatusTemporaryRedirect)
+		case writeRedirectLanded:
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = io.WriteString(w, storedBody)
+		default:
+			http.NotFound(w, r)
+		}
+	})
+
+	for _, wr := range []struct {
+		method, path string
+		status       int
+	}{
+		{http.MethodPut, writeRedirectPut, http.StatusFound},
+		{http.MethodPost, writeRedirectPost, http.StatusTemporaryRedirect},
+	} {
+		before := seen.of(writeRedirectLanded)
+		req := s.request(wr.method, wr.path, wr.method == http.MethodPut, basecamp.BytesBody("application/json", []byte(`{"name":"redirected"}`)))
+		req.Operation = basecamp.OperationInfo{Service: "Conformance", Operation: "Redirected" + wr.method, ResourceType: "conformance", IsMutation: true}
+		resp, _, err := s.execute(context.Background(), req)
+		// A wrapped default executor may say the 3xx as the SDK's own
+		// api_error carrying that status: the same verdict, not a follow.
+		var verdict *basecamp.Error
+		switch {
+		case err != nil && errors.As(err, &verdict) && verdict.Code == basecamp.CodeAPI && verdict.HTTPStatus == wr.status:
+		case err != nil:
+			s.failf("%s answered %d: Execute returned an error instead of the %d: %v", wr.method, wr.status, wr.status, err)
+		case resp.StatusCode != wr.status:
+			s.failf("%s answered %d: executor returned %d, not the %d", wr.method, wr.status, resp.StatusCode, wr.status)
+		}
+		if sent := seen.of(wr.path); sent != 1 {
+			s.failf("%s answered %d reached the server %d times, not once", wr.method, wr.status, sent)
+		}
+		if followed := seen.of(writeRedirectLanded) - before; followed != 0 {
+			s.failf("%s answered %d was followed: %d request(s) reached its Location; a write's redirect is returned, never followed", wr.method, wr.status, followed)
+		}
+	}
+
+	account, counter := s.accountFor(strconv.Itoa(writeRedirectAccount))
+	before := seen.of(writeRedirectLanded)
+	ctx, cancel := context.WithTimeout(context.Background(), caseTimeout)
+	defer cancel()
+	_, err := account.Projects().Update(ctx, writeRedirectAccount, &basecamp.UpdateProjectRequest{Name: "redirected"})
+	var sdkErr *basecamp.Error
+	switch {
+	case err == nil:
+		s.failf("client: a project update answered 302 succeeded")
+	case !errors.As(err, &sdkErr):
+		s.failf("client: a project update answered 302 returned %v, not api_error 302", err)
+	case sdkErr.Code != basecamp.CodeAPI || sdkErr.HTTPStatus != http.StatusFound:
+		s.failf("client: a project update answered 302 surfaced as %s (HTTP %d), not api_error 302", sdkErr.Code, sdkErr.HTTPStatus)
+	}
+	if n := counter.calls.Load(); n != 1 {
+		s.failf("client: %d executes for one update, not 1", n)
+	}
+	if sent := seen.of(clientPath); sent != 1 {
+		s.failf("client: the update reached the server %d times, not once", sent)
+	}
+	if followed := seen.of(writeRedirectLanded) - before; followed != 0 {
+		s.failf("client: the update's 302 was followed: %d request(s) reached its Location", followed)
+	}
+}
+
 // revalidation: the server answers a read with 200 and an ETag, and the same
 // read carrying If-None-Match with 304. A client on the executor reads it
 // twice and both reads succeed with the body. The SDK sends no validator, so
@@ -583,6 +725,266 @@ func (s *suite) cacheMiss() {
 		s.failf("a client cache-only call reached the server %d times, want at most 1", n)
 	}
 	checkArrivals("client")
+}
+
+// The resource error-keeps-stored reads: 200 with an ETag until the case
+// turns its failure on.
+const (
+	storedAccount   = "1"
+	storedProjectID = 9
+	storedPath      = "/1/projects/9.json"
+	storedETag      = `"v9"`
+	storedName      = "Stored"
+	storedBody      = `{"id": 9, "status": "active", "created_at": "2025-01-01T00:00:00Z", ` +
+		`"updated_at": "2025-01-01T00:00:00Z", "name": "Stored", ` +
+		`"url": "https://3.basecampapi.com/1/projects/9.json", ` +
+		`"app_url": "https://3.basecamp.com/1/projects/9"}`
+)
+
+// failingStatuses are the 5xx statuses error-keeps-stored answers a read of
+// its stored resource with, in order.
+var failingStatuses = []int{http.StatusServiceUnavailable, http.StatusInternalServerError}
+
+// writeStatus answers with status and the suite's JSON error body.
+func writeStatus(w http.ResponseWriter, status int) {
+	w.Header().Set("X-Request-Id", "req-"+strconv.Itoa(status))
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_, _ = io.WriteString(w, `{"error":"conformance status"}`)
+}
+
+// cachedRead is what a cache-only read through a client came back with:
+// hit with the project's name, a miss, or other, saying what it was.
+type cachedRead struct {
+	hit, miss bool
+	name      string
+	other     string
+}
+
+func (s *suite) readStored(account *basecamp.AccountClient, policy basecamp.CachePolicy) (*basecamp.Project, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), caseTimeout)
+	defer cancel()
+	ctx = basecamp.WithRequestOptions(ctx, basecamp.RequestOptions{CachePolicy: policy})
+	return account.Projects().Get(ctx, storedProjectID)
+}
+
+func (s *suite) cachedRead(account *basecamp.AccountClient) cachedRead {
+	project, err := s.readStored(account, basecamp.CachePolicyCacheOnly)
+	var sdkErr *basecamp.Error
+	switch {
+	case err == nil:
+		return cachedRead{hit: true, name: project.Name}
+	case errors.As(err, &sdkErr) && sdkErr.Code == basecamp.CodeCacheMiss:
+		return cachedRead{miss: true}
+	case errors.As(err, &sdkErr):
+		return cachedRead{other: fmt.Sprintf("surfaced %s (HTTP %d)", sdkErr.Code, sdkErr.HTTPStatus)}
+	default:
+		return cachedRead{other: fmt.Sprintf("returned %v", err)}
+	}
+}
+
+// errorKeepsStored: a read stored, then the same read answered 503 (then
+// 500), through a client, as observe reads: CachePolicyNetworkOnly to fetch,
+// CachePolicyCacheOnly to read what is stored. The 5xx surfaces as api_error
+// and leaves the stored copy alone (SPEC §13 "Request Executor" rule 3): an
+// executor that answered the cache-only read before the 5xx answers it the
+// same after, not with the error and not with a miss. One that stores
+// nothing (a cache-only miss after the first read) must still miss after
+// the 5xx, not serve the error it stored.
+func (s *suite) errorKeepsStored() {
+	var failing atomic.Int64
+	defer failing.Store(0)
+	s.serve(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		// RFC 9111 §5.2.1.7: nothing is stored here, so only-if-cached is a
+		// 504.
+		if onlyIfCached(r.Header) {
+			w.WriteHeader(http.StatusGatewayTimeout)
+			return
+		}
+		if r.URL.Path != storedPath {
+			http.NotFound(w, r)
+			return
+		}
+		// Once the case says so, every read that reaches the server is a
+		// 5xx, conditional or not.
+		if status := int(failing.Load()); status != 0 {
+			writeStatus(w, status)
+			return
+		}
+		w.Header().Set("ETag", storedETag)
+		// Fresh for an hour, so an HTTP-cache-style store answers
+		// only-if-cached from it.
+		w.Header().Set("Cache-Control", "max-age=3600")
+		if r.Header.Get("If-None-Match") == storedETag {
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, storedBody)
+	})
+
+	account, _ := s.accountFor(storedAccount)
+	project, err := s.readStored(account, basecamp.CachePolicyNetworkOnly)
+	if err != nil {
+		s.failf("the first read failed: %v", err)
+		return
+	}
+	if project.Name != storedName {
+		s.failf("the first read came back as %s", project.Name)
+	}
+	var stores bool
+	switch first := s.cachedRead(account); {
+	case first.hit:
+		stores = true
+		if first.name != storedName {
+			s.failf("the cache-only read after the first read came back as %s", first.name)
+		}
+	case first.miss:
+		stores = false
+	default:
+		s.failf("the cache-only read after the first read %s, not the stored copy or cache_miss", first.other)
+		return
+	}
+	for _, status := range failingStatuses {
+		failing.Store(int64(status))
+		_, err := s.readStored(account, basecamp.CachePolicyNetworkOnly)
+		var sdkErr *basecamp.Error
+		switch {
+		case err == nil:
+			s.failf("%d: the read answered %d succeeded", status, status)
+		case !errors.As(err, &sdkErr):
+			s.failf("%d: the read returned %v, not api_error %d", status, err, status)
+		case sdkErr.Code != basecamp.CodeAPI || sdkErr.HTTPStatus != status:
+			s.failf("%d: the read surfaced %s (HTTP %d), not api_error %d", status, sdkErr.Code, sdkErr.HTTPStatus, status)
+		}
+		switch after := s.cachedRead(account); {
+		case after.hit && stores && after.name == storedName:
+		case after.hit:
+			s.failf("%d: the cache-only read after it came back as %s, not the stored copy", status, after.name)
+		case after.miss && stores:
+			s.failf("%d: the cache-only read after it missed: the %d removed the stored copy, which a 5xx leaves alone", status, status)
+		case after.miss:
+		default:
+			s.failf("%d: the cache-only read after it %s: the %d replaced the stored copy", status, after.other, status)
+		}
+	}
+}
+
+// The download redirected-read-whole reads: hop 1, answered with a
+// long-lived 302 and no body, and the file it leads to on the same origin,
+// at a signed-style URL whose query is part of the address.
+const (
+	downloadPath     = "/download/hop1"
+	downloadFilePath = "/download/file"
+	downloadFileURL  = downloadFilePath + "?sig=conformance"
+	// downloadFile is never empty, so an empty body is never the file.
+	downloadFile = "conformance download file"
+)
+
+// leadsTo reports whether location, resolved against from, is the server's
+// absolute URL for pathAndQuery, compared whole as a string: scheme,
+// userinfo, host, port, escaped path and query.
+func (s *suite) leadsTo(from *url.URL, location, pathAndQuery string) bool {
+	if location == "" {
+		return false
+	}
+	ref, err := url.Parse(location)
+	if err != nil {
+		return false
+	}
+	return from.ResolveReference(ref).String() == s.url(pathAndQuery).String()
+}
+
+// errHop1Captured stops the SDK's download once it has handed hop 1 over.
+var errHop1Captured = errors.New("executortest: hop 1 captured")
+
+// downloadHop1 is download hop 1 exactly as the SDK hands it to an executor:
+// a real AccountClient.DownloadURL on a client whose executor keeps the
+// request it is given and sends nothing. Its operation, User-Agent, retry
+// policy (SPEC §14's hop-1 set under the client's settings), absent request
+// options and the SDK's own download mark are the SDK's, not the suite's.
+func (s *suite) downloadHop1() (*basecamp.ExecutorRequest, error) {
+	var captured *basecamp.ExecutorRequest
+	capture := basecamp.ExecutorFunc(func(_ context.Context, req *basecamp.ExecutorRequest) (*http.Response, error) {
+		if captured == nil {
+			c := *req
+			captured = &c
+		}
+		return nil, errHop1Captured
+	})
+	client := basecamp.NewClient(&basecamp.Config{BaseURL: s.srv.URL}, nil, basecamp.WithExecutor(capture),
+		basecamp.WithBaseDelay(time.Millisecond), basecamp.WithMaxJitter(time.Millisecond))
+	ctx, cancel := context.WithTimeout(context.Background(), caseTimeout)
+	defer cancel()
+	if _, err := client.ForAccount(accountID).DownloadURL(ctx, s.srv.URL+downloadPath); captured == nil {
+		return nil, fmt.Errorf("the SDK's DownloadURL handed the executor no request: %w", err)
+	}
+	return captured, nil
+}
+
+// redirectedReadWhole: a download's hop 1 (SPEC §14) as the SDK sends it,
+// built by the SDK's own DownloadURL (a GET carrying only User-Agent, marked
+// Account/DownloadURL with no OperationID, default policy), answered with a
+// long-lived 302 and no body to a file on the same origin, executed three
+// times, so an executor that stores the first answer serves the later ones
+// from its store. Each answer is the redirect exactly as sent (a 302 whose
+// Location resolves to the file's whole URL, query included; the SDK reads
+// it and fetches the file) or the file (the executor followed it). A 2xx with
+// any other body is what the SDK hands the caller as the file: an executor
+// that keeps the redirect's empty body under the download's URL as a 2xx
+// serves an empty file.
+func (s *suite) redirectedReadWhole() {
+	s.serve(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == downloadPath:
+			w.Header().Set("Location", downloadFileURL)
+			w.Header().Set("Cache-Control", "max-age=31536000")
+			// No body: net/http writes the one Content-Length: 0 itself.
+			w.WriteHeader(http.StatusFound)
+		case r.URL.Path == downloadFilePath && r.URL.Query().Get("sig") == "conformance":
+			w.Header().Set("Content-Type", "application/octet-stream")
+			w.Header().Set("Cache-Control", "max-age=31536000")
+			w.Header().Set("ETag", `"vfile"`)
+			_, _ = io.WriteString(w, downloadFile)
+		default:
+			http.NotFound(w, r)
+		}
+	})
+	hop1, err := s.downloadHop1()
+	if err != nil {
+		s.failf("%v", err)
+		return
+	}
+	for read := 1; read <= 3; read++ {
+		// A fresh copy each time, so nothing an executor did to one read's
+		// request reaches the next.
+		req := *hop1
+		req.Header = hop1.Header.Clone()
+		u := *hop1.URL
+		req.URL = &u
+		resp, body, err := s.execute(context.Background(), &req)
+		switch {
+		case err != nil:
+			s.failf("read %d: Execute returned an error: %v", read, err)
+		case resp.StatusCode >= 300 && resp.StatusCode <= 399:
+			// The redirect as the server sent it: its 302, and a Location
+			// that resolves against hop 1 to the file's whole URL.
+			location := resp.Header.Get("Location")
+			if resp.StatusCode != http.StatusFound || !s.leadsTo(hop1.URL, location, downloadFileURL) {
+				if location == "" {
+					location = "missing"
+				}
+				s.failf("read %d: returned %d with Location %s, not the redirect the server sent", read, resp.StatusCode, location)
+			}
+		case resp.StatusCode >= 200 && resp.StatusCode <= 299:
+			if string(body) != downloadFile {
+				s.failf("read %d: returned %d with %d bytes that are not the file; a redirect's empty body kept as a %d is handed to the caller as the file", read, resp.StatusCode, len(body), resp.StatusCode)
+			}
+		default:
+			s.failf("read %d: returned %d, not the redirect or the file", read, resp.StatusCode)
+		}
+	}
 }
 
 // streamSize is the streaming case's body length: 1 MiB.

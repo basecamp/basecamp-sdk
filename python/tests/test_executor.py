@@ -32,7 +32,11 @@ from basecamp.errors import ApiError, AuthError, NetworkError, RateLimitError, U
 from basecamp.hooks import BasecampHooks
 from basecamp.testing import (
     _CACHE_PATH,
+    _DOWNLOAD_PATH,
+    _HOLD_PROJECT,
     _PROBE_PATH,
+    _STORED_PATH,
+    CASES,
     FAILED,
     NOT_APPLICABLE,
     PASSED,
@@ -807,18 +811,23 @@ class TestExecutorConformance:
             "sends-as-given": PASSED,
             "statuses-pass-through": PASSED,
             "non-idempotent-once": PASSED,
+            "write-redirect-not-followed": PASSED,
             "cache-miss": PASSED,
-            "streaming-body": PASSED,
             "revalidation": PASSED,
+            "error-keeps-stored": PASSED,
+            "redirected-read-whole": PASSED,
+            "streaming-body": PASSED,
             "cancellation": NOT_APPLICABLE,
             "errors-pass-through": PASSED,
         }
+        assert tuple(c.name for c in report.cases) == CASES
 
     @pytest.mark.asyncio
     async def test_the_async_default_executor_passes(self):
         report = await run_executor_conformance_async(AsyncDefaultExecutor(access_token="t", config=LOOPBACK))
         assert report.passed, str(report)
         assert all(c.status == PASSED for c in report.cases), str(report)
+        assert tuple(c.name for c in report.cases) == CASES
 
     def test_an_executor_that_retries_a_non_idempotent_503_fails(self):
         inner = DefaultExecutor(access_token="t", config=LOOPBACK)
@@ -1115,7 +1124,7 @@ class TestExecutorConformance:
             # awaits 500 ms late, so both have reached the server, and leaves
             # the other running.
             async def execute(self, request):
-                if not request.url.split("?", 1)[0].endswith("/projects/9.json"):
+                if not request.url.split("?", 1)[0].endswith(f"/projects/{_HOLD_PROJECT}.json"):
                     return await inner.execute(request)
                 hedges.append(asyncio.ensure_future(inner.execute(request)))
                 send = asyncio.ensure_future(inner.execute(request))
@@ -1132,6 +1141,320 @@ class TestExecutorConformance:
         assert [c.name for c in report.cases if c.status == FAILED] == ["cancellation"], str(report)
         assert report.case("cancellation").detail == "cancelling the call left the request open at the server"
         await asyncio.wait_for(asyncio.gather(*hedges, return_exceptions=True), 10)
+
+
+# -- write-redirect-not-followed, error-keeps-stored, redirected-read-whole ------
+
+
+def _cases_detail(report, name):
+    """The case's failures, each in full: the report joins them with "; "."""
+    return report.case(name).detail
+
+
+class TestWriteRedirectsAndStoredAnswers:
+    def test_an_executor_that_follows_a_writes_redirect_fails_write_redirect_not_followed(self):
+        report = run_executor_conformance(_FollowsRedirects(DefaultExecutor(access_token="t", config=LOOPBACK)))
+        case = report.case("write-redirect-not-followed")
+        assert case.status == FAILED, str(report)
+        detail = _cases_detail(report, "write-redirect-not-followed")
+        assert "PUT answered 302 was followed: 1 request(s) reached its Location" in detail, str(report)
+        assert "POST answered 307 was followed: 1 request(s) reached its Location" in detail, str(report)
+        assert "client: the update's 302 was followed: 1 request(s) reached its Location" in detail, str(report)
+
+    @pytest.mark.asyncio
+    async def test_async_an_executor_that_follows_a_writes_redirect_fails_write_redirect_not_followed(self):
+        inner = AsyncDefaultExecutor(access_token="t", config=LOOPBACK)
+        report = await run_executor_conformance_async(_AsyncFollowsRedirects(inner))
+        detail = _cases_detail(report, "write-redirect-not-followed")
+        assert "PUT answered 302 was followed: 1 request(s) reached its Location" in detail, str(report)
+        assert "POST answered 307 was followed: 1 request(s) reached its Location" in detail, str(report)
+        assert "client: the update's 302 was followed: 1 request(s) reached its Location" in detail, str(report)
+
+    def test_an_executor_that_raises_the_sdks_api_error_for_a_writes_redirect_passes(self):
+        inner = DefaultExecutor(access_token="t", config=LOOPBACK)
+
+        class RaisesOnWriteRedirect:
+            def execute(self, request):
+                response = inner.execute(request)
+                if request.method != "GET" and 300 <= response.status <= 399:
+                    raise ApiError("redirected", http_status=response.status)
+                return response
+
+        report = run_executor_conformance(RaisesOnWriteRedirect())
+        assert report.case("write-redirect-not-followed").status == PASSED, str(report)
+
+    def test_an_executor_that_raises_another_error_for_a_writes_redirect_fails(self):
+        inner = DefaultExecutor(access_token="t", config=LOOPBACK)
+
+        class RaisesOnWriteRedirect:
+            def execute(self, request):
+                response = inner.execute(request)
+                if request.operation_id is None and request.method != "GET" and 300 <= response.status <= 399:
+                    raise ApiError("redirected", http_status=500)
+                return response
+
+        detail = run_executor_conformance(RaisesOnWriteRedirect()).case("write-redirect-not-followed").detail
+        assert "PUT answered 302: executor raised" in detail
+        assert "POST answered 307: executor raised" in detail
+
+    def test_a_storing_executor_passes_from_its_store(self):
+        executor = _Storing("keeps_what_the_origin_sent")
+        report = run_executor_conformance(executor)
+        assert report.case("write-redirect-not-followed").status == PASSED, str(report)
+        assert report.case("error-keeps-stored").status == PASSED, str(report)
+        assert report.case("redirected-read-whole").status == PASSED, str(report)
+        assert executor.store_answers(_STORED_PATH) == 3, "the cache-only reads came from the store"
+        assert executor.store_answers(_DOWNLOAD_PATH) == 2, "reads 2 and 3 were the stored 302"
+
+    @pytest.mark.asyncio
+    async def test_async_a_storing_executor_passes_from_its_store(self):
+        executor = _AsyncStoring("keeps_what_the_origin_sent")
+        report = await run_executor_conformance_async(executor)
+        assert report.case("write-redirect-not-followed").status == PASSED, str(report)
+        assert report.case("error-keeps-stored").status == PASSED, str(report)
+        assert report.case("redirected-read-whole").status == PASSED, str(report)
+        assert executor.store_answers(_STORED_PATH) == 3, "the cache-only reads came from the store"
+        assert executor.store_answers(_DOWNLOAD_PATH) == 2, "reads 2 and 3 were the stored 302"
+
+    def test_an_executor_that_stores_a_5xx_fails_error_keeps_stored(self):
+        report = run_executor_conformance(_Storing("stores_every_status"))
+        assert _cases_detail(report, "error-keeps-stored") == "; ".join(
+            [
+                "503: the cache-only read after it surfaced api_error (HTTP 503): the 503 replaced the stored copy",
+                "500: the cache-only read after it surfaced api_error (HTTP 500): the 500 replaced the stored copy",
+            ]
+        ), str(report)
+
+    def test_an_executor_that_drops_its_entry_on_a_5xx_fails_error_keeps_stored(self):
+        report = run_executor_conformance(_Storing("drops_on_error"))
+        assert _cases_detail(report, "error-keeps-stored") == "; ".join(
+            [
+                "503: the cache-only read after it missed: the 503 removed the stored copy, which a 5xx leaves alone",
+                "500: the cache-only read after it missed: the 500 removed the stored copy, which a 5xx leaves alone",
+            ]
+        ), str(report)
+
+    @pytest.mark.asyncio
+    async def test_async_an_executor_that_drops_its_entry_on_a_5xx_fails_error_keeps_stored(self):
+        report = await run_executor_conformance_async(_AsyncStoring("drops_on_error"))
+        assert _cases_detail(report, "error-keeps-stored") == "; ".join(
+            [
+                "503: the cache-only read after it missed: the 503 removed the stored copy, which a 5xx leaves alone",
+                "500: the cache-only read after it missed: the 500 removed the stored copy, which a 5xx leaves alone",
+            ]
+        ), str(report)
+
+    @pytest.mark.parametrize(
+        "status, location",
+        [
+            (302, "/elsewhere/download/file?sig=conformance"),
+            (307, "/download/file?sig=conformance"),
+            (302, "http://other.invalid/download/file?sig=conformance"),
+            (302, "/download/file"),
+        ],
+    )
+    def test_an_executor_that_rewrites_hop_1s_redirect_fails_redirected_read_whole(self, status, location):
+        inner = DefaultExecutor(access_token="t", config=LOOPBACK)
+
+        class Rewriting:
+            def execute(self, request):
+                response = inner.execute(request)
+                if request.operation_id == "DownloadURL":
+                    return ExecutorResponse(status, [("Location", location)], b"")
+                return response
+
+        detail = run_executor_conformance(Rewriting()).case("redirected-read-whole").detail
+        assert detail == "; ".join(
+            f"read {read}: returned {status} with Location {location}, not the redirect the server sent"
+            for read in (1, 2, 3)
+        )
+
+    def test_an_executor_that_adds_userinfo_to_hop_1s_redirect_fails_redirected_read_whole(self):
+        class AddsUserinfo:
+            def execute(self, request):
+                location = request.url.replace("://", "://user@", 1).replace("/download/hop1", "/download/file")
+                return ExecutorResponse(302, [("Location", f"{location}?sig=conformance")], b"")
+
+        executor = AddsUserinfo()
+        detail = run_executor_conformance(executor).case("redirected-read-whole").detail
+        assert detail.count("not the redirect the server sent") == 3, detail
+        assert "://user@" in detail
+
+    def test_a_redirect_with_no_body_is_read_as_empty(self):
+        inner = DefaultExecutor(access_token="t", config=LOOPBACK)
+
+        class NoBody:
+            def execute(self, request):
+                response = inner.execute(request)
+                if 300 <= response.status <= 399:
+                    return ExecutorResponse(response.status, response.headers, None)  # type: ignore[arg-type]
+                return response
+
+        report = run_executor_conformance(NoBody())
+        assert report.case("write-redirect-not-followed").status == PASSED, str(report)
+        assert report.case("redirected-read-whole").status == PASSED, str(report)
+
+    def test_the_hop_1_probe_is_the_request_the_sdks_download_hands_the_executor(self):
+        base = "http://127.0.0.1:1"
+        recorder = Recording(ExecutorResponse(302, [("Location", "/download/file?sig=conformance")], b""))
+        Client(executor=recorder, config=_conformance._config(base))._http.get_download(f"{base}{_DOWNLOAD_PATH}")
+        sdk, probe = recorder.requests[0], _conformance._download_request(base)
+        # Every field but the User-Agent's value, which is the suite's own.
+        # RequestOptions compares by identity, so both must be empty, then one stands in for both.
+        for request in (sdk, probe):
+            options = request.request_options
+            assert not options.headers and not options.values and options.configure is None
+        same = RequestOptions()
+        assert dataclasses.replace(
+            sdk, headers={**sdk.headers, "User-Agent": "ua"}, request_options=same
+        ) == dataclasses.replace(probe, headers={**probe.headers, "User-Agent": "ua"}, request_options=same)
+        assert set(sdk.headers) == {"User-Agent"}
+        assert probe.retry_policy is not None and probe.retry_policy.retry_on == frozenset({429, 502, 503, 504})
+
+    def test_an_executor_that_keeps_a_redirect_as_an_empty_200_fails_redirected_read_whole(self):
+        report = run_executor_conformance(_Storing("keeps_redirects_as_200"))
+        assert _cases_detail(report, "redirected-read-whole") == "; ".join(
+            [
+                "read 2: returned 200 with 0 bytes that are not the file; "
+                "a redirect's empty body kept as a 200 is handed to the caller as the file",
+                "read 3: returned 200 with 0 bytes that are not the file; "
+                "a redirect's empty body kept as a 200 is handed to the caller as the file",
+            ]
+        ), str(report)
+
+
+class _FollowsRedirects:
+    """Follows every redirect its inner executor returns, writes included, with
+    the same method, headers and body: what an app's HTTP client configured to
+    follow every hop (httpx's follow_redirects=True on a 307) does to a write."""
+
+    def __init__(self, inner):
+        self.inner = inner
+
+    def _next(self, request, response):
+        location = dict((k.lower(), v) for k, v in _pairs(response.headers)).get("location")
+        if not 300 <= response.status <= 399 or not location:
+            return None
+        return dataclasses.replace(request, url=str(httpx.URL(request.url).join(location)))
+
+    def execute(self, request):
+        response = self.inner.execute(request)
+        for _ in range(5):
+            following = self._next(request, response)
+            if following is None:
+                break
+            request = following
+            response = self.inner.execute(request)
+        return response
+
+
+class _AsyncFollowsRedirects(_FollowsRedirects):
+    async def execute(self, request):  # type: ignore[override]
+        response = await self.inner.execute(request)
+        for _ in range(5):
+            following = self._next(request, response)
+            if following is None:
+                break
+            request = following
+            response = await self.inner.execute(request)
+        return response
+
+
+def _pairs(headers):
+    return list(headers.items()) if hasattr(headers, "items") else list(headers)
+
+
+class _Storing:
+    """An app executor with a store of its own, keyed by URL, over an httpx
+    client that follows no redirect. A GET carrying only-if-cached (cacheOnly)
+    is answered from the store or misses; one carrying no-cache (networkOnly)
+    goes to the origin; any other is answered from the store when it holds the
+    URL. What it stores is its mode's:
+
+    - keeps_what_the_origin_sent: a 2xx or 3xx as it came; a 5xx leaves the entry.
+    - stores_every_status (wrong): whatever came back, a 5xx included.
+    - drops_on_error (wrong): removes the entry on any status but a 2xx or 3xx.
+    - keeps_redirects_as_200 (wrong): a 3xx as a 200 with the 3xx's (empty) body.
+    """
+
+    def __init__(self, mode, client=None):
+        self.mode = mode
+        self.store = {}
+        self.answered = []
+        self.client = client or httpx.Client(follow_redirects=False)
+
+    def store_answers(self, path):
+        return self.answered.count(path)
+
+    @staticmethod
+    def _policy(request):
+        directives = ",".join(v for k, v in request.headers.items() if k.lower() == "cache-control").lower()
+        if "only-if-cached" in directives:
+            return "cache_only"
+        if "no-cache" in directives:
+            return "network_only"
+        return "default"
+
+    def _stored(self, request):
+        """The stored answer, or None to go to the origin; a cache-only miss raises."""
+        if request.method != "GET":
+            return None
+        policy = self._policy(request)
+        if policy != "network_only" and request.url in self.store:
+            self.answered.append(httpx.URL(request.url).path)
+            return self.store[request.url]
+        if policy == "cache_only":
+            raise ExecutorCacheMiss()
+        return None
+
+    def _kept(self, request, response):
+        if request.method != "GET":
+            return response
+        kept = 200 <= response.status <= 399
+        if self.mode == "keeps_what_the_origin_sent":
+            if kept:
+                self.store[request.url] = response
+        elif self.mode == "stores_every_status":
+            self.store[request.url] = response
+        elif self.mode == "drops_on_error":
+            if kept:
+                self.store[request.url] = response
+            else:
+                self.store.pop(request.url, None)
+        elif self.mode == "keeps_redirects_as_200":
+            if 200 <= response.status <= 299:
+                self.store[request.url] = response
+            elif 300 <= response.status <= 399:
+                self.store[request.url] = dataclasses.replace(response, status=200)
+        return response
+
+    @staticmethod
+    def _send_args(request):
+        content = request.body.read() if request.body is not None else None
+        return {"headers": list(request.headers.items()), "content": content}
+
+    @staticmethod
+    def _response(response):
+        return ExecutorResponse(response.status_code, list(response.headers.multi_items()), response.content)
+
+    def execute(self, request):
+        stored = self._stored(request)
+        if stored is not None:
+            return stored
+        response = self.client.request(request.method, request.url, **self._send_args(request))
+        return self._kept(request, self._response(response))
+
+
+class _AsyncStoring(_Storing):
+    def __init__(self, mode):
+        super().__init__(mode, httpx.AsyncClient(follow_redirects=False))
+
+    async def execute(self, request):  # type: ignore[override]
+        stored = self._stored(request)
+        if stored is not None:
+            return stored
+        response = await self.client.request(request.method, request.url, **self._send_args(request))
+        return self._kept(request, self._response(response))
 
 
 class _SendsCacheOnlyPlain:
