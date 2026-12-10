@@ -4379,7 +4379,7 @@ The PUT is idempotent with that header, so §7 resends it, each time from byte z
 **Order.** The merged list is sorted by the key bc3 uses whenever it orders a merge of entries with occurrences, `Recording::Scheduled#upcoming_first_key` (read at bc3 `29d4659b`):
 
 1. whether the element started before the window: the calendar date of its `starts_at` in the zone is earlier than `windowStartsOn` (`started_before_window?`). A bare date is its own calendar date in every zone. Those that did sort after all that did not;
-2. `starts_at` as an instant. A bare date (an all-day element) is the first instant of that date in the zone, as `Date#in_time_zone` reads it (midnight, or the end of the skipped hour where the zone skips midnight); a timestamp with an offset is compared as the instant it names, never as text;
+2. `starts_at` as an instant. A bare date (an all-day element) is the first instant of that date in the zone, as `Date#in_time_zone` reads it (midnight, or the end of the gap where a gap begins at midnight; a gap that begins before midnight and ends after it, which only historical zone data holds, such as America/Toronto on 1919-03-31, may resolve to the transition or to midnight moved forward by the gap's length depending on the SDK); a timestamp with an offset is compared as the instant it names, never as text;
 3. `id`, ascending;
 4. position in the read, `schedule_entries` before `recurring_schedule_entry_occurrences`, each in wire order. bc3 needs no fourth key because a recording is either recurring or not, and two occurrences of one entry differ in start; the SDKs write it so the order is total in every language, whatever its sort's stability.
 
