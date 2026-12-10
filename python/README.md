@@ -254,7 +254,7 @@ class AppExecutor:
 client = Client(executor=AppExecutor(my_cache, token))
 ```
 
-Check an executor against the contract with `basecamp.testing.run_executor_conformance(executor)` (or `await run_executor_conformance_async(executor)`). It runs the cases on a loopback server (`sends-as-given`, `statuses-pass-through`, `non-idempotent-once`, `cache-miss`, `streaming-body`, `revalidation`, `cancellation`, `errors-pass-through`) and returns a report: `report.passed`, `report.failures`, and `str(report)` for one line per case.
+Check an executor against the contract with `basecamp.testing.run_executor_conformance(executor)` (or `await run_executor_conformance_async(executor)`). It runs the cases on a loopback server (`sends-as-given`, `statuses-pass-through`, `non-idempotent-once`, `write-redirect-not-followed`, `cache-miss`, `revalidation`, `error-keeps-stored`, `redirected-read-whole`, `streaming-body`, `cancellation`, `errors-pass-through`) and returns a report: `report.passed`, `report.failures`, and `str(report)` for one line per case.
 
 ```python
 from basecamp.testing import run_executor_conformance

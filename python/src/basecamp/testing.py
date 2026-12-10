@@ -37,6 +37,7 @@ from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
+from basecamp._executor_http import _DOWNLOAD_INFO, retry_policy_for
 from basecamp.async_client import AsyncClient
 from basecamp.client import Client
 from basecamp.config import Config
@@ -48,6 +49,7 @@ from basecamp.executor import (
     RequestBody,
     supports_upload_progress,
 )
+from basecamp.hooks import OperationInfo
 from basecamp.request_options import RequestOptions
 
 PASSED = "passed"
@@ -58,9 +60,12 @@ CASES = (
     "sends-as-given",
     "statuses-pass-through",
     "non-idempotent-once",
+    "write-redirect-not-followed",
     "cache-miss",
-    "streaming-body",
     "revalidation",
+    "error-keeps-stored",
+    "redirected-read-whole",
+    "streaming-body",
     "cancellation",
     "errors-pass-through",
 )
@@ -85,7 +90,33 @@ _HOLD_WAIT_S = 10.0
 #: every held exchange closed.
 _CLOSE_WAIT_S = 5.0
 _CACHE_PATH = f"/{_ACCOUNT}/projects/{_CACHE_PROJECT}.json"
-_HOLD_PROJECT = 9
+_HOLD_PROJECT = 10
+#: The resource error-keeps-stored reads: 200 with ETag "v9" until the suite
+#: turns its failure on.
+_STORED_PROJECT = 9
+_STORED_ETAG = '"v9"'
+_STORED_NAME = "Stored"
+_STORED_BODY = (
+    b'{"id": 9, "status": "active", "created_at": "2025-01-01T00:00:00Z", '
+    b'"updated_at": "2025-01-01T00:00:00Z", "name": "Stored", '
+    b'"url": "https://3.basecampapi.com/1/projects/9.json", '
+    b'"app_url": "https://3.basecamp.com/1/projects/9"}'
+)
+_STORED_PATH = f"/{_ACCOUNT}/projects/{_STORED_PROJECT}.json"
+#: The 5xx statuses error-keeps-stored answers the stored resource's reads with.
+_FAILING_STATUSES = (503, 500)
+#: The account (and project id) of write-redirect-not-followed's client call,
+#: a project update answered 302.
+_WRITE_REDIRECT_ACCOUNT = 302
+_WRITE_REDIRECT_CLIENT_PATH = f"/{_WRITE_REDIRECT_ACCOUNT}/projects/{_WRITE_REDIRECT_ACCOUNT}.json"
+#: The direct writes write-redirect-not-followed sends, and the 3xx each is answered with.
+_WRITE_REDIRECTS = (("PUT", "/write-redirect/put", 302), ("POST", "/write-redirect/post", 307))
+#: Where every write redirect points; it answers anything, so a followed hop succeeds and is counted.
+_LANDED_PATH = "/write-redirect/landed"
+_DOWNLOAD_PATH = "/download/hop1"
+_DOWNLOAD_FILE_PATH = "/download/file"
+#: The file the download's redirect leads to: never empty, so an empty body is never the file.
+_DOWNLOAD_FILE = b"conformance download file"
 #: The project revalidation reads: 200 with ETag "v1", 304 to If-None-Match "v1".
 _ETAG_PROJECT = 8
 _ETAG = '"v1"'
@@ -95,7 +126,11 @@ _PROBE_PROJECT = 11
 _PROBE_ETAG = '"p1"'
 _PROBE_BODY = b'{"id": 11, "name": "probed"}'
 _PROBE_PATH = f"/{_ACCOUNT}/projects/{_PROBE_PROJECT}.json"
-_ETAGGED = {_ETAG_PROJECT: (_ETAG, _ETAG_BODY), _PROBE_PROJECT: (_PROBE_ETAG, _PROBE_BODY)}
+_ETAGGED = {
+    _ETAG_PROJECT: (_ETAG, _ETAG_BODY),
+    _PROBE_PROJECT: (_PROBE_ETAG, _PROBE_BODY),
+    _STORED_PROJECT: (_STORED_ETAG, _STORED_BODY),
+}
 _STREAM_LENGTH = 1 << 20
 _STREAM_CHUNK = 16 * 1024
 _ECHO_BODY = b"conformance-response-\x00\xff"
@@ -165,6 +200,9 @@ class _State:
     #: while the server still held the reply.
     held_arrived: int = 0
     held_closed: int = 0
+    #: The status every read of error-keeps-stored's resource is answered
+    #: with, or None while it answers 200.
+    failing_status: int | None = None
 
     def hit(self, path: str, if_none_match: str | None = None, *, only_if_cached: bool = False) -> None:
         with self.lock:
@@ -241,6 +279,40 @@ def _handler(state: _State) -> type[BaseHTTPRequestHandler]:
                 # An origin has nothing cached: RFC 9111's answer for a miss.
                 self._reply(504, b"")
                 return
+            # write-redirect-not-followed: every write here is answered with a
+            # same-origin redirect to _LANDED_PATH, which answers anything (so a
+            # followed hop succeeds, and is counted there).
+            if path in ("/write-redirect/put", _WRITE_REDIRECT_CLIENT_PATH):
+                self._reply(302, b"", {"Location": _LANDED_PATH, "X-Request-Id": "req-302"})
+                return
+            if path == "/write-redirect/post":
+                self._reply(307, b"", {"Location": _LANDED_PATH, "X-Request-Id": "req-307"})
+                return
+            if path == _LANDED_PATH:
+                self._reply(200, _STORED_BODY, {"Content-Type": "application/json"})
+                return
+            # redirected-read-whole: a download's hop 1, answered with a
+            # long-lived 302 and no body, to the file on the same origin.
+            if path == _DOWNLOAD_PATH:
+                self._reply(302, b"", {"Location": _DOWNLOAD_FILE_PATH, "Cache-Control": "max-age=31536000"})
+                return
+            if path == _DOWNLOAD_FILE_PATH:
+                self._reply(
+                    200,
+                    _DOWNLOAD_FILE,
+                    {
+                        "Content-Type": "application/octet-stream",
+                        "Cache-Control": "max-age=31536000",
+                        "ETag": '"vfile"',
+                    },
+                )
+                return
+            # error-keeps-stored: once the suite says so, every read of the
+            # stored resource that reaches the server is a 5xx, conditional or not.
+            failing = state.failing_status
+            if path == _STORED_PATH and failing is not None:
+                self._status_reply(failing)
+                return
             if path == "/sends":
                 with state.lock:
                     state.seen["sends"] = {
@@ -282,13 +354,16 @@ def _handler(state: _State) -> type[BaseHTTPRequestHandler]:
                 self._reply(200, b'{"id": 9, "name": "held"}', {"Content-Type": "application/json"})
                 return
             if code in STATUS_CODES:
-                headers = {"Content-Type": "application/json"}
-                if code == 429:
-                    headers["Retry-After"] = "1"
-                payload = b"" if code == 304 else b'{"error": "conformance status"}'
-                self._reply(code, payload, headers)
+                self._status_reply(code)
                 return
             self._reply(404, b'{"error": "no such conformance route"}', {"Content-Type": "application/json"})
+
+        def _status_reply(self, code: int) -> None:
+            headers = {"Content-Type": "application/json"}
+            if code == 429:
+                headers["Retry-After"] = "1"
+            payload = b"" if code == 304 else b'{"error": "conformance status"}'
+            self._reply(code, payload, headers)
 
         def _held_until_closed(self) -> bool:
             """Hold the reply until released (or 30 s), watching the connection.
@@ -603,6 +678,219 @@ def _check_passed_through(thrown: _SuiteError, surfaced: BaseException | None) -
     )
 
 
+def _check_none(failures: list[str]) -> None:
+    """The cases that report every failure they find, not only the first."""
+    if failures:
+        raise _Failed("; ".join(failures))
+
+
+def _status_text(error: BasecampError) -> str:
+    return str(error.http_status) if error.http_status is not None else "none"
+
+
+# write-redirect-not-followed: a write answered by a same-origin redirect,
+# direct (a PUT answered 302, a POST answered 307) and through a client (a
+# project update answered 302). The executor returns the 3xx and sends nothing
+# to its Location (SPEC section 13 "Request Executor" rule 4, "Redirect
+# Handling"): a followed write is a different write (bc3 302s a recurring
+# entry's PUT to its occurrence) or a bodiless GET whose 200 reads as the
+# write's success. Any request at the Location counts, whatever its method.
+
+
+def _write_redirect_request(base: str, method: str, path: str) -> ExecutorRequest:
+    return ExecutorRequest(
+        method=method,
+        url=f"{base}{path}",
+        headers={
+            "User-Agent": "basecamp-executor-conformance",
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+        },
+        body=RequestBody.from_bytes(b'{"name":"redirected"}', content_type="application/json"),
+        idempotent=method == "PUT",
+        operation=OperationInfo(service="conformance", operation=f"Redirected{method}", is_mutation=True),
+    )
+
+
+def _write_redirect_failures(
+    method: str, status: int, answer: object, error: BaseException | None, sent: int, followed: int
+) -> list[str]:
+    failures: list[str] = []
+    if isinstance(error, BasecampError) and error.code == "api_error" and error.http_status == status:
+        # The SDK's own verdict on the 3xx (a wrapped default stack's, say):
+        # the redirect came back, as an error rather than a response.
+        pass
+    elif error is not None:
+        failures.append(f"{method} answered {status}: executor raised {error!r} instead of returning the {status}")
+    elif not isinstance(answer, ExecutorResponse):
+        failures.append(f"{method} answered {status}: executor returned {type(answer).__name__}, not the {status}")
+    elif answer.status != status:
+        failures.append(f"{method} answered {status}: executor returned {answer.status}, not the {status}")
+    if sent != 1:
+        failures.append(f"{method} answered {status} reached the server {sent} times, not once")
+    if followed != 0:
+        failures.append(
+            f"{method} answered {status} was followed: {followed} request(s) reached its Location; "
+            "a write's redirect is returned, never followed"
+        )
+    return failures
+
+
+def _client_write_redirect_failures(error: BaseException | None, calls: int, sent: int, followed: int) -> list[str]:
+    failures: list[str] = []
+    if error is None:
+        failures.append("client: a project update answered 302 succeeded")
+    elif isinstance(error, BasecampError):
+        if error.code != "api_error" or error.http_status != 302:
+            failures.append(
+                f"client: a project update answered 302 surfaced as {error.code} (HTTP {_status_text(error)}), "
+                "not api_error 302"
+            )
+    else:
+        failures.append(f"client: a project update answered 302 raised {error!r}, not api_error 302")
+    if calls != 1:
+        failures.append(f"client: {calls} executes for one update, not 1")
+    if sent != 1:
+        failures.append(f"client: the update reached the server {sent} times, not once")
+    if followed != 0:
+        failures.append(f"client: the update's 302 was followed: {followed} request(s) reached its Location")
+    return failures
+
+
+# error-keeps-stored: a read stored, then the same read answered 503 (then
+# 500), through a client, as observe reads: networkOnly to fetch, cacheOnly to
+# read what is stored. Python has no cache-policy value, so each is the
+# Cache-Control header the SDK's "No SDK store" path sets for that policy
+# (SPEC section 13): no-cache for networkOnly, only-if-cached for cacheOnly, as
+# cache-miss expresses its cache-only read. The 5xx surfaces as api_error and
+# leaves the stored copy alone (SPEC section 13 "Request Executor" rule 3): an
+# executor that answered the cache-only read before the 5xx answers it the
+# same after, not with the error and not with a miss. One that stores nothing
+# (a cache-only miss after the first read) must still miss after the 5xx, not
+# serve the error it stored.
+
+
+def _network_only() -> RequestOptions:
+    return RequestOptions(headers={"Cache-Control": "no-cache"})
+
+
+def _cache_only() -> RequestOptions:
+    return RequestOptions(headers={"Cache-Control": "only-if-cached"})
+
+
+#: What a cache-only read through a client came back with: ("hit", name),
+#: ("miss", "") or ("other", what happened).
+_CachedRead = tuple[str, str]
+
+
+def _cached_read(project: object, error: BaseException | None) -> _CachedRead:
+    if error is None:
+        name = project.get("name") if isinstance(project, dict) else None
+        return ("hit", str(name))
+    if isinstance(error, BasecampError) and error.code == "cache_miss":
+        return ("miss", "")
+    if isinstance(error, BasecampError):
+        return ("other", f"surfaced {error.code} (HTTP {_status_text(error)})")
+    return ("other", f"raised {error!r}")
+
+
+def _first_read_failures(project: object, error: BaseException | None) -> list[str]:
+    if error is not None:
+        raise _Failed(f"the first read failed: {error!r}")
+    name = project.get("name") if isinstance(project, dict) else project
+    return [] if name == _STORED_NAME else [f"the first read came back as {name}"]
+
+
+def _stores(read: _CachedRead, failures: list[str]) -> bool:
+    """Whether the first cache-only read hit; anything but a hit or a miss ends the case."""
+    kind, what = read
+    if kind == "hit":
+        if what != _STORED_NAME:
+            failures.append(f"the cache-only read after the first read came back as {what}")
+        return True
+    if kind == "miss":
+        return False
+    failures.append(f"the cache-only read after the first read {what}, not the stored copy or cache_miss")
+    raise _Failed("; ".join(failures))
+
+
+def _failing_read_failures(status: int, error: BaseException | None) -> list[str]:
+    if error is None:
+        return [f"{status}: the read answered {status} succeeded"]
+    if not isinstance(error, BasecampError):
+        return [f"{status}: the read raised {error!r}, not api_error {status}"]
+    if error.code != "api_error" or error.http_status != status:
+        return [f"{status}: the read surfaced {error.code} (HTTP {_status_text(error)}), not api_error {status}"]
+    return []
+
+
+def _after_failure_failures(status: int, read: _CachedRead, stores: bool) -> list[str]:
+    kind, what = read
+    if kind == "hit":
+        if stores and what == _STORED_NAME:
+            return []
+        return [f"{status}: the cache-only read after it came back as {what}, not the stored copy"]
+    if kind == "miss":
+        if not stores:
+            return []
+        return [
+            f"{status}: the cache-only read after it missed: the {status} removed the stored copy, "
+            "which a 5xx leaves alone"
+        ]
+    return [f"{status}: the cache-only read after it {what}: the {status} replaced the stored copy"]
+
+
+# redirected-read-whole: a download's hop 1 (SPEC section 14) as the SDK sends
+# it (a GET carrying only User-Agent, default policy, the download's operation
+# and retry policy), answered with a long-lived 302 and no body to a file on
+# the same origin, executed three times, so an executor that stores the first
+# answer serves the later ones from its store. Each answer is the redirect
+# itself (the SDK reads its Location and fetches the file) or the file (the
+# executor followed it). A 2xx with any other body is what the SDK hands the
+# caller as the file: an executor that keeps the redirect's empty body under
+# the download's URL as a 2xx serves an empty file.
+
+_DOWNLOAD_READS = 3
+
+
+def _download_request(base: str) -> ExecutorRequest:
+    config = _config(base)
+    return ExecutorRequest(
+        method="GET",
+        url=f"{base}{_DOWNLOAD_PATH}",
+        headers={"User-Agent": "basecamp-executor-conformance"},
+        idempotent=True,
+        operation=_DOWNLOAD_INFO,
+        operation_id="DownloadURL",
+        retry_policy=retry_policy_for({}, "GET", download=True, cap=config.max_retries, base_delay=config.base_delay),
+    )
+
+
+def _download_read_failures(read: int, answer: object, error: BaseException | None) -> list[str]:
+    label = f"read {read}"
+    if error is not None:
+        return [f"{label}: execute raised {error!r}"]
+    if not isinstance(answer, ExecutorResponse):
+        return [f"{label}: execute returned {type(answer).__name__}"]
+    status = answer.status
+    if 300 <= status <= 399:
+        location = _headers(answer).get("location", "")
+        if not location.endswith(_DOWNLOAD_FILE_PATH):
+            return [
+                f"{label}: returned {status} with Location {location or 'missing'}, not the redirect the server sent"
+            ]
+        return []
+    if 200 <= status <= 299:
+        body = bytes(answer.body or b"")
+        if body != _DOWNLOAD_FILE:
+            return [
+                f"{label}: returned {status} with {len(body)} bytes that are not the file; "
+                f"a redirect's empty body kept as a {status} is handed to the caller as the file"
+            ]
+        return []
+    return [f"{label}: returned {status}, not the redirect or the file"]
+
+
 def _run(name: str, fn: Callable[[], None]) -> CaseResult:
     try:
         fn()
@@ -737,12 +1025,76 @@ def run_executor_conformance(executor: Any) -> ExecutorConformanceReport:
                 before = len(state.sent(_PROBE_PATH))
                 _check_revalidated(state, which, before, executor.execute(_get(base, _PROBE_PATH)))
 
+        def write_redirect() -> None:
+            failures: list[str] = []
+            for method, path, status in _WRITE_REDIRECTS:
+                landed, sent = state.count(_LANDED_PATH), state.count(path)
+                answer: object = None
+                error: BaseException | None = None
+                try:
+                    answer = executor.execute(_write_redirect_request(base, method, path))
+                except Exception as e:  # noqa: BLE001
+                    error = e
+                failures += _write_redirect_failures(
+                    method, status, answer, error, state.count(path) - sent, state.count(_LANDED_PATH) - landed
+                )
+            counting = _CountingSync(executor)
+            client = Client(executor=counting, config=_config(base)).for_account(str(_WRITE_REDIRECT_ACCOUNT))
+            landed, sent = state.count(_LANDED_PATH), state.count(_WRITE_REDIRECT_CLIENT_PATH)
+            failure: BaseException | None = None
+            try:
+                client.projects.update(project_id=_WRITE_REDIRECT_ACCOUNT, name="redirected")
+            except Exception as e:  # noqa: BLE001
+                failure = e
+            failures += _client_write_redirect_failures(
+                failure,
+                counting.calls,
+                state.count(_WRITE_REDIRECT_CLIENT_PATH) - sent,
+                state.count(_LANDED_PATH) - landed,
+            )
+            _check_none(failures)
+
+        def error_keeps_stored() -> None:
+            projects = account(executor).projects
+
+            def read(options: RequestOptions) -> tuple[object, BaseException | None]:
+                try:
+                    return projects.get(project_id=_STORED_PROJECT, request_options=options), None
+                except Exception as e:  # noqa: BLE001
+                    return None, e
+
+            try:
+                failures = _first_read_failures(*read(_network_only()))
+                stores = _stores(_cached_read(*read(_cache_only())), failures)
+                for status in _FAILING_STATUSES:
+                    state.failing_status = status
+                    failures += _failing_read_failures(status, read(_network_only())[1])
+                    failures += _after_failure_failures(status, _cached_read(*read(_cache_only())), stores)
+            finally:
+                state.failing_status = None
+            _check_none(failures)
+
+        def redirected_read_whole() -> None:
+            failures: list[str] = []
+            for read in range(1, _DOWNLOAD_READS + 1):
+                answer: object = None
+                error: BaseException | None = None
+                try:
+                    answer = executor.execute(_download_request(base))
+                except Exception as e:  # noqa: BLE001
+                    error = e
+                failures += _download_read_failures(read, answer, error)
+            _check_none(failures)
+
         results.append(_run("sends-as-given", sends))
         results.append(_run("statuses-pass-through", statuses))
         results.append(_run("non-idempotent-once", once))
+        results.append(_run("write-redirect-not-followed", write_redirect))
         results.append(_run("cache-miss", cache_miss))
-        results.append(_run("streaming-body", streaming))
         results.append(_run("revalidation", revalidation))
+        results.append(_run("error-keeps-stored", error_keeps_stored))
+        results.append(_run("redirected-read-whole", redirected_read_whole))
+        results.append(_run("streaming-body", streaming))
 
         def errors_pass_through() -> None:
             # The suite's executor, not the app's: this checks the SDK side
@@ -922,9 +1274,71 @@ async def run_executor_conformance_async(executor: Any) -> ExecutorConformanceRe
             finally:
                 state.release.set()
 
+        async def write_redirect() -> None:
+            failures: list[str] = []
+            for method, path, status in _WRITE_REDIRECTS:
+                landed, sent = state.count(_LANDED_PATH), state.count(path)
+                answer: object = None
+                error: BaseException | None = None
+                try:
+                    answer = await executor.execute(_write_redirect_request(base, method, path))
+                except Exception as e:  # noqa: BLE001
+                    error = e
+                failures += _write_redirect_failures(
+                    method, status, answer, error, state.count(path) - sent, state.count(_LANDED_PATH) - landed
+                )
+            counting = _CountingAsync(executor)
+            client = AsyncClient(executor=counting, config=_config(base)).for_account(str(_WRITE_REDIRECT_ACCOUNT))
+            landed, sent = state.count(_LANDED_PATH), state.count(_WRITE_REDIRECT_CLIENT_PATH)
+            failure: BaseException | None = None
+            try:
+                await client.projects.update(project_id=_WRITE_REDIRECT_ACCOUNT, name="redirected")
+            except Exception as e:  # noqa: BLE001
+                failure = e
+            failures += _client_write_redirect_failures(
+                failure,
+                counting.calls,
+                state.count(_WRITE_REDIRECT_CLIENT_PATH) - sent,
+                state.count(_LANDED_PATH) - landed,
+            )
+            _check_none(failures)
+
+        async def error_keeps_stored() -> None:
+            projects = account(executor).projects
+
+            async def read(options: RequestOptions) -> tuple[object, BaseException | None]:
+                try:
+                    return await projects.get(project_id=_STORED_PROJECT, request_options=options), None
+                except Exception as e:  # noqa: BLE001
+                    return None, e
+
+            try:
+                failures = _first_read_failures(*await read(_network_only()))
+                stores = _stores(_cached_read(*await read(_cache_only())), failures)
+                for status in _FAILING_STATUSES:
+                    state.failing_status = status
+                    failures += _failing_read_failures(status, (await read(_network_only()))[1])
+                    failures += _after_failure_failures(status, _cached_read(*await read(_cache_only())), stores)
+            finally:
+                state.failing_status = None
+            _check_none(failures)
+
+        async def redirected_read_whole() -> None:
+            failures: list[str] = []
+            for read in range(1, _DOWNLOAD_READS + 1):
+                answer: object = None
+                error: BaseException | None = None
+                try:
+                    answer = await executor.execute(_download_request(base))
+                except Exception as e:  # noqa: BLE001
+                    error = e
+                failures += _download_read_failures(read, answer, error)
+            _check_none(failures)
+
         results.append(await run("sends-as-given", sends))
         results.append(await run("statuses-pass-through", statuses))
         results.append(await run("non-idempotent-once", once))
+        results.append(await run("write-redirect-not-followed", write_redirect))
         results.append(await run("cache-miss", cache_miss))
 
         async def revalidation() -> None:
@@ -942,8 +1356,10 @@ async def run_executor_conformance_async(executor: Any) -> ExecutorConformanceRe
                 before = len(state.sent(_PROBE_PATH))
                 _check_revalidated(state, which, before, await executor.execute(_get(base, _PROBE_PATH)))
 
-        results.append(await run("streaming-body", streaming))
         results.append(await run("revalidation", revalidation))
+        results.append(await run("error-keeps-stored", error_keeps_stored))
+        results.append(await run("redirected-read-whole", redirected_read_whole))
+        results.append(await run("streaming-body", streaming))
 
         async def errors_pass_through() -> None:
             # The suite's executor, not the app's: this checks the SDK side
