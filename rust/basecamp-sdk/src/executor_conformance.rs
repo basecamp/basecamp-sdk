@@ -815,7 +815,12 @@ async fn cached_read(account: &crate::AccountClient) -> CachedRead {
 /// (a cache-only miss after the first read) must still miss after the 5xx, not serve the
 /// error it stored.
 async fn error_keeps_stored(server: &Server, account: &Account) -> CaseReport {
-    let stored = || Reply::new(200).etag(STORED_ETAG).body(STORED);
+    let stored = || {
+        Reply::new(200)
+            .etag(STORED_ETAG)
+            .header("Cache-Control", "max-age=3600")
+            .body(STORED)
+    };
     server.script(STORED_PATH, stored());
     let failures = match account {
         Err(error) => vec![format!(
@@ -922,6 +927,12 @@ async fn redirected_read_whole(server: &Server, executor: &Arc<dyn RequestExecut
             vec!["the case URL could not be built".into()],
         );
     };
+    let Ok(file_url) = server.base.join(DOWNLOAD_FILE_PATH) else {
+        return report(
+            "redirected-read-whole",
+            vec!["the case URL could not be built".into()],
+        );
+    };
     let request = match crate::download::hop_one_request(
         &url,
         Config::default().max_retries,
@@ -952,7 +963,15 @@ async fn redirected_read_whole(server: &Server, executor: &Arc<dyn RequestExecut
                     .get(crate::http::header::LOCATION)
                     .and_then(|value| value.to_str().ok())
                     .unwrap_or_default();
-                if !location.ends_with(DOWNLOAD_FILE_PATH) {
+                // The redirect as the server sent it: a 302 whose Location, resolved against
+                // hop 1's URL, is the file on this origin.
+                let leads_to_file = url.join(location).is_ok_and(|target| {
+                    target.scheme() == file_url.scheme()
+                        && target.host_str() == file_url.host_str()
+                        && target.port_or_known_default() == file_url.port_or_known_default()
+                        && target.path() == file_url.path()
+                });
+                if status != 302 || location.is_empty() || !leads_to_file {
                     failures.push(format!(
                         "{label}: returned {status} with Location {}, not the redirect the server sent",
                         if location.is_empty() { "missing" } else { location }

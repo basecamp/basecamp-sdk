@@ -2193,6 +2193,51 @@ mod conformance {
         );
     }
 
+    /// Answers the download's hop 1 with a redirect other than the one the server sent: a 302
+    /// to another path ending in the file's, or a 307 to the right one.
+    struct RewritesHopOne(StatusCode, &'static str);
+
+    #[async_trait]
+    impl RequestExecutor for RewritesHopOne {
+        async fn execute(
+            &self,
+            request: ExecutorRequest,
+        ) -> Result<ExecutorResponse, ExecutorError> {
+            if request.url.path() != "/download/hop1" {
+                return default_executor().execute(request).await;
+            }
+            let mut headers = basecamp_sdk::http::HeaderMap::new();
+            headers.insert(
+                basecamp_sdk::http::header::LOCATION,
+                HeaderValue::from_static(self.1),
+            );
+            Ok(ExecutorResponse::new(self.0, headers, Bytes::new()))
+        }
+    }
+
+    #[tokio::test]
+    async fn the_suite_catches_a_hop_one_redirect_the_server_did_not_send() {
+        for (status, location) in [
+            (StatusCode::FOUND, "/elsewhere/download/file"),
+            (StatusCode::TEMPORARY_REDIRECT, "/download/file"),
+        ] {
+            let report = executor_conformance::run(RewritesHopOne(status, location)).await;
+            let expected: Vec<String> = (1..=3)
+                .map(|read| {
+                    format!(
+                        "read {read}: returned {} with Location {location}, not the redirect the server sent",
+                        status.as_u16()
+                    )
+                })
+                .collect();
+            assert_eq!(
+                report.case("redirected-read-whole").unwrap().failures,
+                expected,
+                "{report}"
+            );
+        }
+    }
+
     /// What a [`StoringExecutor`] keeps of a GET's answer.
     #[derive(Clone, Copy, PartialEq)]
     enum Keeps {
