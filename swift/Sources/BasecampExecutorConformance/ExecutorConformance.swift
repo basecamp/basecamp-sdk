@@ -526,8 +526,9 @@ private struct Suite {
 
     /// A write answered by a same-origin redirect, direct (a PUT answered
     /// 302, a POST answered 307) and through a client (a project update
-    /// answered 302). The executor returns the 3xx and sends nothing to its
-    /// Location (SPEC §13 "Request Executor" rule 4, "Redirect Handling"): a
+    /// answered 302). The executor returns the 3xx (or throws the SDK's own
+    /// `api_error` carrying it, a wrapped default executor's verdict) and
+    /// sends nothing to its Location (SPEC §13 "Request Executor" rule 4, "Redirect Handling"): a
     /// followed write is a different write (bc3 302s a recurring entry's PUT
     /// to its occurrence) or a bodiless GET whose 200 reads as the write's
     /// success. Any request at the Location counts, whatever its method.
@@ -546,6 +547,10 @@ private struct Suite {
                 if response.status != status {
                     failures.append("\(method) answered \(status): executor returned \(response.status), not the \(status)")
                 }
+            } catch let error as BasecampError where conformanceCode(error) == "api_error" && error.httpStatusCode == status {
+                // The SDK's own verdict on an unfollowed write redirect (a
+                // wrapped default executor's; TypeScript's rejects rather
+                // than resolves), which a client surfaces as it is.
             } catch {
                 failures.append("\(method) answered \(status): executor threw \(error) instead of returning the \(status)")
             }

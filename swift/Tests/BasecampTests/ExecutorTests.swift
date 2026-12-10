@@ -548,6 +548,11 @@ final class ExecutorTests: XCTestCase {
         XCTAssertTrue(failures.contains { $0.hasPrefix("client:") && $0.contains("was followed") }, report.description)
     }
 
+    func testAnExecutorThatThrowsTheSDKsApiErrorForAWritesRedirectPassesWriteRedirectNotFollowed() async throws {
+        let report = await ExecutorConformance.run(ThrowsOnWriteRedirect(DefaultExecutor(accessToken: "conformance-token", userAgent: "conformance")))
+        XCTAssertEqual(report["write-redirect-not-followed"]?.passed, true, report.description)
+    }
+
     func testTheDefaultExecutorWithItsStoreAnswersFromItThroughA5xx() async throws {
         let executor = CacheOnlyRecorder(DefaultExecutor(
             accessToken: "conformance-token", userAgent: "conformance", config: BasecampConfig(enableCache: true)))
@@ -1501,6 +1506,22 @@ private struct FollowsRedirects: RequestExecutor {
                 operation: current.operation, method: current.method, url: next, headers: current.headers,
                 body: current.body, idempotent: current.idempotent, requestOptions: current.requestOptions)
             response = try await inner.execute(current)
+        }
+        return response
+    }
+}
+
+/// Throws the SDK's own api_error, carrying the status, for a 3xx answering
+/// a write, as TypeScript's default executor rejects one.
+private struct ThrowsOnWriteRedirect: RequestExecutor {
+    let inner: any RequestExecutor
+    init(_ inner: any RequestExecutor) { self.inner = inner }
+    func execute(_ request: ExecutorRequest) async throws -> ExecutorResponse {
+        let response = try await inner.execute(request)
+        if (300...399).contains(response.status), request.method != "GET", request.method != "HEAD" {
+            throw BasecampError.api(
+                message: "redirect not followed", httpStatus: response.status, hint: nil, requestId: nil,
+                decodeFailure: nil, retryAfterSeconds: nil)
         }
         return response
     }
