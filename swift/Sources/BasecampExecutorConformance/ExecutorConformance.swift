@@ -549,7 +549,7 @@ private struct Suite {
                 }
             } catch let error as BasecampError where conformanceCode(error) == "api_error" && error.httpStatusCode == status {
                 // The SDK's own verdict on an unfollowed write redirect (a
-                // wrapped default executor's; TypeScript's rejects rather
+                // wrapped default executor's; TypeScript's and Kotlin's reject rather
                 // than resolves), which a client surfaces as it is.
             } catch {
                 failures.append("\(method) answered \(status): executor threw \(error) instead of returning the \(status)")
