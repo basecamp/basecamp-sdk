@@ -18,7 +18,6 @@ import (
 	"cmp"
 	"context"
 	"fmt"
-	"net/http"
 	"slices"
 	"time"
 )
@@ -138,7 +137,7 @@ func mergeUpcomingSchedule(windowStart time.Time, entries, occurrences []Upcomin
 		{"assignables", assignables == nil},
 	} {
 		if member.missing {
-			return nil, ErrAPI(http.StatusOK, "upcoming schedule response has no "+member.name+" array")
+			return nil, upcomingMalformed("has no " + member.name + " array")
 		}
 	}
 	items := make([]upcomingMergeItem, 0, len(entries)+len(occurrences))
@@ -148,7 +147,7 @@ func mergeUpcomingSchedule(windowStart time.Time, entries, occurrences []Upcomin
 			// so the decoder has not refused them; refuse them here rather than
 			// sort them as the year 1.
 			if entry.StartsAt.IsZero() && !entry.StartsAt.DateOnly() {
-				return nil, ErrAPI(http.StatusOK, fmt.Sprintf("upcoming schedule entry %d: starts_at is neither a date nor a timestamp", entry.Id))
+				return nil, upcomingMalformed(fmt.Sprintf("entry %d has a starts_at that is neither a date nor a timestamp", entry.Id))
 			}
 			items = append(items, upcomingMergeItem{
 				entry:    entry,
@@ -183,4 +182,15 @@ func mergeUpcomingSchedule(windowStart time.Time, entries, occurrences []Upcomin
 	kept := make([]UpcomingAssignable, len(assignables))
 	copy(kept, assignables)
 	return &MergedUpcomingSchedule{ScheduleEntries: merged, Assignables: kept}, nil
+}
+
+// upcomingMalformed is the statusless api_error for a 2xx upcoming schedule
+// the merge cannot read whole. Statusless by SPEC §6: the transport succeeded,
+// so no HTTP status describes it, and re-requesting cannot repair the body.
+func upcomingMalformed(what string) error {
+	return &Error{
+		Code:      CodeAPI,
+		Message:   truncate("the upcoming schedule " + what),
+		Retryable: false,
+	}
 }

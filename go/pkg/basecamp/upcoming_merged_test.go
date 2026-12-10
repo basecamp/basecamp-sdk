@@ -238,8 +238,8 @@ func TestUpcomingScheduleMerged_MissingArrayFails(t *testing.T) {
 					t.Fatalf("expected an error, got %s", mergedOrder(result))
 				}
 				var apiErr *Error
-				if !errors.As(err, &apiErr) || apiErr.Code != CodeAPI {
-					t.Fatalf("expected an api_error, got %v", err)
+				if !errors.As(err, &apiErr) || apiErr.Code != CodeAPI || apiErr.HTTPStatus != 0 || apiErr.Retryable {
+					t.Fatalf("expected a statusless, non-retryable api_error, got %#v", err)
 				}
 			})
 		}
