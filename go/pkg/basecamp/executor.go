@@ -223,8 +223,8 @@ func downloadRetryOn() []int {
 	return []int{http.StatusTooManyRequests, http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout}
 }
 
-// isDownloadHop reports whether req is download hop 1 (DownloadURL's or
-// UploadsService.Download's), by what it says it is rather than by the
+// isDownloadHop reports whether req is download hop 1 (DownloadURL's,
+// ResolveDownloadURL's or UploadsService.Download's), by what it says it is rather than by the
 // context it arrives on: the mark the SDK set on it, or, for a request a
 // wrapper rebuilt from its exported fields, the operation it belongs to and
 // no generated operation (Uploads.Download's metadata read has one).
@@ -236,7 +236,7 @@ func (req *ExecutorRequest) isDownloadHop() bool {
 		return false
 	}
 	op := req.Operation
-	return op.Service == "Account" && op.Operation == "DownloadURL" ||
+	return op.Service == "Account" && (op.Operation == "DownloadURL" || op.Operation == "ResolveDownloadURL") ||
 		op.Service == "Uploads" && op.Operation == "Download"
 }
 
@@ -620,7 +620,7 @@ func (d *DefaultExecutor) Execute(ctx context.Context, req *ExecutorRequest) (*h
 	// The call's options are the request's, as a wrapper may have changed
 	// them, whatever the context it hands the request on under carries.
 	ctx = context.WithValue(ctx, requestOptionsKey{}, req.RequestOptions)
-	doer := &etagDoer{client: c, next: c.httpClient}
+	var doer generated.HttpRequestDoer = &etagDoer{client: c, next: c.httpClient}
 	// Download hop 1 is recognised from the request itself, so a wrapper
 	// that hands it on under a context of its own is still served right: it
 	// never follows a redirect (the SDK's hop 2 fetches the Location, without
@@ -632,7 +632,10 @@ func (d *DefaultExecutor) Execute(ctx context.Context, req *ExecutorRequest) (*h
 		// No client-level timeout, as on the direct path: a direct 2xx is
 		// the file, streamed for as long as the caller reads it.
 		noFollow.Timeout = 0
-		doer = &etagDoer{client: c, next: &noFollow}
+		// A direct 2xx is a file even when it is JSON with an ETag. The
+		// API cache would read and retain it before the caller can stream
+		// it (or ResolveDownloadURL can close it unread).
+		doer = &noFollow
 	}
 	refreshed := false
 	for attempt := 1; ; attempt++ {

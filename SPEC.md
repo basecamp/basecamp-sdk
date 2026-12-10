@@ -3415,7 +3415,11 @@ is permitted only after an HTTP API hop and for localhost or a configured develo
 host (§9). Failures render none of the location, including its path. A direct 2xx
 response means no independent storage URL exists (local disk storage, for example):
 close it unread and return `usage`, directing callers to stream with `DownloadURL`.
-API errors retain their own status and hop-1 retry policy.
+API errors retain their own status and hop-1 retry policy. Go's default executor
+recognizes resolution as a download hop even when a wrapper reconstructs its request
+from exported fields and changes context. Download hops bypass the API ETag cache:
+a direct JSON file with an ETag must remain unread, not buffered or cached before
+resolution can refuse it or the streaming download's caller can read it.
 
 The URL is a bearer capability (§9): hand it only to the intended recipient, never
 log it, and fetch promptly. Basecamp determines the expiry; do not invent a lifetime
