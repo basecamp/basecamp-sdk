@@ -1277,6 +1277,11 @@ string StreamTicket
 @sensitive
 string StreamTicketUrl
 
+/// The push token APNs or FCM issued for one install of an app: whoever holds
+/// it can address pushes to that install. Sensitive so SDK logging redacts it.
+@sensitive
+string PushToken
+
 @sensitive
 string EmailAddress
 
@@ -14910,7 +14915,8 @@ structure CreateDeviceInput {
 
   /// The push token APNs or FCM issued for this install.
   @required
-  token: String
+  @basecampSensitive(category: "credential", redact: true)
+  token: PushToken
 
   /// Which push service `token` belongs to.
   @required
@@ -14988,7 +14994,8 @@ structure UpdateDeviceInput {
   name: String
 
   /// The push token APNs or FCM issued for this install.
-  token: String
+  @basecampSensitive(category: "credential", redact: true)
+  token: PushToken
 
   /// Which push service `token` belongs to.
   platform: DevicePlatform
@@ -15056,7 +15063,8 @@ structure Device {
 
   /// The push token for `platform`'s service.
   @required
-  token: String
+  @basecampSensitive(category: "credential", redact: true)
+  token: PushToken
 
   /// Which push service `token` belongs to. Null on a row registered before
   /// bc3 required it.

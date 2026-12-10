@@ -1672,7 +1672,7 @@ pub struct CreateDeviceRequestContent {
     /// The device's name as the person would recognize it ("Annie's iPhone").
     pub name: String,
     /// The push token APNs or FCM issued for this install.
-    pub token: String,
+    pub token: SensitiveString,
     /// Which push service `token` belongs to.
     pub platform: DevicePlatform,
     /// A stable identifier the app keeps for this install; the upsert key.
@@ -1684,13 +1684,13 @@ impl CreateDeviceRequestContent {
     /// A `String` member accepts anything `Into<String>`.
     pub fn new(
         name: impl Into<String>,
-        token: impl Into<String>,
+        token: SensitiveString,
         platform: DevicePlatform,
         uuid: impl Into<String>,
     ) -> Self {
         Self {
             name: name.into(),
-            token: token.into(),
+            token,
             platform,
             uuid: uuid.into(),
         }
@@ -2925,7 +2925,7 @@ pub struct Device {
     /// `name`.
     pub name: String,
     /// The push token for `platform`'s service.
-    pub token: String,
+    pub token: SensitiveString,
     /// Which push service `token` belongs to. Null on a row registered before
     /// bc3 required it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -10920,7 +10920,7 @@ pub struct UpdateDeviceRequestContent {
     pub name: Option<String>,
     /// The push token APNs or FCM issued for this install.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub token: Option<String>,
+    pub token: Option<SensitiveString>,
     /// Which push service `token` belongs to.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub platform: Option<DevicePlatform>,

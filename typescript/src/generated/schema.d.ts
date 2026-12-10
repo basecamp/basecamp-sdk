@@ -5723,7 +5723,10 @@ export interface components {
         CreateDeviceRequestContent: {
             /** @description The device's name as the person would recognize it ("Annie's iPhone"). */
             name: string;
-            /** @description The push token APNs or FCM issued for this install. */
+            /**
+             * Format: password
+             * @description The push token APNs or FCM issued for this install.
+             */
             token: string;
             /** @description Which push service `token` belongs to. */
             platform: components["schemas"]["DevicePlatform"];
@@ -6240,7 +6243,10 @@ export interface components {
              */
             user_id: number;
             name: string;
-            /** @description The push token for `platform`'s service. */
+            /**
+             * Format: password
+             * @description The push token for `platform`'s service.
+             */
             token: string;
             /**
              * @description Which push service `token` belongs to. Null on a row registered before
@@ -10373,7 +10379,10 @@ export interface components {
         UpdateDeviceRequestContent: {
             /** @description The device's name as the person would recognize it. */
             name?: string;
-            /** @description The push token APNs or FCM issued for this install. */
+            /**
+             * Format: password
+             * @description The push token APNs or FCM issued for this install.
+             */
             token?: string;
             /** @description Which push service `token` belongs to. */
             platform?: components["schemas"]["DevicePlatform"];

@@ -2208,7 +2208,7 @@ async fn internal_create_device_reaches_the_wire() {
         .internal()
         .create_device(&basecamp_sdk::models::CreateDeviceRequestContent::new(
             "Annie's iPhone",
-            "apns-device-token",
+            "apns-device-token".into(),
             basecamp_sdk::models::DevicePlatform::Ios,
             "7F2A3C1E-5B44-4D0B-9E61-2C8A1F0D3B77",
         ))
@@ -2229,7 +2229,7 @@ async fn internal_device_reads_a_legacy_row() {
     body["platform"] = serde_json::Value::Null;
     body["uuid"] = serde_json::Value::Null;
     Mock::given(method("GET"))
-        .and(path("/999/internal/devices/1_069_479_901.json"))
+        .and(path("/999/internal/devices/1069479901.json"))
         .respond_with(ResponseTemplate::new(200).set_body_json(body))
         .expect(1)
         .mount(&server)
@@ -2248,7 +2248,7 @@ async fn internal_device_reads_a_legacy_row() {
 async fn internal_update_device_sends_only_the_members_given() {
     let server = MockServer::start().await;
     Mock::given(method("PUT"))
-        .and(path("/999/internal/devices/1_069_479_901.json"))
+        .and(path("/999/internal/devices/1069479901.json"))
         .and(body_json(serde_json::json!({"token": "fresh-token"})))
         .respond_with(ResponseTemplate::new(204))
         .expect(1)
@@ -2259,7 +2259,7 @@ async fn internal_update_device_sends_only_the_members_given() {
         .update_device(
             1_069_479_901,
             &basecamp_sdk::models::UpdateDeviceRequestContent {
-                token: Some("fresh-token".to_string()),
+                token: Some("fresh-token".into()),
                 ..Default::default()
             },
         )
@@ -2271,7 +2271,7 @@ async fn internal_update_device_sends_only_the_members_given() {
 async fn internal_delete_device_reaches_the_wire() {
     let server = MockServer::start().await;
     Mock::given(method("DELETE"))
-        .and(path("/999/internal/devices/1_069_479_901.json"))
+        .and(path("/999/internal/devices/1069479901.json"))
         .respond_with(ResponseTemplate::new(204))
         .expect(1)
         .mount(&server)
@@ -2295,7 +2295,7 @@ async fn internal_create_device_maps_an_untrusted_client_to_auth() {
         .internal()
         .create_device(&basecamp_sdk::models::CreateDeviceRequestContent::new(
             "Annie's iPhone",
-            "t",
+            "t".into(),
             basecamp_sdk::models::DevicePlatform::Ios,
             "u",
         ))

@@ -1010,7 +1010,12 @@
           },
           "token": {
             "description": "The push token APNs or FCM issued for this install.",
-            "type": "string"
+            "format": "password",
+            "type": "string",
+            "x-basecamp-sensitive": {
+              "category": "credential",
+              "redact": true
+            }
           },
           "uuid": {
             "description": "A stable identifier the app keeps for this install; the upsert key.",
@@ -15208,7 +15213,12 @@
           },
           "token": {
             "description": "The push token APNs or FCM issued for this install.",
-            "type": "string"
+            "format": "password",
+            "type": "string",
+            "x-basecamp-sensitive": {
+              "category": "credential",
+              "redact": true
+            }
           },
           "uuid": {
             "description": "The install's stable identifier, the key CreateDevice upserts on.",

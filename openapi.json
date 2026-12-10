@@ -37127,7 +37127,12 @@
           },
           "token": {
             "type": "string",
-            "description": "The push token APNs or FCM issued for this install."
+            "description": "The push token APNs or FCM issued for this install.",
+            "format": "password",
+            "x-basecamp-sensitive": {
+              "category": "credential",
+              "redact": true
+            }
           },
           "platform": {
             "$ref": "#/components/schemas/DevicePlatform",
@@ -38199,7 +38204,12 @@
           },
           "token": {
             "type": "string",
-            "description": "The push token for `platform`'s service."
+            "description": "The push token for `platform`'s service.",
+            "format": "password",
+            "x-basecamp-sensitive": {
+              "category": "credential",
+              "redact": true
+            }
           },
           "platform": {
             "anyOf": [
@@ -47447,7 +47457,12 @@
           },
           "token": {
             "type": "string",
-            "description": "The push token APNs or FCM issued for this install."
+            "description": "The push token APNs or FCM issued for this install.",
+            "format": "password",
+            "x-basecamp-sensitive": {
+              "category": "credential",
+              "redact": true
+            }
           },
           "platform": {
             "$ref": "#/components/schemas/DevicePlatform",
