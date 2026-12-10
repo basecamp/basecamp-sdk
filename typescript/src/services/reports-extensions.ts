@@ -390,9 +390,9 @@ function parseStart(entry: unknown, operation: string): ReturnType<typeof parseF
       ? (entry as Record<string, unknown>)
       : undefined;
   const startsAt = record?.["starts_at"];
-  if (record === undefined || typeof record["id"] !== "number" || typeof startsAt !== "string") {
+  if (record === undefined || !Number.isInteger(record["id"]) || typeof startsAt !== "string") {
     throw Errors.apiError(
-      `${operation} answered a schedule entry without a numeric id and a starts_at`,
+      `${operation} answered a schedule entry without an integer id and a starts_at`,
       undefined,
       { retryable: false, hint: MALFORMED_HINT },
     );

@@ -263,6 +263,19 @@ describe("ReportsService merged upcoming schedule", () => {
     expect(requests).toHaveLength(1);
   });
 
+  it.each([1.5, "1"])("fails an entry id of %j as a statusless api_error", async (id) => {
+    serve(UPCOMING, {
+      schedule_entries: [{ ...entry(1, "2026-06-02", 1), id }],
+      recurring_schedule_entry_occurrences: [],
+      assignables: [],
+    });
+
+    const err = await client.reports.upcomingMerged("2026-06-01", "2026-06-30").catch((e: unknown) => e);
+
+    expect(err).toBeInstanceOf(BasecampError);
+    expect((err as BasecampError).code).toBe("api_error");
+  });
+
   it("carries the caller's request options to the read unchanged, under the read's own hook identity", async () => {
     const seen: Headers[] = [];
     const operations: string[] = [];
