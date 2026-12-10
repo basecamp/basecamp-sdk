@@ -180,7 +180,7 @@ class ReportsMergedUpcomingTest < Minitest::Test
       end
     end
 
-    assert_not_requested :any, %r{basecampapi\.com}
+    assert_not_requested :any, /.*/
   end
 
   # window_ends_on is the server's to judge.

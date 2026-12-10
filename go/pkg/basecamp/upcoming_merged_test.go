@@ -245,3 +245,29 @@ func TestUpcomingScheduleMerged_MissingArrayFails(t *testing.T) {
 		}
 	}
 }
+
+// A member of the wrong JSON type, or an entry with no id (which a plain
+// int64 decodes to 0), is refused the same way as a missing array.
+func TestUpcomingScheduleMerged_MalformedBodyFails(t *testing.T) {
+	entry := func(id string) string {
+		return `{"id":` + id + `,"status":"active","visible_to_clients":false,"url":"u","app_url":"a","type":"ScheduleEntry","summary":"s","all_day":false,"recurring":false,"starts_at":"2026-06-02T10:00:00Z","ends_at":"2026-06-02T11:00:00Z","creator":{"id":1,"name":"n","avatar_url":"x"},"participants":[],"bucket":{"id":1,"name":"b"},"comments_count":0}`
+	}
+	cases := map[string]string{
+		"object array": `{"schedule_entries":[],"recurring_schedule_entry_occurrences":[],"assignables":{}}`,
+		"absent id":    `{"schedule_entries":[` + strings.Replace(entry("1"), `"id":1,`, "", 1) + `],"recurring_schedule_entry_occurrences":[],"assignables":[]}`,
+		"null id":      `{"schedule_entries":[],"recurring_schedule_entry_occurrences":[` + entry("null") + `],"assignables":[]}`,
+	}
+	for name, body := range cases {
+		t.Run(name, func(t *testing.T) {
+			svc, _ := upcomingMergedServer(t, 200, []byte(body))
+			result, err := svc.UpcomingScheduleMerged(context.Background(), "2026-06-01", "2026-06-30")
+			if err == nil {
+				t.Fatalf("expected an error, got %s", mergedOrder(result))
+			}
+			var apiErr *Error
+			if !errors.As(err, &apiErr) || apiErr.Code != CodeAPI || apiErr.HTTPStatus != 0 || apiErr.Retryable {
+				t.Fatalf("expected a statusless, non-retryable api_error, got %#v", err)
+			}
+		})
+	}
+}

@@ -17,6 +17,8 @@ package basecamp
 import (
 	"cmp"
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"time"
@@ -69,7 +71,7 @@ func (s *ReportsService) UpcomingScheduleMerged(ctx context.Context, startDate, 
 	}
 	resp, err := s.UpcomingSchedule(ctx, startDate, endDate)
 	if err != nil {
-		return nil, err
+		return nil, upcomingReadError(err)
 	}
 	if resp == nil {
 		return nil, fmt.Errorf("unexpected empty response")
@@ -95,7 +97,7 @@ func (s *ReportsService) MyUpcomingScheduleMerged(ctx context.Context, startDate
 	}
 	resp, err := s.MyUpcomingSchedule(ctx, startDate, endDate)
 	if err != nil {
-		return nil, err
+		return nil, upcomingReadError(err)
 	}
 	if resp == nil {
 		return nil, fmt.Errorf("unexpected empty response")
@@ -143,6 +145,12 @@ func mergeUpcomingSchedule(windowStart time.Time, entries, occurrences []Upcomin
 	items := make([]upcomingMergeItem, 0, len(entries)+len(occurrences))
 	for _, list := range [][]UpcomingScheduleEntry{entries, occurrences} {
 		for _, entry := range list {
+			// Id is a plain int64, so an absent or null id decodes to 0. bc3
+			// ids are positive; refuse 0 rather than invent an identity and
+			// sort by it.
+			if entry.Id <= 0 {
+				return nil, upcomingMalformed("has an entry without a positive id")
+			}
 			// FlexibleTime decodes JSON null and "" to a zero time without error,
 			// so the decoder has not refused them; refuse them here rather than
 			// sort them as the year 1.
@@ -193,4 +201,21 @@ func upcomingMalformed(what string) error {
 		Message:   truncate("the upcoming schedule " + what),
 		Retryable: false,
 	}
+}
+
+// upcomingReadError passes the read's errors through unchanged, except a body
+// that does not decode (a member of the wrong JSON type, or not JSON at all),
+// which is the same statusless api_error as a missing array.
+func upcomingReadError(err error) error {
+	var syntaxErr *json.SyntaxError
+	var typeErr *json.UnmarshalTypeError
+	if errors.As(err, &syntaxErr) || errors.As(err, &typeErr) {
+		return &Error{
+			Code:      CodeAPI,
+			Message:   truncate(fmt.Sprintf("the upcoming schedule does not decode: %v", err)),
+			Retryable: false,
+			Cause:     err,
+		}
+	}
+	return err
 }
