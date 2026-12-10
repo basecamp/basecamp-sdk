@@ -159,6 +159,31 @@ class TestSyncUpcomingMerged:
             _account().reports.upcoming_merged(**WINDOW)
         assert route.call_count == 1
 
+    @pytest.mark.parametrize("key", ["schedule_entries", "recurring_schedule_entry_occurrences", "assignables"])
+    @pytest.mark.parametrize("missing", ["absent", "null", "object"])
+    @respx.mock
+    def test_a_missing_or_non_array_envelope_member_is_a_decode_error(self, key, missing):
+        body = _envelope()
+        if missing == "absent":
+            del body[key]
+        else:
+            body[key] = None if missing == "null" else {}
+        respx.get(UPCOMING_URL).mock(return_value=httpx.Response(200, json=body))
+
+        with pytest.raises(ApiError):
+            _account().reports.upcoming_merged(**WINDOW)
+
+    @respx.mock
+    def test_an_unparseable_starts_at_is_reported_bounded_and_unchained(self):
+        body = _envelope(entries=[_entry(1, "x" * 5000, 1)])
+        respx.get(UPCOMING_URL).mock(return_value=httpx.Response(200, json=body))
+
+        with pytest.raises(ApiError) as raised:
+            _account().reports.upcoming_merged(**WINDOW)
+        assert len(str(raised.value).encode()) <= 1024
+        assert raised.value.__cause__ is None
+        assert raised.value.__suppress_context__
+
     @pytest.mark.parametrize("bad_id", ["7", True, None, 7.0])
     @respx.mock
     def test_a_non_integer_id_is_a_decode_error(self, bad_id):

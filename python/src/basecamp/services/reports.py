@@ -24,7 +24,8 @@ import datetime
 import re
 from typing import Any
 
-from basecamp._decoding import decoded_array, decoded_object, decoded_string
+from basecamp._decoding import decoded_envelope_array, decoded_object, decoded_string
+from basecamp._security import truncate
 from basecamp.errors import ApiError, UsageError
 from basecamp.flexible_time import parse_flexible_time
 from basecamp.generated.services.reports import AsyncReportsService as _GeneratedAsyncReportsService
@@ -66,8 +67,9 @@ def _instant(starts_at: Any, what: str) -> datetime.datetime:
         parsed = parse_flexible_time(text)
         if isinstance(parsed, datetime.datetime):
             return parsed.astimezone(datetime.UTC)
-    except (ValueError, OverflowError) as error:
-        raise ApiError(f"{what} is neither a date nor a timestamp: {text!r}") from error
+    except (ValueError, OverflowError):
+        # Not chained: the parser's message repeats the raw value, unbounded.
+        raise ApiError(truncate(f"{what} is neither a date nor a timestamp: {text!r}")) from None
     return datetime.datetime(parsed.year, parsed.month, parsed.day, tzinfo=datetime.UTC)
 
 
@@ -91,11 +93,11 @@ def _merged(envelope: Any, window_start: datetime.date) -> dict[str, Any]:
        each in wire order. It makes the order total whatever the sort's stability.
     """
     body = decoded_object(envelope, "the upcoming schedule")
-    entries = decoded_array(body.get("schedule_entries"), "schedule_entries")
-    occurrences = decoded_array(
-        body.get("recurring_schedule_entry_occurrences"), "recurring_schedule_entry_occurrences"
-    )
-    assignables = decoded_array(body.get("assignables"), "assignables")
+    # bc3 renders all three arrays every time, so an absent or null one is a
+    # malformed body, not an empty list (SPEC §6).
+    entries = decoded_envelope_array(body, "schedule_entries", "the upcoming schedule")
+    occurrences = decoded_envelope_array(body, "recurring_schedule_entry_occurrences", "the upcoming schedule")
+    assignables = decoded_envelope_array(body, "assignables", "the upcoming schedule")
 
     keyed: list[tuple[tuple[int, datetime.datetime, int, int], dict[str, Any]]] = []
     for position, (array, element) in enumerate(

@@ -18,6 +18,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"net/http"
 	"slices"
 	"time"
 )
@@ -125,6 +126,21 @@ type upcomingMergeItem struct {
 // upcoming_first_key with an explicit position tiebreak, so the order never
 // depends on the sort's stability.
 func mergeUpcomingSchedule(windowStart time.Time, entries, occurrences []UpcomingScheduleEntry, assignables []UpcomingAssignable) (*MergedUpcomingSchedule, error) {
+	// bc3 renders all three arrays every time; JSON [] decodes to a non-nil
+	// empty slice, so a nil one was absent or null: a malformed body, not an
+	// empty schedule (SPEC §6).
+	for _, member := range []struct {
+		name    string
+		missing bool
+	}{
+		{"schedule_entries", entries == nil},
+		{"recurring_schedule_entry_occurrences", occurrences == nil},
+		{"assignables", assignables == nil},
+	} {
+		if member.missing {
+			return nil, ErrAPI(http.StatusOK, "upcoming schedule response has no "+member.name+" array")
+		}
+	}
 	items := make([]upcomingMergeItem, 0, len(entries)+len(occurrences))
 	for _, list := range [][]UpcomingScheduleEntry{entries, occurrences} {
 		for _, entry := range list {
@@ -132,7 +148,7 @@ func mergeUpcomingSchedule(windowStart time.Time, entries, occurrences []Upcomin
 			// so the decoder has not refused them; refuse them here rather than
 			// sort them as the year 1.
 			if entry.StartsAt.IsZero() && !entry.StartsAt.DateOnly() {
-				return nil, fmt.Errorf("upcoming schedule entry %d: starts_at is neither a date nor a timestamp", entry.Id)
+				return nil, ErrAPI(http.StatusOK, fmt.Sprintf("upcoming schedule entry %d: starts_at is neither a date nor a timestamp", entry.Id))
 			}
 			items = append(items, upcomingMergeItem{
 				entry:    entry,

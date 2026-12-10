@@ -216,3 +216,32 @@ func TestUpcomingScheduleMerged_UnreadableStartsAtFails(t *testing.T) {
 		})
 	}
 }
+
+// bc3 renders all three arrays every time, so one absent or null is a
+// malformed body, refused as api_error rather than merged as empty.
+func TestUpcomingScheduleMerged_MissingArrayFails(t *testing.T) {
+	members := []string{"schedule_entries", "recurring_schedule_entry_occurrences", "assignables"}
+	for _, missing := range members {
+		for _, form := range []string{"absent", "null"} {
+			t.Run(missing+"/"+form, func(t *testing.T) {
+				parts := []string{}
+				for _, member := range members {
+					if member != missing {
+						parts = append(parts, `"`+member+`":[]`)
+					} else if form == "null" {
+						parts = append(parts, `"`+member+`":null`)
+					}
+				}
+				svc, _ := upcomingMergedServer(t, 200, []byte("{"+strings.Join(parts, ",")+"}"))
+				result, err := svc.UpcomingScheduleMerged(context.Background(), "2026-06-01", "2026-06-30")
+				if err == nil {
+					t.Fatalf("expected an error, got %s", mergedOrder(result))
+				}
+				var apiErr *Error
+				if !errors.As(err, &apiErr) || apiErr.Code != CodeAPI {
+					t.Fatalf("expected an api_error, got %v", err)
+				}
+			})
+		}
+	}
+}
