@@ -1051,7 +1051,8 @@ final class ExecutorTests: XCTestCase {
 private struct StripsOnlyIfCached: RequestExecutor {
     let inner = DefaultExecutor(accessToken: "conformance-token", userAgent: "conformance")
     func execute(_ request: ExecutorRequest) async throws -> ExecutorResponse {
-        guard request.header("Cache-Control") != nil || request.requestOptions[CachePolicy.Key.self] == .cacheOnly else {
+        guard request.header("Cache-Control")?.contains("only-if-cached") == true
+                || request.requestOptions[CachePolicy.Key.self] == .cacheOnly else {
             return try await inner.execute(request)
         }
         let stripped = request.headers.filter { $0.key.caseInsensitiveCompare("Cache-Control") != .orderedSame }
@@ -1222,7 +1223,7 @@ private struct ReplacingUserAgent: RequestExecutor {
         if let body = request.body { urlRequest.httpBody = try body.readAll() }
         let data: Data, response: URLResponse
         do {
-            (data, response) = try await URLSession.shared.data(for: urlRequest)
+            (data, response) = try await appSession.data(for: urlRequest)
         } catch let error as URLError where error.code == .cannotLoadFromNetwork {
             throw ExecutorError.cacheMiss  // URLSession's answer to only-if-cached with nothing stored
         }
@@ -1230,6 +1231,21 @@ private struct ReplacingUserAgent: RequestExecutor {
         var headers: [String: String] = [:]
         for (name, value) in http.allHeaderFields { headers[String(describing: name)] = String(describing: value) }
         return ExecutorResponse(status: http.statusCode, headers: headers, body: data, url: http.url)
+    }
+}
+
+/// The session an app executor in these tests sends on: URLSession's
+/// defaults, except that a write's redirect is returned, not followed (SPEC
+/// §13 "Request Executor" rule 4), as the README tells an app to do.
+private let appSession = URLSession(configuration: .default, delegate: RefusesWriteRedirects(), delegateQueue: nil)
+
+private final class RefusesWriteRedirects: NSObject, URLSessionTaskDelegate, Sendable {
+    func urlSession(
+        _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void
+    ) {
+        let method = task.originalRequest?.httpMethod?.uppercased() ?? "GET"
+        completionHandler(method == "GET" || method == "HEAD" ? request : nil)
     }
 }
 
@@ -1244,7 +1260,7 @@ private struct AppendingUserAgent: RequestExecutor {
         if let body = request.body { urlRequest.httpBody = try body.readAll() }
         let data: Data, response: URLResponse
         do {
-            (data, response) = try await URLSession.shared.data(for: urlRequest)
+            (data, response) = try await appSession.data(for: urlRequest)
         } catch let error as URLError where error.code == .cannotLoadFromNetwork {
             throw ExecutorError.cacheMiss  // URLSession's answer to only-if-cached with nothing stored
         }
