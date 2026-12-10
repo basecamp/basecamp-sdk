@@ -3398,6 +3398,36 @@ API request and keeps its own bounds.
 | Kotlin | executor, else the caller's configuration replayed without redirects | the engine alone | under an app executor, hop 2 uses the classpath's engine, not a wrapped `DefaultExecutor`'s |
 | Rust | executor, else `ClientBuilder::http_client` | `signed_download_client`, else a client built beside the shipped one with no total timeout; without the `reqwest` feature and a named client, `usage` | a named client's own total `timeout` still caps every download it carries |
 
+### Temporary Download URL Handoff (Go)
+
+Go additionally offers `AccountClient.ResolveDownloadURL(rawURL) → DownloadLocation`,
+where `DownloadLocation` carries `URL` and `Filename`. This is download infrastructure,
+not a new API operation: it shares `DownloadURL`'s authenticated hop, including origin
+rewriting, retries, request hooks, gating and the executor, but stops at its redirect.
+It closes that response without reading the file, never requests storage, and has no
+file-size limit. The returned URL is the direct storage GET address, not the API URL.
+Storage's no-redirect contract above applies to the recipient's GET too; resolution
+itself does not probe storage or guarantee a later fetch will succeed.
+
+Resolve a relative `Location` against the rewritten API URL. Refuse a missing or
+unparseable location, userinfo, non-HTTP(S), and an HTTPS-to-HTTP downgrade. Plain HTTP
+is permitted only after an HTTP API hop and for localhost or a configured development
+host (§9). Failures render none of the location, including its path. A direct 2xx
+response means no independent storage URL exists (local disk storage, for example):
+close it unread and return `usage`, directing callers to stream with `DownloadURL`.
+API errors retain their own status and hop-1 retry policy. Go's default executor
+recognizes resolution as a download hop even when a wrapper reconstructs its request
+from exported fields and changes context. Download hops bypass the API ETag cache:
+a direct JSON file with an ETag must remain unread, not buffered or cached before
+resolution can refuse it or the streaming download's caller can read it.
+
+The URL is a bearer capability (§9): hand it only to the intended recipient, never
+log it, and fetch promptly. Basecamp determines the expiry; do not invent a lifetime
+from an opaque URL, cache it as a permalink, or save it for a future scheduled fetch.
+Returning the credential to the caller who requested it is intentional, as for token
+lifecycle callbacks; it remains forbidden in hooks, logs, errors and cause chains.
+Other SDKs do not yet expose this optional resolution-only entry point.
+
 ### DownloadResult RECORD
 
 ```

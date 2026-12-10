@@ -149,27 +149,18 @@ func (ac *AccountClient) DownloadURL(ctx context.Context, rawURL string) (result
 	return ac.parent.fetchAPIDownload(ctx, rawURL)
 }
 
-// fetchAPIDownload executes the authenticated-hop + optional 302-follow flow
-// used by both AccountClient.DownloadURL and UploadsService.Download. It
-// rewrites the URL's host to the configured API base, authenticates the first
-// hop, and either returns the 2xx body directly or follows a 3xx Location
-// through an unauthenticated second hop to a signed URL.
-//
-// The authenticated hop is wrapped in the SDK-standard GET retry loop.
-// Retry scope matches Client.singleRequest's @retryable set: network errors
-// and 429/502/503/504 responses are retried up to MaxRetries with exponential
-// backoff, honoring Retry-After at every status in that set. Non-retried statuses (including 500)
-// are surfaced via the dispatch switch — 500 is mapped to a non-retryable
-// Error that mirrors singleRequest's ErrAPI(500, ...); other statuses go
-// through checkResponse. Retries stop once the response enters 2xx/3xx
-// dispatch — the body then belongs to the caller (2xx direct) or has
-// already been discarded in favor of the Location hop (3xx). Not sharing
-// doWithRetry because that path is tightly coupled to the JSON-response
-// generated client; this loop owns raw *http.Response.
-//
-// Callers own operation-hook lifecycle and are responsible for closing the
-// returned Body. Filename is derived from rawURL; callers may override.
-func (c *Client) fetchAPIDownload(ctx context.Context, rawURL string) (*DownloadResult, error) {
+type apiDownloadResponse struct {
+	Response   *http.Response
+	requestURL string
+}
+
+// requestAPIDownload owns only the authenticated hop, including its retry
+// policy. Keeping it separate lets ResolveDownloadURL stop before any file
+// bytes are requested from storage. Network errors and 429/502/503/504
+// retry with exponential backoff, honoring Retry-After; 500 never retries.
+// An app executor owns retries when present. Callers own operation hooks,
+// response-status mapping and closing Body, including a direct 2xx body.
+func (c *Client) requestAPIDownload(ctx context.Context, rawURL string) (*apiDownloadResponse, error) {
 	parsed, err := url.Parse(rawURL)
 	if err != nil {
 		return nil, ErrUsage("download URL must be a valid URL")
@@ -327,6 +318,18 @@ func (c *Client) fetchAPIDownload(ctx context.Context, rawURL string) (*Download
 		return nil, ErrUsage("download aborted: retry loop made no attempt")
 	}
 
+	return &apiDownloadResponse{Response: resp, requestURL: rewrittenURL}, nil
+}
+
+// fetchAPIDownload uses the shared authenticated hop, then either returns
+// the direct body or fetches the signed location without credentials.
+// Callers own operation hooks and must close the returned file body.
+func (c *Client) fetchAPIDownload(ctx context.Context, rawURL string) (*DownloadResult, error) {
+	response, err := c.requestAPIDownload(ctx, rawURL)
+	if err != nil {
+		return nil, err
+	}
+	resp, rewrittenURL := response.Response, response.requestURL
 	switch {
 	case isRedirectStatus(resp.StatusCode):
 		location := resp.Header.Get("Location")

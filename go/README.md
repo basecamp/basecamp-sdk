@@ -959,6 +959,32 @@ for another account is `ResolvedOtherAccount`, never resolved against this
 client. Paths the table does not know (collection pages, `edit` pages, a reply
 whose read needs its parent) are `ResolvedUnrecognized`. See SPEC.md §25.
 
+## Temporary file download URLs
+
+To hand a file to a service that imports from a URL, resolve its Basecamp
+`download_url` without downloading the file into your process:
+
+```go
+location, err := account.ResolveDownloadURL(ctx, attachment.DownloadURL)
+if err != nil {
+    return err
+}
+// Pass location.URL to the intended service's immediate-import API.
+// Do not log it: anyone holding it can download the file until it expires.
+```
+
+`location.URL` is the temporary storage GET address, not Basecamp's authenticated
+redirect. The recipient needs no Basecamp credential. Resolution shares the normal
+download's authenticated-hop retries, hooks and executor, but never contacts storage
+or reads the file; file size does not affect it. The URL is not probed, and a later
+fetch can still fail (expiry, removal, or a storage outage). Basecamp sets its lifetime;
+the SDK does not infer an expiry from an opaque address. Have a scheduler import the
+file now, rather than saving this URL to fetch when a post is published.
+
+Local servers using disk storage return the file directly, without a signed redirect.
+There `ResolveDownloadURL` returns a usage error; use `DownloadURL` and stream its
+`Body` instead. No public link is needed for either flow.
+
 ## Working with Webhooks
 
 ```go
@@ -1421,7 +1447,7 @@ func (a appExecutor) Execute(ctx context.Context, req *basecamp.ExecutorRequest)
 client := basecamp.NewClient(cfg, nil, basecamp.WithExecutor(appExecutor{http: myClient, tokens: myTokens}))
 ```
 
-Under an executor each call, and each page of a list, is exactly one `Execute`: the SDK never retries (a 429, 503, network error or 401 is answered once), never refreshes a token, never touches its ETag cache, and follows no redirect itself. Request hooks fire once per `Execute` with attempt 1, and `OnRetry` never fires. Download hop 1 goes through the executor; if it returns the redirect, the SDK fetches the signed URL itself without credentials. `NewDefaultExecutor`, wrapped or not, never follows that redirect: it knows hop 1 by a mark the SDK sets on the `ExecutorRequest`, which survives a fresh context or a copy of the request, and otherwise by its `Operation` (`Account`/`DownloadURL` or `Uploads`/`Download`) with no `OperationID`. OAuth endpoints never go through it.
+Under an executor each call, and each page of a list, is exactly one `Execute`: the SDK never retries (a 429, 503, network error or 401 is answered once), never refreshes a token, never touches its ETag cache, and follows no redirect itself. Request hooks fire once per `Execute` with attempt 1, and `OnRetry` never fires. Download hop 1 goes through the executor; if it returns the redirect, the SDK fetches the signed URL itself without credentials. `NewDefaultExecutor`, wrapped or not, never follows that redirect: it knows hop 1 by a mark the SDK sets on the `ExecutorRequest`, which survives a fresh context or a copy of the request, and otherwise by its `Operation` (`Account`/`DownloadURL`, `Account`/`ResolveDownloadURL` or `Uploads`/`Download`) with no `OperationID`. OAuth endpoints never go through it.
 
 To keep the SDK's policy and add to it (logging, routing some operations elsewhere), wrap `basecamp.NewDefaultExecutor(cfg, tokenProvider, opts...)`, which is the SDK's auth, 401 refresh-and-replay, retry and ETag cache as an `Executor`. It retries by the request's `RetryPolicy`, all of it (`RetryOn`, `MaxAttempts`, `BaseDelay`, `Backoff`), so a wrapper can narrow or cap retries by editing it before delegating. The SDK fills that policy from the operation's declared one under the calling client's `WithMaxRetries` and `WithBaseDelay` (§14's set on download hop 1); a request you build by hand with a zero policy runs on the default executor's own options.
 
