@@ -25,9 +25,10 @@ const specEnums = Object.entries(schemas).filter(([, s]) => Array.isArray(s.enum
 const schemaDts = readFileSync(resolve(__dirname, "../src/generated/schema.d.ts"), "utf-8");
 
 describe("open enum constants", () => {
-  it("covers the eleven open enums the spec declares", () => {
+  it("covers the twelve open enums the spec declares", () => {
     expect(specEnums.map(([name]) => name).sort()).toEqual([
       "AdmissionsPolicy",
+      "DevicePlatform",
       "EmbedStatus",
       "FilingStatus",
       "FirstWeekDay",

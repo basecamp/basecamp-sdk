@@ -21,6 +21,19 @@ export const AdmissionsPolicy = {
 export type AdmissionsPolicy = components["schemas"]["AdmissionsPolicy"];
 
 /**
+ * The push service a device's token belongs to. Values from bc3
+ * app/models/device.rb (`validates :platform, inclusion:`).
+ * Open: Basecamp can add a value. A value this SDK does not list still decodes,
+ * keeps its exact string, and is sent back unchanged.
+ */
+export const DevicePlatform = {
+  Ios: "ios",
+  Android: "android",
+} as const;
+/** A known DevicePlatform value, or one BC3 added since: any string. */
+export type DevicePlatform = components["schemas"]["DevicePlatform"];
+
+/**
  * Whether an embed's preview has been fetched. Values from bc3
  * app/models/embed.rb (`enum :status`).
  * Open: Basecamp can add a value. A value this SDK does not list still decodes,

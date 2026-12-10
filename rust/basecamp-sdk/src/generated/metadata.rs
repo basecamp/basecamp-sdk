@@ -59,6 +59,9 @@ pub static CREATE_CLOUD_FILE: OperationMetadata = OperationMetadata { operation:
 /// `CreateComment`.
 #[rustfmt::skip]
 pub static CREATE_COMMENT: OperationMetadata = OperationMetadata { operation: "CreateComment", idempotent: false, readonly: false, retry: RetryConfig { max_attempts: 2, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
+/// `CreateDevice`.
+#[rustfmt::skip]
+pub static CREATE_DEVICE: OperationMetadata = OperationMetadata { operation: "CreateDevice", idempotent: false, readonly: false, retry: RetryConfig { max_attempts: 2, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
 /// `CreateDirectUpload`.
 #[rustfmt::skip]
 pub static CREATE_DIRECT_UPLOAD: OperationMetadata = OperationMetadata { operation: "CreateDirectUpload", idempotent: false, readonly: false, retry: RetryConfig { max_attempts: 3, base_delay_ms: 2000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
@@ -182,6 +185,9 @@ pub static DELETE_CAMPFIRE_LINE: OperationMetadata = OperationMetadata { operati
 /// `DeleteChatbot`.
 #[rustfmt::skip]
 pub static DELETE_CHATBOT: OperationMetadata = OperationMetadata { operation: "DeleteChatbot", idempotent: true, readonly: false, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
+/// `DeleteDevice`.
+#[rustfmt::skip]
+pub static DELETE_DEVICE: OperationMetadata = OperationMetadata { operation: "DeleteDevice", idempotent: true, readonly: false, retry: RetryConfig { max_attempts: 2, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
 /// `DeleteDoor`.
 #[rustfmt::skip]
 pub static DELETE_DOOR: OperationMetadata = OperationMetadata { operation: "DeleteDoor", idempotent: true, readonly: false, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
@@ -305,6 +311,9 @@ pub static GET_CLOUD_FILE: OperationMetadata = OperationMetadata { operation: "G
 /// `GetComment`.
 #[rustfmt::skip]
 pub static GET_COMMENT: OperationMetadata = OperationMetadata { operation: "GetComment", idempotent: false, readonly: true, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
+/// `GetDevice`.
+#[rustfmt::skip]
+pub static GET_DEVICE: OperationMetadata = OperationMetadata { operation: "GetDevice", idempotent: false, readonly: true, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
 /// `GetDocument`.
 #[rustfmt::skip]
 pub static GET_DOCUMENT: OperationMetadata = OperationMetadata { operation: "GetDocument", idempotent: false, readonly: true, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
@@ -866,6 +875,9 @@ pub static UPDATE_CLOUD_FILE: OperationMetadata = OperationMetadata { operation:
 /// `UpdateComment`.
 #[rustfmt::skip]
 pub static UPDATE_COMMENT: OperationMetadata = OperationMetadata { operation: "UpdateComment", idempotent: true, readonly: false, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
+/// `UpdateDevice`.
+#[rustfmt::skip]
+pub static UPDATE_DEVICE: OperationMetadata = OperationMetadata { operation: "UpdateDevice", idempotent: true, readonly: false, retry: RetryConfig { max_attempts: 2, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
 /// `UpdateDoor`.
 #[rustfmt::skip]
 pub static UPDATE_DOOR: OperationMetadata = OperationMetadata { operation: "UpdateDoor", idempotent: true, readonly: false, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
@@ -980,6 +992,7 @@ pub static OPERATIONS: &[&OperationMetadata] = &[
     &CREATE_CHATBOT,
     &CREATE_CLOUD_FILE,
     &CREATE_COMMENT,
+    &CREATE_DEVICE,
     &CREATE_DIRECT_UPLOAD,
     &CREATE_DOCUMENT,
     &CREATE_DOOR,
@@ -1021,6 +1034,7 @@ pub static OPERATIONS: &[&OperationMetadata] = &[
     &DELETE_BUBBLE_UP,
     &DELETE_CAMPFIRE_LINE,
     &DELETE_CHATBOT,
+    &DELETE_DEVICE,
     &DELETE_DOOR,
     &DELETE_FOLDER,
     &DELETE_LINEUP_MARKER,
@@ -1062,6 +1076,7 @@ pub static OPERATIONS: &[&OperationMetadata] = &[
     &GET_CLIENT_REPLY,
     &GET_CLOUD_FILE,
     &GET_COMMENT,
+    &GET_DEVICE,
     &GET_DOCUMENT,
     &GET_DOOR,
     &GET_EMBED,
@@ -1249,6 +1264,7 @@ pub static OPERATIONS: &[&OperationMetadata] = &[
     &UPDATE_CHATBOT,
     &UPDATE_CLOUD_FILE,
     &UPDATE_COMMENT,
+    &UPDATE_DEVICE,
     &UPDATE_DOOR,
     &UPDATE_FOLDER,
     &UPDATE_GAUGE_NEEDLE,

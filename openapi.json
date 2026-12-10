@@ -12825,6 +12825,418 @@
         }
       }
     },
+    "/{accountId}/internal/devices.json": {
+      "post": {
+        "description": "Register this device for push notifications on the current user in this\naccount, or refresh its registration. Internal: what Basecamp's own apps\ncall on sign-in and whenever the platform hands them a new push token.\n\nAn upsert keyed on the caller and `uuid`: a uuid the caller already\nregistered answers that device, with `name`, `token` and `platform` updated\nto what was sent; a new uuid makes a new device. The body is flat, as\nBasecamp's apps send it (bc3 wraps it under `device` itself).\n\nAnswers `401 Unauthorized` with no body, not 404, to a client bc3 does not\ntrust, and to a Basecamp-issued token whose grant has ended; a personal\naccess token passes. `422` when `platform` is not one bc3 knows or `token`\nis blank.",
+        "operationId": "CreateDevice",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateDeviceRequestContent"
+              }
+            }
+          },
+          "required": true
+        },
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "description": "Basecamp account ID (numeric string)",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$",
+              "description": "Basecamp account ID (numeric string)"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "CreateDevice 200 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateDeviceResponseContent"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "BareUnauthorizedError 401 response"
+          },
+          "403": {
+            "description": "ForbiddenError 403 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenErrorResponseContent"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NotFoundError 404 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundErrorResponseContent"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "ValidationError 422 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponseContent"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RateLimitError 429 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitErrorResponseContent"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "InternalServerError 500 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Internal"
+        ],
+        "x-basecamp-retry": {
+          "maxAttempts": 2,
+          "baseDelayMs": 1000,
+          "backoff": "exponential",
+          "retryOn": [
+            429,
+            503
+          ]
+        },
+        "x-basecamp-visibility": "internal"
+      }
+    },
+    "/{accountId}/internal/devices/{deviceId}.json": {
+      "delete": {
+        "description": "Unregister one of the current user's devices, so it gets no more push\nnotifications from this account. Internal: what Basecamp's own apps call\non sign-out. Answers `204 No Content`.\n\nAnswers `404` for a device that is not the caller's, and `401 Unauthorized`\nwith no body, not 404, to a client bc3 does not trust; a personal access\ntoken passes.",
+        "operationId": "DeleteDevice",
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "description": "Basecamp account ID (numeric string)",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$",
+              "description": "Basecamp account ID (numeric string)"
+            },
+            "required": true
+          },
+          {
+            "name": "deviceId",
+            "in": "path",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "DeleteDevice 204 response"
+          },
+          "401": {
+            "description": "BareUnauthorizedError 401 response"
+          },
+          "403": {
+            "description": "ForbiddenError 403 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenErrorResponseContent"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NotFoundError 404 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundErrorResponseContent"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RateLimitError 429 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitErrorResponseContent"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "InternalServerError 500 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Internal"
+        ],
+        "x-basecamp-idempotent": {
+          "natural": true
+        },
+        "x-basecamp-retry": {
+          "maxAttempts": 2,
+          "baseDelayMs": 1000,
+          "backoff": "exponential",
+          "retryOn": [
+            429,
+            503
+          ]
+        },
+        "x-basecamp-visibility": "internal"
+      },
+      "get": {
+        "description": "Get one of the current user's registered devices. Internal: Basecamp's own\napps read their registration back by the id CreateDevice answered.\n\nAnswers `404` for a device that is not the caller's, and `401 Unauthorized`\nwith no body, not 404, to a client bc3 does not trust; a personal access\ntoken passes.",
+        "operationId": "GetDevice",
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "description": "Basecamp account ID (numeric string)",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$",
+              "description": "Basecamp account ID (numeric string)"
+            },
+            "required": true
+          },
+          {
+            "name": "deviceId",
+            "in": "path",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "GetDevice 200 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetDeviceResponseContent"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "BareUnauthorizedError 401 response"
+          },
+          "403": {
+            "description": "ForbiddenError 403 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenErrorResponseContent"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NotFoundError 404 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundErrorResponseContent"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RateLimitError 429 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitErrorResponseContent"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "InternalServerError 500 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Internal"
+        ],
+        "x-basecamp-retry": {
+          "maxAttempts": 3,
+          "baseDelayMs": 1000,
+          "backoff": "exponential",
+          "retryOn": [
+            429,
+            503
+          ]
+        },
+        "x-basecamp-visibility": "internal"
+      },
+      "put": {
+        "description": "Update one of the current user's registered devices: only the members sent\nchange. Internal: Basecamp's own apps send a new push token here for a\ndevice they registered. Answers `204 No Content`; read the device back with\nGetDevice.\n\nSend at least one member: bc3 answers `400` to a body with none. Answers\n`404` for a device that is not the caller's, `422` for a `platform` bc3 does\nnot know or a blank `token`, and `401 Unauthorized` with no body, not 404,\nto a client bc3 does not trust; a personal access token passes.",
+        "operationId": "UpdateDevice",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateDeviceRequestContent"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "description": "Basecamp account ID (numeric string)",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$",
+              "description": "Basecamp account ID (numeric string)"
+            },
+            "required": true
+          },
+          {
+            "name": "deviceId",
+            "in": "path",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "UpdateDevice 204 response"
+          },
+          "400": {
+            "description": "BadRequestError 400 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BadRequestErrorResponseContent"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "BareUnauthorizedError 401 response"
+          },
+          "403": {
+            "description": "ForbiddenError 403 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenErrorResponseContent"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NotFoundError 404 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundErrorResponseContent"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "ValidationError 422 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationErrorResponseContent"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RateLimitError 429 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitErrorResponseContent"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "InternalServerError 500 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Internal"
+        ],
+        "x-basecamp-idempotent": {
+          "natural": true
+        },
+        "x-basecamp-retry": {
+          "maxAttempts": 2,
+          "baseDelayMs": 1000,
+          "backoff": "exponential",
+          "retryOn": [
+            429,
+            503
+          ]
+        },
+        "x-basecamp-visibility": "internal"
+      }
+    },
     "/{accountId}/lineup/markers.json": {
       "get": {
         "description": "List all lineup markers for the account",
@@ -36706,6 +37118,36 @@
       "CreateCommentResponseContent": {
         "$ref": "#/components/schemas/Comment"
       },
+      "CreateDeviceRequestContent": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The device's name as the person would recognize it (\"Annie's iPhone\")."
+          },
+          "token": {
+            "type": "string",
+            "description": "The push token APNs or FCM issued for this install."
+          },
+          "platform": {
+            "$ref": "#/components/schemas/DevicePlatform",
+            "description": "Which push service `token` belongs to."
+          },
+          "uuid": {
+            "type": "string",
+            "description": "A stable identifier the app keeps for this install; the upsert key."
+          }
+        },
+        "required": [
+          "name",
+          "platform",
+          "token",
+          "uuid"
+        ]
+      },
+      "CreateDeviceResponseContent": {
+        "$ref": "#/components/schemas/Device"
+      },
       "CreateDirectUploadRequestContent": {
         "type": "object",
         "properties": {
@@ -37738,6 +38180,88 @@
       },
       "CreateWormholeResponseContent": {
         "$ref": "#/components/schemas/Wormhole"
+      },
+      "Device": {
+        "type": "object",
+        "description": "A device registered for push notifications: every column of bc3's\n`devices` row, as `render json: @device` serializes it.",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "user_id": {
+            "type": "integer",
+            "description": "bc3's id for the user (the person in this account) the device belongs\nto. Not a person id: no other operation takes or answers it.",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "token": {
+            "type": "string",
+            "description": "The push token for `platform`'s service."
+          },
+          "platform": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DevicePlatform"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "x-go-type": "DevicePlatform",
+            "description": "Which push service `token` belongs to. Null on a row registered before\nbc3 required it."
+          },
+          "uuid": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The install's stable identifier. Null on a row registered before bc3\nkeyed devices on it.",
+            "x-go-type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "x-go-type": "time.Time",
+            "x-go-type-import": {
+              "path": "time"
+            }
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "x-go-type": "time.Time",
+            "x-go-type-import": {
+              "path": "time"
+            }
+          }
+        },
+        "required": [
+          "created_at",
+          "id",
+          "name",
+          "token",
+          "updated_at",
+          "user_id"
+        ]
+      },
+      "DevicePlatform": {
+        "description": "The push service a device's token belongs to. Values from bc3\napp/models/device.rb (`validates :platform, inclusion:`).\nOpen: Basecamp can add a value. A value this SDK does not list still decodes,\nkeeps its exact string, and is sent back unchanged.",
+        "anyOf": [
+          {
+            "type": "string",
+            "enum": [
+              "ios",
+              "android"
+            ]
+          },
+          {
+            "type": "string"
+          }
+        ],
+        "x-basecamp-open-enum": true
       },
       "DirectUploadBlob": {
         "type": "object",
@@ -39465,6 +39989,9 @@
       },
       "GetCommentResponseContent": {
         "$ref": "#/components/schemas/Comment"
+      },
+      "GetDeviceResponseContent": {
+        "$ref": "#/components/schemas/Device"
       },
       "GetDocumentResponseContent": {
         "$ref": "#/components/schemas/Document"
@@ -46910,6 +47437,27 @@
       },
       "UpdateCommentResponseContent": {
         "$ref": "#/components/schemas/Comment"
+      },
+      "UpdateDeviceRequestContent": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The device's name as the person would recognize it."
+          },
+          "token": {
+            "type": "string",
+            "description": "The push token APNs or FCM issued for this install."
+          },
+          "platform": {
+            "$ref": "#/components/schemas/DevicePlatform",
+            "description": "Which push service `token` belongs to."
+          },
+          "uuid": {
+            "type": "string",
+            "description": "The install's stable identifier, the key CreateDevice upserts on."
+          }
+        }
       },
       "UpdateDoorPayload": {
         "type": "object",

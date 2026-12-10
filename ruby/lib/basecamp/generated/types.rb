@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # Auto-generated from OpenAPI spec. Do not edit manually.
-# Generated: 2026-12-08T19:18:50Z
+# Generated: 2026-12-10T19:33:24Z
 
 require "json"
 require "time"
@@ -91,6 +91,19 @@ module Basecamp
         INVITE,
         EMPLOYEE,
         TEAM,
+      ].freeze
+    end
+
+    # DevicePlatform: open enum (SPEC.md §10, Open Enums). Values are plain Strings;
+    # a model keeps one BC3 added after this SDK was built exactly as sent.
+    module DevicePlatform
+      IOS = "ios"
+      ANDROID = "android"
+
+      # Every value this SDK knows, in spec order.
+      ALL = [
+        IOS,
+        ANDROID,
       ].freeze
     end
 
@@ -1978,6 +1991,49 @@ module Basecamp
           "name" => @name,
           "company_name" => @company_name,
           "title" => @title,
+        }.compact
+      end
+
+      def to_json(*args)
+        to_h.to_json(*args)
+      end
+    end
+
+    # Device
+    class Device
+      include TypeHelpers
+      # @!attribute [rw] created_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
+      # @!attribute [rw] updated_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
+      attr_accessor :created_at, :id, :name, :token, :updated_at, :user_id, :platform, :uuid
+
+      # @return [Array<Symbol>]
+      def self.required_fields
+        %i[created_at id name token updated_at user_id].freeze
+      end
+
+      def initialize(data = {})
+        @created_at = parse_datetime(data["created_at"])
+        @id = parse_integer(data["id"])
+        @name = data["name"]
+        @token = data["token"]
+        @updated_at = parse_datetime(data["updated_at"])
+        @user_id = parse_integer(data["user_id"])
+        @platform = data["platform"]
+        @uuid = data["uuid"]
+      end
+
+      def to_h
+        {
+          "created_at" => @created_at,
+          "id" => @id,
+          "name" => @name,
+          "token" => @token,
+          "updated_at" => @updated_at,
+          "user_id" => @user_id,
+          "platform" => @platform,
+          "uuid" => @uuid,
         }.compact
       end
 

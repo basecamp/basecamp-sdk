@@ -2,6 +2,7 @@ package basecamp
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -273,5 +274,157 @@ func TestInternalService_NavigationAssignments_RefusedClient(t *testing.T) {
 	}
 	if result != nil {
 		t.Errorf("expected no result with the error, got %+v", result)
+	}
+}
+
+const deviceBody = `{
+  "id": 1069479901,
+  "user_id": 1049715920,
+  "name": "Annie's iPhone",
+  "platform": "ios",
+  "token": "apns-device-token",
+  "uuid": "7F2A3C1E-5B44-4D0B-9E61-2C8A1F0D3B77",
+  "created_at": "2026-11-30T09:00:00.000Z",
+  "updated_at": "2026-12-01T14:05:00.000Z"
+}`
+
+func TestInternalService_CreateDevice(t *testing.T) {
+	var gotMethod, gotPath string
+	var sent map[string]any
+	svc := testInternalServer(t, func(w http.ResponseWriter, r *http.Request) {
+		gotMethod, gotPath = r.Method, r.URL.Path
+		if err := json.NewDecoder(r.Body).Decode(&sent); err != nil {
+			t.Fatalf("decode body: %v", err)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(deviceBody))
+	})
+
+	device, err := svc.CreateDevice(context.Background(), &CreateDeviceRequest{
+		Name: "Annie's iPhone", Token: "apns-device-token",
+		Platform: DevicePlatformIos, UUID: "7F2A3C1E-5B44-4D0B-9E61-2C8A1F0D3B77",
+	})
+	if err != nil {
+		t.Fatalf("CreateDevice: %v", err)
+	}
+	if gotMethod != http.MethodPost || gotPath != "/99999/internal/devices.json" {
+		t.Errorf("sent %s %s", gotMethod, gotPath)
+	}
+	want := map[string]any{"name": "Annie's iPhone", "token": "apns-device-token", "platform": "ios", "uuid": "7F2A3C1E-5B44-4D0B-9E61-2C8A1F0D3B77"}
+	if len(sent) != len(want) {
+		t.Errorf("body = %v, want the flat %v", sent, want)
+	}
+	for k, v := range want {
+		if sent[k] != v {
+			t.Errorf("body[%q] = %v, want %v", k, sent[k], v)
+		}
+	}
+	if device.ID != 1069479901 || device.UserID != 1049715920 || device.Platform != DevicePlatformIos || device.UUID != "7F2A3C1E-5B44-4D0B-9E61-2C8A1F0D3B77" {
+		t.Errorf("device = %+v", device)
+	}
+}
+
+func TestInternalService_CreateDeviceRequiresEveryMember(t *testing.T) {
+	svc := testInternalServer(t, func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("sent a request: %s %s", r.Method, r.URL.Path)
+	})
+	_, err := svc.CreateDevice(context.Background(), &CreateDeviceRequest{Name: "Annie's iPhone", Token: "t", Platform: DevicePlatformIos})
+	var apiErr *Error
+	if !errors.As(err, &apiErr) || apiErr.Code != CodeUsage {
+		t.Fatalf("err = %v, want a usage error", err)
+	}
+}
+
+func TestInternalService_CreateDeviceUnauthorizedForAnUntrustedClient(t *testing.T) {
+	svc := testInternalServer(t, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusUnauthorized)
+	})
+	_, err := svc.CreateDevice(context.Background(), &CreateDeviceRequest{
+		Name: "Annie's iPhone", Token: "t", Platform: DevicePlatformIos, UUID: "u",
+	})
+	var apiErr *Error
+	if !errors.As(err, &apiErr) || apiErr.Code != CodeAuth {
+		t.Fatalf("err = %v, want an auth error", err)
+	}
+}
+
+func TestInternalService_GetDeviceReadsALegacyRow(t *testing.T) {
+	var gotPath string
+	svc := testInternalServer(t, func(w http.ResponseWriter, r *http.Request) {
+		gotPath = r.URL.Path
+		body := strings.NewReplacer(`"ios"`, "null", `"7F2A3C1E-5B44-4D0B-9E61-2C8A1F0D3B77"`, "null").Replace(deviceBody)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(body))
+	})
+
+	device, err := svc.GetDevice(context.Background(), 1069479901)
+	if err != nil {
+		t.Fatalf("GetDevice: %v", err)
+	}
+	if gotPath != "/99999/internal/devices/1069479901.json" {
+		t.Errorf("path = %s", gotPath)
+	}
+	if device.Name != "Annie's iPhone" || device.Platform != "" || device.UUID != "" {
+		t.Errorf("device = %+v", device)
+	}
+}
+
+func TestInternalService_UpdateDeviceSendsOnlyTheMembersGiven(t *testing.T) {
+	var gotMethod, gotPath string
+	var sent map[string]any
+	svc := testInternalServer(t, func(w http.ResponseWriter, r *http.Request) {
+		gotMethod, gotPath = r.Method, r.URL.Path
+		_ = json.NewDecoder(r.Body).Decode(&sent)
+		w.WriteHeader(http.StatusNoContent)
+	})
+
+	token := "fresh-token"
+	if err := svc.UpdateDevice(context.Background(), 1069479901, &UpdateDeviceRequest{Token: &token}); err != nil {
+		t.Fatalf("UpdateDevice: %v", err)
+	}
+	if gotMethod != http.MethodPut || gotPath != "/99999/internal/devices/1069479901.json" {
+		t.Errorf("sent %s %s", gotMethod, gotPath)
+	}
+	if len(sent) != 1 || sent["token"] != "fresh-token" {
+		t.Errorf("body = %v", sent)
+	}
+}
+
+func TestInternalService_UpdateDeviceRequiresAMember(t *testing.T) {
+	svc := testInternalServer(t, func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("sent a request: %s %s", r.Method, r.URL.Path)
+	})
+	err := svc.UpdateDevice(context.Background(), 1069479901, &UpdateDeviceRequest{})
+	var apiErr *Error
+	if !errors.As(err, &apiErr) || apiErr.Code != CodeUsage {
+		t.Fatalf("err = %v, want a usage error", err)
+	}
+}
+
+func TestInternalService_DeleteDevice(t *testing.T) {
+	var gotMethod, gotPath string
+	svc := testInternalServer(t, func(w http.ResponseWriter, r *http.Request) {
+		gotMethod, gotPath = r.Method, r.URL.Path
+		w.WriteHeader(http.StatusNoContent)
+	})
+
+	if err := svc.DeleteDevice(context.Background(), 1069479901); err != nil {
+		t.Fatalf("DeleteDevice: %v", err)
+	}
+	if gotMethod != http.MethodDelete || gotPath != "/99999/internal/devices/1069479901.json" {
+		t.Errorf("sent %s %s", gotMethod, gotPath)
+	}
+}
+
+func TestInternalService_DeleteDeviceNotFound(t *testing.T) {
+	svc := testInternalServer(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = w.Write([]byte(`{"error":"Not found"}`))
+	})
+	err := svc.DeleteDevice(context.Background(), 1069479901)
+	var apiErr *Error
+	if !errors.As(err, &apiErr) || apiErr.Code != CodeNotFound {
+		t.Fatalf("err = %v, want not found", err)
 	}
 }

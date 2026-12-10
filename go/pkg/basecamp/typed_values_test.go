@@ -182,6 +182,8 @@ func validOf(enum, v string) (bool, bool) {
 	switch enum {
 	case "AdmissionsPolicy":
 		return AdmissionsPolicy(v).Valid(), true
+	case "DevicePlatform":
+		return DevicePlatform(v).Valid(), true
 	case "EmbedStatus":
 		return EmbedStatus(v).Valid(), true
 	case "FilingStatus":

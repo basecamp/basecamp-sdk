@@ -1178,6 +1178,14 @@ class OperationMapper
       @account.internal.get_navigation_pings
     when "GetNavigationAssignments"
       @account.internal.get_navigation_assignments
+    when "CreateDevice"
+      @account.internal.create_device(name: body["name"], token: body["token"], platform: body["platform"], uuid: body["uuid"])
+    when "GetDevice"
+      @account.internal.get_device(device_id: path_params["deviceId"])
+    when "UpdateDevice"
+      @account.internal.update_device(device_id: path_params["deviceId"], token: body["token"])
+    when "DeleteDevice"
+      @account.internal.delete_device(device_id: path_params["deviceId"])
     when "ListProjectsDirectory"
       @account.projects.list_projects_directory.to_a
     when "GetHome"

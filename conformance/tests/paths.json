@@ -3050,6 +3050,200 @@
     ]
   },
   {
+    "name": "CreateDevice posts a flat body to /internal/devices.json",
+    "description": "Verifies the internal CreateDevice posts to the account-scoped /internal/devices.json collection, the path Basecamp's apps register on, with name, token, platform and uuid at the top level of the body (no device wrapper), as the apps send it. The mock answers the whole devices row bc3 renders (render json: @device), so every SDK decodes the Device shape it returns.",
+    "operation": "CreateDevice",
+    "method": "POST",
+    "path": "/internal/devices.json",
+    "requestBody": {
+      "name": "Annie's iPhone",
+      "token": "apns-device-token",
+      "platform": "ios",
+      "uuid": "7F2A3C1E-5B44-4D0B-9E61-2C8A1F0D3B77"
+    },
+    "mockResponses": [
+      {
+        "status": 200,
+        "body": {
+          "id": 1069479901,
+          "user_id": 1049715920,
+          "name": "Annie's iPhone",
+          "platform": "ios",
+          "token": "apns-device-token",
+          "uuid": "7F2A3C1E-5B44-4D0B-9E61-2C8A1F0D3B77",
+          "created_at": "2026-11-30T09:00:00.000Z",
+          "updated_at": "2026-12-01T14:05:00.000Z"
+        }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestPath",
+        "expected": "/999/internal/devices.json"
+      },
+      {
+        "type": "requestMethod",
+        "expected": "POST"
+      },
+      {
+        "type": "requestCount",
+        "expected": 1
+      },
+      {
+        "type": "requestBody",
+        "path": "platform",
+        "expected": "ios"
+      },
+      {
+        "type": "requestBody",
+        "path": "uuid",
+        "expected": "7F2A3C1E-5B44-4D0B-9E61-2C8A1F0D3B77"
+      },
+      {
+        "type": "requestBody",
+        "path": "token",
+        "expected": "apns-device-token"
+      },
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "path",
+      "internal",
+      "devices"
+    ]
+  },
+  {
+    "name": "GetDevice constructs /internal/devices/{deviceId}.json",
+    "description": "Verifies the internal GetDevice reads one device at /internal/devices/{deviceId}.json. The mock is a row registered before bc3 required platform and keyed on uuid, both null, so every SDK decodes those two members as optional.",
+    "operation": "GetDevice",
+    "method": "GET",
+    "path": "/internal/devices/{deviceId}.json",
+    "pathParams": {
+      "deviceId": 1069479901
+    },
+    "mockResponses": [
+      {
+        "status": 200,
+        "body": {
+          "id": 1069479901,
+          "user_id": 1049715920,
+          "name": "Annie's iPhone",
+          "platform": null,
+          "token": "apns-device-token",
+          "uuid": null,
+          "created_at": "2026-11-30T09:00:00.000Z",
+          "updated_at": "2026-12-01T14:05:00.000Z"
+        }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestPath",
+        "expected": "/999/internal/devices/1069479901.json"
+      },
+      {
+        "type": "requestMethod",
+        "expected": "GET"
+      },
+      {
+        "type": "requestCount",
+        "expected": 1
+      },
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "path",
+      "internal",
+      "devices"
+    ]
+  },
+  {
+    "name": "UpdateDevice puts only the members given and accepts 204",
+    "description": "Verifies the internal UpdateDevice puts to /internal/devices/{deviceId}.json with only the members given (a new push token), and accepts the 204 with no body bc3 answers: the action renders nothing.",
+    "operation": "UpdateDevice",
+    "method": "PUT",
+    "path": "/internal/devices/{deviceId}.json",
+    "pathParams": {
+      "deviceId": 1069479901
+    },
+    "requestBody": {
+      "token": "fresh-token"
+    },
+    "mockResponses": [
+      {
+        "status": 204
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestPath",
+        "expected": "/999/internal/devices/1069479901.json"
+      },
+      {
+        "type": "requestMethod",
+        "expected": "PUT"
+      },
+      {
+        "type": "requestCount",
+        "expected": 1
+      },
+      {
+        "type": "requestBody",
+        "path": "token",
+        "expected": "fresh-token"
+      },
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "path",
+      "internal",
+      "devices"
+    ]
+  },
+  {
+    "name": "DeleteDevice deletes /internal/devices/{deviceId}.json and accepts 204",
+    "description": "Verifies the internal DeleteDevice deletes /internal/devices/{deviceId}.json and accepts the 204 with no body bc3 answers.",
+    "operation": "DeleteDevice",
+    "method": "DELETE",
+    "path": "/internal/devices/{deviceId}.json",
+    "pathParams": {
+      "deviceId": 1069479901
+    },
+    "mockResponses": [
+      {
+        "status": 204
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestPath",
+        "expected": "/999/internal/devices/1069479901.json"
+      },
+      {
+        "type": "requestMethod",
+        "expected": "DELETE"
+      },
+      {
+        "type": "requestCount",
+        "expected": 1
+      },
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "path",
+      "internal",
+      "devices"
+    ]
+  },
+  {
     "name": "ListProjectsDirectory constructs /projects/directory.json",
     "description": "Verifies ListProjectsDirectory constructs /projects/directory.json. The entry is the directory projection, not Project: color is present-but-null (required-nullable) and can_join is set, pinning the decode in every SDK. No Link header, so one page.",
     "operation": "ListProjectsDirectory",

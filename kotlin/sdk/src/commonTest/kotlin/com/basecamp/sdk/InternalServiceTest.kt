@@ -1,7 +1,14 @@
 package com.basecamp.sdk
 
 import com.basecamp.sdk.generated.`internal`
+import com.basecamp.sdk.generated.models.DevicePlatform
+import com.basecamp.sdk.generated.services.CreateDeviceBody
 import com.basecamp.sdk.generated.services.GetNavigationPingsOptions
+import com.basecamp.sdk.generated.services.UpdateDeviceBody
+import io.ktor.http.content.TextContent
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import io.ktor.client.engine.mock.*
 import io.ktor.http.*
 import kotlinx.coroutines.test.runTest
@@ -13,7 +20,7 @@ import kotlin.test.assertNull
 /**
  * The Internal service: operations only first-party clients (Basecamp's own
  * apps and CLI) may call. Personal access tokens and third-party OAuth clients
- * are refused with 404. Both operations answer object envelopes, decoded into
+ * are refused with 404 (401 for the device operations). Both operations answer object envelopes, decoded into
  * their `*ResponseContent` models, so these tests pin the request and read the
  * decoded members.
  */
@@ -159,6 +166,112 @@ class InternalServiceTest {
             client.forAccount("195539477").`internal`.navigationAssignments()
         }
         assertEquals(404, e.httpStatus)
+        client.close()
+    }
+
+    // Device registration (Internal::DevicesController). Unlike the navigation
+    // reads, bc3 refuses a client it does not trust with 401, not 404.
+
+    private val deviceJson = """{
+        "id": 1069479901,
+        "user_id": 1049715920,
+        "name": "Annie's iPhone",
+        "platform": "ios",
+        "token": "apns-device-token",
+        "uuid": "7F2A3C1E-5B44-4D0B-9E61-2C8A1F0D3B77",
+        "created_at": "2026-11-30T09:00:00.000Z",
+        "updated_at": "2026-12-01T14:05:00.000Z"
+    }"""
+
+    @Test
+    fun createDevicePostsAFlatBodyAndDecodesTheDevice() = runTest {
+        val client = mockClient { request ->
+            assertEquals(HttpMethod.Post, request.method)
+            assertEquals("/195539477/internal/devices.json", request.url.encodedPath)
+            val sent = Json.parseToJsonElement((request.body as TextContent).text).jsonObject
+            assertEquals(setOf("name", "token", "platform", "uuid"), sent.keys, "flat, with no device wrapper")
+            assertEquals("ios", sent["platform"]?.jsonPrimitive?.content)
+            respond(content = deviceJson, status = HttpStatusCode.OK, headers = jsonHeaders())
+        }
+
+        val device = client.forAccount("195539477").`internal`.createDevice(
+            CreateDeviceBody(
+                name = "Annie's iPhone",
+                token = "apns-device-token",
+                platform = DevicePlatform.IOS,
+                uuid = "7F2A3C1E-5B44-4D0B-9E61-2C8A1F0D3B77",
+            )
+        )
+
+        assertEquals(1069479901L, device.id)
+        assertEquals(1049715920L, device.userId)
+        assertEquals(DevicePlatform.IOS, device.platform)
+        assertEquals("7F2A3C1E-5B44-4D0B-9E61-2C8A1F0D3B77", device.uuid)
+        client.close()
+    }
+
+    /** A client bc3 does not trust is refused with 401 here, not 404. */
+    @Test
+    fun createDeviceMapsAnUntrustedClientToAuth() = runTest {
+        val client = mockClient { respond(content = "", status = HttpStatusCode.Unauthorized) }
+        assertFailsWith<BasecampException.Auth> {
+            client.forAccount("195539477").`internal`.createDevice(
+                CreateDeviceBody(name = "Annie's iPhone", token = "t", platform = DevicePlatform.IOS, uuid = "u")
+            )
+        }
+        client.close()
+    }
+
+    @Test
+    fun deviceDecodesALegacyRowWithoutPlatformOrUuid() = runTest {
+        val client = mockClient { request ->
+            assertEquals(HttpMethod.Get, request.method)
+            assertEquals("/195539477/internal/devices/1069479901.json", request.url.encodedPath)
+            respond(
+                content = deviceJson.replace("\"ios\"", "null").replace("\"7F2A3C1E-5B44-4D0B-9E61-2C8A1F0D3B77\"", "null"),
+                status = HttpStatusCode.OK,
+                headers = jsonHeaders(),
+            )
+        }
+
+        val device = client.forAccount("195539477").`internal`.device(1069479901L)
+
+        assertEquals("Annie's iPhone", device.name)
+        assertNull(device.platform)
+        assertNull(device.uuid)
+        client.close()
+    }
+
+    @Test
+    fun updateDevicePutsOnlyTheMembersGiven() = runTest {
+        val client = mockClient { request ->
+            assertEquals(HttpMethod.Put, request.method)
+            assertEquals("/195539477/internal/devices/1069479901.json", request.url.encodedPath)
+            val sent = Json.parseToJsonElement((request.body as TextContent).text).jsonObject
+            assertEquals(setOf("token"), sent.keys)
+            respond(content = "", status = HttpStatusCode.NoContent)
+        }
+
+        client.forAccount("195539477").`internal`.updateDevice(1069479901L, UpdateDeviceBody(token = "fresh-token"))
+        client.close()
+    }
+
+    @Test
+    fun deleteDeviceSendsDeleteAndMapsNotFound() = runTest {
+        var calls = 0
+        val client = mockClient { request ->
+            calls++
+            assertEquals(HttpMethod.Delete, request.method)
+            assertEquals("/195539477/internal/devices/1069479901.json", request.url.encodedPath)
+            if (calls == 1) {
+                respond(content = "", status = HttpStatusCode.NoContent)
+            } else {
+                respond(content = """{"error":"Not found"}""", status = HttpStatusCode.NotFound, headers = jsonHeaders())
+            }
+        }
+
+        client.forAccount("195539477").`internal`.deleteDevice(1069479901L)
+        assertFailsWith<BasecampException.NotFound> { client.forAccount("195539477").`internal`.deleteDevice(1069479901L) }
         client.close()
     }
 }

@@ -1,6 +1,7 @@
 package com.basecamp.sdk
 
 import com.basecamp.sdk.generated.models.AdmissionsPolicy
+import com.basecamp.sdk.generated.models.DevicePlatform
 import com.basecamp.sdk.generated.models.EmbedStatus
 import com.basecamp.sdk.generated.models.FilingStatus
 import com.basecamp.sdk.generated.models.FirstWeekDay
@@ -149,6 +150,7 @@ class TypedValuesTest {
         check("FilingStatus", FilingStatus.serializer(), FilingStatus.entries) { it.value }
         check("ProjectConstructionStatus", ProjectConstructionStatus.serializer(), ProjectConstructionStatus.entries) { it.value }
         check("EmbedStatus", EmbedStatus.serializer(), EmbedStatus.entries) { it.value }
+        check("DevicePlatform", DevicePlatform.serializer(), DevicePlatform.entries) { it.value }
         check("FirstWeekDay", FirstWeekDay.serializer(), FirstWeekDay.entries) { it.value }
         check("RecurrenceFrequency", RecurrenceFrequency.serializer(), RecurrenceFrequency.entries) { it.value }
         assertEquals(65, RecordingType.entries.size)

@@ -964,6 +964,70 @@
       "bodyRequired": true
     },
     {
+      "operationId": "CreateDevice",
+      "tag": "Internal",
+      "method": "POST",
+      "path": "/{accountId}/internal/devices.json",
+      "doc": "Register this device for push notifications on the current user in this\naccount, or refresh its registration. Internal: what Basecamp's own apps\ncall on sign-in and whenever the platform hands them a new push token.\n\nAn upsert keyed on the caller and `uuid`: a uuid the caller already\nregistered answers that device, with `name`, `token` and `platform` updated\nto what was sent; a new uuid makes a new device. The body is flat, as\nBasecamp's apps send it (bc3 wraps it under `device` itself).\n\nAnswers `401 Unauthorized` with no body, not 404, to a client bc3 does not\ntrust, and to a Basecamp-issued token whose grant has ended; a personal\naccess token passes. `422` when `platform` is not one bc3 knows or `token`\nis blank.",
+      "readonly": false,
+      "idempotent": false,
+      "retry": {
+        "max": 2,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      },
+      "params": [
+        {
+          "name": "accountId",
+          "in": "path",
+          "required": true,
+          "description": "Basecamp account ID (numeric string)",
+          "schema": {
+            "description": "Basecamp account ID (numeric string)",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          }
+        }
+      ],
+      "body": {
+        "properties": {
+          "name": {
+            "description": "The device's name as the person would recognize it (\"Annie's iPhone\").",
+            "type": "string"
+          },
+          "platform": {
+            "description": "Which push service `token` belongs to.",
+            "enum": [
+              "ios",
+              "android"
+            ],
+            "type": "string",
+            "x-basecamp-open-enum": true
+          },
+          "token": {
+            "description": "The push token APNs or FCM issued for this install.",
+            "type": "string"
+          },
+          "uuid": {
+            "description": "A stable identifier the app keeps for this install; the upsert key.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "platform",
+          "token",
+          "uuid"
+        ],
+        "type": "object"
+      },
+      "bodyRequired": true
+    },
+    {
       "operationId": "CreateDirectUpload",
       "tag": "Files",
       "method": "POST",
@@ -3702,6 +3766,46 @@
       ]
     },
     {
+      "operationId": "DeleteDevice",
+      "tag": "Internal",
+      "method": "DELETE",
+      "path": "/{accountId}/internal/devices/{deviceId}.json",
+      "doc": "Unregister one of the current user's devices, so it gets no more push\nnotifications from this account. Internal: what Basecamp's own apps call\non sign-out. Answers `204 No Content`.\n\nAnswers `404` for a device that is not the caller's, and `401 Unauthorized`\nwith no body, not 404, to a client bc3 does not trust; a personal access\ntoken passes.",
+      "readonly": false,
+      "idempotent": true,
+      "retry": {
+        "max": 2,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      },
+      "params": [
+        {
+          "name": "accountId",
+          "in": "path",
+          "required": true,
+          "description": "Basecamp account ID (numeric string)",
+          "schema": {
+            "description": "Basecamp account ID (numeric string)",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          }
+        },
+        {
+          "name": "deviceId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "format": "int64",
+            "type": "integer"
+          }
+        }
+      ]
+    },
+    {
       "operationId": "DeleteDoor",
       "tag": "Dock",
       "method": "DELETE",
@@ -5460,6 +5564,46 @@
         },
         {
           "name": "commentId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "format": "int64",
+            "type": "integer"
+          }
+        }
+      ]
+    },
+    {
+      "operationId": "GetDevice",
+      "tag": "Internal",
+      "method": "GET",
+      "path": "/{accountId}/internal/devices/{deviceId}.json",
+      "doc": "Get one of the current user's registered devices. Internal: Basecamp's own\napps read their registration back by the id CreateDevice answered.\n\nAnswers `404` for a device that is not the caller's, and `401 Unauthorized`\nwith no body, not 404, to a client bc3 does not trust; a personal access\ntoken passes.",
+      "readonly": true,
+      "idempotent": false,
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      },
+      "params": [
+        {
+          "name": "accountId",
+          "in": "path",
+          "required": true,
+          "description": "Basecamp account ID (numeric string)",
+          "schema": {
+            "description": "Basecamp account ID (numeric string)",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          }
+        },
+        {
+          "name": "deviceId",
           "in": "path",
           "required": true,
           "schema": {
@@ -15007,6 +15151,72 @@
         "type": "object"
       },
       "bodyRequired": true
+    },
+    {
+      "operationId": "UpdateDevice",
+      "tag": "Internal",
+      "method": "PUT",
+      "path": "/{accountId}/internal/devices/{deviceId}.json",
+      "doc": "Update one of the current user's registered devices: only the members sent\nchange. Internal: Basecamp's own apps send a new push token here for a\ndevice they registered. Answers `204 No Content`; read the device back with\nGetDevice.\n\nSend at least one member: bc3 answers `400` to a body with none. Answers\n`404` for a device that is not the caller's, `422` for a `platform` bc3 does\nnot know or a blank `token`, and `401 Unauthorized` with no body, not 404,\nto a client bc3 does not trust; a personal access token passes.",
+      "readonly": false,
+      "idempotent": true,
+      "retry": {
+        "max": 2,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      },
+      "params": [
+        {
+          "name": "accountId",
+          "in": "path",
+          "required": true,
+          "description": "Basecamp account ID (numeric string)",
+          "schema": {
+            "description": "Basecamp account ID (numeric string)",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          }
+        },
+        {
+          "name": "deviceId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "format": "int64",
+            "type": "integer"
+          }
+        }
+      ],
+      "body": {
+        "properties": {
+          "name": {
+            "description": "The device's name as the person would recognize it.",
+            "type": "string"
+          },
+          "platform": {
+            "description": "Which push service `token` belongs to.",
+            "enum": [
+              "ios",
+              "android"
+            ],
+            "type": "string",
+            "x-basecamp-open-enum": true
+          },
+          "token": {
+            "description": "The push token APNs or FCM issued for this install.",
+            "type": "string"
+          },
+          "uuid": {
+            "description": "The install's stable identifier, the key CreateDevice upserts on.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      }
     },
     {
       "operationId": "UpdateDoor",

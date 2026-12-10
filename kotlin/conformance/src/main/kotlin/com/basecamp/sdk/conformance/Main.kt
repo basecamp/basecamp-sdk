@@ -2708,6 +2708,36 @@ private suspend fun dispatchOperation(tc: TestCase, account: AccountClient): Dis
             DispatchResult()
         }
 
+        "CreateDevice" -> {
+            account.internal.createDevice(
+                CreateDeviceBody(
+                    name = tc.requestBody.stringParam("name"),
+                    token = tc.requestBody.stringParam("token"),
+                    platform = DevicePlatform(tc.requestBody.stringParam("platform")),
+                    uuid = tc.requestBody.stringParam("uuid"),
+                ),
+            )
+            DispatchResult()
+        }
+
+        "GetDevice" -> {
+            account.internal.device(tc.pathParams.longParam("deviceId"))
+            DispatchResult()
+        }
+
+        "UpdateDevice" -> {
+            account.internal.updateDevice(
+                tc.pathParams.longParam("deviceId"),
+                UpdateDeviceBody(token = tc.requestBody.stringParam("token")),
+            )
+            DispatchResult()
+        }
+
+        "DeleteDevice" -> {
+            account.internal.deleteDevice(tc.pathParams.longParam("deviceId"))
+            DispatchResult()
+        }
+
         "ListProjectsDirectory" -> {
             account.projects.listProjectsDirectory()
             DispatchResult()

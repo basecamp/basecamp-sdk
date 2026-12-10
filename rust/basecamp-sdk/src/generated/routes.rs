@@ -378,6 +378,23 @@ pub static CREATE_COMMENT: Route = Route {
     metadata: &metadata::CREATE_COMMENT,
 };
 
+/// `POST /internal/devices.json`.
+pub static CREATE_DEVICE: Route = Route {
+    id: "CreateDevice",
+    service: "Internal",
+    method: Method::POST,
+    path: "/internal/devices.json",
+    pattern: "/internal/devices",
+    resource_type: "device",
+    params: &[],
+    body: BodyKind::Json,
+    response: Representation::Json,
+    pagination: Pagination::None,
+    write: None,
+    deprecated: false,
+    metadata: &metadata::CREATE_DEVICE,
+};
+
 /// `POST /attachments/direct_uploads.json`.
 pub static CREATE_DIRECT_UPLOAD: Route = Route {
     id: "CreateDirectUpload",
@@ -1209,6 +1226,26 @@ pub static DELETE_CHATBOT: Route = Route {
     write: None,
     deprecated: false,
     metadata: &metadata::DELETE_CHATBOT,
+};
+
+/// `DELETE /internal/devices/{deviceId}.json`.
+pub static DELETE_DEVICE: Route = Route {
+    id: "DeleteDevice",
+    service: "Internal",
+    method: Method::DELETE,
+    path: "/internal/devices/{deviceId}.json",
+    pattern: "/internal/devices/{deviceId}",
+    resource_type: "device",
+    params: &[RouteParam {
+        name: "deviceId",
+        kind: ParamKind::Int64,
+    }],
+    body: BodyKind::None,
+    response: Representation::Empty,
+    pagination: Pagination::None,
+    write: None,
+    deprecated: false,
+    metadata: &metadata::DELETE_DEVICE,
 };
 
 /// `DELETE /dock/doors/{doorId}.json`.
@@ -2082,6 +2119,26 @@ pub static GET_COMMENT: Route = Route {
     write: None,
     deprecated: false,
     metadata: &metadata::GET_COMMENT,
+};
+
+/// `GET /internal/devices/{deviceId}.json`.
+pub static GET_DEVICE: Route = Route {
+    id: "GetDevice",
+    service: "Internal",
+    method: Method::GET,
+    path: "/internal/devices/{deviceId}.json",
+    pattern: "/internal/devices/{deviceId}",
+    resource_type: "device",
+    params: &[RouteParam {
+        name: "deviceId",
+        kind: ParamKind::Int64,
+    }],
+    body: BodyKind::None,
+    response: Representation::Json,
+    pagination: Pagination::None,
+    write: None,
+    deprecated: false,
+    metadata: &metadata::GET_DEVICE,
 };
 
 /// `GET /documents/{documentId}.json`.
@@ -5939,6 +5996,26 @@ pub static UPDATE_COMMENT: Route = Route {
     metadata: &metadata::UPDATE_COMMENT,
 };
 
+/// `PUT /internal/devices/{deviceId}.json`.
+pub static UPDATE_DEVICE: Route = Route {
+    id: "UpdateDevice",
+    service: "Internal",
+    method: Method::PUT,
+    path: "/internal/devices/{deviceId}.json",
+    pattern: "/internal/devices/{deviceId}",
+    resource_type: "device",
+    params: &[RouteParam {
+        name: "deviceId",
+        kind: ParamKind::Int64,
+    }],
+    body: BodyKind::Json,
+    response: Representation::Empty,
+    pagination: Pagination::None,
+    write: None,
+    deprecated: false,
+    metadata: &metadata::UPDATE_DEVICE,
+};
+
 /// `PUT /dock/doors/{doorId}.json`.
 pub static UPDATE_DOOR: Route = Route {
     id: "UpdateDoor",
@@ -6585,6 +6662,7 @@ pub static ROUTES: &[&Route] = &[
     &CREATE_CHATBOT,
     &CREATE_CLOUD_FILE,
     &CREATE_COMMENT,
+    &CREATE_DEVICE,
     &CREATE_DIRECT_UPLOAD,
     &CREATE_DOCUMENT,
     &CREATE_DOOR,
@@ -6626,6 +6704,7 @@ pub static ROUTES: &[&Route] = &[
     &DELETE_BUBBLE_UP,
     &DELETE_CAMPFIRE_LINE,
     &DELETE_CHATBOT,
+    &DELETE_DEVICE,
     &DELETE_DOOR,
     &DELETE_FOLDER,
     &DELETE_LINEUP_MARKER,
@@ -6667,6 +6746,7 @@ pub static ROUTES: &[&Route] = &[
     &GET_CLIENT_REPLY,
     &GET_CLOUD_FILE,
     &GET_COMMENT,
+    &GET_DEVICE,
     &GET_DOCUMENT,
     &GET_DOOR,
     &GET_EMBED,
@@ -6854,6 +6934,7 @@ pub static ROUTES: &[&Route] = &[
     &UPDATE_CHATBOT,
     &UPDATE_CLOUD_FILE,
     &UPDATE_COMMENT,
+    &UPDATE_DEVICE,
     &UPDATE_DOOR,
     &UPDATE_FOLDER,
     &UPDATE_GAUGE_NEEDLE,

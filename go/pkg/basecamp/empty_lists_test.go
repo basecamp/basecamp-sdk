@@ -192,6 +192,7 @@ func emptyListCases() []emptyListCase {
 		sweep("eventFromGenerated", eventFromGenerated),
 		sweep("everythingFileFromGenerated", everythingFileFromGenerated),
 		sweep("feedEventFromGenerated", feedEventFromGenerated),
+		sweep("deviceFromGenerated", deviceFromGenerated),
 		sweep("filingFromGenerated", filingFromGenerated),
 		sweep("folderFromGenerated", folderFromGenerated),
 		sweep("folderWithProjectsFromGenerated", folderWithProjectsFromGenerated),

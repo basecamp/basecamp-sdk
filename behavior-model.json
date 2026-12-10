@@ -208,6 +208,17 @@
         ]
       }
     },
+    "CreateDevice": {
+      "retry": {
+        "max": 2,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      }
+    },
     "CreateDirectUpload": {
       "retry": {
         "max": 3,
@@ -657,6 +668,18 @@
       "idempotent": true,
       "retry": {
         "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      }
+    },
+    "DeleteDevice": {
+      "idempotent": true,
+      "retry": {
+        "max": 2,
         "base_delay_ms": 1000,
         "backoff": "exponential",
         "retry_on": [
@@ -1152,6 +1175,18 @@
       }
     },
     "GetComment": {
+      "readonly": true,
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      }
+    },
+    "GetDevice": {
       "readonly": true,
       "retry": {
         "max": 3,
@@ -3676,6 +3711,18 @@
       "idempotent": true,
       "retry": {
         "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      }
+    },
+    "UpdateDevice": {
+      "idempotent": true,
+      "retry": {
+        "max": 2,
         "base_delay_ms": 1000,
         "backoff": "exponential",
         "retry_on": [

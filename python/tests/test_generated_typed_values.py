@@ -44,9 +44,10 @@ def make_account():
     return client, client.for_account("12345")
 
 
-def test_the_spec_declares_the_eleven_open_enums():
+def test_the_spec_declares_the_twelve_open_enums():
     assert sorted(ENUMS) == [
         "AdmissionsPolicy",
+        "DevicePlatform",
         "EmbedStatus",
         "FilingStatus",
         "FirstWeekDay",
