@@ -187,7 +187,9 @@ module Basecamp
       def merge_starts_at(value)
         FlexibleTime.parse(value)
       rescue ArgumentError
-        raise merge_decode_error("schedule entry starts_at", value)
+        # cause: nil keeps the parser's message, which quotes the whole value,
+        # out of full_message: only the bounded message is reported.
+        raise merge_decode_error("schedule entry starts_at", value), cause: nil
       end
 
       # The calendar date an instant falls on in the zone.

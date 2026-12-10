@@ -197,13 +197,13 @@ class ReportsService(client: AccountClient) :
                 // A bare date is its own calendar date in every zone and starts at
                 // the zone's first instant of it; a timestamp is the instant its
                 // offset names, on the calendar date that instant falls on in the zone.
-                val (day, start) = when (val startsAt = entry.startsAt) {
-                    is FlexibleTime.Date -> startsAt.day to zone.startOf(startsAt.day)
-                    is FlexibleTime.DateTime -> zone.dateOf(startsAt.at) to startsAt.at
+                val (startedBefore, start) = when (val startsAt = entry.startsAt) {
+                    is FlexibleTime.Date -> (startsAt.day < windowStart) to zone.startOf(startsAt.day)
+                    is FlexibleTime.DateTime -> zone.isBefore(startsAt.at, windowStart) to startsAt.at
                 }
                 Keyed(
                     entry = entry,
-                    startedBefore = day < windowStart,
+                    startedBefore = startedBefore,
                     start = start,
                     position = position,
                 )

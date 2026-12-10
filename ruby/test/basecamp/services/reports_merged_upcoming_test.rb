@@ -372,6 +372,7 @@ class ReportsMergedUpcomingTest < Minitest::Test
       error = assert_raises(Basecamp::ApiError, bad.inspect) { merged("schedule_entries" => [ element(1, bad, 1) ]) }
       assert_equal "api_error", error.code
       assert_not error.retryable?
+      assert_nil error.cause, "the parser's message quotes the whole value; full_message must not carry it"
     end
   end
 

@@ -13,10 +13,8 @@ internal actual fun calendarZoneOrNull(id: String): CalendarZone? =
     if (id in ZoneId.getAvailableZoneIds()) JavaCalendarZone(ZoneId.of(id)) else null
 
 private class JavaCalendarZone(private val zone: ZoneId) : CalendarZone {
-    override fun dateOf(instant: Instant): CalendarDate {
-        val local = instant.toJavaInstant().atZone(zone).toLocalDate()
-        return CalendarDate(local.year, local.monthValue, local.dayOfMonth)
-    }
+    override fun isBefore(instant: Instant, day: CalendarDate): Boolean =
+        instant.toJavaInstant().atZone(zone).toLocalDate() < LocalDate.of(day.year, day.month, day.day)
 
     // LocalDate.atStartOfDay(ZoneId) answers the first valid time after a gap
     // at midnight, not midnight shifted by the gap's length.

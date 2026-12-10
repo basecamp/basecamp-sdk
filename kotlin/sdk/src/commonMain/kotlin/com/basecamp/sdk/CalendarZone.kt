@@ -9,8 +9,13 @@ import kotlin.time.Instant
  * no date library (see `CalendarDate`).
  */
 internal interface CalendarZone {
-    /** The calendar date [instant] falls on in this zone. */
-    fun dateOf(instant: Instant): CalendarDate
+    /**
+     * Whether the calendar date [instant] falls on in this zone is earlier than
+     * [day]. Compared without narrowing that date to [CalendarDate], whose four
+     * digit years a valid instant can leave (9999-12-31T23:30Z is year 10000 in
+     * Asia/Tokyo).
+     */
+    fun isBefore(instant: Instant, day: CalendarDate): Boolean
 
     /**
      * The first instant of [day] in this zone: local midnight, or where the

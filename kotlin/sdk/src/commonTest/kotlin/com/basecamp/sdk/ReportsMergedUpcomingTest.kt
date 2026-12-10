@@ -213,6 +213,23 @@ class ReportsMergedUpcomingTest {
         }
     }
 
+    /** 9999-12-31T23:30Z is 1 January 10000 in Tokyo: past CalendarDate's years, never before the window. */
+    @Test
+    fun aZonedDatePastYear9999StillSorts() = runTest {
+        val capture = Capture()
+        val body = envelope(
+            entries = listOf(entry(1, "9999-12-31T23:30:00.000Z", 1), entry(2, "9999-12-31", 2)),
+            occurrences = emptyList(),
+            assignables = emptyList(),
+        )
+        val client = mockClient(capture, body)
+
+        val merged = client.forAccount("999").reports.upcomingMerged("9999-12-01", "9999-12-31", timeZone = "Asia/Tokyo")
+
+        assertEquals(listOf(2L, 1L), merged.scheduleEntries.map { it.id })
+        client.close()
+    }
+
     /**
      * conformance case upcoming-merged-time-zone: under America/Los_Angeles
      * (UTC-7 in June) 12 at 03:00Z and 13 at 06:59Z fall on May 31 local, so
