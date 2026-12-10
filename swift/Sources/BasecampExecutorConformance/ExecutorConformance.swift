@@ -111,7 +111,7 @@ public enum ExecutorConformance {
         if request.path == downloadPath {
             return .respond(
                 status: 302,
-                headers: [("Location", downloadFilePath), ("Cache-Control", "max-age=31536000"), ("Content-Length", "0")],
+                headers: [("Location", downloadFilePath), ("Cache-Control", "max-age=31536000")],
                 body: Data())
         }
         if request.target == downloadFilePath {

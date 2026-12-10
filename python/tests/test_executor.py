@@ -1269,6 +1269,31 @@ class TestWriteRedirectsAndStoredAnswers:
             for read in (1, 2, 3)
         )
 
+    def test_an_executor_that_adds_userinfo_to_hop_1s_redirect_fails_redirected_read_whole(self):
+        class AddsUserinfo:
+            def execute(self, request):
+                location = request.url.replace("://", "://user@", 1).replace("/download/hop1", "/download/file")
+                return ExecutorResponse(302, [("Location", f"{location}?sig=conformance")], b"")
+
+        executor = AddsUserinfo()
+        detail = run_executor_conformance(executor).case("redirected-read-whole").detail
+        assert detail.count("not the redirect the server sent") == 3, detail
+        assert "://user@" in detail
+
+    def test_a_redirect_with_no_body_is_read_as_empty(self):
+        inner = DefaultExecutor(access_token="t", config=LOOPBACK)
+
+        class NoBody:
+            def execute(self, request):
+                response = inner.execute(request)
+                if 300 <= response.status <= 399:
+                    return ExecutorResponse(response.status, response.headers, None)  # type: ignore[arg-type]
+                return response
+
+        report = run_executor_conformance(NoBody())
+        assert report.case("write-redirect-not-followed").status == PASSED, str(report)
+        assert report.case("redirected-read-whole").status == PASSED, str(report)
+
     def test_the_hop_1_probe_is_the_request_the_sdks_download_hands_the_executor(self):
         base = "http://127.0.0.1:1"
         recorder = Recording(ExecutorResponse(302, [("Location", "/download/file?sig=conformance")], b""))

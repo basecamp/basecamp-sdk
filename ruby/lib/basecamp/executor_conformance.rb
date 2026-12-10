@@ -570,13 +570,11 @@ module Basecamp
         captured or raise CaseFailed, "the SDK's download path handed the executor no hop-1 request"
       end
 
-      # A Location resolved against the URL it answered, as an absolute URL
-      # (scheme, host, port, path and query, normalized), or nil when it is
-      # missing or does not parse.
+      # A Location resolved against the URL it answered, as the complete
+      # absolute URL string (scheme, userinfo, host, port, escaped path,
+      # query), or nil when it is missing or does not parse.
       def resolved_location(url, location)
-        resolved = location.empty? ? nil : URI.join(url, location)
-        query = resolved&.query ? "?#{resolved.query}" : ""
-        resolved && "#{resolved.scheme}://#{resolved.host}:#{resolved.port}#{resolved.path}#{query}"
+        location.empty? ? nil : URI.join(url, location).to_s
       rescue URI::Error
         nil
       end

@@ -970,7 +970,9 @@ async fn redirected_read_whole(server: &Server, executor: &Arc<dyn RequestExecut
                     .unwrap_or_default();
                 // The redirect as the server sent it: a 302 whose Location, resolved against
                 // hop 1's URL, is the file's whole URL on this origin, signed query included.
-                let leads_to_file = url.join(location).is_ok_and(|target| target == file_url);
+                let leads_to_file = url
+                    .join(location)
+                    .is_ok_and(|target| target.as_str() == file_url.as_str());
                 if status != 302 || location.is_empty() || !leads_to_file {
                     failures.push(format!(
                         "{label}: returned {status} with Location {}, not the redirect the server sent",

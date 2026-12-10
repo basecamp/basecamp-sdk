@@ -1420,23 +1420,37 @@ class ExecutorTest < Minitest::Test
 
   def test_an_executor_that_rewrites_hop_ones_redirect_fails_redirected_read_whole
     inner = default_executor
+    signed = Basecamp::ExecutorConformance::DOWNLOAD_SIGNED_PATH
     [
-      [ 302, "/elsewhere/download/file?sig=conformance" ],
-      [ 302, Basecamp::ExecutorConformance::DOWNLOAD_FILE_PATH ],
-      [ 307, Basecamp::ExecutorConformance::DOWNLOAD_SIGNED_PATH ]
+      [ 302, ->(_origin) { "/elsewhere#{signed}" } ],
+      [ 302, ->(_origin) { Basecamp::ExecutorConformance::DOWNLOAD_FILE_PATH } ],
+      [ 302, ->(origin) { origin.sub("http://", "http://user@") + signed } ],
+      [ 307, ->(_origin) { signed } ]
     ]
-      .each do |status, location|
+      .each do |status, location_for|
+        sent = nil
         rewriting = lambda do |request|
           inner.call(request).then do |response|
-            response.status == 302 ? response.with(status: status, headers: { "Location" => location }) : response
+            sent = location_for.call(request.url[%r{\Ahttp://[^/]+}])
+            response.status == 302 ? response.with(status: status, headers: { "Location" => sent }) : response
           end
         end
         report = with_loopback { Basecamp::ExecutorConformance.run(rewriting, cases: %w[redirected-read-whole]) }
 
         assert_equal (1..3).map { |read|
-          "read #{read}: returned #{status} with Location #{location}, not the redirect the server sent"
+          "read #{read}: returned #{status} with Location #{sent}, not the redirect the server sent"
         }.join("; "), report["redirected-read-whole"].message
       end
+  end
+
+  def test_a_redirect_with_no_body_reads_as_empty
+    inner = default_executor
+    bodiless = ->(request) { inner.call(request).then { |r| r.status.between?(300, 399) ? r.with(body: nil) : r } }
+    report = with_loopback do
+      Basecamp::ExecutorConformance.run(bodiless, cases: %w[write-redirect-not-followed redirected-read-whole])
+    end
+
+    assert report.passed?, report.to_s
   end
 
   def test_redirected_read_whole_executes_the_sdks_own_hop_one

@@ -2194,8 +2194,11 @@ mod conformance {
     }
 
     /// Answers the download's hop 1 with a redirect other than the one the server sent: a 302
-    /// to another path ending in the file's, or a 307 to the right one.
+    /// to another path ending in the file's, a 302 dropping the signed query, a 307 to the
+    /// right one, or (`USERINFO`) a 302 to the right URL with userinfo added.
     struct RewritesHopOne(StatusCode, &'static str);
+
+    const USERINFO: &str = "userinfo";
 
     #[async_trait]
     impl RequestExecutor for RewritesHopOne {
@@ -2206,10 +2209,17 @@ mod conformance {
             if request.url.path() != "/download/hop1" {
                 return default_executor().execute(request).await;
             }
+            let location = if self.1 == USERINFO {
+                let mut url = request.url.join("/download/file?sig=conformance").unwrap();
+                url.set_username("user").unwrap();
+                url.to_string()
+            } else {
+                self.1.to_string()
+            };
             let mut headers = basecamp_sdk::http::HeaderMap::new();
             headers.insert(
                 basecamp_sdk::http::header::LOCATION,
-                HeaderValue::from_static(self.1),
+                HeaderValue::from_str(&location).unwrap(),
             );
             Ok(ExecutorResponse::new(self.0, headers, Bytes::new()))
         }
@@ -2243,6 +2253,14 @@ mod conformance {
                 "{report}"
             );
         }
+        let report = executor_conformance::run(RewritesHopOne(StatusCode::FOUND, USERINFO)).await;
+        let failures = &report.case("redirected-read-whole").unwrap().failures;
+        assert_eq!(failures.len(), 3, "{report}");
+        assert!(
+            failures.iter().all(|failure| failure.contains("://user@")
+                && failure.ends_with("not the redirect the server sent")),
+            "{report}"
+        );
     }
 
     /// What a [`StoringExecutor`] keeps of a GET's answer.

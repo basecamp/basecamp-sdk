@@ -36,7 +36,7 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import urljoin
 
 from basecamp._executor_http import _DOWNLOAD_INFO, retry_policy_for
 from basecamp.async_client import AsyncClient
@@ -876,17 +876,13 @@ def _download_request(base: str) -> ExecutorRequest:
 
 
 def _redirects_to_file(request_url: str, location: str) -> bool:
-    """Whether a Location, resolved against hop 1's URL, is the server's file URL, query included."""
+    """Whether a Location, resolved against hop 1's URL, is the server's file URL.
+
+    The whole resolved URL, compared as a string: scheme, userinfo, host, port,
+    escaped path and query.
+    """
     try:
-        resolved = urlsplit(urljoin(request_url, location))
-        want = urlsplit(urljoin(request_url, _DOWNLOAD_FILE_LOCATION))
-        return (resolved.scheme, resolved.hostname, resolved.port, resolved.path, resolved.query) == (
-            want.scheme,
-            want.hostname,
-            want.port,
-            want.path,
-            want.query,
-        )
+        return urljoin(request_url, location) == urljoin(request_url, _DOWNLOAD_FILE_LOCATION)
     except ValueError:
         return False
 

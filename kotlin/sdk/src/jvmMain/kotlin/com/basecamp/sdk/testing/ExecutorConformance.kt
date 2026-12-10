@@ -784,12 +784,10 @@ object ExecutorConformance {
                     // its signed query included.
                     val location = response.headers["Location"].orEmpty()
                     val resolved = runCatching { java.net.URI(request.url).resolve(location) }.getOrNull()
-                    val file = java.net.URI("${server.baseUrl}$DOWNLOAD_FILE_PATH?$DOWNLOAD_FILE_QUERY")
-                    val sameFile = location.isNotEmpty() && resolved != null &&
-                        resolved.scheme.equals(file.scheme, ignoreCase = true) &&
-                        resolved.host.equals(file.host, ignoreCase = true) &&
-                        resolved.port == file.port && resolved.rawPath == file.rawPath &&
-                        resolved.rawQuery == file.rawQuery && resolved.rawFragment == null
+                    // The whole URL as a string: scheme, userinfo, host, port,
+                    // escaped path and query (an added userinfo fails too).
+                    val file = "${server.baseUrl}$DOWNLOAD_FILE_PATH?$DOWNLOAD_FILE_QUERY"
+                    val sameFile = location.isNotEmpty() && resolved?.toString() == file
                     if (response.status != 302 || !sameFile) {
                         failures += "$label: returned ${response.status} with Location ${location.ifEmpty { "missing" }}, " +
                             "not the redirect the server sent"

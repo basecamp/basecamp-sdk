@@ -264,6 +264,11 @@ func (s *suite) execute(ctx context.Context, req *basecamp.ExecutorRequest) (*an
 	if resp == nil {
 		return nil, nil, errors.New("executor returned neither a response nor an error")
 	}
+	// A response with no Body (a redirect an executor built itself, say) is
+	// read as empty.
+	if resp.Body == nil {
+		return &answered{StatusCode: resp.StatusCode, Header: resp.Header}, nil, nil
+	}
 	defer func() { _ = resp.Body.Close() }()
 	body, err := io.ReadAll(resp.Body)
 	return &answered{StatusCode: resp.StatusCode, Header: resp.Header}, body, err
@@ -878,7 +883,8 @@ const (
 )
 
 // leadsTo reports whether location, resolved against from, is the server's
-// absolute URL for pathAndQuery: same scheme, host, port, path and query.
+// absolute URL for pathAndQuery, compared whole as a string: scheme,
+// userinfo, host, port, escaped path and query.
 func (s *suite) leadsTo(from *url.URL, location, pathAndQuery string) bool {
 	if location == "" {
 		return false
@@ -887,8 +893,7 @@ func (s *suite) leadsTo(from *url.URL, location, pathAndQuery string) bool {
 	if err != nil {
 		return false
 	}
-	got, want := from.ResolveReference(ref), s.url(pathAndQuery)
-	return got.Scheme == want.Scheme && got.Host == want.Host && got.Path == want.Path && got.RawQuery == want.RawQuery
+	return from.ResolveReference(ref).String() == s.url(pathAndQuery).String()
 }
 
 // errHop1Captured stops the SDK's download once it has handed hop 1 over.
@@ -935,7 +940,7 @@ func (s *suite) redirectedReadWhole() {
 		case r.URL.Path == downloadPath:
 			w.Header().Set("Location", downloadFileURL)
 			w.Header().Set("Cache-Control", "max-age=31536000")
-			w.Header().Set("Content-Length", "0")
+			// No body: net/http writes the one Content-Length: 0 itself.
 			w.WriteHeader(http.StatusFound)
 		case r.URL.Path == downloadFilePath && r.URL.Query().Get("sig") == "conformance":
 			w.Header().Set("Content-Type", "application/octet-stream")

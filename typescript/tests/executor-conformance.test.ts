@@ -136,6 +136,24 @@ describe("runExecutorConformance", () => {
       });
     }
 
+    it("an executor that answers hop 1 with a Location that adds userinfo fails redirected-read-whole", async () => {
+      let location = "";
+      const rewriting: RequestExecutor = async (r) => {
+        const response = await followsRedirectsOnce(r);
+        if (!r.url.endsWith("/download/hop1")) return response;
+        await response.arrayBuffer();
+        const target = new URL("/download/file?sig=conformance", r.url);
+        target.username = "user";
+        location = target.href;
+        return new Response(null, { status: 302, headers: { Location: location } });
+      };
+      const report = await runExecutorConformance(rewriting, { only: ["redirected-read-whole"] });
+      expect(report.failed).toEqual(["redirected-read-whole"]);
+      expect(location).toMatch(/^http:\/\/user@127\.0\.0\.1:\d+\/download\/file\?sig=conformance$/);
+      expect(report.cases[0]?.detail).toBe([1, 2, 3].map((n) =>
+        `read ${n}: returned 302 with Location ${location}, not the redirect the server sent`).join("\n"));
+    });
+
     it("the hop-1 probe is the request the client's downloadURL hands an executor", async () => {
       const seen: Array<Parameters<RequestExecutor>[0]> = [];
       const recording = (inner: RequestExecutor): RequestExecutor => async (r) => {

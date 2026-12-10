@@ -392,6 +392,19 @@ class ExecutorConformanceTest {
     }
 
     @Test
+    fun anExecutorThatAddsUserinfoToTheRedirectIsCaught() {
+        val report = run { baseUrl ->
+            answersHopOne(baseUrl, 302) { it.replace("http://", "http://user@") + "/download/file?sig=conformance" }
+        }
+        assertEquals(setOf("redirected-read-whole"), failed(report), report.toString())
+        assertTrue(
+            detail(report, "redirected-read-whole").startsWith("read 1: returned 302 with Location http://user@127.0.0.1:"),
+            report.toString(),
+        )
+        assertTrue(detail(report, "redirected-read-whole").contains("not the redirect the server sent"), report.toString())
+    }
+
+    @Test
     fun anExecutorThatAnswersHopOneWithAnotherRedirectStatusIsCaught() {
         val report = run { baseUrl -> answersHopOne(baseUrl, 307) { "$it/download/file?sig=conformance" } }
         assertEquals(setOf("redirected-read-whole"), failed(report), report.toString())

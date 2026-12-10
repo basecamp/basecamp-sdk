@@ -899,20 +899,63 @@ func TestExecutorConformance_WriteRedirectAsTheSDKsAPIError(t *testing.T) {
 type rewritesHop1 struct {
 	status   int
 	location string
+	// userinfo, when set, makes the Location the file's whole absolute URL
+	// with userinfo added.
+	userinfo bool
 }
 
 func (x rewritesHop1) Execute(ctx context.Context, req *basecamp.ExecutorRequest) (*http.Response, error) {
 	if req.Operation.Service != "Account" || req.Operation.Operation != "DownloadURL" {
 		return defaultExecutor().Execute(ctx, req)
 	}
-	return &http.Response{StatusCode: x.status, Header: http.Header{"Location": {x.location}}, Body: http.NoBody}, nil
+	location := x.location
+	if x.userinfo {
+		location = "http://conformance@" + req.URL.Host + "/download/file?sig=conformance"
+	}
+	return &http.Response{StatusCode: x.status, Header: http.Header{"Location": {location}}, Body: http.NoBody}, nil
+}
+
+// nilRedirectBody hands back every 3xx with a nil Body, as an executor that
+// builds a redirect response itself may.
+type nilRedirectBody struct{ inner basecamp.Executor }
+
+func (x nilRedirectBody) Execute(ctx context.Context, req *basecamp.ExecutorRequest) (*http.Response, error) {
+	resp, err := x.inner.Execute(ctx, req)
+	if err == nil && resp.StatusCode >= 300 && resp.StatusCode <= 399 {
+		_ = resp.Body.Close()
+		resp.Body = nil
+	}
+	return resp, err
+}
+
+func TestExecutorConformance_RedirectWithNoBodyReadsAsEmpty(t *testing.T) {
+	report := executortest.Check(nilRedirectBody{defaultExecutor()})
+	for _, name := range []string{executortest.CaseWriteRedirectNotFollowed, executortest.CaseRedirectedReadWhole} {
+		if c, _ := report.Case(name); !c.Passed {
+			t.Fatalf("%s failed on a nil-bodied redirect:\n%s", name, report.String())
+		}
+	}
+}
+
+func TestExecutorConformance_RedirectedReadWholeRefusesAddedUserinfo(t *testing.T) {
+	report := executortest.Check(rewritesHop1{status: http.StatusFound, userinfo: true})
+	c, _ := report.Case(executortest.CaseRedirectedReadWhole)
+	if len(c.Failures) != 3 {
+		t.Fatalf("failures %q, want one per read:\n%s", c.Failures, report.String())
+	}
+	for i, f := range c.Failures {
+		if !strings.HasPrefix(f, fmt.Sprintf("read %d: returned 302 with Location http://conformance@", i+1)) ||
+			!strings.HasSuffix(f, "/download/file?sig=conformance, not the redirect the server sent") {
+			t.Fatalf("failure %q does not name the userinfo Location", f)
+		}
+	}
 }
 
 func TestExecutorConformance_RedirectedReadWholeWantsTheRedirectAsSent(t *testing.T) {
 	for _, tc := range []rewritesHop1{
-		{http.StatusFound, "/elsewhere/download/file?sig=conformance"},
-		{http.StatusFound, "/download/file"},
-		{http.StatusTemporaryRedirect, "/download/file?sig=conformance"},
+		{status: http.StatusFound, location: "/elsewhere/download/file?sig=conformance"},
+		{status: http.StatusFound, location: "/download/file"},
+		{status: http.StatusTemporaryRedirect, location: "/download/file?sig=conformance"},
 	} {
 		report := executortest.Check(tc)
 		c, _ := report.Case(executortest.CaseRedirectedReadWhole)
