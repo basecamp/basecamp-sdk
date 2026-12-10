@@ -209,6 +209,26 @@ class TestSyncUpcomingMerged:
         assert "cache-control" not in request.headers
 
     @respx.mock
+    def test_a_zoned_date_past_year_9999_follows_the_window_start(self):
+        # 9999-12-31T23:30Z is 10000-01-01 in Tokyo, a date datetime cannot hold.
+        body = {
+            "schedule_entries": [
+                {"id": 1, "starts_at": "9999-12-31T23:30:00Z", "comments_count": 1},
+                {"id": 2, "starts_at": "9999-12-15T00:00:00Z", "comments_count": 2},
+                {"id": 3, "starts_at": "9999-11-30T00:00:00Z", "comments_count": 3},
+            ],
+            "recurring_schedule_entry_occurrences": [],
+            "assignables": [],
+        }
+        respx.get(UPCOMING_URL).mock(return_value=httpx.Response(200, json=body))
+
+        merged = _account().reports.upcoming_merged(
+            window_starts_on="9999-12-01", window_ends_on="9999-12-31", time_zone="Asia/Tokyo"
+        )
+
+        assert _order(merged) == "2/2,1/1,3/3"
+
+    @respx.mock
     def test_a_time_zone_keys_started_before_and_all_day_midnight_in_that_zone(self):
         route = respx.get(UPCOMING_URL).mock(return_value=httpx.Response(200, json=ZONE_BODY))
         account = _account()

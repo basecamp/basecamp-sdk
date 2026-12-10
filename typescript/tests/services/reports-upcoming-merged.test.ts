@@ -125,6 +125,23 @@ describe("ReportsService merged upcoming schedule", () => {
     },
   );
 
+  it("keeps a zoned date past year 9999 after the window start", async () => {
+    serve(UPCOMING, {
+      schedule_entries: [
+        entry(1, "9999-12-31T23:30:00Z", 1),
+        entry(2, "9999-12-15T00:00:00Z", 2),
+        entry(3, "9999-11-30T00:00:00Z", 3),
+      ],
+      recurring_schedule_entry_occurrences: [],
+      assignables: [],
+    });
+
+    const merged = await client.reports.upcomingMerged("9999-12-01", "9999-12-31", { timeZone: "Asia/Tokyo" });
+
+    // 1 is 10000-01-01 in Tokyo: upcoming, not started before the window like 3.
+    expect(order(merged.schedule_entries)).toBe("2/2,1/1,3/3");
+  });
+
   it("keeps a year of 0-99 as written when a zone is given", async () => {
     const body = {
       schedule_entries: [entry(1, "0099-06-02", 1), entry(2, "0099-06-01T00:00:00Z", 2)],

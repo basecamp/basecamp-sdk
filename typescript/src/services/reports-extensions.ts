@@ -338,9 +338,12 @@ function mergeUpcoming(
     const start = parseStart(entry, operation);
     // Calendar dates compared as YYYY-MM-DD text: a bare date is its own day
     // in every zone, a timestamp the day it falls on in the zone.
+    // A zone can carry a valid instant past year 9999 ("10000-01-01"), longer text that
+    // still follows every window start.
     const date = start.kind === "date" ? start.date : zone.dateOf(start.instant.getTime());
+    const before = date.length === windowStart.length ? date < windowStart : date.length < windowStart.length;
     const instant = start.kind === "date" ? zone.startOf(start.date) : start.instant.getTime();
-    return { startedBefore: date < windowStart ? 1 : 0, instant, id: entry.id, position, entry };
+    return { startedBefore: before ? 1 : 0, instant, id: entry.id, position, entry };
   });
 
   // A full key, so the order does not lean on the sort's stability.

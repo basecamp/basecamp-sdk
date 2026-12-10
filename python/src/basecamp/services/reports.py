@@ -126,11 +126,24 @@ def _start(
         parsed = parse_flexible_time(text)
         if isinstance(parsed, datetime.datetime):
             instant = parsed.astimezone(datetime.UTC)
-            return (1 if _local_date(instant, zone) < window_start else 0), instant
+            return (1 if _before_window(instant, zone, window_start) else 0), instant
         return (1 if parsed < window_start else 0), _first_instant(parsed, zone)
     except (ValueError, OverflowError):
         # Not chained: the parser's message repeats the raw value, unbounded.
         raise ApiError(truncate(f"{what} is neither a date nor a timestamp: {text!r}")) from None
+
+
+def _before_window(instant: datetime.datetime, zone: datetime.tzinfo, window_start: datetime.date) -> bool:
+    """Whether the date the instant falls on in the zone precedes the window start.
+
+    A valid instant near either end of years 1-9999 can fall on a local date
+    datetime cannot hold (9999-12-31T23:30Z is year 10000 in Asia/Tokyo): past
+    the top it follows every window start, below the bottom it precedes them.
+    """
+    try:
+        return _local_date(instant, zone) < window_start
+    except OverflowError:
+        return instant.year < datetime.MAXYEAR
 
 
 def _entry_id(value: Any, what: str) -> int:
