@@ -117,6 +117,24 @@ describe("runExecutorConformance", () => {
       ].join("\n"));
     });
 
+    for (const [label, status, location] of [
+      ["a 302 whose Location is another path", 302, "/elsewhere/download/file"],
+      ["a 307 with the right Location", 307, "/download/file"],
+    ] as const) {
+      it(`an executor that answers hop 1 with ${label} fails redirected-read-whole`, async () => {
+        const rewriting: RequestExecutor = async (r) => {
+          const response = await followsRedirectsOnce(r);
+          if (!r.url.endsWith("/download/hop1")) return response;
+          await response.arrayBuffer();
+          return new Response(null, { status, headers: { Location: location } });
+        };
+        const report = await runExecutorConformance(rewriting, { only: ["redirected-read-whole"] });
+        expect(report.failed).toEqual(["redirected-read-whole"]);
+        expect(report.cases[0]?.detail).toBe([1, 2, 3].map((n) =>
+          `read ${n}: returned ${status} with Location ${location}, not the redirect the server sent`).join("\n"));
+      });
+    }
+
     it("the default executor holds no store: its cache-only reads miss before and after each 5xx", async () => {
       // defaultExecutor keeps no ETag cache, and a client refuses enableCache
       // with an executor, so there is no SDK store to check here.

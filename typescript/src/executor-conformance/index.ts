@@ -625,7 +625,7 @@ const CASES: Record<ExecutorConformanceCaseName, CaseFn> = {
         res.writeHead(304, { ETag: STORED_ETAG });
         return void res.end();
       }
-      res.writeHead(200, { "Content-Type": "application/json", ETag: STORED_ETAG });
+      res.writeHead(200, { "Content-Type": "application/json", ETag: STORED_ETAG, "Cache-Control": "max-age=3600" });
       res.end(STORED_BODY);
     });
     const client = clientOn(executor, loopback, "1");
@@ -726,8 +726,16 @@ const CASES: Record<ExecutorConformanceCaseName, CaseFn> = {
       }
       const body = Buffer.from(await response.arrayBuffer().catch(() => new ArrayBuffer(0)));
       if (response.status >= 300 && response.status <= 399) {
+        // The redirect as the server sent it: its 302, and a Location that
+        // resolves, against hop 1's URL, to the file on this origin.
         const location = response.headers.get("Location") ?? "";
-        if (!location.endsWith(DOWNLOAD_FILE_PATH)) {
+        let resolved: string | undefined;
+        try {
+          resolved = location === "" ? undefined : new URL(location, hop1.url).href;
+        } catch {
+          resolved = undefined;
+        }
+        if (response.status !== 302 || resolved !== new URL(loopback.url(DOWNLOAD_FILE_PATH)).href) {
           failures.push(`${label}: returned ${response.status} with Location ${location === "" ? "missing" : location}, not the redirect the server sent`);
         }
       } else if (response.status >= 200 && response.status <= 299) {
