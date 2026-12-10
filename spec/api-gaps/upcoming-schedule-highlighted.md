@@ -54,10 +54,11 @@ route has no API-host template. `GetMyUpcomingSchedule` is its API-host
 equivalent, and it can't replace the web route while it lacks the one field My
 Stuff reads that the API partial doesn't write.
 
-The field is not the only difference. The web route puts one-off and recurring
-events together in `schedule_entries`; the API route splits recurring ones into
-`recurring_schedule_entry_occurrences`. A client that switches routes has to
-read both arrays, or its recurring events disappear.
+This entry tracks only the missing field. The API route is not otherwise a
+drop-in for the web one: among other differences, it splits recurring
+occurrences into their own array and takes its date bounds differently (see
+BC3's `doc/api/sections/my_schedule.md`). A client switching routes adapts to
+the API route's documented contract as a whole.
 
 ## Suggested API shape
 
