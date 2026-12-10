@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptrace"
+	"net/url"
 	"slices"
 	"strings"
 	"sync"
@@ -27,10 +28,27 @@ func defaultExecutor() *basecamp.DefaultExecutor {
 
 func TestExecutorConformance_DefaultExecutor(t *testing.T) {
 	report := executortest.Run(t, defaultExecutor())
-	if len(report.Cases) != 8 {
-		t.Fatalf("%d cases, want 8", len(report.Cases))
+	want := []string{
+		executortest.CaseSendsAsGiven,
+		executortest.CaseStatusesPassThrough,
+		executortest.CaseNonIdempotentOnce,
+		executortest.CaseWriteRedirectNotFollowed,
+		executortest.CaseCacheMiss,
+		executortest.CaseRevalidation,
+		executortest.CaseErrorKeepsStored,
+		executortest.CaseRedirectedReadWhole,
+		executortest.CaseStreamingBody,
+		executortest.CaseCancellation,
+		executortest.CaseErrorsPassThrough,
 	}
-	if c, ok := report.Case(executortest.CaseErrorsPassThrough); !ok || report.Cases[7].Name != executortest.CaseErrorsPassThrough || !c.Passed {
+	names := make([]string, 0, len(report.Cases))
+	for _, c := range report.Cases {
+		names = append(names, c.Name)
+	}
+	if !slices.Equal(names, want) {
+		t.Fatalf("cases %q, want %q", names, want)
+	}
+	if c, ok := report.Case(executortest.CaseErrorsPassThrough); !ok || report.Cases[len(want)-1].Name != executortest.CaseErrorsPassThrough || !c.Passed {
 		t.Fatalf("errors-pass-through is not the last case or failed:\n%s", report.String())
 	}
 	if !report.Passed() {
@@ -230,14 +248,23 @@ func (x *etagCachingExecutor) Execute(ctx context.Context, req *basecamp.Executo
 }
 
 // passThroughExecutor sends with net/http as given: no validators, no cache.
+// It follows a read's redirects, as net/http does, and returns a write's
+// (SPEC §13 "Request Executor" rule 4).
 type passThroughExecutor struct{}
+
+var readsOnlyFollowing = &http.Client{CheckRedirect: func(_ *http.Request, via []*http.Request) error {
+	if m := via[0].Method; m != http.MethodGet && m != http.MethodHead {
+		return http.ErrUseLastResponse
+	}
+	return nil
+}}
 
 func (passThroughExecutor) Execute(ctx context.Context, req *basecamp.ExecutorRequest) (*http.Response, error) {
 	hr, err := req.NewHTTPRequest(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return http.DefaultClient.Do(hr)
+	return readsOnlyFollowing.Do(hr)
 }
 
 func TestExecutorConformance_Revalidation(t *testing.T) {
@@ -345,11 +372,12 @@ func TestExecutorConformance_CatchesBrokenExecutors(t *testing.T) {
 
 // cacheStrippingExecutor sends a cache-only request as an ordinary read,
 // throws the origin's 200 away and reports a miss: the caller sees what it
-// asked for while the origin served a full fetch.
+// asked for while the origin served a full fetch. Any other request,
+// a networkOnly read's no-cache included, it sends as given.
 type cacheStrippingExecutor struct{ inner basecamp.Executor }
 
 func (x cacheStrippingExecutor) Execute(ctx context.Context, req *basecamp.ExecutorRequest) (*http.Response, error) {
-	if req.Header.Get("Cache-Control") == "" && req.RequestOptions.Header.Get("Cache-Control") == "" {
+	if req.Header.Get("Cache-Control") != "only-if-cached" && req.RequestOptions.Header.Get("Cache-Control") != "only-if-cached" {
 		return x.inner.Execute(ctx, req)
 	}
 	clone := *req
@@ -580,5 +608,287 @@ func TestExecutorConformance_PanickingExecutorFailsItsCases(t *testing.T) {
 	c, ok := report.Case(executortest.CaseCancellation)
 	if !ok || c.Passed {
 		t.Fatalf("cancellation passed for a panicking executor:\n%s", report.String())
+	}
+}
+
+// followsRedirects follows every redirect its inner executor returns, writes
+// included, with the same method, headers and body: what a CheckRedirect that
+// allows every hop (or a loop of an app's own) does to a PUT.
+type followsRedirects struct{ inner basecamp.Executor }
+
+func (x followsRedirects) Execute(ctx context.Context, req *basecamp.ExecutorRequest) (*http.Response, error) {
+	current := req
+	resp, err := x.inner.Execute(ctx, current)
+	for hops := 0; err == nil && resp.StatusCode >= 300 && resp.StatusCode <= 399 && hops < 5; hops++ {
+		location, perr := url.Parse(resp.Header.Get("Location"))
+		if perr != nil || resp.Header.Get("Location") == "" {
+			break
+		}
+		_, _ = io.Copy(io.Discard, resp.Body)
+		_ = resp.Body.Close()
+		next := *current
+		next.URL = current.URL.ResolveReference(location)
+		current = &next
+		resp, err = x.inner.Execute(ctx, current)
+	}
+	return resp, err
+}
+
+// cacheOnlyRecorder records the status of every cacheOnly GET its inner
+// executor answers, by path.
+type cacheOnlyRecorder struct {
+	inner basecamp.Executor
+	mu    sync.Mutex
+	seen  map[string][]int
+}
+
+func (x *cacheOnlyRecorder) Execute(ctx context.Context, req *basecamp.ExecutorRequest) (*http.Response, error) {
+	resp, err := x.inner.Execute(ctx, req)
+	if err == nil && req.Method == http.MethodGet && req.RequestOptions.CachePolicy == basecamp.CachePolicyCacheOnly {
+		x.mu.Lock()
+		if x.seen == nil {
+			x.seen = map[string][]int{}
+		}
+		x.seen[req.URL.Path] = append(x.seen[req.URL.Path], resp.StatusCode)
+		x.mu.Unlock()
+	}
+	return resp, err
+}
+
+func (x *cacheOnlyRecorder) statuses(path string) []int {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	return slices.Clone(x.seen[path])
+}
+
+// storeMode is what a storingExecutor keeps.
+type storeMode int
+
+const (
+	// keepsWhatTheOriginSent keeps a 2xx or 3xx as the origin sent it; a 5xx
+	// leaves the entry.
+	keepsWhatTheOriginSent storeMode = iota
+	// storesEveryStatus (wrong) keeps whatever came back, a 5xx included.
+	storesEveryStatus
+	// dropsOnError (wrong) removes the entry on any status but a 2xx or 3xx.
+	dropsOnError
+	// keepsRedirectsAs200 (wrong) keeps a 3xx as a 200 with the 3xx's
+	// (empty) body.
+	keepsRedirectsAs200
+)
+
+// storedAnswer is one response a storingExecutor holds.
+type storedAnswer struct {
+	status int
+	header http.Header
+	body   []byte
+}
+
+func (a storedAnswer) response() *http.Response {
+	return &http.Response{
+		StatusCode: a.status, Status: http.StatusText(a.status),
+		Header: a.header.Clone(), Body: io.NopCloser(bytes.NewReader(a.body)), ContentLength: int64(len(a.body)),
+	}
+}
+
+// storingExecutor is an app executor with a store of its own, keyed by URL,
+// over an HTTP client that follows no redirect. A GET under cacheOnly is
+// answered from the store or misses; under networkOnly it goes to the
+// origin; under default the store answers when it holds the URL. What it
+// stores is its mode's.
+type storingExecutor struct {
+	mode     storeMode
+	mu       sync.Mutex
+	store    map[string]storedAnswer
+	answered map[string]int
+}
+
+var followsNothing = &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+
+func (x *storingExecutor) storeAnswers(path string) int {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	return x.answered[path]
+}
+
+func (x *storingExecutor) Execute(ctx context.Context, req *basecamp.ExecutorRequest) (*http.Response, error) {
+	policy := req.RequestOptions.CachePolicy
+	key := req.URL.String()
+	if req.Method == http.MethodGet && policy != basecamp.CachePolicyNetworkOnly {
+		x.mu.Lock()
+		hit, ok := x.store[key]
+		if ok {
+			if x.answered == nil {
+				x.answered = map[string]int{}
+			}
+			x.answered[req.URL.Path]++
+		}
+		x.mu.Unlock()
+		if ok {
+			return hit.response(), nil
+		}
+		if policy == basecamp.CachePolicyCacheOnly {
+			return nil, basecamp.ErrCacheMiss
+		}
+	}
+	hr, err := req.NewHTTPRequest(ctx)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := followsNothing.Do(hr)
+	if err != nil {
+		return nil, err
+	}
+	body, err := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if err != nil {
+		return nil, err
+	}
+	answer := storedAnswer{resp.StatusCode, resp.Header.Clone(), body}
+	if req.Method == http.MethodGet {
+		kept := resp.StatusCode >= 200 && resp.StatusCode <= 399
+		x.mu.Lock()
+		if x.store == nil {
+			x.store = map[string]storedAnswer{}
+		}
+		switch x.mode {
+		case keepsWhatTheOriginSent:
+			if kept {
+				x.store[key] = answer
+			}
+		case storesEveryStatus:
+			x.store[key] = answer
+		case dropsOnError:
+			if kept {
+				x.store[key] = answer
+			} else {
+				delete(x.store, key)
+			}
+		case keepsRedirectsAs200:
+			switch {
+			case resp.StatusCode >= 200 && resp.StatusCode <= 299:
+				x.store[key] = answer
+			case resp.StatusCode >= 300 && resp.StatusCode <= 399:
+				x.store[key] = storedAnswer{http.StatusOK, answer.header, answer.body}
+			}
+		}
+		x.mu.Unlock()
+	}
+	return answer.response(), nil
+}
+
+const (
+	storedProjectPath = "/1/projects/9.json"
+	downloadHop1Path  = "/download/hop1"
+)
+
+func TestExecutorConformance_FollowingAWritesRedirectFailsWriteRedirectNotFollowed(t *testing.T) {
+	report := executortest.Check(followsRedirects{defaultExecutor()})
+	c, _ := report.Case(executortest.CaseWriteRedirectNotFollowed)
+	for _, prefix := range []string{"PUT answered 302", "POST answered 307", "client:"} {
+		if !slices.ContainsFunc(c.Failures, func(f string) bool {
+			return strings.HasPrefix(f, prefix) && strings.Contains(f, "was followed")
+		}) {
+			t.Fatalf("no %q failure saying the redirect was followed:\n%s", prefix, report.String())
+		}
+	}
+	t.Log(c.Failures)
+}
+
+func TestExecutorConformance_DefaultExecutorWithItsStoreAnswersFromItThroughA5xx(t *testing.T) {
+	executor := &cacheOnlyRecorder{inner: basecamp.NewDefaultExecutor(&basecamp.Config{BaseURL: "https://3.basecampapi.com"},
+		&basecamp.StaticTokenProvider{Token: "conformance"},
+		basecamp.WithBaseDelay(time.Millisecond), basecamp.WithMaxJitter(time.Millisecond),
+		basecamp.WithCache(basecamp.NewCache(t.TempDir())))}
+	report := executortest.Check(executor)
+	for _, name := range []string{executortest.CaseErrorKeepsStored, executortest.CaseRedirectedReadWhole} {
+		if c, _ := report.Case(name); !c.Passed {
+			t.Fatalf("%s failed:\n%s", name, report.String())
+		}
+	}
+	if got := executor.statuses(storedProjectPath); !slices.Equal(got, []int{200, 200, 200}) {
+		t.Fatalf("cache-only reads answered %v, want the store's 200 before and after each 5xx", got)
+	}
+}
+
+func TestExecutorConformance_StoringExecutorPassesFromItsStore(t *testing.T) {
+	executor := &storingExecutor{mode: keepsWhatTheOriginSent}
+	report := executortest.Check(executor)
+	for _, name := range []string{executortest.CaseWriteRedirectNotFollowed, executortest.CaseErrorKeepsStored, executortest.CaseRedirectedReadWhole} {
+		if c, _ := report.Case(name); !c.Passed {
+			t.Fatalf("%s failed:\n%s", name, report.String())
+		}
+	}
+	if n := executor.storeAnswers(storedProjectPath); n != 3 {
+		t.Fatalf("the store answered %d cache-only reads of %s, want 3", n, storedProjectPath)
+	}
+	if n := executor.storeAnswers(downloadHop1Path); n != 2 {
+		t.Fatalf("the store answered %d reads of %s, want 2 (reads 2 and 3, the stored 302)", n, downloadHop1Path)
+	}
+}
+
+func TestExecutorConformance_WrongStoresFailTheirCases(t *testing.T) {
+	cases := []struct {
+		name  string
+		mode  storeMode
+		fails string
+		says  []string
+	}{
+		{"stores a 5xx", storesEveryStatus, executortest.CaseErrorKeepsStored, []string{
+			"503: the cache-only read after it surfaced api_error (HTTP 503): the 503 replaced the stored copy",
+			"500: the cache-only read after it surfaced api_error (HTTP 500): the 500 replaced the stored copy",
+		}},
+		{"drops its entry on a 5xx", dropsOnError, executortest.CaseErrorKeepsStored, []string{
+			"503: the cache-only read after it missed: the 503 removed the stored copy, which a 5xx leaves alone",
+			"500: the cache-only read after it missed: the 500 removed the stored copy, which a 5xx leaves alone",
+		}},
+		{"keeps a redirect as an empty 200", keepsRedirectsAs200, executortest.CaseRedirectedReadWhole, []string{
+			"read 2: returned 200 with 0 bytes that are not the file; a redirect's empty body kept as a 200 is handed to the caller as the file",
+			"read 3: returned 200 with 0 bytes that are not the file; a redirect's empty body kept as a 200 is handed to the caller as the file",
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			report := executortest.Check(&storingExecutor{mode: tc.mode})
+			c, _ := report.Case(tc.fails)
+			if !slices.Equal(c.Failures, tc.says) {
+				t.Fatalf("%s failures %q, want %q:\n%s", tc.fails, c.Failures, tc.says, report.String())
+			}
+		})
+	}
+}
+
+// writeRedirectAsError says a write's 3xx as the SDK's api_error carrying
+// that status, or, wrong, as an error of its own.
+type writeRedirectAsError struct {
+	inner basecamp.Executor
+	own   bool
+}
+
+func (x writeRedirectAsError) Execute(ctx context.Context, req *basecamp.ExecutorRequest) (*http.Response, error) {
+	resp, err := x.inner.Execute(ctx, req)
+	if err != nil || req.Method == http.MethodGet || resp.StatusCode < 300 || resp.StatusCode > 399 || req.Operation.Service != "Conformance" {
+		return resp, err
+	}
+	_ = resp.Body.Close()
+	if x.own {
+		return nil, errors.New("redirected")
+	}
+	return nil, basecamp.ErrAPI(resp.StatusCode, "Request failed")
+}
+
+func TestExecutorConformance_WriteRedirectAsTheSDKsAPIError(t *testing.T) {
+	report := executortest.Check(writeRedirectAsError{inner: defaultExecutor()})
+	if c, _ := report.Case(executortest.CaseWriteRedirectNotFollowed); !c.Passed {
+		t.Fatalf("api_error with the 3xx's status failed:\n%s", report.String())
+	}
+	report = executortest.Check(writeRedirectAsError{inner: defaultExecutor(), own: true})
+	c, _ := report.Case(executortest.CaseWriteRedirectNotFollowed)
+	want := []string{
+		"PUT answered 302: Execute returned an error instead of the 302: redirected",
+		"POST answered 307: Execute returned an error instead of the 307: redirected",
+	}
+	if !slices.Equal(c.Failures, want) {
+		t.Fatalf("failures %q, want %q", c.Failures, want)
 	}
 }
