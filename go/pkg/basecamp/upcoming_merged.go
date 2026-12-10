@@ -17,8 +17,6 @@ package basecamp
 import (
 	"cmp"
 	"context"
-	"encoding/json"
-	"errors"
 	"fmt"
 	"slices"
 	"time"
@@ -71,7 +69,7 @@ func (s *ReportsService) UpcomingScheduleMerged(ctx context.Context, startDate, 
 	}
 	resp, err := s.UpcomingSchedule(ctx, startDate, endDate)
 	if err != nil {
-		return nil, upcomingReadError(err)
+		return nil, err
 	}
 	if resp == nil {
 		return nil, fmt.Errorf("unexpected empty response")
@@ -97,7 +95,7 @@ func (s *ReportsService) MyUpcomingScheduleMerged(ctx context.Context, startDate
 	}
 	resp, err := s.MyUpcomingSchedule(ctx, startDate, endDate)
 	if err != nil {
-		return nil, upcomingReadError(err)
+		return nil, err
 	}
 	if resp == nil {
 		return nil, fmt.Errorf("unexpected empty response")
@@ -201,21 +199,4 @@ func upcomingMalformed(what string) error {
 		Message:   truncate("the upcoming schedule " + what),
 		Retryable: false,
 	}
-}
-
-// upcomingReadError passes the read's errors through unchanged, except a body
-// that does not decode (a member of the wrong JSON type, or not JSON at all),
-// which is the same statusless api_error as a missing array.
-func upcomingReadError(err error) error {
-	var syntaxErr *json.SyntaxError
-	var typeErr *json.UnmarshalTypeError
-	if errors.As(err, &syntaxErr) || errors.As(err, &typeErr) {
-		return &Error{
-			Code:      CodeAPI,
-			Message:   truncate(fmt.Sprintf("the upcoming schedule does not decode: %v", err)),
-			Retryable: false,
-			Cause:     err,
-		}
-	}
-	return err
 }
