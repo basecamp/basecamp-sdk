@@ -959,6 +959,32 @@ for another account is `ResolvedOtherAccount`, never resolved against this
 client. Paths the table does not know (collection pages, `edit` pages, a reply
 whose read needs its parent) are `ResolvedUnrecognized`. See SPEC.md §25.
 
+## Temporary file download URLs
+
+To hand a file to a service that imports from a URL, resolve its Basecamp
+`download_url` without downloading the file into your process:
+
+```go
+location, err := account.ResolveDownloadURL(ctx, attachment.DownloadURL)
+if err != nil {
+    return err
+}
+// Pass location.URL to the intended service's immediate-import API.
+// Do not log it: anyone holding it can download the file until it expires.
+```
+
+`location.URL` is the temporary storage GET address, not Basecamp's authenticated
+redirect. The recipient needs no Basecamp credential. Resolution shares the normal
+download's authenticated-hop retries, hooks and executor, but never contacts storage
+or reads the file; file size does not affect it. The URL is not probed, and a later
+fetch can still fail (expiry, removal, or a storage outage). Basecamp sets its lifetime;
+the SDK does not infer an expiry from an opaque address. Have a scheduler import the
+file now, rather than saving this URL to fetch when a post is published.
+
+Local servers using disk storage return the file directly, without a signed redirect.
+There `ResolveDownloadURL` returns a usage error; use `DownloadURL` and stream its
+`Body` instead. No public link is needed for either flow.
+
 ## Working with Webhooks
 
 ```go
