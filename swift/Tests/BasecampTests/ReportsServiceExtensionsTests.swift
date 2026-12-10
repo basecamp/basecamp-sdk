@@ -234,16 +234,20 @@ final class ReportsServiceExtensionsTests: XCTestCase {
         XCTAssertEqual(order(merged), ["1/3", "2/2", "3/1", "4/0"])
     }
 
-    /// Started-before-the-window compares calendar dates, not instants: São
-    /// Paulo fell back across midnight on 17 February 2019 (00:00 at UTC-2
-    /// became 23:00 on the 16th at UTC-3), so 02:30Z comes after the 17th's
-    /// first instant (02:00Z) yet reads as 23:30 on the 16th, before the window.
+    /// Started-before-the-window compares calendar dates, not instants: St.
+    /// John's fell back just after midnight on 1 November 2009 (00:01 at
+    /// UTC-2:30 became 23:01 on 31 October at UTC-3:30), so 03:00Z comes after
+    /// the 1st's first instant (02:30Z) yet reads as 23:30 on 31 October, before
+    /// the window, while 03:45Z reads as 00:15 on the 1st.
     func testStartedBeforeTheWindowComparesCalendarDatesInTheZone() async throws {
+        let stJohns = try XCTUnwrap(TimeZone(identifier: "America/St_Johns"))
+        XCTAssertEqual(try XCTUnwrap(CalendarDate("2009-11-01")).startOfDay(in: stJohns),
+                       Date(timeIntervalSince1970: 1_257_042_600)) // 2009-11-01T02:30:00Z
         let (account, _) = makeClient(body: try scheduleBody([
-            (1, "2019-02-17T02:30:00.000Z"), (2, "2019-02-17T03:30:00.000Z"),
+            (1, "2009-11-01T03:00:00.000Z"), (2, "2009-11-01T03:45:00.000Z"),
         ]))
         let merged = try await account.reports.upcomingMerged(
-            windowStartsOn: "2019-02-17", windowEndsOn: "2019-02-28", timeZone: "America/Sao_Paulo")
+            windowStartsOn: "2009-11-01", windowEndsOn: "2009-11-30", timeZone: "America/St_Johns")
         XCTAssertEqual(order(merged), ["2/1", "1/0"])
     }
 
