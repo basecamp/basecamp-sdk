@@ -3,7 +3,8 @@
 # Tests for the InternalService (generated from OpenAPI spec)
 #
 # Internal operations serve first-party clients (Basecamp's own apps and CLI):
-# BC3 answers a personal access token or third-party OAuth client with a 404, so that is the error case each one is tested against.
+# BC3 answers a personal access token or third-party OAuth client with a 404
+# (401 for the device operations), so that is the error case each is tested against.
 
 require "test_helper"
 
@@ -109,5 +110,82 @@ class InternalServiceTest < Minitest::Test
     stub_get("/12345/my/navigation/assignment.json", status: 404, response_body: { "error" => "Not found" })
 
     assert_raises(Basecamp::NotFoundError) { @account.internal.get_navigation_assignments }
+  end
+  # Device registration (Internal::DevicesController). Unlike the navigation
+  # reads, bc3 refuses a client it does not trust with 401, not 404.
+  DEVICE = {
+    "id" => 1069479901,
+    "user_id" => 1049715920,
+    "name" => "Annie's iPhone",
+    "platform" => "ios",
+    "token" => "apns-device-token",
+    "uuid" => "7F2A3C1E-5B44-4D0B-9E61-2C8A1F0D3B77",
+    "created_at" => "2026-11-30T09:00:00.000Z",
+    "updated_at" => "2026-12-01T14:05:00.000Z"
+  }.freeze
+
+  def test_create_device_posts_a_flat_body
+    stub_request(:post, "#{BASE_URL}/12345/internal/devices.json")
+      .with(body: { "name" => "Annie's iPhone", "token" => DEVICE["token"], "platform" => "ios", "uuid" => DEVICE["uuid"] })
+      .to_return(status: 200, body: DEVICE.to_json, headers: { "Content-Type" => "application/json" })
+
+    result = @account.internal.create_device(name: "Annie's iPhone", token: DEVICE["token"], platform: "ios", uuid: DEVICE["uuid"])
+
+    assert_equal 1069479901, result["id"]
+    assert_equal 1049715920, result["user_id"]
+    assert_equal DEVICE["uuid"], result["uuid"]
+  end
+
+  def test_create_device_unauthorized_for_an_untrusted_client
+    stub_request(:post, "#{BASE_URL}/12345/internal/devices.json").to_return(status: 401, body: "")
+
+    assert_raises(Basecamp::AuthError) do
+      @account.internal.create_device(name: "Annie's iPhone", token: DEVICE["token"], platform: "ios", uuid: DEVICE["uuid"])
+    end
+  end
+
+  def test_get_device
+    stub_get("/12345/internal/devices/1069479901.json", response_body: DEVICE.merge("platform" => nil, "uuid" => nil))
+
+    result = @account.internal.get_device(device_id: 1069479901)
+
+    assert_equal "Annie's iPhone", result["name"]
+    assert_nil result["platform"]
+  end
+
+  def test_get_device_not_found
+    stub_get("/12345/internal/devices/1069479901.json", status: 404, response_body: { "error" => "Not found" })
+
+    assert_raises(Basecamp::NotFoundError) { @account.internal.get_device(device_id: 1069479901) }
+  end
+
+  def test_update_device_puts_only_the_members_given
+    stub_request(:put, "#{BASE_URL}/12345/internal/devices/1069479901.json")
+      .with(body: { "token" => "fresh-token" })
+      .to_return(status: 204, body: "")
+
+    assert_nil @account.internal.update_device(device_id: 1069479901, token: "fresh-token")
+  end
+
+  def test_update_device_validation
+    stub_request(:put, "#{BASE_URL}/12345/internal/devices/1069479901.json")
+      .to_return(status: 422, body: { "platform" => [ "is not included in the list" ] }.to_json,
+                 headers: { "Content-Type" => "application/json" })
+
+    assert_raises(Basecamp::ValidationError) { @account.internal.update_device(device_id: 1069479901, platform: "windows") }
+  end
+
+  def test_delete_device
+    stub_delete("/12345/internal/devices/1069479901.json")
+
+    assert_nil @account.internal.delete_device(device_id: 1069479901)
+    assert_requested :delete, "#{BASE_URL}/12345/internal/devices/1069479901.json", times: 1
+  end
+
+  def test_delete_device_not_found
+    stub_request(:delete, "#{BASE_URL}/12345/internal/devices/1069479901.json")
+      .to_return(status: 404, body: { "error" => "Not found" }.to_json, headers: { "Content-Type" => "application/json" })
+
+    assert_raises(Basecamp::NotFoundError) { @account.internal.delete_device(device_id: 1069479901) }
   end
 end

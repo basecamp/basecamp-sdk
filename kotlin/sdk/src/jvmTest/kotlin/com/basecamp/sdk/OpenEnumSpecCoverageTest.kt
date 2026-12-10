@@ -1,6 +1,7 @@
 package com.basecamp.sdk
 
 import com.basecamp.sdk.generated.models.AdmissionsPolicy
+import com.basecamp.sdk.generated.models.DevicePlatform
 import com.basecamp.sdk.generated.models.EmbedStatus
 import com.basecamp.sdk.generated.models.FilingStatus
 import com.basecamp.sdk.generated.models.FirstWeekDay
@@ -40,6 +41,7 @@ class OpenEnumSpecCoverageTest {
     /** Known values per enum, as the generated code lists them. */
     private val generated: Map<String, Pair<List<String>, (String) -> Boolean>> = mapOf(
         "AdmissionsPolicy" to (AdmissionsPolicy.entries.map { it.value } to { v: String -> AdmissionsPolicy(v).isKnown }),
+        "DevicePlatform" to (DevicePlatform.entries.map { it.value } to { v: String -> DevicePlatform(v).isKnown }),
         "EmbedStatus" to (EmbedStatus.entries.map { it.value } to { v: String -> EmbedStatus(v).isKnown }),
         "FilingStatus" to (FilingStatus.entries.map { it.value } to { v: String -> FilingStatus(v).isKnown }),
         "FirstWeekDay" to (FirstWeekDay.entries.map { it.value } to { v: String -> FirstWeekDay(v).isKnown }),

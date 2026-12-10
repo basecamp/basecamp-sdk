@@ -2,6 +2,7 @@ package com.basecamp.sdk.generated.services
 
 import com.basecamp.sdk.PaginationOptions
 import com.basecamp.sdk.generated.models.AdmissionsPolicy
+import com.basecamp.sdk.generated.models.DevicePlatform
 import com.basecamp.sdk.generated.models.FirstWeekDay
 import com.basecamp.sdk.generated.models.GoogleDocumentType
 import com.basecamp.sdk.generated.models.ProjectPurpose
@@ -1075,6 +1076,22 @@ data class CreateHillChartVersionBody(
     val description: String? = null,
     val dots: List<JsonObject>? = null,
     val subscriptions: List<Long>? = null
+)
+
+/** Request body for CreateDevice. */
+data class CreateDeviceBody(
+    val name: String,
+    val token: String,
+    val platform: DevicePlatform,
+    val uuid: String
+)
+
+/** Request body for UpdateDevice. */
+data class UpdateDeviceBody(
+    val name: String? = null,
+    val token: String? = null,
+    val platform: DevicePlatform? = null,
+    val uuid: String? = null
 )
 
 /** Options for GetNavigationPings. */

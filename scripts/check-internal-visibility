@@ -40,7 +40,7 @@ GO_DIR = ENV.fetch('GO_SERVICE_DIR', File.join(ROOT, 'go/pkg/basecamp'))
 INTERNAL_TAG = 'Internal'
 NOTICE = [
   'first-party clients only',
-  'other OAuth clients are refused (404)',
+  'other OAuth clients are refused (404 or 401)',
   'may change or disappear without a major version'
 ].freeze
 NON_OPERATION_FIELDS = %w[summary description servers parameters].freeze

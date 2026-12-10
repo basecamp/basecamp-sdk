@@ -1890,8 +1890,7 @@ func (ac *AccountClient) Drafts() *DraftsService {
 }
 
 // Internal returns the InternalService, for operations only first-party
-// clients (Basecamp's own apps and CLI) may call. Personal access tokens and
-// other OAuth clients are refused (404), and the operations may change or
+// clients (Basecamp's own apps and CLI) may call. Other OAuth clients are refused (404 or 401), and the operations may change or
 // disappear without a major version.
 func (ac *AccountClient) Internal() *InternalService {
 	ac.mu.Lock()

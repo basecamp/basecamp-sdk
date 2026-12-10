@@ -2094,8 +2094,358 @@ mod conformance {
     async fn the_default_executor_passes() {
         let report = executor_conformance::run(default_executor()).await;
         assert!(report.passed(), "{report}");
-        assert_eq!(report.cases.len(), 8);
-        assert_eq!(report.cases.last().unwrap().name, "errors-pass-through");
+        let names: Vec<&str> = report.cases.iter().map(|case| case.name).collect();
+        assert_eq!(
+            names,
+            [
+                "sends-as-given",
+                "statuses-pass-through",
+                "non-idempotent-once",
+                "write-redirect-not-followed",
+                "cache-miss",
+                "revalidation",
+                "error-keeps-stored",
+                "redirected-read-whole",
+                "streaming-body",
+                "cancellation",
+                "errors-pass-through",
+            ]
+        );
+    }
+
+    // write-redirect-not-followed, error-keeps-stored, redirected-read-whole
+
+    /// Follows every redirect the default executor returns, writes included, with the same
+    /// method, headers and body: what a stack that hands back every hop does to a PUT.
+    struct FollowsRedirects(basecamp_sdk::DefaultExecutor);
+
+    #[async_trait]
+    impl RequestExecutor for FollowsRedirects {
+        async fn execute(
+            &self,
+            request: ExecutorRequest,
+        ) -> Result<ExecutorResponse, ExecutorError> {
+            let mut current = request;
+            let mut answer = self.0.execute(current.clone()).await?;
+            for _ in 0..5 {
+                if !answer.status.is_redirection() {
+                    break;
+                }
+                let Some(next) = answer
+                    .headers
+                    .get(basecamp_sdk::http::header::LOCATION)
+                    .and_then(|value| value.to_str().ok())
+                    .and_then(|location| current.url.join(location).ok())
+                else {
+                    break;
+                };
+                current.url = next;
+                answer = self.0.execute(current.clone()).await?;
+            }
+            Ok(answer)
+        }
+    }
+
+    #[tokio::test]
+    async fn the_suite_catches_an_executor_that_follows_a_writes_redirect() {
+        let report = executor_conformance::run(FollowsRedirects(default_executor())).await;
+        let failures = &report.case("write-redirect-not-followed").unwrap().failures;
+        for prefix in ["PUT answered 302", "POST answered 307", "client:"] {
+            assert!(
+                failures
+                    .iter()
+                    .any(|failure| failure.starts_with(prefix) && failure.contains("was followed")),
+                "{prefix}: {report}"
+            );
+        }
+    }
+
+    /// Returns a write's 3xx as the SDK's own `api_error` carrying it, as a wrapped default
+    /// stack's verdict would.
+    struct RejectsWriteRedirects(basecamp_sdk::DefaultExecutor);
+
+    #[async_trait]
+    impl RequestExecutor for RejectsWriteRedirects {
+        async fn execute(
+            &self,
+            request: ExecutorRequest,
+        ) -> Result<ExecutorResponse, ExecutorError> {
+            let write = request.method != basecamp_sdk::http::Method::GET;
+            let answer = self.0.execute(request).await?;
+            if write && answer.status.is_redirection() {
+                return Err(basecamp_sdk::Error::from_response(
+                    answer.status,
+                    &answer.headers,
+                    &answer.body,
+                )
+                .into());
+            }
+            Ok(answer)
+        }
+    }
+
+    #[tokio::test]
+    async fn an_executor_that_rejects_a_writes_redirect_with_the_sdks_api_error_passes() {
+        let report = executor_conformance::run(RejectsWriteRedirects(default_executor())).await;
+        assert!(
+            report.case("write-redirect-not-followed").unwrap().passed(),
+            "{report}"
+        );
+    }
+
+    /// Answers the download's hop 1 with a redirect other than the one the server sent: a 302
+    /// to another path ending in the file's, a 302 dropping the signed query, a 307 to the
+    /// right one, or (`USERINFO`) a 302 to the right URL with userinfo added.
+    struct RewritesHopOne(StatusCode, &'static str);
+
+    const USERINFO: &str = "userinfo";
+
+    #[async_trait]
+    impl RequestExecutor for RewritesHopOne {
+        async fn execute(
+            &self,
+            request: ExecutorRequest,
+        ) -> Result<ExecutorResponse, ExecutorError> {
+            if request.url.path() != "/download/hop1" {
+                return default_executor().execute(request).await;
+            }
+            let location = if self.1 == USERINFO {
+                let mut url = request.url.join("/download/file?sig=conformance").unwrap();
+                url.set_username("user").unwrap();
+                url.to_string()
+            } else {
+                self.1.to_string()
+            };
+            let mut headers = basecamp_sdk::http::HeaderMap::new();
+            headers.insert(
+                basecamp_sdk::http::header::LOCATION,
+                HeaderValue::from_str(&location).unwrap(),
+            );
+            Ok(ExecutorResponse::new(self.0, headers, Bytes::new()))
+        }
+    }
+
+    #[tokio::test]
+    async fn the_suite_catches_a_hop_one_redirect_the_server_did_not_send() {
+        for (status, location) in [
+            (
+                StatusCode::FOUND,
+                "/elsewhere/download/file?sig=conformance",
+            ),
+            (StatusCode::FOUND, "/download/file"),
+            (
+                StatusCode::TEMPORARY_REDIRECT,
+                "/download/file?sig=conformance",
+            ),
+        ] {
+            let report = executor_conformance::run(RewritesHopOne(status, location)).await;
+            let expected: Vec<String> = (1..=3)
+                .map(|read| {
+                    format!(
+                        "read {read}: returned {} with Location {location}, not the redirect the server sent",
+                        status.as_u16()
+                    )
+                })
+                .collect();
+            assert_eq!(
+                report.case("redirected-read-whole").unwrap().failures,
+                expected,
+                "{report}"
+            );
+        }
+        let report = executor_conformance::run(RewritesHopOne(StatusCode::FOUND, USERINFO)).await;
+        let failures = &report.case("redirected-read-whole").unwrap().failures;
+        assert_eq!(failures.len(), 3, "{report}");
+        assert!(
+            failures.iter().all(|failure| failure.contains("://user@")
+                && failure.ends_with("not the redirect the server sent")),
+            "{report}"
+        );
+    }
+
+    /// What a [`StoringExecutor`] keeps of a GET's answer.
+    #[derive(Clone, Copy, PartialEq)]
+    enum Keeps {
+        /// A 2xx or 3xx as the origin sent it; a 5xx leaves the entry.
+        WhatTheOriginSent,
+        /// Wrong: whatever came back, a 5xx included.
+        EveryStatus,
+        /// Wrong: removes the entry on any status but a 2xx or 3xx.
+        DropsOnError,
+        /// Wrong: a 3xx as a 200 with the 3xx's (empty) body.
+        RedirectsAs200,
+    }
+
+    /// An app executor with a store of its own, keyed by URL, over the default executor,
+    /// which follows no redirect. This SDK has no cache-policy value, so the policy is the
+    /// request's `Cache-Control`: a GET carrying `only-if-cached` (cacheOnly) is answered
+    /// from the store or misses; one carrying `no-cache` (networkOnly) goes to the origin;
+    /// any other is answered from the store when it holds the URL. What it stores is its
+    /// mode's.
+    struct StoringExecutor {
+        inner: basecamp_sdk::DefaultExecutor,
+        keeps: Keeps,
+        store: Mutex<std::collections::HashMap<String, ExecutorResponse>>,
+        answered: Mutex<Vec<String>>,
+    }
+
+    impl StoringExecutor {
+        fn new(keeps: Keeps) -> Arc<StoringExecutor> {
+            Arc::new(StoringExecutor {
+                inner: default_executor(),
+                keeps,
+                store: Mutex::default(),
+                answered: Mutex::default(),
+            })
+        }
+
+        /// How many of the requests for `path` the store answered.
+        fn store_answers(&self, path: &str) -> usize {
+            self.answered
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|answered| *answered == path)
+                .count()
+        }
+    }
+
+    fn carries(request: &ExecutorRequest, directive: &str) -> bool {
+        request
+            .headers
+            .get_all(basecamp_sdk::http::header::CACHE_CONTROL)
+            .iter()
+            .filter_map(|value| value.to_str().ok())
+            .flat_map(|value| value.split(','))
+            .any(|candidate| candidate.trim().eq_ignore_ascii_case(directive))
+    }
+
+    #[async_trait]
+    impl RequestExecutor for StoringExecutor {
+        async fn execute(
+            &self,
+            request: ExecutorRequest,
+        ) -> Result<ExecutorResponse, ExecutorError> {
+            let get = request.method == basecamp_sdk::http::Method::GET;
+            let cache_only = carries(&request, "only-if-cached");
+            let network_only = carries(&request, "no-cache");
+            let key = request.url.to_string();
+            if get && !network_only {
+                let hit = self.store.lock().unwrap().get(&key).cloned();
+                if let Some(hit) = hit {
+                    self.answered
+                        .lock()
+                        .unwrap()
+                        .push(request.url.path().to_string());
+                    return Ok(hit);
+                }
+                if cache_only {
+                    return Err(ExecutorError::CacheMiss);
+                }
+            }
+            let answer = self.inner.execute(request).await?;
+            if get {
+                let status = answer.status;
+                let kept = status.is_success() || status.is_redirection();
+                let mut store = self.store.lock().unwrap();
+                match self.keeps {
+                    Keeps::WhatTheOriginSent => {
+                        if kept {
+                            store.insert(key, answer.clone());
+                        }
+                    }
+                    Keeps::EveryStatus => {
+                        store.insert(key, answer.clone());
+                    }
+                    Keeps::DropsOnError => {
+                        if kept {
+                            store.insert(key, answer.clone());
+                        } else {
+                            store.remove(&key);
+                        }
+                    }
+                    Keeps::RedirectsAs200 => {
+                        if status.is_success() {
+                            store.insert(key, answer.clone());
+                        } else if status.is_redirection() {
+                            store.insert(
+                                key,
+                                ExecutorResponse::new(
+                                    StatusCode::OK,
+                                    answer.headers.clone(),
+                                    answer.body.clone(),
+                                ),
+                            );
+                        }
+                    }
+                }
+            }
+            Ok(answer)
+        }
+    }
+
+    const STORED_PATH: &str = "/1/projects/9.json";
+
+    #[tokio::test]
+    async fn a_storing_executor_passes_from_its_store() {
+        let executor = StoringExecutor::new(Keeps::WhatTheOriginSent);
+        let report = executor_conformance::run(executor.clone()).await;
+        for name in [
+            "write-redirect-not-followed",
+            "error-keeps-stored",
+            "redirected-read-whole",
+        ] {
+            assert!(report.case(name).unwrap().passed(), "{name}: {report}");
+        }
+        assert_eq!(
+            executor.store_answers(STORED_PATH),
+            3,
+            "the cache-only reads came from the store: {report}"
+        );
+        assert_eq!(
+            executor.store_answers("/download/hop1"),
+            2,
+            "reads 2 and 3 were the stored 302: {report}"
+        );
+    }
+
+    #[tokio::test]
+    async fn the_suite_catches_an_executor_that_stores_a_5xx() {
+        let report = executor_conformance::run(StoringExecutor::new(Keeps::EveryStatus)).await;
+        assert_eq!(
+            report.case("error-keeps-stored").unwrap().failures,
+            [
+                "503: the cache-only read after it surfaced api_error (HTTP 503): the 503 replaced the stored copy",
+                "500: the cache-only read after it surfaced api_error (HTTP 500): the 500 replaced the stored copy",
+            ],
+            "{report}"
+        );
+    }
+
+    #[tokio::test]
+    async fn the_suite_catches_an_executor_that_drops_its_entry_on_a_5xx() {
+        let report = executor_conformance::run(StoringExecutor::new(Keeps::DropsOnError)).await;
+        assert_eq!(
+            report.case("error-keeps-stored").unwrap().failures,
+            [
+                "503: the cache-only read after it missed: the 503 removed the stored copy, which a 5xx leaves alone",
+                "500: the cache-only read after it missed: the 500 removed the stored copy, which a 5xx leaves alone",
+            ],
+            "{report}"
+        );
+    }
+
+    #[tokio::test]
+    async fn the_suite_catches_an_executor_that_keeps_a_redirect_as_an_empty_200() {
+        let report = executor_conformance::run(StoringExecutor::new(Keeps::RedirectsAs200)).await;
+        assert_eq!(
+            report.case("redirected-read-whole").unwrap().failures,
+            [
+                "read 2: returned 200 with 0 bytes that are not the file; a redirect's empty body kept as a 200 is handed to the caller as the file",
+                "read 3: returned 200 with 0 bytes that are not the file; a redirect's empty body kept as a 200 is handed to the caller as the file",
+            ],
+            "{report}"
+        );
     }
 
     /// Retries every 503, the idempotent flag ignored.

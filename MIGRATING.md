@@ -13,6 +13,29 @@ what wrong behaviour you get if you ignore one. This file is that half.
 
 # Unreleased
 
+### The executor conformance suite checks redirects and stored answers
+
+The executor conformance suite in every SDK has three new cases (SPEC §13
+"Request Executor", rules 3 and 4):
+
+- `write-redirect-not-followed`: an app executor no longer keeps its own
+  policy for a write's redirect. A 3xx answering a POST, PUT, PATCH or DELETE
+  comes back as that 3xx and nothing is sent to its `Location`, as the SDK's
+  own stacks have done since v0.44.0. An executor that follows it (a
+  URLSession delegate that hands back every hop, say) now fails.
+- `error-keeps-stored`: an executor with a store keeps its copy when a read
+  is answered 500 to 599, so the next cache-only read answers what it did
+  before. Storing the error, or dropping the entry for it, fails.
+- `redirected-read-whole`: a stored answer to a download's hop 1 is the
+  redirect as sent or the file it leads to, never the redirect's empty body
+  kept as a 200.
+
+Migration: none in your code unless your executor's conformance test now
+fails. Then refuse a write's redirect in your redirect handling (return no
+request for a method other than GET or HEAD), and store only what the origin
+sent for the URL, leaving an entry alone on a 5xx. An executor with no store
+passes the two cache cases as it is.
+
 ### Kotlin: `AccountClient.reports` returns the hand-written `ReportsService`
 
 `AccountClient.reports` now returns `com.basecamp.sdk.services.ReportsService`,

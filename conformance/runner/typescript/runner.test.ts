@@ -1851,6 +1851,27 @@ async function executeOperation(
         await client.internal.navigationAssignments();
         break;
 
+      case "CreateDevice":
+        await client.internal.createDevice({
+          name: String(body.name),
+          token: String(body.token),
+          platform: String(body.platform) as "ios" | "android",
+          uuid: String(body.uuid),
+        });
+        break;
+
+      case "GetDevice":
+        await client.internal.device(Number(params.deviceId));
+        break;
+
+      case "UpdateDevice":
+        await client.internal.updateDevice(Number(params.deviceId), { token: String(body.token) });
+        break;
+
+      case "DeleteDevice":
+        await client.internal.deleteDevice(Number(params.deviceId));
+        break;
+
       case "ListProjectsDirectory":
         await client.projects.listProjectsDirectory();
         break;

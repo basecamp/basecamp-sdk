@@ -1749,6 +1749,16 @@ class OperationMapper:
                 return self._account.internal.get_navigation_pings()
             case "GetNavigationAssignments":
                 return self._account.internal.get_navigation_assignments()
+            case "CreateDevice":
+                return self._account.internal.create_device(
+                    name=body["name"], token=body["token"], platform=body["platform"], uuid=body["uuid"]
+                )
+            case "GetDevice":
+                return self._account.internal.get_device(device_id=path_params["deviceId"])
+            case "UpdateDevice":
+                return self._account.internal.update_device(device_id=path_params["deviceId"], token=body["token"])
+            case "DeleteDevice":
+                return self._account.internal.delete_device(device_id=path_params["deviceId"])
             case "ListProjectsDirectory":
                 return self._account.projects.list_projects_directory()
             case "GetHome":

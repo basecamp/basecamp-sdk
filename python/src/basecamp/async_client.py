@@ -518,7 +518,7 @@ class AsyncAccountClient:
     def internal(self):
         """Operations only first-party clients (Basecamp's own apps and CLI) may call.
 
-        Personal access tokens and other OAuth clients are refused (404), and
+        Other OAuth clients are refused (404 or 401), and
         these may change or disappear without a major version.
         """
         from basecamp.generated.services.internal import AsyncInternalService

@@ -24,8 +24,8 @@ class GeneratedTypedValuesTest < Minitest::Test
       !name.match?(/(ResponseContent|RequestContent|InputPayload)$/)
   end
 
-  def test_the_spec_declares_the_eleven_open_enums
-    assert_equal %w[AdmissionsPolicy EmbedStatus FilingStatus FirstWeekDay GoogleDocumentType
+  def test_the_spec_declares_the_twelve_open_enums
+    assert_equal %w[AdmissionsPolicy DevicePlatform EmbedStatus FilingStatus FirstWeekDay GoogleDocumentType
                     ProjectConstructionStatus ProjectPurpose ProjectStatus RecordingStatus RecordingType
                     RecurrenceFrequency],
                  ENUMS.keys.sort

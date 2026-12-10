@@ -11,7 +11,11 @@ import com.basecamp.sdk.RequestBody
 import com.basecamp.sdk.RequestExecutor
 import com.basecamp.sdk.RequestOptions
 import com.basecamp.sdk.RetryPolicy
+import com.basecamp.sdk.downloadRetryPolicy
+import com.basecamp.sdk.generated.services.ProjectsApi
 import com.basecamp.sdk.generated.projects
+import com.basecamp.sdk.generated.services.UpdateProjectBody
+import com.basecamp.sdk.http.BasecampHttpClient
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import io.ktor.http.Headers
@@ -72,11 +76,34 @@ import java.util.concurrent.atomic.AtomicReference
  *   headers and body, never as thrown errors; a client on the executor maps
  *   each (a 304 to api_error, a 429 with its Retry-After of 1).
  * - **non-idempotent-once**: a non-idempotent POST answered 503 is sent once.
+ * - **write-redirect-not-followed**: a PUT answered by a same-origin 302 and a
+ *   POST answered by a same-origin 307 each reach the server once and come
+ *   back as that 3xx (or as the SDK's own api_error [BasecampException]
+ *   carrying it, as a wrapped default executor throws), with nothing sent to
+ *   the Location; a client's project update answered 302 surfaces api_error with
+ *   status 302 after one execute and one request (SPEC §13 "Request
+ *   Executor" rule 4: a write's redirect comes back).
  * - **cache-miss**: an `only-if-cached` read with nothing cached either throws
  *   [ExecutorException.CacheMiss] or returns the 504, and is not retried; an
  *   executor may answer it from its own store without sending, but whatever
  *   it does send carries `only-if-cached`, so the origin can say "nothing
  *   stored" instead of serving (and the executor discarding) a full read.
+ * - **revalidation**: a resource answered 200 with an ETag and 304 to that
+ *   validator reads twice through a client on the executor, both with the
+ *   body: an executor that sends validators resolves the 304 itself. Then a
+ *   second such resource is executed twice directly: a response carrying
+ *   [ExecutorResponse.notModified] fails unless the server saw a request
+ *   during that execute, the last one carried the ETag as If-None-Match, and
+ *   the response is the 200 with the stored body. The flag is never required.
+ * - **error-keeps-stored**: through a client, as `observe` reads: a
+ *   networkOnly read stores (or not), a cacheOnly read hits or misses; then,
+ *   for a 503 and a 500 answering a networkOnly read (api_error with that
+ *   status), the next cacheOnly read must hit with the same body if the first
+ *   one hit, and miss if it missed: a 5xx leaves a stored copy alone (rule 3).
+ * - **redirected-read-whole**: a download's hop 1 as the SDK sends it,
+ *   answered by a long-lived same-origin 302 with no body, executed three
+ *   times: each answer is the 302 with its Location or the file it leads to,
+ *   never the 302's empty body kept as a 2xx (rule 3).
  * - **streaming-body**: a 1 MiB streamed body arrives whole and in order, and
  *   reaches the server exactly once (a POST sent twice is two uploads); when
  *   the executor declares [RequestExecutor.supportsUploadProgress], the last
@@ -92,13 +119,6 @@ import java.util.concurrent.atomic.AtomicReference
  *   unwrapped (SPEC §13 "The executor's own errors are the app's"). It checks
  *   the SDK side of the seam, the version the app links: [executorFor]'s
  *   executor is not called.
- * - **revalidation**: a resource answered 200 with an ETag and 304 to that
- *   validator reads twice through a client on the executor, both with the
- *   body: an executor that sends validators resolves the 304 itself. Then a
- *   second such resource is executed twice directly: a response carrying
- *   [ExecutorResponse.notModified] fails unless the server saw a request
- *   during that execute, the last one carried the ETag as If-None-Match, and
- *   the response is the 200 with the stored body. The flag is never required.
  */
 object ExecutorConformance {
 
@@ -119,11 +139,14 @@ object ExecutorConformance {
         "sends-as-given",
         "statuses-pass-through",
         "non-idempotent-once",
+        "write-redirect-not-followed",
         "cache-miss",
+        "revalidation",
+        "error-keeps-stored",
+        "redirected-read-whole",
         "streaming-body",
         "cancellation",
         "errors-pass-through",
-        "revalidation",
     )
 
     private const val CASE_TIMEOUT_MILLIS = 15_000L
@@ -138,6 +161,39 @@ object ExecutorConformance {
     private const val REVALIDATED_ETAG = "\"v1\""
     private const val REVALIDATED_PROJECT = """{"id":7,"status":"active","created_at":"2025-01-01T00:00:00Z",""" +
         """"updated_at":"2025-01-01T00:00:00Z","name":"Revalidated","url":"https://x/7.json","app_url":"https://x/7"}"""
+
+
+    /** Where every write-redirect-not-followed redirect points; it answers anything 200. */
+    private const val LANDED_PATH = "/write-redirect/landed"
+    private const val REDIRECTED_PUT_PATH = "/write-redirect/put"
+    private const val REDIRECTED_POST_PATH = "/write-redirect/post"
+
+    /** The account (and project id) of write-redirect-not-followed's client call, a project update answered 302. */
+    private const val WRITE_REDIRECT_ACCOUNT = 302L
+    private val REDIRECTED_UPDATE_PATH = Regex("/302/projects/302(\\.json)?")
+
+    /** The resource error-keeps-stored reads: 200 with an ETag until the suite turns its failure on. */
+    private const val STORED_PROJECT_ID = 9L
+    private val STORED_PATH = Regex("/1/projects/9(\\.json)?")
+    private const val STORED_ETAG = "\"v9\""
+    private const val STORED_NAME = "Stored"
+    private const val STORED_PROJECT = """{"id": 9, "status": "active", "created_at": "2025-01-01T00:00:00Z", """ +
+        """"updated_at": "2025-01-01T00:00:00Z", "name": "Stored", """ +
+        """"url": "https://3.basecampapi.com/1/projects/9.json", """ +
+        """"app_url": "https://3.basecamp.com/1/projects/9"}"""
+
+    /** The 5xx statuses error-keeps-stored answers its reads with, in turn. */
+    private val FAILING_STATUSES = listOf(503, 500)
+
+    /** A download's hop 1, answered by a long-lived 302 with no body, and the file it leads to. */
+    private const val DOWNLOAD_PATH = "/download/hop1"
+    private const val DOWNLOAD_FILE_PATH = "/download/file"
+
+    /** The signed-style query the hop-1 redirect carries; the file is answered only with it. */
+    private const val DOWNLOAD_FILE_QUERY = "sig=conformance"
+
+    /** The file the download's redirect leads to: never empty, so an empty body is never the file. */
+    private val DOWNLOAD_FILE = "conformance download file".encodeToByteArray()
 
     /** How long the case waits, once cancelled, for the server to see the held connection close. */
     private const val PROBE_MILLIS = 3_000L
@@ -199,13 +255,16 @@ object ExecutorConformance {
                 "sends-as-given" to { sendsAsGiven(executor, server) },
                 "statuses-pass-through" to { statusesPassThrough(executor, server) },
                 "non-idempotent-once" to { nonIdempotentOnce(executor, server) },
+                "write-redirect-not-followed" to { writeRedirectNotFollowed(executor, server) },
                 "cache-miss" to { cacheMiss(executor, server) },
+                "revalidation" to { revalidation(executor, server) },
+                "error-keeps-stored" to { errorKeepsStored(executor, server) },
+                "redirected-read-whole" to { redirectedReadWhole(executor, server) },
                 "streaming-body" to { streamingBody(executor, server) },
                 // Its stall is served on an origin of its own (see Loopback),
                 // so it gets an executor built for that origin.
                 "cancellation" to { cancellation(executorFor(server.stallUrl), server) },
                 "errors-pass-through" to { errorsPassThrough(server) },
-                "revalidation" to { revalidation(executor, server) },
             )
             return Report(steps.map { (name, case) -> runCase(name, case) })
         } finally {
@@ -384,6 +443,99 @@ object ExecutorConformance {
         return "sent once; a client on the executor executes once"
     }
 
+    /**
+     * A write answered by a same-origin redirect, direct (a PUT answered 302,
+     * a POST answered 307) and through a client (a project update answered
+     * 302). The executor returns the 3xx (or throws the SDK's own api_error
+     * carrying it, a wrapped [com.basecamp.sdk.DefaultExecutor]'s verdict) and
+     * sends nothing to its Location (SPEC §13 "Request Executor" rule 4,
+     * "Redirect Handling"): a followed
+     * write is a different write (bc3 302s a recurring entry's PUT to its
+     * occurrence) or a bodiless GET whose 200 reads as the write's success.
+     * Any request at the Location counts, whatever its method.
+     */
+    private suspend fun writeRedirectNotFollowed(executor: RequestExecutor, server: Loopback): String {
+        val failures = mutableListOf<String>()
+        for ((method, path, status) in listOf(
+            Triple(HttpMethod.Put, REDIRECTED_PUT_PATH, 302),
+            Triple(HttpMethod.Post, REDIRECTED_POST_PATH, 307),
+        )) {
+            val name = method.value
+            val idempotent = method == HttpMethod.Put
+            val before = server.count(LANDED_PATH)
+            val request = ExecutorRequest(
+                operation = OperationInfo("Conformance", "Redirected$name", "conformance", isMutation = true),
+                method = method,
+                url = server.baseUrl + path,
+                headers = Headers.build {
+                    append("User-Agent", "basecamp-sdk-executor-conformance")
+                    append("Accept", "application/json")
+                    append("Content-Type", "application/json")
+                },
+                body = RequestBody.bytes("""{"name":"redirected"}""".encodeToByteArray(), "application/json"),
+                idempotent = idempotent,
+                requestOptions = RequestOptions.Default,
+                retryPolicy = if (idempotent) RetryPolicy.OPERATION_DEFAULT else RetryPolicy.NONE,
+            )
+            try {
+                val response = executor.execute(request)
+                if (response.status != status) {
+                    failures += "$name answered $status: executor returned ${response.status}, not the $status"
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: BasecampException) {
+                // The SDK's own verdict on the 3xx (a wrapped default stack
+                // refuses a write's redirect this way): as good as returning it.
+                if (e.code != BasecampException.CODE_API || e.httpStatus != status) {
+                    failures += "$name answered $status: executor threw ${e.code} (HTTP ${e.httpStatus ?: "none"}) " +
+                        "instead of returning the $status"
+                }
+            } catch (e: Exception) {
+                failures += "$name answered $status: executor threw ${e::class.simpleName} (${e.message}) instead of returning the $status"
+            }
+            val sent = server.count(path)
+            if (sent != 1) failures += "$name answered $status reached the server $sent times, not once"
+            val followed = server.count(LANDED_PATH) - before
+            if (followed != 0) {
+                failures += "$name answered $status was followed: $followed request(s) reached its Location; " +
+                    "a write's redirect is returned, never followed"
+            }
+        }
+
+        val counted = Counted(executor)
+        val client = clientOn(counted, server)
+        try {
+            val before = server.count(LANDED_PATH)
+            val sentBefore = server.countWhere { REDIRECTED_UPDATE_PATH.matches(it) }
+            try {
+                client.forAccount("$WRITE_REDIRECT_ACCOUNT").projects
+                    .update(WRITE_REDIRECT_ACCOUNT, UpdateProjectBody(name = "redirected"))
+                failures += "client: a project update answered 302 succeeded"
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: BasecampException) {
+                if (e.code != BasecampException.CODE_API || e.httpStatus != 302) {
+                    failures += "client: a project update answered 302 surfaced as ${e.code} (HTTP ${e.httpStatus}), not api_error 302"
+                }
+            } catch (e: Exception) {
+                failures += "client: a project update answered 302 threw ${e::class.simpleName} (${e.message}), not api_error 302"
+            }
+            val executes = counted.executes.get()
+            if (executes != 1) failures += "client: $executes executes for one update, not 1"
+            val sent = server.countWhere { REDIRECTED_UPDATE_PATH.matches(it) } - sentBefore
+            if (sent != 1) failures += "client: the update reached the server $sent times, not once"
+            val followed = server.count(LANDED_PATH) - before
+            if (followed != 0) {
+                failures += "client: the update's 302 was followed: $followed request(s) reached its Location"
+            }
+        } finally {
+            client.close()
+        }
+        expect(failures.isEmpty()) { failures.joinToString("; ") }
+        return "a PUT's 302 and a POST's 307 came back unfollowed; a client's update answered 302 surfaced api_error 302"
+    }
+
     private suspend fun cacheMiss(executor: RequestExecutor, server: Loopback): String {
         val cachedBefore = server.arrivals()
         val outcome = try {
@@ -488,6 +640,168 @@ object ExecutorConformance {
         }
         return "both reads returned the body" + (if (validated) " (the executor revalidated)" else "") +
             if (flagged > 0) "; $flagged direct probe(s) flagged notModified, each a 304-confirmed 200" else ""
+    }
+
+    /** What a cache-only read through a client came back with. */
+    private sealed class CachedRead {
+        class Hit(val name: String) : CachedRead()
+        object Miss : CachedRead()
+        class Other(val what: String) : CachedRead()
+    }
+
+    private suspend fun cachedRead(projects: ProjectsApi): CachedRead = try {
+        val project = projects.get(STORED_PROJECT_ID, RequestOptions.Default.with(CachePolicy.Key, CachePolicy.CacheOnly))
+        CachedRead.Hit(project.name)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: BasecampException) {
+        if (e.code == BasecampException.CODE_CACHE_MISS) {
+            CachedRead.Miss
+        } else {
+            CachedRead.Other("surfaced ${e.code} (HTTP ${e.httpStatus ?: "none"})")
+        }
+    } catch (e: Exception) {
+        CachedRead.Other("threw ${e::class.simpleName} (${e.message})")
+    }
+
+    /**
+     * A read stored, then the same read answered 503 (then 500), through a
+     * client, as `observe` reads: networkOnly to fetch, cacheOnly to read
+     * what is stored. The 5xx surfaces as api_error and leaves the stored copy
+     * alone (SPEC §13 "Request Executor" rule 3): an executor that answered
+     * the cache-only read before the 5xx answers it the same after, not with
+     * the error and not with a miss. One that stores nothing (a cache-only
+     * miss after the first read) must still miss after the 5xx, not serve the
+     * error it stored.
+     */
+    private suspend fun errorKeepsStored(executor: RequestExecutor, server: Loopback): String {
+        val failures = mutableListOf<String>()
+        val client = clientOn(executor, server)
+        val networkOnly = RequestOptions.Default.with(CachePolicy.Key, CachePolicy.NetworkOnly)
+        var stores = false
+        try {
+            val projects = client.forAccount("1").projects
+            try {
+                val project = projects.get(STORED_PROJECT_ID, networkOnly)
+                if (project.name != STORED_NAME) failures += "the first read came back as ${project.name}"
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                throw Failure("the first read failed: ${e::class.simpleName}: ${e.message}")
+            }
+            stores = when (val read = cachedRead(projects)) {
+                is CachedRead.Hit -> {
+                    if (read.name != STORED_NAME) failures += "the cache-only read after the first read came back as ${read.name}"
+                    true
+                }
+                CachedRead.Miss -> false
+                is CachedRead.Other -> throw Failure(
+                    (failures + "the cache-only read after the first read ${read.what}, not the stored copy or cache_miss")
+                        .joinToString("; "),
+                )
+            }
+            for (status in FAILING_STATUSES) {
+                server.failingStatus = status
+                try {
+                    projects.get(STORED_PROJECT_ID, networkOnly)
+                    failures += "$status: the read answered $status succeeded"
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: BasecampException) {
+                    if (e.code != BasecampException.CODE_API || e.httpStatus != status) {
+                        failures += "$status: the read surfaced ${e.code} (HTTP ${e.httpStatus ?: "none"}), not api_error $status"
+                    }
+                } catch (e: Exception) {
+                    failures += "$status: the read threw ${e::class.simpleName} (${e.message}), not api_error $status"
+                }
+                when (val read = cachedRead(projects)) {
+                    is CachedRead.Hit -> if (!stores || read.name != STORED_NAME) {
+                        failures += "$status: the cache-only read after it came back as ${read.name}, not the stored copy"
+                    }
+                    CachedRead.Miss -> if (stores) {
+                        failures += "$status: the cache-only read after it missed: the $status removed the stored copy, " +
+                            "which a 5xx leaves alone"
+                    }
+                    is CachedRead.Other ->
+                        failures += "$status: the cache-only read after it ${read.what}: the $status replaced the stored copy"
+                }
+            }
+        } finally {
+            server.failingStatus = null
+            client.close()
+        }
+        expect(failures.isEmpty()) { failures.joinToString("; ") }
+        return if (stores) {
+            "the stored copy answered every cache-only read, before and after the 503 and the 500"
+        } else {
+            "nothing stored: every cache-only read missed, before and after the 503 and the 500"
+        }
+    }
+
+    /**
+     * A download's hop 1 (SPEC §14) as the SDK sends it (a GET carrying only
+     * User-Agent, default policy, the download's operation and retry policy),
+     * answered with a long-lived 302 and no body to a file on the same origin,
+     * executed three times, so an executor that stores the first answer
+     * serves the later ones from its store. Each answer is the redirect itself
+     * (the SDK reads its Location and fetches the file) or the file (the
+     * executor followed it). A 2xx with any other body is what the SDK hands
+     * the caller as the file: an executor that keeps the redirect's empty
+     * body under the download's URL as a 2xx serves an empty file.
+     */
+    private suspend fun redirectedReadWhole(executor: RequestExecutor, server: Loopback): String {
+        val failures = mutableListOf<String>()
+        // Built exactly as AccountClient.downloadURL hands hop 1 to an app
+        // executor: the same operation, the same builder (User-Agent alone,
+        // default options), and the download's own retry policy.
+        val operation = OperationInfo("Account", BasecampHttpClient.DOWNLOAD_OPERATION, "download", isMutation = false)
+        val client = clientOn(executor, server)
+        val request = try {
+            client.httpClient.buildExecutorRequest(
+                operation, operation.operation, HttpMethod.Get, server.baseUrl + DOWNLOAD_PATH, null, RequestOptions.Default,
+                descriptiveHeaders = false,
+                retryPolicy = downloadRetryPolicy(client.config),
+            )
+        } finally {
+            client.close()
+        }
+        val answers = mutableListOf<Int>()
+        for (read in 1..3) {
+            val label = "read $read"
+            val response = try {
+                executor.execute(request)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                failures += "$label: execute threw ${e::class.simpleName} (${e.message})"
+                continue
+            }
+            answers += response.status
+            when (response.status) {
+                in 300..399 -> {
+                    // The redirect as the server sent it: a 302 whose Location,
+                    // resolved against hop 1's URL, is the file on this origin,
+                    // its signed query included.
+                    val location = response.headers["Location"].orEmpty()
+                    val resolved = runCatching { java.net.URI(request.url).resolve(location) }.getOrNull()
+                    // The whole URL as a string: scheme, userinfo, host, port,
+                    // escaped path and query (an added userinfo fails too).
+                    val file = "${server.baseUrl}$DOWNLOAD_FILE_PATH?$DOWNLOAD_FILE_QUERY"
+                    val sameFile = location.isNotEmpty() && resolved?.toString() == file
+                    if (response.status != 302 || !sameFile) {
+                        failures += "$label: returned ${response.status} with Location ${location.ifEmpty { "missing" }}, " +
+                            "not the redirect the server sent"
+                    }
+                }
+                in 200..299 -> if (!response.body.contentEquals(DOWNLOAD_FILE)) {
+                    failures += "$label: returned ${response.status} with ${response.body.size} bytes that are not the file; " +
+                        "a redirect's empty body kept as a ${response.status} is handed to the caller as the file"
+                }
+                else -> failures += "$label: returned ${response.status}, not the redirect or the file"
+            }
+        }
+        expect(failures.isEmpty()) { failures.joinToString("; ") }
+        return "three reads came back as the redirect or the file (${answers.joinToString(", ")})"
     }
 
     private suspend fun streamingBody(executor: RequestExecutor, server: Loopback): String {
@@ -655,6 +969,14 @@ object ExecutorConformance {
         // Held exchanges that arrived (a whole request head read) and, of
         // those, the ones the client closed.
         val stalls = MutableStateFlow(Stalls(0, 0))
+
+        /**
+         * The status every read of error-keeps-stored's resource that reaches
+         * the server is answered with, conditional or not, or null while it
+         * answers 200.
+         */
+        @Volatile
+        var failingStatus: Int? = null
         val baseUrl: String
         val stallUrl: String
 
@@ -705,11 +1027,37 @@ object ExecutorConformance {
                         if (answer == 429) exchange.responseHeaders.add("Retry-After", "1")
                         reply(exchange, answer, if (answer == 304) "" else """{"error":"status $answer"}""")
                     }
-                    path.startsWith("/status/") -> {
-                        val code = path.removePrefix("/status/").toInt()
-                        exchange.responseHeaders.add("X-Conformance-Status", "$code")
-                        if (code == 429) exchange.responseHeaders.add("Retry-After", "1")
-                        reply(exchange, code, if (code == 304) "" else "status $code")
+                    path.startsWith("/status/") -> statusReply(exchange, path.removePrefix("/status/").toInt())
+                    // write-redirect-not-followed: every write here is answered
+                    // with a same-origin redirect to LANDED_PATH, which answers
+                    // anything (so a followed hop succeeds, and is counted there).
+                    path == REDIRECTED_PUT_PATH || REDIRECTED_UPDATE_PATH.matches(path) ->
+                        redirect(exchange, 302, LANDED_PATH, "X-Request-Id" to "req-302")
+                    path == REDIRECTED_POST_PATH -> redirect(exchange, 307, LANDED_PATH, "X-Request-Id" to "req-307")
+                    path == LANDED_PATH -> reply(exchange, 200, STORED_PROJECT)
+                    // redirected-read-whole: a download's hop 1, answered with a
+                    // long-lived 302 and no body, to the file on the same origin.
+                    path == DOWNLOAD_PATH ->
+                        redirect(exchange, 302, "$DOWNLOAD_FILE_PATH?$DOWNLOAD_FILE_QUERY", "Cache-Control" to "max-age=31536000")
+                    // The file only to its signed URL, as a storage host answers.
+                    path == DOWNLOAD_FILE_PATH && exchange.requestURI.rawQuery != DOWNLOAD_FILE_QUERY -> reply(exchange, 404, "")
+                    path == DOWNLOAD_FILE_PATH -> {
+                        exchange.responseHeaders.add("Content-Type", "application/octet-stream")
+                        exchange.responseHeaders.add("Cache-Control", "max-age=31536000")
+                        exchange.responseHeaders.add("ETag", "\"vfile\"")
+                        exchange.sendResponseHeaders(200, DOWNLOAD_FILE.size.toLong())
+                        exchange.responseBody.write(DOWNLOAD_FILE)
+                    }
+                    // error-keeps-stored: once the suite says so, every read of
+                    // the stored resource that reaches the server is a 5xx.
+                    STORED_PATH.matches(path) -> when (val status = failingStatus) {
+                        // Fresh for an hour, so an HTTP-cache-style executor
+                        // answers only-if-cached from what it stored.
+                        null -> {
+                            exchange.responseHeaders.add("Cache-Control", "max-age=3600")
+                            revalidate(exchange, STORED_ETAG, STORED_PROJECT)
+                        }
+                        else -> statusReply(exchange, status)
                     }
                     REVALIDATED_PATH.matches(path) -> revalidate(exchange, REVALIDATED_ETAG, REVALIDATED_PROJECT)
                     path == PROBED_PATH -> revalidate(exchange, PROBED_ETAG, PROBED_PROJECT)
@@ -778,6 +1126,20 @@ object ExecutorConformance {
                     flush()
                 }
             }
+        }
+
+        /** [code] with its status as body (none for a 304), the status header, and Retry-After on a 429. */
+        private fun statusReply(exchange: HttpExchange, code: Int) {
+            exchange.responseHeaders.add("X-Conformance-Status", "$code")
+            if (code == 429) exchange.responseHeaders.add("Retry-After", "1")
+            reply(exchange, code, if (code == 304) "" else "status $code")
+        }
+
+        /** A redirect [status] to [location], with no body. */
+        private fun redirect(exchange: HttpExchange, status: Int, location: String, vararg headers: Pair<String, String>) {
+            exchange.responseHeaders.add("Location", location)
+            headers.forEach { (name, value) -> exchange.responseHeaders.add(name, value) }
+            exchange.sendResponseHeaders(status, -1)
         }
 
         /** 200 with [etag] and [body], or 304 to a GET carrying [etag] as If-None-Match. */

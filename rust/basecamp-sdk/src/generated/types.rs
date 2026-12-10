@@ -1666,6 +1666,40 @@ impl CreateCommentRequestContent {
 /// `CreateCommentResponseContent`.
 pub type CreateCommentResponseContent = Comment;
 
+/// The `CreateDeviceRequestContent` shape of the Basecamp API.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CreateDeviceRequestContent {
+    /// The device's name as the person would recognize it ("Annie's iPhone").
+    pub name: String,
+    /// The push token APNs or FCM issued for this install.
+    pub token: SensitiveString,
+    /// Which push service `token` belongs to.
+    pub platform: DevicePlatform,
+    /// A stable identifier the app keeps for this install; the upsert key.
+    pub uuid: String,
+}
+
+impl CreateDeviceRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    /// A `String` member accepts anything `Into<String>`.
+    pub fn new(
+        name: impl Into<String>,
+        token: SensitiveString,
+        platform: DevicePlatform,
+        uuid: impl Into<String>,
+    ) -> Self {
+        Self {
+            name: name.into(),
+            token,
+            platform,
+            uuid: uuid.into(),
+        }
+    }
+}
+
+/// `CreateDeviceResponseContent`.
+pub type CreateDeviceResponseContent = Device;
+
 /// The `CreateDirectUploadRequestContent` shape of the Basecamp API.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreateDirectUploadRequestContent {
@@ -2877,6 +2911,113 @@ impl CreateWormholeRequestContent {
 
 /// `CreateWormholeResponseContent`.
 pub type CreateWormholeResponseContent = Wormhole;
+
+/// A device registered for push notifications: every column of bc3's
+/// `devices` row, as `render json: @device` serializes it.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct Device {
+    /// `id`.
+    pub id: i64,
+    /// bc3's id for the user (the person in this account) the device belongs
+    /// to. Not a person id: no other operation takes or answers it.
+    pub user_id: i64,
+    /// `name`.
+    pub name: String,
+    /// The push token for `platform`'s service.
+    pub token: SensitiveString,
+    /// Which push service `token` belongs to. Null on a row registered before
+    /// bc3 required it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub platform: Option<DevicePlatform>,
+    /// The install's stable identifier. Null on a row registered before bc3
+    /// keyed devices on it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uuid: Option<String>,
+    /// `created_at`.
+    pub created_at: DateTime,
+    /// `updated_at`.
+    pub updated_at: DateTime,
+}
+
+/// The push service a device's token belongs to. Values from bc3
+/// app/models/device.rb (`validates :platform, inclusion:`).
+/// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+/// keeps its exact string, and is sent back unchanged.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum DevicePlatform {
+    /// `ios`.
+    Ios,
+    /// `android`.
+    Android,
+    /// A value this SDK does not know, kept as the API sent it so a read-modify-write
+    /// round-trips it.
+    Unknown(String),
+}
+
+impl DevicePlatform {
+    /// The value as the API spells it.
+    pub fn as_str(&self) -> &str {
+        match self {
+            DevicePlatform::Ios => "ios",
+            DevicePlatform::Android => "android",
+            DevicePlatform::Unknown(value) => value,
+        }
+    }
+
+    /// Whether this is a value the SDK knows: false only for `Unknown`. Every declared
+    /// value decodes, and converts, to its own variant, so an `Unknown` holding a declared
+    /// spelling arises only by building one by hand.
+    pub fn is_known(&self) -> bool {
+        !matches!(self, DevicePlatform::Unknown(_))
+    }
+}
+
+impl From<&str> for DevicePlatform {
+    fn from(value: &str) -> Self {
+        match value {
+            "ios" => DevicePlatform::Ios,
+            "android" => DevicePlatform::Android,
+            other => DevicePlatform::Unknown(other.to_string()),
+        }
+    }
+}
+
+impl From<String> for DevicePlatform {
+    fn from(value: String) -> Self {
+        match value.as_str() {
+            "ios" => DevicePlatform::Ios,
+            "android" => DevicePlatform::Android,
+            _ => DevicePlatform::Unknown(value),
+        }
+    }
+}
+
+impl Default for DevicePlatform {
+    /// The empty, unknown value (`""`), not any value the API declares.
+    fn default() -> Self {
+        Self::Unknown(String::new())
+    }
+}
+
+impl std::fmt::Display for DevicePlatform {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl Serialize for DevicePlatform {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.as_str())
+    }
+}
+
+impl<'de> Deserialize<'de> for DevicePlatform {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        Ok(Self::from(String::deserialize(deserializer)?))
+    }
+}
 
 /// The file a direct upload will receive.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -4364,6 +4505,9 @@ pub type GetCloudFileResponseContent = CloudFile;
 
 /// `GetCommentResponseContent`.
 pub type GetCommentResponseContent = Comment;
+
+/// `GetDeviceResponseContent`.
+pub type GetDeviceResponseContent = Device;
 
 /// `GetDocumentResponseContent`.
 pub type GetDocumentResponseContent = Document;
@@ -10767,6 +10911,23 @@ impl UpdateCommentRequestContent {
 
 /// `UpdateCommentResponseContent`.
 pub type UpdateCommentResponseContent = Comment;
+
+/// The `UpdateDeviceRequestContent` shape of the Basecamp API.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct UpdateDeviceRequestContent {
+    /// The device's name as the person would recognize it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// The push token APNs or FCM issued for this install.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub token: Option<SensitiveString>,
+    /// Which push service `token` belongs to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub platform: Option<DevicePlatform>,
+    /// The install's stable identifier, the key CreateDevice upserts on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uuid: Option<String>,
+}
 
 /// The `UpdateDoorPayload` shape of the Basecamp API.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

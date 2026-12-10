@@ -1863,6 +1863,81 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/internal/devices.json": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Register this device for push notifications on the current user in this
+         *     account, or refresh its registration. Internal: what Basecamp's own apps
+         *     call on sign-in and whenever the platform hands them a new push token.
+         *
+         *     An upsert keyed on the caller and `uuid`: a uuid the caller already
+         *     registered answers that device, with `name`, `token` and `platform` updated
+         *     to what was sent; a new uuid makes a new device. The body is flat, as
+         *     Basecamp's apps send it (bc3 wraps it under `device` itself).
+         *
+         *     Answers `401 Unauthorized` with no body, not 404, to a client bc3 does not
+         *     trust, and to a Basecamp-issued token whose grant has ended; a personal
+         *     access token passes. `422` when `platform` is not one bc3 knows or `token`
+         *     is blank.
+         */
+        post: operations["CreateDevice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/internal/devices/{deviceId}.json": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Get one of the current user's registered devices. Internal: Basecamp's own
+         *     apps read their registration back by the id CreateDevice answered.
+         *
+         *     Answers `404` for a device that is not the caller's, and `401 Unauthorized`
+         *     with no body, not 404, to a client bc3 does not trust; a personal access
+         *     token passes.
+         */
+        get: operations["GetDevice"];
+        /**
+         * @description Update one of the current user's registered devices: only the members sent
+         *     change. Internal: Basecamp's own apps send a new push token here for a
+         *     device they registered. Answers `204 No Content`; read the device back with
+         *     GetDevice.
+         *
+         *     Send at least one member: bc3 answers `400` to a body with none. Answers
+         *     `404` for a device that is not the caller's, `422` for a `platform` bc3 does
+         *     not know or a blank `token`, and `401 Unauthorized` with no body, not 404,
+         *     to a client bc3 does not trust; a personal access token passes.
+         */
+        put: operations["UpdateDevice"];
+        post?: never;
+        /**
+         * @description Unregister one of the current user's devices, so it gets no more push
+         *     notifications from this account. Internal: what Basecamp's own apps call
+         *     on sign-out. Answers `204 No Content`.
+         *
+         *     Answers `404` for a device that is not the caller's, and `401 Unauthorized`
+         *     with no body, not 404, to a client bc3 does not trust; a personal access
+         *     token passes.
+         */
+        delete: operations["DeleteDevice"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/lineup/markers.json": {
         parameters: {
             query?: never;
@@ -5645,6 +5720,20 @@ export interface components {
             content: string;
         };
         CreateCommentResponseContent: components["schemas"]["Comment"];
+        CreateDeviceRequestContent: {
+            /** @description The device's name as the person would recognize it ("Annie's iPhone"). */
+            name: string;
+            /**
+             * Format: password
+             * @description The push token APNs or FCM issued for this install.
+             */
+            token: string;
+            /** @description Which push service `token` belongs to. */
+            platform: components["schemas"]["DevicePlatform"];
+            /** @description A stable identifier the app keeps for this install; the upsert key. */
+            uuid: string;
+        };
+        CreateDeviceResponseContent: components["schemas"]["Device"];
         CreateDirectUploadRequestContent: {
             blob: components["schemas"]["DirectUploadBlob"];
         };
@@ -6140,6 +6229,48 @@ export interface components {
             destination_recording_id: number;
         };
         CreateWormholeResponseContent: components["schemas"]["Wormhole"];
+        /**
+         * @description A device registered for push notifications: every column of bc3's
+         *     `devices` row, as `render json: @device` serializes it.
+         */
+        Device: {
+            /** Format: int64 */
+            id: number;
+            /**
+             * Format: int64
+             * @description bc3's id for the user (the person in this account) the device belongs
+             *     to. Not a person id: no other operation takes or answers it.
+             */
+            user_id: number;
+            name: string;
+            /**
+             * Format: password
+             * @description The push token for `platform`'s service.
+             */
+            token: string;
+            /**
+             * @description Which push service `token` belongs to. Null on a row registered before
+             *     bc3 required it.
+             */
+            platform?: components["schemas"]["DevicePlatform"] | null;
+            /**
+             * @description The install's stable identifier. Null on a row registered before bc3
+             *     keyed devices on it.
+             */
+            uuid?: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        /**
+         * @description The push service a device's token belongs to. Values from bc3
+         *     app/models/device.rb (`validates :platform, inclusion:`).
+         *     Open: Basecamp can add a value. A value this SDK does not list still decodes,
+         *     keeps its exact string, and is sent back unchanged.
+         * @enum {string}
+         */
+        DevicePlatform: "ios" | "android" | (string & {});
         /** @description The file a direct upload will receive. */
         DirectUploadBlob: {
             filename: string;
@@ -6872,6 +7003,7 @@ export interface components {
         GetClientReplyResponseContent: components["schemas"]["ClientReply"];
         GetCloudFileResponseContent: components["schemas"]["CloudFile"];
         GetCommentResponseContent: components["schemas"]["Comment"];
+        GetDeviceResponseContent: components["schemas"]["Device"];
         GetDocumentResponseContent: components["schemas"]["Document"];
         GetDoorResponseContent: components["schemas"]["Door"];
         GetEmbedResponseContent: components["schemas"]["Embed"];
@@ -10244,6 +10376,19 @@ export interface components {
             content: string;
         };
         UpdateCommentResponseContent: components["schemas"]["Comment"];
+        UpdateDeviceRequestContent: {
+            /** @description The device's name as the person would recognize it. */
+            name?: string;
+            /**
+             * Format: password
+             * @description The push token APNs or FCM issued for this install.
+             */
+            token?: string;
+            /** @description Which push service `token` belongs to. */
+            platform?: components["schemas"]["DevicePlatform"];
+            /** @description The install's stable identifier, the key CreateDevice upserts on. */
+            uuid?: string;
+        };
         UpdateDoorPayload: {
             /** @description Short identifier for the external service, as for CreateDoor. */
             service?: string;
@@ -18496,6 +18641,295 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ForbiddenErrorResponseContent"];
+                };
+            };
+            /** @description RateLimitError 429 response */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RateLimitErrorResponseContent"];
+                };
+            };
+            /** @description InternalServerError 500 response */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InternalServerErrorResponseContent"];
+                };
+            };
+        };
+    };
+    CreateDevice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateDeviceRequestContent"];
+            };
+        };
+        responses: {
+            /** @description CreateDevice 200 response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreateDeviceResponseContent"];
+                };
+            };
+            /** @description BareUnauthorizedError 401 response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description ForbiddenError 403 response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenErrorResponseContent"];
+                };
+            };
+            /** @description NotFoundError 404 response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundErrorResponseContent"];
+                };
+            };
+            /** @description ValidationError 422 response */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationErrorResponseContent"];
+                };
+            };
+            /** @description RateLimitError 429 response */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RateLimitErrorResponseContent"];
+                };
+            };
+            /** @description InternalServerError 500 response */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InternalServerErrorResponseContent"];
+                };
+            };
+        };
+    };
+    GetDevice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                deviceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description GetDevice 200 response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GetDeviceResponseContent"];
+                };
+            };
+            /** @description BareUnauthorizedError 401 response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description ForbiddenError 403 response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenErrorResponseContent"];
+                };
+            };
+            /** @description NotFoundError 404 response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundErrorResponseContent"];
+                };
+            };
+            /** @description RateLimitError 429 response */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RateLimitErrorResponseContent"];
+                };
+            };
+            /** @description InternalServerError 500 response */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InternalServerErrorResponseContent"];
+                };
+            };
+        };
+    };
+    UpdateDevice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                deviceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["UpdateDeviceRequestContent"];
+            };
+        };
+        responses: {
+            /** @description UpdateDevice 204 response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description BadRequestError 400 response */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BadRequestErrorResponseContent"];
+                };
+            };
+            /** @description BareUnauthorizedError 401 response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description ForbiddenError 403 response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenErrorResponseContent"];
+                };
+            };
+            /** @description NotFoundError 404 response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundErrorResponseContent"];
+                };
+            };
+            /** @description ValidationError 422 response */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationErrorResponseContent"];
+                };
+            };
+            /** @description RateLimitError 429 response */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RateLimitErrorResponseContent"];
+                };
+            };
+            /** @description InternalServerError 500 response */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InternalServerErrorResponseContent"];
+                };
+            };
+        };
+    };
+    DeleteDevice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                deviceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description DeleteDevice 204 response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description BareUnauthorizedError 401 response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description ForbiddenError 403 response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenErrorResponseContent"];
+                };
+            };
+            /** @description NotFoundError 404 response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundErrorResponseContent"];
                 };
             };
             /** @description RateLimitError 429 response */

@@ -1397,6 +1397,38 @@
       }
     },
     {
+      "pattern": "/{accountId}/internal/devices",
+      "resource": "Internal",
+      "operations": {
+        "POST": "CreateDevice"
+      },
+      "params": {
+        "accountId": {
+          "role": "account",
+          "type": "string"
+        }
+      }
+    },
+    {
+      "pattern": "/{accountId}/internal/devices/{deviceId}",
+      "resource": "Internal",
+      "operations": {
+        "DELETE": "DeleteDevice",
+        "GET": "GetDevice",
+        "PUT": "UpdateDevice"
+      },
+      "params": {
+        "accountId": {
+          "role": "account",
+          "type": "string"
+        },
+        "deviceId": {
+          "role": "recording",
+          "type": "int64"
+        }
+      }
+    },
+    {
       "pattern": "/{accountId}/lineup/markers",
       "resource": "Lineup",
       "operations": {

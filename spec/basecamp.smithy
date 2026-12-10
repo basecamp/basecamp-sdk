@@ -358,6 +358,10 @@ service Basecamp {
     // Internal (first-party clients only)
     GetNavigationPings,
     GetNavigationAssignments,
+    CreateDevice,
+    GetDevice,
+    UpdateDevice,
+    DeleteDevice,
 
     // Batch 15b - Everything Aggregates (flat family)
     GetEverythingMessages,
@@ -547,6 +551,16 @@ structure UnauthorizedError {
   error: String
   message: String
 }
+
+/// 401 with no response body: the bare `head :unauthorized` rendering, the
+/// treatment BareForbiddenError gets at 403. Used by operations whose own guard
+/// emits no JSON payload on 401 (device registration's
+/// ensure_trusted_oauth_client). A 401 that authentication raises ahead of that
+/// guard may still carry a body; every SDK maps 401 to its auth error by status
+/// and parses whatever body arrives opportunistically.
+@error("client")
+@httpError(401)
+structure BareUnauthorizedError {}
 
 @error("client")
 @httpError(403)
@@ -1262,6 +1276,15 @@ string StreamTicket
 /// string carries the ticket.
 @sensitive
 string StreamTicketUrl
+
+/// The push token APNs or FCM issued for one install of an app: whoever holds
+/// it can address pushes to that install. Sensitive so SDK logging redacts it.
+/// Classed pii, a device identifier, not credential: it is not one of the
+/// SDK's own request credentials (SPEC.md §9 "Credential-Bearing Values Are
+/// Never Rendered" is that closed set), so a body carrying it is redacted
+/// where members are, not withheld whole.
+@sensitive
+string PushToken
 
 @sensitive
 string EmailAddress
@@ -14852,6 +14875,214 @@ structure GetNavigationAssignmentsOutput {
   /// Up to ten other assignments: due recently or soon, then undated.
   @required
   non_priorities: MyAssignmentList
+}
+
+// ----- Device registration (internal) -----
+//
+// bc3's Internal::DevicesController, on the API host. Unlike the operations
+// above, which serve_first_party_clients_only and answer 404, it gates with
+// ensure_trusted_oauth_client: a token from an OAuth client bc3 does not trust
+// (a third-party app) and a browser session are answered 401 with no body
+// (BareUnauthorizedError). A personal access token passes: bc3 provisions its
+// issuer, bc-personal-access, as a trusted client.
+
+/// Register this device for push notifications on the current user in this
+/// account, or refresh its registration. Internal: what Basecamp's own apps
+/// call on sign-in and whenever the platform hands them a new push token.
+///
+/// An upsert keyed on the caller and `uuid`: a uuid the caller already
+/// registered answers that device, with `name`, `token` and `platform` updated
+/// to what was sent; a new uuid makes a new device. The body is flat, as
+/// Basecamp's apps send it (bc3 wraps it under `device` itself).
+///
+/// Answers `401 Unauthorized` with no body, not 404, to a client bc3 does not
+/// trust, and to a Basecamp-issued token whose grant has ended; a personal
+/// access token passes. `422` when `platform` is not one bc3 knows or `token`
+/// is blank.
+@basecampVisibility("internal")
+@basecampRetry(maxAttempts: 2, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
+@http(method: "POST", uri: "/{accountId}/internal/devices.json")
+operation CreateDevice {
+  input: CreateDeviceInput
+  output: CreateDeviceOutput
+  errors: [ValidationError, NotFoundError, BareUnauthorizedError, ForbiddenError, RateLimitError, InternalServerError]
+}
+
+structure CreateDeviceInput {
+  @required
+  @httpLabel
+  accountId: AccountId
+
+  /// The device's name as the person would recognize it ("Annie's iPhone").
+  @required
+  name: String
+
+  /// The push token APNs or FCM issued for this install.
+  @required
+  @basecampSensitive(category: "pii", redact: true)
+  token: PushToken
+
+  /// Which push service `token` belongs to.
+  @required
+  platform: DevicePlatform
+
+  /// A stable identifier the app keeps for this install; the upsert key.
+  @required
+  uuid: String
+}
+
+structure CreateDeviceOutput {
+  device: Device
+}
+
+/// Get one of the current user's registered devices. Internal: Basecamp's own
+/// apps read their registration back by the id CreateDevice answered.
+///
+/// Answers `404` for a device that is not the caller's, and `401 Unauthorized`
+/// with no body, not 404, to a client bc3 does not trust; a personal access
+/// token passes.
+@readonly
+@basecampVisibility("internal")
+@basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
+@http(method: "GET", uri: "/{accountId}/internal/devices/{deviceId}")
+operation GetDevice {
+  input: GetDeviceInput
+  output: GetDeviceOutput
+  errors: [NotFoundError, BareUnauthorizedError, ForbiddenError, RateLimitError, InternalServerError]
+}
+
+structure GetDeviceInput {
+  @required
+  @httpLabel
+  accountId: AccountId
+
+  @required
+  @httpLabel
+  deviceId: DeviceId
+}
+
+structure GetDeviceOutput {
+  device: Device
+}
+
+/// Update one of the current user's registered devices: only the members sent
+/// change. Internal: Basecamp's own apps send a new push token here for a
+/// device they registered. Answers `204 No Content`; read the device back with
+/// GetDevice.
+///
+/// Send at least one member: bc3 answers `400` to a body with none. Answers
+/// `404` for a device that is not the caller's, `422` for a `platform` bc3 does
+/// not know or a blank `token`, and `401 Unauthorized` with no body, not 404,
+/// to a client bc3 does not trust; a personal access token passes.
+@idempotent
+@basecampVisibility("internal")
+@basecampRetry(maxAttempts: 2, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
+@basecampIdempotent(natural: true)
+@http(method: "PUT", uri: "/{accountId}/internal/devices/{deviceId}", code: 204)
+operation UpdateDevice {
+  input: UpdateDeviceInput
+  output: UpdateDeviceOutput
+  errors: [BadRequestError, NotFoundError, ValidationError, BareUnauthorizedError, ForbiddenError, RateLimitError, InternalServerError]
+}
+
+structure UpdateDeviceInput {
+  @required
+  @httpLabel
+  accountId: AccountId
+
+  @required
+  @httpLabel
+  deviceId: DeviceId
+
+  /// The device's name as the person would recognize it.
+  name: String
+
+  /// The push token APNs or FCM issued for this install.
+  @basecampSensitive(category: "pii", redact: true)
+  token: PushToken
+
+  /// Which push service `token` belongs to.
+  platform: DevicePlatform
+
+  /// The install's stable identifier, the key CreateDevice upserts on.
+  uuid: String
+}
+
+structure UpdateDeviceOutput {}
+
+/// Unregister one of the current user's devices, so it gets no more push
+/// notifications from this account. Internal: what Basecamp's own apps call
+/// on sign-out. Answers `204 No Content`.
+///
+/// Answers `404` for a device that is not the caller's, and `401 Unauthorized`
+/// with no body, not 404, to a client bc3 does not trust; a personal access
+/// token passes.
+@idempotent
+@basecampVisibility("internal")
+@basecampRetry(maxAttempts: 2, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
+@basecampIdempotent(natural: true)
+@http(method: "DELETE", uri: "/{accountId}/internal/devices/{deviceId}", code: 204)
+operation DeleteDevice {
+  input: DeleteDeviceInput
+  output: DeleteDeviceOutput
+  errors: [NotFoundError, BareUnauthorizedError, ForbiddenError, RateLimitError, InternalServerError]
+}
+
+structure DeleteDeviceInput {
+  @required
+  @httpLabel
+  accountId: AccountId
+
+  @required
+  @httpLabel
+  deviceId: DeviceId
+}
+
+structure DeleteDeviceOutput {}
+
+long DeviceId
+
+/// The push service a device's token belongs to. Values from bc3
+/// app/models/device.rb (`validates :platform, inclusion:`).
+/// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+/// keeps its exact string, and is sent back unchanged.
+enum DevicePlatform {
+    IOS = "ios"
+    ANDROID = "android"
+}
+
+/// A device registered for push notifications: every column of bc3's
+/// `devices` row, as `render json: @device` serializes it.
+structure Device {
+  @required
+  id: DeviceId
+
+  /// bc3's id for the user (the person in this account) the device belongs
+  /// to. Not a person id: no other operation takes or answers it.
+  @required
+  user_id: Long
+
+  @required
+  name: String
+
+  /// The push token for `platform`'s service.
+  @required
+  @basecampSensitive(category: "pii", redact: true)
+  token: PushToken
+
+  /// Which push service `token` belongs to. Null on a row registered before
+  /// bc3 required it.
+  platform: DevicePlatform
+
+  /// The install's stable identifier. Null on a row registered before bc3
+  /// keyed devices on it.
+  uuid: String
+
+  @required
+  created_at: ISO8601Timestamp
+
+  @required
+  updated_at: ISO8601Timestamp
 }
 
 // =============================================================================

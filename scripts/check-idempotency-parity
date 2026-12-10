@@ -189,8 +189,11 @@ jq -r '.operations | to_entries[] | select(.value.idempotent == true or .value.r
 # file's Content-MD5 answers 204 and stores nothing, so it is naturally
 # idempotent (+1 each); CreateDirectUpload makes a new upload on every call,
 # so it is neither.
-expected_idempotent=114
-expected_union=264
+# Device registration (+4 ops, internal): UpdateDevice's PUT and DeleteDevice's
+# DELETE converge (+1 each); GetDevice is a readonly read (+1 union only);
+# CreateDevice upserts with no unique index behind it, so it is neither.
+expected_idempotent=116
+expected_union=267
 nIdempotent=$(wc -l < "$WORK/idempotentSet" | tr -d ' ')
 nUnion=$(wc -l < "$WORK/unionSet" | tr -d ' ')
 echo "    source of truth: $nIdempotent idempotent, $nUnion idempotent∪readonly"

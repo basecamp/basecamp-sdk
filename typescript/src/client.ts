@@ -253,7 +253,7 @@ export interface BasecampClient extends RawClient {
 
   /**
    * Internal service - operations only first-party clients (Basecamp's own
-   * apps and CLI) may call. Personal access tokens and other OAuth clients are
+   * apps and CLI) may call. Other OAuth clients are
    * refused (404), and these may change or disappear without a major version.
    */
   readonly internal: InternalService;
@@ -1581,6 +1581,7 @@ export function normalizeUrlPath(url: string): string {
     comments: "{commentId}",
     tools: "{toolId}",  // dock/tools/{toolId}
     doors: "{doorId}",  // dock/doors/{doorId}
+    devices: "{deviceId}",  // internal/devices/{deviceId}
     documents: "{documentId}",
     cloud_files: "{cloudFileId}",
     google_documents: "{googleDocumentId}",

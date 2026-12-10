@@ -927,12 +927,20 @@ raise report.to_s unless report.passed?
 It checks that a request is sent as given (`Accept` and `Content-Type`
 exactly once and unchanged, `User-Agent` exactly once, the request's or your
 app's own) and its reply returned as received, every status passes through,
-a non-idempotent request is sent once, a cache-only read misses as
+a non-idempotent request is sent once, a write's redirect comes back rather
+than being followed (a PUT's 302, a POST's 307 and a client's project update
+answered 302 each reach the server once, with nothing sent to the
+`Location`), a cache-only read misses as
 `CacheMiss` (or a 504), a resource read twice comes back both times even
 when the server answers a revalidation with 304 (the SDK sends no validator,
 so a 304 reaching it is an `api_error`: an executor that adds
 `If-None-Match` answers the 304 with its stored 200), a response marked
-`not_modified` is one the origin answered 304 (the mark is never required), a streamed body arrives whole (with progress
+`not_modified` is one the origin answered 304 (the mark is never required), a
+stored copy survives a 503 and a 500 (a cache-only read, `Cache-Control:
+only-if-cached`, that hit before the error hits after it with the same body,
+and one that missed misses), a download's hop 1 answered by a 302 comes back
+as the redirect or the file on every read (never the 302's empty body stored
+as a 200), a streamed body arrives whole (with progress
 reported, if your executor declares `supports_upload_progress?`),
 cancellation propagates, and an error an executor raises reaches the caller
 as the same instance (`errors-pass-through`, which runs on the suite's own

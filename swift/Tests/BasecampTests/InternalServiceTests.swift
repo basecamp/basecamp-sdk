@@ -4,7 +4,8 @@ import XCTest
 
 /// Tests for the generated `InternalService`: operations only first-party
 /// clients (Basecamp's own apps and CLI) may call. Personal access tokens and
-/// third-party OAuth clients are refused with 404, which
+/// third-party OAuth clients are refused with 404 (401 for the device
+/// operations, which their tests pin), which
 /// `navigationAssignments`' error path pins; `navigationPings` pins the 403 a
 /// caller who cannot ping gets.
 final class InternalServiceTests: XCTestCase {
@@ -121,6 +122,111 @@ final class InternalServiceTests: XCTestCase {
         } catch let error as BasecampError {
             guard case .notFound = error else { return XCTFail("Expected .notFound, got \(error)") }
             XCTAssertEqual(error.httpStatusCode, 404)
+        }
+    }
+
+    // MARK: - Devices
+    //
+    // Device registration (Internal::DevicesController). Unlike the navigation
+    // reads, bc3 refuses a client it does not trust with 401, not 404.
+
+    private let deviceJSON = """
+        {
+          "id": 1069479901,
+          "user_id": 1049715920,
+          "name": "Annie's iPhone",
+          "platform": "ios",
+          "token": "apns-device-token",
+          "uuid": "7F2A3C1E-5B44-4D0B-9E61-2C8A1F0D3B77",
+          "created_at": "2026-11-30T09:00:00.000Z",
+          "updated_at": "2026-12-01T14:05:00.000Z"
+        }
+        """
+
+    private func sentJSON(_ transport: MockTransport) throws -> [String: Any] {
+        let sent = try XCTUnwrap(transport.lastRequest?.request.httpBody)
+        return try XCTUnwrap(JSONSerialization.jsonObject(with: sent) as? [String: Any])
+    }
+
+    func testCreateDevicePostsAFlatBodyAndDecodesTheDevice() async throws {
+        let transport = MockTransport(statusCode: 200, data: Data(deviceJSON.utf8))
+        let account = makeTestAccountClient(transport: transport)
+
+        let device = try await account.internal.createDevice(req: CreateDeviceRequest(
+            name: "Annie's iPhone", platform: .ios,
+            token: "apns-device-token", uuid: "7F2A3C1E-5B44-4D0B-9E61-2C8A1F0D3B77"))
+
+        XCTAssertEqual(transport.lastRequest?.request.httpMethod, "POST")
+        XCTAssertEqual(url(transport)?.path, "/999999999/internal/devices.json")
+        let sent = try sentJSON(transport)
+        XCTAssertEqual(Set(sent.keys), ["name", "token", "platform", "uuid"], "flat, with no device wrapper")
+        XCTAssertEqual(sent["platform"] as? String, "ios")
+        XCTAssertEqual(device.id, 1069479901)
+        XCTAssertEqual(device.userId, 1049715920)
+        XCTAssertEqual(device.platform, .ios)
+        XCTAssertEqual(device.uuid, "7F2A3C1E-5B44-4D0B-9E61-2C8A1F0D3B77")
+    }
+
+    func testCreateDeviceAuthErrorForAnUntrustedClient() async throws {
+        let transport = MockTransport(statusCode: 401, data: Data())
+        let account = makeTestAccountClient(transport: transport)
+
+        do {
+            _ = try await account.internal.createDevice(req: CreateDeviceRequest(
+                name: "Annie's iPhone", platform: .ios, token: "t", uuid: "u"))
+            XCTFail("Expected error")
+        } catch let error as BasecampError {
+            guard case .auth = error else { return XCTFail("Expected .auth, got \(error)") }
+            XCTAssertEqual(error.httpStatusCode, 401)
+        }
+    }
+
+    func testDeviceDecodesALegacyRowWithoutPlatformOrUuid() async throws {
+        let legacy = deviceJSON
+            .replacingOccurrences(of: #""ios""#, with: "null")
+            .replacingOccurrences(of: #""7F2A3C1E-5B44-4D0B-9E61-2C8A1F0D3B77""#, with: "null")
+        let transport = MockTransport(statusCode: 200, data: Data(legacy.utf8))
+        let account = makeTestAccountClient(transport: transport)
+
+        let device = try await account.internal.device(deviceId: 1069479901)
+
+        XCTAssertEqual(transport.lastRequest?.request.httpMethod, "GET")
+        XCTAssertEqual(url(transport)?.path, "/999999999/internal/devices/1069479901.json")
+        XCTAssertEqual(device.name, "Annie's iPhone")
+        XCTAssertNil(device.platform)
+        XCTAssertNil(device.uuid)
+    }
+
+    func testUpdateDevicePutsOnlyTheMembersGiven() async throws {
+        let transport = MockTransport(statusCode: 204, data: Data())
+        let account = makeTestAccountClient(transport: transport)
+
+        try await account.internal.updateDevice(deviceId: 1069479901, req: UpdateDeviceRequest(token: "fresh-token"))
+
+        XCTAssertEqual(transport.lastRequest?.request.httpMethod, "PUT")
+        XCTAssertEqual(url(transport)?.path, "/999999999/internal/devices/1069479901.json")
+        XCTAssertEqual(Set(try sentJSON(transport).keys), ["token"])
+    }
+
+    func testDeleteDeviceSendsDelete() async throws {
+        let transport = MockTransport(statusCode: 204, data: Data())
+        let account = makeTestAccountClient(transport: transport)
+
+        try await account.internal.deleteDevice(deviceId: 1069479901)
+
+        XCTAssertEqual(transport.lastRequest?.request.httpMethod, "DELETE")
+        XCTAssertEqual(url(transport)?.path, "/999999999/internal/devices/1069479901.json")
+    }
+
+    func testDeleteDeviceNotFoundForAnotherUsersDevice() async throws {
+        let transport = MockTransport(statusCode: 404, data: Data(#"{"error":"Not found"}"#.utf8))
+        let account = makeTestAccountClient(transport: transport)
+
+        do {
+            try await account.internal.deleteDevice(deviceId: 1069479901)
+            XCTFail("Expected error")
+        } catch let error as BasecampError {
+            guard case .notFound = error else { return XCTFail("Expected .notFound, got \(error)") }
         }
     }
 }

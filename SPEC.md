@@ -557,15 +557,23 @@ marked operations are tagged `Internal` only, every `Internal`-tagged operation
 is marked, and each internal operation's generated method is called from
 `internal.go` and nowhere else.
 
-**The server-side gate.** BC3 answers 404 to personal access tokens and
-third-party OAuth clients: the controllers behind internal operations serve
+**The server-side gate.** Most controllers behind internal operations serve
 first-party clients (the native apps, the CLI, browser sessions and legacy
-Launchpad tokens) and refuse every other signed-in caller, as an endpoint that
-does not exist for them. The SDK
+Launchpad tokens), refuse personal access tokens and third-party OAuth
+clients, and answer every other signed-in caller 404, as an endpoint that does
+not exist for them. Device registration (`CreateDevice`, `GetDevice`,
+`UpdateDevice`, `DeleteDevice`) is the exception: its controller gates on a
+trusted OAuth client instead. It answers 401 with no body to a third-party
+client and to a browser session, and `CreateDevice` also to a Basecamp-issued
+token whose grant has ended. A personal access token passes it, because BC3
+provisions the token's issuer as a trusted client. Each of those operations
+says so.
+A 401 there is a refusal, not an expired token, though an SDK that refreshes on
+401 (§4) will try one refresh first. The SDK
 does not try to enforce this; it cannot know which client it runs as. It states
 it, on the `Internal` service and on every internal method:
 
-> Internal: first-party clients only (Basecamp's own apps and CLI); personal access tokens and other OAuth clients are refused (404). Unstable: may change or disappear without a major version.
+> Internal: first-party clients only (Basecamp's own apps and CLI); other OAuth clients are refused (404 or 401). Unstable: may change or disappear without a major version.
 
 **The stability promise.** None. An internal operation may change shape, move or
 disappear in any release, without a major version and without a deprecation
@@ -1305,7 +1313,7 @@ END
 
 ### behavior-model.json Retry Patterns
 
-All `318` operations in `behavior-model.json` use `retry_on: [429, 503]`, except `UpdateProjectClientAccess` and `CreateEmbed` (`[503]` — each one's 429 is a verdict, the seat limit and the hourly new-embed limit, §7 Gate 3). <!-- @operation-count --> Three `(max, base_delay_ms)` patterns exist:
+All `322` operations in `behavior-model.json` use `retry_on: [429, 503]`, except `UpdateProjectClientAccess` and `CreateEmbed` (`[503]` — each one's 429 is a verdict, the seat limit and the hourly new-embed limit, §7 Gate 3). <!-- @operation-count --> Three `(max, base_delay_ms)` patterns exist:
 - `(2, 1000)` — most create operations
 - `(3, 1000)` — most read/update/delete operations
 - `(3, 2000)` — `CreateAttachment`, `CreateCampfireUpload`, `CreateDirectUpload`, `UploadDirectUpload` (file uploads)
@@ -2488,7 +2496,9 @@ it raises as a non-retryable `api_error` with no status or request id, which the
 hides), Swift's `URLSessionTransport`, and the Ktor
 client Kotlin builds (whose `HttpRedirect` follows only GET and HEAD by default; the SDK
 refuses the rest itself, whatever the plugin's configuration). Python, Ruby and Rust follow
-no redirect at all. A transport or client the app injects keeps its own policy.
+no redirect at all. A transport or client the app injects keeps its own policy, but an
+app executor does not: it is held to this rule (§13 "Request Executor" rule 4), and its
+conformance suite checks it (`write-redirect-not-followed`).
 `conformance/tests/security.json` pins it: a PUT answered by a same-origin 302 fails with
 `api_error` and status 302 after exactly one request.
 
@@ -2775,8 +2785,26 @@ the SDK's own policy steps aside entirely:
    other value, and is the one way a caller (or `observe`, below, whose cache pass runs over
    an app executor this way) asks the executor for a cache-only read. `CacheMiss`, or a 504
    answering `only-if-cached`, is how the executor says that read found nothing.
-4. **No redirect policy.** The executor follows redirects by its own rules and returns the
-   final response; `url` says where it came from. A 3xx it returns is mapped as any status. An executor that sends validators of its own
+   An executor that stores responses owes the SDK two things about what it serves, since
+   the SDK cannot tell a stored answer from a fresh one. **A 5xx leaves the stored copy
+   alone:** a read answered 500 to 599 stores nothing in its place and removes nothing, so
+   the next cache-only read answers what it answered before the error (`observe`'s "Stale
+   on error" below, and the offline copy an app shows, rest on it; RFC 9111 §3 stores no
+   500 or 503 that carries no freshness of its own). Whether a 401, 403, 404 or 410 removes
+   the entry is the executor's call. **A stored answer is one the origin sent for that
+   URL:** a redirect it kept is the 3xx it was (the SDK reads its `Location`), or the
+   response it followed to, whole; never the 3xx's empty body kept as a 2xx, which the SDK
+   decodes as the read's answer and a download's hop 1 (below) hands the caller as the
+   file.
+4. **No redirect policy for a read; a write's redirect comes back.** The executor follows
+   a GET's or HEAD's redirects by its own rules and returns the final response; `url` says
+   where it came from. A redirect answering a POST, PUT, PATCH or DELETE it never follows,
+   on any origin: it returns the 3xx (or throws the SDK's own `api_error` carrying its
+   status, as a wrapped default executor may: TypeScript's and Kotlin's reject the 3xx this
+   way; a browser hides a write's redirect, status and all, so there the `api_error` carries
+   none), and sends nothing to its `Location` ("Redirect
+   Handling": a followed write is a different write, or a bodiless GET whose 200 reads as
+   the write's success). A 3xx it returns is mapped as any status. An executor that sends validators of its own
    resolves the 304 from its cache and returns the stored 200: the SDK sent no validator,
    so a 304 it receives is `api_error`. It says so with `notModified` (below).
 
@@ -2986,8 +3014,11 @@ of each case's pass or failure. The default executor passes it in the SDK's own 
 | `sends-as-given` | Method, URL with query, every header (caller headers included) and the body reach the server unchanged, `User-Agent`, `Accept` and `Content-Type` each exactly once (`Accept` and `Content-Type` unchanged; `User-Agent` may be the executor's own), and the response's status, headers and body come back unchanged. |
 | `statuses-pass-through` | 304, 401, 403, 404, 422, 429 (with `Retry-After`, which comes back with it), 500 and 503 come back as responses, not errors, and a client on the executor maps each as §6 does: a 304 is `api_error`, because an SDK over an app executor sent no validator of its own (an executor with a cache answers its own revalidation as the stored 200). |
 | `non-idempotent-once` | A request with `idempotent: false` answered 503 reaches the server exactly once; a client on the executor makes exactly one `execute` per call even for an idempotent 503. |
+| `write-redirect-not-followed` | A PUT answered by a same-origin 302 and a POST answered by a same-origin 307 each reach the server exactly once and come back as that 3xx (or as the SDK's `api_error` carrying it), with no request of any method at the `Location`; a client's project update answered 302 surfaces `api_error` with status 302 after exactly one `execute` and one request (rule 4). |
 | `cache-miss` | A GET carrying `Cache-Control: only-if-cached` for a URL never fetched ends in `CacheMiss` or a 504, and a client on the executor surfaces `cache_miss`. The executor may answer from its own store and send nothing, but every request that reaches the server, directly or through the client, carries `only-if-cached` on one of its `Cache-Control` lines: a miss reported over a plain read hides a full fetch from the origin. |
 | `revalidation` | The suite's server answers a GET with 200 and an `ETag`, and the same GET carrying `If-None-Match` with 304. The client reads the resource twice; both reads succeed with the body. An executor that sends validators must resolve the 304 from its own cache and return the stored 200; a raw 304 handed back is `api_error` (`statuses-pass-through`), and fails here. Then the suite executes a GET for a second resource twice, directly: a response carrying `notModified` fails unless the server received a request during that `execute`, the last of them carried the resource's `ETag` as `If-None-Match` (so the server answered 304), and the response is the 200 with the stored body. The flag is never required: an executor that leaves it false passes. |
+| `error-keeps-stored` | Through a client, as `observe` reads: a networkOnly read answered 200 with an `ETag` and `max-age=3600`, then a cacheOnly read, which the executor answers from its store or misses. Then, for 503 and for 500, a networkOnly read the server answers with that status, which surfaces `api_error` with it, and another cacheOnly read: an executor whose first cacheOnly read hit must answer this one with the same body (not the error, not a miss); one whose first read missed must miss again (rule 3). An executor with no store passes by missing. |
+| `redirected-read-whole` | A download's hop 1 as the SDK sends it (GET, `User-Agent` alone, default policy), answered with a long-lived same-origin 302 and no body, is executed three times, so a store that kept the first answer serves the others. Each comes back as that 302, its `Location` resolving to the file's URL with its signed-style query, or as the file it leads to; a 2xx with any other body (the 302's empty one, kept as a 200) fails (rule 3). |
 | `streaming-body` | A stream body of 1 MiB arrives whole, in order, and exactly once (the POST is not idempotent, so a second send is a second upload). When the executor declares `supportsUploadProgress`, `onProgress` reports and the last report's `sent` equals the length; otherwise progress is not checked. |
 | `cancellation` | Cancelling a call whose response the server holds back surfaces the language's cancellation, not `network`, and the request ends at the server too: within the case's bound, the server sees every held exchange that arrived for the call closed while it still holds the reply, so an executor that stops waiting but leaves a send running (or sends the request twice and cancels one) fails. The held reply is released only after that verdict. |
 | `errors-pass-through` | A client on an executor that throws an error of the suite's own type surfaces that same instance, unwrapped (Rust: a `network` error whose `executor_error()` is that same box). This case checks the SDK side of the seam, the version the app links: the suite supplies the throwing executor, so the app's executor is not called. |
@@ -3117,7 +3148,8 @@ overridden.
   cached emission, which the caller keeps showing. The entry stays for a retryable
   error and, with the SDK store, is removed for 401, 403, 404 and 410 (§17), so the next
   cacheOnly read misses rather than resurrecting what the server refused. An app
-  executor's cache owns that call for its own entries.
+  executor's store keeps its entry for a 5xx too ("Request Executor" rule 3, checked by
+  `error-keeps-stored`); whether a 401, 403, 404 or 410 removes it is that store's call.
 - **Cancellation.** Cancelling the stream cancels the request in flight: cancelling
   the consuming Swift task, or the coroutine collecting the Kotlin flow; in
   TypeScript, leaving a `for await` loop early (or calling the iterator's
@@ -3214,7 +3246,7 @@ END
 
 ### Hop-1 Retry `[conformance]`
 
-The authenticated first hop retries on **network errors plus {429, 502, 503, 504}** — never 500. The set is declared here rather than inherited from anywhere else, and it matches neither of the two sets an SDK already has to hand: it is broader than the per-operation `retry_on` in `behavior-model.json` (`{429, 503}` for all `318` operations but `UpdateProjectClientAccess` and `CreateEmbed`, and never governing `DownloadURL` because it has no entry there), and narrower than the error taxonomy's "all 5xx retryable" flag, which would sweep in the 500 this policy deliberately excludes. It is the gateway-error set Go's hand-written `singleRequest` already uses for GETs. <!-- @operation-count --> Backoff is exponential from a 1-second base with jitter; `Retry-After` is honoured at **every status in that set**, not at 429 alone. The second hop is exempt: no retry, no auth.
+The authenticated first hop retries on **network errors plus {429, 502, 503, 504}** — never 500. The set is declared here rather than inherited from anywhere else, and it matches neither of the two sets an SDK already has to hand: it is broader than the per-operation `retry_on` in `behavior-model.json` (`{429, 503}` for all `322` operations but `UpdateProjectClientAccess` and `CreateEmbed`, and never governing `DownloadURL` because it has no entry there), and narrower than the error taxonomy's "all 5xx retryable" flag, which would sweep in the 500 this policy deliberately excludes. It is the gateway-error set Go's hand-written `singleRequest` already uses for GETs. <!-- @operation-count --> Backoff is exponential from a 1-second base with jitter; `Retry-After` is honoured at **every status in that set**, not at 429 alone. The second hop is exempt: no retry, no auth.
 
 That last clause changed with §6's "Retry-After Honouring", and the reason it changed is the reason this set is declared here at all: honouring is derived from retry eligibility, so a loop that declares its own eligibility set inherits the honouring rule over that set rather than over §7's. A 502, 503 or 504 on hop 1 carrying `Retry-After` therefore waits what the origin named, exactly as a 429 does — `downloads.json` pins all four statuses. The honoured value is subject to §6's other two clauses on this path as well: nothing is added to it, and it must be awaited through a cancellation handle the caller holds, which not every download path yet gives them (#775).
 
@@ -7618,7 +7650,7 @@ Every operation has a `retry` block, including non-idempotent POSTs. For non-ide
 
 ### Operation Counts
 
-- Total operations: `318` <!-- @operation-count -->
+- Total operations: `322` <!-- @operation-count -->
 - Idempotent: 114 (flagged with `idempotent: true`)
 - Non-idempotent: 204 (no `idempotent` field, or not present)
 - All operations use `retry_on: [429, 503]`, except `UpdateProjectClientAccess` and `CreateEmbed` (`[503]`)

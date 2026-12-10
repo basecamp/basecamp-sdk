@@ -537,6 +537,85 @@ final class ExecutorTests: XCTestCase {
         XCTAssertTrue(report.passed, report.description)
     }
 
+
+    // MARK: - write-redirect-not-followed, error-keeps-stored, redirected-read-whole
+
+    func testAnExecutorThatFollowsAWritesRedirectFailsWriteRedirectNotFollowed() async throws {
+        let report = await ExecutorConformance.run(FollowsRedirects(DefaultExecutor(accessToken: "conformance-token", userAgent: "conformance")))
+        let failures = report["write-redirect-not-followed"]?.failures ?? []
+        XCTAssertTrue(failures.contains { $0.hasPrefix("PUT answered 302") && $0.contains("was followed") }, report.description)
+        XCTAssertTrue(failures.contains { $0.hasPrefix("POST answered 307") && $0.contains("was followed") }, report.description)
+        XCTAssertTrue(failures.contains { $0.hasPrefix("client:") && $0.contains("was followed") }, report.description)
+    }
+
+    func testAnExecutorThatThrowsTheSDKsApiErrorForAWritesRedirectPassesWriteRedirectNotFollowed() async throws {
+        let report = await ExecutorConformance.run(ThrowsOnWriteRedirect(DefaultExecutor(accessToken: "conformance-token", userAgent: "conformance")))
+        XCTAssertEqual(report["write-redirect-not-followed"]?.passed, true, report.description)
+    }
+
+    func testTheDefaultExecutorWithItsStoreAnswersFromItThroughA5xx() async throws {
+        let executor = CacheOnlyRecorder(DefaultExecutor(
+            accessToken: "conformance-token", userAgent: "conformance", config: BasecampConfig(enableCache: true)))
+        let report = await ExecutorConformance.run(executor)
+        XCTAssertEqual(report["error-keeps-stored"]?.passed, true, report.description)
+        XCTAssertEqual(report["redirected-read-whole"]?.passed, true, report.description)
+        XCTAssertEqual(
+            executor.statuses(path: Self.storedPath), [200, 200, 200],
+            "the cache-only reads before and after each 5xx were answered from the store")
+    }
+
+    func testAStoringExecutorPassesFromItsStore() async throws {
+        let executor = StoringExecutor(.keepsWhatTheOriginSent)
+        let report = await ExecutorConformance.run(executor)
+        XCTAssertEqual(report["write-redirect-not-followed"]?.passed, true, report.description)
+        XCTAssertEqual(report["error-keeps-stored"]?.passed, true, report.description)
+        XCTAssertEqual(report["redirected-read-whole"]?.passed, true, report.description)
+        XCTAssertEqual(executor.storeAnswers(path: Self.storedPath), 3, "the cache-only reads came from the store")
+        XCTAssertEqual(executor.storeAnswers(path: ExecutorConformance.downloadPath), 2, "reads 2 and 3 were the stored 302")
+    }
+
+    func testAnExecutorThatAnswersHop1WithAnotherRedirectFailsRedirectedReadWhole() async throws {
+        for (status, location) in [
+            (302, "/elsewhere/download/file?sig=conformance"), (302, "/download/file"), (307, "/download/file?sig=conformance"),
+        ] {
+            let report = await ExecutorConformance.run(TestExecutor { request in
+                request.operation.operation == "DownloadURL"
+                    ? ExecutorResponse(status: status, headers: ["Location": location], body: Data())
+                    : ExecutorResponse(status: 200, headers: [:], body: Data())
+            })
+            XCTAssertEqual(report["redirected-read-whole"]?.failures.count, 3, "\(status) \(location): \(report)")
+            XCTAssertTrue(
+                report["redirected-read-whole"]?.failures.allSatisfy { $0.contains("not the redirect the server sent") } ?? false,
+                report.description)
+        }
+    }
+
+    func testAnExecutorThatStoresA5xxFailsErrorKeepsStored() async throws {
+        let report = await ExecutorConformance.run(StoringExecutor(.storesEveryStatus))
+        XCTAssertEqual(report["error-keeps-stored"]?.failures, [
+            "503: the cache-only read after it surfaced api_error (HTTP 503): the 503 replaced the stored copy",
+            "500: the cache-only read after it surfaced api_error (HTTP 500): the 500 replaced the stored copy",
+        ], report.description)
+    }
+
+    func testAnExecutorThatDropsItsEntryOnA5xxFailsErrorKeepsStored() async throws {
+        let report = await ExecutorConformance.run(StoringExecutor(.dropsOnError))
+        XCTAssertEqual(report["error-keeps-stored"]?.failures, [
+            "503: the cache-only read after it missed: the 503 removed the stored copy, which a 5xx leaves alone",
+            "500: the cache-only read after it missed: the 500 removed the stored copy, which a 5xx leaves alone",
+        ], report.description)
+    }
+
+    func testAnExecutorThatKeepsARedirectAsAnEmpty200FailsRedirectedReadWhole() async throws {
+        let report = await ExecutorConformance.run(StoringExecutor(.keepsRedirectsAs200))
+        XCTAssertEqual(report["redirected-read-whole"]?.failures, [
+            "read 2: returned 200 with 0 bytes that are not the file; a redirect's empty body kept as a 200 is handed to the caller as the file",
+            "read 3: returned 200 with 0 bytes that are not the file; a redirect's empty body kept as a 200 is handed to the caller as the file",
+        ], report.description)
+    }
+
+    private static let storedPath = "/1/projects/\(ExecutorConformance.storedProjectId).json"
+
     // MARK: - Revalidation (an executor resolves its own 304)
 
     // Over the default transport, whose session has no URLCache to answer the
@@ -993,7 +1072,8 @@ final class ExecutorTests: XCTestCase {
 private struct StripsOnlyIfCached: RequestExecutor {
     let inner = DefaultExecutor(accessToken: "conformance-token", userAgent: "conformance")
     func execute(_ request: ExecutorRequest) async throws -> ExecutorResponse {
-        guard request.header("Cache-Control") != nil || request.requestOptions[CachePolicy.Key.self] == .cacheOnly else {
+        guard request.header("Cache-Control")?.contains("only-if-cached") == true
+                || request.requestOptions[CachePolicy.Key.self] == .cacheOnly else {
             return try await inner.execute(request)
         }
         let stripped = request.headers.filter { $0.key.caseInsensitiveCompare("Cache-Control") != .orderedSame }
@@ -1164,7 +1244,7 @@ private struct ReplacingUserAgent: RequestExecutor {
         if let body = request.body { urlRequest.httpBody = try body.readAll() }
         let data: Data, response: URLResponse
         do {
-            (data, response) = try await URLSession.shared.data(for: urlRequest)
+            (data, response) = try await appSession.data(for: urlRequest)
         } catch let error as URLError where error.code == .cannotLoadFromNetwork {
             throw ExecutorError.cacheMiss  // URLSession's answer to only-if-cached with nothing stored
         }
@@ -1172,6 +1252,21 @@ private struct ReplacingUserAgent: RequestExecutor {
         var headers: [String: String] = [:]
         for (name, value) in http.allHeaderFields { headers[String(describing: name)] = String(describing: value) }
         return ExecutorResponse(status: http.statusCode, headers: headers, body: data, url: http.url)
+    }
+}
+
+/// The session an app executor in these tests sends on: URLSession's
+/// defaults, except that a write's redirect is returned, not followed (SPEC
+/// §13 "Request Executor" rule 4), as the README tells an app to do.
+private let appSession = URLSession(configuration: .default, delegate: RefusesWriteRedirects(), delegateQueue: nil)
+
+private final class RefusesWriteRedirects: NSObject, URLSessionTaskDelegate, Sendable {
+    func urlSession(
+        _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void
+    ) {
+        let method = task.originalRequest?.httpMethod?.uppercased() ?? "GET"
+        completionHandler(method == "GET" || method == "HEAD" ? request : nil)
     }
 }
 
@@ -1186,7 +1281,7 @@ private struct AppendingUserAgent: RequestExecutor {
         if let body = request.body { urlRequest.httpBody = try body.readAll() }
         let data: Data, response: URLResponse
         do {
-            (data, response) = try await URLSession.shared.data(for: urlRequest)
+            (data, response) = try await appSession.data(for: urlRequest)
         } catch let error as URLError where error.code == .cannotLoadFromNetwork {
             throw ExecutorError.cacheMiss  // URLSession's answer to only-if-cached with nothing stored
         }
@@ -1405,5 +1500,139 @@ private struct NarrowsRetry: RequestExecutor {
         var narrowed = request
         narrow(&narrowed.retryPolicy)
         return try await inner.execute(narrowed)
+    }
+}
+
+
+/// Follows every redirect its inner executor returns, writes included, with
+/// the same method, headers and body: what a URLSession delegate that hands
+/// back every hop (bc3-ios's `SameOriginRedirectDelegate`) does to a PUT.
+private struct FollowsRedirects: RequestExecutor {
+    let inner: any RequestExecutor
+    init(_ inner: any RequestExecutor) { self.inner = inner }
+    func execute(_ request: ExecutorRequest) async throws -> ExecutorResponse {
+        var current = request
+        var response = try await inner.execute(current)
+        var hops = 0
+        while (300...399).contains(response.status), hops < 5,
+              let location = response.headers.first(where: { $0.key.lowercased() == "location" })?.value,
+              let next = URL(string: location, relativeTo: current.url)?.absoluteURL {
+            hops += 1
+            current = ExecutorRequest(
+                operation: current.operation, method: current.method, url: next, headers: current.headers,
+                body: current.body, idempotent: current.idempotent, requestOptions: current.requestOptions)
+            response = try await inner.execute(current)
+        }
+        return response
+    }
+}
+
+/// Throws the SDK's own api_error, carrying the status, for a 3xx answering
+/// a write, as TypeScript's default executor rejects one.
+private struct ThrowsOnWriteRedirect: RequestExecutor {
+    let inner: any RequestExecutor
+    init(_ inner: any RequestExecutor) { self.inner = inner }
+    func execute(_ request: ExecutorRequest) async throws -> ExecutorResponse {
+        let response = try await inner.execute(request)
+        if (300...399).contains(response.status), request.method != "GET", request.method != "HEAD" {
+            throw BasecampError.api(
+                message: "redirect not followed", httpStatus: response.status, hint: nil, requestId: nil,
+                decodeFailure: nil, retryAfterSeconds: nil)
+        }
+        return response
+    }
+}
+
+/// Records the status of every cacheOnly GET its inner executor answers.
+private final class CacheOnlyRecorder: RequestExecutor, @unchecked Sendable {
+    let inner: any RequestExecutor
+    private let lock = NSLock()
+    private var seen: [(String, Int)] = []
+    init(_ inner: any RequestExecutor) { self.inner = inner }
+
+    func statuses(path: String) -> [Int] { lock.withLock { seen.filter { $0.0 == path }.map(\.1) } }
+
+    func execute(_ request: ExecutorRequest) async throws -> ExecutorResponse {
+        let response = try await inner.execute(request)
+        if request.requestOptions[CachePolicy.Key.self] == .cacheOnly {
+            lock.withLock { seen.append((request.url.path, response.status)) }
+        }
+        return response
+    }
+}
+
+/// An app executor with a store of its own, over a URLSession that follows
+/// no redirect. A GET under cacheOnly is answered from the store or misses;
+/// under networkOnly it goes to the origin; under default the store answers
+/// when it holds the URL. What it stores is its mode's.
+private final class StoringExecutor: NSObject, RequestExecutor, URLSessionTaskDelegate, @unchecked Sendable {
+    enum Mode {
+        /// Keeps a 2xx or 3xx as the origin sent it; a 5xx leaves the entry.
+        case keepsWhatTheOriginSent
+        /// Wrong: keeps whatever came back, a 5xx included.
+        case storesEveryStatus
+        /// Wrong: removes the entry on any status but a 2xx or 3xx.
+        case dropsOnError
+        /// Wrong: keeps a 3xx as a 200 with the 3xx's (empty) body.
+        case keepsRedirectsAs200
+    }
+
+    let mode: Mode
+    private let lock = NSLock()
+    private var store: [URL: ExecutorResponse] = [:]
+    private var answered: [String] = []
+    private lazy var session = URLSession(configuration: {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.urlCache = nil
+        return configuration
+    }(), delegate: self, delegateQueue: nil)
+
+    init(_ mode: Mode) { self.mode = mode }
+
+    func storeAnswers(path: String) -> Int { lock.withLock { answered.filter { $0 == path }.count } }
+
+    func urlSession(
+        _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void
+    ) {
+        completionHandler(nil)
+    }
+
+    func execute(_ request: ExecutorRequest) async throws -> ExecutorResponse {
+        let policy = request.requestOptions[CachePolicy.Key.self] ?? .default
+        if request.method == "GET", policy != .networkOnly, let hit = lock.withLock({ store[request.url] }) {
+            lock.withLock { answered.append(request.url.path) }
+            return hit
+        }
+        if request.method == "GET", policy == .cacheOnly { throw ExecutorError.cacheMiss }
+        var urlRequest = URLRequest(url: request.url)
+        urlRequest.httpMethod = request.method
+        urlRequest.cachePolicy = .reloadIgnoringLocalCacheData
+        for (name, value) in request.headers { urlRequest.setValue(value, forHTTPHeaderField: name) }
+        if let body = request.body { urlRequest.httpBody = try body.readAll() }
+        let (data, raw) = try await session.data(for: urlRequest)
+        let http = raw as! HTTPURLResponse
+        var headers: [String: String] = [:]
+        for (name, value) in http.allHeaderFields { headers["\(name)"] = "\(value)" }
+        let response = ExecutorResponse(status: http.statusCode, headers: headers, body: data, url: http.url)
+        guard request.method == "GET" else { return response }
+        lock.withLock {
+            let kept = (200...399).contains(http.statusCode)
+            switch mode {
+            case .keepsWhatTheOriginSent:
+                if kept { store[request.url] = response }
+            case .storesEveryStatus:
+                store[request.url] = response
+            case .dropsOnError:
+                store[request.url] = kept ? response : nil
+            case .keepsRedirectsAs200:
+                if (200...299).contains(http.statusCode) {
+                    store[request.url] = response
+                } else if (300...399).contains(http.statusCode) {
+                    store[request.url] = ExecutorResponse(status: 200, headers: headers, body: data, url: http.url)
+                }
+            }
+        }
+        return response
     }
 }

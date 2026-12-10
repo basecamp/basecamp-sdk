@@ -7,8 +7,17 @@ import com.basecamp.sdk.ExecutorResponse
 import com.basecamp.sdk.RequestBody
 import com.basecamp.sdk.RequestExecutor
 import com.basecamp.sdk.RetryPolicy
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.cio.CIO
+import io.ktor.client.request.header
+import io.ktor.client.request.request
+import io.ktor.client.request.setBody
+import io.ktor.client.statement.bodyAsBytes
+import io.ktor.http.ContentType
 import io.ktor.http.Headers
 import io.ktor.http.HttpMethod
+import io.ktor.http.content.ByteArrayContent
+import io.ktor.utils.io.toByteArray
 import com.basecamp.sdk.ExecutorException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -31,6 +40,7 @@ import kotlin.test.assertTrue
 class ExecutorConformanceTest {
 
     private val defaults = mutableListOf<DefaultExecutor>()
+    private val raws = mutableListOf<HttpClient>()
 
     private fun default(baseUrl: String): DefaultExecutor = DefaultExecutor {
         accessToken("conformance-token")
@@ -44,6 +54,8 @@ class ExecutorConformanceTest {
         } finally {
             defaults.forEach { it.close() }
             defaults.clear()
+            raws.forEach { it.close() }
+            raws.clear()
         }
 
     private fun failed(report: ExecutorConformance.Report): Set<String> = report.failures.map { it.name }.toSet()
@@ -170,6 +182,237 @@ class ExecutorConformanceTest {
         }
         assertEquals(setOf("cancellation"), failed(report), report.toString())
         assertTrue(detail(report, "cancellation").contains("cancelling the call left the request open at the server"), report.toString())
+    }
+
+    // write-redirect-not-followed, error-keeps-stored, redirected-read-whole
+
+    /**
+     * A Ktor client that follows no redirect and validates no status: what an
+     * app executor sends on when it is to see every 3xx itself. (The default
+     * stack refuses a write's redirect by throwing, so a fixture that is to
+     * see the 3xx, or follow it, cannot sit on it.)
+     */
+    private fun rawClient(): HttpClient = HttpClient(CIO) {
+        followRedirects = false
+        expectSuccess = false
+    }.also { raws.add(it) }
+
+    private suspend fun send(
+        client: HttpClient,
+        request: ExecutorRequest,
+        url: String = request.url,
+    ): ExecutorResponse {
+        val body = request.body
+        val bytes = body?.open()?.toByteArray()
+        val response = client.request(url) {
+            method = request.method
+            request.headers.forEach { name, values ->
+                if (!name.equals("Content-Type", true) && !name.equals("Content-Length", true)) {
+                    values.forEach { header(name, it) }
+                }
+            }
+            if (body != null && bytes != null) setBody(ByteArrayContent(bytes, ContentType.parse(body.contentType)))
+        }
+        return ExecutorResponse(response.status.value, response.headers, response.bodyAsBytes())
+    }
+
+    /**
+     * Follows every redirect it is answered with, writes included, with the
+     * same method, headers and body: what an OkHttp client with
+     * followRedirects on, or a Ktor HttpRedirect with checkHttpMethod off,
+     * does to a PUT.
+     */
+    private fun followsRedirects(): RequestExecutor {
+        val client = rawClient()
+        return RequestExecutor { request ->
+            var url = request.url
+            var response = send(client, request)
+            var hops = 0
+            while (response.status in 300..399 && hops < 5) {
+                val location = response.headers["Location"] ?: break
+                url = java.net.URI(url).resolve(location).toString()
+                hops++
+                response = send(client, request, url)
+            }
+            response
+        }
+    }
+
+    /**
+     * An app executor with a store of its own, over a client that follows no
+     * redirect. A GET under cacheOnly is answered from the store or misses;
+     * under networkOnly it goes to the origin; under default the store answers
+     * when it holds the URL. What it stores is its [mode]'s.
+     */
+    private inner class StoringExecutor(private val mode: Mode) : RequestExecutor {
+        private val client = rawClient()
+        private val store = java.util.concurrent.ConcurrentHashMap<String, ExecutorResponse>()
+        private val answered = Collections.synchronizedList(mutableListOf<String>())
+
+        /** How many times the store answered a GET of [path]. */
+        fun storeAnswers(path: String): Int = synchronized(answered) { answered.count { it == path } }
+
+        override suspend fun execute(request: ExecutorRequest): ExecutorResponse {
+            val get = request.method == HttpMethod.Get
+            val policy = request.requestOptions[CachePolicy.Key] ?: CachePolicy.Default
+            val hit = if (get && policy != CachePolicy.NetworkOnly) store[request.url] else null
+            if (hit != null) {
+                answered.add(java.net.URI(request.url).path)
+                return hit
+            }
+            if (get && policy == CachePolicy.CacheOnly) throw ExecutorException.CacheMiss()
+            val response = send(client, request)
+            if (!get) return response
+            // A 304 is no representation of the resource; this store keeps none.
+            val kept = response.status in 200..399 && response.status != 304
+            when (mode) {
+                Mode.KeepsWhatTheOriginSent -> if (kept) store[request.url] = response
+                Mode.StoresEveryStatus -> store[request.url] = response
+                Mode.DropsOnError -> if (kept) store[request.url] = response else store.remove(request.url)
+                Mode.KeepsRedirectsAs200 -> when (response.status) {
+                    in 200..299 -> store[request.url] = response
+                    in 300..399 -> store[request.url] = ExecutorResponse(200, response.headers, response.body)
+                }
+            }
+            return response
+        }
+    }
+
+    private enum class Mode {
+        /** Keeps a 2xx or 3xx as the origin sent it; a 5xx leaves the entry. */
+        KeepsWhatTheOriginSent,
+
+        /** Wrong: keeps whatever came back, a 5xx included. */
+        StoresEveryStatus,
+
+        /** Wrong: removes the entry on any status but a 2xx or 3xx. */
+        DropsOnError,
+
+        /** Wrong: keeps a 3xx as a 200 with the 3xx's (empty) body. */
+        KeepsRedirectsAs200,
+    }
+
+    private fun passed(report: ExecutorConformance.Report, case: String): Boolean =
+        report.results.single { it.name == case }.passed
+
+    @Test
+    fun anExecutorThatFollowsAWritesRedirectIsCaught() {
+        val report = run { followsRedirects() }
+        assertFalse(passed(report, "write-redirect-not-followed"), report.toString())
+        val failures = detail(report, "write-redirect-not-followed").split("; ")
+        assertTrue(failures.any { it.startsWith("PUT answered 302") && "was followed" in it }, report.toString())
+        assertTrue(failures.any { it.startsWith("POST answered 307") && "was followed" in it }, report.toString())
+        assertTrue(failures.any { it.startsWith("client:") && "was followed" in it }, report.toString())
+    }
+
+    @Test
+    fun aStoringExecutorPassesFromItsStore() {
+        var executor: StoringExecutor? = null
+        val report = run { StoringExecutor(Mode.KeepsWhatTheOriginSent).also { if (executor == null) executor = it } }
+        assertTrue(passed(report, "write-redirect-not-followed"), report.toString())
+        assertTrue(passed(report, "error-keeps-stored"), report.toString())
+        assertTrue(passed(report, "redirected-read-whole"), report.toString())
+        assertTrue(detail(report, "error-keeps-stored").startsWith("the stored copy answered"), report.toString())
+        val store = executor!!
+        assertEquals(3, store.storeAnswers("/1/projects/9.json"), "the cache-only reads came from the store")
+        assertEquals(2, store.storeAnswers("/download/hop1"), "reads 2 and 3 were the stored 302")
+    }
+
+    @Test
+    fun anExecutorThatStoresA5xxIsCaught() {
+        val report = run { StoringExecutor(Mode.StoresEveryStatus) }
+        assertEquals(
+            "503: the cache-only read after it surfaced api_error (HTTP 503): the 503 replaced the stored copy; " +
+                "500: the cache-only read after it surfaced api_error (HTTP 500): the 500 replaced the stored copy",
+            detail(report, "error-keeps-stored"),
+            report.toString(),
+        )
+    }
+
+    @Test
+    fun anExecutorThatDropsItsEntryOnA5xxIsCaught() {
+        val report = run { StoringExecutor(Mode.DropsOnError) }
+        assertEquals(
+            "503: the cache-only read after it missed: the 503 removed the stored copy, which a 5xx leaves alone; " +
+                "500: the cache-only read after it missed: the 500 removed the stored copy, which a 5xx leaves alone",
+            detail(report, "error-keeps-stored"),
+            report.toString(),
+        )
+    }
+
+    @Test
+    fun anExecutorThatKeepsARedirectAsAnEmpty200IsCaught() {
+        val report = run { StoringExecutor(Mode.KeepsRedirectsAs200) }
+        assertEquals(
+            "read 2: returned 200 with 0 bytes that are not the file; " +
+                "a redirect's empty body kept as a 200 is handed to the caller as the file; " +
+                "read 3: returned 200 with 0 bytes that are not the file; " +
+                "a redirect's empty body kept as a 200 is handed to the caller as the file",
+            detail(report, "redirected-read-whole"),
+            report.toString(),
+        )
+    }
+
+    /** Answers a download's hop 1 with [status] and [location] itself; everything else goes to the default stack. */
+    private fun answersHopOne(baseUrl: String, status: Int, location: (String) -> String): RequestExecutor {
+        val inner = default(baseUrl)
+        return RequestExecutor { request ->
+            if (request.url.endsWith("/download/hop1")) {
+                ExecutorResponse(status, Headers.build { append("Location", location(baseUrl)) })
+            } else {
+                inner.execute(request)
+            }
+        }
+    }
+
+    @Test
+    fun anExecutorThatAnswersHopOneWithAnotherLocationIsCaught() {
+        val report = run { baseUrl -> answersHopOne(baseUrl, 302) { "/elsewhere/download/file" } }
+        assertEquals(setOf("redirected-read-whole"), failed(report), report.toString())
+        assertEquals(
+            (1..3).joinToString("; ") {
+                "read $it: returned 302 with Location /elsewhere/download/file, not the redirect the server sent"
+            },
+            detail(report, "redirected-read-whole"),
+            report.toString(),
+        )
+    }
+
+    @Test
+    fun anExecutorThatDropsTheRedirectsQueryIsCaught() {
+        val report = run { baseUrl -> answersHopOne(baseUrl, 302) { "/download/file" } }
+        assertEquals(setOf("redirected-read-whole"), failed(report), report.toString())
+        assertEquals(
+            (1..3).joinToString("; ") {
+                "read $it: returned 302 with Location /download/file, not the redirect the server sent"
+            },
+            detail(report, "redirected-read-whole"),
+            report.toString(),
+        )
+    }
+
+    @Test
+    fun anExecutorThatAddsUserinfoToTheRedirectIsCaught() {
+        val report = run { baseUrl ->
+            answersHopOne(baseUrl, 302) { it.replace("http://", "http://user@") + "/download/file?sig=conformance" }
+        }
+        assertEquals(setOf("redirected-read-whole"), failed(report), report.toString())
+        assertTrue(
+            detail(report, "redirected-read-whole").startsWith("read 1: returned 302 with Location http://user@127.0.0.1:"),
+            report.toString(),
+        )
+        assertTrue(detail(report, "redirected-read-whole").contains("not the redirect the server sent"), report.toString())
+    }
+
+    @Test
+    fun anExecutorThatAnswersHopOneWithAnotherRedirectStatusIsCaught() {
+        val report = run { baseUrl -> answersHopOne(baseUrl, 307) { "$it/download/file?sig=conformance" } }
+        assertEquals(setOf("redirected-read-whole"), failed(report), report.toString())
+        assertTrue(
+            detail(report, "redirected-read-whole").startsWith("read 1: returned 307 with Location http://127.0.0.1:"),
+            report.toString(),
+        )
+        assertTrue(detail(report, "redirected-read-whole").contains("not the redirect the server sent"), report.toString())
     }
 
     @Test
@@ -433,8 +676,11 @@ class ExecutorConformanceTest {
                     ?: inner.execute(request).also { if (it.status == 200 && it.headers["ETag"] != null) store[request.url] = it }
             }
         }
-        assertEquals(setOf("revalidation"), failed(report), report.toString())
+        // Its store also answers a networkOnly read, so the 5xx never reaches
+        // the caller: error-keeps-stored catches that as well.
+        assertEquals(setOf("revalidation", "error-keeps-stored"), failed(report), report.toString())
         assertTrue(report.results.single { it.name == "revalidation" }.detail.contains("saw no request"), report.toString())
+        assertTrue(detail(report, "error-keeps-stored").contains("the read answered 503 succeeded"), report.toString())
     }
 
     @Test
