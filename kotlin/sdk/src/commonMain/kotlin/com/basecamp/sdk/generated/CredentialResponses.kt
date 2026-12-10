@@ -9,7 +9,5 @@ package com.basecamp.sdk.generated
  * @generated from openapi.json — do not edit directly
  */
 internal val CREDENTIAL_RESPONSE_OPERATIONS: Set<String> = setOf(
-    "CreateDevice",
     "CreateStreamTicket",
-    "GetDevice",
 )

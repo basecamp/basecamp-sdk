@@ -37130,7 +37130,7 @@
             "description": "The push token APNs or FCM issued for this install.",
             "format": "password",
             "x-basecamp-sensitive": {
-              "category": "credential",
+              "category": "pii",
               "redact": true
             }
           },
@@ -38207,7 +38207,7 @@
             "description": "The push token for `platform`'s service.",
             "format": "password",
             "x-basecamp-sensitive": {
-              "category": "credential",
+              "category": "pii",
               "redact": true
             }
           },
@@ -47460,7 +47460,7 @@
             "description": "The push token APNs or FCM issued for this install.",
             "format": "password",
             "x-basecamp-sensitive": {
-              "category": "credential",
+              "category": "pii",
               "redact": true
             }
           },

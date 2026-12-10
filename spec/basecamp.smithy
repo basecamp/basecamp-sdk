@@ -1279,6 +1279,10 @@ string StreamTicketUrl
 
 /// The push token APNs or FCM issued for one install of an app: whoever holds
 /// it can address pushes to that install. Sensitive so SDK logging redacts it.
+/// Classed pii, a device identifier, not credential: it is not one of the
+/// SDK's own request credentials (SPEC.md §9 "Credential-Bearing Values Are
+/// Never Rendered" is that closed set), so a body carrying it is redacted
+/// where members are, not withheld whole.
 @sensitive
 string PushToken
 
@@ -14915,7 +14919,7 @@ structure CreateDeviceInput {
 
   /// The push token APNs or FCM issued for this install.
   @required
-  @basecampSensitive(category: "credential", redact: true)
+  @basecampSensitive(category: "pii", redact: true)
   token: PushToken
 
   /// Which push service `token` belongs to.
@@ -14994,7 +14998,7 @@ structure UpdateDeviceInput {
   name: String
 
   /// The push token APNs or FCM issued for this install.
-  @basecampSensitive(category: "credential", redact: true)
+  @basecampSensitive(category: "pii", redact: true)
   token: PushToken
 
   /// Which push service `token` belongs to.
@@ -15063,7 +15067,7 @@ structure Device {
 
   /// The push token for `platform`'s service.
   @required
-  @basecampSensitive(category: "credential", redact: true)
+  @basecampSensitive(category: "pii", redact: true)
   token: PushToken
 
   /// Which push service `token` belongs to. Null on a row registered before

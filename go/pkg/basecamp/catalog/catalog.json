@@ -1013,7 +1013,7 @@
             "format": "password",
             "type": "string",
             "x-basecamp-sensitive": {
-              "category": "credential",
+              "category": "pii",
               "redact": true
             }
           },
@@ -15216,7 +15216,7 @@
             "format": "password",
             "type": "string",
             "x-basecamp-sensitive": {
-              "category": "credential",
+              "category": "pii",
               "redact": true
             }
           },
