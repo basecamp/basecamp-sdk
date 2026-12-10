@@ -23,7 +23,7 @@ pub struct GetNavigationPingsParams {
 
 /// `Internal` operations, sent through one [`AccountClient`].
 ///
-/// Internal: first-party clients only (Basecamp's own apps and CLI); personal access tokens and other OAuth clients are refused (404). Unstable: may change or disappear without a major version.
+/// Internal: first-party clients only (Basecamp's own apps and CLI); other OAuth clients are refused (404 or 401). Unstable: may change or disappear without a major version.
 #[derive(Debug, Clone, Copy)]
 pub struct InternalService<'a> {
     client: &'a AccountClient,
@@ -39,6 +39,63 @@ impl<'a> InternalService<'a> {
         self.client
     }
 
+    /// Register this device for push notifications on the current user in this
+    /// account, or refresh its registration. Internal: what Basecamp's own apps
+    /// call on sign-in and whenever the platform hands them a new push token.
+    ///
+    /// An upsert keyed on the caller and `uuid`: a uuid the caller already
+    /// registered answers that device, with `name`, `token` and `platform` updated
+    /// to what was sent; a new uuid makes a new device. The body is flat, as
+    /// Basecamp's apps send it (bc3 wraps it under `device` itself).
+    ///
+    /// Answers `401 Unauthorized` with no body, not 404, to a client bc3 does not
+    /// trust, and to a Basecamp-issued token whose grant has ended; a personal
+    /// access token passes. `422` when `platform` is not one bc3 knows or `token`
+    /// is blank.
+    ///
+    /// Internal: first-party clients only (Basecamp's own apps and CLI); other OAuth clients are refused (404 or 401). Unstable: may change or disappear without a major version.
+    ///
+    /// `POST /internal/devices.json` — not idempotent, sent exactly once.
+    pub async fn create_device(
+        &self,
+        body: &CreateDeviceRequestContent,
+    ) -> Result<CreateDeviceResponseContent, Error> {
+        let mut operation = self.client.operation(&routes::CREATE_DEVICE, &[]);
+        operation.json(body)?;
+        self.client.send(operation).await
+    }
+
+    /// Unregister one of the current user's devices, so it gets no more push
+    /// notifications from this account. Internal: what Basecamp's own apps call
+    /// on sign-out. Answers `204 No Content`.
+    ///
+    /// Answers `404` for a device that is not the caller's, and `401 Unauthorized`
+    /// with no body, not 404, to a client bc3 does not trust; a personal access
+    /// token passes.
+    ///
+    /// Internal: first-party clients only (Basecamp's own apps and CLI); other OAuth clients are refused (404 or 401). Unstable: may change or disappear without a major version.
+    ///
+    /// `DELETE /internal/devices/{deviceId}.json` — idempotent; retries up to 2 attempt(s) on 429, 503.
+    pub async fn delete_device(&self, device_id: i64) -> Result<(), Error> {
+        let operation = self.client.operation(&routes::DELETE_DEVICE, &[&device_id]);
+        self.client.send_unit(operation).await
+    }
+
+    /// Get one of the current user's registered devices. Internal: Basecamp's own
+    /// apps read their registration back by the id CreateDevice answered.
+    ///
+    /// Answers `404` for a device that is not the caller's, and `401 Unauthorized`
+    /// with no body, not 404, to a client bc3 does not trust; a personal access
+    /// token passes.
+    ///
+    /// Internal: first-party clients only (Basecamp's own apps and CLI); other OAuth clients are refused (404 or 401). Unstable: may change or disappear without a major version.
+    ///
+    /// `GET /internal/devices/{deviceId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    pub async fn device(&self, device_id: i64) -> Result<GetDeviceResponseContent, Error> {
+        let operation = self.client.operation(&routes::GET_DEVICE, &[&device_id]);
+        self.client.send(operation).await
+    }
+
     /// Get the navigation menu's assignments: the current user's prioritized
     /// assignments and up to ten more that are due soon, recently due, or
     /// undated. Internal: what Basecamp's own apps render in their assignments
@@ -49,7 +106,7 @@ impl<'a> InternalService<'a> {
     /// card that holds it, and an item already among the priorities is left out of
     /// non_priorities.
     ///
-    /// Internal: first-party clients only (Basecamp's own apps and CLI); personal access tokens and other OAuth clients are refused (404). Unstable: may change or disappear without a major version.
+    /// Internal: first-party clients only (Basecamp's own apps and CLI); other OAuth clients are refused (404 or 401). Unstable: may change or disappear without a major version.
     ///
     /// `GET /my/navigation/assignment.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn navigation_assignments(
@@ -73,7 +130,7 @@ impl<'a> InternalService<'a> {
     ///
     /// Answers `403 Forbidden` when the caller cannot ping.
     ///
-    /// Internal: first-party clients only (Basecamp's own apps and CLI); personal access tokens and other OAuth clients are refused (404). Unstable: may change or disappear without a major version.
+    /// Internal: first-party clients only (Basecamp's own apps and CLI); other OAuth clients are refused (404 or 401). Unstable: may change or disappear without a major version.
     ///
     /// `GET /my/navigation/pings.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn navigation_pings(
@@ -83,5 +140,28 @@ impl<'a> InternalService<'a> {
         let mut operation = self.client.operation(&routes::GET_NAVIGATION_PINGS, &[]);
         operation.query_optional("limit", params.limit.as_ref());
         self.client.send(operation).await
+    }
+
+    /// Update one of the current user's registered devices: only the members sent
+    /// change. Internal: Basecamp's own apps send a new push token here for a
+    /// device they registered. Answers `204 No Content`; read the device back with
+    /// GetDevice.
+    ///
+    /// Send at least one member: bc3 answers `400` to a body with none. Answers
+    /// `404` for a device that is not the caller's, `422` for a `platform` bc3 does
+    /// not know or a blank `token`, and `401 Unauthorized` with no body, not 404,
+    /// to a client bc3 does not trust; a personal access token passes.
+    ///
+    /// Internal: first-party clients only (Basecamp's own apps and CLI); other OAuth clients are refused (404 or 401). Unstable: may change or disappear without a major version.
+    ///
+    /// `PUT /internal/devices/{deviceId}.json` — idempotent; retries up to 2 attempt(s) on 429, 503.
+    pub async fn update_device(
+        &self,
+        device_id: i64,
+        body: &UpdateDeviceRequestContent,
+    ) -> Result<(), Error> {
+        let mut operation = self.client.operation(&routes::UPDATE_DEVICE, &[&device_id]);
+        operation.json(body)?;
+        self.client.send_unit(operation).await
     }
 }

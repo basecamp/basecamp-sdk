@@ -1613,6 +1613,28 @@ func dispatchOperation(_ tc: TestCase, _ account: AccountClient) async throws ->
         _ = try await account.internal.navigationAssignments()
         return DispatchResult()
 
+    case "CreateDevice":
+        _ = try await account.internal.createDevice(req: CreateDeviceRequest(
+            name: try rb.stringParam("name"),
+            platform: DevicePlatform(rawValue: try rb.stringParam("platform")),
+            token: try rb.stringParam("token"),
+            uuid: try rb.stringParam("uuid")))
+        return DispatchResult()
+
+    case "GetDevice":
+        _ = try await account.internal.device(deviceId: pathParams.longParam("deviceId"))
+        return DispatchResult()
+
+    case "UpdateDevice":
+        try await account.internal.updateDevice(
+            deviceId: pathParams.longParam("deviceId"),
+            req: UpdateDeviceRequest(token: try rb.stringParam("token")))
+        return DispatchResult()
+
+    case "DeleteDevice":
+        try await account.internal.deleteDevice(deviceId: pathParams.longParam("deviceId"))
+        return DispatchResult()
+
     case "ListProjectsDirectory":
         _ = try await account.projects.listProjectsDirectory()
         return DispatchResult()

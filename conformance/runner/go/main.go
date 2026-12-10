@@ -2618,6 +2618,28 @@ func executeOperation(ctx context.Context, account *basecamp.AccountClient, tc T
 		_, err := account.Internal().NavigationAssignments(ctx)
 		return operationResult{err: err}
 
+	case "CreateDevice":
+		_, err := account.Internal().CreateDevice(ctx, &basecamp.CreateDeviceRequest{
+			Name:     getStringParam(tc.RequestBody, "name"),
+			Token:    getStringParam(tc.RequestBody, "token"),
+			Platform: basecamp.DevicePlatform(getStringParam(tc.RequestBody, "platform")),
+			UUID:     getStringParam(tc.RequestBody, "uuid"),
+		})
+		return operationResult{err: err}
+
+	case "GetDevice":
+		_, err := account.Internal().GetDevice(ctx, getInt64Param(tc.PathParams, "deviceId"))
+		return operationResult{err: err}
+
+	case "UpdateDevice":
+		token := getStringParam(tc.RequestBody, "token")
+		err := account.Internal().UpdateDevice(ctx, getInt64Param(tc.PathParams, "deviceId"), &basecamp.UpdateDeviceRequest{Token: &token})
+		return operationResult{err: err}
+
+	case "DeleteDevice":
+		err := account.Internal().DeleteDevice(ctx, getInt64Param(tc.PathParams, "deviceId"))
+		return operationResult{err: err}
+
 	case "ListProjectsDirectory":
 		_, err := account.Projects().Directory(ctx, nil)
 		return operationResult{err: err}

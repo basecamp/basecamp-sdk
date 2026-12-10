@@ -1,0 +1,61 @@
+// @generated from OpenAPI spec — do not edit directly
+import Foundation
+import BasecampSDKCore
+import BasecampMyAssignments
+import BasecampPings
+import BasecampSharedPerson
+
+public struct Device: Codable, Sendable {
+    public let createdAt: Date
+    public let id: Int
+    public let name: String
+    public let token: String
+    public let updatedAt: Date
+    public let userId: Int
+    public var platform: DevicePlatform?
+    public var uuid: String?
+
+    public init(
+        createdAt: Date,
+        id: Int,
+        name: String,
+        token: String,
+        updatedAt: Date,
+        userId: Int,
+        platform: DevicePlatform? = nil,
+        uuid: String? = nil
+    ) {
+        self.createdAt = createdAt
+        self.id = id
+        self.name = name
+        self.token = token
+        self.updatedAt = updatedAt
+        self.userId = userId
+        self.platform = platform
+        self.uuid = uuid
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: WireKey.self)
+        self.createdAt = try container.decodeWireInstant(forKey: "createdAt")
+        self.id = try container.decode(Int.self, forKey: "id")
+        self.name = try container.decode(String.self, forKey: "name")
+        self.token = try container.decode(String.self, forKey: "token")
+        self.updatedAt = try container.decodeWireInstant(forKey: "updatedAt")
+        self.userId = try container.decode(Int.self, forKey: "userId")
+        self.platform = try container.decodeIfPresent(DevicePlatform.self, forKey: "platform")
+        self.uuid = try container.decodeIfPresent(String.self, forKey: "uuid")
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: WireKey.self)
+        try container.encodeWireInstant(self.createdAt, forKey: "createdAt")
+        try container.encode(self.id, forKey: "id")
+        try container.encode(self.name, forKey: "name")
+        try container.encode(self.token, forKey: "token")
+        try container.encodeWireInstant(self.updatedAt, forKey: "updatedAt")
+        try container.encode(self.userId, forKey: "userId")
+        try container.encodeIfPresent(self.platform, forKey: "platform")
+        try container.encodeIfPresent(self.uuid, forKey: "uuid")
+    }
+}

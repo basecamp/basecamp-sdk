@@ -2174,6 +2174,137 @@ async fn internal_navigation_assignments_reaches_the_wire() {
         .unwrap();
 }
 
+// Device registration (Internal::DevicesController): the body is flat, with no
+// device wrapper, as Basecamp's apps send it.
+fn device_json() -> serde_json::Value {
+    serde_json::json!({
+      "id": 1_069_479_901,
+      "user_id": 1_049_715_920,
+      "name": "Annie's iPhone",
+      "platform": "ios",
+      "token": "apns-device-token",
+      "uuid": "7F2A3C1E-5B44-4D0B-9E61-2C8A1F0D3B77",
+      "created_at": "2026-11-30T09:00:00.000Z",
+      "updated_at": "2026-12-01T14:05:00.000Z"
+    })
+}
+
+#[tokio::test]
+async fn internal_create_device_reaches_the_wire() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/999/internal/devices.json"))
+        .and(body_json(serde_json::json!({
+            "name": "Annie's iPhone",
+            "token": "apns-device-token",
+            "platform": "ios",
+            "uuid": "7F2A3C1E-5B44-4D0B-9E61-2C8A1F0D3B77"
+        })))
+        .respond_with(ResponseTemplate::new(200).set_body_json(device_json()))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let device = account(&server)
+        .internal()
+        .create_device(&basecamp_sdk::models::CreateDeviceRequestContent::new(
+            "Annie's iPhone",
+            "apns-device-token".into(),
+            basecamp_sdk::models::DevicePlatform::Ios,
+            "7F2A3C1E-5B44-4D0B-9E61-2C8A1F0D3B77",
+        ))
+        .await
+        .unwrap();
+    assert_eq!(device.id, 1_069_479_901);
+    assert_eq!(device.user_id, 1_049_715_920);
+    assert_eq!(
+        device.platform,
+        Some(basecamp_sdk::models::DevicePlatform::Ios)
+    );
+}
+
+#[tokio::test]
+async fn internal_device_reads_a_legacy_row() {
+    let server = MockServer::start().await;
+    let mut body = device_json();
+    body["platform"] = serde_json::Value::Null;
+    body["uuid"] = serde_json::Value::Null;
+    Mock::given(method("GET"))
+        .and(path("/999/internal/devices/1069479901.json"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(body))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let device = account(&server)
+        .internal()
+        .device(1_069_479_901)
+        .await
+        .unwrap();
+    assert_eq!(device.name, "Annie's iPhone");
+    assert!(device.platform.is_none());
+    assert!(device.uuid.is_none());
+}
+
+#[tokio::test]
+async fn internal_update_device_sends_only_the_members_given() {
+    let server = MockServer::start().await;
+    Mock::given(method("PUT"))
+        .and(path("/999/internal/devices/1069479901.json"))
+        .and(body_json(serde_json::json!({"token": "fresh-token"})))
+        .respond_with(ResponseTemplate::new(204))
+        .expect(1)
+        .mount(&server)
+        .await;
+    account(&server)
+        .internal()
+        .update_device(
+            1_069_479_901,
+            &basecamp_sdk::models::UpdateDeviceRequestContent {
+                token: Some("fresh-token".into()),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn internal_delete_device_reaches_the_wire() {
+    let server = MockServer::start().await;
+    Mock::given(method("DELETE"))
+        .and(path("/999/internal/devices/1069479901.json"))
+        .respond_with(ResponseTemplate::new(204))
+        .expect(1)
+        .mount(&server)
+        .await;
+    account(&server)
+        .internal()
+        .delete_device(1_069_479_901)
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn internal_create_device_maps_an_untrusted_client_to_auth() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/999/internal/devices.json"))
+        .respond_with(ResponseTemplate::new(401))
+        .mount(&server)
+        .await;
+    let error = account(&server)
+        .internal()
+        .create_device(&basecamp_sdk::models::CreateDeviceRequestContent::new(
+            "Annie's iPhone",
+            "t".into(),
+            basecamp_sdk::models::DevicePlatform::Ios,
+            "u",
+        ))
+        .await
+        .unwrap_err();
+    assert_eq!(error.code(), basecamp_sdk::ErrorCode::AuthRequired);
+    assert_eq!(error.http_status(), Some(401));
+}
+
 #[tokio::test]
 async fn projects_list_projects_directory_reaches_the_wire() {
     let server = MockServer::start().await;
@@ -2816,6 +2947,11 @@ error_case!(
             .navigation_pings(&Default::default())
             .await
     }
+);
+
+error_case!(
+    internal_device_maps_a_rejection,
+    |account: basecamp_sdk::AccountClient| async move { account.internal().device(100).await }
 );
 
 error_case!(

@@ -23,11 +23,24 @@ public struct NavigationPingsInternalOptions: Sendable {
 /// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
 /// section 18) are not requirements.
 public protocol InternalServiceProtocol: Sendable {
+    func createDevice(req: CreateDeviceRequest, requestOptions: RequestOptions) async throws -> Device
+    func deleteDevice(deviceId: Int, requestOptions: RequestOptions) async throws
+    func device(deviceId: Int, requestOptions: RequestOptions) async throws -> Device
     func navigationAssignments(requestOptions: RequestOptions) async throws -> GetNavigationAssignmentsResponseContent
     func navigationPings(options: NavigationPingsInternalOptions?, requestOptions: RequestOptions) async throws -> GetNavigationPingsResponseContent
+    func updateDevice(deviceId: Int, req: UpdateDeviceRequest, requestOptions: RequestOptions) async throws
 }
 
 extension InternalServiceProtocol {
+    public func createDevice(req: CreateDeviceRequest) async throws -> Device {
+        return try await createDevice(req: req, requestOptions: .init())
+    }
+    public func deleteDevice(deviceId: Int) async throws {
+        try await deleteDevice(deviceId: deviceId, requestOptions: .init())
+    }
+    public func device(deviceId: Int) async throws -> Device {
+        return try await device(deviceId: deviceId, requestOptions: .init())
+    }
     public func navigationAssignments() async throws -> GetNavigationAssignmentsResponseContent {
         return try await navigationAssignments(requestOptions: .init())
     }
@@ -40,22 +53,71 @@ extension InternalServiceProtocol {
     public func navigationPings(requestOptions: RequestOptions) async throws -> GetNavigationPingsResponseContent {
         return try await navigationPings(options: nil, requestOptions: requestOptions)
     }
+    public func updateDevice(deviceId: Int, req: UpdateDeviceRequest) async throws {
+        try await updateDevice(deviceId: deviceId, req: req, requestOptions: .init())
+    }
 }
 
 extension InternalServiceProtocol where Self: BasecampFake {
+    public func createDevice(req: CreateDeviceRequest, requestOptions: RequestOptions) async throws -> Device {
+        throw NotFakedError(service: "InternalService", method: "createDevice", requirement: "createDevice(req:requestOptions:)")
+    }
+    public func deleteDevice(deviceId: Int, requestOptions: RequestOptions) async throws {
+        throw NotFakedError(service: "InternalService", method: "deleteDevice", requirement: "deleteDevice(deviceId:requestOptions:)")
+    }
+    public func device(deviceId: Int, requestOptions: RequestOptions) async throws -> Device {
+        throw NotFakedError(service: "InternalService", method: "device", requirement: "device(deviceId:requestOptions:)")
+    }
     public func navigationAssignments(requestOptions: RequestOptions) async throws -> GetNavigationAssignmentsResponseContent {
         throw NotFakedError(service: "InternalService", method: "navigationAssignments", requirement: "navigationAssignments(requestOptions:)")
     }
     public func navigationPings(options: NavigationPingsInternalOptions?, requestOptions: RequestOptions) async throws -> GetNavigationPingsResponseContent {
         throw NotFakedError(service: "InternalService", method: "navigationPings", requirement: "navigationPings(options:requestOptions:)")
     }
+    public func updateDevice(deviceId: Int, req: UpdateDeviceRequest, requestOptions: RequestOptions) async throws {
+        throw NotFakedError(service: "InternalService", method: "updateDevice", requirement: "updateDevice(deviceId:req:requestOptions:)")
+    }
 }
 
 /// Service for Internal operations.
 ///
-/// Internal: first-party clients only (Basecamp's own apps and CLI); personal access tokens and other OAuth clients are refused (404). Unstable: may change or disappear without a major version.
+/// Internal: first-party clients only (Basecamp's own apps and CLI); other OAuth clients are refused (404 or 401). Unstable: may change or disappear without a major version.
 public final class InternalService: BaseService, @unchecked Sendable {
-    /// Internal: first-party clients only (Basecamp's own apps and CLI); personal access tokens and other OAuth clients are refused (404). Unstable: may change or disappear without a major version.
+    /// Internal: first-party clients only (Basecamp's own apps and CLI); other OAuth clients are refused (404 or 401). Unstable: may change or disappear without a major version.
+    public func createDevice(req: CreateDeviceRequest, requestOptions: RequestOptions = .init()) async throws -> Device {
+        return try await request(
+            OperationInfo(service: "Internal", operation: "CreateDevice", resourceType: "device", isMutation: true),
+            method: "POST",
+            path: "/internal/devices.json",
+            body: req,
+            retryConfig: Metadata.retryConfig(for: "CreateDevice"),
+            requestOptions: requestOptions
+        )
+    }
+
+    /// Internal: first-party clients only (Basecamp's own apps and CLI); other OAuth clients are refused (404 or 401). Unstable: may change or disappear without a major version.
+    public func deleteDevice(deviceId: Int, requestOptions: RequestOptions = .init()) async throws {
+        try await requestVoid(
+            OperationInfo(service: "Internal", operation: "DeleteDevice", resourceType: "device", isMutation: true, resourceId: deviceId),
+            method: "DELETE",
+            path: "/internal/devices/\(deviceId).json",
+            retryConfig: Metadata.retryConfig(for: "DeleteDevice"),
+            requestOptions: requestOptions
+        )
+    }
+
+    /// Internal: first-party clients only (Basecamp's own apps and CLI); other OAuth clients are refused (404 or 401). Unstable: may change or disappear without a major version.
+    public func device(deviceId: Int, requestOptions: RequestOptions = .init()) async throws -> Device {
+        return try await request(
+            OperationInfo(service: "Internal", operation: "GetDevice", resourceType: "device", isMutation: false, resourceId: deviceId),
+            method: "GET",
+            path: "/internal/devices/\(deviceId).json",
+            retryConfig: Metadata.retryConfig(for: "GetDevice"),
+            requestOptions: requestOptions
+        )
+    }
+
+    /// Internal: first-party clients only (Basecamp's own apps and CLI); other OAuth clients are refused (404 or 401). Unstable: may change or disappear without a major version.
     public func navigationAssignments(requestOptions: RequestOptions = .init()) async throws -> GetNavigationAssignmentsResponseContent {
         return try await request(
             OperationInfo(service: "Internal", operation: "GetNavigationAssignments", resourceType: "navigation_assignment", isMutation: false),
@@ -66,7 +128,7 @@ public final class InternalService: BaseService, @unchecked Sendable {
         )
     }
 
-    /// Internal: first-party clients only (Basecamp's own apps and CLI); personal access tokens and other OAuth clients are refused (404). Unstable: may change or disappear without a major version.
+    /// Internal: first-party clients only (Basecamp's own apps and CLI); other OAuth clients are refused (404 or 401). Unstable: may change or disappear without a major version.
     public func navigationPings(options: NavigationPingsInternalOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> GetNavigationPingsResponseContent {
         var queryItems: [URLQueryItem] = []
         if let limit = options?.limit {
@@ -77,6 +139,18 @@ public final class InternalService: BaseService, @unchecked Sendable {
             method: "GET",
             path: "/my/navigation/pings.json" + queryString(queryItems),
             retryConfig: Metadata.retryConfig(for: "GetNavigationPings"),
+            requestOptions: requestOptions
+        )
+    }
+
+    /// Internal: first-party clients only (Basecamp's own apps and CLI); other OAuth clients are refused (404 or 401). Unstable: may change or disappear without a major version.
+    public func updateDevice(deviceId: Int, req: UpdateDeviceRequest, requestOptions: RequestOptions = .init()) async throws {
+        try await requestVoid(
+            OperationInfo(service: "Internal", operation: "UpdateDevice", resourceType: "device", isMutation: true, resourceId: deviceId),
+            method: "PUT",
+            path: "/internal/devices/\(deviceId).json",
+            body: req,
+            retryConfig: Metadata.retryConfig(for: "UpdateDevice"),
             requestOptions: requestOptions
         )
     }

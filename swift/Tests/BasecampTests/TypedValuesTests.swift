@@ -38,6 +38,7 @@ final class TypedValuesTests: XCTestCase {
 
     private static let probes: [String: EnumProbe] = [
         "AdmissionsPolicy": probe(AdmissionsPolicy.self, allKnown: AdmissionsPolicy.allKnown, isKnown: \.isKnown, isUnknown: \.isUnknown),
+        "DevicePlatform": probe(DevicePlatform.self, allKnown: DevicePlatform.allKnown, isKnown: \.isKnown, isUnknown: \.isUnknown),
         "EmbedStatus": probe(EmbedStatus.self, allKnown: EmbedStatus.allKnown, isKnown: \.isKnown, isUnknown: \.isUnknown),
         "FilingStatus": probe(FilingStatus.self, allKnown: FilingStatus.allKnown, isKnown: \.isKnown, isUnknown: \.isUnknown),
         "FirstWeekDay": probe(FirstWeekDay.self, allKnown: FirstWeekDay.allKnown, isKnown: \.isKnown, isUnknown: \.isUnknown),
@@ -96,7 +97,7 @@ final class TypedValuesTests: XCTestCase {
                 checked += 1
             }
         }
-        XCTAssertEqual(checked, 3 + 3 + 4 + 7 + 4 + 4 + 4 + 7 + 6 + 65 + 9)
+        XCTAssertEqual(checked, 3 + 2 + 3 + 4 + 7 + 4 + 4 + 4 + 7 + 6 + 65 + 9)
     }
 
     func testUnknownValueDecodesAndReencodesUnchanged() throws {

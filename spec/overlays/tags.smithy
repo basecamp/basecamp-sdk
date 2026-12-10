@@ -470,3 +470,7 @@ apply GetEmbed @tags(["Embeds"])
 // carries @basecampVisibility("internal"); the generators refuse a mismatch.
 apply GetNavigationPings @tags(["Internal"])
 apply GetNavigationAssignments @tags(["Internal"])
+apply CreateDevice @tags(["Internal"])
+apply GetDevice @tags(["Internal"])
+apply UpdateDevice @tags(["Internal"])
+apply DeleteDevice @tags(["Internal"])

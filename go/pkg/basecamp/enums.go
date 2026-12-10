@@ -25,6 +25,16 @@ const (
 	AdmissionsPolicyTeam     AdmissionsPolicy = generated.AdmissionsPolicyTeam
 )
 
+// DevicePlatform is the push service a registered device's token belongs to
+// (Device.Platform, CreateDeviceRequest.Platform).
+type DevicePlatform = generated.DevicePlatform
+
+// DevicePlatform values.
+const (
+	DevicePlatformAndroid DevicePlatform = generated.DevicePlatformAndroid
+	DevicePlatformIos     DevicePlatform = generated.DevicePlatformIos
+)
+
 // EmbedStatus is the state of an embed's link preview.
 type EmbedStatus = generated.EmbedStatus
 

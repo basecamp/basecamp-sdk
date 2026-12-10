@@ -237,6 +237,7 @@ not_grouped:
   - CreateCardStep
   - CreateChatbot
   - CreateCloudFile
+  - CreateDevice
   - CreateDirectUpload
   - CreateDoor
   - CreateEmbed
@@ -265,6 +266,7 @@ not_grouped:
   - DeleteBubbleUp
   - DeleteCampfireLine
   - DeleteChatbot
+  - DeleteDevice
   - DeleteDoor
   - DeleteFolder
   - DeleteLineupMarker
@@ -301,6 +303,7 @@ not_grouped:
   - GetClientCorrespondence
   - GetClientReply
   - GetCloudFile
+  - GetDevice
   - GetDoor
   - GetEmbed
   - GetEverythingCheckins
@@ -434,6 +437,7 @@ not_grouped:
   - UpdateCardStep
   - UpdateChatbot
   - UpdateCloudFile
+  - UpdateDevice
   - UpdateDoor
   - UpdateFolder
   - UpdateGaugeNeedle

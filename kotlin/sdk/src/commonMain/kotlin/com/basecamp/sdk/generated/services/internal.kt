@@ -18,9 +18,50 @@ import kotlinx.serialization.json.JsonElement
  */
 interface InternalApi {
     /**
+     * Register this device for push notifications on the current user in this
+     *
+     * Internal: first-party clients only (Basecamp's own apps and CLI); other OAuth clients are refused (404 or 401). Unstable: may change or disappear without a major version.
+     * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun createDevice(body: CreateDeviceBody, requestOptions: RequestOptions = RequestOptions.Default): Device =
+        throw NotImplementedError("InternalApi.createDevice is not faked: override it in your fake")
+
+    /**
+     * Get one of the current user's registered devices. Internal: Basecamp's own
+     *
+     * Internal: first-party clients only (Basecamp's own apps and CLI); other OAuth clients are refused (404 or 401). Unstable: may change or disappear without a major version.
+     * @param deviceId The device ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun device(deviceId: Long, requestOptions: RequestOptions = RequestOptions.Default): Device =
+        throw NotImplementedError("InternalApi.device is not faked: override it in your fake")
+
+    /**
+     * Update one of the current user's registered devices: only the members sent
+     *
+     * Internal: first-party clients only (Basecamp's own apps and CLI); other OAuth clients are refused (404 or 401). Unstable: may change or disappear without a major version.
+     * @param deviceId The device ID
+     * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun updateDevice(deviceId: Long, body: UpdateDeviceBody, requestOptions: RequestOptions = RequestOptions.Default): Unit =
+        throw NotImplementedError("InternalApi.updateDevice is not faked: override it in your fake")
+
+    /**
+     * Unregister one of the current user's devices, so it gets no more push
+     *
+     * Internal: first-party clients only (Basecamp's own apps and CLI); other OAuth clients are refused (404 or 401). Unstable: may change or disappear without a major version.
+     * @param deviceId The device ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun deleteDevice(deviceId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit =
+        throw NotImplementedError("InternalApi.deleteDevice is not faked: override it in your fake")
+
+    /**
      * Get the navigation menu's assignments: the current user's prioritized
      *
-     * Internal: first-party clients only (Basecamp's own apps and CLI); personal access tokens and other OAuth clients are refused (404). Unstable: may change or disappear without a major version.
+     * Internal: first-party clients only (Basecamp's own apps and CLI); other OAuth clients are refused (404 or 401). Unstable: may change or disappear without a major version.
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
     suspend fun navigationAssignments(requestOptions: RequestOptions = RequestOptions.Default): GetNavigationAssignmentsResponseContent =
@@ -29,7 +70,7 @@ interface InternalApi {
     /**
      * Get the navigation menu's Pings: the current user's unread Pings and, when
      *
-     * Internal: first-party clients only (Basecamp's own apps and CLI); personal access tokens and other OAuth clients are refused (404). Unstable: may change or disappear without a major version.
+     * Internal: first-party clients only (Basecamp's own apps and CLI); other OAuth clients are refused (404 or 401). Unstable: may change or disappear without a major version.
      * @param options Optional query parameters and pagination control
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
@@ -40,16 +81,115 @@ interface InternalApi {
 /**
  * Service for Internal operations.
  *
- * Internal: first-party clients only (Basecamp's own apps and CLI); personal access tokens and other OAuth clients are refused (404). Unstable: may change or disappear without a major version.
+ * Internal: first-party clients only (Basecamp's own apps and CLI); other OAuth clients are refused (404 or 401). Unstable: may change or disappear without a major version.
  *
  * @generated from OpenAPI spec — do not edit directly
  */
 class InternalService(client: AccountClient) : BaseService(client), InternalApi {
 
     /**
+     * Register this device for push notifications on the current user in this
+     *
+     * Internal: first-party clients only (Basecamp's own apps and CLI); other OAuth clients are refused (404 or 401). Unstable: may change or disappear without a major version.
+     * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    override suspend fun createDevice(body: CreateDeviceBody, requestOptions: RequestOptions): Device {
+        val info = OperationInfo(
+            service = "Internal",
+            operation = "CreateDevice",
+            resourceType = "device",
+            isMutation = true,
+            projectId = null,
+            resourceId = null,
+        )
+        return request(info, requestOptions, {
+            httpPost("/internal/devices.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
+                put("name", kotlinx.serialization.json.JsonPrimitive(body.name))
+                put("token", kotlinx.serialization.json.JsonPrimitive(body.token))
+                put("platform", kotlinx.serialization.json.JsonPrimitive(body.platform.value))
+                put("uuid", kotlinx.serialization.json.JsonPrimitive(body.uuid))
+            }), operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<Device>(body)
+        }
+    }
+
+    /**
+     * Get one of the current user's registered devices. Internal: Basecamp's own
+     *
+     * Internal: first-party clients only (Basecamp's own apps and CLI); other OAuth clients are refused (404 or 401). Unstable: may change or disappear without a major version.
+     * @param deviceId The device ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    override suspend fun device(deviceId: Long, requestOptions: RequestOptions): Device {
+        val info = OperationInfo(
+            service = "Internal",
+            operation = "GetDevice",
+            resourceType = "device",
+            isMutation = false,
+            projectId = null,
+            resourceId = deviceId,
+        )
+        return request(info, requestOptions, {
+            httpGet("/internal/devices/${deviceId}.json", operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<Device>(body)
+        }
+    }
+
+    /**
+     * Update one of the current user's registered devices: only the members sent
+     *
+     * Internal: first-party clients only (Basecamp's own apps and CLI); other OAuth clients are refused (404 or 401). Unstable: may change or disappear without a major version.
+     * @param deviceId The device ID
+     * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    override suspend fun updateDevice(deviceId: Long, body: UpdateDeviceBody, requestOptions: RequestOptions): Unit {
+        val info = OperationInfo(
+            service = "Internal",
+            operation = "UpdateDevice",
+            resourceType = "device",
+            isMutation = true,
+            projectId = null,
+            resourceId = deviceId,
+        )
+        request(info, requestOptions, {
+            httpPut("/internal/devices/${deviceId}.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
+                body.name?.let { put("name", kotlinx.serialization.json.JsonPrimitive(it)) }
+                body.token?.let { put("token", kotlinx.serialization.json.JsonPrimitive(it)) }
+                body.platform?.let { put("platform", kotlinx.serialization.json.JsonPrimitive(it.value)) }
+                body.uuid?.let { put("uuid", kotlinx.serialization.json.JsonPrimitive(it)) }
+            }), operationName = info.operation)
+        }) { Unit }
+    }
+
+    /**
+     * Unregister one of the current user's devices, so it gets no more push
+     *
+     * Internal: first-party clients only (Basecamp's own apps and CLI); other OAuth clients are refused (404 or 401). Unstable: may change or disappear without a major version.
+     * @param deviceId The device ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    override suspend fun deleteDevice(deviceId: Long, requestOptions: RequestOptions): Unit {
+        val info = OperationInfo(
+            service = "Internal",
+            operation = "DeleteDevice",
+            resourceType = "device",
+            isMutation = true,
+            projectId = null,
+            resourceId = deviceId,
+        )
+        request(info, requestOptions, {
+            httpDelete("/internal/devices/${deviceId}.json", operationName = info.operation)
+        }) { Unit }
+    }
+
+    /**
      * Get the navigation menu's assignments: the current user's prioritized
      *
-     * Internal: first-party clients only (Basecamp's own apps and CLI); personal access tokens and other OAuth clients are refused (404). Unstable: may change or disappear without a major version.
+     * Internal: first-party clients only (Basecamp's own apps and CLI); other OAuth clients are refused (404 or 401). Unstable: may change or disappear without a major version.
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
     override suspend fun navigationAssignments(requestOptions: RequestOptions): GetNavigationAssignmentsResponseContent {
@@ -71,7 +211,7 @@ class InternalService(client: AccountClient) : BaseService(client), InternalApi 
     /**
      * Get the navigation menu's Pings: the current user's unread Pings and, when
      *
-     * Internal: first-party clients only (Basecamp's own apps and CLI); personal access tokens and other OAuth clients are refused (404). Unstable: may change or disappear without a major version.
+     * Internal: first-party clients only (Basecamp's own apps and CLI); other OAuth clients are refused (404 or 401). Unstable: may change or disappear without a major version.
      * @param options Optional query parameters and pagination control
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */

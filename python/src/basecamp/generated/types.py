@@ -27,6 +27,16 @@ class AdmissionsPolicy(StrEnum):
     TEAM = "team"
 
 
+class DevicePlatform(StrEnum):
+    """The push service a device's token belongs to. Values from bc3
+    app/models/device.rb (`validates :platform, inclusion:`).
+    Open: Basecamp can add a value. A value this SDK does not list still decodes,
+    keeps its exact string, and is sent back unchanged."""
+
+    IOS = "ios"
+    ANDROID = "android"
+
+
 class EmbedStatus(StrEnum):
     """Whether an embed's preview has been fetched. Values from bc3
     app/models/embed.rb (`enum :status`).
@@ -761,6 +771,13 @@ class CreateCommentRequestContent(TypedDict):
     content: str
 
 
+class CreateDeviceRequestContent(TypedDict):
+    name: str
+    platform: DevicePlatform | str
+    token: str
+    uuid: str
+
+
 class CreateDirectUploadRequestContent(TypedDict):
     blob: DirectUploadBlob
 
@@ -1017,6 +1034,17 @@ class CreateWebhookRequestContent(TypedDict):
 
 class CreateWormholeRequestContent(TypedDict):
     destination_recording_id: int
+
+
+class Device(TypedDict):
+    created_at: DateTimeString
+    id: int
+    name: str
+    platform: NotRequired[DevicePlatform | str | None]
+    token: str
+    updated_at: DateTimeString
+    user_id: int
+    uuid: NotRequired[str | None]
 
 
 class DirectUploadBlob(TypedDict):
@@ -2922,6 +2950,13 @@ class UpdateCloudFileRequestContent(TypedDict):
 
 class UpdateCommentRequestContent(TypedDict):
     content: str
+
+
+class UpdateDeviceRequestContent(TypedDict):
+    name: NotRequired[str]
+    platform: NotRequired[DevicePlatform | str]
+    token: NotRequired[str]
+    uuid: NotRequired[str]
 
 
 class UpdateDoorPayload(TypedDict):

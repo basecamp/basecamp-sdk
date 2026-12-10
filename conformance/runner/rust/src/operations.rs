@@ -674,6 +674,30 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
             unit(account.internal().navigation_pings(&params).await)
         }
         "GetNavigationAssignments" => unit(account.internal().navigation_assignments().await),
+        "CreateDevice" => {
+            let request = basecamp_sdk::models::CreateDeviceRequestContent::new(
+                string_param(body, "name"),
+                string_param(body, "token").into(),
+                serde_json::from_value(serde_json::Value::String(string_param(body, "platform")))
+                    .expect("platform"),
+                string_param(body, "uuid"),
+            );
+            unit(account.internal().create_device(&request).await)
+        }
+        "GetDevice" => unit(account.internal().device(id("deviceId")).await),
+        "UpdateDevice" => {
+            let request = basecamp_sdk::models::UpdateDeviceRequestContent {
+                token: Some(string_param(body, "token").into()),
+                ..Default::default()
+            };
+            unit(
+                account
+                    .internal()
+                    .update_device(id("deviceId"), &request)
+                    .await,
+            )
+        }
+        "DeleteDevice" => unit(account.internal().delete_device(id("deviceId")).await),
         "ListProjectsDirectory" => {
             let params = projects::ListProjectsDirectoryParams::default();
             list(

@@ -590,11 +590,13 @@ export {
 } from "./generated/services/reports.js";
 
 // Internal service - generated. First-party clients only (Basecamp's own apps
-// and CLI); personal access tokens and other OAuth clients are refused (404).
+// and CLI); other OAuth clients are refused (404 or 401).
 // Unstable: may change or disappear without a major version.
 export {
   InternalService,
+  type CreateDeviceInternalRequest,
   type NavigationPingsInternalOptions,
+  type UpdateDeviceInternalRequest,
 } from "./generated/services/internal.js";
 
 // Recording services - generated, plus the summarize composite
@@ -829,6 +831,7 @@ export { parseFlexibleTime, type FlexibleTime } from "./flexible-time.js";
 // known values (RecordingType.KanbanCard) and a type that admits any string.
 export {
   AdmissionsPolicy,
+  DevicePlatform,
   EmbedStatus,
   FilingStatus,
   FirstWeekDay,

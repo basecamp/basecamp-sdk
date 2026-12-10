@@ -116,9 +116,9 @@ type NavigationPingsOptions struct {
 // InternalService handles operations only first-party clients (Basecamp's own
 // apps and CLI) may call.
 //
-// Internal: first-party clients only (Basecamp's own apps and CLI); personal
-// access tokens and other OAuth clients are refused (404). Unstable: may
-// change or disappear without a major version.
+// Internal: first-party clients only (Basecamp's own apps and CLI); other OAuth
+// clients are refused (404 or 401). Unstable: may change or disappear without a
+// major version.
 type InternalService struct {
 	client *AccountClient
 }
@@ -132,9 +132,9 @@ func NewInternalService(client *AccountClient) *InternalService {
 // active ones, as the navigation menu shows them. A caller who cannot ping
 // gets 403.
 //
-// Internal: first-party clients only (Basecamp's own apps and CLI); personal
-// access tokens and other OAuth clients are refused (404). Unstable: may
-// change or disappear without a major version.
+// Internal: first-party clients only (Basecamp's own apps and CLI); other OAuth
+// clients are refused (404 or 401). Unstable: may change or disappear without a
+// major version.
 func (s *InternalService) NavigationPings(ctx context.Context, opts *NavigationPingsOptions) (result *NavigationPings, err error) {
 	op := OperationInfo{
 		Service: "Internal", Operation: "NavigationPings",
@@ -180,9 +180,9 @@ func (s *InternalService) NavigationPings(ctx context.Context, opts *NavigationP
 // menu shows them: the prioritized ones in Up Next order, then up to ten
 // others, due recently or soon and then undated.
 //
-// Internal: first-party clients only (Basecamp's own apps and CLI); personal
-// access tokens and other OAuth clients are refused (404). Unstable: may
-// change or disappear without a major version.
+// Internal: first-party clients only (Basecamp's own apps and CLI); other OAuth
+// clients are refused (404 or 401). Unstable: may change or disappear without a
+// major version.
 func (s *InternalService) NavigationAssignments(ctx context.Context) (result *MyAssignmentsResult, err error) {
 	op := OperationInfo{
 		Service: "Internal", Operation: "NavigationAssignments",
@@ -210,4 +210,213 @@ func (s *InternalService) NavigationAssignments(ctx context.Context) (result *My
 		return nil, fmt.Errorf("failed to parse navigation assignments: %w", err)
 	}
 	return &assignments, nil
+}
+
+// Device is a device registered for push notifications on the current user
+// in one account.
+type Device struct {
+	ID int64 `json:"id"`
+	// UserID is bc3's id for the user the device belongs to. Not a person id:
+	// no other operation takes or answers it.
+	UserID int64  `json:"user_id"`
+	Name   string `json:"name"`
+	// Token is the push token for Platform's service.
+	Token string `json:"token"`
+	// Platform is which push service Token belongs to; empty on a row
+	// registered before bc3 required it.
+	Platform DevicePlatform `json:"platform,omitempty"`
+	// UUID is the install's stable identifier, the key CreateDevice upserts
+	// on; empty on a row registered before bc3 keyed devices on it.
+	UUID      string    `json:"uuid,omitempty"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+func deviceFromGenerated(g generated.Device) Device {
+	d := Device{
+		ID: g.Id, UserID: g.UserId, Name: g.Name, Token: g.Token,
+		UUID: deref(g.Uuid), CreatedAt: g.CreatedAt, UpdatedAt: g.UpdatedAt,
+	}
+	if g.Platform != nil {
+		d.Platform = *g.Platform
+	}
+	return d
+}
+
+// CreateDeviceRequest registers a device. Every member is required.
+type CreateDeviceRequest struct {
+	// Name is the device's name as the person would recognize it.
+	Name string `json:"name"`
+	// Token is the push token APNs or FCM issued for this install.
+	Token string `json:"token"`
+	// Platform is which push service Token belongs to.
+	Platform DevicePlatform `json:"platform"`
+	// UUID is a stable identifier the app keeps for this install; the key
+	// the registration upserts on.
+	UUID string `json:"uuid"`
+}
+
+// UpdateDeviceRequest changes a registered device. Only the members set are
+// sent, and at least one must be: bc3 answers 400 to a body with none.
+type UpdateDeviceRequest struct {
+	Name     *string         `json:"name,omitempty"`
+	Token    *string         `json:"token,omitempty"`
+	Platform *DevicePlatform `json:"platform,omitempty"`
+	UUID     *string         `json:"uuid,omitempty"`
+}
+
+// CreateDevice registers this device for push notifications on the caller in
+// this account, or refreshes its registration: an upsert on the caller and
+// UUID, so a UUID already registered answers that device with Name, Token and
+// Platform updated, and a new one makes a new device.
+//
+// bc3 answers 401, not 404, to a client it does not trust, and to a Basecamp
+// token whose grant has ended. A personal access token passes this gate.
+//
+// Internal: first-party clients only (Basecamp's own apps and CLI); other OAuth
+// clients are refused (404 or 401). Unstable: may change or disappear without a
+// major version.
+func (s *InternalService) CreateDevice(ctx context.Context, req *CreateDeviceRequest) (result *Device, err error) {
+	op := OperationInfo{
+		Service: "Internal", Operation: "CreateDevice",
+		ResourceType: "device", IsMutation: true,
+	}
+	if gater, ok := s.client.parent.hooks.(GatingHooks); ok {
+		if ctx, err = gater.OnOperationGate(ctx, op); err != nil {
+			return
+		}
+	}
+	start := time.Now()
+	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
+	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
+
+	if req == nil || req.Name == "" || req.Token == "" || req.Platform == "" || req.UUID == "" {
+		err = ErrUsage("create device requires a name, token, platform and uuid")
+		return nil, err
+	}
+	body := generated.CreateDeviceJSONRequestBody{
+		Name: req.Name, Token: req.Token, Platform: req.Platform, Uuid: req.UUID,
+	}
+	resp, err := s.client.parent.gen.CreateDeviceWithResponse(ctx, s.client.accountID, body)
+	if err != nil {
+		return nil, err
+	}
+	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+		return nil, err
+	}
+	if resp.JSON200 == nil {
+		err = fmt.Errorf("unexpected empty response")
+		return nil, err
+	}
+	device := deviceFromGenerated(*resp.JSON200)
+	return &device, nil
+}
+
+// GetDevice returns one of the caller's registered devices. A device that is
+// not the caller's is a 404.
+//
+// bc3 answers 401, not 404, to a client it does not trust. A personal access
+// token passes this gate.
+//
+// Internal: first-party clients only (Basecamp's own apps and CLI); other OAuth
+// clients are refused (404 or 401). Unstable: may change or disappear without a
+// major version.
+func (s *InternalService) GetDevice(ctx context.Context, deviceID int64) (result *Device, err error) {
+	op := OperationInfo{
+		Service: "Internal", Operation: "GetDevice",
+		ResourceType: "device", IsMutation: false,
+		ResourceID: deviceID,
+	}
+	if gater, ok := s.client.parent.hooks.(GatingHooks); ok {
+		if ctx, err = gater.OnOperationGate(ctx, op); err != nil {
+			return
+		}
+	}
+	start := time.Now()
+	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
+	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
+
+	resp, err := s.client.parent.gen.GetDeviceWithResponse(ctx, s.client.accountID, deviceID)
+	if err != nil {
+		return nil, err
+	}
+	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+		return nil, err
+	}
+	if resp.JSON200 == nil {
+		err = fmt.Errorf("unexpected empty response")
+		return nil, err
+	}
+	device := deviceFromGenerated(*resp.JSON200)
+	return &device, nil
+}
+
+// UpdateDevice changes one of the caller's registered devices: only the
+// members set change. bc3 answers 204 with no body; read the device back with
+// GetDevice.
+//
+// bc3 answers 401, not 404, to a client it does not trust. A personal access
+// token passes this gate.
+//
+// Internal: first-party clients only (Basecamp's own apps and CLI); other OAuth
+// clients are refused (404 or 401). Unstable: may change or disappear without a
+// major version.
+func (s *InternalService) UpdateDevice(ctx context.Context, deviceID int64, req *UpdateDeviceRequest) (err error) {
+	op := OperationInfo{
+		Service: "Internal", Operation: "UpdateDevice",
+		ResourceType: "device", IsMutation: true,
+		ResourceID: deviceID,
+	}
+	if gater, ok := s.client.parent.hooks.(GatingHooks); ok {
+		if ctx, err = gater.OnOperationGate(ctx, op); err != nil {
+			return
+		}
+	}
+	start := time.Now()
+	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
+	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
+
+	if req == nil || (req.Name == nil && req.Token == nil && req.Platform == nil && req.UUID == nil) {
+		err = ErrUsage("update device requires at least one of name, token, platform or uuid")
+		return err
+	}
+	body := generated.UpdateDeviceJSONRequestBody{
+		Name: req.Name, Token: req.Token, Platform: req.Platform, Uuid: req.UUID,
+	}
+	resp, err := s.client.parent.gen.UpdateDeviceWithResponse(ctx, s.client.accountID, deviceID, body)
+	if err != nil {
+		return err
+	}
+	return checkResponse(resp.HTTPResponse, resp.Body)
+}
+
+// DeleteDevice unregisters one of the caller's devices, so it gets no more
+// push notifications from this account.
+//
+// bc3 answers 401, not 404, to a client it does not trust. A personal access
+// token passes this gate.
+//
+// Internal: first-party clients only (Basecamp's own apps and CLI); other OAuth
+// clients are refused (404 or 401). Unstable: may change or disappear without a
+// major version.
+func (s *InternalService) DeleteDevice(ctx context.Context, deviceID int64) (err error) {
+	op := OperationInfo{
+		Service: "Internal", Operation: "DeleteDevice",
+		ResourceType: "device", IsMutation: true,
+		ResourceID: deviceID,
+	}
+	if gater, ok := s.client.parent.hooks.(GatingHooks); ok {
+		if ctx, err = gater.OnOperationGate(ctx, op); err != nil {
+			return
+		}
+	}
+	start := time.Now()
+	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
+	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
+
+	resp, err := s.client.parent.gen.DeleteDeviceWithResponse(ctx, s.client.accountID, deviceID)
+	if err != nil {
+		return err
+	}
+	return checkResponse(resp.HTTPResponse, resp.Body)
 }

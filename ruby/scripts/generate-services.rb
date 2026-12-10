@@ -514,7 +514,7 @@ class ServiceGenerator
   INTERNAL_SERVICE = 'Internal'
 
   # Said on every internal method and on the Internal service itself.
-  INTERNAL_NOTICE = "Internal: first-party clients only (Basecamp's own apps and CLI); personal access tokens and other OAuth clients are refused (404). Unstable: may change or disappear without a major version."
+  INTERNAL_NOTICE = "Internal: first-party clients only (Basecamp's own apps and CLI); other OAuth clients are refused (404 or 401). Unstable: may change or disappear without a major version."
 
   # Fail closed on visibility. An operation marked x-basecamp-visibility:
   # internal must land in the Internal service and nothing else may, so a marked

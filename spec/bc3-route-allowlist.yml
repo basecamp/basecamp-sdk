@@ -303,6 +303,52 @@ sdk_routes_absent_from_bc3_docs:
       Remove this entry at the repin past that merge, once the route is evidenced here
       or documented.
 
+  # -- First-party only, never in doc/api ------------------------------------
+  # Device registration for push notifications: what Basecamp's own apps call.
+  - method: POST
+    path: /internal/devices
+    reason: >-
+      CreateDevice (internal). Served at and before the revision spec/api-provenance.json
+      pins: `namespace :internal do resources :devices end` in config/routes.rb
+      draws it, and Internal::DevicesController declares serves_api_requests and
+      ensure_trusted_oauth_client; test/controllers/internal/devices_controller_test.rb
+      drives it on the API host (api_env). First-party only, so doc/api is silent
+      on purpose and will stay silent: this entry is permanent, not a repin
+      countdown.
+
+  - method: GET
+    path: /internal/devices/:id
+    reason: >-
+      GetDevice (internal). Served at and before the revision spec/api-provenance.json
+      pins: `namespace :internal do resources :devices end` in config/routes.rb
+      draws it, and Internal::DevicesController declares serves_api_requests and
+      ensure_trusted_oauth_client; test/controllers/internal/devices_controller_test.rb
+      drives it on the API host (api_env). First-party only, so doc/api is silent
+      on purpose and will stay silent: this entry is permanent, not a repin
+      countdown.
+
+  - method: PUT
+    path: /internal/devices/:id
+    reason: >-
+      UpdateDevice (internal). Served at and before the revision spec/api-provenance.json
+      pins: `namespace :internal do resources :devices end` in config/routes.rb
+      draws it, and Internal::DevicesController declares serves_api_requests and
+      ensure_trusted_oauth_client; test/controllers/internal/devices_controller_test.rb
+      drives it on the API host (api_env). First-party only, so doc/api is silent
+      on purpose and will stay silent: this entry is permanent, not a repin
+      countdown.
+
+  - method: DELETE
+    path: /internal/devices/:id
+    reason: >-
+      DeleteDevice (internal). Served at and before the revision spec/api-provenance.json
+      pins: `namespace :internal do resources :devices end` in config/routes.rb
+      draws it, and Internal::DevicesController declares serves_api_requests and
+      ensure_trusted_oauth_client; test/controllers/internal/devices_controller_test.rb
+      drives it on the API host (api_env). First-party only, so doc/api is silent
+      on purpose and will stay silent: this entry is permanent, not a repin
+      countdown.
+
 # ---------------------------------------------------------------------------
 # Known-defective SDK routes — bc3 does NOT serve these, and we know it.
 #
