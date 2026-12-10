@@ -230,6 +230,8 @@ const FAILING_STATUSES = [503, 500] as const;
 /** redirected-read-whole: a download's hop 1, answered with a long-lived 302 and no body, to the file on the same origin. */
 const DOWNLOAD_PATH = "/download/hop1";
 const DOWNLOAD_FILE_PATH = "/download/file";
+/** Where the download's redirect leads: the file, with a signed-style query the file route requires. */
+const DOWNLOAD_FILE_TARGET = `${DOWNLOAD_FILE_PATH}?sig=conformance`;
 /** The file the download's redirect leads to: never empty, so an empty body is never the file. */
 const DOWNLOAD_FILE = new TextEncoder().encode("conformance download file");
 
@@ -691,9 +693,9 @@ const CASES: Record<ExecutorConformanceCaseName, CaseFn> = {
     loopback.reset((received, res) => {
       const path = received.path.split("?")[0];
       if (path === DOWNLOAD_PATH) {
-        res.writeHead(302, { Location: DOWNLOAD_FILE_PATH, "Cache-Control": "max-age=31536000", "Content-Length": "0" });
+        res.writeHead(302, { Location: DOWNLOAD_FILE_TARGET, "Cache-Control": "max-age=31536000", "Content-Length": "0" });
         res.end();
-      } else if (path === DOWNLOAD_FILE_PATH) {
+      } else if (received.path === DOWNLOAD_FILE_TARGET) {
         res.writeHead(200, { "Content-Type": "application/octet-stream", "Cache-Control": "max-age=31536000", ETag: '"vfile"' });
         res.end(Buffer.from(DOWNLOAD_FILE));
       } else {
@@ -727,7 +729,7 @@ const CASES: Record<ExecutorConformanceCaseName, CaseFn> = {
       const body = Buffer.from(await response.arrayBuffer().catch(() => new ArrayBuffer(0)));
       if (response.status >= 300 && response.status <= 399) {
         // The redirect as the server sent it: its 302, and a Location that
-        // resolves, against hop 1's URL, to the file on this origin.
+        // resolves, against hop 1's URL, to the file on this origin, query included.
         const location = response.headers.get("Location") ?? "";
         let resolved: string | undefined;
         try {
@@ -735,7 +737,7 @@ const CASES: Record<ExecutorConformanceCaseName, CaseFn> = {
         } catch {
           resolved = undefined;
         }
-        if (response.status !== 302 || resolved !== new URL(loopback.url(DOWNLOAD_FILE_PATH)).href) {
+        if (response.status !== 302 || resolved !== new URL(loopback.url(DOWNLOAD_FILE_TARGET)).href) {
           failures.push(`${label}: returned ${response.status} with Location ${location === "" ? "missing" : location}, not the redirect the server sent`);
         }
       } else if (response.status >= 200 && response.status <= 299) {

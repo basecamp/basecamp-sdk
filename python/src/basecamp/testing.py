@@ -116,6 +116,9 @@ _WRITE_REDIRECTS = (("PUT", "/write-redirect/put", 302), ("POST", "/write-redire
 _LANDED_PATH = "/write-redirect/landed"
 _DOWNLOAD_PATH = "/download/hop1"
 _DOWNLOAD_FILE_PATH = "/download/file"
+#: The signed-style query hop 1's redirect carries; the file is served only with it.
+_DOWNLOAD_FILE_QUERY = "sig=conformance"
+_DOWNLOAD_FILE_LOCATION = f"{_DOWNLOAD_FILE_PATH}?{_DOWNLOAD_FILE_QUERY}"
 #: The file the download's redirect leads to: never empty, so an empty body is never the file.
 _DOWNLOAD_FILE = b"conformance download file"
 #: The project revalidation reads: 200 with ETag "v1", 304 to If-None-Match "v1".
@@ -295,9 +298,9 @@ def _handler(state: _State) -> type[BaseHTTPRequestHandler]:
             # redirected-read-whole: a download's hop 1, answered with a
             # long-lived 302 and no body, to the file on the same origin.
             if path == _DOWNLOAD_PATH:
-                self._reply(302, b"", {"Location": _DOWNLOAD_FILE_PATH, "Cache-Control": "max-age=31536000"})
+                self._reply(302, b"", {"Location": _DOWNLOAD_FILE_LOCATION, "Cache-Control": "max-age=31536000"})
                 return
-            if path == _DOWNLOAD_FILE_PATH:
+            if path == _DOWNLOAD_FILE_PATH and self.path.partition("?")[2] == _DOWNLOAD_FILE_QUERY:
                 self._reply(
                     200,
                     _DOWNLOAD_FILE,
@@ -873,15 +876,16 @@ def _download_request(base: str) -> ExecutorRequest:
 
 
 def _redirects_to_file(request_url: str, location: str) -> bool:
-    """Whether a Location, resolved against hop 1's URL, is the server's file URL."""
+    """Whether a Location, resolved against hop 1's URL, is the server's file URL, query included."""
     try:
         resolved = urlsplit(urljoin(request_url, location))
-        want = urlsplit(urljoin(request_url, _DOWNLOAD_FILE_PATH))
-        return (resolved.scheme, resolved.hostname, resolved.port, resolved.path) == (
+        want = urlsplit(urljoin(request_url, _DOWNLOAD_FILE_LOCATION))
+        return (resolved.scheme, resolved.hostname, resolved.port, resolved.path, resolved.query) == (
             want.scheme,
             want.hostname,
             want.port,
             want.path,
+            want.query,
         )
     except ValueError:
         return False

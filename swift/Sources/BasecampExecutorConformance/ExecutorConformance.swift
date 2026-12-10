@@ -114,7 +114,7 @@ public enum ExecutorConformance {
                 headers: [("Location", downloadFilePath), ("Cache-Control", "max-age=31536000"), ("Content-Length", "0")],
                 body: Data())
         }
-        if request.path == downloadFilePath {
+        if request.target == downloadFilePath {
             return .respond(
                 status: 200,
                 headers: [("Content-Type", "application/octet-stream"), ("Cache-Control", "max-age=31536000"), ("ETag", #""vfile""#)],
@@ -214,7 +214,10 @@ public enum ExecutorConformance {
     static let writeRedirectAccount = 302
 
     static let downloadPath = "/download/hop1"
-    static let downloadFilePath = "/download/file"
+    /// The file's URL carries a query, as a signed storage URL does; the
+    /// file is served only with it, so a redirect stored without its query
+    /// leads nowhere.
+    static let downloadFilePath = "/download/file?sig=conformance"
     /// The file the download's redirect leads to: never empty, so an empty
     /// body is never the file.
     static let downloadFile = Data("conformance download file".utf8)

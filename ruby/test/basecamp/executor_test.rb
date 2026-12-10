@@ -1420,7 +1420,11 @@ class ExecutorTest < Minitest::Test
 
   def test_an_executor_that_rewrites_hop_ones_redirect_fails_redirected_read_whole
     inner = default_executor
-    [ [ 302, "/elsewhere/download/file" ], [ 307, Basecamp::ExecutorConformance::DOWNLOAD_FILE_PATH ] ]
+    [
+      [ 302, "/elsewhere/download/file?sig=conformance" ],
+      [ 302, Basecamp::ExecutorConformance::DOWNLOAD_FILE_PATH ],
+      [ 307, Basecamp::ExecutorConformance::DOWNLOAD_SIGNED_PATH ]
+    ]
       .each do |status, location|
         rewriting = lambda do |request|
           inner.call(request).then do |response|
@@ -1433,6 +1437,22 @@ class ExecutorTest < Minitest::Test
           "read #{read}: returned #{status} with Location #{location}, not the redirect the server sent"
         }.join("; "), report["redirected-read-whole"].message
       end
+  end
+
+  def test_redirected_read_whole_executes_the_sdks_own_hop_one
+    seen = []
+    inner = default_executor
+    recording = ->(request) { seen << request; inner.call(request) }
+    report = with_loopback { Basecamp::ExecutorConformance.run(recording, cases: %w[redirected-read-whole]) }
+
+    assert report.passed?, report.to_s
+    assert_equal 3, seen.size
+    hop1 = seen.first
+    assert_equal "DownloadURL", hop1.operation_id
+    assert_equal({ "User-Agent" => Basecamp::Http::USER_AGENT }, hop1.headers)
+    assert hop1.idempotent
+    assert_equal Basecamp::RetryPolicy.for("DownloadURL", method: "GET", idempotent: true), hop1.retry_policy
+    assert_equal Basecamp::Http::DOWNLOAD_RETRY_ON, hop1.retry_policy.retry_on
   end
 
   def test_an_executor_that_keeps_a_redirect_as_an_empty_200_fails_redirected_read_whole

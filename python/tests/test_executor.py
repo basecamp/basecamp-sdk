@@ -1246,7 +1246,12 @@ class TestWriteRedirectsAndStoredAnswers:
 
     @pytest.mark.parametrize(
         "status, location",
-        [(302, "/elsewhere/download/file"), (307, "/download/file"), (302, "http://other.invalid/download/file")],
+        [
+            (302, "/elsewhere/download/file?sig=conformance"),
+            (307, "/download/file?sig=conformance"),
+            (302, "http://other.invalid/download/file?sig=conformance"),
+            (302, "/download/file"),
+        ],
     )
     def test_an_executor_that_rewrites_hop_1s_redirect_fails_redirected_read_whole(self, status, location):
         inner = DefaultExecutor(access_token="t", config=LOOPBACK)
@@ -1263,6 +1268,23 @@ class TestWriteRedirectsAndStoredAnswers:
             f"read {read}: returned {status} with Location {location}, not the redirect the server sent"
             for read in (1, 2, 3)
         )
+
+    def test_the_hop_1_probe_is_the_request_the_sdks_download_hands_the_executor(self):
+        base = "http://127.0.0.1:1"
+        recorder = Recording(ExecutorResponse(302, [("Location", "/download/file?sig=conformance")], b""))
+        Client(executor=recorder, config=_conformance._config(base))._http.get_download(f"{base}{_DOWNLOAD_PATH}")
+        sdk, probe = recorder.requests[0], _conformance._download_request(base)
+        # Every field but the User-Agent's value, which is the suite's own.
+        # RequestOptions compares by identity, so both must be empty, then one stands in for both.
+        for request in (sdk, probe):
+            options = request.request_options
+            assert not options.headers and not options.values and options.configure is None
+        same = RequestOptions()
+        assert dataclasses.replace(
+            sdk, headers={**sdk.headers, "User-Agent": "ua"}, request_options=same
+        ) == dataclasses.replace(probe, headers={**probe.headers, "User-Agent": "ua"}, request_options=same)
+        assert set(sdk.headers) == {"User-Agent"}
+        assert probe.retry_policy is not None and probe.retry_policy.retry_on == frozenset({429, 502, 503, 504})
 
     def test_an_executor_that_keeps_a_redirect_as_an_empty_200_fails_redirected_read_whole(self):
         report = run_executor_conformance(_Storing("keeps_redirects_as_200"))

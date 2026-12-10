@@ -5,7 +5,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { http, passthrough } from "msw";
 import { server } from "./setup.js";
-import { BasecampError, CACHE_POLICY, CacheMissError, defaultExecutor, isNotModified, markNotModified, type RequestExecutor } from "../src/index.js";
+import { BasecampError, CACHE_POLICY, createBasecampClient, CacheMissError, defaultExecutor, isNotModified, markNotModified, type RequestExecutor } from "../src/index.js";
 import { runExecutorConformance, EXECUTOR_CONFORMANCE_CASES, type ExecutorConformanceCaseName } from "../src/executor-conformance/index.js";
 
 beforeEach(() => {
@@ -119,7 +119,8 @@ describe("runExecutorConformance", () => {
 
     for (const [label, status, location] of [
       ["a 302 whose Location is another path", 302, "/elsewhere/download/file"],
-      ["a 307 with the right Location", 307, "/download/file"],
+      ["a 307 with the right Location", 307, "/download/file?sig=conformance"],
+      ["a 302 whose Location drops the query", 302, "/download/file"],
     ] as const) {
       it(`an executor that answers hop 1 with ${label} fails redirected-read-whole`, async () => {
         const rewriting: RequestExecutor = async (r) => {
@@ -134,6 +135,41 @@ describe("runExecutorConformance", () => {
           `read ${n}: returned ${status} with Location ${location}, not the redirect the server sent`).join("\n"));
       });
     }
+
+    it("the hop-1 probe is the request the client's downloadURL hands an executor", async () => {
+      const seen: Array<Parameters<RequestExecutor>[0]> = [];
+      const recording = (inner: RequestExecutor): RequestExecutor => async (r) => {
+        seen.push(r);
+        return inner(r);
+      };
+      await runExecutorConformance(recording(followsRedirectsOnce), { only: ["redirected-read-whole"] });
+      const probe = seen[0]!;
+      const recorded: Array<Parameters<RequestExecutor>[0]> = [];
+      const origin = new URL(probe.url).origin;
+      const client = createBasecampClient({
+        accountId: "1",
+        baseUrl: `${origin}/1`,
+        executor: async (r) => {
+          recorded.push(r);
+          return new Response(null, { status: 404 });
+        },
+      });
+      await client.downloadURL(probe.url).catch(() => undefined);
+      const real = recorded[0]!;
+      const shape = (r: Parameters<RequestExecutor>[0]) => ({
+        operation: r.operation,
+        method: r.method,
+        url: r.url,
+        headerNames: [...r.headers.keys()].sort(),
+        body: r.body,
+        idempotent: r.idempotent,
+        retryPolicy: r.retryPolicy,
+        requestOptions: { ...r.requestOptions },
+        signal: r.signal,
+      });
+      expect(shape(probe)).toEqual(shape(real));
+      expect(real.retryPolicy.retryOn).toEqual([429, 502, 503, 504]);
+    });
 
     it("the default executor holds no store: its cache-only reads miss before and after each 5xx", async () => {
       // defaultExecutor keeps no ETag cache, and a client refuses enableCache

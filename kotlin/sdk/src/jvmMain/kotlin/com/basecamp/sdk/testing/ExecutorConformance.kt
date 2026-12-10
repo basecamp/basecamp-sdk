@@ -1,7 +1,6 @@
 package com.basecamp.sdk.testing
 
 import com.basecamp.sdk.BasecampClient
-import com.basecamp.sdk.BasecampConfig
 import com.basecamp.sdk.BasecampException
 import com.basecamp.sdk.CachePolicy
 import com.basecamp.sdk.ExecutorException
@@ -189,6 +188,9 @@ object ExecutorConformance {
     /** A download's hop 1, answered by a long-lived 302 with no body, and the file it leads to. */
     private const val DOWNLOAD_PATH = "/download/hop1"
     private const val DOWNLOAD_FILE_PATH = "/download/file"
+
+    /** The signed-style query the hop-1 redirect carries; the file is answered only with it. */
+    private const val DOWNLOAD_FILE_QUERY = "sig=conformance"
 
     /** The file the download's redirect leads to: never empty, so an empty body is never the file. */
     private val DOWNLOAD_FILE = "conformance download file".encodeToByteArray()
@@ -749,16 +751,20 @@ object ExecutorConformance {
      */
     private suspend fun redirectedReadWhole(executor: RequestExecutor, server: Loopback): String {
         val failures = mutableListOf<String>()
-        val request = ExecutorRequest(
-            operation = OperationInfo("Account", BasecampHttpClient.DOWNLOAD_OPERATION, "download", isMutation = false),
-            method = HttpMethod.Get,
-            url = server.baseUrl + DOWNLOAD_PATH,
-            headers = Headers.build { append("User-Agent", "basecamp-sdk-executor-conformance") },
-            body = null,
-            idempotent = true,
-            requestOptions = RequestOptions.Default,
-            retryPolicy = downloadRetryPolicy(BasecampConfig()),
-        )
+        // Built exactly as AccountClient.downloadURL hands hop 1 to an app
+        // executor: the same operation, the same builder (User-Agent alone,
+        // default options), and the download's own retry policy.
+        val operation = OperationInfo("Account", BasecampHttpClient.DOWNLOAD_OPERATION, "download", isMutation = false)
+        val client = clientOn(executor, server)
+        val request = try {
+            client.httpClient.buildExecutorRequest(
+                operation, operation.operation, HttpMethod.Get, server.baseUrl + DOWNLOAD_PATH, null, RequestOptions.Default,
+                descriptiveHeaders = false,
+                retryPolicy = downloadRetryPolicy(client.config),
+            )
+        } finally {
+            client.close()
+        }
         val answers = mutableListOf<Int>()
         for (read in 1..3) {
             val label = "read $read"
@@ -774,14 +780,16 @@ object ExecutorConformance {
             when (response.status) {
                 in 300..399 -> {
                     // The redirect as the server sent it: a 302 whose Location,
-                    // resolved against hop 1's URL, is the file on this origin.
+                    // resolved against hop 1's URL, is the file on this origin,
+                    // its signed query included.
                     val location = response.headers["Location"].orEmpty()
                     val resolved = runCatching { java.net.URI(request.url).resolve(location) }.getOrNull()
-                    val file = java.net.URI(server.baseUrl + DOWNLOAD_FILE_PATH)
+                    val file = java.net.URI("${server.baseUrl}$DOWNLOAD_FILE_PATH?$DOWNLOAD_FILE_QUERY")
                     val sameFile = location.isNotEmpty() && resolved != null &&
                         resolved.scheme.equals(file.scheme, ignoreCase = true) &&
                         resolved.host.equals(file.host, ignoreCase = true) &&
-                        resolved.port == file.port && resolved.path == file.path
+                        resolved.port == file.port && resolved.rawPath == file.rawPath &&
+                        resolved.rawQuery == file.rawQuery && resolved.rawFragment == null
                     if (response.status != 302 || !sameFile) {
                         failures += "$label: returned ${response.status} with Location ${location.ifEmpty { "missing" }}, " +
                             "not the redirect the server sent"
@@ -1031,7 +1039,10 @@ object ExecutorConformance {
                     path == LANDED_PATH -> reply(exchange, 200, STORED_PROJECT)
                     // redirected-read-whole: a download's hop 1, answered with a
                     // long-lived 302 and no body, to the file on the same origin.
-                    path == DOWNLOAD_PATH -> redirect(exchange, 302, DOWNLOAD_FILE_PATH, "Cache-Control" to "max-age=31536000")
+                    path == DOWNLOAD_PATH ->
+                        redirect(exchange, 302, "$DOWNLOAD_FILE_PATH?$DOWNLOAD_FILE_QUERY", "Cache-Control" to "max-age=31536000")
+                    // The file only to its signed URL, as a storage host answers.
+                    path == DOWNLOAD_FILE_PATH && exchange.requestURI.rawQuery != DOWNLOAD_FILE_QUERY -> reply(exchange, 404, "")
                     path == DOWNLOAD_FILE_PATH -> {
                         exchange.responseHeaders.add("Content-Type", "application/octet-stream")
                         exchange.responseHeaders.add("Cache-Control", "max-age=31536000")

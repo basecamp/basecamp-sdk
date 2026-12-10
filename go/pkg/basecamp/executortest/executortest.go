@@ -867,17 +867,19 @@ func (s *suite) errorKeepsStored() {
 }
 
 // The download redirected-read-whole reads: hop 1, answered with a
-// long-lived 302 and no body, and the file it leads to on the same origin.
+// long-lived 302 and no body, and the file it leads to on the same origin,
+// at a signed-style URL whose query is part of the address.
 const (
 	downloadPath     = "/download/hop1"
 	downloadFilePath = "/download/file"
+	downloadFileURL  = downloadFilePath + "?sig=conformance"
 	// downloadFile is never empty, so an empty body is never the file.
 	downloadFile = "conformance download file"
 )
 
 // leadsTo reports whether location, resolved against from, is the server's
-// absolute URL for path: same scheme, host, port and path.
-func (s *suite) leadsTo(from *url.URL, location, path string) bool {
+// absolute URL for pathAndQuery: same scheme, host, port, path and query.
+func (s *suite) leadsTo(from *url.URL, location, pathAndQuery string) bool {
 	if location == "" {
 		return false
 	}
@@ -885,28 +887,57 @@ func (s *suite) leadsTo(from *url.URL, location, path string) bool {
 	if err != nil {
 		return false
 	}
-	got, want := from.ResolveReference(ref), s.url(path)
-	return got.Scheme == want.Scheme && got.Host == want.Host && got.Path == want.Path
+	got, want := from.ResolveReference(ref), s.url(pathAndQuery)
+	return got.Scheme == want.Scheme && got.Host == want.Host && got.Path == want.Path && got.RawQuery == want.RawQuery
 }
 
-// redirectedReadWhole: a download's hop 1 (SPEC §14) as the SDK sends it (a
-// GET carrying only User-Agent, marked Account/DownloadURL with no
-// OperationID, default policy), answered with a long-lived 302 and no body to
-// a file on the same origin, executed three times, so an executor that
-// stores the first answer serves the later ones from its store. Each answer
-// is the redirect itself (the SDK reads its Location and fetches the file) or
-// the file (the executor followed it). A 2xx with any other body is what the
-// SDK hands the caller as the file: an executor that keeps the redirect's
-// empty body under the download's URL as a 2xx serves an empty file.
+// errHop1Captured stops the SDK's download once it has handed hop 1 over.
+var errHop1Captured = errors.New("executortest: hop 1 captured")
+
+// downloadHop1 is download hop 1 exactly as the SDK hands it to an executor:
+// a real AccountClient.DownloadURL on a client whose executor keeps the
+// request it is given and sends nothing. Its operation, User-Agent, retry
+// policy (SPEC §14's hop-1 set under the client's settings), absent request
+// options and the SDK's own download mark are the SDK's, not the suite's.
+func (s *suite) downloadHop1() (*basecamp.ExecutorRequest, error) {
+	var captured *basecamp.ExecutorRequest
+	capture := basecamp.ExecutorFunc(func(_ context.Context, req *basecamp.ExecutorRequest) (*http.Response, error) {
+		if captured == nil {
+			c := *req
+			captured = &c
+		}
+		return nil, errHop1Captured
+	})
+	client := basecamp.NewClient(&basecamp.Config{BaseURL: s.srv.URL}, nil, basecamp.WithExecutor(capture),
+		basecamp.WithBaseDelay(time.Millisecond), basecamp.WithMaxJitter(time.Millisecond))
+	ctx, cancel := context.WithTimeout(context.Background(), caseTimeout)
+	defer cancel()
+	if _, err := client.ForAccount(accountID).DownloadURL(ctx, s.srv.URL+downloadPath); captured == nil {
+		return nil, fmt.Errorf("the SDK's DownloadURL handed the executor no request: %w", err)
+	}
+	return captured, nil
+}
+
+// redirectedReadWhole: a download's hop 1 (SPEC §14) as the SDK sends it,
+// built by the SDK's own DownloadURL (a GET carrying only User-Agent, marked
+// Account/DownloadURL with no OperationID, default policy), answered with a
+// long-lived 302 and no body to a file on the same origin, executed three
+// times, so an executor that stores the first answer serves the later ones
+// from its store. Each answer is the redirect exactly as sent (a 302 whose
+// Location resolves to the file's whole URL, query included; the SDK reads
+// it and fetches the file) or the file (the executor followed it). A 2xx with
+// any other body is what the SDK hands the caller as the file: an executor
+// that keeps the redirect's empty body under the download's URL as a 2xx
+// serves an empty file.
 func (s *suite) redirectedReadWhole() {
 	s.serve(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case downloadPath:
-			w.Header().Set("Location", downloadFilePath)
+		switch {
+		case r.URL.Path == downloadPath:
+			w.Header().Set("Location", downloadFileURL)
 			w.Header().Set("Cache-Control", "max-age=31536000")
 			w.Header().Set("Content-Length", "0")
 			w.WriteHeader(http.StatusFound)
-		case downloadFilePath:
+		case r.URL.Path == downloadFilePath && r.URL.Query().Get("sig") == "conformance":
 			w.Header().Set("Content-Type", "application/octet-stream")
 			w.Header().Set("Cache-Control", "max-age=31536000")
 			w.Header().Set("ETag", `"vfile"`)
@@ -915,32 +946,27 @@ func (s *suite) redirectedReadWhole() {
 			http.NotFound(w, r)
 		}
 	})
+	hop1, err := s.downloadHop1()
+	if err != nil {
+		s.failf("%v", err)
+		return
+	}
 	for read := 1; read <= 3; read++ {
-		// Built as fetchAPIDownload builds hop 1 under an executor: the
-		// operation DownloadURL announces, User-Agent alone, and no request
-		// options.
-		req := &basecamp.ExecutorRequest{
-			Operation:  basecamp.OperationInfo{Service: "Account", Operation: "DownloadURL", ResourceType: "download"},
-			Method:     http.MethodGet,
-			URL:        s.url(downloadPath),
-			Header:     http.Header{"User-Agent": {basecamp.DefaultUserAgent}},
-			Idempotent: true,
-			RetryPolicy: basecamp.RetryPolicy{
-				MaxAttempts: 3,
-				RetryOn:     []int{http.StatusTooManyRequests, http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout},
-				BaseDelay:   time.Millisecond,
-				Backoff:     "exponential",
-			},
-		}
-		resp, body, err := s.execute(context.Background(), req)
+		// A fresh copy each time, so nothing an executor did to one read's
+		// request reaches the next.
+		req := *hop1
+		req.Header = hop1.Header.Clone()
+		u := *hop1.URL
+		req.URL = &u
+		resp, body, err := s.execute(context.Background(), &req)
 		switch {
 		case err != nil:
 			s.failf("read %d: Execute returned an error: %v", read, err)
 		case resp.StatusCode >= 300 && resp.StatusCode <= 399:
 			// The redirect as the server sent it: its 302, and a Location
-			// that resolves against hop 1 to the file's own URL.
+			// that resolves against hop 1 to the file's whole URL.
 			location := resp.Header.Get("Location")
-			if resp.StatusCode != http.StatusFound || !s.leadsTo(req.URL, location, downloadFilePath) {
+			if resp.StatusCode != http.StatusFound || !s.leadsTo(hop1.URL, location, downloadFileURL) {
 				if location == "" {
 					location = "missing"
 				}

@@ -2218,8 +2218,15 @@ mod conformance {
     #[tokio::test]
     async fn the_suite_catches_a_hop_one_redirect_the_server_did_not_send() {
         for (status, location) in [
-            (StatusCode::FOUND, "/elsewhere/download/file"),
-            (StatusCode::TEMPORARY_REDIRECT, "/download/file"),
+            (
+                StatusCode::FOUND,
+                "/elsewhere/download/file?sig=conformance",
+            ),
+            (StatusCode::FOUND, "/download/file"),
+            (
+                StatusCode::TEMPORARY_REDIRECT,
+                "/download/file?sig=conformance",
+            ),
         ] {
             let report = executor_conformance::run(RewritesHopOne(status, location)).await;
             let expected: Vec<String> = (1..=3)

@@ -910,8 +910,9 @@ func (x rewritesHop1) Execute(ctx context.Context, req *basecamp.ExecutorRequest
 
 func TestExecutorConformance_RedirectedReadWholeWantsTheRedirectAsSent(t *testing.T) {
 	for _, tc := range []rewritesHop1{
-		{http.StatusFound, "/elsewhere/download/file"},
-		{http.StatusTemporaryRedirect, "/download/file"},
+		{http.StatusFound, "/elsewhere/download/file?sig=conformance"},
+		{http.StatusFound, "/download/file"},
+		{http.StatusTemporaryRedirect, "/download/file?sig=conformance"},
 	} {
 		report := executortest.Check(tc)
 		c, _ := report.Case(executortest.CaseRedirectedReadWhole)

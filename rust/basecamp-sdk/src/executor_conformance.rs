@@ -893,6 +893,10 @@ async fn error_keeps_stored_reads(server: &Server, account: &crate::AccountClien
 const DOWNLOAD_PATH: &str = "/download/hop1";
 /// Where the hop-1 redirect leads.
 const DOWNLOAD_FILE_PATH: &str = "/download/file";
+/// The signed-style query the redirect carries: the file answers only with it.
+const DOWNLOAD_FILE_QUERY: &str = "sig=conformance";
+/// The redirect's `Location`, query included.
+const DOWNLOAD_FILE_LOCATION: &str = "/download/file?sig=conformance";
 /// The file the download's redirect leads to: never empty, so an empty body is never the
 /// file.
 const DOWNLOAD_FILE: &str = "conformance download file";
@@ -910,7 +914,7 @@ async fn redirected_read_whole(server: &Server, executor: &Arc<dyn RequestExecut
     server.script(
         DOWNLOAD_PATH,
         Reply::new(302)
-            .header("Location", DOWNLOAD_FILE_PATH)
+            .header("Location", DOWNLOAD_FILE_LOCATION)
             .header("Cache-Control", "max-age=31536000"),
     );
     server.script(
@@ -919,7 +923,8 @@ async fn redirected_read_whole(server: &Server, executor: &Arc<dyn RequestExecut
             .header("Content-Type", "application/octet-stream")
             .header("Cache-Control", "max-age=31536000")
             .header("ETag", "\"vfile\"")
-            .body(DOWNLOAD_FILE),
+            .body(DOWNLOAD_FILE)
+            .only_with_query(DOWNLOAD_FILE_QUERY),
     );
     let Ok(url) = server.base.join(DOWNLOAD_PATH) else {
         return report(
@@ -927,7 +932,7 @@ async fn redirected_read_whole(server: &Server, executor: &Arc<dyn RequestExecut
             vec!["the case URL could not be built".into()],
         );
     };
-    let Ok(file_url) = server.base.join(DOWNLOAD_FILE_PATH) else {
+    let Ok(file_url) = server.base.join(DOWNLOAD_FILE_LOCATION) else {
         return report(
             "redirected-read-whole",
             vec!["the case URL could not be built".into()],
@@ -964,13 +969,8 @@ async fn redirected_read_whole(server: &Server, executor: &Arc<dyn RequestExecut
                     .and_then(|value| value.to_str().ok())
                     .unwrap_or_default();
                 // The redirect as the server sent it: a 302 whose Location, resolved against
-                // hop 1's URL, is the file on this origin.
-                let leads_to_file = url.join(location).is_ok_and(|target| {
-                    target.scheme() == file_url.scheme()
-                        && target.host_str() == file_url.host_str()
-                        && target.port_or_known_default() == file_url.port_or_known_default()
-                        && target.path() == file_url.path()
-                });
+                // hop 1's URL, is the file's whole URL on this origin, signed query included.
+                let leads_to_file = url.join(location).is_ok_and(|target| target == file_url);
                 if status != 302 || location.is_empty() || !leads_to_file {
                     failures.push(format!(
                         "{label}: returned {status} with Location {}, not the redirect the server sent",
@@ -1252,6 +1252,8 @@ struct Reply {
     held: Option<Duration>,
     /// An entity tag: a request whose `If-None-Match` names it is answered 304, no body.
     etag: Option<&'static str>,
+    /// The query the request must carry: one without it is answered 404.
+    query: Option<&'static str>,
 }
 
 impl Reply {
@@ -1262,7 +1264,13 @@ impl Reply {
             body: Bytes::new(),
             held: None,
             etag: None,
+            query: None,
         }
+    }
+
+    fn only_with_query(mut self, query: &'static str) -> Reply {
+        self.query = Some(query);
+        self
     }
 
     fn etag(mut self, etag: &'static str) -> Reply {
@@ -1427,6 +1435,7 @@ async fn serve(mut socket: TcpStream, state: Arc<Mutex<State>>) -> std::io::Resu
     // RFC 9111 §5.2.1.7: nothing is stored here, so a request carrying only-if-cached is a
     // 504 whatever the path is scripted with.
     let only_if_cached = carries_only_if_cached(&headers);
+    let query = target.split_once('?').map(|(_, query)| query.to_string());
     let reply = {
         let mut state = state
             .lock()
@@ -1446,6 +1455,10 @@ async fn serve(mut socket: TcpStream, state: Arc<Mutex<State>>) -> std::io::Resu
                 .cloned()
                 .unwrap_or_else(|| Reply::new(404))
         }
+    };
+    let reply = match reply.query {
+        Some(required) if query.as_deref() != Some(required) => Reply::new(404),
+        _ => reply,
     };
     let reply = match (reply.etag, if_none_match) {
         (Some(etag), Some(sent)) if sent.split(',').any(|tag| tag.trim() == etag) => {

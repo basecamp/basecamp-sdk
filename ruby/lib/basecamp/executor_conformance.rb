@@ -101,6 +101,10 @@ module Basecamp
     # redirected-read-whole's download hop 1, and the file its redirect leads to.
     DOWNLOAD_PATH = "/download/hop1"
     DOWNLOAD_FILE_PATH = "/download/file"
+    # Where hop 1's redirect points: the file's path with a signed-style
+    # query, which the file's route requires (404 without it), so a redirect
+    # that drops the query is not the one the server sent.
+    DOWNLOAD_SIGNED_PATH = "#{DOWNLOAD_FILE_PATH}?sig=conformance".freeze
     # The file: never empty, so an empty body is never the file.
     DOWNLOAD_FILE = "conformance download file".b.freeze
     # How a client read says cache-only and network-only: the Cache-Control
@@ -406,10 +410,7 @@ module Basecamp
       # body under the download's URL as a 2xx serves an empty file.
       def redirected_read_whole
         failures = []
-        operation = OperationInfo.new(service: "Account", operation: "DownloadURL", resource_type: "download",
-          is_mutation: false)
-        hop1 = request("GET", DOWNLOAD_PATH, headers: { "User-Agent" => Http::USER_AGENT }, operation: operation,
-          operation_id: "DownloadURL")
+        hop1 = download_hop1
         (1..3).each do |read|
           label = "read #{read}"
           response = capture { @executor.call(hop1) }
@@ -418,7 +419,7 @@ module Basecamp
             failures << "#{label}: execute raised #{response.class}: #{response.message}"
           elsif status.is_a?(Integer) && status.between?(300, 399)
             location = header_of(response, "Location").to_s
-            unless status == 302 && resolved_location(hop1.url, location) == "#{@server.base_url}#{DOWNLOAD_FILE_PATH}"
+            unless status == 302 && resolved_location(hop1.url, location) == "#{@server.base_url}#{DOWNLOAD_SIGNED_PATH}"
               failures << "#{label}: returned #{status} with Location #{location.empty? ? "missing" : location}, " \
                 "not the redirect the server sent"
             end
@@ -553,12 +554,29 @@ module Basecamp
         [ :other, "raised #{e.class}: #{e.message}" ]
       end
 
+      # A download's hop 1 exactly as this SDK hands it to an executor: the
+      # request AccountClient#download_url builds (operation, operation id,
+      # headers, idempotent, the DownloadURL retry policy under a default
+      # Config's cap and delay), captured from a client on the suite's server
+      # whose executor records it and answers it without sending anything.
+      def download_hop1
+        captured = nil
+        recorder = lambda do |request|
+          captured = request
+          ExecutorResponse.new(status: 200, headers: { "Content-Type" => "application/octet-stream" }, body: DOWNLOAD_FILE)
+        end
+        Client.new(config: Config.new(base_url: @server.base_url), executor: recorder).for_account("1")
+          .download_url("#{@server.base_url}#{DOWNLOAD_PATH}")
+        captured or raise CaseFailed, "the SDK's download path handed the executor no hop-1 request"
+      end
+
       # A Location resolved against the URL it answered, as an absolute URL
-      # (scheme, host, port and path, normalized), or nil when it is missing
-      # or does not parse.
+      # (scheme, host, port, path and query, normalized), or nil when it is
+      # missing or does not parse.
       def resolved_location(url, location)
         resolved = location.empty? ? nil : URI.join(url, location)
-        resolved && "#{resolved.scheme}://#{resolved.host}:#{resolved.port}#{resolved.path}"
+        query = resolved&.query ? "?#{resolved.query}" : ""
+        resolved && "#{resolved.scheme}://#{resolved.host}:#{resolved.port}#{resolved.path}#{query}"
       rescue URI::Error
         nil
       end
@@ -671,7 +689,8 @@ module Basecamp
     #   /write-redirect/post 307, each to /write-redirect/landed, which
     #   answers anything 200;
     # - /download/hop1 answers a long-lived 302 with no body to
-    #   /download/file, which answers 200 with the file;
+    #   /download/file?sig=conformance, which answers 200 with the file (and
+    #   /download/file without that query 404);
     # - .../count/... answers 503;
     # - /upload/... answers 200 once the whole body has arrived;
     # - .../hold answers 200 only when released (or after 10 seconds), and
@@ -817,7 +836,9 @@ module Basecamp
         elsif path == WRITE_REDIRECT_LANDED
           [ 200, { "Content-Type" => "application/json" }, STORED_BODY ]
         elsif path == DOWNLOAD_PATH
-          [ 302, { "Location" => DOWNLOAD_FILE_PATH, "Cache-Control" => "max-age=31536000" }, "" ]
+          [ 302, { "Location" => DOWNLOAD_SIGNED_PATH, "Cache-Control" => "max-age=31536000" }, "" ]
+        elsif path == DOWNLOAD_FILE_PATH && request[:target] != DOWNLOAD_SIGNED_PATH
+          [ 404, { "Content-Type" => "application/json" }, '{"error":"unsigned"}' ]
         elsif path == DOWNLOAD_FILE_PATH
           [ 200, { "Content-Type" => "application/octet-stream", "Cache-Control" => "max-age=31536000",
                    "ETag" => %("vfile") }, DOWNLOAD_FILE ]

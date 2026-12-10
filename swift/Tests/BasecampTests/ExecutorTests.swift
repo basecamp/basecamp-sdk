@@ -575,15 +575,19 @@ final class ExecutorTests: XCTestCase {
     }
 
     func testAnExecutorThatAnswersHop1WithAnotherRedirectFailsRedirectedReadWhole() async throws {
-        let report = await ExecutorConformance.run(TestExecutor { request in
-            request.operation.operation == "DownloadURL"
-                ? ExecutorResponse(status: 302, headers: ["Location": "/elsewhere/download/file"], body: Data())
-                : ExecutorResponse(status: 200, headers: [:], body: Data())
-        })
-        XCTAssertEqual(report["redirected-read-whole"]?.failures.count, 3, report.description)
-        XCTAssertTrue(
-            report["redirected-read-whole"]?.failures.allSatisfy { $0.contains("not the redirect the server sent") } ?? false,
-            report.description)
+        for (status, location) in [
+            (302, "/elsewhere/download/file?sig=conformance"), (302, "/download/file"), (307, "/download/file?sig=conformance"),
+        ] {
+            let report = await ExecutorConformance.run(TestExecutor { request in
+                request.operation.operation == "DownloadURL"
+                    ? ExecutorResponse(status: status, headers: ["Location": location], body: Data())
+                    : ExecutorResponse(status: 200, headers: [:], body: Data())
+            })
+            XCTAssertEqual(report["redirected-read-whole"]?.failures.count, 3, "\(status) \(location): \(report)")
+            XCTAssertTrue(
+                report["redirected-read-whole"]?.failures.allSatisfy { $0.contains("not the redirect the server sent") } ?? false,
+                report.description)
+        }
     }
 
     func testAnExecutorThatStoresA5xxFailsErrorKeepsStored() async throws {
