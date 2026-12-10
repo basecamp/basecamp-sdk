@@ -1,6 +1,6 @@
 ---
 gap: upcoming-schedule-highlighted
-status: addressed-in-bc3-pr-14912
+status: partial-coverage
 detected: 2026-12-10
 sdk_demand: medium
 bc3_pr: 14912
@@ -20,9 +20,11 @@ bc3_refs:
 
 # `highlighted` on the upcoming schedule's entries
 
-> **Addressed by BC3 #14912**, open and not yet merged or deployed when this
-> entry was written. It adds `highlighted` to the calendar entry partial both
-> routes render. Until it deploys, neither route sends the key.
+> **BC3 #14912 addresses this**, and was open, not yet merged or deployed, when
+> this entry was written. It adds `highlighted` to the calendar entry partial
+> both routes render. Until it ships, neither route sends the key, so the entry
+> stays `partial-coverage` (the routes are modeled, this one key is not) and
+> moves to `addressed-in-bc3-pr-14912` once #14912 merges.
 
 ## What's missing
 
