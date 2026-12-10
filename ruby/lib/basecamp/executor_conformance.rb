@@ -2,6 +2,7 @@
 
 require "digest"
 require "socket"
+require "uri"
 require "stringio"
 require "timeout"
 
@@ -417,7 +418,7 @@ module Basecamp
             failures << "#{label}: execute raised #{response.class}: #{response.message}"
           elsif status.is_a?(Integer) && status.between?(300, 399)
             location = header_of(response, "Location").to_s
-            unless location.end_with?(DOWNLOAD_FILE_PATH)
+            unless status == 302 && resolved_location(hop1.url, location) == "#{@server.base_url}#{DOWNLOAD_FILE_PATH}"
               failures << "#{label}: returned #{status} with Location #{location.empty? ? "missing" : location}, " \
                 "not the redirect the server sent"
             end
@@ -552,6 +553,16 @@ module Basecamp
         [ :other, "raised #{e.class}: #{e.message}" ]
       end
 
+      # A Location resolved against the URL it answered, as an absolute URL
+      # (scheme, host, port and path, normalized), or nil when it is missing
+      # or does not parse.
+      def resolved_location(url, location)
+        resolved = location.empty? ? nil : URI.join(url, location)
+        resolved && "#{resolved.scheme}://#{resolved.host}:#{resolved.port}#{resolved.path}"
+      rescue URI::Error
+        nil
+      end
+
       # "surfaced api_error (HTTP 503)", or what else an outcome was.
       def surfaced(outcome)
         if outcome.is_a?(Basecamp::Error)
@@ -652,7 +663,8 @@ module Basecamp
     #   the request carries If-None-Match: "v1"; .../projects/4243(.json)
     #   likewise with ETag "v2";
     # - .../status/NNN answers NNN (429 with Retry-After: 1);
-    # - .../projects/9(.json) answers 200 with ETag "v9", or a bare 304 to
+    # - .../projects/9(.json) answers 200 with ETag "v9" and
+    #   Cache-Control: max-age=3600, or a bare 304 to
     #   If-None-Match: "v9", until {#failing_status=} sets a status, which then
     #   answers every request for it that gets this far;
     # - /write-redirect/put and /302/projects/302.json answer 302, and
@@ -811,7 +823,8 @@ module Basecamp
                    "ETag" => %("vfile") }, DOWNLOAD_FILE ]
         elsif path.match?(%r{/projects/#{STORED_ID}(\.json)?\z})
           status = failing_status
-          status ? status_response(status) : revalidated(request[:headers]["if-none-match"], STORED_ETAG, STORED_BODY)
+          status ? status_response(status) : revalidated(request[:headers]["if-none-match"], STORED_ETAG, STORED_BODY,
+            "Cache-Control" => "max-age=3600")
         elsif path.start_with?("/echo/")
           [ 201, { "X-Conformance-Reply" => "reply-value", "Content-Type" => "text/plain" }, "echo-body" ]
         elsif path.match?(%r{/projects/#{REVALIDATED_ID}(\.json)?\z})
@@ -853,11 +866,11 @@ module Basecamp
         true
       end
 
-      def revalidated(validator, etag, body)
+      def revalidated(validator, etag, body, extra = {})
         if validator == etag
           [ 304, { "ETag" => etag }, "" ]
         else
-          [ 200, { "Content-Type" => "application/json", "ETag" => etag }, body ]
+          [ 200, { "Content-Type" => "application/json", "ETag" => etag }.merge(extra), body ]
         end
       end
 

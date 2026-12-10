@@ -1418,6 +1418,23 @@ class ExecutorTest < Minitest::Test
     ].join("; "), report["error-keeps-stored"].message
   end
 
+  def test_an_executor_that_rewrites_hop_ones_redirect_fails_redirected_read_whole
+    inner = default_executor
+    [ [ 302, "/elsewhere/download/file" ], [ 307, Basecamp::ExecutorConformance::DOWNLOAD_FILE_PATH ] ]
+      .each do |status, location|
+        rewriting = lambda do |request|
+          inner.call(request).then do |response|
+            response.status == 302 ? response.with(status: status, headers: { "Location" => location }) : response
+          end
+        end
+        report = with_loopback { Basecamp::ExecutorConformance.run(rewriting, cases: %w[redirected-read-whole]) }
+
+        assert_equal (1..3).map { |read|
+          "read #{read}: returned #{status} with Location #{location}, not the redirect the server sent"
+        }.join("; "), report["redirected-read-whole"].message
+      end
+  end
+
   def test_an_executor_that_keeps_a_redirect_as_an_empty_200_fails_redirected_read_whole
     report = with_loopback do
       Basecamp::ExecutorConformance.run(StoringExecutor.new(:keeps_redirects_as_200), cases: %w[redirected-read-whole])
