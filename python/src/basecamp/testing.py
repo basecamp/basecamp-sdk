@@ -36,6 +36,7 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
+from urllib.parse import urljoin, urlsplit
 
 from basecamp._executor_http import _DOWNLOAD_INFO, retry_policy_for
 from basecamp.async_client import AsyncClient
@@ -340,7 +341,12 @@ def _handler(state: _State) -> type[BaseHTTPRequestHandler]:
                 if etag in (self.headers.get("If-None-Match") or ""):
                     self._reply(304, b"", {"ETag": etag})
                 else:
-                    self._reply(200, payload, {"Content-Type": "application/json", "ETag": etag})
+                    headers = {"Content-Type": "application/json", "ETag": etag}
+                    if code == _STORED_PROJECT:
+                        # Fresh for an hour, so an HTTP-cache-style executor
+                        # answers only-if-cached from it.
+                        headers["Cache-Control"] = "max-age=3600"
+                    self._reply(200, payload, headers)
                 return
             if code == _HOLD_PROJECT:
                 with state.lock:
@@ -866,7 +872,22 @@ def _download_request(base: str) -> ExecutorRequest:
     )
 
 
-def _download_read_failures(read: int, answer: object, error: BaseException | None) -> list[str]:
+def _redirects_to_file(request_url: str, location: str) -> bool:
+    """Whether a Location, resolved against hop 1's URL, is the server's file URL."""
+    try:
+        resolved = urlsplit(urljoin(request_url, location))
+        want = urlsplit(urljoin(request_url, _DOWNLOAD_FILE_PATH))
+        return (resolved.scheme, resolved.hostname, resolved.port, resolved.path) == (
+            want.scheme,
+            want.hostname,
+            want.port,
+            want.path,
+        )
+    except ValueError:
+        return False
+
+
+def _download_read_failures(request_url: str, read: int, answer: object, error: BaseException | None) -> list[str]:
     label = f"read {read}"
     if error is not None:
         return [f"{label}: execute raised {error!r}"]
@@ -874,8 +895,10 @@ def _download_read_failures(read: int, answer: object, error: BaseException | No
         return [f"{label}: execute returned {type(answer).__name__}"]
     status = answer.status
     if 300 <= status <= 399:
+        # The redirect as the server sent it: its 302, and its Location naming
+        # the file on the hop-1 URL's origin.
         location = _headers(answer).get("location", "")
-        if not location.endswith(_DOWNLOAD_FILE_PATH):
+        if status != 302 or not location or not _redirects_to_file(request_url, location):
             return [
                 f"{label}: returned {status} with Location {location or 'missing'}, not the redirect the server sent"
             ]
@@ -1083,7 +1106,7 @@ def run_executor_conformance(executor: Any) -> ExecutorConformanceReport:
                     answer = executor.execute(_download_request(base))
                 except Exception as e:  # noqa: BLE001
                     error = e
-                failures += _download_read_failures(read, answer, error)
+                failures += _download_read_failures(f"{base}{_DOWNLOAD_PATH}", read, answer, error)
             _check_none(failures)
 
         results.append(_run("sends-as-given", sends))
@@ -1332,7 +1355,7 @@ async def run_executor_conformance_async(executor: Any) -> ExecutorConformanceRe
                     answer = await executor.execute(_download_request(base))
                 except Exception as e:  # noqa: BLE001
                     error = e
-                failures += _download_read_failures(read, answer, error)
+                failures += _download_read_failures(f"{base}{_DOWNLOAD_PATH}", read, answer, error)
             _check_none(failures)
 
         results.append(await run("sends-as-given", sends))

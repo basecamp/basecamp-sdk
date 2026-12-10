@@ -1244,6 +1244,26 @@ class TestWriteRedirectsAndStoredAnswers:
             ]
         ), str(report)
 
+    @pytest.mark.parametrize(
+        "status, location",
+        [(302, "/elsewhere/download/file"), (307, "/download/file"), (302, "http://other.invalid/download/file")],
+    )
+    def test_an_executor_that_rewrites_hop_1s_redirect_fails_redirected_read_whole(self, status, location):
+        inner = DefaultExecutor(access_token="t", config=LOOPBACK)
+
+        class Rewriting:
+            def execute(self, request):
+                response = inner.execute(request)
+                if request.operation_id == "DownloadURL":
+                    return ExecutorResponse(status, [("Location", location)], b"")
+                return response
+
+        detail = run_executor_conformance(Rewriting()).case("redirected-read-whole").detail
+        assert detail == "; ".join(
+            f"read {read}: returned {status} with Location {location}, not the redirect the server sent"
+            for read in (1, 2, 3)
+        )
+
     def test_an_executor_that_keeps_a_redirect_as_an_empty_200_fails_redirected_read_whole(self):
         report = run_executor_conformance(_Storing("keeps_redirects_as_200"))
         assert _cases_detail(report, "redirected-read-whole") == "; ".join(
