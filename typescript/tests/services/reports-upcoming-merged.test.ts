@@ -142,6 +142,23 @@ describe("ReportsService merged upcoming schedule", () => {
     expect(order(merged.schedule_entries)).toBe("2/2,1/1,3/3");
   });
 
+  it("reads year 0000 as astronomical, not 1 BC, when a zone is given", async () => {
+    serve(UPCOMING, {
+      schedule_entries: [entry(1, "0000-06-02", 1), entry(2, "0000-06-01T00:00:00Z", 2), entry(3, "0000-01-01T03:00:00Z", 3)],
+      recurring_schedule_entry_occurrences: [],
+      assignables: [],
+    });
+
+    const utc = await client.reports.upcomingMerged("0000-01-01", "0000-12-31", { timeZone: "UTC" });
+    const plain = await client.reports.upcomingMerged("0000-01-01", "0000-12-31");
+    // 0000-01-01T03:00Z is -0001-12-31 in Los Angeles: before the window.
+    const la = await client.reports.upcomingMerged("0000-01-01", "0000-12-31", { timeZone: "America/Los_Angeles" });
+
+    expect(order(utc.schedule_entries)).toBe("3/3,2/2,1/1");
+    expect(order(plain.schedule_entries)).toBe("3/3,2/2,1/1");
+    expect(order(la.schedule_entries)).toBe("2/2,1/1,3/3");
+  });
+
   it("keeps a year of 0-99 as written when a zone is given", async () => {
     const body = {
       schedule_entries: [entry(1, "0099-06-02", 1), entry(2, "0099-06-01T00:00:00Z", 2)],

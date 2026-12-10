@@ -226,6 +226,7 @@ function resolveZone(timeZone: unknown, method: string): Zone {
       format = new Intl.DateTimeFormat("en-US", {
         timeZone,
         hourCycle: "h23",
+        era: "short",
         year: "numeric",
         month: "numeric",
         day: "numeric",
@@ -250,9 +251,13 @@ function intlZone(format: Intl.DateTimeFormat): Zone {
   /** Wall-clock fields of an instant in the zone. */
   const wall = (instant: number): Record<string, number> => {
     const fields: Record<string, number> = {};
+    let beforeCommonEra = false;
     for (const part of format.formatToParts(instant)) {
-      if (part.type !== "literal") fields[part.type] = Number(part.value);
+      if (part.type === "era") beforeCommonEra = part.value === "BC";
+      else if (part.type !== "literal") fields[part.type] = Number(part.value);
     }
+    // Intl counts years by era (ISO 0000 is 1 BC); the wire's years are astronomical.
+    if (beforeCommonEra) fields["year"] = 1 - fields["year"]!;
     return fields;
   };
   const dateOf = (instant: number): string => {
@@ -308,7 +313,7 @@ function midnightUTC(date: string): number {
 
 /** `YYYY-MM-DD`, comparable as text with any other this module builds. */
 function ymd(year: number, month: number, day: number): string {
-  return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+  return `${year < 0 ? "-" : ""}${String(Math.abs(year)).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
 
 /** One element with its full sort key. */
@@ -338,10 +343,10 @@ function mergeUpcoming(
     const start = parseStart(entry, operation);
     // Calendar dates compared as YYYY-MM-DD text: a bare date is its own day
     // in every zone, a timestamp the day it falls on in the zone.
-    // A zone can carry a valid instant past year 9999 ("10000-01-01"), longer text that
-    // still follows every window start.
+    // A zone can carry a valid instant out of four-digit years: "10000-01-01" follows
+    // every window start, "-0001-12-31" precedes them all.
     const date = start.kind === "date" ? start.date : zone.dateOf(start.instant.getTime());
-    const before = date.length === windowStart.length ? date < windowStart : date.length < windowStart.length;
+    const before = date.startsWith("-") || (date.length === windowStart.length && date < windowStart);
     const instant = start.kind === "date" ? zone.startOf(start.date) : start.instant.getTime();
     return { startedBefore: before ? 1 : 0, instant, id: entry.id, position, entry };
   });
