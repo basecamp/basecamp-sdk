@@ -117,8 +117,11 @@ pub async fn run(executor: impl RequestExecutor + 'static) -> Report {
         sends_as_given(&server, &executor).await,
         statuses_pass_through(&server, &executor, &account, &counted).await,
         non_idempotent_once(&server, &executor, &account, &counted).await,
+        write_redirect_not_followed(&server, &executor, &account, &counted).await,
         cache_miss(&server, &executor, &account).await,
         revalidation(&server, &executor, &account).await,
+        error_keeps_stored(&server, &account).await,
+        redirected_read_whole(&server, &executor).await,
         streaming_body(&server, &executor).await,
         cancellation(&server, &executor, &account).await,
         errors_pass_through(&server).await,
@@ -309,6 +312,18 @@ const STATUSES: [(u16, ErrorCode); 8] = [
     (503, ErrorCode::ApiError),
 ];
 
+/// What the server answers a case's status with: the error body, a `Retry-After` on a 429,
+/// and no body on a 304.
+fn status_reply(status: u16) -> Reply {
+    match status {
+        304 => Reply::new(304),
+        429 => Reply::new(429)
+            .header("Retry-After", "1")
+            .body(r#"{"error":"conformance"}"#),
+        _ => Reply::new(status).body(r#"{"error":"conformance"}"#),
+    }
+}
+
 /// Each status comes back as itself, once, and maps to its code. The 429 also keeps its
 /// `Retry-After`: the direct answer must carry the header, and the client's error the
 /// retry hint the SDK derives from it, since an executor that drops response headers
@@ -323,14 +338,7 @@ async fn statuses_pass_through(
     for (index, (status, code)) in STATUSES.iter().enumerate() {
         let id = 1000 + index;
         let path = format!("/999/projects/{id}.json");
-        let mut reply = Reply::new(*status).body(r#"{"error":"conformance"}"#);
-        if *status == 429 {
-            reply = reply.header("Retry-After", "1");
-        }
-        if *status == 304 {
-            reply = Reply::new(304);
-        }
-        server.script(&path, reply);
+        server.script(&path, status_reply(*status));
         let Some(sent) = request(server, "StatusesPassThrough", Method::GET, &path, false) else {
             failures.push(format!("{status}: the case URL could not be built"));
             continue;
@@ -449,6 +457,159 @@ async fn non_idempotent_once(
     report("non-idempotent-once", failures)
 }
 
+/// Where write-redirect-not-followed's redirects point: it answers anything, so a followed
+/// hop succeeds, and is counted here.
+const LANDED: &str = "/write-redirect/landed";
+
+/// The account (and project id) of write-redirect-not-followed's client call, a project
+/// update answered 302.
+const WRITE_REDIRECT_ACCOUNT: i64 = 302;
+
+/// A write answered by a same-origin redirect, direct (a PUT answered 302, a POST answered
+/// 307) and through a client (a project update answered 302). The executor returns the 3xx
+/// and sends nothing to its Location (SPEC §13 "Request Executor" rule 4, "Redirect
+/// Handling"): a followed write is a different write (bc3 302s a recurring entry's PUT to its
+/// occurrence) or a bodiless GET whose 200 reads as the write's success. Any request at the
+/// Location counts, whatever its method.
+#[allow(clippy::too_many_lines)]
+async fn write_redirect_not_followed(
+    server: &Server,
+    executor: &Arc<dyn RequestExecutor>,
+    account: &Account,
+    counted: &Counted,
+) -> CaseReport {
+    let mut failures = Vec::new();
+    let client_path = format!("/{WRITE_REDIRECT_ACCOUNT}/projects/{WRITE_REDIRECT_ACCOUNT}.json");
+    for (path, status) in [
+        ("/write-redirect/put", 302),
+        (client_path.as_str(), 302),
+        ("/write-redirect/post", 307),
+    ] {
+        server.script(
+            path,
+            Reply::new(status)
+                .header("Location", LANDED)
+                .header("X-Request-Id", &format!("req-{status}")),
+        );
+    }
+    server.script(
+        LANDED,
+        Reply::new(200)
+            .header("Content-Type", "application/json")
+            .body(STORED),
+    );
+    for (method, name, path, status) in [
+        (Method::PUT, "RedirectedPUT", "/write-redirect/put", 302_u16),
+        (Method::POST, "RedirectedPOST", "/write-redirect/post", 307),
+    ] {
+        let before = server.received(LANDED).len();
+        let idempotent = method == Method::PUT;
+        match request(server, name, method.clone(), path, idempotent) {
+            None => failures.push(format!(
+                "{method} answered {status}: the case URL could not be built"
+            )),
+            Some(mut sent) => {
+                sent.operation.is_mutation = true;
+                sent.headers.insert(
+                    crate::http::header::ACCEPT,
+                    HeaderValue::from_static("application/json"),
+                );
+                sent.headers.insert(
+                    crate::http::header::CONTENT_TYPE,
+                    HeaderValue::from_static("application/json"),
+                );
+                sent.body = Some(RequestBody::bytes(
+                    "application/json",
+                    Bytes::from_static(br#"{"name":"redirected"}"#),
+                ));
+                match executor.execute(sent).await {
+                    Ok(answer) if answer.status.as_u16() == status => {}
+                    Ok(answer) => failures.push(format!(
+                        "{method} answered {status}: executor returned {}, not the {status}",
+                        answer.status.as_u16()
+                    )),
+                    // A wrapped default stack's verdict: the SDK's own api_error carrying the
+                    // 3xx is the redirect returned, not followed.
+                    Err(ExecutorError::Other(error))
+                        if error.downcast_ref::<crate::Error>().is_some_and(|error| {
+                            error.code() == ErrorCode::ApiError
+                                && error.http_status() == Some(status)
+                        }) => {}
+                    Err(error) => failures.push(format!(
+                        "{method} answered {status}: executor threw {error} instead of returning the {status}"
+                    )),
+                }
+            }
+        }
+        let sent = server.received(path).len();
+        if sent != 1 {
+            failures.push(format!(
+                "{method} answered {status} reached the server {sent} times, not once"
+            ));
+        }
+        let followed = server.received(LANDED).len() - before;
+        if followed != 0 {
+            failures.push(format!(
+                "{method} answered {status} was followed: {followed} request(s) reached its Location; a write's redirect is returned, never followed"
+            ));
+        }
+    }
+
+    match account {
+        Err(error) => failures.push(format!(
+            "a client could not be built on the executor: {error}"
+        )),
+        Ok(account) => {
+            let account = account
+                .client()
+                .for_account(WRITE_REDIRECT_ACCOUNT.to_string());
+            let before = server.received(LANDED).len();
+            let calls = counted.calls.load(Ordering::SeqCst);
+            match account
+                .projects()
+                .update(
+                    WRITE_REDIRECT_ACCOUNT,
+                    &crate::models::UpdateProjectRequestContent::new("redirected"),
+                )
+                .await
+            {
+                Ok(_) => failures.push("client: a project update answered 302 succeeded".into()),
+                Err(error)
+                    if error.code() == ErrorCode::ApiError && error.http_status() == Some(302) => {}
+                Err(error) => failures.push(format!(
+                    "client: a project update answered 302 surfaced as {} (HTTP {}), not api_error 302",
+                    error.code(),
+                    http_status(&error)
+                )),
+            }
+            let calls = counted.calls.load(Ordering::SeqCst) - calls;
+            if calls != 1 {
+                failures.push(format!("client: {calls} executes for one update, not 1"));
+            }
+            let sent = server.received(&client_path).len();
+            if sent != 1 {
+                failures.push(format!(
+                    "client: the update reached the server {sent} times, not once"
+                ));
+            }
+            let followed = server.received(LANDED).len() - before;
+            if followed != 0 {
+                failures.push(format!(
+                    "client: the update's 302 was followed: {followed} request(s) reached its Location"
+                ));
+            }
+        }
+    }
+    report("write-redirect-not-followed", failures)
+}
+
+/// An error's HTTP status as a number, or `none`.
+fn http_status(error: &crate::Error) -> String {
+    error
+        .http_status()
+        .map_or_else(|| "none".to_string(), |status| status.to_string())
+}
+
 async fn cache_miss(
     server: &Server,
     executor: &Arc<dyn RequestExecutor>,
@@ -512,14 +673,7 @@ async fn cache_miss(
             failures.push(format!("{path} reached the origin {} times", arrived.len()));
         }
         for seen in arrived {
-            // Any Cache-Control line may carry it: repeated lines combine (RFC 9110 §5.3).
-            let carried = seen
-                .headers
-                .iter()
-                .filter(|(name, _)| name.eq_ignore_ascii_case("cache-control"))
-                .flat_map(|(_, value)| value.split(','))
-                .any(|directive| directive.trim().eq_ignore_ascii_case("only-if-cached"));
-            if !carried {
+            if !carries_only_if_cached(&seen.headers) {
                 failures.push(format!("{path} reached the origin without only-if-cached"));
             }
         }
@@ -615,6 +769,210 @@ async fn revalidation(
         }
     }
     report("revalidation", failures)
+}
+
+/// The resource error-keeps-stored reads: 200 with an `ETag` until the case turns its failure
+/// on.
+const STORED_PATH: &str = "/1/projects/9.json";
+const STORED_ID: i64 = 9;
+const STORED_ETAG: &str = "\"v9\"";
+const STORED_NAME: &str = "Stored";
+const STORED: &str = r#"{"id": 9, "status": "active", "created_at": "2025-01-01T00:00:00Z", "updated_at": "2025-01-01T00:00:00Z", "name": "Stored", "url": "https://3.basecampapi.com/1/projects/9.json", "app_url": "https://3.basecamp.com/1/projects/9"}"#;
+
+/// The 5xx statuses error-keeps-stored answers its reads with, in order.
+const FAILING_STATUSES: [u16; 2] = [503, 500];
+
+/// What a cache-only read through a client came back with.
+enum CachedRead {
+    Hit(String),
+    Miss,
+    Other(String),
+}
+
+/// A cache-only read of the stored resource. This SDK has no cache-policy value, so the
+/// read says it as SPEC §13 does for a caller with no SDK store: `Cache-Control:
+/// only-if-cached`, the header cache-miss sends.
+async fn cached_read(account: &crate::AccountClient) -> CachedRead {
+    let cache_only = account
+        .with_request_options(RequestOptions::new().header("Cache-Control", "only-if-cached"));
+    match cache_only.projects().get(STORED_ID).await {
+        Ok(project) => CachedRead::Hit(project.name),
+        Err(error) if error.code() == ErrorCode::CacheMiss => CachedRead::Miss,
+        Err(error) => CachedRead::Other(format!(
+            "surfaced {} (HTTP {})",
+            error.code(),
+            http_status(&error)
+        )),
+    }
+}
+
+/// A read stored, then the same read revalidated and answered 503 (then 500), through a
+/// client, as `observe` reads: networkOnly to fetch (`Cache-Control: no-cache`, the header a
+/// merge's read carries to get past a cache), cacheOnly (`only-if-cached`) to read what is
+/// stored. The 5xx surfaces as `api_error` and leaves the stored copy alone (SPEC §13
+/// "Request Executor" rule 3): an executor that answered the cache-only read before the 5xx
+/// answers it the same after, not with the error and not with a miss. One that stores nothing
+/// (a cache-only miss after the first read) must still miss after the 5xx, not serve the
+/// error it stored.
+async fn error_keeps_stored(server: &Server, account: &Account) -> CaseReport {
+    let stored = || Reply::new(200).etag(STORED_ETAG).body(STORED);
+    server.script(STORED_PATH, stored());
+    let failures = match account {
+        Err(error) => vec![format!(
+            "a client could not be built on the executor: {error}"
+        )],
+        Ok(account) => error_keeps_stored_reads(server, &account.client().for_account("1")).await,
+    };
+    server.script(STORED_PATH, stored());
+    report("error-keeps-stored", failures)
+}
+
+async fn error_keeps_stored_reads(server: &Server, account: &crate::AccountClient) -> Vec<String> {
+    let mut failures = Vec::new();
+    let network_only =
+        account.with_request_options(RequestOptions::new().header("Cache-Control", "no-cache"));
+    match network_only.projects().get(STORED_ID).await {
+        Ok(project) if project.name == STORED_NAME => {}
+        Ok(project) => failures.push(format!("the first read came back as {}", project.name)),
+        Err(error) => return vec![format!("the first read failed: {error}")],
+    }
+    let stores = match cached_read(account).await {
+        CachedRead::Hit(name) => {
+            if name != STORED_NAME {
+                failures.push(format!(
+                    "the cache-only read after the first read came back as {name}"
+                ));
+            }
+            true
+        }
+        CachedRead::Miss => false,
+        CachedRead::Other(what) => {
+            failures.push(format!(
+                "the cache-only read after the first read {what}, not the stored copy or cache_miss"
+            ));
+            return failures;
+        }
+    };
+    for status in FAILING_STATUSES {
+        // Every read of the resource that reaches the server, conditional or not, is now
+        // the status: the reply carries no ETag, so no If-None-Match earns a 304.
+        server.script(STORED_PATH, status_reply(status));
+        match network_only.projects().get(STORED_ID).await {
+            Ok(_) => failures.push(format!("{status}: the read answered {status} succeeded")),
+            Err(error)
+                if error.code() == ErrorCode::ApiError && error.http_status() == Some(status) => {}
+            Err(error) => failures.push(format!(
+                "{status}: the read surfaced {} (HTTP {}), not api_error {status}",
+                error.code(),
+                http_status(&error)
+            )),
+        }
+        match (cached_read(account).await, stores) {
+            (CachedRead::Hit(name), true) if name == STORED_NAME => {}
+            (CachedRead::Hit(name), _) => failures.push(format!(
+                "{status}: the cache-only read after it came back as {name}, not the stored copy"
+            )),
+            (CachedRead::Miss, true) => failures.push(format!(
+                "{status}: the cache-only read after it missed: the {status} removed the stored copy, which a 5xx leaves alone"
+            )),
+            (CachedRead::Miss, false) => {}
+            (CachedRead::Other(what), _) => failures.push(format!(
+                "{status}: the cache-only read after it {what}: the {status} replaced the stored copy"
+            )),
+        }
+    }
+    failures
+}
+
+/// A download's hop 1, answered with a long-lived same-origin 302 and no body.
+const DOWNLOAD_PATH: &str = "/download/hop1";
+/// Where the hop-1 redirect leads.
+const DOWNLOAD_FILE_PATH: &str = "/download/file";
+/// The file the download's redirect leads to: never empty, so an empty body is never the
+/// file.
+const DOWNLOAD_FILE: &str = "conformance download file";
+
+/// A download's hop 1 (SPEC §14) as the SDK sends it (the request `download_url` hands an
+/// executor: a GET carrying only User-Agent, under the download retry policy), answered with
+/// a long-lived 302 and no body to a file on the same origin, executed three times, so an
+/// executor that stores the first answer serves the later ones from its store. Each answer
+/// is the redirect itself (the SDK reads its Location and fetches the file) or the file (the
+/// executor followed it). A 2xx with any other body is what the SDK hands the caller as the
+/// file: an executor that keeps the redirect's empty body under the download's URL as a 2xx
+/// serves an empty file.
+async fn redirected_read_whole(server: &Server, executor: &Arc<dyn RequestExecutor>) -> CaseReport {
+    let mut failures = Vec::new();
+    server.script(
+        DOWNLOAD_PATH,
+        Reply::new(302)
+            .header("Location", DOWNLOAD_FILE_PATH)
+            .header("Cache-Control", "max-age=31536000"),
+    );
+    server.script(
+        DOWNLOAD_FILE_PATH,
+        Reply::new(200)
+            .header("Content-Type", "application/octet-stream")
+            .header("Cache-Control", "max-age=31536000")
+            .header("ETag", "\"vfile\"")
+            .body(DOWNLOAD_FILE),
+    );
+    let Ok(url) = server.base.join(DOWNLOAD_PATH) else {
+        return report(
+            "redirected-read-whole",
+            vec!["the case URL could not be built".into()],
+        );
+    };
+    let request = match crate::download::hop_one_request(
+        &url,
+        Config::default().max_retries,
+        "basecamp-sdk-executor-conformance",
+    ) {
+        Ok(request) => request,
+        Err(error) => {
+            return report(
+                "redirected-read-whole",
+                vec![format!("the hop-1 request could not be built: {error}")],
+            );
+        }
+    };
+    for read in 1..=3 {
+        let label = format!("read {read}");
+        let answer = match executor.execute(request.clone()).await {
+            Ok(answer) => answer,
+            Err(error) => {
+                failures.push(format!("{label}: execute threw {error}"));
+                continue;
+            }
+        };
+        let status = answer.status.as_u16();
+        match status {
+            300..=399 => {
+                let location = answer
+                    .headers
+                    .get(crate::http::header::LOCATION)
+                    .and_then(|value| value.to_str().ok())
+                    .unwrap_or_default();
+                if !location.ends_with(DOWNLOAD_FILE_PATH) {
+                    failures.push(format!(
+                        "{label}: returned {status} with Location {}, not the redirect the server sent",
+                        if location.is_empty() { "missing" } else { location }
+                    ));
+                }
+            }
+            200..=299 => {
+                if answer.body.as_ref() != DOWNLOAD_FILE.as_bytes() {
+                    failures.push(format!(
+                        "{label}: returned {status} with {} bytes that are not the file; a redirect's empty body kept as a {status} is handed to the caller as the file",
+                        answer.body.len()
+                    ));
+                }
+            }
+            _ => failures.push(format!(
+                "{label}: returned {status}, not the redirect or the file"
+            )),
+        }
+    }
+    report("redirected-read-whole", failures)
 }
 
 /// One MiB, in a pattern a reordering or a dropped piece shows up in.
@@ -1000,6 +1358,7 @@ impl Server {
     }
 }
 
+#[allow(clippy::too_many_lines)]
 async fn serve(mut socket: TcpStream, state: Arc<Mutex<State>>) -> std::io::Result<()> {
     let mut buffer = BytesMut::with_capacity(16 * 1024);
     let head_end = loop {
@@ -1046,6 +1405,9 @@ async fn serve(mut socket: TcpStream, state: Arc<Mutex<State>>) -> std::io::Resu
     };
     let path = target.split('?').next().unwrap_or_default().to_string();
     let if_none_match = header("if-none-match");
+    // RFC 9111 §5.2.1.7: nothing is stored here, so a request carrying only-if-cached is a
+    // 504 whatever the path is scripted with.
+    let only_if_cached = carries_only_if_cached(&headers);
     let reply = {
         let mut state = state
             .lock()
@@ -1056,11 +1418,15 @@ async fn serve(mut socket: TcpStream, state: Arc<Mutex<State>>) -> std::io::Resu
             headers,
             body,
         });
-        state
-            .replies
-            .get(&path)
-            .cloned()
-            .unwrap_or_else(|| Reply::new(404))
+        if only_if_cached {
+            Reply::new(504)
+        } else {
+            state
+                .replies
+                .get(&path)
+                .cloned()
+                .unwrap_or_else(|| Reply::new(404))
+        }
     };
     let reply = match (reply.etag, if_none_match) {
         (Some(etag), Some(sent)) if sent.split(',').any(|tag| tag.trim() == etag) => {
@@ -1099,6 +1465,16 @@ async fn serve(mut socket: TcpStream, state: Arc<Mutex<State>>) -> std::io::Resu
     socket.write_all(out.as_bytes()).await?;
     socket.write_all(&reply.body).await?;
     socket.shutdown().await
+}
+
+/// Whether any of a request's `Cache-Control` lines carries `only-if-cached`: repeated lines
+/// combine (RFC 9110 §5.3).
+fn carries_only_if_cached(headers: &[(String, String)]) -> bool {
+    headers
+        .iter()
+        .filter(|(name, _)| name.eq_ignore_ascii_case("cache-control"))
+        .flat_map(|(_, value)| value.split(','))
+        .any(|directive| directive.trim().eq_ignore_ascii_case("only-if-cached"))
 }
 
 async fn read_chunked(socket: &mut TcpStream, buffer: &mut BytesMut) -> std::io::Result<Bytes> {

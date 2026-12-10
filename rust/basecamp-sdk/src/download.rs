@@ -129,21 +129,7 @@ impl AccountClient {
     ) -> Result<HopOne, Error> {
         let shown = Url::parse(&redact_url(url)).unwrap_or_else(|_| url.clone());
         let hooks = self.shared().hooks.clone();
-        let request = ExecutorRequest::new(
-            OperationInfo::new("Downloads", "DownloadURL"),
-            crate::http::Method::GET,
-            url.clone(),
-        );
-        // The download flow's own policy (SPEC §14): network errors and these statuses,
-        // up to the client's cap.
-        let mut request = request.with_retry_policy(crate::route::RetryConfig {
-            max_attempts: effective_attempts(self.config().max_retries, u32::MAX),
-            retry_on: DOWNLOAD_RETRY_ON,
-            ..DEFAULT_RETRY_CONFIG
-        });
-        request
-            .headers
-            .insert(USER_AGENT, header_value(&self.shared().user_agent)?);
+        let request = hop_one_request(url, self.config().max_retries, &self.shared().user_agent)?;
         let info = RequestInfo {
             method: crate::http::Method::GET,
             url: shown,
@@ -667,6 +653,31 @@ async fn collect_within(
         }
         collected.extend_from_slice(&chunk);
     }
+}
+
+/// Hop 1 as a client built with an executor sends it (SPEC §13 "Downloads"): a GET of the
+/// API URL carrying `User-Agent` alone, under the download flow's own retry policy (SPEC
+/// §14: network errors and `DOWNLOAD_RETRY_ON`, up to the client's cap). The executor
+/// conformance suite sends the same request.
+pub(crate) fn hop_one_request(
+    url: &Url,
+    max_retries: u32,
+    user_agent: &str,
+) -> Result<ExecutorRequest, Error> {
+    let mut request = ExecutorRequest::new(
+        OperationInfo::new("Downloads", "DownloadURL"),
+        crate::http::Method::GET,
+        url.clone(),
+    )
+    .with_retry_policy(crate::route::RetryConfig {
+        max_attempts: effective_attempts(max_retries, u32::MAX),
+        retry_on: DOWNLOAD_RETRY_ON,
+        ..DEFAULT_RETRY_CONFIG
+    });
+    request
+        .headers
+        .insert(USER_AGENT, header_value(user_agent)?);
+    Ok(request)
 }
 
 #[cfg(test)]

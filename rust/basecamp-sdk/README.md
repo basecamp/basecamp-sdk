@@ -420,8 +420,17 @@ firing. Read [`Client::supports_upload_progress`] (or the account client's) and 
 indeterminate state when it is `false`.
 
 With the `executor-conformance` feature, [`executor_conformance::run`](crate::executor_conformance::run)
-checks an executor against SPEC §13's seven cases over a loopback server and returns a
-per-case report, no test framework needed:
+checks an executor against SPEC §13's eleven cases over a loopback server and returns a
+per-case report, no test framework needed: requests sent as given, every status passed
+through (and mapped by a client), a non-idempotent request sent once, a write's redirect
+returned rather than followed (a PUT's 302, a POST's 307 and a client's update answered 302
+each reach the server once, with nothing sent to the `Location`), a cache miss,
+revalidation, a stored copy kept through a 503 and a 500 (a cache-only read that hit before
+the error hits after it with the same body, and one that missed misses), a download's hop 1
+answered by a 302 coming back as the redirect or the file on every read (never the 302's
+empty body stored as a 200), a streamed body sent whole, cancellation, and an executor's
+own error reaching the caller as that same box. A cache-only read is a request carrying
+`Cache-Control: only-if-cached`, and a network-only one `Cache-Control: no-cache`:
 
 ```rust,ignore
 let report = basecamp_sdk::executor_conformance::run(AppExecutor { network }).await;
