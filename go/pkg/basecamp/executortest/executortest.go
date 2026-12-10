@@ -808,6 +808,9 @@ func (s *suite) errorKeepsStored() {
 			return
 		}
 		w.Header().Set("ETag", storedETag)
+		// Fresh for an hour, so an HTTP-cache-style store answers
+		// only-if-cached from it.
+		w.Header().Set("Cache-Control", "max-age=3600")
 		if r.Header.Get("If-None-Match") == storedETag {
 			w.WriteHeader(http.StatusNotModified)
 			return
@@ -872,6 +875,20 @@ const (
 	downloadFile = "conformance download file"
 )
 
+// leadsTo reports whether location, resolved against from, is the server's
+// absolute URL for path: same scheme, host, port and path.
+func (s *suite) leadsTo(from *url.URL, location, path string) bool {
+	if location == "" {
+		return false
+	}
+	ref, err := url.Parse(location)
+	if err != nil {
+		return false
+	}
+	got, want := from.ResolveReference(ref), s.url(path)
+	return got.Scheme == want.Scheme && got.Host == want.Host && got.Path == want.Path
+}
+
 // redirectedReadWhole: a download's hop 1 (SPEC §14) as the SDK sends it (a
 // GET carrying only User-Agent, marked Account/DownloadURL with no
 // OperationID, default policy), answered with a long-lived 302 and no body to
@@ -920,7 +937,10 @@ func (s *suite) redirectedReadWhole() {
 		case err != nil:
 			s.failf("read %d: Execute returned an error: %v", read, err)
 		case resp.StatusCode >= 300 && resp.StatusCode <= 399:
-			if location := resp.Header.Get("Location"); !strings.HasSuffix(location, downloadFilePath) {
+			// The redirect as the server sent it: its 302, and a Location
+			// that resolves against hop 1 to the file's own URL.
+			location := resp.Header.Get("Location")
+			if resp.StatusCode != http.StatusFound || !s.leadsTo(req.URL, location, downloadFilePath) {
 				if location == "" {
 					location = "missing"
 				}

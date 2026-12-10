@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -890,5 +891,36 @@ func TestExecutorConformance_WriteRedirectAsTheSDKsAPIError(t *testing.T) {
 	}
 	if !slices.Equal(c.Failures, want) {
 		t.Fatalf("failures %q, want %q", c.Failures, want)
+	}
+}
+
+// rewritesHop1 answers download hop 1 with a redirect other than the one the
+// server sent: a 302 to another path, or the right Location under a 307.
+type rewritesHop1 struct {
+	status   int
+	location string
+}
+
+func (x rewritesHop1) Execute(ctx context.Context, req *basecamp.ExecutorRequest) (*http.Response, error) {
+	if req.Operation.Service != "Account" || req.Operation.Operation != "DownloadURL" {
+		return defaultExecutor().Execute(ctx, req)
+	}
+	return &http.Response{StatusCode: x.status, Header: http.Header{"Location": {x.location}}, Body: http.NoBody}, nil
+}
+
+func TestExecutorConformance_RedirectedReadWholeWantsTheRedirectAsSent(t *testing.T) {
+	for _, tc := range []rewritesHop1{
+		{http.StatusFound, "/elsewhere/download/file"},
+		{http.StatusTemporaryRedirect, "/download/file"},
+	} {
+		report := executortest.Check(tc)
+		c, _ := report.Case(executortest.CaseRedirectedReadWhole)
+		var want []string
+		for read := 1; read <= 3; read++ {
+			want = append(want, fmt.Sprintf("read %d: returned %d with Location %s, not the redirect the server sent", read, tc.status, tc.location))
+		}
+		if !slices.Equal(c.Failures, want) {
+			t.Fatalf("%d %s: failures %q, want %q", tc.status, tc.location, c.Failures, want)
+		}
 	}
 }
