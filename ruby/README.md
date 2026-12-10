@@ -778,8 +778,9 @@ to every generated call they make (a merge-safe write's read sends
 `todos.update`/`edit`, `todolists.update`/`edit`, `documents.update`/`edit`
 and `schedules.update_entry`/`edit_entry`; `cards.update`'s write;
 `recordings.summarize`'s typed read and, for a chat line, its project, Ping,
-Campfire listing and line reads; and `comments.expand_mentions`/`create_with_mentions`'
-person reads and comment write.
+Campfire listing and line reads; `comments.expand_mentions`/`create_with_mentions`'
+person reads and comment write; and `reports.upcoming_merged`/`my_upcoming_schedule_merged`'
+one upcoming-schedule read.
 
 ## Bring your own executor
 

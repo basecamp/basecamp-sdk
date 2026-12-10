@@ -162,7 +162,7 @@ interface ReportsApi {
  *
  * @generated from OpenAPI spec — do not edit directly
  */
-class ReportsService(client: AccountClient) : BaseService(client), ReportsApi {
+open class ReportsService(client: AccountClient) : BaseService(client), ReportsApi {
 
     /**
      * Get the current user's own upcoming schedule: the same report as
@@ -170,7 +170,7 @@ class ReportsService(client: AccountClient) : BaseService(client), ReportsApi {
      * @param windowEndsOn Inclusive last day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    override suspend fun myUpcomingSchedule(windowStartsOn: String, windowEndsOn: String, requestOptions: RequestOptions): GetMyUpcomingScheduleResponseContent {
+    final override suspend fun myUpcomingSchedule(windowStartsOn: String, windowEndsOn: String, requestOptions: RequestOptions): GetMyUpcomingScheduleResponseContent {
         val info = OperationInfo(
             service = "Reports",
             operation = "GetMyUpcomingSchedule",
@@ -195,7 +195,7 @@ class ReportsService(client: AccountClient) : BaseService(client), ReportsApi {
      * @param options Optional query parameters and pagination control
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    override suspend fun progress(options: GetProgressReportOptions, requestOptions: RequestOptions): ListResult<TimelineEvent> {
+    final override suspend fun progress(options: GetProgressReportOptions, requestOptions: RequestOptions): ListResult<TimelineEvent> {
         val info = OperationInfo(
             service = "Reports",
             operation = "GetProgressReport",
@@ -224,7 +224,7 @@ class ReportsService(client: AccountClient) : BaseService(client), ReportsApi {
      * Because two candidates now apply, an *untyped* callable reference to
      * [progress] needs an expected type to disambiguate.
      */
-    override suspend fun progress(options: PaginationOptions?, requestOptions: RequestOptions): ListResult<TimelineEvent> =
+    final override suspend fun progress(options: PaginationOptions?, requestOptions: RequestOptions): ListResult<TimelineEvent> =
         progress(GetProgressReportOptions(maxItems = options?.maxItems, page = options?.page), requestOptions)
 
     /**
@@ -244,7 +244,7 @@ class ReportsService(client: AccountClient) : BaseService(client), ReportsApi {
      *   path is the one this call's path parameters build.
      * @param requestOptions Per-call options carried to the transport on the request this call makes
      */
-    override suspend fun progressPage(options: GetProgressReportPageOptions?, continuation: String?, requestOptions: RequestOptions): Page<TimelineEvent> {
+    final override suspend fun progressPage(options: GetProgressReportPageOptions?, continuation: String?, requestOptions: RequestOptions): Page<TimelineEvent> {
         val info = OperationInfo(
             service = "Reports",
             operation = "GetProgressReport",
@@ -269,7 +269,7 @@ class ReportsService(client: AccountClient) : BaseService(client), ReportsApi {
      * @param windowEndsOn Inclusive last day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    override suspend fun upcoming(windowStartsOn: String, windowEndsOn: String, requestOptions: RequestOptions): GetUpcomingScheduleResponseContent {
+    final override suspend fun upcoming(windowStartsOn: String, windowEndsOn: String, requestOptions: RequestOptions): GetUpcomingScheduleResponseContent {
         val info = OperationInfo(
             service = "Reports",
             operation = "GetUpcomingSchedule",
@@ -295,7 +295,7 @@ class ReportsService(client: AccountClient) : BaseService(client), ReportsApi {
      * @param options Optional query parameters and pagination control
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    override suspend fun assigned(personId: Long, options: GetAssignedTodosOptions?, requestOptions: RequestOptions): GetAssignedTodosResponseContent {
+    final override suspend fun assigned(personId: Long, options: GetAssignedTodosOptions?, requestOptions: RequestOptions): GetAssignedTodosResponseContent {
         val info = OperationInfo(
             service = "Reports",
             operation = "GetAssignedTodos",
@@ -319,7 +319,7 @@ class ReportsService(client: AccountClient) : BaseService(client), ReportsApi {
      * @param options Optional query parameters and pagination control
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    override suspend fun overdue(options: GetOverdueTodosOptions?, requestOptions: RequestOptions): GetOverdueTodosResponseContent {
+    final override suspend fun overdue(options: GetOverdueTodosOptions?, requestOptions: RequestOptions): GetOverdueTodosResponseContent {
         val info = OperationInfo(
             service = "Reports",
             operation = "GetOverdueTodos",
@@ -344,7 +344,7 @@ class ReportsService(client: AccountClient) : BaseService(client), ReportsApi {
      * @param options Optional query parameters and pagination control
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    override suspend fun personProgress(personId: Long, options: GetPersonProgressOptions, requestOptions: RequestOptions): PersonProgressResult {
+    final override suspend fun personProgress(personId: Long, options: GetPersonProgressOptions, requestOptions: RequestOptions): PersonProgressResult {
         val info = OperationInfo(
             service = "Reports",
             operation = "GetPersonProgress",
@@ -381,7 +381,7 @@ class ReportsService(client: AccountClient) : BaseService(client), ReportsApi {
      * Because two candidates now apply, an *untyped* callable reference to
      * [personProgress] needs an expected type to disambiguate.
      */
-    override suspend fun personProgress(personId: Long, options: PaginationOptions?, requestOptions: RequestOptions): PersonProgressResult =
+    final override suspend fun personProgress(personId: Long, options: PaginationOptions?, requestOptions: RequestOptions): PersonProgressResult =
         personProgress(personId, GetPersonProgressOptions(maxItems = options?.maxItems, page = options?.page), requestOptions)
 
     /**
@@ -402,7 +402,7 @@ class ReportsService(client: AccountClient) : BaseService(client), ReportsApi {
      *   path is the one this call's path parameters build.
      * @param requestOptions Per-call options carried to the transport on the request this call makes
      */
-    override suspend fun personProgressPage(personId: Long, options: GetPersonProgressPageOptions?, continuation: String?, requestOptions: RequestOptions): PersonProgressPageResult {
+    final override suspend fun personProgressPage(personId: Long, options: GetPersonProgressPageOptions?, continuation: String?, requestOptions: RequestOptions): PersonProgressPageResult {
         val info = OperationInfo(
             service = "Reports",
             operation = "GetPersonProgress",

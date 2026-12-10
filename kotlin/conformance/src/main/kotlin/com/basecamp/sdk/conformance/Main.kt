@@ -4,6 +4,7 @@ import com.basecamp.sdk.*
 import com.basecamp.sdk.generated.*
 import com.basecamp.sdk.generated.models.*
 import com.basecamp.sdk.generated.services.*
+import com.basecamp.sdk.services.MergedUpcomingSchedule
 import com.basecamp.sdk.services.RecordingRef
 import com.basecamp.sdk.services.RecordingSummary
 import com.basecamp.sdk.services.UploadedAttachment
@@ -179,6 +180,29 @@ private fun summarizeUpcoming(envelope: GetUpcomingScheduleResponseContent): Jso
         put("assignable_completion_url", assignable.completionUrl)
     }
 }
+
+/**
+ * Flattens a merged upcoming schedule into top-level scalars, for the same
+ * reason as [summarizeUpcoming]. `order` is each merged entry as
+ * `<id>/<comments_count>`: the fixtures keep comments_count unique per element,
+ * so it tells apart two occurrences that share an id. Every value comes off the
+ * SDK's own model.
+ */
+private fun summarizeMergedUpcoming(merged: MergedUpcomingSchedule): JsonElement = buildJsonObject {
+    put("schedule_entries_count", merged.scheduleEntries.size)
+    put("order", merged.scheduleEntries.joinToString(",") { "${it.id}/${it.commentsCount}" })
+    put("assignables_count", merged.assignables.size)
+    put("assignable_ids", merged.assignables.joinToString(",") { it.id.toString() })
+}
+
+/**
+ * The window a merged-upcoming case names in its queryParams. Unlike the fixed
+ * [UPCOMING_WINDOW_START] the raw read is dispatched with, these cases need the
+ * case's own value: one of them sends a malformed start the composite must refuse.
+ */
+private fun TestCase.windowParam(name: String): String =
+    queryParams?.get(name)?.asString()
+        ?: throw IllegalArgumentException("case ${this.name} names no queryParams.$name")
 
 /** Exposes representative decoded template-library fields as portable scalars. */
 private fun summarizeTemplateLibraryTodolists(library: TemplateLibraryTodolists): JsonElement = buildJsonObject {
@@ -2727,6 +2751,20 @@ private suspend fun dispatchOperation(tc: TestCase, account: AccountClient): Dis
         "GetMyUpcomingSchedule" -> {
             account.reports.myUpcomingSchedule(UPCOMING_WINDOW_START, UPCOMING_WINDOW_END)
             DispatchResult()
+        }
+
+        // SPEC §18 "Merged Upcoming Schedule": the window comes from the case,
+        // since the bad-window case's refusal is what it tests.
+        "ReportsUpcomingMerged" -> {
+            val merged = account.reports.upcomingMerged(
+                tc.windowParam("window_starts_on"), tc.windowParam("window_ends_on"))
+            DispatchResult(resultJson = summarizeMergedUpcoming(merged))
+        }
+
+        "ReportsMyUpcomingScheduleMerged" -> {
+            val merged = account.reports.myUpcomingScheduleMerged(
+                tc.windowParam("window_starts_on"), tc.windowParam("window_ends_on"))
+            DispatchResult(resultJson = summarizeMergedUpcoming(merged))
         }
 
         else ->

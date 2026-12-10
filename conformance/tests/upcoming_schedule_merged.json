@@ -1,0 +1,600 @@
+[
+  {
+    "name": "upcoming-merged: both entry arrays merge into one list in bc3's upcoming-first order",
+    "description": "GetUpcomingSchedule answers non-recurring entries and recurring occurrences in two arrays, each sorted on its own (bc3 app/controllers/concerns/upcoming_schedule.rb). The merge orders them by the key bc3's Recording::Scheduled#upcoming_first_key uses when it merges entries with occurrences (app/models/recording/scheduled.rb): items that started before the window's first day go last; then the start as an instant, a bare all-day date being midnight UTC, the API host's zone; then id. Here: 60 is all-day on the window's first day, so not before it; 700 starts 2026-05-31T23:00-02:00, which is 2026-06-01T01:00Z, so not before it either, on the UTC date; 250's +02:00 start is 09:00Z, before 300's 10:00Z, though its text sorts after; occurrence 150 at 00:00Z ties all-day entry 200's midnight and wins on id; the two occurrences of 500 share an id and keep their own starts; 100 and 50 started before the window and go last, in start order. Assignables are returned as they arrived. The runner returns a flat summary of the merged result, since Go and TypeScript resolve a responseBody path as a top-level key only: `order` is each merged entry as `<id>/<comments_count>` joined by commas, read back through the SDK's own model. comments_count is unique per element in these fixtures, so it tells apart two occurrences that share an id, which id alone cannot.",
+    "operation": "ReportsUpcomingMerged",
+    "method": "GET",
+    "path": "/reports/schedules/upcoming.json",
+    "queryParams": {
+      "window_starts_on": "2026-06-01",
+      "window_ends_on": "2026-06-30"
+    },
+    "mockResponses": [
+      {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "schedule_entries": [
+            {
+              "id": 100,
+              "status": "active",
+              "visible_to_clients": false,
+              "url": "https://3.basecampapi.com/999/buckets/2085958499/schedule_entries/100.json",
+              "app_url": "https://3.basecamp.com/999/buckets/2085958499/schedule_entries/100",
+              "type": "ScheduleEntry",
+              "summary": "Offsite",
+              "all_day": false,
+              "recurring": false,
+              "starts_at": "2026-05-30T09:00:00.000Z",
+              "ends_at": "2026-06-02T09:00:00.000Z",
+              "creator": {
+                "id": 1049715914,
+                "name": "Victor Cooper",
+                "avatar_url": "https://3.basecampapi.com/999/people/1049715914/avatar"
+              },
+              "participants": [],
+              "bucket": {
+                "id": 2085958499,
+                "name": "The Leto Laptop"
+              },
+              "comments_count": 1
+            },
+            {
+              "id": 50,
+              "status": "active",
+              "visible_to_clients": false,
+              "url": "https://3.basecampapi.com/999/buckets/2085958499/schedule_entries/50.json",
+              "app_url": "https://3.basecamp.com/999/buckets/2085958499/schedule_entries/50",
+              "type": "ScheduleEntry",
+              "summary": "Conference",
+              "all_day": true,
+              "recurring": false,
+              "starts_at": "2026-05-31",
+              "ends_at": "2026-06-01",
+              "creator": {
+                "id": 1049715914,
+                "name": "Victor Cooper",
+                "avatar_url": "https://3.basecampapi.com/999/people/1049715914/avatar"
+              },
+              "participants": [],
+              "bucket": {
+                "id": 2085958499,
+                "name": "The Leto Laptop"
+              },
+              "comments_count": 2
+            },
+            {
+              "id": 60,
+              "status": "active",
+              "visible_to_clients": false,
+              "url": "https://3.basecampapi.com/999/buckets/2085958499/schedule_entries/60.json",
+              "app_url": "https://3.basecamp.com/999/buckets/2085958499/schedule_entries/60",
+              "type": "ScheduleEntry",
+              "summary": "Kickoff day",
+              "all_day": true,
+              "recurring": false,
+              "starts_at": "2026-06-01",
+              "ends_at": "2026-06-01",
+              "creator": {
+                "id": 1049715914,
+                "name": "Victor Cooper",
+                "avatar_url": "https://3.basecampapi.com/999/people/1049715914/avatar"
+              },
+              "participants": [],
+              "bucket": {
+                "id": 2085958499,
+                "name": "The Leto Laptop"
+              },
+              "comments_count": 3
+            },
+            {
+              "id": 300,
+              "status": "active",
+              "visible_to_clients": false,
+              "url": "https://3.basecampapi.com/999/buckets/2085958499/schedule_entries/300.json",
+              "app_url": "https://3.basecamp.com/999/buckets/2085958499/schedule_entries/300",
+              "type": "ScheduleEntry",
+              "summary": "Review",
+              "all_day": false,
+              "recurring": false,
+              "starts_at": "2026-06-03T10:00:00.000Z",
+              "ends_at": "2026-06-03T11:00:00.000Z",
+              "creator": {
+                "id": 1049715914,
+                "name": "Victor Cooper",
+                "avatar_url": "https://3.basecampapi.com/999/people/1049715914/avatar"
+              },
+              "participants": [],
+              "bucket": {
+                "id": 2085958499,
+                "name": "The Leto Laptop"
+              },
+              "comments_count": 4
+            },
+            {
+              "id": 200,
+              "status": "active",
+              "visible_to_clients": false,
+              "url": "https://3.basecampapi.com/999/buckets/2085958499/schedule_entries/200.json",
+              "app_url": "https://3.basecamp.com/999/buckets/2085958499/schedule_entries/200",
+              "type": "ScheduleEntry",
+              "summary": "Holiday",
+              "all_day": true,
+              "recurring": false,
+              "starts_at": "2026-06-10",
+              "ends_at": "2026-06-10",
+              "creator": {
+                "id": 1049715914,
+                "name": "Victor Cooper",
+                "avatar_url": "https://3.basecampapi.com/999/people/1049715914/avatar"
+              },
+              "participants": [],
+              "bucket": {
+                "id": 2085958499,
+                "name": "The Leto Laptop"
+              },
+              "comments_count": 5
+            }
+          ],
+          "recurring_schedule_entry_occurrences": [
+            {
+              "id": 700,
+              "status": "active",
+              "visible_to_clients": false,
+              "url": "https://3.basecampapi.com/999/buckets/2085958499/schedule_entries/700.json",
+              "app_url": "https://3.basecamp.com/999/buckets/2085958499/schedule_entries/700",
+              "type": "ScheduleEntry",
+              "summary": "Late call",
+              "all_day": false,
+              "recurring": true,
+              "starts_at": "2026-05-31T23:00:00.000-02:00",
+              "ends_at": "2026-06-01T00:00:00.000-02:00",
+              "creator": {
+                "id": 1049715914,
+                "name": "Victor Cooper",
+                "avatar_url": "https://3.basecampapi.com/999/people/1049715914/avatar"
+              },
+              "participants": [],
+              "bucket": {
+                "id": 2085958499,
+                "name": "The Leto Laptop"
+              },
+              "comments_count": 10
+            },
+            {
+              "id": 500,
+              "status": "active",
+              "visible_to_clients": false,
+              "url": "https://3.basecampapi.com/999/buckets/2085958499/schedule_entries/500.json",
+              "app_url": "https://3.basecamp.com/999/buckets/2085958499/schedule_entries/500",
+              "type": "ScheduleEntry",
+              "summary": "Standup",
+              "all_day": false,
+              "recurring": true,
+              "starts_at": "2026-06-02T15:00:00.000Z",
+              "ends_at": "2026-06-02T15:30:00.000Z",
+              "creator": {
+                "id": 1049715914,
+                "name": "Victor Cooper",
+                "avatar_url": "https://3.basecampapi.com/999/people/1049715914/avatar"
+              },
+              "participants": [],
+              "bucket": {
+                "id": 2085958499,
+                "name": "The Leto Laptop"
+              },
+              "comments_count": 6
+            },
+            {
+              "id": 250,
+              "status": "active",
+              "visible_to_clients": false,
+              "url": "https://3.basecampapi.com/999/buckets/2085958499/schedule_entries/250.json",
+              "app_url": "https://3.basecamp.com/999/buckets/2085958499/schedule_entries/250",
+              "type": "ScheduleEntry",
+              "summary": "Berlin sync",
+              "all_day": false,
+              "recurring": true,
+              "starts_at": "2026-06-03T11:00:00.000+02:00",
+              "ends_at": "2026-06-03T12:00:00.000+02:00",
+              "creator": {
+                "id": 1049715914,
+                "name": "Victor Cooper",
+                "avatar_url": "https://3.basecampapi.com/999/people/1049715914/avatar"
+              },
+              "participants": [],
+              "bucket": {
+                "id": 2085958499,
+                "name": "The Leto Laptop"
+              },
+              "comments_count": 7
+            },
+            {
+              "id": 500,
+              "status": "active",
+              "visible_to_clients": false,
+              "url": "https://3.basecampapi.com/999/buckets/2085958499/schedule_entries/500.json",
+              "app_url": "https://3.basecamp.com/999/buckets/2085958499/schedule_entries/500",
+              "type": "ScheduleEntry",
+              "summary": "Standup",
+              "all_day": false,
+              "recurring": true,
+              "starts_at": "2026-06-09T15:00:00.000Z",
+              "ends_at": "2026-06-09T15:30:00.000Z",
+              "creator": {
+                "id": 1049715914,
+                "name": "Victor Cooper",
+                "avatar_url": "https://3.basecampapi.com/999/people/1049715914/avatar"
+              },
+              "participants": [],
+              "bucket": {
+                "id": 2085958499,
+                "name": "The Leto Laptop"
+              },
+              "comments_count": 8
+            },
+            {
+              "id": 150,
+              "status": "active",
+              "visible_to_clients": false,
+              "url": "https://3.basecampapi.com/999/buckets/2085958499/schedule_entries/150.json",
+              "app_url": "https://3.basecamp.com/999/buckets/2085958499/schedule_entries/150",
+              "type": "ScheduleEntry",
+              "summary": "Midnight check",
+              "all_day": false,
+              "recurring": true,
+              "starts_at": "2026-06-10T00:00:00.000Z",
+              "ends_at": "2026-06-10T00:30:00.000Z",
+              "creator": {
+                "id": 1049715914,
+                "name": "Victor Cooper",
+                "avatar_url": "https://3.basecampapi.com/999/people/1049715914/avatar"
+              },
+              "participants": [],
+              "bucket": {
+                "id": 2085958499,
+                "name": "The Leto Laptop"
+              },
+              "comments_count": 9
+            }
+          ],
+          "assignables": [
+            {
+              "id": 9002,
+              "status": "active",
+              "visible_to_clients": false,
+              "url": "https://3.basecampapi.com/999/buckets/2085958499/todos/9002.json",
+              "app_url": "https://3.basecamp.com/999/buckets/2085958499/todos/9002",
+              "starts_on": "2026-06-12",
+              "due_on": "2026-06-12",
+              "type": "todo",
+              "content": "Ship the hardware",
+              "assignees": [
+                {
+                  "id": 1049715915,
+                  "name": "Steve Marsh",
+                  "avatar_url": "https://3.basecampapi.com/999/people/1049715915/avatar"
+                }
+              ],
+              "bucket": {
+                "id": 2085958499,
+                "name": "The Leto Laptop"
+              },
+              "parent": {
+                "id": 1069479520,
+                "title": "Launch: Hardware"
+              },
+              "completion_url": "https://3.basecampapi.com/999/buckets/2085958499/todos/1069479525/completion.json",
+              "completed": true,
+              "repeating": false,
+              "completion": {
+                "created_at": "2026-06-09T15:04:05.000Z",
+                "creator": {
+                  "id": 1049715915,
+                  "name": "Steve Marsh",
+                  "avatar_url": "https://3.basecampapi.com/999/people/1049715915/avatar"
+                }
+              },
+              "comments_count": 1
+            },
+            {
+              "id": 9001,
+              "status": "active",
+              "visible_to_clients": false,
+              "url": "https://3.basecampapi.com/999/buckets/2085958499/todos/9001.json",
+              "app_url": "https://3.basecamp.com/999/buckets/2085958499/todos/9001",
+              "starts_on": "2026-06-02",
+              "due_on": "2026-06-05",
+              "type": "todo",
+              "content": "Ship the hardware",
+              "assignees": [
+                {
+                  "id": 1049715915,
+                  "name": "Steve Marsh",
+                  "avatar_url": "https://3.basecampapi.com/999/people/1049715915/avatar"
+                }
+              ],
+              "bucket": {
+                "id": 2085958499,
+                "name": "The Leto Laptop"
+              },
+              "parent": {
+                "id": 1069479520,
+                "title": "Launch: Hardware"
+              },
+              "completion_url": "https://3.basecampapi.com/999/buckets/2085958499/todos/1069479525/completion.json",
+              "completed": true,
+              "repeating": false,
+              "completion": {
+                "created_at": "2026-06-09T15:04:05.000Z",
+                "creator": {
+                  "id": 1049715915,
+                  "name": "Steve Marsh",
+                  "avatar_url": "https://3.basecampapi.com/999/people/1049715915/avatar"
+                }
+              },
+              "comments_count": 1
+            }
+          ]
+        }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "noError"
+      },
+      {
+        "type": "requestCount",
+        "expected": 1
+      },
+      {
+        "type": "requestMethod",
+        "expected": "GET"
+      },
+      {
+        "type": "requestPath",
+        "expected": "/999/reports/schedules/upcoming.json"
+      },
+      {
+        "type": "requestQueryParam",
+        "path": "window_starts_on",
+        "expected": "2026-06-01"
+      },
+      {
+        "type": "requestQueryParam",
+        "path": "window_ends_on",
+        "expected": "2026-06-30"
+      },
+      {
+        "type": "responseBody",
+        "path": "schedule_entries_count",
+        "expected": 10
+      },
+      {
+        "type": "responseBody",
+        "path": "order",
+        "expected": "60/3,700/10,500/6,250/7,300/4,500/8,150/9,200/5,100/1,50/2"
+      },
+      {
+        "type": "responseBody",
+        "path": "assignables_count",
+        "expected": 2
+      },
+      {
+        "type": "responseBody",
+        "path": "assignable_ids",
+        "expected": "9002,9001"
+      }
+    ],
+    "tags": [
+      "reports",
+      "schedules",
+      "composite"
+    ]
+  },
+  {
+    "name": "my-upcoming-merged: the person's own upcoming schedule merges the same way",
+    "description": "GetMyUpcomingSchedule answers the same three arrays as GetUpcomingSchedule. With no non-recurring entry in the window, the merged list is the occurrences alone, both occurrences of one entry kept under their shared id. The runner returns a flat summary of the merged result, since Go and TypeScript resolve a responseBody path as a top-level key only: `order` is each merged entry as `<id>/<comments_count>` joined by commas, read back through the SDK's own model. comments_count is unique per element in these fixtures, so it tells apart two occurrences that share an id, which id alone cannot.",
+    "operation": "ReportsMyUpcomingScheduleMerged",
+    "method": "GET",
+    "path": "/my/schedules/upcoming.json",
+    "queryParams": {
+      "window_starts_on": "2026-06-01",
+      "window_ends_on": "2026-06-30"
+    },
+    "mockResponses": [
+      {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "schedule_entries": [],
+          "recurring_schedule_entry_occurrences": [
+            {
+              "id": 800,
+              "status": "active",
+              "visible_to_clients": false,
+              "url": "https://3.basecampapi.com/999/buckets/2085958499/schedule_entries/800.json",
+              "app_url": "https://3.basecamp.com/999/buckets/2085958499/schedule_entries/800",
+              "type": "ScheduleEntry",
+              "summary": "Standup",
+              "all_day": false,
+              "recurring": true,
+              "starts_at": "2026-06-04T08:00:00.000Z",
+              "ends_at": "2026-06-04T08:15:00.000Z",
+              "creator": {
+                "id": 1049715914,
+                "name": "Victor Cooper",
+                "avatar_url": "https://3.basecampapi.com/999/people/1049715914/avatar"
+              },
+              "participants": [],
+              "bucket": {
+                "id": 2085958499,
+                "name": "The Leto Laptop"
+              },
+              "comments_count": 1
+            },
+            {
+              "id": 800,
+              "status": "active",
+              "visible_to_clients": false,
+              "url": "https://3.basecampapi.com/999/buckets/2085958499/schedule_entries/800.json",
+              "app_url": "https://3.basecamp.com/999/buckets/2085958499/schedule_entries/800",
+              "type": "ScheduleEntry",
+              "summary": "Standup",
+              "all_day": false,
+              "recurring": true,
+              "starts_at": "2026-06-11T08:00:00.000Z",
+              "ends_at": "2026-06-11T08:15:00.000Z",
+              "creator": {
+                "id": 1049715914,
+                "name": "Victor Cooper",
+                "avatar_url": "https://3.basecampapi.com/999/people/1049715914/avatar"
+              },
+              "participants": [],
+              "bucket": {
+                "id": 2085958499,
+                "name": "The Leto Laptop"
+              },
+              "comments_count": 2
+            }
+          ],
+          "assignables": []
+        }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "noError"
+      },
+      {
+        "type": "requestCount",
+        "expected": 1
+      },
+      {
+        "type": "requestMethod",
+        "expected": "GET"
+      },
+      {
+        "type": "requestPath",
+        "expected": "/999/my/schedules/upcoming.json"
+      },
+      {
+        "type": "requestQueryParam",
+        "path": "window_starts_on",
+        "expected": "2026-06-01"
+      },
+      {
+        "type": "requestQueryParam",
+        "path": "window_ends_on",
+        "expected": "2026-06-30"
+      },
+      {
+        "type": "responseBody",
+        "path": "schedule_entries_count",
+        "expected": 2
+      },
+      {
+        "type": "responseBody",
+        "path": "order",
+        "expected": "800/1,800/2"
+      },
+      {
+        "type": "responseBody",
+        "path": "assignables_count",
+        "expected": 0
+      },
+      {
+        "type": "responseBody",
+        "path": "assignable_ids",
+        "expected": ""
+      }
+    ],
+    "tags": [
+      "reports",
+      "schedules",
+      "composite"
+    ]
+  },
+  {
+    "name": "upcoming-merged-bad-window: a window start that is not a YYYY-MM-DD date is refused before any request",
+    "description": "The merge reads window_starts_on to tell what started before the window, so it needs the start as a calendar date. One that is not YYYY-MM-DD is a usage error before any request, rather than a request whose answer the merge could not order.",
+    "operation": "ReportsUpcomingMerged",
+    "method": "GET",
+    "path": "/reports/schedules/upcoming.json",
+    "queryParams": {
+      "window_starts_on": "June 1, 2026",
+      "window_ends_on": "2026-06-30"
+    },
+    "mockResponses": [
+      {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "schedule_entries": [],
+          "recurring_schedule_entry_occurrences": [],
+          "assignables": []
+        }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 0
+      },
+      {
+        "type": "errorCode",
+        "expected": "usage"
+      }
+    ],
+    "tags": [
+      "reports",
+      "schedules",
+      "composite",
+      "refusal"
+    ]
+  },
+  {
+    "name": "upcoming-merged-error: the read's error is the composite's error",
+    "description": "The composite makes the one generated read and merges nothing when it fails: a 404 is not_found, after exactly one request.",
+    "operation": "ReportsUpcomingMerged",
+    "method": "GET",
+    "path": "/reports/schedules/upcoming.json",
+    "queryParams": {
+      "window_starts_on": "2026-06-01",
+      "window_ends_on": "2026-06-30"
+    },
+    "mockResponses": [
+      {
+        "status": 404,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "error": "Not found"
+        }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 1
+      },
+      {
+        "type": "errorCode",
+        "expected": "not_found"
+      }
+    ],
+    "tags": [
+      "reports",
+      "schedules",
+      "composite",
+      "error"
+    ]
+  }
+]

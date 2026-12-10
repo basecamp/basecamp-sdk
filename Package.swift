@@ -830,6 +830,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Models/UpcomingAssignableParent.swift",
             "Generated/Models/UpcomingScheduleBucket.swift", "Generated/Models/UpcomingScheduleEntry.swift",
             "Generated/Models/UpcomingSchedulePerson.swift", "Generated/Services/ReportsService.swift",
+            "ReportsServiceExtensions.swift",
         ],
         [
             "BasecampSDKCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",

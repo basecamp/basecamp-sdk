@@ -12,6 +12,7 @@ from basecamp.services.recordings import (
     RecordingsService,
     RecordingSummary,
 )
+from basecamp.services.reports import AsyncReportsService, ReportsService
 from basecamp.services.schedules import (
     AsyncScheduleEntryEdit,
     AsyncSchedulesService,
@@ -42,6 +43,8 @@ __all__ = [
     "AsyncDocumentsService",
     "DocumentEdit",
     "AsyncDocumentEdit",
+    "ReportsService",
+    "AsyncReportsService",
     "SchedulesService",
     "AsyncSchedulesService",
     "ScheduleEntryEdit",

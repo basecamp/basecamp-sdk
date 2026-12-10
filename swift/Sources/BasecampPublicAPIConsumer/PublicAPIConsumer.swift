@@ -105,6 +105,19 @@ public enum PublicAPIConsumer {
         }
     }
 
+    /// The merged upcoming schedule (SPEC §18): the composite and its result
+    /// type must be reachable through a plain `import Basecamp`.
+    public static func mergedUpcomingOrder(
+        account: AccountClient, windowStartsOn: String, windowEndsOn: String
+    ) async throws -> [(id: Int, startsAt: FlexibleTime)] {
+        let merged: MergedUpcomingSchedule = try await account.reports.upcomingMerged(
+            windowStartsOn: windowStartsOn, windowEndsOn: windowEndsOn)
+        let mine = try await account.reports.myUpcomingScheduleMerged(
+            windowStartsOn: windowStartsOn, windowEndsOn: windowEndsOn, requestOptions: RequestOptions())
+        _ = MergedUpcomingSchedule(scheduleEntries: mine.scheduleEntries, assignables: mine.assignables)
+        return merged.scheduleEntries.map { ($0.id, $0.startsAt) }
+    }
+
     /// The write side, plus the pure helper underneath it.
     public static func commentMentioning(
         account: AccountClient, recordingId: Int, content: String, personIds: [Int]

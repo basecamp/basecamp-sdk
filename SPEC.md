@@ -4331,6 +4331,7 @@ Current composites:
 - **Cards** `update` (merge-safe) — see §5 "Merge-Safe Write Surface (Cards)". The raw path is `updateVerbatim`.
 - **Recordings** `MoveAndWait` and `CopyAndWait` (Go only, so far) — start a move or copy once and poll `GetFiling` until it settles; see Appendix F "Filing Waits".
 - **Attachments** `upload` — `createDirectUpload` then `uploadDirectUpload`, the PUT addressed by sgid on the client's origin; see "Attachment Uploads" below.
+- **Reports** `upcomingMerged` and `myUpcomingScheduleMerged` — one generated read of the upcoming schedule, its entries and recurring occurrences merged into one list in bc3's upcoming-first order; see "Merged Upcoming Schedule" below.
 - **Uploads** `download` — composes the generated `get` (GetUpload) with the client-level `downloadURL` primitive (§14), erroring when the upload carries no `download_url`; the result's filename prefers the upload metadata's `filename`.
 
 **Body compaction is not relaxed for composites.** A composite never sends `{"field": null}` to express "clear" (§18 rule). Where a server accepts a blank-cast — as BC3 does for `due_on`, which it casts to nil and which a server test pins — the **empty string** is the clear encoding, and it is the only one all seven SDKs can express identically: six strip nulls structurally before the wire (Python `_compact`, Ruby `compact_params`, Kotlin `?.let`, TypeScript's `JSON.stringify` dropping `undefined`, Swift `encodeIfPresent`, Rust `skip_serializing_if = "Option::is_none"`), but none of them strip `""`. The spec marks each request member that takes this clear on a partial update with `@basecampClearable` (`x-basecamp-clearable` in OpenAPI): today the `due_on` of `UpdateCard`, `UpdateCardStep` and `UpdateSubtask`. A generator whose type for such a member cannot spell `""` gives it a type that can; Rust's is `DateChange`, so its generated requests send the clear themselves and need no hand-marshaled body.
@@ -4364,6 +4365,25 @@ There is no server-side type or size refusal to map, and the SDK invents none. b
 The PUT is idempotent with that header, so §7 resends it, each time from byte zero and with the same header, which needs a source it can open again (`RequestBody`'s `open`). Ruby is the exception, as it is for its other raw bodies: it sends the PUT once and raises what it answered, carrying the upload's sgid, content type and `Content-MD5` on the error, so a caller can resend with `upload_direct_upload`, the same bytes and that header. Cancellation is the language's own and leaves the staged attachment for bc3 to delete after 30 days.
 
 ---
+
+### Merged Upcoming Schedule `[conformance]`
+
+`GetUpcomingSchedule` and `GetMyUpcomingSchedule` answer three arrays: `schedule_entries` (entries without a recurrence), `recurring_schedule_entry_occurrences` (one element per occurrence of a repeating entry in the window) and `assignables`. bc3 sorts each array on its own (`app/controllers/concerns/upcoming_schedule.rb`), so a caller that reads only `schedule_entries` loses every repeating event, and one that concatenates the two gets a list out of start order. bc3's own web calendar endpoint (`/my/schedules/display.json`) answers the entries and occurrences as one `schedule_entries` list (`Recording::Scheduled#schedule_entries_and_occurrences`, `app/models/recording/scheduled.rb`). Every SDK ships that merge as a composite over each operation:
+
+- `reports.upcomingMerged(windowStartsOn, windowEndsOn, requestOptions?)` over `GetUpcomingSchedule`, and `reports.myUpcomingScheduleMerged(…)` over `GetMyUpcomingSchedule`, in each language's case (Go `UpcomingScheduleMerged`/`MyUpcomingScheduleMerged`; Ruby and Python `upcoming_merged`/`my_upcoming_schedule_merged`; Rust `upcoming_merged`/`my_upcoming_schedule_merged`). The raw methods keep their names (rule 6 does not apply: the composite takes no existing name).
+- Each makes exactly the one generated read, with the caller's request options and cache policy (rule 7; a read-only composite), its hooks seeing that operation under its own identity (rule 3). A failed read is the composite's error, unchanged.
+- It answers `{schedule_entries, assignables}` (the language's `MergedUpcomingSchedule` where it types results): `schedule_entries` the two entry arrays merged, each element the generated `UpcomingScheduleEntry` exactly as decoded, and `assignables` the read's own, in wire order. Nothing is deduplicated: every occurrence of one repeating entry carries that entry's `id` (bc3 builds each with `Recording.instantiate` of the parent's attributes, `app/models/recording/recurrable.rb`), so an element's identity in the merged list is `id` with `starts_at`, never `id` alone.
+
+**Order.** The merged list is sorted by the key bc3 uses whenever it orders a merge of entries with occurrences, `Recording::Scheduled#upcoming_first_key` (read at bc3 `29d4659b`):
+
+1. whether the element started before the window: the UTC calendar date of its `starts_at` is earlier than `windowStartsOn` (`started_before_window?`). Those that did sort after all that did not;
+2. `starts_at` as an instant. A bare date (an all-day element) is midnight UTC on that date, as `in_time_zone` reads it on the API host, which renders in UTC; a timestamp with an offset is compared as the instant it names, never as text;
+3. `id`, ascending;
+4. position in the read, `schedule_entries` before `recurring_schedule_entry_occurrences`, each in wire order. bc3 needs no fourth key because a recording is either recurring or not, and two occurrences of one entry differ in start; the SDKs write it so the order is total in every language, whatever its sort's stability.
+
+That key is a port, with one departure: bc3 applies it only when its calendar card asks for the first few items (`merge_entries_and_occurrences` under a `limit`); without a limit it concatenates entries and occurrences and leaves the order to the client, and bc3-ios sorts the result by `starts_at` alone. The SDK applies the key always, so the merged list is ordered the same way at every length. It is upcoming-first, not the report's own chronological wire order (`chronological_schedule_entries`, where an item under way when the window opens comes first): an app replacing the web calendar read keeps the web's order.
+
+The composite parses `windowStartsOn` as `YYYY-MM-DD` (a real calendar date) before any request, and refuses anything else as `usage`. It judges `windowEndsOn` no further than the raw method does (Go's wrapper already refuses a malformed one; elsewhere the server does). A missing or non-array envelope member, or a `starts_at` that is neither a date nor a timestamp with an offset, fails the call with the SDK's decode error rather than merging what is there or sorting the element somewhere. Conformance: `upcoming_schedule_merged.json`.
 
 ## §19. Conformance Testing
 
@@ -4509,6 +4529,7 @@ the category slug is the filename (basename, `_` written as `-`).
 | todolists-read | `todolists_read.json` | §5 Merge-Safe Write Surface (Todolists) — the flat read shape the composites read through |
 | todolists-write | `todolists_write.json` | §5 Merge-Safe Write Surface (Todolists), §18 Hand-Written Composite Methods |
 | todos-write | `todos_write.json` | §5 Merge-Safe Write Surface (Todos), §18 Hand-Written Composite Methods |
+| upcoming-schedule-merged | `upcoming_schedule_merged.json` | §18 Hand-Written Composite Methods, Merged Upcoming Schedule |
 | upcoming-schedule | `upcoming_schedule.json` | §10 Type Fidelity — the reduced calendar projection `GetUpcomingSchedule` renders, distinct from the shared `ScheduleEntry` shape |
 | uploads-download | `uploads_download.json` | §14 Download, §18 Hand-Written Composite Methods |
 | uploads-write | `uploads_write.json` | §5 Merge-Safe Write Surface (Cards, Uploads), §18 Hand-Written Composite Methods, §10 Type Fidelity, §6 Error Taxonomy (507 → limit_exceeded) |
@@ -7533,6 +7554,7 @@ what `make doc-constants-check` asserts — not a case-by-case index.
 | `todolists_read.json` | list-read / group-read / group-list-read (one flat shape decodes for both variants) | §5 (Todolists) |
 | `cards_write.json` | Presence-aware update composite (5 cases: unaddressed fields stay off the wire, verbatim raw path, explicit `due_on` clear as `""`, explicit empty content/assignees) | §5 (Cards), §18 |
 | `schedule_entries_write.json` | Carve-out-aware replace/update/edit triad, plus the create-side #641 fields (14 cases: omission-preserves and explicit-clear pairs for `participant_ids`/`url`/`highlighted`, edit-touched vs edit-untouched, a recurring or another entry's read refused before any PUT, `url`/`highlighted`/`status` present-when-set vs absent-when-unset on `CreateScheduleEntry`, and a bare all-day date on create) | §5 (Schedule Entries), §18 |
+| `upcoming_schedule_merged.json` | ReportsUpcomingMerged and ReportsMyUpcomingScheduleMerged: one read, entries and occurrences merged in bc3's upcoming-first order (started-before-window last, then start as an instant with a bare date at midnight UTC, then id), occurrences sharing an id kept apart, assignables untouched; a malformed window start refused before any request; the read's 404 passed through (4 cases) | §18 |
 | `upcoming_schedule.json` | The reduced calendar projection: entry, recurring occurrence, assignable, empty envelope (4 cases) | §10 (Type Fidelity) |
 | `search.json` | The polymorphic search projection: the generic recording envelope plus all four special branches, and the file-attachment branch in isolation (2 cases) | §10 (Type Fidelity) |
 | `template_library.json` | Per-kind library reads, card table template creation, copy creation, completed-copy decoding for both kinds, and people-confirmation validation (8 cases) | §3, §6, §10, §11 |

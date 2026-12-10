@@ -546,6 +546,24 @@ UPCOMING_WINDOW_END = "2026-06-30"
 _UPLOAD_VERSION_WRITE_FIELDS = ("base_name", "description", "notify", "subscriptions")
 
 
+def _summarize_upcoming_merged(merged: dict) -> dict:
+    """Flatten the merged upcoming schedule into top-level scalars.
+
+    Read back through what the composite returned (Python's model is the
+    decoded dict). `order` is each merged entry as "<id>/<comments_count>":
+    occurrences of one entry share an id, and comments_count is unique per
+    element in the fixtures, so it tells two occurrences apart.
+    """
+    entries = merged["schedule_entries"]
+    assignables = merged["assignables"]
+    return {
+        "schedule_entries_count": len(entries),
+        "order": ",".join(f"{e['id']}/{e['comments_count']}" for e in entries),
+        "assignables_count": len(assignables),
+        "assignable_ids": ",".join(str(a["id"]) for a in assignables),
+    }
+
+
 def _summarize_upload_versions(versions: list) -> dict:
     """Flatten the versions array into top-level scalars.
 
@@ -1581,6 +1599,22 @@ class OperationMapper:
                     self._account.reports.upcoming(
                         window_starts_on=UPCOMING_WINDOW_START,
                         window_ends_on=UPCOMING_WINDOW_END,
+                    )
+                )
+            # The merged composites read their window from the case, unlike the
+            # raw GetUpcomingSchedule above: the bad-window case is the point.
+            case "ReportsUpcomingMerged":
+                return _summarize_upcoming_merged(
+                    self._account.reports.upcoming_merged(
+                        window_starts_on=query_params["window_starts_on"],
+                        window_ends_on=query_params["window_ends_on"],
+                    )
+                )
+            case "ReportsMyUpcomingScheduleMerged":
+                return _summarize_upcoming_merged(
+                    self._account.reports.my_upcoming_schedule_merged(
+                        window_starts_on=query_params["window_starts_on"],
+                        window_ends_on=query_params["window_ends_on"],
                     )
                 )
             case "GetTool":

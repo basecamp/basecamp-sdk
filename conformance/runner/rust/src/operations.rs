@@ -20,6 +20,7 @@ use basecamp_sdk::services::attachments::{UploadOptions, UploadSource};
 use basecamp_sdk::services::cards::UpdateCardRequest;
 use basecamp_sdk::services::documents::UpdateDocumentRequest;
 use basecamp_sdk::services::recordings::RecordingRef;
+use basecamp_sdk::services::reports::MergedUpcomingSchedule;
 use basecamp_sdk::services::schedules::UpdateScheduleEntryRequest;
 use basecamp_sdk::services::todolists::{GetTodolistOrGroupParams, UpdateTodolistRequest};
 use basecamp_sdk::services::todos::UpdateTodoRequest;
@@ -1342,6 +1343,24 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
                 .await?;
             Ok(Outcome::Json(summarize_upcoming(&result)))
         }
+        // The merged composites (SPEC §18 "Merged Upcoming Schedule") read their window
+        // from the case: the bad-window case depends on it.
+        "ReportsUpcomingMerged" => {
+            let (starts_on, ends_on) = upcoming_window(case);
+            let result = account
+                .reports()
+                .upcoming_merged(&starts_on, &ends_on)
+                .await?;
+            Ok(Outcome::Json(summarize_merged_upcoming(&result)))
+        }
+        "ReportsMyUpcomingScheduleMerged" => {
+            let (starts_on, ends_on) = upcoming_window(case);
+            let result = account
+                .reports()
+                .my_upcoming_schedule_merged(&starts_on, &ends_on)
+                .await?;
+            Ok(Outcome::Json(summarize_merged_upcoming(&result)))
+        }
 
         // --- webhooks / tools ----------------------------------------------------------
         "ListWebhooks" => list(account, case, account.webhooks().list(id("bucketId")).await).await,
@@ -1972,6 +1991,35 @@ fn summarize_upcoming(result: &GetUpcomingScheduleResponseContent) -> Value {
         summary["assignable_completion_url"] = json!(assignable.completion_url);
     }
     summary
+}
+
+/// The case's `window_starts_on` and `window_ends_on` query params, as given.
+fn upcoming_window(case: &TestCase) -> (String, String) {
+    (
+        string_param(&case.query_params, "window_starts_on"),
+        string_param(&case.query_params, "window_ends_on"),
+    )
+}
+
+fn summarize_merged_upcoming(result: &MergedUpcomingSchedule) -> Value {
+    let order = result
+        .schedule_entries
+        .iter()
+        .map(|entry| format!("{}/{}", entry.id, entry.comments_count))
+        .collect::<Vec<_>>()
+        .join(",");
+    let assignable_ids = result
+        .assignables
+        .iter()
+        .map(|assignable| assignable.id.to_string())
+        .collect::<Vec<_>>()
+        .join(",");
+    json!({
+        "schedule_entries_count": result.schedule_entries.len(),
+        "order": order,
+        "assignables_count": result.assignables.len(),
+        "assignable_ids": assignable_ids,
+    })
 }
 
 fn summarize_upload_versions(versions: &[UploadVersion]) -> Value {

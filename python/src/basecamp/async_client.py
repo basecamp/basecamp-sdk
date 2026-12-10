@@ -444,7 +444,7 @@ class AsyncAccountClient:
 
     @property
     def reports(self):
-        from basecamp.generated.services.reports import AsyncReportsService
+        from basecamp.services.reports import AsyncReportsService
 
         return self._service("reports", lambda: AsyncReportsService(self))
 

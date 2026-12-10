@@ -1190,6 +1190,23 @@ class OperationMapper
         window_starts_on: UPCOMING_WINDOW_START,
         window_ends_on: UPCOMING_WINDOW_END
       )
+    # The merged composites read their window from the case's queryParams (the
+    # bad-window case needs a start that is not a date), unlike the raw reads
+    # above, whose fixed window predates requestQueryParam.
+    when "ReportsUpcomingMerged"
+      summarize_merged_upcoming(
+        @account.reports.upcoming_merged(
+          window_starts_on: query_params["window_starts_on"],
+          window_ends_on: query_params["window_ends_on"]
+        )
+      )
+    when "ReportsMyUpcomingScheduleMerged"
+      summarize_merged_upcoming(
+        @account.reports.my_upcoming_schedule_merged(
+          window_starts_on: query_params["window_starts_on"],
+          window_ends_on: query_params["window_ends_on"]
+        )
+      )
     when "RecordingsSummarize"
       # The composite returns a plain Hash, so responseBody assertions read it
       # directly — no summarizer, unlike the list arms above.
@@ -1468,6 +1485,20 @@ class OperationMapper
   # `upcoming` hands back the parsed body verbatim — so this reads the wire keys
   # directly; the strict tiers (Swift, Kotlin) build the same summary out of
   # decoded models, which is where the contract is enforced.
+  # Flattens a merged upcoming schedule into top-level scalars: `order` is each
+  # merged entry as "<id>/<comments_count>", which tells apart two occurrences
+  # sharing an id.
+  def summarize_merged_upcoming(merged)
+    entries = merged.fetch("schedule_entries")
+    assignables = merged.fetch("assignables")
+    {
+      "schedule_entries_count" => entries.length,
+      "order" => entries.map { |entry| "#{entry["id"]}/#{entry["comments_count"]}" }.join(","),
+      "assignables_count" => assignables.length,
+      "assignable_ids" => assignables.map { |assignable| assignable["id"] }.join(",")
+    }
+  end
+
   def summarize_upcoming(envelope)
     entries = envelope["schedule_entries"]
     occurrences = envelope["recurring_schedule_entry_occurrences"]

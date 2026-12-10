@@ -121,4 +121,18 @@ class ZeitwerkTest < Minitest::Test
     assert_equal Basecamp::Services::CommentsService, \
                  Basecamp::Services::CommentsService.instance_method(:create).owner
   end
+
+  # And for reports: the generated class owns the two upcoming reads, which the
+  # prepended merged-schedule composites call rather than take over.
+  def test_reports_extensions_prepended
+    assert Basecamp::Services::ReportsService.ancestors.index(Basecamp::Services::ReportsExtensions) <
+           Basecamp::Services::ReportsService.ancestors.index(Basecamp::Services::ReportsService),
+           "extensions must be prepended (before the class in the ancestor chain)"
+    assert_equal Basecamp::Services::ReportsExtensions, \
+                 Basecamp::Services::ReportsService.instance_method(:upcoming_merged).owner
+    assert_equal Basecamp::Services::ReportsExtensions, \
+                 Basecamp::Services::ReportsService.instance_method(:my_upcoming_schedule_merged).owner
+    assert_equal Basecamp::Services::ReportsService, \
+                 Basecamp::Services::ReportsService.instance_method(:upcoming).owner
+  end
 end
