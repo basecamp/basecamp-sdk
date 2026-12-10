@@ -984,13 +984,22 @@ let report = await ExecutorConformance.run(AppExecutor(session: uncached, auth: 
 XCTAssertTrue(report.passed, report.description)
 ```
 
-It checks eight cases: requests sent as given, every status passed through
-(and mapped by a client), a non-idempotent request sent once, a cache miss,
+It checks eleven cases: requests sent as given, every status passed through
+(and mapped by a client), a non-idempotent request sent once, a write's
+redirect returned rather than followed (a PUT's 302, a POST's 307, and a
+client's update answered 302 must each reach the server once, with nothing
+sent to the `Location`: a `URLSessionTaskDelegate` that hands back every hop
+fails, so return nil from `willPerformHTTPRedirection` unless
+`task.originalRequest?.httpMethod` is GET or HEAD), a cache miss,
 revalidation (two reads of one resource both succeed: an executor that sends
 `If-None-Match` must answer the 304 from its own stored 200, since a raw 304
 reaches the caller as an `api` error; then two direct executes of a second
 resource, where a response carrying `notModified` fails unless that execute
 sent the resource's ETag and got the 304, and returned the stored 200),
+a stored copy kept through a 503 and a 500 (a cache-only read that hit
+before the error must hit after it with the same body, and one that missed
+must miss), a download's hop 1 answered by a 302 coming back as the redirect
+or the file on every read (never the 302's empty body stored as a 200),
 a streamed body sent whole (progress checked only when the executor
 declares `supportsUploadProgress`), cancellation, and that an error an
 executor throws reaches the caller as that same instance (the suite supplies

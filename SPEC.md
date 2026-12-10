@@ -2488,7 +2488,9 @@ it raises as a non-retryable `api_error` with no status or request id, which the
 hides), Swift's `URLSessionTransport`, and the Ktor
 client Kotlin builds (whose `HttpRedirect` follows only GET and HEAD by default; the SDK
 refuses the rest itself, whatever the plugin's configuration). Python, Ruby and Rust follow
-no redirect at all. A transport or client the app injects keeps its own policy.
+no redirect at all. A transport or client the app injects keeps its own policy, but an
+app executor does not: it is held to this rule (§13 "Request Executor" rule 4), and its
+conformance suite checks it (`write-redirect-not-followed`).
 `conformance/tests/security.json` pins it: a PUT answered by a same-origin 302 fails with
 `api_error` and status 302 after exactly one request.
 
@@ -2775,8 +2777,23 @@ the SDK's own policy steps aside entirely:
    other value, and is the one way a caller (or `observe`, below, whose cache pass runs over
    an app executor this way) asks the executor for a cache-only read. `CacheMiss`, or a 504
    answering `only-if-cached`, is how the executor says that read found nothing.
-4. **No redirect policy.** The executor follows redirects by its own rules and returns the
-   final response; `url` says where it came from. A 3xx it returns is mapped as any status. An executor that sends validators of its own
+   An executor that stores responses owes the SDK two things about what it serves, since
+   the SDK cannot tell a stored answer from a fresh one. **A 5xx leaves the stored copy
+   alone:** a read answered 500 to 599 stores nothing in its place and removes nothing, so
+   the next cache-only read answers what it answered before the error (`observe`'s "Stale
+   on error" below, and the offline copy an app shows, rest on it; RFC 9111 §3 stores no
+   500 or 503 that carries no freshness of its own). Whether a 401, 403, 404 or 410 removes
+   the entry is the executor's call. **A stored answer is one the origin sent for that
+   URL:** a redirect it kept is the 3xx it was (the SDK reads its `Location`), or the
+   response it followed to, whole; never the 3xx's empty body kept as a 2xx, which the SDK
+   decodes as the read's answer and a download's hop 1 (below) hands the caller as the
+   file.
+4. **No redirect policy for a read; a write's redirect comes back.** The executor follows
+   a GET's or HEAD's redirects by its own rules and returns the final response; `url` says
+   where it came from. A redirect answering a POST, PUT, PATCH or DELETE it never follows,
+   on any origin: it returns the 3xx, and sends nothing to its `Location` ("Redirect
+   Handling": a followed write is a different write, or a bodiless GET whose 200 reads as
+   the write's success). A 3xx it returns is mapped as any status. An executor that sends validators of its own
    resolves the 304 from its cache and returns the stored 200: the SDK sent no validator,
    so a 304 it receives is `api_error`. It says so with `notModified` (below).
 
@@ -2986,8 +3003,11 @@ of each case's pass or failure. The default executor passes it in the SDK's own 
 | `sends-as-given` | Method, URL with query, every header (caller headers included) and the body reach the server unchanged, `User-Agent`, `Accept` and `Content-Type` each exactly once (`Accept` and `Content-Type` unchanged; `User-Agent` may be the executor's own), and the response's status, headers and body come back unchanged. |
 | `statuses-pass-through` | 304, 401, 403, 404, 422, 429 (with `Retry-After`, which comes back with it), 500 and 503 come back as responses, not errors, and a client on the executor maps each as §6 does: a 304 is `api_error`, because an SDK over an app executor sent no validator of its own (an executor with a cache answers its own revalidation as the stored 200). |
 | `non-idempotent-once` | A request with `idempotent: false` answered 503 reaches the server exactly once; a client on the executor makes exactly one `execute` per call even for an idempotent 503. |
+| `write-redirect-not-followed` | A PUT answered by a same-origin 302 and a POST answered by a same-origin 307 each reach the server exactly once and come back as that 3xx, with no request of any method at the `Location`; a client's project update answered 302 surfaces `api_error` with status 302 after exactly one `execute` and one request (rule 4). |
 | `cache-miss` | A GET carrying `Cache-Control: only-if-cached` for a URL never fetched ends in `CacheMiss` or a 504, and a client on the executor surfaces `cache_miss`. The executor may answer from its own store and send nothing, but every request that reaches the server, directly or through the client, carries `only-if-cached` on one of its `Cache-Control` lines: a miss reported over a plain read hides a full fetch from the origin. |
 | `revalidation` | The suite's server answers a GET with 200 and an `ETag`, and the same GET carrying `If-None-Match` with 304. The client reads the resource twice; both reads succeed with the body. An executor that sends validators must resolve the 304 from its own cache and return the stored 200; a raw 304 handed back is `api_error` (`statuses-pass-through`), and fails here. Then the suite executes a GET for a second resource twice, directly: a response carrying `notModified` fails unless the server received a request during that `execute`, the last of them carried the resource's `ETag` as `If-None-Match` (so the server answered 304), and the response is the 200 with the stored body. The flag is never required: an executor that leaves it false passes. |
+| `error-keeps-stored` | Through a client, as `observe` reads: a networkOnly read answered 200 with an `ETag`, then a cacheOnly read, which the executor answers from its store or misses. Then, for 503 and for 500, a networkOnly read the server answers with that status, which surfaces `api_error` with it, and another cacheOnly read: an executor whose first cacheOnly read hit must answer this one with the same body (not the error, not a miss); one whose first read missed must miss again (rule 3). An executor with no store passes by missing. |
+| `redirected-read-whole` | A download's hop 1 as the SDK sends it (GET, `User-Agent` alone, default policy), answered with a long-lived same-origin 302 and no body, is executed three times, so a store that kept the first answer serves the others. Each comes back as the 3xx with its `Location`, or as the file it leads to; a 2xx with any other body (the 302's empty one, kept as a 200) fails (rule 3). |
 | `streaming-body` | A stream body of 1 MiB arrives whole, in order, and exactly once (the POST is not idempotent, so a second send is a second upload). When the executor declares `supportsUploadProgress`, `onProgress` reports and the last report's `sent` equals the length; otherwise progress is not checked. |
 | `cancellation` | Cancelling a call whose response the server holds back surfaces the language's cancellation, not `network`, and the request ends at the server too: within the case's bound, the server sees every held exchange that arrived for the call closed while it still holds the reply, so an executor that stops waiting but leaves a send running (or sends the request twice and cancels one) fails. The held reply is released only after that verdict. |
 | `errors-pass-through` | A client on an executor that throws an error of the suite's own type surfaces that same instance, unwrapped (Rust: a `network` error whose `executor_error()` is that same box). This case checks the SDK side of the seam, the version the app links: the suite supplies the throwing executor, so the app's executor is not called. |
@@ -3117,7 +3137,8 @@ overridden.
   cached emission, which the caller keeps showing. The entry stays for a retryable
   error and, with the SDK store, is removed for 401, 403, 404 and 410 (§17), so the next
   cacheOnly read misses rather than resurrecting what the server refused. An app
-  executor's cache owns that call for its own entries.
+  executor's store keeps its entry for a 5xx too ("Request Executor" rule 3, checked by
+  `error-keeps-stored`); whether a 401, 403, 404 or 410 removes it is that store's call.
 - **Cancellation.** Cancelling the stream cancels the request in flight: cancelling
   the consuming Swift task, or the coroutine collecting the Kotlin flow; in
   TypeScript, leaving a `for await` loop early (or calling the iterator's
