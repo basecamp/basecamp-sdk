@@ -353,6 +353,42 @@ class ExecutorConformanceTest {
         )
     }
 
+    /** Answers a download's hop 1 with [status] and [location] itself; everything else goes to the default stack. */
+    private fun answersHopOne(baseUrl: String, status: Int, location: (String) -> String): RequestExecutor {
+        val inner = default(baseUrl)
+        return RequestExecutor { request ->
+            if (request.url.endsWith("/download/hop1")) {
+                ExecutorResponse(status, Headers.build { append("Location", location(baseUrl)) })
+            } else {
+                inner.execute(request)
+            }
+        }
+    }
+
+    @Test
+    fun anExecutorThatAnswersHopOneWithAnotherLocationIsCaught() {
+        val report = run { baseUrl -> answersHopOne(baseUrl, 302) { "/elsewhere/download/file" } }
+        assertEquals(setOf("redirected-read-whole"), failed(report), report.toString())
+        assertEquals(
+            (1..3).joinToString("; ") {
+                "read $it: returned 302 with Location /elsewhere/download/file, not the redirect the server sent"
+            },
+            detail(report, "redirected-read-whole"),
+            report.toString(),
+        )
+    }
+
+    @Test
+    fun anExecutorThatAnswersHopOneWithAnotherRedirectStatusIsCaught() {
+        val report = run { baseUrl -> answersHopOne(baseUrl, 307) { "$it/download/file" } }
+        assertEquals(setOf("redirected-read-whole"), failed(report), report.toString())
+        assertTrue(
+            detail(report, "redirected-read-whole").startsWith("read 1: returned 307 with Location http://127.0.0.1:"),
+            report.toString(),
+        )
+        assertTrue(detail(report, "redirected-read-whole").contains("not the redirect the server sent"), report.toString())
+    }
+
     @Test
     fun theDefaultExecutorPassesEveryCase() {
         val report = run { default(it) }

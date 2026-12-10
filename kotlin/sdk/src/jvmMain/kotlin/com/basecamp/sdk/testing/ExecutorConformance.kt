@@ -773,8 +773,16 @@ object ExecutorConformance {
             answers += response.status
             when (response.status) {
                 in 300..399 -> {
+                    // The redirect as the server sent it: a 302 whose Location,
+                    // resolved against hop 1's URL, is the file on this origin.
                     val location = response.headers["Location"].orEmpty()
-                    if (!location.endsWith(DOWNLOAD_FILE_PATH)) {
+                    val resolved = runCatching { java.net.URI(request.url).resolve(location) }.getOrNull()
+                    val file = java.net.URI(server.baseUrl + DOWNLOAD_FILE_PATH)
+                    val sameFile = location.isNotEmpty() && resolved != null &&
+                        resolved.scheme.equals(file.scheme, ignoreCase = true) &&
+                        resolved.host.equals(file.host, ignoreCase = true) &&
+                        resolved.port == file.port && resolved.path == file.path
+                    if (response.status != 302 || !sameFile) {
                         failures += "$label: returned ${response.status} with Location ${location.ifEmpty { "missing" }}, " +
                             "not the redirect the server sent"
                     }
@@ -1034,7 +1042,12 @@ object ExecutorConformance {
                     // error-keeps-stored: once the suite says so, every read of
                     // the stored resource that reaches the server is a 5xx.
                     STORED_PATH.matches(path) -> when (val status = failingStatus) {
-                        null -> revalidate(exchange, STORED_ETAG, STORED_PROJECT)
+                        // Fresh for an hour, so an HTTP-cache-style executor
+                        // answers only-if-cached from what it stored.
+                        null -> {
+                            exchange.responseHeaders.add("Cache-Control", "max-age=3600")
+                            revalidate(exchange, STORED_ETAG, STORED_PROJECT)
+                        }
                         else -> statusReply(exchange, status)
                     }
                     REVALIDATED_PATH.matches(path) -> revalidate(exchange, REVALIDATED_ETAG, REVALIDATED_PROJECT)
