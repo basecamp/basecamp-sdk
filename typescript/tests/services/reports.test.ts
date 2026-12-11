@@ -205,6 +205,8 @@ describe("ReportsService.upcoming", () => {
     // Emitted only by the calendar partial, and the flag that separates the two
     // entry arrays.
     expect(entry.recurring).toBe(false);
+    // Optional: a server without BC3 #14912 omits it.
+    expect(entry.highlighted).toBe(true);
     // id + name only — no `type`, which is what broke a strict decode against
     // TodoBucket.
     expect(entry.bucket).toEqual({ id: 2085958499, name: "The Leto Laptop" });
@@ -213,6 +215,7 @@ describe("ReportsService.upcoming", () => {
     const occurrence = result.recurring_schedule_entry_occurrences[0]!;
     expect(occurrence.recurring).toBe(true);
     expect(occurrence.all_day).toBe(true);
+    expect(occurrence.highlighted).toBe(false);
     // An all-day entry reads back as a bare date, not a timestamp.
     expect(occurrence.starts_at).toBe("2026-06-08");
 

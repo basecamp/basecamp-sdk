@@ -2883,6 +2883,7 @@ class UpcomingScheduleEntry(TypedDict):
     comments_count: int
     creator: UpcomingSchedulePerson
     ends_at: DateOrDateTimeString
+    highlighted: NotRequired[bool]
     id: int
     participants: list[UpcomingSchedulePerson]
     recurring: bool

@@ -53,6 +53,8 @@ def _assert_reduced_projection(result: dict) -> None:
     # entry arrays: BC3 selects schedule_entries with recurrence_schedule IS
     # NULL and the occurrences with it NOT NULL.
     assert entry["recurring"] is False
+    # Optional: a server without BC3 #14912 omits it.
+    assert entry["highlighted"] is True
     # id + name only — the calendar partial writes
     # json.(recording.bucket, :id, :name), so there is no `type`.
     assert set(entry["bucket"]) == {"id", "name"}
@@ -60,6 +62,7 @@ def _assert_reduced_projection(result: dict) -> None:
     occurrence = result["recurring_schedule_entry_occurrences"][0]
     assert occurrence["recurring"] is True
     assert occurrence["all_day"] is True
+    assert occurrence["highlighted"] is False
     # An all-day entry reads back as a bare date, not a timestamp.
     assert occurrence["starts_at"] == "2026-06-08"
 

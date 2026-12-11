@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # Auto-generated from OpenAPI spec. Do not edit manually.
-# Generated: 2026-12-10T19:47:54Z
+# Generated: 2026-12-11T00:12:53Z
 
 require "json"
 require "time"
@@ -7446,7 +7446,7 @@ module Basecamp
       #   @return [String] YYYY-MM-DD for an all-day entry, else an RFC 3339 instant; kept verbatim
       # @!attribute [rw] status
       #   @return [String] one of Basecamp::Types::RecordingStatus::ALL, or a value BC3 added since (open enum: kept as sent)
-      attr_accessor :all_day, :app_url, :bucket, :comments_count, :creator, :ends_at, :id, :participants, :recurring, :starts_at, :status, :summary, :type, :url, :visible_to_clients
+      attr_accessor :all_day, :app_url, :bucket, :comments_count, :creator, :ends_at, :id, :participants, :recurring, :starts_at, :status, :summary, :type, :url, :visible_to_clients, :highlighted
 
       # @return [Array<Symbol>]
       def self.required_fields
@@ -7469,6 +7469,7 @@ module Basecamp
         @type = data["type"]
         @url = data["url"]
         @visible_to_clients = parse_boolean(data["visible_to_clients"])
+        @highlighted = parse_boolean(data["highlighted"])
       end
 
       def to_h
@@ -7488,6 +7489,7 @@ module Basecamp
           "type" => @type,
           "url" => @url,
           "visible_to_clients" => @visible_to_clients,
+          "highlighted" => @highlighted,
         }.compact
       end
 

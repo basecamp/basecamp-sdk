@@ -2395,6 +2395,37 @@ async fn pings_list_ping_autocompletables_reaches_the_wire() {
     assert_eq!(choices[1].value, serde_json::json!("circle:500"));
 }
 
+/// `highlighted` on an upcoming-schedule entry is optional: a server without BC3 #14912 omits it,
+/// and the response must still decode, reading it as unknown rather than false.
+#[tokio::test]
+async fn reports_my_upcoming_schedule_reads_highlighted_when_sent() {
+    let server = MockServer::start().await;
+    let mut body: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../spec/fixtures/schedules/upcoming.json"
+    ))
+    .unwrap();
+    body["recurring_schedule_entry_occurrences"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("highlighted");
+    Mock::given(method("GET"))
+        .and(path("/999/my/schedules/upcoming.json"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(body))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let result = account(&server)
+        .reports()
+        .my_upcoming_schedule("2026-06-01", "2026-06-30")
+        .await
+        .unwrap();
+    assert_eq!(result.schedule_entries[0].highlighted, Some(true));
+    assert_eq!(
+        result.recurring_schedule_entry_occurrences[0].highlighted,
+        None
+    );
+}
+
 #[tokio::test]
 async fn reports_my_upcoming_schedule_reaches_the_wire() {
     let server = MockServer::start().await;

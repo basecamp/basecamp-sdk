@@ -133,6 +133,10 @@ func TestUpcomingSchedule_DecodesTheReducedCalendarProjection(t *testing.T) {
 	if entry.Recurring {
 		t.Error("expected Recurring false in schedule_entries: BC3 selects that array with recurrence_schedule IS NULL")
 	}
+	// Optional: a server without BC3 #14912 omits it, so nil means unknown.
+	if entry.Highlighted == nil || !*entry.Highlighted {
+		t.Errorf("expected Highlighted true, got %v", entry.Highlighted)
+	}
 	if entry.StartsAt.Hour() != 6 {
 		t.Errorf("expected StartsAt hour 6, got %d", entry.StartsAt.Hour())
 	}
@@ -159,6 +163,9 @@ func TestUpcomingSchedule_DecodesTheReducedCalendarProjection(t *testing.T) {
 	}
 	if !occurrence.AllDay {
 		t.Error("expected AllDay true")
+	}
+	if occurrence.Highlighted == nil || *occurrence.Highlighted {
+		t.Errorf("expected Highlighted false, got %v", occurrence.Highlighted)
 	}
 	if occurrence.StartsAt.Year() != 2026 || occurrence.StartsAt.Month() != 6 || occurrence.StartsAt.Day() != 8 {
 		t.Errorf("expected StartsAt 2026-06-08, got %v", occurrence.StartsAt)
