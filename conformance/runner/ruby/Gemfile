@@ -3,7 +3,7 @@
 source "https://rubygems.org"
 
 gem "basecamp-sdk", path: "../../../ruby"
-gem "webmock", "~> 3.42"
+gem "webmock", "~> 4.1"
 gem "json"
 gem "minitest"
 # The merged-upcoming composites resolve a caller's time zone with tzinfo,
