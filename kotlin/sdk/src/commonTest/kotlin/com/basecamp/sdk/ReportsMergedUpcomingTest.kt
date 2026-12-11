@@ -50,6 +50,7 @@ class ReportsMergedUpcomingTest {
         "creator": {"id": 1049715914, "name": "Victor Cooper", "avatar_url": "https://3.basecampapi.com/999/people/1049715914/avatar"},
         "participants": [],
         "bucket": {"id": 2085958499, "name": "The Leto Laptop"},
+        "parent": {"id": 1069479338, "title": "Schedule"},
         "comments_count": $commentsCount
     }"""
 

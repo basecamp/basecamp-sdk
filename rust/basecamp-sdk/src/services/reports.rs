@@ -245,6 +245,7 @@ mod tests {
             },
             "participants": [],
             "bucket": { "id": 1, "name": "The Leto Laptop" },
+            "parent": { "id": 2, "title": "Schedule" },
             "comments_count": comments_count
         }))
         .unwrap()

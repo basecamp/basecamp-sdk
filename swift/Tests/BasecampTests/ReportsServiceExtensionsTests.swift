@@ -76,6 +76,7 @@ final class ReportsServiceExtensionsTests: XCTestCase {
                     "avatar_url": "https://3.basecampapi.com/999/people/1/avatar",
                 ],
                 "participants": [], "bucket": ["id": 1, "name": "Project"],
+                "parent": ["id": 2, "title": "Schedule"],
                 "comments_count": index,
             ]
         }
@@ -172,7 +173,8 @@ final class ReportsServiceExtensionsTests: XCTestCase {
         func copy(_ e: UpcomingScheduleEntry, commentsCount: Int32) -> UpcomingScheduleEntry {
             UpcomingScheduleEntry(
                 allDay: e.allDay, appUrl: e.appUrl, bucket: e.bucket, commentsCount: commentsCount,
-                creator: e.creator, endsAt: e.endsAt, id: e.id, participants: e.participants,
+                creator: e.creator, endsAt: e.endsAt, id: e.id, parent: e.parent,
+                participants: e.participants,
                 recurring: e.recurring, startsAt: e.startsAt, status: e.status, summary: e.summary,
                 type: e.type, url: e.url, visibleToClients: e.visibleToClients)
         }

@@ -47102,7 +47102,7 @@
       },
       "UpcomingAssignableParent": {
         "type": "object",
-        "description": "The to-do list, card column or parent to-do an assignable is filed under:\nid and title only, with no `type`, `url` or `app_url`.\n\nThe title is not always the parent's own: for a to-do inside a grouped\nlist, `todolist_or_group_title` folds in the grandparent list's title as\n\"List: Group\".",
+        "description": "What an upcoming-schedule item is filed under: id and title only, with no\n`type`, `url` or `app_url`.\n\nFor an assignable, the to-do list, card column or parent to-do. Its title\nis not always the parent's own: for a to-do inside a grouped list,\n`todolist_or_group_title` folds in the grandparent list's title as\n\"List: Group\".\n\nFor a schedule entry or recurring occurrence, the schedule, under its own\ntitle.",
         "properties": {
           "id": {
             "type": "integer",
@@ -47136,7 +47136,7 @@
       },
       "UpcomingScheduleEntry": {
         "type": "object",
-        "description": "One schedule entry as the upcoming-schedule report renders it.\n\nThis is NOT the ScheduleEntry projection. BC3 renders this report through\n`app/views/api/schedules/calendar/_entry.json.jbuilder`, a purpose-built\ncalendar partial, while GetScheduleEntry, GetScheduleEntryOccurrence,\nListScheduleEntries, CreateScheduleEntry and ReplaceScheduleEntry all render\n`schedules/entries/_entry.json.jbuilder` on top of the shared recording\npartial. The calendar partial does not render `recordings/_recording` at\nall — it writes its own keys — so relative to ScheduleEntry it drops\n`created_at`, `updated_at`, `title`, `inherits_status`,\n`description_attachments`, `description`, `bookmark_url`,\n`subscription_url`, `comments_url`, `join_url`, `boosts_count` and\n`boosts_url`, narrows `bucket` to id + name, narrows `parent` to id + title\n(written, but not modeled here yet), and adds `recurring`, which no other schedule-entry projection emits.\n\nEvery member here but `highlighted` is @required because the partial emits\nevery key unconditionally: there is no `if` in it. `highlighted` is the one\na server can lack (see it below).",
+        "description": "One schedule entry as the upcoming-schedule report renders it.\n\nThis is NOT the ScheduleEntry projection. BC3 renders this report through\n`app/views/api/schedules/calendar/_entry.json.jbuilder`, a purpose-built\ncalendar partial, while GetScheduleEntry, GetScheduleEntryOccurrence,\nListScheduleEntries, CreateScheduleEntry and ReplaceScheduleEntry all render\n`schedules/entries/_entry.json.jbuilder` on top of the shared recording\npartial. The calendar partial does not render `recordings/_recording` at\nall — it writes its own keys — so relative to ScheduleEntry it drops\n`created_at`, `updated_at`, `title`, `inherits_status`,\n`description_attachments`, `description`, `bookmark_url`,\n`subscription_url`, `comments_url`, `join_url`, `boosts_count` and\n`boosts_url`, narrows `bucket` to id + name and `parent` to id + title, and\nadds `recurring`, which no other schedule-entry projection emits.\n\nEvery member here but `highlighted` is @required because the partial emits\nevery key unconditionally: there is no `if` in it. `highlighted` is the one\na server can lack (see it below).",
         "properties": {
           "id": {
             "type": "integer",
@@ -47222,6 +47222,7 @@
           "creator",
           "ends_at",
           "id",
+          "parent",
           "participants",
           "recurring",
           "starts_at",
