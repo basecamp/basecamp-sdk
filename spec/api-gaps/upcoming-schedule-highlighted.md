@@ -93,6 +93,5 @@ entry to `absorbed-in-sdk`.
 
 Not part of this gap: the partial also writes `parent` (`{id, title}`, the
 schedule an entry belongs to). It arrived in BC3 `3ebbaf29015` (2026-09-23),
-before the current pin, and `UpcomingScheduleEntry` doesn't model it yet. It
-needs no BC3 change, so it is absorbed separately rather than held behind
-#14912's deploy.
+before the current pin. It needs no BC3 change, so #1230 absorbs it separately
+rather than holding it behind #14912's deploy.
