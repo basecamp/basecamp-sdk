@@ -277,6 +277,27 @@ describe("ReportsService merged upcoming schedule", () => {
     expect(requests).toHaveLength(0);
   });
 
+  it.each([
+    ["a missing occurrences array", { schedule_entries: [], assignables: [] }],
+    ["a non-array occurrences member", { schedule_entries: [], recurring_schedule_entry_occurrences: {}, assignables: [] }],
+    ["a null entries member", { schedule_entries: null, recurring_schedule_entry_occurrences: [], assignables: [] }],
+    ["a missing assignables array", { schedule_entries: [], recurring_schedule_entry_occurrences: [] }],
+    ["a body that is not an object", []],
+  ])("fails %s as a statusless api_error rather than merge what is there", async (_label, body) => {
+    serve(UPCOMING, body);
+    serve(MY_UPCOMING, body);
+
+    for (const call of [
+      () => client.reports.upcomingMerged("2026-06-01", "2026-06-30"),
+      () => client.reports.myUpcomingScheduleMerged("2026-06-01", "2026-06-30"),
+    ]) {
+      const err = await call().catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(BasecampError);
+      expect((err as BasecampError).code).toBe("api_error");
+      expect((err as BasecampError).httpStatus).toBeUndefined();
+    }
+  });
+
   it.each([1.5, "1"])("fails an entry id of %j as a statusless api_error", async (id) => {
     serve(UPCOMING, {
       schedule_entries: [{ ...entry(1, "2026-06-02", 1), id }],
