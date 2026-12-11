@@ -12565,17 +12565,20 @@ structure UpcomingScheduleEntry {
   participants: UpcomingSchedulePersonList
   @required
   bucket: UpcomingScheduleBucket
+  /// Comments on the entry — or, for an occurrence, on that occurrence.
+  @required
+  comments_count: Integer
   /// The schedule the entry belongs to: id and title only, the same shape an
   /// assignable's `parent` takes. A project can hold more than one schedule,
   /// and this is what tells their entries apart; `bucket` names only the
   /// project. The partial writes `json.(recording.parent, :id, :title)`
   /// unconditionally, and a schedule entry's recording is always filed under
   /// its schedule. BC3 has sent it since 3ebbaf29015.
+  ///
+  /// Declared last, after the wire order, so the members before it keep their
+  /// positions in Kotlin's constructor, `copy` and `componentN`.
   @required
   parent: UpcomingAssignableParent
-  /// Comments on the entry — or, for an occurrence, on that occurrence.
-  @required
-  comments_count: Integer
 }
 
 /// The project an upcoming-schedule item belongs to: id and name only.

@@ -47209,6 +47209,9 @@
             "type": "integer",
             "description": "Comments on the entry — or, for an occurrence, on that occurrence.",
             "format": "int32"
+          },
+          "parent": {
+            "$ref": "#/components/schemas/UpcomingAssignableParent"
           }
         },
         "required": [

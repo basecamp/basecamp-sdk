@@ -59,9 +59,10 @@ Migration: reading a response needs nothing. Code that builds an
 `UpcomingScheduleEntry` itself, a test double or a fake report, has to pass
 one to Swift's memberwise `init` and Kotlin's constructor, which gain a
 `parent` argument with no default. Kotlin's `copy` keeps the entry's own
-`parent` when you don't name it, so its calls compile unchanged, but recompile
-Kotlin consumers: the constructor, `copy` and `componentN` signatures change
-at the binary level. Rust code is unaffected at the source level; the struct is
+`parent` when you don't name it, so its calls compile unchanged, and `parent`
+is the last parameter, so every other member keeps its position and its
+`componentN`. Recompile Kotlin consumers: the constructor and `copy`
+signatures change at the binary level. Rust code is unaffected at the source level; the struct is
 `#[non_exhaustive]`, so it was never built with a literal outside the crate.
 
 A canned entry body without the key, in a recorded fixture or a stubbed

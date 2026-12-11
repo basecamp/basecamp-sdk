@@ -10686,6 +10686,8 @@ pub struct UpcomingScheduleEntry {
     pub bucket: UpcomingScheduleBucket,
     /// Comments on the entry — or, for an occurrence, on that occurrence.
     pub comments_count: i32,
+    /// `parent`.
+    pub parent: UpcomingAssignableParent,
 }
 
 /// A person as the calendar partials render them: id, name and avatar only.

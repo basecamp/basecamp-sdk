@@ -10304,6 +10304,7 @@ export interface components {
              * @description Comments on the entry — or, for an occurrence, on that occurrence.
              */
             comments_count: number;
+            parent: components["schemas"]["UpcomingAssignableParent"];
         };
         /**
          * @description A person as the calendar partials render them: id, name and avatar only.
