@@ -57,12 +57,17 @@ celebrations, say) can now tell their entries apart.
 
 Migration: reading a response needs nothing. Code that builds an
 `UpcomingScheduleEntry` itself, a test double or a fake report, has to pass
-one: Swift's memberwise `init` and Kotlin's constructor and `copy` gain a
-`parent` argument with no default, and a Rust struct literal needs the field
-(`..Default::default()` still compiles). Recompile Kotlin consumers: the
-data-class constructor, `copy` and `componentN` signatures change at the
-binary level. A strict decoder (Swift, Kotlin, Rust, Go's types) now rejects a
-canned entry body without the key, so add it to recorded fixtures.
+one to Swift's memberwise `init` and Kotlin's constructor, which gain a
+`parent` argument with no default. Kotlin's `copy` keeps the entry's own
+`parent` when you don't name it, so its calls compile unchanged, but recompile
+Kotlin consumers: the constructor, `copy` and `componentN` signatures change
+at the binary level. Rust code is unaffected at the source level; the struct is
+`#[non_exhaustive]`, so it was never built with a literal outside the crate.
+
+A canned entry body without the key, in a recorded fixture or a stubbed
+response, now fails to decode in Swift, Kotlin and Rust; add `parent` to it.
+Go's `json.Unmarshal` still accepts it and leaves `Parent` zero-valued, and
+TypeScript, Ruby and Python don't check response keys.
 
 # v0.45.0
 
