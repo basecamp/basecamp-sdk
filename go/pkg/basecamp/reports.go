@@ -183,7 +183,7 @@ func overdueTodosFromGenerated(g generated.GetOverdueTodosResponseContent) Overd
 // They are aliases rather than hand-written mirrors on purpose. Converting a
 // reduced projection into a full type is what hid the mismatch in the first
 // place: a converter compiles happily while it zero-fills every field the
-// endpoint never sends, so the missing `created_at`, `title`, `parent` and
+// endpoint never sends, so the missing `created_at`, `title` and
 // friends read back as "" and nobody learns the response never carried them.
 // Aliasing removes the conversion, so the spec is the only place the shape is
 // stated. See UpcomingScheduleEntry / UpcomingAssignable in spec/basecamp.smithy.
@@ -197,7 +197,9 @@ type (
 	// UpcomingScheduleEntry is a schedule entry as the calendar partial renders
 	// it. Notably it carries Recurring, which no other schedule-entry
 	// projection has, and it does NOT carry CreatedAt, UpdatedAt, Title,
-	// InheritsStatus, Parent or DescriptionAttachments.
+	// InheritsStatus or DescriptionAttachments. Its Parent is the schedule it
+	// belongs to, Id and Title only: what tells apart the entries of a
+	// project's schedules.
 	UpcomingScheduleEntry = generated.UpcomingScheduleEntry
 	// UpcomingAssignable is a dated to-do, card or step as the calendar partial
 	// renders it. Its text is Content, not Title, and its Type is lowercase
@@ -209,8 +211,8 @@ type (
 	// UpcomingSchedulePerson is the three-field person the calendar partials
 	// emit: Id, Name, AvatarUrl.
 	UpcomingSchedulePerson = generated.UpcomingSchedulePerson
-	// UpcomingAssignableParent is the parent reference an assignable carries:
-	// Id and Title only.
+	// UpcomingAssignableParent is the parent reference an assignable or a
+	// schedule entry carries: Id and Title only.
 	UpcomingAssignableParent = generated.UpcomingAssignableParent
 	// UpcomingAssignableCompletion is present only on a completed assignable.
 	UpcomingAssignableCompletion = generated.UpcomingAssignableCompletion
