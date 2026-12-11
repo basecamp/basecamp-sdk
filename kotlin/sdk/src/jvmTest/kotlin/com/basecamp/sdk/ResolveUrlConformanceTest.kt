@@ -91,16 +91,13 @@ class ResolveUrlConformanceTest {
         if (failures.isNotEmpty()) fail(failures.joinToString("\n"))
     }
 
-    // Java sees no default arguments: the four-argument constructor and copy
-    // it called before hasUnappliedQuery joined ResourceRef must still exist.
+    // Java sees no default arguments: the four-argument constructor it called
+    // before hasUnappliedQuery joined ResourceRef must still exist.
     @Test
-    fun javaKeepsTheFourArgumentConstructorAndCopy() {
+    fun javaKeepsTheFourArgumentConstructor() {
         val four = arrayOf(ResourceKind::class.java, java.lang.Long::class.java, List::class.java, java.lang.Long::class.java)
         val made = ResourceRef::class.java.getConstructor(*four).newInstance(ResourceKind.TimesheetReport, null, emptyList<ResourceParam>(), null)
-        assertEquals(false, made.hasUnappliedQuery)
-        val flagged = made.copy(hasUnappliedQuery = true)
-        val copied = ResourceRef::class.java.getMethod("copy", *four).invoke(flagged, ResourceKind.ProgressReport, null, emptyList<ResourceParam>(), 7L) as ResourceRef
-        assertEquals(ResourceRef(ResourceKind.ProgressReport, null, emptyList(), 7L, hasUnappliedQuery = true), copied)
+        assertEquals(ResourceRef(ResourceKind.TimesheetReport, null, emptyList(), null, hasUnappliedQuery = false), made)
     }
 
     private fun JsonObject.string(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull

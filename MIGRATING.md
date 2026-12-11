@@ -32,9 +32,10 @@ router) checks the flag and, where it is set, applies the query from the URL
 it holds or opens the URL in a web view, instead of showing the default
 report. Nothing else changes: no outcome or kind is added and every existing
 field reads as before. Code that builds a `ResourceRef` itself: Kotlin's
-constructor gains `hasUnappliedQuery` last, defaulting to `false`, and keeps
-its four-argument constructor and `copy` (which keeps the flag) for Java and
-for code compiled against the previous release; Ruby's and Python's take it as a keyword defaulting to false, and Ruby's
+constructor gains `hasUnappliedQuery` last, defaulting to `false`, so Kotlin
+calls compile unchanged and Java keeps its four-argument constructor; `copy`
+gains the parameter like any data class's, so a Java `copy` call passes it,
+and code compiled against the previous release is recompiled; Ruby's and Python's take it as a keyword defaulting to false, and Ruby's
 array pattern (`in ResourceRef[:todo, _, _, _, _]`) still deconstructs the
 five members it did, the flag matching by name only; Go's struct gains a
 field, so an unkeyed `ResourceRef{…}` literal stops compiling (write it
