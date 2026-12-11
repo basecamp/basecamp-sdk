@@ -46,6 +46,13 @@ module Basecamp
 
     alias_method :has_unapplied_query?, :has_unapplied_query
 
+    # The five members an array pattern matched before has_unapplied_query
+    # was added, so +in ResourceRef[:todo, _, _, _, _]+ keeps matching; read
+    # the flag by name (+in { has_unapplied_query: true }+).
+    def deconstruct
+      [ kind, operation, bucket_id, params, anchor ]
+    end
+
     # @param key [Symbol] a param's keyword, e.g. +:todo_id+
     # @return [Integer, String, nil]
     def [](key)

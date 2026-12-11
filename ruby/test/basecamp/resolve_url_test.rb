@@ -265,4 +265,22 @@ class ResolveUrlTest < Minitest::Test
     assert_predicate staging.resolve_url("https://staging-3.basecampapi.com/1234567/buckets/1/todos/2"), :resource?
     assert_predicate staging.resolve_url("https://3.basecamp.com/1234567/buckets/1/todos/2"), :foreign?
   end
+
+  # The flag joined ResourceRef after five members; an array pattern written
+  # against those five keeps matching, and the flag matches by name.
+  def test_an_array_pattern_still_sees_five_members
+    ref = account.resolve_url("https://3.basecamp.com/1234567/reports/timesheet?start_date=2026-10-01").resource
+    matched = \
+      case ref
+      in [ :timesheet_report, "GetTimesheetReport", nil, _, nil ] then true
+      else false
+      end
+    assert matched
+    flagged = \
+      case ref
+      in { has_unapplied_query: true } then true
+      else false
+      end
+    assert flagged
+  end
 end

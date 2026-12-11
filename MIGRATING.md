@@ -34,7 +34,11 @@ report. Nothing else changes: no outcome or kind is added and every existing
 field reads as before. Code that builds a `ResourceRef` itself: Kotlin's
 constructor gains `hasUnappliedQuery` last, defaulting to `false`, so calls
 compile unchanged (recompile; the constructor and `copy` change at the binary
-level); Ruby's and Python's take it as a keyword defaulting to false; Swift's
+level); Ruby's and Python's take it as a keyword defaulting to false, and Ruby's
+array pattern (`in ResourceRef[:todo, _, _, _, _]`) still deconstructs the
+five members it did, the flag matching by name only; Go's struct gains a
+field, so an unkeyed `ResourceRef{…}` literal stops compiling (write it
+keyed, as `go vet` already asks); Swift's
 memberwise `init`, internal to the SDK, gains it with no default, which only
 `@testable` code sees. Rust's fields are private, as before.
 
