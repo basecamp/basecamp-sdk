@@ -2927,28 +2927,6 @@
       }
     },
     {
-      "name": "table Gauges reports/gauges",
-      "url": "https://3.basecampapi.com/1234567/reports/gauges",
-      "expect": {
-        "outcome": "resource",
-        "kind": "Gauges",
-        "operation": "ListGauges",
-        "account_id": "1234567",
-        "params": []
-      }
-    },
-    {
-      "name": "table Gauges reports/gauges.json",
-      "url": "https://3.basecampapi.com/1234567/reports/gauges.json",
-      "expect": {
-        "outcome": "resource",
-        "kind": "Gauges",
-        "operation": "ListGauges",
-        "account_id": "1234567",
-        "params": []
-      }
-    },
-    {
       "name": "table GoogleDocument google_documents/{googleDocumentId}",
       "url": "https://3.basecampapi.com/1234567/google_documents/2000001",
       "expect": {
@@ -3700,28 +3678,6 @@
         "outcome": "resource",
         "kind": "MyDrafts",
         "operation": "ListMyDrafts",
-        "account_id": "1234567",
-        "params": []
-      }
-    },
-    {
-      "name": "table MyDueAssignments my/assignments/due",
-      "url": "https://3.basecampapi.com/1234567/my/assignments/due",
-      "expect": {
-        "outcome": "resource",
-        "kind": "MyDueAssignments",
-        "operation": "GetMyDueAssignments",
-        "account_id": "1234567",
-        "params": []
-      }
-    },
-    {
-      "name": "table MyDueAssignments my/assignments/due.json",
-      "url": "https://3.basecampapi.com/1234567/my/assignments/due.json",
-      "expect": {
-        "outcome": "resource",
-        "kind": "MyDueAssignments",
-        "operation": "GetMyDueAssignments",
         "account_id": "1234567",
         "params": []
       }
@@ -4969,28 +4925,6 @@
             "value": 2000002
           }
         ]
-      }
-    },
-    {
-      "name": "table TimesheetReport reports/timesheet",
-      "url": "https://3.basecampapi.com/1234567/reports/timesheet",
-      "expect": {
-        "outcome": "resource",
-        "kind": "TimesheetReport",
-        "operation": "GetTimesheetReport",
-        "account_id": "1234567",
-        "params": []
-      }
-    },
-    {
-      "name": "table TimesheetReport reports/timesheet.json",
-      "url": "https://3.basecampapi.com/1234567/reports/timesheet.json",
-      "expect": {
-        "outcome": "resource",
-        "kind": "TimesheetReport",
-        "operation": "GetTimesheetReport",
-        "account_id": "1234567",
-        "params": []
       }
     },
     {
@@ -6379,6 +6313,22 @@
     {
       "name": "a page whose read needs a query the URL lacks is unrecognized",
       "url": "https://3.basecamp.com/1234567/reports/schedules/upcoming",
+      "expect": {
+        "outcome": "unrecognized",
+        "account_id": "1234567"
+      }
+    },
+    {
+      "name": "a page whose read a query filters is unrecognized",
+      "url": "https://3.basecamp.com/1234567/reports/timesheet?start_date=2026-10-01&end_date=2026-10-31",
+      "expect": {
+        "outcome": "unrecognized",
+        "account_id": "1234567"
+      }
+    },
+    {
+      "name": "a scoped assignments page is unrecognized",
+      "url": "https://3.basecamp.com/1234567/my/assignments/due?scope=due_next_week",
       "expect": {
         "outcome": "unrecognized",
         "account_id": "1234567"

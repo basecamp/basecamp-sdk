@@ -4869,7 +4869,6 @@ structure ReplaceScheduleEntryOutput {
 @readonly
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @http(method: "GET", uri: "/{accountId}/reports/timesheet.json")
-@basecampResourceRoute(kind: "TimesheetReport")
 operation GetTimesheetReport {
   input: GetTimesheetReportInput
   output: GetTimesheetReportOutput
@@ -13679,7 +13678,6 @@ structure AccountLogo {
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @basecampPagination(style: "link", totalCountHeader: "X-Total-Count", maxPageSize: 50)
 @http(method: "GET", uri: "/{accountId}/reports/gauges.json")
-@basecampResourceRoute(kind: "Gauges")
 operation ListGauges {
   input: ListGaugesInput
   output: ListGaugesOutput
@@ -14133,7 +14131,6 @@ structure GetMyCompletedAssignmentsOutput {
 @readonly
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @http(method: "GET", uri: "/{accountId}/my/assignments/due.json")
-@basecampResourceRoute(kind: "MyDueAssignments")
 operation GetMyDueAssignments {
   input: GetMyDueAssignmentsInput
   output: GetMyDueAssignmentsOutput

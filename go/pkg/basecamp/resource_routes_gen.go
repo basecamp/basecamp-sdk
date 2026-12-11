@@ -70,9 +70,6 @@ const ResourceKindFolder ResourceKind = "Folder"
 // ResourceKindGaugeNeedle is the kind GetGaugeNeedle reads.
 const ResourceKindGaugeNeedle ResourceKind = "GaugeNeedle"
 
-// ResourceKindGauges is the kind ListGauges reads.
-const ResourceKindGauges ResourceKind = "Gauges"
-
 // ResourceKindGoogleDocument is the kind GetGoogleDocument reads.
 const ResourceKindGoogleDocument ResourceKind = "GoogleDocument"
 
@@ -114,9 +111,6 @@ const ResourceKindMyCompletedAssignments ResourceKind = "MyCompletedAssignments"
 
 // ResourceKindMyDrafts is the kind ListMyDrafts reads.
 const ResourceKindMyDrafts ResourceKind = "MyDrafts"
-
-// ResourceKindMyDueAssignments is the kind GetMyDueAssignments reads.
-const ResourceKindMyDueAssignments ResourceKind = "MyDueAssignments"
 
 // ResourceKindMyNote is the kind GetMyNote reads.
 const ResourceKindMyNote ResourceKind = "MyNote"
@@ -202,9 +196,6 @@ const ResourceKindTemplatification ResourceKind = "Templatification"
 // ResourceKindTimesheetEntry is the kind GetTimesheetEntry reads.
 const ResourceKindTimesheetEntry ResourceKind = "TimesheetEntry"
 
-// ResourceKindTimesheetReport is the kind GetTimesheetReport reads.
-const ResourceKindTimesheetReport ResourceKind = "TimesheetReport"
-
 // ResourceKindTodo is the kind GetTodo reads.
 const ResourceKindTodo ResourceKind = "Todo"
 
@@ -249,7 +240,6 @@ var resourceRoutes = []resourceRoute{
 	{kind: ResourceKindFiling, operation: "GetFiling", labels: []resourceLabel{{name: "filingId", date: false}}, paths: []string{"filings/{filingId}"}},
 	{kind: ResourceKindFolder, operation: "GetFolder", labels: []resourceLabel{{name: "folderId", date: false}}, paths: []string{"stacks/{folderId}"}},
 	{kind: ResourceKindGaugeNeedle, operation: "GetGaugeNeedle", labels: []resourceLabel{{name: "needleId", date: false}}, paths: []string{"gauge_needles/{needleId}", "projects/{bucketId}/gauge/needles/{needleId}"}},
-	{kind: ResourceKindGauges, operation: "ListGauges", labels: []resourceLabel{}, paths: []string{"reports/gauges"}},
 	{kind: ResourceKindGoogleDocument, operation: "GetGoogleDocument", labels: []resourceLabel{{name: "googleDocumentId", date: false}}, paths: []string{"google_documents/{googleDocumentId}", "buckets/{bucketId}/google_documents/{googleDocumentId}"}},
 	{kind: ResourceKindHillChart, operation: "GetHillChart", labels: []resourceLabel{{name: "todosetId", date: false}}, paths: []string{"todosets/{todosetId}/hill", "buckets/{bucketId}/todosets/{todosetId}/hill"}},
 	{kind: ResourceKindHillChartVersion, operation: "GetHillChartVersion", labels: []resourceLabel{{name: "todosetId", date: false}, {name: "versionId", date: false}}, paths: []string{"todosets/{todosetId}/hills/versions/{versionId}", "buckets/{bucketId}/todosets/{todosetId}/hills/versions/{versionId}"}},
@@ -264,7 +254,6 @@ var resourceRoutes = []resourceRoute{
 	{kind: ResourceKindMyBookmarks, operation: "ListMyBookmarks", labels: []resourceLabel{}, paths: []string{"my/bookmarks"}},
 	{kind: ResourceKindMyCompletedAssignments, operation: "GetMyCompletedAssignments", labels: []resourceLabel{}, paths: []string{"my/assignments/completed"}},
 	{kind: ResourceKindMyDrafts, operation: "ListMyDrafts", labels: []resourceLabel{}, paths: []string{"my/drafts"}},
-	{kind: ResourceKindMyDueAssignments, operation: "GetMyDueAssignments", labels: []resourceLabel{}, paths: []string{"my/assignments/due"}},
 	{kind: ResourceKindMyNote, operation: "GetMyNote", labels: []resourceLabel{}, paths: []string{"my/notes", "my/navigation/notes"}},
 	{kind: ResourceKindMyNotifications, operation: "GetMyNotifications", labels: []resourceLabel{}, paths: []string{"my/readings"}},
 	{kind: ResourceKindMyPreferences, operation: "GetMyPreferences", labels: []resourceLabel{}, paths: []string{"my/preferences"}},
@@ -293,7 +282,6 @@ var resourceRoutes = []resourceRoute{
 	{kind: ResourceKindTemplateLibraryCopy, operation: "GetTemplateLibraryCopy", labels: []resourceLabel{{name: "copyId", date: false}}, paths: []string{"template_library/copies/{copyId}"}},
 	{kind: ResourceKindTemplatification, operation: "GetTemplatification", labels: []resourceLabel{{name: "bucketId", date: false}, {name: "recordingId", date: false}, {name: "templatificationId", date: false}}, paths: []string{"buckets/{bucketId}/recordings/{recordingId}/templatifications/{templatificationId}"}},
 	{kind: ResourceKindTimesheetEntry, operation: "GetTimesheetEntry", labels: []resourceLabel{{name: "entryId", date: false}}, paths: []string{"timesheet_entries/{entryId}", "projects/{bucketId}/timesheet/entries/{entryId}"}},
-	{kind: ResourceKindTimesheetReport, operation: "GetTimesheetReport", labels: []resourceLabel{}, paths: []string{"reports/timesheet"}},
 	{kind: ResourceKindTodo, operation: "GetTodo", labels: []resourceLabel{{name: "todoId", date: false}}, paths: []string{"todos/{todoId}", "buckets/{bucketId}/todos/{todoId}"}},
 	{kind: ResourceKindTodolistOrGroup, operation: "GetTodolistOrGroup", labels: []resourceLabel{{name: "id", date: false}}, paths: []string{"todolists/{id}", "buckets/{bucketId}/todolists/{id}"}},
 	{kind: ResourceKindTodoset, operation: "GetTodoset", labels: []resourceLabel{{name: "todosetId", date: false}}, paths: []string{"todosets/{todosetId}", "buckets/{bucketId}/todosets/{todosetId}"}},

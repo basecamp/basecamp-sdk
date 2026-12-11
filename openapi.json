@@ -14495,9 +14495,6 @@
         "tags": [
           "MyAssignments"
         ],
-        "x-basecamp-resource-route": {
-          "kind": "MyDueAssignments"
-        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -25719,9 +25716,6 @@
           "totalCountHeader": "X-Total-Count",
           "maxPageSize": 50
         },
-        "x-basecamp-resource-route": {
-          "kind": "Gauges"
-        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -26085,9 +26079,6 @@
         "tags": [
           "Schedule"
         ],
-        "x-basecamp-resource-route": {
-          "kind": "TimesheetReport"
-        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,

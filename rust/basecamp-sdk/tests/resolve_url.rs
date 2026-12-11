@@ -42,7 +42,7 @@ fn every_conformance_vector_resolves_as_written() {
     let cases = v["cases"].as_array().unwrap();
     assert_eq!(
         cases.len(),
-        452,
+        448,
         "the vector count moved: update this assertion with it"
     );
     let mut failures = Vec::new();

@@ -1,5 +1,5 @@
 // @generated from spec/resource-routes.json by BasecampGenerator — do not edit
-// resource-routes.json fingerprint (FNV-1a 64): 072e5ef407df6a72
+// resource-routes.json fingerprint (FNV-1a 64): d6317c76fb615c92
 //
 // The URL resolver's route table (SPEC.md §25) as Swift. The matcher is
 // URLResolution.swift; this file is data.
@@ -51,8 +51,6 @@ public enum ResourceKind: String, Sendable, Hashable, CaseIterable {
     case folder = "Folder"
     /// Read by `GetGaugeNeedle`.
     case gaugeNeedle = "GaugeNeedle"
-    /// Read by `ListGauges`.
-    case gauges = "Gauges"
     /// Read by `GetGoogleDocument`.
     case googleDocument = "GoogleDocument"
     /// Read by `GetHillChart`.
@@ -81,8 +79,6 @@ public enum ResourceKind: String, Sendable, Hashable, CaseIterable {
     case myCompletedAssignments = "MyCompletedAssignments"
     /// Read by `ListMyDrafts`.
     case myDrafts = "MyDrafts"
-    /// Read by `GetMyDueAssignments`.
-    case myDueAssignments = "MyDueAssignments"
     /// Read by `GetMyNote`.
     case myNote = "MyNote"
     /// Read by `GetMyNotifications`.
@@ -139,8 +135,6 @@ public enum ResourceKind: String, Sendable, Hashable, CaseIterable {
     case templatification = "Templatification"
     /// Read by `GetTimesheetEntry`.
     case timesheetEntry = "TimesheetEntry"
-    /// Read by `GetTimesheetReport`.
-    case timesheetReport = "TimesheetReport"
     /// Read by `GetTodo`.
     case todo = "Todo"
     /// Read by `GetTodolistOrGroup`.
@@ -206,8 +200,6 @@ public enum ResourceAddress: Sendable, Hashable {
     case folder(folderId: Int)
     /// Read with `GetGaugeNeedle`.
     case gaugeNeedle(needleId: Int)
-    /// Read with `ListGauges`.
-    case gauges
     /// Read with `GetGoogleDocument`.
     case googleDocument(googleDocumentId: Int)
     /// Read with `GetHillChart`.
@@ -236,8 +228,6 @@ public enum ResourceAddress: Sendable, Hashable {
     case myCompletedAssignments
     /// Read with `ListMyDrafts`.
     case myDrafts
-    /// Read with `GetMyDueAssignments`.
-    case myDueAssignments
     /// Read with `GetMyNote`.
     case myNote
     /// Read with `GetMyNotifications`.
@@ -294,8 +284,6 @@ public enum ResourceAddress: Sendable, Hashable {
     case templatification(bucketId: Int, recordingId: Int, templatificationId: Int)
     /// Read with `GetTimesheetEntry`.
     case timesheetEntry(entryId: Int)
-    /// Read with `GetTimesheetReport`.
-    case timesheetReport
     /// Read with `GetTodo`.
     case todo(todoId: Int)
     /// Read with `GetTodolistOrGroup`.
@@ -338,7 +326,6 @@ extension ResourceRef {
         case .filing: return .filing(filingId: idParam(at: 0))
         case .folder: return .folder(folderId: idParam(at: 0))
         case .gaugeNeedle: return .gaugeNeedle(needleId: idParam(at: 0))
-        case .gauges: return .gauges
         case .googleDocument: return .googleDocument(googleDocumentId: idParam(at: 0))
         case .hillChart: return .hillChart(todosetId: idParam(at: 0))
         case .hillChartVersion: return .hillChartVersion(todosetId: idParam(at: 0), versionId: idParam(at: 1))
@@ -353,7 +340,6 @@ extension ResourceRef {
         case .myBookmarks: return .myBookmarks
         case .myCompletedAssignments: return .myCompletedAssignments
         case .myDrafts: return .myDrafts
-        case .myDueAssignments: return .myDueAssignments
         case .myNote: return .myNote
         case .myNotifications: return .myNotifications
         case .myPreferences: return .myPreferences
@@ -382,7 +368,6 @@ extension ResourceRef {
         case .templateLibraryCopy: return .templateLibraryCopy(copyId: idParam(at: 0))
         case .templatification: return .templatification(bucketId: idParam(at: 0), recordingId: idParam(at: 1), templatificationId: idParam(at: 2))
         case .timesheetEntry: return .timesheetEntry(entryId: idParam(at: 0))
-        case .timesheetReport: return .timesheetReport
         case .todo: return .todo(todoId: idParam(at: 0))
         case .todolistOrGroup: return .todolistOrGroup(id: idParam(at: 0))
         case .todoset: return .todoset(todosetId: idParam(at: 0))
@@ -484,10 +469,6 @@ let resourceRoutes: [ResourceRoute] = [
         labels: [ResourceLabel(name: "needleId", isDate: false)],
         paths: ["gauge_needles/{needleId}", "projects/{bucketId}/gauge/needles/{needleId}"]),
     ResourceRoute(
-        kind: .gauges, operation: "ListGauges",
-        labels: [],
-        paths: ["reports/gauges"]),
-    ResourceRoute(
         kind: .googleDocument, operation: "GetGoogleDocument",
         labels: [ResourceLabel(name: "googleDocumentId", isDate: false)],
         paths: ["google_documents/{googleDocumentId}", "buckets/{bucketId}/google_documents/{googleDocumentId}"]),
@@ -543,10 +524,6 @@ let resourceRoutes: [ResourceRoute] = [
         kind: .myDrafts, operation: "ListMyDrafts",
         labels: [],
         paths: ["my/drafts"]),
-    ResourceRoute(
-        kind: .myDueAssignments, operation: "GetMyDueAssignments",
-        labels: [],
-        paths: ["my/assignments/due"]),
     ResourceRoute(
         kind: .myNote, operation: "GetMyNote",
         labels: [],
@@ -659,10 +636,6 @@ let resourceRoutes: [ResourceRoute] = [
         kind: .timesheetEntry, operation: "GetTimesheetEntry",
         labels: [ResourceLabel(name: "entryId", isDate: false)],
         paths: ["timesheet_entries/{entryId}", "projects/{bucketId}/timesheet/entries/{entryId}"]),
-    ResourceRoute(
-        kind: .timesheetReport, operation: "GetTimesheetReport",
-        labels: [],
-        paths: ["reports/timesheet"]),
     ResourceRoute(
         kind: .todo, operation: "GetTodo",
         labels: [ResourceLabel(name: "todoId", isDate: false)],

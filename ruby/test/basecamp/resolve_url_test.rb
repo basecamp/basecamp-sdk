@@ -19,7 +19,7 @@ class ResolveUrlTest < Minitest::Test
   end
 
   def test_the_vectors_are_all_here
-    assert_equal 452, VECTORS["cases"].size
+    assert_equal 448, VECTORS["cases"].size
     assert VECTORS["cases"].any? { |c| c["expect"]["error"] }
     assert VECTORS["cases"].any? { |c| c["expect"]["anchor"] }
   end
@@ -122,7 +122,7 @@ class ResolveUrlTest < Minitest::Test
   end
 
   def test_the_kinds_are_the_routes_kinds
-    assert_equal 74, Basecamp::ResourceRoutes::KINDS.size
+    assert_equal 71, Basecamp::ResourceRoutes::KINDS.size
     assert_equal Basecamp::ResourceRoutes::ROUTES.map { |route| route[:kind] }, Basecamp::ResourceRoutes::KINDS
   end
 

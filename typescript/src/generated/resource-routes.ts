@@ -27,7 +27,6 @@ export type ResourceKind =
   | "Filing"
   | "Folder"
   | "GaugeNeedle"
-  | "Gauges"
   | "GoogleDocument"
   | "HillChart"
   | "HillChartVersion"
@@ -42,7 +41,6 @@ export type ResourceKind =
   | "MyBookmarks"
   | "MyCompletedAssignments"
   | "MyDrafts"
-  | "MyDueAssignments"
   | "MyNote"
   | "MyNotifications"
   | "MyPreferences"
@@ -71,7 +69,6 @@ export type ResourceKind =
   | "TemplateLibraryCopy"
   | "Templatification"
   | "TimesheetEntry"
-  | "TimesheetReport"
   | "Todo"
   | "TodolistOrGroup"
   | "Todoset"
@@ -104,7 +101,6 @@ export interface ResourceOperations {
   Filing: "GetFiling";
   Folder: "GetFolder";
   GaugeNeedle: "GetGaugeNeedle";
-  Gauges: "ListGauges";
   GoogleDocument: "GetGoogleDocument";
   HillChart: "GetHillChart";
   HillChartVersion: "GetHillChartVersion";
@@ -119,7 +115,6 @@ export interface ResourceOperations {
   MyBookmarks: "ListMyBookmarks";
   MyCompletedAssignments: "GetMyCompletedAssignments";
   MyDrafts: "ListMyDrafts";
-  MyDueAssignments: "GetMyDueAssignments";
   MyNote: "GetMyNote";
   MyNotifications: "GetMyNotifications";
   MyPreferences: "GetMyPreferences";
@@ -148,7 +143,6 @@ export interface ResourceOperations {
   TemplateLibraryCopy: "GetTemplateLibraryCopy";
   Templatification: "GetTemplatification";
   TimesheetEntry: "GetTimesheetEntry";
-  TimesheetReport: "GetTimesheetReport";
   Todo: "GetTodo";
   TodolistOrGroup: "GetTodolistOrGroup";
   Todoset: "GetTodoset";
@@ -186,7 +180,6 @@ export interface ResourceParams {
   Filing: { readonly filingId: number };
   Folder: { readonly folderId: number };
   GaugeNeedle: { readonly needleId: number };
-  Gauges: Record<string, never>;
   GoogleDocument: { readonly googleDocumentId: number };
   HillChart: { readonly todosetId: number };
   HillChartVersion: { readonly todosetId: number; readonly versionId: number };
@@ -201,7 +194,6 @@ export interface ResourceParams {
   MyBookmarks: Record<string, never>;
   MyCompletedAssignments: Record<string, never>;
   MyDrafts: Record<string, never>;
-  MyDueAssignments: Record<string, never>;
   MyNote: Record<string, never>;
   MyNotifications: Record<string, never>;
   MyPreferences: Record<string, never>;
@@ -230,7 +222,6 @@ export interface ResourceParams {
   TemplateLibraryCopy: { readonly copyId: number };
   Templatification: { readonly bucketId: number; readonly recordingId: number; readonly templatificationId: number };
   TimesheetEntry: { readonly entryId: number };
-  TimesheetReport: Record<string, never>;
   Todo: { readonly todoId: number };
   TodolistOrGroup: { readonly id: number };
   Todoset: { readonly todosetId: number };
@@ -271,7 +262,6 @@ export const RESOURCE_ROUTES: readonly ResourceRoute[] = [
   { kind: "Filing", operation: "GetFiling", labels: [{ name: "filingId", date: false }], paths: ["filings/{filingId}"] },
   { kind: "Folder", operation: "GetFolder", labels: [{ name: "folderId", date: false }], paths: ["stacks/{folderId}"] },
   { kind: "GaugeNeedle", operation: "GetGaugeNeedle", labels: [{ name: "needleId", date: false }], paths: ["gauge_needles/{needleId}", "projects/{bucketId}/gauge/needles/{needleId}"] },
-  { kind: "Gauges", operation: "ListGauges", labels: [], paths: ["reports/gauges"] },
   { kind: "GoogleDocument", operation: "GetGoogleDocument", labels: [{ name: "googleDocumentId", date: false }], paths: ["google_documents/{googleDocumentId}", "buckets/{bucketId}/google_documents/{googleDocumentId}"] },
   { kind: "HillChart", operation: "GetHillChart", labels: [{ name: "todosetId", date: false }], paths: ["todosets/{todosetId}/hill", "buckets/{bucketId}/todosets/{todosetId}/hill"] },
   { kind: "HillChartVersion", operation: "GetHillChartVersion", labels: [{ name: "todosetId", date: false }, { name: "versionId", date: false }], paths: ["todosets/{todosetId}/hills/versions/{versionId}", "buckets/{bucketId}/todosets/{todosetId}/hills/versions/{versionId}"] },
@@ -286,7 +276,6 @@ export const RESOURCE_ROUTES: readonly ResourceRoute[] = [
   { kind: "MyBookmarks", operation: "ListMyBookmarks", labels: [], paths: ["my/bookmarks"] },
   { kind: "MyCompletedAssignments", operation: "GetMyCompletedAssignments", labels: [], paths: ["my/assignments/completed"] },
   { kind: "MyDrafts", operation: "ListMyDrafts", labels: [], paths: ["my/drafts"] },
-  { kind: "MyDueAssignments", operation: "GetMyDueAssignments", labels: [], paths: ["my/assignments/due"] },
   { kind: "MyNote", operation: "GetMyNote", labels: [], paths: ["my/notes", "my/navigation/notes"] },
   { kind: "MyNotifications", operation: "GetMyNotifications", labels: [], paths: ["my/readings"] },
   { kind: "MyPreferences", operation: "GetMyPreferences", labels: [], paths: ["my/preferences"] },
@@ -315,7 +304,6 @@ export const RESOURCE_ROUTES: readonly ResourceRoute[] = [
   { kind: "TemplateLibraryCopy", operation: "GetTemplateLibraryCopy", labels: [{ name: "copyId", date: false }], paths: ["template_library/copies/{copyId}"] },
   { kind: "Templatification", operation: "GetTemplatification", labels: [{ name: "bucketId", date: false }, { name: "recordingId", date: false }, { name: "templatificationId", date: false }], paths: ["buckets/{bucketId}/recordings/{recordingId}/templatifications/{templatificationId}"] },
   { kind: "TimesheetEntry", operation: "GetTimesheetEntry", labels: [{ name: "entryId", date: false }], paths: ["timesheet_entries/{entryId}", "projects/{bucketId}/timesheet/entries/{entryId}"] },
-  { kind: "TimesheetReport", operation: "GetTimesheetReport", labels: [], paths: ["reports/timesheet"] },
   { kind: "Todo", operation: "GetTodo", labels: [{ name: "todoId", date: false }], paths: ["todos/{todoId}", "buckets/{bucketId}/todos/{todoId}"] },
   { kind: "TodolistOrGroup", operation: "GetTodolistOrGroup", labels: [{ name: "id", date: false }], paths: ["todolists/{id}", "buckets/{bucketId}/todolists/{id}"] },
   { kind: "Todoset", operation: "GetTodoset", labels: [{ name: "todosetId", date: false }], paths: ["todosets/{todosetId}", "buckets/{bucketId}/todosets/{todosetId}"] },
