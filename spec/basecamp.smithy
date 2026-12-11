@@ -12575,8 +12575,9 @@ structure UpcomingScheduleEntry {
   /// unconditionally, and a schedule entry's recording is always filed under
   /// its schedule. BC3 has sent it since 3ebbaf29015.
   ///
-  /// Declared last, after the wire order, so the members before it keep their
-  /// positions in Kotlin's constructor, `copy` and `componentN`.
+  /// Declared last, after the wire order, so the members the last release had
+  /// keep their positions in Kotlin's constructor, `copy` and `componentN`.
+  /// Kotlin places the optional `highlighted`, new in the same release, after it.
   @required
   parent: UpcomingAssignableParent
 }

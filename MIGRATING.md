@@ -60,8 +60,9 @@ Migration: reading a response needs nothing. Code that builds an
 one to Swift's memberwise `init` and Kotlin's constructor, which gain a
 `parent` argument with no default. Kotlin's `copy` keeps the entry's own
 `parent` when you don't name it, so its calls compile unchanged, and `parent`
-is the last parameter, so every other member keeps its position and its
-`componentN`. Recompile Kotlin consumers: the constructor and `copy`
+follows every member the last release had, so each of those keeps its position
+and its `componentN`. Only `highlighted`, new in this release as well, comes
+after it. Recompile Kotlin consumers: the constructor and `copy`
 signatures change at the binary level. Rust code is unaffected at the source level; the struct is
 `#[non_exhaustive]`, so it was never built with a literal outside the crate.
 
