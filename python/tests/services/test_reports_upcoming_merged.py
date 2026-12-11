@@ -194,7 +194,7 @@ class TestSyncUpcomingMerged:
     @pytest.mark.parametrize("bad_id", ["7", True, None, 7.0])
     @respx.mock
     def test_a_non_integer_id_is_a_decode_error(self, bad_id):
-        body = _envelope(entries=[{"id": bad_id, "starts_at": "2026-06-02"}])
+        body = _envelope(entries=[{**_entry(1, "2026-06-02", 0), "id": bad_id}])
         respx.get(UPCOMING_URL).mock(return_value=httpx.Response(200, json=body))
 
         with pytest.raises(ApiError):
