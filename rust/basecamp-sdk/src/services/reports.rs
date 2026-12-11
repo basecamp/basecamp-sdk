@@ -141,7 +141,8 @@ fn window_start(window_starts_on: &str) -> Result<Date, Error> {
 /// names. An empty name, or one the database does not know, is the caller's mistake.
 fn zone(time_zone: Option<&str>) -> Result<TimeZone, Error> {
     match time_zone {
-        None => Ok(TimeZone::UTC),
+        // "UTC" needs no zone database, so a host without one still resolves it.
+        None | Some("UTC") => Ok(TimeZone::UTC),
         Some(name) => (!name.is_empty())
             .then(|| TimeZone::get(name).ok())
             .flatten()
