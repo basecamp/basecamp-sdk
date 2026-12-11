@@ -25,7 +25,8 @@ bc3_refs:
 > **Addressed by BC3 #14912** (merged as `c3ca4fe8`, deployed 2026-12-10),
 > which adds `highlighted` to the calendar entry partial both routes render, and
 > **absorbed** as the optional `UpcomingScheduleEntry.highlighted`. A server
-> without #14912 omits the key, which is why the member is optional.
+> without #14912 omits the key, which is why the member is optional. The
+> sections below record the gap as it stood before #14912.
 
 ## What's missing
 
