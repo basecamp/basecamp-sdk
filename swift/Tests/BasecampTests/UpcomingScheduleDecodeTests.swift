@@ -90,6 +90,10 @@ final class UpcomingScheduleDecodeTests: XCTestCase {
         // this line would not compile against TodoBucket's shape.
         XCTAssertEqual(entry.bucket.id, 2085958499)
         XCTAssertEqual(entry.bucket.name, "The Leto Laptop")
+        // The schedule the entry is filed under, id + title: what tells apart the
+        // entries of a project's two schedules.
+        XCTAssertEqual(entry.parent.id, 1069479338)
+        XCTAssertEqual(entry.parent.title, "Schedule")
         XCTAssertEqual(entry.participants.count, 2)
         XCTAssertEqual(entry.creator.name, "Victor Cooper")
         XCTAssertEqual(entry.commentsCount, 2)

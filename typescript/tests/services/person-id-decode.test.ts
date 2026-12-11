@@ -134,7 +134,14 @@ describe("person id typed decode", () => {
       server.use(
         http.get(`${BASE_URL}/reports/schedules/upcoming.json`, () =>
           HttpResponse.json({
-            schedule_entries: [{ id: 1, creator: { id: "7", name: "A" }, participants: [{ id: "9223372036854775808", name: "B" }] }],
+            schedule_entries: [
+              {
+                id: 1,
+                creator: { id: "7", name: "A" },
+                participants: [{ id: "9223372036854775808", name: "B" }],
+                parent: { id: 2, title: "S" },
+              },
+            ],
             assignables: [{ id: 2, assignees: [{ id: "7", name: "C" }] }],
             recurring_schedule_entry_occurrences: [],
           }),

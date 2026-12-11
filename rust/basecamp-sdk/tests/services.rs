@@ -2440,17 +2440,25 @@ async fn reports_my_upcoming_schedule_reaches_the_wire() {
             "2026-12-31",
         ))
         .and(header("Authorization", "Bearer test-token"))
-        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
-            "schedule_entries": [], "recurring_schedule_entry_occurrences": [], "assignables": []
-        })))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(
+            include_str!("../../../spec/fixtures/schedules/upcoming.json"),
+            "application/json",
+        ))
         .expect(1)
         .mount(&server)
         .await;
-    account(&server)
+    let report = account(&server)
         .reports()
         .my_upcoming_schedule("2026-12-01", "2026-12-31")
         .await
         .unwrap();
+    // The schedule each entry is filed under, id + title: what tells apart the
+    // entries of a project's two schedules.
+    let entry = &report.schedule_entries[0];
+    assert_eq!(entry.parent.id, 1_069_479_338);
+    assert_eq!(entry.parent.title, "Schedule");
+    let occurrence = &report.recurring_schedule_entry_occurrences[0];
+    assert_eq!(occurrence.parent.title, "Schedule");
 }
 
 /// The route's URI fixes `?ungroup=true`. It has to reach the wire as a real query parameter:

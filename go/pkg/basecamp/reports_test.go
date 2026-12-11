@@ -145,6 +145,11 @@ func TestUpcomingSchedule_DecodesTheReducedCalendarProjection(t *testing.T) {
 	if entry.Bucket.Name != "The Leto Laptop" {
 		t.Errorf("expected Bucket.Name 'The Leto Laptop', got %q", entry.Bucket.Name)
 	}
+	// The schedule the entry is filed under, id + title: what tells apart the
+	// entries of a project's two schedules.
+	if entry.Parent.Id != 1069479338 || entry.Parent.Title != "Schedule" {
+		t.Errorf("expected Parent {1069479338 Schedule}, got %+v", entry.Parent)
+	}
 	if len(entry.Participants) != 2 {
 		t.Errorf("expected 2 participants, got %d", len(entry.Participants))
 	}

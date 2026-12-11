@@ -1,7 +1,7 @@
 [
   {
     "name": "upcoming-entry: a schedule entry decodes through the reduced calendar projection",
-    "description": "GetUpcomingSchedule renders app/views/api/schedules/calendar/_entry.json.jbuilder, not schedules/entries/_entry. That partial omits created_at, updated_at, title, inherits_status, parent and description_attachments \u2014 all @required on ScheduleEntry \u2014 narrows bucket to id + name, and adds `recurring`, which no other schedule-entry projection emits. Before #635 the operation declared ScheduleEntry anyway, so this body threw DecodingError.keyNotFound in Swift on bucket.type before it reached any of the six top-level omissions.\n\nThe dispatch fixes the window at 2026-06-01..2026-06-30 rather than reading it from the case, which predates the requestQueryParam assertion. Both bounds are @required, so the call cannot be made without them at all.\n\nThe runner returns a flat summary of the DECODED result \u2014 counts plus one scalar per reduced member \u2014 rather than the raw envelope. Two reasons: Go and TypeScript resolve a responseBody path as a top-level key only, so a nested assertion is not portable; and every value below is read back through the SDK's own model, so a decoder that dropped a member fails here instead of passing quietly.",
+    "description": "GetUpcomingSchedule renders app/views/api/schedules/calendar/_entry.json.jbuilder, not schedules/entries/_entry. That partial omits created_at, updated_at, title, inherits_status and description_attachments \u2014 all @required on ScheduleEntry \u2014 narrows bucket to id + name and parent to id + title, and adds `recurring`, which no other schedule-entry projection emits. Before #635 the operation declared ScheduleEntry anyway, so this body threw DecodingError.keyNotFound in Swift on bucket.type before it reached any of the six top-level omissions.\n\nThe dispatch fixes the window at 2026-06-01..2026-06-30 rather than reading it from the case, which predates the requestQueryParam assertion. Both bounds are @required, so the call cannot be made without them at all.\n\nThe runner returns a flat summary of the DECODED result \u2014 counts plus one scalar per reduced member \u2014 rather than the raw envelope. Two reasons: Go and TypeScript resolve a responseBody path as a top-level key only, so a nested assertion is not portable; and every value below is read back through the SDK's own model, so a decoder that dropped a member fails here instead of passing quietly.",
     "operation": "GetUpcomingSchedule",
     "method": "GET",
     "path": "/reports/schedules/upcoming.json",
@@ -45,6 +45,10 @@
               "bucket": {
                 "id": 2085958499,
                 "name": "The Leto Laptop"
+              },
+              "parent": {
+                "id": 1069479338,
+                "title": "Schedule"
               },
               "comments_count": 2
             }
@@ -148,6 +152,10 @@
               "bucket": {
                 "id": 2085958499,
                 "name": "The Leto Laptop"
+              },
+              "parent": {
+                "id": 1069479338,
+                "title": "Schedule"
               },
               "comments_count": 0
             }
@@ -458,6 +466,10 @@
                 "id": 2085958499,
                 "name": "The Leto Laptop"
               },
+              "parent": {
+                "id": 1069479338,
+                "title": "Schedule"
+              },
               "comments_count": 2
             }
           ],
@@ -483,6 +495,10 @@
               "bucket": {
                 "id": 2085958499,
                 "name": "The Leto Laptop"
+              },
+              "parent": {
+                "id": 1069479338,
+                "title": "Schedule"
               },
               "comments_count": 0
             }

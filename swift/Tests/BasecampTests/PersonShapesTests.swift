@@ -91,7 +91,7 @@ final class PersonShapesTests: XCTestCase {
 
         func entry(participants: String) -> String {
             """
-            {"id": 1, "all_day": false, "app_url": "", "bucket": {"id": 1, "name": "P"},
+            {"id": 1, "all_day": false, "app_url": "", "bucket": {"id": 1, "name": "P"}, "parent": {"id": 2, "title": "S"},
              "comments_count": 0, "creator": {"id": 7, "name": "A", "avatar_url": ""},
              "starts_at": "2026-06-08", "ends_at": "2026-06-08", "recurring": false, "status": "active",
              "summary": "", "type": "Schedule::Entry", "url": "", "visible_to_clients": false,

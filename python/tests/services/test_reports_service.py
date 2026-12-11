@@ -58,6 +58,9 @@ def _assert_reduced_projection(result: dict) -> None:
     # id + name only — the calendar partial writes
     # json.(recording.bucket, :id, :name), so there is no `type`.
     assert set(entry["bucket"]) == {"id", "name"}
+    # The schedule the entry is filed under, id + title: what tells apart the
+    # entries of a project's two schedules.
+    assert entry["parent"] == {"id": 1069479338, "title": "Schedule"}
 
     occurrence = result["recurring_schedule_entry_occurrences"][0]
     assert occurrence["recurring"] is True

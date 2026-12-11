@@ -248,6 +248,7 @@ describe("person id normalization", () => {
               id: 1,
               creator: { id: "basecamp", name: "Basecamp" },
               participants: [{ id: "007", name: "Padded" }],
+              parent: { id: 2, title: "Schedule" },
             },
           ],
           assignables: [],

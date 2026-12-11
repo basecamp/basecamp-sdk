@@ -122,7 +122,8 @@ class NormalizePersonIdsTest < Minitest::Test
       "schedule_entries" => [
         { "id" => 1,
           "creator" => { "id" => "basecamp", "name" => "Basecamp" },
-          "participants" => [ { "id" => "007", "name" => "Padded" } ] }
+          "participants" => [ { "id" => "007", "name" => "Padded" } ],
+          "parent" => { "id" => 2, "title" => "Schedule" } }
       ]
     }
     Basecamp::Http.normalize_person_ids(data)
@@ -195,7 +196,8 @@ class NormalizePersonIdsTest < Minitest::Test
       .to_return(status: 200, headers: JSON_HEADERS,
                  body: { "schedule_entries" => [
                    { "id" => 1, "creator" => { "id" => "basecamp" },
-                     "participants" => [ { "id" => "007" } ] }
+                     "participants" => [ { "id" => "007" } ],
+                     "parent" => { "id" => 2, "title" => "Schedule" } }
                  ] }.to_json)
 
     entry = account.reports.upcoming(window_starts_on: "2024-01-01", window_ends_on: "2024-01-31")["schedule_entries"].first

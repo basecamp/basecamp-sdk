@@ -45,6 +45,25 @@ Upcoming Schedule"). Source that calls `reports` compiles unchanged, but the
 getter's JVM signature names the new return type, so code compiled against an
 earlier release must be recompiled.
 
+### An upcoming-schedule entry carries its schedule as `parent`
+
+`UpcomingScheduleEntry`, the shape of every item in `schedule_entries` and
+`recurring_schedule_entry_occurrences` from `GetUpcomingSchedule` and
+`GetMyUpcomingSchedule`, gains a required `parent`: the schedule the entry is
+filed under, as an `UpcomingAssignableParent` (id and title), the type an
+assignable's `parent` already has. Basecamp has sent it on every entry since
+September 2026; the SDKs dropped it. A project with two schedules (events and
+celebrations, say) can now tell their entries apart.
+
+Migration: reading a response needs nothing. Code that builds an
+`UpcomingScheduleEntry` itself, a test double or a fake report, has to pass
+one: Swift's memberwise `init` and Kotlin's constructor and `copy` gain a
+`parent` argument with no default, and a Rust struct literal needs the field
+(`..Default::default()` still compiles). Recompile Kotlin consumers: the
+data-class constructor, `copy` and `componentN` signatures change at the
+binary level. A strict decoder (Swift, Kotlin, Rust, Go's types) now rejects a
+canned entry body without the key, so add it to recorded fixtures.
+
 # v0.45.0
 
 ### Link methods take links on Basecamp's web hosts
