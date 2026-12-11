@@ -154,7 +154,7 @@ func TestMyUpcomingScheduleMerged_MergesTheCallersSchedule(t *testing.T) {
 // (entries first) whatever the input order of the two arrays' elements.
 func TestUpcomingScheduleMerged_PositionBreaksAFullTie(t *testing.T) {
 	entry := func(comments int) string {
-		return fmt.Sprintf(`{"id":5,"status":"active","visible_to_clients":false,"url":"u","app_url":"a","type":"ScheduleEntry","summary":"s","all_day":false,"recurring":false,"starts_at":"2026-06-02T10:00:00Z","ends_at":"2026-06-02T11:00:00Z","creator":{"id":1,"name":"n","avatar_url":"x"},"participants":[],"bucket":{"id":1,"name":"b"},"comments_count":%d}`, comments)
+		return fmt.Sprintf(`{"id":5,"status":"active","visible_to_clients":false,"url":"u","app_url":"a","type":"ScheduleEntry","summary":"s","all_day":false,"recurring":false,"starts_at":"2026-06-02T10:00:00Z","ends_at":"2026-06-02T11:00:00Z","creator":{"id":1,"name":"n","avatar_url":"x"},"participants":[],"bucket":{"id":1,"name":"b"},"parent":{"id":2,"title":"Schedule"},"comments_count":%d}`, comments)
 	}
 	body := fmt.Sprintf(`{"schedule_entries":[%s,%s],"recurring_schedule_entry_occurrences":[%s,%s],"assignables":[]}`,
 		entry(1), entry(2), entry(3), entry(4))
@@ -235,7 +235,7 @@ func TestUpcomingScheduleMerged_CarriesRequestOptionsToTheRead(t *testing.T) {
 func TestUpcomingScheduleMerged_UnreadableStartsAtFails(t *testing.T) {
 	for name, startsAt := range map[string]string{"garbage": `"soon"`, "null": `null`, "empty": `""`} {
 		t.Run(name, func(t *testing.T) {
-			body := `{"schedule_entries":[{"id":5,"status":"active","visible_to_clients":false,"url":"u","app_url":"a","type":"ScheduleEntry","summary":"s","all_day":false,"recurring":false,"starts_at":` + startsAt + `,"ends_at":"2026-06-02T11:00:00Z","creator":{"id":1,"name":"n","avatar_url":"x"},"participants":[],"bucket":{"id":1,"name":"b"},"comments_count":0}],"recurring_schedule_entry_occurrences":[],"assignables":[]}`
+			body := `{"schedule_entries":[{"id":5,"status":"active","visible_to_clients":false,"url":"u","app_url":"a","type":"ScheduleEntry","summary":"s","all_day":false,"recurring":false,"starts_at":` + startsAt + `,"ends_at":"2026-06-02T11:00:00Z","creator":{"id":1,"name":"n","avatar_url":"x"},"participants":[],"bucket":{"id":1,"name":"b"},"parent":{"id":2,"title":"Schedule"},"comments_count":0}],"recurring_schedule_entry_occurrences":[],"assignables":[]}`
 			svc, _ := upcomingMergedServer(t, 200, []byte(body))
 			result, err := svc.UpcomingScheduleMerged(context.Background(), "2026-06-01", "2026-06-30", nil)
 			if err == nil {
@@ -278,7 +278,7 @@ func TestUpcomingScheduleMerged_MissingArrayFails(t *testing.T) {
 // way as a missing array.
 func TestUpcomingScheduleMerged_EntryWithoutIdFails(t *testing.T) {
 	entry := func(id string) string {
-		return `{"id":` + id + `,"status":"active","visible_to_clients":false,"url":"u","app_url":"a","type":"ScheduleEntry","summary":"s","all_day":false,"recurring":false,"starts_at":"2026-06-02T10:00:00Z","ends_at":"2026-06-02T11:00:00Z","creator":{"id":1,"name":"n","avatar_url":"x"},"participants":[],"bucket":{"id":1,"name":"b"},"comments_count":0}`
+		return `{"id":` + id + `,"status":"active","visible_to_clients":false,"url":"u","app_url":"a","type":"ScheduleEntry","summary":"s","all_day":false,"recurring":false,"starts_at":"2026-06-02T10:00:00Z","ends_at":"2026-06-02T11:00:00Z","creator":{"id":1,"name":"n","avatar_url":"x"},"participants":[],"bucket":{"id":1,"name":"b"},"parent":{"id":2,"title":"Schedule"},"comments_count":0}`
 	}
 	cases := map[string]string{
 		"absent id": `{"schedule_entries":[` + strings.Replace(entry("1"), `"id":1,`, "", 1) + `],"recurring_schedule_entry_occurrences":[],"assignables":[]}`,
@@ -396,7 +396,7 @@ func TestUpcomingScheduleMerged_AllDayStartsWhereTheZoneSkipsMidnight(t *testing
 	}
 
 	entry := func(id int, startsAt string) string {
-		return fmt.Sprintf(`{"id":%d,"status":"active","visible_to_clients":false,"url":"u","app_url":"a","type":"ScheduleEntry","summary":"s","all_day":false,"recurring":false,"starts_at":%q,"ends_at":%q,"creator":{"id":1,"name":"n","avatar_url":"x"},"participants":[],"bucket":{"id":1,"name":"b"},"comments_count":0}`, id, startsAt, startsAt)
+		return fmt.Sprintf(`{"id":%d,"status":"active","visible_to_clients":false,"url":"u","app_url":"a","type":"ScheduleEntry","summary":"s","all_day":false,"recurring":false,"starts_at":%q,"ends_at":%q,"creator":{"id":1,"name":"n","avatar_url":"x"},"participants":[],"bucket":{"id":1,"name":"b"},"parent":{"id":2,"title":"Schedule"},"comments_count":0}`, id, startsAt, startsAt)
 	}
 	// Ids run against the expected order, so only the instant can produce it.
 	body := fmt.Sprintf(`{"schedule_entries":[%s,%s,%s],"recurring_schedule_entry_occurrences":[],"assignables":[]}`,

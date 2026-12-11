@@ -46,8 +46,11 @@ def _order(result: dict) -> str:
     return ",".join(f"{e['id']}/{e['comments_count']}" for e in result["schedule_entries"])
 
 
+_PARENT = {"id": 2, "title": "Schedule"}
+
+
 def _entry(id: int, starts_at: str, tag: int) -> dict:
-    return {"id": id, "starts_at": starts_at, "comments_count": tag}
+    return {"id": id, "starts_at": starts_at, "comments_count": tag, "parent": _PARENT}
 
 
 def _envelope(entries=(), occurrences=(), assignables=()) -> dict:
@@ -191,7 +194,7 @@ class TestSyncUpcomingMerged:
     @pytest.mark.parametrize("bad_id", ["7", True, None, 7.0])
     @respx.mock
     def test_a_non_integer_id_is_a_decode_error(self, bad_id):
-        body = _envelope(entries=[{"id": bad_id, "starts_at": "2026-06-02"}])
+        body = _envelope(entries=[{**_entry(1, "2026-06-02", 0), "id": bad_id}])
         respx.get(UPCOMING_URL).mock(return_value=httpx.Response(200, json=body))
 
         with pytest.raises(ApiError):
@@ -213,9 +216,9 @@ class TestSyncUpcomingMerged:
         # 9999-12-31T23:30Z is 10000-01-01 in Tokyo, a date datetime cannot hold.
         body = {
             "schedule_entries": [
-                {"id": 1, "starts_at": "9999-12-31T23:30:00Z", "comments_count": 1},
-                {"id": 2, "starts_at": "9999-12-15T00:00:00Z", "comments_count": 2},
-                {"id": 3, "starts_at": "9999-11-30T00:00:00Z", "comments_count": 3},
+                {"id": 1, "starts_at": "9999-12-31T23:30:00Z", "comments_count": 1, "parent": _PARENT},
+                {"id": 2, "starts_at": "9999-12-15T00:00:00Z", "comments_count": 2, "parent": _PARENT},
+                {"id": 3, "starts_at": "9999-11-30T00:00:00Z", "comments_count": 3, "parent": _PARENT},
             ],
             "recurring_schedule_entry_occurrences": [],
             "assignables": [],

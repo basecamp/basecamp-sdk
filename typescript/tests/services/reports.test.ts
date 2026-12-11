@@ -210,6 +210,9 @@ describe("ReportsService.upcoming", () => {
     // id + name only — no `type`, which is what broke a strict decode against
     // TodoBucket.
     expect(entry.bucket).toEqual({ id: 2085958499, name: "The Leto Laptop" });
+    // The schedule the entry is filed under, id + title: what tells apart the
+    // entries of a project's two schedules.
+    expect(entry.parent).toEqual({ id: 1069479338, title: "Schedule" });
     expect(entry.creator.avatar_url).toBeTruthy();
 
     const occurrence = result.recurring_schedule_entry_occurrences[0]!;

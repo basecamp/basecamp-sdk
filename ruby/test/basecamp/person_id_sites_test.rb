@@ -164,7 +164,8 @@ class PersonIdSitesTest < Minitest::Test
   def test_upcoming_schedule_people_are_not_sites
     stub_request(:get, %r{/12345/reports/schedules/upcoming\.json})
       .to_return(status: 200, headers: { "Content-Type" => "application/json" }, body: {
-        "schedule_entries" => [ { "creator" => { "id" => "7" }, "participants" => [ { "id" => "8" } ] } ],
+        "schedule_entries" => [ { "creator" => { "id" => "7" }, "participants" => [ { "id" => "8" } ],
+                                  "parent" => { "id" => 2, "title" => "S" } } ],
         "assignables" => [ { "assignees" => [ { "id" => "9" } ] } ]
       }.to_json)
 

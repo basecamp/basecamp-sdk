@@ -10578,12 +10578,16 @@ pub struct UpcomingAssignableCompletion {
     pub creator: UpcomingSchedulePerson,
 }
 
-/// The to-do list, card column or parent to-do an assignable is filed under:
-/// id and title only, with no `type`, `url` or `app_url`.
+/// What an upcoming-schedule item is filed under: id and title only, with no
+/// `type`, `url` or `app_url`.
 ///
-/// The title is not always the parent's own: for a to-do inside a grouped
-/// list, `todolist_or_group_title` folds in the grandparent list's title as
+/// For an assignable, the to-do list, card column or parent to-do. Its title
+/// is not always the parent's own: for a to-do inside a grouped list,
+/// `todolist_or_group_title` folds in the grandparent list's title as
 /// "List: Group".
+///
+/// For a schedule entry or recurring occurrence, the schedule, under its own
+/// title.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct UpcomingAssignableParent {
@@ -10620,8 +10624,8 @@ pub struct UpcomingScheduleBucket {
 /// `created_at`, `updated_at`, `title`, `inherits_status`,
 /// `description_attachments`, `description`, `bookmark_url`,
 /// `subscription_url`, `comments_url`, `join_url`, `boosts_count` and
-/// `boosts_url`, narrows `bucket` to id + name, narrows `parent` to id + title
-/// (written, but not modeled here yet), and adds `recurring`, which no other schedule-entry projection emits.
+/// `boosts_url`, narrows `bucket` to id + name and `parent` to id + title, and
+/// adds `recurring`, which no other schedule-entry projection emits.
 ///
 /// Every member here but `highlighted` is @required because the partial emits
 /// every key unconditionally: there is no `if` in it. `highlighted` is the one
@@ -10686,6 +10690,8 @@ pub struct UpcomingScheduleEntry {
     pub bucket: UpcomingScheduleBucket,
     /// Comments on the entry — or, for an occurrence, on that occurrence.
     pub comments_count: i32,
+    /// `parent`.
+    pub parent: UpcomingAssignableParent,
 }
 
 /// A person as the calendar partials render them: id, name and avatar only.

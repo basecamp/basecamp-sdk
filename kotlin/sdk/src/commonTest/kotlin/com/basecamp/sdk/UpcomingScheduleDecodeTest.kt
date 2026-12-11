@@ -59,6 +59,7 @@ class UpcomingScheduleDecodeTest {
                     {"id": 1049715915, "name": "Steve Marsh", "avatar_url": "https://3.basecampapi.com/999/people/1049715915/avatar"}
                 ],
                 "bucket": {"id": 2085958499, "name": "The Leto Laptop"},
+                "parent": {"id": 1069479338, "title": "Schedule"},
                 "comments_count": 2
             }
         ],
@@ -73,6 +74,7 @@ class UpcomingScheduleDecodeTest {
                 "creator": {"id": 1049715914, "name": "Victor Cooper", "avatar_url": "https://3.basecampapi.com/999/people/1049715914/avatar"},
                 "participants": [],
                 "bucket": {"id": 2085958499, "name": "The Leto Laptop"},
+                "parent": {"id": 1069479338, "title": "Schedule"},
                 "comments_count": 0
             }
         ],
@@ -131,6 +133,10 @@ class UpcomingScheduleDecodeTest {
         // id + name only: UpcomingScheduleBucket has no `type` member, which is
         // the nested omission that broke a strict decode against TodoBucket.
         assertEquals("The Leto Laptop", entry.bucket.name)
+        // The schedule the entry is filed under, id + title: what tells apart the
+        // entries of a project's two schedules.
+        assertEquals(1069479338L, entry.parent.id)
+        assertEquals("Schedule", entry.parent.title)
         assertEquals(2, entry.participants.size)
         assertEquals(2, entry.commentsCount)
 

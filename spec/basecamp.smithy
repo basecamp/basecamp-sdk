@@ -12478,7 +12478,7 @@ structure TimelineAttachment {
 // per-resource ones and are NOT interchangeable with them, so this report gets
 // its own shape family rather than borrowing ScheduleEntry / Todo / TodoBucket /
 // TodoParent / Person. Modeling it the other way is what made a populated
-// response undecodable in Swift: the calendar entry partial omits six members
+// response undecodable in Swift: the calendar entry partial omits members
 // ScheduleEntry marks @required, plus the nested `bucket.type`.
 
 list UpcomingScheduleEntryList {
@@ -12497,8 +12497,8 @@ list UpcomingScheduleEntryList {
 /// `created_at`, `updated_at`, `title`, `inherits_status`,
 /// `description_attachments`, `description`, `bookmark_url`,
 /// `subscription_url`, `comments_url`, `join_url`, `boosts_count` and
-/// `boosts_url`, narrows `bucket` to id + name, narrows `parent` to id + title
-/// (written, but not modeled here yet), and adds `recurring`, which no other schedule-entry projection emits.
+/// `boosts_url`, narrows `bucket` to id + name and `parent` to id + title, and
+/// adds `recurring`, which no other schedule-entry projection emits.
 ///
 /// Every member here but `highlighted` is @required because the partial emits
 /// every key unconditionally: there is no `if` in it. `highlighted` is the one
@@ -12568,6 +12568,18 @@ structure UpcomingScheduleEntry {
   /// Comments on the entry — or, for an occurrence, on that occurrence.
   @required
   comments_count: Integer
+  /// The schedule the entry belongs to: id and title only, the same shape an
+  /// assignable's `parent` takes. A project can hold more than one schedule,
+  /// and this is what tells their entries apart; `bucket` names only the
+  /// project. The partial writes `json.(recording.parent, :id, :title)`
+  /// unconditionally, and a schedule entry's recording is always filed under
+  /// its schedule. BC3 has sent it since 3ebbaf29015.
+  ///
+  /// Declared last, after the wire order, so the members the last release had
+  /// keep their positions in Kotlin's constructor, `copy` and `componentN`.
+  /// Kotlin places the optional `highlighted`, new in the same release, after it.
+  @required
+  parent: UpcomingAssignableParent
 }
 
 /// The project an upcoming-schedule item belongs to: id and name only.
@@ -12686,12 +12698,16 @@ structure UpcomingAssignable {
   comments_count: Integer
 }
 
-/// The to-do list, card column or parent to-do an assignable is filed under:
-/// id and title only, with no `type`, `url` or `app_url`.
+/// What an upcoming-schedule item is filed under: id and title only, with no
+/// `type`, `url` or `app_url`.
 ///
-/// The title is not always the parent's own: for a to-do inside a grouped
-/// list, `todolist_or_group_title` folds in the grandparent list's title as
+/// For an assignable, the to-do list, card column or parent to-do. Its title
+/// is not always the parent's own: for a to-do inside a grouped list,
+/// `todolist_or_group_title` folds in the grandparent list's title as
 /// "List: Group".
+///
+/// For a schedule entry or recurring occurrence, the schedule, under its own
+/// title.
 structure UpcomingAssignableParent {
   @required
   id: Long

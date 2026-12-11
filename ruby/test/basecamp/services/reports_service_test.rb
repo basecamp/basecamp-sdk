@@ -59,6 +59,9 @@ class ReportsServiceTest < Minitest::Test
     assert_equal true, entry["highlighted"]
     # id + name only: the calendar partial writes json.(recording.bucket, :id, :name).
     assert_equal %w[id name].sort, entry["bucket"].keys.sort
+    # The schedule the entry is filed under, id + title: what tells apart the
+    # entries of a project's two schedules.
+    assert_equal({ "id" => 1069479338, "title" => "Schedule" }, entry["parent"])
 
     occurrence = result["recurring_schedule_entry_occurrences"].first
     assert occurrence["recurring"]

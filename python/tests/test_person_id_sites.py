@@ -526,7 +526,16 @@ class TestAPlainInt64PersonStaysStrict:
         respx.get(url__regex=r".*/reports/schedules/upcoming\.json.*").mock(
             return_value=httpx.Response(
                 200,
-                json={"schedule_entries": [{"id": 1, "creator": {"id": "7"}, "participants": [{"id": "8"}]}]},
+                json={
+                    "schedule_entries": [
+                        {
+                            "id": 1,
+                            "creator": {"id": "7"},
+                            "participants": [{"id": "8"}],
+                            "parent": {"id": 2, "title": "S"},
+                        }
+                    ]
+                },
             )
         )
         with Client(access_token="t") as client:

@@ -2885,6 +2885,7 @@ class UpcomingScheduleEntry(TypedDict):
     ends_at: DateOrDateTimeString
     highlighted: NotRequired[bool]
     id: int
+    parent: UpcomingAssignableParent
     participants: list[UpcomingSchedulePerson]
     recurring: bool
     starts_at: DateOrDateTimeString

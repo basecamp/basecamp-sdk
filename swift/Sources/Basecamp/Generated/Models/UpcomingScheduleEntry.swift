@@ -20,6 +20,7 @@ public struct UpcomingScheduleEntry: Codable, Sendable {
     public let creator: UpcomingSchedulePerson
     public let endsAt: FlexibleTime
     public let id: Int
+    public let parent: UpcomingAssignableParent
     public let participants: [UpcomingSchedulePerson]
     public let recurring: Bool
     public let startsAt: FlexibleTime
@@ -38,6 +39,7 @@ public struct UpcomingScheduleEntry: Codable, Sendable {
         creator: UpcomingSchedulePerson,
         endsAt: FlexibleTime,
         id: Int,
+        parent: UpcomingAssignableParent,
         participants: [UpcomingSchedulePerson],
         recurring: Bool,
         startsAt: FlexibleTime,
@@ -55,6 +57,7 @@ public struct UpcomingScheduleEntry: Codable, Sendable {
         self.creator = creator
         self.endsAt = endsAt
         self.id = id
+        self.parent = parent
         self.participants = participants
         self.recurring = recurring
         self.startsAt = startsAt
@@ -75,6 +78,7 @@ public struct UpcomingScheduleEntry: Codable, Sendable {
         self.creator = try container.decode(UpcomingSchedulePerson.self, forKey: "creator")
         self.endsAt = try container.decode(FlexibleTime.self, forKey: "endsAt")
         self.id = try container.decode(Int.self, forKey: "id")
+        self.parent = try container.decode(UpcomingAssignableParent.self, forKey: "parent")
         self.participants = try container.decode([UpcomingSchedulePerson].self, forKey: "participants")
         self.recurring = try container.decode(Bool.self, forKey: "recurring")
         self.startsAt = try container.decode(FlexibleTime.self, forKey: "startsAt")
@@ -95,6 +99,7 @@ public struct UpcomingScheduleEntry: Codable, Sendable {
         try container.encode(self.creator, forKey: "creator")
         try container.encode(self.endsAt, forKey: "endsAt")
         try container.encode(self.id, forKey: "id")
+        try container.encode(self.parent, forKey: "parent")
         try container.encode(self.participants, forKey: "participants")
         try container.encode(self.recurring, forKey: "recurring")
         try container.encode(self.startsAt, forKey: "startsAt")
