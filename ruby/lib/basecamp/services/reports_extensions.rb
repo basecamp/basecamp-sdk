@@ -95,7 +95,7 @@ module Basecamp
       def merge_window_start(value)
         date = begin
           Date.iso8601(value, Date::GREGORIAN) if value.is_a?(String) && value.match?(CALENDAR_DATE)
-        rescue ArgumentError
+        rescue ArgumentError, EncodingError
           nil
         end
 
