@@ -31,3 +31,15 @@ internal interface CalendarZone {
  * offset (`+02:00`, `UTC+1`) is not a zone name and resolves to null.
  */
 internal expect fun calendarZoneOrNull(id: String): CalendarZone?
+
+/**
+ * UTC without the platform's zone database: the zone a merge reads in when the
+ * caller names none. On the JVM a named zone resolves through `java.time`,
+ * which Android has only from API 26, so the default path stays off it.
+ */
+internal object UtcCalendarZone : CalendarZone {
+    // In UTC an instant's date precedes [day] exactly when it precedes [day]'s midnight.
+    override fun isBefore(instant: Instant, day: CalendarDate): Boolean = instant < startOf(day)
+
+    override fun startOf(day: CalendarDate): Instant = Instant.parse("${day}T00:00:00Z")
+}

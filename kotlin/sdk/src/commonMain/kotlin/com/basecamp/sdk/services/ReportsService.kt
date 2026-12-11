@@ -6,6 +6,7 @@ import com.basecamp.sdk.CalendarDate
 import com.basecamp.sdk.CalendarZone
 import com.basecamp.sdk.FlexibleTime
 import com.basecamp.sdk.RequestOptions
+import com.basecamp.sdk.UtcCalendarZone
 import com.basecamp.sdk.calendarZoneOrNull
 import com.basecamp.sdk.generated.models.UpcomingAssignable
 import com.basecamp.sdk.generated.models.UpcomingScheduleEntry
@@ -165,7 +166,7 @@ class ReportsService(client: AccountClient) :
          * zone database has no zone of that name.
          */
         fun resolveZone(timeZone: String?): CalendarZone =
-            calendarZoneOrNull(timeZone ?: "UTC")
+            if (timeZone == null) UtcCalendarZone else calendarZoneOrNull(timeZone)
                 ?: throw BasecampException.Usage(
                     "timeZone must be an IANA time zone name such as America/Los_Angeles, got \"$timeZone\"",
                     hint = "The merge reads calendar dates in that zone to order the schedule; " +
