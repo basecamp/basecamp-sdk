@@ -7254,14 +7254,14 @@ under `reports/` (`reports/todos/overdue`, `reports/todos/assigned/:person_id`,
 read's own path alone; `spec/resource-routes.json` lists them. A collection
 inside a record is not one (a column's `cards_url`, a question's
 `answers/by/:person_id`): the record's own address is the page. Nor is a page
-whose read needs a query the URL does not carry, or whose read takes a query
-that chooses its records (`my/assignments/due`'s `scope`, the timesheet
-report's dates, people and projects, the gauges report's projects): the query
-is ignored, so a filtered link would name the unfiltered read. A query that
-only pages or groups the same records (`page`, `group_by`) is a view, as
-elsewhere. Nor is a navigation fragment the
+whose read needs a query the URL does not carry, or a navigation fragment the
 web app loads into its menus (`my/navigation/…`, the Internal service's
-reads). The web page at such a path may show more than the read returns, or
+reads). On an account page, as everywhere, the query never chooses the
+address, but it may filter what the read returns: a timesheet for chosen
+dates, `my/assignments/due?scope=…`, a progress report for chosen projects,
+`my/readings?limit_bubble_ups=true`. The result does not carry it; it names
+the page's read, and a caller holding the URL applies the query itself or
+opens the page. The web page at such a path may show more than the read returns, or
 redirect (bc3 sends a browser from `reports/todos/overdue` to
 `reports/tasks/overdue`, a report no read models); as everywhere, the result
 names the read the address spells.

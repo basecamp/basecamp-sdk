@@ -325,6 +325,14 @@
       ]
     },
     {
+      "kind": "Gauges",
+      "operation": "ListGauges",
+      "labels": [],
+      "paths": [
+        "reports/gauges"
+      ]
+    },
+    {
       "kind": "GoogleDocument",
       "operation": "GetGoogleDocument",
       "labels": [
@@ -505,6 +513,14 @@
       "labels": [],
       "paths": [
         "my/drafts"
+      ]
+    },
+    {
+      "kind": "MyDueAssignments",
+      "operation": "GetMyDueAssignments",
+      "labels": [],
+      "paths": [
+        "my/assignments/due"
       ]
     },
     {
@@ -857,6 +873,14 @@
       "paths": [
         "timesheet_entries/{entryId}",
         "projects/{bucketId}/timesheet/entries/{entryId}"
+      ]
+    },
+    {
+      "kind": "TimesheetReport",
+      "operation": "GetTimesheetReport",
+      "labels": [],
+      "paths": [
+        "reports/timesheet"
       ]
     },
     {

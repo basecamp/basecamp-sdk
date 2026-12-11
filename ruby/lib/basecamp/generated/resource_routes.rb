@@ -32,6 +32,7 @@ module Basecamp
       :filing,
       :folder,
       :gauge_needle,
+      :gauges,
       :google_document,
       :hill_chart,
       :hill_chart_version,
@@ -46,6 +47,7 @@ module Basecamp
       :my_bookmarks,
       :my_completed_assignments,
       :my_drafts,
+      :my_due_assignments,
       :my_note,
       :my_notifications,
       :my_preferences,
@@ -74,6 +76,7 @@ module Basecamp
       :template_library_copy,
       :templatification,
       :timesheet_entry,
+      :timesheet_report,
       :todo,
       :todolist_or_group,
       :todoset,
@@ -349,6 +352,16 @@ module Basecamp
         ].freeze
       }.freeze,
       {
+        kind: :gauges,
+        name: "Gauges",
+        operation: "ListGauges",
+        labels: [
+        ].freeze,
+        paths: [
+          "reports/gauges",
+        ].freeze
+      }.freeze,
+      {
         kind: :google_document,
         name: "GoogleDocument",
         operation: "GetGoogleDocument",
@@ -508,6 +521,16 @@ module Basecamp
         ].freeze,
         paths: [
           "my/drafts",
+        ].freeze
+      }.freeze,
+      {
+        kind: :my_due_assignments,
+        name: "MyDueAssignments",
+        operation: "GetMyDueAssignments",
+        labels: [
+        ].freeze,
+        paths: [
+          "my/assignments/due",
         ].freeze
       }.freeze,
       {
@@ -824,6 +847,16 @@ module Basecamp
         paths: [
           "timesheet_entries/{entryId}",
           "projects/{bucketId}/timesheet/entries/{entryId}",
+        ].freeze
+      }.freeze,
+      {
+        kind: :timesheet_report,
+        name: "TimesheetReport",
+        operation: "GetTimesheetReport",
+        labels: [
+        ].freeze,
+        paths: [
+          "reports/timesheet",
         ].freeze
       }.freeze,
       {

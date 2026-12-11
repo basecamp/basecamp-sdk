@@ -21,7 +21,9 @@ under `my/` (`my/profile`, `my/assignments`, `my/readings`, …), the
 reports under `reports/` (`reports/todos/overdue`,
 `reports/todos/assigned/:person_id`, `reports/users/progress/:person_id`, …)
 and `projects/:id/timeline`. Each was `Unrecognized` and is now a `Resource`
-naming its read. The new kinds are `MyProfile`, `MyAssignments`, `MyCompletedAssignments`, `MyBookmarks`, `MyDrafts`, `QuestionReminders`, `MyNotifications`, `BubbleUps`, `RecentProjects`, `ProgressReport`, `AssignablePeople`, `AssignedTodos`, `OverdueTodos`, `PersonProgress`, `ProjectTimeline`.
+naming its read. A query on such a link (a timesheet's dates, a
+progress report's projects) is not carried: the result names the read
+unfiltered, and the caller holding the URL applies the query. The new kinds are `MyProfile`, `MyAssignments`, `MyCompletedAssignments`, `MyDueAssignments`, `MyBookmarks`, `MyDrafts`, `QuestionReminders`, `MyNotifications`, `BubbleUps`, `RecentProjects`, `Gauges`, `ProgressReport`, `TimesheetReport`, `AssignablePeople`, `AssignedTodos`, `OverdueTodos`, `PersonProgress`, `ProjectTimeline`.
 
 Additive, except for code that switches over the kinds exhaustively: Swift's
 `ResourceKind` and `ResourceAddress`, Kotlin's `ResourceKind` and Rust's

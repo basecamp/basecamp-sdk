@@ -29,6 +29,7 @@ class ResourceKind(StrEnum):
     FILING = "Filing"
     FOLDER = "Folder"
     GAUGE_NEEDLE = "GaugeNeedle"
+    GAUGES = "Gauges"
     GOOGLE_DOCUMENT = "GoogleDocument"
     HILL_CHART = "HillChart"
     HILL_CHART_VERSION = "HillChartVersion"
@@ -43,6 +44,7 @@ class ResourceKind(StrEnum):
     MY_BOOKMARKS = "MyBookmarks"
     MY_COMPLETED_ASSIGNMENTS = "MyCompletedAssignments"
     MY_DRAFTS = "MyDrafts"
+    MY_DUE_ASSIGNMENTS = "MyDueAssignments"
     MY_NOTE = "MyNote"
     MY_NOTIFICATIONS = "MyNotifications"
     MY_PREFERENCES = "MyPreferences"
@@ -71,6 +73,7 @@ class ResourceKind(StrEnum):
     TEMPLATE_LIBRARY_COPY = "TemplateLibraryCopy"
     TEMPLATIFICATION = "Templatification"
     TIMESHEET_ENTRY = "TimesheetEntry"
+    TIMESHEET_REPORT = "TimesheetReport"
     TODO = "Todo"
     TODOLIST_OR_GROUP = "TodolistOrGroup"
     TODOSET = "Todoset"
@@ -410,6 +413,12 @@ RESOURCE_ROUTES: tuple[ResourceRoute, ...] = (
         ),
     ),
     (
+        ResourceKind.GAUGES,
+        "ListGauges",
+        (),
+        ("reports/gauges",),
+    ),
+    (
         ResourceKind.GOOGLE_DOCUMENT,
         "GetGoogleDocument",
         (
@@ -594,6 +603,12 @@ RESOURCE_ROUTES: tuple[ResourceRoute, ...] = (
         "ListMyDrafts",
         (),
         ("my/drafts",),
+    ),
+    (
+        ResourceKind.MY_DUE_ASSIGNMENTS,
+        "GetMyDueAssignments",
+        (),
+        ("my/assignments/due",),
     ),
     (
         ResourceKind.MY_NOTE,
@@ -936,6 +951,12 @@ RESOURCE_ROUTES: tuple[ResourceRoute, ...] = (
             "timesheet_entries/{entryId}",
             "projects/{bucketId}/timesheet/entries/{entryId}",
         ),
+    ),
+    (
+        ResourceKind.TIMESHEET_REPORT,
+        "GetTimesheetReport",
+        (),
+        ("reports/timesheet",),
     ),
     (
         ResourceKind.TODO,

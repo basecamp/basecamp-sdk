@@ -53,6 +53,8 @@ pub enum ResourceKind {
     Folder,
     /// The kind `GetGaugeNeedle` reads.
     GaugeNeedle,
+    /// The kind `ListGauges` reads.
+    Gauges,
     /// The kind `GetGoogleDocument` reads.
     GoogleDocument,
     /// The kind `GetHillChart` reads.
@@ -81,6 +83,8 @@ pub enum ResourceKind {
     MyCompletedAssignments,
     /// The kind `ListMyDrafts` reads.
     MyDrafts,
+    /// The kind `GetMyDueAssignments` reads.
+    MyDueAssignments,
     /// The kind `GetMyNote` reads.
     MyNote,
     /// The kind `GetMyNotifications` reads.
@@ -137,6 +141,8 @@ pub enum ResourceKind {
     Templatification,
     /// The kind `GetTimesheetEntry` reads.
     TimesheetEntry,
+    /// The kind `GetTimesheetReport` reads.
+    TimesheetReport,
     /// The kind `GetTodo` reads.
     Todo,
     /// The kind `GetTodolistOrGroup` reads.
@@ -179,6 +185,7 @@ impl ResourceKind {
             ResourceKind::Filing => "Filing",
             ResourceKind::Folder => "Folder",
             ResourceKind::GaugeNeedle => "GaugeNeedle",
+            ResourceKind::Gauges => "Gauges",
             ResourceKind::GoogleDocument => "GoogleDocument",
             ResourceKind::HillChart => "HillChart",
             ResourceKind::HillChartVersion => "HillChartVersion",
@@ -193,6 +200,7 @@ impl ResourceKind {
             ResourceKind::MyBookmarks => "MyBookmarks",
             ResourceKind::MyCompletedAssignments => "MyCompletedAssignments",
             ResourceKind::MyDrafts => "MyDrafts",
+            ResourceKind::MyDueAssignments => "MyDueAssignments",
             ResourceKind::MyNote => "MyNote",
             ResourceKind::MyNotifications => "MyNotifications",
             ResourceKind::MyPreferences => "MyPreferences",
@@ -221,6 +229,7 @@ impl ResourceKind {
             ResourceKind::TemplateLibraryCopy => "TemplateLibraryCopy",
             ResourceKind::Templatification => "Templatification",
             ResourceKind::TimesheetEntry => "TimesheetEntry",
+            ResourceKind::TimesheetReport => "TimesheetReport",
             ResourceKind::Todo => "Todo",
             ResourceKind::TodolistOrGroup => "TodolistOrGroup",
             ResourceKind::Todoset => "Todoset",
@@ -256,6 +265,7 @@ impl ResourceKind {
             ResourceKind::Filing => "GetFiling",
             ResourceKind::Folder => "GetFolder",
             ResourceKind::GaugeNeedle => "GetGaugeNeedle",
+            ResourceKind::Gauges => "ListGauges",
             ResourceKind::GoogleDocument => "GetGoogleDocument",
             ResourceKind::HillChart => "GetHillChart",
             ResourceKind::HillChartVersion => "GetHillChartVersion",
@@ -270,6 +280,7 @@ impl ResourceKind {
             ResourceKind::MyBookmarks => "ListMyBookmarks",
             ResourceKind::MyCompletedAssignments => "GetMyCompletedAssignments",
             ResourceKind::MyDrafts => "ListMyDrafts",
+            ResourceKind::MyDueAssignments => "GetMyDueAssignments",
             ResourceKind::MyNote => "GetMyNote",
             ResourceKind::MyNotifications => "GetMyNotifications",
             ResourceKind::MyPreferences => "GetMyPreferences",
@@ -298,6 +309,7 @@ impl ResourceKind {
             ResourceKind::TemplateLibraryCopy => "GetTemplateLibraryCopy",
             ResourceKind::Templatification => "GetTemplatification",
             ResourceKind::TimesheetEntry => "GetTimesheetEntry",
+            ResourceKind::TimesheetReport => "GetTimesheetReport",
             ResourceKind::Todo => "GetTodo",
             ResourceKind::TodolistOrGroup => "GetTodolistOrGroup",
             ResourceKind::Todoset => "GetTodoset",
@@ -527,6 +539,14 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
         ],
     },
     ResourceRoute {
+        kind: ResourceKind::Gauges,
+        labels: &[
+        ],
+        paths: &[
+            "reports/gauges",
+        ],
+    },
+    ResourceRoute {
         kind: ResourceKind::GoogleDocument,
         labels: &[
             ResourceLabel { name: "googleDocumentId", date: false },
@@ -658,6 +678,14 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
         ],
         paths: &[
             "my/drafts",
+        ],
+    },
+    ResourceRoute {
+        kind: ResourceKind::MyDueAssignments,
+        labels: &[
+        ],
+        paths: &[
+            "my/assignments/due",
         ],
     },
     ResourceRoute {
@@ -918,6 +946,14 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
         paths: &[
             "timesheet_entries/{entryId}",
             "projects/{bucketId}/timesheet/entries/{entryId}",
+        ],
+    },
+    ResourceRoute {
+        kind: ResourceKind::TimesheetReport,
+        labels: &[
+        ],
+        paths: &[
+            "reports/timesheet",
         ],
     },
     ResourceRoute {

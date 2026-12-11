@@ -52,6 +52,8 @@ enum class ResourceKind(val operation: String) {
     Folder("GetFolder"),
     /** Read by `GetGaugeNeedle`. */
     GaugeNeedle("GetGaugeNeedle"),
+    /** Read by `ListGauges`. */
+    Gauges("ListGauges"),
     /** Read by `GetGoogleDocument`. */
     GoogleDocument("GetGoogleDocument"),
     /** Read by `GetHillChart`. */
@@ -80,6 +82,8 @@ enum class ResourceKind(val operation: String) {
     MyCompletedAssignments("GetMyCompletedAssignments"),
     /** Read by `ListMyDrafts`. */
     MyDrafts("ListMyDrafts"),
+    /** Read by `GetMyDueAssignments`. */
+    MyDueAssignments("GetMyDueAssignments"),
     /** Read by `GetMyNote`. */
     MyNote("GetMyNote"),
     /** Read by `GetMyNotifications`. */
@@ -136,6 +140,8 @@ enum class ResourceKind(val operation: String) {
     Templatification("GetTemplatification"),
     /** Read by `GetTimesheetEntry`. */
     TimesheetEntry("GetTimesheetEntry"),
+    /** Read by `GetTimesheetReport`. */
+    TimesheetReport("GetTimesheetReport"),
     /** Read by `GetTodo`. */
     Todo("GetTodo"),
     /** Read by `GetTodolistOrGroup`. */
@@ -176,6 +182,7 @@ internal val resourceRoutes: List<ResourceRoute> = listOf(
     ResourceRoute(ResourceKind.Filing, listOf(ResourceLabel("filingId", date = false)), listOf("filings/{filingId}")),
     ResourceRoute(ResourceKind.Folder, listOf(ResourceLabel("folderId", date = false)), listOf("stacks/{folderId}")),
     ResourceRoute(ResourceKind.GaugeNeedle, listOf(ResourceLabel("needleId", date = false)), listOf("gauge_needles/{needleId}", "projects/{bucketId}/gauge/needles/{needleId}")),
+    ResourceRoute(ResourceKind.Gauges, listOf(), listOf("reports/gauges")),
     ResourceRoute(ResourceKind.GoogleDocument, listOf(ResourceLabel("googleDocumentId", date = false)), listOf("google_documents/{googleDocumentId}", "buckets/{bucketId}/google_documents/{googleDocumentId}")),
     ResourceRoute(ResourceKind.HillChart, listOf(ResourceLabel("todosetId", date = false)), listOf("todosets/{todosetId}/hill", "buckets/{bucketId}/todosets/{todosetId}/hill")),
     ResourceRoute(ResourceKind.HillChartVersion, listOf(ResourceLabel("todosetId", date = false), ResourceLabel("versionId", date = false)), listOf("todosets/{todosetId}/hills/versions/{versionId}", "buckets/{bucketId}/todosets/{todosetId}/hills/versions/{versionId}")),
@@ -190,6 +197,7 @@ internal val resourceRoutes: List<ResourceRoute> = listOf(
     ResourceRoute(ResourceKind.MyBookmarks, listOf(), listOf("my/bookmarks")),
     ResourceRoute(ResourceKind.MyCompletedAssignments, listOf(), listOf("my/assignments/completed")),
     ResourceRoute(ResourceKind.MyDrafts, listOf(), listOf("my/drafts")),
+    ResourceRoute(ResourceKind.MyDueAssignments, listOf(), listOf("my/assignments/due")),
     ResourceRoute(ResourceKind.MyNote, listOf(), listOf("my/notes", "my/navigation/notes")),
     ResourceRoute(ResourceKind.MyNotifications, listOf(), listOf("my/readings")),
     ResourceRoute(ResourceKind.MyPreferences, listOf(), listOf("my/preferences")),
@@ -218,6 +226,7 @@ internal val resourceRoutes: List<ResourceRoute> = listOf(
     ResourceRoute(ResourceKind.TemplateLibraryCopy, listOf(ResourceLabel("copyId", date = false)), listOf("template_library/copies/{copyId}")),
     ResourceRoute(ResourceKind.Templatification, listOf(ResourceLabel("bucketId", date = false), ResourceLabel("recordingId", date = false), ResourceLabel("templatificationId", date = false)), listOf("buckets/{bucketId}/recordings/{recordingId}/templatifications/{templatificationId}")),
     ResourceRoute(ResourceKind.TimesheetEntry, listOf(ResourceLabel("entryId", date = false)), listOf("timesheet_entries/{entryId}", "projects/{bucketId}/timesheet/entries/{entryId}")),
+    ResourceRoute(ResourceKind.TimesheetReport, listOf(), listOf("reports/timesheet")),
     ResourceRoute(ResourceKind.Todo, listOf(ResourceLabel("todoId", date = false)), listOf("todos/{todoId}", "buckets/{bucketId}/todos/{todoId}")),
     ResourceRoute(ResourceKind.TodolistOrGroup, listOf(ResourceLabel("id", date = false)), listOf("todolists/{id}", "buckets/{bucketId}/todolists/{id}")),
     ResourceRoute(ResourceKind.Todoset, listOf(ResourceLabel("todosetId", date = false)), listOf("todosets/{todosetId}", "buckets/{bucketId}/todosets/{todosetId}")),
