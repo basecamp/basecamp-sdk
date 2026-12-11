@@ -1,5 +1,7 @@
 package com.basecamp.sdk
 
+import kotlin.jvm.JvmOverloads
+
 /*
  * URL resolution (SPEC.md §25), ported from Go's go/pkg/basecamp/resolve.go.
  *
@@ -79,13 +81,17 @@ sealed interface ResolvedUrl {
  *   query itself should open the URL instead (SPEC.md §25 "Unapplied
  *   queries"). The query itself is not carried.
  */
-data class ResourceRef(
+data class ResourceRef @JvmOverloads constructor(
     val kind: ResourceKind,
     val bucketId: Long?,
     val params: List<ResourceParam>,
     val anchor: Long?,
     val hasUnappliedQuery: Boolean = false,
 ) {
+    /** [copy] as it was before [hasUnappliedQuery], for Java callers: the flag is kept. */
+    fun copy(kind: ResourceKind, bucketId: Long?, params: List<ResourceParam>, anchor: Long?): ResourceRef =
+        copy(kind = kind, bucketId = bucketId, params = params, anchor = anchor, hasUnappliedQuery = hasUnappliedQuery)
+
     /** The id of the generated operation that reads [kind], e.g. `GetTodo`. */
     val operation: String get() = kind.operation
 
