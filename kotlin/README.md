@@ -759,7 +759,8 @@ when (val r = account.resolveUrl("https://app.basecamp.com/5951425/buckets/41/to
             // r.resource.anchor, when set, is the recording the page was scrolled to
             // (a comment, say): read it with account.recordings.get(it).
         }
-        ResourceKind.ScheduleEntryOccurrence ->
+        // r.resource.hasUnappliedQuery is true when a report or listing link carried a
+        // query (a timesheet's dates) the ref doesn't: apply it, or open the URL.        ResourceKind.ScheduleEntryOccurrence ->
             account.schedules.getEntryOccurrence(r.resource.id("entryId")!!, r.resource.date("date")!!)
         else -> openInWebView(url)
     }

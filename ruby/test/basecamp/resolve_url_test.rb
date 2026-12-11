@@ -19,9 +19,10 @@ class ResolveUrlTest < Minitest::Test
   end
 
   def test_the_vectors_are_all_here
-    assert_equal 454, VECTORS["cases"].size
+    assert_equal 460, VECTORS["cases"].size
     assert VECTORS["cases"].any? { |c| c["expect"]["error"] }
     assert VECTORS["cases"].any? { |c| c["expect"]["anchor"] }
+    assert VECTORS["cases"].any? { |c| c["expect"]["has_unapplied_query"] }
   end
 
   BASE_URL_VECTORS = JSON.parse(File.read(File.expand_path("../../../conformance/vectors/url-resolution-base-urls.json", __dir__), encoding: "UTF-8"))
@@ -100,7 +101,8 @@ class ResolveUrlTest < Minitest::Test
         [ ref.operation, expect["operation"], "operation" ],
         [ typed.(ref.bucket_id), typed.(expect["bucket_id"]), "bucket_id" ],
         [ typed.(ref.params), typed.(params), "params" ],
-        [ typed.(ref.anchor), typed.(expect["anchor"]), "anchor" ]
+        [ typed.(ref.anchor), typed.(expect["anchor"]), "anchor" ],
+        [ ref.has_unapplied_query, expect.fetch("has_unapplied_query", false), "has_unapplied_query" ]
       ]
     end
   end

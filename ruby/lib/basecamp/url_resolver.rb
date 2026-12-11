@@ -172,7 +172,7 @@ module Basecamp
     def resolve_ascii(raw, accepted, account_id)
       scheme, host, port, rest = split_authority(raw)
       path, _, fragment = rest.to_s.partition("#")
-      path = path.partition("?").first
+      path, _, query = path.partition("?")
 
       if scheme.nil? || path.match?(/%(?![0-9A-Fa-f]{2})/)
         ResolvedUrl.new(outcome: :invalid)
@@ -181,12 +181,12 @@ module Basecamp
       elsif path.empty? || path == "/"
         ResolvedUrl.new(outcome: :unrecognized)
       else
-        resolve_path(path.delete_suffix("/").split("/", -1).drop(1), fragment, account_id)
+        resolve_path(path.delete_suffix("/").split("/", -1).drop(1), fragment, !query.empty?, account_id)
       end
     end
 
     # Steps 3 (segments) to 8.
-    def resolve_path(segments, fragment, account_id)
+    def resolve_path(segments, fragment, queried, account_id)
       slug = segments.first
       account = slug.to_s.match?(/\A[0-9]{7,}\z/) ? slug.sub(/\A0+/, "") : ""
 
@@ -197,7 +197,7 @@ module Basecamp
       elsif account != account_id.sub(/\A0+/, "")
         ResolvedUrl.new(outcome: :other_account, account_id: account.rjust(7, "0"))
       else
-        match(segments.drop(1), fragment, account.rjust(7, "0"))
+        match(segments.drop(1), fragment, queried, account.rjust(7, "0"))
       end
     end
 
@@ -208,14 +208,14 @@ module Basecamp
     end
 
     # Steps 5 to 8.
-    def match(segments, fragment, account)
+    def match(segments, fragment, queried, account)
       json = segments.last&.end_with?(".json") || false
       segments = segments[0...-1] + [ segments.last.delete_suffix(".json") ] if json
 
       COMPILED.each do |compiled|
         compiled[:paths].each do |path|
           values = match_path(path, segments, json)
-          return resource(compiled[:route], values, fragment, account) if values
+          return resource(compiled[:route], values, fragment, queried, account) if values
         end
       end
       ResolvedUrl.new(outcome: :unrecognized, account_id: account)
@@ -247,7 +247,11 @@ module Basecamp
     end
 
     # Steps 7 and 8.
-    def resource(route, values, fragment, account)
+    #
+    # The query is never applied; +has_unapplied_query+ says one was there
+    # where it may have filtered or paged the read (SPEC.md §25 "Unapplied
+    # queries").
+    def resource(route, values, fragment, queried, account)
       # A fragment directive (":~:text=…") is not part of the anchor;
       # browsers append it and strip it again.
       focus = fragment.partition(":~:").first
@@ -257,7 +261,8 @@ module Basecamp
         operation: route[:operation],
         bucket_id: values[:bucket_id],
         params: route[:labels].to_h { |label| [ label[:key], values.fetch(label[:key]) ] },
-        anchor: anchor
+        anchor: anchor,
+        has_unapplied_query: queried && route[:query_filters]
       )
       ResolvedUrl.new(outcome: :resource, account_id: account, resource: ref)
     end

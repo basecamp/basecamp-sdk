@@ -13,7 +13,9 @@
 #   2. every kind sits on a GET whose required inputs are its path labels alone,
 #      kinds and operations are unique, every path's labels are exactly the
 #      operation's labels plus an optional {bucketId}, each at most once and in
-#      the operation's order, and every label is an integer or a date;
+#      the operation's order, and every label is an integer or a date; a read
+#      that takes a page query carries query_filters, since that query alone
+#      changes what it returns (§25 "Unapplied queries");
 #   3. no two paths can match one URL path under §25's matching rules;
 #   4. every path, an operation's own included, is a GET route bc3 documents
 #      (spec/bc3-routes.json) or is in spec/resource-route-allowlist.yml, and
@@ -115,6 +117,13 @@ kinds.each do |kind|
     errors << "#{name}: #{kind['operation']} requires #{p['in']} input #{p['name']}, which no URL path carries"
   end
   errors << "#{name}: kind must be an UpperCamelCase identifier" unless name.match?(/\A[A-Z][A-Za-z0-9]*\z/)
+  unless [true, false].include?(kind['query_filters'])
+    errors << "#{name}: query_filters must be true or false"
+  end
+  if params.any? { |p| p['in'] == 'query' && p['name'] == 'page' } && kind['query_filters'] != true
+    errors << "#{name}: #{kind['operation']} takes a page query, so a query on its URL changes what it returns; " \
+              'set queryFilters: true on its @basecampResourceRoute (SPEC.md §25 "Unapplied queries")'
+  end
 
   labels = kind['labels'].map { |l| l['name'] }
   kind['labels'].each do |l|

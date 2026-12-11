@@ -30,10 +30,21 @@ module Basecamp
   #   @return [Integer, nil] the recording the page was opened scrolled to
   #     (+#__recording_<id>+): an unverified focus id of unknown kind, which
   #     +account.recordings.get(recording_id: ref.anchor)+ reads
-  ResourceRef = Data.define(:kind, :operation, :bucket_id, :params, :anchor) do
-    def initialize(kind:, operation:, params:, bucket_id: nil, anchor: nil)
-      super(kind: kind, operation: operation.dup.freeze, bucket_id: bucket_id, params: params.dup.freeze, anchor: anchor)
+  # @!attribute [r] has_unapplied_query
+  #   @return [Boolean] true when the URL carried a non-empty query and the read
+  #     is one a query may filter or page (an account page or a listing): the
+  #     reference names the read unfiltered, so a caller that cannot apply the
+  #     query itself should open the URL instead (SPEC.md §25 "Unapplied
+  #     queries"). The query itself is not carried.
+  ResourceRef = Data.define(:kind, :operation, :bucket_id, :params, :anchor, :has_unapplied_query) do
+    def initialize(kind:, operation:, params:, bucket_id: nil, anchor: nil, has_unapplied_query: false)
+      super(
+        kind: kind, operation: operation.dup.freeze, bucket_id: bucket_id, params: params.dup.freeze, anchor: anchor,
+        has_unapplied_query: has_unapplied_query
+      )
     end
+
+    alias_method :has_unapplied_query?, :has_unapplied_query
 
     # @param key [Symbol] a param's keyword, e.g. +:todo_id+
     # @return [Integer, String, nil]

@@ -368,6 +368,12 @@ structure basecampResourceRoute {
 
     /// Further URL paths that address this read.
     paths: ResourceRoutePaths
+
+    /// True where a query on the URL may change what the read returns: an
+    /// account page or a listing, whose collection or report a page's query
+    /// filters or pages (SPEC.md §25 "Account pages"). The resolver never
+    /// applies the query; on such a kind it says one was left unapplied.
+    queryFilters: Boolean
 }
 
 list ResourceRoutePaths {

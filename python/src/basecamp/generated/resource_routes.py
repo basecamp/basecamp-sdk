@@ -88,8 +88,9 @@ class ResourceKind(StrEnum):
 ResourceLabel = tuple[str, str, bool]
 
 # A route: the kind, its read operation, the operation's labels in @http order,
-# and the paths that address it, relative to the account segment.
-ResourceRoute = tuple[ResourceKind, str, tuple[ResourceLabel, ...], tuple[str, ...]]
+# the paths that address it, relative to the account segment, and whether a
+# query on the URL may change what the read returns (SPEC.md §25).
+ResourceRoute = tuple[ResourceKind, str, tuple[ResourceLabel, ...], tuple[str, ...], bool]
 
 RESOURCE_ROUTES: tuple[ResourceRoute, ...] = (
     (
@@ -97,6 +98,7 @@ RESOURCE_ROUTES: tuple[ResourceRoute, ...] = (
         "ListAssignablePeople",
         (),
         ("reports/todos/assigned",),
+        True,
     ),
     (
         ResourceKind.ASSIGNED_TODOS,
@@ -109,6 +111,7 @@ RESOURCE_ROUTES: tuple[ResourceRoute, ...] = (
             ),
         ),
         ("reports/todos/assigned/{personId}",),
+        True,
     ),
     (
         ResourceKind.BOOST,
@@ -124,12 +127,14 @@ RESOURCE_ROUTES: tuple[ResourceRoute, ...] = (
             "boosts/{boostId}",
             "buckets/{bucketId}/boosts/{boostId}",
         ),
+        False,
     ),
     (
         ResourceKind.BUBBLE_UPS,
         "GetBubbleUps",
         (),
         ("my/readings/bubble_ups",),
+        True,
     ),
     (
         ResourceKind.CALENDAR,
@@ -142,6 +147,7 @@ RESOURCE_ROUTES: tuple[ResourceRoute, ...] = (
             ),
         ),
         ("calendars/{calendarId}",),
+        False,
     ),
     (
         ResourceKind.CAMPFIRE,
@@ -157,6 +163,7 @@ RESOURCE_ROUTES: tuple[ResourceRoute, ...] = (
             "chats/{campfireId}",
             "buckets/{bucketId}/chats/{campfireId}",
         ),
+        False,
     ),
     (
         ResourceKind.CAMPFIRE_LINE,
@@ -178,6 +185,7 @@ RESOURCE_ROUTES: tuple[ResourceRoute, ...] = (
             "buckets/{bucketId}/chats/{campfireId}/lines/{lineId}",
             "buckets/{bucketId}/chats/{campfireId}@{lineId}",
         ),
+        False,
     ),
     (
         ResourceKind.CARD,
@@ -193,6 +201,7 @@ RESOURCE_ROUTES: tuple[ResourceRoute, ...] = (
             "card_tables/cards/{cardId}",
             "buckets/{bucketId}/card_tables/cards/{cardId}",
         ),
+        False,
     ),
     (
         ResourceKind.CARD_COLUMN,
@@ -208,6 +217,7 @@ RESOURCE_ROUTES: tuple[ResourceRoute, ...] = (
             "card_tables/columns/{columnId}",
             "buckets/{bucketId}/card_tables/columns/{columnId}",
         ),
+        False,
     ),
     (
         ResourceKind.CARD_STEP,
@@ -223,6 +233,7 @@ RESOURCE_ROUTES: tuple[ResourceRoute, ...] = (
             "card_tables/steps/{stepId}",
             "buckets/{bucketId}/card_tables/steps/{stepId}",
         ),
+        False,
     ),
     (
         ResourceKind.CARD_TABLE,
@@ -238,6 +249,7 @@ RESOURCE_ROUTES: tuple[ResourceRoute, ...] = (
             "card_tables/{cardTableId}",
             "buckets/{bucketId}/card_tables/{cardTableId}",
         ),
+        False,
     ),
     (
         ResourceKind.CHATBOT,
@@ -260,6 +272,7 @@ RESOURCE_ROUTES: tuple[ResourceRoute, ...] = (
             ),
         ),
         ("buckets/{bucketId}/chats/{campfireId}/integrations/{chatbotId}",),
+        False,
     ),
     (
         ResourceKind.CLIENT_APPROVAL,
@@ -275,6 +288,7 @@ RESOURCE_ROUTES: tuple[ResourceRoute, ...] = (
             "client/approvals/{approvalId}",
             "buckets/{bucketId}/client/approvals/{approvalId}",
         ),
+        False,
     ),
     (
         ResourceKind.CLIENT_CORRESPONDENCE,
@@ -290,6 +304,7 @@ RESOURCE_ROUTES: tuple[ResourceRoute, ...] = (
             "client/correspondences/{correspondenceId}",
             "buckets/{bucketId}/client/correspondences/{correspondenceId}",
         ),
+        False,
     ),
     (
         ResourceKind.CLIENT_REPLY,
@@ -312,6 +327,7 @@ RESOURCE_ROUTES: tuple[ResourceRoute, ...] = (
             ),
         ),
         ("buckets/{bucketId}/client/recordings/{recordingId}/replies/{replyId}",),
+        False,
     ),
     (
         ResourceKind.CLOUD_FILE,
@@ -327,6 +343,7 @@ RESOURCE_ROUTES: tuple[ResourceRoute, ...] = (
             "cloud_files/{cloudFileId}",
             "buckets/{bucketId}/cloud_files/{cloudFileId}",
         ),
+        False,
     ),
     (
         ResourceKind.COMMENT,
@@ -342,6 +359,7 @@ RESOURCE_ROUTES: tuple[ResourceRoute, ...] = (
             "comments/{commentId}",
             "buckets/{bucketId}/comments/{commentId}",
         ),
+        False,
     ),
     (
         ResourceKind.DOCUMENT,
@@ -357,6 +375,7 @@ RESOURCE_ROUTES: tuple[ResourceRoute, ...] = (
             "documents/{documentId}",
             "buckets/{bucketId}/documents/{documentId}",
         ),
+        False,
     ),
     (
         ResourceKind.DOOR,
@@ -372,6 +391,7 @@ RESOURCE_ROUTES: tuple[ResourceRoute, ...] = (
             "dock/doors/{doorId}",
             "buckets/{bucketId}/dock/doors/{doorId}",
         ),
+        False,
     ),
     (
         ResourceKind.FILING,
@@ -384,6 +404,7 @@ RESOURCE_ROUTES: tuple[ResourceRoute, ...] = (
             ),
         ),
         ("filings/{filingId}",),
+        False,
     ),
     (
         ResourceKind.FOLDER,
@@ -396,6 +417,7 @@ RESOURCE_ROUTES: tuple[ResourceRoute, ...] = (
             ),
         ),
         ("stacks/{folderId}",),
+        False,
     ),
     (
         ResourceKind.GAUGE_NEEDLE,
@@ -411,12 +433,14 @@ RESOURCE_ROUTES: tuple[ResourceRoute, ...] = (
             "gauge_needles/{needleId}",
             "projects/{bucketId}/gauge/needles/{needleId}",
         ),
+        False,
     ),
     (
         ResourceKind.GAUGES,
         "ListGauges",
         (),
         ("reports/gauges",),
+        True,
     ),
     (
         ResourceKind.GOOGLE_DOCUMENT,
@@ -432,6 +456,7 @@ RESOURCE_ROUTES: tuple[ResourceRoute, ...] = (
             "google_documents/{googleDocumentId}",
             "buckets/{bucketId}/google_documents/{googleDocumentId}",
         ),
+        False,
     ),
     (
         ResourceKind.HILL_CHART,
@@ -447,6 +472,7 @@ RESOURCE_ROUTES: tuple[ResourceRoute, ...] = (
             "todosets/{todosetId}/hill",
             "buckets/{bucketId}/todosets/{todosetId}/hill",
         ),
+        False,
     ),
     (
         ResourceKind.HILL_CHART_VERSION,
@@ -467,6 +493,7 @@ RESOURCE_ROUTES: tuple[ResourceRoute, ...] = (
             "todosets/{todosetId}/hills/versions/{versionId}",
             "buckets/{bucketId}/todosets/{todosetId}/hills/versions/{versionId}",
         ),
+        False,
     ),
     (
         ResourceKind.HILL_CHART_VERSIONS,
@@ -482,6 +509,7 @@ RESOURCE_ROUTES: tuple[ResourceRoute, ...] = (
             "todosets/{todosetId}/hills/versions",
             "buckets/{bucketId}/todosets/{todosetId}/hills/versions",
         ),
+        True,
     ),
     (
         ResourceKind.INBOX,
@@ -497,6 +525,7 @@ RESOURCE_ROUTES: tuple[ResourceRoute, ...] = (
             "inboxes/{inboxId}",
             "buckets/{bucketId}/inboxes/{inboxId}",
         ),
+        False,
     ),
     (
         ResourceKind.INBOX_FORWARD,
@@ -512,6 +541,7 @@ RESOURCE_ROUTES: tuple[ResourceRoute, ...] = (
             "inbox_forwards/{forwardId}",
             "buckets/{bucketId}/inbox_forwards/{forwardId}",
         ),
+        False,
     ),
     (
         ResourceKind.INBOX_FORWARD_REPLY,
@@ -532,6 +562,7 @@ RESOURCE_ROUTES: tuple[ResourceRoute, ...] = (
             "inbox_forwards/{forwardId}/replies/{replyId}",
             "buckets/{bucketId}/inbox_forwards/{forwardId}/replies/{replyId}",
         ),
+        False,
     ),
     (
         ResourceKind.MESSAGE,
@@ -547,6 +578,7 @@ RESOURCE_ROUTES: tuple[ResourceRoute, ...] = (
             "messages/{messageId}",
             "buckets/{bucketId}/messages/{messageId}",
         ),
+        False,
     ),
     (
         ResourceKind.MESSAGE_BOARD,
@@ -562,6 +594,7 @@ RESOURCE_ROUTES: tuple[ResourceRoute, ...] = (
             "message_boards/{boardId}",
             "buckets/{bucketId}/message_boards/{boardId}",
         ),
+        False,
     ),
     (
         ResourceKind.MESSAGE_TYPE,
@@ -579,36 +612,42 @@ RESOURCE_ROUTES: tuple[ResourceRoute, ...] = (
             ),
         ),
         ("buckets/{bucketId}/categories/{typeId}",),
+        False,
     ),
     (
         ResourceKind.MY_ASSIGNMENTS,
         "GetMyAssignments",
         (),
         ("my/assignments",),
+        True,
     ),
     (
         ResourceKind.MY_BOOKMARKS,
         "ListMyBookmarks",
         (),
         ("my/bookmarks",),
+        True,
     ),
     (
         ResourceKind.MY_COMPLETED_ASSIGNMENTS,
         "GetMyCompletedAssignments",
         (),
         ("my/assignments/completed",),
+        True,
     ),
     (
         ResourceKind.MY_DRAFTS,
         "ListMyDrafts",
         (),
         ("my/drafts",),
+        True,
     ),
     (
         ResourceKind.MY_DUE_ASSIGNMENTS,
         "GetMyDueAssignments",
         (),
         ("my/assignments/due",),
+        True,
     ),
     (
         ResourceKind.MY_NOTE,
@@ -618,30 +657,35 @@ RESOURCE_ROUTES: tuple[ResourceRoute, ...] = (
             "my/notes",
             "my/navigation/notes",
         ),
+        False,
     ),
     (
         ResourceKind.MY_NOTIFICATIONS,
         "GetMyNotifications",
         (),
         ("my/readings",),
+        True,
     ),
     (
         ResourceKind.MY_PREFERENCES,
         "GetMyPreferences",
         (),
         ("my/preferences",),
+        False,
     ),
     (
         ResourceKind.MY_PROFILE,
         "GetMyProfile",
         (),
         ("my/profile",),
+        False,
     ),
     (
         ResourceKind.OVERDUE_TODOS,
         "GetOverdueTodos",
         (),
         ("reports/todos/overdue",),
+        True,
     ),
     (
         ResourceKind.PERSON,
@@ -654,6 +698,7 @@ RESOURCE_ROUTES: tuple[ResourceRoute, ...] = (
             ),
         ),
         ("people/{personId}",),
+        False,
     ),
     (
         ResourceKind.PERSON_PROGRESS,
@@ -666,6 +711,7 @@ RESOURCE_ROUTES: tuple[ResourceRoute, ...] = (
             ),
         ),
         ("reports/users/progress/{personId}",),
+        True,
     ),
     (
         ResourceKind.PING,
@@ -678,12 +724,14 @@ RESOURCE_ROUTES: tuple[ResourceRoute, ...] = (
             ),
         ),
         ("circles/{pingId}",),
+        False,
     ),
     (
         ResourceKind.PROGRESS_REPORT,
         "GetProgressReport",
         (),
         ("reports/progress",),
+        True,
     ),
     (
         ResourceKind.PROJECT,
@@ -696,6 +744,7 @@ RESOURCE_ROUTES: tuple[ResourceRoute, ...] = (
             ),
         ),
         ("projects/{projectId}",),
+        False,
     ),
     (
         ResourceKind.PROJECT_CONSTRUCTION,
@@ -713,6 +762,7 @@ RESOURCE_ROUTES: tuple[ResourceRoute, ...] = (
             ),
         ),
         ("templates/{templateId}/project_constructions/{constructionId}",),
+        False,
     ),
     (
         ResourceKind.PROJECT_TIMELINE,
@@ -725,6 +775,7 @@ RESOURCE_ROUTES: tuple[ResourceRoute, ...] = (
             ),
         ),
         ("projects/{projectId}/timeline",),
+        True,
     ),
     (
         ResourceKind.PROJECT_TIMESHEET,
@@ -737,6 +788,7 @@ RESOURCE_ROUTES: tuple[ResourceRoute, ...] = (
             ),
         ),
         ("projects/{projectId}/timesheet",),
+        True,
     ),
     (
         ResourceKind.QUESTION,
@@ -752,6 +804,7 @@ RESOURCE_ROUTES: tuple[ResourceRoute, ...] = (
             "questions/{questionId}",
             "buckets/{bucketId}/questions/{questionId}",
         ),
+        False,
     ),
     (
         ResourceKind.QUESTION_ANSWER,
@@ -767,12 +820,14 @@ RESOURCE_ROUTES: tuple[ResourceRoute, ...] = (
             "question_answers/{answerId}",
             "buckets/{bucketId}/question_answers/{answerId}",
         ),
+        False,
     ),
     (
         ResourceKind.QUESTION_REMINDERS,
         "GetQuestionReminders",
         (),
         ("my/question_reminders",),
+        True,
     ),
     (
         ResourceKind.QUESTIONNAIRE,
@@ -788,12 +843,14 @@ RESOURCE_ROUTES: tuple[ResourceRoute, ...] = (
             "questionnaires/{questionnaireId}",
             "buckets/{bucketId}/questionnaires/{questionnaireId}",
         ),
+        False,
     ),
     (
         ResourceKind.RECENT_PROJECTS,
         "ListRecentProjects",
         (),
         ("my/recent_projects",),
+        True,
     ),
     (
         ResourceKind.RECORDING,
@@ -810,6 +867,7 @@ RESOURCE_ROUTES: tuple[ResourceRoute, ...] = (
             "buckets/{bucketId}/recordings/{recordingId}",
             "circles/{bucketId}@{recordingId}",
         ),
+        False,
     ),
     (
         ResourceKind.SCHEDULE,
@@ -825,6 +883,7 @@ RESOURCE_ROUTES: tuple[ResourceRoute, ...] = (
             "schedules/{scheduleId}",
             "buckets/{bucketId}/schedules/{scheduleId}",
         ),
+        False,
     ),
     (
         ResourceKind.SCHEDULE_ENTRY,
@@ -840,6 +899,7 @@ RESOURCE_ROUTES: tuple[ResourceRoute, ...] = (
             "schedule_entries/{entryId}",
             "buckets/{bucketId}/schedule_entries/{entryId}",
         ),
+        False,
     ),
     (
         ResourceKind.SCHEDULE_ENTRY_OCCURRENCE,
@@ -860,6 +920,7 @@ RESOURCE_ROUTES: tuple[ResourceRoute, ...] = (
             "schedule_entries/{entryId}/occurrences/{date}",
             "buckets/{bucketId}/schedule_entries/{entryId}/occurrences/{date}",
         ),
+        False,
     ),
     (
         ResourceKind.SUBSCRIPTION,
@@ -875,6 +936,7 @@ RESOURCE_ROUTES: tuple[ResourceRoute, ...] = (
             "recordings/{recordingId}/subscription",
             "buckets/{bucketId}/recordings/{recordingId}/subscription",
         ),
+        False,
     ),
     (
         ResourceKind.SUBTASK,
@@ -890,6 +952,7 @@ RESOURCE_ROUTES: tuple[ResourceRoute, ...] = (
             "subtasks/{subtaskId}",
             "buckets/{bucketId}/subtasks/{subtaskId}",
         ),
+        False,
     ),
     (
         ResourceKind.TEMPLATE,
@@ -902,6 +965,7 @@ RESOURCE_ROUTES: tuple[ResourceRoute, ...] = (
             ),
         ),
         ("templates/{templateId}",),
+        False,
     ),
     (
         ResourceKind.TEMPLATE_LIBRARY_COPY,
@@ -914,6 +978,7 @@ RESOURCE_ROUTES: tuple[ResourceRoute, ...] = (
             ),
         ),
         ("template_library/copies/{copyId}",),
+        False,
     ),
     (
         ResourceKind.TEMPLATIFICATION,
@@ -936,6 +1001,7 @@ RESOURCE_ROUTES: tuple[ResourceRoute, ...] = (
             ),
         ),
         ("buckets/{bucketId}/recordings/{recordingId}/templatifications/{templatificationId}",),
+        False,
     ),
     (
         ResourceKind.TIMESHEET_ENTRY,
@@ -951,12 +1017,14 @@ RESOURCE_ROUTES: tuple[ResourceRoute, ...] = (
             "timesheet_entries/{entryId}",
             "projects/{bucketId}/timesheet/entries/{entryId}",
         ),
+        False,
     ),
     (
         ResourceKind.TIMESHEET_REPORT,
         "GetTimesheetReport",
         (),
         ("reports/timesheet",),
+        True,
     ),
     (
         ResourceKind.TODO,
@@ -972,6 +1040,7 @@ RESOURCE_ROUTES: tuple[ResourceRoute, ...] = (
             "todos/{todoId}",
             "buckets/{bucketId}/todos/{todoId}",
         ),
+        False,
     ),
     (
         ResourceKind.TODOLIST_OR_GROUP,
@@ -987,6 +1056,7 @@ RESOURCE_ROUTES: tuple[ResourceRoute, ...] = (
             "todolists/{id}",
             "buckets/{bucketId}/todolists/{id}",
         ),
+        False,
     ),
     (
         ResourceKind.TODOSET,
@@ -1002,6 +1072,7 @@ RESOURCE_ROUTES: tuple[ResourceRoute, ...] = (
             "todosets/{todosetId}",
             "buckets/{bucketId}/todosets/{todosetId}",
         ),
+        False,
     ),
     (
         ResourceKind.TOOL,
@@ -1017,6 +1088,7 @@ RESOURCE_ROUTES: tuple[ResourceRoute, ...] = (
             "dock/tools/{toolId}",
             "buckets/{bucketId}/dock/tools/{toolId}",
         ),
+        False,
     ),
     (
         ResourceKind.UPLOAD,
@@ -1032,6 +1104,7 @@ RESOURCE_ROUTES: tuple[ResourceRoute, ...] = (
             "uploads/{uploadId}",
             "buckets/{bucketId}/uploads/{uploadId}",
         ),
+        False,
     ),
     (
         ResourceKind.VAULT,
@@ -1047,6 +1120,7 @@ RESOURCE_ROUTES: tuple[ResourceRoute, ...] = (
             "vaults/{vaultId}",
             "buckets/{bucketId}/vaults/{vaultId}",
         ),
+        False,
     ),
     (
         ResourceKind.WEBHOOK,
@@ -1062,6 +1136,7 @@ RESOURCE_ROUTES: tuple[ResourceRoute, ...] = (
             "webhooks/{webhookId}",
             "buckets/{bucketId}/webhooks/{webhookId}",
         ),
+        False,
     ),
 )
 

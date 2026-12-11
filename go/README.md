@@ -937,6 +937,9 @@ case basecamp.ResolvedResource:
         // scrolled to (a comment, say): read it with Recordings().Get.
         _, _ = todo, err
     }
+    // r.Resource.HasUnappliedQuery is true when a report or listing link
+    // carried a query (a timesheet's dates) the reference doesn't: apply it
+    // from the URL, or open the URL instead of the unfiltered read.
 case basecamp.ResolvedOtherAccount:
     // Hand it to the client for r.AccountID.
 case basecamp.ResolvedUnrecognized:

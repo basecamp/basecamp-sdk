@@ -329,6 +329,7 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
         paths: &[
             "reports/todos/assigned",
         ],
+        query_filters: true,
     },
     ResourceRoute {
         kind: ResourceKind::AssignedTodos,
@@ -338,6 +339,7 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
         paths: &[
             "reports/todos/assigned/{personId}",
         ],
+        query_filters: true,
     },
     ResourceRoute {
         kind: ResourceKind::Boost,
@@ -348,6 +350,7 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
             "boosts/{boostId}",
             "buckets/{bucketId}/boosts/{boostId}",
         ],
+        query_filters: false,
     },
     ResourceRoute {
         kind: ResourceKind::BubbleUps,
@@ -356,6 +359,7 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
         paths: &[
             "my/readings/bubble_ups",
         ],
+        query_filters: true,
     },
     ResourceRoute {
         kind: ResourceKind::Calendar,
@@ -365,6 +369,7 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
         paths: &[
             "calendars/{calendarId}",
         ],
+        query_filters: false,
     },
     ResourceRoute {
         kind: ResourceKind::Campfire,
@@ -375,6 +380,7 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
             "chats/{campfireId}",
             "buckets/{bucketId}/chats/{campfireId}",
         ],
+        query_filters: false,
     },
     ResourceRoute {
         kind: ResourceKind::CampfireLine,
@@ -387,6 +393,7 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
             "buckets/{bucketId}/chats/{campfireId}/lines/{lineId}",
             "buckets/{bucketId}/chats/{campfireId}@{lineId}",
         ],
+        query_filters: false,
     },
     ResourceRoute {
         kind: ResourceKind::Card,
@@ -397,6 +404,7 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
             "card_tables/cards/{cardId}",
             "buckets/{bucketId}/card_tables/cards/{cardId}",
         ],
+        query_filters: false,
     },
     ResourceRoute {
         kind: ResourceKind::CardColumn,
@@ -407,6 +415,7 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
             "card_tables/columns/{columnId}",
             "buckets/{bucketId}/card_tables/columns/{columnId}",
         ],
+        query_filters: false,
     },
     ResourceRoute {
         kind: ResourceKind::CardStep,
@@ -417,6 +426,7 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
             "card_tables/steps/{stepId}",
             "buckets/{bucketId}/card_tables/steps/{stepId}",
         ],
+        query_filters: false,
     },
     ResourceRoute {
         kind: ResourceKind::CardTable,
@@ -427,6 +437,7 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
             "card_tables/{cardTableId}",
             "buckets/{bucketId}/card_tables/{cardTableId}",
         ],
+        query_filters: false,
     },
     ResourceRoute {
         kind: ResourceKind::Chatbot,
@@ -438,6 +449,7 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
         paths: &[
             "buckets/{bucketId}/chats/{campfireId}/integrations/{chatbotId}",
         ],
+        query_filters: false,
     },
     ResourceRoute {
         kind: ResourceKind::ClientApproval,
@@ -448,6 +460,7 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
             "client/approvals/{approvalId}",
             "buckets/{bucketId}/client/approvals/{approvalId}",
         ],
+        query_filters: false,
     },
     ResourceRoute {
         kind: ResourceKind::ClientCorrespondence,
@@ -458,6 +471,7 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
             "client/correspondences/{correspondenceId}",
             "buckets/{bucketId}/client/correspondences/{correspondenceId}",
         ],
+        query_filters: false,
     },
     ResourceRoute {
         kind: ResourceKind::ClientReply,
@@ -469,6 +483,7 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
         paths: &[
             "buckets/{bucketId}/client/recordings/{recordingId}/replies/{replyId}",
         ],
+        query_filters: false,
     },
     ResourceRoute {
         kind: ResourceKind::CloudFile,
@@ -479,6 +494,7 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
             "cloud_files/{cloudFileId}",
             "buckets/{bucketId}/cloud_files/{cloudFileId}",
         ],
+        query_filters: false,
     },
     ResourceRoute {
         kind: ResourceKind::Comment,
@@ -489,6 +505,7 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
             "comments/{commentId}",
             "buckets/{bucketId}/comments/{commentId}",
         ],
+        query_filters: false,
     },
     ResourceRoute {
         kind: ResourceKind::Document,
@@ -499,6 +516,7 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
             "documents/{documentId}",
             "buckets/{bucketId}/documents/{documentId}",
         ],
+        query_filters: false,
     },
     ResourceRoute {
         kind: ResourceKind::Door,
@@ -509,6 +527,7 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
             "dock/doors/{doorId}",
             "buckets/{bucketId}/dock/doors/{doorId}",
         ],
+        query_filters: false,
     },
     ResourceRoute {
         kind: ResourceKind::Filing,
@@ -518,6 +537,7 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
         paths: &[
             "filings/{filingId}",
         ],
+        query_filters: false,
     },
     ResourceRoute {
         kind: ResourceKind::Folder,
@@ -527,6 +547,7 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
         paths: &[
             "stacks/{folderId}",
         ],
+        query_filters: false,
     },
     ResourceRoute {
         kind: ResourceKind::GaugeNeedle,
@@ -537,6 +558,7 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
             "gauge_needles/{needleId}",
             "projects/{bucketId}/gauge/needles/{needleId}",
         ],
+        query_filters: false,
     },
     ResourceRoute {
         kind: ResourceKind::Gauges,
@@ -545,6 +567,7 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
         paths: &[
             "reports/gauges",
         ],
+        query_filters: true,
     },
     ResourceRoute {
         kind: ResourceKind::GoogleDocument,
@@ -555,6 +578,7 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
             "google_documents/{googleDocumentId}",
             "buckets/{bucketId}/google_documents/{googleDocumentId}",
         ],
+        query_filters: false,
     },
     ResourceRoute {
         kind: ResourceKind::HillChart,
@@ -565,6 +589,7 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
             "todosets/{todosetId}/hill",
             "buckets/{bucketId}/todosets/{todosetId}/hill",
         ],
+        query_filters: false,
     },
     ResourceRoute {
         kind: ResourceKind::HillChartVersion,
@@ -576,6 +601,7 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
             "todosets/{todosetId}/hills/versions/{versionId}",
             "buckets/{bucketId}/todosets/{todosetId}/hills/versions/{versionId}",
         ],
+        query_filters: false,
     },
     ResourceRoute {
         kind: ResourceKind::HillChartVersions,
@@ -586,6 +612,7 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
             "todosets/{todosetId}/hills/versions",
             "buckets/{bucketId}/todosets/{todosetId}/hills/versions",
         ],
+        query_filters: true,
     },
     ResourceRoute {
         kind: ResourceKind::Inbox,
@@ -596,6 +623,7 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
             "inboxes/{inboxId}",
             "buckets/{bucketId}/inboxes/{inboxId}",
         ],
+        query_filters: false,
     },
     ResourceRoute {
         kind: ResourceKind::InboxForward,
@@ -606,6 +634,7 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
             "inbox_forwards/{forwardId}",
             "buckets/{bucketId}/inbox_forwards/{forwardId}",
         ],
+        query_filters: false,
     },
     ResourceRoute {
         kind: ResourceKind::InboxForwardReply,
@@ -617,6 +646,7 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
             "inbox_forwards/{forwardId}/replies/{replyId}",
             "buckets/{bucketId}/inbox_forwards/{forwardId}/replies/{replyId}",
         ],
+        query_filters: false,
     },
     ResourceRoute {
         kind: ResourceKind::Message,
@@ -627,6 +657,7 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
             "messages/{messageId}",
             "buckets/{bucketId}/messages/{messageId}",
         ],
+        query_filters: false,
     },
     ResourceRoute {
         kind: ResourceKind::MessageBoard,
@@ -637,6 +668,7 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
             "message_boards/{boardId}",
             "buckets/{bucketId}/message_boards/{boardId}",
         ],
+        query_filters: false,
     },
     ResourceRoute {
         kind: ResourceKind::MessageType,
@@ -647,6 +679,7 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
         paths: &[
             "buckets/{bucketId}/categories/{typeId}",
         ],
+        query_filters: false,
     },
     ResourceRoute {
         kind: ResourceKind::MyAssignments,
@@ -655,6 +688,7 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
         paths: &[
             "my/assignments",
         ],
+        query_filters: true,
     },
     ResourceRoute {
         kind: ResourceKind::MyBookmarks,
@@ -663,6 +697,7 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
         paths: &[
             "my/bookmarks",
         ],
+        query_filters: true,
     },
     ResourceRoute {
         kind: ResourceKind::MyCompletedAssignments,
@@ -671,6 +706,7 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
         paths: &[
             "my/assignments/completed",
         ],
+        query_filters: true,
     },
     ResourceRoute {
         kind: ResourceKind::MyDrafts,
@@ -679,6 +715,7 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
         paths: &[
             "my/drafts",
         ],
+        query_filters: true,
     },
     ResourceRoute {
         kind: ResourceKind::MyDueAssignments,
@@ -687,6 +724,7 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
         paths: &[
             "my/assignments/due",
         ],
+        query_filters: true,
     },
     ResourceRoute {
         kind: ResourceKind::MyNote,
@@ -696,6 +734,7 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
             "my/notes",
             "my/navigation/notes",
         ],
+        query_filters: false,
     },
     ResourceRoute {
         kind: ResourceKind::MyNotifications,
@@ -704,6 +743,7 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
         paths: &[
             "my/readings",
         ],
+        query_filters: true,
     },
     ResourceRoute {
         kind: ResourceKind::MyPreferences,
@@ -712,6 +752,7 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
         paths: &[
             "my/preferences",
         ],
+        query_filters: false,
     },
     ResourceRoute {
         kind: ResourceKind::MyProfile,
@@ -720,6 +761,7 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
         paths: &[
             "my/profile",
         ],
+        query_filters: false,
     },
     ResourceRoute {
         kind: ResourceKind::OverdueTodos,
@@ -728,6 +770,7 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
         paths: &[
             "reports/todos/overdue",
         ],
+        query_filters: true,
     },
     ResourceRoute {
         kind: ResourceKind::Person,
@@ -737,6 +780,7 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
         paths: &[
             "people/{personId}",
         ],
+        query_filters: false,
     },
     ResourceRoute {
         kind: ResourceKind::PersonProgress,
@@ -746,6 +790,7 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
         paths: &[
             "reports/users/progress/{personId}",
         ],
+        query_filters: true,
     },
     ResourceRoute {
         kind: ResourceKind::Ping,
@@ -755,6 +800,7 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
         paths: &[
             "circles/{pingId}",
         ],
+        query_filters: false,
     },
     ResourceRoute {
         kind: ResourceKind::ProgressReport,
@@ -763,6 +809,7 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
         paths: &[
             "reports/progress",
         ],
+        query_filters: true,
     },
     ResourceRoute {
         kind: ResourceKind::Project,
@@ -772,6 +819,7 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
         paths: &[
             "projects/{projectId}",
         ],
+        query_filters: false,
     },
     ResourceRoute {
         kind: ResourceKind::ProjectConstruction,
@@ -782,6 +830,7 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
         paths: &[
             "templates/{templateId}/project_constructions/{constructionId}",
         ],
+        query_filters: false,
     },
     ResourceRoute {
         kind: ResourceKind::ProjectTimeline,
@@ -791,6 +840,7 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
         paths: &[
             "projects/{projectId}/timeline",
         ],
+        query_filters: true,
     },
     ResourceRoute {
         kind: ResourceKind::ProjectTimesheet,
@@ -800,6 +850,7 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
         paths: &[
             "projects/{projectId}/timesheet",
         ],
+        query_filters: true,
     },
     ResourceRoute {
         kind: ResourceKind::Question,
@@ -810,6 +861,7 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
             "questions/{questionId}",
             "buckets/{bucketId}/questions/{questionId}",
         ],
+        query_filters: false,
     },
     ResourceRoute {
         kind: ResourceKind::QuestionAnswer,
@@ -820,6 +872,7 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
             "question_answers/{answerId}",
             "buckets/{bucketId}/question_answers/{answerId}",
         ],
+        query_filters: false,
     },
     ResourceRoute {
         kind: ResourceKind::QuestionReminders,
@@ -828,6 +881,7 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
         paths: &[
             "my/question_reminders",
         ],
+        query_filters: true,
     },
     ResourceRoute {
         kind: ResourceKind::Questionnaire,
@@ -838,6 +892,7 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
             "questionnaires/{questionnaireId}",
             "buckets/{bucketId}/questionnaires/{questionnaireId}",
         ],
+        query_filters: false,
     },
     ResourceRoute {
         kind: ResourceKind::RecentProjects,
@@ -846,6 +901,7 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
         paths: &[
             "my/recent_projects",
         ],
+        query_filters: true,
     },
     ResourceRoute {
         kind: ResourceKind::Recording,
@@ -857,6 +913,7 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
             "buckets/{bucketId}/recordings/{recordingId}",
             "circles/{bucketId}@{recordingId}",
         ],
+        query_filters: false,
     },
     ResourceRoute {
         kind: ResourceKind::Schedule,
@@ -867,6 +924,7 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
             "schedules/{scheduleId}",
             "buckets/{bucketId}/schedules/{scheduleId}",
         ],
+        query_filters: false,
     },
     ResourceRoute {
         kind: ResourceKind::ScheduleEntry,
@@ -877,6 +935,7 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
             "schedule_entries/{entryId}",
             "buckets/{bucketId}/schedule_entries/{entryId}",
         ],
+        query_filters: false,
     },
     ResourceRoute {
         kind: ResourceKind::ScheduleEntryOccurrence,
@@ -888,6 +947,7 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
             "schedule_entries/{entryId}/occurrences/{date}",
             "buckets/{bucketId}/schedule_entries/{entryId}/occurrences/{date}",
         ],
+        query_filters: false,
     },
     ResourceRoute {
         kind: ResourceKind::Subscription,
@@ -898,6 +958,7 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
             "recordings/{recordingId}/subscription",
             "buckets/{bucketId}/recordings/{recordingId}/subscription",
         ],
+        query_filters: false,
     },
     ResourceRoute {
         kind: ResourceKind::Subtask,
@@ -908,6 +969,7 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
             "subtasks/{subtaskId}",
             "buckets/{bucketId}/subtasks/{subtaskId}",
         ],
+        query_filters: false,
     },
     ResourceRoute {
         kind: ResourceKind::Template,
@@ -917,6 +979,7 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
         paths: &[
             "templates/{templateId}",
         ],
+        query_filters: false,
     },
     ResourceRoute {
         kind: ResourceKind::TemplateLibraryCopy,
@@ -926,6 +989,7 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
         paths: &[
             "template_library/copies/{copyId}",
         ],
+        query_filters: false,
     },
     ResourceRoute {
         kind: ResourceKind::Templatification,
@@ -937,6 +1001,7 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
         paths: &[
             "buckets/{bucketId}/recordings/{recordingId}/templatifications/{templatificationId}",
         ],
+        query_filters: false,
     },
     ResourceRoute {
         kind: ResourceKind::TimesheetEntry,
@@ -947,6 +1012,7 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
             "timesheet_entries/{entryId}",
             "projects/{bucketId}/timesheet/entries/{entryId}",
         ],
+        query_filters: false,
     },
     ResourceRoute {
         kind: ResourceKind::TimesheetReport,
@@ -955,6 +1021,7 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
         paths: &[
             "reports/timesheet",
         ],
+        query_filters: true,
     },
     ResourceRoute {
         kind: ResourceKind::Todo,
@@ -965,6 +1032,7 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
             "todos/{todoId}",
             "buckets/{bucketId}/todos/{todoId}",
         ],
+        query_filters: false,
     },
     ResourceRoute {
         kind: ResourceKind::TodolistOrGroup,
@@ -975,6 +1043,7 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
             "todolists/{id}",
             "buckets/{bucketId}/todolists/{id}",
         ],
+        query_filters: false,
     },
     ResourceRoute {
         kind: ResourceKind::Todoset,
@@ -985,6 +1054,7 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
             "todosets/{todosetId}",
             "buckets/{bucketId}/todosets/{todosetId}",
         ],
+        query_filters: false,
     },
     ResourceRoute {
         kind: ResourceKind::Tool,
@@ -995,6 +1065,7 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
             "dock/tools/{toolId}",
             "buckets/{bucketId}/dock/tools/{toolId}",
         ],
+        query_filters: false,
     },
     ResourceRoute {
         kind: ResourceKind::Upload,
@@ -1005,6 +1076,7 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
             "uploads/{uploadId}",
             "buckets/{bucketId}/uploads/{uploadId}",
         ],
+        query_filters: false,
     },
     ResourceRoute {
         kind: ResourceKind::Vault,
@@ -1015,6 +1087,7 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
             "vaults/{vaultId}",
             "buckets/{bucketId}/vaults/{vaultId}",
         ],
+        query_filters: false,
     },
     ResourceRoute {
         kind: ResourceKind::Webhook,
@@ -1025,6 +1098,7 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
             "webhooks/{webhookId}",
             "buckets/{bucketId}/webhooks/{webhookId}",
         ],
+        query_filters: false,
     },
 ];
 

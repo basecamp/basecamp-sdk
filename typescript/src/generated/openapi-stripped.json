@@ -12858,7 +12858,8 @@
           "MyAssignments"
         ],
         "x-basecamp-resource-route": {
-          "kind": "MyAssignments"
+          "kind": "MyAssignments",
+          "queryFilters": true
         },
         "x-basecamp-retry": {
           "maxAttempts": 3,
@@ -12922,7 +12923,8 @@
           "MyAssignments"
         ],
         "x-basecamp-resource-route": {
-          "kind": "MyCompletedAssignments"
+          "kind": "MyCompletedAssignments",
+          "queryFilters": true
         },
         "x-basecamp-retry": {
           "maxAttempts": 3,
@@ -13006,7 +13008,8 @@
           "MyAssignments"
         ],
         "x-basecamp-resource-route": {
-          "kind": "MyDueAssignments"
+          "kind": "MyDueAssignments",
+          "queryFilters": true
         },
         "x-basecamp-retry": {
           "maxAttempts": 3,
@@ -13260,7 +13263,8 @@
           "maxPageSize": 50
         },
         "x-basecamp-resource-route": {
-          "kind": "MyBookmarks"
+          "kind": "MyBookmarks",
+          "queryFilters": true
         },
         "x-basecamp-retry": {
           "maxAttempts": 3,
@@ -13442,7 +13446,8 @@
           "maxPageSize": 50
         },
         "x-basecamp-resource-route": {
-          "kind": "MyDrafts"
+          "kind": "MyDrafts",
+          "queryFilters": true
         },
         "x-basecamp-retry": {
           "maxAttempts": 3,
@@ -14452,7 +14457,8 @@
           "maxPageSize": 50
         },
         "x-basecamp-resource-route": {
-          "kind": "QuestionReminders"
+          "kind": "QuestionReminders",
+          "queryFilters": true
         },
         "x-basecamp-retry": {
           "maxAttempts": 3,
@@ -14536,7 +14542,8 @@
           "MyNotifications"
         ],
         "x-basecamp-resource-route": {
-          "kind": "MyNotifications"
+          "kind": "MyNotifications",
+          "queryFilters": true
         },
         "x-basecamp-retry": {
           "maxAttempts": 3,
@@ -14626,7 +14633,8 @@
           "maxPageSize": 50
         },
         "x-basecamp-resource-route": {
-          "kind": "BubbleUps"
+          "kind": "BubbleUps",
+          "queryFilters": true
         },
         "x-basecamp-retry": {
           "maxAttempts": 3,
@@ -14700,7 +14708,8 @@
           "Projects"
         ],
         "x-basecamp-resource-route": {
-          "kind": "RecentProjects"
+          "kind": "RecentProjects",
+          "queryFilters": true
         },
         "x-basecamp-retry": {
           "maxAttempts": 3,
@@ -17863,7 +17872,8 @@
           "maxPageSize": 50
         },
         "x-basecamp-resource-route": {
-          "kind": "ProjectTimeline"
+          "kind": "ProjectTimeline",
+          "queryFilters": true
         },
         "x-basecamp-retry": {
           "maxAttempts": 3,
@@ -17962,7 +17972,8 @@
           "maxPageSize": 50
         },
         "x-basecamp-resource-route": {
-          "kind": "ProjectTimesheet"
+          "kind": "ProjectTimesheet",
+          "queryFilters": true
         },
         "x-basecamp-retry": {
           "maxAttempts": 3,
@@ -23018,7 +23029,8 @@
           "maxPageSize": 50
         },
         "x-basecamp-resource-route": {
-          "kind": "Gauges"
+          "kind": "Gauges",
+          "queryFilters": true
         },
         "x-basecamp-retry": {
           "maxAttempts": 3,
@@ -23108,7 +23120,8 @@
           "maxPageSize": 50
         },
         "x-basecamp-resource-route": {
-          "kind": "ProgressReport"
+          "kind": "ProgressReport",
+          "queryFilters": true
         },
         "x-basecamp-retry": {
           "maxAttempts": 3,
@@ -23351,7 +23364,8 @@
           "Schedule"
         ],
         "x-basecamp-resource-route": {
-          "kind": "TimesheetReport"
+          "kind": "TimesheetReport",
+          "queryFilters": true
         },
         "x-basecamp-retry": {
           "maxAttempts": 3,
@@ -23425,7 +23439,8 @@
           "People"
         ],
         "x-basecamp-resource-route": {
-          "kind": "AssignablePeople"
+          "kind": "AssignablePeople",
+          "queryFilters": true
         },
         "x-basecamp-retry": {
           "maxAttempts": 3,
@@ -23528,7 +23543,8 @@
           "Reports"
         ],
         "x-basecamp-resource-route": {
-          "kind": "AssignedTodos"
+          "kind": "AssignedTodos",
+          "queryFilters": true
         },
         "x-basecamp-retry": {
           "maxAttempts": 3,
@@ -23613,7 +23629,8 @@
           "Reports"
         ],
         "x-basecamp-resource-route": {
-          "kind": "OverdueTodos"
+          "kind": "OverdueTodos",
+          "queryFilters": true
         },
         "x-basecamp-retry": {
           "maxAttempts": 3,
@@ -23723,7 +23740,8 @@
           "key": "events"
         },
         "x-basecamp-resource-route": {
-          "kind": "PersonProgress"
+          "kind": "PersonProgress",
+          "queryFilters": true
         },
         "x-basecamp-retry": {
           "maxAttempts": 3,
@@ -29512,7 +29530,8 @@
           "kind": "HillChartVersions",
           "paths": [
             "buckets/{bucketId}/todosets/{todosetId}/hills/versions"
-          ]
+          ],
+          "queryFilters": true
         },
         "x-basecamp-retry": {
           "maxAttempts": 3,

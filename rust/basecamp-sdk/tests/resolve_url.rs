@@ -42,7 +42,7 @@ fn every_conformance_vector_resolves_as_written() {
     let cases = v["cases"].as_array().unwrap();
     assert_eq!(
         cases.len(),
-        454,
+        460,
         "the vector count moved: update this assertion with it"
     );
     let mut failures = Vec::new();
@@ -93,6 +93,8 @@ fn every_conformance_vector_resolves_as_written() {
                 || r.operation() != expect["operation"].as_str().unwrap()
                 || r.bucket_id() != expect["bucket_id"].as_i64()
                 || r.anchor() != expect["anchor"].as_i64()
+                || r.has_unapplied_query()
+                    != expect["has_unapplied_query"].as_bool().unwrap_or(false)
                 || params != want_params
             {
                 failures.push(format!("{name}: got {r:?}, want {expect}"));

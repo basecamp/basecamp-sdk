@@ -30,7 +30,8 @@ type resolutionVectors struct {
 				Name  string          `json:"name"`
 				Value json.RawMessage `json:"value"`
 			} `json:"params"`
-			Anchor *int64 `json:"anchor"`
+			Anchor            *int64 `json:"anchor"`
+			HasUnappliedQuery bool   `json:"has_unapplied_query"`
 		} `json:"expect"`
 	} `json:"cases"`
 }
@@ -144,6 +145,9 @@ func TestResolveURLConformance(t *testing.T) {
 			}
 			if !reflect.DeepEqual(r.Anchor, c.Expect.Anchor) {
 				t.Errorf("anchor = %v, want %v", optionalID(r.Anchor), optionalID(c.Expect.Anchor))
+			}
+			if r.HasUnappliedQuery != c.Expect.HasUnappliedQuery {
+				t.Errorf("has unapplied query = %v, want %v", r.HasUnappliedQuery, c.Expect.HasUnappliedQuery)
 			}
 			want := []ResourceParam{}
 			for _, p := range c.Expect.Params {

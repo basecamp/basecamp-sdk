@@ -19,7 +19,8 @@
       "labels": [],
       "paths": [
         "reports/todos/assigned"
-      ]
+      ],
+      "query_filters": true
     },
     {
       "kind": "AssignedTodos",
@@ -32,7 +33,8 @@
       ],
       "paths": [
         "reports/todos/assigned/{personId}"
-      ]
+      ],
+      "query_filters": true
     },
     {
       "kind": "Boost",
@@ -46,7 +48,8 @@
       "paths": [
         "boosts/{boostId}",
         "buckets/{bucketId}/boosts/{boostId}"
-      ]
+      ],
+      "query_filters": false
     },
     {
       "kind": "BubbleUps",
@@ -54,7 +57,8 @@
       "labels": [],
       "paths": [
         "my/readings/bubble_ups"
-      ]
+      ],
+      "query_filters": true
     },
     {
       "kind": "Calendar",
@@ -67,7 +71,8 @@
       ],
       "paths": [
         "calendars/{calendarId}"
-      ]
+      ],
+      "query_filters": false
     },
     {
       "kind": "Campfire",
@@ -81,7 +86,8 @@
       "paths": [
         "chats/{campfireId}",
         "buckets/{bucketId}/chats/{campfireId}"
-      ]
+      ],
+      "query_filters": false
     },
     {
       "kind": "CampfireLine",
@@ -100,7 +106,8 @@
         "chats/{campfireId}/lines/{lineId}",
         "buckets/{bucketId}/chats/{campfireId}/lines/{lineId}",
         "buckets/{bucketId}/chats/{campfireId}@{lineId}"
-      ]
+      ],
+      "query_filters": false
     },
     {
       "kind": "Card",
@@ -114,7 +121,8 @@
       "paths": [
         "card_tables/cards/{cardId}",
         "buckets/{bucketId}/card_tables/cards/{cardId}"
-      ]
+      ],
+      "query_filters": false
     },
     {
       "kind": "CardColumn",
@@ -128,7 +136,8 @@
       "paths": [
         "card_tables/columns/{columnId}",
         "buckets/{bucketId}/card_tables/columns/{columnId}"
-      ]
+      ],
+      "query_filters": false
     },
     {
       "kind": "CardStep",
@@ -142,7 +151,8 @@
       "paths": [
         "card_tables/steps/{stepId}",
         "buckets/{bucketId}/card_tables/steps/{stepId}"
-      ]
+      ],
+      "query_filters": false
     },
     {
       "kind": "CardTable",
@@ -156,7 +166,8 @@
       "paths": [
         "card_tables/{cardTableId}",
         "buckets/{bucketId}/card_tables/{cardTableId}"
-      ]
+      ],
+      "query_filters": false
     },
     {
       "kind": "Chatbot",
@@ -177,7 +188,8 @@
       ],
       "paths": [
         "buckets/{bucketId}/chats/{campfireId}/integrations/{chatbotId}"
-      ]
+      ],
+      "query_filters": false
     },
     {
       "kind": "ClientApproval",
@@ -191,7 +203,8 @@
       "paths": [
         "client/approvals/{approvalId}",
         "buckets/{bucketId}/client/approvals/{approvalId}"
-      ]
+      ],
+      "query_filters": false
     },
     {
       "kind": "ClientCorrespondence",
@@ -205,7 +218,8 @@
       "paths": [
         "client/correspondences/{correspondenceId}",
         "buckets/{bucketId}/client/correspondences/{correspondenceId}"
-      ]
+      ],
+      "query_filters": false
     },
     {
       "kind": "ClientReply",
@@ -226,7 +240,8 @@
       ],
       "paths": [
         "buckets/{bucketId}/client/recordings/{recordingId}/replies/{replyId}"
-      ]
+      ],
+      "query_filters": false
     },
     {
       "kind": "CloudFile",
@@ -240,7 +255,8 @@
       "paths": [
         "cloud_files/{cloudFileId}",
         "buckets/{bucketId}/cloud_files/{cloudFileId}"
-      ]
+      ],
+      "query_filters": false
     },
     {
       "kind": "Comment",
@@ -254,7 +270,8 @@
       "paths": [
         "comments/{commentId}",
         "buckets/{bucketId}/comments/{commentId}"
-      ]
+      ],
+      "query_filters": false
     },
     {
       "kind": "Document",
@@ -268,7 +285,8 @@
       "paths": [
         "documents/{documentId}",
         "buckets/{bucketId}/documents/{documentId}"
-      ]
+      ],
+      "query_filters": false
     },
     {
       "kind": "Door",
@@ -282,7 +300,8 @@
       "paths": [
         "dock/doors/{doorId}",
         "buckets/{bucketId}/dock/doors/{doorId}"
-      ]
+      ],
+      "query_filters": false
     },
     {
       "kind": "Filing",
@@ -295,7 +314,8 @@
       ],
       "paths": [
         "filings/{filingId}"
-      ]
+      ],
+      "query_filters": false
     },
     {
       "kind": "Folder",
@@ -308,7 +328,8 @@
       ],
       "paths": [
         "stacks/{folderId}"
-      ]
+      ],
+      "query_filters": false
     },
     {
       "kind": "GaugeNeedle",
@@ -322,7 +343,8 @@
       "paths": [
         "gauge_needles/{needleId}",
         "projects/{bucketId}/gauge/needles/{needleId}"
-      ]
+      ],
+      "query_filters": false
     },
     {
       "kind": "Gauges",
@@ -330,7 +352,8 @@
       "labels": [],
       "paths": [
         "reports/gauges"
-      ]
+      ],
+      "query_filters": true
     },
     {
       "kind": "GoogleDocument",
@@ -344,7 +367,8 @@
       "paths": [
         "google_documents/{googleDocumentId}",
         "buckets/{bucketId}/google_documents/{googleDocumentId}"
-      ]
+      ],
+      "query_filters": false
     },
     {
       "kind": "HillChart",
@@ -358,7 +382,8 @@
       "paths": [
         "todosets/{todosetId}/hill",
         "buckets/{bucketId}/todosets/{todosetId}/hill"
-      ]
+      ],
+      "query_filters": false
     },
     {
       "kind": "HillChartVersion",
@@ -376,7 +401,8 @@
       "paths": [
         "todosets/{todosetId}/hills/versions/{versionId}",
         "buckets/{bucketId}/todosets/{todosetId}/hills/versions/{versionId}"
-      ]
+      ],
+      "query_filters": false
     },
     {
       "kind": "HillChartVersions",
@@ -390,7 +416,8 @@
       "paths": [
         "todosets/{todosetId}/hills/versions",
         "buckets/{bucketId}/todosets/{todosetId}/hills/versions"
-      ]
+      ],
+      "query_filters": true
     },
     {
       "kind": "Inbox",
@@ -404,7 +431,8 @@
       "paths": [
         "inboxes/{inboxId}",
         "buckets/{bucketId}/inboxes/{inboxId}"
-      ]
+      ],
+      "query_filters": false
     },
     {
       "kind": "InboxForward",
@@ -418,7 +446,8 @@
       "paths": [
         "inbox_forwards/{forwardId}",
         "buckets/{bucketId}/inbox_forwards/{forwardId}"
-      ]
+      ],
+      "query_filters": false
     },
     {
       "kind": "InboxForwardReply",
@@ -436,7 +465,8 @@
       "paths": [
         "inbox_forwards/{forwardId}/replies/{replyId}",
         "buckets/{bucketId}/inbox_forwards/{forwardId}/replies/{replyId}"
-      ]
+      ],
+      "query_filters": false
     },
     {
       "kind": "Message",
@@ -450,7 +480,8 @@
       "paths": [
         "messages/{messageId}",
         "buckets/{bucketId}/messages/{messageId}"
-      ]
+      ],
+      "query_filters": false
     },
     {
       "kind": "MessageBoard",
@@ -464,7 +495,8 @@
       "paths": [
         "message_boards/{boardId}",
         "buckets/{bucketId}/message_boards/{boardId}"
-      ]
+      ],
+      "query_filters": false
     },
     {
       "kind": "MessageType",
@@ -481,7 +513,8 @@
       ],
       "paths": [
         "buckets/{bucketId}/categories/{typeId}"
-      ]
+      ],
+      "query_filters": false
     },
     {
       "kind": "MyAssignments",
@@ -489,7 +522,8 @@
       "labels": [],
       "paths": [
         "my/assignments"
-      ]
+      ],
+      "query_filters": true
     },
     {
       "kind": "MyBookmarks",
@@ -497,7 +531,8 @@
       "labels": [],
       "paths": [
         "my/bookmarks"
-      ]
+      ],
+      "query_filters": true
     },
     {
       "kind": "MyCompletedAssignments",
@@ -505,7 +540,8 @@
       "labels": [],
       "paths": [
         "my/assignments/completed"
-      ]
+      ],
+      "query_filters": true
     },
     {
       "kind": "MyDrafts",
@@ -513,7 +549,8 @@
       "labels": [],
       "paths": [
         "my/drafts"
-      ]
+      ],
+      "query_filters": true
     },
     {
       "kind": "MyDueAssignments",
@@ -521,7 +558,8 @@
       "labels": [],
       "paths": [
         "my/assignments/due"
-      ]
+      ],
+      "query_filters": true
     },
     {
       "kind": "MyNote",
@@ -530,7 +568,8 @@
       "paths": [
         "my/notes",
         "my/navigation/notes"
-      ]
+      ],
+      "query_filters": false
     },
     {
       "kind": "MyNotifications",
@@ -538,7 +577,8 @@
       "labels": [],
       "paths": [
         "my/readings"
-      ]
+      ],
+      "query_filters": true
     },
     {
       "kind": "MyPreferences",
@@ -546,7 +586,8 @@
       "labels": [],
       "paths": [
         "my/preferences"
-      ]
+      ],
+      "query_filters": false
     },
     {
       "kind": "MyProfile",
@@ -554,7 +595,8 @@
       "labels": [],
       "paths": [
         "my/profile"
-      ]
+      ],
+      "query_filters": false
     },
     {
       "kind": "OverdueTodos",
@@ -562,7 +604,8 @@
       "labels": [],
       "paths": [
         "reports/todos/overdue"
-      ]
+      ],
+      "query_filters": true
     },
     {
       "kind": "Person",
@@ -575,7 +618,8 @@
       ],
       "paths": [
         "people/{personId}"
-      ]
+      ],
+      "query_filters": false
     },
     {
       "kind": "PersonProgress",
@@ -588,7 +632,8 @@
       ],
       "paths": [
         "reports/users/progress/{personId}"
-      ]
+      ],
+      "query_filters": true
     },
     {
       "kind": "Ping",
@@ -601,7 +646,8 @@
       ],
       "paths": [
         "circles/{pingId}"
-      ]
+      ],
+      "query_filters": false
     },
     {
       "kind": "ProgressReport",
@@ -609,7 +655,8 @@
       "labels": [],
       "paths": [
         "reports/progress"
-      ]
+      ],
+      "query_filters": true
     },
     {
       "kind": "Project",
@@ -622,7 +669,8 @@
       ],
       "paths": [
         "projects/{projectId}"
-      ]
+      ],
+      "query_filters": false
     },
     {
       "kind": "ProjectConstruction",
@@ -639,7 +687,8 @@
       ],
       "paths": [
         "templates/{templateId}/project_constructions/{constructionId}"
-      ]
+      ],
+      "query_filters": false
     },
     {
       "kind": "ProjectTimeline",
@@ -652,7 +701,8 @@
       ],
       "paths": [
         "projects/{projectId}/timeline"
-      ]
+      ],
+      "query_filters": true
     },
     {
       "kind": "ProjectTimesheet",
@@ -665,7 +715,8 @@
       ],
       "paths": [
         "projects/{projectId}/timesheet"
-      ]
+      ],
+      "query_filters": true
     },
     {
       "kind": "Question",
@@ -679,7 +730,8 @@
       "paths": [
         "questions/{questionId}",
         "buckets/{bucketId}/questions/{questionId}"
-      ]
+      ],
+      "query_filters": false
     },
     {
       "kind": "QuestionAnswer",
@@ -693,7 +745,8 @@
       "paths": [
         "question_answers/{answerId}",
         "buckets/{bucketId}/question_answers/{answerId}"
-      ]
+      ],
+      "query_filters": false
     },
     {
       "kind": "QuestionReminders",
@@ -701,7 +754,8 @@
       "labels": [],
       "paths": [
         "my/question_reminders"
-      ]
+      ],
+      "query_filters": true
     },
     {
       "kind": "Questionnaire",
@@ -715,7 +769,8 @@
       "paths": [
         "questionnaires/{questionnaireId}",
         "buckets/{bucketId}/questionnaires/{questionnaireId}"
-      ]
+      ],
+      "query_filters": false
     },
     {
       "kind": "RecentProjects",
@@ -723,7 +778,8 @@
       "labels": [],
       "paths": [
         "my/recent_projects"
-      ]
+      ],
+      "query_filters": true
     },
     {
       "kind": "Recording",
@@ -738,7 +794,8 @@
         "recordings/{recordingId}",
         "buckets/{bucketId}/recordings/{recordingId}",
         "circles/{bucketId}@{recordingId}"
-      ]
+      ],
+      "query_filters": false
     },
     {
       "kind": "Schedule",
@@ -752,7 +809,8 @@
       "paths": [
         "schedules/{scheduleId}",
         "buckets/{bucketId}/schedules/{scheduleId}"
-      ]
+      ],
+      "query_filters": false
     },
     {
       "kind": "ScheduleEntry",
@@ -766,7 +824,8 @@
       "paths": [
         "schedule_entries/{entryId}",
         "buckets/{bucketId}/schedule_entries/{entryId}"
-      ]
+      ],
+      "query_filters": false
     },
     {
       "kind": "ScheduleEntryOccurrence",
@@ -784,7 +843,8 @@
       "paths": [
         "schedule_entries/{entryId}/occurrences/{date}",
         "buckets/{bucketId}/schedule_entries/{entryId}/occurrences/{date}"
-      ]
+      ],
+      "query_filters": false
     },
     {
       "kind": "Subscription",
@@ -798,7 +858,8 @@
       "paths": [
         "recordings/{recordingId}/subscription",
         "buckets/{bucketId}/recordings/{recordingId}/subscription"
-      ]
+      ],
+      "query_filters": false
     },
     {
       "kind": "Subtask",
@@ -812,7 +873,8 @@
       "paths": [
         "subtasks/{subtaskId}",
         "buckets/{bucketId}/subtasks/{subtaskId}"
-      ]
+      ],
+      "query_filters": false
     },
     {
       "kind": "Template",
@@ -825,7 +887,8 @@
       ],
       "paths": [
         "templates/{templateId}"
-      ]
+      ],
+      "query_filters": false
     },
     {
       "kind": "TemplateLibraryCopy",
@@ -838,7 +901,8 @@
       ],
       "paths": [
         "template_library/copies/{copyId}"
-      ]
+      ],
+      "query_filters": false
     },
     {
       "kind": "Templatification",
@@ -859,7 +923,8 @@
       ],
       "paths": [
         "buckets/{bucketId}/recordings/{recordingId}/templatifications/{templatificationId}"
-      ]
+      ],
+      "query_filters": false
     },
     {
       "kind": "TimesheetEntry",
@@ -873,7 +938,8 @@
       "paths": [
         "timesheet_entries/{entryId}",
         "projects/{bucketId}/timesheet/entries/{entryId}"
-      ]
+      ],
+      "query_filters": false
     },
     {
       "kind": "TimesheetReport",
@@ -881,7 +947,8 @@
       "labels": [],
       "paths": [
         "reports/timesheet"
-      ]
+      ],
+      "query_filters": true
     },
     {
       "kind": "Todo",
@@ -895,7 +962,8 @@
       "paths": [
         "todos/{todoId}",
         "buckets/{bucketId}/todos/{todoId}"
-      ]
+      ],
+      "query_filters": false
     },
     {
       "kind": "TodolistOrGroup",
@@ -909,7 +977,8 @@
       "paths": [
         "todolists/{id}",
         "buckets/{bucketId}/todolists/{id}"
-      ]
+      ],
+      "query_filters": false
     },
     {
       "kind": "Todoset",
@@ -923,7 +992,8 @@
       "paths": [
         "todosets/{todosetId}",
         "buckets/{bucketId}/todosets/{todosetId}"
-      ]
+      ],
+      "query_filters": false
     },
     {
       "kind": "Tool",
@@ -937,7 +1007,8 @@
       "paths": [
         "dock/tools/{toolId}",
         "buckets/{bucketId}/dock/tools/{toolId}"
-      ]
+      ],
+      "query_filters": false
     },
     {
       "kind": "Upload",
@@ -951,7 +1022,8 @@
       "paths": [
         "uploads/{uploadId}",
         "buckets/{bucketId}/uploads/{uploadId}"
-      ]
+      ],
+      "query_filters": false
     },
     {
       "kind": "Vault",
@@ -965,7 +1037,8 @@
       "paths": [
         "vaults/{vaultId}",
         "buckets/{bucketId}/vaults/{vaultId}"
-      ]
+      ],
+      "query_filters": false
     },
     {
       "kind": "Webhook",
@@ -979,7 +1052,8 @@
       "paths": [
         "webhooks/{webhookId}",
         "buckets/{bucketId}/webhooks/{webhookId}"
-      ]
+      ],
+      "query_filters": false
     }
   ]
 }

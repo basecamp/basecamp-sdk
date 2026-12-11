@@ -6385,8 +6385,32 @@
       }
     },
     {
-      "name": "a filtered account page names its read, unfiltered",
+      "name": "a filtered account page names its read, unfiltered, and says a query went unapplied",
       "url": "https://3.basecamp.com/1234567/reports/timesheet?start_date=2026-10-01&end_date=2026-10-31",
+      "expect": {
+        "outcome": "resource",
+        "kind": "TimesheetReport",
+        "operation": "GetTimesheetReport",
+        "account_id": "1234567",
+        "params": [],
+        "has_unapplied_query": true
+      }
+    },
+    {
+      "name": "a limited notifications page names its read, unlimited, and says a query went unapplied",
+      "url": "https://3.basecamp.com/1234567/my/readings?limit_bubble_ups=true",
+      "expect": {
+        "outcome": "resource",
+        "kind": "MyNotifications",
+        "operation": "GetMyNotifications",
+        "account_id": "1234567",
+        "params": [],
+        "has_unapplied_query": true
+      }
+    },
+    {
+      "name": "an account page's empty query leaves nothing unapplied",
+      "url": "https://3.basecamp.com/1234567/reports/timesheet?",
       "expect": {
         "outcome": "resource",
         "kind": "TimesheetReport",
@@ -6396,12 +6420,64 @@
       }
     },
     {
-      "name": "a limited notifications page names its read, unlimited",
-      "url": "https://3.basecamp.com/1234567/my/readings?limit_bubble_ups=true",
+      "name": "an account page's query ends at the fragment",
+      "url": "https://3.basecamp.com/1234567/my/assignments/due?scope=overdue#top",
       "expect": {
         "outcome": "resource",
-        "kind": "MyNotifications",
-        "operation": "GetMyNotifications",
+        "kind": "MyDueAssignments",
+        "operation": "GetMyDueAssignments",
+        "account_id": "1234567",
+        "params": [],
+        "has_unapplied_query": true
+      }
+    },
+    {
+      "name": "a question mark inside the fragment is no query",
+      "url": "https://3.basecamp.com/1234567/reports/progress#top?page=2",
+      "expect": {
+        "outcome": "resource",
+        "kind": "ProgressReport",
+        "operation": "GetProgressReport",
+        "account_id": "1234567",
+        "params": []
+      }
+    },
+    {
+      "name": "an account page's JSON spelling with a query says it went unapplied",
+      "url": "https://3.basecampapi.com/1234567/reports/todos/overdue.json?page=2",
+      "expect": {
+        "outcome": "resource",
+        "kind": "OverdueTodos",
+        "operation": "GetOverdueTodos",
+        "account_id": "1234567",
+        "params": [],
+        "has_unapplied_query": true
+      }
+    },
+    {
+      "name": "a listing's query is unapplied too",
+      "url": "https://3.basecamp.com/1234567/projects/2000001/timesheet?start_date=2026-10-01",
+      "expect": {
+        "outcome": "resource",
+        "kind": "ProjectTimesheet",
+        "operation": "GetProjectTimesheet",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "projectId",
+            "value": 2000001
+          }
+        ],
+        "has_unapplied_query": true
+      }
+    },
+    {
+      "name": "a query on the caller's profile filters nothing",
+      "url": "https://3.basecamp.com/1234567/my/profile?tab=about",
+      "expect": {
+        "outcome": "resource",
+        "kind": "MyProfile",
+        "operation": "GetMyProfile",
         "account_id": "1234567",
         "params": []
       }

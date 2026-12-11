@@ -62,6 +62,12 @@ public struct ResourceRef: Sendable, Hashable {
     /// The recording the page was opened scrolled to (`#__recording_<id>`):
     /// an unverified focus id of unknown kind, which `GetRecording` reads.
     public let anchor: Int?
+    /// True when the URL carried a non-empty query and the read is one a query
+    /// may filter or page (an account page or a listing): the reference names
+    /// the read unfiltered, so a caller that cannot apply the query itself
+    /// should open the URL instead (SPEC.md §25 "Unapplied queries"). The
+    /// query itself is not carried.
+    public let hasUnappliedQuery: Bool
 
     /// The integer label `name`, if the reference has it.
     public func id(_ name: String) -> Int? {
@@ -156,6 +162,8 @@ struct ResourceRoute: Sendable {
     let operation: String
     let labels: [ResourceLabel]
     let paths: [String]
+    /// A query on the URL may change what the read returns.
+    let queryFilters: Bool
 }
 
 enum URLResolver {
@@ -207,8 +215,10 @@ enum URLResolver {
             fragment = path[path.index(after: hash)...]
             path = path[..<hash]
         }
-        if let query = path.firstIndex(of: "?") {
-            path = path[..<query]
+        var query: Substring = ""
+        if let question = path.firstIndex(of: "?") {
+            query = path[path.index(after: question)...]
+            path = path[..<question]
         }
         let bytes = Array(path.utf8)
         for (i, byte) in bytes.enumerated() where byte == UInt8(ascii: "%") {
@@ -265,7 +275,10 @@ enum URLResolver {
             return .resource(ResourceRef(
                 kind: route.kind, operation: route.operation, accountId: account, bucketId: bucketId,
                 params: route.labels.map { ResourceParam(name: $0.name, value: values[$0.name]!) },
-                anchor: anchor))
+                anchor: anchor,
+                // Step 8. The query is never applied; say so where it may
+                // have filtered the read.
+                hasUnappliedQuery: route.queryFilters && !query.isEmpty))
         }
         return .unrecognized(accountId: account)
     }

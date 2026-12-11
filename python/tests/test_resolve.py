@@ -56,6 +56,7 @@ def _check(got, expect):
     assert ref.operation == expect["operation"]
     assert ref.bucket_id == expect.get("bucket_id")
     assert ref.anchor == expect.get("anchor")
+    assert ref.has_unapplied_query is expect.get("has_unapplied_query", False)
     want = [(p["name"], p["value"]) for p in expect["params"]]
     assert list(ref.params.items()) == want
     for _, value in ref.params.items():
@@ -106,7 +107,7 @@ def test_conformance_async_client(case):
 
 
 def test_vectors_are_all_here():
-    assert len(VECTORS["cases"]) == 454
+    assert len(VECTORS["cases"]) == 460
 
 
 def test_emitted_table_matches_the_spec_table():
@@ -116,8 +117,9 @@ def test_emitted_table_matches_the_spec_table():
             "operation": operation,
             "labels": [{"name": n, "type": "date" if d else "integer"} for n, _, d in labels],
             "paths": list(paths),
+            "query_filters": query_filters,
         }
-        for kind, operation, labels, paths in RESOURCE_ROUTES
+        for kind, operation, labels, paths, query_filters in RESOURCE_ROUTES
     ]
     assert emitted == TABLE["kinds"]
     assert [k.value for k in ResourceKind] == [k["kind"] for k in TABLE["kinds"]]
@@ -154,7 +156,7 @@ def _generated_methods():
 
 def test_kwargs_name_the_generated_methods_parameters():
     methods = _generated_methods()
-    for kind, operation, labels, _ in RESOURCE_ROUTES:
+    for kind, operation, labels, _, _ in RESOURCE_ROUTES:
         assert operation in methods, f"{kind}: no generated method sends {operation}"
         assert [keyword for _, keyword, _ in labels] == methods[operation], kind
 

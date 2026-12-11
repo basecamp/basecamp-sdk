@@ -87,7 +87,8 @@ final class URLResolutionTests: XCTestCase {
                     accountId: try XCTUnwrap(wantAccount, name),
                     bucketId: (expect["bucket_id"] as? NSNumber)?.intValue,
                     params: params,
-                    anchor: (expect["anchor"] as? NSNumber)?.intValue))
+                    anchor: (expect["anchor"] as? NSNumber)?.intValue,
+                    hasUnappliedQuery: (expect["has_unapplied_query"] as? Bool) ?? false))
             case "other_account": want = .otherAccount(accountId: try XCTUnwrap(wantAccount, name))
             case "unrecognized": want = .unrecognized(accountId: wantAccount)
             case "foreign": want = .foreign
@@ -200,7 +201,7 @@ final class URLResolutionTests: XCTestCase {
         // The base URL's own origin is accepted without being passed.
         XCTAssertEqual(try account.resolveURL("http://bc3.example.test:3001/1234567/todos/5"), .resource(ResourceRef(
             kind: .todo, operation: "GetTodo", accountId: "1234567", bucketId: nil,
-            params: [ResourceParam(name: "todoId", value: .id(5))], anchor: nil)))
+            params: [ResourceParam(name: "todoId", value: .id(5))], anchor: nil, hasUnappliedQuery: false)))
     }
 
     func testABaseURLIsReadAsAURLParserReadsIt() throws {
@@ -209,7 +210,7 @@ final class URLResolutionTests: XCTestCase {
         let account = account(base: "https://3.basecampapi.com:000443", id: "1234567")
         XCTAssertEqual(try account.resolveURL("https://app.basecamp.com/1234567/todos/42"), .resource(ResourceRef(
             kind: .todo, operation: "GetTodo", accountId: "1234567", bucketId: nil,
-            params: [ResourceParam(name: "todoId", value: .id(42))], anchor: nil)))
+            params: [ResourceParam(name: "todoId", value: .id(42))], anchor: nil, hasUnappliedQuery: false)))
     }
 
     func testTheEmittedTableCarriesTheTablesFingerprint() throws {

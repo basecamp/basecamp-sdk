@@ -6964,6 +6964,10 @@ projected as `x-basecamp-resource-route`):
   segment, in `@http` label syntax: `buckets/{bucketId}/todos/{todoId}`. The
   operation's own `@http` URI, account segment and `.json` removed, always
   addresses it and is not repeated.
+- `queryFilters`, true where a query on the URL may change what the read
+  returns: an account page or a listing (below), whose collection or report
+  the page's query filters or pages. The table carries it as `query_filters`;
+  "Unapplied queries" below is what it decides.
 
 A label in a path is one of the operation's own path labels (other than
 `accountId`) or the reserved `{bucketId}`, the project the URL is scoped by
@@ -7034,7 +7038,7 @@ bucket-scoped spelling with `.json`.
 
 ```
 UNION ResolvedUrl
-  Resource(kind, operation, account_id, bucket_id?, params, anchor?)
+  Resource(kind, operation, account_id, bucket_id?, params, anchor?, has_unapplied_query)
       kind        : ResourceKind     -- generated closed enum, one value per kind
       operation   : String           -- the operation id, e.g. "GetTodo"
       account_id  : String           -- as bc3 writes it in a path: decimal, zero-padded to 7 digits
@@ -7042,6 +7046,7 @@ UNION ResolvedUrl
       params      : ordered (label → Int | Date)  -- the operation's labels other than
                                                     -- accountId, in @http order
       anchor      : Int?             -- an unverified focus id from "#__recording_<id>"
+      has_unapplied_query : Bool     -- the URL's query may have filtered the read, and was not applied
   OtherAccount(account_id)           -- an address in an account other than this client's
   Unrecognized(account_id?)          -- this client's Basecamp, but no modeled read
   Foreign                            -- not one of this client's Basecamp origins
@@ -7098,7 +7103,7 @@ FUNCTION resolveUrl(url, origins?) → ResolvedUrl
         5 ASCII digits from 1 to 65535. Anything else (empty, `@`, `%`, `[`,
         a second `:`) → Invalid.
      c. Split the remainder at the first `#` (fragment after it), then at the
-        first `?` (query after it, ignored). What is left is the path, which is
+        first `?` (query after it, read only by step 8). What is left is the path, which is
         empty or starts with `/`. Any `%` in the path not followed by two hex
         digits → Invalid.
   2. origin ← (lowercased scheme, lowercased host, port or the scheme's default).
@@ -7132,7 +7137,10 @@ FUNCTION resolveUrl(url, origins?) → ResolvedUrl
   7. focus ← the fragment up to its first `:~:` (the fragment directive), or the
      whole fragment when it has none. anchor ← the id when focus is exactly
      `__recording_` followed by an integer label's digits; otherwise absent.
-  8. → Resource(kind, operation, account_id, bucket_id, params, anchor).
+  8. has_unapplied_query ← the query is not empty and the kind's query_filters
+     is true.
+     → Resource(kind, operation, account_id, bucket_id, params, anchor,
+                has_unapplied_query).
 END
 
 FUNCTION acceptedOrigins(base_url, origins) → Set<Origin>
@@ -7149,8 +7157,8 @@ FUNCTION acceptedOrigins(base_url, origins) → Set<Origin>
 END
 ```
 
-The query is ignored: web links carry tracking and view parameters, and no address
-in the table is chosen by one. A view parameter can change what a page shows
+The query never chooses the address: web links carry tracking and view
+parameters, and no address in the table is chosen by one. A view parameter can change what a page shows
 around the address (`chats/1@2?before_recording_id=3` opens the Campfire at
 another window) but not the address, which is what the result names.
 bc3 reads an account slug only as seven or more digits, and pads a smaller id to
@@ -7260,11 +7268,34 @@ reads). On an account page, as everywhere, the query never chooses the
 address, but it may filter what the read returns: a timesheet for chosen
 dates, `my/assignments/due?scope=…`, a progress report for chosen projects,
 `my/readings?limit_bubble_ups=true`. The result does not carry it; it names
-the page's read, and a caller holding the URL applies the query itself or
-opens the page. The web page at such a path may show more than the read returns, or
+the page's read and says a query went unapplied ("Unapplied queries" below),
+and a caller holding the URL applies the query itself or opens the page. The web page at such a path may show more than the read returns, or
 redirect (bc3 sends a browser from `reports/todos/overdue` to
 `reports/tasks/overdue`, a report no read models); as everywhere, the result
 names the read the address spells.
+
+**Unapplied queries.** `has_unapplied_query` is true exactly when the URL's
+query, everything between the first `?` and the first `#`, is not empty and
+the kind's `queryFilters` is true. Those kinds are the account pages and the
+listings whose read answers a collection or a report: every account page but
+`my/profile`, which answers one person, and `ProjectTimesheet` and
+`HillChartVersions`. A timesheet link for October resolves as
+`GetTimesheetReport` with the flag set, so an app that would otherwise show
+the default report knows the link asked for something narrower. The flag says
+that a query was dropped, never what it held: the result copies no query
+text, which may carry anything a link was given, and the resolver does not
+judge which parameters bc3 reads (some it filters by are not modeled, so no
+list of names could follow it). A caller that can apply the query (it holds
+the URL) does; one that cannot opens the URL instead of the read.
+
+The rule is narrower than "any query" on purpose. On a record's address a
+query is tracking or a view (`?utm_source=…`, `chats/1@2?before_recording_id=3`)
+and the read returns the same record whatever it says, so a flag there would
+fire on most links from email and teach callers to ignore it. It is a
+property of the kind, not of the URL's shape, so a new account page or listing
+sets `queryFilters` on its trait, and `scripts/check-resource-routes.rb`
+refuses a paginated read without it, since a `page` query alone changes what
+that read returns. Every other outcome carries no flag.
 
 A kind is added by adding the trait to its read and regenerating.
 
@@ -7278,8 +7309,11 @@ Every SDK returns the same core shape. The result is one of the five outcomes,
 and the account the path names (`account_id`, for `Resource`, `OtherAccount`
 and an `Unrecognized` that named this client's account) is readable on the
 result whatever its outcome. A `Resource` carries a `ResourceRef`: `kind`,
-`operation`, `bucket_id`, `params` (the labels in `@http` order) and
-`anchor`; where `params` is a list, `id(name)` and `date(name)` look one
+`operation`, `bucket_id`, `params` (the labels in `@http` order),
+`anchor` and `has_unapplied_query` (Go `HasUnappliedQuery`; TypeScript
+`hasUnappliedQuery`, present only when true; Ruby `has_unapplied_query` and
+`has_unapplied_query?`; Python `has_unapplied_query`; Kotlin and Swift
+`hasUnappliedQuery`; Rust `has_unapplied_query()`); where `params` is a list, `id(name)` and `date(name)` look one
 up. Swift's and Rust's `ResourceRef` also carry `accountId`, since their
 `resource` case holds the ref alone. Each SDK adds only what its idiom calls
 for, listed below.
@@ -7360,7 +7394,11 @@ reads" above):
   non-numeric first segment, the account root;
 - every step-1 and step-3 refusal, one and two trailing slashes, a query, an
   unknown fragment, an anchor before and without a fragment directive, an id
-  with a leading zero or past 2^53 − 1, both date spellings and an impossible date, and `chats/1@2` with and without `.json`.
+  with a leading zero or past 2^53 − 1, both date spellings and an impossible date, and `chats/1@2` with and without `.json`;
+- `has_unapplied_query`, written only where it is true: a filtered account
+  page and listing, one with `.json`, one whose query ends at a fragment;
+  and false for an empty query, a `?` inside the fragment, a query on
+  `my/profile` and one on a record.
 
 ### Status
 

@@ -578,6 +578,9 @@ case .unrecognized, .foreign, .invalid:
 - `ref.bucketId` is the project the URL is scoped by, when it names one.
   `ref.anchor` is the recording a `#__recording_<id>` fragment scrolls to: an
   unverified id of unknown kind, read with `account.recordings.get`.
+- `ref.hasUnappliedQuery` is true when a report or listing link carried a
+  query (a timesheet's dates, a page) that the reference does not: apply it
+  from the URL, or open the URL instead of the unfiltered read.
 - A resolved address is not a promise that the record exists; the read finds
   out.
 - Account ids come back as bc3 writes them in a path, zero-padded to seven

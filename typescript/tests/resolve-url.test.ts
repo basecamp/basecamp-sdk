@@ -22,6 +22,7 @@ interface Vector {
     bucket_id?: number;
     params?: { name: string; value: number | string }[];
     anchor?: number;
+    has_unapplied_query?: boolean;
   };
 }
 
@@ -61,7 +62,7 @@ describe("resolveUrl base-URL conformance (conformance/vectors/url-resolution-ba
 
 describe("resolveUrl conformance (conformance/vectors/url-resolution.json)", () => {
   it("has the cases", () => {
-    expect(vectors.cases.length).toBe(454);
+    expect(vectors.cases.length).toBe(460);
   });
 
   it.each(vectors.cases.map((c) => [c.name, c] as const))("%s", (_name, c) => {
@@ -94,6 +95,7 @@ function expected(c: Vector): ResolvedUrl {
       if (e.bucket_id !== undefined) resource.bucketId = e.bucket_id;
       resource.params = params;
       if (e.anchor !== undefined) resource.anchor = e.anchor;
+      if (e.has_unapplied_query) resource.hasUnappliedQuery = true;
       return { outcome: "resource", accountId: e.account_id!, resource } as ResolvedUrl;
     }
     case "other_account":
@@ -203,7 +205,13 @@ describe("generated route table", () => {
   it("is spec/resource-routes.json, kind for kind", () => {
     const table = JSON.parse(readFileSync(repo("spec/resource-routes.json"), "utf8")) as {
       origin_families: { origins: string[] }[];
-      kinds: { kind: string; operation: string; labels: { name: string; type: string }[]; paths: string[] }[];
+      kinds: {
+        kind: string;
+        operation: string;
+        labels: { name: string; type: string }[];
+        paths: string[];
+        query_filters: boolean;
+      }[];
     };
     expect(RESOURCE_ROUTES.map((r) => ({ ...r, labels: r.labels.map((l) => ({ ...l })), paths: [...r.paths] }))).toEqual(
       table.kinds.map((k) => ({
@@ -211,6 +219,7 @@ describe("generated route table", () => {
         operation: k.operation,
         labels: k.labels.map((l) => ({ name: l.name, date: l.type === "date" })),
         paths: k.paths,
+        queryFilters: k.query_filters,
       })),
     );
     expect(RESOURCE_ORIGIN_FAMILIES).toEqual(table.origin_families.map((f) => f.origins));

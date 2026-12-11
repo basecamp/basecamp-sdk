@@ -88,8 +88,9 @@ module Basecamp
 
     # One row per kind: its symbol, the spec's name for it, the generated
     # operation, the operation's path labels (accountId excluded) in @http order
-    # with the keyword each is passed as, and the paths that address it,
-    # relative to the account segment.
+    # with the keyword each is passed as, the paths that address it,
+    # relative to the account segment, and whether a query on the URL may
+    # change what the read returns (SPEC.md §25).
     ROUTES = [
       {
         kind: :assignable_people,
@@ -99,7 +100,8 @@ module Basecamp
         ].freeze,
         paths: [
           "reports/todos/assigned",
-        ].freeze
+        ].freeze,
+        query_filters: true
       }.freeze,
       {
         kind: :assigned_todos,
@@ -110,7 +112,8 @@ module Basecamp
         ].freeze,
         paths: [
           "reports/todos/assigned/{personId}",
-        ].freeze
+        ].freeze,
+        query_filters: true
       }.freeze,
       {
         kind: :boost,
@@ -122,7 +125,8 @@ module Basecamp
         paths: [
           "boosts/{boostId}",
           "buckets/{bucketId}/boosts/{boostId}",
-        ].freeze
+        ].freeze,
+        query_filters: false
       }.freeze,
       {
         kind: :bubble_ups,
@@ -132,7 +136,8 @@ module Basecamp
         ].freeze,
         paths: [
           "my/readings/bubble_ups",
-        ].freeze
+        ].freeze,
+        query_filters: true
       }.freeze,
       {
         kind: :calendar,
@@ -143,7 +148,8 @@ module Basecamp
         ].freeze,
         paths: [
           "calendars/{calendarId}",
-        ].freeze
+        ].freeze,
+        query_filters: false
       }.freeze,
       {
         kind: :campfire,
@@ -155,7 +161,8 @@ module Basecamp
         paths: [
           "chats/{campfireId}",
           "buckets/{bucketId}/chats/{campfireId}",
-        ].freeze
+        ].freeze,
+        query_filters: false
       }.freeze,
       {
         kind: :campfire_line,
@@ -169,7 +176,8 @@ module Basecamp
           "chats/{campfireId}/lines/{lineId}",
           "buckets/{bucketId}/chats/{campfireId}/lines/{lineId}",
           "buckets/{bucketId}/chats/{campfireId}@{lineId}",
-        ].freeze
+        ].freeze,
+        query_filters: false
       }.freeze,
       {
         kind: :card,
@@ -181,7 +189,8 @@ module Basecamp
         paths: [
           "card_tables/cards/{cardId}",
           "buckets/{bucketId}/card_tables/cards/{cardId}",
-        ].freeze
+        ].freeze,
+        query_filters: false
       }.freeze,
       {
         kind: :card_column,
@@ -193,7 +202,8 @@ module Basecamp
         paths: [
           "card_tables/columns/{columnId}",
           "buckets/{bucketId}/card_tables/columns/{columnId}",
-        ].freeze
+        ].freeze,
+        query_filters: false
       }.freeze,
       {
         kind: :card_step,
@@ -205,7 +215,8 @@ module Basecamp
         paths: [
           "card_tables/steps/{stepId}",
           "buckets/{bucketId}/card_tables/steps/{stepId}",
-        ].freeze
+        ].freeze,
+        query_filters: false
       }.freeze,
       {
         kind: :card_table,
@@ -217,7 +228,8 @@ module Basecamp
         paths: [
           "card_tables/{cardTableId}",
           "buckets/{bucketId}/card_tables/{cardTableId}",
-        ].freeze
+        ].freeze,
+        query_filters: false
       }.freeze,
       {
         kind: :chatbot,
@@ -230,7 +242,8 @@ module Basecamp
         ].freeze,
         paths: [
           "buckets/{bucketId}/chats/{campfireId}/integrations/{chatbotId}",
-        ].freeze
+        ].freeze,
+        query_filters: false
       }.freeze,
       {
         kind: :client_approval,
@@ -242,7 +255,8 @@ module Basecamp
         paths: [
           "client/approvals/{approvalId}",
           "buckets/{bucketId}/client/approvals/{approvalId}",
-        ].freeze
+        ].freeze,
+        query_filters: false
       }.freeze,
       {
         kind: :client_correspondence,
@@ -254,7 +268,8 @@ module Basecamp
         paths: [
           "client/correspondences/{correspondenceId}",
           "buckets/{bucketId}/client/correspondences/{correspondenceId}",
-        ].freeze
+        ].freeze,
+        query_filters: false
       }.freeze,
       {
         kind: :client_reply,
@@ -267,7 +282,8 @@ module Basecamp
         ].freeze,
         paths: [
           "buckets/{bucketId}/client/recordings/{recordingId}/replies/{replyId}",
-        ].freeze
+        ].freeze,
+        query_filters: false
       }.freeze,
       {
         kind: :cloud_file,
@@ -279,7 +295,8 @@ module Basecamp
         paths: [
           "cloud_files/{cloudFileId}",
           "buckets/{bucketId}/cloud_files/{cloudFileId}",
-        ].freeze
+        ].freeze,
+        query_filters: false
       }.freeze,
       {
         kind: :comment,
@@ -291,7 +308,8 @@ module Basecamp
         paths: [
           "comments/{commentId}",
           "buckets/{bucketId}/comments/{commentId}",
-        ].freeze
+        ].freeze,
+        query_filters: false
       }.freeze,
       {
         kind: :document,
@@ -303,7 +321,8 @@ module Basecamp
         paths: [
           "documents/{documentId}",
           "buckets/{bucketId}/documents/{documentId}",
-        ].freeze
+        ].freeze,
+        query_filters: false
       }.freeze,
       {
         kind: :door,
@@ -315,7 +334,8 @@ module Basecamp
         paths: [
           "dock/doors/{doorId}",
           "buckets/{bucketId}/dock/doors/{doorId}",
-        ].freeze
+        ].freeze,
+        query_filters: false
       }.freeze,
       {
         kind: :filing,
@@ -326,7 +346,8 @@ module Basecamp
         ].freeze,
         paths: [
           "filings/{filingId}",
-        ].freeze
+        ].freeze,
+        query_filters: false
       }.freeze,
       {
         kind: :folder,
@@ -337,7 +358,8 @@ module Basecamp
         ].freeze,
         paths: [
           "stacks/{folderId}",
-        ].freeze
+        ].freeze,
+        query_filters: false
       }.freeze,
       {
         kind: :gauge_needle,
@@ -349,7 +371,8 @@ module Basecamp
         paths: [
           "gauge_needles/{needleId}",
           "projects/{bucketId}/gauge/needles/{needleId}",
-        ].freeze
+        ].freeze,
+        query_filters: false
       }.freeze,
       {
         kind: :gauges,
@@ -359,7 +382,8 @@ module Basecamp
         ].freeze,
         paths: [
           "reports/gauges",
-        ].freeze
+        ].freeze,
+        query_filters: true
       }.freeze,
       {
         kind: :google_document,
@@ -371,7 +395,8 @@ module Basecamp
         paths: [
           "google_documents/{googleDocumentId}",
           "buckets/{bucketId}/google_documents/{googleDocumentId}",
-        ].freeze
+        ].freeze,
+        query_filters: false
       }.freeze,
       {
         kind: :hill_chart,
@@ -383,7 +408,8 @@ module Basecamp
         paths: [
           "todosets/{todosetId}/hill",
           "buckets/{bucketId}/todosets/{todosetId}/hill",
-        ].freeze
+        ].freeze,
+        query_filters: false
       }.freeze,
       {
         kind: :hill_chart_version,
@@ -396,7 +422,8 @@ module Basecamp
         paths: [
           "todosets/{todosetId}/hills/versions/{versionId}",
           "buckets/{bucketId}/todosets/{todosetId}/hills/versions/{versionId}",
-        ].freeze
+        ].freeze,
+        query_filters: false
       }.freeze,
       {
         kind: :hill_chart_versions,
@@ -408,7 +435,8 @@ module Basecamp
         paths: [
           "todosets/{todosetId}/hills/versions",
           "buckets/{bucketId}/todosets/{todosetId}/hills/versions",
-        ].freeze
+        ].freeze,
+        query_filters: true
       }.freeze,
       {
         kind: :inbox,
@@ -420,7 +448,8 @@ module Basecamp
         paths: [
           "inboxes/{inboxId}",
           "buckets/{bucketId}/inboxes/{inboxId}",
-        ].freeze
+        ].freeze,
+        query_filters: false
       }.freeze,
       {
         kind: :inbox_forward,
@@ -432,7 +461,8 @@ module Basecamp
         paths: [
           "inbox_forwards/{forwardId}",
           "buckets/{bucketId}/inbox_forwards/{forwardId}",
-        ].freeze
+        ].freeze,
+        query_filters: false
       }.freeze,
       {
         kind: :inbox_forward_reply,
@@ -445,7 +475,8 @@ module Basecamp
         paths: [
           "inbox_forwards/{forwardId}/replies/{replyId}",
           "buckets/{bucketId}/inbox_forwards/{forwardId}/replies/{replyId}",
-        ].freeze
+        ].freeze,
+        query_filters: false
       }.freeze,
       {
         kind: :message,
@@ -457,7 +488,8 @@ module Basecamp
         paths: [
           "messages/{messageId}",
           "buckets/{bucketId}/messages/{messageId}",
-        ].freeze
+        ].freeze,
+        query_filters: false
       }.freeze,
       {
         kind: :message_board,
@@ -469,7 +501,8 @@ module Basecamp
         paths: [
           "message_boards/{boardId}",
           "buckets/{bucketId}/message_boards/{boardId}",
-        ].freeze
+        ].freeze,
+        query_filters: false
       }.freeze,
       {
         kind: :message_type,
@@ -481,7 +514,8 @@ module Basecamp
         ].freeze,
         paths: [
           "buckets/{bucketId}/categories/{typeId}",
-        ].freeze
+        ].freeze,
+        query_filters: false
       }.freeze,
       {
         kind: :my_assignments,
@@ -491,7 +525,8 @@ module Basecamp
         ].freeze,
         paths: [
           "my/assignments",
-        ].freeze
+        ].freeze,
+        query_filters: true
       }.freeze,
       {
         kind: :my_bookmarks,
@@ -501,7 +536,8 @@ module Basecamp
         ].freeze,
         paths: [
           "my/bookmarks",
-        ].freeze
+        ].freeze,
+        query_filters: true
       }.freeze,
       {
         kind: :my_completed_assignments,
@@ -511,7 +547,8 @@ module Basecamp
         ].freeze,
         paths: [
           "my/assignments/completed",
-        ].freeze
+        ].freeze,
+        query_filters: true
       }.freeze,
       {
         kind: :my_drafts,
@@ -521,7 +558,8 @@ module Basecamp
         ].freeze,
         paths: [
           "my/drafts",
-        ].freeze
+        ].freeze,
+        query_filters: true
       }.freeze,
       {
         kind: :my_due_assignments,
@@ -531,7 +569,8 @@ module Basecamp
         ].freeze,
         paths: [
           "my/assignments/due",
-        ].freeze
+        ].freeze,
+        query_filters: true
       }.freeze,
       {
         kind: :my_note,
@@ -542,7 +581,8 @@ module Basecamp
         paths: [
           "my/notes",
           "my/navigation/notes",
-        ].freeze
+        ].freeze,
+        query_filters: false
       }.freeze,
       {
         kind: :my_notifications,
@@ -552,7 +592,8 @@ module Basecamp
         ].freeze,
         paths: [
           "my/readings",
-        ].freeze
+        ].freeze,
+        query_filters: true
       }.freeze,
       {
         kind: :my_preferences,
@@ -562,7 +603,8 @@ module Basecamp
         ].freeze,
         paths: [
           "my/preferences",
-        ].freeze
+        ].freeze,
+        query_filters: false
       }.freeze,
       {
         kind: :my_profile,
@@ -572,7 +614,8 @@ module Basecamp
         ].freeze,
         paths: [
           "my/profile",
-        ].freeze
+        ].freeze,
+        query_filters: false
       }.freeze,
       {
         kind: :overdue_todos,
@@ -582,7 +625,8 @@ module Basecamp
         ].freeze,
         paths: [
           "reports/todos/overdue",
-        ].freeze
+        ].freeze,
+        query_filters: true
       }.freeze,
       {
         kind: :person,
@@ -593,7 +637,8 @@ module Basecamp
         ].freeze,
         paths: [
           "people/{personId}",
-        ].freeze
+        ].freeze,
+        query_filters: false
       }.freeze,
       {
         kind: :person_progress,
@@ -604,7 +649,8 @@ module Basecamp
         ].freeze,
         paths: [
           "reports/users/progress/{personId}",
-        ].freeze
+        ].freeze,
+        query_filters: true
       }.freeze,
       {
         kind: :ping,
@@ -615,7 +661,8 @@ module Basecamp
         ].freeze,
         paths: [
           "circles/{pingId}",
-        ].freeze
+        ].freeze,
+        query_filters: false
       }.freeze,
       {
         kind: :progress_report,
@@ -625,7 +672,8 @@ module Basecamp
         ].freeze,
         paths: [
           "reports/progress",
-        ].freeze
+        ].freeze,
+        query_filters: true
       }.freeze,
       {
         kind: :project,
@@ -636,7 +684,8 @@ module Basecamp
         ].freeze,
         paths: [
           "projects/{projectId}",
-        ].freeze
+        ].freeze,
+        query_filters: false
       }.freeze,
       {
         kind: :project_construction,
@@ -648,7 +697,8 @@ module Basecamp
         ].freeze,
         paths: [
           "templates/{templateId}/project_constructions/{constructionId}",
-        ].freeze
+        ].freeze,
+        query_filters: false
       }.freeze,
       {
         kind: :project_timeline,
@@ -659,7 +709,8 @@ module Basecamp
         ].freeze,
         paths: [
           "projects/{projectId}/timeline",
-        ].freeze
+        ].freeze,
+        query_filters: true
       }.freeze,
       {
         kind: :project_timesheet,
@@ -670,7 +721,8 @@ module Basecamp
         ].freeze,
         paths: [
           "projects/{projectId}/timesheet",
-        ].freeze
+        ].freeze,
+        query_filters: true
       }.freeze,
       {
         kind: :question,
@@ -682,7 +734,8 @@ module Basecamp
         paths: [
           "questions/{questionId}",
           "buckets/{bucketId}/questions/{questionId}",
-        ].freeze
+        ].freeze,
+        query_filters: false
       }.freeze,
       {
         kind: :question_answer,
@@ -694,7 +747,8 @@ module Basecamp
         paths: [
           "question_answers/{answerId}",
           "buckets/{bucketId}/question_answers/{answerId}",
-        ].freeze
+        ].freeze,
+        query_filters: false
       }.freeze,
       {
         kind: :question_reminders,
@@ -704,7 +758,8 @@ module Basecamp
         ].freeze,
         paths: [
           "my/question_reminders",
-        ].freeze
+        ].freeze,
+        query_filters: true
       }.freeze,
       {
         kind: :questionnaire,
@@ -716,7 +771,8 @@ module Basecamp
         paths: [
           "questionnaires/{questionnaireId}",
           "buckets/{bucketId}/questionnaires/{questionnaireId}",
-        ].freeze
+        ].freeze,
+        query_filters: false
       }.freeze,
       {
         kind: :recent_projects,
@@ -726,7 +782,8 @@ module Basecamp
         ].freeze,
         paths: [
           "my/recent_projects",
-        ].freeze
+        ].freeze,
+        query_filters: true
       }.freeze,
       {
         kind: :recording,
@@ -739,7 +796,8 @@ module Basecamp
           "recordings/{recordingId}",
           "buckets/{bucketId}/recordings/{recordingId}",
           "circles/{bucketId}@{recordingId}",
-        ].freeze
+        ].freeze,
+        query_filters: false
       }.freeze,
       {
         kind: :schedule,
@@ -751,7 +809,8 @@ module Basecamp
         paths: [
           "schedules/{scheduleId}",
           "buckets/{bucketId}/schedules/{scheduleId}",
-        ].freeze
+        ].freeze,
+        query_filters: false
       }.freeze,
       {
         kind: :schedule_entry,
@@ -763,7 +822,8 @@ module Basecamp
         paths: [
           "schedule_entries/{entryId}",
           "buckets/{bucketId}/schedule_entries/{entryId}",
-        ].freeze
+        ].freeze,
+        query_filters: false
       }.freeze,
       {
         kind: :schedule_entry_occurrence,
@@ -776,7 +836,8 @@ module Basecamp
         paths: [
           "schedule_entries/{entryId}/occurrences/{date}",
           "buckets/{bucketId}/schedule_entries/{entryId}/occurrences/{date}",
-        ].freeze
+        ].freeze,
+        query_filters: false
       }.freeze,
       {
         kind: :subscription,
@@ -788,7 +849,8 @@ module Basecamp
         paths: [
           "recordings/{recordingId}/subscription",
           "buckets/{bucketId}/recordings/{recordingId}/subscription",
-        ].freeze
+        ].freeze,
+        query_filters: false
       }.freeze,
       {
         kind: :subtask,
@@ -800,7 +862,8 @@ module Basecamp
         paths: [
           "subtasks/{subtaskId}",
           "buckets/{bucketId}/subtasks/{subtaskId}",
-        ].freeze
+        ].freeze,
+        query_filters: false
       }.freeze,
       {
         kind: :template,
@@ -811,7 +874,8 @@ module Basecamp
         ].freeze,
         paths: [
           "templates/{templateId}",
-        ].freeze
+        ].freeze,
+        query_filters: false
       }.freeze,
       {
         kind: :template_library_copy,
@@ -822,7 +886,8 @@ module Basecamp
         ].freeze,
         paths: [
           "template_library/copies/{copyId}",
-        ].freeze
+        ].freeze,
+        query_filters: false
       }.freeze,
       {
         kind: :templatification,
@@ -835,7 +900,8 @@ module Basecamp
         ].freeze,
         paths: [
           "buckets/{bucketId}/recordings/{recordingId}/templatifications/{templatificationId}",
-        ].freeze
+        ].freeze,
+        query_filters: false
       }.freeze,
       {
         kind: :timesheet_entry,
@@ -847,7 +913,8 @@ module Basecamp
         paths: [
           "timesheet_entries/{entryId}",
           "projects/{bucketId}/timesheet/entries/{entryId}",
-        ].freeze
+        ].freeze,
+        query_filters: false
       }.freeze,
       {
         kind: :timesheet_report,
@@ -857,7 +924,8 @@ module Basecamp
         ].freeze,
         paths: [
           "reports/timesheet",
-        ].freeze
+        ].freeze,
+        query_filters: true
       }.freeze,
       {
         kind: :todo,
@@ -869,7 +937,8 @@ module Basecamp
         paths: [
           "todos/{todoId}",
           "buckets/{bucketId}/todos/{todoId}",
-        ].freeze
+        ].freeze,
+        query_filters: false
       }.freeze,
       {
         kind: :todolist_or_group,
@@ -881,7 +950,8 @@ module Basecamp
         paths: [
           "todolists/{id}",
           "buckets/{bucketId}/todolists/{id}",
-        ].freeze
+        ].freeze,
+        query_filters: false
       }.freeze,
       {
         kind: :todoset,
@@ -893,7 +963,8 @@ module Basecamp
         paths: [
           "todosets/{todosetId}",
           "buckets/{bucketId}/todosets/{todosetId}",
-        ].freeze
+        ].freeze,
+        query_filters: false
       }.freeze,
       {
         kind: :tool,
@@ -905,7 +976,8 @@ module Basecamp
         paths: [
           "dock/tools/{toolId}",
           "buckets/{bucketId}/dock/tools/{toolId}",
-        ].freeze
+        ].freeze,
+        query_filters: false
       }.freeze,
       {
         kind: :upload,
@@ -917,7 +989,8 @@ module Basecamp
         paths: [
           "uploads/{uploadId}",
           "buckets/{bucketId}/uploads/{uploadId}",
-        ].freeze
+        ].freeze,
+        query_filters: false
       }.freeze,
       {
         kind: :vault,
@@ -929,7 +1002,8 @@ module Basecamp
         paths: [
           "vaults/{vaultId}",
           "buckets/{bucketId}/vaults/{vaultId}",
-        ].freeze
+        ].freeze,
+        query_filters: false
       }.freeze,
       {
         kind: :webhook,
@@ -941,7 +1015,8 @@ module Basecamp
         paths: [
           "webhooks/{webhookId}",
           "buckets/{bucketId}/webhooks/{webhookId}",
-        ].freeze
+        ].freeze,
+        query_filters: false
       }.freeze,
     ].freeze
 
