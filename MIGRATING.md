@@ -25,11 +25,14 @@ naming its read. A query on such a link (a timesheet's dates, a
 progress report's projects) is not carried: the result names the read
 unfiltered, and the caller holding the URL applies the query. The new kinds are `MyProfile`, `MyAssignments`, `MyCompletedAssignments`, `MyDueAssignments`, `MyBookmarks`, `MyDrafts`, `QuestionReminders`, `MyNotifications`, `BubbleUps`, `RecentProjects`, `Gauges`, `ProgressReport`, `TimesheetReport`, `AssignablePeople`, `AssignedTodos`, `OverdueTodos`, `PersonProgress`, `ProjectTimeline`.
 
-Additive, except for code that switches over the kinds exhaustively: Swift's
-`ResourceKind` and `ResourceAddress`, Kotlin's `ResourceKind` and Rust's
-kind enum gain these cases, so a `switch` or `when` with no default stops
-compiling until it handles them or adds one. Code that treated one of these
-URLs as `Unrecognized` now gets the read.
+Additive, except for code that handles every kind exhaustively, which stops
+type-checking until it handles the new ones or adds a default: a Swift
+`switch` over `ResourceKind` or `ResourceAddress`, a Kotlin `when` over
+`ResourceKind`, a TypeScript `Record<ResourceKind, T>` or exhaustive
+`switch`, and a Python `match` checked with `assert_never`. Rust's
+`ResourceKind` is `#[non_exhaustive]`, so a `match` there already has a
+wildcard arm. Code that treated one of these URLs as `Unrecognized` now gets
+the read.
 
 ### The executor conformance suite checks redirects and stored answers
 
