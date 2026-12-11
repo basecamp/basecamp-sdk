@@ -166,7 +166,7 @@ class ReportsService(client: AccountClient) :
          * zone database has no zone of that name.
          */
         fun resolveZone(timeZone: String?): CalendarZone =
-            if (timeZone == null) UtcCalendarZone else calendarZoneOrNull(timeZone)
+            if (timeZone == null || timeZone == "UTC") UtcCalendarZone else calendarZoneOrNull(timeZone)
                 ?: throw BasecampException.Usage(
                     "timeZone must be an IANA time zone name such as America/Los_Angeles, got \"$timeZone\"",
                     hint = "The merge reads calendar dates in that zone to order the schedule; " +

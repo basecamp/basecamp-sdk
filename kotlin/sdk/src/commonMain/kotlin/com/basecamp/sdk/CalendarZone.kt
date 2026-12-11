@@ -34,7 +34,7 @@ internal expect fun calendarZoneOrNull(id: String): CalendarZone?
 
 /**
  * UTC without the platform's zone database: the zone a merge reads in when the
- * caller names none. On the JVM a named zone resolves through `java.time`,
+ * caller names none, or names "UTC". On the JVM a named zone resolves through `java.time`,
  * which Android has only from API 26, so the default path stays off it.
  */
 internal object UtcCalendarZone : CalendarZone {
