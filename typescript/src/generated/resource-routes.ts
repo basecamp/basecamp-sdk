@@ -5,7 +5,10 @@
 
 /** A resource the URL resolver can address, one per read operation (SPEC.md §25). */
 export type ResourceKind =
+  | "AssignablePeople"
+  | "AssignedTodos"
   | "Boost"
+  | "BubbleUps"
   | "Calendar"
   | "Campfire"
   | "CampfireLine"
@@ -24,6 +27,7 @@ export type ResourceKind =
   | "Filing"
   | "Folder"
   | "GaugeNeedle"
+  | "Gauges"
   | "GoogleDocument"
   | "HillChart"
   | "HillChartVersion"
@@ -34,16 +38,29 @@ export type ResourceKind =
   | "Message"
   | "MessageBoard"
   | "MessageType"
+  | "MyAssignments"
+  | "MyBookmarks"
+  | "MyCompletedAssignments"
+  | "MyDrafts"
+  | "MyDueAssignments"
   | "MyNote"
+  | "MyNotifications"
   | "MyPreferences"
+  | "MyProfile"
+  | "OverdueTodos"
   | "Person"
+  | "PersonProgress"
   | "Ping"
+  | "ProgressReport"
   | "Project"
   | "ProjectConstruction"
+  | "ProjectTimeline"
   | "ProjectTimesheet"
   | "Question"
   | "QuestionAnswer"
+  | "QuestionReminders"
   | "Questionnaire"
+  | "RecentProjects"
   | "Recording"
   | "Schedule"
   | "ScheduleEntry"
@@ -54,6 +71,7 @@ export type ResourceKind =
   | "TemplateLibraryCopy"
   | "Templatification"
   | "TimesheetEntry"
+  | "TimesheetReport"
   | "Todo"
   | "TodolistOrGroup"
   | "Todoset"
@@ -64,7 +82,10 @@ export type ResourceKind =
 
 /** Each kind's generated read operation, by operation id. */
 export interface ResourceOperations {
+  AssignablePeople: "ListAssignablePeople";
+  AssignedTodos: "GetAssignedTodos";
   Boost: "GetBoost";
+  BubbleUps: "GetBubbleUps";
   Calendar: "GetCalendar";
   Campfire: "GetCampfire";
   CampfireLine: "GetCampfireLine";
@@ -83,6 +104,7 @@ export interface ResourceOperations {
   Filing: "GetFiling";
   Folder: "GetFolder";
   GaugeNeedle: "GetGaugeNeedle";
+  Gauges: "ListGauges";
   GoogleDocument: "GetGoogleDocument";
   HillChart: "GetHillChart";
   HillChartVersion: "GetHillChartVersion";
@@ -93,16 +115,29 @@ export interface ResourceOperations {
   Message: "GetMessage";
   MessageBoard: "GetMessageBoard";
   MessageType: "GetMessageType";
+  MyAssignments: "GetMyAssignments";
+  MyBookmarks: "ListMyBookmarks";
+  MyCompletedAssignments: "GetMyCompletedAssignments";
+  MyDrafts: "ListMyDrafts";
+  MyDueAssignments: "GetMyDueAssignments";
   MyNote: "GetMyNote";
+  MyNotifications: "GetMyNotifications";
   MyPreferences: "GetMyPreferences";
+  MyProfile: "GetMyProfile";
+  OverdueTodos: "GetOverdueTodos";
   Person: "GetPerson";
+  PersonProgress: "GetPersonProgress";
   Ping: "GetPing";
+  ProgressReport: "GetProgressReport";
   Project: "GetProject";
   ProjectConstruction: "GetProjectConstruction";
+  ProjectTimeline: "GetProjectTimeline";
   ProjectTimesheet: "GetProjectTimesheet";
   Question: "GetQuestion";
   QuestionAnswer: "GetAnswer";
+  QuestionReminders: "GetQuestionReminders";
   Questionnaire: "GetQuestionnaire";
+  RecentProjects: "ListRecentProjects";
   Recording: "GetRecording";
   Schedule: "GetSchedule";
   ScheduleEntry: "GetScheduleEntry";
@@ -113,6 +148,7 @@ export interface ResourceOperations {
   TemplateLibraryCopy: "GetTemplateLibraryCopy";
   Templatification: "GetTemplatification";
   TimesheetEntry: "GetTimesheetEntry";
+  TimesheetReport: "GetTimesheetReport";
   Todo: "GetTodo";
   TodolistOrGroup: "GetTodolistOrGroup";
   Todoset: "GetTodoset";
@@ -128,7 +164,10 @@ export interface ResourceOperations {
  * a calendar date written YYYY-MM-DD.
  */
 export interface ResourceParams {
+  AssignablePeople: Record<string, never>;
+  AssignedTodos: { readonly personId: number };
   Boost: { readonly boostId: number };
+  BubbleUps: Record<string, never>;
   Calendar: { readonly calendarId: number };
   Campfire: { readonly campfireId: number };
   CampfireLine: { readonly campfireId: number; readonly lineId: number };
@@ -147,6 +186,7 @@ export interface ResourceParams {
   Filing: { readonly filingId: number };
   Folder: { readonly folderId: number };
   GaugeNeedle: { readonly needleId: number };
+  Gauges: Record<string, never>;
   GoogleDocument: { readonly googleDocumentId: number };
   HillChart: { readonly todosetId: number };
   HillChartVersion: { readonly todosetId: number; readonly versionId: number };
@@ -157,16 +197,29 @@ export interface ResourceParams {
   Message: { readonly messageId: number };
   MessageBoard: { readonly boardId: number };
   MessageType: { readonly bucketId: number; readonly typeId: number };
+  MyAssignments: Record<string, never>;
+  MyBookmarks: Record<string, never>;
+  MyCompletedAssignments: Record<string, never>;
+  MyDrafts: Record<string, never>;
+  MyDueAssignments: Record<string, never>;
   MyNote: Record<string, never>;
+  MyNotifications: Record<string, never>;
   MyPreferences: Record<string, never>;
+  MyProfile: Record<string, never>;
+  OverdueTodos: Record<string, never>;
   Person: { readonly personId: number };
+  PersonProgress: { readonly personId: number };
   Ping: { readonly pingId: number };
+  ProgressReport: Record<string, never>;
   Project: { readonly projectId: number };
   ProjectConstruction: { readonly templateId: number; readonly constructionId: number };
+  ProjectTimeline: { readonly projectId: number };
   ProjectTimesheet: { readonly projectId: number };
   Question: { readonly questionId: number };
   QuestionAnswer: { readonly answerId: number };
+  QuestionReminders: Record<string, never>;
   Questionnaire: { readonly questionnaireId: number };
+  RecentProjects: Record<string, never>;
   Recording: { readonly recordingId: number };
   Schedule: { readonly scheduleId: number };
   ScheduleEntry: { readonly entryId: number };
@@ -177,6 +230,7 @@ export interface ResourceParams {
   TemplateLibraryCopy: { readonly copyId: number };
   Templatification: { readonly bucketId: number; readonly recordingId: number; readonly templatificationId: number };
   TimesheetEntry: { readonly entryId: number };
+  TimesheetReport: Record<string, never>;
   Todo: { readonly todoId: number };
   TodolistOrGroup: { readonly id: number };
   Todoset: { readonly todosetId: number };
@@ -195,7 +249,10 @@ export interface ResourceRoute {
 }
 
 export const RESOURCE_ROUTES: readonly ResourceRoute[] = [
+  { kind: "AssignablePeople", operation: "ListAssignablePeople", labels: [], paths: ["reports/todos/assigned"] },
+  { kind: "AssignedTodos", operation: "GetAssignedTodos", labels: [{ name: "personId", date: false }], paths: ["reports/todos/assigned/{personId}"] },
   { kind: "Boost", operation: "GetBoost", labels: [{ name: "boostId", date: false }], paths: ["boosts/{boostId}", "buckets/{bucketId}/boosts/{boostId}"] },
+  { kind: "BubbleUps", operation: "GetBubbleUps", labels: [], paths: ["my/readings/bubble_ups"] },
   { kind: "Calendar", operation: "GetCalendar", labels: [{ name: "calendarId", date: false }], paths: ["calendars/{calendarId}"] },
   { kind: "Campfire", operation: "GetCampfire", labels: [{ name: "campfireId", date: false }], paths: ["chats/{campfireId}", "buckets/{bucketId}/chats/{campfireId}"] },
   { kind: "CampfireLine", operation: "GetCampfireLine", labels: [{ name: "campfireId", date: false }, { name: "lineId", date: false }], paths: ["chats/{campfireId}/lines/{lineId}", "buckets/{bucketId}/chats/{campfireId}/lines/{lineId}", "buckets/{bucketId}/chats/{campfireId}@{lineId}"] },
@@ -214,6 +271,7 @@ export const RESOURCE_ROUTES: readonly ResourceRoute[] = [
   { kind: "Filing", operation: "GetFiling", labels: [{ name: "filingId", date: false }], paths: ["filings/{filingId}"] },
   { kind: "Folder", operation: "GetFolder", labels: [{ name: "folderId", date: false }], paths: ["stacks/{folderId}"] },
   { kind: "GaugeNeedle", operation: "GetGaugeNeedle", labels: [{ name: "needleId", date: false }], paths: ["gauge_needles/{needleId}", "projects/{bucketId}/gauge/needles/{needleId}"] },
+  { kind: "Gauges", operation: "ListGauges", labels: [], paths: ["reports/gauges"] },
   { kind: "GoogleDocument", operation: "GetGoogleDocument", labels: [{ name: "googleDocumentId", date: false }], paths: ["google_documents/{googleDocumentId}", "buckets/{bucketId}/google_documents/{googleDocumentId}"] },
   { kind: "HillChart", operation: "GetHillChart", labels: [{ name: "todosetId", date: false }], paths: ["todosets/{todosetId}/hill", "buckets/{bucketId}/todosets/{todosetId}/hill"] },
   { kind: "HillChartVersion", operation: "GetHillChartVersion", labels: [{ name: "todosetId", date: false }, { name: "versionId", date: false }], paths: ["todosets/{todosetId}/hills/versions/{versionId}", "buckets/{bucketId}/todosets/{todosetId}/hills/versions/{versionId}"] },
@@ -224,16 +282,29 @@ export const RESOURCE_ROUTES: readonly ResourceRoute[] = [
   { kind: "Message", operation: "GetMessage", labels: [{ name: "messageId", date: false }], paths: ["messages/{messageId}", "buckets/{bucketId}/messages/{messageId}"] },
   { kind: "MessageBoard", operation: "GetMessageBoard", labels: [{ name: "boardId", date: false }], paths: ["message_boards/{boardId}", "buckets/{bucketId}/message_boards/{boardId}"] },
   { kind: "MessageType", operation: "GetMessageType", labels: [{ name: "bucketId", date: false }, { name: "typeId", date: false }], paths: ["buckets/{bucketId}/categories/{typeId}"] },
+  { kind: "MyAssignments", operation: "GetMyAssignments", labels: [], paths: ["my/assignments"] },
+  { kind: "MyBookmarks", operation: "ListMyBookmarks", labels: [], paths: ["my/bookmarks"] },
+  { kind: "MyCompletedAssignments", operation: "GetMyCompletedAssignments", labels: [], paths: ["my/assignments/completed"] },
+  { kind: "MyDrafts", operation: "ListMyDrafts", labels: [], paths: ["my/drafts"] },
+  { kind: "MyDueAssignments", operation: "GetMyDueAssignments", labels: [], paths: ["my/assignments/due"] },
   { kind: "MyNote", operation: "GetMyNote", labels: [], paths: ["my/notes", "my/navigation/notes"] },
+  { kind: "MyNotifications", operation: "GetMyNotifications", labels: [], paths: ["my/readings"] },
   { kind: "MyPreferences", operation: "GetMyPreferences", labels: [], paths: ["my/preferences"] },
+  { kind: "MyProfile", operation: "GetMyProfile", labels: [], paths: ["my/profile"] },
+  { kind: "OverdueTodos", operation: "GetOverdueTodos", labels: [], paths: ["reports/todos/overdue"] },
   { kind: "Person", operation: "GetPerson", labels: [{ name: "personId", date: false }], paths: ["people/{personId}"] },
+  { kind: "PersonProgress", operation: "GetPersonProgress", labels: [{ name: "personId", date: false }], paths: ["reports/users/progress/{personId}"] },
   { kind: "Ping", operation: "GetPing", labels: [{ name: "pingId", date: false }], paths: ["circles/{pingId}"] },
+  { kind: "ProgressReport", operation: "GetProgressReport", labels: [], paths: ["reports/progress"] },
   { kind: "Project", operation: "GetProject", labels: [{ name: "projectId", date: false }], paths: ["projects/{projectId}"] },
   { kind: "ProjectConstruction", operation: "GetProjectConstruction", labels: [{ name: "templateId", date: false }, { name: "constructionId", date: false }], paths: ["templates/{templateId}/project_constructions/{constructionId}"] },
+  { kind: "ProjectTimeline", operation: "GetProjectTimeline", labels: [{ name: "projectId", date: false }], paths: ["projects/{projectId}/timeline"] },
   { kind: "ProjectTimesheet", operation: "GetProjectTimesheet", labels: [{ name: "projectId", date: false }], paths: ["projects/{projectId}/timesheet"] },
   { kind: "Question", operation: "GetQuestion", labels: [{ name: "questionId", date: false }], paths: ["questions/{questionId}", "buckets/{bucketId}/questions/{questionId}"] },
   { kind: "QuestionAnswer", operation: "GetAnswer", labels: [{ name: "answerId", date: false }], paths: ["question_answers/{answerId}", "buckets/{bucketId}/question_answers/{answerId}"] },
+  { kind: "QuestionReminders", operation: "GetQuestionReminders", labels: [], paths: ["my/question_reminders"] },
   { kind: "Questionnaire", operation: "GetQuestionnaire", labels: [{ name: "questionnaireId", date: false }], paths: ["questionnaires/{questionnaireId}", "buckets/{bucketId}/questionnaires/{questionnaireId}"] },
+  { kind: "RecentProjects", operation: "ListRecentProjects", labels: [], paths: ["my/recent_projects"] },
   { kind: "Recording", operation: "GetRecording", labels: [{ name: "recordingId", date: false }], paths: ["recordings/{recordingId}", "buckets/{bucketId}/recordings/{recordingId}", "circles/{bucketId}@{recordingId}"] },
   { kind: "Schedule", operation: "GetSchedule", labels: [{ name: "scheduleId", date: false }], paths: ["schedules/{scheduleId}", "buckets/{bucketId}/schedules/{scheduleId}"] },
   { kind: "ScheduleEntry", operation: "GetScheduleEntry", labels: [{ name: "entryId", date: false }], paths: ["schedule_entries/{entryId}", "buckets/{bucketId}/schedule_entries/{entryId}"] },
@@ -244,6 +315,7 @@ export const RESOURCE_ROUTES: readonly ResourceRoute[] = [
   { kind: "TemplateLibraryCopy", operation: "GetTemplateLibraryCopy", labels: [{ name: "copyId", date: false }], paths: ["template_library/copies/{copyId}"] },
   { kind: "Templatification", operation: "GetTemplatification", labels: [{ name: "bucketId", date: false }, { name: "recordingId", date: false }, { name: "templatificationId", date: false }], paths: ["buckets/{bucketId}/recordings/{recordingId}/templatifications/{templatificationId}"] },
   { kind: "TimesheetEntry", operation: "GetTimesheetEntry", labels: [{ name: "entryId", date: false }], paths: ["timesheet_entries/{entryId}", "projects/{bucketId}/timesheet/entries/{entryId}"] },
+  { kind: "TimesheetReport", operation: "GetTimesheetReport", labels: [], paths: ["reports/timesheet"] },
   { kind: "Todo", operation: "GetTodo", labels: [{ name: "todoId", date: false }], paths: ["todos/{todoId}", "buckets/{bucketId}/todos/{todoId}"] },
   { kind: "TodolistOrGroup", operation: "GetTodolistOrGroup", labels: [{ name: "id", date: false }], paths: ["todolists/{id}", "buckets/{bucketId}/todolists/{id}"] },
   { kind: "Todoset", operation: "GetTodoset", labels: [{ name: "todosetId", date: false }], paths: ["todosets/{todosetId}", "buckets/{bucketId}/todosets/{todosetId}"] },

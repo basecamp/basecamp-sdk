@@ -9,8 +9,14 @@ use crate::resolve::{ResourceLabel, ResourceRoute};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum ResourceKind {
+    /// The kind `ListAssignablePeople` reads.
+    AssignablePeople,
+    /// The kind `GetAssignedTodos` reads.
+    AssignedTodos,
     /// The kind `GetBoost` reads.
     Boost,
+    /// The kind `GetBubbleUps` reads.
+    BubbleUps,
     /// The kind `GetCalendar` reads.
     Calendar,
     /// The kind `GetCampfire` reads.
@@ -47,6 +53,8 @@ pub enum ResourceKind {
     Folder,
     /// The kind `GetGaugeNeedle` reads.
     GaugeNeedle,
+    /// The kind `ListGauges` reads.
+    Gauges,
     /// The kind `GetGoogleDocument` reads.
     GoogleDocument,
     /// The kind `GetHillChart` reads.
@@ -67,26 +75,52 @@ pub enum ResourceKind {
     MessageBoard,
     /// The kind `GetMessageType` reads.
     MessageType,
+    /// The kind `GetMyAssignments` reads.
+    MyAssignments,
+    /// The kind `ListMyBookmarks` reads.
+    MyBookmarks,
+    /// The kind `GetMyCompletedAssignments` reads.
+    MyCompletedAssignments,
+    /// The kind `ListMyDrafts` reads.
+    MyDrafts,
+    /// The kind `GetMyDueAssignments` reads.
+    MyDueAssignments,
     /// The kind `GetMyNote` reads.
     MyNote,
+    /// The kind `GetMyNotifications` reads.
+    MyNotifications,
     /// The kind `GetMyPreferences` reads.
     MyPreferences,
+    /// The kind `GetMyProfile` reads.
+    MyProfile,
+    /// The kind `GetOverdueTodos` reads.
+    OverdueTodos,
     /// The kind `GetPerson` reads.
     Person,
+    /// The kind `GetPersonProgress` reads.
+    PersonProgress,
     /// The kind `GetPing` reads.
     Ping,
+    /// The kind `GetProgressReport` reads.
+    ProgressReport,
     /// The kind `GetProject` reads.
     Project,
     /// The kind `GetProjectConstruction` reads.
     ProjectConstruction,
+    /// The kind `GetProjectTimeline` reads.
+    ProjectTimeline,
     /// The kind `GetProjectTimesheet` reads.
     ProjectTimesheet,
     /// The kind `GetQuestion` reads.
     Question,
     /// The kind `GetAnswer` reads.
     QuestionAnswer,
+    /// The kind `GetQuestionReminders` reads.
+    QuestionReminders,
     /// The kind `GetQuestionnaire` reads.
     Questionnaire,
+    /// The kind `ListRecentProjects` reads.
+    RecentProjects,
     /// The kind `GetRecording` reads.
     Recording,
     /// The kind `GetSchedule` reads.
@@ -107,6 +141,8 @@ pub enum ResourceKind {
     Templatification,
     /// The kind `GetTimesheetEntry` reads.
     TimesheetEntry,
+    /// The kind `GetTimesheetReport` reads.
+    TimesheetReport,
     /// The kind `GetTodo` reads.
     Todo,
     /// The kind `GetTodolistOrGroup` reads.
@@ -127,7 +163,10 @@ impl ResourceKind {
     /// The kind's name as the spec writes it (`"Todo"`).
     pub const fn as_str(self) -> &'static str {
         match self {
+            ResourceKind::AssignablePeople => "AssignablePeople",
+            ResourceKind::AssignedTodos => "AssignedTodos",
             ResourceKind::Boost => "Boost",
+            ResourceKind::BubbleUps => "BubbleUps",
             ResourceKind::Calendar => "Calendar",
             ResourceKind::Campfire => "Campfire",
             ResourceKind::CampfireLine => "CampfireLine",
@@ -146,6 +185,7 @@ impl ResourceKind {
             ResourceKind::Filing => "Filing",
             ResourceKind::Folder => "Folder",
             ResourceKind::GaugeNeedle => "GaugeNeedle",
+            ResourceKind::Gauges => "Gauges",
             ResourceKind::GoogleDocument => "GoogleDocument",
             ResourceKind::HillChart => "HillChart",
             ResourceKind::HillChartVersion => "HillChartVersion",
@@ -156,16 +196,29 @@ impl ResourceKind {
             ResourceKind::Message => "Message",
             ResourceKind::MessageBoard => "MessageBoard",
             ResourceKind::MessageType => "MessageType",
+            ResourceKind::MyAssignments => "MyAssignments",
+            ResourceKind::MyBookmarks => "MyBookmarks",
+            ResourceKind::MyCompletedAssignments => "MyCompletedAssignments",
+            ResourceKind::MyDrafts => "MyDrafts",
+            ResourceKind::MyDueAssignments => "MyDueAssignments",
             ResourceKind::MyNote => "MyNote",
+            ResourceKind::MyNotifications => "MyNotifications",
             ResourceKind::MyPreferences => "MyPreferences",
+            ResourceKind::MyProfile => "MyProfile",
+            ResourceKind::OverdueTodos => "OverdueTodos",
             ResourceKind::Person => "Person",
+            ResourceKind::PersonProgress => "PersonProgress",
             ResourceKind::Ping => "Ping",
+            ResourceKind::ProgressReport => "ProgressReport",
             ResourceKind::Project => "Project",
             ResourceKind::ProjectConstruction => "ProjectConstruction",
+            ResourceKind::ProjectTimeline => "ProjectTimeline",
             ResourceKind::ProjectTimesheet => "ProjectTimesheet",
             ResourceKind::Question => "Question",
             ResourceKind::QuestionAnswer => "QuestionAnswer",
+            ResourceKind::QuestionReminders => "QuestionReminders",
             ResourceKind::Questionnaire => "Questionnaire",
+            ResourceKind::RecentProjects => "RecentProjects",
             ResourceKind::Recording => "Recording",
             ResourceKind::Schedule => "Schedule",
             ResourceKind::ScheduleEntry => "ScheduleEntry",
@@ -176,6 +229,7 @@ impl ResourceKind {
             ResourceKind::TemplateLibraryCopy => "TemplateLibraryCopy",
             ResourceKind::Templatification => "Templatification",
             ResourceKind::TimesheetEntry => "TimesheetEntry",
+            ResourceKind::TimesheetReport => "TimesheetReport",
             ResourceKind::Todo => "Todo",
             ResourceKind::TodolistOrGroup => "TodolistOrGroup",
             ResourceKind::Todoset => "Todoset",
@@ -189,7 +243,10 @@ impl ResourceKind {
     /// The id of the generated operation that reads this kind (`"GetTodo"`).
     pub const fn operation(self) -> &'static str {
         match self {
+            ResourceKind::AssignablePeople => "ListAssignablePeople",
+            ResourceKind::AssignedTodos => "GetAssignedTodos",
             ResourceKind::Boost => "GetBoost",
+            ResourceKind::BubbleUps => "GetBubbleUps",
             ResourceKind::Calendar => "GetCalendar",
             ResourceKind::Campfire => "GetCampfire",
             ResourceKind::CampfireLine => "GetCampfireLine",
@@ -208,6 +265,7 @@ impl ResourceKind {
             ResourceKind::Filing => "GetFiling",
             ResourceKind::Folder => "GetFolder",
             ResourceKind::GaugeNeedle => "GetGaugeNeedle",
+            ResourceKind::Gauges => "ListGauges",
             ResourceKind::GoogleDocument => "GetGoogleDocument",
             ResourceKind::HillChart => "GetHillChart",
             ResourceKind::HillChartVersion => "GetHillChartVersion",
@@ -218,16 +276,29 @@ impl ResourceKind {
             ResourceKind::Message => "GetMessage",
             ResourceKind::MessageBoard => "GetMessageBoard",
             ResourceKind::MessageType => "GetMessageType",
+            ResourceKind::MyAssignments => "GetMyAssignments",
+            ResourceKind::MyBookmarks => "ListMyBookmarks",
+            ResourceKind::MyCompletedAssignments => "GetMyCompletedAssignments",
+            ResourceKind::MyDrafts => "ListMyDrafts",
+            ResourceKind::MyDueAssignments => "GetMyDueAssignments",
             ResourceKind::MyNote => "GetMyNote",
+            ResourceKind::MyNotifications => "GetMyNotifications",
             ResourceKind::MyPreferences => "GetMyPreferences",
+            ResourceKind::MyProfile => "GetMyProfile",
+            ResourceKind::OverdueTodos => "GetOverdueTodos",
             ResourceKind::Person => "GetPerson",
+            ResourceKind::PersonProgress => "GetPersonProgress",
             ResourceKind::Ping => "GetPing",
+            ResourceKind::ProgressReport => "GetProgressReport",
             ResourceKind::Project => "GetProject",
             ResourceKind::ProjectConstruction => "GetProjectConstruction",
+            ResourceKind::ProjectTimeline => "GetProjectTimeline",
             ResourceKind::ProjectTimesheet => "GetProjectTimesheet",
             ResourceKind::Question => "GetQuestion",
             ResourceKind::QuestionAnswer => "GetAnswer",
+            ResourceKind::QuestionReminders => "GetQuestionReminders",
             ResourceKind::Questionnaire => "GetQuestionnaire",
+            ResourceKind::RecentProjects => "ListRecentProjects",
             ResourceKind::Recording => "GetRecording",
             ResourceKind::Schedule => "GetSchedule",
             ResourceKind::ScheduleEntry => "GetScheduleEntry",
@@ -238,6 +309,7 @@ impl ResourceKind {
             ResourceKind::TemplateLibraryCopy => "GetTemplateLibraryCopy",
             ResourceKind::Templatification => "GetTemplatification",
             ResourceKind::TimesheetEntry => "GetTimesheetEntry",
+            ResourceKind::TimesheetReport => "GetTimesheetReport",
             ResourceKind::Todo => "GetTodo",
             ResourceKind::TodolistOrGroup => "GetTodolistOrGroup",
             ResourceKind::Todoset => "GetTodoset",
@@ -251,6 +323,23 @@ impl ResourceKind {
 
 pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
     ResourceRoute {
+        kind: ResourceKind::AssignablePeople,
+        labels: &[
+        ],
+        paths: &[
+            "reports/todos/assigned",
+        ],
+    },
+    ResourceRoute {
+        kind: ResourceKind::AssignedTodos,
+        labels: &[
+            ResourceLabel { name: "personId", date: false },
+        ],
+        paths: &[
+            "reports/todos/assigned/{personId}",
+        ],
+    },
+    ResourceRoute {
         kind: ResourceKind::Boost,
         labels: &[
             ResourceLabel { name: "boostId", date: false },
@@ -258,6 +347,14 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
         paths: &[
             "boosts/{boostId}",
             "buckets/{bucketId}/boosts/{boostId}",
+        ],
+    },
+    ResourceRoute {
+        kind: ResourceKind::BubbleUps,
+        labels: &[
+        ],
+        paths: &[
+            "my/readings/bubble_ups",
         ],
     },
     ResourceRoute {
@@ -442,6 +539,14 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
         ],
     },
     ResourceRoute {
+        kind: ResourceKind::Gauges,
+        labels: &[
+        ],
+        paths: &[
+            "reports/gauges",
+        ],
+    },
+    ResourceRoute {
         kind: ResourceKind::GoogleDocument,
         labels: &[
             ResourceLabel { name: "googleDocumentId", date: false },
@@ -544,6 +649,46 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
         ],
     },
     ResourceRoute {
+        kind: ResourceKind::MyAssignments,
+        labels: &[
+        ],
+        paths: &[
+            "my/assignments",
+        ],
+    },
+    ResourceRoute {
+        kind: ResourceKind::MyBookmarks,
+        labels: &[
+        ],
+        paths: &[
+            "my/bookmarks",
+        ],
+    },
+    ResourceRoute {
+        kind: ResourceKind::MyCompletedAssignments,
+        labels: &[
+        ],
+        paths: &[
+            "my/assignments/completed",
+        ],
+    },
+    ResourceRoute {
+        kind: ResourceKind::MyDrafts,
+        labels: &[
+        ],
+        paths: &[
+            "my/drafts",
+        ],
+    },
+    ResourceRoute {
+        kind: ResourceKind::MyDueAssignments,
+        labels: &[
+        ],
+        paths: &[
+            "my/assignments/due",
+        ],
+    },
+    ResourceRoute {
         kind: ResourceKind::MyNote,
         labels: &[
         ],
@@ -553,11 +698,35 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
         ],
     },
     ResourceRoute {
+        kind: ResourceKind::MyNotifications,
+        labels: &[
+        ],
+        paths: &[
+            "my/readings",
+        ],
+    },
+    ResourceRoute {
         kind: ResourceKind::MyPreferences,
         labels: &[
         ],
         paths: &[
             "my/preferences",
+        ],
+    },
+    ResourceRoute {
+        kind: ResourceKind::MyProfile,
+        labels: &[
+        ],
+        paths: &[
+            "my/profile",
+        ],
+    },
+    ResourceRoute {
+        kind: ResourceKind::OverdueTodos,
+        labels: &[
+        ],
+        paths: &[
+            "reports/todos/overdue",
         ],
     },
     ResourceRoute {
@@ -570,12 +739,29 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
         ],
     },
     ResourceRoute {
+        kind: ResourceKind::PersonProgress,
+        labels: &[
+            ResourceLabel { name: "personId", date: false },
+        ],
+        paths: &[
+            "reports/users/progress/{personId}",
+        ],
+    },
+    ResourceRoute {
         kind: ResourceKind::Ping,
         labels: &[
             ResourceLabel { name: "pingId", date: false },
         ],
         paths: &[
             "circles/{pingId}",
+        ],
+    },
+    ResourceRoute {
+        kind: ResourceKind::ProgressReport,
+        labels: &[
+        ],
+        paths: &[
+            "reports/progress",
         ],
     },
     ResourceRoute {
@@ -595,6 +781,15 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
         ],
         paths: &[
             "templates/{templateId}/project_constructions/{constructionId}",
+        ],
+    },
+    ResourceRoute {
+        kind: ResourceKind::ProjectTimeline,
+        labels: &[
+            ResourceLabel { name: "projectId", date: false },
+        ],
+        paths: &[
+            "projects/{projectId}/timeline",
         ],
     },
     ResourceRoute {
@@ -627,6 +822,14 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
         ],
     },
     ResourceRoute {
+        kind: ResourceKind::QuestionReminders,
+        labels: &[
+        ],
+        paths: &[
+            "my/question_reminders",
+        ],
+    },
+    ResourceRoute {
         kind: ResourceKind::Questionnaire,
         labels: &[
             ResourceLabel { name: "questionnaireId", date: false },
@@ -634,6 +837,14 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
         paths: &[
             "questionnaires/{questionnaireId}",
             "buckets/{bucketId}/questionnaires/{questionnaireId}",
+        ],
+    },
+    ResourceRoute {
+        kind: ResourceKind::RecentProjects,
+        labels: &[
+        ],
+        paths: &[
+            "my/recent_projects",
         ],
     },
     ResourceRoute {
@@ -735,6 +946,14 @@ pub(crate) static RESOURCE_ROUTES: &[ResourceRoute] = &[
         paths: &[
             "timesheet_entries/{entryId}",
             "projects/{bucketId}/timesheet/entries/{entryId}",
+        ],
+    },
+    ResourceRoute {
+        kind: ResourceKind::TimesheetReport,
+        labels: &[
+        ],
+        paths: &[
+            "reports/timesheet",
         ],
     },
     ResourceRoute {

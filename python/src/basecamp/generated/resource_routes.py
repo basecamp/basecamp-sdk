@@ -7,7 +7,10 @@ from enum import StrEnum
 class ResourceKind(StrEnum):
     """A resource the URL resolver can address, named for what its one read operation returns."""
 
+    ASSIGNABLE_PEOPLE = "AssignablePeople"
+    ASSIGNED_TODOS = "AssignedTodos"
     BOOST = "Boost"
+    BUBBLE_UPS = "BubbleUps"
     CALENDAR = "Calendar"
     CAMPFIRE = "Campfire"
     CAMPFIRE_LINE = "CampfireLine"
@@ -26,6 +29,7 @@ class ResourceKind(StrEnum):
     FILING = "Filing"
     FOLDER = "Folder"
     GAUGE_NEEDLE = "GaugeNeedle"
+    GAUGES = "Gauges"
     GOOGLE_DOCUMENT = "GoogleDocument"
     HILL_CHART = "HillChart"
     HILL_CHART_VERSION = "HillChartVersion"
@@ -36,16 +40,29 @@ class ResourceKind(StrEnum):
     MESSAGE = "Message"
     MESSAGE_BOARD = "MessageBoard"
     MESSAGE_TYPE = "MessageType"
+    MY_ASSIGNMENTS = "MyAssignments"
+    MY_BOOKMARKS = "MyBookmarks"
+    MY_COMPLETED_ASSIGNMENTS = "MyCompletedAssignments"
+    MY_DRAFTS = "MyDrafts"
+    MY_DUE_ASSIGNMENTS = "MyDueAssignments"
     MY_NOTE = "MyNote"
+    MY_NOTIFICATIONS = "MyNotifications"
     MY_PREFERENCES = "MyPreferences"
+    MY_PROFILE = "MyProfile"
+    OVERDUE_TODOS = "OverdueTodos"
     PERSON = "Person"
+    PERSON_PROGRESS = "PersonProgress"
     PING = "Ping"
+    PROGRESS_REPORT = "ProgressReport"
     PROJECT = "Project"
     PROJECT_CONSTRUCTION = "ProjectConstruction"
+    PROJECT_TIMELINE = "ProjectTimeline"
     PROJECT_TIMESHEET = "ProjectTimesheet"
     QUESTION = "Question"
     QUESTION_ANSWER = "QuestionAnswer"
+    QUESTION_REMINDERS = "QuestionReminders"
     QUESTIONNAIRE = "Questionnaire"
+    RECENT_PROJECTS = "RecentProjects"
     RECORDING = "Recording"
     SCHEDULE = "Schedule"
     SCHEDULE_ENTRY = "ScheduleEntry"
@@ -56,6 +73,7 @@ class ResourceKind(StrEnum):
     TEMPLATE_LIBRARY_COPY = "TemplateLibraryCopy"
     TEMPLATIFICATION = "Templatification"
     TIMESHEET_ENTRY = "TimesheetEntry"
+    TIMESHEET_REPORT = "TimesheetReport"
     TODO = "Todo"
     TODOLIST_OR_GROUP = "TodolistOrGroup"
     TODOSET = "Todoset"
@@ -75,6 +93,24 @@ ResourceRoute = tuple[ResourceKind, str, tuple[ResourceLabel, ...], tuple[str, .
 
 RESOURCE_ROUTES: tuple[ResourceRoute, ...] = (
     (
+        ResourceKind.ASSIGNABLE_PEOPLE,
+        "ListAssignablePeople",
+        (),
+        ("reports/todos/assigned",),
+    ),
+    (
+        ResourceKind.ASSIGNED_TODOS,
+        "GetAssignedTodos",
+        (
+            (
+                "personId",
+                "person_id",
+                False,
+            ),
+        ),
+        ("reports/todos/assigned/{personId}",),
+    ),
+    (
         ResourceKind.BOOST,
         "GetBoost",
         (
@@ -88,6 +124,12 @@ RESOURCE_ROUTES: tuple[ResourceRoute, ...] = (
             "boosts/{boostId}",
             "buckets/{bucketId}/boosts/{boostId}",
         ),
+    ),
+    (
+        ResourceKind.BUBBLE_UPS,
+        "GetBubbleUps",
+        (),
+        ("my/readings/bubble_ups",),
     ),
     (
         ResourceKind.CALENDAR,
@@ -371,6 +413,12 @@ RESOURCE_ROUTES: tuple[ResourceRoute, ...] = (
         ),
     ),
     (
+        ResourceKind.GAUGES,
+        "ListGauges",
+        (),
+        ("reports/gauges",),
+    ),
+    (
         ResourceKind.GOOGLE_DOCUMENT,
         "GetGoogleDocument",
         (
@@ -533,6 +581,36 @@ RESOURCE_ROUTES: tuple[ResourceRoute, ...] = (
         ("buckets/{bucketId}/categories/{typeId}",),
     ),
     (
+        ResourceKind.MY_ASSIGNMENTS,
+        "GetMyAssignments",
+        (),
+        ("my/assignments",),
+    ),
+    (
+        ResourceKind.MY_BOOKMARKS,
+        "ListMyBookmarks",
+        (),
+        ("my/bookmarks",),
+    ),
+    (
+        ResourceKind.MY_COMPLETED_ASSIGNMENTS,
+        "GetMyCompletedAssignments",
+        (),
+        ("my/assignments/completed",),
+    ),
+    (
+        ResourceKind.MY_DRAFTS,
+        "ListMyDrafts",
+        (),
+        ("my/drafts",),
+    ),
+    (
+        ResourceKind.MY_DUE_ASSIGNMENTS,
+        "GetMyDueAssignments",
+        (),
+        ("my/assignments/due",),
+    ),
+    (
         ResourceKind.MY_NOTE,
         "GetMyNote",
         (),
@@ -542,10 +620,28 @@ RESOURCE_ROUTES: tuple[ResourceRoute, ...] = (
         ),
     ),
     (
+        ResourceKind.MY_NOTIFICATIONS,
+        "GetMyNotifications",
+        (),
+        ("my/readings",),
+    ),
+    (
         ResourceKind.MY_PREFERENCES,
         "GetMyPreferences",
         (),
         ("my/preferences",),
+    ),
+    (
+        ResourceKind.MY_PROFILE,
+        "GetMyProfile",
+        (),
+        ("my/profile",),
+    ),
+    (
+        ResourceKind.OVERDUE_TODOS,
+        "GetOverdueTodos",
+        (),
+        ("reports/todos/overdue",),
     ),
     (
         ResourceKind.PERSON,
@@ -560,6 +656,18 @@ RESOURCE_ROUTES: tuple[ResourceRoute, ...] = (
         ("people/{personId}",),
     ),
     (
+        ResourceKind.PERSON_PROGRESS,
+        "GetPersonProgress",
+        (
+            (
+                "personId",
+                "person_id",
+                False,
+            ),
+        ),
+        ("reports/users/progress/{personId}",),
+    ),
+    (
         ResourceKind.PING,
         "GetPing",
         (
@@ -570,6 +678,12 @@ RESOURCE_ROUTES: tuple[ResourceRoute, ...] = (
             ),
         ),
         ("circles/{pingId}",),
+    ),
+    (
+        ResourceKind.PROGRESS_REPORT,
+        "GetProgressReport",
+        (),
+        ("reports/progress",),
     ),
     (
         ResourceKind.PROJECT,
@@ -599,6 +713,18 @@ RESOURCE_ROUTES: tuple[ResourceRoute, ...] = (
             ),
         ),
         ("templates/{templateId}/project_constructions/{constructionId}",),
+    ),
+    (
+        ResourceKind.PROJECT_TIMELINE,
+        "GetProjectTimeline",
+        (
+            (
+                "projectId",
+                "project_id",
+                False,
+            ),
+        ),
+        ("projects/{projectId}/timeline",),
     ),
     (
         ResourceKind.PROJECT_TIMESHEET,
@@ -643,6 +769,12 @@ RESOURCE_ROUTES: tuple[ResourceRoute, ...] = (
         ),
     ),
     (
+        ResourceKind.QUESTION_REMINDERS,
+        "GetQuestionReminders",
+        (),
+        ("my/question_reminders",),
+    ),
+    (
         ResourceKind.QUESTIONNAIRE,
         "GetQuestionnaire",
         (
@@ -656,6 +788,12 @@ RESOURCE_ROUTES: tuple[ResourceRoute, ...] = (
             "questionnaires/{questionnaireId}",
             "buckets/{bucketId}/questionnaires/{questionnaireId}",
         ),
+    ),
+    (
+        ResourceKind.RECENT_PROJECTS,
+        "ListRecentProjects",
+        (),
+        ("my/recent_projects",),
     ),
     (
         ResourceKind.RECORDING,
@@ -813,6 +951,12 @@ RESOURCE_ROUTES: tuple[ResourceRoute, ...] = (
             "timesheet_entries/{entryId}",
             "projects/{bucketId}/timesheet/entries/{entryId}",
         ),
+    ),
+    (
+        ResourceKind.TIMESHEET_REPORT,
+        "GetTimesheetReport",
+        (),
+        ("reports/timesheet",),
     ),
     (
         ResourceKind.TODO,

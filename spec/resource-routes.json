@@ -14,6 +14,27 @@
   ],
   "kinds": [
     {
+      "kind": "AssignablePeople",
+      "operation": "ListAssignablePeople",
+      "labels": [],
+      "paths": [
+        "reports/todos/assigned"
+      ]
+    },
+    {
+      "kind": "AssignedTodos",
+      "operation": "GetAssignedTodos",
+      "labels": [
+        {
+          "name": "personId",
+          "type": "integer"
+        }
+      ],
+      "paths": [
+        "reports/todos/assigned/{personId}"
+      ]
+    },
+    {
       "kind": "Boost",
       "operation": "GetBoost",
       "labels": [
@@ -25,6 +46,14 @@
       "paths": [
         "boosts/{boostId}",
         "buckets/{bucketId}/boosts/{boostId}"
+      ]
+    },
+    {
+      "kind": "BubbleUps",
+      "operation": "GetBubbleUps",
+      "labels": [],
+      "paths": [
+        "my/readings/bubble_ups"
       ]
     },
     {
@@ -296,6 +325,14 @@
       ]
     },
     {
+      "kind": "Gauges",
+      "operation": "ListGauges",
+      "labels": [],
+      "paths": [
+        "reports/gauges"
+      ]
+    },
+    {
       "kind": "GoogleDocument",
       "operation": "GetGoogleDocument",
       "labels": [
@@ -447,6 +484,46 @@
       ]
     },
     {
+      "kind": "MyAssignments",
+      "operation": "GetMyAssignments",
+      "labels": [],
+      "paths": [
+        "my/assignments"
+      ]
+    },
+    {
+      "kind": "MyBookmarks",
+      "operation": "ListMyBookmarks",
+      "labels": [],
+      "paths": [
+        "my/bookmarks"
+      ]
+    },
+    {
+      "kind": "MyCompletedAssignments",
+      "operation": "GetMyCompletedAssignments",
+      "labels": [],
+      "paths": [
+        "my/assignments/completed"
+      ]
+    },
+    {
+      "kind": "MyDrafts",
+      "operation": "ListMyDrafts",
+      "labels": [],
+      "paths": [
+        "my/drafts"
+      ]
+    },
+    {
+      "kind": "MyDueAssignments",
+      "operation": "GetMyDueAssignments",
+      "labels": [],
+      "paths": [
+        "my/assignments/due"
+      ]
+    },
+    {
       "kind": "MyNote",
       "operation": "GetMyNote",
       "labels": [],
@@ -456,11 +533,35 @@
       ]
     },
     {
+      "kind": "MyNotifications",
+      "operation": "GetMyNotifications",
+      "labels": [],
+      "paths": [
+        "my/readings"
+      ]
+    },
+    {
       "kind": "MyPreferences",
       "operation": "GetMyPreferences",
       "labels": [],
       "paths": [
         "my/preferences"
+      ]
+    },
+    {
+      "kind": "MyProfile",
+      "operation": "GetMyProfile",
+      "labels": [],
+      "paths": [
+        "my/profile"
+      ]
+    },
+    {
+      "kind": "OverdueTodos",
+      "operation": "GetOverdueTodos",
+      "labels": [],
+      "paths": [
+        "reports/todos/overdue"
       ]
     },
     {
@@ -477,6 +578,19 @@
       ]
     },
     {
+      "kind": "PersonProgress",
+      "operation": "GetPersonProgress",
+      "labels": [
+        {
+          "name": "personId",
+          "type": "integer"
+        }
+      ],
+      "paths": [
+        "reports/users/progress/{personId}"
+      ]
+    },
+    {
       "kind": "Ping",
       "operation": "GetPing",
       "labels": [
@@ -487,6 +601,14 @@
       ],
       "paths": [
         "circles/{pingId}"
+      ]
+    },
+    {
+      "kind": "ProgressReport",
+      "operation": "GetProgressReport",
+      "labels": [],
+      "paths": [
+        "reports/progress"
       ]
     },
     {
@@ -517,6 +639,19 @@
       ],
       "paths": [
         "templates/{templateId}/project_constructions/{constructionId}"
+      ]
+    },
+    {
+      "kind": "ProjectTimeline",
+      "operation": "GetProjectTimeline",
+      "labels": [
+        {
+          "name": "projectId",
+          "type": "integer"
+        }
+      ],
+      "paths": [
+        "projects/{projectId}/timeline"
       ]
     },
     {
@@ -561,6 +696,14 @@
       ]
     },
     {
+      "kind": "QuestionReminders",
+      "operation": "GetQuestionReminders",
+      "labels": [],
+      "paths": [
+        "my/question_reminders"
+      ]
+    },
+    {
       "kind": "Questionnaire",
       "operation": "GetQuestionnaire",
       "labels": [
@@ -572,6 +715,14 @@
       "paths": [
         "questionnaires/{questionnaireId}",
         "buckets/{bucketId}/questionnaires/{questionnaireId}"
+      ]
+    },
+    {
+      "kind": "RecentProjects",
+      "operation": "ListRecentProjects",
+      "labels": [],
+      "paths": [
+        "my/recent_projects"
       ]
     },
     {
@@ -722,6 +873,14 @@
       "paths": [
         "timesheet_entries/{entryId}",
         "projects/{bucketId}/timesheet/entries/{entryId}"
+      ]
+    },
+    {
+      "kind": "TimesheetReport",
+      "operation": "GetTimesheetReport",
+      "labels": [],
+      "paths": [
+        "reports/timesheet"
       ]
     },
     {

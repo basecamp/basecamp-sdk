@@ -7200,8 +7200,11 @@ collection and filter pages, but for the listings below; `edit`, `new` and
 every other action page; the legacy redirect spellings (`card_tables/tables/:id`,
 `columns/cards/:id`); singletons no read is modeled for (`client/board`; a
 project's `gauge`, which the spec only writes, `PUT projects/:id/gauge.json`);
-the other `my/…` pages, outside the table whether or not a read serves them
-(`GetMyProfile` reads `my/profile.json`; no route names it yet); a project's `dock` (`buckets/:bucket/dock.json`,
+the `my/…` and `reports/…` pages that are not account pages (below): one
+no read answers (`my/settings`), one whose read needs a query the URL lacks
+(`my/schedules/upcoming` and `reports/schedules/upcoming` need their window),
+and the web app's navigation fragments under `my/navigation/` but for the
+note's; a project's `dock` (`buckets/:bucket/dock.json`,
 which no read is modeled for: `GetProject` carries the dock); a template
 library's `boardsets/:id`, likewise unmodeled; the bare `buckets/:id`, which
 bc3's `buckets#show` redirects to whatever the bucket holds (a project, a
@@ -7216,7 +7219,7 @@ Each is `Unrecognized`, and a caller opens it in a web view.
 
 **Listings.** A collection read is addressed only at a page bc3 writes as a
 record's own address (its `route`, or the `app_url` it serializes), so that a
-URL a client was handed names it. Being linked from a response is not enough:
+URL a client was handed names it, or at an account page (below). Being linked from a response is not enough:
 `cards_url` and `todolists_url` are linked too.
 `projects/:id/timesheet` is the project Timesheet recording's `route`
 (`app/models/timesheet.rb`), read by `GetProjectTimesheet` (`ProjectTimesheet`);
@@ -7237,8 +7240,31 @@ page with no id, and resolves with empty `params`. Two are in the table:
 `my/notes` and the note's `app_url`
 `my/navigation/notes` as `GetMyNote` (`MyNote`), `my/preferences` as
 `GetMyPreferences` (`MyPreferences`). Both are pages bc3 writes as the
-record's own `url` and `app_url` (`my_notes.md`, `people.md`). Another such read
-with no route, such as `GetMyProfile`, leaves its URL `Unrecognized`.
+record's own `url` and `app_url` (`my_notes.md`, `people.md`). The caller's
+profile, `my/profile` as `GetMyProfile` (`MyProfile`), is an account page.
+
+**Account pages.** A page that is no record's address, and whose whole content
+one read answers at that same path, resolves as that read: bc3 draws the page
+and the API at one route, so the address names exactly what the read returns,
+and no other address names it. They are the caller's own pages under `my/`
+(`my/profile`, `my/assignments`, `my/readings`, …), the account's reports
+under `reports/` (`reports/todos/overdue`, `reports/todos/assigned/:person_id`,
+`reports/users/progress/:person_id`, …), and a project's activity timeline,
+`projects/:id/timeline` (`GetProjectTimeline`, `ProjectTimeline`), each at its
+read's own path alone; `spec/resource-routes.json` lists them. A collection
+inside a record is not one (a column's `cards_url`, a question's
+`answers/by/:person_id`): the record's own address is the page. Nor is a page
+whose read needs a query the URL does not carry, or a navigation fragment the
+web app loads into its menus (`my/navigation/…`, the Internal service's
+reads). On an account page, as everywhere, the query never chooses the
+address, but it may filter what the read returns: a timesheet for chosen
+dates, `my/assignments/due?scope=…`, a progress report for chosen projects,
+`my/readings?limit_bubble_ups=true`. The result does not carry it; it names
+the page's read, and a caller holding the URL applies the query itself or
+opens the page. The web page at such a path may show more than the read returns, or
+redirect (bc3 sends a browser from `reports/todos/overdue` to
+`reports/tasks/overdue`, a report no read models); as everywhere, the result
+names the read the address spells.
 
 A kind is added by adding the trait to its read and regenerating.
 

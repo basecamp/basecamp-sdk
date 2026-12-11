@@ -14324,6 +14324,9 @@
         "tags": [
           "MyAssignments"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "MyAssignments"
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -14397,6 +14400,9 @@
         "tags": [
           "MyAssignments"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "MyCompletedAssignments"
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -14489,6 +14495,9 @@
         "tags": [
           "MyAssignments"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "MyDueAssignments"
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -14775,6 +14784,9 @@
           "totalCountHeader": "X-Total-Count",
           "maxPageSize": 50
         },
+        "x-basecamp-resource-route": {
+          "kind": "MyBookmarks"
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -14975,6 +14987,9 @@
           "style": "link",
           "totalCountHeader": "X-Total-Count",
           "maxPageSize": 50
+        },
+        "x-basecamp-resource-route": {
+          "kind": "MyDrafts"
         },
         "x-basecamp-retry": {
           "maxAttempts": 3,
@@ -15938,6 +15953,9 @@
         "tags": [
           "People"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "MyProfile"
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -16121,6 +16139,9 @@
           "style": "link",
           "maxPageSize": 50
         },
+        "x-basecamp-resource-route": {
+          "kind": "QuestionReminders"
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -16213,6 +16234,9 @@
         "tags": [
           "MyNotifications"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "MyNotifications"
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -16311,6 +16335,9 @@
           "totalCountHeader": "X-Total-Count",
           "maxPageSize": 50
         },
+        "x-basecamp-resource-route": {
+          "kind": "BubbleUps"
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -16394,6 +16421,9 @@
         "tags": [
           "Projects"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "RecentProjects"
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -19931,6 +19961,9 @@
           "style": "link",
           "totalCountHeader": "X-Total-Count",
           "maxPageSize": 50
+        },
+        "x-basecamp-resource-route": {
+          "kind": "ProjectTimeline"
         },
         "x-basecamp-retry": {
           "maxAttempts": 3,
@@ -25686,6 +25719,9 @@
           "totalCountHeader": "X-Total-Count",
           "maxPageSize": 50
         },
+        "x-basecamp-resource-route": {
+          "kind": "Gauges"
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -25783,6 +25819,9 @@
           "style": "link",
           "totalCountHeader": "X-Total-Count",
           "maxPageSize": 50
+        },
+        "x-basecamp-resource-route": {
+          "kind": "ProgressReport"
         },
         "x-basecamp-retry": {
           "maxAttempts": 3,
@@ -26046,6 +26085,9 @@
         "tags": [
           "Schedule"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "TimesheetReport"
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -26129,6 +26171,9 @@
         "tags": [
           "People"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "AssignablePeople"
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -26240,6 +26285,9 @@
         "tags": [
           "Reports"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "AssignedTodos"
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -26333,6 +26381,9 @@
         "tags": [
           "Reports"
         ],
+        "x-basecamp-resource-route": {
+          "kind": "OverdueTodos"
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -26450,6 +26501,9 @@
           "totalCountHeader": "X-Total-Count",
           "maxPageSize": 50,
           "key": "events"
+        },
+        "x-basecamp-resource-route": {
+          "kind": "PersonProgress"
         },
         "x-basecamp-retry": {
           "maxAttempts": 3,

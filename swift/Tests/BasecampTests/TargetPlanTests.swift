@@ -26,7 +26,8 @@ final class TargetPlanTests: XCTestCase {
         handWritten: [String: String] = ["BasecampClient.swift": "public final class BasecampClient {}"],
         serviceHandWritten: [String: [String]] = [:],
         composites: [(name: String, sources: [String], dependencies: [String])] = [],
-        serviceDeps: [String: [String]] = [:]
+        serviceDeps: [String: [String]] = [:],
+        coreOnly: Set<String> = []
     ) throws -> [PlannedTarget] {
         try planTargets(
             models: Dictionary(uniqueKeysWithValues: models),
@@ -37,7 +38,8 @@ final class TargetPlanTests: XCTestCase {
             serviceHandWrittenSources: serviceHandWritten,
             compositeTargets: composites,
             umbrellaHandWrittenSources: [],
-            serviceDependencies: serviceDeps)
+            serviceDependencies: serviceDeps,
+            coreOnlyComposites: coreOnly)
     }
 
     func testAModelOneServiceReachesLivesWithThatService() throws {
@@ -298,6 +300,36 @@ final class TargetPlanTests: XCTestCase {
         XCTAssertThrowsError(try plan(
             models: [], services: [service("Todos", uses: [])],
             serviceHandWritten: ["Todos": ["TodosServiceExtensions.swift"]]))
+    }
+
+    /// The URL resolver's route table names kinds such as `.gauges` that
+    /// spell a service's accessor; a core-only composite reads no member
+    /// access, so it stays over core alone.
+    func testACoreOnlyCompositeIgnoresKindsSpelledLikeAccessors() throws {
+        let targets = try plan(
+            models: [model("Gauge")],
+            services: [service("Gauges", uses: ["Gauge"]), service("MyAssignments", uses: [])],
+            handWritten: [
+                "BasecampClient.swift": "public final class BasecampClient {}",
+                "Routes.swift": "enum Kind { case gauges, myAssignments }\nlet all: [Kind] = [.gauges, .myAssignments]",
+            ],
+            composites: [("BasecampURLResolution", ["Routes.swift"], [])],
+            coreOnly: ["BasecampURLResolution"])
+        let resolver = try XCTUnwrap(targets.first { $0.name == "BasecampURLResolution" })
+        XCTAssertEqual(resolver.dependencies, ["BasecampSDKCore"])
+    }
+
+    func testACoreOnlyCompositeNamingAServiceOrItsModelIsRefused() {
+        for code in ["func f(_ s: GaugesService) {}", "func f(_ g: Gauge) {}"] {
+            XCTAssertThrowsError(try plan(
+                models: [model("Gauge")],
+                services: [service("Gauges", uses: ["Gauge"])],
+                handWritten: ["BasecampClient.swift": "public final class BasecampClient {}", "Routes.swift": code],
+                composites: [("BasecampURLResolution", ["Routes.swift"], [])],
+                coreOnly: ["BasecampURLResolution"])) { error in
+                XCTAssertTrue("\(error)".contains("depends on BasecampSDKCore alone"), "\(error)")
+            }
+        }
     }
 
     func testACompositeDependsOnTheServicesItCalls() throws {

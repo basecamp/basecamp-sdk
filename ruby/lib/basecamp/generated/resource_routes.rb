@@ -10,7 +10,10 @@ module Basecamp
   module ResourceRoutes
     # Every {ResourceRef#kind} the resolver can return, one per read operation.
     KINDS = [
+      :assignable_people,
+      :assigned_todos,
       :boost,
+      :bubble_ups,
       :calendar,
       :campfire,
       :campfire_line,
@@ -29,6 +32,7 @@ module Basecamp
       :filing,
       :folder,
       :gauge_needle,
+      :gauges,
       :google_document,
       :hill_chart,
       :hill_chart_version,
@@ -39,16 +43,29 @@ module Basecamp
       :message,
       :message_board,
       :message_type,
+      :my_assignments,
+      :my_bookmarks,
+      :my_completed_assignments,
+      :my_drafts,
+      :my_due_assignments,
       :my_note,
+      :my_notifications,
       :my_preferences,
+      :my_profile,
+      :overdue_todos,
       :person,
+      :person_progress,
       :ping,
+      :progress_report,
       :project,
       :project_construction,
+      :project_timeline,
       :project_timesheet,
       :question,
       :question_answer,
+      :question_reminders,
       :questionnaire,
+      :recent_projects,
       :recording,
       :schedule,
       :schedule_entry,
@@ -59,6 +76,7 @@ module Basecamp
       :template_library_copy,
       :templatification,
       :timesheet_entry,
+      :timesheet_report,
       :todo,
       :todolist_or_group,
       :todoset,
@@ -74,6 +92,27 @@ module Basecamp
     # relative to the account segment.
     ROUTES = [
       {
+        kind: :assignable_people,
+        name: "AssignablePeople",
+        operation: "ListAssignablePeople",
+        labels: [
+        ].freeze,
+        paths: [
+          "reports/todos/assigned",
+        ].freeze
+      }.freeze,
+      {
+        kind: :assigned_todos,
+        name: "AssignedTodos",
+        operation: "GetAssignedTodos",
+        labels: [
+          { name: "personId", key: :person_id, type: :integer }.freeze,
+        ].freeze,
+        paths: [
+          "reports/todos/assigned/{personId}",
+        ].freeze
+      }.freeze,
+      {
         kind: :boost,
         name: "Boost",
         operation: "GetBoost",
@@ -83,6 +122,16 @@ module Basecamp
         paths: [
           "boosts/{boostId}",
           "buckets/{bucketId}/boosts/{boostId}",
+        ].freeze
+      }.freeze,
+      {
+        kind: :bubble_ups,
+        name: "BubbleUps",
+        operation: "GetBubbleUps",
+        labels: [
+        ].freeze,
+        paths: [
+          "my/readings/bubble_ups",
         ].freeze
       }.freeze,
       {
@@ -303,6 +352,16 @@ module Basecamp
         ].freeze
       }.freeze,
       {
+        kind: :gauges,
+        name: "Gauges",
+        operation: "ListGauges",
+        labels: [
+        ].freeze,
+        paths: [
+          "reports/gauges",
+        ].freeze
+      }.freeze,
+      {
         kind: :google_document,
         name: "GoogleDocument",
         operation: "GetGoogleDocument",
@@ -425,6 +484,56 @@ module Basecamp
         ].freeze
       }.freeze,
       {
+        kind: :my_assignments,
+        name: "MyAssignments",
+        operation: "GetMyAssignments",
+        labels: [
+        ].freeze,
+        paths: [
+          "my/assignments",
+        ].freeze
+      }.freeze,
+      {
+        kind: :my_bookmarks,
+        name: "MyBookmarks",
+        operation: "ListMyBookmarks",
+        labels: [
+        ].freeze,
+        paths: [
+          "my/bookmarks",
+        ].freeze
+      }.freeze,
+      {
+        kind: :my_completed_assignments,
+        name: "MyCompletedAssignments",
+        operation: "GetMyCompletedAssignments",
+        labels: [
+        ].freeze,
+        paths: [
+          "my/assignments/completed",
+        ].freeze
+      }.freeze,
+      {
+        kind: :my_drafts,
+        name: "MyDrafts",
+        operation: "ListMyDrafts",
+        labels: [
+        ].freeze,
+        paths: [
+          "my/drafts",
+        ].freeze
+      }.freeze,
+      {
+        kind: :my_due_assignments,
+        name: "MyDueAssignments",
+        operation: "GetMyDueAssignments",
+        labels: [
+        ].freeze,
+        paths: [
+          "my/assignments/due",
+        ].freeze
+      }.freeze,
+      {
         kind: :my_note,
         name: "MyNote",
         operation: "GetMyNote",
@@ -436,6 +545,16 @@ module Basecamp
         ].freeze
       }.freeze,
       {
+        kind: :my_notifications,
+        name: "MyNotifications",
+        operation: "GetMyNotifications",
+        labels: [
+        ].freeze,
+        paths: [
+          "my/readings",
+        ].freeze
+      }.freeze,
+      {
         kind: :my_preferences,
         name: "MyPreferences",
         operation: "GetMyPreferences",
@@ -443,6 +562,26 @@ module Basecamp
         ].freeze,
         paths: [
           "my/preferences",
+        ].freeze
+      }.freeze,
+      {
+        kind: :my_profile,
+        name: "MyProfile",
+        operation: "GetMyProfile",
+        labels: [
+        ].freeze,
+        paths: [
+          "my/profile",
+        ].freeze
+      }.freeze,
+      {
+        kind: :overdue_todos,
+        name: "OverdueTodos",
+        operation: "GetOverdueTodos",
+        labels: [
+        ].freeze,
+        paths: [
+          "reports/todos/overdue",
         ].freeze
       }.freeze,
       {
@@ -457,6 +596,17 @@ module Basecamp
         ].freeze
       }.freeze,
       {
+        kind: :person_progress,
+        name: "PersonProgress",
+        operation: "GetPersonProgress",
+        labels: [
+          { name: "personId", key: :person_id, type: :integer }.freeze,
+        ].freeze,
+        paths: [
+          "reports/users/progress/{personId}",
+        ].freeze
+      }.freeze,
+      {
         kind: :ping,
         name: "Ping",
         operation: "GetPing",
@@ -465,6 +615,16 @@ module Basecamp
         ].freeze,
         paths: [
           "circles/{pingId}",
+        ].freeze
+      }.freeze,
+      {
+        kind: :progress_report,
+        name: "ProgressReport",
+        operation: "GetProgressReport",
+        labels: [
+        ].freeze,
+        paths: [
+          "reports/progress",
         ].freeze
       }.freeze,
       {
@@ -488,6 +648,17 @@ module Basecamp
         ].freeze,
         paths: [
           "templates/{templateId}/project_constructions/{constructionId}",
+        ].freeze
+      }.freeze,
+      {
+        kind: :project_timeline,
+        name: "ProjectTimeline",
+        operation: "GetProjectTimeline",
+        labels: [
+          { name: "projectId", key: :project_id, type: :integer }.freeze,
+        ].freeze,
+        paths: [
+          "projects/{projectId}/timeline",
         ].freeze
       }.freeze,
       {
@@ -526,6 +697,16 @@ module Basecamp
         ].freeze
       }.freeze,
       {
+        kind: :question_reminders,
+        name: "QuestionReminders",
+        operation: "GetQuestionReminders",
+        labels: [
+        ].freeze,
+        paths: [
+          "my/question_reminders",
+        ].freeze
+      }.freeze,
+      {
         kind: :questionnaire,
         name: "Questionnaire",
         operation: "GetQuestionnaire",
@@ -535,6 +716,16 @@ module Basecamp
         paths: [
           "questionnaires/{questionnaireId}",
           "buckets/{bucketId}/questionnaires/{questionnaireId}",
+        ].freeze
+      }.freeze,
+      {
+        kind: :recent_projects,
+        name: "RecentProjects",
+        operation: "ListRecentProjects",
+        labels: [
+        ].freeze,
+        paths: [
+          "my/recent_projects",
         ].freeze
       }.freeze,
       {
@@ -656,6 +847,16 @@ module Basecamp
         paths: [
           "timesheet_entries/{entryId}",
           "projects/{bucketId}/timesheet/entries/{entryId}",
+        ].freeze
+      }.freeze,
+      {
+        kind: :timesheet_report,
+        name: "TimesheetReport",
+        operation: "GetTimesheetReport",
+        labels: [
+        ].freeze,
+        paths: [
+          "reports/timesheet",
         ].freeze
       }.freeze,
       {
