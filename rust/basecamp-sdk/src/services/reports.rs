@@ -146,6 +146,8 @@ fn zone(time_zone: Option<&str>) -> Result<TimeZone, Error> {
         Some(name) => (!name.is_empty())
             .then(|| TimeZone::get(name).ok())
             .flatten()
+            // jiff answers "Etc/Unknown" with its unknown-zone sentinel, not an error.
+            .filter(|tz| !tz.is_unknown())
             .ok_or_else(|| {
                 Error::usage(format!(
                     "time_zone must be an IANA time zone name, got {name:?}"
@@ -330,7 +332,7 @@ mod tests {
         assert_eq!(zone(None).unwrap(), TimeZone::UTC);
         assert_eq!(zone(Some("UTC")).unwrap(), TimeZone::UTC);
         assert!(zone(Some("America/Los_Angeles")).is_ok());
-        for bad in ["", "Mars/Olympus_Mons", "America/Nowhere"] {
+        for bad in ["", "Mars/Olympus_Mons", "America/Nowhere", "Etc/Unknown"] {
             assert_eq!(
                 zone(Some(bad)).unwrap_err().code(),
                 ErrorCode::Usage,
