@@ -1143,7 +1143,7 @@ other than GET or HEAD), a cache-only miss, revalidation (a resource answered 20
 304 from its own cache, since a raw 304 handed back is `api_error`, and a response it flags
 `notModified` must be a 200 the origin confirmed with a 304 during that execute), a stored copy kept
 through a 503 and a 500 (a cache-only read that hit before the error must hit after it with the same
-body, and one that missed must miss), a download's hop 1 answered by a 302 coming back as the redirect
+body, byte for byte, and one that missed must miss), a download's hop 1 answered by a 302 coming back as the redirect
 or the file on every read (never the 302's empty body stored as a 200), a streamed body, cancellation,
 and errors passed through (a client on an executor the suite supplies, throwing a type of the suite's
 own, surfaces that same instance: this checks the SDK you link, not your executor).
@@ -1152,6 +1152,11 @@ own, surfaces that same instance: this checks the SDK you link, not your executo
 val report = ExecutorConformance.check { baseUrl -> OkHttpExecutor(ok, tokens) }
 assertTrue(report.passed, report.toString())
 ```
+
+Each case has 60 s (`ExecutorConformance.DEFAULT_CASE_TIMEOUT`). An executor that retries a read's
+5xx spends its backoff inside that: Ktor's `HttpRequestRetry` defaults take about 10 s a failing read,
+and `error-keeps-stored` reads two. Keep the retry rule and shorten the wait for the conformance run,
+or pass a larger budget: `ExecutorConformance.check(2.minutes) { baseUrl -> … }`.
 
 ## Error Handling
 

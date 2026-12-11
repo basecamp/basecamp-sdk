@@ -120,7 +120,7 @@ pub async fn run(executor: impl RequestExecutor + 'static) -> Report {
         write_redirect_not_followed(&server, &executor, &account, &counted).await,
         cache_miss(&server, &executor, &account).await,
         revalidation(&server, &executor, &account).await,
-        error_keeps_stored(&server, &account).await,
+        error_keeps_stored(&server, &executor).await,
         redirected_read_whole(&server, &executor).await,
         streaming_body(&server, &executor).await,
         cancellation(&server, &executor, &account).await,
@@ -784,19 +784,70 @@ const FAILING_STATUSES: [u16; 2] = [503, 500];
 
 /// What a cache-only read through a client came back with.
 enum CachedRead {
-    Hit(String),
+    /// A project, and whether the body the executor answered with was the stored body
+    /// byte for byte.
+    Hit {
+        name: String,
+        exact: bool,
+    },
     Miss,
     Other(String),
+}
+
+impl CachedRead {
+    /// How a hit reads in a failure: its project's name, and that its body was not the one
+    /// the server sent when only the bytes say so.
+    fn hit_as(name: &str, exact: bool) -> String {
+        if exact || name != STORED_NAME {
+            format!("as {name}")
+        } else {
+            format!("as {name}, but not byte for byte the body the server sent")
+        }
+    }
+}
+
+/// The executor under test, keeping the body it answered the stored resource's last read
+/// with: a cache-only read is judged by the bytes the executor answered with, not only by
+/// the fields a project decodes, so a store that rewrites or re-encodes what it keeps fails.
+struct RecordsStored {
+    inner: Arc<dyn RequestExecutor>,
+    body: Mutex<Option<Bytes>>,
+}
+
+impl RecordsStored {
+    fn take(&self) -> Option<Bytes> {
+        self.body.lock().ok().and_then(|mut body| body.take())
+    }
+}
+
+#[async_trait]
+impl RequestExecutor for RecordsStored {
+    async fn execute(&self, request: ExecutorRequest) -> Result<ExecutorResponse, ExecutorError> {
+        let stored = request.url.path() == STORED_PATH;
+        let answer = self.inner.execute(request).await?;
+        if stored && let Ok(mut body) = self.body.lock() {
+            *body = Some(answer.body.clone());
+        }
+        Ok(answer)
+    }
+
+    fn supports_upload_progress(&self) -> bool {
+        self.inner.supports_upload_progress()
+    }
 }
 
 /// A cache-only read of the stored resource. This SDK has no cache-policy value, so the
 /// read says it as SPEC §13 does for a caller with no SDK store: `Cache-Control:
 /// only-if-cached`, the header cache-miss sends.
-async fn cached_read(account: &crate::AccountClient) -> CachedRead {
+async fn cached_read(account: &crate::AccountClient, recorded: &RecordsStored) -> CachedRead {
     let cache_only = account
         .with_request_options(RequestOptions::new().header("Cache-Control", "only-if-cached"));
+    recorded.take();
     match cache_only.projects().get(STORED_ID).await {
-        Ok(project) => CachedRead::Hit(project.name),
+        Ok(project) => CachedRead::Hit {
+            name: project.name,
+            exact: recorded.take().as_deref() == Some(STORED.as_bytes()),
+        },
         Err(error) if error.code() == ErrorCode::CacheMiss => CachedRead::Miss,
         Err(error) => CachedRead::Other(format!(
             "surfaced {} (HTTP {})",
@@ -811,10 +862,13 @@ async fn cached_read(account: &crate::AccountClient) -> CachedRead {
 /// merge's read carries to get past a cache), cacheOnly (`only-if-cached`) to read what is
 /// stored. The 5xx surfaces as `api_error` and leaves the stored copy alone (SPEC §13
 /// "Request Executor" rule 3): an executor that answered the cache-only read before the 5xx
-/// answers it the same after, not with the error and not with a miss. One that stores nothing
-/// (a cache-only miss after the first read) must still miss after the 5xx, not serve the
-/// error it stored.
-async fn error_keeps_stored(server: &Server, account: &Account) -> CaseReport {
+/// answers it the same after, with the body the server sent byte for byte, not with the
+/// error and not with a miss. One that stores nothing (a cache-only miss after the first
+/// read) must still miss after the 5xx, not serve the error it stored. The server answers
+/// every read of the resource with the status once the case turns it on and counts no
+/// attempts, so an executor may resend each failing read under its own retry policy (rule
+/// 2); the suite bounds no case, so its waits only lengthen the run.
+async fn error_keeps_stored(server: &Server, executor: &Arc<dyn RequestExecutor>) -> CaseReport {
     let stored = || {
         Reply::new(200)
             .etag(STORED_ETAG)
@@ -822,17 +876,32 @@ async fn error_keeps_stored(server: &Server, account: &Account) -> CaseReport {
             .body(STORED)
     };
     server.script(STORED_PATH, stored());
+    let recorded = Arc::new(RecordsStored {
+        inner: executor.clone(),
+        body: Mutex::new(None),
+    });
+    let account = Client::builder(
+        Config::default()
+            .with_base_url(server.base.as_str().trim_end_matches('/'))
+            .with_timeout(Duration::from_secs(30)),
+    )
+    .executor(recorded.clone())
+    .build();
     let failures = match account {
         Err(error) => vec![format!(
             "a client could not be built on the executor: {error}"
         )],
-        Ok(account) => error_keeps_stored_reads(server, &account.client().for_account("1")).await,
+        Ok(client) => error_keeps_stored_reads(server, &client.for_account("1"), &recorded).await,
     };
     server.script(STORED_PATH, stored());
     report("error-keeps-stored", failures)
 }
 
-async fn error_keeps_stored_reads(server: &Server, account: &crate::AccountClient) -> Vec<String> {
+async fn error_keeps_stored_reads(
+    server: &Server,
+    account: &crate::AccountClient,
+    recorded: &RecordsStored,
+) -> Vec<String> {
     let mut failures = Vec::new();
     let network_only =
         account.with_request_options(RequestOptions::new().header("Cache-Control", "no-cache"));
@@ -841,11 +910,12 @@ async fn error_keeps_stored_reads(server: &Server, account: &crate::AccountClien
         Ok(project) => failures.push(format!("the first read came back as {}", project.name)),
         Err(error) => return vec![format!("the first read failed: {error}")],
     }
-    let stores = match cached_read(account).await {
-        CachedRead::Hit(name) => {
-            if name != STORED_NAME {
+    let stores = match cached_read(account, recorded).await {
+        CachedRead::Hit { name, exact } => {
+            if !exact {
                 failures.push(format!(
-                    "the cache-only read after the first read came back as {name}"
+                    "the cache-only read after the first read came back {}",
+                    CachedRead::hit_as(&name, exact)
                 ));
             }
             true
@@ -872,15 +942,15 @@ async fn error_keeps_stored_reads(server: &Server, account: &crate::AccountClien
                 http_status(&error)
             )),
         }
-        match (cached_read(account).await, stores) {
-            (CachedRead::Hit(name), true) if name == STORED_NAME => {}
-            (CachedRead::Hit(name), _) => failures.push(format!(
-                "{status}: the cache-only read after it came back as {name}, not the stored copy"
+        match (cached_read(account, recorded).await, stores) {
+            (CachedRead::Hit { exact: true, .. }, true) | (CachedRead::Miss, false) => {}
+            (CachedRead::Hit { name, exact }, _) => failures.push(format!(
+                "{status}: the cache-only read after it came back {}, not the stored copy",
+                CachedRead::hit_as(&name, exact)
             )),
             (CachedRead::Miss, true) => failures.push(format!(
                 "{status}: the cache-only read after it missed: the {status} removed the stored copy, which a 5xx leaves alone"
             )),
-            (CachedRead::Miss, false) => {}
             (CachedRead::Other(what), _) => failures.push(format!(
                 "{status}: the cache-only read after it {what}: the {status} replaced the stored copy"
             )),

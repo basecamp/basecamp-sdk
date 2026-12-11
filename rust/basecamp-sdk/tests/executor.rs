@@ -2274,6 +2274,8 @@ mod conformance {
         DropsOnError,
         /// Wrong: a 3xx as a 200 with the 3xx's (empty) body.
         RedirectsAs200,
+        /// Wrong: a 2xx's JSON body re-encoded, the same fields in other bytes.
+        Reencodes,
     }
 
     /// An app executor with a store of its own, keyed by URL, over the default executor,
@@ -2364,6 +2366,20 @@ mod conformance {
                             store.remove(&key);
                         }
                     }
+                    Keeps::Reencodes => {
+                        if status.is_success() {
+                            let value: serde_json::Value =
+                                serde_json::from_slice(&answer.body).unwrap();
+                            store.insert(
+                                key,
+                                ExecutorResponse::new(
+                                    status,
+                                    answer.headers.clone(),
+                                    serde_json::to_vec_pretty(&value).unwrap(),
+                                ),
+                            );
+                        }
+                    }
                     Keeps::RedirectsAs200 => {
                         if status.is_success() {
                             store.insert(key, answer.clone());
@@ -2430,6 +2446,132 @@ mod conformance {
             [
                 "503: the cache-only read after it missed: the 503 removed the stored copy, which a 5xx leaves alone",
                 "500: the cache-only read after it missed: the 500 removed the stored copy, which a 5xx leaves alone",
+            ],
+            "{report}"
+        );
+    }
+
+    /// The waits between a slow-retrying executor's attempts: a read-retry policy like Ktor's
+    /// `HttpRequestRetry` (three retries at 1, 2 and 4 s plus jitter), scaled down.
+    const RETRY_WAITS: [Duration; 3] = [
+        Duration::from_millis(50),
+        Duration::from_millis(100),
+        Duration::from_millis(200),
+    ];
+
+    /// An app executor with a read-retry policy of its own (SPEC §13 rule 2) over a storing
+    /// one: an idempotent request answered 5xx goes again, up to three more times, after a
+    /// real wait. It counts each attempt by path. Each attempt caps the default stack under
+    /// the store at one send, so these retries are the only ones and each attempt that passes
+    /// the store reaches the origin once.
+    struct SlowlyRetries {
+        inner: Arc<StoringExecutor>,
+        attempts: Mutex<std::collections::HashMap<String, usize>>,
+    }
+
+    impl SlowlyRetries {
+        fn new(keeps: Keeps) -> Arc<SlowlyRetries> {
+            Arc::new(SlowlyRetries {
+                inner: StoringExecutor::new(keeps),
+                attempts: Mutex::default(),
+            })
+        }
+
+        /// How many of the attempts for `path` went past the store to the origin.
+        fn sent(&self, path: &str) -> usize {
+            let attempts = self.attempts.lock().unwrap().get(path).copied();
+            attempts.unwrap_or_default() - self.inner.store_answers(path)
+        }
+    }
+
+    #[async_trait]
+    impl RequestExecutor for SlowlyRetries {
+        async fn execute(
+            &self,
+            request: ExecutorRequest,
+        ) -> Result<ExecutorResponse, ExecutorError> {
+            let mut waits = RETRY_WAITS.iter();
+            loop {
+                *self
+                    .attempts
+                    .lock()
+                    .unwrap()
+                    .entry(request.url.path().to_string())
+                    .or_default() += 1;
+                let mut once = request.retry_policy();
+                once.max_attempts = 1;
+                let answer = self
+                    .inner
+                    .execute(request.clone().with_retry_policy(once))
+                    .await?;
+                match waits.next() {
+                    Some(wait) if request.idempotent && answer.status.is_server_error() => {
+                        tokio::time::sleep(*wait).await;
+                    }
+                    _ => return Ok(answer),
+                }
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn a_storing_executor_that_retries_its_5xx_reads_slowly_still_passes() {
+        let bare = executor_conformance::run(StoringExecutor::new(Keeps::WhatTheOriginSent)).await;
+        let executor = SlowlyRetries::new(Keeps::WhatTheOriginSent);
+        let report = executor_conformance::run(executor.clone()).await;
+        // Every case comes out as it does bare: the retried client reads of
+        // statuses-pass-through and non-idempotent-once included.
+        assert_eq!(report.cases.len(), bare.cases.len(), "{report}");
+        for case in &bare.cases {
+            assert_eq!(
+                report.case(case.name).unwrap().failures,
+                case.failures,
+                "{}: {report}",
+                case.name
+            );
+        }
+        for name in [
+            "statuses-pass-through",
+            "non-idempotent-once",
+            "error-keeps-stored",
+        ] {
+            assert!(report.case(name).unwrap().passed(), "{name}: {report}");
+        }
+        assert_eq!(
+            executor.inner.store_answers(STORED_PATH),
+            3,
+            "the cache-only reads came from the store: {report}"
+        );
+        assert_eq!(
+            executor.sent(STORED_PATH),
+            9,
+            "the first read once, then the 503 and the 500 four times each: {report}"
+        );
+    }
+
+    #[tokio::test]
+    async fn the_suite_catches_a_wrong_store_behind_a_slow_retry_as_it_does_bare() {
+        for keeps in [Keeps::EveryStatus, Keeps::DropsOnError] {
+            let bare = executor_conformance::run(StoringExecutor::new(keeps)).await;
+            let retried = executor_conformance::run(SlowlyRetries::new(keeps)).await;
+            let failures = |report: &executor_conformance::Report| {
+                report.case("error-keeps-stored").unwrap().failures.clone()
+            };
+            assert!(!failures(&bare).is_empty(), "{bare}");
+            assert_eq!(failures(&retried), failures(&bare), "{retried}");
+        }
+    }
+
+    #[tokio::test]
+    async fn the_suite_catches_an_executor_that_stores_other_bytes_than_the_origin_sent() {
+        let report = executor_conformance::run(StoringExecutor::new(Keeps::Reencodes)).await;
+        let other = "as Stored, but not byte for byte the body the server sent";
+        assert_eq!(
+            report.case("error-keeps-stored").unwrap().failures,
+            [
+                format!("the cache-only read after the first read came back {other}"),
+                format!("503: the cache-only read after it came back {other}, not the stored copy"),
+                format!("500: the cache-only read after it came back {other}, not the stored copy"),
             ],
             "{report}"
         );

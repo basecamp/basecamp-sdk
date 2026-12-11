@@ -243,6 +243,8 @@ const report = await runExecutorConformance(executor);
 if (report.failed.length > 0) throw new Error(`executor conformance: ${report.failed.join(", ")}`);
 ```
 
+Each case gets `EXECUTOR_CONFORMANCE_CASE_TIMEOUT_MS` (60 s) by default, room for a read-retry policy like Ktor's default to spend its backoff on the two 5xx `error-keeps-stored` reads (and the one in each of `statuses-pass-through` and `non-idempotent-once`); if yours waits longer, shorten its backoff for the conformance run (keep the retry rule, shorten the wait) or pass `{ caseTimeoutMs }`.
+
 ### Token Providers
 
 For simple use cases, pass a static token string:

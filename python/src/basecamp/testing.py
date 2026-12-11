@@ -36,7 +36,7 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlsplit
 
 from basecamp._executor_http import _DOWNLOAD_INFO, retry_policy_for
 from basecamp.async_client import AsyncClient
@@ -776,7 +776,40 @@ def _client_write_redirect_failures(error: BaseException | None, calls: int, sen
 # executor that answered the cache-only read before the 5xx answers it the
 # same after, not with the error and not with a miss. One that stores nothing
 # (a cache-only miss after the first read) must still miss after the 5xx, not
-# serve the error it stored.
+# serve the error it stored. A hit is the stored copy only when the body the
+# executor answered with is, byte for byte, the body the server sent: the
+# case's client runs over a recorder that keeps that body, since a decoded
+# project would let a re-encoded or partly rewritten copy pass.
+
+
+class _StoredBodyRecorder:
+    """Keeps the body the executor answered the stored resource's last read with."""
+
+    def __init__(self, inner: Any) -> None:
+        self.inner = inner
+        self.body: bytes | None = None
+
+    def _recorded(self, request: ExecutorRequest, response: Any) -> Any:
+        if urlsplit(request.url).path == _STORED_PATH and isinstance(response, ExecutorResponse):
+            # As the SDK reads an executor's body: None is empty, any buffer its bytes.
+            body = response.body
+            if body is None:
+                self.body = b""
+            elif isinstance(body, bytes | bytearray | memoryview):
+                self.body = bytes(body)
+            else:
+                self.body = None
+        return response
+
+    def execute(self, request: ExecutorRequest) -> Any:
+        self.body = None
+        return self._recorded(request, self.inner.execute(request))
+
+
+class _AsyncStoredBodyRecorder(_StoredBodyRecorder):
+    async def execute(self, request: ExecutorRequest) -> Any:  # type: ignore[override]
+        self.body = None
+        return self._recorded(request, await self.inner.execute(request))
 
 
 def _network_only() -> RequestOptions:
@@ -787,14 +820,17 @@ def _cache_only() -> RequestOptions:
     return RequestOptions(headers={"Cache-Control": "only-if-cached"})
 
 
-#: What a cache-only read through a client came back with: ("hit", name),
-#: ("miss", "") or ("other", what happened).
+#: What a cache-only read through a client came back with: ("hit", name), the
+#: name standing for the stored copy only when the body was the stored one
+#: byte for byte; ("miss", "") or ("other", what happened).
 _CachedRead = tuple[str, str]
 
 
-def _cached_read(project: object, error: BaseException | None) -> _CachedRead:
+def _cached_read(project: object, error: BaseException | None, body: bytes | None) -> _CachedRead:
     if error is None:
         name = project.get("name") if isinstance(project, dict) else None
+        if body != _STORED_BODY:
+            return ("hit", f"{name} in a body other than the one the server sent")
         return ("hit", str(name))
     if isinstance(error, BasecampError) and error.code == "cache_miss":
         return ("miss", "")
@@ -1078,7 +1114,8 @@ def run_executor_conformance(executor: Any) -> ExecutorConformanceReport:
             _check_none(failures)
 
         def error_keeps_stored() -> None:
-            projects = account(executor).projects
+            recorder = _StoredBodyRecorder(executor)
+            projects = account(recorder).projects
 
             def read(options: RequestOptions) -> tuple[object, BaseException | None]:
                 try:
@@ -1086,13 +1123,16 @@ def run_executor_conformance(executor: Any) -> ExecutorConformanceReport:
                 except Exception as e:  # noqa: BLE001
                     return None, e
 
+            def cached_read() -> _CachedRead:
+                return _cached_read(*read(_cache_only()), recorder.body)
+
             try:
                 failures = _first_read_failures(*read(_network_only()))
-                stores = _stores(_cached_read(*read(_cache_only())), failures)
+                stores = _stores(cached_read(), failures)
                 for status in _FAILING_STATUSES:
                     state.failing_status = status
                     failures += _failing_read_failures(status, read(_network_only())[1])
-                    failures += _after_failure_failures(status, _cached_read(*read(_cache_only())), stores)
+                    failures += _after_failure_failures(status, cached_read(), stores)
             finally:
                 state.failing_status = None
             _check_none(failures)
@@ -1327,7 +1367,8 @@ async def run_executor_conformance_async(executor: Any) -> ExecutorConformanceRe
             _check_none(failures)
 
         async def error_keeps_stored() -> None:
-            projects = account(executor).projects
+            recorder = _AsyncStoredBodyRecorder(executor)
+            projects = account(recorder).projects
 
             async def read(options: RequestOptions) -> tuple[object, BaseException | None]:
                 try:
@@ -1335,13 +1376,16 @@ async def run_executor_conformance_async(executor: Any) -> ExecutorConformanceRe
                 except Exception as e:  # noqa: BLE001
                     return None, e
 
+            async def cached_read() -> _CachedRead:
+                return _cached_read(*await read(_cache_only()), recorder.body)
+
             try:
                 failures = _first_read_failures(*await read(_network_only()))
-                stores = _stores(_cached_read(*await read(_cache_only())), failures)
+                stores = _stores(await cached_read(), failures)
                 for status in _FAILING_STATUSES:
                     state.failing_status = status
                     failures += _failing_read_failures(status, (await read(_network_only()))[1])
-                    failures += _after_failure_failures(status, _cached_read(*await read(_cache_only())), stores)
+                    failures += _after_failure_failures(status, await cached_read(), stores)
             finally:
                 state.failing_status = None
             _check_none(failures)

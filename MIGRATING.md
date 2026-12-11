@@ -43,6 +43,37 @@ keyed, as `go vet` already asks); Swift's
 memberwise `init`, internal to the SDK, gains it with no default, which only
 `@testable` code sees. Rust's fields are private, as before.
 
+### The executor conformance suite gives each case 60 s and checks a stored body whole
+
+Two changes to the executor conformance suite (SPEC §13 "Executor
+conformance"):
+
+- **Each case's budget is 60 s by default, and a parameter.** An executor that
+  retries an idempotent read's 5xx with real backoff (Ktor's
+  `HttpRequestRetry` defaults: about 10 s a failing read) spent past the old
+  budget in `error-keeps-stored`, which reads a 503 and a 500, and failed
+  "did not finish within" with its cache behaving correctly. The default was
+  15 s in Kotlin and 30 s in Go, TypeScript and Ruby. Kotlin gains
+  `ExecutorConformance.check(caseTimeout) { … }` (and, for Java, a
+  `check(java.time.Duration, …)` overload) and `run(caseTimeout) { … }`
+  beside the existing overloads, and
+  `DEFAULT_CASE_TIMEOUT`; Go gains `executortest.CheckWith` and `RunWith`, which take
+  `executortest.WithCaseTimeout(d)`, and `DefaultCaseTimeout`; `Check` and
+  `Run` keep their signatures. Go's budget is now one deadline for the
+  whole case, carried by every context it passes, rather than 30 s for each
+  call in it. TypeScript's `caseTimeoutMs` and Ruby's
+  `case_timeout:` already existed; TypeScript exports the default as
+  `EXECUTOR_CONFORMANCE_CASE_TIMEOUT_MS`, Ruby as `DEFAULT_CASE_TIMEOUT`.
+  Python's, Swift's and Rust's suites bound no case, as before.
+- **`error-keeps-stored` compares a cache-only hit byte for byte** with the
+  body the server sent, where every SDK compared the project's name. A store that hands back its copy re-encoded
+  now fails.
+
+Migration: none unless your executor's conformance test changes. A test that
+shortened its retry backoff only to fit the old budget can keep doing so (it
+is the faster run) or drop it; one that waits longer than 60 s in a case
+passes a larger budget. Hand back a stored response's body as it arrived.
+
 # v0.47.0
 
 ### The URL resolver reads my pages, reports and a project's timeline

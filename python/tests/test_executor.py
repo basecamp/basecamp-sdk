@@ -1244,6 +1244,103 @@ class TestWriteRedirectsAndStoredAnswers:
             ]
         ), str(report)
 
+    # A read-retry policy's waits cost time, not correctness: through one the
+    # suite judges what the bare executor gets, and the policy's resends of
+    # error-keeps-stored's two 5xx reads really happen (1 first read, then 4
+    # attempts for each of the 503 and the 500).
+
+    def _passes_what_the_bare_double_passes(self, bare, retried):
+        # Every case comes out as it did bare, statuses-pass-through and
+        # non-idempotent-once included: their client reads of an idempotent
+        # 5xx pay a retry sequence too.
+        assert bare.case("error-keeps-stored").status == PASSED, str(bare)
+        assert {c.name: c.status for c in retried.cases} == {c.name: c.status for c in bare.cases}, str(retried)
+
+    def _retried_both_5xx_reads(self, executor, started):
+        assert executor.inner.store_answers(_STORED_PATH) == 3, "the cache-only reads came from the store"
+        assert executor.attempts[_STORED_PATH] >= 9, executor.attempts
+        assert executor.resends[_STORED_PATH] == 2 * len(_RETRY_WAITS_S), executor.resends
+        assert time.monotonic() - started >= 2 * sum(_RETRY_WAITS_S), "the resends waited"
+
+    def test_a_slow_retrying_storing_executor_passes_what_the_storing_one_does(self):
+        bare = run_executor_conformance(_Storing("keeps_what_the_origin_sent"))
+        executor = _SlowRetrying(_Storing("keeps_what_the_origin_sent"))
+        started = time.monotonic()
+        report = run_executor_conformance(executor)
+        self._passes_what_the_bare_double_passes(bare, report)
+        self._retried_both_5xx_reads(executor, started)
+
+    @pytest.mark.asyncio
+    async def test_async_a_slow_retrying_storing_executor_passes_what_the_storing_one_does(self):
+        bare = await run_executor_conformance_async(_AsyncStoring("keeps_what_the_origin_sent"))
+        executor = _AsyncSlowRetrying(_AsyncStoring("keeps_what_the_origin_sent"))
+        started = time.monotonic()
+        report = await run_executor_conformance_async(executor)
+        self._passes_what_the_bare_double_passes(bare, report)
+        self._retried_both_5xx_reads(executor, started)
+
+    def test_a_slow_retrying_executor_that_stores_a_5xx_still_fails_error_keeps_stored(self):
+        bare = run_executor_conformance(_Storing("stores_every_status"))
+        executor = _SlowRetrying(_Storing("stores_every_status"))
+        report = run_executor_conformance(executor)
+        assert report.case("error-keeps-stored").status == FAILED, str(report)
+        assert _cases_detail(report, "error-keeps-stored") == _cases_detail(bare, "error-keeps-stored"), str(report)
+        # Its stored 5xx answers the cache-only reads too, and those it resends as well.
+        assert executor.resends[_STORED_PATH] >= 2 * len(_RETRY_WAITS_S), executor.resends
+
+    def test_a_slow_retrying_executor_that_drops_its_entry_on_a_5xx_still_fails_error_keeps_stored(self):
+        bare = run_executor_conformance(_Storing("drops_on_error"))
+        executor = _SlowRetrying(_Storing("drops_on_error"))
+        report = run_executor_conformance(executor)
+        assert report.case("error-keeps-stored").status == FAILED, str(report)
+        assert _cases_detail(report, "error-keeps-stored") == _cases_detail(bare, "error-keeps-stored"), str(report)
+        assert executor.resends[_STORED_PATH] == 2 * len(_RETRY_WAITS_S), executor.resends
+
+    def test_a_stored_body_handed_back_as_a_memoryview_passes_error_keeps_stored(self):
+        # The SDK reads any buffer as its bytes, so the case judges those.
+        inner = _Storing("keeps_what_the_origin_sent")
+
+        class AsMemoryview:
+            def execute(self, request):
+                response = inner.execute(request)
+                return dataclasses.replace(response, body=memoryview(bytes(response.body)))
+
+        report = run_executor_conformance(AsMemoryview())
+        assert report.case("error-keeps-stored").status == PASSED, str(report)
+        assert inner.store_answers(_STORED_PATH) == 3, "the cache-only reads came from the store"
+
+    def test_an_executor_that_serves_a_rewritten_stored_body_fails_error_keeps_stored(self):
+        # The stored project, same name and fields, re-encoded: a hit must be
+        # the body the server sent, byte for byte.
+        inner = _Storing("keeps_what_the_origin_sent")
+
+        class Reencodes:
+            def execute(self, request):
+                response = inner.execute(request)
+                if "only-if-cached" not in (request.headers.get("Cache-Control") or ""):
+                    return response
+                body = json.dumps(json.loads(response.body), separators=(",", ":")).encode()
+                return dataclasses.replace(response, body=body)
+
+        report = run_executor_conformance(Reencodes())
+        stored = "came back as Stored in a body other than the one the server sent"
+        assert _cases_detail(report, "error-keeps-stored") == "; ".join(
+            [
+                f"the cache-only read after the first read {stored}",
+                f"503: the cache-only read after it {stored}, not the stored copy",
+                f"500: the cache-only read after it {stored}, not the stored copy",
+            ]
+        ), str(report)
+
+    @pytest.mark.asyncio
+    async def test_async_a_slow_retrying_executor_that_drops_its_entry_on_a_5xx_still_fails_error_keeps_stored(self):
+        bare = await run_executor_conformance_async(_AsyncStoring("drops_on_error"))
+        executor = _AsyncSlowRetrying(_AsyncStoring("drops_on_error"))
+        report = await run_executor_conformance_async(executor)
+        assert report.case("error-keeps-stored").status == FAILED, str(report)
+        assert _cases_detail(report, "error-keeps-stored") == _cases_detail(bare, "error-keeps-stored"), str(report)
+        assert executor.resends[_STORED_PATH] == 2 * len(_RETRY_WAITS_S), executor.resends
+
     @pytest.mark.parametrize(
         "status, location",
         [
@@ -1455,6 +1552,56 @@ class _AsyncStoring(_Storing):
             return stored
         response = await self.client.request(request.method, request.url, **self._send_args(request))
         return self._kept(request, self._response(response))
+
+
+#: The waits between a slow-retrying double's resends: three, as Ktor's
+#: HttpRequestRetry default makes, scaled down so the whole suite stays quick.
+_RETRY_WAITS_S = (0.1, 0.2, 0.4)
+
+
+class _SlowRetrying:
+    """An app executor whose retry policy resends an idempotent request
+    answered 5xx up to three more times, really waiting between attempts
+    (SPEC §13 rule 2 allows it), over `inner`. It counts every attempt and
+    every resend by path."""
+
+    def __init__(self, inner):
+        self.inner = inner
+        self.attempts = {}
+        self.resends = {}
+
+    def _count(self, request, counts):
+        path = httpx.URL(request.url).path
+        counts[path] = counts.get(path, 0) + 1
+
+    def _retries(self, request, response):
+        return request.idempotent and 500 <= response.status <= 599
+
+    def execute(self, request):
+        self._count(request, self.attempts)
+        response = self.inner.execute(request)
+        for wait in _RETRY_WAITS_S:
+            if not self._retries(request, response):
+                break
+            time.sleep(wait)
+            self._count(request, self.attempts)
+            self._count(request, self.resends)
+            response = self.inner.execute(request)
+        return response
+
+
+class _AsyncSlowRetrying(_SlowRetrying):
+    async def execute(self, request):  # type: ignore[override]
+        self._count(request, self.attempts)
+        response = await self.inner.execute(request)
+        for wait in _RETRY_WAITS_S:
+            if not self._retries(request, response):
+                break
+            await asyncio.sleep(wait)
+            self._count(request, self.attempts)
+            self._count(request, self.resends)
+            response = await self.inner.execute(request)
+        return response
 
 
 class _SendsCacheOnlyPlain:

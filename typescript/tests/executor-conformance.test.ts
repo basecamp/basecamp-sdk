@@ -6,7 +6,7 @@ import { describe, it, expect, beforeEach } from "vitest";
 import { http, passthrough } from "msw";
 import { server } from "./setup.js";
 import { BasecampError, CACHE_POLICY, createBasecampClient, CacheMissError, defaultExecutor, isNotModified, markNotModified, type RequestExecutor } from "../src/index.js";
-import { runExecutorConformance, EXECUTOR_CONFORMANCE_CASES, type ExecutorConformanceCaseName } from "../src/executor-conformance/index.js";
+import { runExecutorConformance, EXECUTOR_CONFORMANCE_CASES, EXECUTOR_CONFORMANCE_CASE_TIMEOUT_MS, type ExecutorConformanceCaseName } from "../src/executor-conformance/index.js";
 
 beforeEach(() => {
   // The cases talk to their own loopback server; let those requests through.
@@ -107,6 +107,89 @@ describe("runExecutorConformance", () => {
         "500: the cache-only read after it missed: the 500 removed the stored copy, which a 5xx leaves alone",
       ].join("\n"));
     }, 30_000);
+
+    describe("under an executor that retries a read's 5xx with real waits", () => {
+      it("the budget is 60 s by default", () => {
+        expect(EXECUTOR_CONFORMANCE_CASE_TIMEOUT_MS).toBe(60_000);
+      });
+
+      it("a storing executor passes every case it passes bare, error-keeps-stored from its store, within the default budget", async () => {
+        const bare = await runExecutorConformance(storingExecutor("keepsWhatTheOriginSent").executor);
+        expect(bare.passed).toContain("error-keeps-stored");
+        const storing = storingExecutor("keepsWhatTheOriginSent");
+        const slow = slowRetrying(storing.executor);
+        // No caseTimeoutMs: the default budget.
+        const report = await runExecutorConformance(slow.executor);
+        await slow.settled();
+        expect(report.passed).toEqual(bare.passed);
+        // statuses-pass-through and non-idempotent-once read a 5xx through a client too, and pay a retry sequence.
+        expect(report.failed).toEqual(bare.failed);
+        // The hit path: every cache-only read in the case came from the store.
+        expect(storing.storeAnswers(STORED_PATH)).toBe(3);
+        // 1 first read + 4 sends of each of the 503 and the 500 (and the 3 cache-only reads).
+        expect(slow.attemptsAt(STORED_PATH)).toBeGreaterThanOrEqual(9);
+        expect(slow.resendsAt(STORED_PATH)).toBe(6);
+      }, 30_000);
+
+      for (const [mode, detail] of [
+        ["storesEveryStatus", "the 503 replaced the stored copy"],
+        ["dropsOnError", "the 503 removed the stored copy"],
+      ] as const) {
+        it(`an executor that ${mode === "storesEveryStatus" ? "stores a 5xx" : "drops its entry on a 5xx"} still fails error-keeps-stored, as it does bare`, async () => {
+          const bare = await runExecutorConformance(storingExecutor(mode).executor, { only: ["error-keeps-stored"] });
+          const slow = slowRetrying(storingExecutor(mode).executor);
+          const report = await runExecutorConformance(slow.executor, { only: ["error-keeps-stored"] });
+          await slow.settled();
+          expect(report.failed).toEqual(["error-keeps-stored"]);
+          expect(report.cases[0]?.detail).toBe(bare.cases[0]?.detail);
+          expect(report.cases[0]?.detail).toContain(detail);
+          // At least the 503's and the 500's three each (a stored 5xx answering a cache-only read is resent too).
+          expect(slow.resendsAt(STORED_PATH)).toBeGreaterThanOrEqual(6);
+        }, 30_000);
+      }
+
+      it("statuses-pass-through and non-idempotent-once pass, their client reads of a 500 and 503 resent", async () => {
+        // A pass-through executor: the storing double answers these from its store, so it never resends here.
+        const only = ["statuses-pass-through", "non-idempotent-once"] as const;
+        const bare = await runExecutorConformance(followsRedirectsOnce, { only });
+        expect(bare.failed).toEqual([]);
+        const slow = slowRetrying(followsRedirectsOnce);
+        const report = await runExecutorConformance(slow.executor, { only });
+        await slow.settled();
+        expect(report.cases.filter((c) => !c.passed)).toEqual([]);
+        // The 500 and 503 of statuses-pass-through and the 503 of non-idempotent-once, three resends each.
+        expect(slow.resendsAt("/999/projects/1.json")).toBe(9);
+      }, 30_000);
+
+      it("fails error-keeps-stored on the budget when the budget is shorter than its waits", async () => {
+        // Each failing read waits 100 + 200 + 400 ms; the case reads two.
+        const slow = slowRetrying(storingExecutor("keepsWhatTheOriginSent").executor);
+        const report = await runExecutorConformance(slow.executor, { only: ["error-keeps-stored"], caseTimeoutMs: 500 });
+        // The case runs on past its verdict; let its retries finish before the next test.
+        await slow.settled();
+        expect(report.failed).toEqual(["error-keeps-stored"]);
+        expect(report.cases[0]?.detail).toBe("the case did not finish within 500ms");
+      }, 30_000);
+    });
+
+    it("an executor whose cache-only hit carries the right name in another body fails error-keeps-stored", async () => {
+      // Re-serializes what it stored: the decoded project is the same, the bytes are not.
+      const inner = storingExecutor("keepsWhatTheOriginSent").executor;
+      const reserializing: RequestExecutor = async (r) => {
+        const response = await inner(r);
+        const cacheOnly = r.requestOptions.values?.[CACHE_POLICY] === "cache-only";
+        if (!cacheOnly || !r.url.endsWith(STORED_PATH)) return response;
+        return new Response(JSON.stringify(await response.json()), { status: response.status, headers: response.headers });
+      };
+      const report = await runExecutorConformance(reserializing, { only: ["error-keeps-stored"] });
+      expect(report.failed).toEqual(["error-keeps-stored"]);
+      const lines = report.cases[0]?.detail?.split("\n") ?? [];
+      expect(lines.map((l) => l.replace(/ came back with .*, not/, " came back with …, not"))).toEqual([
+        "the cache-only read after the first read came back with …, not the stored body the server sent",
+        "503: the cache-only read after it came back with …, not the stored body the server sent",
+        "500: the cache-only read after it came back with …, not the stored body the server sent",
+      ]);
+    });
 
     it("an executor that keeps a redirect as an empty 200 fails redirected-read-whole", async () => {
       const report = await runExecutorConformance(storingExecutor("keepsRedirectsAs200").executor, { only: ["redirected-read-whole"] });
@@ -634,4 +717,45 @@ function storingExecutor(mode: StoreMode) {
     return replay(entry);
   };
   return { executor, storeAnswers: (path: string) => answered.filter((p) => p === path).length };
+}
+
+/**
+ * An app executor's read-retry policy over `inner`: an idempotent request
+ * answered 500..599 is sent again up to three more times, after real waits of
+ * 100, 200 and 400 ms (a scaled-down Ktor HttpRequestRetry). Counts the sends
+ * at each path, and the resends among them.
+ */
+function slowRetrying(inner: RequestExecutor) {
+  const waits = [100, 200, 400];
+  const attempts: string[] = [];
+  const resends: string[] = [];
+  const inFlight = new Set<Promise<unknown>>();
+  const send = async (r: Parameters<RequestExecutor>[0]): Promise<Response> => {
+    const path = new URL(r.url).pathname;
+    attempts.push(path);
+    let response = await inner(r);
+    for (const wait of waits) {
+      if (!r.idempotent || response.status < 500 || response.status > 599 || r.signal?.aborted) break;
+      await response.arrayBuffer();
+      await new Promise((resolve) => setTimeout(resolve, wait));
+      attempts.push(path);
+      resends.push(path);
+      response = await inner(r);
+    }
+    return response;
+  };
+  const executor: RequestExecutor = (r) => {
+    const sent = send(r);
+    const tracked = sent.catch(() => undefined);
+    inFlight.add(tracked);
+    void tracked.finally(() => inFlight.delete(tracked));
+    return sent;
+  };
+  return {
+    executor,
+    attemptsAt: (path: string) => attempts.filter((p) => p === path).length,
+    resendsAt: (path: string) => resends.filter((p) => p === path).length,
+    /** Resolves once every send has finished, a timed-out case's included. */
+    settled: async () => { while (inFlight.size > 0) await Promise.all([...inFlight]); },
+  };
 }

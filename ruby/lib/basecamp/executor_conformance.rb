@@ -130,12 +130,24 @@ module Basecamp
       422 => ErrorCode::VALIDATION, 429 => ErrorCode::RATE_LIMIT, 500 => ErrorCode::API, 503 => ErrorCode::API
     }.freeze
 
+    # Seconds a case may take by default. A read-retry policy like Ktor's
+    # default (three retries at 1, 2 and 4 s plus up to 1 s jitter each,
+    # ~10 s per failing read) spends ~20 s in error-keeps-stored, which reads
+    # two 5xx; 60 leaves room for that, and for statuses-pass-through's and
+    # non-idempotent-once's client reads answered 500 and 503, which pay the
+    # same backoff. An executor whose policy waits longer passes a larger
+    # case_timeout, or a conformance run shortens its backoff (keep the rule
+    # of what is retried, shorten the wait).
+    DEFAULT_CASE_TIMEOUT = 60
+
     # Runs the suite.
     # @param executor [#call] the executor under test
     # @param cases [Array<String>] a subset of {CASES} to run
-    # @param case_timeout [Numeric] seconds a single case may take before it fails
+    # @param case_timeout [Numeric] seconds a single case may take before it
+    #   fails (default {DEFAULT_CASE_TIMEOUT}); an executor's own retries of a
+    #   5xx read count against it
     # @return [Report]
-    def self.run(executor, cases: CASES, case_timeout: 30)
+    def self.run(executor, cases: CASES, case_timeout: DEFAULT_CASE_TIMEOUT)
       unknown = cases - CASES
       raise UsageError.new("unknown executor conformance cases: #{unknown.join(", ")}") if unknown.any?
 
@@ -358,18 +370,18 @@ module Basecamp
       # no-cache) to fetch, cache-only (only-if-cached) to read what is
       # stored. The 5xx surfaces as api_error and leaves the stored copy alone
       # (SPEC §13 "Request Executor" rule 3): an executor that answered the
-      # cache-only read before the 5xx answers it the same after, not with
-      # the error and not with a miss. One that stores nothing (a cache-only
-      # miss after the first read) must still miss after the 5xx, not serve
-      # the error it stored.
+      # cache-only read before the 5xx answers it the same after, with the
+      # body the server sent byte for byte, not the error and not a miss. One
+      # that stores nothing (a cache-only miss after the first read) must
+      # still miss after the 5xx, not serve the error it stored.
       def error_keeps_stored
         failures = []
-        client, = counted_client
-        projects = client.projects
+        bodies = []
+        projects = stored_body_client(bodies).projects
         first = capture { projects.get(project_id: STORED_ID, request_options: NETWORK_ONLY) }
         check(first.is_a?(Hash), "the first read failed: #{describe(first)}")
         failures << "the first read came back as #{first["name"].inspect}" if first["name"] != STORED_NAME
-        kind, what = cached_read(projects)
+        kind, what = cached_read(projects, bodies)
         stores = kind == :hit
         failures << "the cache-only read after the first read came back as #{what}" if stores && what != STORED_NAME
         check(kind != :other, (failures + [ "the cache-only read after the first read #{what}, " \
@@ -382,7 +394,7 @@ module Basecamp
           elsif !(outcome.is_a?(Basecamp::Error) && outcome.code == ErrorCode::API && outcome.http_status == status)
             failures << "#{status}: the read #{surfaced(outcome)}, not api_error #{status}"
           end
-          kind, what = cached_read(projects)
+          kind, what = cached_read(projects, bodies)
           case kind
           when :hit
             failures << "#{status}: the cache-only read after it came back as #{what}, not the stored copy" \
@@ -544,10 +556,16 @@ module Basecamp
       end
 
       # A cache-only read of error-keeps-stored's resource through projects:
-      # [:hit, name], [:miss] on cache_miss, or [:other, what came back].
-      def cached_read(projects)
+      # [:hit, name] when the executor returned the stored body byte for byte
+      # (bodies records what it returned), [:hit, what differed] otherwise,
+      # [:miss] on cache_miss, or [:other, what came back].
+      def cached_read(projects, bodies)
+        bodies.clear
         project = projects.get(project_id: STORED_ID, request_options: CACHE_ONLY)
-        [ :hit, project.is_a?(Hash) ? project["name"].to_s : project.class.to_s ]
+        name = project.is_a?(Hash) ? project["name"].to_s : project.class.to_s
+        body = bodies.last.to_s
+        [ :hit, body == STORED_BODY.b ? name : "#{name} with body #{body[0, 80].inspect} (#{body.bytesize} bytes), " \
+          "not the #{STORED_BODY.bytesize} bytes the server sent" ]
       rescue Basecamp::Error => e
         e.code == ErrorCode::CACHE_MISS ? [ :miss ] : [ :other, surfaced(e) ]
       rescue StandardError => e
@@ -603,6 +621,19 @@ module Basecamp
         end
         config = Config.new(base_url: @server.base_url)
         [ Client.new(config: config, executor: counting).for_account(account), calls ]
+      end
+
+      # A client on the executor whose replies for error-keeps-stored's
+      # resource land in bodies, as the bytes the executor returned.
+      def stored_body_client(bodies)
+        executor = @executor
+        recording = lambda do |request|
+          executor.call(request).tap do |response|
+            bodies << response.body.to_s.b \
+              if response.respond_to?(:body) && URI(request.url).path.match?(%r{/projects/#{STORED_ID}(\.json)?\z})
+          end
+        end
+        Client.new(config: Config.new(base_url: @server.base_url), executor: recording).for_account("1")
       end
 
       # Whether a request for suffix reached the server within ARRIVAL_LIMIT.

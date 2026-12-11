@@ -606,6 +606,54 @@ final class ExecutorTests: XCTestCase {
         ], report.description)
     }
 
+    // A read-retry policy like an app's (Ktor's default resends a read's 5xx
+    // three times, waiting 1, 2 and 4 s) is allowed by SPEC §13 rule 2 and
+    // must not change a verdict: this suite bounds no case, so the waits only
+    // slow it. The double waits 100, 200 and 400 ms so the run stays short.
+
+    func testASlowRetryingStoringExecutorPassesWhatTheBareOnePasses() async throws {
+        let bare = await ExecutorConformance.run(StoringExecutor(.keepsWhatTheOriginSent))
+        let inner = StoringExecutor(.keepsWhatTheOriginSent)
+        let executor = SlowRetrying(inner)
+        let report = await ExecutorConformance.run(executor)
+        XCTAssertEqual(report["error-keeps-stored"]?.passed, true, report.description)
+        XCTAssertEqual(
+            report.cases.filter { !$0.passed }.map(\.name), bare.cases.filter { !$0.passed }.map(\.name),
+            "the waits change no verdict: \(report)")
+        for name in ["statuses-pass-through", "non-idempotent-once"] {
+            XCTAssertEqual(report[name]?.failures, bare[name]?.failures, "\(name), whose client reads of a 5xx are retried too")
+        }
+        XCTAssertEqual(inner.storeAnswers(path: Self.storedPath), 3, "the cache-only reads came from the store")
+        XCTAssertGreaterThanOrEqual(
+            executor.attempts(path: Self.storedPath, statuses: 200...599), 9,
+            "the first read, then four sends for each 5xx")
+        XCTAssertEqual(
+            executor.attempts(path: Self.storedPath, statuses: 500...599), 8,
+            "each 5xx read was resent three times")
+    }
+
+    func testASlowRetryingWrongStoringExecutorStillFailsErrorKeepsStored() async throws {
+        for mode in [StoringExecutor.Mode.storesEveryStatus, .dropsOnError] {
+            let bare = await ExecutorConformance.run(StoringExecutor(mode))
+            let executor = SlowRetrying(StoringExecutor(mode))
+            let report = await ExecutorConformance.run(executor)
+            XCTAssertFalse(bare["error-keeps-stored"]?.failures.isEmpty ?? true, bare.description)
+            XCTAssertEqual(report["error-keeps-stored"]?.failures, bare["error-keeps-stored"]?.failures, "\(mode): \(report)")
+            XCTAssertGreaterThanOrEqual(executor.attempts(path: Self.storedPath, statuses: 500...599), 8, "\(mode) was retried")
+        }
+    }
+
+    func testAnExecutorThatAnswersFromItsStoreWithAnotherBodyFailsErrorKeepsStored() async throws {
+        let report = await ExecutorConformance.run(RewritesStoredBodies(StoringExecutor(.keepsWhatTheOriginSent)))
+        XCTAssertEqual(report["error-keeps-stored"]?.failures, [
+            "the cache-only read after the first read came back with \(Self.rewrittenStoredBody.count) bytes that are not the stored body",
+            "503: the cache-only read after it came back with \(Self.rewrittenStoredBody.count) bytes that are not the stored body",
+            "500: the cache-only read after it came back with \(Self.rewrittenStoredBody.count) bytes that are not the stored body",
+        ], report.description)
+    }
+
+    fileprivate static let rewrittenStoredBody = Data(#"{"id":9,"name":"Stored","status":"active","created_at":"2025-01-01T00:00:00Z","updated_at":"2025-01-01T00:00:00Z","url":"https://3.basecampapi.com/1/projects/9.json","app_url":"https://3.basecamp.com/1/projects/9"}"#.utf8)
+
     func testAnExecutorThatKeepsARedirectAsAnEmpty200FailsRedirectedReadWhole() async throws {
         let report = await ExecutorConformance.run(StoringExecutor(.keepsRedirectsAs200))
         XCTAssertEqual(report["redirected-read-whole"]?.failures, [
@@ -1634,5 +1682,47 @@ private final class StoringExecutor: NSObject, RequestExecutor, URLSessionTaskDe
             }
         }
         return response
+    }
+}
+
+/// An app's read-retry policy over another executor: an idempotent request
+/// answered 5xx is sent up to three more times, after real waits of 100,
+/// 200 and 400 ms. Counts the status of every send by path.
+private final class SlowRetrying: RequestExecutor, @unchecked Sendable {
+    let inner: any RequestExecutor
+    private let lock = NSLock()
+    private var sent: [(path: String, status: Int)] = []
+    init(_ inner: any RequestExecutor) { self.inner = inner }
+
+    func attempts(path: String, statuses: ClosedRange<Int>) -> Int {
+        lock.withLock { sent.filter { $0.path == path && statuses.contains($0.status) }.count }
+    }
+
+    func execute(_ request: ExecutorRequest) async throws -> ExecutorResponse {
+        var response = try await send(request)
+        for wait in [100, 200, 400] where request.idempotent && (500...599).contains(response.status) {
+            try await Task.sleep(nanoseconds: UInt64(wait) * 1_000_000)
+            response = try await send(request)
+        }
+        return response
+    }
+
+    private func send(_ request: ExecutorRequest) async throws -> ExecutorResponse {
+        let response = try await inner.execute(request)
+        lock.withLock { sent.append((request.url.path, response.status)) }
+        return response
+    }
+}
+
+/// Answers a cache-only read with a body that decodes to the same name but is
+/// not the bytes the origin sent, as a store that re-encodes what it keeps.
+private struct RewritesStoredBodies: RequestExecutor {
+    let inner: any RequestExecutor
+    init(_ inner: any RequestExecutor) { self.inner = inner }
+    func execute(_ request: ExecutorRequest) async throws -> ExecutorResponse {
+        let response = try await inner.execute(request)
+        guard request.requestOptions[CachePolicy.Key.self] == .cacheOnly, response.status == 200 else { return response }
+        return ExecutorResponse(
+            status: 200, headers: response.headers, body: ExecutorTests.rewrittenStoredBody, url: response.url)
     }
 }

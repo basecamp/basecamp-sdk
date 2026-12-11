@@ -1482,6 +1482,110 @@ class ExecutorTest < Minitest::Test
     ].join("; "), report["redirected-read-whole"].message
   end
 
+  # The storing executor behind an app's read-retry policy: an idempotent
+  # request answered 5xx is resent up to three more times, after real waits
+  # (0.1, 0.2, 0.4 s; Ktor's default waits 1, 2, 4 s plus jitter), the way
+  # SPEC §13 rule 2 lets an executor resend. Counts attempts and resends by
+  # path.
+  class SlowRetrying
+    WAITS = [ 0.1, 0.2, 0.4 ].freeze
+
+    def initialize(inner)
+      @inner = inner
+      @attempts = Hash.new(0)
+      @resends = Hash.new(0)
+      @mutex = Mutex.new
+    end
+
+    def attempts(path) = @mutex.synchronize { @attempts[path] }
+
+    def resends(path) = @mutex.synchronize { @resends[path] }
+
+    def call(request)
+      WAITS.reduce(attempt(request, @attempts)) do |response, wait|
+        if request.idempotent && response.status.between?(500, 599)
+          sleep wait
+          attempt(request, @attempts, @resends)
+        else
+          response
+        end
+      end
+    end
+
+    private
+
+    def attempt(request, *counts)
+      path = URI(request.url).path
+      @mutex.synchronize { counts.each { |count| count[path] += 1 } }
+      @inner.call(request)
+    end
+  end
+
+  def full_suite_failures(executor)
+    with_loopback { Basecamp::ExecutorConformance.run(executor) }.results.reject(&:passed).map(&:name)
+  end
+
+  def test_a_storing_executor_that_retries_a_5xx_read_passes_what_it_passes_bare
+    stored_path = "/1/projects/#{Basecamp::ExecutorConformance::STORED_ID}.json"
+    bare_failures = full_suite_failures(StoringExecutor.new(:keeps_what_the_origin_sent))
+    storing = StoringExecutor.new(:keeps_what_the_origin_sent)
+    retrying = SlowRetrying.new(storing)
+    report = with_loopback { Basecamp::ExecutorConformance.run(retrying) }
+
+    assert_not_includes bare_failures, "error-keeps-stored"
+    assert_equal bare_failures, report.results.reject(&:passed).map(&:name), report.to_s
+    assert report["error-keeps-stored"].passed, report["error-keeps-stored"].message
+    assert_equal 3, storing.store_answers(stored_path), "the cache-only reads before and after each 5xx hit the store"
+    assert_operator retrying.attempts(stored_path), :>=, 9, "1 first read + 4 for the 503 + 4 for the 500"
+    assert_equal 6, retrying.resends(stored_path), "3 resends of the 503 read and 3 of the 500 read"
+  end
+
+  def test_a_wrong_storing_executor_that_retries_a_5xx_read_still_fails_error_keeps_stored_as_bare
+    %i[stores_every_status drops_on_error].each do |mode|
+      bare, retried = [ StoringExecutor.new(mode), SlowRetrying.new(StoringExecutor.new(mode)) ].map do |executor|
+        with_loopback { Basecamp::ExecutorConformance.run(executor, cases: %w[error-keeps-stored]) }
+      end
+
+      assert_not retried["error-keeps-stored"].passed, mode.to_s
+      assert_equal bare["error-keeps-stored"].message, retried["error-keeps-stored"].message, mode.to_s
+    end
+  end
+
+  # Keeps the stored copy through each 5xx but answers a cache-only read
+  # with it re-encoded: the same project, not the bytes the server sent.
+  def test_an_executor_that_reencodes_its_stored_copy_fails_error_keeps_stored
+    storing = StoringExecutor.new(:keeps_what_the_origin_sent)
+    reencoding = lambda do |request|
+      storing.call(request).then do |response|
+        Basecamp::Http.only_if_cached?(request.header("Cache-Control")) \
+          ? response.with(body: JSON.generate(JSON.parse(response.body))) \
+          : response
+      end
+    end
+    report = with_loopback { Basecamp::ExecutorConformance.run(reencoding, cases: %w[error-keeps-stored]) }
+    stored = Basecamp::ExecutorConformance::STORED_BODY
+    reencoded = JSON.generate(JSON.parse(stored))
+    what = "Stored with body #{reencoded[0, 80].inspect} (#{reencoded.bytesize} bytes), " \
+      "not the #{stored.bytesize} bytes the server sent"
+
+    assert_equal [
+      "the cache-only read after the first read came back as #{what}",
+      "503: the cache-only read after it came back as #{what}, not the stored copy",
+      "500: the cache-only read after it came back as #{what}, not the stored copy"
+    ].join("; "), report["error-keeps-stored"].message
+  end
+
+  def test_a_case_outlasting_its_budget_fails_with_the_timeout
+    report = with_loopback do
+      Basecamp::ExecutorConformance \
+        .run(SlowRetrying.new(StoringExecutor.new(:keeps_what_the_origin_sent)), cases: %w[error-keeps-stored],
+          case_timeout: 0.5)
+    end
+
+    assert_equal 60, Basecamp::ExecutorConformance::DEFAULT_CASE_TIMEOUT
+    assert_equal "did not finish within 0.5s", report["error-keeps-stored"].message
+  end
+
   # The default executor keeps no store: it passes error-keeps-stored by
   # missing, each cache-only read reaching the server with only-if-cached
   # and answered 504.

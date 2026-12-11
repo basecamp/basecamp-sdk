@@ -828,6 +828,44 @@ func TestExecutorConformance_StoringExecutorPassesFromItsStore(t *testing.T) {
 	}
 }
 
+// reencodesCacheOnlyHits hands back a cache-only hit of the stored project
+// re-encoded at the same length (a tab for the first space, still valid JSON
+// decoding to the same project): a store that serves anything but the bytes
+// the origin sent.
+type reencodesCacheOnlyHits struct{ inner basecamp.Executor }
+
+func (x reencodesCacheOnlyHits) Execute(ctx context.Context, req *basecamp.ExecutorRequest) (*http.Response, error) {
+	resp, err := x.inner.Execute(ctx, req)
+	if err != nil || req.RequestOptions.CachePolicy != basecamp.CachePolicyCacheOnly || req.URL.Path != storedProjectPath {
+		return resp, err
+	}
+	body, err := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if err != nil {
+		return nil, err
+	}
+	resp.Body = io.NopCloser(strings.NewReader(strings.Replace(string(body), ": ", ":\t", 1)))
+	return resp, nil
+}
+
+func TestExecutorConformance_ReencodedStoredBodyFailsErrorKeepsStored(t *testing.T) {
+	report := executortest.Check(reencodesCacheOnlyHits{&storingExecutor{mode: keepsWhatTheOriginSent}})
+	c, _ := report.Case(executortest.CaseErrorKeepsStored)
+	want := []string{
+		"the cache-only read after the first read came back with a body other than the one the server sent",
+		"503: the cache-only read after it came back with a body other than the stored copy's",
+		"500: the cache-only read after it came back with a body other than the stored copy's",
+	}
+	if len(c.Failures) != len(want) {
+		t.Fatalf("error-keeps-stored failures %q, want %d starting %q:\n%s", c.Failures, len(want), want, report.String())
+	}
+	for i, prefix := range want {
+		if !strings.HasPrefix(c.Failures[i], prefix) {
+			t.Fatalf("failure %d is %q, want it to start %q", i, c.Failures[i], prefix)
+		}
+	}
+}
+
 func TestExecutorConformance_WrongStoresFailTheirCases(t *testing.T) {
 	cases := []struct {
 		name  string
@@ -856,6 +894,130 @@ func TestExecutorConformance_WrongStoresFailTheirCases(t *testing.T) {
 				t.Fatalf("%s failures %q, want %q:\n%s", tc.fails, c.Failures, tc.says, report.String())
 			}
 		})
+	}
+}
+
+// slowRetrying is an app executor with a read-retry policy of its own (SPEC
+// §13 rule 2): an idempotent request answered 500 to 599 is resent up to
+// three more times, after real waits of 100, 200 and 400 ms, as Ktor's
+// HttpRequestRetry does at seconds. A cache-only request is never resent: its
+// 504 is the miss, and cache-miss allows one send. It counts what it sends to
+// the origin (cache-only reads aside) by path.
+type slowRetrying struct {
+	inner basecamp.Executor
+	mu    sync.Mutex
+	sent  map[string]int
+}
+
+var slowRetryWaits = []time.Duration{100 * time.Millisecond, 200 * time.Millisecond, 400 * time.Millisecond}
+
+func (x *slowRetrying) Execute(ctx context.Context, req *basecamp.ExecutorRequest) (*http.Response, error) {
+	for attempt := 0; ; attempt++ {
+		if req.RequestOptions.CachePolicy != basecamp.CachePolicyCacheOnly {
+			x.mu.Lock()
+			if x.sent == nil {
+				x.sent = map[string]int{}
+			}
+			x.sent[req.URL.Path]++
+			x.mu.Unlock()
+		}
+		resp, err := x.inner.Execute(ctx, req)
+		cacheOnly := req.RequestOptions.CachePolicy == basecamp.CachePolicyCacheOnly ||
+			strings.Contains(req.Header.Get("Cache-Control"), "only-if-cached")
+		if err != nil || !req.Idempotent || cacheOnly || resp.StatusCode < 500 || resp.StatusCode > 599 || attempt == len(slowRetryWaits) {
+			return resp, err
+		}
+		_ = resp.Body.Close()
+		select {
+		case <-time.After(slowRetryWaits[attempt]):
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+}
+
+func (x *slowRetrying) sentTo(path string) int {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	return x.sent[path]
+}
+
+// A retry policy that waits between resends of a read's 5xx changes no
+// verdict: every case comes out as it does for the storing executor bare
+// (statuses-pass-through's and non-idempotent-once's client reads of a 500 or
+// 503 pay the waits too), error-keeps-stored from its store, under the
+// default budget.
+func TestExecutorConformance_SlowRetryingStoringExecutorPasses(t *testing.T) {
+	bare := executortest.Check(&storingExecutor{mode: keepsWhatTheOriginSent})
+	store := &storingExecutor{mode: keepsWhatTheOriginSent}
+	retrying := &slowRetrying{inner: store}
+	report := executortest.Check(retrying)
+	for _, b := range bare.Cases {
+		if c, _ := report.Case(b.Name); c.Passed != b.Passed {
+			t.Errorf("%s: passed %t retrying, %t bare:\n%s", b.Name, c.Passed, b.Passed, report.String())
+		}
+	}
+	for _, name := range []string{executortest.CaseStatusesPassThrough, executortest.CaseNonIdempotentOnce} {
+		if c, _ := report.Case(name); !c.Passed {
+			t.Errorf("%s failed retrying:\n%s", name, report.String())
+		}
+	}
+	if c, _ := report.Case(executortest.CaseErrorKeepsStored); !c.Passed {
+		t.Fatalf("error-keeps-stored failed:\n%s", report.String())
+	}
+	if n := store.storeAnswers(storedProjectPath); n != 3 {
+		t.Fatalf("the store answered %d cache-only reads of %s, want 3", n, storedProjectPath)
+	}
+	// 1 first read, then 4 sends each for the 503 and the 500.
+	if n := retrying.sentTo(storedProjectPath); n < 9 {
+		t.Fatalf("%d sends of %s, want at least 9: the retries never happened", n, storedProjectPath)
+	}
+}
+
+// The same waits under a budget shorter than them fail error-keeps-stored
+// by the budget, saying so.
+func TestExecutorConformance_SlowRetryingPastItsBudgetFailsTheCase(t *testing.T) {
+	report := executortest.CheckWith(&slowRetrying{inner: &storingExecutor{mode: keepsWhatTheOriginSent}}, executortest.WithCaseTimeout(300*time.Millisecond))
+	c, _ := report.Case(executortest.CaseErrorKeepsStored)
+	if c.Passed || !slices.Contains(c.Failures, "did not finish within 300ms, the case's budget (WithCaseTimeout)") ||
+		!slices.ContainsFunc(c.Failures, func(f string) bool { return strings.Contains(f, "context deadline exceeded") }) {
+		t.Fatalf("error-keeps-stored failures %q, want the budget's and a deadline exceeded:\n%s", c.Failures, report.String())
+	}
+}
+
+// The budget is one deadline for the whole case, not one for each call: 1 s
+// holds either failing read's 700 ms of waits, not both together.
+func TestExecutorConformance_BudgetSpansTheWholeCase(t *testing.T) {
+	report := executortest.CheckWith(&slowRetrying{inner: &storingExecutor{mode: keepsWhatTheOriginSent}}, executortest.WithCaseTimeout(time.Second))
+	c, _ := report.Case(executortest.CaseErrorKeepsStored)
+	// The deadline exceeded is the second read cut off by the first's
+	// deadline; a fresh deadline per call would let both finish.
+	if c.Passed || !slices.Contains(c.Failures, "did not finish within 1s, the case's budget (WithCaseTimeout)") ||
+		!slices.ContainsFunc(c.Failures, func(f string) bool { return strings.Contains(f, "context deadline exceeded") }) {
+		t.Fatalf("error-keeps-stored failures %q, want the budget's and a deadline exceeded:\n%s", c.Failures, report.String())
+	}
+}
+
+// A nonpositive budget restores the default, even after a shorter one in
+// the same options: the waits that ran out of 300 ms pass.
+func TestExecutorConformance_NonpositiveBudgetRestoresTheDefault(t *testing.T) {
+	report := executortest.CheckWith(&slowRetrying{inner: &storingExecutor{mode: keepsWhatTheOriginSent}},
+		executortest.WithCaseTimeout(300*time.Millisecond), executortest.WithCaseTimeout(0))
+	if c, _ := report.Case(executortest.CaseErrorKeepsStored); !c.Passed {
+		t.Fatalf("error-keeps-stored failed under the default budget:\n%s", report.String())
+	}
+}
+
+// Retrying hides no wrong store: one that keeps a 5xx, or drops its entry on
+// one (on each failed attempt, the intermediate ones included), fails
+// error-keeps-stored retrying exactly as it does bare, not by the budget.
+func TestExecutorConformance_WrongStoresFailRetryingAsBare(t *testing.T) {
+	for _, mode := range []storeMode{storesEveryStatus, dropsOnError} {
+		bare, _ := executortest.Check(&storingExecutor{mode: mode}).Case(executortest.CaseErrorKeepsStored)
+		retrying, _ := executortest.Check(&slowRetrying{inner: &storingExecutor{mode: mode}}).Case(executortest.CaseErrorKeepsStored)
+		if bare.Passed || !slices.Equal(retrying.Failures, bare.Failures) {
+			t.Fatalf("mode %d: retrying failures %q, want bare's %q", mode, retrying.Failures, bare.Failures)
+		}
 	}
 }
 
