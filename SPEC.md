@@ -7291,7 +7291,10 @@ the URL) does; one that cannot opens the URL instead of the read.
 The rule is narrower than "any query" on purpose. On a record's address a
 query is tracking or a view (`?utm_source=…`, `chats/1@2?before_recording_id=3`)
 and the read returns the same record whatever it says, so a flag there would
-fire on most links from email and teach callers to ignore it. It is a
+fire on most links from email and teach callers to ignore it. The one record
+read that takes a query, `GetTodolistOrGroup`'s `expanded`, is an API option
+the caller chooses for its own screen: it changes how much of the list comes
+back, never which list, and no web link carries it, so it sets no flag. It is a
 property of the kind, not of the URL's shape, so a new account page or listing
 sets `queryFilters` on its trait, and `scripts/check-resource-routes.rb`
 refuses a paginated read without it, since a `page` query alone changes what
