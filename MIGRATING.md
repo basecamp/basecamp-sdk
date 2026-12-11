@@ -11,7 +11,7 @@ what wrong behaviour you get if you ignore one. This file is that half.
 
 ---
 
-# Unreleased
+# v0.47.0
 
 ### The URL resolver reads my pages, reports and a project's timeline
 
