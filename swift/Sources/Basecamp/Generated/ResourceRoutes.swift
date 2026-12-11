@@ -1,5 +1,5 @@
 // @generated from spec/resource-routes.json by BasecampGenerator — do not edit
-// resource-routes.json fingerprint (FNV-1a 64): 45d46af4c7817462
+// resource-routes.json fingerprint (FNV-1a 64): 072e5ef407df6a72
 //
 // The URL resolver's route table (SPEC.md §25) as Swift. The matcher is
 // URLResolution.swift; this file is data.
@@ -7,8 +7,14 @@
 /// A resource the URL resolver can address: one per modeled read operation
 /// (SPEC.md §25 "Model"). The raw value is the kind's name in the spec.
 public enum ResourceKind: String, Sendable, Hashable, CaseIterable {
+    /// Read by `ListAssignablePeople`.
+    case assignablePeople = "AssignablePeople"
+    /// Read by `GetAssignedTodos`.
+    case assignedTodos = "AssignedTodos"
     /// Read by `GetBoost`.
     case boost = "Boost"
+    /// Read by `GetBubbleUps`.
+    case bubbleUps = "BubbleUps"
     /// Read by `GetCalendar`.
     case calendar = "Calendar"
     /// Read by `GetCampfire`.
@@ -45,6 +51,8 @@ public enum ResourceKind: String, Sendable, Hashable, CaseIterable {
     case folder = "Folder"
     /// Read by `GetGaugeNeedle`.
     case gaugeNeedle = "GaugeNeedle"
+    /// Read by `ListGauges`.
+    case gauges = "Gauges"
     /// Read by `GetGoogleDocument`.
     case googleDocument = "GoogleDocument"
     /// Read by `GetHillChart`.
@@ -65,26 +73,52 @@ public enum ResourceKind: String, Sendable, Hashable, CaseIterable {
     case messageBoard = "MessageBoard"
     /// Read by `GetMessageType`.
     case messageType = "MessageType"
+    /// Read by `GetMyAssignments`.
+    case myAssignments = "MyAssignments"
+    /// Read by `ListMyBookmarks`.
+    case myBookmarks = "MyBookmarks"
+    /// Read by `GetMyCompletedAssignments`.
+    case myCompletedAssignments = "MyCompletedAssignments"
+    /// Read by `ListMyDrafts`.
+    case myDrafts = "MyDrafts"
+    /// Read by `GetMyDueAssignments`.
+    case myDueAssignments = "MyDueAssignments"
     /// Read by `GetMyNote`.
     case myNote = "MyNote"
+    /// Read by `GetMyNotifications`.
+    case myNotifications = "MyNotifications"
     /// Read by `GetMyPreferences`.
     case myPreferences = "MyPreferences"
+    /// Read by `GetMyProfile`.
+    case myProfile = "MyProfile"
+    /// Read by `GetOverdueTodos`.
+    case overdueTodos = "OverdueTodos"
     /// Read by `GetPerson`.
     case person = "Person"
+    /// Read by `GetPersonProgress`.
+    case personProgress = "PersonProgress"
     /// Read by `GetPing`.
     case ping = "Ping"
+    /// Read by `GetProgressReport`.
+    case progressReport = "ProgressReport"
     /// Read by `GetProject`.
     case project = "Project"
     /// Read by `GetProjectConstruction`.
     case projectConstruction = "ProjectConstruction"
+    /// Read by `GetProjectTimeline`.
+    case projectTimeline = "ProjectTimeline"
     /// Read by `GetProjectTimesheet`.
     case projectTimesheet = "ProjectTimesheet"
     /// Read by `GetQuestion`.
     case question = "Question"
     /// Read by `GetAnswer`.
     case questionAnswer = "QuestionAnswer"
+    /// Read by `GetQuestionReminders`.
+    case questionReminders = "QuestionReminders"
     /// Read by `GetQuestionnaire`.
     case questionnaire = "Questionnaire"
+    /// Read by `ListRecentProjects`.
+    case recentProjects = "RecentProjects"
     /// Read by `GetRecording`.
     case recording = "Recording"
     /// Read by `GetSchedule`.
@@ -105,6 +139,8 @@ public enum ResourceKind: String, Sendable, Hashable, CaseIterable {
     case templatification = "Templatification"
     /// Read by `GetTimesheetEntry`.
     case timesheetEntry = "TimesheetEntry"
+    /// Read by `GetTimesheetReport`.
+    case timesheetReport = "TimesheetReport"
     /// Read by `GetTodo`.
     case todo = "Todo"
     /// Read by `GetTodolistOrGroup`.
@@ -126,8 +162,14 @@ public enum ResourceKind: String, Sendable, Hashable, CaseIterable {
 /// as the generated read method takes them, so a deep-link router switches
 /// on it and passes the values straight to the read.
 public enum ResourceAddress: Sendable, Hashable {
+    /// Read with `ListAssignablePeople`.
+    case assignablePeople
+    /// Read with `GetAssignedTodos`.
+    case assignedTodos(personId: Int)
     /// Read with `GetBoost`.
     case boost(boostId: Int)
+    /// Read with `GetBubbleUps`.
+    case bubbleUps
     /// Read with `GetCalendar`.
     case calendar(calendarId: Int)
     /// Read with `GetCampfire`.
@@ -164,6 +206,8 @@ public enum ResourceAddress: Sendable, Hashable {
     case folder(folderId: Int)
     /// Read with `GetGaugeNeedle`.
     case gaugeNeedle(needleId: Int)
+    /// Read with `ListGauges`.
+    case gauges
     /// Read with `GetGoogleDocument`.
     case googleDocument(googleDocumentId: Int)
     /// Read with `GetHillChart`.
@@ -184,26 +228,52 @@ public enum ResourceAddress: Sendable, Hashable {
     case messageBoard(boardId: Int)
     /// Read with `GetMessageType`.
     case messageType(bucketId: Int, typeId: Int)
+    /// Read with `GetMyAssignments`.
+    case myAssignments
+    /// Read with `ListMyBookmarks`.
+    case myBookmarks
+    /// Read with `GetMyCompletedAssignments`.
+    case myCompletedAssignments
+    /// Read with `ListMyDrafts`.
+    case myDrafts
+    /// Read with `GetMyDueAssignments`.
+    case myDueAssignments
     /// Read with `GetMyNote`.
     case myNote
+    /// Read with `GetMyNotifications`.
+    case myNotifications
     /// Read with `GetMyPreferences`.
     case myPreferences
+    /// Read with `GetMyProfile`.
+    case myProfile
+    /// Read with `GetOverdueTodos`.
+    case overdueTodos
     /// Read with `GetPerson`.
     case person(personId: Int)
+    /// Read with `GetPersonProgress`.
+    case personProgress(personId: Int)
     /// Read with `GetPing`.
     case ping(pingId: Int)
+    /// Read with `GetProgressReport`.
+    case progressReport
     /// Read with `GetProject`.
     case project(projectId: Int)
     /// Read with `GetProjectConstruction`.
     case projectConstruction(templateId: Int, constructionId: Int)
+    /// Read with `GetProjectTimeline`.
+    case projectTimeline(projectId: Int)
     /// Read with `GetProjectTimesheet`.
     case projectTimesheet(projectId: Int)
     /// Read with `GetQuestion`.
     case question(questionId: Int)
     /// Read with `GetAnswer`.
     case questionAnswer(answerId: Int)
+    /// Read with `GetQuestionReminders`.
+    case questionReminders
     /// Read with `GetQuestionnaire`.
     case questionnaire(questionnaireId: Int)
+    /// Read with `ListRecentProjects`.
+    case recentProjects
     /// Read with `GetRecording`.
     case recording(recordingId: Int)
     /// Read with `GetSchedule`.
@@ -224,6 +294,8 @@ public enum ResourceAddress: Sendable, Hashable {
     case templatification(bucketId: Int, recordingId: Int, templatificationId: Int)
     /// Read with `GetTimesheetEntry`.
     case timesheetEntry(entryId: Int)
+    /// Read with `GetTimesheetReport`.
+    case timesheetReport
     /// Read with `GetTodo`.
     case todo(todoId: Int)
     /// Read with `GetTodolistOrGroup`.
@@ -244,7 +316,10 @@ extension ResourceRef {
     /// This reference's address, typed per kind.
     public var address: ResourceAddress {
         switch kind {
+        case .assignablePeople: return .assignablePeople
+        case .assignedTodos: return .assignedTodos(personId: idParam(at: 0))
         case .boost: return .boost(boostId: idParam(at: 0))
+        case .bubbleUps: return .bubbleUps
         case .calendar: return .calendar(calendarId: idParam(at: 0))
         case .campfire: return .campfire(campfireId: idParam(at: 0))
         case .campfireLine: return .campfireLine(campfireId: idParam(at: 0), lineId: idParam(at: 1))
@@ -263,6 +338,7 @@ extension ResourceRef {
         case .filing: return .filing(filingId: idParam(at: 0))
         case .folder: return .folder(folderId: idParam(at: 0))
         case .gaugeNeedle: return .gaugeNeedle(needleId: idParam(at: 0))
+        case .gauges: return .gauges
         case .googleDocument: return .googleDocument(googleDocumentId: idParam(at: 0))
         case .hillChart: return .hillChart(todosetId: idParam(at: 0))
         case .hillChartVersion: return .hillChartVersion(todosetId: idParam(at: 0), versionId: idParam(at: 1))
@@ -273,16 +349,29 @@ extension ResourceRef {
         case .message: return .message(messageId: idParam(at: 0))
         case .messageBoard: return .messageBoard(boardId: idParam(at: 0))
         case .messageType: return .messageType(bucketId: idParam(at: 0), typeId: idParam(at: 1))
+        case .myAssignments: return .myAssignments
+        case .myBookmarks: return .myBookmarks
+        case .myCompletedAssignments: return .myCompletedAssignments
+        case .myDrafts: return .myDrafts
+        case .myDueAssignments: return .myDueAssignments
         case .myNote: return .myNote
+        case .myNotifications: return .myNotifications
         case .myPreferences: return .myPreferences
+        case .myProfile: return .myProfile
+        case .overdueTodos: return .overdueTodos
         case .person: return .person(personId: idParam(at: 0))
+        case .personProgress: return .personProgress(personId: idParam(at: 0))
         case .ping: return .ping(pingId: idParam(at: 0))
+        case .progressReport: return .progressReport
         case .project: return .project(projectId: idParam(at: 0))
         case .projectConstruction: return .projectConstruction(templateId: idParam(at: 0), constructionId: idParam(at: 1))
+        case .projectTimeline: return .projectTimeline(projectId: idParam(at: 0))
         case .projectTimesheet: return .projectTimesheet(projectId: idParam(at: 0))
         case .question: return .question(questionId: idParam(at: 0))
         case .questionAnswer: return .questionAnswer(answerId: idParam(at: 0))
+        case .questionReminders: return .questionReminders
         case .questionnaire: return .questionnaire(questionnaireId: idParam(at: 0))
+        case .recentProjects: return .recentProjects
         case .recording: return .recording(recordingId: idParam(at: 0))
         case .schedule: return .schedule(scheduleId: idParam(at: 0))
         case .scheduleEntry: return .scheduleEntry(entryId: idParam(at: 0))
@@ -293,6 +382,7 @@ extension ResourceRef {
         case .templateLibraryCopy: return .templateLibraryCopy(copyId: idParam(at: 0))
         case .templatification: return .templatification(bucketId: idParam(at: 0), recordingId: idParam(at: 1), templatificationId: idParam(at: 2))
         case .timesheetEntry: return .timesheetEntry(entryId: idParam(at: 0))
+        case .timesheetReport: return .timesheetReport
         case .todo: return .todo(todoId: idParam(at: 0))
         case .todolistOrGroup: return .todolistOrGroup(id: idParam(at: 0))
         case .todoset: return .todoset(todosetId: idParam(at: 0))
@@ -306,9 +396,21 @@ extension ResourceRef {
 
 let resourceRoutes: [ResourceRoute] = [
     ResourceRoute(
+        kind: .assignablePeople, operation: "ListAssignablePeople",
+        labels: [],
+        paths: ["reports/todos/assigned"]),
+    ResourceRoute(
+        kind: .assignedTodos, operation: "GetAssignedTodos",
+        labels: [ResourceLabel(name: "personId", isDate: false)],
+        paths: ["reports/todos/assigned/{personId}"]),
+    ResourceRoute(
         kind: .boost, operation: "GetBoost",
         labels: [ResourceLabel(name: "boostId", isDate: false)],
         paths: ["boosts/{boostId}", "buckets/{bucketId}/boosts/{boostId}"]),
+    ResourceRoute(
+        kind: .bubbleUps, operation: "GetBubbleUps",
+        labels: [],
+        paths: ["my/readings/bubble_ups"]),
     ResourceRoute(
         kind: .calendar, operation: "GetCalendar",
         labels: [ResourceLabel(name: "calendarId", isDate: false)],
@@ -382,6 +484,10 @@ let resourceRoutes: [ResourceRoute] = [
         labels: [ResourceLabel(name: "needleId", isDate: false)],
         paths: ["gauge_needles/{needleId}", "projects/{bucketId}/gauge/needles/{needleId}"]),
     ResourceRoute(
+        kind: .gauges, operation: "ListGauges",
+        labels: [],
+        paths: ["reports/gauges"]),
+    ResourceRoute(
         kind: .googleDocument, operation: "GetGoogleDocument",
         labels: [ResourceLabel(name: "googleDocumentId", isDate: false)],
         paths: ["google_documents/{googleDocumentId}", "buckets/{bucketId}/google_documents/{googleDocumentId}"]),
@@ -422,21 +528,61 @@ let resourceRoutes: [ResourceRoute] = [
         labels: [ResourceLabel(name: "bucketId", isDate: false), ResourceLabel(name: "typeId", isDate: false)],
         paths: ["buckets/{bucketId}/categories/{typeId}"]),
     ResourceRoute(
+        kind: .myAssignments, operation: "GetMyAssignments",
+        labels: [],
+        paths: ["my/assignments"]),
+    ResourceRoute(
+        kind: .myBookmarks, operation: "ListMyBookmarks",
+        labels: [],
+        paths: ["my/bookmarks"]),
+    ResourceRoute(
+        kind: .myCompletedAssignments, operation: "GetMyCompletedAssignments",
+        labels: [],
+        paths: ["my/assignments/completed"]),
+    ResourceRoute(
+        kind: .myDrafts, operation: "ListMyDrafts",
+        labels: [],
+        paths: ["my/drafts"]),
+    ResourceRoute(
+        kind: .myDueAssignments, operation: "GetMyDueAssignments",
+        labels: [],
+        paths: ["my/assignments/due"]),
+    ResourceRoute(
         kind: .myNote, operation: "GetMyNote",
         labels: [],
         paths: ["my/notes", "my/navigation/notes"]),
+    ResourceRoute(
+        kind: .myNotifications, operation: "GetMyNotifications",
+        labels: [],
+        paths: ["my/readings"]),
     ResourceRoute(
         kind: .myPreferences, operation: "GetMyPreferences",
         labels: [],
         paths: ["my/preferences"]),
     ResourceRoute(
+        kind: .myProfile, operation: "GetMyProfile",
+        labels: [],
+        paths: ["my/profile"]),
+    ResourceRoute(
+        kind: .overdueTodos, operation: "GetOverdueTodos",
+        labels: [],
+        paths: ["reports/todos/overdue"]),
+    ResourceRoute(
         kind: .person, operation: "GetPerson",
         labels: [ResourceLabel(name: "personId", isDate: false)],
         paths: ["people/{personId}"]),
     ResourceRoute(
+        kind: .personProgress, operation: "GetPersonProgress",
+        labels: [ResourceLabel(name: "personId", isDate: false)],
+        paths: ["reports/users/progress/{personId}"]),
+    ResourceRoute(
         kind: .ping, operation: "GetPing",
         labels: [ResourceLabel(name: "pingId", isDate: false)],
         paths: ["circles/{pingId}"]),
+    ResourceRoute(
+        kind: .progressReport, operation: "GetProgressReport",
+        labels: [],
+        paths: ["reports/progress"]),
     ResourceRoute(
         kind: .project, operation: "GetProject",
         labels: [ResourceLabel(name: "projectId", isDate: false)],
@@ -445,6 +591,10 @@ let resourceRoutes: [ResourceRoute] = [
         kind: .projectConstruction, operation: "GetProjectConstruction",
         labels: [ResourceLabel(name: "templateId", isDate: false), ResourceLabel(name: "constructionId", isDate: false)],
         paths: ["templates/{templateId}/project_constructions/{constructionId}"]),
+    ResourceRoute(
+        kind: .projectTimeline, operation: "GetProjectTimeline",
+        labels: [ResourceLabel(name: "projectId", isDate: false)],
+        paths: ["projects/{projectId}/timeline"]),
     ResourceRoute(
         kind: .projectTimesheet, operation: "GetProjectTimesheet",
         labels: [ResourceLabel(name: "projectId", isDate: false)],
@@ -458,9 +608,17 @@ let resourceRoutes: [ResourceRoute] = [
         labels: [ResourceLabel(name: "answerId", isDate: false)],
         paths: ["question_answers/{answerId}", "buckets/{bucketId}/question_answers/{answerId}"]),
     ResourceRoute(
+        kind: .questionReminders, operation: "GetQuestionReminders",
+        labels: [],
+        paths: ["my/question_reminders"]),
+    ResourceRoute(
         kind: .questionnaire, operation: "GetQuestionnaire",
         labels: [ResourceLabel(name: "questionnaireId", isDate: false)],
         paths: ["questionnaires/{questionnaireId}", "buckets/{bucketId}/questionnaires/{questionnaireId}"]),
+    ResourceRoute(
+        kind: .recentProjects, operation: "ListRecentProjects",
+        labels: [],
+        paths: ["my/recent_projects"]),
     ResourceRoute(
         kind: .recording, operation: "GetRecording",
         labels: [ResourceLabel(name: "recordingId", isDate: false)],
@@ -501,6 +659,10 @@ let resourceRoutes: [ResourceRoute] = [
         kind: .timesheetEntry, operation: "GetTimesheetEntry",
         labels: [ResourceLabel(name: "entryId", isDate: false)],
         paths: ["timesheet_entries/{entryId}", "projects/{bucketId}/timesheet/entries/{entryId}"]),
+    ResourceRoute(
+        kind: .timesheetReport, operation: "GetTimesheetReport",
+        labels: [],
+        paths: ["reports/timesheet"]),
     ResourceRoute(
         kind: .todo, operation: "GetTodo",
         labels: [ResourceLabel(name: "todoId", isDate: false)],

@@ -4,8 +4,17 @@ package basecamp
 
 // The URL resolver's route table (SPEC.md §25): spec/resource-routes.json as Go.
 
+// ResourceKindAssignablePeople is the kind ListAssignablePeople reads.
+const ResourceKindAssignablePeople ResourceKind = "AssignablePeople"
+
+// ResourceKindAssignedTodos is the kind GetAssignedTodos reads.
+const ResourceKindAssignedTodos ResourceKind = "AssignedTodos"
+
 // ResourceKindBoost is the kind GetBoost reads.
 const ResourceKindBoost ResourceKind = "Boost"
+
+// ResourceKindBubbleUps is the kind GetBubbleUps reads.
+const ResourceKindBubbleUps ResourceKind = "BubbleUps"
 
 // ResourceKindCalendar is the kind GetCalendar reads.
 const ResourceKindCalendar ResourceKind = "Calendar"
@@ -61,6 +70,9 @@ const ResourceKindFolder ResourceKind = "Folder"
 // ResourceKindGaugeNeedle is the kind GetGaugeNeedle reads.
 const ResourceKindGaugeNeedle ResourceKind = "GaugeNeedle"
 
+// ResourceKindGauges is the kind ListGauges reads.
+const ResourceKindGauges ResourceKind = "Gauges"
+
 // ResourceKindGoogleDocument is the kind GetGoogleDocument reads.
 const ResourceKindGoogleDocument ResourceKind = "GoogleDocument"
 
@@ -91,23 +103,56 @@ const ResourceKindMessageBoard ResourceKind = "MessageBoard"
 // ResourceKindMessageType is the kind GetMessageType reads.
 const ResourceKindMessageType ResourceKind = "MessageType"
 
+// ResourceKindMyAssignments is the kind GetMyAssignments reads.
+const ResourceKindMyAssignments ResourceKind = "MyAssignments"
+
+// ResourceKindMyBookmarks is the kind ListMyBookmarks reads.
+const ResourceKindMyBookmarks ResourceKind = "MyBookmarks"
+
+// ResourceKindMyCompletedAssignments is the kind GetMyCompletedAssignments reads.
+const ResourceKindMyCompletedAssignments ResourceKind = "MyCompletedAssignments"
+
+// ResourceKindMyDrafts is the kind ListMyDrafts reads.
+const ResourceKindMyDrafts ResourceKind = "MyDrafts"
+
+// ResourceKindMyDueAssignments is the kind GetMyDueAssignments reads.
+const ResourceKindMyDueAssignments ResourceKind = "MyDueAssignments"
+
 // ResourceKindMyNote is the kind GetMyNote reads.
 const ResourceKindMyNote ResourceKind = "MyNote"
+
+// ResourceKindMyNotifications is the kind GetMyNotifications reads.
+const ResourceKindMyNotifications ResourceKind = "MyNotifications"
 
 // ResourceKindMyPreferences is the kind GetMyPreferences reads.
 const ResourceKindMyPreferences ResourceKind = "MyPreferences"
 
+// ResourceKindMyProfile is the kind GetMyProfile reads.
+const ResourceKindMyProfile ResourceKind = "MyProfile"
+
+// ResourceKindOverdueTodos is the kind GetOverdueTodos reads.
+const ResourceKindOverdueTodos ResourceKind = "OverdueTodos"
+
 // ResourceKindPerson is the kind GetPerson reads.
 const ResourceKindPerson ResourceKind = "Person"
 
+// ResourceKindPersonProgress is the kind GetPersonProgress reads.
+const ResourceKindPersonProgress ResourceKind = "PersonProgress"
+
 // ResourceKindPing is the kind GetPing reads.
 const ResourceKindPing ResourceKind = "Ping"
+
+// ResourceKindProgressReport is the kind GetProgressReport reads.
+const ResourceKindProgressReport ResourceKind = "ProgressReport"
 
 // ResourceKindProject is the kind GetProject reads.
 const ResourceKindProject ResourceKind = "Project"
 
 // ResourceKindProjectConstruction is the kind GetProjectConstruction reads.
 const ResourceKindProjectConstruction ResourceKind = "ProjectConstruction"
+
+// ResourceKindProjectTimeline is the kind GetProjectTimeline reads.
+const ResourceKindProjectTimeline ResourceKind = "ProjectTimeline"
 
 // ResourceKindProjectTimesheet is the kind GetProjectTimesheet reads.
 const ResourceKindProjectTimesheet ResourceKind = "ProjectTimesheet"
@@ -118,8 +163,14 @@ const ResourceKindQuestion ResourceKind = "Question"
 // ResourceKindQuestionAnswer is the kind GetAnswer reads.
 const ResourceKindQuestionAnswer ResourceKind = "QuestionAnswer"
 
+// ResourceKindQuestionReminders is the kind GetQuestionReminders reads.
+const ResourceKindQuestionReminders ResourceKind = "QuestionReminders"
+
 // ResourceKindQuestionnaire is the kind GetQuestionnaire reads.
 const ResourceKindQuestionnaire ResourceKind = "Questionnaire"
+
+// ResourceKindRecentProjects is the kind ListRecentProjects reads.
+const ResourceKindRecentProjects ResourceKind = "RecentProjects"
 
 // ResourceKindRecording is the kind GetRecording reads.
 const ResourceKindRecording ResourceKind = "Recording"
@@ -151,6 +202,9 @@ const ResourceKindTemplatification ResourceKind = "Templatification"
 // ResourceKindTimesheetEntry is the kind GetTimesheetEntry reads.
 const ResourceKindTimesheetEntry ResourceKind = "TimesheetEntry"
 
+// ResourceKindTimesheetReport is the kind GetTimesheetReport reads.
+const ResourceKindTimesheetReport ResourceKind = "TimesheetReport"
+
 // ResourceKindTodo is the kind GetTodo reads.
 const ResourceKindTodo ResourceKind = "Todo"
 
@@ -173,7 +227,10 @@ const ResourceKindVault ResourceKind = "Vault"
 const ResourceKindWebhook ResourceKind = "Webhook"
 
 var resourceRoutes = []resourceRoute{
+	{kind: ResourceKindAssignablePeople, operation: "ListAssignablePeople", labels: []resourceLabel{}, paths: []string{"reports/todos/assigned"}},
+	{kind: ResourceKindAssignedTodos, operation: "GetAssignedTodos", labels: []resourceLabel{{name: "personId", date: false}}, paths: []string{"reports/todos/assigned/{personId}"}},
 	{kind: ResourceKindBoost, operation: "GetBoost", labels: []resourceLabel{{name: "boostId", date: false}}, paths: []string{"boosts/{boostId}", "buckets/{bucketId}/boosts/{boostId}"}},
+	{kind: ResourceKindBubbleUps, operation: "GetBubbleUps", labels: []resourceLabel{}, paths: []string{"my/readings/bubble_ups"}},
 	{kind: ResourceKindCalendar, operation: "GetCalendar", labels: []resourceLabel{{name: "calendarId", date: false}}, paths: []string{"calendars/{calendarId}"}},
 	{kind: ResourceKindCampfire, operation: "GetCampfire", labels: []resourceLabel{{name: "campfireId", date: false}}, paths: []string{"chats/{campfireId}", "buckets/{bucketId}/chats/{campfireId}"}},
 	{kind: ResourceKindCampfireLine, operation: "GetCampfireLine", labels: []resourceLabel{{name: "campfireId", date: false}, {name: "lineId", date: false}}, paths: []string{"chats/{campfireId}/lines/{lineId}", "buckets/{bucketId}/chats/{campfireId}/lines/{lineId}", "buckets/{bucketId}/chats/{campfireId}@{lineId}"}},
@@ -192,6 +249,7 @@ var resourceRoutes = []resourceRoute{
 	{kind: ResourceKindFiling, operation: "GetFiling", labels: []resourceLabel{{name: "filingId", date: false}}, paths: []string{"filings/{filingId}"}},
 	{kind: ResourceKindFolder, operation: "GetFolder", labels: []resourceLabel{{name: "folderId", date: false}}, paths: []string{"stacks/{folderId}"}},
 	{kind: ResourceKindGaugeNeedle, operation: "GetGaugeNeedle", labels: []resourceLabel{{name: "needleId", date: false}}, paths: []string{"gauge_needles/{needleId}", "projects/{bucketId}/gauge/needles/{needleId}"}},
+	{kind: ResourceKindGauges, operation: "ListGauges", labels: []resourceLabel{}, paths: []string{"reports/gauges"}},
 	{kind: ResourceKindGoogleDocument, operation: "GetGoogleDocument", labels: []resourceLabel{{name: "googleDocumentId", date: false}}, paths: []string{"google_documents/{googleDocumentId}", "buckets/{bucketId}/google_documents/{googleDocumentId}"}},
 	{kind: ResourceKindHillChart, operation: "GetHillChart", labels: []resourceLabel{{name: "todosetId", date: false}}, paths: []string{"todosets/{todosetId}/hill", "buckets/{bucketId}/todosets/{todosetId}/hill"}},
 	{kind: ResourceKindHillChartVersion, operation: "GetHillChartVersion", labels: []resourceLabel{{name: "todosetId", date: false}, {name: "versionId", date: false}}, paths: []string{"todosets/{todosetId}/hills/versions/{versionId}", "buckets/{bucketId}/todosets/{todosetId}/hills/versions/{versionId}"}},
@@ -202,16 +260,29 @@ var resourceRoutes = []resourceRoute{
 	{kind: ResourceKindMessage, operation: "GetMessage", labels: []resourceLabel{{name: "messageId", date: false}}, paths: []string{"messages/{messageId}", "buckets/{bucketId}/messages/{messageId}"}},
 	{kind: ResourceKindMessageBoard, operation: "GetMessageBoard", labels: []resourceLabel{{name: "boardId", date: false}}, paths: []string{"message_boards/{boardId}", "buckets/{bucketId}/message_boards/{boardId}"}},
 	{kind: ResourceKindMessageType, operation: "GetMessageType", labels: []resourceLabel{{name: "bucketId", date: false}, {name: "typeId", date: false}}, paths: []string{"buckets/{bucketId}/categories/{typeId}"}},
+	{kind: ResourceKindMyAssignments, operation: "GetMyAssignments", labels: []resourceLabel{}, paths: []string{"my/assignments"}},
+	{kind: ResourceKindMyBookmarks, operation: "ListMyBookmarks", labels: []resourceLabel{}, paths: []string{"my/bookmarks"}},
+	{kind: ResourceKindMyCompletedAssignments, operation: "GetMyCompletedAssignments", labels: []resourceLabel{}, paths: []string{"my/assignments/completed"}},
+	{kind: ResourceKindMyDrafts, operation: "ListMyDrafts", labels: []resourceLabel{}, paths: []string{"my/drafts"}},
+	{kind: ResourceKindMyDueAssignments, operation: "GetMyDueAssignments", labels: []resourceLabel{}, paths: []string{"my/assignments/due"}},
 	{kind: ResourceKindMyNote, operation: "GetMyNote", labels: []resourceLabel{}, paths: []string{"my/notes", "my/navigation/notes"}},
+	{kind: ResourceKindMyNotifications, operation: "GetMyNotifications", labels: []resourceLabel{}, paths: []string{"my/readings"}},
 	{kind: ResourceKindMyPreferences, operation: "GetMyPreferences", labels: []resourceLabel{}, paths: []string{"my/preferences"}},
+	{kind: ResourceKindMyProfile, operation: "GetMyProfile", labels: []resourceLabel{}, paths: []string{"my/profile"}},
+	{kind: ResourceKindOverdueTodos, operation: "GetOverdueTodos", labels: []resourceLabel{}, paths: []string{"reports/todos/overdue"}},
 	{kind: ResourceKindPerson, operation: "GetPerson", labels: []resourceLabel{{name: "personId", date: false}}, paths: []string{"people/{personId}"}},
+	{kind: ResourceKindPersonProgress, operation: "GetPersonProgress", labels: []resourceLabel{{name: "personId", date: false}}, paths: []string{"reports/users/progress/{personId}"}},
 	{kind: ResourceKindPing, operation: "GetPing", labels: []resourceLabel{{name: "pingId", date: false}}, paths: []string{"circles/{pingId}"}},
+	{kind: ResourceKindProgressReport, operation: "GetProgressReport", labels: []resourceLabel{}, paths: []string{"reports/progress"}},
 	{kind: ResourceKindProject, operation: "GetProject", labels: []resourceLabel{{name: "projectId", date: false}}, paths: []string{"projects/{projectId}"}},
 	{kind: ResourceKindProjectConstruction, operation: "GetProjectConstruction", labels: []resourceLabel{{name: "templateId", date: false}, {name: "constructionId", date: false}}, paths: []string{"templates/{templateId}/project_constructions/{constructionId}"}},
+	{kind: ResourceKindProjectTimeline, operation: "GetProjectTimeline", labels: []resourceLabel{{name: "projectId", date: false}}, paths: []string{"projects/{projectId}/timeline"}},
 	{kind: ResourceKindProjectTimesheet, operation: "GetProjectTimesheet", labels: []resourceLabel{{name: "projectId", date: false}}, paths: []string{"projects/{projectId}/timesheet"}},
 	{kind: ResourceKindQuestion, operation: "GetQuestion", labels: []resourceLabel{{name: "questionId", date: false}}, paths: []string{"questions/{questionId}", "buckets/{bucketId}/questions/{questionId}"}},
 	{kind: ResourceKindQuestionAnswer, operation: "GetAnswer", labels: []resourceLabel{{name: "answerId", date: false}}, paths: []string{"question_answers/{answerId}", "buckets/{bucketId}/question_answers/{answerId}"}},
+	{kind: ResourceKindQuestionReminders, operation: "GetQuestionReminders", labels: []resourceLabel{}, paths: []string{"my/question_reminders"}},
 	{kind: ResourceKindQuestionnaire, operation: "GetQuestionnaire", labels: []resourceLabel{{name: "questionnaireId", date: false}}, paths: []string{"questionnaires/{questionnaireId}", "buckets/{bucketId}/questionnaires/{questionnaireId}"}},
+	{kind: ResourceKindRecentProjects, operation: "ListRecentProjects", labels: []resourceLabel{}, paths: []string{"my/recent_projects"}},
 	{kind: ResourceKindRecording, operation: "GetRecording", labels: []resourceLabel{{name: "recordingId", date: false}}, paths: []string{"recordings/{recordingId}", "buckets/{bucketId}/recordings/{recordingId}", "circles/{bucketId}@{recordingId}"}},
 	{kind: ResourceKindSchedule, operation: "GetSchedule", labels: []resourceLabel{{name: "scheduleId", date: false}}, paths: []string{"schedules/{scheduleId}", "buckets/{bucketId}/schedules/{scheduleId}"}},
 	{kind: ResourceKindScheduleEntry, operation: "GetScheduleEntry", labels: []resourceLabel{{name: "entryId", date: false}}, paths: []string{"schedule_entries/{entryId}", "buckets/{bucketId}/schedule_entries/{entryId}"}},
@@ -222,6 +293,7 @@ var resourceRoutes = []resourceRoute{
 	{kind: ResourceKindTemplateLibraryCopy, operation: "GetTemplateLibraryCopy", labels: []resourceLabel{{name: "copyId", date: false}}, paths: []string{"template_library/copies/{copyId}"}},
 	{kind: ResourceKindTemplatification, operation: "GetTemplatification", labels: []resourceLabel{{name: "bucketId", date: false}, {name: "recordingId", date: false}, {name: "templatificationId", date: false}}, paths: []string{"buckets/{bucketId}/recordings/{recordingId}/templatifications/{templatificationId}"}},
 	{kind: ResourceKindTimesheetEntry, operation: "GetTimesheetEntry", labels: []resourceLabel{{name: "entryId", date: false}}, paths: []string{"timesheet_entries/{entryId}", "projects/{bucketId}/timesheet/entries/{entryId}"}},
+	{kind: ResourceKindTimesheetReport, operation: "GetTimesheetReport", labels: []resourceLabel{}, paths: []string{"reports/timesheet"}},
 	{kind: ResourceKindTodo, operation: "GetTodo", labels: []resourceLabel{{name: "todoId", date: false}}, paths: []string{"todos/{todoId}", "buckets/{bucketId}/todos/{todoId}"}},
 	{kind: ResourceKindTodolistOrGroup, operation: "GetTodolistOrGroup", labels: []resourceLabel{{name: "id", date: false}}, paths: []string{"todolists/{id}", "buckets/{bucketId}/todolists/{id}"}},
 	{kind: ResourceKindTodoset, operation: "GetTodoset", labels: []resourceLabel{{name: "todosetId", date: false}}, paths: []string{"todosets/{todosetId}", "buckets/{bucketId}/todosets/{todosetId}"}},

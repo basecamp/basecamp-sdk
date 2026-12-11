@@ -13,6 +13,22 @@ what wrong behaviour you get if you ignore one. This file is that half.
 
 # Unreleased
 
+### The URL resolver reads my pages, reports and a project's timeline
+
+`resolveUrl` now resolves the account pages whose whole content one read
+answers at the same path (SPEC.md §25 "Account pages"): the caller's own pages
+under `my/` (`my/profile`, `my/assignments`, `my/readings`, …), the
+reports under `reports/` (`reports/todos/overdue`,
+`reports/todos/assigned/:person_id`, `reports/users/progress/:person_id`, …)
+and `projects/:id/timeline`. Each was `Unrecognized` and is now a `Resource`
+naming its read. The new kinds are `MyProfile`, `MyAssignments`, `MyCompletedAssignments`, `MyDueAssignments`, `MyBookmarks`, `MyDrafts`, `QuestionReminders`, `MyNotifications`, `BubbleUps`, `RecentProjects`, `Gauges`, `ProgressReport`, `TimesheetReport`, `AssignablePeople`, `AssignedTodos`, `OverdueTodos`, `PersonProgress`, `ProjectTimeline`.
+
+Additive, except for code that switches over the kinds exhaustively: Swift's
+`ResourceKind` and `ResourceAddress`, Kotlin's `ResourceKind` and Rust's
+kind enum gain these cases, so a `switch` or `when` with no default stops
+compiling until it handles them or adds one. Code that treated one of these
+URLs as `Unrecognized` now gets the read.
+
 ### The executor conformance suite checks redirects and stored answers
 
 The executor conformance suite in every SDK has three new cases (SPEC §13

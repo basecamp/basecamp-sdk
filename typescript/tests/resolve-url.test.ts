@@ -61,7 +61,7 @@ describe("resolveUrl base-URL conformance (conformance/vectors/url-resolution-ba
 
 describe("resolveUrl conformance (conformance/vectors/url-resolution.json)", () => {
   it("has the cases", () => {
-    expect(vectors.cases.length).toBe(410);
+    expect(vectors.cases.length).toBe(452);
   });
 
   it.each(vectors.cases.map((c) => [c.name, c] as const))("%s", (_name, c) => {

@@ -8,8 +8,14 @@ package com.basecamp.sdk
  * the generated operation that reads it.
  */
 enum class ResourceKind(val operation: String) {
+    /** Read by `ListAssignablePeople`. */
+    AssignablePeople("ListAssignablePeople"),
+    /** Read by `GetAssignedTodos`. */
+    AssignedTodos("GetAssignedTodos"),
     /** Read by `GetBoost`. */
     Boost("GetBoost"),
+    /** Read by `GetBubbleUps`. */
+    BubbleUps("GetBubbleUps"),
     /** Read by `GetCalendar`. */
     Calendar("GetCalendar"),
     /** Read by `GetCampfire`. */
@@ -46,6 +52,8 @@ enum class ResourceKind(val operation: String) {
     Folder("GetFolder"),
     /** Read by `GetGaugeNeedle`. */
     GaugeNeedle("GetGaugeNeedle"),
+    /** Read by `ListGauges`. */
+    Gauges("ListGauges"),
     /** Read by `GetGoogleDocument`. */
     GoogleDocument("GetGoogleDocument"),
     /** Read by `GetHillChart`. */
@@ -66,26 +74,52 @@ enum class ResourceKind(val operation: String) {
     MessageBoard("GetMessageBoard"),
     /** Read by `GetMessageType`. */
     MessageType("GetMessageType"),
+    /** Read by `GetMyAssignments`. */
+    MyAssignments("GetMyAssignments"),
+    /** Read by `ListMyBookmarks`. */
+    MyBookmarks("ListMyBookmarks"),
+    /** Read by `GetMyCompletedAssignments`. */
+    MyCompletedAssignments("GetMyCompletedAssignments"),
+    /** Read by `ListMyDrafts`. */
+    MyDrafts("ListMyDrafts"),
+    /** Read by `GetMyDueAssignments`. */
+    MyDueAssignments("GetMyDueAssignments"),
     /** Read by `GetMyNote`. */
     MyNote("GetMyNote"),
+    /** Read by `GetMyNotifications`. */
+    MyNotifications("GetMyNotifications"),
     /** Read by `GetMyPreferences`. */
     MyPreferences("GetMyPreferences"),
+    /** Read by `GetMyProfile`. */
+    MyProfile("GetMyProfile"),
+    /** Read by `GetOverdueTodos`. */
+    OverdueTodos("GetOverdueTodos"),
     /** Read by `GetPerson`. */
     Person("GetPerson"),
+    /** Read by `GetPersonProgress`. */
+    PersonProgress("GetPersonProgress"),
     /** Read by `GetPing`. */
     Ping("GetPing"),
+    /** Read by `GetProgressReport`. */
+    ProgressReport("GetProgressReport"),
     /** Read by `GetProject`. */
     Project("GetProject"),
     /** Read by `GetProjectConstruction`. */
     ProjectConstruction("GetProjectConstruction"),
+    /** Read by `GetProjectTimeline`. */
+    ProjectTimeline("GetProjectTimeline"),
     /** Read by `GetProjectTimesheet`. */
     ProjectTimesheet("GetProjectTimesheet"),
     /** Read by `GetQuestion`. */
     Question("GetQuestion"),
     /** Read by `GetAnswer`. */
     QuestionAnswer("GetAnswer"),
+    /** Read by `GetQuestionReminders`. */
+    QuestionReminders("GetQuestionReminders"),
     /** Read by `GetQuestionnaire`. */
     Questionnaire("GetQuestionnaire"),
+    /** Read by `ListRecentProjects`. */
+    RecentProjects("ListRecentProjects"),
     /** Read by `GetRecording`. */
     Recording("GetRecording"),
     /** Read by `GetSchedule`. */
@@ -106,6 +140,8 @@ enum class ResourceKind(val operation: String) {
     Templatification("GetTemplatification"),
     /** Read by `GetTimesheetEntry`. */
     TimesheetEntry("GetTimesheetEntry"),
+    /** Read by `GetTimesheetReport`. */
+    TimesheetReport("GetTimesheetReport"),
     /** Read by `GetTodo`. */
     Todo("GetTodo"),
     /** Read by `GetTodolistOrGroup`. */
@@ -124,7 +160,10 @@ enum class ResourceKind(val operation: String) {
 
 /** The URL resolver's route table (SPEC.md §25): spec/resource-routes.json as Kotlin. */
 internal val resourceRoutes: List<ResourceRoute> = listOf(
+    ResourceRoute(ResourceKind.AssignablePeople, listOf(), listOf("reports/todos/assigned")),
+    ResourceRoute(ResourceKind.AssignedTodos, listOf(ResourceLabel("personId", date = false)), listOf("reports/todos/assigned/{personId}")),
     ResourceRoute(ResourceKind.Boost, listOf(ResourceLabel("boostId", date = false)), listOf("boosts/{boostId}", "buckets/{bucketId}/boosts/{boostId}")),
+    ResourceRoute(ResourceKind.BubbleUps, listOf(), listOf("my/readings/bubble_ups")),
     ResourceRoute(ResourceKind.Calendar, listOf(ResourceLabel("calendarId", date = false)), listOf("calendars/{calendarId}")),
     ResourceRoute(ResourceKind.Campfire, listOf(ResourceLabel("campfireId", date = false)), listOf("chats/{campfireId}", "buckets/{bucketId}/chats/{campfireId}")),
     ResourceRoute(ResourceKind.CampfireLine, listOf(ResourceLabel("campfireId", date = false), ResourceLabel("lineId", date = false)), listOf("chats/{campfireId}/lines/{lineId}", "buckets/{bucketId}/chats/{campfireId}/lines/{lineId}", "buckets/{bucketId}/chats/{campfireId}@{lineId}")),
@@ -143,6 +182,7 @@ internal val resourceRoutes: List<ResourceRoute> = listOf(
     ResourceRoute(ResourceKind.Filing, listOf(ResourceLabel("filingId", date = false)), listOf("filings/{filingId}")),
     ResourceRoute(ResourceKind.Folder, listOf(ResourceLabel("folderId", date = false)), listOf("stacks/{folderId}")),
     ResourceRoute(ResourceKind.GaugeNeedle, listOf(ResourceLabel("needleId", date = false)), listOf("gauge_needles/{needleId}", "projects/{bucketId}/gauge/needles/{needleId}")),
+    ResourceRoute(ResourceKind.Gauges, listOf(), listOf("reports/gauges")),
     ResourceRoute(ResourceKind.GoogleDocument, listOf(ResourceLabel("googleDocumentId", date = false)), listOf("google_documents/{googleDocumentId}", "buckets/{bucketId}/google_documents/{googleDocumentId}")),
     ResourceRoute(ResourceKind.HillChart, listOf(ResourceLabel("todosetId", date = false)), listOf("todosets/{todosetId}/hill", "buckets/{bucketId}/todosets/{todosetId}/hill")),
     ResourceRoute(ResourceKind.HillChartVersion, listOf(ResourceLabel("todosetId", date = false), ResourceLabel("versionId", date = false)), listOf("todosets/{todosetId}/hills/versions/{versionId}", "buckets/{bucketId}/todosets/{todosetId}/hills/versions/{versionId}")),
@@ -153,16 +193,29 @@ internal val resourceRoutes: List<ResourceRoute> = listOf(
     ResourceRoute(ResourceKind.Message, listOf(ResourceLabel("messageId", date = false)), listOf("messages/{messageId}", "buckets/{bucketId}/messages/{messageId}")),
     ResourceRoute(ResourceKind.MessageBoard, listOf(ResourceLabel("boardId", date = false)), listOf("message_boards/{boardId}", "buckets/{bucketId}/message_boards/{boardId}")),
     ResourceRoute(ResourceKind.MessageType, listOf(ResourceLabel("bucketId", date = false), ResourceLabel("typeId", date = false)), listOf("buckets/{bucketId}/categories/{typeId}")),
+    ResourceRoute(ResourceKind.MyAssignments, listOf(), listOf("my/assignments")),
+    ResourceRoute(ResourceKind.MyBookmarks, listOf(), listOf("my/bookmarks")),
+    ResourceRoute(ResourceKind.MyCompletedAssignments, listOf(), listOf("my/assignments/completed")),
+    ResourceRoute(ResourceKind.MyDrafts, listOf(), listOf("my/drafts")),
+    ResourceRoute(ResourceKind.MyDueAssignments, listOf(), listOf("my/assignments/due")),
     ResourceRoute(ResourceKind.MyNote, listOf(), listOf("my/notes", "my/navigation/notes")),
+    ResourceRoute(ResourceKind.MyNotifications, listOf(), listOf("my/readings")),
     ResourceRoute(ResourceKind.MyPreferences, listOf(), listOf("my/preferences")),
+    ResourceRoute(ResourceKind.MyProfile, listOf(), listOf("my/profile")),
+    ResourceRoute(ResourceKind.OverdueTodos, listOf(), listOf("reports/todos/overdue")),
     ResourceRoute(ResourceKind.Person, listOf(ResourceLabel("personId", date = false)), listOf("people/{personId}")),
+    ResourceRoute(ResourceKind.PersonProgress, listOf(ResourceLabel("personId", date = false)), listOf("reports/users/progress/{personId}")),
     ResourceRoute(ResourceKind.Ping, listOf(ResourceLabel("pingId", date = false)), listOf("circles/{pingId}")),
+    ResourceRoute(ResourceKind.ProgressReport, listOf(), listOf("reports/progress")),
     ResourceRoute(ResourceKind.Project, listOf(ResourceLabel("projectId", date = false)), listOf("projects/{projectId}")),
     ResourceRoute(ResourceKind.ProjectConstruction, listOf(ResourceLabel("templateId", date = false), ResourceLabel("constructionId", date = false)), listOf("templates/{templateId}/project_constructions/{constructionId}")),
+    ResourceRoute(ResourceKind.ProjectTimeline, listOf(ResourceLabel("projectId", date = false)), listOf("projects/{projectId}/timeline")),
     ResourceRoute(ResourceKind.ProjectTimesheet, listOf(ResourceLabel("projectId", date = false)), listOf("projects/{projectId}/timesheet")),
     ResourceRoute(ResourceKind.Question, listOf(ResourceLabel("questionId", date = false)), listOf("questions/{questionId}", "buckets/{bucketId}/questions/{questionId}")),
     ResourceRoute(ResourceKind.QuestionAnswer, listOf(ResourceLabel("answerId", date = false)), listOf("question_answers/{answerId}", "buckets/{bucketId}/question_answers/{answerId}")),
+    ResourceRoute(ResourceKind.QuestionReminders, listOf(), listOf("my/question_reminders")),
     ResourceRoute(ResourceKind.Questionnaire, listOf(ResourceLabel("questionnaireId", date = false)), listOf("questionnaires/{questionnaireId}", "buckets/{bucketId}/questionnaires/{questionnaireId}")),
+    ResourceRoute(ResourceKind.RecentProjects, listOf(), listOf("my/recent_projects")),
     ResourceRoute(ResourceKind.Recording, listOf(ResourceLabel("recordingId", date = false)), listOf("recordings/{recordingId}", "buckets/{bucketId}/recordings/{recordingId}", "circles/{bucketId}@{recordingId}")),
     ResourceRoute(ResourceKind.Schedule, listOf(ResourceLabel("scheduleId", date = false)), listOf("schedules/{scheduleId}", "buckets/{bucketId}/schedules/{scheduleId}")),
     ResourceRoute(ResourceKind.ScheduleEntry, listOf(ResourceLabel("entryId", date = false)), listOf("schedule_entries/{entryId}", "buckets/{bucketId}/schedule_entries/{entryId}")),
@@ -173,6 +226,7 @@ internal val resourceRoutes: List<ResourceRoute> = listOf(
     ResourceRoute(ResourceKind.TemplateLibraryCopy, listOf(ResourceLabel("copyId", date = false)), listOf("template_library/copies/{copyId}")),
     ResourceRoute(ResourceKind.Templatification, listOf(ResourceLabel("bucketId", date = false), ResourceLabel("recordingId", date = false), ResourceLabel("templatificationId", date = false)), listOf("buckets/{bucketId}/recordings/{recordingId}/templatifications/{templatificationId}")),
     ResourceRoute(ResourceKind.TimesheetEntry, listOf(ResourceLabel("entryId", date = false)), listOf("timesheet_entries/{entryId}", "projects/{bucketId}/timesheet/entries/{entryId}")),
+    ResourceRoute(ResourceKind.TimesheetReport, listOf(), listOf("reports/timesheet")),
     ResourceRoute(ResourceKind.Todo, listOf(ResourceLabel("todoId", date = false)), listOf("todos/{todoId}", "buckets/{bucketId}/todos/{todoId}")),
     ResourceRoute(ResourceKind.TodolistOrGroup, listOf(ResourceLabel("id", date = false)), listOf("todolists/{id}", "buckets/{bucketId}/todolists/{id}")),
     ResourceRoute(ResourceKind.Todoset, listOf(ResourceLabel("todosetId", date = false)), listOf("todosets/{todosetId}", "buckets/{bucketId}/todosets/{todosetId}")),

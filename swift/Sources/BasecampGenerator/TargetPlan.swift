@@ -91,6 +91,14 @@ let compositeTargets: [(name: String, sources: [String], dependencies: [String])
     (urlResolutionTargetName, ["Generated/" + resourceRoutesFileName, "URLResolution.swift"], []),
 ]
 
+/// Composites held to BasecampSDKCore alone, as core is: the URL resolver, so
+/// a deep-link router links no service it does not read (SPEC §25). Their scan
+/// reads no member access, since the route table's `.gauges` or
+/// `.myAssignments` is a ResourceKind case and not that service's accessor,
+/// and naming a service's class or a model outside core is refused rather
+/// than turned into a dependency.
+let coreOnlyComposites: Set<String> = [urlResolutionTargetName]
+
 /// Hand-written sources of the umbrella module.
 let umbrellaHandWrittenSources = ["Umbrella.swift"]
 
@@ -310,7 +318,8 @@ func planTargets(
     serviceHandWrittenSources: [String: [String]] = serviceHandWrittenSources,
     compositeTargets: [(name: String, sources: [String], dependencies: [String])] = compositeTargets,
     umbrellaHandWrittenSources: [String] = umbrellaHandWrittenSources,
-    serviceDependencies: [String: [String]] = serviceDependencies
+    serviceDependencies: [String: [String]] = serviceDependencies,
+    coreOnlyComposites: Set<String> = coreOnlyComposites
 ) throws -> [PlannedTarget] {
     let modelNames = Set(models.keys)
     let serviceNames = services.keys.sorted()
@@ -521,18 +530,24 @@ func planTargets(
     for target in planned { declare(target) }
 
     for composite in compositeTargets {
+        let coreOnly = coreOnlyComposites.contains(composite.name)
         var deps = Set(composite.dependencies)
         for file in composite.sources {
             let code = handWritten[file]!
             let tokens = codeTokens(code)
             for service in tokens.compactMap({ classToService[$0] }) { deps.insert(serviceTargetName(service)) }
-            for service in memberTokens(code).compactMap({ accessorToService[$0] }) { deps.insert(serviceTargetName(service)) }
+            if !coreOnly {
+                for service in memberTokens(code).compactMap({ accessorToService[$0] }) { deps.insert(serviceTargetName(service)) }
+            }
             for model in tokens.intersection(modelNames) {
                 if let target = home[model] { deps.insert(target) }
             }
         }
         deps.remove(composite.name)
         deps.remove(coreTargetName)
+        if coreOnly, let dep = deps.sorted().first {
+            throw TargetPlanError(description: "\(composite.name) depends on \(coreTargetName) alone, but its sources name what \(dep) holds. Keep it out of them, or take \(composite.name) out of coreOnlyComposites in TargetPlan.swift")
+        }
         targets.append(PlannedTarget(
             name: composite.name, sources: composite.sources.sorted(),
             dependencies: [coreTargetName] + deps.sorted()))

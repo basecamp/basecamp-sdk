@@ -106,7 +106,7 @@ def test_conformance_async_client(case):
 
 
 def test_vectors_are_all_here():
-    assert len(VECTORS["cases"]) == 410
+    assert len(VECTORS["cases"]) == 452
 
 
 def test_emitted_table_matches_the_spec_table():
@@ -190,7 +190,7 @@ def test_results_are_frozen_and_hashable():
 def test_outcomes_match():
     account = _account()
     assert isinstance(account.resolve_url("https://3.basecamp.com/7654321/todos/1"), ResolvedOtherAccount)
-    assert isinstance(account.resolve_url("https://3.basecamp.com/1234567/my/assignments"), ResolvedUnrecognized)
+    assert isinstance(account.resolve_url("https://3.basecamp.com/1234567/my/settings"), ResolvedUnrecognized)
     assert isinstance(account.resolve_url("https://example.com/1234567/todos/1"), ResolvedForeign)
     assert isinstance(account.resolve_url("not a url"), ResolvedInvalid)
     assert isinstance(account.resolve_url(None), ResolvedInvalid)  # type: ignore[arg-type]

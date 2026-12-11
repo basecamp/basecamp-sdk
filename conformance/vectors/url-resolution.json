@@ -1686,6 +1686,60 @@
       }
     },
     {
+      "name": "table AssignablePeople reports/todos/assigned",
+      "url": "https://3.basecampapi.com/1234567/reports/todos/assigned",
+      "expect": {
+        "outcome": "resource",
+        "kind": "AssignablePeople",
+        "operation": "ListAssignablePeople",
+        "account_id": "1234567",
+        "params": []
+      }
+    },
+    {
+      "name": "table AssignablePeople reports/todos/assigned.json",
+      "url": "https://3.basecampapi.com/1234567/reports/todos/assigned.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "AssignablePeople",
+        "operation": "ListAssignablePeople",
+        "account_id": "1234567",
+        "params": []
+      }
+    },
+    {
+      "name": "table AssignedTodos reports/todos/assigned/{personId}",
+      "url": "https://3.basecampapi.com/1234567/reports/todos/assigned/2000001",
+      "expect": {
+        "outcome": "resource",
+        "kind": "AssignedTodos",
+        "operation": "GetAssignedTodos",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "personId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table AssignedTodos reports/todos/assigned/{personId}.json",
+      "url": "https://3.basecampapi.com/1234567/reports/todos/assigned/2000001.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "AssignedTodos",
+        "operation": "GetAssignedTodos",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "personId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
       "name": "table Boost boosts/{boostId}",
       "url": "https://3.basecampapi.com/1234567/boosts/2000001",
       "expect": {
@@ -1749,6 +1803,28 @@
             "value": 2000002
           }
         ]
+      }
+    },
+    {
+      "name": "table BubbleUps my/readings/bubble_ups",
+      "url": "https://3.basecampapi.com/1234567/my/readings/bubble_ups",
+      "expect": {
+        "outcome": "resource",
+        "kind": "BubbleUps",
+        "operation": "GetBubbleUps",
+        "account_id": "1234567",
+        "params": []
+      }
+    },
+    {
+      "name": "table BubbleUps my/readings/bubble_ups.json",
+      "url": "https://3.basecampapi.com/1234567/my/readings/bubble_ups.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "BubbleUps",
+        "operation": "GetBubbleUps",
+        "account_id": "1234567",
+        "params": []
       }
     },
     {
@@ -2851,6 +2927,28 @@
       }
     },
     {
+      "name": "table Gauges reports/gauges",
+      "url": "https://3.basecampapi.com/1234567/reports/gauges",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Gauges",
+        "operation": "ListGauges",
+        "account_id": "1234567",
+        "params": []
+      }
+    },
+    {
+      "name": "table Gauges reports/gauges.json",
+      "url": "https://3.basecampapi.com/1234567/reports/gauges.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "Gauges",
+        "operation": "ListGauges",
+        "account_id": "1234567",
+        "params": []
+      }
+    },
+    {
       "name": "table GoogleDocument google_documents/{googleDocumentId}",
       "url": "https://3.basecampapi.com/1234567/google_documents/2000001",
       "expect": {
@@ -3519,6 +3617,116 @@
       }
     },
     {
+      "name": "table MyAssignments my/assignments",
+      "url": "https://3.basecampapi.com/1234567/my/assignments",
+      "expect": {
+        "outcome": "resource",
+        "kind": "MyAssignments",
+        "operation": "GetMyAssignments",
+        "account_id": "1234567",
+        "params": []
+      }
+    },
+    {
+      "name": "table MyAssignments my/assignments.json",
+      "url": "https://3.basecampapi.com/1234567/my/assignments.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "MyAssignments",
+        "operation": "GetMyAssignments",
+        "account_id": "1234567",
+        "params": []
+      }
+    },
+    {
+      "name": "table MyBookmarks my/bookmarks",
+      "url": "https://3.basecampapi.com/1234567/my/bookmarks",
+      "expect": {
+        "outcome": "resource",
+        "kind": "MyBookmarks",
+        "operation": "ListMyBookmarks",
+        "account_id": "1234567",
+        "params": []
+      }
+    },
+    {
+      "name": "table MyBookmarks my/bookmarks.json",
+      "url": "https://3.basecampapi.com/1234567/my/bookmarks.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "MyBookmarks",
+        "operation": "ListMyBookmarks",
+        "account_id": "1234567",
+        "params": []
+      }
+    },
+    {
+      "name": "table MyCompletedAssignments my/assignments/completed",
+      "url": "https://3.basecampapi.com/1234567/my/assignments/completed",
+      "expect": {
+        "outcome": "resource",
+        "kind": "MyCompletedAssignments",
+        "operation": "GetMyCompletedAssignments",
+        "account_id": "1234567",
+        "params": []
+      }
+    },
+    {
+      "name": "table MyCompletedAssignments my/assignments/completed.json",
+      "url": "https://3.basecampapi.com/1234567/my/assignments/completed.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "MyCompletedAssignments",
+        "operation": "GetMyCompletedAssignments",
+        "account_id": "1234567",
+        "params": []
+      }
+    },
+    {
+      "name": "table MyDrafts my/drafts",
+      "url": "https://3.basecampapi.com/1234567/my/drafts",
+      "expect": {
+        "outcome": "resource",
+        "kind": "MyDrafts",
+        "operation": "ListMyDrafts",
+        "account_id": "1234567",
+        "params": []
+      }
+    },
+    {
+      "name": "table MyDrafts my/drafts.json",
+      "url": "https://3.basecampapi.com/1234567/my/drafts.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "MyDrafts",
+        "operation": "ListMyDrafts",
+        "account_id": "1234567",
+        "params": []
+      }
+    },
+    {
+      "name": "table MyDueAssignments my/assignments/due",
+      "url": "https://3.basecampapi.com/1234567/my/assignments/due",
+      "expect": {
+        "outcome": "resource",
+        "kind": "MyDueAssignments",
+        "operation": "GetMyDueAssignments",
+        "account_id": "1234567",
+        "params": []
+      }
+    },
+    {
+      "name": "table MyDueAssignments my/assignments/due.json",
+      "url": "https://3.basecampapi.com/1234567/my/assignments/due.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "MyDueAssignments",
+        "operation": "GetMyDueAssignments",
+        "account_id": "1234567",
+        "params": []
+      }
+    },
+    {
       "name": "table MyNote my/notes",
       "url": "https://3.basecampapi.com/1234567/my/notes",
       "expect": {
@@ -3563,6 +3771,28 @@
       }
     },
     {
+      "name": "table MyNotifications my/readings",
+      "url": "https://3.basecampapi.com/1234567/my/readings",
+      "expect": {
+        "outcome": "resource",
+        "kind": "MyNotifications",
+        "operation": "GetMyNotifications",
+        "account_id": "1234567",
+        "params": []
+      }
+    },
+    {
+      "name": "table MyNotifications my/readings.json",
+      "url": "https://3.basecampapi.com/1234567/my/readings.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "MyNotifications",
+        "operation": "GetMyNotifications",
+        "account_id": "1234567",
+        "params": []
+      }
+    },
+    {
       "name": "table MyPreferences my/preferences",
       "url": "https://3.basecampapi.com/1234567/my/preferences",
       "expect": {
@@ -3580,6 +3810,50 @@
         "outcome": "resource",
         "kind": "MyPreferences",
         "operation": "GetMyPreferences",
+        "account_id": "1234567",
+        "params": []
+      }
+    },
+    {
+      "name": "table MyProfile my/profile",
+      "url": "https://3.basecampapi.com/1234567/my/profile",
+      "expect": {
+        "outcome": "resource",
+        "kind": "MyProfile",
+        "operation": "GetMyProfile",
+        "account_id": "1234567",
+        "params": []
+      }
+    },
+    {
+      "name": "table MyProfile my/profile.json",
+      "url": "https://3.basecampapi.com/1234567/my/profile.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "MyProfile",
+        "operation": "GetMyProfile",
+        "account_id": "1234567",
+        "params": []
+      }
+    },
+    {
+      "name": "table OverdueTodos reports/todos/overdue",
+      "url": "https://3.basecampapi.com/1234567/reports/todos/overdue",
+      "expect": {
+        "outcome": "resource",
+        "kind": "OverdueTodos",
+        "operation": "GetOverdueTodos",
+        "account_id": "1234567",
+        "params": []
+      }
+    },
+    {
+      "name": "table OverdueTodos reports/todos/overdue.json",
+      "url": "https://3.basecampapi.com/1234567/reports/todos/overdue.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "OverdueTodos",
+        "operation": "GetOverdueTodos",
         "account_id": "1234567",
         "params": []
       }
@@ -3607,6 +3881,38 @@
         "outcome": "resource",
         "kind": "Person",
         "operation": "GetPerson",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "personId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table PersonProgress reports/users/progress/{personId}",
+      "url": "https://3.basecampapi.com/1234567/reports/users/progress/2000001",
+      "expect": {
+        "outcome": "resource",
+        "kind": "PersonProgress",
+        "operation": "GetPersonProgress",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "personId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table PersonProgress reports/users/progress/{personId}.json",
+      "url": "https://3.basecampapi.com/1234567/reports/users/progress/2000001.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "PersonProgress",
+        "operation": "GetPersonProgress",
         "account_id": "1234567",
         "params": [
           {
@@ -3646,6 +3952,28 @@
             "value": 2000001
           }
         ]
+      }
+    },
+    {
+      "name": "table ProgressReport reports/progress",
+      "url": "https://3.basecampapi.com/1234567/reports/progress",
+      "expect": {
+        "outcome": "resource",
+        "kind": "ProgressReport",
+        "operation": "GetProgressReport",
+        "account_id": "1234567",
+        "params": []
+      }
+    },
+    {
+      "name": "table ProgressReport reports/progress.json",
+      "url": "https://3.basecampapi.com/1234567/reports/progress.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "ProgressReport",
+        "operation": "GetProgressReport",
+        "account_id": "1234567",
+        "params": []
       }
     },
     {
@@ -3716,6 +4044,38 @@
           {
             "name": "constructionId",
             "value": 2000002
+          }
+        ]
+      }
+    },
+    {
+      "name": "table ProjectTimeline projects/{projectId}/timeline",
+      "url": "https://3.basecampapi.com/1234567/projects/2000001/timeline",
+      "expect": {
+        "outcome": "resource",
+        "kind": "ProjectTimeline",
+        "operation": "GetProjectTimeline",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "projectId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "table ProjectTimeline projects/{projectId}/timeline.json",
+      "url": "https://3.basecampapi.com/1234567/projects/2000001/timeline.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "ProjectTimeline",
+        "operation": "GetProjectTimeline",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "projectId",
+            "value": 2000001
           }
         ]
       }
@@ -3885,6 +4245,28 @@
       }
     },
     {
+      "name": "table QuestionReminders my/question_reminders",
+      "url": "https://3.basecampapi.com/1234567/my/question_reminders",
+      "expect": {
+        "outcome": "resource",
+        "kind": "QuestionReminders",
+        "operation": "GetQuestionReminders",
+        "account_id": "1234567",
+        "params": []
+      }
+    },
+    {
+      "name": "table QuestionReminders my/question_reminders.json",
+      "url": "https://3.basecampapi.com/1234567/my/question_reminders.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "QuestionReminders",
+        "operation": "GetQuestionReminders",
+        "account_id": "1234567",
+        "params": []
+      }
+    },
+    {
       "name": "table Questionnaire questionnaires/{questionnaireId}",
       "url": "https://3.basecampapi.com/1234567/questionnaires/2000001",
       "expect": {
@@ -3948,6 +4330,28 @@
             "value": 2000002
           }
         ]
+      }
+    },
+    {
+      "name": "table RecentProjects my/recent_projects",
+      "url": "https://3.basecampapi.com/1234567/my/recent_projects",
+      "expect": {
+        "outcome": "resource",
+        "kind": "RecentProjects",
+        "operation": "ListRecentProjects",
+        "account_id": "1234567",
+        "params": []
+      }
+    },
+    {
+      "name": "table RecentProjects my/recent_projects.json",
+      "url": "https://3.basecampapi.com/1234567/my/recent_projects.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "RecentProjects",
+        "operation": "ListRecentProjects",
+        "account_id": "1234567",
+        "params": []
       }
     },
     {
@@ -4565,6 +4969,28 @@
             "value": 2000002
           }
         ]
+      }
+    },
+    {
+      "name": "table TimesheetReport reports/timesheet",
+      "url": "https://3.basecampapi.com/1234567/reports/timesheet",
+      "expect": {
+        "outcome": "resource",
+        "kind": "TimesheetReport",
+        "operation": "GetTimesheetReport",
+        "account_id": "1234567",
+        "params": []
+      }
+    },
+    {
+      "name": "table TimesheetReport reports/timesheet.json",
+      "url": "https://3.basecampapi.com/1234567/reports/timesheet.json",
+      "expect": {
+        "outcome": "resource",
+        "kind": "TimesheetReport",
+        "operation": "GetTimesheetReport",
+        "account_id": "1234567",
+        "params": []
       }
     },
     {
@@ -5900,8 +6326,75 @@
       }
     },
     {
+      "name": "the caller's assignments page on the web host",
+      "url": "https://app.basecamp.com/1234567/my/assignments",
+      "expect": {
+        "outcome": "resource",
+        "kind": "MyAssignments",
+        "operation": "GetMyAssignments",
+        "account_id": "1234567",
+        "params": []
+      }
+    },
+    {
+      "name": "a project's activity timeline on the web host",
+      "url": "https://app.basecamp.com/1234567/projects/2000001/timeline",
+      "expect": {
+        "outcome": "resource",
+        "kind": "ProjectTimeline",
+        "operation": "GetProjectTimeline",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "projectId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
+      "name": "a person's assigned to-dos report on the web host",
+      "url": "https://3.basecamp.com/1234567/reports/todos/assigned/2000001",
+      "expect": {
+        "outcome": "resource",
+        "kind": "AssignedTodos",
+        "operation": "GetAssignedTodos",
+        "account_id": "1234567",
+        "params": [
+          {
+            "name": "personId",
+            "value": 2000001
+          }
+        ]
+      }
+    },
+    {
       "name": "card column under its lists spelling is unrecognized",
       "url": "https://3.basecamp.com/1234567/buckets/2000001/card_tables/lists/2000002",
+      "expect": {
+        "outcome": "unrecognized",
+        "account_id": "1234567"
+      }
+    },
+    {
+      "name": "a page whose read needs a query the URL lacks is unrecognized",
+      "url": "https://3.basecamp.com/1234567/reports/schedules/upcoming",
+      "expect": {
+        "outcome": "unrecognized",
+        "account_id": "1234567"
+      }
+    },
+    {
+      "name": "a my/ page no read answers is unrecognized",
+      "url": "https://3.basecamp.com/1234567/my/settings",
+      "expect": {
+        "outcome": "unrecognized",
+        "account_id": "1234567"
+      }
+    },
+    {
+      "name": "a navigation fragment under my/ is unrecognized",
+      "url": "https://3.basecamp.com/1234567/my/navigation/assignment",
       "expect": {
         "outcome": "unrecognized",
         "account_id": "1234567"
