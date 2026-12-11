@@ -104,6 +104,9 @@ results << run_case('an undocumented path', 'is not a GET route bc3 documents') 
 end
 results << run_case('a stale allowlist entry', 'remove it', allowlist: allow.merge('paths' => allow['paths'].merge('buckets/{bucketId}/nope/{id}' => { 'draw' => 'x', 'why' => 'y' })))
 results << run_case('an allowlist read at another revision', 're-read each draw', allowlist: allow.merge('revision' => '0' * 40))
+results << run_case('a paginated read without queryFilters', 'takes a page query') do |o|
+  route_of(o, 'GetOverdueTodos').delete('queryFilters')
+end
 results << run_case('a path with .json', 'no .json') do |o|
   route_of(o, 'GetTodo')['paths'] << 'buckets/{bucketId}/todos/{todoId}.json'
 end

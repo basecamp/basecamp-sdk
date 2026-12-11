@@ -68,6 +68,7 @@ pub struct ResourceRef {
     bucket_id: Option<i64>,
     params: Vec<ResourceParam>,
     anchor: Option<i64>,
+    has_unapplied_query: bool,
 }
 
 impl ResourceRef {
@@ -126,6 +127,14 @@ impl ResourceRef {
     pub fn anchor(&self) -> Option<i64> {
         self.anchor
     }
+
+    /// True when the URL carried a non-empty query and the read is one a query may filter or
+    /// page (an account page or a listing): the reference names the read unfiltered, so a
+    /// caller that cannot apply the query itself should open the URL instead (SPEC.md §25
+    /// "Unapplied queries"). The query itself is not carried.
+    pub fn has_unapplied_query(&self) -> bool {
+        self.has_unapplied_query
+    }
 }
 
 /// One label of a [`ResourceRef`].
@@ -169,6 +178,8 @@ pub(crate) struct ResourceRoute {
     pub(crate) kind: ResourceKind,
     pub(crate) labels: &'static [ResourceLabel],
     pub(crate) paths: &'static [&'static str],
+    /// A query on the URL may change what the read returns.
+    pub(crate) query_filters: bool,
 }
 
 /// 2^53 − 1, the largest id every SDK's generated reads take without rounding.
@@ -335,7 +346,7 @@ fn resolve(raw: &str, accepted: &HashSet<Origin>, account_id: &str) -> ResolvedU
         return ResolvedUrl::Invalid;
     };
     let (path, fragment) = split.rest.split_once('#').unwrap_or((split.rest, ""));
-    let path = path.split_once('?').map_or(path, |(path, _)| path);
+    let (path, query) = path.split_once('?').unwrap_or((path, ""));
     let bytes = path.as_bytes();
     for (i, &b) in bytes.iter().enumerate() {
         if b == b'%'
@@ -433,6 +444,8 @@ fn resolve(raw: &str, accepted: &HashSet<Origin>, account_id: &str) -> ResolvedU
                 bucket_id,
                 params,
                 anchor,
+                // Step 8. The query is never applied; say so where it may have filtered the read.
+                has_unapplied_query: route.query_filters && !query.is_empty(),
             });
         }
     }

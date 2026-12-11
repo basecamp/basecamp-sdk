@@ -71,11 +71,13 @@ func emitResourceRoutes(_ data: Data) throws -> String {
         let operation: String
         let labels: [(name: String, isDate: Bool)]
         let paths: [String]
+        let queryFilters: Bool
     }
     var parsed: [Kind] = []
     for entry in kinds {
         guard let name = entry["kind"] as? String, let operation = entry["operation"] as? String,
               let labels = entry["labels"] as? [[String: Any]], let paths = entry["paths"] as? [String],
+              let queryFilters = entry["query_filters"] as? Bool,
               !name.isEmpty, name.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }), name.first!.isUppercase
         else {
             throw ResourceRouteError(description: "resource-routes.json: malformed kind \(entry)")
@@ -94,7 +96,8 @@ func emitResourceRoutes(_ data: Data) throws -> String {
             }
             typed.append((labelName, type == "date"))
         }
-        parsed.append(Kind(name: name, caseName: caseName(name), operation: operation, labels: typed, paths: paths))
+        parsed.append(Kind(name: name, caseName: caseName(name), operation: operation, labels: typed, paths: paths,
+                           queryFilters: queryFilters))
     }
     let fingerprint = String(fnv1a64(data), radix: 16)
     let padded = String(repeating: "0", count: 16 - fingerprint.count) + fingerprint
@@ -159,7 +162,8 @@ func emitResourceRoutes(_ data: Data) throws -> String {
         out += "    ResourceRoute(\n"
         out += "        kind: .\(kind.caseName), operation: \(literal(kind.operation)),\n"
         out += "        labels: [\(labels)],\n"
-        out += "        paths: [\(paths)]),\n"
+        out += "        paths: [\(paths)],\n"
+        out += "        queryFilters: \(kind.queryFilters)),\n"
     }
     out += "]\n"
     return out

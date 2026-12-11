@@ -621,6 +621,9 @@ when :resource
   todo = account.todos.get(**ref.params) if ref.kind == :todo
   # ref.anchor, when set, is the recording the page was scrolled to
   # (a comment, say): account.recordings.get(recording_id: ref.anchor)
+  # ref.has_unapplied_query? is true when a report or listing link carried a
+  # query (a timesheet's dates) the reference doesn't: apply it from the URL,
+  # or open the URL instead of the unfiltered read.
 when :other_account
   # Hand it to the client for resolved.account_id.
 when :unrecognized

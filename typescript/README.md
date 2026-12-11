@@ -801,6 +801,9 @@ switch (r.outcome) {
       // r.resource.anchor, when set, is the recording the page was scrolled
       // to (a comment, say): read it with client.recordings.get.
     }
+    // r.resource.hasUnappliedQuery is true when a report or listing link
+    // carried a query (a timesheet's dates) the reference doesn't: apply it
+    // from the URL, or open the URL instead of the unfiltered read.
     break;
   case "other_account":
     // Hand it to the client for r.accountId.

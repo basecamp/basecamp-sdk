@@ -96,7 +96,8 @@ openapi.fetch('paths').each do |raw_path, item|
       'kind' => route.fetch('kind'),
       'operation' => operation_id,
       'labels' => labels,
-      'paths' => [own] + (route['paths'] || [])
+      'paths' => [own] + (route['paths'] || []),
+      'query_filters' => route['queryFilters'] == true
     }
   end
 end
@@ -134,7 +135,7 @@ def go_source(table)
     labels = k['labels'].map { |l| "{name: #{l['name'].to_json}, date: #{l['type'] == 'date'}}" }.join(', ')
     paths = k['paths'].map(&:to_json).join(', ')
     lines << "\t{kind: ResourceKind#{k['kind']}, operation: #{k['operation'].to_json}, " \
-             "labels: []resourceLabel{#{labels}}, paths: []string{#{paths}}},"
+             "labels: []resourceLabel{#{labels}}, paths: []string{#{paths}}, queryFilters: #{k['query_filters']}},"
   end
   lines << '}'
   lines << ''
@@ -187,8 +188,9 @@ def python_source(table)
   lines << 'ResourceLabel = tuple[str, str, bool]'
   lines << ''
   lines << '# A route: the kind, its read operation, the operation\'s labels in @http order,'
-  lines << '# and the paths that address it, relative to the account segment.'
-  lines << 'ResourceRoute = tuple[ResourceKind, str, tuple[ResourceLabel, ...], tuple[str, ...]]'
+  lines << '# the paths that address it, relative to the account segment, and whether a'
+  lines << '# query on the URL may change what the read returns (SPEC.md §25).'
+  lines << 'ResourceRoute = tuple[ResourceKind, str, tuple[ResourceLabel, ...], tuple[str, ...], bool]'
   lines << ''
   lines << 'RESOURCE_ROUTES: tuple[ResourceRoute, ...] = ('
   table['kinds'].each do |k|
@@ -217,6 +219,7 @@ def python_source(table)
       k['paths'].each { |p| lines << "            #{p.to_json}," }
       lines << '        ),'
     end
+    lines << "        #{k['query_filters'] ? 'True' : 'False'},"
     lines << '    ),'
   end
   lines << ')'
@@ -273,13 +276,16 @@ def ts_source(table)
   lines << '  readonly operation: string;'
   lines << '  readonly labels: readonly { readonly name: string; readonly date: boolean }[];'
   lines << '  readonly paths: readonly string[];'
+  lines << '  /** A query on the URL may change what the read returns (SPEC.md §25). */'
+  lines << '  readonly queryFilters: boolean;'
   lines << '}'
   lines << ''
   lines << 'export const RESOURCE_ROUTES: readonly ResourceRoute[] = ['
   kinds.each do |k|
     labels = k['labels'].map { |l| "{ name: #{l['name'].to_json}, date: #{l['type'] == 'date'} }" }.join(', ')
     lines << "  { kind: #{k['kind'].to_json}, operation: #{k['operation'].to_json}, " \
-             "labels: [#{labels}], paths: [#{k['paths'].map(&:to_json).join(', ')}] },"
+             "labels: [#{labels}], paths: [#{k['paths'].map(&:to_json).join(', ')}], " \
+             "queryFilters: #{k['query_filters']} },"
   end
   lines << '];'
   lines << ''
@@ -342,6 +348,7 @@ def rust_source(table)
     lines << '        paths: &['
     k['paths'].each { |p| lines << "            #{p.to_json}," }
     lines << '        ],'
+    lines << "        query_filters: #{k['query_filters']},"
     lines << '    },'
   end
   lines << '];'
@@ -381,7 +388,7 @@ def kotlin_source(table)
   table['kinds'].each do |k|
     labels = k['labels'].map { |l| "ResourceLabel(#{l['name'].to_json}, date = #{l['type'] == 'date'})" }.join(', ')
     paths = k['paths'].map(&:to_json).join(', ')
-    lines << "    ResourceRoute(ResourceKind.#{k['kind']}, listOf(#{labels}), listOf(#{paths})),"
+    lines << "    ResourceRoute(ResourceKind.#{k['kind']}, listOf(#{labels}), listOf(#{paths}), queryFilters = #{k['query_filters']}),"
   end
   lines << ')'
   lines << ''
@@ -422,8 +429,9 @@ def ruby_source(table)
   lines << ''
   lines << "    # One row per kind: its symbol, the spec's name for it, the generated"
   lines << "    # operation, the operation's path labels (accountId excluded) in @http order"
-  lines << '    # with the keyword each is passed as, and the paths that address it,'
-  lines << '    # relative to the account segment.'
+  lines << '    # with the keyword each is passed as, the paths that address it,'
+  lines << '    # relative to the account segment, and whether a query on the URL may'
+  lines << '    # change what the read returns (SPEC.md §25).'
   lines << '    ROUTES = ['
   table.fetch('kinds').each do |k|
     lines << '      {'
@@ -437,7 +445,8 @@ def ruby_source(table)
     lines << '        ].freeze,'
     lines << '        paths: ['
     k.fetch('paths').each { |p| lines << "          #{p.inspect}," }
-    lines << '        ].freeze'
+    lines << '        ].freeze,'
+    lines << "        query_filters: #{k.fetch('query_filters')}"
     lines << '      }.freeze,'
   end
   lines << '    ].freeze'

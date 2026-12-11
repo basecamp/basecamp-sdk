@@ -951,7 +951,7 @@ structure UnarchiveProjectOutput {}
 @readonly
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @http(method: "GET", uri: "/{accountId}/my/recent_projects.json")
-@basecampResourceRoute(kind: "RecentProjects")
+@basecampResourceRoute(kind: "RecentProjects", queryFilters: true)
 operation ListRecentProjects {
   input: ListRecentProjectsInput
   output: ListRecentProjectsOutput
@@ -1908,7 +1908,7 @@ structure UpdateHillChartSettingsOutput {
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @basecampPagination(style: "link", totalCountHeader: "X-Total-Count", maxPageSize: 50)
 @http(method: "GET", uri: "/{accountId}/todosets/{todosetId}/hills/versions.json")
-@basecampResourceRoute(kind: "HillChartVersions", paths: ["buckets/{bucketId}/todosets/{todosetId}/hills/versions"])
+@basecampResourceRoute(kind: "HillChartVersions", paths: ["buckets/{bucketId}/todosets/{todosetId}/hills/versions"], queryFilters: true)
 operation ListHillChartVersions {
   input: ListHillChartVersionsInput
   output: ListHillChartVersionsOutput
@@ -4869,7 +4869,7 @@ structure ReplaceScheduleEntryOutput {
 @readonly
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @http(method: "GET", uri: "/{accountId}/reports/timesheet.json")
-@basecampResourceRoute(kind: "TimesheetReport")
+@basecampResourceRoute(kind: "TimesheetReport", queryFilters: true)
 operation GetTimesheetReport {
   input: GetTimesheetReportInput
   output: GetTimesheetReportOutput
@@ -4924,7 +4924,7 @@ structure GetTimesheetReportOutput {
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @basecampPagination(style: "link", totalCountHeader: "X-Total-Count", maxPageSize: 50)
 @http(method: "GET", uri: "/{accountId}/projects/{projectId}/timesheet.json")
-@basecampResourceRoute(kind: "ProjectTimesheet")
+@basecampResourceRoute(kind: "ProjectTimesheet", queryFilters: true)
 operation GetProjectTimesheet {
   input: GetProjectTimesheetInput
   output: GetProjectTimesheetOutput
@@ -10732,7 +10732,7 @@ structure GetAnswersByPersonOutput {
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @basecampPagination(style: "link", maxPageSize: 50)
 @http(method: "GET", uri: "/{accountId}/my/question_reminders.json")
-@basecampResourceRoute(kind: "QuestionReminders")
+@basecampResourceRoute(kind: "QuestionReminders", queryFilters: true)
 operation GetQuestionReminders {
   input: GetQuestionRemindersInput
   output: GetQuestionRemindersOutput
@@ -12000,7 +12000,7 @@ structure DeleteLineupMarkerOutput {}
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @basecampPagination(style: "link", totalCountHeader: "X-Total-Count", maxPageSize: 50)
 @http(method: "GET", uri: "/{accountId}/reports/progress.json")
-@basecampResourceRoute(kind: "ProgressReport")
+@basecampResourceRoute(kind: "ProgressReport", queryFilters: true)
 operation GetProgressReport {
   input: GetProgressReportInput
   output: GetProgressReportOutput
@@ -12026,7 +12026,7 @@ structure GetProgressReportOutput {
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @basecampPagination(style: "link", totalCountHeader: "X-Total-Count", maxPageSize: 50)
 @http(method: "GET", uri: "/{accountId}/projects/{projectId}/timeline.json")
-@basecampResourceRoute(kind: "ProjectTimeline")
+@basecampResourceRoute(kind: "ProjectTimeline", queryFilters: true)
 operation GetProjectTimeline {
   input: GetProjectTimelineInput
   output: GetProjectTimelineOutput
@@ -12056,7 +12056,7 @@ structure GetProjectTimelineOutput {
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @basecampPagination(style: "link", totalCountHeader: "X-Total-Count", maxPageSize: 50, key: "events")
 @http(method: "GET", uri: "/{accountId}/reports/users/progress/{personId}")
-@basecampResourceRoute(kind: "PersonProgress")
+@basecampResourceRoute(kind: "PersonProgress", queryFilters: true)
 operation GetPersonProgress {
   input: GetPersonProgressInput
   output: GetPersonProgressOutput
@@ -12100,7 +12100,7 @@ structure GetPersonProgressOutput {
 @readonly
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @http(method: "GET", uri: "/{accountId}/reports/todos/assigned.json")
-@basecampResourceRoute(kind: "AssignablePeople")
+@basecampResourceRoute(kind: "AssignablePeople", queryFilters: true)
 operation ListAssignablePeople {
   input: ListAssignablePeopleInput
   output: ListAssignablePeopleOutput
@@ -12121,7 +12121,7 @@ structure ListAssignablePeopleOutput {
 @readonly
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @http(method: "GET", uri: "/{accountId}/reports/todos/assigned/{personId}")
-@basecampResourceRoute(kind: "AssignedTodos")
+@basecampResourceRoute(kind: "AssignedTodos", queryFilters: true)
 operation GetAssignedTodos {
   input: GetAssignedTodosInput
   output: GetAssignedTodosOutput
@@ -12158,7 +12158,7 @@ structure GetAssignedTodosOutput {
 @readonly
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @http(method: "GET", uri: "/{accountId}/reports/todos/overdue.json")
-@basecampResourceRoute(kind: "OverdueTodos")
+@basecampResourceRoute(kind: "OverdueTodos", queryFilters: true)
 operation GetOverdueTodos {
   input: GetOverdueTodosInput
   output: GetOverdueTodosOutput
@@ -13706,7 +13706,7 @@ structure AccountLogo {
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @basecampPagination(style: "link", totalCountHeader: "X-Total-Count", maxPageSize: 50)
 @http(method: "GET", uri: "/{accountId}/reports/gauges.json")
-@basecampResourceRoute(kind: "Gauges")
+@basecampResourceRoute(kind: "Gauges", queryFilters: true)
 operation ListGauges {
   input: ListGaugesInput
   output: ListGaugesOutput
@@ -14030,7 +14030,7 @@ structure GaugeNeedle {
 @readonly
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @http(method: "GET", uri: "/{accountId}/my/assignments.json")
-@basecampResourceRoute(kind: "MyAssignments")
+@basecampResourceRoute(kind: "MyAssignments", queryFilters: true)
 operation GetMyAssignments {
   input: GetMyAssignmentsInput
   output: GetMyAssignmentsOutput
@@ -14137,7 +14137,7 @@ structure ReorderUpNextOutput {}
 @readonly
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @http(method: "GET", uri: "/{accountId}/my/assignments/completed.json")
-@basecampResourceRoute(kind: "MyCompletedAssignments")
+@basecampResourceRoute(kind: "MyCompletedAssignments", queryFilters: true)
 operation GetMyCompletedAssignments {
   input: GetMyCompletedAssignmentsInput
   output: GetMyCompletedAssignmentsOutput
@@ -14160,7 +14160,7 @@ structure GetMyCompletedAssignmentsOutput {
 @readonly
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @http(method: "GET", uri: "/{accountId}/my/assignments/due.json")
-@basecampResourceRoute(kind: "MyDueAssignments")
+@basecampResourceRoute(kind: "MyDueAssignments", queryFilters: true)
 operation GetMyDueAssignments {
   input: GetMyDueAssignmentsInput
   output: GetMyDueAssignmentsOutput
@@ -15140,7 +15140,7 @@ structure Device {
 @readonly
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @http(method: "GET", uri: "/{accountId}/my/readings.json")
-@basecampResourceRoute(kind: "MyNotifications")
+@basecampResourceRoute(kind: "MyNotifications", queryFilters: true)
 operation GetMyNotifications {
   input: GetMyNotificationsInput
   output: GetMyNotificationsOutput
@@ -15235,7 +15235,7 @@ structure MarkAsReadOutput {}
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @basecampPagination(style: "link", totalCountHeader: "X-Total-Count", maxPageSize: 50)
 @http(method: "GET", uri: "/{accountId}/my/readings/bubble_ups.json")
-@basecampResourceRoute(kind: "BubbleUps")
+@basecampResourceRoute(kind: "BubbleUps", queryFilters: true)
 operation GetBubbleUps {
   input: GetBubbleUpsInput
   output: GetBubbleUpsOutput
@@ -15439,7 +15439,7 @@ structure MyNote {
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @basecampPagination(style: "link", totalCountHeader: "X-Total-Count", maxPageSize: 50)
 @http(method: "GET", uri: "/{accountId}/my/drafts.json")
-@basecampResourceRoute(kind: "MyDrafts")
+@basecampResourceRoute(kind: "MyDrafts", queryFilters: true)
 operation ListMyDrafts {
   input: ListMyDraftsInput
   output: ListMyDraftsOutput
@@ -15528,7 +15528,7 @@ structure DraftParent {
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @basecampPagination(style: "link", totalCountHeader: "X-Total-Count", maxPageSize: 50)
 @http(method: "GET", uri: "/{accountId}/my/bookmarks.json")
-@basecampResourceRoute(kind: "MyBookmarks")
+@basecampResourceRoute(kind: "MyBookmarks", queryFilters: true)
 operation ListMyBookmarks {
   input: ListMyBookmarksInput
   output: ListMyBookmarksOutput

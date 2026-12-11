@@ -69,6 +69,12 @@ type ResourceRef struct {
 	// ("#__recording_<id>"): an unverified focus id of unknown kind, which
 	// GetRecording reads. Nil when the URL has none.
 	Anchor *int64 `json:"anchor,omitempty"`
+	// HasUnappliedQuery is true when the URL carried a non-empty query and
+	// the read is one a query may filter or page (an account page or a
+	// listing): the result names the read unfiltered, so a caller that
+	// cannot apply the query itself should open the URL instead (SPEC §25
+	// "Unapplied queries"). The query is never copied into the result.
+	HasUnappliedQuery bool `json:"has_unapplied_query,omitempty"`
 }
 
 // ResourceParam is one label of a ResourceRef: an integer id, or for the date
@@ -129,6 +135,8 @@ type resourceRoute struct {
 	operation string
 	labels    []resourceLabel
 	paths     []string
+	// queryFilters: a query on the URL may change what the read returns.
+	queryFilters bool
 }
 
 // ResolveURL resolves rawURL to the modeled read it addresses, by SPEC §25's
@@ -339,12 +347,12 @@ func resolveRaw(raw string, accepted map[string]bool, accountID string) Resolved
 	if !ok {
 		return invalid
 	}
-	path, fragment := rest, ""
+	path, fragment, query := rest, "", ""
 	if i := strings.IndexByte(path, '#'); i >= 0 {
 		path, fragment = path[:i], path[i+1:]
 	}
 	if i := strings.IndexByte(path, '?'); i >= 0 {
-		path = path[:i]
+		path, query = path[:i], path[i+1:]
 	}
 	for i := 0; i < len(path); i++ {
 		if path[i] == '%' && (i+2 >= len(path) || !isHex(path[i+1]) || !isHex(path[i+2])) {
@@ -423,6 +431,9 @@ func resolveRaw(raw string, accepted map[string]bool, accountID string) Resolved
 					ref.Anchor = &id
 				}
 			}
+			// Step 8. The query is never applied; say so where it may
+			// have filtered the read.
+			ref.HasUnappliedQuery = route.queryFilters && query != ""
 			return ResolvedURL{Outcome: ResolvedResource, AccountID: account, Resource: ref}
 		}
 	}

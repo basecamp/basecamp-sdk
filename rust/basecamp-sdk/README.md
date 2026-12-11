@@ -148,6 +148,8 @@ match account.resolve_url(url, &[])? {
     }
     ResolvedUrl::Resource(r) => {
         // r.operation() names the generated read ("GetMessage"); r.params() its ids.
+        // r.has_unapplied_query() is true when a report or listing link carried a query
+        // (a timesheet's dates) the reference doesn't: apply it, or open the URL instead.
         let _ = r;
     }
     ResolvedUrl::OtherAccount { account_id } => {

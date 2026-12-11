@@ -1,5 +1,7 @@
 package com.basecamp.sdk
 
+import kotlin.jvm.JvmOverloads
+
 /*
  * URL resolution (SPEC.md §25), ported from Go's go/pkg/basecamp/resolve.go.
  *
@@ -73,12 +75,18 @@ sealed interface ResolvedUrl {
  * @property anchor the recording the page was opened scrolled to
  *   (`#__recording_<id>`): an unverified focus id of unknown kind, which
  *   `account.recordings.get` reads. Null when the URL has none.
+ * @property hasUnappliedQuery true when the URL carried a non-empty query and
+ *   the read is one a query may filter or page (an account page or a listing):
+ *   the reference names the read unfiltered, so a caller that cannot apply the
+ *   query itself should open the URL instead (SPEC.md §25 "Unapplied
+ *   queries"). The query itself is not carried.
  */
-data class ResourceRef(
+data class ResourceRef @JvmOverloads constructor(
     val kind: ResourceKind,
     val bucketId: Long?,
     val params: List<ResourceParam>,
     val anchor: Long?,
+    val hasUnappliedQuery: Boolean = false,
 ) {
     /** The id of the generated operation that reads [kind], e.g. `GetTodo`. */
     val operation: String get() = kind.operation
@@ -104,7 +112,13 @@ sealed interface ResourceParam {
 
 internal class ResourceLabel(val name: String, val date: Boolean)
 
-internal class ResourceRoute(val kind: ResourceKind, val labels: List<ResourceLabel>, val paths: List<String>) {
+internal class ResourceRoute(
+    val kind: ResourceKind,
+    val labels: List<ResourceLabel>,
+    val paths: List<String>,
+    /** A query on the URL may change what the read returns. */
+    val queryFilters: Boolean,
+) {
     val patterns: List<List<String>> = paths.map { it.split('/') }
     val isDate: Map<String, Boolean> = labels.associate { it.name to it.date }
 }
@@ -264,8 +278,9 @@ internal fun resolveRaw(raw: String, accepted: Set<String>, accountId: String): 
     val parts = splitAuthority(raw) ?: return ResolvedUrl.Invalid
     var path = parts.rest
     var fragment = ""
+    var query = ""
     path.indexOf('#').takeIf { it >= 0 }?.let { fragment = path.substring(it + 1); path = path.substring(0, it) }
-    path.indexOf('?').takeIf { it >= 0 }?.let { path = path.substring(0, it) }
+    path.indexOf('?').takeIf { it >= 0 }?.let { query = path.substring(it + 1); path = path.substring(0, it) }
     for (i in path.indices) {
         if (path[i] == '%' && (i + 2 >= path.length || !isHex(path[i + 1]) || !isHex(path[i + 2]))) {
             return ResolvedUrl.Invalid
@@ -318,7 +333,10 @@ internal fun resolveRaw(raw: String, accepted: Set<String>, accountId: String): 
             } else {
                 null
             }
-            return ResolvedUrl.Resource(account, ResourceRef(route.kind, bucketId, params, anchor))
+            // Step 8. The query is never applied; say so where it may have
+            // filtered the read.
+            val unapplied = route.queryFilters && query.isNotEmpty()
+            return ResolvedUrl.Resource(account, ResourceRef(route.kind, bucketId, params, anchor, unapplied))
         }
     }
     return ResolvedUrl.Unrecognized(account)

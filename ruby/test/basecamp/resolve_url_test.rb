@@ -19,9 +19,10 @@ class ResolveUrlTest < Minitest::Test
   end
 
   def test_the_vectors_are_all_here
-    assert_equal 454, VECTORS["cases"].size
+    assert_equal 460, VECTORS["cases"].size
     assert VECTORS["cases"].any? { |c| c["expect"]["error"] }
     assert VECTORS["cases"].any? { |c| c["expect"]["anchor"] }
+    assert VECTORS["cases"].any? { |c| c["expect"]["has_unapplied_query"] }
   end
 
   BASE_URL_VECTORS = JSON.parse(File.read(File.expand_path("../../../conformance/vectors/url-resolution-base-urls.json", __dir__), encoding: "UTF-8"))
@@ -100,7 +101,8 @@ class ResolveUrlTest < Minitest::Test
         [ ref.operation, expect["operation"], "operation" ],
         [ typed.(ref.bucket_id), typed.(expect["bucket_id"]), "bucket_id" ],
         [ typed.(ref.params), typed.(params), "params" ],
-        [ typed.(ref.anchor), typed.(expect["anchor"]), "anchor" ]
+        [ typed.(ref.anchor), typed.(expect["anchor"]), "anchor" ],
+        [ ref.has_unapplied_query, expect.fetch("has_unapplied_query", false), "has_unapplied_query" ]
       ]
     end
   end
@@ -262,5 +264,23 @@ class ResolveUrlTest < Minitest::Test
 
     assert_predicate staging.resolve_url("https://staging-3.basecampapi.com/1234567/buckets/1/todos/2"), :resource?
     assert_predicate staging.resolve_url("https://3.basecamp.com/1234567/buckets/1/todos/2"), :foreign?
+  end
+
+  # The flag joined ResourceRef after five members; an array pattern written
+  # against those five keeps matching, and the flag matches by name.
+  def test_an_array_pattern_still_sees_five_members
+    ref = account.resolve_url("https://3.basecamp.com/1234567/reports/timesheet?start_date=2026-10-01").resource
+    matched = \
+      case ref
+      in [ :timesheet_report, "GetTimesheetReport", nil, _, nil ] then true
+      else false
+      end
+    assert matched
+    flagged = \
+      case ref
+      in { has_unapplied_query: true } then true
+      else false
+      end
+    assert flagged
   end
 end

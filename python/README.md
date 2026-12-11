@@ -730,6 +730,8 @@ match account.resolve_url("https://3.basecamp.com/1234567/buckets/1/todos/2#__re
         todo.bucket_id    # 1
         todo.params       # {"todoId": 2}, the operation's labels as the spec names them
         todo.anchor       # 3: the recording the page was scrolled to, of unknown kind
+        todo.has_unapplied_query  # False; True when a report or listing link carried a query
+                                  # (a timesheet's dates) the ref doesn't: apply it or open the URL
         account.todos.get(**todo.kwargs)    # kwargs: {"todo_id": 2}
     case ResolvedOtherAccount(account_id=other):
         ...  # route it to that account's client, for_account(other)

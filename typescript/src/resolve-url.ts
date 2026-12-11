@@ -43,6 +43,14 @@ export type ResourceRef = {
      * Absent when the URL has none.
      */
     readonly anchor?: number;
+    /**
+     * True when the URL carried a non-empty query and the read is one a query
+     * may filter or page (an account page or a listing): the result names the
+     * read unfiltered, so a caller that cannot apply the query itself should
+     * open the URL instead (SPEC.md §25 "Unapplied queries"). Absent
+     * otherwise. The query itself is never copied into the result.
+     */
+    readonly hasUnappliedQuery?: true;
   };
 }[ResourceKind];
 
@@ -273,8 +281,12 @@ function resolveRaw(raw: string, accepted: Set<string>, accountId: string): Reso
     fragment = path.slice(hash + 1);
     path = path.slice(0, hash);
   }
-  const query = path.indexOf("?");
-  if (query >= 0) path = path.slice(0, query);
+  let query = "";
+  const question = path.indexOf("?");
+  if (question >= 0) {
+    query = path.slice(question + 1);
+    path = path.slice(0, question);
+  }
   for (let i = 0; i < path.length; i++) {
     if (path[i] === "%" && !HEX.test(path.slice(i + 1, i + 3))) return FROZEN_INVALID;
   }
@@ -333,7 +345,9 @@ function resolveRaw(raw: string, accepted: Set<string>, accountId: string): Reso
         const anchor = parseId(focus.slice("__recording_".length));
         if (anchor !== null) resource.anchor = anchor;
       }
-      // Step 8.
+      // Step 8. The query is never applied; say so where it may have
+      // filtered the read.
+      if (route.queryFilters && query !== "") resource.hasUnappliedQuery = true;
       return Object.freeze({
         outcome: "resource",
         accountId: account,

@@ -11,6 +11,38 @@ what wrong behaviour you get if you ignore one. This file is that half.
 
 ---
 
+# Unreleased
+
+### A resolved URL says when its query went unapplied
+
+`resolveUrl` still names an account page's read unfiltered when the link
+carries a query (a timesheet for October, a progress report for chosen
+projects, page 2 of overdue to-dos), but the `ResourceRef` now says so:
+`has_unapplied_query` is true when the URL's query is not empty and the
+kind is one a query may filter or page, which is every account page but
+`my/profile`, plus `ProjectTimesheet` and `HillChartVersions` (SPEC.md §25
+"Unapplied queries"). It is false on a record's address, where a query is
+tracking or a view. The query itself is not copied into the result. Spelled
+`HasUnappliedQuery` in Go, `hasUnappliedQuery` in TypeScript (present only
+when true), Kotlin and Swift, `has_unapplied_query` in Python and Ruby (also
+`has_unapplied_query?`), and `has_unapplied_query()` in Rust.
+
+Migration: an app that routes resolved links to native screens (a deep-link
+router) checks the flag and, where it is set, applies the query from the URL
+it holds or opens the URL in a web view, instead of showing the default
+report. Nothing else changes: no outcome or kind is added and every existing
+field reads as before. Code that builds a `ResourceRef` itself: Kotlin's
+constructor gains `hasUnappliedQuery` last, defaulting to `false`, so Kotlin
+calls compile unchanged and Java keeps its four-argument constructor; `copy`
+gains the parameter like any data class's, so a Java `copy` call passes it,
+and code compiled against the previous release is recompiled; Ruby's and Python's take it as a keyword defaulting to false, and Ruby's
+array pattern (`in ResourceRef[:todo, _, _, _, _]`) still deconstructs the
+five members it did, the flag matching by name only; Go's struct gains a
+field, so an unkeyed `ResourceRef{…}` literal stops compiling (write it
+keyed, as `go vet` already asks); Swift's
+memberwise `init`, internal to the SDK, gains it with no default, which only
+`@testable` code sees. Rust's fields are private, as before.
+
 # v0.47.0
 
 ### The URL resolver reads my pages, reports and a project's timeline

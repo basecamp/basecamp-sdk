@@ -5,6 +5,7 @@ import io.ktor.client.engine.mock.respondOk
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -19,7 +20,8 @@ import kotlin.test.fail
 /**
  * The URL resolver's shared conformance vectors (SPEC.md §25 "Conformance"),
  * every case, every field: the outcome, the account, and for a resource its
- * kind, operation, bucket, anchor and each param's name, type, value and order.
+ * kind, operation, bucket, anchor, unapplied query and each param's name, type,
+ * value and order.
  */
 class ResolveUrlConformanceTest {
 
@@ -89,6 +91,15 @@ class ResolveUrlConformanceTest {
         if (failures.isNotEmpty()) fail(failures.joinToString("\n"))
     }
 
+    // Java sees no default arguments: the four-argument constructor it called
+    // before hasUnappliedQuery joined ResourceRef must still exist.
+    @Test
+    fun javaKeepsTheFourArgumentConstructor() {
+        val four = arrayOf(ResourceKind::class.java, java.lang.Long::class.java, List::class.java, java.lang.Long::class.java)
+        val made = ResourceRef::class.java.getConstructor(*four).newInstance(ResourceKind.TimesheetReport, null, emptyList<ResourceParam>(), null)
+        assertEquals(ResourceRef(ResourceKind.TimesheetReport, null, emptyList(), null, hasUnappliedQuery = false), made)
+    }
+
     private fun JsonObject.string(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull
 
     private fun check(account: AccountClient, case: JsonObject) {
@@ -116,6 +127,7 @@ class ResolveUrlConformanceTest {
                         if (value.isString) ResourceParam.Date(name, value.content) else ResourceParam.Id(name, value.longOrNull!!)
                     },
                     anchor = (expect["anchor"] as? JsonPrimitive)?.longOrNull,
+                    hasUnappliedQuery = (expect["has_unapplied_query"] as? JsonPrimitive)?.booleanOrNull ?: false,
                 ),
             )
             "other_account" -> ResolvedUrl.OtherAccount(accountId!!)

@@ -60,11 +60,26 @@ class ResourceRef:
     #: unverified focus id of unknown kind, which GetRecording reads. None when
     #: the URL has none.
     anchor: int | None = None
+    #: True when the URL carried a non-empty query and the read is one a query
+    #: may filter or page (an account page or a listing): the reference names
+    #: the read unfiltered, so a caller that cannot apply the query itself
+    #: should open the URL instead (SPEC.md section 25 "Unapplied queries").
+    #: The query itself is not carried.
+    has_unapplied_query: bool = False
 
     def __hash__(self) -> int:
         # params is a read-only mapping, so it can't be hashed as a field; hash
         # its items so refs differing only by id don't all collide.
-        return hash((self.kind, self.operation, self.bucket_id, frozenset(self.params.items()), self.anchor))
+        return hash(
+            (
+                self.kind,
+                self.operation,
+                self.bucket_id,
+                frozenset(self.params.items()),
+                self.anchor,
+                self.has_unapplied_query,
+            )
+        )
 
     @property
     def kwargs(self) -> dict[str, int | str]:
@@ -132,7 +147,7 @@ class ResolvedInvalid:
 ResolvedUrl = ResolvedResource | ResolvedOtherAccount | ResolvedUnrecognized | ResolvedForeign | ResolvedInvalid
 
 _KEYWORDS: dict[ResourceKind, dict[str, str]] = {
-    kind: {name: keyword for name, keyword, _ in labels} for kind, _, labels, _ in RESOURCE_ROUTES
+    kind: {name: keyword for name, keyword, _ in labels} for kind, _, labels, _, _ in RESOURCE_ROUTES
 }
 
 _Origin = tuple[str, str, int]
@@ -289,7 +304,7 @@ def _resolve(raw: str, accepted: set[_Origin], account_id: str) -> ResolvedUrl:
         return ResolvedInvalid()
     scheme, host, port, rest = split
     path, _, fragment = rest.partition("#")
-    path = path.partition("?")[0]
+    path, _, query = path.partition("?")
     for i, c in enumerate(path):
         if c == "%" and (i + 2 >= len(path) or path[i + 1] not in _HEX or path[i + 2] not in _HEX):
             return ResolvedInvalid()
@@ -330,7 +345,7 @@ def _resolve(raw: str, accepted: set[_Origin], account_id: str) -> ResolvedUrl:
         rest_segments = [*rest_segments[:-1], rest_segments[-1].removesuffix(".json")]
 
     # Step 6. The table is unambiguous, so at most one path matches.
-    for kind, operation, labels, paths in RESOURCE_ROUTES:
+    for kind, operation, labels, paths, query_filters in RESOURCE_ROUTES:
         for pattern in paths:
             values = _match(pattern, rest_segments, has_json, labels)
             if values is None:
@@ -344,6 +359,9 @@ def _resolve(raw: str, accepted: set[_Origin], account_id: str) -> ResolvedUrl:
                     bucket_id=bucket if isinstance(bucket, int) else None,
                     params=MappingProxyType({name: values[name] for name, _, _ in labels}),
                     anchor=_anchor(fragment),
+                    # Step 8. The query is never applied; say so where it may
+                    # have filtered the read.
+                    has_unapplied_query=query_filters and query != "",
                 ),
             )
     return ResolvedUnrecognized(account_id=account)
