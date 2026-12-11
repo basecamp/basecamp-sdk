@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
 module Basecamp
-  VERSION = "0.46.0"
+  VERSION = "0.47.0"
   API_VERSION = "2026-11-29"
 end

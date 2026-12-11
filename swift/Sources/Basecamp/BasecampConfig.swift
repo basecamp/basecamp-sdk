@@ -56,7 +56,7 @@ public struct BasecampConfig: Sendable {
     public let webOrigins: Set<String>
 
     /// SDK version string.
-    public static let version = "0.46.0"
+    public static let version = "0.47.0"
 
     /// Basecamp API version this SDK targets.
     public static let apiVersion = "2026-11-29"
