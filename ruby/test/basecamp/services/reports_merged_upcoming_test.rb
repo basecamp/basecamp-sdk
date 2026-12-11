@@ -20,8 +20,10 @@ class ReportsMergedUpcomingTest < Minitest::Test
     @account = create_account_client(account_id: "12345")
   end
 
+  PARENT = { "id" => 2, "title" => "Schedule" }.freeze
+
   def element(id, starts_at, comments_count)
-    { "id" => id, "starts_at" => starts_at, "comments_count" => comments_count }
+    { "id" => id, "starts_at" => starts_at, "comments_count" => comments_count, "parent" => PARENT }
   end
 
   # The conformance fixture's first case, reduced to the keys the merge reads.
@@ -98,7 +100,7 @@ class ReportsMergedUpcomingTest < Minitest::Test
     result = merged(body)
 
     entry = result["schedule_entries"].find { |e| e["comments_count"] == 3 }
-    assert_equal({ "id" => 60, "starts_at" => "2026-06-01", "comments_count" => 3 }, entry)
+    assert_equal({ "id" => 60, "starts_at" => "2026-06-01", "comments_count" => 3, "parent" => PARENT }, entry)
   end
 
   # Key 1 alone: an element whose UTC date is before the window sorts last,

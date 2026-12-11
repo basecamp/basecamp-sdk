@@ -34,7 +34,14 @@ function order(entries: { id: number; comments_count?: number }[]): string {
 }
 
 function entry(id: number, startsAt: string, commentsCount: number): Record<string, unknown> {
-  return { id, starts_at: startsAt, comments_count: commentsCount, summary: "e", recurring: false };
+  return {
+    id,
+    starts_at: startsAt,
+    comments_count: commentsCount,
+    summary: "e",
+    recurring: false,
+    parent: { id: 2, title: "Schedule" },
+  };
 }
 
 describe("ReportsService merged upcoming schedule", () => {
