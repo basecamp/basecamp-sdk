@@ -581,8 +581,16 @@ export {
   type SearchPageSearchOptions,
 } from "./generated/services/search.js";
 
+// ReportsService carries the merged upcoming-schedule composites (SPEC §18,
+// "Merged Upcoming Schedule"); the option types stay generated.
 export {
   ReportsService,
+  type MergedUpcomingSchedule,
+  type UpcomingMergedOptions,
+  type UpcomingScheduleEntry,
+  type UpcomingAssignable,
+} from "./services/reports-extensions.js";
+export {
   type OverdueReportOptions,
   type PersonProgressReportOptions,
   type PersonProgressPageReportOptions,

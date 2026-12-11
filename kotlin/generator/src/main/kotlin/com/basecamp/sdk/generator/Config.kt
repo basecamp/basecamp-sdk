@@ -121,7 +121,7 @@ val SERVICE_SPLITS: Map<String, Map<String, List<String>>> = mapOf(
  */
 val EXTENSIBLE_SERVICES = setOf(
     "Todos", "Todolists", "Cards", "Uploads", "Documents", "Schedules", "Recordings", "Comments",
-    "Attachments",
+    "Attachments", "Reports",
 )
 
 /**
@@ -140,6 +140,7 @@ val HAND_WRITTEN_SERVICES = mapOf(
     "Recordings" to "com.basecamp.sdk.services.RecordingsService",
     "Comments" to "com.basecamp.sdk.services.CommentsService",
     "Attachments" to "com.basecamp.sdk.services.AttachmentsService",
+    "Reports" to "com.basecamp.sdk.services.ReportsService",
 )
 
 /**

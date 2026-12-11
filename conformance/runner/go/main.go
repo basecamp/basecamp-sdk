@@ -2652,6 +2652,42 @@ func executeOperation(ctx context.Context, account *basecamp.AccountClient, tc T
 		_, err := account.Pings().Autocompletables(ctx, nil)
 		return operationResult{err: err}
 
+	// The merged-schedule composites (SPEC §18 "Merged Upcoming Schedule").
+	// Unlike GetUpcomingSchedule these read the window from the case's
+	// queryParams, since the bad-window case needs to send a malformed start.
+	// The result is a flat summary read back through the SDK's own model:
+	// order is each merged entry as <id>/<comments_count>.
+	case "ReportsUpcomingMerged", "ReportsMyUpcomingScheduleMerged":
+		start := getStringParam(tc.QueryParams, "window_starts_on")
+		end := getStringParam(tc.QueryParams, "window_ends_on")
+		// time_zone is the composite's argument, never a query parameter:
+		// absent, "" is UTC.
+		opts := &basecamp.UpcomingMergedOptions{TimeZone: getStringParam(tc.QueryParams, "time_zone")}
+		var merged *basecamp.MergedUpcomingSchedule
+		var err error
+		if tc.Operation == "ReportsUpcomingMerged" {
+			merged, err = account.Reports().UpcomingScheduleMerged(ctx, start, end, opts)
+		} else {
+			merged, err = account.Reports().MyUpcomingScheduleMerged(ctx, start, end, opts)
+		}
+		if err != nil {
+			return operationResult{err: err}
+		}
+		order := make([]string, len(merged.ScheduleEntries))
+		for i, entry := range merged.ScheduleEntries {
+			order[i] = fmt.Sprintf("%d/%d", entry.Id, entry.CommentsCount)
+		}
+		assignableIDs := make([]string, len(merged.Assignables))
+		for i, assignable := range merged.Assignables {
+			assignableIDs[i] = strconv.FormatInt(assignable.Id, 10)
+		}
+		return operationResult{result: map[string]interface{}{
+			"schedule_entries_count": len(merged.ScheduleEntries),
+			"order":                  strings.Join(order, ","),
+			"assignables_count":      len(merged.Assignables),
+			"assignable_ids":         strings.Join(assignableIDs, ","),
+		}}
+
 	// Same fixed window as GetUpcomingSchedule, for the same reason.
 	case "GetMyUpcomingSchedule":
 		_, err := account.Reports().MyUpcomingSchedule(ctx, upcomingWindowStart, upcomingWindowEnd)

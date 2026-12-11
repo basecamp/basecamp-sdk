@@ -36,6 +36,15 @@ request for a method other than GET or HEAD), and store only what the origin
 sent for the URL, leaving an entry alone on a 5xx. An executor with no store
 passes the two cache cases as it is.
 
+### Kotlin: `AccountClient.reports` returns the hand-written `ReportsService`
+
+`AccountClient.reports` now returns `com.basecamp.sdk.services.ReportsService`,
+which extends the generated `com.basecamp.sdk.generated.services.ReportsService`
+and adds `upcomingMerged` and `myUpcomingScheduleMerged` (SPEC §18 "Merged
+Upcoming Schedule"). Source that calls `reports` compiles unchanged, but the
+getter's JVM signature names the new return type, so code compiled against an
+earlier release must be recompiled.
+
 # v0.45.0
 
 ### Link methods take links on Basecamp's web hosts

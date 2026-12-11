@@ -47,6 +47,12 @@ end
 loader.on_load("Basecamp::Services::AttachmentsService") do |klass, _abspath|
   klass.prepend(Basecamp::Services::AttachmentsExtensions)
 end
+# And for reports: the generated class owns `upcoming` and
+# `get_my_upcoming_schedule`, and the read-only merged-schedule composites
+# `upcoming_merged`/`my_upcoming_schedule_merged` are prepended over them.
+loader.on_load("Basecamp::Services::ReportsService") do |klass, _abspath|
+  klass.prepend(Basecamp::Services::ReportsExtensions)
+end
 loader.setup
 
 # Load generated types if available

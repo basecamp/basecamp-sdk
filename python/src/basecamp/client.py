@@ -445,7 +445,7 @@ class AccountClient:
 
     @property
     def reports(self):
-        from basecamp.generated.services.reports import ReportsService
+        from basecamp.services.reports import ReportsService
 
         return self._service("reports", lambda: ReportsService(self))
 

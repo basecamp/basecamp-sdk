@@ -180,8 +180,8 @@ val AccountClient.recordings: com.basecamp.sdk.services.RecordingsService
     get() = service("Recordings") { com.basecamp.sdk.services.RecordingsService(this) }
 
 /** Reports operations. */
-val AccountClient.reports: ReportsService
-    get() = service("Reports") { ReportsService(this) }
+val AccountClient.reports: com.basecamp.sdk.services.ReportsService
+    get() = service("Reports") { com.basecamp.sdk.services.ReportsService(this) }
 
 /** Schedules operations. */
 val AccountClient.schedules: com.basecamp.sdk.services.SchedulesService

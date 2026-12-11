@@ -107,7 +107,7 @@ import { SchedulesService } from "./services/schedules-extensions.js";
 import { EventsService } from "./generated/services/events.js";
 import { RecordingsService } from "./services/recordings-extensions.js";
 import { SearchService } from "./generated/services/search.js";
-import { ReportsService } from "./generated/services/reports.js";
+import { ReportsService } from "./services/reports-extensions.js";
 import { TemplatesService } from "./generated/services/templates.js";
 import { LineupService } from "./generated/services/lineup.js";
 import { TodolistGroupsService } from "./generated/services/todolist-groups.js";

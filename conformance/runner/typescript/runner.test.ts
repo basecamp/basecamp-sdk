@@ -496,6 +496,32 @@ function summarizeUpcoming(
   return summary;
 }
 
+/**
+ * The merged composites' options: a case's queryParams.time_zone is the zone
+ * argument (SPEC §18 "Merged Upcoming Schedule"), handed to the method and
+ * never sent on the wire. Absent, the composite keys dates in UTC.
+ */
+function mergedUpcomingOptions(tc: TestCase): { timeZone: string } | undefined {
+  const timeZone = tc.queryParams?.time_zone;
+  return timeZone === undefined ? undefined : { timeZone: String(timeZone) };
+}
+
+/**
+ * Flattens a merged upcoming schedule: counts, and each merged entry as
+ * `<id>/<comments_count>` in order (comments_count tells apart two occurrences
+ * that share an id), read back through the SDK's own result type.
+ */
+function summarizeMergedUpcoming(
+  merged: Awaited<ReturnType<BasecampClient["reports"]["upcomingMerged"]>>,
+): Record<string, unknown> {
+  return {
+    schedule_entries_count: merged.schedule_entries.length,
+    order: merged.schedule_entries.map((e) => `${e.id}/${e.comments_count}`).join(","),
+    assignables_count: merged.assignables.length,
+    assignable_ids: merged.assignables.map((a) => String(a.id)).join(","),
+  };
+}
+
 type FeedEventRow = {
   id: number;
   event_type: string;
@@ -1862,6 +1888,31 @@ async function executeOperation(
       case "GetMyUpcomingSchedule":
         await client.reports.myUpcomingSchedule(UPCOMING_WINDOW_START, UPCOMING_WINDOW_END);
         break;
+
+      // The merged composites (SPEC §18 "Merged Upcoming Schedule") read their
+      // window from the case: the bad-window case's start is the input under
+      // test. A time_zone there is the method's argument, never sent. Projected flat, as summarizeUpcoming is, for the same reason.
+      case "ReportsUpcomingMerged":
+        return {
+          result: summarizeMergedUpcoming(
+            await client.reports.upcomingMerged(
+              String(tc.queryParams?.window_starts_on),
+              String(tc.queryParams?.window_ends_on),
+              mergedUpcomingOptions(tc),
+            ),
+          ),
+        };
+
+      case "ReportsMyUpcomingScheduleMerged":
+        return {
+          result: summarizeMergedUpcoming(
+            await client.reports.myUpcomingScheduleMerged(
+              String(tc.queryParams?.window_starts_on),
+              String(tc.queryParams?.window_ends_on),
+              mergedUpcomingOptions(tc),
+            ),
+          ),
+        };
 
       case "RecordingsSummarize": {
         // The pointer is the whole input: bucket, recording, and whichever of

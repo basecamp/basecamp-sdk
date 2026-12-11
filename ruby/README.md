@@ -399,6 +399,30 @@ The SDK provides the full account-scoped service set documented in SPEC §5. The
 | `client_replies` | Client replies |
 | `authorization` | Auth info |
 
+### Merged upcoming schedule
+
+`reports.upcoming` and `reports.get_my_upcoming_schedule` answer entries and
+recurring occurrences as separate arrays. `reports.upcoming_merged` and
+`reports.my_upcoming_schedule_merged` make the same one read and answer them as
+one `schedule_entries` list in Basecamp's upcoming-first order (SPEC §18,
+"Merged Upcoming Schedule"):
+
+```ruby
+schedule = account.reports.my_upcoming_schedule_merged(
+  window_starts_on: "2026-06-01", window_ends_on: "2026-06-30",
+  time_zone: "America/Los_Angeles" # optional; nil (the default) is UTC
+)
+schedule["schedule_entries"] # entries and occurrences, merged
+```
+
+`time_zone` is an IANA zone name. It is never sent: it sets the zone the merge
+reads calendar dates in (what started before the window, and when an all-day
+entry starts), so pass the zone your app shows the schedule in. Any zone other
+than `"UTC"` is resolved with the `tzinfo` gem, which the SDK loads only then
+and does not depend on: add `gem "tzinfo", "~> 2.0"` to your Gemfile to use one
+(Rails 6 and later already have it). An unknown zone, or a zone without
+`tzinfo` 2.0 or later loaded, raises `Basecamp::UsageError` before any request.
+
 ## Pagination
 
 All list methods return a lazy `ListEnumerator` — an `Enumerator` subclass
@@ -778,8 +802,9 @@ to every generated call they make (a merge-safe write's read sends
 `todos.update`/`edit`, `todolists.update`/`edit`, `documents.update`/`edit`
 and `schedules.update_entry`/`edit_entry`; `cards.update`'s write;
 `recordings.summarize`'s typed read and, for a chat line, its project, Ping,
-Campfire listing and line reads; and `comments.expand_mentions`/`create_with_mentions`'
-person reads and comment write.
+Campfire listing and line reads; `comments.expand_mentions`/`create_with_mentions`'
+person reads and comment write; and `reports.upcoming_merged`/`my_upcoming_schedule_merged`'
+one upcoming-schedule read.
 
 ## Bring your own executor
 
