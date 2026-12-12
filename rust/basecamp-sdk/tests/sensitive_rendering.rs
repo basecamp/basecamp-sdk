@@ -9,6 +9,7 @@ use basecamp_sdk::generated::types::{
     CreateDeviceRequestContent, CreateStreamTicketResponseContent, Device, Person,
     UpdateDeviceRequestContent,
 };
+use std::fmt::Write as _;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -102,7 +103,7 @@ fn chain(error: Option<&Error>) -> String {
     let mut text = String::new();
     let mut next: Option<&dyn std::error::Error> = error.map(|e| e as &dyn std::error::Error);
     while let Some(e) = next {
-        text.push_str(&format!("{e} {e:?} "));
+        let _ = write!(text, "{e} {e:?} ");
         next = e.source();
     }
     text
