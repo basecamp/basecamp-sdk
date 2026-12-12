@@ -13,6 +13,24 @@ what wrong behaviour you get if you ignore one. This file is that half.
 
 # v0.48.0
 
+### Bearer members render as `[REDACTED]`
+
+A stream ticket and its URL (`CreateStreamTicket`'s answer) and a device's
+push token (`Device` and the create and update device bodies) now print as
+`[REDACTED]` where an SDK renders its own types: Go's `fmt` verbs and slog
+on the generated and hand-written types, Kotlin's `toString`, Swift's
+`description`, `debugDescription` and `dump`, and Ruby's `inspect` on
+`Basecamp::Types`. Rust already did. In Go, that is the model itself: a
+generated `…WithResponse` wrapper still holds the raw body, so log the
+decoded model, not the wrapper. TypeScript and Python answer plain
+objects and dicts, which render as before. The values themselves, their wire
+encoding and equality are unchanged (SPEC.md §9 "Bearer Members Render
+Redacted").
+
+Migration: code that read one of these values back out of a rendered string
+(a log line, `toString()`, `String(describing:)`, `%v`) gets
+`[REDACTED]`; read the member instead.
+
 ### A resolved URL says when its query went unapplied
 
 `resolveUrl` still names an account page's read unfiltered when the link

@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # Auto-generated from OpenAPI spec. Do not edit manually.
-# Generated: 2026-12-11T04:30:09Z
+# Generated: 2026-12-12T05:18:35Z
 
 require "json"
 require "time"
@@ -2039,6 +2039,11 @@ module Basecamp
 
       def to_json(*args)
         to_h.to_json(*args)
+      end
+
+      # Every redacted member as [REDACTED] (SPEC.md section 9).
+      def inspect
+        "#<#{self.class.name} created_at=#{@created_at.inspect}, id=#{@id.inspect}, name=#{@name.inspect}, token=#{@token.nil? || @token.to_s.empty? ? @token.inspect : "[REDACTED]"}, updated_at=#{@updated_at.inspect}, user_id=#{@user_id.inspect}, platform=#{@platform.inspect}, uuid=#{@uuid.inspect}>"
       end
     end
 

@@ -1380,6 +1380,23 @@ type CreateDeviceRequestContent struct {
 	Uuid string `json:"uuid"`
 }
 
+// Format renders every redacted member of CreateDeviceRequestContent as [REDACTED] (SPEC.md §9).
+func (v CreateDeviceRequestContent) Format(f fmt.State, verb rune) {
+	type plain CreateDeviceRequestContent
+	formatRedacted(f, verb, "generated.plain", "generated.CreateDeviceRequestContent", plain(v.redacted()))
+}
+
+// LogValue renders every redacted member of CreateDeviceRequestContent as [REDACTED] in slog.
+func (v CreateDeviceRequestContent) LogValue() slog.Value {
+	type plain CreateDeviceRequestContent
+	return slog.AnyValue(plain(v.redacted()))
+}
+
+func (v CreateDeviceRequestContent) redacted() CreateDeviceRequestContent {
+	v.Token = redactedMember(v.Token)
+	return v
+}
+
 // CreateDeviceResponseContent A device registered for push notifications: every column of bc3's
 // `devices` row, as `render json: @device` serializes it.
 type CreateDeviceResponseContent = Device
@@ -1800,6 +1817,24 @@ type CreateStreamTicketResponseContent struct {
 	Url string `json:"url"`
 }
 
+// Format renders every redacted member of CreateStreamTicketResponseContent as [REDACTED] (SPEC.md §9).
+func (v CreateStreamTicketResponseContent) Format(f fmt.State, verb rune) {
+	type plain CreateStreamTicketResponseContent
+	formatRedacted(f, verb, "generated.plain", "generated.CreateStreamTicketResponseContent", plain(v.redacted()))
+}
+
+// LogValue renders every redacted member of CreateStreamTicketResponseContent as [REDACTED] in slog.
+func (v CreateStreamTicketResponseContent) LogValue() slog.Value {
+	type plain CreateStreamTicketResponseContent
+	return slog.AnyValue(plain(v.redacted()))
+}
+
+func (v CreateStreamTicketResponseContent) redacted() CreateStreamTicketResponseContent {
+	v.Ticket = redactedMember(v.Ticket)
+	v.Url = redactedMember(v.Url)
+	return v
+}
+
 // CreateSubtaskRequestContent defines model for CreateSubtaskRequestContent.
 type CreateSubtaskRequestContent struct {
 	AssigneeIds *[]int64    `json:"assignee_ids,omitempty"`
@@ -2118,6 +2153,23 @@ type Device struct {
 	// Uuid The install's stable identifier. Null on a row registered before bc3
 	// keyed devices on it.
 	Uuid *string `json:"uuid,omitempty"`
+}
+
+// Format renders every redacted member of Device as [REDACTED] (SPEC.md §9).
+func (v Device) Format(f fmt.State, verb rune) {
+	type plain Device
+	formatRedacted(f, verb, "generated.plain", "generated.Device", plain(v.redacted()))
+}
+
+// LogValue renders every redacted member of Device as [REDACTED] in slog.
+func (v Device) LogValue() slog.Value {
+	type plain Device
+	return slog.AnyValue(plain(v.redacted()))
+}
+
+func (v Device) redacted() Device {
+	v.Token = redactedMember(v.Token)
+	return v
 }
 
 // DevicePlatform The push service a device's token belongs to. Values from bc3
@@ -6685,6 +6737,23 @@ type UpdateDeviceRequestContent struct {
 	Uuid *string `json:"uuid,omitempty"`
 }
 
+// Format renders every redacted member of UpdateDeviceRequestContent as [REDACTED] (SPEC.md §9).
+func (v UpdateDeviceRequestContent) Format(f fmt.State, verb rune) {
+	type plain UpdateDeviceRequestContent
+	formatRedacted(f, verb, "generated.plain", "generated.UpdateDeviceRequestContent", plain(v.redacted()))
+}
+
+// LogValue renders every redacted member of UpdateDeviceRequestContent as [REDACTED] in slog.
+func (v UpdateDeviceRequestContent) LogValue() slog.Value {
+	type plain UpdateDeviceRequestContent
+	return slog.AnyValue(plain(v.redacted()))
+}
+
+func (v UpdateDeviceRequestContent) redacted() UpdateDeviceRequestContent {
+	v.Token = redactedMember(v.Token)
+	return v
+}
+
 // UpdateDoorPayload defines model for UpdateDoorPayload.
 type UpdateDoorPayload struct {
 	// Description Rich-text (HTML) description shown beneath the title.
@@ -7324,6 +7393,41 @@ func (s SensitiveString) LogValue() slog.Value {
 // Value returns the actual string value when needed for API calls.
 func (s SensitiveString) Value() string {
 	return string(s)
+}
+
+// redactedText is what a redacted member renders as (SPEC.md §9 "Sensitive
+// Members Render Redacted").
+const redactedText = "[REDACTED]"
+
+// redactedMember is a redacted member's stand-in: [REDACTED], or the value
+// itself when it is empty or nil, as SensitiveString renders, since whether it
+// is set is not the secret. The constraint keeps the template from compiling
+// against a redacted member of any other type, where a stand-in would be a
+// silent miss.
+func redactedMember[T string | *string](v T) T {
+	switch p := any(&v).(type) {
+	case *string:
+		if *p != "" {
+			*p = redactedText
+		}
+	case **string:
+		if *p != nil && **p != "" {
+			s := redactedText
+			*p = &s
+		}
+	}
+	return v
+}
+
+// formatRedacted writes v, a redacted copy typed as a method-less local type,
+// under the verb and flags fmt called Format with. Under %#v it names the
+// public type rather than the local one.
+func formatRedacted(f fmt.State, verb rune, plainName, publicName string, v any) {
+	out := fmt.Sprintf(fmt.FormatString(f, verb), v)
+	if verb == 'v' && f.Flag('#') {
+		out = strings.Replace(out, plainName+"{", publicName+"{", 1)
+	}
+	_, _ = fmt.Fprint(f, out)
 }
 
 // UpdateAccountLogoMultipartBody defines parameters for UpdateAccountLogo.

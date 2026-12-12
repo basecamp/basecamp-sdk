@@ -689,7 +689,11 @@ fn field_type(name: &str, property: &Value, naming: &Naming) -> Result<FieldType
 fn string_type(property: &Value, format: Option<&str>) -> FieldType {
     if property.get("x-basecamp-auth-routable-url").is_some() {
         FieldType::AuthRoutableUrl
-    } else if property["x-basecamp-sensitive"]["redact"].as_bool() == Some(true) {
+    } else if property["x-basecamp-sensitive"]["redact"].as_bool() == Some(true)
+        || property["x-basecamp-sensitive"]["bearer"].as_bool() == Some(true)
+    {
+        // A bearer member (SPEC.md §9 "Bearer Members Render Redacted") is
+        // redacted whether or not it also says redact.
         FieldType::SensitiveString
     } else {
         // The OpenAPI format says which strings are dates, and nothing else does (SPEC

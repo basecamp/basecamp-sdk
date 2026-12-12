@@ -196,11 +196,33 @@ class ModelEmitter(private val api: OpenApiParser) {
         // link the same way (`Subscription.url` reads as `subscriptionLink` too).
         // A body property with no backing field, so serialization never sees it.
         val accessors = linkAccessors(schemaName, requiredProps + optionalProps, requiredFields)
-        if (accessors.isEmpty()) {
+
+        // SPEC.md §9 "Bearer Members Render Redacted": a member whose
+        // x-basecamp-sensitive says bearer renders as [REDACTED] in toString,
+        // the way Rust's SensitiveString prints in Debug. The field keeps its
+        // type and value, so equals, hashCode, copy and the wire are unchanged.
+        val renderedMembers = (requiredProps + optionalProps).flatMap { (propName, propObj) ->
+            val member = RenderedMember(
+                name = propName.snakeToCamelCase(),
+                redacted = isRedactedMember(propObj),
+                nullable = propName !in requiredFields || resolvePropertyType(propObj, true).endsWith("?"),
+                deprecated = propObj["deprecated"]?.jsonPrimitive?.booleanOrNull == true,
+            )
+            if (propObj["x-go-type"]?.jsonPrimitive?.content?.contains("FlexibleInt64") == true) {
+                listOf(member, RenderedMember("systemLabel", redacted = false, nullable = true, deprecated = false))
+            } else {
+                listOf(member)
+            }
+        }
+        val body = buildList {
+            addAll(accessors)
+            redactedToString(typeName, renderedMembers)?.let { add(it) }
+        }
+        if (body.isEmpty()) {
             lines += ")"
         } else {
             lines += ") {"
-            lines += accessors.joinToString("\n\n")
+            lines += body.joinToString("\n\n")
             lines += "}"
         }
 
@@ -419,4 +441,40 @@ class ModelEmitter(private val api: OpenApiParser) {
         type.startsWith("List<") -> "emptyList()"
         else -> "null"
     }
+}
+
+/** One member as a generated toString renders it, in constructor order. */
+internal data class RenderedMember(val name: String, val redacted: Boolean, val nullable: Boolean, val deprecated: Boolean)
+
+/**
+ * Whether a property is a bearer member: its `x-basecamp-sensitive` has
+ * `bearer` true (a stream ticket and its URL, a device's push token). Every
+ * SDK renders exactly that set as [REDACTED] (SPEC.md §9 "Bearer Members
+ * Render Redacted").
+ */
+internal fun isRedactedMember(propObj: JsonObject): Boolean =
+    ((propObj["x-basecamp-sensitive"] as? JsonObject)?.get("bearer") as? JsonPrimitive)
+        ?.takeUnless { it.isString }?.booleanOrNull == true
+
+/**
+ * The toString override for a data class with a redacted member (SPEC.md §9
+ * "Bearer Members Render Redacted"), or null when it has none. It spells
+ * what the data class's own toString would, `Name(a=1, b=x)`, with each
+ * redacted member as `[REDACTED]`. A null or empty one renders as itself, as
+ * Rust's SensitiveString does: whether it is set is not the secret.
+ */
+internal fun redactedToString(typeName: String, members: List<RenderedMember>, indent: String = "    "): String? {
+    if (members.none { it.redacted }) return null
+    val parts = members.joinToString(", ") { m ->
+        when {
+            !m.redacted -> "${m.name}=\${${m.name}}"
+            m.nullable -> "${m.name}=\${if (${m.name}.isNullOrEmpty()) ${m.name} else \"[REDACTED]\"}"
+            else -> "${m.name}=\${if (${m.name}.isEmpty()) ${m.name} else \"[REDACTED]\"}"
+        }
+    }
+    val suppress = if (members.any { it.deprecated }) "${indent}@Suppress(\"DEPRECATION\")\n" else ""
+    return "${indent}/** Renders every redacted member as [REDACTED] (SPEC.md §9). */\n" +
+        suppress +
+        "${indent}override fun toString(): String =\n" +
+        "${indent}    \"$typeName($parts)\""
 }

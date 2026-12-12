@@ -1084,7 +1084,11 @@ data class CreateDeviceBody(
     val token: String,
     val platform: DevicePlatform,
     val uuid: String
-)
+) {
+    /** Renders every redacted member as [REDACTED] (SPEC.md §9). */
+    override fun toString(): String =
+        "CreateDeviceBody(name=${name}, token=${if (token.isEmpty()) token else "[REDACTED]"}, platform=${platform}, uuid=${uuid})"
+}
 
 /** Request body for UpdateDevice. */
 data class UpdateDeviceBody(
@@ -1092,7 +1096,11 @@ data class UpdateDeviceBody(
     val token: String? = null,
     val platform: DevicePlatform? = null,
     val uuid: String? = null
-)
+) {
+    /** Renders every redacted member as [REDACTED] (SPEC.md §9). */
+    override fun toString(): String =
+        "UpdateDeviceBody(name=${name}, token=${if (token.isNullOrEmpty()) token else "[REDACTED]"}, platform=${platform}, uuid=${uuid})"
+}
 
 /** Options for GetNavigationPings. */
 data class GetNavigationPingsOptions(

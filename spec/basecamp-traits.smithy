@@ -200,6 +200,13 @@ structure basecampSensitive {
 
     /// Whether the value should be redacted in logs (default: true)
     redact: Boolean
+
+    /// Whether the value is a bearer value: holding it grants a capability (a
+    /// stream ticket opens a stream; a push token addresses pushes to an
+    /// install). Independent of category: the push token is pii and bearer.
+    /// Every SDK renders a bearer member as [REDACTED] where it prints its own
+    /// model and request types (SPEC.md §9 "Bearer Members Render Redacted").
+    bearer: Boolean
 }
 
 /// Marks a URL member whose value must be fetched through the configured

@@ -97,6 +97,9 @@ pub struct Widget {
     /// `email`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub email: Option<SensitiveString>,
+    /// `push_token`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub push_token: Option<SensitiveString>,
     /// `download_url`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub download_url: Option<AuthRoutableUrl>,

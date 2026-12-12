@@ -341,6 +341,21 @@ func emitEntityModel(schemaName: String, schemas: [String: Any], typedDates: Boo
 
     lines.append("}")
 
+    // SPEC.md §9 "Bearer Members Render Redacted": the same stored
+    // properties the struct declares, in its order, systemLabel included.
+    var renderedMembers: [(name: String, type: String, redacted: Bool)] = []
+    for propName in orderedProps {
+        guard let propSchema = properties[propName] as? [String: Any] else { continue }
+        let baseType = schemaToSwiftType(propSchema, typedDates: typedDates)
+        let required = requiredFields.contains(propName)
+        let valueOptional = schemaIsNullable(propSchema) || !required
+        renderedMembers.append((toCamelCase(propName), baseType + (valueOptional ? "?" : ""), isRedactedMember(propSchema)))
+        if baseType == "FlexibleInt" {
+            renderedMembers.append(("systemLabel", "String?", false))
+        }
+    }
+    lines.append(contentsOf: emitRedactedRendering(typeName: typeName, members: renderedMembers))
+
     if isPerson {
         lines.append(contentsOf: emitZeroPerson(typeName: typeName, orderedProps: orderedProps, properties: properties, requiredFields: requiredFields, typedDates: typedDates))
     }
@@ -648,6 +663,14 @@ func emitRequestModel(schemaName: String, schemas: [String: Any]) -> String {
     lines.append("    }")
 
     lines.append("}")
+
+    // SPEC.md §9 "Bearer Members Render Redacted".
+    let renderedMembers: [(name: String, type: String, redacted: Bool)] = sortedProps.compactMap { propName in
+        guard let propSchema = properties[propName] as? [String: Any] else { return nil }
+        let swiftType = schemaToSwiftType(propSchema, typedDates: false)
+        return (toCamelCase(propName), swiftType + (requiredFields.contains(propName) ? "" : "?"), isRedactedMember(propSchema))
+    }
+    lines.append(contentsOf: emitRedactedRendering(typeName: typeName, members: renderedMembers))
     lines.append("")
     return lines.joined(separator: "\n")
 }
@@ -824,4 +847,54 @@ func responseReachableSchemas(operations: [ParsedOperation], schemas: [String: A
     // emits them whether or not an operation's response names them.
     for name in typeAliases.keys.sorted() { visit(name: name) }
     return seen
+}
+
+/// Whether a property is a bearer member: its `x-basecamp-sensitive` has
+/// `bearer` true. Every SDK renders exactly that set as [REDACTED] (SPEC.md
+/// §9 "Bearer Members Render Redacted").
+func isRedactedMember(_ propSchema: [String: Any]) -> Bool {
+    (propSchema["x-basecamp-sensitive"] as? [String: Any])?["bearer"] as? Bool == true
+}
+
+/// The rendering extension for a struct with a redacted member (SPEC.md §9
+/// "Bearer Members Render Redacted"), or none. `members` are the stored
+/// properties in declaration order: (Swift name, Swift type, redacted).
+///
+/// `customMirror` is what `dump` and a parent's default rendering walk;
+/// `description` and `debugDescription` are what `print`, interpolation and
+/// `String(reflecting:)` read. All three show a redacted member as
+/// `[REDACTED]`. A redacted member that is not a string is refused: the
+/// stand-in is written for strings, and a silent miss is the failure this exists
+/// to prevent.
+func emitRedactedRendering(typeName: String, members: [(name: String, type: String, redacted: Bool)]) -> [String] {
+    guard members.contains(where: { $0.redacted }) else { return [] }
+    for member in members where member.redacted && member.type != "String" && member.type != "String?" {
+        fatalError("\(typeName).\(member.name): x-basecamp-sensitive bearer on a \(member.type) member; SensitiveRendering renders strings only")
+    }
+    // A model with a member named `description` (PingAutocompletable) cannot
+    // also declare CustomStringConvertible's; print and String(describing:)
+    // fall back to debugDescription when a type is not CustomStringConvertible.
+    let ownsDescription = members.contains { $0.name == "description" }
+    var lines: [String] = []
+    lines.append("")
+    lines.append("extension \(typeName): \(ownsDescription ? "" : "CustomStringConvertible, ")CustomDebugStringConvertible, CustomReflectable {")
+    lines.append("    /// Every redacted member as [REDACTED] (SPEC.md §9).")
+    lines.append("    public var customMirror: Mirror {")
+    lines.append("        Mirror(self, children: [")
+    for member in members {
+        let value = member.redacted ? "SensitiveRendering.child(\(member.name))" : "\(member.name) as Any"
+        lines.append("            \"\(member.name)\": \(value),")
+    }
+    lines.append("        ], displayStyle: .struct)")
+    lines.append("    }")
+    lines.append("")
+    if ownsDescription {
+        lines.append("    public var debugDescription: String { SensitiveRendering.describe(\"\(typeName)\", customMirror) }")
+    } else {
+        lines.append("    public var description: String { SensitiveRendering.describe(\"\(typeName)\", customMirror) }")
+        lines.append("")
+        lines.append("    public var debugDescription: String { description }")
+    }
+    lines.append("}")
+    return lines
 }

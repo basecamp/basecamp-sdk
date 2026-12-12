@@ -218,6 +218,14 @@ def member_converter(prop_name, prop_schema, schemas)
   end
 end
 
+# Whether a property is a bearer member: its x-basecamp-sensitive has bearer
+# true. Every SDK renders exactly that set as [REDACTED] (SPEC.md section 9
+# "Bearer Members Render Redacted").
+def redacted_member?(prop_schema)
+  sensitive = prop_schema['x-basecamp-sensitive']
+  sensitive.is_a?(Hash) && sensitive['bearer'] == true
+end
+
 def ruby_attr_name(prop_name)
   prop_name.gsub(/([A-Z])/, '_\1').downcase.gsub(/^_/, '')
 end
@@ -481,6 +489,26 @@ if __FILE__ == $PROGRAM_NAME
     puts '      def to_json(*args)'
     puts '        to_h.to_json(*args)'
     puts '      end'
+
+    # SPEC.md §9 "Bearer Members Render Redacted": inspect (and so pp, and
+    # irb) shows each redacted member as [REDACTED]; a nil or empty one shows as
+    # itself, as Rust's SensitiveString does. to_h and to_json keep the value.
+    redacted = ordered_props.select { |k| redacted_member?(properties[k]) }
+    unless redacted.empty?
+      puts ''
+      puts '      # Every redacted member as [REDACTED] (SPEC.md section 9).'
+      parts = attr_names.map do |n|
+        prop = ordered_props.find { |k| ruby_attr_name(k) == n }
+        if prop && redacted.include?(prop)
+          "#{n}=" + '#{@' + n + '.nil? || @' + n + '.to_s.empty? ? @' + n + '.inspect : "[REDACTED]"}'
+        else
+          "#{n}=" + '#{@' + n + '.inspect}'
+        end
+      end
+      puts '      def inspect'
+      puts '        "#<#{self.class.name} ' + parts.join(', ') + '>"'
+      puts '      end'
+    end
 
     puts '    end'
   end
