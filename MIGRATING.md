@@ -20,7 +20,9 @@ push token (`Device` and the create and update device bodies) now print as
 `[REDACTED]` where an SDK renders its own types: Go's `fmt` verbs and slog
 on the generated and hand-written types, Kotlin's `toString`, Swift's
 `description`, `debugDescription` and `dump`, and Ruby's `inspect` on
-`Basecamp::Types`. Rust already did. TypeScript and Python answer plain
+`Basecamp::Types`. Rust already did. In Go, that is the model itself: a
+generated `…WithResponse` wrapper still holds the raw body, so log the
+decoded model, not the wrapper. TypeScript and Python answer plain
 objects and dicts, which render as before. The values themselves, their wire
 encoding and equality are unchanged (SPEC.md §9 "Bearer Members Render
 Redacted").

@@ -150,7 +150,9 @@ final class SensitiveRenderingTests: XCTestCase {
             try await makeTestAccountClient(transport: MockTransport(statusCode: 422, data: Data(rejection.utf8)), hooks: failed)
                 .internal.updateDevice(deviceId: 1, req: UpdateDeviceRequest(token: token))
             XCTFail("expected a 422")
-        } catch {}
+        } catch let error as BasecampError {
+            XCTAssertEqual(error.httpStatusCode, 422)
+        }
         // A stream ticket mint: the ticket and its URL come back in the response.
         let minted = Recording()
         let mint = #"{"ticket":"tkt-7f3a-secret","expires_in":120,"url":"wss://example.com/cable?ticket=tkt-7f3a-secret"}"#

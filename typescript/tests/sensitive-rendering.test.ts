@@ -15,6 +15,7 @@ import { http, HttpResponse } from "msw";
 import { server } from "./setup.js";
 import { createBasecampClient } from "../src/client.js";
 import { chainHooks, consoleHooks, type BasecampHooks } from "../src/hooks.js";
+import { BasecampError } from "../src/errors.js";
 
 const BASE_URL = "https://3.basecampapi.com/12345";
 const TOKEN = "apns-7f3a-secret-push-token";
@@ -91,7 +92,8 @@ describe("bearer members", () => {
       .catch((e: unknown) => {
         failure = e;
       });
-    expect(failure).toBeDefined();
+    expect(failure).toBeInstanceOf(BasecampError);
+    expect((failure as BasecampError).httpStatus).toBe(422);
     // A stream ticket mint: the ticket and its URL come back in the response.
     await client.eventFeed.createStreamTicket();
 

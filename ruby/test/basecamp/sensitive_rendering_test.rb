@@ -110,7 +110,8 @@ class SensitiveRenderingTest < Minitest::Test
     # Success: the token goes out in the request body and comes back in the response.
     account.internal.create_device(name: "phone", token: "apns-7f3a-secret", platform: "ios", uuid: "u-1")
     # Failure: a 422 whose body carries the token.
-    assert_raises(Basecamp::Error) { account.internal.update_device(device_id: 1, token: "apns-7f3a-secret") }
+    rejected = assert_raises(Basecamp::Error) { account.internal.update_device(device_id: 1, token: "apns-7f3a-secret") }
+    assert_equal 422, rejected.http_status
     # A stream ticket mint: the ticket and its URL come back in the response.
     account.event_feed.create_stream_ticket
 

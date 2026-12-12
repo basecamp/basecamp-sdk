@@ -172,7 +172,12 @@ async fn hooks_never_carry_a_bearer_value_on_success_or_failure() {
     account.internal().create_device(&create).await.unwrap();
     let update: UpdateDeviceRequestContent =
         serde_json::from_value(json!({"token": TOKEN})).unwrap();
-    assert!(account.internal().update_device(1, &update).await.is_err());
+    let rejected = account
+        .internal()
+        .update_device(1, &update)
+        .await
+        .unwrap_err();
+    assert_eq!(rejected.http_status(), Some(422));
     // A stream ticket mint: the ticket and its URL come back in the response.
     account.event_feed().create_stream_ticket().await.unwrap();
 

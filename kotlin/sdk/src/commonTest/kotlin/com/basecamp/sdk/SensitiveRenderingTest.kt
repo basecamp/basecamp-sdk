@@ -119,7 +119,7 @@ class SensitiveRenderingTest {
         runCatching {
             client(failed, 422, """{"error":"Validation failed","device":{"token":"$token"}}""").forAccount("1").`internal`
                 .updateDevice(1, UpdateDeviceBody(token = token))
-        }.also { assertTrue(it.isFailure) }
+        }.also { assertEquals(422, (it.exceptionOrNull() as? BasecampException)?.httpStatus, "${it.exceptionOrNull()}") }
         // A stream ticket mint: the ticket and its URL come back in the response.
         val minted = Recording()
         client(minted, 200, """{"ticket":"tkt-7f3a-secret","expires_in":120,"url":"wss://example.com/cable?ticket=tkt-7f3a-secret"}""")

@@ -110,6 +110,7 @@
           "starts_at": {"type": ["string", "null"], "x-basecamp-date-or-date-time": true},
           "width": {"type": "integer", "format": "int32", "nullable": true, "x-go-type": "types.FlexInt"},
           "email": {"type": "string", "format": "password", "x-basecamp-sensitive": {"category": "pii", "redact": true}},
+          "push_token": {"type": "string", "x-basecamp-sensitive": {"category": "pii", "bearer": true}},
           "download_url": {"type": "string", "x-basecamp-auth-routable-url": {}},
           "parent": {"anyOf": [{"$ref": "#/components/schemas/Owner"}, {"type": "null"}]},
           "children": {"type": "array", "items": {"$ref": "#/components/schemas/Widget"}},

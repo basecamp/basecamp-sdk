@@ -421,8 +421,9 @@ func TestHooksNeverCarryABearerValue(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Failure: a 422 whose body carries the token.
-	if err := account.Internal().UpdateDevice(ctx, 1, &basecamp.UpdateDeviceRequest{Token: &[]string{token}[0]}); err == nil {
-		t.Fatal("expected the 422 to fail")
+	var rejected *basecamp.Error
+	if err := account.Internal().UpdateDevice(ctx, 1, &basecamp.UpdateDeviceRequest{Token: &[]string{token}[0]}); !errors.As(err, &rejected) || rejected.HTTPStatus != 422 {
+		t.Fatalf("expected a 422, got %v", err)
 	}
 	// A stream ticket mint: the ticket and its URL come back in the response.
 	if _, err := account.EventFeed().CreateStreamTicket(ctx); err != nil {
