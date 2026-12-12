@@ -38,7 +38,7 @@ Gem::Specification.new do |spec|
   spec.add_development_dependency 'rake', '~> 13.0'
   spec.add_development_dependency 'rubocop-37signals'
   spec.add_development_dependency 'simplecov', '~> 1.0'
-  spec.add_development_dependency 'webmock', '~> 3.24'
+  spec.add_development_dependency 'webmock', '~> 4.1'
   spec.add_development_dependency 'irb', '~> 1.15'
   spec.add_development_dependency 'rdoc', '~> 8.0'
   spec.add_development_dependency 'yard', '~> 0.9'
