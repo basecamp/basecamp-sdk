@@ -37204,7 +37204,8 @@
             "format": "password",
             "x-basecamp-sensitive": {
               "category": "pii",
-              "redact": true
+              "redact": true,
+              "bearer": true
             }
           },
           "platform": {
@@ -37790,7 +37791,8 @@
             "format": "password",
             "x-basecamp-sensitive": {
               "category": "credential",
-              "redact": true
+              "redact": true,
+              "bearer": true
             }
           },
           "expires_in": {
@@ -37804,7 +37806,8 @@
             "format": "password",
             "x-basecamp-sensitive": {
               "category": "credential",
-              "redact": true
+              "redact": true,
+              "bearer": true
             }
           }
         },
@@ -38281,7 +38284,8 @@
             "format": "password",
             "x-basecamp-sensitive": {
               "category": "pii",
-              "redact": true
+              "redact": true,
+              "bearer": true
             }
           },
           "platform": {
@@ -47542,7 +47546,8 @@
             "format": "password",
             "x-basecamp-sensitive": {
               "category": "pii",
-              "redact": true
+              "redact": true,
+              "bearer": true
             }
           },
           "platform": {

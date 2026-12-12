@@ -1279,7 +1279,8 @@ string StreamTicket
 string StreamTicketUrl
 
 /// The push token APNs or FCM issued for one install of an app: whoever holds
-/// it can address pushes to that install. Sensitive so SDK logging redacts it.
+/// it can address pushes to that install. Sensitive so SDK logging redacts it,
+/// and bearer where it is a member, so every SDK's rendering of its models does.
 /// Classed pii, a device identifier, not credential: it is not one of the
 /// SDK's own request credentials (SPEC.md §9 "Credential-Bearing Values Are
 /// Never Rendered" is that closed set), so a body carrying it is redacted
@@ -9297,7 +9298,7 @@ structure CreateStreamTicketInput {
 structure CreateStreamTicketOutput {
   /// The signed ticket — an opaque bearer credential, never parsed or logged.
   @required
-  @basecampSensitive(category: "credential", redact: true)
+  @basecampSensitive(category: "credential", redact: true, bearer: true)
   ticket: StreamTicket
 
   /// Ticket lifetime in seconds (about 120). Server-owned: expiry is arbitrated
@@ -9308,7 +9309,7 @@ structure CreateStreamTicketOutput {
   /// The exact WebSocket URL to connect to, ticket included. Sensitive because
   /// it embeds the ticket.
   @required
-  @basecampSensitive(category: "credential", redact: true)
+  @basecampSensitive(category: "credential", redact: true, bearer: true)
   url: StreamTicketUrl
 }
 
@@ -14960,7 +14961,7 @@ structure CreateDeviceInput {
 
   /// The push token APNs or FCM issued for this install.
   @required
-  @basecampSensitive(category: "pii", redact: true)
+  @basecampSensitive(category: "pii", redact: true, bearer: true)
   token: PushToken
 
   /// Which push service `token` belongs to.
@@ -15039,7 +15040,7 @@ structure UpdateDeviceInput {
   name: String
 
   /// The push token APNs or FCM issued for this install.
-  @basecampSensitive(category: "pii", redact: true)
+  @basecampSensitive(category: "pii", redact: true, bearer: true)
   token: PushToken
 
   /// Which push service `token` belongs to.
@@ -15108,7 +15109,7 @@ structure Device {
 
   /// The push token for `platform`'s service.
   @required
-  @basecampSensitive(category: "pii", redact: true)
+  @basecampSensitive(category: "pii", redact: true, bearer: true)
   token: PushToken
 
   /// Which push service `token` belongs to. Null on a row registered before

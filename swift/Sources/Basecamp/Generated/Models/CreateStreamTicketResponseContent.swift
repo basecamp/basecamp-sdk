@@ -27,3 +27,18 @@ public struct CreateStreamTicketResponseContent: Codable, Sendable {
         try container.encode(self.url, forKey: "url")
     }
 }
+
+extension CreateStreamTicketResponseContent: CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
+    /// Every redacted member as [REDACTED] (SPEC.md §9).
+    public var customMirror: Mirror {
+        Mirror(self, children: [
+            "expiresIn": expiresIn as Any,
+            "ticket": SensitiveRendering.child(ticket),
+            "url": SensitiveRendering.child(url),
+        ], displayStyle: .struct)
+    }
+
+    public var description: String { SensitiveRendering.describe("CreateStreamTicketResponseContent", customMirror) }
+
+    public var debugDescription: String { description }
+}

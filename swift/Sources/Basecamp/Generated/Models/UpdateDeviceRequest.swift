@@ -23,3 +23,19 @@ public struct UpdateDeviceRequest: Codable, Sendable {
         self.uuid = uuid
     }
 }
+
+extension UpdateDeviceRequest: CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
+    /// Every redacted member as [REDACTED] (SPEC.md §9).
+    public var customMirror: Mirror {
+        Mirror(self, children: [
+            "name": name as Any,
+            "platform": platform as Any,
+            "token": SensitiveRendering.child(token),
+            "uuid": uuid as Any,
+        ], displayStyle: .struct)
+    }
+
+    public var description: String { SensitiveRendering.describe("UpdateDeviceRequest", customMirror) }
+
+    public var debugDescription: String { description }
+}

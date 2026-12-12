@@ -1013,6 +1013,7 @@
             "format": "password",
             "type": "string",
             "x-basecamp-sensitive": {
+              "bearer": true,
               "category": "pii",
               "redact": true
             }
@@ -15216,6 +15217,7 @@
             "format": "password",
             "type": "string",
             "x-basecamp-sensitive": {
+              "bearer": true,
               "category": "pii",
               "redact": true
             }

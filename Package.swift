@@ -18,8 +18,8 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/ResourceOrigins.swift", "HTTP/ETagCache.swift", "HTTP/HTTPClient.swift",
             "HTTP/PreparedRequest.swift", "HTTP/RequestExecutor.swift", "HTTP/Transport.swift",
             "JSONValue.swift", "Origins.swift", "Pagination.swift", "PersonList.swift",
-            "RequestOptions.swift", "ServerLinks.swift", "Services/BaseService.swift", "TokenProvider.swift",
-            "WireDates.swift", "WireKey.swift",
+            "RequestOptions.swift", "SensitiveRendering.swift", "ServerLinks.swift",
+            "Services/BaseService.swift", "TokenProvider.swift", "WireDates.swift", "WireKey.swift",
         ],
         []
     ),

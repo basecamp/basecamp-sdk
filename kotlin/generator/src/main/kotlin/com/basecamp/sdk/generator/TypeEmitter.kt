@@ -143,7 +143,19 @@ class TypeEmitter(
         }
 
         sb.appendLine(lines.joinToString(",\n"))
-        sb.appendLine(")")
+        // SPEC.md §9 "Bearer Members Render Redacted": the body's toString
+        // redacts what the model's does.
+        val rendered = op.bodyProperties.map {
+            RenderedMember(it.name.snakeToCamelCase(), it.redacted, nullable = !it.required, deprecated = false)
+        }
+        val toString = redactedToString(className, rendered)
+        if (toString == null) {
+            sb.appendLine(")")
+        } else {
+            sb.appendLine(") {")
+            sb.appendLine(toString)
+            sb.appendLine("}")
+        }
         return sb.toString()
     }
 

@@ -15,4 +15,8 @@ data class CreateStreamTicketResponseContent(
     val ticket: String,
     @SerialName("expires_in") val expiresIn: Int,
     val url: String
-)
+) {
+    /** Renders every redacted member as [REDACTED] (SPEC.md §9). */
+    override fun toString(): String =
+        "CreateStreamTicketResponseContent(ticket=${if (ticket.isEmpty()) ticket else "[REDACTED]"}, expiresIn=${expiresIn}, url=${if (url.isEmpty()) url else "[REDACTED]"})"
+}

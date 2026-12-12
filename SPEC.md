@@ -1759,6 +1759,27 @@ The following headers must be redacted (replaced with `"[REDACTED]"`) before log
 
 Comparison is case-insensitive.
 
+### Bearer Members Render Redacted `[static]`
+
+**A bearer member renders as `[REDACTED]` wherever an SDK prints its own model and request types.** A bearer member is one whose `x-basecamp-sensitive` carries `bearer: true` (Smithy: `@basecampSensitive(..., bearer: true)`): a value whose holder can act with it. Today that is `CreateStreamTicketResponseContent`'s `ticket` and `url` (the ticket opens a stream; the URL carries it) and `token` on `Device`, `CreateDeviceRequestContent` and `UpdateDeviceRequestContent` (an APNs or FCM push token addresses pushes to one install). The member keeps its type and value: reading it, encoding it on the wire and comparing two values are unchanged. An empty or absent value renders as itself, since whether it is set is not the secret.
+
+**Why a flag of its own.** The set is keyed on one predicate in the spec, not a list in each generator. `category: "credential"` was the other candidate, but it already means more than this: it is the closed set the egress rule above governs, and Kotlin withholds whole response bodies for credential-category operations. The push token is `pii` (it identifies an install; it authenticates nothing to Basecamp), and reclassifying it would have widened those behaviours to the device endpoints. `bearer` is independent of category, so the stream ticket is credential and bearer, and the push token pii and bearer.
+
+| SDK | What renders `[REDACTED]` |
+|-----|---------------------------|
+| Go | The generated types' `Format` (every `fmt` verb) and `LogValue` (slog), and the same on the hand-written `Device`, `CreateDeviceRequest`, `UpdateDeviceRequest`, `StreamTicket` and `eventfeed.StreamTicket` |
+| Kotlin | The generated data class's `toString`; `equals`, `hashCode`, `copy` and serialization stay the data class's |
+| Swift | The generated struct's `description`, `debugDescription` and `Mirror` (so `print`, `dump` and string interpolation) |
+| Ruby | `Basecamp::Types` classes' `inspect` and `pretty_print` |
+| Rust | `Debug` of every `redact` member, bearer ones included: each is a `SensitiveString`, which is wider than the bearer set |
+| TypeScript, Python | Nothing: an operation answers a plain object or dict, which cannot hide one member without becoming another type |
+
+Ruby's operations answer Hashes, so outside the `Basecamp::Types` classes a Ruby caller has the same limit as TypeScript and Python. What the SDKs hold everywhere instead is their own output: no hook argument and no logger hook line carries a bearer value, on success or on failure, which each SDK's sensitive-rendering test (Go's `redaction_test.go`) asserts with a canary on a device create, a rejected device update whose 422 body carries the token, and a stream ticket mint.
+
+**Go's limits.** `Format` and `LogValue` are methods, so they render only where Go calls them: slog's JSON handler encodes a value nested in a slice, map or struct with `encoding/json`, which is the wire encoding and carries the value; a `*string` member's pointer prints as an address under `fmt`, not as the redacted text; a struct that embeds one of these types promotes `Format` and renders as the embedded value; and a nil pointer to one of them makes slog report that `LogValue` panicked, which it catches.
+
+**Not done: person data.** A person's name, email address and avatar are `pii` with `redact`, not bearer, and render in clear everywhere but Rust. Whether to redact them is a product decision this rule does not make.
+
 ---
 
 ## §10. Type Fidelity
@@ -4939,8 +4960,9 @@ raw or integer-preserving JSON). `InboxItem` —
 `addressing_id` (the dedupe key: one event can address a principal for several reasons),
 `reason`, `addressed_at`, `event: FeedEvent`. The mint returns `{ticket, expires_in, url}`
 with `ticket` and `url` marked `@sensitive`: that records both members in
-`behavior-model.json`'s `redaction` map and renders them as Rust's `SensitiveString`, and —
-as for every PII member carrying the same trait — leaves the other SDKs' string types alone.
+`behavior-model.json`'s `redaction` map and renders them as Rust's `SensitiveString`, and,
+with `bearer: true`, every SDK's rendering of its own model types prints them as
+`[REDACTED]` (§9 "Bearer Members Render Redacted"); their string types stay strings.
 What keeps the credential out of logs is that no SDK renders a response body in its logs or
 hooks, and the connector's §9 projection rule (origin only, never the ticket); `url` is
 connected to verbatim (Hard Rule 2).

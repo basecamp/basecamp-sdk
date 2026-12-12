@@ -1,6 +1,32 @@
 {{range .Types}}
 {{ .DocComment }}
 type {{.TypeName}} {{if .IsAlias }}={{end}} {{.Schema.TypeDecl}}
+{{- /* SPEC.md §9 "Bearer Members Render Redacted": a struct with a member
+  whose x-basecamp-sensitive says bearer renders it as [REDACTED] under every
+  fmt verb and in slog, as Rust's SensitiveString prints in Debug. The
+  member keeps its type and value, so reading it, encoding it as JSON and
+  comparing are unchanged. */}}
+{{- if not .IsAlias}}{{$redacted := false}}{{range .Schema.Properties}}{{with index .Extensions "x-basecamp-sensitive"}}{{if eq (index . "bearer") true}}{{$redacted = true}}{{end}}{{end}}{{end}}
+{{- if $redacted}}
+
+// Format renders every redacted member of {{.TypeName}} as [REDACTED] (SPEC.md §9).
+func (v {{.TypeName}}) Format(f fmt.State, verb rune) {
+	type plain {{.TypeName}}
+	formatRedacted(f, verb, "generated.plain", "generated.{{.TypeName}}", plain(v.redacted()))
+}
+
+// LogValue renders every redacted member of {{.TypeName}} as [REDACTED] in slog.
+func (v {{.TypeName}}) LogValue() slog.Value {
+	type plain {{.TypeName}}
+	return slog.AnyValue(plain(v.redacted()))
+}
+
+func (v {{.TypeName}}) redacted() {{.TypeName}} {
+{{- range $p := .Schema.Properties}}{{with index $p.Extensions "x-basecamp-sensitive"}}{{if eq (index . "bearer") true}}
+	v.{{$p.GoFieldName}} = redactedMember(v.{{$p.GoFieldName}}){{end}}{{end}}{{end}}
+	return v
+}
+{{- end}}{{end}}
 {{end}}
 
 // SensitiveString is a string type that redacts its value in logs.
@@ -23,4 +49,39 @@ func (s SensitiveString) LogValue() slog.Value {
 // Value returns the actual string value when needed for API calls.
 func (s SensitiveString) Value() string {
 	return string(s)
+}
+
+// redactedText is what a redacted member renders as (SPEC.md §9 "Sensitive
+// Members Render Redacted").
+const redactedText = "[REDACTED]"
+
+// redactedMember is a redacted member's stand-in: [REDACTED], or the value
+// itself when it is empty or nil, as SensitiveString renders, since whether it
+// is set is not the secret. The constraint keeps the template from compiling
+// against a redacted member of any other type, where a stand-in would be a
+// silent miss.
+func redactedMember[T string | *string](v T) T {
+	switch p := any(&v).(type) {
+	case *string:
+		if *p != "" {
+			*p = redactedText
+		}
+	case **string:
+		if *p != nil && **p != "" {
+			s := redactedText
+			*p = &s
+		}
+	}
+	return v
+}
+
+// formatRedacted writes v, a redacted copy typed as a method-less local type,
+// under the verb and flags fmt called Format with. Under %#v it names the
+// public type rather than the local one.
+func formatRedacted(f fmt.State, verb rune, plainName, publicName string, v any) {
+	out := fmt.Sprintf(fmt.FormatString(f, verb), v)
+	if verb == 'v' && f.Flag('#') {
+		out = strings.Replace(out, plainName+"{", publicName+"{", 1)
+	}
+	_, _ = fmt.Fprint(f, out)
 }

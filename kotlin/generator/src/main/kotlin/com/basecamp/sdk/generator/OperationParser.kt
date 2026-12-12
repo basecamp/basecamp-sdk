@@ -47,7 +47,15 @@ data class QueryParam(
     val deprecated: Boolean = false,
     val deprecationReason: String? = null,
 )
-data class BodyProperty(val name: String, val type: String, val required: Boolean, val description: String?, val formatHint: String?)
+data class BodyProperty(
+    val name: String,
+    val type: String,
+    val required: Boolean,
+    val description: String?,
+    val formatHint: String?,
+    /** x-basecamp-sensitive is a bearer member (see isRedactedMember). */
+    val redacted: Boolean = false,
+)
 
 data class ServiceDefinition(
     val name: String,
@@ -341,7 +349,7 @@ class OperationParser(
                 propObj["format"]?.jsonPrimitive?.content == "date-time" -> "ISO 8601"
                 else -> null
             }
-            BodyProperty(name, type, name in required, desc, formatHint)
+            BodyProperty(name, type, name in required, desc, formatHint, redacted = isRedactedMember(propObj))
         }
     }
 

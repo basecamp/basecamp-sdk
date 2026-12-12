@@ -59,3 +59,23 @@ public struct Device: Codable, Sendable {
         try container.encodeIfPresent(self.uuid, forKey: "uuid")
     }
 }
+
+extension Device: CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
+    /// Every redacted member as [REDACTED] (SPEC.md §9).
+    public var customMirror: Mirror {
+        Mirror(self, children: [
+            "createdAt": createdAt as Any,
+            "id": id as Any,
+            "name": name as Any,
+            "token": SensitiveRendering.child(token),
+            "updatedAt": updatedAt as Any,
+            "userId": userId as Any,
+            "platform": platform as Any,
+            "uuid": uuid as Any,
+        ], displayStyle: .struct)
+    }
+
+    public var description: String { SensitiveRendering.describe("Device", customMirror) }
+
+    public var debugDescription: String { description }
+}

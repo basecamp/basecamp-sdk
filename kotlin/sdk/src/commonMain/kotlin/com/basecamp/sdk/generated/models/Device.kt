@@ -23,4 +23,8 @@ data class Device(
     @SerialName("updated_at") val updatedAt: Instant,
     val platform: DevicePlatform? = null,
     val uuid: String? = null
-)
+) {
+    /** Renders every redacted member as [REDACTED] (SPEC.md §9). */
+    override fun toString(): String =
+        "Device(id=${id}, userId=${userId}, name=${name}, token=${if (token.isEmpty()) token else "[REDACTED]"}, createdAt=${createdAt}, updatedAt=${updatedAt}, platform=${platform}, uuid=${uuid})"
+}
