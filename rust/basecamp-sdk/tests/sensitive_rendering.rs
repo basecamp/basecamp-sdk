@@ -18,7 +18,6 @@ use serde_json::{Value, json};
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
-
 const TOKEN: &str = "apns-7f3a-secret-push-token";
 const TICKET: &str = "tkt-7f3a-secret";
 
