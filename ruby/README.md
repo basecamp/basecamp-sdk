@@ -949,6 +949,13 @@ cancellation propagates, and an error an executor raises reaches the caller
 as the same instance (`errors-pass-through`, which runs on the suite's own
 raising executor: it checks the SDK side of the seam, not yours).
 
+Each case has 60 seconds (`ExecutorConformance::DEFAULT_CASE_TIMEOUT`),
+retries included: an executor that resends a read answered 5xx spends its
+backoff twice in the stored-copy case (and again on the 500 and 503 reads of
+the status and send-once cases), so one whose policy waits longer than ~25 s
+per failing read passes `case_timeout:` (seconds), or the conformance run
+shortens its backoff (same retry rule, shorter waits).
+
 ## Environment Variables
 
 `Basecamp::Config.from_env` (and `#load_from_env` on an existing config) reads these three. They are the only `BASECAMP_*` variables the SDK reads anywhere; the sole other environment read is `XDG_CONFIG_HOME`, for `Config.global_config_dir`.

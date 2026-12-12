@@ -11,8 +11,9 @@
 // an executor's own error to the caller unwrapped.
 //
 // Check needs no test framework and returns a Report; Run adapts it to
-// testing.TB. Both start a loopback HTTP server, so the executor must be able
-// to send to http://127.0.0.1 (basecamp.NewDefaultExecutor can: loopback is
+// testing.TB. Each case runs within a budget, DefaultCaseTimeout unless
+// WithCaseTimeout gives another. Both start a loopback HTTP server, so the
+// executor must be able to send to http://127.0.0.1 (basecamp.NewDefaultExecutor can: loopback is
 // exempt from its HTTPS and origin checks).
 package executortest
 
@@ -61,10 +62,19 @@ const (
 // accountID is the account the client-level checks address.
 const accountID = "999"
 
-// caseTimeout bounds each case, so an executor that hangs fails the case
-// rather than the suite. It covers the default executor's own retries of an
-// idempotent 503 at its default backoff.
-const caseTimeout = 30 * time.Second
+// DefaultCaseTimeout is each case's budget unless WithCaseTimeout gives
+// another: a deadline set when the case starts and shared by every call it
+// makes, so an executor that hangs fails the case rather than the suite. SPEC
+// §13 rule 2 lets an executor resend an idempotent request under its own
+// policy, and a read-retry policy like Ktor's default (three retries at 1, 2
+// and 4 s plus up to 1 s jitter each, ~10 s per failing read) spends ~20 s in
+// error-keeps-stored, which reads two 5xx; 60 s leaves room for that, and for
+// the client reads statuses-pass-through and non-idempotent-once answer 500
+// or 503, which pay the same waits. An executor whose policy waits longer
+// passes a larger budget, or, better, shortens its backoff for a conformance
+// run: keep the retry rule (what is resent, how many times) and shorten only
+// the wait.
+const DefaultCaseTimeout = 60 * time.Second
 
 // cancelGrace is how long a cancelled call may take to return.
 const cancelGrace = 3 * time.Second
@@ -117,10 +127,38 @@ func (r Report) String() string {
 	return b.String()
 }
 
+// Option configures CheckWith and RunWith.
+type Option func(*config)
+
+type config struct {
+	caseTimeout time.Duration
+}
+
+// WithCaseTimeout sets each case's budget: the whole case, every call it
+// makes and every wait between an executor's own resends, must finish within
+// d. It is the deadline of every context the case passes, so it binds an
+// executor that honours its context; Check reports a case that ran past it
+// once the case returns. d <= 0 means DefaultCaseTimeout, so it also undoes
+// an earlier WithCaseTimeout in the same options.
+func WithCaseTimeout(d time.Duration) Option {
+	// Settled here, not in the closure, so one option shared by parallel
+	// runs only ever writes each run's own config.
+	if d <= 0 {
+		d = DefaultCaseTimeout
+	}
+	return func(c *config) { c.caseTimeout = d }
+}
+
 // Run runs Check against e and reports each failed case through t.
 func Run(t testing.TB, e basecamp.Executor) Report {
 	t.Helper()
-	report := Check(e)
+	return RunWith(t, e)
+}
+
+// RunWith is Run with options, such as WithCaseTimeout.
+func RunWith(t testing.TB, e basecamp.Executor, opts ...Option) Report {
+	t.Helper()
+	report := CheckWith(e, opts...)
 	for _, c := range report.Cases {
 		for _, f := range c.Failures {
 			t.Errorf("executor conformance %s: %s", c.Name, f)
@@ -129,8 +167,18 @@ func Run(t testing.TB, e basecamp.Executor) Report {
 	return report
 }
 
-// Check runs every case against e and returns the report.
-func Check(e basecamp.Executor) Report {
+// Check runs every case against e, each within DefaultCaseTimeout, and
+// returns the report.
+func Check(e basecamp.Executor) Report { return CheckWith(e) }
+
+// CheckWith runs every case against e, each within its budget
+// (DefaultCaseTimeout unless WithCaseTimeout says otherwise), and returns the
+// report. A case that runs past its budget fails, saying so.
+func CheckWith(e basecamp.Executor, opts ...Option) Report {
+	cfg := config{caseTimeout: DefaultCaseTimeout}
+	for _, opt := range opts {
+		opt(&cfg)
+	}
 	cases := []struct {
 		name string
 		fn   func(*suite)
@@ -149,7 +197,7 @@ func Check(e basecamp.Executor) Report {
 	}
 	var report Report
 	for _, c := range cases {
-		s := newSuite(e)
+		s := newSuite(e, cfg.caseTimeout)
 		func() {
 			defer s.close()
 			defer func() {
@@ -159,6 +207,9 @@ func Check(e basecamp.Executor) Report {
 			}()
 			c.fn(s)
 		}()
+		if !time.Now().Before(s.deadline) {
+			s.failf("did not finish within %s, the case's budget (WithCaseTimeout)", cfg.caseTimeout)
+		}
 		report.Cases = append(report.Cases, CaseResult{Name: c.name, Passed: len(s.failures) == 0, Failures: s.failures})
 	}
 	return report
@@ -172,10 +223,13 @@ type suite struct {
 	handler  http.HandlerFunc
 	hits     atomic.Int64
 	failures []string
+	// deadline is the case's budget from its start: every call the case
+	// makes, and every wait, ends by it.
+	deadline time.Time
 }
 
-func newSuite(e basecamp.Executor) *suite {
-	s := &suite{e: e}
+func newSuite(e basecamp.Executor, budget time.Duration) *suite {
+	s := &suite{e: e, deadline: time.Now().Add(budget)}
 	s.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		s.hits.Add(1)
 		s.mu.Lock()
@@ -191,6 +245,16 @@ func newSuite(e basecamp.Executor) *suite {
 }
 
 func (s *suite) close() { s.srv.Close() }
+
+// grace is cancelGrace, or what is left of the case's budget when less.
+func (s *suite) grace() time.Duration {
+	return max(min(cancelGrace, time.Until(s.deadline)), 0)
+}
+
+// callContext bounds a call by the case's deadline.
+func (s *suite) callContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithDeadline(ctx, s.deadline)
+}
 
 func (s *suite) serve(h http.HandlerFunc) {
 	s.mu.Lock()
@@ -242,7 +306,7 @@ func (s *suite) request(method, pathAndQuery string, idempotent bool, body *base
 	}
 }
 
-// execute calls the executor directly, under the case timeout, and returns
+// execute calls the executor directly, by the case's deadline, and returns
 // the response with its body read.
 // answered is what a case reads of a response: execute has already read and
 // closed the body.
@@ -252,7 +316,7 @@ type answered struct {
 }
 
 func (s *suite) execute(ctx context.Context, req *basecamp.ExecutorRequest) (*answered, []byte, error) {
-	ctx, cancel := context.WithTimeout(ctx, caseTimeout)
+	ctx, cancel := s.callContext(ctx)
 	defer cancel()
 	resp, err := s.e.Execute(ctx, req)
 	if err != nil {
@@ -293,7 +357,12 @@ func (s *suite) account() (*basecamp.AccountClient, *countingExecutor) {
 
 // accountFor is account for the account id.
 func (s *suite) accountFor(id string) (*basecamp.AccountClient, *countingExecutor) {
-	counter := &countingExecutor{inner: s.e}
+	return s.accountOn(id, s.e)
+}
+
+// accountOn is accountFor over e, the executor under test or a wrapper of it.
+func (s *suite) accountOn(id string, e basecamp.Executor) (*basecamp.AccountClient, *countingExecutor) {
+	counter := &countingExecutor{inner: e}
 	// The client fills each request's retry policy from its own settings, and
 	// an executor honouring it waits that long: a millisecond keeps the
 	// suite's retry checks quick.
@@ -439,7 +508,7 @@ func (s *suite) statusesPassThrough() {
 
 		// Through a client on the executor.
 		account, _ := s.account()
-		ctx, cancel := context.WithTimeout(context.Background(), caseTimeout)
+		ctx, cancel := s.callContext(context.Background())
 		_, err = account.Projects().Create(ctx, &basecamp.CreateProjectRequest{Name: "conformance"})
 		cancel()
 		var sdkErr *basecamp.Error
@@ -472,7 +541,7 @@ func (s *suite) nonIdempotentOnce() {
 	}
 
 	account, counter := s.account()
-	ctx, cancel := context.WithTimeout(context.Background(), caseTimeout)
+	ctx, cancel := s.callContext(context.Background())
 	defer cancel()
 	_, err = account.Projects().List(ctx, nil)
 	var sdkErr *basecamp.Error
@@ -577,7 +646,7 @@ func (s *suite) writeRedirectNotFollowed() {
 
 	account, counter := s.accountFor(strconv.Itoa(writeRedirectAccount))
 	before := seen.of(writeRedirectLanded)
-	ctx, cancel := context.WithTimeout(context.Background(), caseTimeout)
+	ctx, cancel := s.callContext(context.Background())
 	defer cancel()
 	_, err := account.Projects().Update(ctx, writeRedirectAccount, &basecamp.UpdateProjectRequest{Name: "redirected"})
 	var sdkErr *basecamp.Error
@@ -618,7 +687,7 @@ func (s *suite) revalidation() {
 	})
 	account, counter := s.account()
 	for read := 1; read <= 2; read++ {
-		ctx, cancel := context.WithTimeout(context.Background(), caseTimeout)
+		ctx, cancel := s.callContext(context.Background())
 		project, err := account.Projects().Get(ctx, 7)
 		cancel()
 		switch {
@@ -705,7 +774,7 @@ func (s *suite) cacheMiss() {
 	s.hits.Store(0)
 
 	account, counter := s.account()
-	ctx, cancel := context.WithTimeout(context.Background(), caseTimeout)
+	ctx, cancel := s.callContext(context.Background())
 	defer cancel()
 	ctx = basecamp.WithRequestOptions(ctx, basecamp.RequestOptions{Header: http.Header{"Cache-Control": {"only-if-cached"}}})
 	_, err = account.Projects().List(ctx, nil)
@@ -758,22 +827,59 @@ func writeStatus(w http.ResponseWriter, status int) {
 type cachedRead struct {
 	hit, miss bool
 	name      string
-	other     string
+	// body is what the executor returned for the hit, byte for byte.
+	body  string
+	other string
+}
+
+// bodyRecorder keeps the body the executor under test last returned for the
+// stored resource, so a hit is judged by the bytes stored, not only by what
+// decodes from them.
+type bodyRecorder struct {
+	inner basecamp.Executor
+	mu    sync.Mutex
+	last  []byte
+}
+
+func (b *bodyRecorder) Execute(ctx context.Context, req *basecamp.ExecutorRequest) (*http.Response, error) {
+	resp, err := b.inner.Execute(ctx, req)
+	if err != nil || resp == nil || resp.Body == nil || req.URL.Path != storedPath {
+		return resp, err
+	}
+	body, readErr := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if readErr != nil {
+		return nil, readErr
+	}
+	b.mu.Lock()
+	b.last = body
+	b.mu.Unlock()
+	resp.Body = io.NopCloser(bytes.NewReader(body))
+	return resp, nil
+}
+
+func (b *bodyRecorder) take() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	body := string(b.last)
+	b.last = nil
+	return body
 }
 
 func (s *suite) readStored(account *basecamp.AccountClient, policy basecamp.CachePolicy) (*basecamp.Project, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), caseTimeout)
+	ctx, cancel := s.callContext(context.Background())
 	defer cancel()
 	ctx = basecamp.WithRequestOptions(ctx, basecamp.RequestOptions{CachePolicy: policy})
 	return account.Projects().Get(ctx, storedProjectID)
 }
 
-func (s *suite) cachedRead(account *basecamp.AccountClient) cachedRead {
+func (s *suite) cachedRead(account *basecamp.AccountClient, bodies *bodyRecorder) cachedRead {
+	bodies.take()
 	project, err := s.readStored(account, basecamp.CachePolicyCacheOnly)
 	var sdkErr *basecamp.Error
 	switch {
 	case err == nil:
-		return cachedRead{hit: true, name: project.Name}
+		return cachedRead{hit: true, name: project.Name, body: bodies.take()}
 	case errors.As(err, &sdkErr) && sdkErr.Code == basecamp.CodeCacheMiss:
 		return cachedRead{miss: true}
 	case errors.As(err, &sdkErr):
@@ -790,7 +896,8 @@ func (s *suite) cachedRead(account *basecamp.AccountClient) cachedRead {
 // executor that answered the cache-only read before the 5xx answers it the
 // same after, not with the error and not with a miss. One that stores
 // nothing (a cache-only miss after the first read) must still miss after
-// the 5xx, not serve the error it stored.
+// the 5xx, not serve the error it stored. A hit is the body the server sent,
+// byte for byte, not merely one that decodes to the same name.
 func (s *suite) errorKeepsStored() {
 	var failing atomic.Int64
 	defer failing.Store(0)
@@ -824,7 +931,8 @@ func (s *suite) errorKeepsStored() {
 		_, _ = io.WriteString(w, storedBody)
 	})
 
-	account, _ := s.accountFor(storedAccount)
+	bodies := &bodyRecorder{inner: s.e}
+	account, _ := s.accountOn(storedAccount, bodies)
 	project, err := s.readStored(account, basecamp.CachePolicyNetworkOnly)
 	if err != nil {
 		s.failf("the first read failed: %v", err)
@@ -834,11 +942,14 @@ func (s *suite) errorKeepsStored() {
 		s.failf("the first read came back as %s", project.Name)
 	}
 	var stores bool
-	switch first := s.cachedRead(account); {
+	switch first := s.cachedRead(account, bodies); {
 	case first.hit:
 		stores = true
-		if first.name != storedName {
+		switch {
+		case first.name != storedName:
 			s.failf("the cache-only read after the first read came back as %s", first.name)
+		case first.body != storedBody:
+			s.failf("the cache-only read after the first read came back with a body other than the one the server sent: %q", first.body)
 		}
 	case first.miss:
 		stores = false
@@ -858,8 +969,10 @@ func (s *suite) errorKeepsStored() {
 		case sdkErr.Code != basecamp.CodeAPI || sdkErr.HTTPStatus != status:
 			s.failf("%d: the read surfaced %s (HTTP %d), not api_error %d", status, sdkErr.Code, sdkErr.HTTPStatus, status)
 		}
-		switch after := s.cachedRead(account); {
+		switch after := s.cachedRead(account, bodies); {
+		case after.hit && stores && after.name == storedName && after.body == storedBody:
 		case after.hit && stores && after.name == storedName:
+			s.failf("%d: the cache-only read after it came back with a body other than the stored copy's: %q", status, after.body)
 		case after.hit:
 			s.failf("%d: the cache-only read after it came back as %s, not the stored copy", status, after.name)
 		case after.miss && stores:
@@ -915,7 +1028,7 @@ func (s *suite) downloadHop1() (*basecamp.ExecutorRequest, error) {
 	})
 	client := basecamp.NewClient(&basecamp.Config{BaseURL: s.srv.URL}, nil, basecamp.WithExecutor(capture),
 		basecamp.WithBaseDelay(time.Millisecond), basecamp.WithMaxJitter(time.Millisecond))
-	ctx, cancel := context.WithTimeout(context.Background(), caseTimeout)
+	ctx, cancel := s.callContext(context.Background())
 	defer cancel()
 	if _, err := client.ForAccount(accountID).DownloadURL(ctx, s.srv.URL+downloadPath); captured == nil {
 		return nil, fmt.Errorf("the SDK's DownloadURL handed the executor no request: %w", err)
@@ -1109,7 +1222,7 @@ func (s *suite) cancellation() {
 				}
 			}
 		case <-release:
-		case <-time.After(caseTimeout):
+		case <-time.After(time.Until(s.deadline)):
 		}
 		w.WriteHeader(http.StatusOK)
 	})
@@ -1119,9 +1232,13 @@ func (s *suite) cancellation() {
 	defer close(release)
 
 	run := func(label string, call func(ctx context.Context) error) {
+		if !time.Now().Before(s.deadline) {
+			// The budget is spent: Check reports it, and no probe starts after it.
+			return
+		}
 		held := &heldRun{received: make(chan struct{}, 1), ended: make(chan struct{}, 1)}
 		current.Store(held)
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := s.callContext(context.Background())
 		done := make(chan error, 1)
 		go func() {
 			// A panic here would end the caller's test binary: Check's own
@@ -1139,7 +1256,7 @@ func (s *suite) cancellation() {
 			cancel()
 			s.failf("%s: returned before the server answered: %v", label, err)
 			return
-		case <-time.After(caseTimeout):
+		case <-time.After(time.Until(s.deadline)):
 			cancel()
 			s.failf("%s: the request never reached the server", label)
 			return
@@ -1154,12 +1271,12 @@ func (s *suite) cancellation() {
 			case errors.As(err, &sdkErr):
 				s.failf("%s: cancellation surfaced as a %s *basecamp.Error, want it unwrapped", label, sdkErr.Code)
 			}
-		case <-time.After(cancelGrace):
+		case <-time.After(s.grace()):
 			s.failf("%s: did not return within %s of its context being cancelled", label, cancelGrace)
 		}
 		// Returning is not enough: every exchange the call opened must end at
 		// the server too, counted against the arrivals at the verdict.
-		deadline := time.After(cancelGrace)
+		deadline := time.After(s.grace())
 		for open := true; open && held.closed.Load() < held.arrived.Load(); {
 			select {
 			case <-held.ended:
@@ -1206,7 +1323,7 @@ func (s *suite) errorsPassThrough() {
 		return nil, thrown
 	})
 	client := basecamp.NewClient(&basecamp.Config{BaseURL: s.srv.URL}, nil, basecamp.WithExecutor(throwing))
-	ctx, cancel := context.WithTimeout(context.Background(), caseTimeout)
+	ctx, cancel := s.callContext(context.Background())
 	defer cancel()
 	_, err := client.ForAccount(accountID).Projects().List(ctx, nil)
 	var sdkErr *basecamp.Error

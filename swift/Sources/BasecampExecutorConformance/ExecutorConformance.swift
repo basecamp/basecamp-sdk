@@ -299,6 +299,26 @@ private final class CountingExecutor: RequestExecutor, @unchecked Sendable {
     }
 }
 
+/// Keeps the body of the last response the executor it wraps returned, so
+/// error-keeps-stored compares a cache-only hit with the stored body byte
+/// for byte, not only by the name it decodes to.
+final class BodyRecorder: RequestExecutor, @unchecked Sendable {
+    let inner: any RequestExecutor
+    private let lock = NSLock()
+    private var body: Data?
+
+    init(_ inner: any RequestExecutor) { self.inner = inner }
+
+    var last: Data? { lock.withLock { body } }
+    func reset() { lock.withLock { body = nil } }
+
+    func execute(_ request: ExecutorRequest) async throws -> ExecutorResponse {
+        let response = try await inner.execute(request)
+        lock.withLock { body = response.body }
+        return response
+    }
+}
+
 private final class ProgressLog: @unchecked Sendable {
     private let lock = NSLock()
     private var reports: [(Int64, Int64?)] = []
@@ -599,19 +619,21 @@ private struct Suite {
 
     // error-keeps-stored
 
-    /// What a cache-only read through a client came back with.
+    /// What a cache-only read through a client came back with: on a hit,
+    /// the decoded name and the body bytes the executor returned for it.
     enum CachedRead {
-        case hit(name: String)
+        case hit(name: String, body: Data?)
         case miss
         case other(String)
     }
 
-    func cachedRead(_ projects: ProjectsService) async -> CachedRead {
+    func cachedRead(_ projects: ProjectsService, _ bodies: BodyRecorder) async -> CachedRead {
+        bodies.reset()
         do {
             let project = try await projects.get(
                 projectId: ExecutorConformance.storedProjectId,
                 requestOptions: RequestOptions().with(CachePolicy.Key.self, .cacheOnly))
-            return .hit(name: project.name)
+            return .hit(name: project.name, body: bodies.last)
         } catch let error as BasecampError where conformanceCode(error) == "cache_miss" {
             return .miss
         } catch let error as BasecampError {
@@ -626,15 +648,18 @@ private struct Suite {
     /// cacheOnly to read what is stored. The 5xx surfaces as `api_error` and
     /// leaves the stored copy alone (SPEC §13 "Request Executor" rule 3): an
     /// executor that answered the cache-only read before the 5xx answers it
-    /// the same after, not with the error and not with a miss. One that
+    /// the same after, not with the error and not with a miss, and with the
+    /// body the server sent, byte for byte. One that
     /// stores nothing (a cache-only miss after the first read) must still
     /// miss after the 5xx, not serve the error it stored.
     func errorKeepsStored() async -> [String] {
         var failures: [String] = []
         let client: BasecampClient
-        do { client = try self.client(executor) } catch { return ["client construction threw \(error)"] }
+        let bodies = BodyRecorder(executor)
+        do { client = try self.client(bodies) } catch { return ["client construction threw \(error)"] }
         let projects = client.forAccount("1").projects
         let id = ExecutorConformance.storedProjectId
+        let stored = Data(ExecutorConformance.storedBody.utf8)
         let networkOnly = RequestOptions().with(CachePolicy.Key.self, .networkOnly)
         defer { state.failingStatus = nil }
         do {
@@ -644,10 +669,14 @@ private struct Suite {
             return ["the first read failed: \(error)"]
         }
         let stores: Bool
-        switch await cachedRead(projects) {
-        case .hit(let name):
+        switch await cachedRead(projects, bodies) {
+        case .hit(let name, let body):
             stores = true
-            if name != ExecutorConformance.storedName { failures.append("the cache-only read after the first read came back as \(name)") }
+            if name != ExecutorConformance.storedName {
+                failures.append("the cache-only read after the first read came back as \(name)")
+            } else if body != stored {
+                failures.append("the cache-only read after the first read came back with \(body?.count ?? 0) bytes that are not the stored body")
+            }
         case .miss:
             stores = false
         case .other(let what):
@@ -665,10 +694,12 @@ private struct Suite {
             } catch {
                 failures.append("\(status): the read threw \(error), not api_error \(status)")
             }
-            switch (await cachedRead(projects), stores) {
-            case (.hit(let name), true) where name == ExecutorConformance.storedName:
+            switch (await cachedRead(projects, bodies), stores) {
+            case (.hit(let name, let body), true) where name == ExecutorConformance.storedName && body == stored:
                 break
-            case (.hit(let name), _):
+            case (.hit(let name, let body), true) where name == ExecutorConformance.storedName:
+                failures.append("\(status): the cache-only read after it came back with \(body?.count ?? 0) bytes that are not the stored body")
+            case (.hit(let name, _), _):
                 failures.append("\(status): the cache-only read after it came back as \(name), not the stored copy")
             case (.miss, true):
                 failures.append("\(status): the cache-only read after it missed: the \(status) removed the stored copy, which a 5xx leaves alone")

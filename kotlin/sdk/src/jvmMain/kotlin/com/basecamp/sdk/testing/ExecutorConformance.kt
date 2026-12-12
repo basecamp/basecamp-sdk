@@ -45,6 +45,10 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
+import kotlin.time.toKotlinDuration
 
 /**
  * A conformance suite for a [RequestExecutor] (SPEC.md §13 "Request
@@ -64,6 +68,18 @@ import java.util.concurrent.atomic.AtomicReference
  * needs one (the SDK's own [com.basecamp.sdk.DefaultExecutor] refuses a URL
  * outside its configured origin); an executor that sends wherever it is told
  * can ignore it. No test framework is needed: the result is a [Report].
+ *
+ * Each case has a time budget, [DEFAULT_CASE_TIMEOUT] (60 s) unless [check]
+ * or [run] is given another; a case not done within it fails "did not finish
+ * within". An executor may resend an idempotent read under its own retry
+ * policy (SPEC §13 rule 2), and its backoff runs inside the budget: a policy
+ * like Ktor's `HttpRequestRetry` defaults (three retries at 1, 2 and 4 s plus
+ * up to 1 s of jitter each, about 10 s for a read that keeps failing) spends
+ * about 20 s in error-keeps-stored, which reads a 503 and a 500, and about
+ * as much in statuses-pass-through and non-idempotent-once, whose client reads
+ * are answered 500 and 503. An executor whose policy waits longer passes a
+ * larger budget, or, better, keeps its retry rule and shortens the wait for
+ * the conformance run.
  *
  * The cases:
  * - **sends-as-given**: the method, URL (query included), headers and body
@@ -149,7 +165,11 @@ object ExecutorConformance {
         "errors-pass-through",
     )
 
-    private const val CASE_TIMEOUT_MILLIS = 15_000L
+    /** The time each case has unless [check] or [run] is given another: 60 s. */
+    val DEFAULT_CASE_TIMEOUT: Duration = 60.seconds
+
+    /** How long the cancellation case's stall listener holds a reply that is never released. */
+    private const val STALL_HOLD_MILLIS = 15_000L
     private const val STREAM_BYTES = 1024 * 1024
     private const val ANSWER_HEADER = "X-Conformance-Answer"
     private const val SENDS_REPLY = """{"received":"as-given"}"""
@@ -238,16 +258,33 @@ object ExecutorConformance {
         }
     }
 
-    /** Runs every case, blocking the calling thread; see [run]. */
+    /** Runs every case, blocking the calling thread, each within [DEFAULT_CASE_TIMEOUT]; see [run]. */
     @JvmStatic
     fun check(executorFor: (baseUrl: String) -> RequestExecutor): Report = runBlocking { run(executorFor) }
 
+    /** Runs every case, blocking the calling thread, each within [caseTimeout]; see [run]. */
+    fun check(caseTimeout: Duration, executorFor: (baseUrl: String) -> RequestExecutor): Report =
+        runBlocking { run(caseTimeout, executorFor) }
+
     /**
-     * Runs every case. [executorFor] is called twice: once for the suite's
-     * server, and once for the cancellation case's stall listener, an origin
-     * of its own (127.0.0.1 on another port).
+     * Runs every case, blocking the calling thread, each within [caseTimeout];
+     * the overload Java calls, which cannot name Kotlin's [Duration].
      */
-    suspend fun run(executorFor: (baseUrl: String) -> RequestExecutor): Report {
+    @JvmStatic
+    fun check(caseTimeout: java.time.Duration, executorFor: (baseUrl: String) -> RequestExecutor): Report =
+        check(caseTimeout.toKotlinDuration(), executorFor)
+
+    /** Runs every case, each within [DEFAULT_CASE_TIMEOUT]; see the overload taking a budget. */
+    suspend fun run(executorFor: (baseUrl: String) -> RequestExecutor): Report = run(DEFAULT_CASE_TIMEOUT, executorFor)
+
+    /**
+     * Runs every case, each within [caseTimeout] (positive), whose backoff
+     * any retries of the executor's own spend. [executorFor] is called twice:
+     * once for the suite's server, and once for the cancellation case's stall
+     * listener, an origin of its own (127.0.0.1 on another port).
+     */
+    suspend fun run(caseTimeout: Duration, executorFor: (baseUrl: String) -> RequestExecutor): Report {
+        require(caseTimeout.isPositive()) { "caseTimeout must be positive, not $caseTimeout" }
         val server = Loopback()
         try {
             val executor = executorFor(server.baseUrl)
@@ -266,7 +303,7 @@ object ExecutorConformance {
                 "cancellation" to { cancellation(executorFor(server.stallUrl), server) },
                 "errors-pass-through" to { errorsPassThrough(server) },
             )
-            return Report(steps.map { (name, case) -> runCase(name, case) })
+            return Report(steps.map { (name, case) -> runCase(name, caseTimeout, case) })
         } finally {
             server.stop()
         }
@@ -287,18 +324,28 @@ object ExecutorConformance {
         if (!condition) throw Failure(message())
     }
 
-    private suspend fun runCase(name: String, case: suspend () -> String): CaseResult =
-        try {
-            CaseResult(name, true, withTimeout(CASE_TIMEOUT_MILLIS) { case() })
-        } catch (e: Failure) {
-            CaseResult(name, false, e.message ?: "failed")
-        } catch (e: TimeoutCancellationException) {
-            CaseResult(name, false, "did not finish within ${CASE_TIMEOUT_MILLIS / 1000}s")
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            CaseResult(name, false, "threw ${e::class.simpleName}: ${e.message}")
+    private suspend fun runCase(name: String, caseTimeout: Duration, case: suspend () -> String): CaseResult {
+        // withTimeout cancels a case that suspends; one held up in a blocking
+        // call returns or throws late instead, and fails by the clock too.
+        val started = TimeSource.Monotonic.markNow()
+        val result =
+            try {
+                CaseResult(name, true, withTimeout(caseTimeout) { case() })
+            } catch (e: Failure) {
+                CaseResult(name, false, e.message ?: "failed")
+            } catch (e: TimeoutCancellationException) {
+                return CaseResult(name, false, "did not finish within $caseTimeout")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                CaseResult(name, false, "threw ${e::class.simpleName}: ${e.message}")
+            }
+        return when {
+            started.elapsedNow() <= caseTimeout -> result
+            result.passed -> CaseResult(name, false, "did not finish within $caseTimeout")
+            else -> CaseResult(name, false, "did not finish within $caseTimeout; then ${result.detail}")
         }
+    }
 
     private fun request(
         server: Loopback,
@@ -644,14 +691,16 @@ object ExecutorConformance {
 
     /** What a cache-only read through a client came back with. */
     private sealed class CachedRead {
-        class Hit(val name: String) : CachedRead()
+        /** [exact]: the body the executor returned is, byte for byte, the one the server sent. */
+        class Hit(val name: String, val exact: Boolean) : CachedRead()
         object Miss : CachedRead()
         class Other(val what: String) : CachedRead()
     }
 
-    private suspend fun cachedRead(projects: ProjectsApi): CachedRead = try {
+    private suspend fun cachedRead(projects: ProjectsApi, returned: AtomicReference<ByteArray?>): CachedRead = try {
+        returned.set(null)
         val project = projects.get(STORED_PROJECT_ID, RequestOptions.Default.with(CachePolicy.Key, CachePolicy.CacheOnly))
-        CachedRead.Hit(project.name)
+        CachedRead.Hit(project.name, returned.get()?.contentEquals(STORED_PROJECT.encodeToByteArray()) == true)
     } catch (e: CancellationException) {
         throw e
     } catch (e: BasecampException) {
@@ -676,7 +725,15 @@ object ExecutorConformance {
      */
     private suspend fun errorKeepsStored(executor: RequestExecutor, server: Loopback): String {
         val failures = mutableListOf<String>()
-        val client = clientOn(executor, server)
+        // The body the executor returned for the stored resource, last: a hit
+        // must be the stored copy whole, not only a project of the same name.
+        val returned = AtomicReference<ByteArray?>(null)
+        val recording = RequestExecutor { request ->
+            executor.execute(request).also {
+                if (STORED_PATH.matches(java.net.URI(request.url).path)) returned.set(it.body)
+            }
+        }
+        val client = clientOn(recording, server)
         val networkOnly = RequestOptions.Default.with(CachePolicy.Key, CachePolicy.NetworkOnly)
         var stores = false
         try {
@@ -689,9 +746,13 @@ object ExecutorConformance {
             } catch (e: Exception) {
                 throw Failure("the first read failed: ${e::class.simpleName}: ${e.message}")
             }
-            stores = when (val read = cachedRead(projects)) {
+            stores = when (val read = cachedRead(projects, returned)) {
                 is CachedRead.Hit -> {
-                    if (read.name != STORED_NAME) failures += "the cache-only read after the first read came back as ${read.name}"
+                    if (read.name != STORED_NAME) {
+                        failures += "the cache-only read after the first read came back as ${read.name}"
+                    } else if (!read.exact) {
+                        failures += "the cache-only read after the first read came back with a body other than the one the server sent"
+                    }
                     true
                 }
                 CachedRead.Miss -> false
@@ -714,9 +775,11 @@ object ExecutorConformance {
                 } catch (e: Exception) {
                     failures += "$status: the read threw ${e::class.simpleName} (${e.message}), not api_error $status"
                 }
-                when (val read = cachedRead(projects)) {
+                when (val read = cachedRead(projects, returned)) {
                     is CachedRead.Hit -> if (!stores || read.name != STORED_NAME) {
                         failures += "$status: the cache-only read after it came back as ${read.name}, not the stored copy"
+                    } else if (!read.exact) {
+                        failures += "$status: the cache-only read after it came back with a body other than the stored one"
                     }
                     CachedRead.Miss -> if (stores) {
                         failures += "$status: the cache-only read after it missed: the $status removed the stored copy, " +
@@ -858,16 +921,14 @@ object ExecutorConformance {
         // executor whose send outlives the caller can finish and nothing leaks:
         // a send that arrives only after the arrival wait gave up included.
         try {
-            try {
-                withTimeout(5_000) { server.stalls.first { it.arrived > 0 } }
-            } catch (e: TimeoutCancellationException) {
+            // OrNull: the probe's own waits end in its verdict, while the
+            // case's budget, should it run out first, reaches runCase as such.
+            if (withTimeoutOrNull(5_000) { server.stalls.first { it.arrived > 0 } } == null) {
                 call.cancel()
                 throw Failure("the stalled request never reached the server")
             }
             call.cancel()
-            try {
-                withTimeout(5_000) { call.join() }
-            } catch (e: TimeoutCancellationException) {
+            if (withTimeoutOrNull(5_000) { call.join() } == null) {
                 throw Failure("execute did not end within 5s of cancellation")
             }
             expect(outcome.get() == "cancelled") {
@@ -1092,7 +1153,7 @@ object ExecutorConformance {
             // Every read is bounded, the head's too, so an idle or half-sent
             // connection ends with the release (stop releases) or the deadline.
             socket.soTimeout = 50
-            val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(CASE_TIMEOUT_MILLIS)
+            val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(STALL_HOLD_MILLIS)
             var tail = 0
             while (tail != 0x0D0A0D0A) {
                 if (System.nanoTime() >= deadline || release.count == 0L) return

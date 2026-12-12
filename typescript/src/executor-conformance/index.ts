@@ -42,6 +42,20 @@ export const EXECUTOR_CONFORMANCE_CASES = [
 
 export type ExecutorConformanceCaseName = (typeof EXECUTOR_CONFORMANCE_CASES)[number];
 
+/**
+ * How long one case may take by default, in milliseconds. An executor may
+ * resend an idempotent request under its own retry policy (SPEC §13 rule 2),
+ * and spends that policy's backoff inside the case: a read-retry policy like
+ * Ktor's default (three retries at 1, 2 and 4 s plus up to 1 s of jitter
+ * each, ~10 s per failing read) spends ~20 s in `error-keeps-stored`, which
+ * reads two 5xx, and less in `statuses-pass-through` and
+ * `non-idempotent-once`, whose client reads a 500 or 503. 60 s leaves room
+ * for that. An executor whose policy waits longer shortens its backoff for the
+ * conformance run (keep the retry rule, shorten the wait), or passes a larger
+ * {@link ExecutorConformanceOptions.caseTimeoutMs}.
+ */
+export const EXECUTOR_CONFORMANCE_CASE_TIMEOUT_MS = 60_000;
+
 export interface ExecutorConformanceResult {
   name: ExecutorConformanceCaseName;
   passed: boolean;
@@ -59,9 +73,14 @@ export interface ExecutorConformanceOptions {
   /** Run only these cases. */
   only?: readonly ExecutorConformanceCaseName[];
   /**
-   * How long one case may take before it fails, in milliseconds (default 30000).
-   * An executor that retries an idempotent 429 or 503 on its own spends its
-   * backoff inside the mapping halves of two cases.
+   * How long one case may take before it fails, in milliseconds (default
+   * {@link EXECUTOR_CONFORMANCE_CASE_TIMEOUT_MS}, 60000). An executor that
+   * retries an idempotent 5xx on its own spends its backoff inside the case:
+   * `error-keeps-stored` reads two, and the client halves of
+   * `statuses-pass-through` and `non-idempotent-once` three more, and the
+   * budget covers all three cases. When your policy waits longer, shorten its
+   * backoff for the conformance run (keep the retry rule, shorten the wait)
+   * or pass more.
    */
   caseTimeoutMs?: number;
 }
@@ -236,12 +255,32 @@ const DOWNLOAD_FILE_TARGET = `${DOWNLOAD_FILE_PATH}?sig=conformance`;
 const DOWNLOAD_FILE = new TextEncoder().encode("conformance download file");
 
 /** What a cache-only read through a client came back with. */
-type CachedRead = { kind: "hit"; name: string } | { kind: "miss" } | { kind: "other"; what: string };
+type CachedRead = { kind: "hit"; name: string; stored: boolean; body: string } | { kind: "miss" } | { kind: "other"; what: string };
 
-async function cachedRead(client: ReturnType<typeof clientOn>): Promise<CachedRead> {
+/**
+ * Keeps the body bytes the executor returned for the stored resource, so a
+ * hit is judged by the whole body, byte for byte, not by a decoded field.
+ */
+function recordingStoredBody(executor: RequestExecutor) {
+  let last: Uint8Array | undefined;
+  const recording: RequestExecutor = async (r) => {
+    const response = await executor(r);
+    if (new URL(r.url).pathname === STORED_PROJECT_PATH) last = new Uint8Array(await response.clone().arrayBuffer());
+    return response;
+  };
+  return { executor: recording, take: () => { const body = last; last = undefined; return body; } };
+}
+
+const STORED_BYTES = new TextEncoder().encode(STORED_BODY);
+
+async function cachedRead(client: ReturnType<typeof clientOn>, bodies: ReturnType<typeof recordingStoredBody>): Promise<CachedRead> {
+  bodies.take();
   try {
     const project = await client.projects.get(STORED_PROJECT_ID, { values: { [CACHE_POLICY]: "cache-only" } });
-    return { kind: "hit", name: String(project.name) };
+    const body = bodies.take();
+    const stored = body !== undefined && body.length === STORED_BYTES.length && body.every((b, i) => b === STORED_BYTES[i]);
+    const text = body === undefined ? "no body" : JSON.stringify(new TextDecoder().decode(body).slice(0, 200));
+    return { kind: "hit", name: String(project.name), stored, body: text };
   } catch (error) {
     if (error instanceof BasecampError && error.code === "cache_miss") return { kind: "miss" };
     return { kind: "other", what: error instanceof BasecampError ? `surfaced ${surfaced(error)}` : `threw ${describe(error)}` };
@@ -611,7 +650,8 @@ const CASES: Record<ExecutorConformanceCaseName, CaseFn> = {
    * is stored. The 5xx surfaces as `api_error` and leaves the stored copy
    * alone (SPEC §13 "Request Executor" rule 3): an executor that answered the
    * cache-only read before the 5xx answers it the same after, not with the
-   * error and not with a miss. One that stores nothing (a cache-only miss
+   * error and not with a miss. A hit is the body the server sent, byte for
+   * byte, as the executor returned it. One that stores nothing (a cache-only miss
    * after the first read) must still miss after the 5xx, not serve the error
    * it stored.
    */
@@ -630,7 +670,8 @@ const CASES: Record<ExecutorConformanceCaseName, CaseFn> = {
       res.writeHead(200, { "Content-Type": "application/json", ETag: STORED_ETAG, "Cache-Control": "max-age=3600" });
       res.end(STORED_BODY);
     });
-    const client = clientOn(executor, loopback, "1");
+    const bodies = recordingStoredBody(executor);
+    const client = clientOn(bodies.executor, loopback, "1");
     const networkOnly = { values: { [CACHE_POLICY]: "network-only" } } as const;
     const failures: string[] = [];
     try {
@@ -641,10 +682,11 @@ const CASES: Record<ExecutorConformanceCaseName, CaseFn> = {
         throw new Failure(`the first read failed: ${surfaced(error)}`);
       }
       let stores: boolean;
-      const first = await cachedRead(client);
+      const first = await cachedRead(client, bodies);
       if (first.kind === "hit") {
         stores = true;
         if (first.name !== STORED_NAME) failures.push(`the cache-only read after the first read came back as ${first.name}`);
+        else if (!first.stored) failures.push(`the cache-only read after the first read came back with ${first.body}, not the stored body the server sent`);
       } else if (first.kind === "miss") {
         stores = false;
       } else {
@@ -663,9 +705,11 @@ const CASES: Record<ExecutorConformanceCaseName, CaseFn> = {
             failures.push(`${status}: the read surfaced ${surfaced(error)}, not api_error ${status}`);
           }
         }
-        const after = await cachedRead(client);
+        const after = await cachedRead(client, bodies);
         if (after.kind === "hit" && (!stores || after.name !== STORED_NAME)) {
           failures.push(`${status}: the cache-only read after it came back as ${after.name}, not the stored copy`);
+        } else if (after.kind === "hit" && !after.stored) {
+          failures.push(`${status}: the cache-only read after it came back with ${after.body}, not the stored body the server sent`);
         } else if (after.kind === "miss" && stores) {
           failures.push(`${status}: the cache-only read after it missed: the ${status} removed the stored copy, which a 5xx leaves alone`);
         } else if (after.kind === "other") {
@@ -908,7 +952,7 @@ export async function runExecutorConformance(
   options: ExecutorConformanceOptions = {},
 ): Promise<ExecutorConformanceReport> {
   const names = EXECUTOR_CONFORMANCE_CASES.filter((name) => !options.only || options.only.includes(name));
-  const timeoutMs = options.caseTimeoutMs ?? 30_000;
+  const timeoutMs = options.caseTimeoutMs ?? EXECUTOR_CONFORMANCE_CASE_TIMEOUT_MS;
   const loopback = new Loopback();
   await loopback.start();
   const cases: ExecutorConformanceResult[] = [];

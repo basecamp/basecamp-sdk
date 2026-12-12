@@ -32,6 +32,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Collections
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -48,9 +50,13 @@ class ExecutorConformanceTest {
         timeout = Duration.INFINITE
     }.also { defaults.add(it) }
 
-    private fun run(executorFor: (String) -> RequestExecutor): ExecutorConformance.Report =
+    private fun run(
+        caseTimeout: Duration? = null,
+        executorFor: (String) -> RequestExecutor,
+    ): ExecutorConformance.Report =
         try {
-            ExecutorConformance.check(executorFor)
+            // No budget given: the public entry point's own default.
+            if (caseTimeout == null) ExecutorConformance.check(executorFor) else ExecutorConformance.check(caseTimeout, executorFor)
         } finally {
             defaults.forEach { it.close() }
             defaults.clear()
@@ -335,6 +341,153 @@ class ExecutorConformanceTest {
         assertEquals(
             "503: the cache-only read after it missed: the 503 removed the stored copy, which a 5xx leaves alone; " +
                 "500: the cache-only read after it missed: the 500 removed the stored copy, which a 5xx leaves alone",
+            detail(report, "error-keeps-stored"),
+            report.toString(),
+        )
+    }
+
+    /**
+     * Resends an idempotent, bodiless request answered 500 to 599 up to
+     * [waits].size more times, waiting each of [waits] first: an app
+     * executor's own read retry (SPEC §13 rule 2), as Ktor's HttpRequestRetry
+     * does, with real waits. It counts each status [inner] answered, per path.
+     */
+    private class SlowRetrying(
+        private val inner: RequestExecutor,
+        private val waits: List<Duration> = listOf(100.milliseconds, 200.milliseconds, 400.milliseconds),
+    ) : RequestExecutor {
+        private val answered = Collections.synchronizedList(mutableListOf<Pair<String, Int>>())
+
+        /** How many of [inner]'s answers to [path] were [status]. */
+        fun answers(path: String, status: Int): Int = synchronized(answered) { answered.count { it == path to status } }
+
+        override suspend fun execute(request: ExecutorRequest): ExecutorResponse {
+            var response = send(request)
+            for (wait in waits) {
+                if (!request.idempotent || request.body != null || response.status !in 500..599) break
+                delay(wait)
+                response = send(request)
+            }
+            return response
+        }
+
+        private suspend fun send(request: ExecutorRequest): ExecutorResponse =
+            inner.execute(request).also { answered.add(java.net.URI(request.url).path to it.status) }
+    }
+
+    @Test
+    fun anExecutorThatRetriesAFailedReadWithRealWaitsPasses() {
+        val bare = run { StoringExecutor(Mode.KeepsWhatTheOriginSent) }
+        var retrying: SlowRetrying? = null
+        // The default budget: each 5xx read here waits 0.7 s, where a real
+        // policy waits about 10 s, both well inside it.
+        val report = run { SlowRetrying(StoringExecutor(Mode.KeepsWhatTheOriginSent)).also { if (retrying == null) retrying = it } }
+        assertEquals(failed(bare), failed(report), report.toString())
+        assertTrue(passed(report, "error-keeps-stored"), report.toString())
+        assertTrue(detail(report, "error-keeps-stored").startsWith("the stored copy answered"), report.toString())
+        val executor = retrying!!
+        // Each 5xx read was sent four times (once, then three retries), and
+        // the case still read the stored copy after it.
+        assertEquals(4, executor.answers("/1/projects/9.json", 503), report.toString())
+        assertEquals(4, executor.answers("/1/projects/9.json", 500), report.toString())
+    }
+
+    @Test
+    fun eachCaseHasSixtySecondsByDefault() {
+        // Room for a read-retry policy like Ktor's defaults: about 10 s for
+        // each of error-keeps-stored's two failing reads.
+        assertEquals(60.seconds, ExecutorConformance.DEFAULT_CASE_TIMEOUT)
+    }
+
+    @Test
+    fun aRetryingExecutorRunsOutOfASmallerBudget() {
+        // 1.4 s of waits in error-keeps-stored against a 500 ms budget.
+        val report = run(500.milliseconds) { SlowRetrying(StoringExecutor(Mode.KeepsWhatTheOriginSent)) }
+        assertFalse(passed(report, "error-keeps-stored"), report.toString())
+        assertEquals("did not finish within 500ms", detail(report, "error-keeps-stored"), report.toString())
+    }
+
+    @Test
+    fun aCaseHeldUpPastItsBudgetInABlockingCallFails() {
+        // Blocking, not suspending: withTimeout cannot end it, the clock does.
+        val storing = StoringExecutor(Mode.KeepsWhatTheOriginSent)
+        val report =
+            run(100.milliseconds) {
+                RequestExecutor { request ->
+                    if (request.method == HttpMethod.Post) Thread.sleep(300)
+                    storing.execute(request)
+                }
+            }
+        assertEquals("did not finish within 100ms", detail(report, "sends-as-given"), report.toString())
+    }
+
+    @Test
+    fun aCaseThatThrowsPastItsBudgetSaysItRanOver() {
+        val storing = StoringExecutor(Mode.KeepsWhatTheOriginSent)
+        val report =
+            run(100.milliseconds) {
+                RequestExecutor { request ->
+                    if (request.method == HttpMethod.Post) {
+                        Thread.sleep(300)
+                        error("late")
+                    }
+                    storing.execute(request)
+                }
+            }
+        val detail = detail(report, "sends-as-given")
+        assertTrue(detail.startsWith("did not finish within 100ms; then "), report.toString())
+    }
+
+    @Test
+    fun javaCallersSetTheBudgetWithAJavaDuration() {
+        val report =
+            ExecutorConformance.check(java.time.Duration.ofMillis(500)) {
+                SlowRetrying(StoringExecutor(Mode.KeepsWhatTheOriginSent))
+            }
+        assertEquals("did not finish within 500ms", detail(report, "error-keeps-stored"), report.toString())
+    }
+
+    @Test
+    fun aRetryingExecutorThatStoresA5xxIsStillCaught() {
+        val report = run { SlowRetrying(StoringExecutor(Mode.StoresEveryStatus)) }
+        assertEquals(
+            "503: the cache-only read after it surfaced api_error (HTTP 503): the 503 replaced the stored copy; " +
+                "500: the cache-only read after it surfaced api_error (HTTP 500): the 500 replaced the stored copy",
+            detail(report, "error-keeps-stored"),
+            report.toString(),
+        )
+    }
+
+    @Test
+    fun aRetryingExecutorThatDropsItsEntryOnAFailedAttemptIsStillCaught() {
+        val report = run { SlowRetrying(StoringExecutor(Mode.DropsOnError)) }
+        assertEquals(
+            "503: the cache-only read after it missed: the 503 removed the stored copy, which a 5xx leaves alone; " +
+                "500: the cache-only read after it missed: the 500 removed the stored copy, which a 5xx leaves alone",
+            detail(report, "error-keeps-stored"),
+            report.toString(),
+        )
+    }
+
+    @Test
+    fun anExecutorThatAnswersACacheOnlyReadWithAnotherBodyIsCaught() {
+        // The same project, re-encoded at the same length (a tab for a space,
+        // still valid JSON): a hit must be the stored copy whole.
+        val report = run {
+            val store = StoringExecutor(Mode.KeepsWhatTheOriginSent)
+            RequestExecutor { request ->
+                val response = store.execute(request)
+                if (request.requestOptions[CachePolicy.Key] == CachePolicy.CacheOnly) {
+                    ExecutorResponse(response.status, response.headers, response.body.decodeToString().replaceFirst(": ", ":\t").encodeToByteArray())
+                } else {
+                    response
+                }
+            }
+        }
+        assertEquals(
+            "the cache-only read after the first read came back with a body other than the one the server sent; " +
+                "503: the cache-only read after it came back with a body other than the stored one; " +
+                "500: the cache-only read after it came back with a body other than the stored one",
             detail(report, "error-keeps-stored"),
             report.toString(),
         )
