@@ -1251,15 +1251,20 @@ func (c *Client) singleRequest(ctx context.Context, method, url string, body any
 			if authMgr, ok := c.tokenProvider.(*AuthManager); ok {
 				if err := authMgr.Refresh(ctx); err == nil {
 					// Retry with new token
-					return nil, &Error{
-						Code:      CodeAuth,
-						Message:   "Token refreshed",
-						Retryable: true,
-					}
+					// Basecamp's 401, carried as one: with a single attempt
+					// allowed, this is what reaches the caller.
+					return nil, (&Error{
+						Code:       CodeAuth,
+						Message:    "Token refreshed",
+						HTTPStatus: http.StatusUnauthorized,
+						Retryable:  true,
+					}).withRequestID(requestID)
 				}
 			}
 		}
-		return nil, ErrAuth("Authentication failed").withRequestID(requestID).withRetryAfter(resp.Header.Get("Retry-After"))
+		// HTTPStatus, as checkResponse sets it, tells Basecamp's 401 from the
+		// SDK's own refusal to send (ErrAuth, statusless).
+		return nil, ErrAuth("Authentication failed").withHTTPStatus(http.StatusUnauthorized).withRequestID(requestID).withRetryAfter(resp.Header.Get("Retry-After"))
 
 	case http.StatusForbidden: // 403
 		// Check if this might be a scope issue
@@ -1269,7 +1274,9 @@ func (c *Client) singleRequest(ctx context.Context, method, url string, body any
 		return nil, ErrForbidden("Access denied").withRequestID(requestID).withRetryAfter(resp.Header.Get("Retry-After"))
 
 	case http.StatusNotFound: // 404
-		return nil, ErrNotFound("Resource", url).withRequestID(requestID).withRetryAfter(resp.Header.Get("Retry-After"))
+		// HTTPStatus, as checkResponse sets it, tells Basecamp's 404 from a
+		// not-found the SDK reached without asking (ErrNotFound, statusless).
+		return nil, ErrNotFound("Resource", url).withHTTPStatus(http.StatusNotFound).withRequestID(requestID).withRetryAfter(resp.Header.Get("Retry-After"))
 
 	case http.StatusBadRequest, http.StatusUnprocessableEntity: // 400, 422
 		// The generated service layer maps these through checkResponse; the raw
