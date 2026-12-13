@@ -749,18 +749,17 @@ extension TodolistsServiceExtensionsTests {
             todosetId: 3, req: CreateTodolistRequest(name: "Hardware", trackTodolist: true))
 
         XCTAssertEqual(executor.requests.map(\.url.path).first, "/999999999/buckets/1/todolists/2/groups/4.json")
-        let bodies = try executor.requests.map { request in
-            guard case .data(let data)? = request.body else { throw BasecampError.usage(message: "not a JSON body", hint: nil) }
-            return try JSONSerialization.jsonObject(with: data) as? NSDictionary
+        let bodies: [NSDictionary] = try executor.requests.map { request in
+            let data = try XCTUnwrap(request.body?.readAll())
+            return try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? NSDictionary)
         }
-        XCTAssertEqual(
-            bodies,
-            [
-                ["color": "green"], ["color": ""], ["color": "green", "name": "Phase 1"],
-                ["parent_id": 9, "position": 1], ["position": 3],
-                ["parent_id": 9, "position": 3, "show_completed": true],
-                ["name": "Hardware", "track_todolist": true],
-            ])
+        let expected: [[String: Any]] = [
+            ["color": "green"], ["color": ""], ["color": "green", "name": "Phase 1"],
+            ["parent_id": 9, "position": 1], ["position": 3],
+            ["parent_id": 9, "position": 3, "show_completed": true],
+            ["name": "Hardware", "track_todolist": true],
+        ]
+        XCTAssertEqual(bodies, expected.map { $0 as NSDictionary })
     }
 
     func testGroupUpdateSurfacesNotFound() async throws {

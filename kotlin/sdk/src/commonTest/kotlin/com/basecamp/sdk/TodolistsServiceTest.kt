@@ -322,11 +322,11 @@ class TodolistsServiceTest {
         val todolists = client.forAccount("12345").todolists
 
         todolists.reposition(42, RepositionTodolistBody(position = 3))
-        assertEquals(json.parseToJsonElement("""{"position":3}"""), capture.putBody)
+        assertEquals(json.parseToJsonElement("""{"position":3}""").jsonObject, capture.putBody)
 
         todolists.reposition(42, RepositionTodolistBody(position = 3, showCompleted = true, parentId = 7))
         assertEquals(
-            json.parseToJsonElement("""{"position":3,"show_completed":true,"parent_id":7}"""),
+            json.parseToJsonElement("""{"position":3,"show_completed":true,"parent_id":7}""").jsonObject,
             capture.putBody,
         )
         client.close()

@@ -256,6 +256,8 @@ class _TodolistEditBase:
     def _load(self, todolist: dict[str, Any]) -> None:
         for key, value in _fields_from_todolist(todolist).items():
             setattr(self, key, value)
+        # Not in the response, so entering the block again must not replay the last one.
+        self.track_todolist = None
 
     def _fields(self) -> dict[str, Any]:
         return {"name": self.name, "description": self.description, "track_todolist": self.track_todolist}

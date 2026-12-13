@@ -747,9 +747,10 @@ func (s *TodolistsService) Trash(ctx context.Context, todolistID int64) (err err
 // TodolistsService.RepositionWithOptions.
 type RepositionTodolistOptions struct {
 	// ShowCompleted says which lists the position counts: true counts every list,
-	// completed ones included. False isn't sent, and the position counts only the
-	// incomplete lists.
-	ShowCompleted bool
+	// completed ones included, and false only the incomplete ones. nil leaves it
+	// out, which is false too, except on a request that carries a web session's
+	// cookie: that follows the session's own "show completed lists" setting.
+	ShowCompleted *bool
 	// ParentID moves the list under the project's to-do set, or under one of its
 	// to-do lists as a group, instead of its current parent. It must be in the same
 	// project; BC3 answers 422 when it is neither, when the list has groups of its
@@ -798,7 +799,7 @@ func (s *TodolistsService) RepositionWithOptions(ctx context.Context, todolistID
 		Position: int32(position), // #nosec G115 -- bounded above by the MaxInt32 guard
 	}
 	if opts != nil {
-		body.ShowCompleted = omitzero(opts.ShowCompleted)
+		body.ShowCompleted = opts.ShowCompleted
 		body.ParentId = omitzero(opts.ParentID)
 	}
 

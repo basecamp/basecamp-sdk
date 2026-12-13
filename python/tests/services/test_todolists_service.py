@@ -951,10 +951,15 @@ class TestTrackTodolist:
         todolists.update(id=2, track_todolist=track)
         assert _put_body(put) == {**_STATE, **sent}
 
-        with todolists.edit(id=2) as todolist:
+        edit = todolists.edit(id=2)
+        with edit as todolist:
             assert todolist.track_todolist is None
             todolist.track_todolist = track
         assert _put_body(put) == {**_STATE, **sent}
+
+        with edit:
+            edit.description = ""
+        assert _put_body(put) == {"name": "Hardware", "description": ""}, "entering again must not replay it"
 
         todolists.replace(id=2, name="Hardware", track_todolist=track)
         assert _put_body(put) == {"name": "Hardware", **sent}

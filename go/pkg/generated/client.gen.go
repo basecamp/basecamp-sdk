@@ -4985,7 +4985,9 @@ type RepositionTodolistRequestContent struct {
 	Position int32 `json:"position"`
 
 	// ShowCompleted Which lists `position` counts: true counts every list, completed ones
-	// included. Omitted or false, it counts only incomplete lists.
+	// included. Omitted or false, it counts only incomplete lists. (Omitted on a
+	// request that carries a web session's cookie, it follows that session's "show
+	// completed lists" setting.)
 	ShowCompleted *bool `json:"show_completed,omitempty"`
 }
 

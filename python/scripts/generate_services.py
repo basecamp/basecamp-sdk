@@ -1223,6 +1223,17 @@ def return_type(op: dict) -> str:
     return "dict[str, Any]"
 
 
+# Required body members refused when None, as (operationId, member). A None is
+# dropped from the body like any other, and Basecamp clears a group color the body
+# leaves out, so a None here would clear it in silence. "" is the clear
+# (SPEC.md section 5, "A group's own route").
+REFUSED_WHEN_NONE = {("UpdateTodolistGroup", "color")}
+
+
+def refused_when_none(op: dict) -> list[str]:
+    return [b["python_name"] for b in op["body_params"] if (op["operation_id"], b["name"]) in REFUSED_WHEN_NONE]
+
+
 def generate_method_body(op: dict, service_name: str, *, is_async: bool, path_expr: str | None = None) -> list[str]:
     """Generate the method body lines (no signature, no def).
 
@@ -1230,6 +1241,9 @@ def generate_method_body(op: dict, service_name: str, *, is_async: bool, path_ex
     sibling passes the validated link's URL.
     """
     lines: list[str] = []
+    for name in refused_when_none(op):
+        lines.append(f"        if {name} is None:")
+        lines.append(f'            raise UsageError("{name} is required")')
     info_kwargs = build_info_kwargs(op, service_name)
     if path_expr is None:
         path_expr = build_path_expr(op)
@@ -1363,6 +1377,11 @@ def generate_service_file(service: dict) -> str:
         SERVICE_MODULE_BASE_IMPORT,
         "from basecamp.generated.services._async_base import AsyncBaseService",
         "from basecamp._pagination import ListResult, Page",
+        *(
+            ["from basecamp.errors import UsageError"]
+            if any(refused_when_none(op) for op in service["operations"])
+            else []
+        ),
         "from basecamp.hooks import OperationInfo",
         "from basecamp.request_options import RequestOptions",
         *(

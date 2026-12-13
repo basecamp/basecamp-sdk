@@ -108,7 +108,9 @@ class TodolistsService(BaseService):
             todolist_id: The todolist id.
             position: 1-based index among the lists `show_completed` counts, the moved list left out
             show_completed: Which lists `position` counts: true counts every list, completed ones
-                included. Omitted or false, it counts only incomplete lists.
+                included. Omitted or false, it counts only incomplete lists. (Omitted on a request
+                that carries a web session's cookie, it follows that session's "show completed
+                lists" setting.)
             parent_id: The to-do set, or a to-do list, in the same project to move the list under
                 instead of its current parent. Omitted, the list stays where it is. 422 when it is
                 neither.
@@ -319,7 +321,9 @@ class AsyncTodolistsService(AsyncBaseService):
             todolist_id: The todolist id.
             position: 1-based index among the lists `show_completed` counts, the moved list left out
             show_completed: Which lists `position` counts: true counts every list, completed ones
-                included. Omitted or false, it counts only incomplete lists.
+                included. Omitted or false, it counts only incomplete lists. (Omitted on a request
+                that carries a web session's cookie, it follows that session's "show completed
+                lists" setting.)
             parent_id: The to-do set, or a to-do list, in the same project to move the list under
                 instead of its current parent. Omitted, the list stays where it is. 422 when it is
                 neither.

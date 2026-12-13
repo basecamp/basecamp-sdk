@@ -1534,6 +1534,60 @@
     ]
   },
   {
+    "name": "reposition-todolist: an explicit show_completed false reaches the wire",
+    "description": "An SDK that folded false into absent would leave a request carrying a web session to that session's own setting.",
+    "operation": "RepositionTodolist",
+    "method": "PUT",
+    "path": "/todosets/todolists/{todolistId}/position.json",
+    "pathParams": {
+      "todolistId": 2
+    },
+    "requestBody": {
+      "position": 4,
+      "show_completed": false
+    },
+    "mockResponses": [
+      {
+        "status": 204
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 1
+      },
+      {
+        "type": "requestMethod",
+        "expected": "PUT",
+        "index": 0
+      },
+      {
+        "type": "requestPath",
+        "expected": "/999/todosets/todolists/2/position.json",
+        "index": 0
+      },
+      {
+        "type": "requestBody",
+        "path": "position",
+        "expected": 4,
+        "index": 0
+      },
+      {
+        "type": "requestBody",
+        "path": "show_completed",
+        "expected": false,
+        "index": 0
+      },
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "todolists",
+      "write"
+    ]
+  },
+  {
     "name": "reposition-todolist: position alone sends neither show_completed nor parent_id",
     "description": "Without show_completed, bc3 counts only the incomplete lists. The SDK must not choose for the caller, and an absent parent_id leaves the list where it is.",
     "operation": "RepositionTodolist",

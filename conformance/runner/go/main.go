@@ -2646,7 +2646,7 @@ func executeOperation(ctx context.Context, account *basecamp.AccountClient, tc T
 		var err error
 		if len(tc.RequestBody) > 1 {
 			err = account.Todolists().RepositionWithOptions(ctx, todolistID, position, &basecamp.RepositionTodolistOptions{
-				ShowCompleted: getBoolParam(tc.RequestBody, "show_completed"),
+				ShowCompleted: getOptBoolParam(tc.RequestBody, "show_completed"),
 				ParentID:      getInt64Param(tc.RequestBody, "parent_id"),
 			})
 		} else {

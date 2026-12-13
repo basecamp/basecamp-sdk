@@ -93,6 +93,9 @@ class TodolistGroupsServiceTest < Minitest::Test
     assert_raises(ArgumentError) do
       @account.todolist_groups.update(bucket_id: 1, todolist_id: 2, group_id: 4, name: "Phase 2")
     end
+    assert_raises(Basecamp::UsageError) do
+      @account.todolist_groups.update(bucket_id: 1, todolist_id: 2, group_id: 4, color: nil)
+    end
   end
 
   def test_update_not_found

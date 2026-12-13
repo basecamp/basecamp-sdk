@@ -28,7 +28,7 @@ import pytest
 import respx
 
 from basecamp import AsyncClient, Client
-from basecamp.errors import NotFoundError
+from basecamp.errors import NotFoundError, UsageError
 from basecamp.hooks import BasecampHooks, OperationInfo
 
 BASE = "https://3.basecampapi.com/12345"
@@ -273,6 +273,8 @@ class TestSyncUpdate:
         # BC3 clears a color the body leaves out, so it can't be forgotten.
         with pytest.raises(TypeError):
             _sync_groups().update(bucket_id=1, todolist_id=2, group_id=4, name="Phase 2")
+        with pytest.raises(UsageError):
+            _sync_groups().update(bucket_id=1, todolist_id=2, group_id=4, color=None)
 
     @respx.mock
     def test_update_not_found(self):

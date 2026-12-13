@@ -7,6 +7,7 @@ from typing import Any
 from basecamp.generated.services._base import BaseService
 from basecamp.generated.services._async_base import AsyncBaseService
 from basecamp._pagination import ListResult, Page
+from basecamp.errors import UsageError
 from basecamp.hooks import OperationInfo
 from basecamp.request_options import RequestOptions
 
@@ -42,6 +43,8 @@ class TodolistGroupsService(BaseService):
             name: The group's new name. Omitted, the name and description stay as they are. Sent, it
                 erases the group's description.
         """
+        if color is None:
+            raise UsageError("color is required")
         return self._request(
             OperationInfo(
                 service="todolistgroups",
@@ -233,6 +236,8 @@ class AsyncTodolistGroupsService(AsyncBaseService):
             name: The group's new name. Omitted, the name and description stay as they are. Sent, it
                 erases the group's description.
         """
+        if color is None:
+            raise UsageError("color is required")
         return await self._request(
             OperationInfo(
                 service="todolistgroups",

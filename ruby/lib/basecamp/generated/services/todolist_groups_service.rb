@@ -16,6 +16,8 @@ module Basecamp
       # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
       def update(bucket_id:, todolist_id:, group_id:, color:, name: nil, request_options: nil)
+        raise Basecamp::UsageError.new("color is required") if color.nil?
+
         with_operation(service: "todolistgroups", operation: "update", is_mutation: true, project_id: bucket_id, resource_id: group_id) do
           http_put("/buckets/#{bucket_id}/todolists/#{todolist_id}/groups/#{group_id}.json", body: compact_params(color: color, name: name), operation: "UpdateTodolistGroup", request_options: request_options).json(operation: "UpdateTodolistGroup")
         end

@@ -41012,7 +41012,7 @@
           },
           "show_completed": {
             "type": "boolean",
-            "description": "Which lists `position` counts: true counts every list, completed ones\nincluded. Omitted or false, it counts only incomplete lists."
+            "description": "Which lists `position` counts: true counts every list, completed ones\nincluded. Omitted or false, it counts only incomplete lists. (Omitted on a\nrequest that carries a web session's cookie, it follows that session's \"show\ncompleted lists\" setting.)"
           },
           "parent_id": {
             "type": "integer",
