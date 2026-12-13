@@ -2258,6 +2258,26 @@ func executeOperation(ctx context.Context, account *basecamp.AccountClient, tc T
 		}
 		return operationResult{err: nil}
 
+	case "CreateUpload":
+		vaultID := getInt64Param(tc.PathParams, "vaultId")
+		req := &basecamp.CreateUploadRequest{
+			AttachableSGID: getStringParam(tc.RequestBody, "attachable_sgid"),
+			Description:    getStringParam(tc.RequestBody, "description"),
+			BaseName:       getStringParam(tc.RequestBody, "base_name"),
+		}
+		if raw, ok := tc.RequestBody["subscriptions"]; ok {
+			ids := toInt64Slice(raw)
+			req.Subscriptions = &ids
+		}
+		if visible, ok := tc.RequestBody["visible_to_clients"].(bool); ok {
+			req.VisibleToClients = &visible
+		}
+		upload, err := account.Uploads().Create(ctx, vaultID, req)
+		if err != nil {
+			return operationResult{err: err}
+		}
+		return operationResult{result: upload}
+
 	case "CreateUploadVersion":
 		// Presence-bearing, like ReplaceScheduleEntry: a key the fixture omits
 		// stays nil and never reaches the wire, so an unaddressed description

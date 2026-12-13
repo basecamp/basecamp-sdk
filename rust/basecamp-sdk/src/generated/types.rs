@@ -6422,6 +6422,13 @@ pub struct Person {
     /// `can_access_hill_charts`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub can_access_hill_charts: Option<bool>,
+    /// When the person was removed from the account. Absent for anyone who
+    /// hasn't been.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tombstoned_at: Option<DateTime>,
+    /// `out_of_office`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub out_of_office: Option<PersonOutOfOffice>,
 }
 
 /// The `PersonCompany` shape of the Basecamp API.
@@ -6432,6 +6439,25 @@ pub struct PersonCompany {
     pub id: i64,
     /// `name`.
     pub name: String,
+}
+
+/// The days a person is away, as short display strings (`"Sep 01"`), with no
+/// year. They are not ISO 8601 dates, whatever BC3's people docs say: BC3
+/// renders them with `l(date, format: :short)`. Show them as they are.
+/// `GetOutOfOffice` answers ISO 8601, but only for yourself or someone whose
+/// dates you may edit; for anyone else it is a 403.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct PersonOutOfOffice {
+    /// First day away.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start_date: Option<String>,
+    /// Last day away.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub end_date: Option<String>,
+    /// First day back: the day after `end_date`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub back_on_date: Option<String>,
 }
 
 /// A Ping: a private conversation between people, held in its own bucket with

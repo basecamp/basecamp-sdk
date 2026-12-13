@@ -59,6 +59,29 @@ final class PersonShapesTests: XCTestCase {
         XCTAssertEqual(person.emailAddress, "a@example.com")
     }
 
+    func testAPersonCarriesDatesAwayAndRemoval() throws {
+        let fixture = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("spec/fixtures/people/get-out-of-office.json")
+        let away = try BaseService.decoder.decode(Person.self, from: Data(contentsOf: fixture))
+        // Display strings, not dates.
+        XCTAssertEqual(away.outOfOffice?.startDate, "Sep 01")
+        XCTAssertEqual(away.outOfOffice?.endDate, "Oct 10")
+        XCTAssertEqual(away.outOfOffice?.backOnDate, "Oct 11")
+        XCTAssertNil(away.tombstonedAt)
+
+        let removed = try decode(
+            Person.self, #"{"id": 2, "name": "Removed", "tombstoned_at": "2026-05-28T17:22:27.508Z"}"#)
+        XCTAssertNotNil(removed.tombstonedAt)
+        XCTAssertNil(removed.outOfOffice)
+
+        // Answers from before BC3 sent back_on_date still decode.
+        let older = try decode(
+            Person.self, #"{"id": 3, "name": "A", "out_of_office": {"start_date": "Sep 01", "end_date": "Oct 10"}}"#)
+        XCTAssertNil(older.outOfOffice?.backOnDate)
+    }
+
     func testANullElementInAPersonListIsTheZeroPerson() throws {
         XCTAssertEqual(try assigneeIds("[null]"), [0])
         XCTAssertEqual(try assigneeIds(#"[null, {"id": 7, "name": "A"}]"#), [0, 7])

@@ -351,8 +351,11 @@ _PERSON_STRINGS = (
     "tagline",
     "time_zone",
     "title",
+    "tombstoned_at",
     "updated_at",
 )
+#: `generated.PersonOutOfOffice`: three display strings.
+_OUT_OF_OFFICE_STRINGS = ("back_on_date", "end_date", "start_date")
 
 
 def _decoded_person(value: Any, what: str) -> dict[str, Any] | None:
@@ -362,7 +365,7 @@ def _decoded_person(value: Any, what: str) -> dict[str, Any] | None:
     CONVERTS it, so the summary carries an int where the payload may have
     carried a numeric string.
 
-    `created_at` / `updated_at` are `*time.Time` in Go, so a non-string fails
+    `created_at` / `updated_at` / `tombstoned_at` are `*time.Time` in Go, so a non-string fails
     the read there; the string's own RFC 3339 validity is the same documented
     residue as the recording's own `updated_at`.
     """
@@ -377,6 +380,10 @@ def _decoded_person(value: Any, what: str) -> dict[str, Any] | None:
     if company is not None:
         _decoded_int64(company.get("id"), f"{what} company id")
         decoded_string(company.get("name"), f"{what} company name")
+    away = decoded_optional_object(person.get("out_of_office"), f"{what} out_of_office")
+    if away is not None:
+        for field in _OUT_OF_OFFICE_STRINGS:
+            _decoded_optional_string(away.get(field), f"{what} out_of_office {field}")
     if "id" not in person:
         return person
     decoded = _decoded_flexible_int64(person["id"], f"{what} id")

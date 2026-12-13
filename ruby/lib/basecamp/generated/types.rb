@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # Auto-generated from OpenAPI spec. Do not edit manually.
-# Generated: 2026-12-13T09:21:34Z
+# Generated: 2026-12-13T10:33:21Z
 
 require "json"
 require "time"
@@ -4392,9 +4392,11 @@ module Basecamp
       include TypeHelpers
       # @!attribute [rw] created_at
       #   @return [Time, nil] instant (format: date-time, RFC 3339 on the wire)
+      # @!attribute [rw] tombstoned_at
+      #   @return [Time, nil] instant (format: date-time, RFC 3339 on the wire)
       # @!attribute [rw] updated_at
       #   @return [Time, nil] instant (format: date-time, RFC 3339 on the wire)
-      attr_accessor :id, :name, :admin, :attachable_sgid, :avatar_url, :bio, :can_access_hill_charts, :can_access_timesheet, :can_manage_people, :can_manage_projects, :can_ping, :client, :company, :created_at, :email_address, :employee, :location, :owner, :personable_type, :tagline, :time_zone, :title, :updated_at, :system_label
+      attr_accessor :id, :name, :admin, :attachable_sgid, :avatar_url, :bio, :can_access_hill_charts, :can_access_timesheet, :can_manage_people, :can_manage_projects, :can_ping, :client, :company, :created_at, :email_address, :employee, :location, :out_of_office, :owner, :personable_type, :tagline, :time_zone, :title, :tombstoned_at, :updated_at, :system_label
 
       # @return [Array<Symbol>]
       def self.required_fields
@@ -4420,11 +4422,13 @@ module Basecamp
         @email_address = data["email_address"]
         @employee = parse_boolean(data["employee"])
         @location = data["location"]
+        @out_of_office = parse_type(data["out_of_office"], "PersonOutOfOffice")
         @owner = parse_boolean(data["owner"])
         @personable_type = data["personable_type"]
         @tagline = data["tagline"]
         @time_zone = data["time_zone"]
         @title = data["title"]
+        @tombstoned_at = parse_datetime(data["tombstoned_at"])
         @updated_at = parse_datetime(data["updated_at"])
       end
 
@@ -4447,11 +4451,13 @@ module Basecamp
           "email_address" => @email_address,
           "employee" => @employee,
           "location" => @location,
+          "out_of_office" => @out_of_office,
           "owner" => @owner,
           "personable_type" => @personable_type,
           "tagline" => @tagline,
           "time_zone" => @time_zone,
           "title" => @title,
+          "tombstoned_at" => @tombstoned_at,
           "updated_at" => @updated_at,
         }.compact
       end
@@ -4480,6 +4486,30 @@ module Basecamp
         {
           "id" => @id,
           "name" => @name,
+        }.compact
+      end
+
+      def to_json(*args)
+        to_h.to_json(*args)
+      end
+    end
+
+    # PersonOutOfOffice
+    class PersonOutOfOffice
+      include TypeHelpers
+      attr_accessor :back_on_date, :end_date, :start_date
+
+      def initialize(data = {})
+        @back_on_date = data["back_on_date"]
+        @end_date = data["end_date"]
+        @start_date = data["start_date"]
+      end
+
+      def to_h
+        {
+          "back_on_date" => @back_on_date,
+          "end_date" => @end_date,
+          "start_date" => @start_date,
         }.compact
       end
 

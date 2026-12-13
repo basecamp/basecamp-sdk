@@ -968,6 +968,10 @@ class OperationMapper
       )
     when "UploadsDownload"
       @account.uploads.download(upload_id: path_params["uploadId"])
+    when "CreateUpload"
+      fields = body.slice("attachable_sgid", "description", "base_name", "subscriptions", "visible_to_clients")
+        .transform_keys(&:to_sym)
+      @account.uploads.create(vault_id: path_params["vaultId"], **fields)
     when "CreateUploadVersion"
       # Presence-bearing, like ReplaceScheduleEntry: only keys the fixture
       # carries are passed, so an unaddressed description stays off the wire

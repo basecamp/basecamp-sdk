@@ -27,6 +27,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
         "BasecampSharedPerson",
         [
             "Generated/Models/Person.swift", "Generated/Models/PersonCompany.swift",
+            "Generated/Models/PersonOutOfOffice.swift",
         ],
         [
             "BasecampSDKCore",

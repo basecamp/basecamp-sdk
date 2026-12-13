@@ -4448,6 +4448,17 @@ There is no server-side type or size refusal to map, and the SDK invents none. b
 
 The PUT is idempotent with that header, so §7 resends it, each time from byte zero and with the same header, which needs a source it can open again (`RequestBody`'s `open`). Ruby is the exception, as it is for its other raw bodies: it sends the PUT once and raises what it answered, carrying the upload's sgid, content type and `Content-MD5` on the error, so a caller can resend with `upload_direct_upload`, the same bytes and that header. Cancellation is the language's own and leaves the staged attachment for bc3 to delete after 30 days.
 
+**Publishing.** `CreateUpload` (`uploads.create`) makes a staged attachment an upload in a vault. It is a POST with no idempotency flag, so §7's Gate 2 never resends it on a lost answer or a 5xx (§4's one replay after a refreshed 401 still applies: bc3 refused that request before saving anything). A lost answer surfaces as the SDK's network failure (in Go, the transport's own error) and a 5xx as itself, and after either the caller doesn't know whether the upload was saved. The caller may send it again with the same `attachable_sgid`, because since basecamp/bc3#14934 (`6699d5c`) publishing the same staged attachment again never creates a second upload, even when the two requests overlap; a server from before it can save both when they do. The guarantee covers one staged attachment, not one file staged twice. What the retry's answer says about the first request:
+
+| Retry | Code | The first request |
+|---|---|---|
+| 201 | | Saved nothing; the retry's upload is the only one. |
+| 404 | `not_found` | Unknown. It probably saved its upload, which uses up the attachment, but a bad `attachable_sgid` answers the same. |
+| 507 | `limit_exceeded` | Unknown. The storage limit is checked first, and the first request's own upload may be what reached it. |
+| other 5xx | `api_error` | Unknown: the retry can land just as the first finishes. Send it again. |
+
+After a 404 or 507, `ListUploads` may show the upload, but its absence proves nothing: the list can lag a new upload by a few seconds, and the first request may still be finishing. Staging the file again makes a new `attachable_sgid`, and publishing that one can create a second upload. Conformance: `uploads_write.json` "create-upload …".
+
 ---
 
 ### Merged Upcoming Schedule `[conformance]`
@@ -4620,7 +4631,7 @@ the category slug is the filename (basename, `_` written as `-`).
 | upcoming-schedule-merged | `upcoming_schedule_merged.json` | §18 Hand-Written Composite Methods, Merged Upcoming Schedule |
 | upcoming-schedule | `upcoming_schedule.json` | §10 Type Fidelity — the reduced calendar projection `GetUpcomingSchedule` renders, distinct from the shared `ScheduleEntry` shape |
 | uploads-download | `uploads_download.json` | §14 Download, §18 Hand-Written Composite Methods |
-| uploads-write | `uploads_write.json` | §5 Merge-Safe Write Surface (Cards, Uploads), §18 Hand-Written Composite Methods, §10 Type Fidelity, §6 Error Taxonomy (507 → limit_exceeded) |
+| uploads-write | `uploads_write.json` | §5 Merge-Safe Write Surface (Cards, Uploads), §18 Hand-Written Composite Methods, §10 Type Fidelity, §6 Error Taxonomy (507 → limit_exceeded), §7 Retry (Gate 2: publishing an upload is attempted once) |
 <!-- @fixture-categories:end -->
 
 ### Runner Pattern
@@ -7703,6 +7714,7 @@ what `make doc-constants-check` asserts — not a case-by-case index.
 | `uploads_write.json` | update presence states (unaddressed / clear) | §5 (Cards, Uploads), §18 |
 | `uploads_write.json` | list-versions decodes the version payload | §10 (One Renderer, One Schema) |
 | `uploads_write.json` | 507 → limit_exceeded, not retried | §6 |
+| `uploads_write.json` | create-upload publishes a staged attachment; its 404 and 507 keep their status; a 503 and a lost answer are attempted once | §6, §7 (Gate 2), §18 (Attachment Uploads) |
 | `todos_write.json` | update-merge / edit-clear / update-repetition / edit-repetition / update-dates / edit-dates / replace-omission-clears / replace-repetition / uncomplete-todo / reposition-todo | §5 (Todos), §18 |
 | `documents_write.json` | update-merge / edit-clear / replace-omission-clears | §5 (Documents), §18 |
 | `todolists_write.json` | update-merge / update-group / update-track / edit-clear / edit-track / replace-omission-clears / replace-track / create-todolist / reposition-todolist / create-group / update-group-color / reposition-group | §5 (Todolists), §18 |

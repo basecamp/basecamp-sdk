@@ -62,6 +62,12 @@ type WebhookEventPerson struct {
 	CanPing             bool                 `json:"can_ping"`
 	CanAccessTimesheet  bool                 `json:"can_access_timesheet"`
 	CanAccessHillCharts bool                 `json:"can_access_hill_charts"`
+	// TombstonedAt is when the person was removed from the account, empty for
+	// anyone who hasn't been.
+	TombstonedAt string `json:"tombstoned_at,omitempty"`
+	// OutOfOffice is the person's dates away, nil unless they were out of office
+	// when the event was sent.
+	OutOfOffice *PersonOutOfOffice `json:"out_of_office,omitempty"`
 }
 
 // WebhookEventCompany is a company embedded in a webhook event person.

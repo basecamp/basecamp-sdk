@@ -212,6 +212,9 @@ func emptyListCases() []emptyListCase {
 		sweep("notificationSettingsFromGenerated", notificationSettingsFromGenerated),
 		sweep("overdueTodosFromGenerated", overdueTodosFromGenerated),
 		sweep("personFromGenerated", personFromGenerated),
+		sweep("personOutOfOfficeFromGenerated", func(g generated.PersonOutOfOffice) *PersonOutOfOffice {
+			return personOutOfOfficeFromGenerated(&g)
+		}),
 		sweep("navigationPingRecentFromGenerated", navigationPingRecentFromGenerated),
 		sweep("navigationPingUnreadFromGenerated", navigationPingUnreadFromGenerated),
 		sweep("pingFromGenerated", pingFromGenerated),

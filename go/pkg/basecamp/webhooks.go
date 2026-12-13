@@ -573,6 +573,10 @@ func webhookPersonFromGenerated(gp generated.Person) WebhookEventPerson {
 	if gp.UpdatedAt != nil {
 		p.UpdatedAt = gp.UpdatedAt.Format(time.RFC3339Nano)
 	}
+	if gp.TombstonedAt != nil {
+		p.TombstonedAt = gp.TombstonedAt.Format(time.RFC3339Nano)
+	}
+	p.OutOfOffice = personOutOfOfficeFromGenerated(gp.OutOfOffice)
 	if gp.Company != nil {
 		p.Company = &WebhookEventCompany{
 			Name: gp.Company.Name,

@@ -504,6 +504,11 @@ class TestProjection:
             ({"company": {"id": "7"}}, "creator company id was not an int64"),
             ({"company": {"name": 7}}, "creator company name was not a string"),
             ({"created_at": 7}, "creator created_at was not a string"),
+            ({"tombstoned_at": 7}, "creator tombstoned_at was not a string"),
+            ({"out_of_office": 7}, "creator out_of_office was not an object"),
+            ({"out_of_office": {"start_date": 7}}, "creator out_of_office start_date was not a string"),
+            ({"out_of_office": {"end_date": 7}}, "creator out_of_office end_date was not a string"),
+            ({"out_of_office": {"back_on_date": 7}}, "creator out_of_office back_on_date was not a string"),
         ],
     )
     def test_a_creator_is_decoded_field_by_field(self, creator, match):
@@ -531,7 +536,7 @@ class TestProjection:
         # and drops it as unknown, so validating it would refuse a body the
         # reference accepts -- the vanishing direction.
         expected = {name for name in hints if name not in {"id", "system_label"}}
-        covered = set(_PERSON_STRINGS) | set(_PERSON_BOOLS) | {"company"}
+        covered = set(_PERSON_STRINGS) | set(_PERSON_BOOLS) | {"company", "out_of_office"}
         assert covered == expected, f"table and model disagree: {covered ^ expected}"
         assert {name for name in expected if hints[name] is bool} == set(_PERSON_BOOLS)
         assert not set(_PERSON_STRINGS) & set(_PERSON_BOOLS)

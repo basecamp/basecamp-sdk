@@ -1496,6 +1496,12 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
         "EnableTool" => unit(account.tools().enable(id("toolId")).await),
 
         // --- uploads -------------------------------------------------------------------
+        "CreateUpload" => {
+            let request: CreateUploadRequestContent =
+                serde_json::from_value(Value::Object(body.clone()))
+                    .map_err(|error| harness(format!("CreateUpload body: {error}")))?;
+            json(account.uploads().create(id("vaultId"), &request).await?)
+        }
         "CreateUploadVersion" => {
             // Presence-bearing: a key the fixture omits never reaches the wire, so an
             // unaddressed description carries forward while "" is sent and clears.

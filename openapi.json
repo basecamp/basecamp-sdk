@@ -34869,7 +34869,7 @@
         }
       },
       "post": {
-        "description": "Create a new upload in a vault",
+        "description": "Create a new upload in a vault\n\nPublishes a staged attachment, named by `attachable_sgid`, as an upload. The\nSDK doesn't resend it after a lost answer or a 5xx, so after either the\nupload may or may not have been saved, and what to do next is the caller's\ndecision.\n\nSending it again with the same `attachable_sgid` is safe: since BC3 #14934\n(6699d5c), publishing the same staged attachment again never creates a\nsecond upload, even while the first request is still running. That covers\none staged attachment, not one file staged twice. A server from before it\ncan save both when the two requests overlap.\n\nA retry's `201` means the first request saved nothing and this one did.\n\nA retry's `404` leaves it unknown: the first request probably saved its\nupload, which uses up the attachment, but a bad `attachable_sgid` answers\nthe same.\n\nA retry's `507` leaves it unknown too: the storage limit is checked first,\nso this says nothing about the first request, whose upload may be what\nreached the limit.\n\nA retry that lands just as the first request finishes can also get a 5xx;\nsend it again. After a `404` or `507`, look for the upload with\n`ListUploads`, but its absence is no proof that nothing was saved: the list\ncan lag a new upload by a few seconds, and the first request may still be\nfinishing. Don't stage the file again to retry: that makes a new\n`attachable_sgid`, and publishing it can create a second upload.",
         "operationId": "CreateUpload",
         "requestBody": {
           "content": {
@@ -34930,6 +34930,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ForbiddenErrorResponseContent"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NotFoundError 404 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundErrorResponseContent"
                 }
               }
             }
@@ -43213,6 +43223,18 @@
           },
           "can_access_hill_charts": {
             "type": "boolean"
+          },
+          "tombstoned_at": {
+            "type": "string",
+            "description": "When the person was removed from the account. Absent for anyone who\nhasn't been.",
+            "format": "date-time",
+            "x-go-type": "time.Time",
+            "x-go-type-import": {
+              "path": "time"
+            }
+          },
+          "out_of_office": {
+            "$ref": "#/components/schemas/PersonOutOfOffice"
           }
         },
         "required": [
@@ -43236,6 +43258,24 @@
           "id",
           "name"
         ]
+      },
+      "PersonOutOfOffice": {
+        "type": "object",
+        "description": "The days a person is away, as short display strings (`\"Sep 01\"`), with no\nyear. They are not ISO 8601 dates, whatever BC3's people docs say: BC3\nrenders them with `l(date, format: :short)`. Show them as they are.\n`GetOutOfOffice` answers ISO 8601, but only for yourself or someone whose\ndates you may edit; for anyone else it is a 403.",
+        "properties": {
+          "start_date": {
+            "type": "string",
+            "description": "First day away."
+          },
+          "end_date": {
+            "type": "string",
+            "description": "Last day away."
+          },
+          "back_on_date": {
+            "type": "string",
+            "description": "First day back: the day after `end_date`."
+          }
+        }
       },
       "Ping": {
         "type": "object",

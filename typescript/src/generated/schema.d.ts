@@ -4980,7 +4980,37 @@ export interface paths {
          */
         get: operations["ListUploads"];
         put?: never;
-        /** @description Create a new upload in a vault */
+        /**
+         * @description Create a new upload in a vault
+         *
+         *     Publishes a staged attachment, named by `attachable_sgid`, as an upload. The
+         *     SDK doesn't resend it after a lost answer or a 5xx, so after either the
+         *     upload may or may not have been saved, and what to do next is the caller's
+         *     decision.
+         *
+         *     Sending it again with the same `attachable_sgid` is safe: since BC3 #14934
+         *     (6699d5c), publishing the same staged attachment again never creates a
+         *     second upload, even while the first request is still running. That covers
+         *     one staged attachment, not one file staged twice. A server from before it
+         *     can save both when the two requests overlap.
+         *
+         *     A retry's `201` means the first request saved nothing and this one did.
+         *
+         *     A retry's `404` leaves it unknown: the first request probably saved its
+         *     upload, which uses up the attachment, but a bad `attachable_sgid` answers
+         *     the same.
+         *
+         *     A retry's `507` leaves it unknown too: the storage limit is checked first,
+         *     so this says nothing about the first request, whose upload may be what
+         *     reached the limit.
+         *
+         *     A retry that lands just as the first request finishes can also get a 5xx;
+         *     send it again. After a `404` or `507`, look for the upload with
+         *     `ListUploads`, but its absence is no proof that nothing was saved: the list
+         *     can lag a new upload by a few seconds, and the first request may still be
+         *     finishing. Don't stage the file again to retry: that makes a new
+         *     `attachable_sgid`, and publishing it can create a second upload.
+         */
         post: operations["CreateUpload"];
         delete?: never;
         options?: never;
@@ -8044,12 +8074,34 @@ export interface components {
             can_ping?: boolean;
             can_access_timesheet?: boolean;
             can_access_hill_charts?: boolean;
+            /**
+             * Format: date-time
+             * @description When the person was removed from the account. Absent for anyone who
+             *     hasn't been.
+             */
+            tombstoned_at?: string;
+            out_of_office?: components["schemas"]["PersonOutOfOffice"];
         };
         PersonCompany: {
             /** Format: int64 */
             id: number;
             /** Format: password */
             name: string;
+        };
+        /**
+         * @description The days a person is away, as short display strings (`"Sep 01"`), with no
+         *     year. They are not ISO 8601 dates, whatever BC3's people docs say: BC3
+         *     renders them with `l(date, format: :short)`. Show them as they are.
+         *     `GetOutOfOffice` answers ISO 8601, but only for yourself or someone whose
+         *     dates you may edit; for anyone else it is a 403.
+         */
+        PersonOutOfOffice: {
+            /** @description First day away. */
+            start_date?: string;
+            /** @description Last day away. */
+            end_date?: string;
+            /** @description First day back: the day after `end_date`. */
+            back_on_date?: string;
         };
         /**
          * @description A Ping: a private conversation between people, held in its own bucket with
@@ -32275,6 +32327,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ForbiddenErrorResponseContent"];
+                };
+            };
+            /** @description NotFoundError 404 response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundErrorResponseContent"];
                 };
             };
             /** @description ValidationError 422 response */

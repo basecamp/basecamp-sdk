@@ -2796,6 +2796,31 @@ structure Person {
   can_ping: Boolean
   can_access_timesheet: Boolean
   can_access_hill_charts: Boolean
+
+  /// When the person was removed from the account. Absent for anyone who
+  /// hasn't been.
+  tombstoned_at: ISO8601Timestamp
+
+  /// The person's dates away, sent only on the days they are out of office.
+  /// Absence doesn't mean the person is in: some responses carry an
+  /// abbreviated person, which never has it.
+  out_of_office: PersonOutOfOffice
+}
+
+/// The days a person is away, as short display strings (`"Sep 01"`), with no
+/// year. They are not ISO 8601 dates, whatever BC3's people docs say: BC3
+/// renders them with `l(date, format: :short)`. Show them as they are.
+/// `GetOutOfOffice` answers ISO 8601, but only for yourself or someone whose
+/// dates you may edit; for anyone else it is a 403.
+structure PersonOutOfOffice {
+  /// First day away.
+  start_date: String
+
+  /// Last day away.
+  end_date: String
+
+  /// First day back: the day after `end_date`.
+  back_on_date: String
 }
 
 structure PersonCompany {
@@ -3929,12 +3954,40 @@ structure GetUploadOutput {
 }
 
 /// Create a new upload in a vault
+///
+/// Publishes a staged attachment, named by `attachable_sgid`, as an upload. The
+/// SDK doesn't resend it after a lost answer or a 5xx, so after either the
+/// upload may or may not have been saved, and what to do next is the caller's
+/// decision.
+///
+/// Sending it again with the same `attachable_sgid` is safe: since BC3 #14934
+/// (6699d5c), publishing the same staged attachment again never creates a
+/// second upload, even while the first request is still running. That covers
+/// one staged attachment, not one file staged twice. A server from before it
+/// can save both when the two requests overlap.
+///
+/// A retry's `201` means the first request saved nothing and this one did.
+///
+/// A retry's `404` leaves it unknown: the first request probably saved its
+/// upload, which uses up the attachment, but a bad `attachable_sgid` answers
+/// the same.
+///
+/// A retry's `507` leaves it unknown too: the storage limit is checked first,
+/// so this says nothing about the first request, whose upload may be what
+/// reached the limit.
+///
+/// A retry that lands just as the first request finishes can also get a 5xx;
+/// send it again. After a `404` or `507`, look for the upload with
+/// `ListUploads`, but its absence is no proof that nothing was saved: the list
+/// can lag a new upload by a few seconds, and the first request may still be
+/// finishing. Don't stage the file again to retry: that makes a new
+/// `attachable_sgid`, and publishing it can create a second upload.
 @basecampRetry(maxAttempts: 2, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @http(method: "POST", uri: "/{accountId}/vaults/{vaultId}/uploads.json", code: 201)
 operation CreateUpload {
   input: CreateUploadInput
   output: CreateUploadOutput
-  errors: [ValidationError, StorageLimitError, UnauthorizedError, ForbiddenError, RateLimitError, InternalServerError]
+  errors: [NotFoundError, ValidationError, StorageLimitError, UnauthorizedError, ForbiddenError, RateLimitError, InternalServerError]
 }
 
 structure CreateUploadInput {
