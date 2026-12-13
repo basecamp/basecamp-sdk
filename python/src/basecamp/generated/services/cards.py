@@ -60,6 +60,35 @@ class CardsService(BaseService):
             request_options=request_options,
         )
 
+    def assign(
+        self, *, card_id: int, assignee_id: str, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
+        """Assign a card to one person, replacing its assignees and notifying the new one.
+
+        Returns the updated card. The person replaces all current assignees; to keep
+        the others, or to leave the card with nobody, send the whole list as
+        UpdateCard's `assignee_ids`. Someone newly assigned is notified, with no way
+        to turn that off here (UpdateCard notifies only when `notify` is true), except
+        when they assign themselves. Assigning the person who is already the only
+        assignee changes nothing and notifies nobody, so a repeat is harmless.
+
+        A person who isn't on the card's project and couldn't join it answers 404,
+        as does a card the current person can't see.
+
+        Args:
+            card_id: The card id.
+            assignee_id: The id of the person to assign, as a string, or `me` for the current
+                person. Replaces everyone assigned to the card now.
+        """
+        return self._request(
+            OperationInfo(service="cards", operation="assign", is_mutation=True, resource_id=card_id),
+            "POST",
+            f"/card_tables/cards/{card_id}/assignments.json",
+            json_body=self._compact(assignee_id=assignee_id),
+            operation="AssignCard",
+            request_options=request_options,
+        )
+
     def move(
         self,
         *,
@@ -242,6 +271,35 @@ class AsyncCardsService(AsyncBaseService):
                 title=title, content=content, due_on=due_on, assignee_ids=assignee_ids, notify=notify
             ),
             operation="UpdateCard",
+            request_options=request_options,
+        )
+
+    async def assign(
+        self, *, card_id: int, assignee_id: str, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
+        """Assign a card to one person, replacing its assignees and notifying the new one.
+
+        Returns the updated card. The person replaces all current assignees; to keep
+        the others, or to leave the card with nobody, send the whole list as
+        UpdateCard's `assignee_ids`. Someone newly assigned is notified, with no way
+        to turn that off here (UpdateCard notifies only when `notify` is true), except
+        when they assign themselves. Assigning the person who is already the only
+        assignee changes nothing and notifies nobody, so a repeat is harmless.
+
+        A person who isn't on the card's project and couldn't join it answers 404,
+        as does a card the current person can't see.
+
+        Args:
+            card_id: The card id.
+            assignee_id: The id of the person to assign, as a string, or `me` for the current
+                person. Replaces everyone assigned to the card now.
+        """
+        return await self._request(
+            OperationInfo(service="cards", operation="assign", is_mutation=True, resource_id=card_id),
+            "POST",
+            f"/card_tables/cards/{card_id}/assignments.json",
+            json_body=self._compact(assignee_id=assignee_id),
+            operation="AssignCard",
             request_options=request_options,
         )
 

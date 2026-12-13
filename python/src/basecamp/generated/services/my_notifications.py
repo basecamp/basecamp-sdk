@@ -13,6 +13,37 @@ from basecamp.generated.types import UnreadLink
 
 
 class MyNotificationsService(BaseService):
+    def get_my_notification_settings(self, *, request_options: RequestOptions | None = None) -> dict[str, Any]:
+        """Get the current user's notification settings: whether notifications are on,
+        and how they are shown. The notifications themselves are GetMyNotifications.
+        """
+        return self._request(
+            OperationInfo(service="mynotifications", operation="get_my_notification_settings", is_mutation=False),
+            "GET",
+            "/my/notifications.json",
+            operation="GetMyNotificationSettings",
+            request_options=request_options,
+        )
+
+    def update_my_notification_settings(
+        self, *, sort_pings_first: bool, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
+        """Choose whether Pings come first among the current user's notifications.
+        Returns the settings. `sort_pings_first` is the only setting this changes,
+        and it must be sent: without a value for it, the answer is 400.
+
+        Args:
+            sort_pings_first: Whether Pings sort above other notifications.
+        """
+        return self._request(
+            OperationInfo(service="mynotifications", operation="update_my_notification_settings", is_mutation=True),
+            "PUT",
+            "/my/notifications.json",
+            json_body=self._compact(sort_pings_first=sort_pings_first),
+            operation="UpdateMyNotificationSettings",
+            request_options=request_options,
+        )
+
     def get_my_notifications(
         self,
         *,
@@ -203,6 +234,37 @@ class MyNotificationsService(BaseService):
 
 
 class AsyncMyNotificationsService(AsyncBaseService):
+    async def get_my_notification_settings(self, *, request_options: RequestOptions | None = None) -> dict[str, Any]:
+        """Get the current user's notification settings: whether notifications are on,
+        and how they are shown. The notifications themselves are GetMyNotifications.
+        """
+        return await self._request(
+            OperationInfo(service="mynotifications", operation="get_my_notification_settings", is_mutation=False),
+            "GET",
+            "/my/notifications.json",
+            operation="GetMyNotificationSettings",
+            request_options=request_options,
+        )
+
+    async def update_my_notification_settings(
+        self, *, sort_pings_first: bool, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
+        """Choose whether Pings come first among the current user's notifications.
+        Returns the settings. `sort_pings_first` is the only setting this changes,
+        and it must be sent: without a value for it, the answer is 400.
+
+        Args:
+            sort_pings_first: Whether Pings sort above other notifications.
+        """
+        return await self._request(
+            OperationInfo(service="mynotifications", operation="update_my_notification_settings", is_mutation=True),
+            "PUT",
+            "/my/notifications.json",
+            json_body=self._compact(sort_pings_first=sort_pings_first),
+            operation="UpdateMyNotificationSettings",
+            request_options=request_options,
+        )
+
     async def get_my_notifications(
         self,
         *,

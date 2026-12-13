@@ -11,6 +11,9 @@ pub static ARCHIVE_PROJECT: OperationMetadata = OperationMetadata { operation: "
 /// `ArchiveRecording`.
 #[rustfmt::skip]
 pub static ARCHIVE_RECORDING: OperationMetadata = OperationMetadata { operation: "ArchiveRecording", idempotent: true, readonly: false, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
+/// `AssignCard`.
+#[rustfmt::skip]
+pub static ASSIGN_CARD: OperationMetadata = OperationMetadata { operation: "AssignCard", idempotent: true, readonly: false, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
 /// `BookmarkReadable`.
 #[rustfmt::skip]
 pub static BOOKMARK_READABLE: OperationMetadata = OperationMetadata { operation: "BookmarkReadable", idempotent: true, readonly: false, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
@@ -422,6 +425,9 @@ pub static GET_MY_DUE_ASSIGNMENTS: OperationMetadata = OperationMetadata { opera
 /// `GetMyNote`.
 #[rustfmt::skip]
 pub static GET_MY_NOTE: OperationMetadata = OperationMetadata { operation: "GetMyNote", idempotent: false, readonly: true, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
+/// `GetMyNotificationSettings`.
+#[rustfmt::skip]
+pub static GET_MY_NOTIFICATION_SETTINGS: OperationMetadata = OperationMetadata { operation: "GetMyNotificationSettings", idempotent: false, readonly: true, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
 /// `GetMyNotifications`.
 #[rustfmt::skip]
 pub static GET_MY_NOTIFICATIONS: OperationMetadata = OperationMetadata { operation: "GetMyNotifications", idempotent: false, readonly: true, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
@@ -908,6 +914,9 @@ pub static UPDATE_MY_AVATAR: OperationMetadata = OperationMetadata { operation: 
 /// `UpdateMyNote`.
 #[rustfmt::skip]
 pub static UPDATE_MY_NOTE: OperationMetadata = OperationMetadata { operation: "UpdateMyNote", idempotent: true, readonly: false, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
+/// `UpdateMyNotificationSettings`.
+#[rustfmt::skip]
+pub static UPDATE_MY_NOTIFICATION_SETTINGS: OperationMetadata = OperationMetadata { operation: "UpdateMyNotificationSettings", idempotent: true, readonly: false, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
 /// `UpdateMyPreferences`.
 #[rustfmt::skip]
 pub static UPDATE_MY_PREFERENCES: OperationMetadata = OperationMetadata { operation: "UpdateMyPreferences", idempotent: true, readonly: false, retry: RetryConfig { max_attempts: 2, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
@@ -976,6 +985,7 @@ pub static UPLOAD_DIRECT_UPLOAD: OperationMetadata = OperationMetadata { operati
 pub static OPERATIONS: &[&OperationMetadata] = &[
     &ARCHIVE_PROJECT,
     &ARCHIVE_RECORDING,
+    &ASSIGN_CARD,
     &BOOKMARK_READABLE,
     &COMPLETE_SUBTASK,
     &COMPLETE_TODO,
@@ -1113,6 +1123,7 @@ pub static OPERATIONS: &[&OperationMetadata] = &[
     &GET_MY_COMPLETED_ASSIGNMENTS,
     &GET_MY_DUE_ASSIGNMENTS,
     &GET_MY_NOTE,
+    &GET_MY_NOTIFICATION_SETTINGS,
     &GET_MY_NOTIFICATIONS,
     &GET_MY_PREFERENCES,
     &GET_MY_PROFILE,
@@ -1275,6 +1286,7 @@ pub static OPERATIONS: &[&OperationMetadata] = &[
     &UPDATE_MESSAGE_TYPE,
     &UPDATE_MY_AVATAR,
     &UPDATE_MY_NOTE,
+    &UPDATE_MY_NOTIFICATION_SETTINGS,
     &UPDATE_MY_PREFERENCES,
     &UPDATE_MY_PROFILE,
     &UPDATE_PROJECT,

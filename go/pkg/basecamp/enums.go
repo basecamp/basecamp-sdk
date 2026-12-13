@@ -95,6 +95,19 @@ const (
 	GoogleDocumentTypeSlide GoogleDocumentType = generated.GoogleDocumentTypeSlide
 )
 
+// NotificationSettingsState is whether a person's notifications are on, and if
+// not, why (NotificationSettings.State).
+type NotificationSettingsState = generated.NotificationSettingsState
+
+// NotificationSettingsState values.
+const (
+	NotificationSettingsStateOffByChoice   NotificationSettingsState = generated.NotificationSettingsStateOffByChoice
+	NotificationSettingsStateOffBySchedule NotificationSettingsState = generated.NotificationSettingsStateOffBySchedule
+	NotificationSettingsStateOffDeFacto    NotificationSettingsState = generated.NotificationSettingsStateOffDeFacto
+	NotificationSettingsStateOn            NotificationSettingsState = generated.NotificationSettingsStateOn
+	NotificationSettingsStateSnoozed       NotificationSettingsState = generated.NotificationSettingsStateSnoozed
+)
+
 // ProjectConstructionStatus is the state of a project being built from a template.
 type ProjectConstructionStatus = generated.ProjectConstructionStatus
 

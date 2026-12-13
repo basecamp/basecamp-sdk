@@ -949,6 +949,54 @@ func TestCardsService_CreateSendsAssigneesAndNotify(t *testing.T) {
 	}
 }
 
+func TestCardsService_Assign(t *testing.T) {
+	svc := testCardsServer(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || r.URL.Path != "/99999/card_tables/cards/42/assignments.json" {
+			t.Errorf("unexpected request: %s %s", r.Method, r.URL.Path)
+		}
+		var body map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Errorf("decode body: %v", err)
+		}
+		if len(body) != 1 || body["assignee_id"] != "me" {
+			t.Errorf("unexpected body: %v", body)
+		}
+		serveJSON(loadCardsFixture(t, "get.json"))(w, r)
+	})
+
+	card, err := svc.Assign(context.Background(), 42, "me")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if card.ID != 1069479350 || len(card.Assignees) == 0 {
+		t.Errorf("expected the updated card with its assignees, got %+v", card)
+	}
+}
+
+func TestCardsService_Assign_NotFound(t *testing.T) {
+	svc := testCardsServer(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+	})
+
+	_, err := svc.Assign(context.Background(), 42, "7")
+	var apiErr *Error
+	if !errors.As(err, &apiErr) || apiErr.Code != CodeNotFound {
+		t.Fatalf("expected not found, got %v", err)
+	}
+}
+
+func TestCardsService_Assign_RequiresAnAssignee(t *testing.T) {
+	svc := testCardsServer(t, func(http.ResponseWriter, *http.Request) {
+		t.Error("expected no request")
+	})
+
+	_, err := svc.Assign(context.Background(), 42, "")
+	var apiErr *Error
+	if !errors.As(err, &apiErr) || apiErr.Code != CodeUsage {
+		t.Fatalf("expected a usage error, got %v", err)
+	}
+}
+
 func TestCardStepsService_UpdateClearsAssignees(t *testing.T) {
 	fixture := loadCardsFixture(t, "step.json")
 	var receivedBody map[string]any

@@ -298,6 +298,20 @@ targets:
     fixture: my_notifications/get.json
     pointer: "/unreads/3"
     schema: Notification
+  # app/views/api/my/notifications/show.json.jbuilder: refresh_in and refresh_at
+  # only while a snooze or off-hours period has an end (off_until), so one
+  # fixture without them and one with.
+  - id: my-notification-settings
+    operation: GetMyNotificationSettings
+    fixture: my_notifications/settings.json
+  - id: my-notification-settings-on
+    fixture: my_notifications/settings.json
+    pointer: ""
+    schema: NotificationSettings
+  - id: my-notification-settings-snoozed
+    fixture: my_notifications/settings_snoozed.json
+    pointer: ""
+    schema: NotificationSettings
   # The upcoming-schedule report renders BC3's reduced calendar partials, not the
   # per-resource ones, so it has its own shape family (#635). An operation entry
   # validates the WHOLE envelope, which is the point: the fabricated bodies the
@@ -598,6 +612,7 @@ covered_schemas:
   Subtask: [subtask-get, subtask-get-completed]
   RecordingCompletion: [recording-completion]
   Ping: [ping-get]
+  NotificationSettings: [my-notification-settings-on, my-notification-settings-snoozed]
   Embed: [embed-active]
   Todolist: [todolist-get, todolist-group-get, todolist-get-expanded, todolist-expanded-group]
   Todoset: [todoset-get, todoset]

@@ -5,6 +5,17 @@
 // body itself; a path ending in "[]" is an array of people.
 
 export const PERSON_ID_SITES: Readonly<Record<string, readonly string[]>> = {
+  "AssignCard": [
+    "assignees.[]",
+    "completer",
+    "completion.creator",
+    "completion_subscribers.[]",
+    "creator",
+    "steps.[].assignees.[]",
+    "steps.[].completer",
+    "steps.[].completion.creator",
+    "steps.[].creator"
+  ],
   "CreateAnswer": [
     "creator"
   ],

@@ -21,6 +21,14 @@ import type { UnreadLink } from "../links.js";
 export type Notification = components["schemas"]["Notification"];
 
 /**
+ * Request parameters for updateMyNotificationSettings.
+ */
+export interface UpdateMyNotificationSettingsMyNotificationRequest {
+  /** Whether Pings sort above other notifications. */
+  sortPingsFirst: boolean;
+}
+
+/**
  * Options for myNotifications.
  */
 export interface MyNotificationsMyNotificationOptions {
@@ -67,6 +75,65 @@ At most 500 per request. */
  * Service for MyNotifications operations.
  */
 export class MyNotificationsService extends BaseService {
+
+  /**
+   * Get the current user's notification settings: whether notifications are on,
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
+   * @returns The my_notification_setting
+   *
+   * @example
+   * ```ts
+   * const result = await client.myNotifications.myNotificationSettings();
+   * ```
+   */
+  async myNotificationSettings(requestOptions?: RequestOptions): Promise<components["schemas"]["GetMyNotificationSettingsResponseContent"]> {
+    const response = await this.request<components["schemas"]["GetMyNotificationSettingsResponseContent"]>(
+      {
+        service: "MyNotifications",
+        operation: "GetMyNotificationSettings",
+        resourceType: "my_notification_setting",
+        isMutation: false,
+      },
+      (init) =>
+        this.client.GET("/my/notifications.json", {
+          ...init,
+        })
+      , requestOptions
+    );
+    return response;
+  }
+
+  /**
+   * Choose whether Pings come first among the current user's notifications.
+   * @param req - My_notification_setting update parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
+   * @returns The my_notification_setting
+   * @throws {BasecampError} If the resource is not found or fields are invalid
+   *
+   * @example
+   * ```ts
+   * const result = await client.myNotifications.updateMyNotificationSettings({ sortPingsFirst: true });
+   * ```
+   */
+  async updateMyNotificationSettings(req: UpdateMyNotificationSettingsMyNotificationRequest, requestOptions?: RequestOptions): Promise<components["schemas"]["UpdateMyNotificationSettingsResponseContent"]> {
+    const response = await this.request<components["schemas"]["UpdateMyNotificationSettingsResponseContent"]>(
+      {
+        service: "MyNotifications",
+        operation: "UpdateMyNotificationSettings",
+        resourceType: "my_notification_setting",
+        isMutation: true,
+      },
+      (init) =>
+        this.client.PUT("/my/notifications.json", {
+          ...init,
+          body: {
+            sort_pings_first: req.sortPingsFirst,
+          },
+        })
+      , requestOptions
+    );
+    return response;
+  }
 
   /**
    * Get the current user's notifications (the "Hey!" menu in Basecamp 4).

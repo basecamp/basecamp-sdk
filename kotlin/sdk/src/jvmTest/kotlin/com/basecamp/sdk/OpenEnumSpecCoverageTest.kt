@@ -6,6 +6,7 @@ import com.basecamp.sdk.generated.models.EmbedStatus
 import com.basecamp.sdk.generated.models.FilingStatus
 import com.basecamp.sdk.generated.models.FirstWeekDay
 import com.basecamp.sdk.generated.models.GoogleDocumentType
+import com.basecamp.sdk.generated.models.NotificationSettingsState
 import com.basecamp.sdk.generated.models.ProjectConstructionStatus
 import com.basecamp.sdk.generated.models.ProjectPurpose
 import com.basecamp.sdk.generated.models.ProjectStatus
@@ -46,6 +47,7 @@ class OpenEnumSpecCoverageTest {
         "FilingStatus" to (FilingStatus.entries.map { it.value } to { v: String -> FilingStatus(v).isKnown }),
         "FirstWeekDay" to (FirstWeekDay.entries.map { it.value } to { v: String -> FirstWeekDay(v).isKnown }),
         "GoogleDocumentType" to (GoogleDocumentType.entries.map { it.value } to { v: String -> GoogleDocumentType(v).isKnown }),
+        "NotificationSettingsState" to (NotificationSettingsState.entries.map { it.value } to { v: String -> NotificationSettingsState(v).isKnown }),
         "ProjectConstructionStatus" to (ProjectConstructionStatus.entries.map { it.value } to { v: String -> ProjectConstructionStatus(v).isKnown }),
         "ProjectPurpose" to (ProjectPurpose.entries.map { it.value } to { v: String -> ProjectPurpose(v).isKnown }),
         "ProjectStatus" to (ProjectStatus.entries.map { it.value } to { v: String -> ProjectStatus(v).isKnown }),

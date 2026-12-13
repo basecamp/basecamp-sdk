@@ -48,6 +48,51 @@ class MyNotificationsServiceTest < Minitest::Test
     assert_equal "2026-08-01T00:00:00Z", result[1]["bubble_up_at"]
   end
 
+  def test_settings_without_a_snooze
+    stub_get("/12345/my/notifications.json", response_body: load_fixture("my_notifications/settings.json"))
+
+    settings = @account.my_notifications.get_my_notification_settings
+
+    assert_equal [ "on", false, true ], settings.values_at("state", "hide_badge_counts", "sort_pings_first")
+    assert_not settings.key?("refresh_at")
+  end
+
+  def test_settings_while_snoozed
+    stub_get("/12345/my/notifications.json", response_body: load_fixture("my_notifications/settings_snoozed.json"))
+
+    settings = @account.my_notifications.get_my_notification_settings
+
+    assert_equal [ "snoozed", 5400, "2026-12-01T15:30:00.000Z" ], settings.values_at("state", "refresh_in", "refresh_at")
+  end
+
+  def test_settings_raises_on_401
+    stub_request(:get, "https://3.basecampapi.com/12345/my/notifications.json").to_return(status: 401)
+
+    assert_raises(Basecamp::AuthError) { @account.my_notifications.get_my_notification_settings }
+  end
+
+  def test_update_settings_raises_on_400
+    stub_request(:put, "https://3.basecampapi.com/12345/my/notifications.json")
+      .to_return(status: 400, body: { status: 400, error: "Bad Request" }.to_json, headers: { "Content-Type" => "application/json" })
+
+    error = assert_raises(Basecamp::ValidationError) do
+      @account.my_notifications.update_my_notification_settings(sort_pings_first: true)
+    end
+
+    assert_equal 400, error.http_status
+  end
+
+  def test_update_settings_sends_false
+    stub = stub_request(:put, "https://3.basecampapi.com/12345/my/notifications.json")
+      .with(body: { "sort_pings_first" => false }.to_json)
+      .to_return(status: 200, body: load_fixture("my_notifications/settings_snoozed.json").to_json, headers: { "Content-Type" => "application/json" })
+
+    settings = @account.my_notifications.update_my_notification_settings(sort_pings_first: false)
+
+    assert_equal false, settings["sort_pings_first"]
+    assert_requested stub, times: 1
+  end
+
   # The shared fixture carries the two fields the spec used to leave out:
   # icon_type on every reading and avatar_url on a ping.
   def test_my_notifications_passes_icon_type_and_ping_avatar_url_through

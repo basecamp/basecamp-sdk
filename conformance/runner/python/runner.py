@@ -1745,6 +1745,14 @@ class OperationMapper:
                     group_id=path_params["groupId"],
                     parent_id=query_params.get("parent_id"),
                 )
+            case "AssignCard":
+                return self._account.cards.assign(card_id=path_params["cardId"], assignee_id=body["assignee_id"])
+            case "GetMyNotificationSettings":
+                return self._account.my_notifications.get_my_notification_settings()
+            case "UpdateMyNotificationSettings":
+                return self._account.my_notifications.update_my_notification_settings(
+                    sort_pings_first=body["sort_pings_first"]
+                )
             case "GetNavigationPings":
                 return self._account.internal.get_navigation_pings()
             case "GetNavigationAssignments":

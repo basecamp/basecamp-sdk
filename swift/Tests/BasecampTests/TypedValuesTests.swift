@@ -43,6 +43,7 @@ final class TypedValuesTests: XCTestCase {
         "FilingStatus": probe(FilingStatus.self, allKnown: FilingStatus.allKnown, isKnown: \.isKnown, isUnknown: \.isUnknown),
         "FirstWeekDay": probe(FirstWeekDay.self, allKnown: FirstWeekDay.allKnown, isKnown: \.isKnown, isUnknown: \.isUnknown),
         "GoogleDocumentType": probe(GoogleDocumentType.self, allKnown: GoogleDocumentType.allKnown, isKnown: \.isKnown, isUnknown: \.isUnknown),
+        "NotificationSettingsState": probe(NotificationSettingsState.self, allKnown: NotificationSettingsState.allKnown, isKnown: \.isKnown, isUnknown: \.isUnknown),
         "ProjectConstructionStatus": probe(ProjectConstructionStatus.self, allKnown: ProjectConstructionStatus.allKnown, isKnown: \.isKnown, isUnknown: \.isUnknown),
         "ProjectPurpose": probe(ProjectPurpose.self, allKnown: ProjectPurpose.allKnown, isKnown: \.isKnown, isUnknown: \.isUnknown),
         "ProjectStatus": probe(ProjectStatus.self, allKnown: ProjectStatus.allKnown, isKnown: \.isKnown, isUnknown: \.isUnknown),
@@ -97,7 +98,7 @@ final class TypedValuesTests: XCTestCase {
                 checked += 1
             }
         }
-        XCTAssertEqual(checked, 3 + 2 + 3 + 4 + 7 + 4 + 4 + 4 + 7 + 6 + 65 + 9)
+        XCTAssertEqual(checked, 3 + 2 + 3 + 4 + 7 + 4 + 5 + 4 + 4 + 7 + 6 + 65 + 9)
     }
 
     func testUnknownValueDecodesAndReencodesUnchanged() throws {

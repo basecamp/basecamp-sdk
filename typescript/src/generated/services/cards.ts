@@ -39,6 +39,15 @@ assigned are not notified again. */
 }
 
 /**
+ * Request parameters for assign.
+ */
+export interface AssignCardRequest {
+  /** The id of the person to assign, as a string, or `me` for the current
+person. Replaces everyone assigned to the card now. */
+  assigneeId: string;
+}
+
+/**
  * Request parameters for move.
  */
 export interface MoveCardRequest {
@@ -160,6 +169,46 @@ export class CardsService extends BaseService {
             due_on: req.dueOn,
             assignee_ids: req.assigneeIds,
             notify: req.notify,
+          },
+        })
+      , requestOptions
+    );
+    return response;
+  }
+
+  /**
+   * Assign a card to one person, replacing its assignees and notifying the new one.
+   * @param cardId - The card ID
+   * @param req - Card request parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
+   * @returns The Card
+   * @throws {BasecampError} If the request fails
+   *
+   * @example
+   * ```ts
+   * const result = await client.cards.assign(123, { assigneeId: "example" });
+   * ```
+   */
+  async assign(cardId: number, req: AssignCardRequest, requestOptions?: RequestOptions): Promise<Card> {
+    if (!req.assigneeId) {
+      throw Errors.validation("Assignee id is required");
+    }
+    const response = await this.request<Card>(
+      {
+        service: "Cards",
+        operation: "AssignCard",
+        resourceType: "card",
+        isMutation: true,
+        resourceId: cardId,
+      },
+      (init) =>
+        this.client.POST("/card_tables/cards/{cardId}/assignments.json", {
+          ...init,
+          params: {
+            path: { cardId },
+          },
+          body: {
+            assignee_id: req.assigneeId,
           },
         })
       , requestOptions

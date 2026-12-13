@@ -7,6 +7,25 @@ module Basecamp
     # @generated from OpenAPI spec
     class MyNotificationsService < BaseService
 
+      # Get the current user's notification settings: whether notifications are on,
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
+      # @return [Hash] response data
+      def get_my_notification_settings(request_options: nil)
+        with_operation(service: "mynotifications", operation: "get_my_notification_settings", is_mutation: false) do
+          http_get("/my/notifications.json", operation: "GetMyNotificationSettings", request_options: request_options).json(operation: "GetMyNotificationSettings")
+        end
+      end
+
+      # Choose whether Pings come first among the current user's notifications.
+      # @param sort_pings_first [Boolean] Whether Pings sort above other notifications.
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
+      # @return [Hash] response data
+      def update_my_notification_settings(sort_pings_first:, request_options: nil)
+        with_operation(service: "mynotifications", operation: "update_my_notification_settings", is_mutation: true) do
+          http_put("/my/notifications.json", body: compact_params(sort_pings_first: sort_pings_first), operation: "UpdateMyNotificationSettings", request_options: request_options).json(operation: "UpdateMyNotificationSettings")
+        end
+      end
+
       # Get the current user's notifications (the "Hey!" menu in Basecamp 4).
       # @param page [Integer, nil] Page number for paginating through read items. Defaults to 1. This
       #   operation is not auto-paginated in any SDK, so a page is returned as

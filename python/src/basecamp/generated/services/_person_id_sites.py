@@ -8,6 +8,17 @@ property names. Applied by `basecamp._person_id.decode_person_id_sites`.
 from __future__ import annotations
 
 PERSON_ID_SITES: dict[str, tuple[tuple[str, ...], ...]] = {
+    "AssignCard": (
+        ("assignees", "[]"),
+        ("completer",),
+        ("completion", "creator"),
+        ("completion_subscribers", "[]"),
+        ("creator",),
+        ("steps", "[]", "assignees", "[]"),
+        ("steps", "[]", "completer"),
+        ("steps", "[]", "completion", "creator"),
+        ("steps", "[]", "creator"),
+    ),
     "CreateAnswer": (("creator",),),
     "CreateBookmark": (("recording", "creator"),),
     "CreateCampfireLine": (

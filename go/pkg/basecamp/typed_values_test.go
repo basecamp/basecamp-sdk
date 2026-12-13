@@ -192,6 +192,8 @@ func validOf(enum, v string) (bool, bool) {
 		return FirstWeekDay(v).Valid(), true
 	case "GoogleDocumentType":
 		return GoogleDocumentType(v).Valid(), true
+	case "NotificationSettingsState":
+		return NotificationSettingsState(v).Valid(), true
 	case "ProjectConstructionStatus":
 		return ProjectConstructionStatus(v).Valid(), true
 	case "ProjectPurpose":

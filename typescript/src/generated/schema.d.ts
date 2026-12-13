@@ -699,6 +699,35 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/card_tables/cards/{cardId}/assignments.json": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Assign a card to one person, replacing its assignees and notifying the new one.
+         *
+         *     Returns the updated card. The person replaces all current assignees; to keep
+         *     the others, or to leave the card with nobody, send the whole list as
+         *     UpdateCard's `assignee_ids`. Someone newly assigned is notified, with no way
+         *     to turn that off here (UpdateCard notifies only when `notify` is true), except
+         *     when they assign themselves. Assigning the person who is already the only
+         *     assignee changes nothing and notifies nobody, so a repeat is harmless.
+         *
+         *     A person who isn't on the card's project and couldn't join it answers 404,
+         *     as does a card the current person can't see.
+         */
+        post: operations["AssignCard"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/card_tables/cards/{cardId}/moves.json": {
         parameters: {
             query?: never;
@@ -2286,6 +2315,31 @@ export interface paths {
          *     body.
          */
         put: operations["UpdateMyNote"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/my/notifications.json": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Get the current user's notification settings: whether notifications are on,
+         *     and how they are shown. The notifications themselves are GetMyNotifications.
+         */
+        get: operations["GetMyNotificationSettings"];
+        /**
+         * @description Choose whether Pings come first among the current user's notifications.
+         *     Returns the settings. `sort_pings_first` is the only setting this changes,
+         *     and it must be sent: without a value for it, the answer is 400.
+         */
+        put: operations["UpdateMyNotificationSettings"];
         post?: never;
         delete?: never;
         options?: never;
@@ -4991,6 +5045,14 @@ export interface components {
          * @enum {string}
          */
         AdmissionsPolicy: "invite" | "employee" | "team" | (string & {});
+        AssignCardRequestContent: {
+            /**
+             * @description The id of the person to assign, as a string, or `me` for the current
+             *     person. Replaces everyone assigned to the card now.
+             */
+            assignee_id: string;
+        };
+        AssignCardResponseContent: components["schemas"]["Card"];
         BadRequestErrorResponseContent: {
             error: string;
             message?: string;
@@ -7050,6 +7112,7 @@ export interface components {
         GetMyCompletedAssignmentsResponseContent: components["schemas"]["MyAssignment"][];
         GetMyDueAssignmentsResponseContent: components["schemas"]["MyAssignment"][];
         GetMyNoteResponseContent: components["schemas"]["MyNote"];
+        GetMyNotificationSettingsResponseContent: components["schemas"]["NotificationSettings"];
         GetMyNotificationsResponseContent: {
             unreads?: components["schemas"]["Notification"][];
             reads?: components["schemas"]["Notification"][];
@@ -7808,6 +7871,33 @@ export interface components {
              */
             avatar_url?: string;
         };
+        /** @description The current user's notification settings. */
+        NotificationSettings: {
+            state: components["schemas"]["NotificationSettingsState"];
+            /** @description Whether unread badges leave out the count. */
+            hide_badge_counts: boolean;
+            /** @description Whether Pings sort above other notifications. */
+            sort_pings_first: boolean;
+            /**
+             * Format: int32
+             * @description Seconds until `refresh_at`, rounded up. Sent only with it.
+             */
+            refresh_in?: number;
+            /**
+             * Format: date-time
+             * @description When the current snooze or off-hours period ends, and so when to read the
+             *     settings again. Absent when neither is running.
+             */
+            refresh_at?: string;
+        };
+        /**
+         * @description Whether a person's notifications are on, and if not, why. Values from bc3
+         *     app/models/user/notifications_setting.rb (`#state`).
+         *     Open: Basecamp can add a value. A value this SDK does not list still decodes,
+         *     keeps its exact string, and is sent back unchanged.
+         * @enum {string}
+         */
+        NotificationSettingsState: "on" | "snoozed" | "off_by_choice" | "off_by_schedule" | "off_de_facto" | (string & {});
         /**
          * @description When out of office is not enabled, `enabled` is `false` and
          *     `start_date`, `end_date`, and `back_on_date` are omitted.
@@ -10478,6 +10568,11 @@ export interface components {
             note: components["schemas"]["MyNoteAttributes"];
         };
         UpdateMyNoteResponseContent: components["schemas"]["MyNote"];
+        UpdateMyNotificationSettingsRequestContent: {
+            /** @description Whether Pings sort above other notifications. */
+            sort_pings_first: boolean;
+        };
+        UpdateMyNotificationSettingsResponseContent: components["schemas"]["NotificationSettings"];
         UpdateMyPreferencesRequestContent: {
             person: components["schemas"]["PreferencesPayload"];
         };
@@ -14131,6 +14226,77 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ValidationErrorResponseContent"];
+                };
+            };
+            /** @description InternalServerError 500 response */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InternalServerErrorResponseContent"];
+                };
+            };
+        };
+    };
+    AssignCard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cardId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssignCardRequestContent"];
+            };
+        };
+        responses: {
+            /** @description AssignCard 200 response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssignCardResponseContent"];
+                };
+            };
+            /** @description UnauthorizedError 401 response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnauthorizedErrorResponseContent"];
+                };
+            };
+            /** @description ForbiddenError 403 response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenErrorResponseContent"];
+                };
+            };
+            /** @description NotFoundError 404 response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundErrorResponseContent"];
+                };
+            };
+            /** @description RateLimitError 429 response */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RateLimitErrorResponseContent"];
                 };
             };
             /** @description InternalServerError 500 response */
@@ -20304,6 +20470,131 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FieldValidationErrorResponseContent"];
+                };
+            };
+            /** @description RateLimitError 429 response */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RateLimitErrorResponseContent"];
+                };
+            };
+            /** @description InternalServerError 500 response */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InternalServerErrorResponseContent"];
+                };
+            };
+        };
+    };
+    GetMyNotificationSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description GetMyNotificationSettings 200 response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GetMyNotificationSettingsResponseContent"];
+                };
+            };
+            /** @description UnauthorizedError 401 response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnauthorizedErrorResponseContent"];
+                };
+            };
+            /** @description ForbiddenError 403 response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenErrorResponseContent"];
+                };
+            };
+            /** @description RateLimitError 429 response */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RateLimitErrorResponseContent"];
+                };
+            };
+            /** @description InternalServerError 500 response */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InternalServerErrorResponseContent"];
+                };
+            };
+        };
+    };
+    UpdateMyNotificationSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateMyNotificationSettingsRequestContent"];
+            };
+        };
+        responses: {
+            /** @description UpdateMyNotificationSettings 200 response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdateMyNotificationSettingsResponseContent"];
+                };
+            };
+            /** @description BadRequestError 400 response */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BadRequestErrorResponseContent"];
+                };
+            };
+            /** @description UnauthorizedError 401 response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnauthorizedErrorResponseContent"];
+                };
+            };
+            /** @description ForbiddenError 403 response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenErrorResponseContent"];
                 };
             };
             /** @description RateLimitError 429 response */

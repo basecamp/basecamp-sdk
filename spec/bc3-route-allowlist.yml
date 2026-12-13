@@ -96,6 +96,38 @@ scope_aliases:
 # ---------------------------------------------------------------------------
 sdk_routes_absent_from_bc3_docs:
   - method: POST
+    path: /card_tables/cards/:id/assignments
+    reason: >-
+      AssignCard. Drawn in bc3 at config/routes.rb:173, flat, create only
+      (Kanban::AssignmentsController, which serves API requests without a
+      trusted-client gate) and rendered by
+      app/views/api/kanban/assignments/create.json.jbuilder. bc3's "assign card
+      via unscoped route" (test/api/kanban_card_assignments_controller_api_test.rb)
+      covers this exact route. doc/api documents assigning a card only through
+      the card update's assignee_ids. Read at bc3 master 950b677d62; delete this
+      entry once bc3 documents the route.
+
+  - method: GET
+    path: /my/notifications
+    reason: >-
+      GetMyNotificationSettings. Drawn in bc3 at config/routes.rb:750 (resource
+      :notifications in namespace "my"), served by My::NotificationsController
+      and rendered by app/views/api/my/notifications/show.json.jbuilder; bc3's
+      "get my notifications setting"
+      (test/api/my/notifications_controller_api_test.rb) covers it.
+      doc/api/sections/my_notifications.md documents only the feed at
+      /my/readings.json. Registry and the docs change bc3 still owes:
+      spec/api-gaps/notifications-sort-pings-first.md. Read at bc3 master
+      950b677d62.
+
+  - method: PUT
+    path: /my/notifications
+    reason: >-
+      UpdateMyNotificationSettings. Same route, controller, view and registry
+      entry as the GET above; bc3's "update the sort preference"
+      (test/api/my/notifications_controller_api_test.rb) covers it.
+
+  - method: POST
     path: /attachments/direct_uploads
     reason: >-
       CreateDirectUpload. Drawn in bc3 at config/routes.rb:1491 (post

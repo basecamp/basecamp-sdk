@@ -5372,6 +5372,121 @@
         }
       }
     },
+    "/{accountId}/card_tables/cards/{cardId}/assignments.json": {
+      "post": {
+        "description": "Assign a card to one person, replacing its assignees and notifying the new one.\n\nReturns the updated card. The person replaces all current assignees; to keep\nthe others, or to leave the card with nobody, send the whole list as\nUpdateCard's `assignee_ids`. Someone newly assigned is notified, with no way\nto turn that off here (UpdateCard notifies only when `notify` is true), except\nwhen they assign themselves. Assigning the person who is already the only\nassignee changes nothing and notifies nobody, so a repeat is harmless.\n\nA person who isn't on the card's project and couldn't join it answers 404,\nas does a card the current person can't see.",
+        "operationId": "AssignCard",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssignCardRequestContent"
+              }
+            }
+          },
+          "required": true
+        },
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "description": "Basecamp account ID (numeric string)",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$",
+              "description": "Basecamp account ID (numeric string)"
+            },
+            "required": true
+          },
+          {
+            "name": "cardId",
+            "in": "path",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "AssignCard 200 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssignCardResponseContent"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError 401 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorResponseContent"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ForbiddenError 403 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenErrorResponseContent"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NotFoundError 404 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundErrorResponseContent"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RateLimitError 429 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitErrorResponseContent"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "InternalServerError 500 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Card Tables"
+        ],
+        "x-basecamp-idempotent": {
+          "natural": true
+        },
+        "x-basecamp-retry": {
+          "maxAttempts": 3,
+          "baseDelayMs": 1000,
+          "backoff": "exponential",
+          "retryOn": [
+            429,
+            503
+          ]
+        }
+      }
+    },
     "/{accountId}/card_tables/cards/{cardId}/moves.json": {
       "post": {
         "description": "Move a card to any column in its project, including on another card table there, or through a linked wormhole to another project (queued: the card gets a new id, and position, if sent, must still be positive but doesn't set placement).\n\n`column_id` may be any column in the card's project, including a column on\nanother card table in the same project; the card moves there directly, with\nno wormhole needed. To send the card to another project, pass the id of a\nlinked wormhole (`linked: true`) the card table already has, listed in\nGetCardTable's `wormholes`; an unlinked or unreachable one returns not found.\nA move through a wormhole is queued: the card arrives under a new id and its\nold id then returns not found. `position` does not control where it lands,\nbut if supplied it must still be a positive integer.\n\nNo wormhole is needed to move a card to another project's card table either:\nMoveRecording with that card table as `filing_destination_id` moves it, and\nthe card lands in Triage, or in Done if it is completed. Create a wormhole\nonly when the card table should keep that shortcut.",
@@ -15385,6 +15500,193 @@
         },
         "tags": [
           "MyNotes"
+        ],
+        "x-basecamp-idempotent": {
+          "natural": true
+        },
+        "x-basecamp-retry": {
+          "maxAttempts": 3,
+          "baseDelayMs": 1000,
+          "backoff": "exponential",
+          "retryOn": [
+            429,
+            503
+          ]
+        }
+      }
+    },
+    "/{accountId}/my/notifications.json": {
+      "get": {
+        "description": "Get the current user's notification settings: whether notifications are on,\nand how they are shown. The notifications themselves are GetMyNotifications.",
+        "operationId": "GetMyNotificationSettings",
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "description": "Basecamp account ID (numeric string)",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$",
+              "description": "Basecamp account ID (numeric string)"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "GetMyNotificationSettings 200 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetMyNotificationSettingsResponseContent"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError 401 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorResponseContent"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ForbiddenError 403 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenErrorResponseContent"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RateLimitError 429 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitErrorResponseContent"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "InternalServerError 500 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "MyNotifications"
+        ],
+        "x-basecamp-retry": {
+          "maxAttempts": 3,
+          "baseDelayMs": 1000,
+          "backoff": "exponential",
+          "retryOn": [
+            429,
+            503
+          ]
+        }
+      },
+      "put": {
+        "description": "Choose whether Pings come first among the current user's notifications.\nReturns the settings. `sort_pings_first` is the only setting this changes,\nand it must be sent: without a value for it, the answer is 400.",
+        "operationId": "UpdateMyNotificationSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMyNotificationSettingsRequestContent"
+              }
+            }
+          },
+          "required": true
+        },
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "description": "Basecamp account ID (numeric string)",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$",
+              "description": "Basecamp account ID (numeric string)"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "UpdateMyNotificationSettings 200 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateMyNotificationSettingsResponseContent"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "BadRequestError 400 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BadRequestErrorResponseContent"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError 401 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorResponseContent"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ForbiddenError 403 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenErrorResponseContent"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RateLimitError 429 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitErrorResponseContent"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "InternalServerError 500 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "MyNotifications"
         ],
         "x-basecamp-idempotent": {
           "natural": true
@@ -35218,6 +35520,21 @@
         ],
         "x-basecamp-open-enum": true
       },
+      "AssignCardRequestContent": {
+        "type": "object",
+        "properties": {
+          "assignee_id": {
+            "type": "string",
+            "description": "The id of the person to assign, as a string, or `me` for the current\nperson. Replaces everyone assigned to the card now."
+          }
+        },
+        "required": [
+          "assignee_id"
+        ]
+      },
+      "AssignCardResponseContent": {
+        "$ref": "#/components/schemas/Card"
+      },
       "BadRequestErrorResponseContent": {
         "type": "object",
         "properties": {
@@ -40287,6 +40604,9 @@
       "GetMyNoteResponseContent": {
         "$ref": "#/components/schemas/MyNote"
       },
+      "GetMyNotificationSettingsResponseContent": {
+        "$ref": "#/components/schemas/NotificationSettings"
+      },
       "GetMyNotificationsResponseContent": {
         "type": "object",
         "properties": {
@@ -42419,6 +42739,61 @@
           "id",
           "updated_at"
         ]
+      },
+      "NotificationSettings": {
+        "type": "object",
+        "description": "The current user's notification settings.",
+        "properties": {
+          "state": {
+            "$ref": "#/components/schemas/NotificationSettingsState"
+          },
+          "hide_badge_counts": {
+            "type": "boolean",
+            "description": "Whether unread badges leave out the count."
+          },
+          "sort_pings_first": {
+            "type": "boolean",
+            "description": "Whether Pings sort above other notifications."
+          },
+          "refresh_in": {
+            "type": "integer",
+            "description": "Seconds until `refresh_at`, rounded up. Sent only with it.",
+            "format": "int32"
+          },
+          "refresh_at": {
+            "type": "string",
+            "description": "When the current snooze or off-hours period ends, and so when to read the\nsettings again. Absent when neither is running.",
+            "format": "date-time",
+            "x-go-type": "time.Time",
+            "x-go-type-import": {
+              "path": "time"
+            }
+          }
+        },
+        "required": [
+          "hide_badge_counts",
+          "sort_pings_first",
+          "state"
+        ]
+      },
+      "NotificationSettingsState": {
+        "description": "Whether a person's notifications are on, and if not, why. Values from bc3\napp/models/user/notifications_setting.rb (`#state`).\nOpen: Basecamp can add a value. A value this SDK does not list still decodes,\nkeeps its exact string, and is sent back unchanged.",
+        "anyOf": [
+          {
+            "type": "string",
+            "enum": [
+              "on",
+              "snoozed",
+              "off_by_choice",
+              "off_by_schedule",
+              "off_de_facto"
+            ]
+          },
+          {
+            "type": "string"
+          }
+        ],
+        "x-basecamp-open-enum": true
       },
       "OutOfOffice": {
         "type": "object",
@@ -47754,6 +48129,21 @@
       },
       "UpdateMyNoteResponseContent": {
         "$ref": "#/components/schemas/MyNote"
+      },
+      "UpdateMyNotificationSettingsRequestContent": {
+        "type": "object",
+        "properties": {
+          "sort_pings_first": {
+            "type": "boolean",
+            "description": "Whether Pings sort above other notifications."
+          }
+        },
+        "required": [
+          "sort_pings_first"
+        ]
+      },
+      "UpdateMyNotificationSettingsResponseContent": {
+        "$ref": "#/components/schemas/NotificationSettings"
       },
       "UpdateMyPreferencesRequestContent": {
         "type": "object",

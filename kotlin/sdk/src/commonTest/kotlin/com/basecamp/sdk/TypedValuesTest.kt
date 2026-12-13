@@ -6,6 +6,7 @@ import com.basecamp.sdk.generated.models.EmbedStatus
 import com.basecamp.sdk.generated.models.FilingStatus
 import com.basecamp.sdk.generated.models.FirstWeekDay
 import com.basecamp.sdk.generated.models.GoogleDocumentType
+import com.basecamp.sdk.generated.models.NotificationSettingsState
 import com.basecamp.sdk.generated.models.Project
 import com.basecamp.sdk.generated.models.ProjectConstructionStatus
 import com.basecamp.sdk.generated.models.ProjectPurpose
@@ -150,6 +151,7 @@ class TypedValuesTest {
         check("FilingStatus", FilingStatus.serializer(), FilingStatus.entries) { it.value }
         check("ProjectConstructionStatus", ProjectConstructionStatus.serializer(), ProjectConstructionStatus.entries) { it.value }
         check("EmbedStatus", EmbedStatus.serializer(), EmbedStatus.entries) { it.value }
+        check("NotificationSettingsState", NotificationSettingsState.serializer(), NotificationSettingsState.entries) { it.value }
         check("DevicePlatform", DevicePlatform.serializer(), DevicePlatform.entries) { it.value }
         check("FirstWeekDay", FirstWeekDay.serializer(), FirstWeekDay.entries) { it.value }
         check("RecurrenceFrequency", RecurrenceFrequency.serializer(), RecurrenceFrequency.entries) { it.value }

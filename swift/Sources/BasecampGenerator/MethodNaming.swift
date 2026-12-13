@@ -142,6 +142,7 @@ let methodNameOverrides: [String: String] = [
     "CreateMessage": "create",
     "ListMessages": "list",
     "PinMessage": "pin",
+    "AssignCard": "assign",
     "UnpinMessage": "unpin",
     "GetMessageBoard": "get",
     "GetMessageType": "get",

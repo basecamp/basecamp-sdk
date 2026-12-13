@@ -11,8 +11,9 @@ use std::collections::BTreeSet;
 
 use basecamp_sdk::generated::types::{
     AdmissionsPolicy, CreateProjectRequestContent, DevicePlatform, EmbedStatus, FilingStatus,
-    FirstWeekDay, GoogleDocumentType, ProjectConstructionStatus, ProjectPurpose, ProjectStatus,
-    RecordingStatus, RecordingType, RecurrenceFrequency, RecurrenceSchedule,
+    FirstWeekDay, GoogleDocumentType, NotificationSettingsState, ProjectConstructionStatus,
+    ProjectPurpose, ProjectStatus, RecordingStatus, RecordingType, RecurrenceFrequency,
+    RecurrenceSchedule,
 };
 use basecamp_sdk::types::{Date, DateTime, FlexibleTime};
 use serde_json::{Value, json};
@@ -89,6 +90,7 @@ fn every_declared_enum_value_decodes_as_its_own_known_variant() {
         FilingStatus,
         FirstWeekDay,
         GoogleDocumentType,
+        NotificationSettingsState,
         ProjectConstructionStatus,
         ProjectPurpose,
         ProjectStatus,

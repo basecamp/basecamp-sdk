@@ -34,6 +34,18 @@ module Basecamp
         end
       end
 
+      # Assign a card to one person, replacing its assignees and notifying the new one.
+      # @param card_id [Integer] card id ID
+      # @param assignee_id [String] The id of the person to assign, as a string, or `me` for the current
+      #   person. Replaces everyone assigned to the card now.
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
+      # @return [Hash] response data
+      def assign(card_id:, assignee_id:, request_options: nil)
+        with_operation(service: "cards", operation: "assign", is_mutation: true, resource_id: card_id) do
+          http_post("/card_tables/cards/#{card_id}/assignments.json", body: compact_params(assignee_id: assignee_id), operation: "AssignCard", request_options: request_options).json(operation: "AssignCard")
+        end
+      end
+
       # Move a card to any column in its project, including on another card table there, or through a linked wormhole to another project (queued: the card gets a new id, and position, if sent, must still be positive but doesn't set placement).
       # @param card_id [Integer] card id ID
       # @param column_id [Integer] Any column in the card's project, on this or another card table, or a

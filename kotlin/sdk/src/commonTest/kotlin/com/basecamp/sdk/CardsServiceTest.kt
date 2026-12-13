@@ -1,11 +1,13 @@
 package com.basecamp.sdk
 
 import com.basecamp.sdk.generated.cards
+import com.basecamp.sdk.generated.services.AssignCardBody
 import com.basecamp.sdk.generated.services.CreateCardBody
 import com.basecamp.sdk.generated.services.UpdateCardBody
 import io.ktor.client.engine.mock.*
 import io.ktor.client.request.*
 import io.ktor.http.*
+import io.ktor.http.content.TextContent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
@@ -304,5 +306,38 @@ class CardsServiceTest {
         assertEquals(listOf("PUT"), exchange.methods)
         assertNull(exchange.sentDueOn(), "an unmentioned due_on stays off the wire")
         assertEquals("2024-02-01", server.dueOn)
+    }
+
+    @Test
+    fun assignSendsTheAssigneeAndReturnsTheCard() = runTest {
+        val client = testBasecampClient {
+            accessToken("test-token")
+            engine = MockEngine { request ->
+                assertEquals(HttpMethod.Post, request.method)
+                assertEquals("/12345/card_tables/cards/42/assignments.json", request.url.encodedPath)
+                val body = json.parseToJsonElement((request.body as TextContent).text).jsonObject
+                assertEquals(setOf("assignee_id"), body.keys)
+                assertEquals("me", body.getValue("assignee_id").jsonPrimitive.content)
+                respond(cardJson(), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+            }
+        }
+
+        val card = client.forAccount("12345").cards.assign(42, AssignCardBody(assigneeId = "me"))
+
+        assertEquals(42, card.id)
+        client.close()
+    }
+
+    @Test
+    fun assignSomeoneWhoCannotJoinIsNotFound() = runTest {
+        val client = testBasecampClient {
+            accessToken("test-token")
+            engine = MockEngine { respond("", HttpStatusCode.NotFound) }
+        }
+
+        assertFailsWith<BasecampException.NotFound> {
+            client.forAccount("12345").cards.assign(42, AssignCardBody(assigneeId = "7"))
+        }
+        client.close()
     }
 }
