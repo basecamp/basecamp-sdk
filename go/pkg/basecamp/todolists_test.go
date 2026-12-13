@@ -1187,7 +1187,8 @@ func TestTodolistsService_RepositionWithOptions(t *testing.T) {
 		{"zero options", &RepositionTodolistOptions{}, map[string]any{"position": json.Number("3")}},
 		{"show completed", &RepositionTodolistOptions{ShowCompleted: boolPtr(true)}, map[string]any{"position": json.Number("3"), "show_completed": true}},
 		{"hide completed", &RepositionTodolistOptions{ShowCompleted: boolPtr(false)}, map[string]any{"position": json.Number("3"), "show_completed": false}},
-		{"parent", &RepositionTodolistOptions{ParentID: 7}, map[string]any{"position": json.Number("3"), "parent_id": json.Number("7")}},
+		{"parent", &RepositionTodolistOptions{ParentID: Ptr(int64(7))}, map[string]any{"position": json.Number("3"), "parent_id": json.Number("7")}},
+		{"zero parent", &RepositionTodolistOptions{ParentID: Ptr(int64(0))}, map[string]any{"position": json.Number("3"), "parent_id": json.Number("0")}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

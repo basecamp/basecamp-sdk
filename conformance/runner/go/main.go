@@ -2605,7 +2605,7 @@ func executeOperation(ctx context.Context, account *basecamp.AccountClient, tc T
 		var err error
 		if _, ok := tc.RequestBody["parent_id"]; ok {
 			err = account.TodolistGroups().RepositionWithOptions(ctx, groupID, int(position), &basecamp.RepositionTodolistGroupOptions{
-				ParentID: getInt64Param(tc.RequestBody, "parent_id"),
+				ParentID: getOptParam(tc.RequestBody, "parent_id", getInt64Param),
 			})
 		} else {
 			err = account.TodolistGroups().Reposition(ctx, groupID, int(position))
@@ -2627,7 +2627,7 @@ func executeOperation(ctx context.Context, account *basecamp.AccountClient, tc T
 			getInt64Param(tc.PathParams, "groupId"),
 			&basecamp.UpdateTodolistGroupRequest{
 				Color: basecamp.Ptr(getStringParam(tc.RequestBody, "color")),
-				Name:  getStringParam(tc.RequestBody, "name"),
+				Name:  getOptParam(tc.RequestBody, "name", getStringParam),
 			},
 		)
 		return operationResult{err: err}
@@ -2647,7 +2647,7 @@ func executeOperation(ctx context.Context, account *basecamp.AccountClient, tc T
 		if len(tc.RequestBody) > 1 {
 			err = account.Todolists().RepositionWithOptions(ctx, todolistID, position, &basecamp.RepositionTodolistOptions{
 				ShowCompleted: getOptBoolParam(tc.RequestBody, "show_completed"),
-				ParentID:      getInt64Param(tc.RequestBody, "parent_id"),
+				ParentID:      getOptParam(tc.RequestBody, "parent_id", getInt64Param),
 			})
 		} else {
 			err = account.Todolists().Reposition(ctx, todolistID, position)
@@ -3472,6 +3472,15 @@ func flexibleTimeForm(ft interface{ DateOnly() bool }) string {
 		return "date"
 	}
 	return "date-time"
+}
+
+// getOptParam reads a member the SDK takes as a pointer: nil when the fixture
+// leaves it out, and whatever get reads, zero included, when it doesn't.
+func getOptParam[T any](params map[string]interface{}, key string, get func(map[string]interface{}, string) T) *T {
+	if _, ok := params[key]; !ok {
+		return nil
+	}
+	return basecamp.Ptr(get(params, key))
 }
 
 func getInt64Param(params map[string]interface{}, key string) int64 {

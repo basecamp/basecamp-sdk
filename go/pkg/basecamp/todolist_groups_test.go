@@ -747,7 +747,8 @@ func TestTodolistGroupsService_Update(t *testing.T) {
 	}{
 		{"color alone", &UpdateTodolistGroupRequest{Color: Ptr("green")}, map[string]any{"color": "green"}},
 		{"cleared color", &UpdateTodolistGroupRequest{Color: Ptr("")}, map[string]any{"color": ""}},
-		{"name and color", &UpdateTodolistGroupRequest{Color: Ptr("green"), Name: "Phase 2"}, map[string]any{"color": "green", "name": "Phase 2"}},
+		{"blank name", &UpdateTodolistGroupRequest{Color: Ptr("green"), Name: Ptr("")}, map[string]any{"color": "green", "name": ""}},
+		{"name and color", &UpdateTodolistGroupRequest{Color: Ptr("green"), Name: Ptr("Phase 2")}, map[string]any{"color": "green", "name": "Phase 2"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -777,7 +778,7 @@ func TestTodolistGroupsService_Update(t *testing.T) {
 // rather than sent.
 func TestTodolistGroupsService_UpdateRequiresColor(t *testing.T) {
 	svc, reqs := testTodolistGroupsCaptureServer(t, loadTodolistGroupsFixture(t, "get.json"), nil)
-	for _, req := range []*UpdateTodolistGroupRequest{nil, {}, {Name: "Phase 2"}} {
+	for _, req := range []*UpdateTodolistGroupRequest{nil, {}, {Name: Ptr("Phase 2")}} {
 		_, err := svc.Update(context.Background(), 1, 2, 4, req)
 		if apiErr, ok := errors.AsType[*Error](err); !ok || apiErr.Code != CodeUsage {
 			t.Errorf("expected a usage error for %+v, got %v", req, err)
@@ -820,20 +821,26 @@ func TestTodolistGroupsService_CreateColor(t *testing.T) {
 }
 
 func TestTodolistGroupsService_RepositionWithOptions(t *testing.T) {
-	for parentID, want := range map[int64]map[string]any{
-		0: {"position": json.Number("2")},
-		7: {"position": json.Number("2"), "parent_id": json.Number("7")},
-	} {
+	// An explicit zero is the caller's mistake, for BC3 to refuse, not an omission.
+	cases := []struct {
+		parentID *int64
+		want     map[string]any
+	}{
+		{nil, map[string]any{"position": json.Number("2")}},
+		{Ptr(int64(0)), map[string]any{"position": json.Number("2"), "parent_id": json.Number("0")}},
+		{Ptr(int64(7)), map[string]any{"position": json.Number("2"), "parent_id": json.Number("7")}},
+	}
+	for _, tc := range cases {
 		var body map[string]any
 		svc := testTodolistGroupsServer(t, func(w http.ResponseWriter, r *http.Request) {
 			body = decodeRequestBody(t, r)
 			w.WriteHeader(204)
 		})
-		if err := svc.RepositionWithOptions(context.Background(), 4, 2, &RepositionTodolistGroupOptions{ParentID: parentID}); err != nil {
+		if err := svc.RepositionWithOptions(context.Background(), 4, 2, &RepositionTodolistGroupOptions{ParentID: tc.parentID}); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
-		if !reflect.DeepEqual(body, want) {
-			t.Errorf("body = %v, want %v", body, want)
+		if !reflect.DeepEqual(body, tc.want) {
+			t.Errorf("body = %v, want %v", body, tc.want)
 		}
 	}
 }

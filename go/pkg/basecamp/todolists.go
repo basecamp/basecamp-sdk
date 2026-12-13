@@ -754,9 +754,9 @@ type RepositionTodolistOptions struct {
 	// ParentID moves the list under the project's to-do set, or under one of its
 	// to-do lists as a group, instead of its current parent. It must be in the same
 	// project; BC3 answers 422 when it is neither, when the list has groups of its
-	// own and ParentID is another list, or when ParentID is a group. Zero leaves the
+	// own and ParentID is another list, or when ParentID is a group. nil leaves the
 	// list where it is.
-	ParentID int64
+	ParentID *int64
 }
 
 // Reposition moves a todolist to a new position within its todoset.
@@ -800,7 +800,7 @@ func (s *TodolistsService) RepositionWithOptions(ctx context.Context, todolistID
 	}
 	if opts != nil {
 		body.ShowCompleted = opts.ShowCompleted
-		body.ParentId = omitzero(opts.ParentID)
+		body.ParentId = opts.ParentID
 	}
 
 	resp, err := s.client.parent.gen.RepositionTodolistWithResponse(ctx, s.client.accountID, todolistID, body)

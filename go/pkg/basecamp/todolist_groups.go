@@ -57,9 +57,9 @@ type UpdateTodolistGroupRequest struct {
 	// Ptr("") to clear it. BC3 clears the color when a request doesn't carry one, so
 	// nil is refused as a usage error; send the group's current color to keep it.
 	Color *string `json:"color"`
-	// Name renames the group, and erases its description. Empty isn't sent, and
-	// leaves both alone.
-	Name string `json:"name,omitempty"`
+	// Name renames the group, and erases its description. nil leaves both alone.
+	// BC3 refuses a blank one.
+	Name *string `json:"name,omitempty"`
 }
 
 // ReplaceTodolistGroupRequest specifies the new complete representation of a
@@ -347,7 +347,7 @@ func (s *TodolistGroupsService) Update(ctx context.Context, projectID, todolistI
 
 	body := generated.UpdateTodolistGroupJSONRequestBody{
 		Color: *req.Color,
-		Name:  omitzero(req.Name),
+		Name:  req.Name,
 	}
 
 	resp, err := s.client.parent.gen.UpdateTodolistGroupWithResponse(ctx, s.client.accountID, projectID, todolistID, groupID, body)
@@ -430,8 +430,8 @@ func (s *TodolistGroupsService) replaceGroup(ctx context.Context, groupID int64,
 // TodolistGroupsService.RepositionWithOptions.
 type RepositionTodolistGroupOptions struct {
 	// ParentID moves the group into another to-do list in the same project. BC3
-	// answers 422 when it isn't one. Zero leaves the group in its list.
-	ParentID int64
+	// answers 422 when it isn't one. nil leaves the group in its list.
+	ParentID *int64
 }
 
 // Reposition changes the position of a group within its todolist.
@@ -470,7 +470,7 @@ func (s *TodolistGroupsService) RepositionWithOptions(ctx context.Context, group
 		Position: int32(position), // #nosec G115 -- bounded above by the MaxInt32 guard
 	}
 	if opts != nil {
-		body.ParentId = omitzero(opts.ParentID)
+		body.ParentId = opts.ParentID
 	}
 
 	resp, err := s.client.parent.gen.RepositionTodolistGroupWithResponse(ctx, s.client.accountID, groupID, body)
