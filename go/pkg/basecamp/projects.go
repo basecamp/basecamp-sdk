@@ -622,6 +622,7 @@ func (s *ProjectsService) RecordVisit(ctx context.Context, id int64) (err error)
 // answers 302 to the project and changes nothing. A write's redirect is never
 // followed, so Join returns an *Error carrying HTTPStatus 302 then; read it as
 // already joined. Not retried: a replay after a lost 201 is that 302.
+// Directory lists the projects the current person can join.
 func (s *ProjectsService) Join(ctx context.Context, id int64) (err error) {
 	op := OperationInfo{
 		Service: "Projects", Operation: "Join",

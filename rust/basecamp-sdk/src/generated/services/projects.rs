@@ -115,10 +115,11 @@ impl<'a> ProjectsService<'a> {
         self.client.send(operation).await
     }
 
-    /// Join the current person to an all-access project (returns 201 Created with
-    /// no body). The API counterpart of opening an all-access project in the web
-    /// app and joining it; UpdateProjectAccess, by contrast, grants or revokes
-    /// access for the people it names.
+    /// Join the current person to an all-access project. A 302 error means they're already on it.
+    ///
+    /// Returns 201 Created with no body. The API counterpart of opening an
+    /// all-access project in the web app and joining it; UpdateProjectAccess, by
+    /// contrast, grants or revokes access for the people it names.
     ///
     /// The project's `admissions` policy decides who may join: `team` admits the
     /// account's team (not clients) and its agents, `employee` the team members and
@@ -136,8 +137,8 @@ impl<'a> ProjectsService<'a> {
     /// (in a browser, TypeScript's carries no status: the browser hides it). Read
     /// that 302 as already joined: the person is on the project.
     ///
-    /// ListProjects lists only projects the person already has access to, so the
-    /// id of a project to join comes from elsewhere, such as its web URL. An owner
+    /// ListProjects lists only projects the person already has access to. Find one
+    /// to join with ListProjectsDirectory, whose `can_join` marks them. An owner
     /// who isn't yet on an `invite` project gets 403 from GetProject, with
     /// `admission_url` and `admission_method` in the body naming this operation.
     /// Reading a project, or most resources in one, that the person could join

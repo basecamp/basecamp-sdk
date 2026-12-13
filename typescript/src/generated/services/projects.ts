@@ -264,7 +264,7 @@ export class ProjectsService extends BaseService {
   }
 
   /**
-   * Join the current person to an all-access project (returns 201 Created with
+   * Join the current person to an all-access project. A 302 error means they're already on it.
    * @param projectId - The project ID
    * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns void

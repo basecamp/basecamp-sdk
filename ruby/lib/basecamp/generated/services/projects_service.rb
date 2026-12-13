@@ -63,7 +63,7 @@ module Basecamp
         end
       end
 
-      # Join the current person to an all-access project (returns 201 Created with
+      # Join the current person to an all-access project. A 302 error means they're already on it.
       # @param project_id [Integer] project id ID
       # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [void]

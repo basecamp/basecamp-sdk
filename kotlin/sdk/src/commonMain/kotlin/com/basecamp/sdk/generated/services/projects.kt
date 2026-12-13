@@ -58,7 +58,7 @@ interface ProjectsApi {
         throw NotImplementedError("ProjectsApi.unstarBucketByLink is not faked: override it in your fake")
 
     /**
-     * Join the current person to an all-access project (returns 201 Created with
+     * Join the current person to an all-access project. A 302 error means they're already on it.
      * @param projectId The project ID
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
@@ -326,7 +326,7 @@ class ProjectsService(client: AccountClient) : BaseService(client), ProjectsApi 
     }
 
     /**
-     * Join the current person to an all-access project (returns 201 Created with
+     * Join the current person to an all-access project. A 302 error means they're already on it.
      * @param projectId The project ID
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
