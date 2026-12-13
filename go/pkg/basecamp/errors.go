@@ -135,6 +135,18 @@ func (e *Error) withRequestID(requestID string) *Error {
 	return &errCopy
 }
 
+// withHTTPStatus returns a shallow copy of the error carrying the HTTP status
+// that answered. The exported constructors it pairs with (ErrNotFound,
+// ErrAuth) stay statusless for the errors the SDK reaches without a response.
+func (e *Error) withHTTPStatus(status int) *Error {
+	if e == nil {
+		return nil
+	}
+	errCopy := *e
+	errCopy.HTTPStatus = status
+	return &errCopy
+}
+
 // withRetryAfter returns a copy carrying the delay a Retry-After header names,
 // parsed per SPEC §6. Every status-mapped error carries it (SPEC §6 "HTTP
 // Status Mapping Algorithm"), not only the ones a retry loop reads it off, so
