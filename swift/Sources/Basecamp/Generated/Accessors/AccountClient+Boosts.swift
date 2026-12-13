@@ -4,6 +4,7 @@ import Foundation
 @_exported import BasecampSharedPerson
 @_exported import BasecampSharedRecordingBucket
 @_exported import BasecampSharedRecordingParent
+@_exported import BasecampSharedRecordingType
 
 extension AccountClient {
     public var boosts: BoostsService { service("boosts") { BoostsService(accountClient: self) } }

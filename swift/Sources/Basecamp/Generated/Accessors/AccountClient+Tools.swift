@@ -5,6 +5,7 @@ import Foundation
 @_exported import BasecampSharedRecordingBucket
 @_exported import BasecampSharedRecordingParent
 @_exported import BasecampSharedRecordingStatus
+@_exported import BasecampSharedRecordingType
 
 extension AccountClient {
     public var tools: ToolsService { service("tools") { ToolsService(accountClient: self) } }

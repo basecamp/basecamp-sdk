@@ -5,6 +5,7 @@ import BasecampSharedPerson
 import BasecampSharedRecordingBucket
 import BasecampSharedRecordingParent
 import BasecampSharedRecordingStatus
+import BasecampSharedRecordingType
 
 public struct CreateToolRequest: Codable, Sendable {
     public var title: String?

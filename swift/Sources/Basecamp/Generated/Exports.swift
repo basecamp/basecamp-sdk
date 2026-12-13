@@ -7,6 +7,7 @@
 @_exported import BasecampSharedPerson
 @_exported import BasecampSharedRecordingBucket
 @_exported import BasecampSharedRecordingStatus
+@_exported import BasecampSharedRecordingType
 @_exported import BasecampSharedRecordingParent
 @_exported import BasecampSharedRichTextAttachment
 @_exported import BasecampSharedTodoBucket

@@ -241,10 +241,15 @@ impl Operation {
     }
 
     /// Whether the query selects exactly one page: SPEC §8's positive `page`, whose
-    /// answer is never followed.
+    /// answer is never followed. A `page` the route's own URI fixes is not one: the caller
+    /// asked for the walk, and that is only where it starts. Those pairs come first.
     pub(crate) fn pins_a_page(&self) -> bool {
+        let fixed = self.route.path.split_once('?').map_or(0, |(_, literal)| {
+            url::form_urlencoded::parse(literal.as_bytes()).count()
+        });
         self.query
             .iter()
+            .skip(fixed)
             .any(|(name, value)| name == "page" && value.parse::<i64>().is_ok_and(|page| page > 0))
     }
 }

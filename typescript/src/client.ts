@@ -922,9 +922,19 @@ function isIdempotent(method: string, operation: string): boolean {
   return meta?.idempotent?.natural === true;
 }
 
+/**
+ * The operationId a URL's method and path name. An operation told from another
+ * on its path only by the query its URI fixes (`completed.json?page=1`) is
+ * keyed with that query, so the whole query is tried first.
+ */
+function operationIdFor(method: string, url: string): string | undefined {
+  const key = `${method}:${normalizeUrlPath(url)}`;
+  return PATH_TO_OPERATION[key + new URL(url).search] ?? PATH_TO_OPERATION[key];
+}
+
 /** The operation a request no service bound (a raw `client.GET`), from its path. */
 function operationFromUrl(method: string, url: string): OperationInfo {
-  const name = PATH_TO_OPERATION[`${method}:${normalizeUrlPath(url)}`] ?? "";
+  const name = operationIdFor(method, url) ?? "";
   return { service: "", operation: name, resourceType: "", isMutation: !(method === "GET" || method === "HEAD") };
 }
 
@@ -1677,7 +1687,7 @@ function getRetryConfigForRequest(method: string, url: string, operationId?: str
   const upperMethod = method.toUpperCase();
   // A link request (SPEC section 24) names its operation: its path is the
   // server's route, which the path lookup below cannot be relied on to map.
-  const operationName = operationId ?? PATH_TO_OPERATION[`${upperMethod}:${normalizeUrlPath(url)}`];
+  const operationName = operationId ?? operationIdFor(upperMethod, url);
 
   const opMeta = operationName
     ? metadata.operations[operationName as keyof typeof metadata.operations]

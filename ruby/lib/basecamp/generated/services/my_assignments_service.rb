@@ -7,6 +7,91 @@ module Basecamp
     # @generated from OpenAPI spec
     class MyAssignmentsService < BaseService
 
+      # List the to-dos and cards the current user assigned to other people that
+      # @param max_items [Integer, nil] cap on items yielded across pages; nil or non-positive means no cap
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
+      # @return [ListEnumerator<Hash>] lazily paginated results (#meta carries pagination metadata)
+      def list_my_assignings_by_project(max_items: nil, request_options: nil)
+        wrap_paginated(service: "myassignments", operation: "list_my_assignings_by_project", is_mutation: false) do
+          paginate("/my/assignings/buckets.json", operation: "ListMyAssigningsByProject", max_items: max_items, request_options: request_options)
+        end
+      end
+
+      # List the to-dos and cards the current user assigned to other people that
+      #
+      # Reads ONE page with one request. Pass the returned page's #next back as
+      # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
+      # A non-empty continuation wins: this call's filters and page are ignored and
+      # the continuation's own query is used. A nil or empty one reads the first page.
+      # One not on the configured base URL's origin, or whose path is not the one
+      # this call's path parameters build, raises UsageError before any request.
+      # @param continuation [String, nil] a previous page's #next from this method; when non-empty it wins over the filters and page; nil or empty reads the first page
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
+      # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
+      def list_my_assignings_by_project_page(continuation: nil, request_options: nil)
+        with_operation(service: "myassignments", operation: "list_my_assignings_by_project", is_mutation: false) do
+          read_page("/my/assignings/buckets.json", operation: "ListMyAssigningsByProject", continuation: continuation, request_options: request_options)
+        end
+      end
+
+      # List the completed to-dos, cards and steps the current user assigned to
+      # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+      # @param max_items [Integer, nil] cap on items yielded across pages; nil or non-positive means no cap
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
+      # @return [ListEnumerator<Hash>] lazily paginated results (#meta carries pagination metadata)
+      def list_my_completed_assignings(page: nil, max_items: nil, request_options: nil)
+        wrap_paginated(service: "myassignments", operation: "list_my_completed_assignings", is_mutation: false) do
+          params = compact_query_params(page: page)
+          paginate("/my/assignings/completed.json", params: params, operation: "ListMyCompletedAssignings", max_items: max_items, request_options: request_options)
+        end
+      end
+
+      # List the completed to-dos, cards and steps the current user assigned to
+      #
+      # Reads ONE page with one request. Pass the returned page's #next back as
+      # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
+      # A non-empty continuation wins: this call's filters and page are ignored and
+      # the continuation's own query is used. A nil or empty one reads the first page.
+      # One not on the configured base URL's origin, or whose path is not the one
+      # this call's path parameters build, raises UsageError before any request.
+      # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+      # @param continuation [String, nil] a previous page's #next from this method; when non-empty it wins over the filters and page; nil or empty reads the first page
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
+      # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
+      def list_my_completed_assignings_page(page: nil, continuation: nil, request_options: nil)
+        with_operation(service: "myassignments", operation: "list_my_completed_assignings", is_mutation: false) do
+          params = compact_query_params(page: page)
+          read_page("/my/assignings/completed.json", params: params, operation: "ListMyCompletedAssignings", continuation: continuation, request_options: request_options)
+        end
+      end
+
+      # List the overdue to-dos, cards and steps the current user assigned to other
+      # @param max_items [Integer, nil] cap on items yielded across pages; nil or non-positive means no cap
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
+      # @return [ListEnumerator<Hash>] lazily paginated results (#meta carries pagination metadata)
+      def list_my_overdue_assignings(max_items: nil, request_options: nil)
+        wrap_paginated(service: "myassignments", operation: "list_my_overdue_assignings", is_mutation: false) do
+          paginate("/my/assignings/overdue.json", operation: "ListMyOverdueAssignings", max_items: max_items, request_options: request_options)
+        end
+      end
+
+      # List the overdue to-dos, cards and steps the current user assigned to other
+      #
+      # Reads ONE page with one request. Pass the returned page's #next back as
+      # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
+      # A non-empty continuation wins: this call's filters and page are ignored and
+      # the continuation's own query is used. A nil or empty one reads the first page.
+      # One not on the configured base URL's origin, or whose path is not the one
+      # this call's path parameters build, raises UsageError before any request.
+      # @param continuation [String, nil] a previous page's #next from this method; when non-empty it wins over the filters and page; nil or empty reads the first page
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
+      # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
+      def list_my_overdue_assignings_page(continuation: nil, request_options: nil)
+        with_operation(service: "myassignments", operation: "list_my_overdue_assignings", is_mutation: false) do
+          read_page("/my/assignings/overdue.json", operation: "ListMyOverdueAssignings", continuation: continuation, request_options: request_options)
+        end
+      end
+
       # Get the current user's active assignments grouped into priorities and non_priorities.
       # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
@@ -16,12 +101,66 @@ module Basecamp
         end
       end
 
+      # List the current user's active assignments that aren't in Up Next, grouped
+      # @param max_items [Integer, nil] cap on items yielded across pages; nil or non-positive means no cap
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
+      # @return [ListEnumerator<Hash>] lazily paginated results (#meta carries pagination metadata)
+      def list_my_assignments_by_project(max_items: nil, request_options: nil)
+        wrap_paginated(service: "myassignments", operation: "list_my_assignments_by_project", is_mutation: false) do
+          paginate("/my/assignments/buckets.json", operation: "ListMyAssignmentsByProject", max_items: max_items, request_options: request_options)
+        end
+      end
+
+      # List the current user's active assignments that aren't in Up Next, grouped
+      #
+      # Reads ONE page with one request. Pass the returned page's #next back as
+      # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
+      # A non-empty continuation wins: this call's filters and page are ignored and
+      # the continuation's own query is used. A nil or empty one reads the first page.
+      # One not on the configured base URL's origin, or whose path is not the one
+      # this call's path parameters build, raises UsageError before any request.
+      # @param continuation [String, nil] a previous page's #next from this method; when non-empty it wins over the filters and page; nil or empty reads the first page
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
+      # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
+      def list_my_assignments_by_project_page(continuation: nil, request_options: nil)
+        with_operation(service: "myassignments", operation: "list_my_assignments_by_project", is_mutation: false) do
+          read_page("/my/assignments/buckets.json", operation: "ListMyAssignmentsByProject", continuation: continuation, request_options: request_options)
+        end
+      end
+
       # Get the current user's completed assignments.
       # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Array<Hash>] response data
       def get_my_completed_assignments(request_options: nil)
         with_operation(service: "myassignments", operation: "get_my_completed_assignments", is_mutation: false) do
           http_get("/my/assignments/completed.json", operation: "GetMyCompletedAssignments", request_options: request_options).json(operation: "GetMyCompletedAssignments")
+        end
+      end
+
+      # List the current user's completed assignments, most recently completed
+      # @param max_items [Integer, nil] cap on items yielded across pages; nil or non-positive means no cap
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
+      # @return [ListEnumerator<Hash>] lazily paginated results (#meta carries pagination metadata)
+      def list_my_completed_assignments(max_items: nil, request_options: nil)
+        wrap_paginated(service: "myassignments", operation: "list_my_completed_assignments", is_mutation: false) do
+          paginate("/my/assignments/completed.json?page=1", operation: "ListMyCompletedAssignments", max_items: max_items, request_options: request_options)
+        end
+      end
+
+      # List the current user's completed assignments, most recently completed
+      #
+      # Reads ONE page with one request. Pass the returned page's #next back as
+      # continuation: to read the page after it (SPEC section 8, "Single-Page Reads").
+      # A non-empty continuation wins: this call's filters and page are ignored and
+      # the continuation's own query is used. A nil or empty one reads the first page.
+      # One not on the configured base URL's origin, or whose path is not the one
+      # this call's path parameters build, raises UsageError before any request.
+      # @param continuation [String, nil] a previous page's #next from this method; when non-empty it wins over the filters and page; nil or empty reads the first page
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
+      # @return [Basecamp::Page<Hash>] this page's items and the continuation for the next one
+      def list_my_completed_assignments_page(continuation: nil, request_options: nil)
+        with_operation(service: "myassignments", operation: "list_my_completed_assignments", is_mutation: false) do
+          read_page("/my/assignments/completed.json?page=1", operation: "ListMyCompletedAssignments", continuation: continuation, request_options: request_options)
         end
       end
 

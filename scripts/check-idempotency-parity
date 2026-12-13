@@ -196,8 +196,10 @@ jq -r '.operations | to_entries[] | select(.value.idempotent == true or .value.r
 # the assignees and notifies only someone newly assigned, so a repeat changes
 # nothing and notifies nobody (+1 each); UpdateMyNotificationSettings is a PUT
 # (+1 each); GetMyNotificationSettings is a readonly read (+1 union only).
+# My Tasks by project and assigned to others (+5 ops): all five are readonly
+# reads (+5 union only).
 expected_idempotent=118
-expected_union=270
+expected_union=275
 nIdempotent=$(wc -l < "$WORK/idempotentSet" | tr -d ' ')
 nUnion=$(wc -l < "$WORK/unionSet" | tr -d ' ')
 echo "    source of truth: $nIdempotent idempotent, $nUnion idempotent∪readonly"

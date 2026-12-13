@@ -9,6 +9,7 @@ import Foundation
 @_exported import BasecampSharedRecordingCategory
 @_exported import BasecampSharedRecordingParent
 @_exported import BasecampSharedRecordingStatus
+@_exported import BasecampSharedRecordingType
 @_exported import BasecampSharedRichTextAttachment
 
 extension AccountClient {

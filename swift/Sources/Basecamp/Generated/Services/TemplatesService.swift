@@ -14,6 +14,7 @@ import BasecampSharedRecordingBucket
 import BasecampSharedRecordingCategory
 import BasecampSharedRecordingParent
 import BasecampSharedRecordingStatus
+import BasecampSharedRecordingType
 import BasecampSharedRecurrenceSchedule
 import BasecampSharedRichTextAttachment
 import BasecampSharedSubtask

@@ -384,8 +384,13 @@ not_grouped:
   - ListHillChartVersions
   - ListLineupMarkers
   - ListMessageTypes
+  - ListMyAssigningsByProject
+  - ListMyAssignmentsByProject
   - ListMyBookmarks
+  - ListMyCompletedAssignings
+  - ListMyCompletedAssignments
   - ListMyDrafts
+  - ListMyOverdueAssignings
   - ListPingAutocompletables
   - ListPingablePeople
   - ListPings

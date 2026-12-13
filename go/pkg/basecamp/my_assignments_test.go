@@ -2,8 +2,11 @@ package basecamp
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"reflect"
 	"testing"
 )
 
@@ -98,5 +101,219 @@ func TestMyAssignmentsService_Due_NoScope(t *testing.T) {
 	}
 	if len(result) != 0 {
 		t.Errorf("expected 0 assignments, got %d", len(result))
+	}
+}
+
+// opaqueCursor is a page cursor with the escaped characters a decode and a
+// rebuild would change.
+const opaqueCursor = "eyJwYWdlIjoyfQ%2B%2F%3D%3D"
+
+// myTasksServer answers path's first request with the first body and a next
+// link carrying opaqueCursor, and that link with the second body. It records
+// every request's URI.
+func myTasksServer(t *testing.T, path string, first, second []byte) (*MyAssignmentsService, *[]string) {
+	t.Helper()
+	uris := &[]string{}
+	svc := testMyAssignmentsServer(t, func(w http.ResponseWriter, r *http.Request) {
+		*uris = append(*uris, r.RequestURI)
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case r.URL.Path != path:
+			w.WriteHeader(http.StatusNotFound)
+		case r.URL.RawQuery == "page="+opaqueCursor:
+			_, _ = w.Write(second)
+		default:
+			w.Header().Set("Link", fmt.Sprintf("<%s?page=%s>; rel=\"next\"", path, opaqueCursor))
+			_, _ = w.Write(first)
+		}
+	})
+	return svc, uris
+}
+
+func myAssignmentsFixture(t *testing.T, name string) []byte {
+	t.Helper()
+	data, err := os.ReadFile("../../../spec/fixtures/my_assignments/" + name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
+}
+
+// The walk returns the entries as they came: a project that ends one page and
+// starts the next is two entries with one ID.
+func TestMyAssignmentsService_ByProjectKeepsARepeatedProject(t *testing.T) {
+	first, second := myAssignmentsFixture(t, "by_project.json"), myAssignmentsFixture(t, "by_project_next_page.json")
+	for path, read := range map[string]struct {
+		walk func(*MyAssignmentsService, *MyAssignmentListOptions) (*MyAssignmentProjectsResult, error)
+		page func(*MyAssignmentsService, string) (*Page[MyAssignmentProject], error)
+	}{
+		"/99999/my/assignments/buckets.json": {
+			func(s *MyAssignmentsService, o *MyAssignmentListOptions) (*MyAssignmentProjectsResult, error) {
+				return s.AssignmentsByProject(context.Background(), o)
+			},
+			func(s *MyAssignmentsService, c string) (*Page[MyAssignmentProject], error) {
+				return s.AssignmentsByProjectPage(context.Background(), nil, c)
+			},
+		},
+		"/99999/my/assignings/buckets.json": {
+			func(s *MyAssignmentsService, o *MyAssignmentListOptions) (*MyAssignmentProjectsResult, error) {
+				return s.AssigningsByProject(context.Background(), o)
+			},
+			func(s *MyAssignmentsService, c string) (*Page[MyAssignmentProject], error) {
+				return s.AssigningsByProjectPage(context.Background(), nil, c)
+			},
+		},
+	} {
+		t.Run(path, func(t *testing.T) {
+			svc, uris := myTasksServer(t, path, first, second)
+			result, err := read.walk(svc, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if want := []string{path, path + "?page=" + opaqueCursor}; !reflect.DeepEqual(*uris, want) {
+				t.Errorf("requests = %v, want %v", *uris, want)
+			}
+			var ids []int64
+			for _, project := range result.Projects {
+				ids = append(ids, project.ID)
+			}
+			if want := []int64{2085958504, 2085958503, 2085958503}; !reflect.DeepEqual(ids, want) {
+				t.Errorf("project ids = %v, want %v", ids, want)
+			}
+			if result.Meta.Truncated || result.Meta.TotalCount != 0 {
+				t.Errorf("meta = %+v, want no truncation and no total count", result.Meta)
+			}
+			honcho := result.Projects[0]
+			if !honcho.Starred || honcho.Name != "Honcho HQ" || honcho.AppURL == "" || result.Projects[1].Starred {
+				t.Errorf("unexpected projects: %+v", result.Projects)
+			}
+			list := honcho.Lists[0]
+			if list.ID != 1069479800 || list.Type != RecordingTypeTodolist || list.Title != "Marketing Campaign: TV Ad" || list.AppURL == "" {
+				t.Errorf("unexpected list: %+v", list)
+			}
+			if a := list.Assignments[0]; a.DueOn != "2026-06-18" || len(a.Assignees) != 2 || a.Parent.ID != list.ID {
+				t.Errorf("unexpected assignment: %+v", a)
+			}
+			if got := result.Projects[2].Lists[0].Assignments[0].Content; got != "Lisa Larue" {
+				t.Errorf("last assignment = %q", got)
+			}
+
+			capped, err := read.walk(svc, &MyAssignmentListOptions{Limit: 2})
+			if err != nil || len(capped.Projects) != 2 || !capped.Meta.Truncated {
+				t.Errorf("limit 2: %+v, %v", capped, err)
+			}
+
+			page, err := read.page(svc, "")
+			if err != nil || len(page.Items) != 2 || page.Next == "" {
+				t.Fatalf("first page: %+v, %v", page, err)
+			}
+			page, err = read.page(svc, page.Next)
+			if err != nil || len(page.Items) != 1 || page.Next != "" || page.Items[0].ID != 2085958503 {
+				t.Errorf("second page: %+v, %v", page, err)
+			}
+		})
+	}
+}
+
+func TestMyAssignmentsService_OverdueAssignings(t *testing.T) {
+	path := "/99999/my/assignings/overdue.json"
+	svc, uris := myTasksServer(t, path, myAssignmentsFixture(t, "overdue_assignings.json"), []byte(`[{"id":2}]`))
+	result, err := svc.OverdueAssignings(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{path, path + "?page=" + opaqueCursor}; !reflect.DeepEqual(*uris, want) {
+		t.Errorf("requests = %v, want %v", *uris, want)
+	}
+	if len(result.Assignments) != 2 || result.Assignments[0].DueOn != "2026-05-25" || len(result.Assignments[0].Assignees) != 2 {
+		t.Errorf("unexpected assignments: %+v", result.Assignments)
+	}
+}
+
+// numberedPagesServer answers a geared list: one completed assignment a page,
+// three pages, with the total count on each.
+func numberedPagesServer(t *testing.T, path string) (*MyAssignmentsService, *[]string) {
+	t.Helper()
+	queries := &[]string{}
+	return testMyAssignmentsServer(t, func(w http.ResponseWriter, r *http.Request) {
+		*queries = append(*queries, r.URL.RawQuery)
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Path != path {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		page := r.URL.Query().Get("page")
+		if page == "" {
+			page = "1"
+		}
+		w.Header().Set("X-Total-Count", "3")
+		if next, ok := map[string]int{"1": 2, "2": 3}[page]; ok {
+			w.Header().Set("Link", fmt.Sprintf("<%s?page=%d>; rel=\"next\"", path, next))
+		}
+		_, _ = fmt.Fprintf(w, `[{"id":%s,"completed":true}]`, page)
+	}), queries
+}
+
+func TestMyAssignmentsService_CompletedAssignings(t *testing.T) {
+	svc, queries := numberedPagesServer(t, "/99999/my/assignings/completed.json")
+	ctx := context.Background()
+	result, err := svc.CompletedAssignings(ctx, nil)
+	if err != nil || len(result.Assignments) != 3 || result.Meta.TotalCount != 3 || result.Meta.Truncated {
+		t.Errorf("walk: %+v, %v", result, err)
+	}
+	pinned, err := svc.CompletedAssignings(ctx, &MyCompletedAssigningsOptions{Page: 2})
+	if err != nil || len(pinned.Assignments) != 1 || pinned.Assignments[0].ID != 2 || !pinned.Meta.Truncated {
+		t.Errorf("page 2: %+v, %v", pinned, err)
+	}
+	page, err := svc.CompletedAssigningsPage(ctx, &MyCompletedAssigningsOptions{Page: 3}, "")
+	if err != nil || page.Next != "" || page.Items[0].ID != 3 || page.TotalCount == nil || *page.TotalCount != 3 {
+		t.Errorf("page read 3: %+v, %v", page, err)
+	}
+	if want := []string{"", "page=2", "page=3", "page=2", "page=3"}; !reflect.DeepEqual(*queries, want) {
+		t.Errorf("queries = %q, want %q", *queries, want)
+	}
+}
+
+// Completed sends no page, which Basecamp answers with everything;
+// CompletedAssignments sends page=1, which is what makes it page.
+func TestMyAssignmentsService_CompletedAssignmentsAsksForPageOne(t *testing.T) {
+	svc, queries := numberedPagesServer(t, "/99999/my/assignments/completed.json")
+	ctx := context.Background()
+	if _, err := svc.Completed(ctx); err != nil {
+		t.Fatal(err)
+	}
+	result, err := svc.CompletedAssignments(ctx, nil)
+	if err != nil || len(result.Assignments) != 3 || !result.Assignments[0].Completed || result.Meta.TotalCount != 3 {
+		t.Errorf("walk: %+v, %v", result, err)
+	}
+	page, err := svc.CompletedAssignmentsPage(ctx, nil, "")
+	if err != nil || len(page.Items) != 1 || page.Next == "" {
+		t.Fatalf("first page: %+v, %v", page, err)
+	}
+	if page, err = svc.CompletedAssignmentsPage(ctx, nil, page.Next); err != nil || page.Items[0].ID != 2 {
+		t.Errorf("second page: %+v, %v", page, err)
+	}
+	if want := []string{"", "page=1", "page=2", "page=3", "page=1", "page=2"}; !reflect.DeepEqual(*queries, want) {
+		t.Errorf("queries = %q, want %q", *queries, want)
+	}
+}
+
+// The by-project and assigned-to-others routes answer 404 where Basecamp
+// doesn't serve them yet.
+func TestMyAssignmentsService_ListsMapNotFound(t *testing.T) {
+	svc := testMyAssignmentsServer(t, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+	})
+	ctx := context.Background()
+	for name, read := range map[string]func() error{
+		"AssignmentsByProject": func() error { _, err := svc.AssignmentsByProject(ctx, nil); return err },
+		"AssigningsByProject":  func() error { _, err := svc.AssigningsByProject(ctx, nil); return err },
+		"OverdueAssignings":    func() error { _, err := svc.OverdueAssignings(ctx, nil); return err },
+		"CompletedAssignings":  func() error { _, err := svc.CompletedAssignings(ctx, nil); return err },
+		"CompletedAssignments": func() error { _, err := svc.CompletedAssignments(ctx, nil); return err },
+	} {
+		if err := read(); err == nil || AsError(err).Code != CodeNotFound {
+			t.Errorf("%s: err = %v, want %s", name, err, CodeNotFound)
+		}
 	}
 }

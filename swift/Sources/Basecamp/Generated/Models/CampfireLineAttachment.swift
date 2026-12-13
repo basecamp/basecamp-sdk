@@ -2,8 +2,8 @@
 import Foundation
 import BasecampSDKCore
 import BasecampSharedPerson
-import BasecampSharedRecordingParent
 import BasecampSharedRecordingStatus
+import BasecampSharedRecordingType
 
 public struct CampfireLineAttachment: Codable, Sendable {
     public var byteSize: Int?

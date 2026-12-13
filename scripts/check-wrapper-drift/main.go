@@ -457,16 +457,18 @@ var directDecodePairs = map[string]string{
 	"Preferences":         "Preferences",
 	"OutOfOffice":         "OutOfOffice",
 	"MyAssignmentsResult": "GetMyAssignmentsResponseContent",
+	"MyAssignmentProject": "MyAssignmentProject",
 	// Tier 2: direct-decode nested wrappers (no *FromGenerated; decoded with their parent).
-	"PreviewableAttachment": "PreviewableAttachment", // nested in Notification.previewable_attachments
-	"MyAssignmentAssignee":  "MyAssignmentAssignee",  // nested in MyAssignment.assignees
-	"MyAssignmentBucket":    "MyAssignmentBucket",    // nested in MyAssignment.bucket
-	"MyAssignmentParent":    "MyAssignmentParent",    // nested in MyAssignment.parent
-	"AccountLogo":           "AccountLogo",           // nested in Account.logo
-	"AccountLimits":         "AccountLimits",         // nested in Account.limits
-	"AccountSettings":       "AccountSettings",       // nested in Account.settings
-	"AccountSubscription":   "AccountSubscription",   // nested in Account.subscription
-	"OutOfOfficePerson":     "OutOfOfficePerson",     // nested in OutOfOffice.person
+	"PreviewableAttachment":   "PreviewableAttachment",   // nested in Notification.previewable_attachments
+	"MyAssignmentAssignee":    "MyAssignmentAssignee",    // nested in MyAssignment.assignees
+	"MyAssignmentBucket":      "MyAssignmentBucket",      // nested in MyAssignment.bucket
+	"MyAssignmentParent":      "MyAssignmentParent",      // nested in MyAssignment.parent
+	"MyAssignmentProjectList": "MyAssignmentProjectList", // nested in MyAssignmentProject.lists
+	"AccountLogo":             "AccountLogo",             // nested in Account.logo
+	"AccountLimits":           "AccountLimits",           // nested in Account.limits
+	"AccountSettings":         "AccountSettings",         // nested in Account.settings
+	"AccountSubscription":     "AccountSubscription",     // nested in Account.subscription
+	"OutOfOfficePerson":       "OutOfOfficePerson",       // nested in OutOfOffice.person
 	// Tier 3: inline-converted (composite literal in *FromGenerated body or service method).
 	"CampfireLineAttachment":      "CampfireLineAttachment", // composite literal in campfireLineFromGenerated (campfires.go)
 	"CardColumnOnHold":            "CardColumnOnHold",       // composite literal in cardColumnFromGenerated (cards.go)

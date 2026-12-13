@@ -13,6 +13,14 @@ use crate::error::Error;
 use crate::generated::routes;
 #[allow(unused_imports)]
 use crate::generated::types::*;
+use crate::pagination::{Page, PageRead};
+
+/// Optional query parameters for `ListMyCompletedAssignings`.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ListMyCompletedAssigningsParams {
+    /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+    pub page: Option<i32>,
+}
 
 /// Optional query parameters for `GetMyDueAssignments`.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -52,6 +60,241 @@ impl<'a> MyAssignmentsService<'a> {
         self.client.send_unit(operation).await
     }
 
+    /// List the to-dos and cards the current user assigned to other people that
+    /// aren't completed or overdue, grouped by project and list in the same shape
+    /// and order as ListMyAssignmentsByProject.
+    ///
+    /// An assignment's `children` are the steps on it that the current user
+    /// assigned to other people. A to-do or card listed only for those steps can
+    /// have other assignees, or none, and can be overdue or completed itself.
+    ///
+    /// **A project can repeat.** Basecamp cuts pages by assignments, not by
+    /// projects, so a page can end inside a project, or inside one of its lists.
+    /// The next page then starts with the same project `id` (and the same list
+    /// `id`), holding the rest. Reading every page returns those entries as they
+    /// came: merge projects by `id`, then each project's lists by `id`. A limit on
+    /// the number of items counts project entries, not assignments.
+    ///
+    /// **Pagination**: Uses Link header (RFC5988). Follow the `next` rel URL to
+    /// fetch additional pages. Its `page` is an opaque cursor, not a number. The
+    /// response carries no total count.
+    ///
+    /// `GET /my/assignings/buckets.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    pub async fn list_my_assignings_by_project(
+        &self,
+    ) -> Result<Page<ListMyAssigningsByProjectResponseContent>, Error> {
+        let operation = self
+            .client
+            .operation(&routes::LIST_MY_ASSIGNINGS_BY_PROJECT, &[]);
+        self.client.send_page(operation).await
+    }
+
+    /// One page of [`Self::list_my_assignings_by_project`] (SPEC §8, Single-Page Reads).
+    ///
+    /// Exactly one request, never followed. With no `continuation`, or an empty one, it
+    /// reads the first page from these parameters, as [`Self::list_my_assignings_by_project`] would. A non-empty
+    /// `continuation` wins: pass a page's
+    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it. It is
+    /// sent verbatim with its own query, and this call's filters and `page` are ignored. A
+    /// continuation that is not an absolute URL on the client's `base_url` origin, or whose
+    /// path is not the one these path parameters build, is refused with a `usage` error
+    /// before anything is sent.
+    pub async fn list_my_assignings_by_project_page(
+        &self,
+        continuation: Option<&str>,
+    ) -> Result<PageRead<MyAssignmentProject>, Error> {
+        let operation = self
+            .client
+            .operation(&routes::LIST_MY_ASSIGNINGS_BY_PROJECT, &[]);
+        self.client
+            .read_page::<ListMyAssigningsByProjectResponseContent>(operation, continuation)
+            .await
+    }
+
+    /// List the current user's active assignments that aren't in Up Next, grouped
+    /// as the My Tasks page groups them: by project, then by list. Projects come
+    /// starred first, then by name; lists and the assignments in them come in their
+    /// position order.
+    ///
+    /// An assignment's `children` are the current user's own steps on it, for
+    /// to-dos and cards, in their position order. A to-do or card listed only for
+    /// those steps can be assigned to someone else.
+    ///
+    /// **A project can repeat.** Basecamp cuts pages by assignments, not by
+    /// projects, so a page can end inside a project, or inside one of its lists.
+    /// The next page then starts with the same project `id` (and the same list
+    /// `id`), holding the rest. Reading every page returns those entries as they
+    /// came: merge projects by `id`, then each project's lists by `id`. A limit on
+    /// the number of items counts project entries, not assignments.
+    ///
+    /// **Pagination**: Uses Link header (RFC5988). Follow the `next` rel URL to
+    /// fetch additional pages. Its `page` is an opaque cursor, not a number. The
+    /// response carries no total count.
+    ///
+    /// `GET /my/assignments/buckets.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    pub async fn list_my_assignments_by_project(
+        &self,
+    ) -> Result<Page<ListMyAssignmentsByProjectResponseContent>, Error> {
+        let operation = self
+            .client
+            .operation(&routes::LIST_MY_ASSIGNMENTS_BY_PROJECT, &[]);
+        self.client.send_page(operation).await
+    }
+
+    /// One page of [`Self::list_my_assignments_by_project`] (SPEC §8, Single-Page Reads).
+    ///
+    /// Exactly one request, never followed. With no `continuation`, or an empty one, it
+    /// reads the first page from these parameters, as [`Self::list_my_assignments_by_project`] would. A non-empty
+    /// `continuation` wins: pass a page's
+    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it. It is
+    /// sent verbatim with its own query, and this call's filters and `page` are ignored. A
+    /// continuation that is not an absolute URL on the client's `base_url` origin, or whose
+    /// path is not the one these path parameters build, is refused with a `usage` error
+    /// before anything is sent.
+    pub async fn list_my_assignments_by_project_page(
+        &self,
+        continuation: Option<&str>,
+    ) -> Result<PageRead<MyAssignmentProject>, Error> {
+        let operation = self
+            .client
+            .operation(&routes::LIST_MY_ASSIGNMENTS_BY_PROJECT, &[]);
+        self.client
+            .read_page::<ListMyAssignmentsByProjectResponseContent>(operation, continuation)
+            .await
+    }
+
+    /// List the completed to-dos, cards and steps the current user assigned to
+    /// other people, most recently completed first (paginated). Archived and
+    /// trashed recordings are excluded. `children` is always empty.
+    ///
+    /// `GET /my/assignings/completed.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    pub async fn list_my_completed_assignings(
+        &self,
+        params: &ListMyCompletedAssigningsParams,
+    ) -> Result<Page<ListMyCompletedAssigningsResponseContent>, Error> {
+        let mut operation = self
+            .client
+            .operation(&routes::LIST_MY_COMPLETED_ASSIGNINGS, &[]);
+        operation.query_optional("page", params.page.as_ref());
+        self.client.send_page(operation).await
+    }
+
+    /// One page of [`Self::list_my_completed_assignings`] (SPEC §8, Single-Page Reads).
+    ///
+    /// Exactly one request, never followed. With no `continuation`, or an empty one, it
+    /// reads the first page from these parameters, as [`Self::list_my_completed_assignings`] would. A non-empty
+    /// `continuation` wins: pass a page's
+    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it. It is
+    /// sent verbatim with its own query, and this call's filters and `page` are ignored. A
+    /// continuation that is not an absolute URL on the client's `base_url` origin, or whose
+    /// path is not the one these path parameters build, is refused with a `usage` error
+    /// before anything is sent.
+    pub async fn list_my_completed_assignings_page(
+        &self,
+        params: &ListMyCompletedAssigningsParams,
+        continuation: Option<&str>,
+    ) -> Result<PageRead<MyAssignment>, Error> {
+        let mut operation = self
+            .client
+            .operation(&routes::LIST_MY_COMPLETED_ASSIGNINGS, &[]);
+        operation.query_optional("page", params.page.as_ref());
+        self.client
+            .read_page::<ListMyCompletedAssigningsResponseContent>(operation, continuation)
+            .await
+    }
+
+    /// List the current user's completed assignments, most recently completed
+    /// first, a page at a time (paginated). `GetMyCompletedAssignments` reads the
+    /// same route and returns everything in one array: without a `page`, Basecamp
+    /// sends the whole list. This operation fixes `page=1` in its request, so
+    /// Basecamp answers with the first page and a `next` link to the one after it.
+    /// Archived and trashed recordings are excluded. An assignment's `children`
+    /// are the steps on it, as in `GetMyCompletedAssignments`.
+    ///
+    /// A Basecamp that doesn't page this route yet ignores `page` and returns the
+    /// whole list with no `next` link and no total count.
+    ///
+    /// **Pagination**: Uses Link header (RFC5988). Follow the `next` rel URL to
+    /// fetch additional pages. `X-Total-Count` header provides total count.
+    ///
+    /// `GET /my/assignments/completed.json?page=1` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    pub async fn list_my_completed_assignments(
+        &self,
+    ) -> Result<Page<ListMyCompletedAssignmentsResponseContent>, Error> {
+        let operation = self
+            .client
+            .operation(&routes::LIST_MY_COMPLETED_ASSIGNMENTS, &[]);
+        self.client.send_page(operation).await
+    }
+
+    /// One page of [`Self::list_my_completed_assignments`] (SPEC §8, Single-Page Reads).
+    ///
+    /// Exactly one request, never followed. With no `continuation`, or an empty one, it
+    /// reads the first page from these parameters, as [`Self::list_my_completed_assignments`] would. A non-empty
+    /// `continuation` wins: pass a page's
+    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it. It is
+    /// sent verbatim with its own query, and this call's filters and `page` are ignored. A
+    /// continuation that is not an absolute URL on the client's `base_url` origin, or whose
+    /// path is not the one these path parameters build, is refused with a `usage` error
+    /// before anything is sent.
+    pub async fn list_my_completed_assignments_page(
+        &self,
+        continuation: Option<&str>,
+    ) -> Result<PageRead<MyAssignment>, Error> {
+        let operation = self
+            .client
+            .operation(&routes::LIST_MY_COMPLETED_ASSIGNMENTS, &[]);
+        self.client
+            .read_page::<ListMyCompletedAssignmentsResponseContent>(operation, continuation)
+            .await
+    }
+
+    /// List the overdue to-dos, cards and steps the current user assigned to other
+    /// people that aren't completed: oldest due date first, then by project name,
+    /// with the assignments of one list together.
+    ///
+    /// `children` is always empty: a step is listed on its own, not under its
+    /// to-do or card.
+    ///
+    /// **Pagination**: Uses Link header (RFC5988). Follow the `next` rel URL to
+    /// fetch additional pages. Its `page` is an opaque cursor, not a number. The
+    /// response carries no total count. When assignments are completed or
+    /// rescheduled between two page requests, the next page can list one again, so
+    /// tell them apart by `id`. It can also miss one that moved to a place an
+    /// earlier page covered, until the list is read again.
+    ///
+    /// `GET /my/assignings/overdue.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    pub async fn list_my_overdue_assignings(
+        &self,
+    ) -> Result<Page<ListMyOverdueAssigningsResponseContent>, Error> {
+        let operation = self
+            .client
+            .operation(&routes::LIST_MY_OVERDUE_ASSIGNINGS, &[]);
+        self.client.send_page(operation).await
+    }
+
+    /// One page of [`Self::list_my_overdue_assignings`] (SPEC §8, Single-Page Reads).
+    ///
+    /// Exactly one request, never followed. With no `continuation`, or an empty one, it
+    /// reads the first page from these parameters, as [`Self::list_my_overdue_assignings`] would. A non-empty
+    /// `continuation` wins: pass a page's
+    /// [`PageRead::next`](crate::pagination::PageRead::next) to read the one after it. It is
+    /// sent verbatim with its own query, and this call's filters and `page` are ignored. A
+    /// continuation that is not an absolute URL on the client's `base_url` origin, or whose
+    /// path is not the one these path parameters build, is refused with a `usage` error
+    /// before anything is sent.
+    pub async fn list_my_overdue_assignings_page(
+        &self,
+        continuation: Option<&str>,
+    ) -> Result<PageRead<MyAssignment>, Error> {
+        let operation = self
+            .client
+            .operation(&routes::LIST_MY_OVERDUE_ASSIGNINGS, &[]);
+        self.client
+            .read_page::<ListMyOverdueAssigningsResponseContent>(operation, continuation)
+            .await
+    }
+
     /// Get the current user's active assignments grouped into priorities and non_priorities.
     /// Card table steps are normalized to their parent card with steps as children.
     /// This endpoint is not paginated.
@@ -63,7 +306,9 @@ impl<'a> MyAssignmentsService<'a> {
     }
 
     /// Get the current user's completed assignments.
-    /// Archived and trashed recordings are excluded. This endpoint is not paginated.
+    /// Archived and trashed recordings are excluded. This operation is not paginated:
+    /// it returns every completed assignment in one array. To read them a page at a
+    /// time, use `ListMyCompletedAssignments`.
     ///
     /// `GET /my/assignments/completed.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn my_completed_assignments(

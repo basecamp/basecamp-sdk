@@ -1,7 +1,7 @@
 {
   "$schema": "https://basecamp.com/schemas/sdk-metadata.json",
   "version": "1.0.0",
-  "generated": "2026-12-13T07:39:59Z",
+  "generated": "2026-12-13T09:48:06Z",
   "operations": {
     "GetAccount": {
       "retry": {
@@ -1719,6 +1719,51 @@
         "natural": true
       }
     },
+    "ListMyAssigningsByProject": {
+      "retry": {
+        "maxAttempts": 3,
+        "baseDelayMs": 1000,
+        "backoff": "exponential",
+        "retryOn": [
+          429,
+          503
+        ]
+      },
+      "pagination": {
+        "style": "link"
+      }
+    },
+    "ListMyCompletedAssignings": {
+      "retry": {
+        "maxAttempts": 3,
+        "baseDelayMs": 1000,
+        "backoff": "exponential",
+        "retryOn": [
+          429,
+          503
+        ]
+      },
+      "pagination": {
+        "style": "link",
+        "totalCountHeader": "X-Total-Count",
+        "maxPageSize": 100
+      }
+    },
+    "ListMyOverdueAssignings": {
+      "retry": {
+        "maxAttempts": 3,
+        "baseDelayMs": 1000,
+        "backoff": "exponential",
+        "retryOn": [
+          429,
+          503
+        ]
+      },
+      "pagination": {
+        "style": "link",
+        "maxPageSize": 128
+      }
+    },
     "GetMyAssignments": {
       "retry": {
         "maxAttempts": 3,
@@ -1730,6 +1775,20 @@
         ]
       }
     },
+    "ListMyAssignmentsByProject": {
+      "retry": {
+        "maxAttempts": 3,
+        "baseDelayMs": 1000,
+        "backoff": "exponential",
+        "retryOn": [
+          429,
+          503
+        ]
+      },
+      "pagination": {
+        "style": "link"
+      }
+    },
     "GetMyCompletedAssignments": {
       "retry": {
         "maxAttempts": 3,
@@ -1739,6 +1798,22 @@
           429,
           503
         ]
+      }
+    },
+    "ListMyCompletedAssignments": {
+      "retry": {
+        "maxAttempts": 3,
+        "baseDelayMs": 1000,
+        "backoff": "exponential",
+        "retryOn": [
+          429,
+          503
+        ]
+      },
+      "pagination": {
+        "style": "link",
+        "totalCountHeader": "X-Total-Count",
+        "maxPageSize": 100
       }
     },
     "GetMyDueAssignments": {

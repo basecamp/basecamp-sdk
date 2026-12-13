@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # Auto-generated from OpenAPI spec. Do not edit manually.
-# Generated: 2026-12-13T07:39:59Z
+# Generated: 2026-12-13T09:48:06Z
 
 require "json"
 require "time"
@@ -3957,6 +3957,74 @@ module Basecamp
           "id" => @id,
           "app_url" => @app_url,
           "title" => @title,
+        }.compact
+      end
+
+      def to_json(*args)
+        to_h.to_json(*args)
+      end
+    end
+
+    # MyAssignmentProject
+    class MyAssignmentProject
+      include TypeHelpers
+      attr_accessor :app_url, :id, :lists, :name, :starred
+
+      # @return [Array<Symbol>]
+      def self.required_fields
+        %i[app_url id lists name starred].freeze
+      end
+
+      def initialize(data = {})
+        @app_url = data["app_url"]
+        @id = parse_integer(data["id"])
+        @lists = parse_array(data["lists"], "MyAssignmentProjectList")
+        @name = data["name"]
+        @starred = parse_boolean(data["starred"])
+      end
+
+      def to_h
+        {
+          "app_url" => @app_url,
+          "id" => @id,
+          "lists" => @lists,
+          "name" => @name,
+          "starred" => @starred,
+        }.compact
+      end
+
+      def to_json(*args)
+        to_h.to_json(*args)
+      end
+    end
+
+    # MyAssignmentProjectList
+    class MyAssignmentProjectList
+      include TypeHelpers
+      # @!attribute [rw] type
+      #   @return [String] one of Basecamp::Types::RecordingType::ALL, or a value BC3 added since (open enum: kept as sent)
+      attr_accessor :app_url, :assignments, :id, :title, :type
+
+      # @return [Array<Symbol>]
+      def self.required_fields
+        %i[app_url assignments id title type].freeze
+      end
+
+      def initialize(data = {})
+        @app_url = data["app_url"]
+        @assignments = parse_array(data["assignments"], "MyAssignment")
+        @id = parse_integer(data["id"])
+        @title = data["title"]
+        @type = data["type"]
+      end
+
+      def to_h
+        {
+          "app_url" => @app_url,
+          "assignments" => @assignments,
+          "id" => @id,
+          "title" => @title,
+          "type" => @type,
         }.compact
       end
 

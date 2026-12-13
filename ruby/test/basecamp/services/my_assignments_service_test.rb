@@ -106,4 +106,106 @@ class MyAssignmentsServiceTest < Minitest::Test
       @account.my_assignments.reorder_up_next(source_id: 999, position: 1)
     end
   end
+
+  # A cursor with the escaped characters a decode and a rebuild would change.
+  CURSOR = "eyJwYWdlIjoyfQ%2B%2F%3D%3D"
+  DECODED_CURSOR = "eyJwYWdlIjoyfQ+/=="
+
+  def test_by_project_lists_follow_the_cursor_and_keep_a_project_that_repeats
+    {
+      list_my_assignments_by_project: "/12345/my/assignments/buckets.json",
+      list_my_assignings_by_project: "/12345/my/assignings/buckets.json"
+    }.each do |method, path|
+      queries = stub_two_pages(path, CURSOR, load_fixture("my_assignments/by_project.json"),
+        load_fixture("my_assignments/by_project_next_page.json"))
+
+      projects = @account.my_assignments.public_send(method).to_a
+
+      assert_equal [ nil, "page=#{DECODED_CURSOR}" ], queries
+      assert_equal [ 2085958504, 2085958503, 2085958503 ], projects.map { |project| project["id"] }
+      assert_equal true, projects[0]["starred"]
+      assert_equal "Todolist", projects[0]["lists"][0]["type"]
+      assert_equal "Marketing Campaign: TV Ad", projects[0]["lists"][0]["title"]
+      assert_equal "Lisa Larue", projects[2]["lists"][0]["assignments"][0]["content"]
+    end
+  end
+
+  def test_by_project_page_reads_one_page_and_follows_its_continuation
+    queries = stub_two_pages("/12345/my/assignments/buckets.json", CURSOR,
+      load_fixture("my_assignments/by_project.json"), load_fixture("my_assignments/by_project_next_page.json"))
+
+    first = @account.my_assignments.list_my_assignments_by_project_page
+    last = @account.my_assignments.list_my_assignments_by_project_page(continuation: first.next)
+
+    assert_equal 2, first.items.length
+    assert_equal [ 2085958503 ], last.items.map { |project| project["id"] }
+    assert_nil last.next
+    assert_equal [ nil, "page=#{DECODED_CURSOR}" ], queries
+  end
+
+  def test_list_my_overdue_assignings_follows_the_cursor
+    queries = stub_two_pages("/12345/my/assignings/overdue.json", CURSOR,
+      load_fixture("my_assignments/overdue_assignings.json"), [ { "id" => 2 } ])
+
+    overdue = @account.my_assignments.list_my_overdue_assignings.to_a
+
+    assert_equal [ 1069479801, 2 ], overdue.map { |assignment| assignment["id"] }
+    assert_equal "2026-05-25", overdue[0]["due_on"]
+    assert_equal [ nil, "page=#{DECODED_CURSOR}" ], queries
+  end
+
+  def test_list_my_completed_assignings_sends_no_page_unless_asked
+    queries = stub_two_pages("/12345/my/assignings/completed.json", "2", [ { "id" => 1 } ], [ { "id" => 2 } ])
+
+    assert_equal 2, @account.my_assignments.list_my_completed_assignings.to_a.length
+    assert_equal [ 2 ], @account.my_assignments.list_my_completed_assignings(page: 2).map { |assignment| assignment["id"] }
+    assert_equal [ nil, "page=2", "page=2" ], queries
+  end
+
+  # Without a page Basecamp answers the whole list; page=1 is what makes it page.
+  def test_list_my_completed_assignments_asks_for_page_one
+    queries = stub_two_pages("/12345/my/assignments/completed.json", "2", [ { "id" => 1 } ], [ { "id" => 2 } ])
+
+    @account.my_assignments.get_my_completed_assignments
+    assert_equal 2, @account.my_assignments.list_my_completed_assignments.to_a.length
+    first = @account.my_assignments.list_my_completed_assignments_page
+    @account.my_assignments.list_my_completed_assignments_page(continuation: first.next)
+
+    assert_equal [ nil, "page=1", "page=2", "page=1", "page=2" ], queries
+  end
+
+  # The by-project and assigned-to-others routes answer 404 where Basecamp doesn't serve them yet.
+  def test_each_list_raises_not_found
+    {
+      list_my_assignments_by_project: "assignments/buckets.json",
+      list_my_assignings_by_project: "assignings/buckets.json",
+      list_my_overdue_assignings: "assignings/overdue.json",
+      list_my_completed_assignings: "assignings/completed.json",
+      list_my_completed_assignments: "assignments/completed.json?page=1"
+    }.each do |method, path|
+      stub_request(:get, "https://3.basecampapi.com/12345/my/#{path}").to_return(status: 404, body: "")
+
+      assert_raises(Basecamp::NotFoundError, method.to_s) { @account.my_assignments.public_send(method).to_a }
+    end
+  end
+
+  private
+    # Answers path's first request with first and a next link, and that link
+    # with second. Returns the queries sent, decoded, in order.
+    def stub_two_pages(path, page, first, second)
+      [].tap do |queries|
+        url = "https://3.basecampapi.com#{path}"
+        stub_request(:get, /\A#{Regexp.escape(url)}/).to_return do |request|
+          # WebMock unescapes some of a query, so compare it decoded.
+          query = request.uri.query&.then { |sent| URI.decode_www_form_component(sent) }
+          queries << query
+          headers = { "Content-Type" => "application/json" }
+          if query == "page=#{URI.decode_www_form_component(page)}"
+            { status: 200, body: second.to_json, headers: headers }
+          else
+            { status: 200, body: first.to_json, headers: headers.merge("Link" => %(<#{url}?page=#{page}>; rel="next")) }
+          end
+        end
+      end
+    end
 end

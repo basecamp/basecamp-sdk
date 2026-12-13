@@ -1,6 +1,7 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
 import BasecampSDKCore
+import BasecampSharedRecordingType
 
 public struct MyDueAssignmentsMyAssignmentOptions: Sendable {
     /// Filter by due date range: overdue, due_today, due_tomorrow, due_later_this_week, due_next_week, due_later
@@ -8,6 +9,58 @@ public struct MyDueAssignmentsMyAssignmentOptions: Sendable {
 
     public init(scope: String? = nil) {
         self.scope = scope
+    }
+}
+
+public struct ListMyAssigningsByProjectMyAssignmentOptions: Sendable {
+    public var maxItems: Int?
+
+    public init(maxItems: Int? = nil) {
+        self.maxItems = maxItems
+    }
+}
+
+public struct ListMyAssignmentsByProjectMyAssignmentOptions: Sendable {
+    public var maxItems: Int?
+
+    public init(maxItems: Int? = nil) {
+        self.maxItems = maxItems
+    }
+}
+
+public struct ListMyCompletedAssigningsMyAssignmentOptions: Sendable {
+    /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+    public var page: Int?
+    public var maxItems: Int?
+
+    public init(page: Int? = nil, maxItems: Int? = nil) {
+        self.page = page
+        self.maxItems = maxItems
+    }
+}
+
+public struct ListMyCompletedAssigningsPageMyAssignmentOptions: Sendable {
+    /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+    public var page: Int?
+
+    public init(page: Int? = nil) {
+        self.page = page
+    }
+}
+
+public struct ListMyCompletedAssignmentsMyAssignmentOptions: Sendable {
+    public var maxItems: Int?
+
+    public init(maxItems: Int? = nil) {
+        self.maxItems = maxItems
+    }
+}
+
+public struct ListMyOverdueAssigningsMyAssignmentOptions: Sendable {
+    public var maxItems: Int?
+
+    public init(maxItems: Int? = nil) {
+        self.maxItems = maxItems
     }
 }
 
@@ -24,6 +77,16 @@ public protocol MyAssignmentsServiceProtocol: Sendable {
     func myAssignments(requestOptions: RequestOptions) async throws -> GetMyAssignmentsResponseContent
     func myCompletedAssignments(requestOptions: RequestOptions) async throws -> [MyAssignment]
     func myDueAssignments(options: MyDueAssignmentsMyAssignmentOptions?, requestOptions: RequestOptions) async throws -> [MyAssignment]
+    func listMyAssigningsByProject(options: ListMyAssigningsByProjectMyAssignmentOptions?, requestOptions: RequestOptions) async throws -> ListResult<MyAssignmentProject>
+    func listMyAssigningsByProjectPage(continuation: String?, requestOptions: RequestOptions) async throws -> Page<MyAssignmentProject>
+    func listMyAssignmentsByProject(options: ListMyAssignmentsByProjectMyAssignmentOptions?, requestOptions: RequestOptions) async throws -> ListResult<MyAssignmentProject>
+    func listMyAssignmentsByProjectPage(continuation: String?, requestOptions: RequestOptions) async throws -> Page<MyAssignmentProject>
+    func listMyCompletedAssignings(options: ListMyCompletedAssigningsMyAssignmentOptions?, requestOptions: RequestOptions) async throws -> ListResult<MyAssignment>
+    func listMyCompletedAssigningsPage(options: ListMyCompletedAssigningsPageMyAssignmentOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<MyAssignment>
+    func listMyCompletedAssignments(options: ListMyCompletedAssignmentsMyAssignmentOptions?, requestOptions: RequestOptions) async throws -> ListResult<MyAssignment>
+    func listMyCompletedAssignmentsPage(continuation: String?, requestOptions: RequestOptions) async throws -> Page<MyAssignment>
+    func listMyOverdueAssignings(options: ListMyOverdueAssigningsMyAssignmentOptions?, requestOptions: RequestOptions) async throws -> ListResult<MyAssignment>
+    func listMyOverdueAssigningsPage(continuation: String?, requestOptions: RequestOptions) async throws -> Page<MyAssignment>
     func prioritizeAssignment(req: PrioritizeAssignmentRequest, requestOptions: RequestOptions) async throws
     func reorderUpNext(req: ReorderUpNextRequest, requestOptions: RequestOptions) async throws
 }
@@ -47,6 +110,108 @@ extension MyAssignmentsServiceProtocol {
     public func myDueAssignments(requestOptions: RequestOptions) async throws -> [MyAssignment] {
         return try await myDueAssignments(options: nil, requestOptions: requestOptions)
     }
+    public func listMyAssigningsByProject() async throws -> ListResult<MyAssignmentProject> {
+        return try await listMyAssigningsByProject(options: nil, requestOptions: .init())
+    }
+    public func listMyAssigningsByProject(options: ListMyAssigningsByProjectMyAssignmentOptions?) async throws -> ListResult<MyAssignmentProject> {
+        return try await listMyAssigningsByProject(options: options, requestOptions: .init())
+    }
+    public func listMyAssigningsByProject(requestOptions: RequestOptions) async throws -> ListResult<MyAssignmentProject> {
+        return try await listMyAssigningsByProject(options: nil, requestOptions: requestOptions)
+    }
+    public func listMyAssigningsByProjectPage() async throws -> Page<MyAssignmentProject> {
+        return try await listMyAssigningsByProjectPage(continuation: nil, requestOptions: .init())
+    }
+    public func listMyAssigningsByProjectPage(continuation: String?) async throws -> Page<MyAssignmentProject> {
+        return try await listMyAssigningsByProjectPage(continuation: continuation, requestOptions: .init())
+    }
+    public func listMyAssigningsByProjectPage(requestOptions: RequestOptions) async throws -> Page<MyAssignmentProject> {
+        return try await listMyAssigningsByProjectPage(continuation: nil, requestOptions: requestOptions)
+    }
+    public func listMyAssignmentsByProject() async throws -> ListResult<MyAssignmentProject> {
+        return try await listMyAssignmentsByProject(options: nil, requestOptions: .init())
+    }
+    public func listMyAssignmentsByProject(options: ListMyAssignmentsByProjectMyAssignmentOptions?) async throws -> ListResult<MyAssignmentProject> {
+        return try await listMyAssignmentsByProject(options: options, requestOptions: .init())
+    }
+    public func listMyAssignmentsByProject(requestOptions: RequestOptions) async throws -> ListResult<MyAssignmentProject> {
+        return try await listMyAssignmentsByProject(options: nil, requestOptions: requestOptions)
+    }
+    public func listMyAssignmentsByProjectPage() async throws -> Page<MyAssignmentProject> {
+        return try await listMyAssignmentsByProjectPage(continuation: nil, requestOptions: .init())
+    }
+    public func listMyAssignmentsByProjectPage(continuation: String?) async throws -> Page<MyAssignmentProject> {
+        return try await listMyAssignmentsByProjectPage(continuation: continuation, requestOptions: .init())
+    }
+    public func listMyAssignmentsByProjectPage(requestOptions: RequestOptions) async throws -> Page<MyAssignmentProject> {
+        return try await listMyAssignmentsByProjectPage(continuation: nil, requestOptions: requestOptions)
+    }
+    public func listMyCompletedAssignings() async throws -> ListResult<MyAssignment> {
+        return try await listMyCompletedAssignings(options: nil, requestOptions: .init())
+    }
+    public func listMyCompletedAssignings(options: ListMyCompletedAssigningsMyAssignmentOptions?) async throws -> ListResult<MyAssignment> {
+        return try await listMyCompletedAssignings(options: options, requestOptions: .init())
+    }
+    public func listMyCompletedAssignings(requestOptions: RequestOptions) async throws -> ListResult<MyAssignment> {
+        return try await listMyCompletedAssignings(options: nil, requestOptions: requestOptions)
+    }
+    public func listMyCompletedAssigningsPage() async throws -> Page<MyAssignment> {
+        return try await listMyCompletedAssigningsPage(options: nil, continuation: nil, requestOptions: .init())
+    }
+    public func listMyCompletedAssigningsPage(options: ListMyCompletedAssigningsPageMyAssignmentOptions?) async throws -> Page<MyAssignment> {
+        return try await listMyCompletedAssigningsPage(options: options, continuation: nil, requestOptions: .init())
+    }
+    public func listMyCompletedAssigningsPage(continuation: String?) async throws -> Page<MyAssignment> {
+        return try await listMyCompletedAssigningsPage(options: nil, continuation: continuation, requestOptions: .init())
+    }
+    public func listMyCompletedAssigningsPage(options: ListMyCompletedAssigningsPageMyAssignmentOptions?, continuation: String?) async throws -> Page<MyAssignment> {
+        return try await listMyCompletedAssigningsPage(options: options, continuation: continuation, requestOptions: .init())
+    }
+    public func listMyCompletedAssigningsPage(requestOptions: RequestOptions) async throws -> Page<MyAssignment> {
+        return try await listMyCompletedAssigningsPage(options: nil, continuation: nil, requestOptions: requestOptions)
+    }
+    public func listMyCompletedAssigningsPage(options: ListMyCompletedAssigningsPageMyAssignmentOptions?, requestOptions: RequestOptions) async throws -> Page<MyAssignment> {
+        return try await listMyCompletedAssigningsPage(options: options, continuation: nil, requestOptions: requestOptions)
+    }
+    public func listMyCompletedAssigningsPage(continuation: String?, requestOptions: RequestOptions) async throws -> Page<MyAssignment> {
+        return try await listMyCompletedAssigningsPage(options: nil, continuation: continuation, requestOptions: requestOptions)
+    }
+    public func listMyCompletedAssignments() async throws -> ListResult<MyAssignment> {
+        return try await listMyCompletedAssignments(options: nil, requestOptions: .init())
+    }
+    public func listMyCompletedAssignments(options: ListMyCompletedAssignmentsMyAssignmentOptions?) async throws -> ListResult<MyAssignment> {
+        return try await listMyCompletedAssignments(options: options, requestOptions: .init())
+    }
+    public func listMyCompletedAssignments(requestOptions: RequestOptions) async throws -> ListResult<MyAssignment> {
+        return try await listMyCompletedAssignments(options: nil, requestOptions: requestOptions)
+    }
+    public func listMyCompletedAssignmentsPage() async throws -> Page<MyAssignment> {
+        return try await listMyCompletedAssignmentsPage(continuation: nil, requestOptions: .init())
+    }
+    public func listMyCompletedAssignmentsPage(continuation: String?) async throws -> Page<MyAssignment> {
+        return try await listMyCompletedAssignmentsPage(continuation: continuation, requestOptions: .init())
+    }
+    public func listMyCompletedAssignmentsPage(requestOptions: RequestOptions) async throws -> Page<MyAssignment> {
+        return try await listMyCompletedAssignmentsPage(continuation: nil, requestOptions: requestOptions)
+    }
+    public func listMyOverdueAssignings() async throws -> ListResult<MyAssignment> {
+        return try await listMyOverdueAssignings(options: nil, requestOptions: .init())
+    }
+    public func listMyOverdueAssignings(options: ListMyOverdueAssigningsMyAssignmentOptions?) async throws -> ListResult<MyAssignment> {
+        return try await listMyOverdueAssignings(options: options, requestOptions: .init())
+    }
+    public func listMyOverdueAssignings(requestOptions: RequestOptions) async throws -> ListResult<MyAssignment> {
+        return try await listMyOverdueAssignings(options: nil, requestOptions: requestOptions)
+    }
+    public func listMyOverdueAssigningsPage() async throws -> Page<MyAssignment> {
+        return try await listMyOverdueAssigningsPage(continuation: nil, requestOptions: .init())
+    }
+    public func listMyOverdueAssigningsPage(continuation: String?) async throws -> Page<MyAssignment> {
+        return try await listMyOverdueAssigningsPage(continuation: continuation, requestOptions: .init())
+    }
+    public func listMyOverdueAssigningsPage(requestOptions: RequestOptions) async throws -> Page<MyAssignment> {
+        return try await listMyOverdueAssigningsPage(continuation: nil, requestOptions: requestOptions)
+    }
     public func prioritizeAssignment(req: PrioritizeAssignmentRequest) async throws {
         try await prioritizeAssignment(req: req, requestOptions: .init())
     }
@@ -67,6 +232,36 @@ extension MyAssignmentsServiceProtocol where Self: BasecampFake {
     }
     public func myDueAssignments(options: MyDueAssignmentsMyAssignmentOptions?, requestOptions: RequestOptions) async throws -> [MyAssignment] {
         throw NotFakedError(service: "MyAssignmentsService", method: "myDueAssignments", requirement: "myDueAssignments(options:requestOptions:)")
+    }
+    public func listMyAssigningsByProject(options: ListMyAssigningsByProjectMyAssignmentOptions?, requestOptions: RequestOptions) async throws -> ListResult<MyAssignmentProject> {
+        throw NotFakedError(service: "MyAssignmentsService", method: "listMyAssigningsByProject", requirement: "listMyAssigningsByProject(options:requestOptions:)")
+    }
+    public func listMyAssigningsByProjectPage(continuation: String?, requestOptions: RequestOptions) async throws -> Page<MyAssignmentProject> {
+        throw NotFakedError(service: "MyAssignmentsService", method: "listMyAssigningsByProjectPage", requirement: "listMyAssigningsByProjectPage(continuation:requestOptions:)")
+    }
+    public func listMyAssignmentsByProject(options: ListMyAssignmentsByProjectMyAssignmentOptions?, requestOptions: RequestOptions) async throws -> ListResult<MyAssignmentProject> {
+        throw NotFakedError(service: "MyAssignmentsService", method: "listMyAssignmentsByProject", requirement: "listMyAssignmentsByProject(options:requestOptions:)")
+    }
+    public func listMyAssignmentsByProjectPage(continuation: String?, requestOptions: RequestOptions) async throws -> Page<MyAssignmentProject> {
+        throw NotFakedError(service: "MyAssignmentsService", method: "listMyAssignmentsByProjectPage", requirement: "listMyAssignmentsByProjectPage(continuation:requestOptions:)")
+    }
+    public func listMyCompletedAssignings(options: ListMyCompletedAssigningsMyAssignmentOptions?, requestOptions: RequestOptions) async throws -> ListResult<MyAssignment> {
+        throw NotFakedError(service: "MyAssignmentsService", method: "listMyCompletedAssignings", requirement: "listMyCompletedAssignings(options:requestOptions:)")
+    }
+    public func listMyCompletedAssigningsPage(options: ListMyCompletedAssigningsPageMyAssignmentOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<MyAssignment> {
+        throw NotFakedError(service: "MyAssignmentsService", method: "listMyCompletedAssigningsPage", requirement: "listMyCompletedAssigningsPage(options:continuation:requestOptions:)")
+    }
+    public func listMyCompletedAssignments(options: ListMyCompletedAssignmentsMyAssignmentOptions?, requestOptions: RequestOptions) async throws -> ListResult<MyAssignment> {
+        throw NotFakedError(service: "MyAssignmentsService", method: "listMyCompletedAssignments", requirement: "listMyCompletedAssignments(options:requestOptions:)")
+    }
+    public func listMyCompletedAssignmentsPage(continuation: String?, requestOptions: RequestOptions) async throws -> Page<MyAssignment> {
+        throw NotFakedError(service: "MyAssignmentsService", method: "listMyCompletedAssignmentsPage", requirement: "listMyCompletedAssignmentsPage(continuation:requestOptions:)")
+    }
+    public func listMyOverdueAssignings(options: ListMyOverdueAssigningsMyAssignmentOptions?, requestOptions: RequestOptions) async throws -> ListResult<MyAssignment> {
+        throw NotFakedError(service: "MyAssignmentsService", method: "listMyOverdueAssignings", requirement: "listMyOverdueAssignings(options:requestOptions:)")
+    }
+    public func listMyOverdueAssigningsPage(continuation: String?, requestOptions: RequestOptions) async throws -> Page<MyAssignment> {
+        throw NotFakedError(service: "MyAssignmentsService", method: "listMyOverdueAssigningsPage", requirement: "listMyOverdueAssigningsPage(continuation:requestOptions:)")
     }
     public func prioritizeAssignment(req: PrioritizeAssignmentRequest, requestOptions: RequestOptions) async throws {
         throw NotFakedError(service: "MyAssignmentsService", method: "prioritizeAssignment", requirement: "prioritizeAssignment(req:requestOptions:)")
@@ -117,6 +312,151 @@ public final class MyAssignmentsService: BaseService, @unchecked Sendable {
             method: "GET",
             path: "/my/assignments/due.json" + queryString(queryItems),
             retryConfig: Metadata.retryConfig(for: "GetMyDueAssignments"),
+            requestOptions: requestOptions
+        )
+    }
+
+    public func listMyAssigningsByProject(options: ListMyAssigningsByProjectMyAssignmentOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<MyAssignmentProject> {
+        return try await requestPaginated(
+            OperationInfo(service: "MyAssignments", operation: "ListMyAssigningsByProject", resourceType: "my_assignings_by_project", isMutation: false),
+            path: "/my/assignings/buckets.json",
+            paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems) },
+            retryConfig: Metadata.retryConfig(for: "ListMyAssigningsByProject"),
+            requestOptions: requestOptions
+        )
+    }
+
+    /// Reads one page of `listMyAssigningsByProject` in exactly one request (SPEC section 8,
+    /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
+    /// page after it. A non-empty `continuation` wins: this call's filters and
+    /// `page` are ignored and the continuation's own query is sent. A nil or
+    /// empty `continuation` reads the first page. One not on the configured base
+    /// URL's origin, or whose path is not the one this call's path parameters
+    /// build, throws a usage error before any request.
+    public func listMyAssigningsByProjectPage(continuation: String? = nil, requestOptions: RequestOptions = .init()) async throws -> Page<MyAssignmentProject> {
+        return try await requestPage(
+            OperationInfo(service: "MyAssignments", operation: "ListMyAssigningsByProject", resourceType: "my_assignings_by_project", isMutation: false),
+            path: "/my/assignings/buckets.json",
+            continuation: continuation,
+            retryConfig: Metadata.retryConfig(for: "ListMyAssigningsByProject"),
+            requestOptions: requestOptions
+        )
+    }
+
+    public func listMyAssignmentsByProject(options: ListMyAssignmentsByProjectMyAssignmentOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<MyAssignmentProject> {
+        return try await requestPaginated(
+            OperationInfo(service: "MyAssignments", operation: "ListMyAssignmentsByProject", resourceType: "my_assignments_by_project", isMutation: false),
+            path: "/my/assignments/buckets.json",
+            paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems) },
+            retryConfig: Metadata.retryConfig(for: "ListMyAssignmentsByProject"),
+            requestOptions: requestOptions
+        )
+    }
+
+    /// Reads one page of `listMyAssignmentsByProject` in exactly one request (SPEC section 8,
+    /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
+    /// page after it. A non-empty `continuation` wins: this call's filters and
+    /// `page` are ignored and the continuation's own query is sent. A nil or
+    /// empty `continuation` reads the first page. One not on the configured base
+    /// URL's origin, or whose path is not the one this call's path parameters
+    /// build, throws a usage error before any request.
+    public func listMyAssignmentsByProjectPage(continuation: String? = nil, requestOptions: RequestOptions = .init()) async throws -> Page<MyAssignmentProject> {
+        return try await requestPage(
+            OperationInfo(service: "MyAssignments", operation: "ListMyAssignmentsByProject", resourceType: "my_assignments_by_project", isMutation: false),
+            path: "/my/assignments/buckets.json",
+            continuation: continuation,
+            retryConfig: Metadata.retryConfig(for: "ListMyAssignmentsByProject"),
+            requestOptions: requestOptions
+        )
+    }
+
+    public func listMyCompletedAssignings(options: ListMyCompletedAssigningsMyAssignmentOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<MyAssignment> {
+        var queryItems: [URLQueryItem] = []
+        if let page = options?.page, page > 0 {
+            queryItems.append(URLQueryItem(name: "page", value: String(page)))
+        }
+        return try await requestPaginated(
+            OperationInfo(service: "MyAssignments", operation: "ListMyCompletedAssignings", resourceType: "my_completed_assigning", isMutation: false),
+            path: "/my/assignings/completed.json",
+            queryItems: queryItems.isEmpty ? nil : queryItems,
+            paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems, page: $0.page) },
+            retryConfig: Metadata.retryConfig(for: "ListMyCompletedAssignings"),
+            requestOptions: requestOptions
+        )
+    }
+
+    /// Reads one page of `listMyCompletedAssignings` in exactly one request (SPEC section 8,
+    /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
+    /// page after it. A non-empty `continuation` wins: this call's filters and
+    /// `page` are ignored and the continuation's own query is sent. A nil or
+    /// empty `continuation` reads the first page. One not on the configured base
+    /// URL's origin, or whose path is not the one this call's path parameters
+    /// build, throws a usage error before any request.
+    public func listMyCompletedAssigningsPage(options: ListMyCompletedAssigningsPageMyAssignmentOptions? = nil, continuation: String? = nil, requestOptions: RequestOptions = .init()) async throws -> Page<MyAssignment> {
+        var queryItems: [URLQueryItem] = []
+        if let page = options?.page, page > 0 {
+            queryItems.append(URLQueryItem(name: "page", value: String(page)))
+        }
+        return try await requestPage(
+            OperationInfo(service: "MyAssignments", operation: "ListMyCompletedAssignings", resourceType: "my_completed_assigning", isMutation: false),
+            path: "/my/assignings/completed.json",
+            queryItems: queryItems.isEmpty ? nil : queryItems,
+            continuation: continuation,
+            retryConfig: Metadata.retryConfig(for: "ListMyCompletedAssignings"),
+            requestOptions: requestOptions
+        )
+    }
+
+    public func listMyCompletedAssignments(options: ListMyCompletedAssignmentsMyAssignmentOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<MyAssignment> {
+        return try await requestPaginated(
+            OperationInfo(service: "MyAssignments", operation: "ListMyCompletedAssignments", resourceType: "my_completed_assignment", isMutation: false),
+            path: "/my/assignments/completed.json?page=1",
+            paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems) },
+            retryConfig: Metadata.retryConfig(for: "ListMyCompletedAssignments"),
+            requestOptions: requestOptions
+        )
+    }
+
+    /// Reads one page of `listMyCompletedAssignments` in exactly one request (SPEC section 8,
+    /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
+    /// page after it. A non-empty `continuation` wins: this call's filters and
+    /// `page` are ignored and the continuation's own query is sent. A nil or
+    /// empty `continuation` reads the first page. One not on the configured base
+    /// URL's origin, or whose path is not the one this call's path parameters
+    /// build, throws a usage error before any request.
+    public func listMyCompletedAssignmentsPage(continuation: String? = nil, requestOptions: RequestOptions = .init()) async throws -> Page<MyAssignment> {
+        return try await requestPage(
+            OperationInfo(service: "MyAssignments", operation: "ListMyCompletedAssignments", resourceType: "my_completed_assignment", isMutation: false),
+            path: "/my/assignments/completed.json?page=1",
+            continuation: continuation,
+            retryConfig: Metadata.retryConfig(for: "ListMyCompletedAssignments"),
+            requestOptions: requestOptions
+        )
+    }
+
+    public func listMyOverdueAssignings(options: ListMyOverdueAssigningsMyAssignmentOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<MyAssignment> {
+        return try await requestPaginated(
+            OperationInfo(service: "MyAssignments", operation: "ListMyOverdueAssignings", resourceType: "my_overdue_assigning", isMutation: false),
+            path: "/my/assignings/overdue.json",
+            paginationOpts: options.flatMap { PaginationOptions(maxItems: $0.maxItems) },
+            retryConfig: Metadata.retryConfig(for: "ListMyOverdueAssignings"),
+            requestOptions: requestOptions
+        )
+    }
+
+    /// Reads one page of `listMyOverdueAssignings` in exactly one request (SPEC section 8,
+    /// Single-Page Reads). Pass a returned `next` as `continuation` to read the
+    /// page after it. A non-empty `continuation` wins: this call's filters and
+    /// `page` are ignored and the continuation's own query is sent. A nil or
+    /// empty `continuation` reads the first page. One not on the configured base
+    /// URL's origin, or whose path is not the one this call's path parameters
+    /// build, throws a usage error before any request.
+    public func listMyOverdueAssigningsPage(continuation: String? = nil, requestOptions: RequestOptions = .init()) async throws -> Page<MyAssignment> {
+        return try await requestPage(
+            OperationInfo(service: "MyAssignments", operation: "ListMyOverdueAssignings", resourceType: "my_overdue_assigning", isMutation: false),
+            path: "/my/assignings/overdue.json",
+            continuation: continuation,
+            retryConfig: Metadata.retryConfig(for: "ListMyOverdueAssignings"),
             requestOptions: requestOptions
         )
     }

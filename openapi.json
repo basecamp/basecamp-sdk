@@ -14377,6 +14377,277 @@
         }
       }
     },
+    "/{accountId}/my/assignings/buckets.json": {
+      "get": {
+        "description": "List the to-dos and cards the current user assigned to other people that\naren't completed or overdue, grouped by project and list in the same shape\nand order as ListMyAssignmentsByProject.\n\nAn assignment's `children` are the steps on it that the current user\nassigned to other people. A to-do or card listed only for those steps can\nhave other assignees, or none, and can be overdue or completed itself.\n\n**A project can repeat.** Basecamp cuts pages by assignments, not by\nprojects, so a page can end inside a project, or inside one of its lists.\nThe next page then starts with the same project `id` (and the same list\n`id`), holding the rest. Reading every page returns those entries as they\ncame: merge projects by `id`, then each project's lists by `id`. A limit on\nthe number of items counts project entries, not assignments.\n\n**Pagination**: Uses Link header (RFC5988). Follow the `next` rel URL to\nfetch additional pages. Its `page` is an opaque cursor, not a number. The\nresponse carries no total count.",
+        "operationId": "ListMyAssigningsByProject",
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "description": "Basecamp account ID (numeric string)",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$",
+              "description": "Basecamp account ID (numeric string)"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ListMyAssigningsByProject 200 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListMyAssigningsByProjectResponseContent"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError 401 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorResponseContent"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ForbiddenError 403 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenErrorResponseContent"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RateLimitError 429 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitErrorResponseContent"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "InternalServerError 500 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "MyAssignments"
+        ],
+        "x-basecamp-pagination": {
+          "style": "link"
+        },
+        "x-basecamp-retry": {
+          "maxAttempts": 3,
+          "baseDelayMs": 1000,
+          "backoff": "exponential",
+          "retryOn": [
+            429,
+            503
+          ]
+        }
+      }
+    },
+    "/{accountId}/my/assignings/completed.json": {
+      "get": {
+        "description": "List the completed to-dos, cards and steps the current user assigned to\nother people, most recently completed first (paginated). Archived and\ntrashed recordings are excluded. `children` is always empty.",
+        "operationId": "ListMyCompletedAssignings",
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "description": "Basecamp account ID (numeric string)",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$",
+              "description": "Basecamp account ID (numeric string)"
+            },
+            "required": true
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.",
+            "schema": {
+              "type": "integer",
+              "description": "Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ListMyCompletedAssignings 200 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListMyCompletedAssigningsResponseContent"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError 401 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorResponseContent"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ForbiddenError 403 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenErrorResponseContent"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RateLimitError 429 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitErrorResponseContent"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "InternalServerError 500 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "MyAssignments"
+        ],
+        "x-basecamp-pagination": {
+          "style": "link",
+          "totalCountHeader": "X-Total-Count",
+          "maxPageSize": 100
+        },
+        "x-basecamp-retry": {
+          "maxAttempts": 3,
+          "baseDelayMs": 1000,
+          "backoff": "exponential",
+          "retryOn": [
+            429,
+            503
+          ]
+        }
+      }
+    },
+    "/{accountId}/my/assignings/overdue.json": {
+      "get": {
+        "description": "List the overdue to-dos, cards and steps the current user assigned to other\npeople that aren't completed: oldest due date first, then by project name,\nwith the assignments of one list together.\n\n`children` is always empty: a step is listed on its own, not under its\nto-do or card.\n\n**Pagination**: Uses Link header (RFC5988). Follow the `next` rel URL to\nfetch additional pages. Its `page` is an opaque cursor, not a number. The\nresponse carries no total count. When assignments are completed or\nrescheduled between two page requests, the next page can list one again, so\ntell them apart by `id`. It can also miss one that moved to a place an\nearlier page covered, until the list is read again.",
+        "operationId": "ListMyOverdueAssignings",
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "description": "Basecamp account ID (numeric string)",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$",
+              "description": "Basecamp account ID (numeric string)"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ListMyOverdueAssignings 200 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListMyOverdueAssigningsResponseContent"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError 401 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorResponseContent"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ForbiddenError 403 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenErrorResponseContent"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RateLimitError 429 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitErrorResponseContent"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "InternalServerError 500 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "MyAssignments"
+        ],
+        "x-basecamp-pagination": {
+          "style": "link",
+          "maxPageSize": 128
+        },
+        "x-basecamp-retry": {
+          "maxAttempts": 3,
+          "baseDelayMs": 1000,
+          "backoff": "exponential",
+          "retryOn": [
+            429,
+            503
+          ]
+        }
+      }
+    },
     "/{accountId}/my/assignments.json": {
       "get": {
         "description": "Get the current user's active assignments grouped into priorities and non_priorities.\nCard table steps are normalized to their parent card with steps as children.\nThis endpoint is not paginated.",
@@ -14454,9 +14725,95 @@
         }
       }
     },
+    "/{accountId}/my/assignments/buckets.json": {
+      "get": {
+        "description": "List the current user's active assignments that aren't in Up Next, grouped\nas the My Tasks page groups them: by project, then by list. Projects come\nstarred first, then by name; lists and the assignments in them come in their\nposition order.\n\nAn assignment's `children` are the current user's own steps on it, for\nto-dos and cards, in their position order. A to-do or card listed only for\nthose steps can be assigned to someone else.\n\n**A project can repeat.** Basecamp cuts pages by assignments, not by\nprojects, so a page can end inside a project, or inside one of its lists.\nThe next page then starts with the same project `id` (and the same list\n`id`), holding the rest. Reading every page returns those entries as they\ncame: merge projects by `id`, then each project's lists by `id`. A limit on\nthe number of items counts project entries, not assignments.\n\n**Pagination**: Uses Link header (RFC5988). Follow the `next` rel URL to\nfetch additional pages. Its `page` is an opaque cursor, not a number. The\nresponse carries no total count.",
+        "operationId": "ListMyAssignmentsByProject",
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "description": "Basecamp account ID (numeric string)",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$",
+              "description": "Basecamp account ID (numeric string)"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ListMyAssignmentsByProject 200 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListMyAssignmentsByProjectResponseContent"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError 401 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorResponseContent"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ForbiddenError 403 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenErrorResponseContent"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RateLimitError 429 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitErrorResponseContent"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "InternalServerError 500 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "MyAssignments"
+        ],
+        "x-basecamp-pagination": {
+          "style": "link"
+        },
+        "x-basecamp-retry": {
+          "maxAttempts": 3,
+          "baseDelayMs": 1000,
+          "backoff": "exponential",
+          "retryOn": [
+            429,
+            503
+          ]
+        }
+      }
+    },
     "/{accountId}/my/assignments/completed.json": {
       "get": {
-        "description": "Get the current user's completed assignments.\nArchived and trashed recordings are excluded. This endpoint is not paginated.",
+        "description": "Get the current user's completed assignments.\nArchived and trashed recordings are excluded. This operation is not paginated:\nit returns every completed assignment in one array. To read them a page at a\ntime, use `ListMyCompletedAssignments`.",
         "operationId": "GetMyCompletedAssignments",
         "parameters": [
           {
@@ -14519,6 +14876,94 @@
         "x-basecamp-resource-route": {
           "kind": "MyCompletedAssignments",
           "queryFilters": true
+        },
+        "x-basecamp-retry": {
+          "maxAttempts": 3,
+          "baseDelayMs": 1000,
+          "backoff": "exponential",
+          "retryOn": [
+            429,
+            503
+          ]
+        }
+      }
+    },
+    "/{accountId}/my/assignments/completed.json?page=1": {
+      "get": {
+        "description": "List the current user's completed assignments, most recently completed\nfirst, a page at a time (paginated). `GetMyCompletedAssignments` reads the\nsame route and returns everything in one array: without a `page`, Basecamp\nsends the whole list. This operation fixes `page=1` in its request, so\nBasecamp answers with the first page and a `next` link to the one after it.\nArchived and trashed recordings are excluded. An assignment's `children`\nare the steps on it, as in `GetMyCompletedAssignments`.\n\nA Basecamp that doesn't page this route yet ignores `page` and returns the\nwhole list with no `next` link and no total count.\n\n**Pagination**: Uses Link header (RFC5988). Follow the `next` rel URL to\nfetch additional pages. `X-Total-Count` header provides total count.",
+        "operationId": "ListMyCompletedAssignments",
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "description": "Basecamp account ID (numeric string)",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$",
+              "description": "Basecamp account ID (numeric string)"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ListMyCompletedAssignments 200 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListMyCompletedAssignmentsResponseContent"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError 401 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorResponseContent"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ForbiddenError 403 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenErrorResponseContent"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RateLimitError 429 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitErrorResponseContent"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "InternalServerError 500 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "MyAssignments"
+        ],
+        "x-basecamp-pagination": {
+          "style": "link",
+          "totalCountHeader": "X-Total-Count",
+          "maxPageSize": 100
         },
         "x-basecamp-retry": {
           "maxAttempts": 3,
@@ -41657,16 +42102,46 @@
           "$ref": "#/components/schemas/Message"
         }
       },
+      "ListMyAssigningsByProjectResponseContent": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/MyAssignmentProject"
+        }
+      },
+      "ListMyAssignmentsByProjectResponseContent": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/MyAssignmentProject"
+        }
+      },
       "ListMyBookmarksResponseContent": {
         "type": "array",
         "items": {
           "$ref": "#/components/schemas/Bookmark"
         }
       },
+      "ListMyCompletedAssigningsResponseContent": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/MyAssignment"
+        }
+      },
+      "ListMyCompletedAssignmentsResponseContent": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/MyAssignment"
+        }
+      },
       "ListMyDraftsResponseContent": {
         "type": "array",
         "items": {
           "$ref": "#/components/schemas/Draft"
+        }
+      },
+      "ListMyOverdueAssigningsResponseContent": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/MyAssignment"
         }
       },
       "ListPeopleResponseContent": {
@@ -42275,6 +42750,73 @@
         },
         "required": [
           "id"
+        ]
+      },
+      "MyAssignmentProject": {
+        "type": "object",
+        "description": "One project's slice of a by-project assignment list. The same project can\ncome again at the start of the next page with the rest of its lists; merge\nby `id`. Every key is emitted unconditionally, so all are required.",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "app_url": {
+            "type": "string"
+          },
+          "starred": {
+            "type": "boolean",
+            "description": "Whether the current user starred the project. Always false for an agent."
+          },
+          "lists": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MyAssignmentProjectList"
+            }
+          }
+        },
+        "required": [
+          "app_url",
+          "id",
+          "lists",
+          "name",
+          "starred"
+        ]
+      },
+      "MyAssignmentProjectList": {
+        "type": "object",
+        "description": "One list's slice of a project's assignments. The same list can come again\nat the start of the next page with the rest of its assignments; merge by\n`id`, not by `title`.",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "type": {
+            "$ref": "#/components/schemas/RecordingType",
+            "description": "What `id` is: `Todolist` for a to-do list or a group in one, `Todoset`\nfor to-dos outside any list, `Kanban::Triage`, `Kanban::NotNowColumn`,\n`Kanban::Column` or `Kanban::DoneColumn` for a card table column, or\n`Kanban::OnHold` for a column's on hold section."
+          },
+          "title": {
+            "type": "string",
+            "description": "The heading My Tasks shows: `List`, `List: Group` or\n`Card table: Column`."
+          },
+          "app_url": {
+            "type": "string"
+          },
+          "assignments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MyAssignment"
+            }
+          }
+        },
+        "required": [
+          "app_url",
+          "assignments",
+          "id",
+          "title",
+          "type"
         ]
       },
       "MyNote": {

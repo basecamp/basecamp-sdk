@@ -1733,6 +1733,22 @@ class MyAssignmentParent(TypedDict):
     title: NotRequired[str]
 
 
+class MyAssignmentProject(TypedDict):
+    app_url: str
+    id: int
+    lists: list[MyAssignmentProjectList]
+    name: str
+    starred: bool
+
+
+class MyAssignmentProjectList(TypedDict):
+    app_url: str
+    assignments: list[MyAssignment]
+    id: int
+    title: str
+    type: RecordingType | str
+
+
 class MyNote(TypedDict):
     app_url: str
     content: str

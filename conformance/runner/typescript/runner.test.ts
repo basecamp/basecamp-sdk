@@ -1274,6 +1274,34 @@ async function executeOperation(
         await client.bookmarks.listMyBookmarks();
         break;
 
+      case "ListMyAssignmentsByProject":
+        await client.myAssignments.listMyAssignmentsByProject();
+        break;
+
+      case "ListMyAssigningsByProject":
+        await client.myAssignments.listMyAssigningsByProject();
+        break;
+
+      case "ListMyOverdueAssignings":
+        await client.myAssignments.listMyOverdueAssignings();
+        break;
+
+      case "ListMyCompletedAssignings":
+        await client.myAssignments.listMyCompletedAssignings();
+        break;
+
+      case "ListMyCompletedAssignments":
+        await client.myAssignments.listMyCompletedAssignments();
+        break;
+
+      // By-project lists page by an opaque cursor, so there is no first page to pin.
+      case "ListMyAssignmentsByProjectPage": {
+        const page = await readPageChain(tc, (continuation) =>
+          client.myAssignments.listMyAssignmentsByProjectPage(continuation === undefined ? {} : { continuation }),
+        );
+        return { meta: pageReadMeta(tc, page) };
+      }
+
       case "ListMyDrafts":
         await client.drafts.listMyDrafts();
         break;

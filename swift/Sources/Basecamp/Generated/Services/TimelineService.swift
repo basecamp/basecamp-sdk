@@ -4,6 +4,7 @@ import BasecampSDKCore
 import BasecampSharedPerson
 import BasecampSharedRecordingBucket
 import BasecampSharedRecordingParent
+import BasecampSharedRecordingType
 import BasecampSharedRichTextAttachment
 import BasecampSharedTimelineEvent
 import BasecampSharedTodoBucket

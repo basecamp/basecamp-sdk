@@ -4276,6 +4276,46 @@ pub static LIST_MESSAGES: Route = Route {
     metadata: &metadata::LIST_MESSAGES,
 };
 
+/// `GET /my/assignings/buckets.json`.
+pub static LIST_MY_ASSIGNINGS_BY_PROJECT: Route = Route {
+    id: "ListMyAssigningsByProject",
+    service: "MyAssignments",
+    method: Method::GET,
+    path: "/my/assignings/buckets.json",
+    pattern: "/my/assignings/buckets",
+    resource_type: "my_assignings_by_project",
+    params: &[],
+    body: BodyKind::None,
+    response: Representation::Json,
+    pagination: Pagination::Link {
+        key: None,
+        total_count_header: None,
+    },
+    write: None,
+    deprecated: false,
+    metadata: &metadata::LIST_MY_ASSIGNINGS_BY_PROJECT,
+};
+
+/// `GET /my/assignments/buckets.json`.
+pub static LIST_MY_ASSIGNMENTS_BY_PROJECT: Route = Route {
+    id: "ListMyAssignmentsByProject",
+    service: "MyAssignments",
+    method: Method::GET,
+    path: "/my/assignments/buckets.json",
+    pattern: "/my/assignments/buckets",
+    resource_type: "my_assignments_by_project",
+    params: &[],
+    body: BodyKind::None,
+    response: Representation::Json,
+    pagination: Pagination::Link {
+        key: None,
+        total_count_header: None,
+    },
+    write: None,
+    deprecated: false,
+    metadata: &metadata::LIST_MY_ASSIGNMENTS_BY_PROJECT,
+};
+
 /// `GET /my/bookmarks.json`.
 pub static LIST_MY_BOOKMARKS: Route = Route {
     id: "ListMyBookmarks",
@@ -4296,6 +4336,46 @@ pub static LIST_MY_BOOKMARKS: Route = Route {
     metadata: &metadata::LIST_MY_BOOKMARKS,
 };
 
+/// `GET /my/assignings/completed.json`.
+pub static LIST_MY_COMPLETED_ASSIGNINGS: Route = Route {
+    id: "ListMyCompletedAssignings",
+    service: "MyAssignments",
+    method: Method::GET,
+    path: "/my/assignings/completed.json",
+    pattern: "/my/assignings/completed",
+    resource_type: "my_completed_assigning",
+    params: &[],
+    body: BodyKind::None,
+    response: Representation::Json,
+    pagination: Pagination::Link {
+        key: None,
+        total_count_header: Some("X-Total-Count"),
+    },
+    write: None,
+    deprecated: false,
+    metadata: &metadata::LIST_MY_COMPLETED_ASSIGNINGS,
+};
+
+/// `GET /my/assignments/completed.json?page=1`.
+pub static LIST_MY_COMPLETED_ASSIGNMENTS: Route = Route {
+    id: "ListMyCompletedAssignments",
+    service: "MyAssignments",
+    method: Method::GET,
+    path: "/my/assignments/completed.json?page=1",
+    pattern: "/my/assignments/completed.json?page=1",
+    resource_type: "my_completed_assignment",
+    params: &[],
+    body: BodyKind::None,
+    response: Representation::Json,
+    pagination: Pagination::Link {
+        key: None,
+        total_count_header: Some("X-Total-Count"),
+    },
+    write: None,
+    deprecated: false,
+    metadata: &metadata::LIST_MY_COMPLETED_ASSIGNMENTS,
+};
+
 /// `GET /my/drafts.json`.
 pub static LIST_MY_DRAFTS: Route = Route {
     id: "ListMyDrafts",
@@ -4314,6 +4394,26 @@ pub static LIST_MY_DRAFTS: Route = Route {
     write: None,
     deprecated: false,
     metadata: &metadata::LIST_MY_DRAFTS,
+};
+
+/// `GET /my/assignings/overdue.json`.
+pub static LIST_MY_OVERDUE_ASSIGNINGS: Route = Route {
+    id: "ListMyOverdueAssignings",
+    service: "MyAssignments",
+    method: Method::GET,
+    path: "/my/assignings/overdue.json",
+    pattern: "/my/assignings/overdue",
+    resource_type: "my_overdue_assigning",
+    params: &[],
+    body: BodyKind::None,
+    response: Representation::Json,
+    pagination: Pagination::Link {
+        key: None,
+        total_count_header: None,
+    },
+    write: None,
+    deprecated: false,
+    metadata: &metadata::LIST_MY_OVERDUE_ASSIGNINGS,
 };
 
 /// `GET /people.json`.
@@ -6905,8 +7005,13 @@ pub static ROUTES: &[&Route] = &[
     &LIST_LINEUP_MARKERS,
     &LIST_MESSAGE_TYPES,
     &LIST_MESSAGES,
+    &LIST_MY_ASSIGNINGS_BY_PROJECT,
+    &LIST_MY_ASSIGNMENTS_BY_PROJECT,
     &LIST_MY_BOOKMARKS,
+    &LIST_MY_COMPLETED_ASSIGNINGS,
+    &LIST_MY_COMPLETED_ASSIGNMENTS,
     &LIST_MY_DRAFTS,
+    &LIST_MY_OVERDUE_ASSIGNINGS,
     &LIST_PEOPLE,
     &LIST_PING_AUTOCOMPLETABLES,
     &LIST_PINGABLE_PEOPLE,

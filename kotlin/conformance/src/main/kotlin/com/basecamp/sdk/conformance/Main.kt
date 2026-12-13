@@ -2166,6 +2166,42 @@ private suspend fun dispatchOperation(tc: TestCase, account: AccountClient): Dis
             DispatchResult()
         }
 
+        "ListMyAssignmentsByProject" -> {
+            account.myAssignments.listMyAssignmentsByProject()
+            DispatchResult()
+        }
+
+        "ListMyAssigningsByProject" -> {
+            account.myAssignments.listMyAssigningsByProject()
+            DispatchResult()
+        }
+
+        "ListMyOverdueAssignings" -> {
+            account.myAssignments.listMyOverdueAssignings()
+            DispatchResult()
+        }
+
+        "ListMyCompletedAssignings" -> {
+            account.myAssignments.listMyCompletedAssignings()
+            DispatchResult()
+        }
+
+        "ListMyCompletedAssignments" -> {
+            account.myAssignments.listMyCompletedAssignments()
+            DispatchResult()
+        }
+
+        // By-project lists page by an opaque cursor, so there is no first page to pin.
+        "ListMyAssignmentsByProjectPage" -> {
+            val ro = requestOptionsOf(tc)
+            var result = account.myAssignments.listMyAssignmentsByProjectPage(firstContinuation(tc), ro)
+            repeat(tc.followNext) {
+                val next = result.next ?: return@repeat
+                result = account.myAssignments.listMyAssignmentsByProjectPage(next.toString(), ro)
+            }
+            DispatchResult(pageMeta = pageReadMeta(tc, result))
+        }
+
         "ListMyDrafts" -> {
             account.drafts.listMyDrafts()
             DispatchResult()

@@ -51,12 +51,21 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
         ]
     ),
     (
-        "BasecampSharedRecordingParent",
+        "BasecampSharedRecordingType",
         [
-            "Generated/Models/RecordingParent.swift", "Generated/Models/RecordingType.swift",
+            "Generated/Models/RecordingType.swift",
         ],
         [
-            "BasecampSDKCore", "BasecampSharedRecordingBucket",
+            "BasecampSDKCore",
+        ]
+    ),
+    (
+        "BasecampSharedRecordingParent",
+        [
+            "Generated/Models/RecordingParent.swift",
+        ],
+        [
+            "BasecampSDKCore", "BasecampSharedRecordingBucket", "BasecampSharedRecordingType",
         ]
     ),
     (
@@ -123,7 +132,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
         [
             "BasecampSDKCore", "BasecampSharedDoorService", "BasecampSharedPerson",
             "BasecampSharedRecordingBucket", "BasecampSharedRecordingCategory",
-            "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus",
+            "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus", "BasecampSharedRecordingType",
             "BasecampSharedRichTextAttachment",
         ]
     ),
@@ -133,8 +142,8 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Models/Todo.swift", "Generated/Models/TodoParent.swift",
         ],
         [
-            "BasecampSDKCore", "BasecampSharedPerson", "BasecampSharedRecordingParent",
-            "BasecampSharedRecordingStatus", "BasecampSharedRecurrenceSchedule",
+            "BasecampSDKCore", "BasecampSharedPerson", "BasecampSharedRecordingStatus",
+            "BasecampSharedRecordingType", "BasecampSharedRecurrenceSchedule",
             "BasecampSharedRichTextAttachment", "BasecampSharedSubtask", "BasecampSharedTodoBucket",
         ]
     ),
@@ -192,8 +201,8 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Models/CampfireLineAttachment.swift", "Generated/Models/CampfireLineOriginal.swift",
         ],
         [
-            "BasecampSDKCore", "BasecampSharedPerson", "BasecampSharedRecordingParent",
-            "BasecampSharedRecordingStatus",
+            "BasecampSDKCore", "BasecampSharedPerson", "BasecampSharedRecordingStatus",
+            "BasecampSharedRecordingType",
         ]
     ),
     (
@@ -295,7 +304,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
         [
             "BasecampSDKCore", "BasecampSharedDoorService", "BasecampSharedPerson",
             "BasecampSharedRecording", "BasecampSharedRecordingBucket", "BasecampSharedRecordingCategory",
-            "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus",
+            "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus", "BasecampSharedRecordingType",
             "BasecampSharedRichTextAttachment",
         ]
     ),
@@ -309,7 +318,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
         ],
         [
             "BasecampSDKCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
-            "BasecampSharedRecordingParent",
+            "BasecampSharedRecordingParent", "BasecampSharedRecordingType",
         ]
     ),
     (
@@ -346,7 +355,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
         [
             "BasecampSDKCore", "BasecampSharedCampfireLineOriginal", "BasecampSharedPerson",
             "BasecampSharedRecordingBucket", "BasecampSharedRecordingParent",
-            "BasecampSharedRecordingStatus", "BasecampSharedTodoBucket",
+            "BasecampSharedRecordingStatus", "BasecampSharedRecordingType", "BasecampSharedTodoBucket",
         ]
     ),
     (
@@ -360,7 +369,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
         [
             "BasecampSDKCore", "BasecampSharedCardColumn", "BasecampSharedCardColumnOnHold",
             "BasecampSharedPerson", "BasecampSharedRecordingBucket", "BasecampSharedRecordingParent",
-            "BasecampSharedRecordingStatus", "BasecampSharedTodoBucket",
+            "BasecampSharedRecordingStatus", "BasecampSharedRecordingType", "BasecampSharedTodoBucket",
         ]
     ),
     (
@@ -374,8 +383,8 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
         ],
         [
             "BasecampSDKCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
-            "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus", "BasecampSharedSubtask",
-            "BasecampSharedTodoBucket",
+            "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus", "BasecampSharedRecordingType",
+            "BasecampSharedSubtask", "BasecampSharedTodoBucket",
         ]
     ),
     (
@@ -387,8 +396,8 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
         [
             "BasecampSDKCore", "BasecampSharedCardColumn", "BasecampSharedCardColumnOnHold",
             "BasecampSharedCardTable", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
-            "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus", "BasecampSharedTodoBucket",
-            "BasecampSharedWormhole",
+            "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus", "BasecampSharedRecordingType",
+            "BasecampSharedTodoBucket", "BasecampSharedWormhole",
         ]
     ),
     (
@@ -401,7 +410,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
         ],
         [
             "BasecampSDKCore", "BasecampSharedCard", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
-            "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus",
+            "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus", "BasecampSharedRecordingType",
             "BasecampSharedRichTextAttachment", "BasecampSharedSubtask", "BasecampSharedTodoBucket",
         ]
     ),
@@ -421,7 +430,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
         ],
         [
             "BasecampSDKCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
-            "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus",
+            "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus", "BasecampSharedRecordingType",
             "BasecampSharedRichTextAttachment",
         ]
     ),
@@ -434,7 +443,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
         ],
         [
             "BasecampSDKCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
-            "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus",
+            "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus", "BasecampSharedRecordingType",
             "BasecampSharedRichTextAttachment",
         ]
     ),
@@ -447,7 +456,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
         ],
         [
             "BasecampSDKCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
-            "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus",
+            "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus", "BasecampSharedRecordingType",
             "BasecampSharedRichTextAttachment",
         ]
     ),
@@ -459,7 +468,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
         ],
         [
             "BasecampSDKCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
-            "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus",
+            "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus", "BasecampSharedRecordingType",
             "BasecampSharedRichTextAttachment",
         ]
     ),
@@ -473,7 +482,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
         [
             "BasecampSDKCore", "BasecampSharedDoorService", "BasecampSharedPerson",
             "BasecampSharedRecording", "BasecampSharedRecordingBucket", "BasecampSharedRecordingCategory",
-            "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus",
+            "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus", "BasecampSharedRecordingType",
             "BasecampSharedRichTextAttachment",
         ]
     ),
@@ -486,7 +495,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
         ],
         [
             "BasecampSDKCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
-            "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus",
+            "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus", "BasecampSharedRecordingType",
             "BasecampSharedRichTextAttachment", "BasecampSharedTodoBucket",
         ]
     ),
@@ -499,7 +508,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
         ],
         [
             "BasecampSDKCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
-            "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus",
+            "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus", "BasecampSharedRecordingType",
             "BasecampSharedRichTextAttachment", "BasecampSharedTodoBucket",
         ]
     ),
@@ -512,7 +521,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
         ],
         [
             "BasecampSDKCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
-            "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus",
+            "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus", "BasecampSharedRecordingType",
             "BasecampSharedRichTextAttachment", "BasecampSharedTodoBucket",
         ]
     ),
@@ -583,7 +592,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
         [
             "BasecampSDKCore", "BasecampSharedCard", "BasecampSharedDoorService", "BasecampSharedPerson",
             "BasecampSharedRecording", "BasecampSharedRecordingBucket", "BasecampSharedRecordingCategory",
-            "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus",
+            "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus", "BasecampSharedRecordingType",
             "BasecampSharedRecurrenceSchedule", "BasecampSharedRichTextAttachment", "BasecampSharedSubtask",
             "BasecampSharedTodo", "BasecampSharedTodoBucket",
         ]
@@ -608,7 +617,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
         ],
         [
             "BasecampSDKCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
-            "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus",
+            "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus", "BasecampSharedRecordingType",
             "BasecampSharedRichTextAttachment", "BasecampSharedTodoBucket",
         ]
     ),
@@ -624,7 +633,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
         ],
         [
             "BasecampSDKCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
-            "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus",
+            "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus", "BasecampSharedRecordingType",
             "BasecampSharedRichTextAttachment",
         ]
     ),
@@ -639,7 +648,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
         ],
         [
             "BasecampSDKCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
-            "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus",
+            "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus", "BasecampSharedRecordingType",
             "BasecampSharedRichTextAttachment", "BasecampSharedTodoBucket",
         ]
     ),
@@ -655,7 +664,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
         ],
         [
             "BasecampSDKCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
-            "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus",
+            "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus", "BasecampSharedRecordingType",
             "BasecampSharedRichTextAttachment", "BasecampSharedTodoBucket",
         ]
     ),
@@ -665,12 +674,13 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Accessors/AccountClient+MyAssignments.swift",
             "Generated/Models/GetMyAssignmentsResponseContent.swift", "Generated/Models/MyAssignment.swift",
             "Generated/Models/MyAssignmentAssignee.swift", "Generated/Models/MyAssignmentBucket.swift",
-            "Generated/Models/MyAssignmentParent.swift",
+            "Generated/Models/MyAssignmentParent.swift", "Generated/Models/MyAssignmentProject.swift",
+            "Generated/Models/MyAssignmentProjectList.swift",
             "Generated/Models/PrioritizeAssignmentRequest.swift",
             "Generated/Models/ReorderUpNextRequest.swift", "Generated/Services/MyAssignmentsService.swift",
         ],
         [
-            "BasecampSDKCore",
+            "BasecampSDKCore", "BasecampSharedRecordingType",
         ]
     ),
     (
@@ -744,7 +754,8 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
         [
             "BasecampSDKCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
             "BasecampSharedRecordingCategory", "BasecampSharedRecordingParent",
-            "BasecampSharedRecordingStatus", "BasecampSharedRichTextAttachment", "BasecampSharedTodoBucket",
+            "BasecampSharedRecordingStatus", "BasecampSharedRecordingType",
+            "BasecampSharedRichTextAttachment", "BasecampSharedTodoBucket",
         ]
     ),
     (
@@ -819,7 +830,8 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "BasecampSDKCore", "BasecampSharedDoorService", "BasecampSharedFilingStatus",
             "BasecampSharedPerson", "BasecampSharedRecording", "BasecampSharedRecordingBucket",
             "BasecampSharedRecordingCategory", "BasecampSharedRecordingParent",
-            "BasecampSharedRecordingStatus", "BasecampSharedRichTextAttachment",
+            "BasecampSharedRecordingStatus", "BasecampSharedRecordingType",
+            "BasecampSharedRichTextAttachment",
         ]
     ),
     (
@@ -839,7 +851,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
         ],
         [
             "BasecampSDKCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
-            "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus",
+            "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus", "BasecampSharedRecordingType",
             "BasecampSharedRecurrenceSchedule", "BasecampSharedRichTextAttachment", "BasecampSharedSubtask",
             "BasecampSharedTimelineEvent", "BasecampSharedTodo", "BasecampSharedTodoBucket",
         ]
@@ -856,7 +868,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
         ],
         [
             "BasecampSDKCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
-            "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus",
+            "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus", "BasecampSharedRecordingType",
             "BasecampSharedRecurrenceSchedule", "BasecampSharedRichTextAttachment",
             "BasecampSharedTodoBucket",
         ]
@@ -871,7 +883,8 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
         [
             "BasecampSDKCore", "BasecampSharedCampfireLineOriginal", "BasecampSharedCardColumnOnHold",
             "BasecampSharedPerson", "BasecampSharedRecordingBucket", "BasecampSharedRecordingParent",
-            "BasecampSharedRecordingStatus", "BasecampSharedRichTextAttachment",
+            "BasecampSharedRecordingStatus", "BasecampSharedRecordingType",
+            "BasecampSharedRichTextAttachment",
         ]
     ),
     (
@@ -894,8 +907,8 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
         ],
         [
             "BasecampSDKCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
-            "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus", "BasecampSharedSubtask",
-            "BasecampSharedTodoBucket",
+            "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus", "BasecampSharedRecordingType",
+            "BasecampSharedSubtask", "BasecampSharedTodoBucket",
         ]
     ),
     (
@@ -920,7 +933,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "BasecampSharedCardColumnOnHold", "BasecampSharedCardTable", "BasecampSharedDoorService",
             "BasecampSharedFilingStatus", "BasecampSharedPerson", "BasecampSharedProject",
             "BasecampSharedRecording", "BasecampSharedRecordingBucket", "BasecampSharedRecordingCategory",
-            "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus",
+            "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus", "BasecampSharedRecordingType",
             "BasecampSharedRecurrenceSchedule", "BasecampSharedRichTextAttachment", "BasecampSharedSubtask",
             "BasecampSharedTodo", "BasecampSharedTodoBucket", "BasecampSharedTodolist",
             "BasecampSharedWormhole",
@@ -933,8 +946,8 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
         ],
         [
             "BasecampSDKCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
-            "BasecampSharedRecordingParent", "BasecampSharedRichTextAttachment",
-            "BasecampSharedTimelineEvent", "BasecampSharedTodoBucket",
+            "BasecampSharedRecordingParent", "BasecampSharedRecordingType",
+            "BasecampSharedRichTextAttachment", "BasecampSharedTimelineEvent", "BasecampSharedTodoBucket",
         ]
     ),
     (
@@ -947,7 +960,8 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
         ],
         [
             "BasecampSDKCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
-            "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus", "BasecampSharedTodoBucket",
+            "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus", "BasecampSharedRecordingType",
+            "BasecampSharedTodoBucket",
         ]
     ),
     (
@@ -960,7 +974,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
         ],
         [
             "BasecampSDKCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
-            "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus",
+            "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus", "BasecampSharedRecordingType",
             "BasecampSharedRecurrenceSchedule", "BasecampSharedRichTextAttachment", "BasecampSharedSubtask",
             "BasecampSharedTodo", "BasecampSharedTodoBucket", "BasecampSharedTodolist",
         ]
@@ -976,7 +990,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
         ],
         [
             "BasecampSDKCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
-            "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus",
+            "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus", "BasecampSharedRecordingType",
             "BasecampSharedRecurrenceSchedule", "BasecampSharedRichTextAttachment", "BasecampSharedSubtask",
             "BasecampSharedTodo", "BasecampSharedTodoBucket", "BasecampSharedTodolist",
         ]
@@ -992,7 +1006,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
         ],
         [
             "BasecampSDKCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
-            "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus",
+            "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus", "BasecampSharedRecordingType",
             "BasecampSharedRecurrenceSchedule", "BasecampSharedRichTextAttachment", "BasecampSharedSubtask",
             "BasecampSharedTodo", "BasecampSharedTodoBucket",
         ]
@@ -1017,7 +1031,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
         ],
         [
             "BasecampSDKCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
-            "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus",
+            "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus", "BasecampSharedRecordingType",
         ]
     ),
     (
@@ -1032,7 +1046,8 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
         [
             "BasecampSDKCore", "BasecampSharedEventDetails", "BasecampSharedPerson",
             "BasecampSharedRecordingBucket", "BasecampSharedRecordingParent",
-            "BasecampSharedRecordingStatus", "BasecampSharedRichTextAttachment", "BasecampSharedTodoBucket",
+            "BasecampSharedRecordingStatus", "BasecampSharedRecordingType",
+            "BasecampSharedRichTextAttachment", "BasecampSharedTodoBucket",
         ]
     ),
     (
@@ -1044,7 +1059,8 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
         ],
         [
             "BasecampSDKCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
-            "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus", "BasecampSharedTodoBucket",
+            "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus", "BasecampSharedRecordingType",
+            "BasecampSharedTodoBucket",
         ]
     ),
     (
@@ -1061,7 +1077,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
         [
             "BasecampSDKCore", "BasecampSharedDoorService", "BasecampSharedPerson",
             "BasecampSharedRecording", "BasecampSharedRecordingBucket", "BasecampSharedRecordingCategory",
-            "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus",
+            "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus", "BasecampSharedRecordingType",
             "BasecampSharedRichTextAttachment",
         ]
     ),
@@ -1074,8 +1090,8 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
         ],
         [
             "BasecampSDKCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
-            "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus", "BasecampSharedTodoBucket",
-            "BasecampSharedWormhole",
+            "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus", "BasecampSharedRecordingType",
+            "BasecampSharedTodoBucket", "BasecampSharedWormhole",
         ]
     ),
     (
@@ -1120,7 +1136,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
         ],
         [
             "BasecampSDKCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
-            "BasecampSharedRecordingStatus", "BasecampSharedRecordingParent",
+            "BasecampSharedRecordingStatus", "BasecampSharedRecordingType", "BasecampSharedRecordingParent",
             "BasecampSharedRichTextAttachment", "BasecampSharedTodoBucket", "BasecampSharedSubtask",
             "BasecampSharedDoorService", "BasecampSharedRecordingCategory",
             "BasecampSharedRecurrenceSchedule", "BasecampSharedRecording", "BasecampSharedTodo",

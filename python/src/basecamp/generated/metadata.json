@@ -2310,6 +2310,28 @@
       ]
     }
   },
+  "ListMyAssigningsByProject": {
+    "retry": {
+      "backoff": "exponential",
+      "base_delay_ms": 1000,
+      "max": 3,
+      "retry_on": [
+        429,
+        503
+      ]
+    }
+  },
+  "ListMyAssignmentsByProject": {
+    "retry": {
+      "backoff": "exponential",
+      "base_delay_ms": 1000,
+      "max": 3,
+      "retry_on": [
+        429,
+        503
+      ]
+    }
+  },
   "ListMyBookmarks": {
     "retry": {
       "backoff": "exponential",
@@ -2321,7 +2343,40 @@
       ]
     }
   },
+  "ListMyCompletedAssignings": {
+    "retry": {
+      "backoff": "exponential",
+      "base_delay_ms": 1000,
+      "max": 3,
+      "retry_on": [
+        429,
+        503
+      ]
+    }
+  },
+  "ListMyCompletedAssignments": {
+    "retry": {
+      "backoff": "exponential",
+      "base_delay_ms": 1000,
+      "max": 3,
+      "retry_on": [
+        429,
+        503
+      ]
+    }
+  },
   "ListMyDrafts": {
+    "retry": {
+      "backoff": "exponential",
+      "base_delay_ms": 1000,
+      "max": 3,
+      "retry_on": [
+        429,
+        503
+      ]
+    }
+  },
+  "ListMyOverdueAssignings": {
     "retry": {
       "backoff": "exponential",
       "base_delay_ms": 1000,

@@ -1706,5 +1706,468 @@
       "wrapped",
       "continuation"
     ]
+  },
+  {
+    "name": "A walk follows an opaque page cursor as the link gave it",
+    "description": "ListMyAssignmentsByProject's next link carries page as an opaque cursor, not a number. The walk sends it back as it came: the second request's page decodes to the same string, its escaped +, / and = included, so an SDK that parsed it as an integer, rebuilt it or decoded it twice fails. The second page starts with the first page's project, and nothing refuses the repeat.",
+    "operation": "ListMyAssignmentsByProject",
+    "method": "GET",
+    "path": "/my/assignments/buckets.json",
+    "mockResponses": [
+      {
+        "status": 200,
+        "headers": {
+          "Link": "</999/my/assignments/buckets.json?page=eyJwYWdlIjoyfQ%2B%2F%3D%3D>; rel=\"next\""
+        },
+        "body": [
+          {
+            "id": 2,
+            "name": "The Leto Laptop",
+            "app_url": "https://3.basecamp.com/999/projects/2",
+            "starred": true,
+            "lists": [
+              {
+                "id": 20,
+                "type": "Todolist",
+                "title": "Hardware: Prototype",
+                "app_url": "https://3.basecamp.com/999/buckets/2/todolists/20",
+                "assignments": [
+                  {
+                    "id": 1,
+                    "type": "todo",
+                    "content": "Program the flux capacitor 1",
+                    "completed": false,
+                    "has_description": false,
+                    "starts_on": null,
+                    "due_on": "2026-01-15",
+                    "comments_count": 0,
+                    "app_url": "https://3.basecamp.com/999/buckets/2/todos/1",
+                    "assignees": [
+                      {
+                        "id": 1049715914,
+                        "name": "Victor Cooper",
+                        "avatar_url": "https://example.com/avatar"
+                      }
+                    ],
+                    "bucket": {
+                      "id": 2,
+                      "name": "The Leto Laptop",
+                      "app_url": "https://3.basecamp.com/999/projects/2"
+                    },
+                    "parent": {
+                      "id": 20,
+                      "title": "Hardware",
+                      "app_url": "https://3.basecamp.com/999/buckets/2/todolists/20"
+                    },
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "status": 200,
+        "body": [
+          {
+            "id": 2,
+            "name": "The Leto Laptop",
+            "app_url": "https://3.basecamp.com/999/projects/2",
+            "starred": true,
+            "lists": [
+              {
+                "id": 20,
+                "type": "Todolist",
+                "title": "Hardware: Prototype",
+                "app_url": "https://3.basecamp.com/999/buckets/2/todolists/20",
+                "assignments": [
+                  {
+                    "id": 3,
+                    "type": "todo",
+                    "content": "Program the flux capacitor 3",
+                    "completed": false,
+                    "has_description": false,
+                    "starts_on": null,
+                    "due_on": "2026-01-15",
+                    "comments_count": 0,
+                    "app_url": "https://3.basecamp.com/999/buckets/2/todos/3",
+                    "assignees": [
+                      {
+                        "id": 1049715914,
+                        "name": "Victor Cooper",
+                        "avatar_url": "https://example.com/avatar"
+                      }
+                    ],
+                    "bucket": {
+                      "id": 2,
+                      "name": "The Leto Laptop",
+                      "app_url": "https://3.basecamp.com/999/projects/2"
+                    },
+                    "parent": {
+                      "id": 20,
+                      "title": "Hardware",
+                      "app_url": "https://3.basecamp.com/999/buckets/2/todolists/20"
+                    },
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 2
+      },
+      {
+        "type": "requestQueryAbsent",
+        "path": "page",
+        "index": 0
+      },
+      {
+        "type": "requestPath",
+        "index": 1,
+        "expected": "/999/my/assignments/buckets.json"
+      },
+      {
+        "type": "requestQueryParam",
+        "index": 1,
+        "path": "page",
+        "expected": [
+          "eyJwYWdlIjoyfQ+/=="
+        ]
+      },
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "pagination",
+      "auto-follow",
+      "opaque-cursor"
+    ]
+  },
+  {
+    "name": "A page read hands back and follows an opaque page cursor",
+    "description": "The page sibling of a cursor-paged list returns the next link as its continuation and, given it back, sends the same cursor. The response carries no X-Total-Count. The page read last holds the project the first page ended in: one item, and no further page.",
+    "operation": "ListMyAssignmentsByProjectPage",
+    "method": "GET",
+    "path": "/my/assignments/buckets.json",
+    "followNext": 1,
+    "mockResponses": [
+      {
+        "status": 200,
+        "headers": {
+          "Link": "</999/my/assignments/buckets.json?page=eyJwYWdlIjoyfQ%2B%2F%3D%3D>; rel=\"next\""
+        },
+        "body": [
+          {
+            "id": 2,
+            "name": "The Leto Laptop",
+            "app_url": "https://3.basecamp.com/999/projects/2",
+            "starred": true,
+            "lists": [
+              {
+                "id": 20,
+                "type": "Todolist",
+                "title": "Hardware: Prototype",
+                "app_url": "https://3.basecamp.com/999/buckets/2/todolists/20",
+                "assignments": [
+                  {
+                    "id": 1,
+                    "type": "todo",
+                    "content": "Program the flux capacitor 1",
+                    "completed": false,
+                    "has_description": false,
+                    "starts_on": null,
+                    "due_on": "2026-01-15",
+                    "comments_count": 0,
+                    "app_url": "https://3.basecamp.com/999/buckets/2/todos/1",
+                    "assignees": [
+                      {
+                        "id": 1049715914,
+                        "name": "Victor Cooper",
+                        "avatar_url": "https://example.com/avatar"
+                      }
+                    ],
+                    "bucket": {
+                      "id": 2,
+                      "name": "The Leto Laptop",
+                      "app_url": "https://3.basecamp.com/999/projects/2"
+                    },
+                    "parent": {
+                      "id": 20,
+                      "title": "Hardware",
+                      "app_url": "https://3.basecamp.com/999/buckets/2/todolists/20"
+                    },
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": 5,
+            "name": "The Leto Laptop",
+            "app_url": "https://3.basecamp.com/999/projects/5",
+            "starred": true,
+            "lists": [
+              {
+                "id": 50,
+                "type": "Todolist",
+                "title": "Hardware: Prototype",
+                "app_url": "https://3.basecamp.com/999/buckets/5/todolists/50",
+                "assignments": [
+                  {
+                    "id": 2,
+                    "type": "todo",
+                    "content": "Program the flux capacitor 2",
+                    "completed": false,
+                    "has_description": false,
+                    "starts_on": null,
+                    "due_on": "2026-01-15",
+                    "comments_count": 0,
+                    "app_url": "https://3.basecamp.com/999/buckets/2/todos/2",
+                    "assignees": [
+                      {
+                        "id": 1049715914,
+                        "name": "Victor Cooper",
+                        "avatar_url": "https://example.com/avatar"
+                      }
+                    ],
+                    "bucket": {
+                      "id": 2,
+                      "name": "The Leto Laptop",
+                      "app_url": "https://3.basecamp.com/999/projects/2"
+                    },
+                    "parent": {
+                      "id": 20,
+                      "title": "Hardware",
+                      "app_url": "https://3.basecamp.com/999/buckets/2/todolists/20"
+                    },
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "status": 200,
+        "body": [
+          {
+            "id": 5,
+            "name": "The Leto Laptop",
+            "app_url": "https://3.basecamp.com/999/projects/5",
+            "starred": true,
+            "lists": [
+              {
+                "id": 50,
+                "type": "Todolist",
+                "title": "Hardware: Prototype",
+                "app_url": "https://3.basecamp.com/999/buckets/5/todolists/50",
+                "assignments": [
+                  {
+                    "id": 3,
+                    "type": "todo",
+                    "content": "Program the flux capacitor 3",
+                    "completed": false,
+                    "has_description": false,
+                    "starts_on": null,
+                    "due_on": "2026-01-15",
+                    "comments_count": 0,
+                    "app_url": "https://3.basecamp.com/999/buckets/2/todos/3",
+                    "assignees": [
+                      {
+                        "id": 1049715914,
+                        "name": "Victor Cooper",
+                        "avatar_url": "https://example.com/avatar"
+                      }
+                    ],
+                    "bucket": {
+                      "id": 2,
+                      "name": "The Leto Laptop",
+                      "app_url": "https://3.basecamp.com/999/projects/2"
+                    },
+                    "parent": {
+                      "id": 20,
+                      "title": "Hardware",
+                      "app_url": "https://3.basecamp.com/999/buckets/2/todolists/20"
+                    },
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 2
+      },
+      {
+        "type": "requestQueryAbsent",
+        "path": "page",
+        "index": 0
+      },
+      {
+        "type": "requestQueryParam",
+        "index": 1,
+        "path": "page",
+        "expected": [
+          "eyJwYWdlIjoyfQ+/=="
+        ]
+      },
+      {
+        "type": "responseMeta",
+        "path": "itemCount",
+        "expected": 1
+      },
+      {
+        "type": "responseMeta",
+        "path": "hasNext",
+        "expected": false
+      },
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "pagination",
+      "page-read",
+      "continuation",
+      "opaque-cursor"
+    ]
+  },
+  {
+    "name": "An operation whose URI fixes page=1 walks from the first page",
+    "description": "ListMyCompletedAssignments reads GetMyCompletedAssignments' route with page=1 fixed in its URI, which is what makes Basecamp page it. The first request sends page=1 once, and the walk then follows the next link's own page.",
+    "operation": "ListMyCompletedAssignments",
+    "method": "GET",
+    "path": "/my/assignments/completed.json",
+    "mockResponses": [
+      {
+        "status": 200,
+        "headers": {
+          "Link": "</999/my/assignments/completed.json?page=2>; rel=\"next\"",
+          "X-Total-Count": "2"
+        },
+        "body": [
+          {
+            "id": 1,
+            "type": "todo",
+            "content": "Program the flux capacitor 1",
+            "completed": true,
+            "has_description": false,
+            "starts_on": null,
+            "due_on": "2026-01-15",
+            "comments_count": 0,
+            "app_url": "https://3.basecamp.com/999/buckets/2/todos/1",
+            "assignees": [
+              {
+                "id": 1049715914,
+                "name": "Victor Cooper",
+                "avatar_url": "https://example.com/avatar"
+              }
+            ],
+            "bucket": {
+              "id": 2,
+              "name": "The Leto Laptop",
+              "app_url": "https://3.basecamp.com/999/projects/2"
+            },
+            "parent": {
+              "id": 20,
+              "title": "Hardware",
+              "app_url": "https://3.basecamp.com/999/buckets/2/todolists/20"
+            },
+            "children": []
+          }
+        ]
+      },
+      {
+        "status": 200,
+        "headers": {
+          "X-Total-Count": "2"
+        },
+        "body": [
+          {
+            "id": 2,
+            "type": "todo",
+            "content": "Program the flux capacitor 2",
+            "completed": true,
+            "has_description": false,
+            "starts_on": null,
+            "due_on": "2026-01-15",
+            "comments_count": 0,
+            "app_url": "https://3.basecamp.com/999/buckets/2/todos/2",
+            "assignees": [
+              {
+                "id": 1049715914,
+                "name": "Victor Cooper",
+                "avatar_url": "https://example.com/avatar"
+              }
+            ],
+            "bucket": {
+              "id": 2,
+              "name": "The Leto Laptop",
+              "app_url": "https://3.basecamp.com/999/projects/2"
+            },
+            "parent": {
+              "id": 20,
+              "title": "Hardware",
+              "app_url": "https://3.basecamp.com/999/buckets/2/todolists/20"
+            },
+            "children": []
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 2
+      },
+      {
+        "type": "requestPath",
+        "expected": "/999/my/assignments/completed.json"
+      },
+      {
+        "type": "requestQueryParam",
+        "index": 0,
+        "path": "page",
+        "expected": [
+          "1"
+        ]
+      },
+      {
+        "type": "requestPath",
+        "index": 1,
+        "expected": "/999/my/assignments/completed.json"
+      },
+      {
+        "type": "requestQueryParam",
+        "index": 1,
+        "path": "page",
+        "expected": [
+          "2"
+        ]
+      },
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "pagination",
+      "auto-follow",
+      "literal-query"
+    ]
   }
 ]

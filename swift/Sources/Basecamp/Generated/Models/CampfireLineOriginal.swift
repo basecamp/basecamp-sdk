@@ -2,8 +2,8 @@
 import Foundation
 import BasecampSDKCore
 import BasecampSharedPerson
-import BasecampSharedRecordingParent
 import BasecampSharedRecordingStatus
+import BasecampSharedRecordingType
 
 public struct CampfireLineOriginal: Codable, Sendable {
     public let appUrl: String

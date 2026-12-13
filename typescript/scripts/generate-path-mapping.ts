@@ -55,6 +55,7 @@ function resolveOpenAPIPath(): string {
 function parseOpenAPI(specPath: string): PathEntry[] {
   const spec: OpenAPISpec = JSON.parse(readFileSync(specPath, "utf-8"));
   const entries: PathEntry[] = [];
+  const literalQueryEntries: (PathEntry & { query: string })[] = [];
 
   // Through the shared walker, like every other path-item walk. Its own loop
   // skipped `parameters` by name and silently `continue`d past an operation with
@@ -66,16 +67,32 @@ function parseOpenAPI(specPath: string): PathEntry[] {
     for (const [method, details] of operationsOf<{ operationId: string }>(path, methods)) {
       // Add {accountId} prefix back - it was stripped by strip-account-id.ts.
       // A query literal the URI fixes (`...?ungroup=true`) is not part of the
-      // request path this table is looked up by, so it is dropped from the key.
-      const fullPath = `/{accountId}${path.split("?")[0]}`;
-      if (path.includes("?") && !literalQueryPaths.includes(path)) literalQueryPaths.push(path);
-
-      entries.push({
+      // request path this table is looked up by, so it is dropped from the key
+      // unless another operation holds that key (below).
+      const queryAt = path.indexOf("?");
+      const entry = {
         method: method.toUpperCase(),
-        path: fullPath,
+        path: `/{accountId}${queryAt === -1 ? path : path.slice(0, queryAt)}`,
         operationId: details.operationId,
-      });
+      };
+      if (queryAt === -1) {
+        entries.push(entry);
+      } else {
+        literalQueryEntries.push({ ...entry, query: path.slice(queryAt) });
+        if (!literalQueryPaths.includes(path)) literalQueryPaths.push(path);
+      }
     }
+  }
+
+  // Two operations can share a method and path when one fixes a query literal:
+  // ListMyCompletedAssignments reads GetMyCompletedAssignments' route with
+  // `?page=1`. The bare key stays with the operation whose whole path it is, and
+  // the other's key keeps its query, which the lookup tries first.
+  const taken = new Set(entries.map((entry) => `${entry.method}:${entry.path}`));
+  for (const entry of literalQueryEntries) {
+    const key = `${entry.method}:${entry.path}`;
+    entries.push(taken.has(key) ? { ...entry, path: entry.path + entry.query } : entry);
+    taken.add(key);
   }
 
   // Sort by path then method for consistent output

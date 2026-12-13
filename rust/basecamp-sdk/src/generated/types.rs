@@ -5403,11 +5403,26 @@ pub type ListMessageTypesResponseContent = Vec<MessageType>;
 /// `ListMessagesResponseContent`.
 pub type ListMessagesResponseContent = Vec<Message>;
 
+/// `ListMyAssigningsByProjectResponseContent`.
+pub type ListMyAssigningsByProjectResponseContent = Vec<MyAssignmentProject>;
+
+/// `ListMyAssignmentsByProjectResponseContent`.
+pub type ListMyAssignmentsByProjectResponseContent = Vec<MyAssignmentProject>;
+
 /// `ListMyBookmarksResponseContent`.
 pub type ListMyBookmarksResponseContent = Vec<Bookmark>;
 
+/// `ListMyCompletedAssigningsResponseContent`.
+pub type ListMyCompletedAssigningsResponseContent = Vec<MyAssignment>;
+
+/// `ListMyCompletedAssignmentsResponseContent`.
+pub type ListMyCompletedAssignmentsResponseContent = Vec<MyAssignment>;
+
 /// `ListMyDraftsResponseContent`.
 pub type ListMyDraftsResponseContent = Vec<Draft>;
+
+/// `ListMyOverdueAssigningsResponseContent`.
+pub type ListMyOverdueAssigningsResponseContent = Vec<MyAssignment>;
 
 /// `ListPeopleResponseContent`.
 pub type ListPeopleResponseContent = Vec<Person>;
@@ -5822,6 +5837,46 @@ pub struct MyAssignmentParent {
     /// `app_url`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub app_url: Option<String>,
+}
+
+/// One project's slice of a by-project assignment list. The same project can
+/// come again at the start of the next page with the rest of its lists; merge
+/// by `id`. Every key is emitted unconditionally, so all are required.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct MyAssignmentProject {
+    /// `id`.
+    pub id: i64,
+    /// `name`.
+    pub name: String,
+    /// `app_url`.
+    pub app_url: String,
+    /// Whether the current user starred the project. Always false for an agent.
+    pub starred: bool,
+    /// `lists`.
+    pub lists: Vec<MyAssignmentProjectList>,
+}
+
+/// One list's slice of a project's assignments. The same list can come again
+/// at the start of the next page with the rest of its assignments; merge by
+/// `id`, not by `title`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct MyAssignmentProjectList {
+    /// `id`.
+    pub id: i64,
+    /// What `id` is: `Todolist` for a to-do list or a group in one, `Todoset`
+    /// for to-dos outside any list, `Kanban::Triage`, `Kanban::NotNowColumn`,
+    /// `Kanban::Column` or `Kanban::DoneColumn` for a card table column, or
+    /// `Kanban::OnHold` for a column's on hold section.
+    pub r#type: RecordingType,
+    /// The heading My Tasks shows: `List`, `List: Group` or
+    /// `Card table: Column`.
+    pub title: String,
+    /// `app_url`.
+    pub app_url: String,
+    /// `assignments`.
+    pub assignments: Vec<MyAssignment>,
 }
 
 /// The per-user notebook note (wire type Notebook::Note). Before the first

@@ -812,6 +812,22 @@ class OperationMapper
       )
     when "ListMyBookmarks"
       @account.bookmarks.list_my_bookmarks.to_a
+    when "ListMyAssignmentsByProject"
+      @account.my_assignments.list_my_assignments_by_project.to_a
+    when "ListMyAssigningsByProject"
+      @account.my_assignments.list_my_assignings_by_project.to_a
+    when "ListMyOverdueAssignings"
+      @account.my_assignments.list_my_overdue_assignings.to_a
+    when "ListMyCompletedAssignings"
+      @account.my_assignments.list_my_completed_assignings.to_a
+    when "ListMyCompletedAssignments"
+      @account.my_assignments.list_my_completed_assignments.to_a
+    # By-project lists page by an opaque cursor, so there is no first page to pin.
+    when "ListMyAssignmentsByProjectPage"
+      last = follow_pages(continuation, follow_next) do |c, _first|
+        @account.my_assignments.list_my_assignments_by_project_page(continuation: c)
+      end
+      summarize_page(last)
     when "ListMyDrafts"
       @account.drafts.list_my_drafts.to_a
     when "GetMyNote"
