@@ -1560,7 +1560,7 @@ export function normalizeUrlPath(url: string): string {
   // Note: Some paths have context-dependent placeholders, but we use consistent
   // placeholders that match our PATH_TO_OPERATION entries
   const idMapping: Record<string, string> = {
-    buckets: "{bucketId}",  // every bucket-scoped route names it {bucketId}
+    buckets: "{bucketId}",  // every bucket-scoped route but admissions (below) names it {bucketId}
     projects: "{projectId}",
     templates: "{templateId}",
     card_tables: "{cardTableId}",
@@ -1639,6 +1639,9 @@ export function normalizeUrlPath(url: string): string {
       // First numeric segment is always the accountId
       if (isFirstSegment) {
         normalized.push("{accountId}");
+      } else if (prevSegment === "buckets" && segments[i + 1] === "admissions") {
+        // Only a project has admissions, so JoinProject names its bucket {projectId}.
+        normalized.push("{projectId}");
       } else {
         const placeholder = prevSegment ? idMapping[prevSegment] : undefined;
         normalized.push(placeholder ?? "{id}");
