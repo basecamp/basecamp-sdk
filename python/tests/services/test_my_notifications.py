@@ -186,6 +186,18 @@ class TestSettings:
             Client(access_token="t").for_account("12345").my_notifications.get_my_notification_settings()
 
     @respx.mock
+    def test_update_bad_request(self):
+        from basecamp.errors import ValidationError
+
+        respx.put(SETTINGS).mock(return_value=httpx.Response(400, json={"status": 400, "error": "Bad Request"}))
+
+        account = Client(access_token="t").for_account("12345")
+        with pytest.raises(ValidationError) as caught:
+            account.my_notifications.update_my_notification_settings(sort_pings_first=True)
+
+        assert caught.value.http_status == 400
+
+    @respx.mock
     def test_update_sends_false(self):
         route = respx.put(SETTINGS).mock(
             return_value=httpx.Response(200, json=_settings_fixture("settings_snoozed.json"))

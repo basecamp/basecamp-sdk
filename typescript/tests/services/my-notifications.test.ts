@@ -59,6 +59,19 @@ describe("MyNotificationsService", () => {
       expect(settings.sort_pings_first).toBe(false);
     });
 
+    it("rejects an update with validation on a 400", async () => {
+      server.use(
+        http.put(`${BASE_URL}/my/notifications.json`, () =>
+          HttpResponse.json({ status: 400, error: "Bad Request" }, { status: 400 })
+        )
+      );
+
+      await expect(client.myNotifications.updateMyNotificationSettings({ sortPingsFirst: true })).rejects.toMatchObject({
+        code: "validation",
+        httpStatus: 400,
+      });
+    });
+
     it("rejects with auth_required on a 401", async () => {
       server.use(http.get(`${BASE_URL}/my/notifications.json`, () => new HttpResponse(null, { status: 401 })));
 

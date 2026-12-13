@@ -71,6 +71,17 @@ class MyNotificationsServiceTest < Minitest::Test
     assert_raises(Basecamp::AuthError) { @account.my_notifications.get_my_notification_settings }
   end
 
+  def test_update_settings_raises_on_400
+    stub_request(:put, "https://3.basecampapi.com/12345/my/notifications.json")
+      .to_return(status: 400, body: { status: 400, error: "Bad Request" }.to_json, headers: { "Content-Type" => "application/json" })
+
+    error = assert_raises(Basecamp::ValidationError) do
+      @account.my_notifications.update_my_notification_settings(sort_pings_first: true)
+    end
+
+    assert_equal 400, error.http_status
+  end
+
   def test_update_settings_sends_false
     stub = stub_request(:put, "https://3.basecampapi.com/12345/my/notifications.json")
       .with(body: { "sort_pings_first" => false }.to_json)
