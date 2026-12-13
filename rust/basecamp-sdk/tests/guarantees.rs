@@ -154,12 +154,12 @@ fn the_route_table_is_complete_and_consistent() {
         .iter()
         .filter(|route| route.metadata.idempotent)
         .count();
-    assert_eq!(idempotent, 116);
+    assert_eq!(idempotent, 118);
     let readonly = ROUTES
         .iter()
         .filter(|route| route.metadata.readonly)
         .count();
-    assert_eq!(readonly, 151);
+    assert_eq!(readonly, 152);
     let paginated = ROUTES
         .iter()
         .filter(|route| {

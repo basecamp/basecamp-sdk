@@ -709,7 +709,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * @description Assign a card to one person, in place of everyone assigned now.
+         * @description Assign a card to one person, replacing its assignees and notifying the new one.
          *
          *     Returns the updated card. The person replaces all current assignees; to keep
          *     the others, or to leave the card with nobody, send the whole list as

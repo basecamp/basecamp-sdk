@@ -35,7 +35,7 @@ interface CardsApi {
         throw NotImplementedError("CardsApi.updateVerbatim is not faked: override it in your fake")
 
     /**
-     * Assign a card to one person, in place of everyone assigned now.
+     * Assign a card to one person, replacing its assignees and notifying the new one.
      * @param cardId The card ID
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
@@ -162,7 +162,7 @@ open class CardsService(client: AccountClient) : BaseService(client), CardsApi {
     }
 
     /**
-     * Assign a card to one person, in place of everyone assigned now.
+     * Assign a card to one person, replacing its assignees and notifying the new one.
      * @param cardId The card ID
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes

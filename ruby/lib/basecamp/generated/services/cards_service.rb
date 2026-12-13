@@ -34,7 +34,7 @@ module Basecamp
         end
       end
 
-      # Assign a card to one person, in place of everyone assigned now.
+      # Assign a card to one person, replacing its assignees and notifying the new one.
       # @param card_id [Integer] card id ID
       # @param assignee_id [String] The id of the person to assign, as a string, or `me` for the current
       #   person. Replaces everyone assigned to the card now.

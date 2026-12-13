@@ -177,7 +177,7 @@ export class CardsService extends BaseService {
   }
 
   /**
-   * Assign a card to one person, in place of everyone assigned now.
+   * Assign a card to one person, replacing its assignees and notifying the new one.
    * @param cardId - The card ID
    * @param req - Card request parameters
    * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)

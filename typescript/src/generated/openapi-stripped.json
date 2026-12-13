@@ -4841,7 +4841,7 @@
     },
     "/card_tables/cards/{cardId}/assignments.json": {
       "post": {
-        "description": "Assign a card to one person, in place of everyone assigned now.\n\nReturns the updated card. The person replaces all current assignees; to keep\nthe others, or to leave the card with nobody, send the whole list as\nUpdateCard's `assignee_ids`. Someone newly assigned is notified, with no way\nto turn that off here (UpdateCard notifies only when `notify` is true), except\nwhen they assign themselves. Assigning the person who is already the only\nassignee changes nothing and notifies nobody, so a repeat is harmless.\n\nA person who isn't on the card's project and couldn't join it answers 404,\nas does a card the current person can't see.",
+        "description": "Assign a card to one person, replacing its assignees and notifying the new one.\n\nReturns the updated card. The person replaces all current assignees; to keep\nthe others, or to leave the card with nobody, send the whole list as\nUpdateCard's `assignee_ids`. Someone newly assigned is notified, with no way\nto turn that off here (UpdateCard notifies only when `notify` is true), except\nwhen they assign themselves. Assigning the person who is already the only\nassignee changes nothing and notifies nobody, so a repeat is harmless.\n\nA person who isn't on the card's project and couldn't join it answers 404,\nas does a card the current person can't see.",
         "operationId": "AssignCard",
         "requestBody": {
           "content": {
