@@ -192,9 +192,13 @@ jq -r '.operations | to_entries[] | select(.value.idempotent == true or .value.r
 # Device registration (+4 ops, internal): UpdateDevice's PUT and DeleteDevice's
 # DELETE converge (+1 each); GetDevice is a readonly read (+1 union only);
 # CreateDevice upserts with no unique index behind it, so it is neither.
+# Card assignment and notification settings (+3 ops): AssignCard's POST replaces
+# the assignees and notifies only someone newly assigned, so a repeat changes
+# nothing and notifies nobody (+1 each); UpdateMyNotificationSettings is a PUT
+# (+1 each); GetMyNotificationSettings is a readonly read (+1 union only).
 # To-do list groups (+1 op): UpdateTodolistGroup's PUT converges (+1 each).
-expected_idempotent=117
-expected_union=268
+expected_idempotent=119
+expected_union=271
 nIdempotent=$(wc -l < "$WORK/idempotentSet" | tr -d ' ')
 nUnion=$(wc -l < "$WORK/unionSet" | tr -d ' ')
 echo "    source of truth: $nIdempotent idempotent, $nUnion idempotent∪readonly"

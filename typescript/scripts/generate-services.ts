@@ -207,7 +207,7 @@ const SERVICE_SPLITS: Record<string, Record<string, string[]>> = {
   },
   "Card Tables": {
     CardTables: ["GetCardTable"],
-    Cards: ["GetCard", "UpdateCard", "MoveCard", "CreateCard", "ListCards"],
+    Cards: ["GetCard", "UpdateCard", "MoveCard", "AssignCard", "CreateCard", "ListCards"],
     CardColumns: [
       "GetCardColumn", "UpdateCardColumn", "SetCardColumnColor",
       "EnableCardColumnOnHold", "DisableCardColumnOnHold",
@@ -318,6 +318,8 @@ const RESOURCE_TYPE_OVERRIDES: Record<string, string> = {
   MoveRecording: "recording",
   CopyRecording: "recording",
   UpdateHillChartSettings: "hill_chart",
+  // "Assign" is not a verb pattern; the assignee is card state.
+  AssignCard: "card",
   // The whole family reports "bookmark"; the inferred "my_bookmark" would
   // split the list operation into its own telemetry category.
   ListMyBookmarks: "bookmark",
@@ -466,6 +468,7 @@ const METHOD_NAME_OVERRIDES: Record<string, string> = {
   CreateMessage: "create",
   ListMessages: "list",
   PinMessage: "pin",
+  AssignCard: "assign",
   UnpinMessage: "unpin",
   GetMessageBoard: "get",
   GetMessageType: "get",

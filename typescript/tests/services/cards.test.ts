@@ -81,6 +81,31 @@ describe("CardsService", () => {
     });
   });
 
+  describe("assign", () => {
+    it("sends the assignee and returns the updated card", async () => {
+      let captured: unknown;
+      server.use(
+        http.post(`${BASE_URL}/card_tables/cards/42/assignments.json`, async ({ request }) => {
+          captured = await request.json();
+          return HttpResponse.json(sampleCard(42));
+        })
+      );
+
+      const card = await client.cards.assign(42, { assigneeId: "me" });
+
+      expect(captured).toEqual({ assignee_id: "me" });
+      expect(card.id).toBe(42);
+    });
+
+    it("rejects with not_found for someone who can't join the project", async () => {
+      server.use(
+        http.post(`${BASE_URL}/card_tables/cards/42/assignments.json`, () => new HttpResponse(null, { status: 404 }))
+      );
+
+      await expect(client.cards.assign(42, { assigneeId: "7" })).rejects.toMatchObject({ code: "not_found" });
+    });
+  });
+
   describe("create", () => {
     it("should create a card with title", async () => {
       const columnId = 200;

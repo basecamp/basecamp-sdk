@@ -49,6 +49,26 @@ pub static ARCHIVE_RECORDING: Route = Route {
     metadata: &metadata::ARCHIVE_RECORDING,
 };
 
+/// `POST /card_tables/cards/{cardId}/assignments.json`.
+pub static ASSIGN_CARD: Route = Route {
+    id: "AssignCard",
+    service: "Cards",
+    method: Method::POST,
+    path: "/card_tables/cards/{cardId}/assignments.json",
+    pattern: "/card_tables/cards/{cardId}/assignments",
+    resource_type: "card",
+    params: &[RouteParam {
+        name: "cardId",
+        kind: ParamKind::Int64,
+    }],
+    body: BodyKind::Json,
+    response: Representation::Json,
+    pagination: Pagination::None,
+    write: None,
+    deprecated: false,
+    metadata: &metadata::ASSIGN_CARD,
+};
+
 /// `PUT /my/bookmarks/{readableSgid}.json`.
 pub static BOOKMARK_READABLE: Route = Route {
     id: "BookmarkReadable",
@@ -2856,6 +2876,23 @@ pub static GET_MY_NOTE: Route = Route {
     write: None,
     deprecated: false,
     metadata: &metadata::GET_MY_NOTE,
+};
+
+/// `GET /my/notifications.json`.
+pub static GET_MY_NOTIFICATION_SETTINGS: Route = Route {
+    id: "GetMyNotificationSettings",
+    service: "MyNotifications",
+    method: Method::GET,
+    path: "/my/notifications.json",
+    pattern: "/my/notifications",
+    resource_type: "my_notification_setting",
+    params: &[],
+    body: BodyKind::None,
+    response: Representation::Json,
+    pagination: Pagination::None,
+    write: None,
+    deprecated: false,
+    metadata: &metadata::GET_MY_NOTIFICATION_SETTINGS,
 };
 
 /// `GET /my/readings.json`.
@@ -6219,6 +6256,23 @@ pub static UPDATE_MY_NOTE: Route = Route {
     metadata: &metadata::UPDATE_MY_NOTE,
 };
 
+/// `PUT /my/notifications.json`.
+pub static UPDATE_MY_NOTIFICATION_SETTINGS: Route = Route {
+    id: "UpdateMyNotificationSettings",
+    service: "MyNotifications",
+    method: Method::PUT,
+    path: "/my/notifications.json",
+    pattern: "/my/notifications",
+    resource_type: "my_notification_setting",
+    params: &[],
+    body: BodyKind::Json,
+    response: Representation::Json,
+    pagination: Pagination::None,
+    write: None,
+    deprecated: false,
+    metadata: &metadata::UPDATE_MY_NOTIFICATION_SETTINGS,
+};
+
 /// `PUT /my/preferences.json`.
 pub static UPDATE_MY_PREFERENCES: Route = Route {
     id: "UpdateMyPreferences",
@@ -6676,6 +6730,7 @@ pub static UPLOAD_DIRECT_UPLOAD: Route = Route {
 pub static ROUTES: &[&Route] = &[
     &ARCHIVE_PROJECT,
     &ARCHIVE_RECORDING,
+    &ASSIGN_CARD,
     &BOOKMARK_READABLE,
     &COMPLETE_SUBTASK,
     &COMPLETE_TODO,
@@ -6813,6 +6868,7 @@ pub static ROUTES: &[&Route] = &[
     &GET_MY_COMPLETED_ASSIGNMENTS,
     &GET_MY_DUE_ASSIGNMENTS,
     &GET_MY_NOTE,
+    &GET_MY_NOTIFICATION_SETTINGS,
     &GET_MY_NOTIFICATIONS,
     &GET_MY_PREFERENCES,
     &GET_MY_PROFILE,
@@ -6975,6 +7031,7 @@ pub static ROUTES: &[&Route] = &[
     &UPDATE_MESSAGE_TYPE,
     &UPDATE_MY_AVATAR,
     &UPDATE_MY_NOTE,
+    &UPDATE_MY_NOTIFICATION_SETTINGS,
     &UPDATE_MY_PREFERENCES,
     &UPDATE_MY_PROFILE,
     &UPDATE_PROJECT,

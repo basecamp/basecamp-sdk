@@ -62,7 +62,7 @@ SERVICE_SPLITS: dict[str, dict[str, list[str]]] = {
     },
     "Card Tables": {
         "CardTables": ["GetCardTable"],
-        "Cards": ["GetCard", "UpdateCard", "MoveCard", "CreateCard", "ListCards"],
+        "Cards": ["GetCard", "UpdateCard", "MoveCard", "AssignCard", "CreateCard", "ListCards"],
         "CardColumns": [
             "GetCardColumn", "UpdateCardColumn", "SetCardColumnColor",
             "EnableCardColumnOnHold", "DisableCardColumnOnHold",
@@ -242,6 +242,7 @@ METHOD_NAME_OVERRIDES = {
     "CreateMessage": "create",
     "ListMessages": "list",
     "PinMessage": "pin",
+    "AssignCard": "assign",
     "UnpinMessage": "unpin",
     "GetMessageBoard": "get",
     "GetMessageType": "get",

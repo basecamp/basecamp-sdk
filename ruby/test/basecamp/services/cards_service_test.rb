@@ -207,4 +207,19 @@ class CardsServiceTest < Minitest::Test
 
     assert_nil result
   end
+
+  def test_assign_sends_the_assignee_and_returns_the_card
+    stub_post("/12345/card_tables/cards/200/assignments.json", response_body: sample_card(id: 200))
+
+    card = @account.cards.assign(card_id: 200, assignee_id: "me")
+
+    assert_equal 200, card["id"]
+    assert_requested :post, "#{BASE_URL}/12345/card_tables/cards/200/assignments.json", body: { "assignee_id" => "me" }.to_json
+  end
+
+  def test_assign_raises_not_found_for_someone_who_cannot_join
+    stub_request(:post, "#{BASE_URL}/12345/card_tables/cards/200/assignments.json").to_return(status: 404)
+
+    assert_raises(Basecamp::NotFoundError) { @account.cards.assign(card_id: 200, assignee_id: "7") }
+  end
 end

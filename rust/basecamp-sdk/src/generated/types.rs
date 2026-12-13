@@ -210,6 +210,27 @@ impl<'de> Deserialize<'de> for AdmissionsPolicy {
     }
 }
 
+/// The `AssignCardRequestContent` shape of the Basecamp API.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AssignCardRequestContent {
+    /// The id of the person to assign, as a string, or `me` for the current
+    /// person. Replaces everyone assigned to the card now.
+    pub assignee_id: String,
+}
+
+impl AssignCardRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    /// A `String` member accepts anything `Into<String>`.
+    pub fn new(assignee_id: impl Into<String>) -> Self {
+        Self {
+            assignee_id: assignee_id.into(),
+        }
+    }
+}
+
+/// `AssignCardResponseContent`.
+pub type AssignCardResponseContent = Card;
+
 /// The `BadRequestErrorResponseContent` shape of the Basecamp API.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
@@ -4648,6 +4669,9 @@ pub type GetMyDueAssignmentsResponseContent = Vec<MyAssignment>;
 /// `GetMyNoteResponseContent`.
 pub type GetMyNoteResponseContent = MyNote;
 
+/// `GetMyNotificationSettingsResponseContent`.
+pub type GetMyNotificationSettingsResponseContent = NotificationSettings;
+
 /// The `GetMyNotificationsResponseContent` shape of the Basecamp API.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
@@ -6129,6 +6153,119 @@ impl Notification {
         self.subscription_url
             .as_deref()
             .map(crate::links::SubscriptionLink::new)
+    }
+}
+
+/// The current user's notification settings.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct NotificationSettings {
+    /// `state`.
+    pub state: NotificationSettingsState,
+    /// Whether unread badges leave out the count.
+    pub hide_badge_counts: bool,
+    /// Whether Pings sort above other notifications.
+    pub sort_pings_first: bool,
+    /// Seconds until `refresh_at`, rounded up. Sent only with it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refresh_in: Option<i32>,
+    /// When the current snooze or off-hours period ends, and so when to read the
+    /// settings again. Absent when neither is running.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refresh_at: Option<DateTime>,
+}
+
+/// Whether a person's notifications are on, and if not, why. Values from bc3
+/// app/models/user/notifications_setting.rb (`#state`).
+/// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+/// keeps its exact string, and is sent back unchanged.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum NotificationSettingsState {
+    /// `on`.
+    On,
+    /// `snoozed`.
+    Snoozed,
+    /// `off_by_choice`.
+    OffByChoice,
+    /// `off_by_schedule`.
+    OffBySchedule,
+    /// `off_de_facto`.
+    OffDeFacto,
+    /// A value this SDK does not know, kept as the API sent it so a read-modify-write
+    /// round-trips it.
+    Unknown(String),
+}
+
+impl NotificationSettingsState {
+    /// The value as the API spells it.
+    pub fn as_str(&self) -> &str {
+        match self {
+            NotificationSettingsState::On => "on",
+            NotificationSettingsState::Snoozed => "snoozed",
+            NotificationSettingsState::OffByChoice => "off_by_choice",
+            NotificationSettingsState::OffBySchedule => "off_by_schedule",
+            NotificationSettingsState::OffDeFacto => "off_de_facto",
+            NotificationSettingsState::Unknown(value) => value,
+        }
+    }
+
+    /// Whether this is a value the SDK knows: false only for `Unknown`. Every declared
+    /// value decodes, and converts, to its own variant, so an `Unknown` holding a declared
+    /// spelling arises only by building one by hand.
+    pub fn is_known(&self) -> bool {
+        !matches!(self, NotificationSettingsState::Unknown(_))
+    }
+}
+
+impl From<&str> for NotificationSettingsState {
+    fn from(value: &str) -> Self {
+        match value {
+            "on" => NotificationSettingsState::On,
+            "snoozed" => NotificationSettingsState::Snoozed,
+            "off_by_choice" => NotificationSettingsState::OffByChoice,
+            "off_by_schedule" => NotificationSettingsState::OffBySchedule,
+            "off_de_facto" => NotificationSettingsState::OffDeFacto,
+            other => NotificationSettingsState::Unknown(other.to_string()),
+        }
+    }
+}
+
+impl From<String> for NotificationSettingsState {
+    fn from(value: String) -> Self {
+        match value.as_str() {
+            "on" => NotificationSettingsState::On,
+            "snoozed" => NotificationSettingsState::Snoozed,
+            "off_by_choice" => NotificationSettingsState::OffByChoice,
+            "off_by_schedule" => NotificationSettingsState::OffBySchedule,
+            "off_de_facto" => NotificationSettingsState::OffDeFacto,
+            _ => NotificationSettingsState::Unknown(value),
+        }
+    }
+}
+
+impl Default for NotificationSettingsState {
+    /// The empty, unknown value (`""`), not any value the API declares.
+    fn default() -> Self {
+        Self::Unknown(String::new())
+    }
+}
+
+impl std::fmt::Display for NotificationSettingsState {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl Serialize for NotificationSettingsState {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.as_str())
+    }
+}
+
+impl<'de> Deserialize<'de> for NotificationSettingsState {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        Ok(Self::from(String::deserialize(deserializer)?))
     }
 }
 
@@ -11174,6 +11311,23 @@ impl UpdateMyNoteRequestContent {
 
 /// `UpdateMyNoteResponseContent`.
 pub type UpdateMyNoteResponseContent = MyNote;
+
+/// The `UpdateMyNotificationSettingsRequestContent` shape of the Basecamp API.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct UpdateMyNotificationSettingsRequestContent {
+    /// Whether Pings sort above other notifications.
+    pub sort_pings_first: bool,
+}
+
+impl UpdateMyNotificationSettingsRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    pub fn new(sort_pings_first: bool) -> Self {
+        Self { sort_pings_first }
+    }
+}
+
+/// `UpdateMyNotificationSettingsResponseContent`.
+pub type UpdateMyNotificationSettingsResponseContent = NotificationSettings;
 
 /// The `UpdateMyPreferencesRequestContent` shape of the Basecamp API.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

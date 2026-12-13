@@ -46,12 +46,14 @@ public struct MyNotificationsMyNotificationOptions: Sendable {
 public protocol MyNotificationsServiceProtocol: Sendable {
     func bubbleUps(options: BubbleUpsMyNotificationOptions?, requestOptions: RequestOptions) async throws -> ListResult<BasecampNotification>
     func bubbleUpsPage(options: BubbleUpsPageMyNotificationOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<BasecampNotification>
+    func myNotificationSettings(requestOptions: RequestOptions) async throws -> NotificationSettings
     func myNotifications(options: MyNotificationsMyNotificationOptions?, requestOptions: RequestOptions) async throws -> GetMyNotificationsResponseContent
     func markAsRead(req: MarkAsReadRequest, requestOptions: RequestOptions) async throws
     func markReadableRead(readableSgid: String, requestOptions: RequestOptions) async throws
     func markReadableReadByLink(_ link: UnreadLink, requestOptions: RequestOptions) async throws
     func markReadableUnread(readableSgid: String, requestOptions: RequestOptions) async throws
     func markReadableUnreadByLink(_ link: UnreadLink, requestOptions: RequestOptions) async throws
+    func updateMyNotificationSettings(req: UpdateMyNotificationSettingsRequest, requestOptions: RequestOptions) async throws -> NotificationSettings
 }
 
 extension MyNotificationsServiceProtocol {
@@ -85,6 +87,9 @@ extension MyNotificationsServiceProtocol {
     public func bubbleUpsPage(continuation: String?, requestOptions: RequestOptions) async throws -> Page<BasecampNotification> {
         return try await bubbleUpsPage(options: nil, continuation: continuation, requestOptions: requestOptions)
     }
+    public func myNotificationSettings() async throws -> NotificationSettings {
+        return try await myNotificationSettings(requestOptions: .init())
+    }
     public func myNotifications() async throws -> GetMyNotificationsResponseContent {
         return try await myNotifications(options: nil, requestOptions: .init())
     }
@@ -109,6 +114,9 @@ extension MyNotificationsServiceProtocol {
     public func markReadableUnreadByLink(_ link: UnreadLink) async throws {
         try await markReadableUnreadByLink(link, requestOptions: .init())
     }
+    public func updateMyNotificationSettings(req: UpdateMyNotificationSettingsRequest) async throws -> NotificationSettings {
+        return try await updateMyNotificationSettings(req: req, requestOptions: .init())
+    }
 }
 
 extension MyNotificationsServiceProtocol where Self: BasecampFake {
@@ -117,6 +125,9 @@ extension MyNotificationsServiceProtocol where Self: BasecampFake {
     }
     public func bubbleUpsPage(options: BubbleUpsPageMyNotificationOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<BasecampNotification> {
         throw NotFakedError(service: "MyNotificationsService", method: "bubbleUpsPage", requirement: "bubbleUpsPage(options:continuation:requestOptions:)")
+    }
+    public func myNotificationSettings(requestOptions: RequestOptions) async throws -> NotificationSettings {
+        throw NotFakedError(service: "MyNotificationsService", method: "myNotificationSettings", requirement: "myNotificationSettings(requestOptions:)")
     }
     public func myNotifications(options: MyNotificationsMyNotificationOptions?, requestOptions: RequestOptions) async throws -> GetMyNotificationsResponseContent {
         throw NotFakedError(service: "MyNotificationsService", method: "myNotifications", requirement: "myNotifications(options:requestOptions:)")
@@ -135,6 +146,9 @@ extension MyNotificationsServiceProtocol where Self: BasecampFake {
     }
     public func markReadableUnreadByLink(_ link: UnreadLink, requestOptions: RequestOptions) async throws {
         throw NotFakedError(service: "MyNotificationsService", method: "markReadableUnreadByLink", requirement: "markReadableUnreadByLink(_:requestOptions:)")
+    }
+    public func updateMyNotificationSettings(req: UpdateMyNotificationSettingsRequest, requestOptions: RequestOptions) async throws -> NotificationSettings {
+        throw NotFakedError(service: "MyNotificationsService", method: "updateMyNotificationSettings", requirement: "updateMyNotificationSettings(req:requestOptions:)")
     }
 }
 
@@ -172,6 +186,16 @@ public final class MyNotificationsService: BaseService, @unchecked Sendable {
             queryItems: queryItems.isEmpty ? nil : queryItems,
             continuation: continuation,
             retryConfig: Metadata.retryConfig(for: "GetBubbleUps"),
+            requestOptions: requestOptions
+        )
+    }
+
+    public func myNotificationSettings(requestOptions: RequestOptions = .init()) async throws -> NotificationSettings {
+        return try await request(
+            OperationInfo(service: "MyNotifications", operation: "GetMyNotificationSettings", resourceType: "my_notification_setting", isMutation: false),
+            method: "GET",
+            path: "/my/notifications.json",
+            retryConfig: Metadata.retryConfig(for: "GetMyNotificationSettings"),
             requestOptions: requestOptions
         )
     }
@@ -248,6 +272,17 @@ public final class MyNotificationsService: BaseService, @unchecked Sendable {
             method: "POST",
             path: url,
             retryConfig: Metadata.retryConfig(for: "MarkReadableUnread"),
+            requestOptions: requestOptions
+        )
+    }
+
+    public func updateMyNotificationSettings(req: UpdateMyNotificationSettingsRequest, requestOptions: RequestOptions = .init()) async throws -> NotificationSettings {
+        return try await request(
+            OperationInfo(service: "MyNotifications", operation: "UpdateMyNotificationSettings", resourceType: "my_notification_setting", isMutation: true),
+            method: "PUT",
+            path: "/my/notifications.json",
+            body: req,
+            retryConfig: Metadata.retryConfig(for: "UpdateMyNotificationSettings"),
             requestOptions: requestOptions
         )
     }

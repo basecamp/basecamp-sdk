@@ -733,6 +733,27 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
                     .await,
             )
         }
+        "AssignCard" => {
+            let request = basecamp_sdk::models::AssignCardRequestContent::new(string_param(
+                body,
+                "assignee_id",
+            ));
+            unit(account.cards().assign(id("cardId"), &request).await)
+        }
+        "GetMyNotificationSettings" => {
+            unit(account.my_notifications().my_notification_settings().await)
+        }
+        "UpdateMyNotificationSettings" => {
+            let request = basecamp_sdk::models::UpdateMyNotificationSettingsRequestContent::new(
+                optional_bool_param(body, "sort_pings_first").unwrap_or(true),
+            );
+            unit(
+                account
+                    .my_notifications()
+                    .update_my_notification_settings(&request)
+                    .await,
+            )
+        }
         "GetNavigationPings" => {
             let params = internal::GetNavigationPingsParams::default();
             unit(account.internal().navigation_pings(&params).await)

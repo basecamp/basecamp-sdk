@@ -36,7 +36,7 @@ export interface MetadataOutput {
 const metadata: MetadataOutput = {
   "$schema": "https://basecamp.com/schemas/sdk-metadata.json",
   "version": "1.0.0",
-  "generated": "2026-12-13T08:15:43.866Z",
+  "generated": "2026-12-13T09:21:32.133Z",
   "operations": {
     "GetAccount": {
       "retry": {
@@ -659,6 +659,20 @@ const metadata: MetadataOutput = {
       }
     },
     "UpdateCard": {
+      "retry": {
+        "maxAttempts": 3,
+        "baseDelayMs": 1000,
+        "backoff": "exponential",
+        "retryOn": [
+          429,
+          503
+        ]
+      },
+      "idempotent": {
+        "natural": true
+      }
+    },
+    "AssignCard": {
       "retry": {
         "maxAttempts": 3,
         "baseDelayMs": 1000,
@@ -1897,6 +1911,31 @@ const metadata: MetadataOutput = {
       }
     },
     "UpdateMyNote": {
+      "retry": {
+        "maxAttempts": 3,
+        "baseDelayMs": 1000,
+        "backoff": "exponential",
+        "retryOn": [
+          429,
+          503
+        ]
+      },
+      "idempotent": {
+        "natural": true
+      }
+    },
+    "GetMyNotificationSettings": {
+      "retry": {
+        "maxAttempts": 3,
+        "baseDelayMs": 1000,
+        "backoff": "exponential",
+        "retryOn": [
+          429,
+          503
+        ]
+      }
+    },
+    "UpdateMyNotificationSettings": {
       "retry": {
         "maxAttempts": 3,
         "baseDelayMs": 1000,

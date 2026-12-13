@@ -152,3 +152,77 @@ class TestMarkReadable:
         await account.my_notifications.mark_readable_read(readable_sgid=SGID)
 
         assert unread.call_count == 1 and read.call_count == 1
+
+
+SETTINGS = "https://3.basecampapi.com/12345/my/notifications.json"
+
+
+class TestSettings:
+    @respx.mock
+    def test_reads_them_with_no_snooze_running(self):
+        respx.get(SETTINGS).mock(return_value=httpx.Response(200, json=_settings_fixture("settings.json")))
+
+        settings = Client(access_token="t").for_account("12345").my_notifications.get_my_notification_settings()
+
+        assert (settings["state"], settings["hide_badge_counts"], settings["sort_pings_first"]) == ("on", False, True)
+        assert "refresh_at" not in settings
+
+    @respx.mock
+    def test_reads_when_a_snooze_ends(self):
+        respx.get(SETTINGS).mock(return_value=httpx.Response(200, json=_settings_fixture("settings_snoozed.json")))
+
+        settings = Client(access_token="t").for_account("12345").my_notifications.get_my_notification_settings()
+
+        assert (settings["state"], settings["refresh_in"]) == ("snoozed", 5400)
+        assert settings["refresh_at"] == "2026-12-01T15:30:00.000Z"
+
+    @respx.mock
+    def test_unauthorized(self):
+        from basecamp.errors import AuthError
+
+        respx.get(SETTINGS).mock(return_value=httpx.Response(401))
+
+        with pytest.raises(AuthError):
+            Client(access_token="t").for_account("12345").my_notifications.get_my_notification_settings()
+
+    @respx.mock
+    def test_update_bad_request(self):
+        from basecamp.errors import ValidationError
+
+        respx.put(SETTINGS).mock(return_value=httpx.Response(400, json={"status": 400, "error": "Bad Request"}))
+
+        account = Client(access_token="t").for_account("12345")
+        with pytest.raises(ValidationError) as caught:
+            account.my_notifications.update_my_notification_settings(sort_pings_first=True)
+
+        assert caught.value.http_status == 400
+
+    @respx.mock
+    def test_update_sends_false(self):
+        route = respx.put(SETTINGS).mock(
+            return_value=httpx.Response(200, json=_settings_fixture("settings_snoozed.json"))
+        )
+
+        account = Client(access_token="t").for_account("12345")
+        settings = account.my_notifications.update_my_notification_settings(sort_pings_first=False)
+
+        assert json.loads(route.calls.last.request.content) == {"sort_pings_first": False}
+        assert settings["sort_pings_first"] is False
+
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_async_read_and_update(self):
+        from basecamp import AsyncClient
+
+        body = _settings_fixture("settings.json")
+        respx.get(SETTINGS).mock(return_value=httpx.Response(200, json=body))
+        respx.put(SETTINGS).mock(return_value=httpx.Response(200, json=body))
+
+        notifications = AsyncClient(access_token="t").for_account("12345").my_notifications
+        assert await notifications.get_my_notification_settings() == body
+        assert await notifications.update_my_notification_settings(sort_pings_first=True) == body
+
+
+def _settings_fixture(name):
+    path = Path(__file__).parents[3] / "spec" / "fixtures" / "my_notifications" / name
+    return json.loads(path.read_text())

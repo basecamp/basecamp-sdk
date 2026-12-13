@@ -395,8 +395,9 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
         "BasecampCards",
         [
             "CardsServiceExtensions.swift", "Generated/Accessors/AccountClient+Cards.swift",
-            "Generated/Models/CreateCardRequest.swift", "Generated/Models/MoveCardRequest.swift",
-            "Generated/Models/UpdateCardRequest.swift", "Generated/Services/CardsService.swift",
+            "Generated/Models/AssignCardRequest.swift", "Generated/Models/CreateCardRequest.swift",
+            "Generated/Models/MoveCardRequest.swift", "Generated/Models/UpdateCardRequest.swift",
+            "Generated/Services/CardsService.swift",
         ],
         [
             "BasecampSDKCore", "BasecampSharedCard", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
@@ -763,7 +764,10 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Accessors/AccountClient+MyNotifications.swift",
             "Generated/Models/BasecampNotification.swift",
             "Generated/Models/GetMyNotificationsResponseContent.swift",
-            "Generated/Models/MarkAsReadRequest.swift", "Generated/Models/PreviewableAttachment.swift",
+            "Generated/Models/MarkAsReadRequest.swift", "Generated/Models/NotificationSettings.swift",
+            "Generated/Models/NotificationSettingsState.swift",
+            "Generated/Models/PreviewableAttachment.swift",
+            "Generated/Models/UpdateMyNotificationSettingsRequest.swift",
             "Generated/Services/MyNotificationsService.swift",
         ],
         [

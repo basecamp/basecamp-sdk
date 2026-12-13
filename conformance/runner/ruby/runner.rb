@@ -1204,6 +1204,12 @@ class OperationMapper
         group_id: path_params["groupId"],
         parent_id: query_params["parent_id"]
       )
+    when "AssignCard"
+      @account.cards.assign(card_id: path_params["cardId"], assignee_id: body["assignee_id"])
+    when "GetMyNotificationSettings"
+      @account.my_notifications.get_my_notification_settings
+    when "UpdateMyNotificationSettings"
+      @account.my_notifications.update_my_notification_settings(sort_pings_first: body["sort_pings_first"])
     when "GetNavigationPings"
       @account.internal.get_navigation_pings
     when "GetNavigationAssignments"

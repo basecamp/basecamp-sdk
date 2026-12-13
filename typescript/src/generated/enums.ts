@@ -94,6 +94,22 @@ export const GoogleDocumentType = {
 export type GoogleDocumentType = components["schemas"]["GoogleDocumentType"];
 
 /**
+ * Whether a person's notifications are on, and if not, why. Values from bc3
+ * app/models/user/notifications_setting.rb (`#state`).
+ * Open: Basecamp can add a value. A value this SDK does not list still decodes,
+ * keeps its exact string, and is sent back unchanged.
+ */
+export const NotificationSettingsState = {
+  On: "on",
+  Snoozed: "snoozed",
+  OffByChoice: "off_by_choice",
+  OffBySchedule: "off_by_schedule",
+  OffDeFacto: "off_de_facto",
+} as const;
+/** A known NotificationSettingsState value, or one BC3 added since: any string. */
+export type NotificationSettingsState = components["schemas"]["NotificationSettingsState"];
+
+/**
  * Progress of a project built from a template. Values from bc3
  * app/models/template/project_construction.rb (`enum :status`).
  * Open: Basecamp can add a value. A value this SDK does not list still decodes,

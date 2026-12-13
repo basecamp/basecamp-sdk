@@ -246,6 +246,11 @@ data class UpdateCardBody(
     val notify: Boolean? = null
 )
 
+/** Request body for AssignCard. */
+data class AssignCardBody(
+    val assigneeId: String
+)
+
 /** Request body for MoveCard. */
 data class MoveCardBody(
     val columnId: Long,
@@ -1196,6 +1201,11 @@ data class ReorderUpNextBody(
 /** Request body for UpdateMyNote. */
 data class UpdateMyNoteBody(
     val note: JsonObject
+)
+
+/** Request body for UpdateMyNotificationSettings. */
+data class UpdateMyNotificationSettingsBody(
+    val sortPingsFirst: Boolean
 )
 
 /** Options for GetMyNotifications. */

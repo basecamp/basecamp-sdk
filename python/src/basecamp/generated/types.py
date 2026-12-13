@@ -88,6 +88,19 @@ class GoogleDocumentType(StrEnum):
     OTHER = "other"
 
 
+class NotificationSettingsState(StrEnum):
+    """Whether a person's notifications are on, and if not, why. Values from bc3
+    app/models/user/notifications_setting.rb (`#state`).
+    Open: Basecamp can add a value. A value this SDK does not list still decodes,
+    keeps its exact string, and is sent back unchanged."""
+
+    ON = "on"
+    SNOOZED = "snoozed"
+    OFF_BY_CHOICE = "off_by_choice"
+    OFF_BY_SCHEDULE = "off_by_schedule"
+    OFF_DE_FACTO = "off_de_facto"
+
+
 class ProjectConstructionStatus(StrEnum):
     """Progress of a project built from a template. Values from bc3
     app/models/template/project_construction.rb (`enum :status`).
@@ -305,6 +318,10 @@ class AccountSubscription(TypedDict):
     teams: NotRequired[bool]
     templates: NotRequired[bool]
     timesheet: NotRequired[bool]
+
+
+class AssignCardRequestContent(TypedDict):
+    assignee_id: str
 
 
 class BadRequestErrorResponseContent(TypedDict):
@@ -1812,6 +1829,14 @@ class Notification(TypedDict):
     updated_at: DateTimeString
 
 
+class NotificationSettings(TypedDict):
+    hide_badge_counts: bool
+    refresh_at: NotRequired[DateTimeString]
+    refresh_in: NotRequired[int]
+    sort_pings_first: bool
+    state: NotificationSettingsState | str
+
+
 class OutOfOffice(TypedDict):
     back_on_date: NotRequired[DateString]
     enabled: NotRequired[bool]
@@ -3019,6 +3044,10 @@ class UpdateMessageTypeRequestContent(TypedDict):
 
 class UpdateMyNoteRequestContent(TypedDict):
     note: MyNoteAttributes
+
+
+class UpdateMyNotificationSettingsRequestContent(TypedDict):
+    sort_pings_first: bool
 
 
 class UpdateMyPreferencesRequestContent(TypedDict):

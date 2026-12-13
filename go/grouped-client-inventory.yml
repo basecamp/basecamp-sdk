@@ -225,6 +225,7 @@ grouped:
 # If you move an operation OUT of this list, you are asserting it now belongs on
 # the grouped surface and must add the matching arm to client.tmpl.
 not_grouped:
+  - AssignCard
   - BookmarkReadable
   - CompleteSubtask
   - CreateAnswer
@@ -337,6 +338,7 @@ not_grouped:
   - GetMyCompletedAssignments
   - GetMyDueAssignments
   - GetMyNote
+  - GetMyNotificationSettings
   - GetMyNotifications
   - GetMyPreferences
   - GetMyUpcomingSchedule
@@ -447,6 +449,7 @@ not_grouped:
   - UpdateMessageType
   - UpdateMyAvatar
   - UpdateMyNote
+  - UpdateMyNotificationSettings
   - UpdateMyPreferences
   - UpdateMyProfile
   - UpdateProjectAccess

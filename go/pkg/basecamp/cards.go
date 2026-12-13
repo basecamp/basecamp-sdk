@@ -773,6 +773,54 @@ func (s *CardsService) Move(ctx context.Context, cardID, columnID int64, opts *M
 	return checkResponse(resp.HTTPResponse, resp.Body)
 }
 
+// Assign gives a card to one person, in place of everyone assigned now, and
+// returns the updated card. assigneeID is a person's id, or "me" for the current
+// person. Someone newly assigned is notified unless they assign themselves; there
+// is no way to turn that off here. Assigning the person who is already the only
+// assignee changes nothing.
+//
+// To keep the other assignees, to assign without notifying, or to leave the card
+// with nobody, send the whole list as Update's AssigneeIDs.
+//
+// A person who isn't on the card's project and couldn't join it returns not found.
+func (s *CardsService) Assign(ctx context.Context, cardID int64, assigneeID string) (result *Card, err error) {
+	op := OperationInfo{
+		Service: "Cards", Operation: "Assign",
+		ResourceType: "card", IsMutation: true,
+		ResourceID: cardID,
+	}
+	if gater, ok := s.client.parent.hooks.(GatingHooks); ok {
+		if ctx, err = gater.OnOperationGate(ctx, op); err != nil {
+			return
+		}
+	}
+	start := time.Now()
+	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
+	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
+
+	if assigneeID == "" {
+		err = ErrUsage("assignee id is required")
+		return nil, err
+	}
+
+	resp, err := s.client.parent.gen.AssignCardWithResponse(ctx, s.client.accountID, cardID, generated.AssignCardJSONRequestBody{
+		AssigneeId: assigneeID,
+	})
+	if err != nil {
+		return nil, err
+	}
+	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+		return nil, err
+	}
+	if resp.JSON200 == nil {
+		err = fmt.Errorf("unexpected empty response")
+		return nil, err
+	}
+
+	card := cardFromGenerated(*resp.JSON200)
+	return &card, nil
+}
+
 // Trash moves a card to the trash.
 // Trashed cards can be recovered from the trash.
 func (s *CardsService) Trash(ctx context.Context, cardID int64) (err error) {

@@ -101,7 +101,7 @@ class ServiceGenerator
     },
     'Card Tables' => {
       'CardTables' => %w[GetCardTable],
-      'Cards' => %w[GetCard UpdateCard MoveCard CreateCard ListCards],
+      'Cards' => %w[GetCard UpdateCard MoveCard AssignCard CreateCard ListCards],
       'CardColumns' => %w[
         GetCardColumn UpdateCardColumn SetCardColumnColor
         EnableCardColumnOnHold DisableCardColumnOnHold
@@ -276,6 +276,7 @@ class ServiceGenerator
     'CreateMessage' => 'create',
     'ListMessages' => 'list',
     'PinMessage' => 'pin',
+    'AssignCard' => 'assign',
     'UnpinMessage' => 'unpin',
     'GetMessageBoard' => 'get',
     'GetMessageType' => 'get',

@@ -199,6 +199,7 @@ service Basecamp {
     CreateCard,
     UpdateCard,
     MoveCard,
+    AssignCard,
     GetCardColumn,
     CreateCardColumn,
     UpdateCardColumn,
@@ -402,6 +403,8 @@ service Basecamp {
     BookmarkReadable,
     MarkReadableUnread,
     MarkReadableRead,
+    GetMyNotificationSettings,
+    UpdateMyNotificationSettings,
     StarBucket,
     UnstarBucket,
 
@@ -7078,6 +7081,46 @@ structure MoveCardInput {
 }
 
 structure MoveCardOutput {}
+
+/// Assign a card to one person, replacing its assignees and notifying the new one.
+///
+/// Returns the updated card. The person replaces all current assignees; to keep
+/// the others, or to leave the card with nobody, send the whole list as
+/// UpdateCard's `assignee_ids`. Someone newly assigned is notified, with no way
+/// to turn that off here (UpdateCard notifies only when `notify` is true), except
+/// when they assign themselves. Assigning the person who is already the only
+/// assignee changes nothing and notifies nobody, so a repeat is harmless.
+///
+/// A person who isn't on the card's project and couldn't join it answers 404,
+/// as does a card the current person can't see.
+@basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
+@basecampIdempotent(natural: true)
+@http(method: "POST", uri: "/{accountId}/card_tables/cards/{cardId}/assignments.json", code: 200)
+operation AssignCard {
+  input: AssignCardInput
+  output: AssignCardOutput
+  errors: [NotFoundError, UnauthorizedError, ForbiddenError, RateLimitError, InternalServerError]
+}
+
+structure AssignCardInput {
+  @required
+  @httpLabel
+  accountId: AccountId
+
+  @required
+  @httpLabel
+  cardId: CardId
+
+  /// The id of the person to assign, as a string, or `me` for the current
+  /// person. Replaces everyone assigned to the card now.
+  @required
+  assignee_id: String
+}
+
+structure AssignCardOutput {
+
+  card: Card
+}
 
 // Note: Use TrashRecording to trash cards
 
@@ -15912,6 +15955,93 @@ structure MarkReadableReadInput {
 }
 
 structure MarkReadableReadOutput {}
+
+/// Get the current user's notification settings: whether notifications are on,
+/// and how they are shown. The notifications themselves are GetMyNotifications.
+@readonly
+@basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
+@http(method: "GET", uri: "/{accountId}/my/notifications.json")
+operation GetMyNotificationSettings {
+  input: GetMyNotificationSettingsInput
+  output: GetMyNotificationSettingsOutput
+  errors: [UnauthorizedError, ForbiddenError, RateLimitError, InternalServerError]
+}
+
+structure GetMyNotificationSettingsInput {
+  @required
+  @httpLabel
+  accountId: AccountId
+}
+
+structure GetMyNotificationSettingsOutput {
+
+  settings: NotificationSettings
+}
+
+/// Choose whether Pings come first among the current user's notifications.
+/// Returns the settings. `sort_pings_first` is the only setting this changes,
+/// and it must be sent: without a value for it, the answer is 400.
+@idempotent
+@basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
+@basecampIdempotent(natural: true)
+@http(method: "PUT", uri: "/{accountId}/my/notifications.json")
+operation UpdateMyNotificationSettings {
+  input: UpdateMyNotificationSettingsInput
+  output: UpdateMyNotificationSettingsOutput
+  errors: [BadRequestError, UnauthorizedError, ForbiddenError, RateLimitError, InternalServerError]
+}
+
+structure UpdateMyNotificationSettingsInput {
+  @required
+  @httpLabel
+  accountId: AccountId
+
+  /// Whether Pings sort above other notifications.
+  @required
+  sort_pings_first: Boolean
+}
+
+structure UpdateMyNotificationSettingsOutput {
+
+  settings: NotificationSettings
+}
+
+/// Whether a person's notifications are on, and if not, why. Values from bc3
+/// app/models/user/notifications_setting.rb (`#state`).
+/// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+/// keeps its exact string, and is sent back unchanged.
+enum NotificationSettingsState {
+    ON = "on"
+    /// Paused until `refresh_at`.
+    SNOOZED = "snoozed"
+    /// Turned off by the person, until they turn them on again.
+    OFF_BY_CHOICE = "off_by_choice"
+    /// Outside the person's scheduled hours, until `refresh_at`.
+    OFF_BY_SCHEDULE = "off_by_schedule"
+    /// Email, push and web notifications are each turned off.
+    OFF_DE_FACTO = "off_de_facto"
+}
+
+/// The current user's notification settings.
+structure NotificationSettings {
+  @required
+  state: NotificationSettingsState
+
+  /// Whether unread badges leave out the count.
+  @required
+  hide_badge_counts: Boolean
+
+  /// Whether Pings sort above other notifications.
+  @required
+  sort_pings_first: Boolean
+
+  /// Seconds until `refresh_at`, rounded up. Sent only with it.
+  refresh_in: Integer
+
+  /// When the current snooze or off-hours period ends, and so when to read the
+  /// settings again. Absent when neither is running.
+  refresh_at: ISO8601Timestamp
+}
 
 /// Star a bucket (a project or a folder) on the current user's home page.
 /// Returns 204 No Content. 403 when the account cannot pin projects.

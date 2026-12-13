@@ -1687,6 +1687,21 @@ func dispatchOperation(_ tc: TestCase, _ account: AccountClient) async throws ->
             options: parentId.map { UngroupTodolistGroupTodolistGroupOptions(parentId: $0) })
         return DispatchResult()
 
+    case "AssignCard":
+        _ = try await account.cards.assign(
+            cardId: pathParams.longParam("cardId"),
+            req: AssignCardRequest(assigneeId: try rb.stringParam("assignee_id")))
+        return DispatchResult()
+
+    case "GetMyNotificationSettings":
+        _ = try await account.myNotifications.myNotificationSettings()
+        return DispatchResult()
+
+    case "UpdateMyNotificationSettings":
+        _ = try await account.myNotifications.updateMyNotificationSettings(
+            req: UpdateMyNotificationSettingsRequest(sortPingsFirst: try rb.optBool("sort_pings_first") ?? true))
+        return DispatchResult()
+
     case "GetNavigationPings":
         _ = try await account.internal.navigationPings()
         return DispatchResult()

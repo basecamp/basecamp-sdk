@@ -23,6 +23,18 @@
       ]
     }
   },
+  "AssignCard": {
+    "idempotent": true,
+    "retry": {
+      "backoff": "exponential",
+      "base_delay_ms": 1000,
+      "max": 3,
+      "retry_on": [
+        429,
+        503
+      ]
+    }
+  },
   "BookmarkReadable": {
     "idempotent": true,
     "retry": {
@@ -1551,6 +1563,17 @@
     }
   },
   "GetMyNote": {
+    "retry": {
+      "backoff": "exponential",
+      "base_delay_ms": 1000,
+      "max": 3,
+      "retry_on": [
+        429,
+        503
+      ]
+    }
+  },
+  "GetMyNotificationSettings": {
     "retry": {
       "backoff": "exponential",
       "base_delay_ms": 1000,
@@ -3393,6 +3416,18 @@
     }
   },
   "UpdateMyNote": {
+    "idempotent": true,
+    "retry": {
+      "backoff": "exponential",
+      "base_delay_ms": 1000,
+      "max": 3,
+      "retry_on": [
+        429,
+        503
+      ]
+    }
+  },
+  "UpdateMyNotificationSettings": {
     "idempotent": true,
     "retry": {
       "backoff": "exponential",

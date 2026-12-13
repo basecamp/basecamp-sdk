@@ -28,7 +28,8 @@ collision is the whole trap here. The SDK's `GetMyNotifications` points at
 *feed*, a list of things that happened. The endpoint BC3 #12396 changed is the
 separate notification *settings* resource, **`/{accountId}/my/notifications.json`**,
 which is a single object describing how the user wants to be notified. The SDK
-models **nothing** for it in either direction. The only notification-settings
+modelled **nothing** for it when this was detected (see "Absorbed in part" below).
+The only other notification-settings
 operation in the spec is `UpdateQuestionNotificationSettings`, which is about a
 single question's check-in subscribers and is unrelated. Anyone matching on the
 operation name will conclude this is already covered; it is not.
@@ -45,8 +46,8 @@ The settings resource has existed for a while and was never modelled. What
   key is mandatory, not optional.
 
 The controller also already had `create` (turn notifications on) and `destroy`
-(turn them off), both rendering the same `show` payload for JSON. None of the
-four actions is modelled.
+(turn them off), both rendering the same `show` payload for JSON. Neither of
+those two is modelled.
 
 bc3 documents **none** of this — there is no `doc/api/sections` entry for the
 notification settings resource, so no row appears in `spec/bc3-routes.json` and
@@ -64,8 +65,8 @@ work can easily mis-scope it. Writing that down is the point.
 
 The field itself is a genuine user preference — whether pings sort above other
 notifications — and an integration that manages a person's notification setup
-(onboarding automation, a preferences-sync tool) cannot read or set it, or read
-the notification on/off state, through the SDK today.
+(onboarding automation, a preferences-sync tool) could not read or set it, or
+read the notification on/off state, through the SDK.
 
 ## Suggested API shape
 
@@ -127,30 +128,23 @@ not the column.
   `scripts/check-idempotency-parity` — a PUT is naturally idempotent and lands in
   both the idempotent and union counts.
 
-## Deferred (2026-08-06): absorb only after a `doc/api` PR to bc3
+## Absorbed in part (2026-12-12)
 
-Considered for absorption alongside the authorization-document brief and
-deliberately deferred, so the analysis is not re-derived from scratch next time.
+The read and the update are modelled: `GetMyNotificationSettings` and
+`UpdateMyNotificationSettings`, with the shape above, on `MyNotificationsService`.
+Grouping them with the feed is deliberate: callers look for both under
+notifications, and the operation names and docs keep the two apart. `state` is an
+open enum, `NotificationSettingsState`.
 
-bc3 documents this resource **nowhere**: zero hits for `my/notifications` and
-zero for `sort_pings_first` across all of `doc/api/`. The trap is that
-`doc/api/sections/my_notifications.md` **exists** and is entirely about the
-*feed* (`/my/readings.json`) — it collides with the controller name exactly as
-`GetMyNotifications` collides with the settings resource, which is the
-conflation this brief already warns about, arriving one level up in the
-evidence rather than in the modelling.
+This was deferred on 2026-08-06 until bc3 documented the resource, because an
+undocumented route needs a `sdk_routes_absent_from_bc3_docs` waiver. It went ahead
+without that because the Basecamp iOS app needs the read now, and the evidence is
+checkable without docs: bc3's own API tests cover both actions on the API host
+(`test/api/my/notifications_controller_api_test.rb`). The waivers cite them.
 
-The consequence is mechanical: SDK operations here would be routes the SDK draws
-and `doc/api` does not, so they trip route-parity **direction 1** twice and need
-`sdk_routes_absent_from_bc3_docs` waivers. That list enforces almost nothing —
-its `reason:` is review-only — so the waiver is a claim a reviewer accepts, not
-one a gate checks. Both existing entries at least have a documented sibling
-resource, making "the docs are merely incomplete here" checkable against
-something. This resource has **no documented sibling at all**, so the same
-sentence would be materially weaker, and the gate would not know the difference.
+Still open, hence `partial-coverage`:
 
-Absorbing first and waiving would therefore spend the waiver list's credibility
-to skip the cheaper fix. **The right first move is a `doc/api` PR to bc3** — the
-first bullet of "Implementation notes for BC3" above — after which the route
-becomes visible to `spec/bc3-routes.json` and the SDK side needs no waiver at
-all. Status stays `partial-coverage`; nothing else changes.
+- `POST` (turn on) and `DELETE` (turn off) are not modelled; nothing asks for
+  them yet.
+- bc3 still owes the `doc/api` section above. When it lands, delete the two
+  waivers.

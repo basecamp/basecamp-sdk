@@ -166,6 +166,33 @@ func (e GoogleDocumentType) Valid() bool {
 	}
 }
 
+// Defines values for NotificationSettingsState.
+const (
+	NotificationSettingsStateOffByChoice   NotificationSettingsState = "off_by_choice"
+	NotificationSettingsStateOffBySchedule NotificationSettingsState = "off_by_schedule"
+	NotificationSettingsStateOffDeFacto    NotificationSettingsState = "off_de_facto"
+	NotificationSettingsStateOn            NotificationSettingsState = "on"
+	NotificationSettingsStateSnoozed       NotificationSettingsState = "snoozed"
+)
+
+// Valid indicates whether the value is a known member of the NotificationSettingsState enum.
+func (e NotificationSettingsState) Valid() bool {
+	switch e {
+	case NotificationSettingsStateOffByChoice:
+		return true
+	case NotificationSettingsStateOffBySchedule:
+		return true
+	case NotificationSettingsStateOffDeFacto:
+		return true
+	case NotificationSettingsStateOn:
+		return true
+	case NotificationSettingsStateSnoozed:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ProjectConstructionStatus.
 const (
 	ProjectConstructionStatusCompleted  ProjectConstructionStatus = "completed"
@@ -578,6 +605,16 @@ type AccountSubscription struct {
 // Open: Basecamp can add a value. A value this SDK does not list still decodes,
 // keeps its exact string, and is sent back unchanged.
 type AdmissionsPolicy string
+
+// AssignCardRequestContent defines model for AssignCardRequestContent.
+type AssignCardRequestContent struct {
+	// AssigneeId The id of the person to assign, as a string, or `me` for the current
+	// person. Replaces everyone assigned to the card now.
+	AssigneeId string `json:"assignee_id"`
+}
+
+// AssignCardResponseContent defines model for AssignCardResponseContent.
+type AssignCardResponseContent = Card
 
 // BadRequestErrorResponseContent defines model for BadRequestErrorResponseContent.
 type BadRequestErrorResponseContent struct {
@@ -3086,6 +3123,9 @@ type GetMyDueAssignmentsResponseContent = []MyAssignment
 // layered in the OpenAPI via jsonAdd) and content is empty.
 type GetMyNoteResponseContent = MyNote
 
+// GetMyNotificationSettingsResponseContent The current user's notification settings.
+type GetMyNotificationSettingsResponseContent = NotificationSettings
+
 // GetMyNotificationsResponseContent defines model for GetMyNotificationsResponseContent.
 type GetMyNotificationsResponseContent struct {
 	// BubbleUps Items the user has saved with Bubble Up (BC5 addition). Roughly the
@@ -4018,6 +4058,34 @@ type Notification struct {
 	UnreadUrl       *string    `json:"unread_url,omitempty"`
 	UpdatedAt       time.Time  `json:"updated_at"`
 }
+
+// NotificationSettings The current user's notification settings.
+type NotificationSettings struct {
+	// HideBadgeCounts Whether unread badges leave out the count.
+	HideBadgeCounts bool `json:"hide_badge_counts"`
+
+	// RefreshAt When the current snooze or off-hours period ends, and so when to read the
+	// settings again. Absent when neither is running.
+	RefreshAt *time.Time `json:"refresh_at,omitempty"`
+
+	// RefreshIn Seconds until `refresh_at`, rounded up. Sent only with it.
+	RefreshIn *int32 `json:"refresh_in,omitempty"`
+
+	// SortPingsFirst Whether Pings sort above other notifications.
+	SortPingsFirst bool `json:"sort_pings_first"`
+
+	// State Whether a person's notifications are on, and if not, why. Values from bc3
+	// app/models/user/notifications_setting.rb (`#state`).
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
+	State NotificationSettingsState `json:"state"`
+}
+
+// NotificationSettingsState Whether a person's notifications are on, and if not, why. Values from bc3
+// app/models/user/notifications_setting.rb (`#state`).
+// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+// keeps its exact string, and is sent back unchanged.
+type NotificationSettingsState string
 
 // OutOfOffice When out of office is not enabled, `enabled` is `false` and
 // `start_date`, `end_date`, and `back_on_date` are omitted.
@@ -6904,6 +6972,15 @@ type UpdateMyNoteRequestContent struct {
 // layered in the OpenAPI via jsonAdd) and content is empty.
 type UpdateMyNoteResponseContent = MyNote
 
+// UpdateMyNotificationSettingsRequestContent defines model for UpdateMyNotificationSettingsRequestContent.
+type UpdateMyNotificationSettingsRequestContent struct {
+	// SortPingsFirst Whether Pings sort above other notifications.
+	SortPingsFirst bool `json:"sort_pings_first"`
+}
+
+// UpdateMyNotificationSettingsResponseContent The current user's notification settings.
+type UpdateMyNotificationSettingsResponseContent = NotificationSettings
+
 // UpdateMyPreferencesRequestContent defines model for UpdateMyPreferencesRequestContent.
 type UpdateMyPreferencesRequestContent struct {
 	Person PreferencesPayload `json:"person"`
@@ -8331,6 +8408,9 @@ type UpdateCalendarJSONRequestBody = UpdateCalendarRequestContent
 // UpdateCardJSONRequestBody defines body for UpdateCard for application/json ContentType.
 type UpdateCardJSONRequestBody = UpdateCardRequestContent
 
+// AssignCardJSONRequestBody defines body for AssignCard for application/json ContentType.
+type AssignCardJSONRequestBody = AssignCardRequestContent
+
 // MoveCardJSONRequestBody defines body for MoveCard for application/json ContentType.
 type MoveCardJSONRequestBody = MoveCardRequestContent
 
@@ -8414,6 +8494,9 @@ type UpdateMyAvatarMultipartRequestBody UpdateMyAvatarMultipartBody
 
 // UpdateMyNoteJSONRequestBody defines body for UpdateMyNote for application/json ContentType.
 type UpdateMyNoteJSONRequestBody = UpdateMyNoteRequestContent
+
+// UpdateMyNotificationSettingsJSONRequestBody defines body for UpdateMyNotificationSettings for application/json ContentType.
+type UpdateMyNotificationSettingsJSONRequestBody = UpdateMyNotificationSettingsRequestContent
 
 // UpdateMyPreferencesJSONRequestBody defines body for UpdateMyPreferences for application/json ContentType.
 type UpdateMyPreferencesJSONRequestBody = UpdateMyPreferencesRequestContent
@@ -9358,6 +9441,11 @@ type ClientInterface interface {
 
 	UpdateCard(ctx context.Context, accountId string, cardId int64, body UpdateCardJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// AssignCardWithBody request with any body
+	AssignCardWithBody(ctx context.Context, accountId string, cardId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	AssignCard(ctx context.Context, accountId string, cardId int64, body AssignCardJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// MoveCardWithBody request with any body
 	MoveCardWithBody(ctx context.Context, accountId string, cardId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -9699,6 +9787,14 @@ type ClientInterface interface {
 	UpdateMyNoteWithBody(ctx context.Context, accountId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	UpdateMyNote(ctx context.Context, accountId string, body UpdateMyNoteJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetMyNotificationSettings request
+	GetMyNotificationSettings(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateMyNotificationSettingsWithBody request with any body
+	UpdateMyNotificationSettingsWithBody(ctx context.Context, accountId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	UpdateMyNotificationSettings(ctx context.Context, accountId string, body UpdateMyNotificationSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetMyPreferences request
 	GetMyPreferences(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -11215,6 +11311,24 @@ func (c *Client) UpdateCard(ctx context.Context, accountId string, cardId int64,
 
 }
 
+// AssignCardWithBody is marked as idempotent and will be retried on transient failures.
+
+func (c *Client) AssignCardWithBody(ctx context.Context, accountId string, cardId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewAssignCardRequestWithBody(c.Server, accountId, cardId, contentType, body)
+	}, true, "AssignCard", reqEditors...)
+
+}
+
+func (c *Client) AssignCard(ctx context.Context, accountId string, cardId int64, body AssignCardJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewAssignCardRequest(c.Server, accountId, cardId, body)
+	}, true, "AssignCard", reqEditors...)
+
+}
+
 // MoveCardWithBody executes the MoveCard operation.
 
 func (c *Client) MoveCardWithBody(ctx context.Context, accountId string, cardId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -12539,6 +12653,34 @@ func (c *Client) UpdateMyNote(ctx context.Context, accountId string, body Update
 	return c.doWithRetry(ctx, func() (*http.Request, error) {
 		return NewUpdateMyNoteRequest(c.Server, accountId, body)
 	}, true, "UpdateMyNote", reqEditors...)
+
+}
+
+// GetMyNotificationSettings is marked as idempotent and will be retried on transient failures.
+
+func (c *Client) GetMyNotificationSettings(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewGetMyNotificationSettingsRequest(c.Server, accountId)
+	}, true, "GetMyNotificationSettings", reqEditors...)
+
+}
+
+// UpdateMyNotificationSettingsWithBody is marked as idempotent and will be retried on transient failures.
+
+func (c *Client) UpdateMyNotificationSettingsWithBody(ctx context.Context, accountId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewUpdateMyNotificationSettingsRequestWithBody(c.Server, accountId, contentType, body)
+	}, true, "UpdateMyNotificationSettings", reqEditors...)
+
+}
+
+func (c *Client) UpdateMyNotificationSettings(ctx context.Context, accountId string, body UpdateMyNotificationSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewUpdateMyNotificationSettingsRequest(c.Server, accountId, body)
+	}, true, "UpdateMyNotificationSettings", reqEditors...)
 
 }
 
@@ -17917,6 +18059,60 @@ func NewUpdateCardRequestWithBody(server string, accountId string, cardId int64,
 	return req, nil
 }
 
+// NewAssignCardRequest calls the generic AssignCard builder with application/json body
+func NewAssignCardRequest(server string, accountId string, cardId int64, body AssignCardJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAssignCardRequestWithBody(server, accountId, cardId, "application/json", bodyReader)
+}
+
+// NewAssignCardRequestWithBody generates requests for AssignCard with any type of body
+func NewAssignCardRequestWithBody(server string, accountId string, cardId int64, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "accountId", runtime.ParamLocationPath, accountId)
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithLocation("simple", false, "cardId", runtime.ParamLocationPath, cardId)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/%s/card_tables/cards/%s/assignments.json", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewMoveCardRequest calls the generic MoveCard builder with application/json body
 func NewMoveCardRequest(server string, accountId string, cardId int64, body MoveCardJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -22996,6 +23192,87 @@ func NewUpdateMyNoteRequestWithBody(server string, accountId string, contentType
 	}
 
 	operationPath := fmt.Sprintf("/%s/my/notes.json", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("PUT", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewGetMyNotificationSettingsRequest generates requests for GetMyNotificationSettings
+func NewGetMyNotificationSettingsRequest(server string, accountId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "accountId", runtime.ParamLocationPath, accountId)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/%s/my/notifications.json", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdateMyNotificationSettingsRequest calls the generic UpdateMyNotificationSettings builder with application/json body
+func NewUpdateMyNotificationSettingsRequest(server string, accountId string, body UpdateMyNotificationSettingsJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateMyNotificationSettingsRequestWithBody(server, accountId, "application/json", bodyReader)
+}
+
+// NewUpdateMyNotificationSettingsRequestWithBody generates requests for UpdateMyNotificationSettings with any type of body
+func NewUpdateMyNotificationSettingsRequestWithBody(server string, accountId string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "accountId", runtime.ParamLocationPath, accountId)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/%s/my/notifications.json", pathParam0)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -33284,6 +33561,7 @@ var operationMetadata = map[string]OperationMetadata{
 	"UpdateCalendar":                     {Idempotent: true, HasSensitiveParams: false},
 	"GetCard":                            {Idempotent: true, HasSensitiveParams: false},
 	"UpdateCard":                         {Idempotent: true, HasSensitiveParams: false},
+	"AssignCard":                         {Idempotent: true, HasSensitiveParams: false},
 	"MoveCard":                           {Idempotent: false, HasSensitiveParams: false},
 	"RepositionCardStep":                 {Idempotent: false, HasSensitiveParams: false},
 	"CreateCardStep":                     {Idempotent: false, HasSensitiveParams: false},
@@ -33379,6 +33657,8 @@ var operationMetadata = map[string]OperationMetadata{
 	"GetNavigationPings":                 {Idempotent: true, HasSensitiveParams: false},
 	"GetMyNote":                          {Idempotent: true, HasSensitiveParams: false},
 	"UpdateMyNote":                       {Idempotent: true, HasSensitiveParams: false},
+	"GetMyNotificationSettings":          {Idempotent: true, HasSensitiveParams: false},
+	"UpdateMyNotificationSettings":       {Idempotent: true, HasSensitiveParams: false},
 	"GetMyPreferences":                   {Idempotent: true, HasSensitiveParams: false},
 	"UpdateMyPreferences":                {Idempotent: true, HasSensitiveParams: false},
 	"PrioritizeAssignment":               {Idempotent: true, HasSensitiveParams: false},
@@ -33616,6 +33896,7 @@ var operationRetryMax = map[string]int{
 	"UpdateCalendar":                     3,
 	"GetCard":                            3,
 	"UpdateCard":                         3,
+	"AssignCard":                         3,
 	"MoveCard":                           2,
 	"RepositionCardStep":                 2,
 	"CreateCardStep":                     2,
@@ -33711,6 +33992,8 @@ var operationRetryMax = map[string]int{
 	"GetNavigationPings":                 3,
 	"GetMyNote":                          3,
 	"UpdateMyNote":                       3,
+	"GetMyNotificationSettings":          3,
+	"UpdateMyNotificationSettings":       3,
 	"GetMyPreferences":                   3,
 	"UpdateMyPreferences":                2,
 	"PrioritizeAssignment":               3,
@@ -33946,6 +34229,7 @@ var operationRetryOn = map[string][]int{
 	"UpdateCalendar":                     {429, 503},
 	"GetCard":                            {429, 503},
 	"UpdateCard":                         {429, 503},
+	"AssignCard":                         {429, 503},
 	"MoveCard":                           {429, 503},
 	"RepositionCardStep":                 {429, 503},
 	"CreateCardStep":                     {429, 503},
@@ -34041,6 +34325,8 @@ var operationRetryOn = map[string][]int{
 	"GetNavigationPings":                 {429, 503},
 	"GetMyNote":                          {429, 503},
 	"UpdateMyNote":                       {429, 503},
+	"GetMyNotificationSettings":          {429, 503},
+	"UpdateMyNotificationSettings":       {429, 503},
 	"GetMyPreferences":                   {429, 503},
 	"UpdateMyPreferences":                {429, 503},
 	"PrioritizeAssignment":               {429, 503},
@@ -34278,6 +34564,7 @@ var operationRetryDelay = map[string]struct {
 	"UpdateCalendar":                     {baseDelayMs: 1000, backoff: "exponential"},
 	"GetCard":                            {baseDelayMs: 1000, backoff: "exponential"},
 	"UpdateCard":                         {baseDelayMs: 1000, backoff: "exponential"},
+	"AssignCard":                         {baseDelayMs: 1000, backoff: "exponential"},
 	"MoveCard":                           {baseDelayMs: 1000, backoff: "exponential"},
 	"RepositionCardStep":                 {baseDelayMs: 1000, backoff: "exponential"},
 	"CreateCardStep":                     {baseDelayMs: 1000, backoff: "exponential"},
@@ -34373,6 +34660,8 @@ var operationRetryDelay = map[string]struct {
 	"GetNavigationPings":                 {baseDelayMs: 1000, backoff: "exponential"},
 	"GetMyNote":                          {baseDelayMs: 1000, backoff: "exponential"},
 	"UpdateMyNote":                       {baseDelayMs: 1000, backoff: "exponential"},
+	"GetMyNotificationSettings":          {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateMyNotificationSettings":       {baseDelayMs: 1000, backoff: "exponential"},
 	"GetMyPreferences":                   {baseDelayMs: 1000, backoff: "exponential"},
 	"UpdateMyPreferences":                {baseDelayMs: 1000, backoff: "exponential"},
 	"PrioritizeAssignment":               {baseDelayMs: 1000, backoff: "exponential"},
@@ -36006,6 +36295,11 @@ type ClientWithResponsesInterface interface {
 
 	UpdateCardWithResponse(ctx context.Context, accountId string, cardId int64, body UpdateCardJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateCardResponse, error)
 
+	// AssignCardWithBodyWithResponse request with any body
+	AssignCardWithBodyWithResponse(ctx context.Context, accountId string, cardId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AssignCardResponse, error)
+
+	AssignCardWithResponse(ctx context.Context, accountId string, cardId int64, body AssignCardJSONRequestBody, reqEditors ...RequestEditorFn) (*AssignCardResponse, error)
+
 	// MoveCardWithBodyWithResponse request with any body
 	MoveCardWithBodyWithResponse(ctx context.Context, accountId string, cardId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*MoveCardResponse, error)
 
@@ -36347,6 +36641,14 @@ type ClientWithResponsesInterface interface {
 	UpdateMyNoteWithBodyWithResponse(ctx context.Context, accountId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateMyNoteResponse, error)
 
 	UpdateMyNoteWithResponse(ctx context.Context, accountId string, body UpdateMyNoteJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateMyNoteResponse, error)
+
+	// GetMyNotificationSettingsWithResponse request
+	GetMyNotificationSettingsWithResponse(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*GetMyNotificationSettingsResponse, error)
+
+	// UpdateMyNotificationSettingsWithBodyWithResponse request with any body
+	UpdateMyNotificationSettingsWithBodyWithResponse(ctx context.Context, accountId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateMyNotificationSettingsResponse, error)
+
+	UpdateMyNotificationSettingsWithResponse(ctx context.Context, accountId string, body UpdateMyNotificationSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateMyNotificationSettingsResponse, error)
 
 	// GetMyPreferencesWithResponse request
 	GetMyPreferencesWithResponse(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*GetMyPreferencesResponse, error)
@@ -38742,6 +39044,41 @@ func (r UpdateCardResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r UpdateCardResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AssignCardResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *AssignCardResponseContent
+	JSON401      *UnauthorizedErrorResponseContent
+	JSON403      *ForbiddenErrorResponseContent
+	JSON404      *NotFoundErrorResponseContent
+	JSON429      *RateLimitErrorResponseContent
+	JSON500      *InternalServerErrorResponseContent
+}
+
+// Status returns HTTPResponse.Status
+func (r AssignCardResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AssignCardResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AssignCardResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -42003,6 +42340,75 @@ func (r UpdateMyNoteResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r UpdateMyNoteResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetMyNotificationSettingsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *GetMyNotificationSettingsResponseContent
+	JSON401      *UnauthorizedErrorResponseContent
+	JSON403      *ForbiddenErrorResponseContent
+	JSON429      *RateLimitErrorResponseContent
+	JSON500      *InternalServerErrorResponseContent
+}
+
+// Status returns HTTPResponse.Status
+func (r GetMyNotificationSettingsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetMyNotificationSettingsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetMyNotificationSettingsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UpdateMyNotificationSettingsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *UpdateMyNotificationSettingsResponseContent
+	JSON400      *BadRequestErrorResponseContent
+	JSON401      *UnauthorizedErrorResponseContent
+	JSON403      *ForbiddenErrorResponseContent
+	JSON429      *RateLimitErrorResponseContent
+	JSON500      *InternalServerErrorResponseContent
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateMyNotificationSettingsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateMyNotificationSettingsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdateMyNotificationSettingsResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -48766,6 +49172,23 @@ func (c *ClientWithResponses) UpdateCardWithResponse(ctx context.Context, accoun
 	return ParseUpdateCardResponse(rsp)
 }
 
+// AssignCardWithBodyWithResponse request with arbitrary body returning *AssignCardResponse
+func (c *ClientWithResponses) AssignCardWithBodyWithResponse(ctx context.Context, accountId string, cardId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AssignCardResponse, error) {
+	rsp, err := c.AssignCardWithBody(ctx, accountId, cardId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAssignCardResponse(rsp)
+}
+
+func (c *ClientWithResponses) AssignCardWithResponse(ctx context.Context, accountId string, cardId int64, body AssignCardJSONRequestBody, reqEditors ...RequestEditorFn) (*AssignCardResponse, error) {
+	rsp, err := c.AssignCard(ctx, accountId, cardId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAssignCardResponse(rsp)
+}
+
 // MoveCardWithBodyWithResponse request with arbitrary body returning *MoveCardResponse
 func (c *ClientWithResponses) MoveCardWithBodyWithResponse(ctx context.Context, accountId string, cardId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*MoveCardResponse, error) {
 	rsp, err := c.MoveCardWithBody(ctx, accountId, cardId, contentType, body, reqEditors...)
@@ -49835,6 +50258,32 @@ func (c *ClientWithResponses) UpdateMyNoteWithResponse(ctx context.Context, acco
 		return nil, err
 	}
 	return ParseUpdateMyNoteResponse(rsp)
+}
+
+// GetMyNotificationSettingsWithResponse request returning *GetMyNotificationSettingsResponse
+func (c *ClientWithResponses) GetMyNotificationSettingsWithResponse(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*GetMyNotificationSettingsResponse, error) {
+	rsp, err := c.GetMyNotificationSettings(ctx, accountId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetMyNotificationSettingsResponse(rsp)
+}
+
+// UpdateMyNotificationSettingsWithBodyWithResponse request with arbitrary body returning *UpdateMyNotificationSettingsResponse
+func (c *ClientWithResponses) UpdateMyNotificationSettingsWithBodyWithResponse(ctx context.Context, accountId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateMyNotificationSettingsResponse, error) {
+	rsp, err := c.UpdateMyNotificationSettingsWithBody(ctx, accountId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateMyNotificationSettingsResponse(rsp)
+}
+
+func (c *ClientWithResponses) UpdateMyNotificationSettingsWithResponse(ctx context.Context, accountId string, body UpdateMyNotificationSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateMyNotificationSettingsResponse, error) {
+	rsp, err := c.UpdateMyNotificationSettings(ctx, accountId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateMyNotificationSettingsResponse(rsp)
 }
 
 // GetMyPreferencesWithResponse request returning *GetMyPreferencesResponse
@@ -54735,6 +55184,62 @@ func ParseUpdateCardResponse(rsp *http.Response) (*UpdateCardResponse, error) {
 		var dest ValidationErrorResponseContent
 		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest InternalServerErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON500 = &dest
+		}
+
+	}
+
+	return response, nil
+}
+
+// ParseAssignCardResponse parses an HTTP response from a AssignCardWithResponse call
+func ParseAssignCardResponse(rsp *http.Response) (*AssignCardResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AssignCardResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AssignCardResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON401 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ForbiddenErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON403 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON404 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest RateLimitErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
@@ -59713,6 +60218,112 @@ func ParseUpdateMyNoteResponse(rsp *http.Response) (*UpdateMyNoteResponse, error
 		var dest FieldValidationErrorResponseContent
 		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
 			response.JSON422 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest RateLimitErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON429 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest InternalServerErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON500 = &dest
+		}
+
+	}
+
+	return response, nil
+}
+
+// ParseGetMyNotificationSettingsResponse parses an HTTP response from a GetMyNotificationSettingsWithResponse call
+func ParseGetMyNotificationSettingsResponse(rsp *http.Response) (*GetMyNotificationSettingsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetMyNotificationSettingsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest GetMyNotificationSettingsResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON401 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ForbiddenErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON403 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest RateLimitErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON429 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest InternalServerErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON500 = &dest
+		}
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateMyNotificationSettingsResponse parses an HTTP response from a UpdateMyNotificationSettingsWithResponse call
+func ParseUpdateMyNotificationSettingsResponse(rsp *http.Response) (*UpdateMyNotificationSettingsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateMyNotificationSettingsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest UpdateMyNotificationSettingsResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequestErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON400 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON401 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ForbiddenErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON403 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
