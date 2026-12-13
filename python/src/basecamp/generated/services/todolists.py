@@ -113,7 +113,7 @@ class TodolistsService(BaseService):
                 lists" setting.)
             parent_id: The to-do set, or a to-do list, in the same project to move the list under
                 instead of its current parent. Omitted, the list stays where it is. 422 when it is
-                neither.
+                neither. An archived list answers 204 too, and nothing moves.
         """
         self._request_void(
             OperationInfo(service="todolists", operation="reposition", is_mutation=True, resource_id=todolist_id),
@@ -326,7 +326,7 @@ class AsyncTodolistsService(AsyncBaseService):
                 lists" setting.)
             parent_id: The to-do set, or a to-do list, in the same project to move the list under
                 instead of its current parent. Omitted, the list stays where it is. 422 when it is
-                neither.
+                neither. An archived list answers 204 too, and nothing moves.
         """
         await self._request_void(
             OperationInfo(service="todolists", operation="reposition", is_mutation=True, resource_id=todolist_id),

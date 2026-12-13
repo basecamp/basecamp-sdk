@@ -430,7 +430,8 @@ func (s *TodolistGroupsService) replaceGroup(ctx context.Context, groupID int64,
 // TodolistGroupsService.RepositionWithOptions.
 type RepositionTodolistGroupOptions struct {
 	// ParentID moves the group into another to-do list in the same project. BC3
-	// answers 422 when it isn't one. nil leaves the group in its list.
+	// answers 422 when it isn't one. nil leaves the group in its list. An
+	// archived list answers success and moves nothing.
 	ParentID *int64
 }
 

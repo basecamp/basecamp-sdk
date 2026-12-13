@@ -8826,6 +8826,7 @@ export interface components {
              * Format: int64
              * @description A to-do list in the same project to move the group into instead of the list
              *     that holds it. Omitted, the group stays in its list. 422 when it isn't one.
+             *     An archived list answers 204 too, and the group isn't moved.
              */
             parent_id?: number;
         };
@@ -8846,7 +8847,7 @@ export interface components {
              * Format: int64
              * @description The to-do set, or a to-do list, in the same project to move the list under
              *     instead of its current parent. Omitted, the list stays where it is. 422 when
-             *     it is neither.
+             *     it is neither. An archived list answers 204 too, and nothing moves.
              */
             parent_id?: number;
         };

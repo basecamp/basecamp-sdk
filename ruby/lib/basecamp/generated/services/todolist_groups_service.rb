@@ -28,6 +28,7 @@ module Basecamp
       # @param position [Integer] 1-based index among the list's groups
       # @param parent_id [Integer, nil] A to-do list in the same project to move the group into instead of the list
       #   that holds it. Omitted, the group stays in its list. 422 when it isn't one.
+      #   An archived list answers 204 too, and the group isn't moved.
       # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [void]
       def reposition(group_id:, position:, parent_id: nil, request_options: nil)

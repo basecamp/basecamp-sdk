@@ -4968,6 +4968,7 @@ type RepositionTodoRequestContent struct {
 type RepositionTodolistGroupRequestContent struct {
 	// ParentId A to-do list in the same project to move the group into instead of the list
 	// that holds it. Omitted, the group stays in its list. 422 when it isn't one.
+	// An archived list answers 204 too, and the group isn't moved.
 	ParentId *int64 `json:"parent_id,omitempty"`
 
 	// Position 1-based index among the list's groups
@@ -4978,7 +4979,7 @@ type RepositionTodolistGroupRequestContent struct {
 type RepositionTodolistRequestContent struct {
 	// ParentId The to-do set, or a to-do list, in the same project to move the list under
 	// instead of its current parent. Omitted, the list stays where it is. 422 when
-	// it is neither.
+	// it is neither. An archived list answers 204 too, and nothing moves.
 	ParentId *int64 `json:"parent_id,omitempty"`
 
 	// Position 1-based index among the lists `show_completed` counts, the moved list left out

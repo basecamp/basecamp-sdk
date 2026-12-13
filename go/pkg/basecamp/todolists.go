@@ -755,7 +755,7 @@ type RepositionTodolistOptions struct {
 	// to-do lists as a group, instead of its current parent. It must be in the same
 	// project; BC3 answers 422 when it is neither, when the list has groups of its
 	// own and ParentID is another list, or when ParentID is a group. nil leaves the
-	// list where it is.
+	// list where it is. An archived parent answers success and moves nothing.
 	ParentID *int64
 }
 

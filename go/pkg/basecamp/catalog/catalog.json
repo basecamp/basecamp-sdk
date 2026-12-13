@@ -13256,7 +13256,7 @@
       "body": {
         "properties": {
           "parent_id": {
-            "description": "The to-do set, or a to-do list, in the same project to move the list under\ninstead of its current parent. Omitted, the list stays where it is. 422 when\nit is neither.",
+            "description": "The to-do set, or a to-do list, in the same project to move the list under\ninstead of its current parent. Omitted, the list stays where it is. 422 when\nit is neither. An archived list answers 204 too, and nothing moves.",
             "format": "int64",
             "type": "integer"
           },
@@ -13319,7 +13319,7 @@
       "body": {
         "properties": {
           "parent_id": {
-            "description": "A to-do list in the same project to move the group into instead of the list\nthat holds it. Omitted, the group stays in its list. 422 when it isn't one.",
+            "description": "A to-do list in the same project to move the group into instead of the list\nthat holds it. Omitted, the group stays in its list. 422 when it isn't one.\nAn archived list answers 204 too, and the group isn't moved.",
             "format": "int64",
             "type": "integer"
           },

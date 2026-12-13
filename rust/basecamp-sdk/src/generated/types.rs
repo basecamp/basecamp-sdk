@@ -8507,6 +8507,7 @@ pub struct RepositionTodolistGroupRequestContent {
     pub position: i32,
     /// A to-do list in the same project to move the group into instead of the list
     /// that holds it. Omitted, the group stays in its list. 422 when it isn't one.
+    /// An archived list answers 204 too, and the group isn't moved.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parent_id: Option<i64>,
 }
@@ -8535,7 +8536,7 @@ pub struct RepositionTodolistRequestContent {
     pub show_completed: Option<bool>,
     /// The to-do set, or a to-do list, in the same project to move the list under
     /// instead of its current parent. Omitted, the list stays where it is. 422 when
-    /// it is neither.
+    /// it is neither. An archived list answers 204 too, and nothing moves.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parent_id: Option<i64>,
 }
