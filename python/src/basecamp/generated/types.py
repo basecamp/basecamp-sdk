@@ -1883,17 +1883,25 @@ class Person(TypedDict):
     system_label: NotRequired[str]
     location: NotRequired[str | None]
     name: str
+    out_of_office: NotRequired[PersonOutOfOffice]
     owner: NotRequired[bool]
     personable_type: NotRequired[str]
     tagline: NotRequired[str | None]
     time_zone: NotRequired[str]
     title: NotRequired[str | None]
+    tombstoned_at: NotRequired[DateTimeString]
     updated_at: NotRequired[DateTimeString]
 
 
 class PersonCompany(TypedDict):
     id: int
     name: str
+
+
+class PersonOutOfOffice(TypedDict):
+    back_on_date: NotRequired[str]
+    end_date: NotRequired[str]
+    start_date: NotRequired[str]
 
 
 class Ping(TypedDict):

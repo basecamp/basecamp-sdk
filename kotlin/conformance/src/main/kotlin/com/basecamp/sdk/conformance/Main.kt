@@ -2589,6 +2589,19 @@ private suspend fun dispatchOperation(tc: TestCase, account: AccountClient): Dis
         // Presence-bearing, like ReplaceScheduleEntry: a key the fixture omits
         // stays null and `?.let` keeps it off the wire, so an unaddressed
         // description carries forward while an explicit "" is sent and clears.
+        "CreateUpload" -> {
+            val rb = tc.requestBody
+            val upload = account.uploads.create(tc.pathParams.longParam("vaultId"), CreateUploadBody(
+                attachableSgid = rb.stringParam("attachable_sgid"),
+                description = rb?.get("description")?.jsonPrimitive?.contentOrNull,
+                baseName = rb?.get("base_name")?.jsonPrimitive?.contentOrNull,
+                subscriptions = rb?.get("subscriptions")?.jsonArray
+                    ?.map { element -> element.jsonPrimitive.long },
+                visibleToClients = rb?.get("visible_to_clients")?.jsonPrimitive?.booleanOrNull,
+            ))
+            DispatchResult(resultJson = Json.encodeToJsonElement(Upload.serializer(), upload))
+        }
+
         "CreateUploadVersion" -> {
             val uploadId = tc.pathParams.longParam("uploadId")
             val rb = tc.requestBody

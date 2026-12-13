@@ -133,6 +133,26 @@ type Person struct {
 	Company             *PersonCompany `json:"company,omitempty"`
 	CanManageProjects   bool           `json:"can_manage_projects,omitempty"`
 	CanManagePeople     bool           `json:"can_manage_people,omitempty"`
+	// TombstonedAt is when the person was removed from the account, empty for
+	// anyone who hasn't been.
+	TombstonedAt string `json:"tombstoned_at,omitempty"`
+	// OutOfOffice is the person's dates away, sent only on the days they are out
+	// of office. Nil doesn't mean the person is in: some responses carry an
+	// abbreviated person, which never has it.
+	OutOfOffice *PersonOutOfOffice `json:"out_of_office,omitempty"`
+}
+
+// PersonOutOfOffice is the days a person is away, as short display strings
+// ("Sep 01") with no year. They are not ISO 8601 dates: show them as they are.
+// PeopleService.GetOutOfOffice answers ISO 8601, but only for yourself or
+// someone whose dates you may edit; for anyone else it is a 403.
+type PersonOutOfOffice struct {
+	// StartDate is the first day away.
+	StartDate string `json:"start_date,omitempty"`
+	// EndDate is the last day away.
+	EndDate string `json:"end_date,omitempty"`
+	// BackOnDate is the first day back, the day after EndDate.
+	BackOnDate string `json:"back_on_date,omitempty"`
 }
 
 // PersonCompany represents a company associated with a person.

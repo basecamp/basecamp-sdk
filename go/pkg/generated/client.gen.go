@@ -4148,21 +4148,48 @@ type Person struct {
 	Id                  types.FlexibleInt64 `json:"id"`
 	Location            *string             `json:"location,omitempty"`
 	Name                string              `json:"name"`
-	Owner               *bool               `json:"owner,omitempty"`
-	PersonableType      *string             `json:"personable_type,omitempty"`
+
+	// OutOfOffice The days a person is away, as short display strings (`"Sep 01"`), with no
+	// year. They are not ISO 8601 dates, whatever BC3's people docs say: BC3
+	// renders them with `l(date, format: :short)`. Show them as they are.
+	// `GetOutOfOffice` answers ISO 8601, but only for yourself or someone whose
+	// dates you may edit; for anyone else it is a 403.
+	OutOfOffice    *PersonOutOfOffice `json:"out_of_office,omitempty"`
+	Owner          *bool              `json:"owner,omitempty"`
+	PersonableType *string            `json:"personable_type,omitempty"`
 
 	// Tagline Alias of `bio` introduced in BC5. BC3 emits both keys with identical content;
 	// older BC4 responses may omit `tagline`. Prefer `bio` for cross-version reads.
-	Tagline   *string    `json:"tagline,omitempty"`
-	TimeZone  *string    `json:"time_zone,omitempty"`
-	Title     *string    `json:"title,omitempty"`
-	UpdatedAt *time.Time `json:"updated_at,omitempty"`
+	Tagline  *string `json:"tagline,omitempty"`
+	TimeZone *string `json:"time_zone,omitempty"`
+	Title    *string `json:"title,omitempty"`
+
+	// TombstonedAt When the person was removed from the account. Absent for anyone who
+	// hasn't been.
+	TombstonedAt *time.Time `json:"tombstoned_at,omitempty"`
+	UpdatedAt    *time.Time `json:"updated_at,omitempty"`
 }
 
 // PersonCompany defines model for PersonCompany.
 type PersonCompany struct {
 	Id   int64  `json:"id"`
 	Name string `json:"name"`
+}
+
+// PersonOutOfOffice The days a person is away, as short display strings (`"Sep 01"`), with no
+// year. They are not ISO 8601 dates, whatever BC3's people docs say: BC3
+// renders them with `l(date, format: :short)`. Show them as they are.
+// `GetOutOfOffice` answers ISO 8601, but only for yourself or someone whose
+// dates you may edit; for anyone else it is a 403.
+type PersonOutOfOffice struct {
+	// BackOnDate First day back: the day after `end_date`.
+	BackOnDate *string `json:"back_on_date,omitempty"`
+
+	// EndDate Last day away.
+	EndDate *string `json:"end_date,omitempty"`
+
+	// StartDate First day away.
+	StartDate *string `json:"start_date,omitempty"`
 }
 
 // Ping A Ping: a private conversation between people, held in its own bucket with
@@ -48168,6 +48195,7 @@ type CreateUploadResponse struct {
 	JSON201      *CreateUploadResponseContent
 	JSON401      *UnauthorizedErrorResponseContent
 	JSON403      *ForbiddenErrorResponseContent
+	JSON404      *NotFoundErrorResponseContent
 	JSON422      *ValidationErrorResponseContent
 	JSON429      *RateLimitErrorResponseContent
 	JSON500      *InternalServerErrorResponseContent
@@ -69245,6 +69273,12 @@ func ParseCreateUploadResponse(rsp *http.Response) (*CreateUploadResponse, error
 		var dest ForbiddenErrorResponseContent
 		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON404 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:

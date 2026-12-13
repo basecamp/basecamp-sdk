@@ -598,8 +598,9 @@ class RecordingsSummarizeTest < Minitest::Test
   # say so here.
   PERSON_STRINGS = %w[
     attachable_sgid avatar_url bio created_at email_address location
-    name personable_type tagline time_zone title updated_at
+    name personable_type tagline time_zone title tombstoned_at updated_at
   ].freeze
+  OUT_OF_OFFICE_STRINGS = %w[back_on_date end_date start_date].freeze
   PERSON_BOOLS = %w[
     admin can_access_hill_charts can_access_timesheet can_manage_people
     can_manage_projects can_ping client employee owner
@@ -612,6 +613,8 @@ class RecordingsSummarizeTest < Minitest::Test
 
     assert_equal PERSON_STRINGS.sort, ext::PERSON_STRING_FIELDS.sort, "generated.Person string fields"
     assert_equal PERSON_BOOLS.sort, ext::PERSON_BOOL_FIELDS.sort, "generated.Person bool fields"
+    assert_equal OUT_OF_OFFICE_STRINGS.sort, ext::OUT_OF_OFFICE_STRING_FIELDS.sort,
+      "generated.PersonOutOfOffice string fields"
     assert_equal PARENT_STRINGS.sort, ext::PARENT_STRING_FIELDS.sort, "generated.RecordingParent string fields"
     assert_equal BUCKET_STRINGS.sort, ext::BUCKET_STRING_FIELDS.sort, "generated.RecordingBucket string fields"
   end
@@ -642,6 +645,13 @@ class RecordingsSummarizeTest < Minitest::Test
       "creator.company.name")
     assert_nested_refusal("creator", { "id" => 9, "name" => "V", "company" => { "id" => "1", "name" => "N" } },
       "creator.company.id")
+
+    # A person's dates away: an object of three strings.
+    assert_nested_refusal("creator", { "id" => 9, "name" => "V", "out_of_office" => 7 }, "creator.out_of_office")
+    OUT_OF_OFFICE_STRINGS.each do |field|
+      assert_nested_refusal("creator", { "id" => 9, "name" => "V", "out_of_office" => { field => 7 } },
+        "creator.out_of_office.#{field}")
+    end
 
     # The parent's bucket, which exists only on a RecordingParent. All THREE of
     # its fields, the id included: a RecordingBucket is

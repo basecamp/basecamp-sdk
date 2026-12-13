@@ -247,9 +247,20 @@ func TestWebhookPersonFromGenerated_AllFields(t *testing.T) {
 		CanPing:             ptr(true),
 		CanAccessTimesheet:  ptr(false),
 		CanAccessHillCharts: ptr(true),
+		TombstonedAt:        ptr(updatedAt),
+		OutOfOffice: &generated.PersonOutOfOffice{
+			StartDate: ptr("Sep 01"), EndDate: ptr("Oct 10"), BackOnDate: ptr("Oct 11"),
+		},
 	}
 
 	p := webhookPersonFromGenerated(gp)
+
+	if want := updatedAt.Format(time.RFC3339Nano); p.TombstonedAt != want {
+		t.Errorf("TombstonedAt = %q, want %q", p.TombstonedAt, want)
+	}
+	if want := (PersonOutOfOffice{StartDate: "Sep 01", EndDate: "Oct 10", BackOnDate: "Oct 11"}); p.OutOfOffice == nil || *p.OutOfOffice != want {
+		t.Errorf("OutOfOffice = %+v, want %+v", p.OutOfOffice, want)
+	}
 
 	if p.ID != 1049715914 {
 		t.Errorf("expected ID 1049715914, got %d", p.ID)

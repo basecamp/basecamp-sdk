@@ -1633,6 +1633,16 @@ class OperationMapper:
                 return self._account.tools.enable(tool_id=path_params["toolId"])
             case "UploadsDownload":
                 return self._account.uploads.download(upload_id=path_params["uploadId"])
+            case "CreateUpload":
+                return self._account.uploads.create(
+                    vault_id=path_params["vaultId"],
+                    attachable_sgid=body["attachable_sgid"],
+                    **{
+                        key: body[key]
+                        for key in ("description", "base_name", "subscriptions", "visible_to_clients")
+                        if key in body
+                    },
+                )
             case "CreateUploadVersion":
                 # Presence-bearing, like ReplaceScheduleEntry: a key the fixture
                 # omits is never passed, so an unaddressed description stays off

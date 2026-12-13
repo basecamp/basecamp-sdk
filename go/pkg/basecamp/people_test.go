@@ -571,6 +571,40 @@ func TestPeopleService_UpdateProjectClientAccessForbiddenUntilEnabled(t *testing
 	}
 }
 
+// A person who is out today carries their dates as display strings, which stay
+// strings; one who was removed carries when.
+func TestPeopleService_GetOutOfOfficeAndTombstone(t *testing.T) {
+	body := loadPeopleFixture(t, "get-out-of-office.json")
+	svc := testPeopleServer(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write(body)
+	})
+
+	person, err := svc.Get(context.Background(), 1049715915)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	want := PersonOutOfOffice{StartDate: "Sep 01", EndDate: "Oct 10", BackOnDate: "Oct 11"}
+	if person.OutOfOffice == nil || *person.OutOfOffice != want {
+		t.Errorf("OutOfOffice = %+v, want %+v", person.OutOfOffice, want)
+	}
+	if person.TombstonedAt != "" {
+		t.Errorf("TombstonedAt = %q, want empty", person.TombstonedAt)
+	}
+
+	body = []byte(`{"id":7,"name":"Former Person","personable_type":"Tombstone","tombstoned_at":"2026-05-28T17:22:27.508Z"}`)
+	person, err = svc.Get(context.Background(), 7)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if person.TombstonedAt != "2026-05-28T17:22:27.508Z" {
+		t.Errorf("TombstonedAt = %q, want 2026-05-28T17:22:27.508Z", person.TombstonedAt)
+	}
+	if person.OutOfOffice != nil {
+		t.Errorf("OutOfOffice = %+v, want nil", person.OutOfOffice)
+	}
+}
+
 // An invalid create row rejects the whole batch with the offending addresses.
 func TestPeopleService_UpdateProjectClientAccessInvalidRow(t *testing.T) {
 	svc := testPeopleServer(t, func(w http.ResponseWriter, r *http.Request) {

@@ -1478,6 +1478,17 @@ func dispatchOperation(_ tc: TestCase, _ account: AccountClient) async throws ->
             requestOptions: tc.sdkRequestOptions)
         return DispatchResult(resultJSON: try resultJSON(created))
 
+    case "CreateUpload":
+        let upload = try await account.uploads.create(
+            vaultId: pathParams.longParam("vaultId"),
+            req: CreateUploadRequest(
+                attachableSgid: rb.stringParam("attachable_sgid"),
+                baseName: rb.optString("base_name"),
+                description: rb.optString("description"),
+                subscriptions: rb.intArray("subscriptions"),
+                visibleToClients: rb.optBool("visible_to_clients")))
+        return DispatchResult(resultJSON: try resultJSON(upload))
+
     case "CreateUploadVersion":
         _ = try await account.uploads.createVersion(
             uploadId: pathParams.longParam("uploadId"),

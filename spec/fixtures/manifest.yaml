@@ -217,6 +217,15 @@ targets:
   # whole against ListHillChartVersions; version-todolist-gone pins the dot whose
   # todolist was deleted or moved away (`id` null, no url or app_url), which the
   # strict decoders must accept.
+  # A person who is out today: bc3 renders the dates as short display strings,
+  # not ISO 8601 dates.
+  - id: person-out-of-office-get
+    operation: GetPerson
+    fixture: people/get-out-of-office.json
+  - id: person-out-of-office
+    fixture: people/get-out-of-office.json
+    pointer: "/out_of_office"
+    schema: PersonOutOfOffice
   - id: hill-chart-get
     operation: GetHillChart
     fixture: hill_charts/get.json
@@ -621,6 +630,7 @@ covered_schemas:
   UploadVersion: [upload-version-0, upload-version-recordable-gone]
   UploadVersionFile: [upload-version-file-0]
   CloudFile: [cloud-file-get]
+  PersonOutOfOffice: [person-out-of-office]
   HillChartVersion: [hill-chart-version-get, hill-chart-version-todolist-gone]
   HillChartVersionDot: [hill-chart-version-dot-gone]
   GoogleDocument: [google-document-get]
