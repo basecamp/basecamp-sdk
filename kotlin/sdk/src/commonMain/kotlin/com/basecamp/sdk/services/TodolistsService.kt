@@ -12,14 +12,22 @@ import kotlinx.serialization.SerializationException
  * A todolist's full writable state, the receiver of the
  * [TodolistsService.edit] block. The whole object is PUT back to the server,
  * so clearing a field means setting it empty (`""`) — there is no third
- * state. The writable set is exactly `{name, description}`.
+ * state. The list's writable state is exactly `{name, description}`.
  */
 class TodolistFields internal constructor(
     /** The list's name (required; the server rejects an empty one). */
     var name: String,
     /** Rich text description (HTML). Set `""` to clear. */
     var description: String,
-)
+) {
+    /**
+     * Write-only: never populated from the current list, because no response
+     * says whether a list is tracked. Set `true` to plot the list on the
+     * project's hill chart or `false` to take it off; left null, it isn't sent
+     * and nothing changes.
+     */
+    var trackTodolist: Boolean? = null
+}
 
 /**
  * Todolists service with merge-safe [update] and read-modify-write [edit] on
@@ -68,6 +76,7 @@ class TodolistsService(client: AccountClient) :
         val fields = fieldsFromTodolist(fetchTodolist(id, requestOptions.forMergeRead()))
         body.name?.let { fields.name = it }
         body.description?.let { fields.description = it }
+        body.trackTodolist?.let { fields.trackTodolist = it }
         return putFields(id, fields, requestOptions)
     }
 
@@ -187,6 +196,7 @@ class TodolistsService(client: AccountClient) :
      * PUT. `""` is how a clear is expressed — never JSON null, which body
      * compaction (SPEC §18) forbids and the generated body builder would drop
      * anyway, turning the clear into an omission the caller never asked for.
+     * `trackTodolist` goes out only when the caller set it.
      */
     private suspend fun putFields(id: Long, fields: TodolistFields, requestOptions: RequestOptions): Todolist {
         if (fields.name.isEmpty()) {
@@ -200,6 +210,7 @@ class TodolistsService(client: AccountClient) :
             UpdateTodolistOrGroupBody(
                 name = fields.name,
                 description = fields.description,
+                trackTodolist = fields.trackTodolist,
             ),
             requestOptions = requestOptions,
         )

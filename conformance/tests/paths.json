@@ -3607,5 +3607,132 @@
       "reports",
       "schedules"
     ]
+  },
+  {
+    "name": "TrashRecording PUTs /recordings/{recordingId}/status/trashed.json",
+    "description": "TrashRecording changes the recording's status by route alone: the status is the path's last segment, and the request carries no members.",
+    "operation": "TrashRecording",
+    "method": "PUT",
+    "path": "/recordings/{recordingId}/status/trashed.json",
+    "pathParams": {
+      "recordingId": 2
+    },
+    "mockResponses": [
+      {
+        "status": 204
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 1
+      },
+      {
+        "type": "requestMethod",
+        "expected": "PUT",
+        "index": 0
+      },
+      {
+        "type": "requestPath",
+        "expected": "/999/recordings/2/status/trashed.json",
+        "index": 0
+      },
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "path",
+      "recordings"
+    ]
+  },
+  {
+    "name": "ArchiveRecording PUTs /recordings/{recordingId}/status/archived.json",
+    "description": "ArchiveRecording changes the recording's status by route alone: the status is the path's last segment, and the request carries no members.",
+    "operation": "ArchiveRecording",
+    "method": "PUT",
+    "path": "/recordings/{recordingId}/status/archived.json",
+    "pathParams": {
+      "recordingId": 2
+    },
+    "mockResponses": [
+      {
+        "status": 204
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 1
+      },
+      {
+        "type": "requestMethod",
+        "expected": "PUT",
+        "index": 0
+      },
+      {
+        "type": "requestPath",
+        "expected": "/999/recordings/2/status/archived.json",
+        "index": 0
+      },
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "path",
+      "recordings"
+    ]
+  },
+  {
+    "name": "MarkAsRead sends its sgids as readables",
+    "description": "MarkAsRead PUTs the items' readable_sgid values, in order, as the readables array. A body keyed any other way marks nothing read.",
+    "operation": "MarkAsRead",
+    "method": "PUT",
+    "path": "/my/unreads.json",
+    "pathParams": {},
+    "requestBody": {
+      "readables": [
+        "sgid-1",
+        "sgid-2"
+      ]
+    },
+    "mockResponses": [
+      {
+        "status": 204
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 1
+      },
+      {
+        "type": "requestMethod",
+        "expected": "PUT",
+        "index": 0
+      },
+      {
+        "type": "requestPath",
+        "expected": "/999/my/unreads.json",
+        "index": 0
+      },
+      {
+        "type": "requestBody",
+        "path": "readables",
+        "expected": [
+          "sgid-1",
+          "sgid-2"
+        ],
+        "index": 0
+      },
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "path",
+      "notifications"
+    ]
   }
 ]

@@ -694,3 +694,85 @@ extension TodolistsServiceExtensionsTests {
         XCTAssertTrue(allTraced(executor.requests))
     }
 }
+
+// The single writes beside the composites, and the write-only track_todolist.
+extension TodolistsServiceExtensionsTests {
+    /// Write-only: no response says whether a list is tracked, so an unset one stays
+    /// off the wire beside the full state, and an explicit false does not.
+    func testTrackTodolistTravelsBesideTheFullState() async throws {
+        for track in [nil, true, false] as [Bool?] {
+            let log = TodolistRequestLog()
+            let todolists = try makeTodolistsClient(log: log).todolists
+
+            func assertSent(_ state: [String: String], line: UInt = #line) throws {
+                let body = try XCTUnwrap(log.putBody)
+                XCTAssertEqual(body["track_todolist"] as? Bool, track, line: line)
+                XCTAssertEqual(body.keys.contains("track_todolist"), track != nil, line: line)
+                XCTAssertEqual(body.compactMapValues { $0 as? String }, state, line: line)
+            }
+            let state = ["name": "Hardware", "description": "<p>Ship the hardware</p>"]
+
+            _ = try await todolists.update(id: 2, req: UpdateTodolistRequest(trackTodolist: track))
+            try assertSent(state)
+            _ = try await todolists.edit(id: 2) {
+                XCTAssertNil($0.trackTodolist)
+                $0.trackTodolist = track
+            }
+            try assertSent(state)
+            _ = try await todolists.replace(
+                id: 2, req: UpdateTodolistOrGroupRequest(name: "Hardware", trackTodolist: track))
+            try assertSent(["name": "Hardware"])
+        }
+    }
+
+    func testListAndGroupWritesSendOnlyWhatTheyAreGiven() async throws {
+        let executor = TestExecutor { _ in
+            ExecutorResponse(
+                status: 200, headers: ["Content-Type": "application/json"],
+                body: try JSONSerialization.data(withJSONObject: flatTodolistGroupJSON()))
+        }
+        let account = try makeExecutorClient(executor).forAccount("999999999")
+
+        _ = try await account.todolistGroups.update(
+            bucketId: 1, todolistId: 2, groupId: 4, req: UpdateTodolistGroupRequest(color: "green"))
+        _ = try await account.todolistGroups.update(
+            bucketId: 1, todolistId: 2, groupId: 4, req: UpdateTodolistGroupRequest(color: ""))
+        _ = try await account.todolistGroups.create(
+            todolistId: 2, req: CreateTodolistGroupRequest(color: "green", name: "Phase 1"))
+        try await account.todolistGroups.reposition(
+            groupId: 4, req: RepositionTodolistGroupRequest(parentId: 9, position: 1))
+        try await account.todolists.reposition(
+            todolistId: 2, req: RepositionTodolistRequest(position: 3))
+        try await account.todolists.reposition(
+            todolistId: 2, req: RepositionTodolistRequest(parentId: 9, position: 3, showCompleted: true))
+        _ = try await account.todolists.create(
+            todosetId: 3, req: CreateTodolistRequest(name: "Hardware", trackTodolist: true))
+
+        XCTAssertEqual(executor.requests.map(\.url.path).first, "/999999999/buckets/1/todolists/2/groups/4.json")
+        let bodies = try executor.requests.map { request in
+            guard case .data(let data)? = request.body else { throw BasecampError.usage(message: "not a JSON body", hint: nil) }
+            return try JSONSerialization.jsonObject(with: data) as? NSDictionary
+        }
+        XCTAssertEqual(
+            bodies,
+            [
+                ["color": "green"], ["color": ""], ["color": "green", "name": "Phase 1"],
+                ["parent_id": 9, "position": 1], ["position": 3],
+                ["parent_id": 9, "position": 3, "show_completed": true],
+                ["name": "Hardware", "track_todolist": true],
+            ])
+    }
+
+    func testGroupUpdateSurfacesNotFound() async throws {
+        let executor = TestExecutor { _ in ExecutorResponse(status: 404, headers: [:], body: Data()) }
+        let groups = try makeExecutorClient(executor).forAccount("999999999").todolistGroups
+
+        do {
+            _ = try await groups.update(
+                bucketId: 1, todolistId: 2, groupId: 999, req: UpdateTodolistGroupRequest(color: "green"))
+            XCTFail("expected a not-found error")
+        } catch BasecampError.notFound {
+            // expected
+        }
+    }
+}

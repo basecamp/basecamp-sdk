@@ -295,6 +295,17 @@ sdk_routes_absent_from_bc3_docs:
       Remove this entry at the repin past that merge, once the route is evidenced here
       or documented.
 
+  - method: PUT
+    path: /buckets/:id/todolists/:id/groups/:id
+    reason: >-
+      UpdateTodolistGroup, the only route that changes a to-do list group's color. Drawn
+      bucket-scoped at config/routes.rb:1238 at the pin; the flat draw (:75) is
+      `only: %i[ index create ]` there, so a flat PUT is a routing error and the
+      bucket-scoped spelling is the one to send. Todolists::GroupsController
+      serves_api_requests and its update renders the group as JSON. doc/api
+      (todolist_groups.md) doesn't cover it yet. Remove this entry at the repin past the
+      bc3 change that documents it.
+
   - method: GET
     path: /my/schedules/upcoming
     reason: >-

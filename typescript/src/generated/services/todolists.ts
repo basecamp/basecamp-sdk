@@ -40,14 +40,26 @@ export interface ReplaceTodolistRequest {
   name: string;
   /** Description (rich text HTML) - writable for a todolist group as well as a todolist, and omitting it clears it either way */
   description?: string;
+  /** true plots the list on the project's hill chart, false takes it off, and
+omitting it leaves the list as it is. Write-only: no response says whether
+a list is tracked. Ignored for a group, and where there is no hill chart or
+one the caller can't change. */
+  trackTodolist?: boolean;
 }
 
 /**
  * Request parameters for reposition.
  */
 export interface RepositionTodolistRequest {
-  /** Position for ordering (1-based) */
+  /** 1-based index among the lists `show_completed` counts, the moved list left out */
   position: number;
+  /** Which lists `position` counts: true counts every list, completed ones
+included. Omitted or false, it counts only incomplete lists. */
+  showCompleted?: boolean;
+  /** The to-do set, or a to-do list, in the same project to move the list under
+instead of its current parent. Omitted, the list stays where it is. 422 when
+it is neither. */
+  parentId?: number;
 }
 
 /**
@@ -76,6 +88,10 @@ export interface CreateTodolistRequest {
   description?: string;
   /** Visible to clients */
   visibleToClients?: boolean;
+  /** true plots the new list on the project's hill chart. Omitted, the list is
+not tracked. Ignored where there is no hill chart, or one the caller can't
+change. The response doesn't say whether the list is tracked. */
+  trackTodolist?: boolean;
 }
 
 
@@ -157,6 +173,7 @@ export class TodolistsService extends BaseService {
           body: {
             name: req.name,
             description: req.description,
+            track_todolist: req.trackTodolist,
           },
         })
       , requestOptions
@@ -165,7 +182,7 @@ export class TodolistsService extends BaseService {
   }
 
   /**
-   * Reposition a to-do list within its to-do set.
+   * Reposition a to-do list within its to-do set, or move it under another parent
    * @param todolistId - The todolist ID
    * @param req - Todolist request parameters
    * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
@@ -194,6 +211,8 @@ export class TodolistsService extends BaseService {
           },
           body: {
             position: req.position,
+            show_completed: req.showCompleted,
+            parent_id: req.parentId,
           },
         })
       , requestOptions
@@ -317,6 +336,7 @@ export class TodolistsService extends BaseService {
             name: req.name,
             description: req.description,
             visible_to_clients: req.visibleToClients,
+            track_todolist: req.trackTodolist,
           },
         })
       , requestOptions

@@ -263,7 +263,7 @@ const SERVICE_SPLITS: Record<string, Record<string, string[]>> = {
     Todolists: ["GetTodolistOrGroup", "UpdateTodolistOrGroup", "ListTodolists", "CreateTodolist", "RepositionTodolist"],
     Todosets: ["GetTodoset"],
     HillCharts: ["GetHillChart", "UpdateHillChartSettings", "ListHillChartVersions", "GetHillChartVersion", "CreateHillChartVersion"],
-    TodolistGroups: ["ListTodolistGroups", "CreateTodolistGroup", "RepositionTodolistGroup", "UngroupTodolistGroup"],
+    TodolistGroups: ["ListTodolistGroups", "CreateTodolistGroup", "UpdateTodolistGroup", "RepositionTodolistGroup", "UngroupTodolistGroup"],
   },
   Untagged: {
     Timeline: ["GetProjectTimeline"],
@@ -1861,6 +1861,15 @@ function generatePageSiblingMethod(op: ParsedOperation, serviceName: string): st
 }
 
 /**
+ * Required string members whose empty string is a value, not a missing one, as
+ * "operationId.member". The client-side check refuses them only when absent.
+ *
+ * UpdateTodolistGroup.color: "" clears the color. The member is required because
+ * Basecamp clears a color the body leaves out (SPEC.md §5 "A group's own route").
+ */
+const EMPTY_STRING_IS_A_VALUE = new Set(["UpdateTodolistGroup.color"]);
+
+/**
  * Client-side validation of required body fields (defense-in-depth for JS
  * consumers), shared by an operation's id-addressed method and its link
  * sibling so both refuse the same bodies.
@@ -1876,7 +1885,10 @@ function buildBodyValidationLines(op: ParsedOperation, hasRequest: boolean): str
     if (baseType === "boolean" || baseType === "number") continue;
     const camelName = toCamelCase(prop.name);
     const snakeName = prop.name;
-    validationLines.push(`    if (!req.${camelName}) {`);
+    const missing = EMPTY_STRING_IS_A_VALUE.has(`${op.operationId}.${snakeName}`)
+      ? `req.${camelName} == null`
+      : `!req.${camelName}`;
+    validationLines.push(`    if (${missing}) {`);
     validationLines.push(`      throw Errors.validation("${capitalize(toHumanReadable(snakeName))} is required");`);
     validationLines.push(`    }`);
   }

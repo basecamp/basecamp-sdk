@@ -3204,3 +3204,28 @@ async fn an_encoded_slash_in_a_link_reaches_the_wire_unchanged() {
         "/999/my/unreads/BAh7BkkiCGdpZAY6BkVU%2Fx%2Bq--9f8e.json"
     );
 }
+
+#[tokio::test]
+async fn todolist_groups_update_sends_the_color_and_no_unset_name() {
+    let server = MockServer::start().await;
+    Mock::given(method("PUT"))
+        .and(path("/999/buckets/1/todolists/2/groups/4.json"))
+        .respond_with(ResponseTemplate::new(404))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let error = account(&server)
+        .todolist_groups()
+        .update(
+            1,
+            2,
+            4,
+            &basecamp_sdk::models::UpdateTodolistGroupRequestContent::new("green"),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(error.http_status(), Some(404));
+    let requests = server.received_requests().await.unwrap();
+    let body: serde_json::Value = serde_json::from_slice(&requests[0].body).unwrap();
+    assert_eq!(body, serde_json::json!({"color": "green"}));
+}

@@ -980,12 +980,14 @@ class CreateTodoRequestContent(TypedDict):
 
 
 class CreateTodolistGroupRequestContent(TypedDict):
+    color: NotRequired[str]
     name: str
 
 
 class CreateTodolistRequestContent(TypedDict):
     description: NotRequired[str]
     name: str
+    track_todolist: NotRequired[bool]
     visible_to_clients: NotRequired[bool]
 
 
@@ -2283,11 +2285,14 @@ class RepositionTodoRequestContent(TypedDict):
 
 
 class RepositionTodolistGroupRequestContent(TypedDict):
+    parent_id: NotRequired[int]
     position: int
 
 
 class RepositionTodolistRequestContent(TypedDict):
+    parent_id: NotRequired[int]
     position: int
+    show_completed: NotRequired[bool]
 
 
 class RepositionToolRequestContent(TypedDict):
@@ -3096,9 +3101,15 @@ class UpdateTimesheetEntryRequestContent(TypedDict):
     person_id: NotRequired[int]
 
 
+class UpdateTodolistGroupRequestContent(TypedDict):
+    color: str
+    name: NotRequired[str]
+
+
 class UpdateTodolistOrGroupRequestContent(TypedDict):
     description: NotRequired[str]
     name: str
+    track_todolist: NotRequired[bool]
 
 
 class UpdateToolRequestContent(TypedDict):

@@ -147,6 +147,10 @@ type CreateTodolistRequest struct {
 	// non-nil value is sent verbatim, and an explicit false reaches the wire (the
 	// pointer distinguishes unset from false).
 	VisibleToClients *bool `json:"visible_to_clients,omitempty"`
+	// TrackTodolist plots the new list on the project's hill chart when true. nil
+	// and false leave it untracked. Basecamp ignores it where there is no hill
+	// chart, or one the caller can't change.
+	TrackTodolist *bool `json:"track_todolist,omitempty"`
 }
 
 // UpdateTodolistRequest specifies the fields to set when updating a todolist.
@@ -156,12 +160,17 @@ type UpdateTodolistRequest struct {
 	Name string `json:"name,omitempty"`
 	// Description is an optional description (can include HTML).
 	Description string `json:"description,omitempty"`
+	// TrackTodolist plots the list on the project's hill chart (true) or takes it
+	// off (false). nil isn't sent, and leaves the list as it is. Basecamp ignores
+	// it for a group.
+	TrackTodolist *bool `json:"track_todolist,omitempty"`
 }
 
 // ReplaceTodolistRequest specifies the new complete representation of a
 // todolist for TodolistsService.Replace. Omitted fields are cleared
 // server-side: BC3's TodolistsController#update rebuilds the recordable from
 // only the permitted params, so a missing description erases the description.
+// TrackTodolist is the exception: omitting it changes nothing.
 type ReplaceTodolistRequest struct {
 	// Name is the todolist name (required). It is always sent — the server
 	// presence-validates it, so omitting it is a 422, not a preserve.
@@ -169,17 +178,25 @@ type ReplaceTodolistRequest struct {
 	// Description is an optional description (can include HTML). Omitting it
 	// clears the description.
 	Description string `json:"description,omitempty"`
+	// TrackTodolist plots the list on the project's hill chart (true) or takes it
+	// off (false). nil isn't sent, and leaves the list as it is.
+	TrackTodolist *bool `json:"track_todolist,omitempty"`
 }
 
 // TodolistFields holds a todolist's full writable state for
 // TodolistsService.Update and TodolistsService.Edit. The whole struct is PUT
 // back to the server, so clearing a field means setting it empty ("") —
-// there is no third state. The writable set is exactly {name, description}.
+// there is no third state. The list's writable state is exactly
+// {name, description}; TrackTodolist is an instruction, not state.
 type TodolistFields struct {
 	// Name is the todolist name (required; the server rejects an empty one).
 	Name string
 	// Description is a description (can include HTML). "" clears it.
 	Description string
+	// TrackTodolist is write-only: it is nil on entry to Edit, because no response
+	// says whether a list is tracked. Set it to plot the list on the project's hill
+	// chart (true) or take it off (false); nil isn't sent, and changes nothing.
+	TrackTodolist *bool
 }
 
 // fieldsFromTodolist derives the full writable state from a fetched todolist.
@@ -263,13 +280,15 @@ func requireDescription(body []byte, id int64) error {
 // fullBody serializes the complete writable state for the replace transport:
 // name and description are always sent (the empty description included, so
 // clears survive the PUT — "" is how a clear is expressed, never JSON null).
+// TrackTodolist goes out only when the caller set it.
 func (f *TodolistFields) fullBody() (generated.UpdateTodolistOrGroupJSONRequestBody, error) {
 	if f.Name == "" {
 		return generated.UpdateTodolistOrGroupJSONRequestBody{}, ErrUsage("todolist name is required")
 	}
 	return generated.UpdateTodolistOrGroupJSONRequestBody{
-		Name:        f.Name,
-		Description: &f.Description,
+		Name:          f.Name,
+		Description:   &f.Description,
+		TrackTodolist: f.TrackTodolist,
 	}, nil
 }
 
@@ -517,6 +536,7 @@ func (s *TodolistsService) Create(ctx context.Context, todosetID int64, req *Cre
 		Name:             req.Name,
 		Description:      omitzero(req.Description),
 		VisibleToClients: req.VisibleToClients,
+		TrackTodolist:    req.TrackTodolist,
 	}
 
 	resp, err := s.client.parent.gen.CreateTodolistWithResponse(ctx, s.client.accountID, todosetID, body)
@@ -569,6 +589,7 @@ func (s *TodolistsService) Update(ctx context.Context, todolistID int64, req *Up
 	if req.Description != "" {
 		fields.Description = req.Description
 	}
+	fields.TrackTodolist = req.TrackTodolist
 
 	return s.replaceTodolist(ctx, todolistID, fields.fullBody)
 }
@@ -624,7 +645,7 @@ func (s *TodolistsService) Replace(ctx context.Context, todolistID int64, req *R
 		if req.Name == "" {
 			return generated.UpdateTodolistOrGroupJSONRequestBody{}, ErrUsage("todolist name is required")
 		}
-		body := generated.UpdateTodolistOrGroupJSONRequestBody{Name: req.Name}
+		body := generated.UpdateTodolistOrGroupJSONRequestBody{Name: req.Name, TrackTodolist: req.TrackTodolist}
 		if req.Description != "" {
 			body.Description = &req.Description
 		}
@@ -722,11 +743,34 @@ func (s *TodolistsService) Trash(ctx context.Context, todolistID int64) (err err
 	return checkResponse(resp.HTTPResponse, resp.Body)
 }
 
+// RepositionTodolistOptions specifies optional parameters for
+// TodolistsService.RepositionWithOptions.
+type RepositionTodolistOptions struct {
+	// ShowCompleted says which lists the position counts: true counts every list,
+	// completed ones included. False isn't sent, and the position counts only the
+	// incomplete lists.
+	ShowCompleted bool
+	// ParentID moves the list under the project's to-do set, or under one of its
+	// to-do lists as a group, instead of its current parent. It must be in the same
+	// project; BC3 answers 422 when it is neither, when the list has groups of its
+	// own and ParentID is another list, or when ParentID is a group. Zero leaves the
+	// list where it is.
+	ParentID int64
+}
+
 // Reposition moves a todolist to a new position within its todoset.
-// position is the 1-based index among the todolists the caller can see; the
-// server translates it relative to loose todos and hidden completed lists and
-// shifts the sibling lists to make room.
-func (s *TodolistsService) Reposition(ctx context.Context, todolistID int64, position int) (err error) {
+//
+// position is 1-based and counts only the incomplete lists. A caller that shows
+// completed lists too, and counts them, should use RepositionWithOptions with
+// ShowCompleted, or the list lands lower than asked.
+func (s *TodolistsService) Reposition(ctx context.Context, todolistID int64, position int) error {
+	return s.RepositionWithOptions(ctx, todolistID, position, nil)
+}
+
+// RepositionWithOptions is Reposition with a say in which lists position counts
+// (ShowCompleted) and which parent the list moves under (ParentID). opts may be
+// nil.
+func (s *TodolistsService) RepositionWithOptions(ctx context.Context, todolistID int64, position int, opts *RepositionTodolistOptions) (err error) {
 	op := OperationInfo{
 		Service: "Todolists", Operation: "Reposition",
 		ResourceType: "todolist", IsMutation: true,
@@ -752,6 +796,10 @@ func (s *TodolistsService) Reposition(ctx context.Context, todolistID int64, pos
 
 	body := generated.RepositionTodolistJSONRequestBody{
 		Position: int32(position), // #nosec G115 -- bounded above by the MaxInt32 guard
+	}
+	if opts != nil {
+		body.ShowCompleted = omitzero(opts.ShowCompleted)
+		body.ParentId = omitzero(opts.ParentID)
 	}
 
 	resp, err := s.client.parent.gen.RepositionTodolistWithResponse(ctx, s.client.accountID, todolistID, body)

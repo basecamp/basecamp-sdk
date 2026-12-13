@@ -91,7 +91,7 @@ let serviceSplits: [String: [String: [String]]] = [
         "Todolists": ["GetTodolistOrGroup", "UpdateTodolistOrGroup", "ListTodolists", "CreateTodolist", "RepositionTodolist"],
         "Todosets": ["GetTodoset"],
         "HillCharts": ["GetHillChart", "UpdateHillChartSettings", "ListHillChartVersions", "GetHillChartVersion", "CreateHillChartVersion"],
-        "TodolistGroups": ["ListTodolistGroups", "CreateTodolistGroup", "RepositionTodolistGroup", "UngroupTodolistGroup"],
+        "TodolistGroups": ["ListTodolistGroups", "CreateTodolistGroup", "UpdateTodolistGroup", "RepositionTodolistGroup", "UngroupTodolistGroup"],
     ],
     "Untagged": [
         "Timeline": ["GetProjectTimeline"],

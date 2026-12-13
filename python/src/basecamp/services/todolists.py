@@ -4,9 +4,11 @@
 ``TodolistsController#update`` rebuilds the recordable from the permitted
 params alone, so a PUT that omits ``description`` ERASES it. A sparse PUT —
 the natural thing to write — is therefore destructive on the raw endpoint,
-which remains available as ``replace``. The writable set is exactly
+which remains available as ``replace``. The list's writable state is exactly
 ``{name, description}``, and ``name`` is presence-validated server-side, so
-omitting it is a 422 rather than a preserve.
+omitting it is a 422 rather than a preserve. ``track_todolist`` is an
+instruction about the hill chart rather than state: the server leaves tracking
+alone when a PUT omits it, so it goes out only when the caller set it.
 
 Both ``update`` and ``edit`` compose the public ``get`` and ``replace``
 methods, so hooks observe the two wire operations (``get`` then ``replace``),
@@ -188,18 +190,19 @@ def _writable_string(body: dict[str, Any], key: str, *, non_empty: bool = False)
 def _replace_kwargs(fields: dict[str, Any]) -> dict[str, Any]:
     """Serialize full writable state for the replace transport.
 
-    Both keys always go out. ``description`` rides along even when empty:
+    Name and description always go out. ``description`` rides along even when empty:
     ``""`` is how a clear is expressed, and the generated layer's ``_compact``
     strips ``None``, so a ``None`` would leave the key off the wire entirely
     (SPEC §18 body compaction — never JSON null). ``name`` is refused when
     empty: BC3 presence-validates it, so a full write cannot clear it and an
-    empty one is a 422 waiting to happen.
+    empty one is a 422 waiting to happen. A ``track_todolist`` of ``None`` is
+    left to ``_compact``, which is what keeps an unset one off the wire.
     """
     name = _caller_string(fields, "name")
     description = _caller_string(fields, "description")
     if not name:
         raise UsageError("name must be a non-empty string; BC3 presence-validates it, so a full write cannot clear it")
-    return {"name": name, "description": description}
+    return {"name": name, "description": description, "track_todolist": fields.get("track_todolist")}
 
 
 def _caller_string(fields: dict[str, Any], key: str) -> str:
@@ -233,13 +236,20 @@ class _TodolistEditBase:
     means setting it empty (``""``) — an untouched field keeps its current
     value. The name cannot be cleared; emptying it raises
     :class:`~basecamp.errors.UsageError` on exit and writes nothing.
+
+    ``track_todolist`` is write-only: it starts as ``None``, because no response
+    says whether a list is tracked. Set ``True`` to plot the list on the
+    project's hill chart or ``False`` to take it off; left ``None``, it isn't
+    sent and nothing changes.
     """
 
     name: str
     description: str
+    track_todolist: bool | None
 
     def __init__(self, id: int) -> None:
         self._id = id
+        self.track_todolist = None
         self._result: dict[str, Any] | None = None
         self._completed = False
 
@@ -248,7 +258,7 @@ class _TodolistEditBase:
             setattr(self, key, value)
 
     def _fields(self) -> dict[str, Any]:
-        return {"name": self.name, "description": self.description}
+        return {"name": self.name, "description": self.description, "track_todolist": self.track_todolist}
 
     @property
     def result(self) -> dict[str, Any]:
@@ -320,6 +330,7 @@ class TodolistsService(_GeneratedTodolistsService):
         id: int,
         name: str | None = None,
         description: str | None = None,
+        track_todolist: bool | None = None,
         request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Set the given fields on a todolist and preserve everything else.
@@ -327,7 +338,8 @@ class TodolistsService(_GeneratedTodolistsService):
         GETs the current todolist, overlays the explicitly-passed keyword
         arguments, and PUTs the full representation back. An omitted
         (``None``) field is untouched, guaranteed; an explicitly-passed ``""``
-        clears the description.
+        clears the description. ``track_todolist`` plots the list on the
+        project's hill chart (``True``) or takes it off (``False``).
 
         Not atomic: a concurrent write between the GET and PUT is overwritten
         (last write wins for the whole representation; the window is one
@@ -338,6 +350,7 @@ class TodolistsService(_GeneratedTodolistsService):
             _fields_from_todolist(self.get(id=id, request_options=revalidating(request_options))),
             name=name,
             description=description,
+            track_todolist=track_todolist,
         )
         return self.replace(id=id, request_options=request_options, **_replace_kwargs(fields))
 
@@ -371,6 +384,7 @@ class AsyncTodolistsService(_GeneratedAsyncTodolistsService):
         id: int,
         name: str | None = None,
         description: str | None = None,
+        track_todolist: bool | None = None,
         request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Async twin of :meth:`TodolistsService.update`."""
@@ -378,6 +392,7 @@ class AsyncTodolistsService(_GeneratedAsyncTodolistsService):
             _fields_from_todolist(await self.get(id=id, request_options=revalidating(request_options))),
             name=name,
             description=description,
+            track_todolist=track_todolist,
         )
         return await self.replace(id=id, request_options=request_options, **_replace_kwargs(fields))
 

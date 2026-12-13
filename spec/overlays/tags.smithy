@@ -45,6 +45,7 @@ apply UpdateTodolistOrGroup @tags(["Todos"])
 apply RepositionTodolist @tags(["Todos"])
 apply ListTodolistGroups @tags(["Todos"])
 apply CreateTodolistGroup @tags(["Todos"])
+apply UpdateTodolistGroup @tags(["Todos"])
 apply RepositionTodolistGroup @tags(["Todos"])
 apply UngroupTodolistGroup @tags(["Todos"])
 

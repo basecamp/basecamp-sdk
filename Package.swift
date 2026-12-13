@@ -952,6 +952,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Accessors/AccountClient+TodolistGroups.swift",
             "Generated/Models/CreateTodolistGroupRequest.swift",
             "Generated/Models/RepositionTodolistGroupRequest.swift",
+            "Generated/Models/UpdateTodolistGroupRequest.swift",
             "Generated/Services/TodolistGroupsService.swift",
         ],
         [

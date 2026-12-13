@@ -7,14 +7,30 @@ module Basecamp
     # @generated from OpenAPI spec
     class TodolistGroupsService < BaseService
 
-      # Reposition a todolist group
+      # Set a to-do list group's color, and optionally its name, on the group's own route.
+      # @param bucket_id [Integer] The project that holds the group.
+      # @param todolist_id [Integer] The to-do list that holds the group.
       # @param group_id [Integer] group id ID
-      # @param position [Integer] position
+      # @param color [String] The group's color: white, red, orange, yellow, green, blue, aqua, purple, gray, pink or brown, or "" to clear it. Anything else is a 422.
+      # @param name [String, nil] The group's new name. Omitted, the name and description stay as they are. Sent, it erases the group's description.
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
+      # @return [Hash] response data
+      def update(bucket_id:, todolist_id:, group_id:, color:, name: nil, request_options: nil)
+        with_operation(service: "todolistgroups", operation: "update", is_mutation: true, project_id: bucket_id, resource_id: group_id) do
+          http_put("/buckets/#{bucket_id}/todolists/#{todolist_id}/groups/#{group_id}.json", body: compact_params(color: color, name: name), operation: "UpdateTodolistGroup", request_options: request_options).json(operation: "UpdateTodolistGroup")
+        end
+      end
+
+      # Reposition a to-do list group within its list, or move it to another list in
+      # @param group_id [Integer] group id ID
+      # @param position [Integer] 1-based index among the list's groups
+      # @param parent_id [Integer, nil] A to-do list in the same project to move the group into instead of the list
+      #   that holds it. Omitted, the group stays in its list. 422 when it isn't one.
       # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [void]
-      def reposition(group_id:, position:, request_options: nil)
+      def reposition(group_id:, position:, parent_id: nil, request_options: nil)
         with_operation(service: "todolistgroups", operation: "reposition", is_mutation: true, resource_id: group_id) do
-          http_put("/todolists/groups/#{group_id}/position.json", body: compact_params(position: position), request_options: request_options, operation: "RepositionTodolistGroup")
+          http_put("/todolists/groups/#{group_id}/position.json", body: compact_params(position: position, parent_id: parent_id), request_options: request_options, operation: "RepositionTodolistGroup")
           nil
         end
       end
@@ -55,11 +71,12 @@ module Basecamp
       # Create a new group in a todolist
       # @param todolist_id [Integer] todolist id ID
       # @param name [String] name
+      # @param color [String, nil] The group's color: white, red, orange, yellow, green, blue, aqua, purple, gray, pink or brown. Anything else is a 422.
       # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
-      def create(todolist_id:, name:, request_options: nil)
+      def create(todolist_id:, name:, color: nil, request_options: nil)
         with_operation(service: "todolistgroups", operation: "create", is_mutation: true, resource_id: todolist_id) do
-          http_post("/todolists/#{todolist_id}/groups.json", body: compact_params(name: name), operation: "CreateTodolistGroup", request_options: request_options).json(operation: "CreateTodolistGroup")
+          http_post("/todolists/#{todolist_id}/groups.json", body: compact_params(name: name, color: color), operation: "CreateTodolistGroup", request_options: request_options).json(operation: "CreateTodolistGroup")
         end
       end
 

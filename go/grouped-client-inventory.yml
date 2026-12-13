@@ -457,6 +457,7 @@ not_grouped:
   - UpdateSubscription
   - UpdateSubtask
   - UpdateTimesheetEntry
+  - UpdateTodolistGroup
   - UpdateTodolistOrGroup
   - UpdateTool
   - UpdateWormhole

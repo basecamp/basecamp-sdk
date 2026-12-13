@@ -318,6 +318,7 @@ final class PersonIdReachDifferentialTests: XCTestCase {
         ("UpdateSubtaskRequest", Basecamp.UpdateSubtaskRequest.self),
         ("UpdateTemplateRequest", Basecamp.UpdateTemplateRequest.self),
         ("UpdateTimesheetEntryRequest", Basecamp.UpdateTimesheetEntryRequest.self),
+        ("UpdateTodolistGroupRequest", Basecamp.UpdateTodolistGroupRequest.self),
         ("UpdateTodolistOrGroupRequest", Basecamp.UpdateTodolistOrGroupRequest.self),
         ("UpdateToolRequest", Basecamp.UpdateToolRequest.self),
         ("UpdateUploadRequest", Basecamp.UpdateUploadRequest.self),

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"net/http"
 	"time"
 
@@ -43,6 +44,22 @@ type TodolistGroup = Todolist
 type CreateTodolistGroupRequest struct {
 	// Name is the group name (required).
 	Name string `json:"name"`
+	// Color is the group's color: white, red, orange, yellow, green, blue, aqua,
+	// purple, gray, pink or brown. Empty creates a group without one; anything else
+	// is a 422.
+	Color string `json:"color,omitempty"`
+}
+
+// UpdateTodolistGroupRequest specifies the parameters for
+// TodolistGroupsService.Update.
+type UpdateTodolistGroupRequest struct {
+	// Color is the group's color (required): one of the colors a create takes, or
+	// Ptr("") to clear it. BC3 clears the color when a request doesn't carry one, so
+	// nil is refused as a usage error; send the group's current color to keep it.
+	Color *string `json:"color"`
+	// Name renames the group, and erases its description. Empty isn't sent, and
+	// leaves both alone.
+	Name string `json:"name,omitempty"`
 }
 
 // ReplaceTodolistGroupRequest specifies the new complete representation of a
@@ -274,7 +291,8 @@ func (s *TodolistGroupsService) Create(ctx context.Context, todolistID int64, re
 	}
 
 	body := generated.CreateTodolistGroupJSONRequestBody{
-		Name: req.Name,
+		Name:  req.Name,
+		Color: omitzero(req.Color),
 	}
 
 	resp, err := s.client.parent.gen.CreateTodolistGroupWithResponse(ctx, s.client.accountID, todolistID, body)
@@ -293,6 +311,61 @@ func (s *TodolistGroupsService) Create(ctx context.Context, todolistID int64, re
 	return &group, nil
 }
 
+// Update sets a group's color, and its name when the request carries one, on the
+// group's own route. It is the only way to change a group's color. projectID and
+// todolistID name the project and the to-do list that hold the group.
+//
+// It is one request, not a read-modify-write. With only a color, the group's name
+// and description are left alone. With a name too, BC3 rebuilds the group from the
+// name and erases its description, which this route can't carry: to rename a group
+// and keep its description, use Todolists().Update with the group's ID, which
+// never touches the color.
+// Returns the updated group.
+func (s *TodolistGroupsService) Update(ctx context.Context, projectID, todolistID, groupID int64, req *UpdateTodolistGroupRequest) (result *TodolistGroup, err error) {
+	op := OperationInfo{
+		Service: "TodolistGroups", Operation: "Update",
+		ResourceType: "todolist_group", IsMutation: true,
+		ProjectID: projectID, ResourceID: groupID,
+	}
+	if gater, ok := s.client.parent.hooks.(GatingHooks); ok {
+		if ctx, err = gater.OnOperationGate(ctx, op); err != nil {
+			return
+		}
+	}
+	start := time.Now()
+	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
+	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
+
+	if req == nil {
+		err = ErrUsage("update request is required")
+		return nil, err
+	}
+	if req.Color == nil {
+		err = ErrUsageHint("group color is required", "The server clears the color when a request doesn't carry one. Send the current color to keep it, or Ptr(\"\") to clear it.")
+		return nil, err
+	}
+
+	body := generated.UpdateTodolistGroupJSONRequestBody{
+		Color: *req.Color,
+		Name:  omitzero(req.Name),
+	}
+
+	resp, err := s.client.parent.gen.UpdateTodolistGroupWithResponse(ctx, s.client.accountID, projectID, todolistID, groupID, body)
+	if err != nil {
+		return nil, err
+	}
+	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+		return nil, err
+	}
+	if resp.JSON200 == nil {
+		err = fmt.Errorf("unexpected empty response")
+		return nil, err
+	}
+
+	group := todolistFromGenerated(*resp.JSON200)
+	return &group, nil
+}
+
 // Replace sends the request verbatim as the group's new complete
 // representation — the server's native PUT semantics. No GET is issued, and
 // any field omitted from the request is cleared server-side.
@@ -302,18 +375,12 @@ func (s *TodolistGroupsService) Create(ctx context.Context, todolistID int64, re
 // recordable from only the permitted params. A missing description therefore
 // clears the group's description. Name is required.
 //
-// There is deliberately no merge-safe Update or Edit on this service, and the
-// reason is no longer data loss. Before #544 the group projection modelled no
-// description, so a composite built on TodolistGroupsService.Get would have
-// read "" for it and PUT that back, erasing it on every call. TodolistGroup is
-// now an alias for Todolist and carries the field, so that hazard is gone. The
-// composite still is not built because the other five SDKs expose no group
-// write of any kind, and Todolists().Update / Todolists().Edit already address
-// this exact PUT /{accountId}/todolists/{id} route through the same
-// variant-agnostic projection — a sixth spelling of that composite would widen
-// a cross-SDK asymmetry rather than close a gap. Merge-safe group writes go
-// through Todolists().Update or Todolists().Edit, which preserve a group's
-// {name, description} exactly as they do a list's.
+// This service has no merge-safe write. Todolists().Update and
+// Todolists().Edit already address this exact PUT /{accountId}/todolists/{id}
+// route through the same projection, and preserve a group's {name, description}
+// exactly as they do a list's; a second spelling here would exist in Go alone.
+// Update on this service is something else: one request to the group's own
+// route, the one that writes its color.
 //
 // Description is offered on the request because the wire body is shared with
 // todolists and accepts it: without it a group replace would be
@@ -359,9 +426,23 @@ func (s *TodolistGroupsService) replaceGroup(ctx context.Context, groupID int64,
 	return &group, nil
 }
 
+// RepositionTodolistGroupOptions specifies optional parameters for
+// TodolistGroupsService.RepositionWithOptions.
+type RepositionTodolistGroupOptions struct {
+	// ParentID moves the group into another to-do list in the same project. BC3
+	// answers 422 when it isn't one. Zero leaves the group in its list.
+	ParentID int64
+}
+
 // Reposition changes the position of a group within its todolist.
 // position is 1-based (1 = first position).
-func (s *TodolistGroupsService) Reposition(ctx context.Context, groupID int64, position int) (err error) {
+func (s *TodolistGroupsService) Reposition(ctx context.Context, groupID int64, position int) error {
+	return s.RepositionWithOptions(ctx, groupID, position, nil)
+}
+
+// RepositionWithOptions is Reposition with a choice of the to-do list the group
+// moves into (ParentID). opts may be nil.
+func (s *TodolistGroupsService) RepositionWithOptions(ctx context.Context, groupID int64, position int, opts *RepositionTodolistGroupOptions) (err error) {
 	op := OperationInfo{
 		Service: "TodolistGroups", Operation: "Reposition",
 		ResourceType: "todolist_group", IsMutation: true,
@@ -380,9 +461,16 @@ func (s *TodolistGroupsService) Reposition(ctx context.Context, groupID int64, p
 		err = ErrUsage("position must be at least 1")
 		return err
 	}
+	if position > math.MaxInt32 {
+		err = ErrUsage("position is out of range")
+		return err
+	}
 
 	body := generated.RepositionTodolistGroupJSONRequestBody{
-		Position: int32(position), // #nosec G115 -- position is validated and bounded by API
+		Position: int32(position), // #nosec G115 -- bounded above by the MaxInt32 guard
+	}
+	if opts != nil {
+		body.ParentId = omitzero(opts.ParentID)
 	}
 
 	resp, err := s.client.parent.gen.RepositionTodolistGroupWithResponse(ctx, s.client.accountID, groupID, body)

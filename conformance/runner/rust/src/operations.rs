@@ -621,6 +621,7 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
         "ReplaceTodolist" => {
             let request = UpdateTodolistOrGroupRequestContent {
                 description: optional_string_param(body, "description"),
+                track_todolist: optional_bool_param(body, "track_todolist"),
                 ..UpdateTodolistOrGroupRequestContent::new(string_param(body, "name"))
             };
             unit(account.todolists().replace(id("id"), &request).await)
@@ -651,6 +652,7 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
         "RepositionTodolistGroup" => {
             let request = RepositionTodolistGroupRequestContent {
                 position: i32::try_from(int64_param(body, "position")).unwrap_or_default(),
+                parent_id: optional_exact_int64(body, "parent_id")?,
             };
             unit(
                 account
@@ -658,6 +660,67 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
                     .reposition(id("groupId"), &request)
                     .await,
             )
+        }
+        "CreateTodolistGroup" => {
+            let request = CreateTodolistGroupRequestContent {
+                color: optional_string_param(body, "color"),
+                ..CreateTodolistGroupRequestContent::new(string_param(body, "name"))
+            };
+            unit(
+                account
+                    .todolist_groups()
+                    .create(id("todolistId"), &request)
+                    .await,
+            )
+        }
+        "UpdateTodolistGroup" => {
+            let request = UpdateTodolistGroupRequestContent {
+                name: optional_string_param(body, "name"),
+                ..UpdateTodolistGroupRequestContent::new(string_param(body, "color"))
+            };
+            unit(
+                account
+                    .todolist_groups()
+                    .update(id("bucketId"), id("todolistId"), id("groupId"), &request)
+                    .await,
+            )
+        }
+        "CreateTodolist" => {
+            let request = CreateTodolistRequestContent {
+                description: optional_string_param(body, "description"),
+                track_todolist: optional_bool_param(body, "track_todolist"),
+                ..CreateTodolistRequestContent::new(string_param(body, "name"))
+            };
+            unit(account.todolists().create(id("todosetId"), &request).await)
+        }
+        "RepositionTodolist" => {
+            let request = RepositionTodolistRequestContent {
+                position: i32::try_from(int64_param(body, "position")).unwrap_or_default(),
+                show_completed: optional_bool_param(body, "show_completed"),
+                parent_id: optional_exact_int64(body, "parent_id")?,
+            };
+            unit(
+                account
+                    .todolists()
+                    .reposition(id("todolistId"), &request)
+                    .await,
+            )
+        }
+        "UncompleteTodo" => unit(account.todos().uncomplete(id("todoId")).await),
+        "RepositionTodo" => {
+            let request = RepositionTodoRequestContent {
+                position: i32::try_from(int64_param(body, "position")).unwrap_or_default(),
+                parent_id: optional_exact_int64(body, "parent_id")?,
+            };
+            unit(account.todos().reposition(id("todoId"), &request).await)
+        }
+        "TrashRecording" => unit(account.recordings().trash(id("recordingId")).await),
+        "ArchiveRecording" => unit(account.recordings().archive(id("recordingId")).await),
+        "MarkAsRead" => {
+            let request = MarkAsReadRequestContent {
+                readables: optional_string_list_param(body, "readables").unwrap_or_default(),
+            };
+            unit(account.my_notifications().mark_as_read(&request).await)
         }
         "UngroupTodolistGroup" => {
             let params = todolist_groups::UngroupTodolistGroupParams {
@@ -792,12 +855,14 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
             let request = UpdateTodolistRequest {
                 name: optional_string_param(body, "name"),
                 description: optional_string_param(body, "description"),
+                track_todolist: optional_bool_param(body, "track_todolist"),
             };
             unit(account.todolists().update(id("id"), &request).await)
         }
         "EditTodolist" => {
             let name = optional_string_param(body, "name");
             let description = optional_string_param(body, "description");
+            let track_todolist = optional_bool_param(body, "track_todolist");
             unit(
                 account
                     .todolists()
@@ -807,6 +872,9 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
                         }
                         if let Some(description) = description {
                             fields.description = description;
+                        }
+                        if track_todolist.is_some() {
+                            fields.track_todolist = track_todolist;
                         }
                         Ok(())
                     })

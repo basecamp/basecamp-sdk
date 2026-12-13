@@ -164,7 +164,7 @@ class ServiceGenerator
       'Todolists' => %w[GetTodolistOrGroup UpdateTodolistOrGroup ListTodolists CreateTodolist RepositionTodolist],
       'Todosets' => %w[GetTodoset],
       'HillCharts' => %w[GetHillChart UpdateHillChartSettings ListHillChartVersions GetHillChartVersion CreateHillChartVersion],
-      'TodolistGroups' => %w[ListTodolistGroups CreateTodolistGroup RepositionTodolistGroup UngroupTodolistGroup]
+      'TodolistGroups' => %w[ListTodolistGroups CreateTodolistGroup UpdateTodolistGroup RepositionTodolistGroup UngroupTodolistGroup]
     },
     'Untagged' => {
       'Timeline' => %w[GetProjectTimeline],

@@ -27,22 +27,31 @@ module Basecamp
       # @param id [Integer] id ID
       # @param name [String] Name (required for a to-do list and for a group alike) - presence-validated server-side, so omitting it is a 422, not a preserve
       # @param description [String, nil] Description (rich text HTML) - writable for a todolist group as well as a todolist, and omitting it clears it either way
+      # @param track_todolist [Boolean, nil] true plots the list on the project's hill chart, false takes it off, and
+      #   omitting it leaves the list as it is. Write-only: no response says whether
+      #   a list is tracked. Ignored for a group, and where there is no hill chart or
+      #   one the caller can't change.
       # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
-      def replace(id:, name:, description: nil, request_options: nil)
+      def replace(id:, name:, description: nil, track_todolist: nil, request_options: nil)
         with_operation(service: "todolists", operation: "replace", is_mutation: true, resource_id: id) do
-          http_put("/todolists/#{id}.json", body: compact_params(name: name, description: description), operation: "UpdateTodolistOrGroup", request_options: request_options).json(operation: "UpdateTodolistOrGroup")
+          http_put("/todolists/#{id}.json", body: compact_params(name: name, description: description, track_todolist: track_todolist), operation: "UpdateTodolistOrGroup", request_options: request_options).json(operation: "UpdateTodolistOrGroup")
         end
       end
 
-      # Reposition a to-do list within its to-do set.
+      # Reposition a to-do list within its to-do set, or move it under another parent
       # @param todolist_id [Integer] todolist id ID
-      # @param position [Integer] position
+      # @param position [Integer] 1-based index among the lists `show_completed` counts, the moved list left out
+      # @param show_completed [Boolean, nil] Which lists `position` counts: true counts every list, completed ones
+      #   included. Omitted or false, it counts only incomplete lists.
+      # @param parent_id [Integer, nil] The to-do set, or a to-do list, in the same project to move the list under
+      #   instead of its current parent. Omitted, the list stays where it is. 422 when
+      #   it is neither.
       # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [void]
-      def reposition(todolist_id:, position:, request_options: nil)
+      def reposition(todolist_id:, position:, show_completed: nil, parent_id: nil, request_options: nil)
         with_operation(service: "todolists", operation: "reposition", is_mutation: true, resource_id: todolist_id) do
-          http_put("/todosets/todolists/#{todolist_id}/position.json", body: compact_params(position: position), request_options: request_options, operation: "RepositionTodolist")
+          http_put("/todosets/todolists/#{todolist_id}/position.json", body: compact_params(position: position, show_completed: show_completed, parent_id: parent_id), request_options: request_options, operation: "RepositionTodolist")
           nil
         end
       end
@@ -87,11 +96,14 @@ module Basecamp
       # @param name [String] name
       # @param description [String, nil] description
       # @param visible_to_clients [Boolean, nil] visible to clients
+      # @param track_todolist [Boolean, nil] true plots the new list on the project's hill chart. Omitted, the list is
+      #   not tracked. Ignored where there is no hill chart, or one the caller can't
+      #   change. The response doesn't say whether the list is tracked.
       # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
-      def create(todoset_id:, name:, description: nil, visible_to_clients: nil, request_options: nil)
+      def create(todoset_id:, name:, description: nil, visible_to_clients: nil, track_todolist: nil, request_options: nil)
         with_operation(service: "todolists", operation: "create", is_mutation: true, resource_id: todoset_id) do
-          http_post("/todosets/#{todoset_id}/todolists.json", body: compact_params(name: name, description: description, visible_to_clients: visible_to_clients), operation: "CreateTodolist", request_options: request_options).json(operation: "CreateTodolist")
+          http_post("/todosets/#{todoset_id}/todolists.json", body: compact_params(name: name, description: description, visible_to_clients: visible_to_clients, track_todolist: track_todolist), operation: "CreateTodolist", request_options: request_options).json(operation: "CreateTodolist")
         end
       end
     end

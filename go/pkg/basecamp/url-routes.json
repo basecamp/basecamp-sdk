@@ -474,6 +474,31 @@
       }
     },
     {
+      "pattern": "/{accountId}/buckets/{bucketId}/todolists/{todolistId}/groups/{groupId}",
+      "resource": "Todos",
+      "operations": {
+        "PUT": "UpdateTodolistGroup"
+      },
+      "params": {
+        "accountId": {
+          "role": "account",
+          "type": "string"
+        },
+        "bucketId": {
+          "role": "parent",
+          "type": "int64"
+        },
+        "groupId": {
+          "role": "recording",
+          "type": "int64"
+        },
+        "todolistId": {
+          "role": "parent",
+          "type": "int64"
+        }
+      }
+    },
+    {
       "pattern": "/{accountId}/buckets/{bucketId}/todosets/{todosetId}/todos",
       "resource": "Todos",
       "operations": {

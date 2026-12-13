@@ -2063,6 +2063,7 @@ private suspend fun dispatchOperation(tc: TestCase, account: AccountClient): Dis
             account.todolists.update(id, UpdateTodolistBody(
                 name = rb?.get("name")?.jsonPrimitive?.contentOrNull,
                 description = rb?.get("description")?.jsonPrimitive?.contentOrNull,
+                trackTodolist = rb?.get("track_todolist")?.jsonPrimitive?.booleanOrNull,
             ))
             DispatchResult()
         }
@@ -2076,6 +2077,7 @@ private suspend fun dispatchOperation(tc: TestCase, account: AccountClient): Dis
             account.todolists.edit(id) {
                 rb?.get("name")?.jsonPrimitive?.content?.let { name = it }
                 rb?.get("description")?.jsonPrimitive?.content?.let { description = it }
+                rb?.get("track_todolist")?.jsonPrimitive?.booleanOrNull?.let { trackTodolist = it }
             }
             DispatchResult()
         }
@@ -2088,6 +2090,7 @@ private suspend fun dispatchOperation(tc: TestCase, account: AccountClient): Dis
             account.todolists.replace(id, UpdateTodolistOrGroupBody(
                 name = tc.requestBody.stringParam("name"),
                 description = rb?.get("description")?.jsonPrimitive?.contentOrNull,
+                trackTodolist = rb?.get("track_todolist")?.jsonPrimitive?.booleanOrNull,
             ))
             DispatchResult()
         }
@@ -2710,7 +2713,91 @@ private suspend fun dispatchOperation(tc: TestCase, account: AccountClient): Dis
             val groupId = tc.pathParams.longParam("groupId")
             account.todolistGroups.reposition(
                 groupId,
-                RepositionTodolistGroupBody(position = tc.requestBody.longParam("position").toInt()),
+                RepositionTodolistGroupBody(
+                    position = tc.requestBody.longParam("position").toInt(),
+                    parentId = tc.requestBody?.get("parent_id")?.jsonPrimitive?.longOrNull,
+                ),
+            )
+            DispatchResult()
+        }
+
+        "CreateTodolistGroup" -> {
+            account.todolistGroups.create(
+                tc.pathParams.longParam("todolistId"),
+                CreateTodolistGroupBody(
+                    name = tc.requestBody.stringParam("name"),
+                    color = tc.requestBody?.get("color").stringOnly(),
+                ),
+            )
+            DispatchResult()
+        }
+
+        "UpdateTodolistGroup" -> {
+            account.todolistGroups.update(
+                tc.pathParams.longParam("bucketId"),
+                tc.pathParams.longParam("todolistId"),
+                tc.pathParams.longParam("groupId"),
+                UpdateTodolistGroupBody(
+                    color = tc.requestBody.stringParam("color"),
+                    name = tc.requestBody?.get("name").stringOnly(),
+                ),
+            )
+            DispatchResult()
+        }
+
+        "CreateTodolist" -> {
+            account.todolists.create(
+                tc.pathParams.longParam("todosetId"),
+                CreateTodolistBody(
+                    name = tc.requestBody.stringParam("name"),
+                    description = tc.requestBody?.get("description").stringOnly(),
+                    trackTodolist = tc.requestBody?.get("track_todolist")?.jsonPrimitive?.booleanOrNull,
+                ),
+            )
+            DispatchResult()
+        }
+
+        "RepositionTodolist" -> {
+            account.todolists.reposition(
+                tc.pathParams.longParam("todolistId"),
+                RepositionTodolistBody(
+                    position = tc.requestBody.longParam("position").toInt(),
+                    showCompleted = tc.requestBody?.get("show_completed")?.jsonPrimitive?.booleanOrNull,
+                    parentId = tc.requestBody?.get("parent_id")?.jsonPrimitive?.longOrNull,
+                ),
+            )
+            DispatchResult()
+        }
+
+        "UncompleteTodo" -> {
+            account.todos.uncomplete(tc.pathParams.longParam("todoId"))
+            DispatchResult()
+        }
+
+        "RepositionTodo" -> {
+            account.todos.reposition(
+                tc.pathParams.longParam("todoId"),
+                RepositionTodoBody(
+                    position = tc.requestBody.longParam("position").toInt(),
+                    parentId = tc.requestBody?.get("parent_id")?.jsonPrimitive?.longOrNull,
+                ),
+            )
+            DispatchResult()
+        }
+
+        "TrashRecording" -> {
+            account.recordings.trash(tc.pathParams.longParam("recordingId"))
+            DispatchResult()
+        }
+
+        "ArchiveRecording" -> {
+            account.recordings.archive(tc.pathParams.longParam("recordingId"))
+            DispatchResult()
+        }
+
+        "MarkAsRead" -> {
+            account.myNotifications.markAsRead(
+                MarkAsReadBody(readables = tc.requestBody!!.getValue("readables").jsonArray.map { it.jsonPrimitive.content }),
             )
             DispatchResult()
         }

@@ -2647,13 +2647,20 @@ pub type CreateTodoResponseContent = Todo;
 pub struct CreateTodolistGroupRequestContent {
     /// `name`.
     pub name: String,
+    /// The group's color: white, red, orange, yellow, green, blue, aqua, purple, gray, pink or brown. Anything else is a 422.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
 }
 
 impl CreateTodolistGroupRequestContent {
     /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
     /// A `String` member accepts anything `Into<String>`.
     pub fn new(name: impl Into<String>) -> Self {
-        Self { name: name.into() }
+        Self {
+            name: name.into(),
+            color: None,
+        }
     }
 }
 
@@ -2671,6 +2678,11 @@ pub struct CreateTodolistRequestContent {
     /// `visible_to_clients`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub visible_to_clients: Option<bool>,
+    /// true plots the new list on the project's hill chart. Omitted, the list is
+    /// not tracked. Ignored where there is no hill chart, or one the caller can't
+    /// change. The response doesn't say whether the list is tracked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub track_todolist: Option<bool>,
 }
 
 impl CreateTodolistRequestContent {
@@ -2682,6 +2694,7 @@ impl CreateTodolistRequestContent {
             name: name.into(),
             description: None,
             visible_to_clients: None,
+            track_todolist: None,
         }
     }
 }
@@ -8490,28 +8503,50 @@ impl RepositionTodoRequestContent {
 /// The `RepositionTodolistGroupRequestContent` shape of the Basecamp API.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RepositionTodolistGroupRequestContent {
-    /// `position`.
+    /// 1-based index among the list's groups
     pub position: i32,
+    /// A to-do list in the same project to move the group into instead of the list
+    /// that holds it. Omitted, the group stays in its list. 422 when it isn't one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent_id: Option<i64>,
 }
 
 impl RepositionTodolistGroupRequestContent {
     /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
     pub fn new(position: i32) -> Self {
-        Self { position }
+        Self {
+            position,
+            parent_id: None,
+        }
     }
 }
 
 /// The `RepositionTodolistRequestContent` shape of the Basecamp API.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RepositionTodolistRequestContent {
-    /// `position`.
+    /// 1-based index among the lists `show_completed` counts, the moved list left out
     pub position: i32,
+    /// Which lists `position` counts: true counts every list, completed ones
+    /// included. Omitted or false, it counts only incomplete lists.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub show_completed: Option<bool>,
+    /// The to-do set, or a to-do list, in the same project to move the list under
+    /// instead of its current parent. Omitted, the list stays where it is. 422 when
+    /// it is neither.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent_id: Option<i64>,
 }
 
 impl RepositionTodolistRequestContent {
     /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
     pub fn new(position: i32) -> Self {
-        Self { position }
+        Self {
+            position,
+            show_completed: None,
+            parent_id: None,
+        }
     }
 }
 
@@ -11407,6 +11442,31 @@ pub struct UpdateTimesheetEntryRequestContent {
 /// `UpdateTimesheetEntryResponseContent`.
 pub type UpdateTimesheetEntryResponseContent = TimesheetEntry;
 
+/// The `UpdateTodolistGroupRequestContent` shape of the Basecamp API.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct UpdateTodolistGroupRequestContent {
+    /// The group's color: white, red, orange, yellow, green, blue, aqua, purple, gray, pink or brown, or "" to clear it. Anything else is a 422.
+    pub color: String,
+    /// The group's new name. Omitted, the name and description stay as they are. Sent, it erases the group's description.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+}
+
+impl UpdateTodolistGroupRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    /// Every optional member starts as `None`.
+    /// A `String` member accepts anything `Into<String>`.
+    pub fn new(color: impl Into<String>) -> Self {
+        Self {
+            color: color.into(),
+            name: None,
+        }
+    }
+}
+
+/// `UpdateTodolistGroupResponseContent`.
+pub type UpdateTodolistGroupResponseContent = Todolist;
+
 /// The `UpdateTodolistOrGroupRequestContent` shape of the Basecamp API.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct UpdateTodolistOrGroupRequestContent {
@@ -11415,6 +11475,12 @@ pub struct UpdateTodolistOrGroupRequestContent {
     /// Description (rich text HTML) - writable for a todolist group as well as a todolist, and omitting it clears it either way
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
+    /// true plots the list on the project's hill chart, false takes it off, and
+    /// omitting it leaves the list as it is. Write-only: no response says whether
+    /// a list is tracked. Ignored for a group, and where there is no hill chart or
+    /// one the caller can't change.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub track_todolist: Option<bool>,
 }
 
 impl UpdateTodolistOrGroupRequestContent {
@@ -11425,6 +11491,7 @@ impl UpdateTodolistOrGroupRequestContent {
         Self {
             name: name.into(),
             description: None,
+            track_todolist: None,
         }
     }
 }

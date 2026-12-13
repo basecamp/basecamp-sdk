@@ -20,11 +20,24 @@ import { Errors } from "../../errors.js";
 export type Todolist = components["schemas"]["Todolist"];
 
 /**
+ * Request parameters for update.
+ */
+export interface UpdateTodolistGroupRequest {
+  /** The group's color: white, red, orange, yellow, green, blue, aqua, purple, gray, pink or brown, or "" to clear it. Anything else is a 422. */
+  color: string;
+  /** The group's new name. Omitted, the name and description stay as they are. Sent, it erases the group's description. */
+  name?: string;
+}
+
+/**
  * Request parameters for reposition.
  */
 export interface RepositionTodolistGroupRequest {
-  /** Position for ordering (1-based) */
+  /** 1-based index among the list's groups */
   position: number;
+  /** A to-do list in the same project to move the group into instead of the list
+that holds it. Omitted, the group stays in its list. 422 when it isn't one. */
+  parentId?: number;
 }
 
 /**
@@ -47,6 +60,8 @@ export interface ListPageTodolistGroupOptions extends Omit<ListTodolistGroupOpti
 export interface CreateTodolistGroupRequest {
   /** Display name */
   name: string;
+  /** The group's color: white, red, orange, yellow, green, blue, aqua, purple, gray, pink or brown. Anything else is a 422. */
+  color?: string;
 }
 
 /**
@@ -70,7 +85,51 @@ project's to-do lists, groups included, and answers 404 when it isn't one. */
 export class TodolistGroupsService extends BaseService {
 
   /**
-   * Reposition a todolist group
+   * Set a to-do list group's color, and optionally its name, on the group's own route.
+   * @param bucketId - The project that holds the group.
+   * @param todolistId - The to-do list that holds the group.
+   * @param groupId - The group ID
+   * @param req - Todolist_group update parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
+   * @returns The Todolist
+   * @throws {BasecampError} If the resource is not found or fields are invalid
+   *
+   * @example
+   * ```ts
+   * const result = await client.todolistGroups.update(123, 123, 123, { color: "example" });
+   * ```
+   */
+  async update(bucketId: number, todolistId: number, groupId: number, req: UpdateTodolistGroupRequest, requestOptions?: RequestOptions): Promise<Todolist> {
+    if (req.color == null) {
+      throw Errors.validation("Color is required");
+    }
+    const response = await this.request<Todolist>(
+      {
+        service: "TodolistGroups",
+        operation: "UpdateTodolistGroup",
+        resourceType: "todolist_group",
+        isMutation: true,
+        projectId: bucketId,
+        resourceId: groupId,
+      },
+      (init) =>
+        this.client.PUT("/buckets/{bucketId}/todolists/{todolistId}/groups/{groupId}.json", {
+          ...init,
+          params: {
+            path: { bucketId, todolistId, groupId },
+          },
+          body: {
+            color: req.color,
+            name: req.name,
+          },
+        })
+      , requestOptions
+    );
+    return response;
+  }
+
+  /**
+   * Reposition a to-do list group within its list, or move it to another list in
    * @param groupId - The group ID
    * @param req - Todolist_group request parameters
    * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
@@ -99,6 +158,7 @@ export class TodolistGroupsService extends BaseService {
           },
           body: {
             position: req.position,
+            parent_id: req.parentId,
           },
         })
       , requestOptions
@@ -220,6 +280,7 @@ export class TodolistGroupsService extends BaseService {
           },
           body: {
             name: req.name,
+            color: req.color,
           },
         })
       , requestOptions

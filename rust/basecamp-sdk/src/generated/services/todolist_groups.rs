@@ -105,7 +105,8 @@ impl<'a> TodolistGroupsService<'a> {
             .await
     }
 
-    /// Reposition a todolist group
+    /// Reposition a to-do list group within its list, or move it to another list in
+    /// the same project with `parent_id`
     ///
     /// `PUT /todolists/groups/{groupId}/position.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn reposition(
@@ -141,5 +142,32 @@ impl<'a> TodolistGroupsService<'a> {
             .operation(&routes::UNGROUP_TODOLIST_GROUP, &[&todolist_id, &group_id]);
         operation.query_optional("parent_id", params.parent_id.as_ref());
         self.client.send_unit(operation).await
+    }
+
+    /// Set a to-do list group's color, and optionally its name, on the group's own route.
+    ///
+    /// The server sets the color from every request, so one without `color` clears it.
+    /// That makes `color` required here: send the group's current color to keep it, or
+    /// "" to clear it.
+    ///
+    /// Sending only `color` leaves the name and description alone. Sending `name` too
+    /// erases the group's description, which this route can't carry. To rename a group
+    /// and keep its description, use the merge-safe update of the to-do lists service,
+    /// which takes a group's ID and never touches its color.
+    ///
+    /// `PUT /buckets/{bucketId}/todolists/{todolistId}/groups/{groupId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    pub async fn update(
+        &self,
+        bucket_id: i64,
+        todolist_id: i64,
+        group_id: i64,
+        body: &UpdateTodolistGroupRequestContent,
+    ) -> Result<UpdateTodolistGroupResponseContent, Error> {
+        let mut operation = self.client.operation(
+            &routes::UPDATE_TODOLIST_GROUP,
+            &[&bucket_id, &todolist_id, &group_id],
+        );
+        operation.json(body)?;
+        self.client.send(operation).await
     }
 }

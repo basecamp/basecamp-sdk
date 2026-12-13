@@ -12,18 +12,73 @@ from basecamp.request_options import RequestOptions
 
 
 class TodolistGroupsService(BaseService):
-    def reposition(self, *, group_id: int, position: int, request_options: RequestOptions | None = None) -> None:
-        """Reposition a todolist group.
+    def update(
+        self,
+        *,
+        bucket_id: int,
+        todolist_id: int,
+        group_id: int,
+        color: str,
+        name: str | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> dict[str, Any]:
+        """Set a to-do list group's color, and optionally its name, on the group's own route.
+
+        The server sets the color from every request, so one without `color` clears it.
+        That makes `color` required here: send the group's current color to keep it, or
+        "" to clear it.
+
+        Sending only `color` leaves the name and description alone. Sending `name` too
+        erases the group's description, which this route can't carry. To rename a group
+        and keep its description, use the merge-safe update of the to-do lists service,
+        which takes a group's ID and never touches its color.
+
+        Args:
+            bucket_id: The project that holds the group.
+            todolist_id: The to-do list that holds the group.
+            group_id: The group id.
+            color: The group's color: white, red, orange, yellow, green, blue, aqua, purple, gray,
+                pink or brown, or "" to clear it. Anything else is a 422.
+            name: The group's new name. Omitted, the name and description stay as they are. Sent, it
+                erases the group's description.
+        """
+        return self._request(
+            OperationInfo(
+                service="todolistgroups",
+                operation="update",
+                is_mutation=True,
+                project_id=bucket_id,
+                resource_id=group_id,
+            ),
+            "PUT",
+            f"/buckets/{bucket_id}/todolists/{todolist_id}/groups/{group_id}.json",
+            json_body=self._compact(color=color, name=name),
+            operation="UpdateTodolistGroup",
+            request_options=request_options,
+        )
+
+    def reposition(
+        self,
+        *,
+        group_id: int,
+        position: int,
+        parent_id: int | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> None:
+        """Reposition a to-do list group within its list, or move it to another list in
+        the same project with `parent_id`.
 
         Args:
             group_id: The group id.
-            position: The position.
+            position: 1-based index among the list's groups
+            parent_id: A to-do list in the same project to move the group into instead of the list
+                that holds it. Omitted, the group stays in its list. 422 when it isn't one.
         """
         self._request_void(
             OperationInfo(service="todolistgroups", operation="reposition", is_mutation=True, resource_id=group_id),
             "PUT",
             f"/todolists/groups/{group_id}/position.json",
-            json_body=self._compact(position=position),
+            json_body=self._compact(position=position, parent_id=parent_id),
             operation="RepositionTodolistGroup",
             request_options=request_options,
         )
@@ -91,18 +146,22 @@ class TodolistGroupsService(BaseService):
             request_options=request_options,
         )
 
-    def create(self, *, todolist_id: int, name: str, request_options: RequestOptions | None = None) -> dict[str, Any]:
+    def create(
+        self, *, todolist_id: int, name: str, color: str | None = None, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
         """Create a new group in a todolist.
 
         Args:
             todolist_id: The todolist id.
             name: The name.
+            color: The group's color: white, red, orange, yellow, green, blue, aqua, purple, gray,
+                pink or brown. Anything else is a 422.
         """
         return self._request(
             OperationInfo(service="todolistgroups", operation="create", is_mutation=True, resource_id=todolist_id),
             "POST",
             f"/todolists/{todolist_id}/groups.json",
-            json_body=self._compact(name=name),
+            json_body=self._compact(name=name, color=color),
             operation="CreateTodolistGroup",
             request_options=request_options,
         )
@@ -144,18 +203,73 @@ class TodolistGroupsService(BaseService):
 
 
 class AsyncTodolistGroupsService(AsyncBaseService):
-    async def reposition(self, *, group_id: int, position: int, request_options: RequestOptions | None = None) -> None:
-        """Reposition a todolist group.
+    async def update(
+        self,
+        *,
+        bucket_id: int,
+        todolist_id: int,
+        group_id: int,
+        color: str,
+        name: str | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> dict[str, Any]:
+        """Set a to-do list group's color, and optionally its name, on the group's own route.
+
+        The server sets the color from every request, so one without `color` clears it.
+        That makes `color` required here: send the group's current color to keep it, or
+        "" to clear it.
+
+        Sending only `color` leaves the name and description alone. Sending `name` too
+        erases the group's description, which this route can't carry. To rename a group
+        and keep its description, use the merge-safe update of the to-do lists service,
+        which takes a group's ID and never touches its color.
+
+        Args:
+            bucket_id: The project that holds the group.
+            todolist_id: The to-do list that holds the group.
+            group_id: The group id.
+            color: The group's color: white, red, orange, yellow, green, blue, aqua, purple, gray,
+                pink or brown, or "" to clear it. Anything else is a 422.
+            name: The group's new name. Omitted, the name and description stay as they are. Sent, it
+                erases the group's description.
+        """
+        return await self._request(
+            OperationInfo(
+                service="todolistgroups",
+                operation="update",
+                is_mutation=True,
+                project_id=bucket_id,
+                resource_id=group_id,
+            ),
+            "PUT",
+            f"/buckets/{bucket_id}/todolists/{todolist_id}/groups/{group_id}.json",
+            json_body=self._compact(color=color, name=name),
+            operation="UpdateTodolistGroup",
+            request_options=request_options,
+        )
+
+    async def reposition(
+        self,
+        *,
+        group_id: int,
+        position: int,
+        parent_id: int | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> None:
+        """Reposition a to-do list group within its list, or move it to another list in
+        the same project with `parent_id`.
 
         Args:
             group_id: The group id.
-            position: The position.
+            position: 1-based index among the list's groups
+            parent_id: A to-do list in the same project to move the group into instead of the list
+                that holds it. Omitted, the group stays in its list. 422 when it isn't one.
         """
         await self._request_void(
             OperationInfo(service="todolistgroups", operation="reposition", is_mutation=True, resource_id=group_id),
             "PUT",
             f"/todolists/groups/{group_id}/position.json",
-            json_body=self._compact(position=position),
+            json_body=self._compact(position=position, parent_id=parent_id),
             operation="RepositionTodolistGroup",
             request_options=request_options,
         )
@@ -224,19 +338,21 @@ class AsyncTodolistGroupsService(AsyncBaseService):
         )
 
     async def create(
-        self, *, todolist_id: int, name: str, request_options: RequestOptions | None = None
+        self, *, todolist_id: int, name: str, color: str | None = None, request_options: RequestOptions | None = None
     ) -> dict[str, Any]:
         """Create a new group in a todolist.
 
         Args:
             todolist_id: The todolist id.
             name: The name.
+            color: The group's color: white, red, orange, yellow, green, blue, aqua, purple, gray,
+                pink or brown. Anything else is a 422.
         """
         return await self._request(
             OperationInfo(service="todolistgroups", operation="create", is_mutation=True, resource_id=todolist_id),
             "POST",
             f"/todolists/{todolist_id}/groups.json",
-            json_body=self._compact(name=name),
+            json_body=self._compact(name=name, color=color),
             operation="CreateTodolistGroup",
             request_options=request_options,
         )

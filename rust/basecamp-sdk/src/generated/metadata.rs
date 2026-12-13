@@ -950,6 +950,9 @@ pub static UPDATE_TEMPLATE: OperationMetadata = OperationMetadata { operation: "
 /// `UpdateTimesheetEntry`.
 #[rustfmt::skip]
 pub static UPDATE_TIMESHEET_ENTRY: OperationMetadata = OperationMetadata { operation: "UpdateTimesheetEntry", idempotent: true, readonly: false, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
+/// `UpdateTodolistGroup`.
+#[rustfmt::skip]
+pub static UPDATE_TODOLIST_GROUP: OperationMetadata = OperationMetadata { operation: "UpdateTodolistGroup", idempotent: true, readonly: false, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
 /// `UpdateTodolistOrGroup`.
 #[rustfmt::skip]
 pub static UPDATE_TODOLIST_OR_GROUP: OperationMetadata = OperationMetadata { operation: "UpdateTodolistOrGroup", idempotent: true, readonly: false, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
@@ -1289,6 +1292,7 @@ pub static OPERATIONS: &[&OperationMetadata] = &[
     &UPDATE_SUBTASK,
     &UPDATE_TEMPLATE,
     &UPDATE_TIMESHEET_ENTRY,
+    &UPDATE_TODOLIST_GROUP,
     &UPDATE_TODOLIST_OR_GROUP,
     &UPDATE_TOOL,
     &UPDATE_UPLOAD,
