@@ -296,3 +296,34 @@ class TestAgainstAPresenceAwareServer:
         assert "due_on" not in _put_body(put_route)
         assert not get_route.called
         assert server.due_on == "2024-02-01"
+
+
+class TestAssign:
+    @respx.mock
+    def test_sends_the_assignee_and_returns_the_card(self):
+        route = respx.post(f"{BASE}/card_tables/cards/42/assignments.json").mock(
+            return_value=httpx.Response(200, json=_card())
+        )
+
+        card = Client(access_token="t").for_account("12345").cards.assign(card_id=42, assignee_id="me")
+
+        assert json.loads(route.calls.last.request.content) == {"assignee_id": "me"}
+        assert card["id"] == 42
+
+    @respx.mock
+    def test_not_found_for_someone_who_cannot_join(self):
+        from basecamp.errors import NotFoundError
+
+        respx.post(f"{BASE}/card_tables/cards/42/assignments.json").mock(return_value=httpx.Response(404))
+
+        with pytest.raises(NotFoundError):
+            Client(access_token="t").for_account("12345").cards.assign(card_id=42, assignee_id="7")
+
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_async(self):
+        respx.post(f"{BASE}/card_tables/cards/42/assignments.json").mock(return_value=httpx.Response(200, json=_card()))
+
+        card = await AsyncClient(access_token="t").for_account("12345").cards.assign(card_id=42, assignee_id="7")
+
+        assert card["id"] == 42

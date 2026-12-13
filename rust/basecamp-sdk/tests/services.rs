@@ -322,6 +322,87 @@ async fn cards_get_reaches_the_wire() {
 }
 
 #[tokio::test]
+async fn cards_assign_sends_the_assignee_and_returns_the_card() {
+    let server = MockServer::start().await;
+    let card: serde_json::Value =
+        serde_json::from_str(include_str!("../../../spec/fixtures/cards/get.json")).unwrap();
+    Mock::given(method("POST"))
+        .and(path("/999/card_tables/cards/42/assignments.json"))
+        .and(body_json(serde_json::json!({"assignee_id": "me"})))
+        .respond_with(ResponseTemplate::new(200).set_body_json(card))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let request = basecamp_sdk::models::AssignCardRequestContent::new("me");
+    let card = account(&server).cards().assign(42, &request).await.unwrap();
+    assert_eq!(card.id, 1_069_479_350);
+}
+
+#[tokio::test]
+async fn cards_assign_someone_who_cannot_join_is_not_found() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/999/card_tables/cards/42/assignments.json"))
+        .respond_with(ResponseTemplate::new(404))
+        .mount(&server)
+        .await;
+    let request = basecamp_sdk::models::AssignCardRequestContent::new("7");
+    let error = account(&server)
+        .cards()
+        .assign(42, &request)
+        .await
+        .unwrap_err();
+    assert_eq!(error.code(), basecamp_sdk::ErrorCode::NotFound);
+}
+
+#[tokio::test]
+async fn my_notification_settings_read_and_update() {
+    let server = MockServer::start().await;
+    let on: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../spec/fixtures/my_notifications/settings.json"
+    ))
+    .unwrap();
+    let snoozed: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../spec/fixtures/my_notifications/settings_snoozed.json"
+    ))
+    .unwrap();
+    Mock::given(method("GET"))
+        .and(path("/999/my/notifications.json"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(on))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("PUT"))
+        .and(path("/999/my/notifications.json"))
+        .and(body_json(serde_json::json!({"sort_pings_first": false})))
+        .respond_with(ResponseTemplate::new(200).set_body_json(snoozed))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let account = account(&server);
+
+    let settings = account
+        .my_notifications()
+        .my_notification_settings()
+        .await
+        .unwrap();
+    assert_eq!(settings.state.as_str(), "on");
+    assert!(settings.sort_pings_first && !settings.hide_badge_counts);
+    assert!(settings.refresh_in.is_none() && settings.refresh_at.is_none());
+
+    let request = basecamp_sdk::models::UpdateMyNotificationSettingsRequestContent::new(false);
+    let settings = account
+        .my_notifications()
+        .update_my_notification_settings(&request)
+        .await
+        .unwrap();
+    assert_eq!(settings.state.as_str(), "snoozed");
+    assert!(!settings.sort_pings_first);
+    assert_eq!(settings.refresh_in, Some(5400));
+    assert!(settings.refresh_at.is_some());
+}
+
+#[tokio::test]
 async fn checkins_reminders_reaches_the_wire() {
     let server = MockServer::start().await;
     Mock::given(method("GET"))

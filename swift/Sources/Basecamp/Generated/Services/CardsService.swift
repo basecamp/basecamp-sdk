@@ -39,6 +39,7 @@ public struct ListPageCardOptions: Sendable {
 /// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
 /// section 18) are not requirements.
 public protocol CardsServiceProtocol: Sendable {
+    func assign(cardId: Int, req: AssignCardRequest, requestOptions: RequestOptions) async throws -> Card
     func create(columnId: Int, req: CreateCardRequest, requestOptions: RequestOptions) async throws -> Card
     func get(cardId: Int, requestOptions: RequestOptions) async throws -> Card
     func list(columnId: Int, options: ListCardOptions?, requestOptions: RequestOptions) async throws -> ListResult<Card>
@@ -48,6 +49,9 @@ public protocol CardsServiceProtocol: Sendable {
 }
 
 extension CardsServiceProtocol {
+    public func assign(cardId: Int, req: AssignCardRequest) async throws -> Card {
+        return try await assign(cardId: cardId, req: req, requestOptions: .init())
+    }
     public func create(columnId: Int, req: CreateCardRequest) async throws -> Card {
         return try await create(columnId: columnId, req: req, requestOptions: .init())
     }
@@ -93,6 +97,9 @@ extension CardsServiceProtocol {
 }
 
 extension CardsServiceProtocol where Self: BasecampFake {
+    public func assign(cardId: Int, req: AssignCardRequest, requestOptions: RequestOptions) async throws -> Card {
+        throw NotFakedError(service: "CardsService", method: "assign", requirement: "assign(cardId:req:requestOptions:)")
+    }
     public func create(columnId: Int, req: CreateCardRequest, requestOptions: RequestOptions) async throws -> Card {
         throw NotFakedError(service: "CardsService", method: "create", requirement: "create(columnId:req:requestOptions:)")
     }
@@ -114,6 +121,17 @@ extension CardsServiceProtocol where Self: BasecampFake {
 }
 
 public final class CardsService: BaseService, @unchecked Sendable {
+    public func assign(cardId: Int, req: AssignCardRequest, requestOptions: RequestOptions = .init()) async throws -> Card {
+        return try await request(
+            OperationInfo(service: "Cards", operation: "AssignCard", resourceType: "card", isMutation: true, resourceId: cardId),
+            method: "POST",
+            path: "/card_tables/cards/\(cardId)/assignments.json",
+            body: req,
+            retryConfig: Metadata.retryConfig(for: "AssignCard"),
+            requestOptions: requestOptions
+        )
+    }
+
     public func create(columnId: Int, req: CreateCardRequest, requestOptions: RequestOptions = .init()) async throws -> Card {
         return try await request(
             OperationInfo(service: "Cards", operation: "CreateCard", resourceType: "card", isMutation: true, resourceId: columnId),

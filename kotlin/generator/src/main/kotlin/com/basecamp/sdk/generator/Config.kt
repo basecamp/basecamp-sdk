@@ -43,7 +43,7 @@ val SERVICE_SPLITS: Map<String, Map<String, List<String>>> = mapOf(
     ),
     "Card Tables" to mapOf(
         "CardTables" to listOf("GetCardTable"),
-        "Cards" to listOf("GetCard", "UpdateCard", "MoveCard", "CreateCard", "ListCards"),
+        "Cards" to listOf("GetCard", "UpdateCard", "MoveCard", "AssignCard", "CreateCard", "ListCards"),
         "CardColumns" to listOf(
             "GetCardColumn", "UpdateCardColumn", "SetCardColumnColor",
             "EnableCardColumnOnHold", "DisableCardColumnOnHold",
@@ -285,6 +285,7 @@ val METHOD_NAME_OVERRIDES = mapOf(
     "CreateMessage" to "create",
     "ListMessages" to "list",
     "PinMessage" to "pin",
+    "AssignCard" to "assign",
     "UnpinMessage" to "unpin",
     "GetMessageBoard" to "get",
     "GetMessageType" to "get",
@@ -345,6 +346,7 @@ val RESOURCE_TYPE_OVERRIDES = mapOf(
     // through to the generic "resource".
     "ListRecentProjects" to "project",
     "RecordProjectVisit" to "project",
+    "AssignCard" to "card",
     // Client access is the client-side counterpart of UpdateProjectAccess, which
     // reports "project_access"; the inferred "project_client_access" would split
     // the pair. The enablement toggle is project state, as the Go wrapper reports.

@@ -209,6 +209,7 @@ func emptyListCases() []emptyListCase {
 		sweep("messageFromGenerated", messageFromGenerated),
 		sweep("messageTypeFromGenerated", messageTypeFromGenerated),
 		sweep("myNoteFromGenerated", myNoteFromGenerated),
+		sweep("notificationSettingsFromGenerated", notificationSettingsFromGenerated),
 		sweep("overdueTodosFromGenerated", overdueTodosFromGenerated),
 		sweep("personFromGenerated", personFromGenerated),
 		sweep("navigationPingRecentFromGenerated", navigationPingRecentFromGenerated),

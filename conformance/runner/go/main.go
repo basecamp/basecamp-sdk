@@ -2610,6 +2610,18 @@ func executeOperation(ctx context.Context, account *basecamp.AccountClient, tc T
 		err := account.TodolistGroups().Ungroup(ctx, todolistID, groupID, opts)
 		return operationResult{err: err}
 
+	case "AssignCard":
+		_, err := account.Cards().Assign(ctx, getInt64Param(tc.PathParams, "cardId"), getStringParam(tc.RequestBody, "assignee_id"))
+		return operationResult{err: err}
+
+	case "GetMyNotificationSettings":
+		_, err := account.MyNotifications().Settings(ctx)
+		return operationResult{err: err}
+
+	case "UpdateMyNotificationSettings":
+		_, err := account.MyNotifications().UpdateSettings(ctx, getBoolParam(tc.RequestBody, "sort_pings_first"))
+		return operationResult{err: err}
+
 	case "GetNavigationPings":
 		_, err := account.Internal().NavigationPings(ctx, nil)
 		return operationResult{err: err}

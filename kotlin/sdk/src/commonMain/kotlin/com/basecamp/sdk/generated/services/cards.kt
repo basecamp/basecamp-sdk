@@ -35,6 +35,15 @@ interface CardsApi {
         throw NotImplementedError("CardsApi.updateVerbatim is not faked: override it in your fake")
 
     /**
+     * Assign a card to one person, in place of everyone assigned now.
+     * @param cardId The card ID
+     * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun assign(cardId: Long, body: AssignCardBody, requestOptions: RequestOptions = RequestOptions.Default): Card =
+        throw NotImplementedError("CardsApi.assign is not faked: override it in your fake")
+
+    /**
      * Move a card to any column in its project, including on another card table there, or through a linked wormhole to another project (queued: the card gets a new id, and position, if sent, must still be positive but doesn't set placement).
      * @param cardId The card ID
      * @param body Request body
@@ -146,6 +155,30 @@ open class CardsService(client: AccountClient) : BaseService(client), CardsApi {
                 body.dueOn?.let { put("due_on", kotlinx.serialization.json.JsonPrimitive(it)) }
                 body.assigneeIds?.let { put("assignee_ids", kotlinx.serialization.json.JsonArray(it.map { kotlinx.serialization.json.JsonPrimitive(it) })) }
                 body.notify?.let { put("notify", kotlinx.serialization.json.JsonPrimitive(it)) }
+            }), operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<Card>(body)
+        }
+    }
+
+    /**
+     * Assign a card to one person, in place of everyone assigned now.
+     * @param cardId The card ID
+     * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    final override suspend fun assign(cardId: Long, body: AssignCardBody, requestOptions: RequestOptions): Card {
+        val info = OperationInfo(
+            service = "Cards",
+            operation = "AssignCard",
+            resourceType = "card",
+            isMutation = true,
+            projectId = null,
+            resourceId = cardId,
+        )
+        return request(info, requestOptions, {
+            httpPost("/card_tables/cards/${cardId}/assignments.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
+                put("assignee_id", kotlinx.serialization.json.JsonPrimitive(body.assigneeId))
             }), operationName = info.operation)
         }) { body ->
             json.decodeFromString<Card>(body)

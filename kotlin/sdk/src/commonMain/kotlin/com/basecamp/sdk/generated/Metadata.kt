@@ -22,6 +22,7 @@ object Metadata {
     val operations: Map<String, OperationConfig> = mapOf(
         "ArchiveProject" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
         "ArchiveRecording" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "AssignCard" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
         "BookmarkReadable" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
         "CompleteSubtask" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
         "CompleteTodo" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
@@ -159,6 +160,7 @@ object Metadata {
         "GetMyCompletedAssignments" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
         "GetMyDueAssignments" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
         "GetMyNote" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "GetMyNotificationSettings" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
         "GetMyNotifications" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
         "GetMyPreferences" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
         "GetMyProfile" to OperationConfig(false, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
@@ -321,6 +323,7 @@ object Metadata {
         "UpdateMessageType" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
         "UpdateMyAvatar" to OperationConfig(true, RetryConfig(2, 1000L, "exponential", setOf(429, 503))),
         "UpdateMyNote" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "UpdateMyNotificationSettings" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
         "UpdateMyPreferences" to OperationConfig(true, RetryConfig(2, 1000L, "exponential", setOf(429, 503))),
         "UpdateMyProfile" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
         "UpdateProject" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),

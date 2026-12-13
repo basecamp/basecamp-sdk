@@ -44,7 +44,7 @@ def make_account():
     return client, client.for_account("12345")
 
 
-def test_the_spec_declares_the_twelve_open_enums():
+def test_the_spec_declares_the_thirteen_open_enums():
     assert sorted(ENUMS) == [
         "AdmissionsPolicy",
         "DevicePlatform",
@@ -52,6 +52,7 @@ def test_the_spec_declares_the_twelve_open_enums():
         "FilingStatus",
         "FirstWeekDay",
         "GoogleDocumentType",
+        "NotificationSettingsState",
         "ProjectConstructionStatus",
         "ProjectPurpose",
         "ProjectStatus",

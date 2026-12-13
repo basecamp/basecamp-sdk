@@ -256,6 +256,7 @@ export {
 
 export {
   type Card,
+  type AssignCardRequest,
   type CreateCardRequest,
   type UpdateVerbatimCardRequest,
   type MoveCardRequest,
@@ -740,6 +741,7 @@ export {
   MyNotificationsService,
   type Notification,
   type BubbleUpsPageMyNotificationOptions,
+  type UpdateMyNotificationSettingsMyNotificationRequest,
 } from "./generated/services/my-notifications.js";
 
 // OpenTelemetry hooks
@@ -844,6 +846,7 @@ export {
   FilingStatus,
   FirstWeekDay,
   GoogleDocumentType,
+  NotificationSettingsState,
   ProjectConstructionStatus,
   ProjectPurpose,
   ProjectStatus,

@@ -1843,6 +1843,20 @@ async function executeOperation(
         );
         break;
 
+      case "AssignCard":
+        await client.cards.assign(Number(params.cardId), { assigneeId: String(body.assignee_id) });
+        break;
+
+      case "GetMyNotificationSettings":
+        await client.myNotifications.myNotificationSettings();
+        break;
+
+      case "UpdateMyNotificationSettings":
+        await client.myNotifications.updateMyNotificationSettings({
+          sortPingsFirst: body.sort_pings_first as boolean,
+        });
+        break;
+
       case "GetNavigationPings":
         await client.internal.navigationPings();
         break;

@@ -222,6 +222,98 @@ func (s *MyNotificationsService) MarkAsRead(ctx context.Context, readables []str
 	return checkResponse(resp.HTTPResponse, resp.Body)
 }
 
+// NotificationSettings says whether the current user's notifications are on and
+// how they are shown. The notifications themselves are Get.
+type NotificationSettings struct {
+	// State is whether notifications are on, and if not, why.
+	State NotificationSettingsState `json:"state"`
+	// HideBadgeCounts is whether unread badges leave out the count.
+	HideBadgeCounts bool `json:"hide_badge_counts"`
+	// SortPingsFirst is whether Pings sort above other notifications.
+	SortPingsFirst bool `json:"sort_pings_first"`
+	// RefreshIn is the seconds until RefreshAt, rounded up. Set only with it.
+	RefreshIn *int32 `json:"refresh_in,omitempty"`
+	// RefreshAt is when the current snooze or off-hours period ends, and so when
+	// to read the settings again. Nil when neither is running.
+	RefreshAt *time.Time `json:"refresh_at,omitempty"`
+}
+
+func notificationSettingsFromGenerated(gs generated.NotificationSettings) NotificationSettings {
+	return NotificationSettings{
+		State:           gs.State,
+		HideBadgeCounts: gs.HideBadgeCounts,
+		SortPingsFirst:  gs.SortPingsFirst,
+		RefreshIn:       gs.RefreshIn,
+		RefreshAt:       gs.RefreshAt,
+	}
+}
+
+// Settings returns the current user's notification settings.
+func (s *MyNotificationsService) Settings(ctx context.Context) (result *NotificationSettings, err error) {
+	op := OperationInfo{
+		Service: "MyNotifications", Operation: "Settings",
+		ResourceType: "notification", IsMutation: false,
+	}
+	if gater, ok := s.client.parent.hooks.(GatingHooks); ok {
+		if ctx, err = gater.OnOperationGate(ctx, op); err != nil {
+			return
+		}
+	}
+	start := time.Now()
+	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
+	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
+
+	resp, err := s.client.parent.gen.GetMyNotificationSettingsWithResponse(ctx, s.client.accountID)
+	if err != nil {
+		return nil, err
+	}
+	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+		return nil, err
+	}
+	if resp.JSON200 == nil {
+		err = fmt.Errorf("unexpected empty response")
+		return nil, err
+	}
+
+	settings := notificationSettingsFromGenerated(*resp.JSON200)
+	return &settings, nil
+}
+
+// UpdateSettings chooses whether Pings come first among the current user's
+// notifications, the only setting Basecamp lets a client change here, and
+// returns the settings.
+func (s *MyNotificationsService) UpdateSettings(ctx context.Context, sortPingsFirst bool) (result *NotificationSettings, err error) {
+	op := OperationInfo{
+		Service: "MyNotifications", Operation: "UpdateSettings",
+		ResourceType: "notification", IsMutation: true,
+	}
+	if gater, ok := s.client.parent.hooks.(GatingHooks); ok {
+		if ctx, err = gater.OnOperationGate(ctx, op); err != nil {
+			return
+		}
+	}
+	start := time.Now()
+	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
+	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
+
+	resp, err := s.client.parent.gen.UpdateMyNotificationSettingsWithResponse(ctx, s.client.accountID, generated.UpdateMyNotificationSettingsJSONRequestBody{
+		SortPingsFirst: sortPingsFirst,
+	})
+	if err != nil {
+		return nil, err
+	}
+	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+		return nil, err
+	}
+	if resp.JSON200 == nil {
+		err = fmt.Errorf("unexpected empty response")
+		return nil, err
+	}
+
+	settings := notificationSettingsFromGenerated(*resp.JSON200)
+	return &settings, nil
+}
+
 // BubbleUps returns the current user's current and scheduled bubble-ups.
 // Current bubble-ups come first (ordered by most recently bubbled up), then
 // scheduled bubble-ups (ordered by scheduled time). The list is paginated at

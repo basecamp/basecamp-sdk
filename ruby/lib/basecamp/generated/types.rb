@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # Auto-generated from OpenAPI spec. Do not edit manually.
-# Generated: 2026-12-12T05:18:35Z
+# Generated: 2026-12-13T07:21:11Z
 
 require "json"
 require "time"
@@ -176,6 +176,25 @@ module Basecamp
         SHEET,
         SLIDE,
         OTHER,
+      ].freeze
+    end
+
+    # NotificationSettingsState: open enum (SPEC.md §10, Open Enums). Values are plain Strings;
+    # a model keeps one BC3 added after this SDK was built exactly as sent.
+    module NotificationSettingsState
+      ON = "on"
+      SNOOZED = "snoozed"
+      OFF_BY_CHOICE = "off_by_choice"
+      OFF_BY_SCHEDULE = "off_by_schedule"
+      OFF_DE_FACTO = "off_de_facto"
+
+      # Every value this SDK knows, in spec order.
+      ALL = [
+        ON,
+        SNOOZED,
+        OFF_BY_CHOICE,
+        OFF_BY_SCHEDULE,
+        OFF_DE_FACTO,
       ].freeze
     end
 
@@ -4227,6 +4246,43 @@ module Basecamp
           "unread_at" => @unread_at,
           "unread_count" => @unread_count,
           "unread_url" => @unread_url,
+        }.compact
+      end
+
+      def to_json(*args)
+        to_h.to_json(*args)
+      end
+    end
+
+    # NotificationSettings
+    class NotificationSettings
+      include TypeHelpers
+      # @!attribute [rw] state
+      #   @return [String] one of Basecamp::Types::NotificationSettingsState::ALL, or a value BC3 added since (open enum: kept as sent)
+      # @!attribute [rw] refresh_at
+      #   @return [Time, nil] instant (format: date-time, RFC 3339 on the wire)
+      attr_accessor :hide_badge_counts, :sort_pings_first, :state, :refresh_at, :refresh_in
+
+      # @return [Array<Symbol>]
+      def self.required_fields
+        %i[hide_badge_counts sort_pings_first state].freeze
+      end
+
+      def initialize(data = {})
+        @hide_badge_counts = parse_boolean(data["hide_badge_counts"])
+        @sort_pings_first = parse_boolean(data["sort_pings_first"])
+        @state = data["state"]
+        @refresh_at = parse_datetime(data["refresh_at"])
+        @refresh_in = parse_integer(data["refresh_in"])
+      end
+
+      def to_h
+        {
+          "hide_badge_counts" => @hide_badge_counts,
+          "sort_pings_first" => @sort_pings_first,
+          "state" => @state,
+          "refresh_at" => @refresh_at,
+          "refresh_in" => @refresh_in,
         }.compact
       end
 

@@ -592,6 +592,23 @@
       }
     },
     {
+      "pattern": "/{accountId}/card_tables/cards/{cardId}/assignments",
+      "resource": "Card Tables",
+      "operations": {
+        "POST": "AssignCard"
+      },
+      "params": {
+        "accountId": {
+          "role": "account",
+          "type": "string"
+        },
+        "cardId": {
+          "role": "parent",
+          "type": "int64"
+        }
+      }
+    },
+    {
       "pattern": "/{accountId}/card_tables/cards/{cardId}/moves",
       "resource": "Card Tables",
       "operations": {
@@ -1654,6 +1671,20 @@
       "operations": {
         "GET": "GetMyNote",
         "PUT": "UpdateMyNote"
+      },
+      "params": {
+        "accountId": {
+          "role": "account",
+          "type": "string"
+        }
+      }
+    },
+    {
+      "pattern": "/{accountId}/my/notifications",
+      "resource": "MyNotifications",
+      "operations": {
+        "GET": "GetMyNotificationSettings",
+        "PUT": "UpdateMyNotificationSettings"
       },
       "params": {
         "accountId": {

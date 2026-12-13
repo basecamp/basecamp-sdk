@@ -8,6 +8,8 @@ import { createBasecampClient } from "../../src/client.js";
 import { BasecampError } from "../../src/errors.js";
 import type { BasecampClient } from "../../src/client.js";
 import notificationsFixture from "../../../spec/fixtures/my_notifications/get.json" with { type: "json" };
+import settingsFixture from "../../../spec/fixtures/my_notifications/settings.json" with { type: "json" };
+import snoozedFixture from "../../../spec/fixtures/my_notifications/settings_snoozed.json" with { type: "json" };
 
 const BASE_URL = "https://3.basecampapi.com/12345";
 
@@ -19,6 +21,48 @@ describe("MyNotificationsService", () => {
       accountId: "12345",
       accessToken: "test-token",
       enableRetry: false,
+    });
+  });
+
+  describe("settings", () => {
+    it("reads them with no snooze running", async () => {
+      server.use(http.get(`${BASE_URL}/my/notifications.json`, () => HttpResponse.json(settingsFixture)));
+
+      const settings = await client.myNotifications.myNotificationSettings();
+
+      expect(settings).toMatchObject({ state: "on", hide_badge_counts: false, sort_pings_first: true });
+      expect(settings.refresh_at).toBeUndefined();
+    });
+
+    it("reads when a snooze ends", async () => {
+      server.use(http.get(`${BASE_URL}/my/notifications.json`, () => HttpResponse.json(snoozedFixture)));
+
+      const settings = await client.myNotifications.myNotificationSettings();
+
+      expect(settings.state).toBe("snoozed");
+      expect(settings.refresh_in).toBe(5400);
+      expect(settings.refresh_at).toBe("2026-12-01T15:30:00.000Z");
+    });
+
+    it("sends a false sort_pings_first", async () => {
+      let captured: unknown;
+      server.use(
+        http.put(`${BASE_URL}/my/notifications.json`, async ({ request }) => {
+          captured = await request.json();
+          return HttpResponse.json(snoozedFixture);
+        })
+      );
+
+      const settings = await client.myNotifications.updateMyNotificationSettings({ sortPingsFirst: false });
+
+      expect(captured).toEqual({ sort_pings_first: false });
+      expect(settings.sort_pings_first).toBe(false);
+    });
+
+    it("rejects with auth_required on a 401", async () => {
+      server.use(http.get(`${BASE_URL}/my/notifications.json`, () => new HttpResponse(null, { status: 401 })));
+
+      await expect(client.myNotifications.myNotificationSettings()).rejects.toMatchObject({ code: "auth_required" });
     });
   });
 

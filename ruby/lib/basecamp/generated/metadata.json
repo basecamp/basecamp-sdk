@@ -1,7 +1,7 @@
 {
   "$schema": "https://basecamp.com/schemas/sdk-metadata.json",
   "version": "1.0.0",
-  "generated": "2026-12-11T04:30:09Z",
+  "generated": "2026-12-13T07:21:11Z",
   "operations": {
     "GetAccount": {
       "retry": {
@@ -610,6 +610,20 @@
       }
     },
     "UpdateCard": {
+      "retry": {
+        "maxAttempts": 3,
+        "baseDelayMs": 1000,
+        "backoff": "exponential",
+        "retryOn": [
+          429,
+          503
+        ]
+      },
+      "idempotent": {
+        "natural": true
+      }
+    },
+    "AssignCard": {
       "retry": {
         "maxAttempts": 3,
         "baseDelayMs": 1000,
@@ -1846,6 +1860,31 @@
       }
     },
     "UpdateMyNote": {
+      "retry": {
+        "maxAttempts": 3,
+        "baseDelayMs": 1000,
+        "backoff": "exponential",
+        "retryOn": [
+          429,
+          503
+        ]
+      },
+      "idempotent": {
+        "natural": true
+      }
+    },
+    "GetMyNotificationSettings": {
+      "retry": {
+        "maxAttempts": 3,
+        "baseDelayMs": 1000,
+        "backoff": "exponential",
+        "retryOn": [
+          429,
+          503
+        ]
+      }
+    },
+    "UpdateMyNotificationSettings": {
       "retry": {
         "maxAttempts": 3,
         "baseDelayMs": 1000,
@@ -4222,6 +4261,17 @@
     }
   },
   "personIdSites": {
+    "AssignCard": [
+      "assignees.[]",
+      "completer",
+      "completion.creator",
+      "completion_subscribers.[]",
+      "creator",
+      "steps.[].assignees.[]",
+      "steps.[].completer",
+      "steps.[].completion.creator",
+      "steps.[].creator"
+    ],
     "CreateAnswer": [
       "creator"
     ],

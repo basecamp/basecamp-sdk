@@ -2725,6 +2725,26 @@ private suspend fun dispatchOperation(tc: TestCase, account: AccountClient): Dis
             DispatchResult()
         }
 
+        "AssignCard" -> {
+            account.cards.assign(
+                tc.pathParams.longParam("cardId"),
+                AssignCardBody(assigneeId = tc.requestBody.stringParam("assignee_id")),
+            )
+            DispatchResult()
+        }
+
+        "GetMyNotificationSettings" -> {
+            account.myNotifications.myNotificationSettings()
+            DispatchResult()
+        }
+
+        "UpdateMyNotificationSettings" -> {
+            account.myNotifications.updateMyNotificationSettings(
+                UpdateMyNotificationSettingsBody(sortPingsFirst = tc.requestBody?.get("sort_pings_first")?.jsonPrimitive?.booleanOrNull ?: true),
+            )
+            DispatchResult()
+        }
+
         "GetNavigationPings" -> {
             account.internal.navigationPings()
             DispatchResult()

@@ -158,6 +158,19 @@ impl<'a> MyNotificationsService<'a> {
         self.client.send_unit(operation).await
     }
 
+    /// Get the current user's notification settings: whether notifications are on,
+    /// and how they are shown. The notifications themselves are GetMyNotifications.
+    ///
+    /// `GET /my/notifications.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    pub async fn my_notification_settings(
+        &self,
+    ) -> Result<GetMyNotificationSettingsResponseContent, Error> {
+        let operation = self
+            .client
+            .operation(&routes::GET_MY_NOTIFICATION_SETTINGS, &[]);
+        self.client.send(operation).await
+    }
+
     /// Get the current user's notifications (the "Hey!" menu in Basecamp 4).
     /// Notifications are grouped into unreads, reads, bubble-ups, and
     /// scheduled bubble-ups (`memories` remains as an always-empty
@@ -172,6 +185,22 @@ impl<'a> MyNotificationsService<'a> {
         let mut operation = self.client.operation(&routes::GET_MY_NOTIFICATIONS, &[]);
         operation.query_optional("page", params.page.as_ref());
         operation.query_optional("limit_bubble_ups", params.limit_bubble_ups.as_ref());
+        self.client.send(operation).await
+    }
+
+    /// Choose whether Pings come first among the current user's notifications.
+    /// Returns the settings. `sort_pings_first` is the only setting this changes,
+    /// and it must be sent: without a value for it, the answer is 400.
+    ///
+    /// `PUT /my/notifications.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    pub async fn update_my_notification_settings(
+        &self,
+        body: &UpdateMyNotificationSettingsRequestContent,
+    ) -> Result<UpdateMyNotificationSettingsResponseContent, Error> {
+        let mut operation = self
+            .client
+            .operation(&routes::UPDATE_MY_NOTIFICATION_SETTINGS, &[]);
+        operation.json(body)?;
         self.client.send(operation).await
     }
 }

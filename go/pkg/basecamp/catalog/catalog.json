@@ -85,6 +85,59 @@
       ]
     },
     {
+      "operationId": "AssignCard",
+      "tag": "Card Tables",
+      "method": "POST",
+      "path": "/{accountId}/card_tables/cards/{cardId}/assignments.json",
+      "doc": "Assign a card to one person, in place of everyone assigned now.\n\nReturns the updated card. The person replaces all current assignees; to keep\nthe others, or to leave the card with nobody, send the whole list as\nUpdateCard's `assignee_ids`. Someone newly assigned is notified, with no way\nto turn that off here (UpdateCard notifies only when `notify` is true), except\nwhen they assign themselves. Assigning the person who is already the only\nassignee changes nothing and notifies nobody, so a repeat is harmless.\n\nA person who isn't on the card's project and couldn't join it answers 404,\nas does a card the current person can't see.",
+      "readonly": false,
+      "idempotent": true,
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      },
+      "params": [
+        {
+          "name": "accountId",
+          "in": "path",
+          "required": true,
+          "description": "Basecamp account ID (numeric string)",
+          "schema": {
+            "description": "Basecamp account ID (numeric string)",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          }
+        },
+        {
+          "name": "cardId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "format": "int64",
+            "type": "integer"
+          }
+        }
+      ],
+      "body": {
+        "properties": {
+          "assignee_id": {
+            "description": "The id of the person to assign, as a string, or `me` for the current\nperson. Replaces everyone assigned to the card now.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "assignee_id"
+        ],
+        "type": "object"
+      },
+      "bodyRequired": true
+    },
+    {
       "operationId": "BookmarkReadable",
       "tag": "Bookmarks",
       "method": "PUT",
@@ -7342,6 +7395,37 @@
       "method": "GET",
       "path": "/{accountId}/my/notes.json",
       "doc": "Get the authenticated user's note — a per-person notebook singleton at\n/my/notes.json. If the user has not yet written anything, the shape is the\nsame with empty content and null id/created_at/updated_at; the record is\ncreated on first update.",
+      "readonly": true,
+      "idempotent": false,
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      },
+      "params": [
+        {
+          "name": "accountId",
+          "in": "path",
+          "required": true,
+          "description": "Basecamp account ID (numeric string)",
+          "schema": {
+            "description": "Basecamp account ID (numeric string)",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          }
+        }
+      ]
+    },
+    {
+      "operationId": "GetMyNotificationSettings",
+      "tag": "MyNotifications",
+      "method": "GET",
+      "path": "/{accountId}/my/notifications.json",
+      "doc": "Get the current user's notification settings: whether notifications are on,\nand how they are shown. The notifications themselves are GetMyNotifications.",
       "readonly": true,
       "idempotent": false,
       "retry": {
@@ -15810,6 +15894,50 @@
         },
         "required": [
           "note"
+        ],
+        "type": "object"
+      },
+      "bodyRequired": true
+    },
+    {
+      "operationId": "UpdateMyNotificationSettings",
+      "tag": "MyNotifications",
+      "method": "PUT",
+      "path": "/{accountId}/my/notifications.json",
+      "doc": "Choose whether Pings come first among the current user's notifications.\nReturns the settings. `sort_pings_first` is the only setting this changes,\nand it must be sent: without a value for it, the answer is 400.",
+      "readonly": false,
+      "idempotent": true,
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      },
+      "params": [
+        {
+          "name": "accountId",
+          "in": "path",
+          "required": true,
+          "description": "Basecamp account ID (numeric string)",
+          "schema": {
+            "description": "Basecamp account ID (numeric string)",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          }
+        }
+      ],
+      "body": {
+        "properties": {
+          "sort_pings_first": {
+            "description": "Whether Pings sort above other notifications.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "sort_pings_first"
         ],
         "type": "object"
       },

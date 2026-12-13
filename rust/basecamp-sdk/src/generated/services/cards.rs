@@ -38,6 +38,29 @@ impl<'a> CardsService<'a> {
         self.client
     }
 
+    /// Assign a card to one person, in place of everyone assigned now.
+    ///
+    /// Returns the updated card. The person replaces all current assignees; to keep
+    /// the others, or to leave the card with nobody, send the whole list as
+    /// UpdateCard's `assignee_ids`. Someone newly assigned is notified, with no way
+    /// to turn that off here (UpdateCard notifies only when `notify` is true), except
+    /// when they assign themselves. Assigning the person who is already the only
+    /// assignee changes nothing and notifies nobody, so a repeat is harmless.
+    ///
+    /// A person who isn't on the card's project and couldn't join it answers 404,
+    /// as does a card the current person can't see.
+    ///
+    /// `POST /card_tables/cards/{cardId}/assignments.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    pub async fn assign(
+        &self,
+        card_id: i64,
+        body: &AssignCardRequestContent,
+    ) -> Result<AssignCardResponseContent, Error> {
+        let mut operation = self.client.operation(&routes::ASSIGN_CARD, &[&card_id]);
+        operation.json(body)?;
+        self.client.send(operation).await
+    }
+
     /// Create a card in a column
     ///
     /// `POST /card_tables/lists/{columnId}/cards.json` — not idempotent, sent exactly once.

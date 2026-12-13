@@ -35,7 +35,7 @@ let serviceSplits: [String: [String: [String]]] = [
     ],
     "Card Tables": [
         "CardTables": ["GetCardTable"],
-        "Cards": ["GetCard", "UpdateCard", "MoveCard", "CreateCard", "ListCards"],
+        "Cards": ["GetCard", "UpdateCard", "MoveCard", "AssignCard", "CreateCard", "ListCards"],
         "CardColumns": [
             "GetCardColumn", "UpdateCardColumn", "SetCardColumnColor",
             "EnableCardColumnOnHold", "DisableCardColumnOnHold",

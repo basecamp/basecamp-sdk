@@ -2,12 +2,15 @@ package basecamp
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func testMyNotificationsServer(t *testing.T, handler http.HandlerFunc) *MyNotificationsService {
@@ -391,5 +394,104 @@ func TestMyNotificationsService_Get_ReadingAndPingFields(t *testing.T) {
 	}
 	if got := result.BubbleUps[0].IconType; got != "message" {
 		t.Errorf("bubble-up IconType = %q, want message", got)
+	}
+}
+
+func notificationSettingsFixture(t *testing.T, name string) []byte {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join("..", "..", "..", "spec", "fixtures", "my_notifications", name))
+	if err != nil {
+		t.Fatalf("read fixture: %v", err)
+	}
+	return data
+}
+
+func TestMyNotificationsService_Settings(t *testing.T) {
+	fixture := notificationSettingsFixture(t, "settings.json")
+	svc := testMyNotificationsServer(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.Path != "/99999/my/notifications.json" {
+			t.Errorf("unexpected request: %s %s", r.Method, r.URL.Path)
+		}
+		serveJSON(fixture)(w, r)
+	})
+
+	settings, err := svc.Settings(context.Background())
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if settings.State != NotificationSettingsStateOn || settings.HideBadgeCounts || !settings.SortPingsFirst {
+		t.Errorf("unexpected settings: %+v", settings)
+	}
+	if settings.RefreshIn != nil || settings.RefreshAt != nil {
+		t.Errorf("expected no refresh without a snooze, got %+v", settings)
+	}
+}
+
+func TestMyNotificationsService_Settings_Snoozed(t *testing.T) {
+	svc := testMyNotificationsServer(t, serveJSON(notificationSettingsFixture(t, "settings_snoozed.json")))
+
+	settings, err := svc.Settings(context.Background())
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if settings.State != NotificationSettingsStateSnoozed || !settings.HideBadgeCounts || settings.SortPingsFirst {
+		t.Errorf("unexpected settings: %+v", settings)
+	}
+	if settings.RefreshIn == nil || *settings.RefreshIn != 5400 {
+		t.Errorf("expected refresh_in 5400, got %v", settings.RefreshIn)
+	}
+	if want := time.Date(2026, 12, 1, 15, 30, 0, 0, time.UTC); settings.RefreshAt == nil || !settings.RefreshAt.Equal(want) {
+		t.Errorf("expected refresh_at %v, got %v", want, settings.RefreshAt)
+	}
+}
+
+func TestMyNotificationsService_Settings_Unauthorized(t *testing.T) {
+	svc := testMyNotificationsServer(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusUnauthorized)
+	})
+
+	_, err := svc.Settings(context.Background())
+	var apiErr *Error
+	if !errors.As(err, &apiErr) || apiErr.Code != CodeAuth {
+		t.Fatalf("expected an auth error, got %v", err)
+	}
+}
+
+func TestMyNotificationsService_UpdateSettings_BadRequest(t *testing.T) {
+	svc := testMyNotificationsServer(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = w.Write([]byte(`{"status":400,"error":"Bad Request"}`))
+	})
+
+	_, err := svc.UpdateSettings(context.Background(), true)
+	var apiErr *Error
+	if !errors.As(err, &apiErr) || apiErr.HTTPStatus != http.StatusBadRequest {
+		t.Fatalf("expected a 400 error, got %v", err)
+	}
+}
+
+func TestMyNotificationsService_UpdateSettings_SendsFalse(t *testing.T) {
+	fixture := notificationSettingsFixture(t, "settings_snoozed.json")
+	svc := testMyNotificationsServer(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPut || r.URL.Path != "/99999/my/notifications.json" {
+			t.Errorf("unexpected request: %s %s", r.Method, r.URL.Path)
+		}
+		var body map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Errorf("decode body: %v", err)
+		}
+		if sort, ok := body["sort_pings_first"]; len(body) != 1 || !ok || sort != false {
+			t.Errorf("unexpected body: %v", body)
+		}
+		serveJSON(fixture)(w, r)
+	})
+
+	settings, err := svc.UpdateSettings(context.Background(), false)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if settings.SortPingsFirst {
+		t.Error("expected sort_pings_first false")
 	}
 }

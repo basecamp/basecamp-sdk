@@ -18,6 +18,21 @@ import kotlinx.serialization.json.JsonElement
  */
 interface MyNotificationsApi {
     /**
+     * Get the current user's notification settings: whether notifications are on,
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun myNotificationSettings(requestOptions: RequestOptions = RequestOptions.Default): NotificationSettings =
+        throw NotImplementedError("MyNotificationsApi.myNotificationSettings is not faked: override it in your fake")
+
+    /**
+     * Choose whether Pings come first among the current user's notifications.
+     * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun updateMyNotificationSettings(body: UpdateMyNotificationSettingsBody, requestOptions: RequestOptions = RequestOptions.Default): NotificationSettings =
+        throw NotImplementedError("MyNotificationsApi.updateMyNotificationSettings is not faked: override it in your fake")
+
+    /**
      * Get the current user's notifications (the "Hey!" menu in Basecamp 4).
      * @param options Optional query parameters and pagination control
      * @param requestOptions Per-call options carried to the transport on every request this call makes
@@ -108,6 +123,49 @@ interface MyNotificationsApi {
  * @generated from OpenAPI spec — do not edit directly
  */
 class MyNotificationsService(client: AccountClient) : BaseService(client), MyNotificationsApi {
+
+    /**
+     * Get the current user's notification settings: whether notifications are on,
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    override suspend fun myNotificationSettings(requestOptions: RequestOptions): NotificationSettings {
+        val info = OperationInfo(
+            service = "MyNotifications",
+            operation = "GetMyNotificationSettings",
+            resourceType = "my_notification_setting",
+            isMutation = false,
+            projectId = null,
+            resourceId = null,
+        )
+        return request(info, requestOptions, {
+            httpGet("/my/notifications.json", operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<NotificationSettings>(body)
+        }
+    }
+
+    /**
+     * Choose whether Pings come first among the current user's notifications.
+     * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    override suspend fun updateMyNotificationSettings(body: UpdateMyNotificationSettingsBody, requestOptions: RequestOptions): NotificationSettings {
+        val info = OperationInfo(
+            service = "MyNotifications",
+            operation = "UpdateMyNotificationSettings",
+            resourceType = "my_notification_setting",
+            isMutation = true,
+            projectId = null,
+            resourceId = null,
+        )
+        return request(info, requestOptions, {
+            httpPut("/my/notifications.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
+                put("sort_pings_first", kotlinx.serialization.json.JsonPrimitive(body.sortPingsFirst))
+            }), operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<NotificationSettings>(body)
+        }
+    }
 
     /**
      * Get the current user's notifications (the "Hey!" menu in Basecamp 4).
