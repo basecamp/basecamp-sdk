@@ -1691,6 +1691,21 @@ async function executeOperation(
         await client.tools.enable(Number(params.toolId));
         break;
 
+      case "CreateUpload": {
+        const upload = await client.uploads.create(Number(params.vaultId), {
+          attachableSgid: String(body.attachable_sgid),
+          ...(body.base_name !== undefined ? { baseName: String(body.base_name) } : {}),
+          ...(body.description !== undefined ? { description: String(body.description) } : {}),
+          ...(body.subscriptions !== undefined
+            ? { subscriptions: body.subscriptions as number[] }
+            : {}),
+          ...(body.visible_to_clients !== undefined
+            ? { visibleToClients: Boolean(body.visible_to_clients) }
+            : {}),
+        });
+        return { result: upload };
+      }
+
       // Presence-bearing, like ReplaceScheduleEntry: a key the fixture omits
       // never reaches the request object, so an unaddressed description stays
       // off the wire while an explicit "" is sent and clears it.

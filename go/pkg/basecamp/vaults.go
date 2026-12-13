@@ -998,6 +998,14 @@ func (s *UploadsService) Update(ctx context.Context, uploadID int64, req *Update
 // Create creates a new upload in a vault.
 // The attachable_sgid must be obtained from the Create Attachment endpoint.
 // Returns the created upload.
+//
+// The SDK doesn't resend it after a lost answer or a 5xx, so after either the
+// upload may or may not have been saved. Since BC3 #14934 (6699d5c), calling it
+// again with the same attachable_sgid never creates a second upload. A retry
+// answers 201 when the first request saved nothing; a 404 or a 507 leaves the
+// outcome unknown, so look for the upload with List, whose answer can lag a new
+// upload by a few seconds. Don't stage the file again to retry: that can create
+// a second upload.
 func (s *UploadsService) Create(ctx context.Context, vaultID int64, req *CreateUploadRequest) (result *Upload, err error) {
 	op := OperationInfo{
 		Service: "Uploads", Operation: "Create",

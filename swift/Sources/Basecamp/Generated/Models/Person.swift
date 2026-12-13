@@ -22,11 +22,13 @@ public struct Person: Codable, Sendable {
     public var emailAddress: String?
     public var employee: Bool?
     public var location: String?
+    public var outOfOffice: PersonOutOfOffice?
     public var owner: Bool?
     public var personableType: String?
     public var tagline: String?
     public var timeZone: String?
     public var title: String?
+    public var tombstonedAt: Date?
     public var updatedAt: Date?
 
     public init(
@@ -47,11 +49,13 @@ public struct Person: Codable, Sendable {
         emailAddress: String? = nil,
         employee: Bool? = nil,
         location: String? = nil,
+        outOfOffice: PersonOutOfOffice? = nil,
         owner: Bool? = nil,
         personableType: String? = nil,
         tagline: String? = nil,
         timeZone: String? = nil,
         title: String? = nil,
+        tombstonedAt: Date? = nil,
         updatedAt: Date? = nil
     ) {
         self.id = id
@@ -71,11 +75,13 @@ public struct Person: Codable, Sendable {
         self.emailAddress = emailAddress
         self.employee = employee
         self.location = location
+        self.outOfOffice = outOfOffice
         self.owner = owner
         self.personableType = personableType
         self.tagline = tagline
         self.timeZone = timeZone
         self.title = title
+        self.tombstonedAt = tombstonedAt
         self.updatedAt = updatedAt
     }
 
@@ -100,11 +106,13 @@ public struct Person: Codable, Sendable {
         self.emailAddress = try container.decodeIfPresent(String.self, forKey: "emailAddress")
         self.employee = try container.decodeIfPresent(Bool.self, forKey: "employee")
         self.location = try container.decodeIfPresent(String.self, forKey: "location")
+        self.outOfOffice = try container.decodeIfPresent(PersonOutOfOffice.self, forKey: "outOfOffice")
         self.owner = try container.decodeIfPresent(Bool.self, forKey: "owner")
         self.personableType = try container.decodeIfPresent(String.self, forKey: "personableType")
         self.tagline = try container.decodeIfPresent(String.self, forKey: "tagline")
         self.timeZone = try container.decodeIfPresent(String.self, forKey: "timeZone")
         self.title = try container.decodeIfPresent(String.self, forKey: "title")
+        self.tombstonedAt = try container.decodeWireInstantIfPresent(forKey: "tombstonedAt")
         self.updatedAt = try container.decodeWireInstantIfPresent(forKey: "updatedAt")
     }
 
@@ -128,11 +136,13 @@ public struct Person: Codable, Sendable {
         try container.encodeIfPresent(self.emailAddress, forKey: "emailAddress")
         try container.encodeIfPresent(self.employee, forKey: "employee")
         try container.encodeIfPresent(self.location, forKey: "location")
+        try container.encodeIfPresent(self.outOfOffice, forKey: "outOfOffice")
         try container.encodeIfPresent(self.owner, forKey: "owner")
         try container.encodeIfPresent(self.personableType, forKey: "personableType")
         try container.encodeIfPresent(self.tagline, forKey: "tagline")
         try container.encodeIfPresent(self.timeZone, forKey: "timeZone")
         try container.encodeIfPresent(self.title, forKey: "title")
+        try container.encodeWireInstantIfPresent(self.tombstonedAt, forKey: "tombstonedAt")
         try container.encodeWireInstantIfPresent(self.updatedAt, forKey: "updatedAt")
     }
 }

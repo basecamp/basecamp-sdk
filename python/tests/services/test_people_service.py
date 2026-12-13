@@ -24,6 +24,28 @@ def _person(person_id: int, name: str, email: str) -> dict:
     return {"id": person_id, "name": name, "email_address": email, "client": True}
 
 
+class TestGet:
+    @respx.mock
+    def test_a_person_carries_dates_away_and_removal(self):
+        away = {"start_date": "Sep 01", "end_date": "Oct 10", "back_on_date": "Oct 11"}
+        respx.get(f"{BASE}/people/1.json").mock(
+            return_value=httpx.Response(200, json={"id": 1, "name": "Away", "out_of_office": away})
+        )
+        respx.get(f"{BASE}/people/2.json").mock(
+            return_value=httpx.Response(
+                200, json={"id": 2, "name": "Removed", "tombstoned_at": "2026-05-28T17:22:27.508Z"}
+            )
+        )
+
+        person = _people().get(person_id=1)
+        assert person["out_of_office"] == away
+        assert "tombstoned_at" not in person
+
+        removed = _people().get(person_id=2)
+        assert removed["tombstoned_at"] == "2026-05-28T17:22:27.508Z"
+        assert "out_of_office" not in removed
+
+
 class TestUpdateProjectClientAccess:
     @respx.mock
     def test_sends_the_change_set_and_returns_affected_clients(self):

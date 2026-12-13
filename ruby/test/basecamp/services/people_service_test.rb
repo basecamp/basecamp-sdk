@@ -44,6 +44,23 @@ class PeopleServiceTest < Minitest::Test
     assert_equal "Test User", result["name"]
   end
 
+  def test_get_carries_dates_away_and_removal
+    stub_get("/12345/people/1.json", response_body: load_fixture("people/get-out-of-office.json"))
+    stub_get("/12345/people/2.json",
+      response_body: sample_person(id: 2).merge("tombstoned_at" => "2026-05-28T17:22:27.508Z"))
+
+    away = @account.people.get(person_id: 1)
+    removed = @account.people.get(person_id: 2)
+
+    assert_equal({ "start_date" => "Sep 01", "end_date" => "Oct 10", "back_on_date" => "Oct 11" }, away["out_of_office"])
+    assert_nil away["tombstoned_at"]
+    assert_equal "2026-05-28T17:22:27.508Z", removed["tombstoned_at"]
+    assert_nil removed["out_of_office"]
+
+    typed = Basecamp::Types::Person.new(away)
+    assert_equal "Oct 11", typed.out_of_office.back_on_date
+  end
+
   def test_my_profile
     me = sample_person(id: 99, name: "Current User")
     stub_get("/12345/my/profile.json", response_body: me)

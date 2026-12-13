@@ -92,6 +92,37 @@ class PeopleServiceTest {
     }
 
     @Test
+    fun aPersonCarriesDatesAwayAndRemoval() = runTest {
+        val client = mockClient { request ->
+            val person = if (request.url.encodedPath.endsWith("/people/1.json")) {
+                """{"id": 1, "name": "Away", "out_of_office":
+                    {"start_date": "Sep 01", "end_date": "Oct 10", "back_on_date": "Oct 11"}}"""
+            } else {
+                """{"id": 2, "name": "Removed", "tombstoned_at": "2026-05-28T17:22:27.508Z"}"""
+            }
+            respond(
+                content = person,
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
+            )
+        }
+        val account = client.forAccount("12345")
+
+        // Display strings, not dates.
+        val away = account.people.get(personId = 1)
+        assertEquals("Sep 01", away.outOfOffice?.startDate)
+        assertEquals("Oct 10", away.outOfOffice?.endDate)
+        assertEquals("Oct 11", away.outOfOffice?.backOnDate)
+        assertNull(away.tombstonedAt)
+
+        val removed = account.people.get(personId = 2)
+        assertEquals("2026-05-28T17:22:27.508Z", removed.tombstonedAt?.toString())
+        assertNull(removed.outOfOffice)
+
+        client.close()
+    }
+
+    @Test
     fun getMyProfile() = runTest {
         val client = mockClient { request ->
             assertTrue(request.url.encodedPath.contains("/my/profile.json"))

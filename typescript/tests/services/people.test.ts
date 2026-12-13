@@ -30,6 +30,32 @@ describe("PeopleService", () => {
     });
   });
 
+  describe("a person's dates away and removal", () => {
+    it("should carry out_of_office as display strings and tombstoned_at", async () => {
+      server.use(
+        http.get(`${BASE_URL}/people/1.json`, () =>
+          HttpResponse.json({
+            ...samplePerson(1),
+            out_of_office: { start_date: "Sep 01", end_date: "Oct 10", back_on_date: "Oct 11" },
+          })
+        ),
+        http.get(`${BASE_URL}/people/2.json`, () =>
+          HttpResponse.json({ ...samplePerson(2), tombstoned_at: "2026-05-28T17:22:27.508Z" })
+        )
+      );
+
+      const away = await client.people.get(1);
+      expect(away.out_of_office?.start_date).toBe("Sep 01");
+      expect(away.out_of_office?.end_date).toBe("Oct 10");
+      expect(away.out_of_office?.back_on_date).toBe("Oct 11");
+      expect(away.tombstoned_at).toBeUndefined();
+
+      const removed = await client.people.get(2);
+      expect(removed.tombstoned_at).toBe("2026-05-28T17:22:27.508Z");
+      expect(removed.out_of_office).toBeUndefined();
+    });
+  });
+
   describe("list", () => {
     it("should list all people", async () => {
       server.use(

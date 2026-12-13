@@ -62,14 +62,17 @@ module Basecamp
       #
       # +generated.Person+: every one of these is a +*string+ but +name+, which
       # is a plain +string+ — null is a no-op for both, so they take one rule.
-      # +created_at+ and +updated_at+ are +*time.Time+ there; a non-string fails
+      # +created_at+, +updated_at+ and +tombstoned_at+ are +*time.Time+ there; a non-string fails
       # on both sides and an unparseable string fails only there.
       # +system_label+ is deliberately ABSENT: the generated model has no such
       # field, so the reference ignores it as an unknown key.
       PERSON_STRING_FIELDS = %w[
         attachable_sgid avatar_url bio created_at email_address location
-        name personable_type tagline time_zone title updated_at
+        name personable_type tagline time_zone title tombstoned_at updated_at
       ].freeze
+
+      # +generated.PersonOutOfOffice+: three display strings.
+      OUT_OF_OFFICE_STRING_FIELDS = %w[back_on_date end_date start_date].freeze
 
       # +generated.Person+'s +*bool+ fields.
       PERSON_BOOL_FIELDS = %w[
@@ -531,8 +534,8 @@ module Basecamp
       # short version is that these used to be passed through whole, and this
       # paragraph used to argue that widening meant writing a decoder. The
       # survey that settled the card showed the argument was scoped wrong:
-      # a nested identity is a bounded, enumerable set — Person's 12 strings,
-      # 9 bools and a company, Parent's 4 strings and its bucket, Bucket's 2 —
+      # a nested identity is a bounded, enumerable set — Person's 13 strings,
+      # 9 bools, a company and its dates away, Parent's 4 strings and its bucket, Bucket's 2 —
       # and it was only the WHOLE-RECORDING decode that was out of reach.
       # Four of the seven SDKs get the nested half for free through a typed
       # decoder, so stopping short of it made this port the minority rather
@@ -574,7 +577,7 @@ module Basecamp
       #   reference parses an instant and every port here keeps the API's own
       #   string, which Appendix F records. The TYPE is checked; the VALUE is
       #   not.
-      # * the same for a PERSON's "created_at" / "updated_at", one level down
+      # * the same for a PERSON's "created_at" / "updated_at" / "tombstoned_at", one level down
       #   (#read_member_fields): <tt>*time.Time</tt> in the model, so a string
       #   that is not RFC 3339 fails only in the reference.
       # * an assignee's null "name", emitted as nil where the reference emits
@@ -885,6 +888,7 @@ module Basecamp
           PERSON_STRING_FIELDS.each { |field| read_member_string(member, field, member_name) }
           PERSON_BOOL_FIELDS.each { |field| read_member_bool(member, field, member_name) }
           read_person_company(member, member_name)
+          read_person_out_of_office(member, member_name)
         when :parent
           PARENT_STRING_FIELDS.each { |field| read_member_string(member, field, member_name) }
           # A parent's bucket is a typed <tt>*RecordingBucket</tt> under
@@ -937,6 +941,19 @@ module Basecamp
                                    "#{MergeSafe.describe(company["id"])}, not an integer")
         end
         read_member_string(company, "name", "#{member_name}'s company")
+      end
+
+      # A person's dates away: an object of display strings.
+      def read_person_out_of_office(member, member_name)
+        away = member["out_of_office"]
+        return if away.nil?
+
+        unless away.is_a?(Hash)
+          raise malformed_response("the #{member_name}'s out_of_office is " \
+                                   "#{MergeSafe.describe(away)}, not an object")
+        end
+
+        OUT_OF_OFFICE_STRING_FIELDS.each { |field| read_member_string(away, field, "#{member_name}'s out_of_office") }
       end
 
       def read_member_string(member, field, member_name)
