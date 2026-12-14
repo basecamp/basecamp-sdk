@@ -13,16 +13,17 @@ what wrong behaviour you get if you ignore one. This file is that half.
 
 # Unreleased
 
-### Kotlin: Ktor and kotlinx.serialization are back at their floors
+### Kotlin: kotlinx.serialization is back at its 1.12.0 floor
 
-0.51.0 asked for Ktor 3.6.2 and kotlinx.serialization 1.13.0, which the SDK
-doesn't need, so Gradle raised an app on older versions to those. The SDK asks
-for Ktor 3.6.1 and kotlinx.serialization 1.12.0 again, as it did in 0.50.0. An
-app that declares newer versions keeps them.
+0.51.0 asked for kotlinx.serialization 1.13.0, which the SDK doesn't need, so
+Gradle raised an app on 1.12.0. The SDK asks for 1.12.0 again, as it did in
+0.50.0. An app that asks for a newer version keeps it. An app that got 1.13.0
+only through the SDK gets 1.12.0, unless it declares 1.13.0 itself.
 
-`basecamp-sdk-cio` still asks for Ktor 3.6.2. Before that release the CIO
-engine read a chunked download whose connection closed partway as a complete
-file. An app that brings its own engine doesn't take that artifact.
+0.51.0 also raised Ktor from 3.6.1 to 3.6.2, and that stays: 3.6.2 fixes
+[CVE-2026-142045](https://www.cve.org/CVERecord?id=CVE-2026-142045), a leak
+between users through Ktor's shared client cache. The SDK doesn't install that
+cache, but your own Ktor client might.
 
 # v0.51.0
 

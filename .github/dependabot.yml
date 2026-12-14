@@ -140,16 +140,16 @@ updates:
           - "io.ktor:*"
           - "org.jetbrains.kotlinx:*"
     ignore:
-      # Ktor and kotlinx-serialization are published floors, not pins: the
-      # SDK's POMs ask for the versions in kotlin/gradle/libs.versions.toml,
-      # and Gradle raises every app below them. Raise one by hand, on the terms in
-      # that file's note. As with the Go floors above, leave `versions` off so
+      # kotlinx-serialization is a published floor, not a pin: the SDK's POM
+      # asks for the version in kotlin/gradle/libs.versions.toml, and Gradle
+      # raises every app below it. Raise it by hand, on the terms in that
+      # file's note. As with the Go floors above, leave `versions` off so its
       # security updates still come.
-      - dependency-name: "io.ktor:*"
-        update-types:
-          - "version-update:semver-major"
-          - "version-update:semver-minor"
-          - "version-update:semver-patch"
+      #
+      # Ktor is a floor too, but isn't ignored: Dependabot opens security
+      # updates only for advisories GitHub has reviewed, and it hadn't reviewed
+      # Ktor's 2026 ones when this was written (2026-12), so an ignored Ktor
+      # would miss its security releases.
       - dependency-name: "org.jetbrains.kotlinx:kotlinx-serialization-json"
         update-types:
           - "version-update:semver-major"

@@ -30,10 +30,7 @@ kotlin {
         }
         jvmMain.dependencies {
             // api: a caller tuning the engine writes `engine = CIO.create { ... }`.
-            // Its Ktor floor is above basecamp-sdk's (libs.versions.toml says
-            // why), and the BOM raises the app's other Ktor modules with it.
-            api(project.dependencies.platform(libs.ktor.cio.bom))
-            api(libs.ktor.cio.engine)
+            api(libs.ktor.client.cio)
         }
         jvmTest.dependencies {
             implementation(kotlin("test"))
