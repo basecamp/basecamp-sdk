@@ -102,6 +102,7 @@ public protocol ProjectsServiceProtocol: Sendable {
     func create(req: CreateProjectRequest, requestOptions: RequestOptions) async throws -> Project
     func home(requestOptions: RequestOptions) async throws -> GetHomeResponseContent
     func get(projectId: Int, requestOptions: RequestOptions) async throws -> Project
+    func joinProject(projectId: Int, requestOptions: RequestOptions) async throws
     func list(options: ListProjectOptions?, requestOptions: RequestOptions) async throws -> ListResult<Project>
     func listPage(options: ListPageProjectOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Project>
     func listProjectsDirectory(options: ListProjectsDirectoryProjectOptions?, requestOptions: RequestOptions) async throws -> ListResult<ProjectDirectoryEntry>
@@ -133,6 +134,9 @@ extension ProjectsServiceProtocol {
     }
     public func get(projectId: Int) async throws -> Project {
         return try await get(projectId: projectId, requestOptions: .init())
+    }
+    public func joinProject(projectId: Int) async throws {
+        try await joinProject(projectId: projectId, requestOptions: .init())
     }
     public func list() async throws -> ListResult<Project> {
         return try await list(options: nil, requestOptions: .init())
@@ -254,6 +258,9 @@ extension ProjectsServiceProtocol where Self: BasecampFake {
     public func get(projectId: Int, requestOptions: RequestOptions) async throws -> Project {
         throw NotFakedError(service: "ProjectsService", method: "get", requirement: "get(projectId:requestOptions:)")
     }
+    public func joinProject(projectId: Int, requestOptions: RequestOptions) async throws {
+        throw NotFakedError(service: "ProjectsService", method: "joinProject", requirement: "joinProject(projectId:requestOptions:)")
+    }
     public func list(options: ListProjectOptions?, requestOptions: RequestOptions) async throws -> ListResult<Project> {
         throw NotFakedError(service: "ProjectsService", method: "list", requirement: "list(options:requestOptions:)")
     }
@@ -345,6 +352,16 @@ public final class ProjectsService: BaseService, @unchecked Sendable {
             method: "GET",
             path: "/projects/\(projectId).json",
             retryConfig: Metadata.retryConfig(for: "GetProject"),
+            requestOptions: requestOptions
+        )
+    }
+
+    public func joinProject(projectId: Int, requestOptions: RequestOptions = .init()) async throws {
+        try await requestVoid(
+            OperationInfo(service: "Projects", operation: "JoinProject", resourceType: "project", isMutation: true, projectId: projectId),
+            method: "POST",
+            path: "/buckets/\(projectId)/admissions.json",
+            retryConfig: Metadata.retryConfig(for: "JoinProject"),
             requestOptions: requestOptions
         )
     }

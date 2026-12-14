@@ -196,6 +196,10 @@ jq -r '.operations | to_entries[] | select(.value.idempotent == true or .value.r
 # the assignees and notifies only someone newly assigned, so a repeat changes
 # nothing and notifies nobody (+1 each); UpdateMyNotificationSettings is a PUT
 # (+1 each); GetMyNotificationSettings is a readonly read (+1 union only).
+# Project join (+0): JoinProject's POST changes nothing when repeated, but a
+# repeat answers 302 instead of 201, which every SDK raises as an error, so
+# retrying a join the server already took would turn it into one. Not flagged
+# idempotent, and not readonly.
 # To-do list groups (+1 op): UpdateTodolistGroup's PUT converges (+1 each).
 expected_idempotent=119
 expected_union=271

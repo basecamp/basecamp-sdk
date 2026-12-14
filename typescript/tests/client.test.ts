@@ -7,6 +7,7 @@ import { server } from "./setup.js";
 import { createBasecampClient, normalizeUrlPath } from "../src/client.js";
 import type { BasecampHooks } from "../src/hooks.js";
 import { BasecampError } from "../src/errors.js";
+import { PATH_TO_OPERATION } from "../src/generated/path-mapping.js";
 import { ProjectsService } from "../src/generated/services/projects.js";
 import { DEFAULT_MAX_PAGES } from "../src/pagination-utils.js";
 
@@ -305,6 +306,12 @@ describe("BasecampClient", () => {
       // because PATH_TO_OPERATION uses {bucketId} for webhook routes.
       const path = normalizeUrlPath(`${BASE_URL}/buckets/123/webhooks.json`);
       expect(path).toBe("/{accountId}/buckets/{bucketId}/webhooks.json");
+    });
+
+    it("should resolve a join's path to JoinProject, which names its bucket projectId", () => {
+      // Without it, a raw client.POST hands an executor no operation name.
+      const path = normalizeUrlPath(`${BASE_URL}/buckets/123/admissions.json`);
+      expect(PATH_TO_OPERATION[`POST:${path}`]).toBe("JoinProject");
     });
 
     it("should resolve message type paths with bucketId not projectId", () => {

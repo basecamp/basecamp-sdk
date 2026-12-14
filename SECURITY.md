@@ -203,11 +203,11 @@ tracing::info!(?safe, "response headers");
 ## Retry Behavior
 
 Retry eligibility is decided per *operation*, not per HTTP method. `behavior-model.json` classifies
-all `326` operations: the 152 GETs are retryable by method, and 119 mutations are flagged <!-- @operation-count -->
+all `327` operations: the 152 GETs are retryable by method, and 119 mutations are flagged <!-- @operation-count -->
 `idempotent: true` — all 65 PUTs, all 37 DELETEs, and 17 POSTs (`CompleteTodo`, `PauseQuestion`,
 `SubscribeToCardColumn`, `Subscribe`, `EnableCardColumnOnHold`, `CreateBookmark`, `PrioritizeAssignment`,
 `SpotlightRecording`, `RecordProjectVisit`, `CreateBubbleUp`, `EnableProjectClients`, `CreateStreamTicket`, `CompleteSubtask`,
-`CreateEmbed`, `MarkReadableUnread`, `StarBucket`, `AssignCard`). The other 55 POSTs are attempted exactly once. SPEC.md §7 specifies the
+`CreateEmbed`, `MarkReadableUnread`, `StarBucket`, `AssignCard`). The other 56 POSTs are attempted exactly once. SPEC.md §7 specifies the
 three-gate algorithm and the per-SDK divergences.
 
 - **Reads (GET)**: retried with exponential backoff on 429/503 in every SDK. (HEAD is idempotent by method too, but Ruby's transport gates on `method == :get` specifically, so a HEAD would not retry there. The API surface has no HEAD operations today, so this is theoretical.)

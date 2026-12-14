@@ -80,6 +80,7 @@ service Basecamp {
     UnarchiveProject,
     ListRecentProjects,
     RecordProjectVisit,
+    JoinProject,
     ListProjectsDirectory,
     GetHome,
     UpdateProjectWallpaper,
@@ -996,6 +997,57 @@ structure RecordProjectVisitInput {
 }
 
 structure RecordProjectVisitOutput {}
+
+/// Join the current person to an all-access project. A 302 error means they're already on it.
+///
+/// Returns 201 Created with no body. The API counterpart of opening an
+/// all-access project in the web app and joining it; UpdateProjectAccess, by
+/// contrast, grants or revokes access for the people it names.
+///
+/// The project's `admissions` policy decides who may join: `team` admits the
+/// account's team (not clients) and its agents, `employee` the team members and
+/// agents who belong to the account's own company, and `invite` only account
+/// owners. An agent's own token joins as a person does, and a personal agent
+/// joins only a project its boss is already on; a token a person delegated to
+/// an agent acts as that person.
+///
+/// A project that doesn't exist, or whose policy doesn't admit the current
+/// person, answers 404. The policy is checked first, so that includes people
+/// who already have access but aren't admitted by it, such as a client. When
+/// the policy admits the person and they already have access, nothing changes
+/// and Basecamp answers `302 Found` to the project instead of 201. No SDK
+/// follows a write's redirect, so every SDK raises an API error carrying 302
+/// (in a browser, TypeScript's carries no status: the browser hides it). Read
+/// that 302 as already joined: the person is on the project.
+///
+/// ListProjects lists only projects the person already has access to. Find one
+/// to join with ListProjectsDirectory, whose `can_join` marks them. An owner
+/// who isn't yet on an `invite` project gets 403 from GetProject, with
+/// `admission_url` and `admission_method` in the body naming this operation.
+/// Reading a project, or most resources in one, that the person could join
+/// joins them as this operation does, without subscribing them.
+///
+/// Not retried on 429 or 503: after a join whose 201 was lost, a replay
+/// answers the 302, so it would report a join that worked as an error.
+@basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
+@http(method: "POST", uri: "/{accountId}/buckets/{projectId}/admissions.json", code: 201)
+operation JoinProject {
+  input: JoinProjectInput
+  output: JoinProjectOutput
+  errors: [NotFoundError, UnauthorizedError, ForbiddenError, RateLimitError, InternalServerError]
+}
+
+structure JoinProjectInput {
+  @required
+  @httpLabel
+  accountId: AccountId
+
+  @required
+  @httpLabel
+  projectId: ProjectId
+}
+
+structure JoinProjectOutput {}
 
 /// List the project directory: every project the current user can see in the
 /// account, including all-access projects they have not joined, alphabetical
