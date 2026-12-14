@@ -19,11 +19,22 @@ jobs:
         with:
           persist-credentials: false
 
+      # Every release workflow calls this one for the same tag at once, so seven
+      # builds resolve the mapper's dependencies from Maven Central together; a
+      # 429 there failed v0.51.0's Ruby release. The Gradle cache, keyed on the
+      # mapper's build files, serves them without asking Maven Central at all, and
+      # scripts/retry-transient retries what still hits the network on a 429/5xx.
       - name: Set up Java
         uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        # zizmor: ignore[cache-poisoning] -- this job verifies the spec and builds no release artifact
         with:
           distribution: 'temurin'
           java-version: '17'
+          cache: 'gradle'
+          cache-dependency-path: |
+            spec/smithy-bare-arrays/*.gradle.kts
+            spec/smithy-bare-arrays/gradle.properties
+            spec/smithy-bare-arrays/gradle/wrapper/gradle-wrapper.properties
 
       # Both JVM legs run under LC_ALL=C so CI exercises the non-UTF-8-locale
       # path, the same reason test.yml's fixture-coverage and ruby-3.3 legs do.
@@ -41,9 +52,8 @@ jobs:
         env:
           LC_ALL: C
         run: |
-          set -o pipefail
           cd smithy-bare-arrays
-          ./gradlew publishToMavenLocal --quiet 2>&1 | tee "$RUNNER_TEMP/mapper-build.log"
+          ../../scripts/retry-transient "$RUNNER_TEMP/mapper-build.log" ./gradlew publishToMavenLocal --quiet
           if grep -q 'unmappable character' "$RUNNER_TEMP/mapper-build.log"; then
             echo "::error::javac read sources in the platform charset, not UTF-8. Restore options.encoding = \"UTF-8\" in spec/smithy-bare-arrays/build.gradle.kts (#669)."
             exit 1
@@ -62,8 +72,7 @@ jobs:
         env:
           LC_ALL: C
         run: |
-          set -o pipefail
-          make smithy-mapper-test 2>&1 | tee "$RUNNER_TEMP/mapper-test.log"
+          scripts/retry-transient "$RUNNER_TEMP/mapper-test.log" make smithy-mapper-test
           if grep -q 'unmappable character' "$RUNNER_TEMP/mapper-test.log"; then
             echo "::error::javac read test sources in the platform charset, not UTF-8. Restore options.encoding = \"UTF-8\" in spec/smithy-bare-arrays/build.gradle.kts (#669)."
             exit 1
@@ -75,11 +84,12 @@ jobs:
           version: "1.66.0"
           smithy-build: "spec/smithy-build.json"
 
+      # The Smithy CLI resolves smithy-build.json's Maven dependencies itself.
       - name: Validate Smithy spec
-        run: smithy validate
+        run: ../scripts/retry-transient "$RUNNER_TEMP/smithy-validate.log" smithy validate
 
       - name: Build OpenAPI
-        run: smithy build
+        run: ../scripts/retry-transient "$RUNNER_TEMP/smithy-build.log" smithy build
 
       # behavior-model-check consumes spec/build/smithy/source/model/model.json,
       # which only exists after `smithy build` — so this is the one job that can

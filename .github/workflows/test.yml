@@ -256,6 +256,9 @@ jobs:
       - name: MIGRATING heading promotion self-test
         run: make test-promote-migrating
 
+      - name: Transient-retry wrapper self-test
+        run: make test-retry-transient
+
       - name: Bucket-scoped vs flat operation parity
         run: make check-bucket-flat-parity
 
