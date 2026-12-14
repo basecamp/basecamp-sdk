@@ -1183,6 +1183,55 @@ async fn my_notifications_reads_icon_type_and_ping_avatar_url() {
     assert!(group.avatar_url.is_some());
 }
 
+/// What bc3 sends on a previewable attachment, over the same shared fixture.
+#[tokio::test]
+async fn my_notifications_reads_previewable_attachments() {
+    let server = MockServer::start().await;
+    let fixture: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../spec/fixtures/my_notifications/get.json"
+    ))
+    .unwrap();
+    Mock::given(method("GET"))
+        .and(path("/999/my/readings.json"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(fixture))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let result = account(&server)
+        .my_notifications()
+        .my_notifications(&Default::default())
+        .await
+        .unwrap();
+    let unreads = result.unreads.expect("unreads");
+    let attachments = unreads[0].previewable_attachments.as_deref();
+    let Some([logo, video]) = attachments else {
+        panic!("expected two previewable attachments");
+    };
+    assert_eq!(logo.caption.as_deref(), Some("The new logo"));
+    assert_eq!(logo.byte_size, Some(1281));
+    assert_eq!(logo.previewable, Some(true));
+    assert_eq!(logo.processing_preview, None);
+    let download_url = logo.download_url.as_ref().expect("download_url").as_str();
+    assert!(download_url.ends_with("/download/company-logo.png"));
+    assert!(
+        logo.preview_url
+            .as_ref()
+            .unwrap()
+            .ends_with("/previews/full")
+    );
+    assert!(
+        logo.thumbnail_url
+            .as_ref()
+            .unwrap()
+            .ends_with("/previews/card")
+    );
+    assert!(logo.sgid.is_some());
+    assert_eq!(logo.sgid, logo.attachable_sgid);
+    assert!(logo.status_url.is_some() && logo.key.is_some());
+    assert_eq!(video.caption, None);
+    assert_eq!(video.processing_preview, Some(true));
+}
+
 #[tokio::test]
 async fn people_list_pingable_reaches_the_wire() {
     let server = MockServer::start().await;
@@ -2429,6 +2478,77 @@ async fn projects_list_projects_directory_sends_inactive_view() {
         )
         .await
         .unwrap();
+}
+
+/// `list.json` as served: a colored project off all-access, then an uncolored
+/// all-access one.
+fn assert_project_color_people_and_all_access(projects: &[basecamp_sdk::models::Project]) {
+    let [colored, uncolored] = projects else {
+        panic!("expected two projects, got {}", projects.len());
+    };
+    assert_eq!(colored.color.as_deref(), Some("blue"));
+    assert_eq!(colored.all_access, Some(false));
+    let team = &colored.people.as_ref().expect("people").team;
+    assert_eq!((team.count, team.sample.len()), (3, 3));
+    let annie = &team.sample[0];
+    assert_eq!(annie.id, 1_049_715_938);
+    assert_eq!(annie.name.expose(), "Annie Bryan");
+    assert!(annie.avatar_url.expose().ends_with("/avatar"));
+    let debug = format!("{colored:?}");
+    assert!(
+        !debug.contains("Annie Bryan") && !debug.contains(annie.avatar_url.expose()),
+        "Debug must redact the team sample"
+    );
+    assert_eq!(uncolored.color, None);
+    assert_eq!(uncolored.all_access, Some(true));
+}
+
+#[tokio::test]
+async fn projects_read_color_people_and_all_access() {
+    let list: serde_json::Value =
+        serde_json::from_str(include_str!("../../../spec/fixtures/projects/list.json")).unwrap();
+    let one: serde_json::Value =
+        serde_json::from_str(include_str!("../../../spec/fixtures/projects/get.json")).unwrap();
+    let server = MockServer::start().await;
+    for (route, body) in [
+        (
+            "/999/home.json",
+            serde_json::json!({"projects": &list, "stacks": [], "ordered_root_bucket_ids": []}),
+        ),
+        ("/999/projects.json", list.clone()),
+        ("/999/projects/2085958499.json", one),
+    ] {
+        Mock::given(method("GET"))
+            .and(path(route))
+            .respond_with(ResponseTemplate::new(200).set_body_json(body))
+            .expect(1)
+            .mount(&server)
+            .await;
+    }
+    let account = account(&server);
+
+    let home = account.projects().home().await.unwrap();
+    assert_project_color_people_and_all_access(&home.projects);
+    let page = account.projects().list(&Default::default()).await.unwrap();
+    assert_project_color_people_and_all_access(&page);
+    let project = account.projects().get(2_085_958_499).await.unwrap();
+    assert_eq!(project.color.as_deref(), Some("blue"));
+    assert_eq!(project.all_access, Some(false));
+    assert_eq!(project.people.expect("people").team.count, 3);
+}
+
+/// A project without the three keys, as BC4 sends it, still decodes.
+#[test]
+fn project_without_color_people_or_all_access_decodes() {
+    let mut body: serde_json::Value =
+        serde_json::from_str(include_str!("../../../spec/fixtures/projects/get.json")).unwrap();
+    let fields = body.as_object_mut().unwrap();
+    for key in ["color", "people", "all_access"] {
+        assert!(fields.remove(key).is_some(), "{key}");
+    }
+    let project: basecamp_sdk::models::Project = serde_json::from_value(body).unwrap();
+    assert_eq!((project.color, project.all_access), (None, None));
+    assert!(project.people.is_none());
 }
 
 #[tokio::test]

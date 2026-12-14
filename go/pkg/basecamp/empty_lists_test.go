@@ -221,6 +221,7 @@ func emptyListCases() []emptyListCase {
 		sweep("projectConstructionFromGenerated", projectConstructionFromGenerated),
 		sweep("projectDirectoryEntryFromGenerated", projectDirectoryEntryFromGenerated),
 		sweep("projectFromGenerated", projectFromGenerated),
+		sweep("projectTeamPersonFromGenerated", projectTeamPersonFromGenerated),
 		sweep("questionAnswerFromGenerated", questionAnswerFromGenerated),
 		sweep("questionFromGenerated", questionFromGenerated),
 		sweep("questionnaireFromGenerated", questionnaireFromGenerated),

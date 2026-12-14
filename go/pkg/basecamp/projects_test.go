@@ -827,6 +827,87 @@ func TestProjectFromGenerated_TimesheetEnabled(t *testing.T) {
 	}
 }
 
+// checkProjectFields checks the second project of list.json and recent.json
+// against the first: a null color, and all_access the other way round.
+func checkProjectFields(t *testing.T, projects []Project) {
+	t.Helper()
+	if len(projects) != 2 {
+		t.Fatalf("expected 2 projects, got %d", len(projects))
+	}
+	colored, uncolored := projects[0], projects[1]
+	checkColoredProject(t, colored)
+	if uncolored.Color != nil {
+		t.Errorf("Color = %q, want nil for a null color", *uncolored.Color)
+	}
+	if uncolored.AllAccess == nil || !*uncolored.AllAccess {
+		t.Errorf("AllAccess = %v, want true", uncolored.AllAccess)
+	}
+}
+
+func checkColoredProject(t *testing.T, p Project) {
+	t.Helper()
+	if p.Color == nil || *p.Color != "blue" {
+		t.Errorf("Color = %v, want blue", p.Color)
+	}
+	if p.AllAccess == nil || *p.AllAccess {
+		t.Errorf("AllAccess = %v, want false", p.AllAccess)
+	}
+	if p.People == nil {
+		t.Fatal("People is nil")
+	}
+	if p.People.Team.Count != 3 || len(p.People.Team.Sample) != 3 {
+		t.Fatalf("People.Team = %+v, want 3 people", p.People.Team)
+	}
+	want := ProjectTeamPerson{
+		ID:        1049715938,
+		Name:      "Annie Bryan",
+		AvatarURL: "https://3.basecampapi.com/195539477/people/BAhpBOJkkT4=--732a71fbd28ec10d9bf4466abd3588a8bea40bdb/avatar",
+	}
+	if p.People.Team.Sample[0] != want {
+		t.Errorf("Sample[0] = %+v, want %+v", p.People.Team.Sample[0], want)
+	}
+}
+
+func TestProjectsService_ColorPeopleAndAllAccess(t *testing.T) {
+	list := loadFixture(t, "list.json")
+	home := []byte(`{"projects": ` + string(list) + `, "stacks": [], "ordered_root_bucket_ids": [2085958499, 2085958500]}`)
+	serve := func(body []byte) *ProjectsService {
+		return testProjectsServer(t, func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write(body)
+		})
+	}
+	ctx := context.Background()
+
+	t.Run("Home", func(t *testing.T) {
+		result, err := serve(home).Home(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		checkProjectFields(t, result.Projects)
+	})
+	t.Run("List", func(t *testing.T) {
+		result, err := serve(list).List(ctx, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		checkProjectFields(t, result.Projects)
+	})
+	t.Run("Get", func(t *testing.T) {
+		project, err := serve(loadFixture(t, "get.json")).Get(ctx, 2085958499)
+		if err != nil {
+			t.Fatal(err)
+		}
+		checkColoredProject(t, *project)
+	})
+	t.Run("absent", func(t *testing.T) {
+		p := projectFromGenerated(generated.Project{Id: 1, Name: "BC4"})
+		if p.Color != nil || p.People != nil || p.AllAccess != nil {
+			t.Errorf("Color=%v People=%v AllAccess=%v, want all nil", p.Color, p.People, p.AllAccess)
+		}
+	})
+}
+
 func TestProjectsService_GetWallpaper(t *testing.T) {
 	fixture := loadFixture(t, "get.json")
 	svc := testProjectsServer(t, func(w http.ResponseWriter, r *http.Request) {

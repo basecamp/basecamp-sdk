@@ -11,6 +11,40 @@ what wrong behaviour you get if you ignore one. This file is that half.
 
 ---
 
+# Unreleased
+
+### A project's color, people and all_access, and what a previewable attachment really carries
+
+New in every SDK, and additive. A project from home, a project list or a single
+project now has:
+
+- `color`: the current user's own color for the project on their home screen,
+  null until they pick one. It is not the `color` that creating or updating a
+  project sets, which belongs to the project and isn't returned.
+- `people`: the team, as a `count` and a `sample` of up to 20 people with their
+  id, name and avatar.
+- `all_access`: whether the project's access policy lets the current user join
+  without an invitation.
+
+All three are optional, since BC4 sends no `people` or `all_access`.
+
+A previewable attachment on a notification now has `caption`, `byte_size`,
+`download_url`, `preview_url`, `thumbnail_url`, `previewable`,
+`processing_preview`, `attachable_sgid`, `sgid`, `status_url` and `key`.
+
+**If you read `url`, `app_url` or `filesize` on one, switch.** Basecamp doesn't
+send them there, so they are always empty. They are deprecated, and stay:
+
+| Instead of | Read |
+|------------|------|
+| `url` | `download_url` for the file, `preview_url` or `thumbnail_url` for an image of it |
+| `app_url` | the notification's own `app_url` |
+| `filesize` | `byte_size` |
+
+Kotlin and Rust warn where you read one, which fails a build that treats
+warnings as errors. In Go, an unkeyed literal of `basecamp.Project` or
+`basecamp.PreviewableAttachment` needs the new fields; a keyed one doesn't.
+
 # v0.51.0
 
 ### Check a development host or web origin before you configure a client
