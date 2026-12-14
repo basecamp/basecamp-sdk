@@ -11,6 +11,16 @@ what wrong behaviour you get if you ignore one. This file is that half.
 
 ---
 
+# Unreleased
+
+### Kotlin: Ktor and kotlinx.serialization are back at their floors
+
+0.51.0 asked for Ktor 3.6.2 and kotlinx.serialization 1.13.0, which the SDK
+doesn't need, so Gradle raised an app on older versions to those. The SDK asks
+for Ktor 3.6.1 and kotlinx.serialization 1.12.0 again, as it did in 0.50.0. An
+app that declares newer versions keeps them. An app that declares none and
+wants the newer ones now has to ask for them itself.
+
 # v0.51.0
 
 ### Check a development host or web origin before you configure a client
