@@ -26,9 +26,9 @@
 # output says which. A person runs it, at the release they mean to approve:
 # agents and the sdk-release job never do.
 #
-# Usage: scripts/approve-release vX.Y.Z [--repo OWNER/NAME] [--list] [--yes] [--wait SECONDS]
+# Usage: scripts/approve-release vX.Y.Z [--repo OWNER/NAME] [--list] [--wait SECONDS]
 #   --list   print what is pending for the tag and exit; approves nothing
-#   --yes    skip the confirmation prompt (the table is still printed)
+# There is no flag to skip the prompt: approving stays a person's answer.
 #   --wait   how long to wait for every environment to be pending (default 3600)
 
 require "json"
@@ -42,6 +42,10 @@ module ApproveRelease
   TAG_FORMAT = /\Av\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?\z/
   WORKFLOW_FILE = /\Arelease-[\w.-]+\.ya?ml\z/
   ENVIRONMENT_NAME = /\A[\w.-]+\z/
+  # Waits on every other release run and fails when any of them does, so its
+  # failure says nothing new, and it fails again while a failed SDK run is
+  # being re-run: counting it would block exactly that recovery.
+  WAITERS = %w[release-github.yml].freeze
   POLL_SECONDS = 60
 
   Target = Struct.new(:workflow, :environment)
@@ -141,7 +145,7 @@ module ApproveRelease
     # One row per expected environment, read fresh from the tag push's run of its workflow.
     def rows
       runs = tag_runs
-      @failed_runs = runs.select { |path, run| File.basename(path).match?(WORKFLOW_FILE) && \
+      @failed_runs = runs.select { |path, run| File.basename(path).match?(WORKFLOW_FILE) && !WAITERS.include?(File.basename(path)) && \
         run["status"] == "completed" && !%w[success skipped].include?(run["conclusion"]) }.keys.map { |path| File.basename(path) }.sort
       pending = {}
       reviews = {}
@@ -247,12 +251,11 @@ module ApproveRelease
   # Returns the exit status. Every side effect goes through gh, out, input, sleeper and clock.
   def self.main(argv, gh: GitHub.new, out: $stdout, input: $stdin, sleeper: ->(s) { sleep(s) }, \
                 clock: -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) })
-    options = { wait: 3600, list: false, yes: false, repo: nil }
+    options = { wait: 3600, list: false, repo: nil }
     parser = OptionParser.new do |o|
-      o.banner = "Usage: scripts/approve-release vX.Y.Z [--repo OWNER/NAME] [--list] [--yes] [--wait SECONDS]"
+      o.banner = "Usage: scripts/approve-release vX.Y.Z [--repo OWNER/NAME] [--list] [--wait SECONDS]"
       o.on("--repo REPO") { |v| options[:repo] = v }
       o.on("--list") { options[:list] = true }
-      o.on("--yes") { options[:yes] = true }
       o.on("--wait SECONDS", Integer) { |v| options[:wait] = v }
     end
     args = parser.permute(argv)
@@ -292,14 +295,14 @@ module ApproveRelease
         "(not a required reviewer, or self-review is prevented there)."
       1
     else
-      approve(gh, release, rows, out: out, input: input, confirmed: options[:yes])
+      approve(gh, release, rows, out: out, input: input)
     end
   end
 
-  def self.approve(gh, release, rows, out:, input:, confirmed:)
+  def self.approve(gh, release, rows, out:, input:)
     pending = rows.select { |row| row.state == :pending }
-    out.print "Approve #{pending.size} environments for #{release.tag} at #{release.sha}? [y/N] " unless confirmed
-    if confirmed || input.gets.to_s.strip.casecmp?("y")
+    out.print "Approve #{pending.size} environments for #{release.tag} at #{release.sha}? [y/N] "
+    if input.gets.to_s.strip.casecmp?("y")
       # What is approved is what was shown: the tag still on main, the runs, their
       # attempts and environments, and the person still able to approve each one.
       release.verify_unmoved!
