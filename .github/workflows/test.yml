@@ -256,6 +256,13 @@ jobs:
       - name: MIGRATING heading promotion self-test
         run: make test-promote-migrating
 
+      # scripts/approve-release submits a person's approval for every publish
+      # environment of a tag; the self-test pins what it waits for and what it
+      # refuses to approve (a tag off main, an environment the workflows don't
+      # name, a release with a rejected or failed run).
+      - name: Release approval script self-test
+        run: make test-approve-release
+
       - name: Bucket-scoped vs flat operation parity
         run: make check-bucket-flat-parity
 
