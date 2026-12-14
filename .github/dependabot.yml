@@ -143,13 +143,14 @@ updates:
       # kotlinx-serialization is a published floor, not a pin: the SDK's POM
       # asks for the version in kotlin/gradle/libs.versions.toml, and Gradle
       # raises every app below it. Raise it by hand, on the terms in that
-      # file's note. As with the Go floors above, leave `versions` off so its
-      # security updates still come.
+      # file's note. As with the Go floors above, leave `versions` off so this
+      # doesn't block security updates too. Dependabot opens those only for
+      # advisories GitHub has reviewed, and when this was written (2026-12) it
+      # hadn't reviewed JetBrains' 2026 ones for serialization or Ktor, so a
+      # vulnerable floor may need raising without a PR to prompt it.
       #
-      # Ktor is a floor too, but isn't ignored: Dependabot opens security
-      # updates only for advisories GitHub has reviewed, and it hadn't reviewed
-      # Ktor's 2026 ones when this was written (2026-12), so an ignored Ktor
-      # would miss its security releases.
+      # Ktor is a floor too, but isn't ignored for that reason: its releases
+      # often carry security fixes.
       - dependency-name: "org.jetbrains.kotlinx:kotlinx-serialization-json"
         update-types:
           - "version-update:semver-major"
