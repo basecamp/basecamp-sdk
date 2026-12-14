@@ -71,6 +71,75 @@ class WebOriginsTest < Minitest::Test
     assert_equal :foreign, outcome.("https://call.example.test")
   end
 
+  # -- The public check --
+
+  DEV_HOSTS = [ "Dev.Example.Test", "bad.test:3001", nil ].freeze
+  # [origin, development_http_hosts]: every refusal reason, and accepted ones.
+  CANDIDATES = [
+    [ "https://app.example.test", [] ], [ "https://APP.example.test/", [] ], [ "https://web.example.test:8443", [] ],
+    [ "http://localhost:3000", [] ], [ "http://3.basecamp.localhost:3001", [] ], [ "http://dev.example.test:3001", DEV_HOSTS ],
+    [ "HTTP://DEV.EXAMPLE.TEST", DEV_HOSTS ], [ "http://dev.example.test:3001", [] ], [ "http://bad.test:3001", DEV_HOSTS ],
+    [ "http://bad.test", [ "bad.test:3001" ] ], [ "http://app.example.test", [] ], [ "https://app.example.test/999", [] ],
+    [ "https://u:p@app.example.test", [] ], [ "https://*.example.test", [] ], [ "", [] ], [ " https://app.example.test", [] ],
+    [ "https://app.example.test\n", [] ], [ "https://é.example.test", [] ], [ "https://app.example.test:0", [] ],
+    [ "ftp://app.example.test", [] ], [ "app.example.test", [] ], [ "https://app.example.test?x", [] ], [ nil, [] ], [ 1, [] ]
+  ].freeze
+
+  def test_the_check_accepts_origins
+    [ "https://app.example.test", "https://web.example.test:8443/", "http://localhost:3000" ].each do |origin|
+      assert_nil Basecamp::Config.web_origin_refusal(origin), origin
+    end
+    assert_nil Basecamp::Config.web_origin_refusal("http://dev.example.test:3001", development_http_hosts: [ "DEV.example.test" ])
+  end
+
+  def test_the_check_refuses_each_malformed_class_with_the_entry_and_a_reason
+    {
+      "https://app.example.test/999" => /no path/, "https://u:p@app.example.test" => /no path/, "" => /no path/,
+      "https://*.example.test" => /no path/, "http://app.example.test" => /plain http/, nil => /not a string/, 1 => /not a string/
+    }.each do |origin, reason|
+      refusal = Basecamp::Config.web_origin_refusal(origin)
+
+      assert_instance_of Basecamp::Config::Refusal, refusal, origin.inspect
+      origin.nil? ? assert_nil(refusal.entry) : assert_same(origin, refusal.entry)
+      assert_match reason, refusal.reason
+      assert_equal "#{origin.inspect}: #{refusal.reason}", refusal.to_s
+    end
+  end
+
+  def test_the_check_ignores_a_development_host_the_host_check_refuses
+    assert Basecamp::Config.development_http_host_refusal("bad.test:3001")
+    assert_equal "plain http is allowed only for localhost and development hosts",
+      Basecamp::Config.web_origin_refusal("http://bad.test:3001", development_http_hosts: [ "bad.test:3001" ]).reason
+    assert_equal "plain http is allowed only for localhost and development hosts",
+      Basecamp::Config.web_origin_refusal("http://bad.test", development_http_hosts: [ "bad.test:3001", 42 ]).reason
+    assert_nil Basecamp::Config.web_origin_refusal("http://dev.example.test", development_http_hosts: DEV_HOSTS)
+  end
+
+  def test_the_checks_development_hosts_must_be_a_list
+    assert_nil Basecamp::Config.web_origin_refusal("https://app.example.test", development_http_hosts: nil)
+    assert_raises(Basecamp::UsageError) do
+      Basecamp::Config.web_origin_refusal("http://dev.example.test", development_http_hosts: "dev.example.test")
+    end
+  end
+
+  # The app passes its unfiltered hosts to the check; the constructor gets
+  # them filtered by the host check, as the app would build it.
+  def test_the_constructor_refuses_an_origin_exactly_when_the_check_does
+    CANDIDATES.each do |origin, hosts|
+      refusal = Basecamp::Config.web_origin_refusal(origin, development_http_hosts: hosts)
+      filtered = hosts.reject { |host| Basecamp::Config.development_http_host_refusal(host) }
+      error = begin
+        Basecamp::Config.new(web_origins: [ origin ], development_http_hosts: filtered)
+        nil
+      rescue Basecamp::UsageError => e
+        e
+      end
+
+      assert_equal !refusal.nil?, !error.nil?, [ origin, hosts ].inspect
+      assert_equal "web_origins entry refused: #{refusal.reason}", error.message if refusal
+    end
+  end
+
   private
     def account(account_id: "999", **options)
       Basecamp.client(access_token: "test-token", account_id: account_id, base_url: ORIGIN, **options)

@@ -9,11 +9,12 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 
 import httpx
 import pytest
 
-from basecamp import AsyncClient, Client, Config, ExecutorResponse
+from basecamp import AsyncClient, Client, Config, ConfigRefusal, ExecutorResponse
 from basecamp._executor_http import build_api_url
 from basecamp._security import is_development_host, normalize_development_http_hosts, permits_cleartext
 from basecamp.download import download_sync
@@ -138,6 +139,86 @@ class TestConfig:
     def test_from_env_never_sets_it(self, monkeypatch):
         monkeypatch.setenv("BASECAMP_DEVELOPMENT_HTTP_HOSTS", DEV)
         assert Config.from_env().development_http_hosts == frozenset()
+
+
+DEV_HOST_CANDIDATES = [
+    DEV,
+    "a.test",
+    "A.TEST",
+    "localhost",
+    "192.168.1.5",
+    "Bücher.test",
+    "xn--bcher-kva.test",
+    "",
+    " ",
+    "a.test ",
+    "http://a.test",
+    "a.test:3001",
+    "a.test/path",
+    "user@a.test",
+    "*",
+    "*.a.test",
+    "a.test?x",
+    "a.test#x",
+    "a b.test",
+    "a\\b.test",
+    "a%2eb.test",
+    "[::1]",
+    "192.168.001.005",
+    "xn--.test",
+    1,
+    None,
+    b"a.test",
+]
+
+
+class TestDevelopmentHttpHostRefusal:
+    """``Config.development_http_host_refusal`` is the check the constructor applies."""
+
+    @pytest.mark.parametrize("entry", [DEV, "a.test", "A.TEST", "192.168.1.5", "Bücher.test", "localhost"])
+    def test_accepts_a_bare_host(self, entry):
+        assert Config.development_http_host_refusal(entry) is None
+
+    @pytest.mark.parametrize(
+        "entry",
+        [
+            "",
+            " a.test",
+            "http://a.test",
+            "a.test:3001",
+            "a.test/path",
+            "user@a.test",
+            "*.a.test",
+            "[::1]",
+            "192.168.001.005",
+        ],
+    )
+    def test_refuses_a_malformed_entry_with_a_reason(self, entry):
+        refusal = Config.development_http_host_refusal(entry)
+        assert isinstance(refusal, ConfigRefusal)
+        assert refusal.entry == entry
+        assert refusal.reason
+        assert str(refusal) == f"{entry!r}: {refusal.reason}"
+
+    def test_refuses_a_non_string_rather_than_raising(self):
+        refusal = Config.development_http_host_refusal(1)
+        assert refusal == ConfigRefusal(entry="1", reason="must be a string")
+
+    def test_the_constructor_raises_with_the_reason(self):
+        refusal = Config.development_http_host_refusal("a.test:3001")
+        assert refusal is not None
+        with pytest.raises(UsageError, match=re.escape(refusal.reason)):
+            Config(development_http_hosts=["a.test:3001"])
+
+    @pytest.mark.parametrize("entry", DEV_HOST_CANDIDATES)
+    def test_parity_with_the_constructor(self, entry):
+        refused = Config.development_http_host_refusal(entry) is not None
+        try:
+            Config(development_http_hosts=[entry])
+        except UsageError:
+            assert refused, f"the constructor refused {entry!r} and the check accepted it"
+        else:
+            assert not refused, f"the check refused {entry!r} and the constructor accepted it"
 
 
 class TestPredicate:

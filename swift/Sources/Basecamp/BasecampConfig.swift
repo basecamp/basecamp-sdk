@@ -103,10 +103,9 @@ public struct BasecampConfig: Sendable {
         precondition(maxPages > 0, "maxPages must be positive, got: \(maxPages)")
         // A malformed entry would silently match nothing, leaving the caller
         // debugging a refused base URL rather than the entry they mistyped.
-        for entry in developmentHTTPHosts {
-            if let refusal = Self.developmentHostRefusal(entry) {
-                preconditionFailure("developmentHTTPHosts entry \"\(entry)\" \(refusal); give a bare host such as \"3.basecamp.10.0.1.1.nip.io\"")
-            }
+        // The decision is `firstRefusal`, the public checks over both lists.
+        if let refusal = Self.firstRefusal(developmentHosts: developmentHTTPHosts, webOrigins: webOrigins) {
+            preconditionFailure(refusal.message)
         }
 
         self.baseURL = baseURL.hasSuffix("/") ? String(baseURL.dropLast()) : baseURL
@@ -116,19 +115,51 @@ public struct BasecampConfig: Sendable {
         self.maxPages = maxPages
         self.timeoutInterval = timeoutInterval
         self.developmentHTTPHosts = Set(developmentHTTPHosts.map { $0.lowercased() })
+        self.webOrigins = webOrigins
+    }
+
+    /// Why the initializer would trap on these lists, or nil when it would
+    /// not: the first development host `refusal(developmentHost:)` refuses,
+    /// else the first web origin `refusal(webOrigin:developmentHosts:)`
+    /// refuses. The initializer traps on exactly this and does nothing else
+    /// with the entries, so a test of this function is a test of what the
+    /// initializer accepts.
+    static func firstRefusal(developmentHosts: Set<String>, webOrigins: Set<String>) -> InitRefusal? {
+        for entry in developmentHosts {
+            if let refusal = refusal(developmentHost: entry) { return .developmentHost(refusal) }
+        }
         for entry in webOrigins {
-            if let refusal = Origins.refusal(of: entry, developmentHosts: self.developmentHTTPHosts) {
-                preconditionFailure("webOrigins entry refused: \(refusal); give an origin such as \"https://app.example.com\"")
+            if let refusal = refusal(webOrigin: entry, developmentHosts: developmentHosts) { return .webOrigin(refusal) }
+        }
+        return nil
+    }
+
+    /// Which list `firstRefusal` refused an entry of, and the trap message.
+    enum InitRefusal: Equatable {
+        case developmentHost(Refusal)
+        case webOrigin(Refusal)
+
+        var refusal: Refusal {
+            switch self {
+            case .developmentHost(let r), .webOrigin(let r): r
             }
         }
-        self.webOrigins = webOrigins
+
+        var message: String {
+            switch self {
+            case .developmentHost(let r):
+                "developmentHTTPHosts entry \"\(r.entry)\" \(r.reason); give a bare host such as \"3.basecamp.10.0.1.1.nip.io\""
+            case .webOrigin(let r):
+                "webOrigins entry refused: \(r.reason); give an origin such as \"https://app.example.com\""
+            }
+        }
     }
 
     /// Why `entry` is not a bare host, or nil when it is. The final check
     /// parses it with `URL(string:)`, the parser the transport dials with,
     /// so an entry is accepted only when that parser reads it back as exactly
     /// this host.
-    static func developmentHostRefusal(_ entry: String) -> String? {
+    static func developmentHostReason(_ entry: String) -> String? {
         if entry.isEmpty { return "is empty" }
         if entry.contains("*") { return "is a wildcard; entries match one host exactly" }
         if entry.contains("://") { return "carries a scheme" }
@@ -150,5 +181,59 @@ public struct BasecampConfig: Sendable {
             baseURL: baseURL, userAgent: userAgent, enableRetry: enableRetry,
             enableCache: enableCache, maxPages: maxPages, timeoutInterval: timeoutInterval,
             developmentHTTPHosts: developmentHTTPHosts, webOrigins: webOrigins)
+    }
+}
+
+// MARK: - Entry checks (SPEC §9 "Development Hosts", SPEC §24 "Web Origins")
+
+extension BasecampConfig {
+    /// Why one entry of `developmentHTTPHosts` or `webOrigins` is refused:
+    /// the entry as given, and a human-readable reason.
+    public struct Refusal: Sendable, Hashable, CustomStringConvertible {
+        /// The entry as given, unchanged.
+        public let entry: String
+        /// Why it is refused, such as "carries a port; any port is allowed
+        /// for a listed host".
+        public let reason: String
+
+        public init(entry: String, reason: String) {
+            self.entry = entry
+            self.reason = reason
+        }
+
+        /// `"<entry>": <reason>`.
+        public var description: String { "\"\(entry)\": \(reason)" }
+    }
+
+    /// Why `entry` may not be listed in `developmentHTTPHosts`, or nil when
+    /// it may (SPEC.md §9 "Development Hosts").
+    ///
+    /// The initializer applies exactly this check to every entry and traps
+    /// on a refusal, so an app that builds the list at run time can filter
+    /// its candidates with this function and know the initializer will
+    /// accept what is left. An entry must be a bare host: not empty, and no
+    /// scheme, port, path, userinfo, wildcard, whitespace or non-ASCII.
+    /// Case does not matter; the configuration lowercases the host.
+    public static func refusal(developmentHost entry: String) -> Refusal? {
+        developmentHostReason(entry).map { Refusal(entry: entry, reason: $0) }
+    }
+
+    /// Why `entry` may not be listed in `webOrigins`, or nil when it may
+    /// (SPEC.md §24 "Web Origins").
+    ///
+    /// The initializer applies exactly this check to every entry, with its
+    /// `developmentHTTPHosts`, and traps on a refusal. An entry must be a
+    /// scheme and an authority with no path, on https unless its host is
+    /// localhost or a development host.
+    ///
+    /// - Parameter developmentHosts: The `developmentHTTPHosts` the
+    ///   configuration will carry. Only the entries
+    ///   `refusal(developmentHost:)` accepts count, compared
+    ///   case-insensitively, so an app may pass its unfiltered candidate list
+    ///   and get the answer for the configuration it builds after filtering
+    ///   that list. Default: none.
+    public static func refusal(webOrigin entry: String, developmentHosts: Set<String> = []) -> Refusal? {
+        let hosts = Set(developmentHosts.filter { refusal(developmentHost: $0) == nil }.map { $0.lowercased() })
+        return Origins.refusal(of: entry, developmentHosts: hosts).map { Refusal(entry: entry, reason: $0) }
     }
 }

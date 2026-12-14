@@ -119,7 +119,9 @@ pub use oauth::{
 pub use operation::Operation;
 pub use pagination::{ListMeta, ListResult, Page, PageItems, PageRead};
 pub use request_options::RequestOptions;
+pub use resolve::web_origin_refusal;
 pub use resolve::{ResolvedUrl, ResourceKind, ResourceParam, ResourceParamValue, ResourceRef};
+pub use security::{ConfigRefusal, development_http_host_refusal};
 pub use types::{
     AuthRoutableUrl, Date, DateChange, DateTime, FlexibleTime, FlexibleTimeValue, SensitiveString,
 };

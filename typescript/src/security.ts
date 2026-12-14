@@ -185,10 +185,82 @@ export type DevelopmentHttpHosts = ReadonlySet<string>;
 const NO_DEVELOPMENT_HOSTS: DevelopmentHttpHosts = new Set();
 
 /**
+ * A configuration entry a check refused: the entry as given (`String(entry)`
+ * for a value that is not a string) and a human-readable reason, e.g.
+ * `carries a port; any port is allowed for a listed host`. Plain data, so two
+ * refusals are equal when their fields are (`toEqual`); `String(refusal)`
+ * reads `"<entry>": <reason>`.
+ */
+export interface ConfigRefusal {
+  readonly entry: string;
+  readonly reason: string;
+}
+
+/** A frozen refusal whose `toString` (non-enumerable, so equality is the two fields) reads `"<entry>": <reason>`. */
+export function configRefusal(entry: unknown, reason: string): ConfigRefusal {
+  let text: string;
+  try {
+    text = String(entry);
+  } catch {
+    text = Object.prototype.toString.call(entry);
+  }
+  const refusal = { entry: text, reason };
+  Object.defineProperty(refusal, "toString", {
+    value: () => `${JSON.stringify(text)}: ${reason}`,
+    enumerable: false,
+  });
+  return Object.freeze(refusal);
+}
+
+/** Why a host fails the bare-host rule, judged on the lowercased entry; null when it passes. */
+function developmentHostReason(host: string): string | null {
+  // Checked before parsing: the URL parser would read these as a port,
+  // userinfo, path, query or fragment, or (a "*") accept it as a host.
+  if (host === "") return "is empty";
+  if (/\s/.test(host)) return "contains whitespace";
+  if (/^[a-z][a-z0-9+.-]*:\/\//.test(host)) return "carries a scheme; give the bare host";
+  if (host.includes("@")) return "carries userinfo";
+  if (host.includes("*")) return "carries a wildcard; a listed host matches exactly and admits no subdomains";
+  if (/[[\]]/.test(host)) return "is a bracketed address literal; give a host name or an IPv4 address";
+  if (/[/\\]/.test(host)) return "carries a path";
+  if (host.includes("?")) return "carries a query";
+  if (host.includes("#")) return "carries a fragment";
+  if (/:.*:/.test(host)) return "is an IPv6 address; give a host name or an IPv4 address";
+  if (host.includes(":")) return "carries a port; any port is allowed for a listed host";
+  let parsed: URL;
+  try {
+    parsed = new URL(`http://${host}/`);
+  } catch {
+    return "is not a valid host name";
+  }
+  return parsed.hostname === host
+    ? null
+    : `is not a bare host as the URL parser spells it (${JSON.stringify(parsed.hostname)}); give it in that form`;
+}
+
+/**
+ * SPEC.md section 9 "Development Hosts": checks one `developmentHttpHosts`
+ * entry, returning why it is refused, or null when it is accepted. The entry
+ * must be a string holding a bare host, compared lowercased: no scheme, port,
+ * path, query, fragment, userinfo or wildcard, not empty, and spelled as the
+ * URL parser spells the host (so no non-ASCII or shortened IPv4 form). IPv4
+ * literals are accepted.
+ *
+ * `createBasecampClient` and `defaultExecutor` apply exactly this check to
+ * every entry and refuse the option with `usage` when it returns a refusal,
+ * so an app building the list at run time can filter its candidates with it
+ * and cannot drift from the SDK.
+ */
+export function developmentHttpHostRefusal(entry: unknown): ConfigRefusal | null {
+  if (typeof entry !== "string") return configRefusal(entry, "is not a string");
+  const reason = developmentHostReason(entry.toLowerCase());
+  return reason === null ? null : configRefusal(entry, reason);
+}
+
+/**
  * Validates a `developmentHttpHosts` option and returns its normalized set.
- * Each entry must be a bare host: no scheme, port, path, query, fragment,
- * userinfo or wildcard, and not empty. IPv4 literals are accepted. A malformed
- * entry is refused with `usage`, never ignored.
+ * Each entry must pass {@link developmentHttpHostRefusal}; a malformed entry
+ * is refused with `usage`, never ignored.
  */
 export function normalizeDevelopmentHttpHosts(hosts: unknown): DevelopmentHttpHosts {
   if (hosts === undefined) return NO_DEVELOPMENT_HOSTS;
@@ -197,30 +269,32 @@ export function normalizeDevelopmentHttpHosts(hosts: unknown): DevelopmentHttpHo
   }
   const normalized = new Set<string>();
   for (const entry of hosts as unknown[]) {
-    if (typeof entry !== "string") {
-      throw new BasecampError("usage", "'developmentHttpHosts' entries must be strings");
-    }
-    const host = entry.toLowerCase();
-    // Checked before parsing: the URL parser would read these as a port,
-    // userinfo, path, query or fragment, or (a "*") accept it as a host.
-    const malformed = host === "" || /[\s/\\:@?#*\[\]]/.test(host);
-    let parsed: URL | undefined;
-    if (!malformed) {
-      try {
-        parsed = new URL(`http://${host}/`);
-      } catch {
-        parsed = undefined;
-      }
-    }
-    if (malformed || parsed === undefined || parsed.hostname !== host) {
+    const refusal = developmentHttpHostRefusal(entry);
+    if (refusal !== null) {
       throw new BasecampError(
         "usage",
-        `Invalid development HTTP host ${JSON.stringify(entry)}: give a bare host name, with no scheme, port, path or wildcard`,
+        typeof entry !== "string"
+          ? "'developmentHttpHosts' entries must be strings"
+          : `Invalid development HTTP host ${JSON.stringify(entry)}: give a bare host name, with no scheme, port, path or wildcard (it ${refusal.reason})`,
       );
     }
-    normalized.add(host);
+    normalized.add((entry as string).toLowerCase());
   }
   return normalized;
+}
+
+/**
+ * The development hosts a list amounts to once filtered: the entries
+ * {@link developmentHttpHostRefusal} accepts, lowercased. Anything else
+ * (including a value that is not an array) contributes none.
+ */
+export function acceptedDevelopmentHttpHosts(hosts: readonly unknown[] | undefined): DevelopmentHttpHosts {
+  if (!Array.isArray(hosts)) return NO_DEVELOPMENT_HOSTS;
+  const accepted = new Set<string>();
+  for (const entry of hosts as unknown[]) {
+    if (developmentHttpHostRefusal(entry) === null) accepted.add((entry as string).toLowerCase());
+  }
+  return accepted;
 }
 
 /**

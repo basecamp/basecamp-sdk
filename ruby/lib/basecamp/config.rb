@@ -256,6 +256,123 @@ module Basecamp
       File.join(config_dir, "basecamp")
     end
 
+    # Why the configuration would refuse one entry: the entry as given and a
+    # human-readable reason. Returned by {Config.development_http_host_refusal}
+    # and {Config.web_origin_refusal}; nil from either means accepted.
+    #
+    # @!attribute [r] entry
+    #   @return [Object] the entry exactly as given (usually a String)
+    # @!attribute [r] reason
+    #   @return [String] why it is refused, e.g. "carries a port; any port is
+    #     allowed for a listed host"
+    Refusal = Data.define(:entry, :reason) do
+      # @return [String] +"<entry inspected>": <reason>+, the entry whole
+      def to_s
+        "#{entry.inspect}: #{reason}"
+      end
+    end
+
+    # Checks one +development_http_hosts+ entry (SPEC.md §9 "Development
+    # Hosts") without raising. This is exactly the check {#initialize} applies
+    # to each entry: the constructor raises UsageError when it returns a
+    # refusal, so an app that builds the list at run time can filter its
+    # candidates with it and never drift from the SDK's rule.
+    #
+    # An entry is a bare host name or IPv4 literal (no scheme, port, path,
+    # userinfo or wildcard), in any case. Anything else, a non-String
+    # included, is refused, never raised on.
+    #
+    # @param entry [Object] one candidate entry
+    # @return [Refusal, nil] nil when the entry is accepted
+    def self.development_http_host_refusal(entry)
+      if development_http_host?(entry)
+        nil
+      else
+        Refusal.new(entry: entry, reason: development_http_host_reason(entry))
+      end
+    end
+
+    # Checks one +web_origins+ entry (SPEC.md §24 "Web Origins") without
+    # raising. This is exactly the check {#initialize} applies to each entry:
+    # the constructor raises UsageError when it returns a refusal.
+    #
+    # An origin is a scheme and an authority with no path, https unless its
+    # host is localhost or a development host. +development_http_hosts+ is
+    # the list the config would be built with, and may be the app's
+    # unfiltered candidates: an entry counts only if
+    # {Config.development_http_host_refusal} accepts it, compared
+    # case-insensitively. So the answer is the one for the config the app
+    # will build after filtering its hosts with that check.
+    #
+    # @param origin [Object] one candidate origin
+    # @param development_http_hosts [Enumerable<String>, nil] candidate
+    #   development hosts; nil or omitted is none
+    # @return [Refusal, nil] nil when the origin is accepted
+    # @raise [UsageError] when +development_http_hosts+ is a String or not
+    #   Enumerable, as the constructor refuses it
+    def self.web_origin_refusal(origin, development_http_hosts: [])
+      _key, reason = Basecamp::UrlResolver.origin_key(origin, accepted_development_http_hosts(development_http_hosts))
+      reason && Refusal.new(entry: origin, reason: reason)
+    end
+
+    def self.development_http_host?(entry)
+      entry.is_a?(String) && entry.match?(DEVELOPMENT_HOST)
+    rescue ArgumentError, EncodingError
+      # Invalid bytes for the string's encoding, or an encoding the pattern
+      # cannot read: not a host name.
+      false
+    end
+    private_class_method :development_http_host?
+
+    # Only explains a refusal development_http_host? has already decided; it
+    # decides nothing, so a branch here can never admit or refuse an entry.
+    def self.development_http_host_reason(entry)
+      text = entry.is_a?(String) && entry.valid_encoding? && entry.encoding.ascii_compatible? ? entry : nil
+      if !entry.is_a?(String)
+        "is not a string"
+      elsif !entry.valid_encoding?
+        "is not valid #{entry.encoding} text"
+      elsif text.nil?
+        "is in #{entry.encoding}, which is not ASCII-compatible"
+      elsif text.empty?
+        "is empty"
+      elsif text.match?(/[[:space:][:cntrl:]]/)
+        "contains whitespace or a control character"
+      elsif !text.ascii_only?
+        "contains a non-ASCII character; write the host in ASCII (punycode)"
+      elsif text.include?("://")
+        "carries a scheme; give the bare host"
+      elsif text.include?("@")
+        "carries userinfo; give the bare host"
+      elsif text.include?("/")
+        "carries a path; give the bare host"
+      elsif text.include?("*")
+        "is a wildcard; each host is matched exactly"
+      elsif text.include?("[") || text.count(":") > 1
+        "is an IPv6 literal; only host names and IPv4 literals are allowed"
+      elsif text.include?(":")
+        "carries a port; any port is allowed for a listed host"
+      else
+        "is not a host name (dot-separated labels of letters, digits, hyphens and underscores, " \
+          "none empty and none starting or ending with a hyphen)"
+      end
+    end
+    private_class_method :development_http_host_reason
+
+    # The development hosts web_origin_refusal checks against: the entries
+    # development_http_host_refusal accepts, lowercased, as the constructor
+    # would keep them.
+    def self.accepted_development_http_hosts(hosts)
+      if hosts.nil?
+        []
+      elsif hosts.is_a?(String) || !hosts.is_a?(Enumerable)
+        raise Basecamp::UsageError.new("development_http_hosts must be a list of host names, not a #{hosts.class}")
+      else
+        hosts.select { |entry| development_http_host?(entry) }.map(&:downcase)
+      end
+    end
+    private_class_method :accepted_development_http_hosts
+
     private
 
     def validate!
@@ -301,20 +418,24 @@ module Basecamp
         raise Basecamp::UsageError.new("web_origins must be a list of origins, not a #{origins.class}")
       else
         origins.map do |origin|
-          Basecamp::UrlResolver.exact_origin!(origin, @development_http_hosts, refused: "web_origins entry refused")
+          refusal = self.class.web_origin_refusal(origin, development_http_hosts: @development_http_hosts)
+          raise Basecamp::UsageError.new("web_origins entry refused: #{refusal.reason}") if refusal
+
           origin.dup.freeze
         end.freeze
       end
     end
 
+    # Refused by exactly development_http_host_refusal, the public check.
     def normalize_development_http_host(entry)
-      if entry.is_a?(String) && entry.match?(DEVELOPMENT_HOST)
-        entry.downcase.freeze
-      else
+      refusal = self.class.development_http_host_refusal(entry)
+      if refusal
         raise Basecamp::UsageError.new(
           "development_http_hosts entry must be a bare host name (no scheme, port, path, userinfo or wildcard): " \
-          "#{Basecamp::Security.truncate(entry.inspect)}"
+          "#{Basecamp::Security.truncate(entry.inspect)} #{refusal.reason}"
         )
+      else
+        entry.downcase.freeze
       end
     end
   end

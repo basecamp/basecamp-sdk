@@ -115,14 +115,29 @@ module Basecamp
     # The origin key of one listed origin: a scheme and an authority with no
     # path, exact. +refused+ opens the usage error for any other.
     def exact_origin!(origin, development_hosts, refused: "resolver origin refused")
+      key, reason = origin_key(origin, development_hosts)
+      if reason
+        raise UsageError.new("#{refused}: #{reason}")
+      else
+        key
+      end
+    end
+
+    # The one rule for a listed origin, raising nothing: +[key, nil]+ for an
+    # accepted origin, +[nil, reason]+ for a refused one. +development_hosts+
+    # is taken as given (validated and lowercased); Config.web_origin_refusal
+    # is the public face of this rule, and filters an app's list first.
+    def origin_key(origin, development_hosts)
       ascii = String === origin && !origin.b.match?(FORBIDDEN_BYTE) ? origin.b.force_encoding(Encoding::UTF_8) : nil
       parts = ascii && split_authority(ascii)
-      if parts.nil? || ![ "", "/" ].include?(parts[3])
-        raise UsageError.new("#{refused}: it is not a scheme and authority with no path")
+      if !(String === origin)
+        [ nil, "it is not a string" ]
+      elsif parts.nil? || ![ "", "/" ].include?(parts[3])
+        [ nil, "it is not a scheme and authority with no path" ]
       elsif parts[0] != "https" && !Security.permits_cleartext?(ascii, development_hosts)
-        raise UsageError.new("#{refused}: plain http is allowed only for localhost and development hosts")
+        [ nil, "plain http is allowed only for localhost and development hosts" ]
       else
-        parts.take(3).join(":")
+        [ parts.take(3).join(":"), nil ]
       end
     end
 

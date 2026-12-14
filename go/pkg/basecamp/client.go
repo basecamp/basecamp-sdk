@@ -331,12 +331,19 @@ func WithAuthStrategy(strategy AuthStrategy) ClientOption {
 // URL's origin, and an https-to-http downgrade is still refused. It is the
 // SDK's counterpart of Apple ATS NSExceptionDomains and Android
 // network_security_config cleartextTrafficPermitted.
+//
+// CheckDevelopmentHTTPHost is the entry check NewClient applies, for an app
+// that builds the list at run time to filter it first.
 func WithDevelopmentHTTPHosts(hosts ...string) ClientOption {
-	set, err := devhosts.Parse(hosts)
-	return func(client *Client) {
-		if err != nil {
-			panic(ErrUsage("basecamp: WithDevelopmentHTTPHosts: " + err.Error()))
+	for _, entry := range hosts {
+		if r := CheckDevelopmentHTTPHost(entry); r != nil {
+			return func(*Client) {
+				panic(ErrUsage("basecamp: WithDevelopmentHTTPHosts: " + devhosts.Describe(r.Entry, r.Reason)))
+			}
 		}
+	}
+	set, _ := devhosts.Parse(hosts) // every entry passed the check
+	return func(client *Client) {
 		client.devHosts = client.devHosts.Union(set)
 	}
 }
@@ -369,7 +376,8 @@ func (c *Client) DevelopmentHTTPHosts() []string {
 // unless its host is localhost or one WithDevelopmentHTTPHosts lists.
 // NewClient panics with a usage error on any other. Repeated options add to
 // the list. Like WithDevelopmentHTTPHosts it is code-only: there is no Config
-// field or environment variable for it.
+// field or environment variable for it. CheckWebOrigin is the entry check
+// NewClient applies, for an app that builds the list at run time.
 func WithWebOrigins(origins ...string) ClientOption {
 	return func(client *Client) {
 		var listed []string
@@ -505,9 +513,9 @@ func NewClient(cfg *Config, tokenProvider TokenProvider, opts ...ClientOption) *
 	if c.webOrigins != nil {
 		read := make([]string, 0, len(*c.webOrigins))
 		for _, raw := range *c.webOrigins {
-			origin, err := exactOrigin(raw, c.devHosts)
-			if err != nil {
-				panic(ErrUsage("basecamp: WithWebOrigins: origin refused: " + err.Error()))
+			origin, refusal := checkWebOrigin(raw, c.devHosts)
+			if refusal != nil {
+				panic(ErrUsage("basecamp: WithWebOrigins: origin refused: " + refusal.Reason))
 			}
 			read = append(read, origin)
 		}

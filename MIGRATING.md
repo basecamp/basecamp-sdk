@@ -11,6 +11,44 @@ what wrong behaviour you get if you ignore one. This file is that half.
 
 ---
 
+# Unreleased
+
+### Check a development host or web origin before you configure a client
+
+New in every SDK, and additive: nothing you do today changes. Each SDK now
+exposes, as public functions, the checks its client configuration applies to
+a `developmentHTTPHosts` / `development_http_hosts` entry and a `webOrigins` /
+`web_origins` entry (SPEC.md §9 "Development Hosts", §24 "Web Origins"). Each
+returns a refusal, the entry with a reason, or nothing when the entry is
+accepted, and the constructor refuses exactly what the check refuses.
+
+| SDK | Development host | Web origin |
+|-----|------------------|------------|
+| Swift | `BasecampConfig.refusal(developmentHost:)` | `BasecampConfig.refusal(webOrigin:developmentHosts:)` |
+| Kotlin | `BasecampConfig.developmentHttpHostRefusal(entry)` | `BasecampConfig.webOriginRefusal(origin, developmentHttpHosts)` |
+| Go | `basecamp.CheckDevelopmentHTTPHost(entry)` | `basecamp.CheckWebOrigin(origin, hosts...)` |
+| TypeScript | `developmentHttpHostRefusal(entry)` | `webOriginRefusal(origin, developmentHttpHosts)` |
+| Ruby | `Basecamp::Config.development_http_host_refusal(entry)` | `Basecamp::Config.web_origin_refusal(origin, development_http_hosts:)` |
+| Python | `Config.development_http_host_refusal(entry)` | `Config.web_origin_refusal(origin, development_http_hosts)` |
+| Rust | `development_http_host_refusal(entry)` | `web_origin_refusal(origin, development_http_hosts)` |
+
+**If your app keeps its own copy of these rules to filter entries before it
+builds a configuration, replace the copy with these calls.** That matters most
+in Swift, where `BasecampConfig.init` stops the app with `preconditionFailure`
+on a refused entry: a copy looser than the SDK's rule stops the app at launch,
+and a stricter one drops an origin the SDK would take. Filter the development
+hosts first, then check each web origin against them; the web-origin check
+counts only the development hosts the SDK accepts, so passing the unfiltered
+list gives the same answer.
+
+```swift
+let hosts = candidateHosts.filter { BasecampConfig.refusal(developmentHost: $0) == nil }
+let origins = candidateOrigins.filter {
+    BasecampConfig.refusal(webOrigin: $0, developmentHosts: Set(hosts)) == nil
+}
+let config = BasecampConfig(baseURL: api, developmentHTTPHosts: Set(hosts), webOrigins: Set(origins))
+```
+
 # v0.50.0
 
 ### To-do list and group writes carry every parameter Basecamp takes
