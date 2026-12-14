@@ -1170,8 +1170,38 @@ class OperationMapper
     when "RepositionTodolistGroup"
       @account.todolist_groups.reposition(
         group_id: path_params["groupId"],
-        position: body["position"]
+        position: body["position"],
+        parent_id: body["parent_id"]
       )
+    when "CreateTodolistGroup"
+      @account.todolist_groups.create(todolist_id: path_params["todolistId"], name: body["name"], color: body["color"])
+    when "UpdateTodolistGroup"
+      @account.todolist_groups.update(
+        bucket_id: path_params["bucketId"],
+        todolist_id: path_params["todolistId"],
+        group_id: path_params["groupId"],
+        color: body["color"],
+        name: body["name"]
+      )
+    when "CreateTodolist"
+      @account.todolists.create(todoset_id: path_params["todosetId"], **todolist_write_kwargs(body))
+    when "RepositionTodolist"
+      @account.todolists.reposition(
+        todolist_id: path_params["todolistId"],
+        position: body["position"],
+        show_completed: body["show_completed"],
+        parent_id: body["parent_id"]
+      )
+    when "UncompleteTodo"
+      @account.todos.uncomplete(todo_id: path_params["todoId"])
+    when "RepositionTodo"
+      @account.todos.reposition(todo_id: path_params["todoId"], position: body["position"], parent_id: body["parent_id"])
+    when "TrashRecording"
+      @account.recordings.trash(recording_id: path_params["recordingId"])
+    when "ArchiveRecording"
+      @account.recordings.archive(recording_id: path_params["recordingId"])
+    when "MarkAsRead"
+      @account.my_notifications.mark_as_read(readables: body["readables"])
     when "UngroupTodolistGroup"
       @account.todolist_groups.ungroup_todolist_group(
         todolist_id: path_params["todolistId"],
@@ -1722,7 +1752,7 @@ class OperationMapper
   # keys the fixture carries are passed: nil is the composite's "keep it"
   # signal and compact_params strips it on the raw path, so an absent key must
   # stay absent rather than arriving as an explicit nil.
-  TODOLIST_WRITE_KEYS = %w[name description].freeze
+  TODOLIST_WRITE_KEYS = %w[name description track_todolist].freeze
   DOCUMENT_WRITE_KEYS = %w[title content].freeze
 
   def todolist_write_kwargs(body)

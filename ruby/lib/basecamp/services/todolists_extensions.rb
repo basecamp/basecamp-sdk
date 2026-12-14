@@ -23,9 +23,15 @@ module Basecamp
     module TodolistsExtensions
       # A todolist's full writable state, yielded to the +edit+ block. The
       # whole struct is PUT back to the server, so clearing a field means
-      # setting it empty (<tt>""</tt>) — there is no third state. The writable
-      # set is exactly what BC3 permits: +name+ and +description+.
-      TodolistFields = Struct.new(:name, :description, keyword_init: true)
+      # setting it empty (<tt>""</tt>) — there is no third state. The list's
+      # writable state is exactly what BC3 permits: +name+ and +description+.
+      #
+      # +track_todolist+ is an instruction rather than state, and write-only: it
+      # is never populated from the current list, because no response says
+      # whether a list is tracked. Set +true+ to plot the list on the project's
+      # hill chart or +false+ to take it off; left nil, it isn't sent and nothing
+      # changes.
+      TodolistFields = Struct.new(:name, :description, :track_todolist, keyword_init: true)
 
       # Sets the given fields on a todolist and preserves everything else:
       # GETs the current todolist, overlays the explicitly-passed keyword
@@ -39,13 +45,16 @@ module Basecamp
       # @param id [Integer] todolist id
       # @param name [String, nil] new name (nil = keep current)
       # @param description [String, nil] new description (nil = keep current, "" clears)
+      # @param track_todolist [Boolean, nil] true plots the list on the project's hill chart,
+      #   false takes it off, nil leaves it as it is
       # @return [Hash] the updated todolist
       # @raise [Basecamp::UsageError] if the resulting name would be empty
       # @param request_options [RequestOptions, nil] per-call options (SPEC §13), passed to every generated call this makes
-      def update(id:, name: nil, description: nil, request_options: nil)
+      def update(id:, name: nil, description: nil, track_todolist: nil, request_options: nil)
         fields = fields_from_todolist(get(id: id, request_options: MergeSafe.merge_read_options(request_options)))
         fields.name = name unless name.nil?
         fields.description = description unless description.nil?
+        fields.track_todolist = track_todolist unless track_todolist.nil?
         put_fields(id, fields, request_options)
       end
 
@@ -229,12 +238,12 @@ module Basecamp
         )
       end
 
-      # PUTs the full writable state via +replace+. Both fields are always
+      # PUTs the full writable state via +replace+. Name and description are always
       # sent, description included when empty: the generated layer's
       # +compact_params+ strips nils, so a cleared description travels as
       # <tt>""</tt> rather than JSON null (SPEC section 18 body compaction) —
       # and omitting it would hand the clear back to the server's rebuild
-      # instead of stating it.
+      # instead of stating it. A nil +track_todolist+ is compacted away.
       #
       # An empty name is refused rather than sent: BC3 presence-validates it,
       # so a blank name is a 422 and never a preserve.
@@ -246,7 +255,10 @@ module Basecamp
           raise UsageError, "name must be present; a full write has no nil state and BC3 rejects a blank name with 422"
         end
 
-        replace(id: id, name: name, description: description, request_options: request_options)
+        replace(
+          id: id, name: name, description: description,
+          track_todolist: fields.track_todolist, request_options: request_options
+        )
       end
 
       # Validates a caller-supplied writable value, the mirror of the read step.

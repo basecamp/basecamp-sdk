@@ -866,7 +866,8 @@ func dispatchOperation(_ tc: TestCase, _ account: AccountClient) async throws ->
             id: pathParams.longParam("id"),
             req: UpdateTodolistRequest(
                 description: rb.optString("description"),
-                name: rb.optString("name")))
+                name: rb.optString("name"),
+                trackTodolist: rb.optBool("track_todolist")))
         return DispatchResult()
 
     // Synthetic scenario key (not a wire operation): exercises the
@@ -878,9 +879,11 @@ func dispatchOperation(_ tc: TestCase, _ account: AccountClient) async throws ->
         // fails the test instead of reaching the wire half-applied.
         let editTodolistName = try rb.optString("name")
         let editTodolistDescription = try rb.optString("description")
+        let editTodolistTrack = try rb.optBool("track_todolist")
         _ = try await account.todolists.edit(id: pathParams.longParam("id")) { fields in
             if let editTodolistName { fields.name = editTodolistName }
             if let editTodolistDescription { fields.description = editTodolistDescription }
+            if let editTodolistTrack { fields.trackTodolist = editTodolistTrack }
         }
         return DispatchResult()
 
@@ -890,7 +893,8 @@ func dispatchOperation(_ tc: TestCase, _ account: AccountClient) async throws ->
             id: pathParams.longParam("id"),
             req: UpdateTodolistOrGroupRequest(
                 description: rb.optString("description"),
-                name: rb.stringParam("name")))
+                name: rb.stringParam("name"),
+                trackTodolist: rb.optBool("track_todolist")))
         return DispatchResult()
 
     // Synthetic scenario key (not a wire operation): the merge-safe composite,
@@ -1618,7 +1622,72 @@ func dispatchOperation(_ tc: TestCase, _ account: AccountClient) async throws ->
     case "RepositionTodolistGroup":
         try await account.todolistGroups.reposition(
             groupId: pathParams.longParam("groupId"),
-            req: RepositionTodolistGroupRequest(position: Int32(rb.longParam("position"))))
+            req: RepositionTodolistGroupRequest(
+                parentId: rb.optLong("parent_id"),
+                position: Int32(rb.longParam("position"))))
+        return DispatchResult()
+
+    case "CreateTodolistGroup":
+        _ = try await account.todolistGroups.create(
+            todolistId: pathParams.longParam("todolistId"),
+            req: CreateTodolistGroupRequest(
+                color: rb.optString("color"),
+                name: rb.stringParam("name")))
+        return DispatchResult()
+
+    case "UpdateTodolistGroup":
+        _ = try await account.todolistGroups.update(
+            bucketId: pathParams.longParam("bucketId"),
+            todolistId: pathParams.longParam("todolistId"),
+            groupId: pathParams.longParam("groupId"),
+            req: UpdateTodolistGroupRequest(
+                color: rb.stringParam("color"),
+                name: rb.optString("name")))
+        return DispatchResult()
+
+    case "CreateTodolist":
+        _ = try await account.todolists.create(
+            todosetId: pathParams.longParam("todosetId"),
+            req: CreateTodolistRequest(
+                description: rb.optString("description"),
+                name: rb.stringParam("name"),
+                trackTodolist: rb.optBool("track_todolist")))
+        return DispatchResult()
+
+    case "RepositionTodolist":
+        try await account.todolists.reposition(
+            todolistId: pathParams.longParam("todolistId"),
+            req: RepositionTodolistRequest(
+                parentId: rb.optLong("parent_id"),
+                position: Int32(rb.longParam("position")),
+                showCompleted: rb.optBool("show_completed")))
+        return DispatchResult()
+
+    case "UncompleteTodo":
+        try await account.todos.uncomplete(todoId: pathParams.longParam("todoId"))
+        return DispatchResult()
+
+    case "RepositionTodo":
+        try await account.todos.reposition(
+            todoId: pathParams.longParam("todoId"),
+            req: RepositionTodoRequest(
+                parentId: rb.optLong("parent_id"),
+                position: Int32(rb.longParam("position"))))
+        return DispatchResult()
+
+    case "TrashRecording":
+        try await account.recordings.trash(recordingId: pathParams.longParam("recordingId"))
+        return DispatchResult()
+
+    case "ArchiveRecording":
+        try await account.recordings.archive(recordingId: pathParams.longParam("recordingId"))
+        return DispatchResult()
+
+    case "MarkAsRead":
+        guard let readables = rb?["readables"]?.arrayValue?.compactMap(\.stringValue) else {
+            throw RunnerError.badParameter("missing array parameter \"readables\"")
+        }
+        try await account.myNotifications.markAsRead(req: MarkAsReadRequest(readables: readables))
         return DispatchResult()
 
     case "UngroupTodolistGroup":

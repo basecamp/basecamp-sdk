@@ -664,6 +664,8 @@ export {
 export {
   TodolistGroupsService,
   type CreateTodolistGroupRequest,
+  type RepositionTodolistGroupRequest,
+  type UpdateTodolistGroupRequest,
   type ListPageTodolistGroupOptions,
   type UngroupTodolistGroupTodolistGroupOptions,
 } from "./generated/services/todolist-groups.js";

@@ -1,6 +1,6 @@
 """Tests for the todolist-groups service (sync + async).
 
-A group is a Todolist. BC3 has no group model and no group write route:
+A group is a Todolist. BC3 has no group model:
 `todolists/groups/{index,show}.json.jbuilder` render
 `todolists/_todolist.json.jbuilder`, and a group is just a `Todolist` whose
 parent is a `Todolist`. Since #544 the spec says the same thing — `Todolist`,
@@ -28,7 +28,7 @@ import pytest
 import respx
 
 from basecamp import AsyncClient, Client
-from basecamp.errors import NotFoundError
+from basecamp.errors import NotFoundError, UsageError
 from basecamp.hooks import BasecampHooks, OperationInfo
 
 BASE = "https://3.basecampapi.com/12345"
@@ -244,3 +244,69 @@ class TestAsyncUngroup:
         assert await _async_groups().ungroup_todolist_group(todolist_id=222, group_id=333, parent_id=444) is None
 
         assert dict(route.calls.last.request.url.params) == {"ungroup": "true", "parent_id": "444"}
+
+
+GROUP_URL = f"{BASE}/buckets/1/todolists/2/groups/4.json"
+
+# One PUT to the group's own route. A color alone must not bring the name along:
+# BC3 rebuilds the group from a name and erases its description.
+UPDATE_CASES = [
+    ({"color": "green"}, {"color": "green"}),
+    ({"color": ""}, {"color": ""}),
+    ({"color": "green", "name": "Phase 2"}, {"color": "green", "name": "Phase 2"}),
+]
+
+
+class TestSyncUpdate:
+    @pytest.mark.parametrize(("kwargs", "wire"), UPDATE_CASES)
+    @respx.mock
+    def test_update_sends_the_color_and_only_the_name_it_is_given(self, kwargs, wire):
+        route = respx.put(GROUP_URL).mock(return_value=httpx.Response(200, json=_group_get()))
+
+        group = _sync_groups().update(bucket_id=1, todolist_id=2, group_id=4, **kwargs)
+
+        assert group["name"] == "Phase 1"
+        assert route.call_count == 1
+        assert json.loads(route.calls.last.request.content) == wire
+
+    def test_update_requires_a_color(self):
+        # BC3 clears a color the body leaves out, so it can't be forgotten.
+        with pytest.raises(TypeError):
+            _sync_groups().update(bucket_id=1, todolist_id=2, group_id=4, name="Phase 2")
+        with pytest.raises(UsageError):
+            _sync_groups().update(bucket_id=1, todolist_id=2, group_id=4, color=None)
+
+    @respx.mock
+    def test_update_not_found(self):
+        respx.put(GROUP_URL).mock(return_value=httpx.Response(404, json={"error": "Not found"}))
+
+        with pytest.raises(NotFoundError):
+            _sync_groups().update(bucket_id=1, todolist_id=2, group_id=4, color="green")
+
+    @respx.mock
+    def test_create_sends_color(self):
+        route = respx.post(f"{BASE}/todolists/2/groups.json").mock(return_value=httpx.Response(201, json=_group_get()))
+
+        _sync_groups().create(todolist_id=2, name="Phase 1", color="green")
+
+        assert json.loads(route.calls.last.request.content) == {"name": "Phase 1", "color": "green"}
+
+    @respx.mock
+    def test_reposition_sends_parent_id(self):
+        route = respx.put(f"{BASE}/todolists/groups/7/position.json").mock(return_value=httpx.Response(204))
+
+        _sync_groups().reposition(group_id=7, position=3, parent_id=9)
+
+        assert json.loads(route.calls.last.request.content) == {"position": 3, "parent_id": 9}
+
+
+class TestAsyncUpdate:
+    @pytest.mark.parametrize(("kwargs", "wire"), UPDATE_CASES)
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_update_sends_the_color_and_only_the_name_it_is_given(self, kwargs, wire):
+        route = respx.put(GROUP_URL).mock(return_value=httpx.Response(200, json=_group_get()))
+
+        await _async_groups().update(bucket_id=1, todolist_id=2, group_id=4, **kwargs)
+
+        assert json.loads(route.calls.last.request.content) == wire

@@ -634,6 +634,37 @@ class TodolistsServiceTest < Minitest::Test
     assert_equal({ "position" => 3 }, captured[:body])
   end
 
+  def test_reposition_sends_show_completed_and_parent_id
+    url = "#{BASE_URL}/12345/todosets/todolists/2/position.json"
+    stub_request(:put, url).to_return(status: 204)
+
+    @account.todolists.reposition(todolist_id: 2, position: 1, show_completed: true, parent_id: 7)
+
+    assert_requested(:put, url, body: { "position" => 1, "show_completed" => true, "parent_id" => 7 }, times: 1)
+  end
+
+  # Write-only: no response says whether a list is tracked, so an unset one must
+  # stay off the wire, and an explicit false must not.
+  { nil => {}, true => { "track_todolist" => true }, false => { "track_todolist" => false } }.each do |track, sent|
+    define_method("test_track_todolist_#{track.inspect}_travels_beside_the_full_state") do
+      captured = stub_todolist_get_and_put
+      stub_request(:post, "#{BASE_URL}/12345/todosets/3/todolists.json")
+        .to_return(status: 201, body: full_todolist.to_json, headers: { "Content-Type" => "application/json" })
+
+      @account.todolists.update(id: 2, track_todolist: track)
+      @account.todolists.edit(id: 2) do |list|
+        assert_nil list.track_todolist
+        list.track_todolist = track
+      end
+      @account.todolists.replace(id: 2, name: "Hardware", track_todolist: track)
+      @account.todolists.create(todoset_id: 3, name: "Hardware", track_todolist: track)
+
+      state = { "name" => "Hardware", "description" => "<p>Ship the hardware</p>" }
+      assert_equal [ state.merge(sent), state.merge(sent), { "name" => "Hardware" }.merge(sent) ], captured[:bodies]
+      assert_requested(:post, "#{BASE_URL}/12345/todosets/3/todolists.json", body: { "name" => "Hardware" }.merge(sent), times: 1)
+    end
+  end
+
   def test_reposition_not_found
     stub_request(:put, "https://3.basecampapi.com/12345/todosets/todolists/999/position.json")
       .to_return(status: 404, body: "")

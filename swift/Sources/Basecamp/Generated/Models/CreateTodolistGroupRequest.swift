@@ -13,9 +13,11 @@ import BasecampSharedTodoBucket
 import BasecampSharedTodolist
 
 public struct CreateTodolistGroupRequest: Codable, Sendable {
+    public var color: String?
     public let name: String
 
-    public init(name: String) {
+    public init(color: String? = nil, name: String) {
+        self.color = color
         self.name = name
     }
 }

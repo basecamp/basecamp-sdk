@@ -1801,9 +1801,16 @@ data class UpdateTimesheetEntryBody(
     val personId: Long? = null
 )
 
+/** Request body for UpdateTodolistGroup. */
+data class UpdateTodolistGroupBody(
+    val color: String,
+    val name: String? = null
+)
+
 /** Request body for RepositionTodolistGroup. */
 data class RepositionTodolistGroupBody(
-    val position: Int
+    val position: Int,
+    val parentId: Long? = null
 )
 
 /** Options for ListTodolistGroups. */
@@ -1824,7 +1831,8 @@ data class ListTodolistGroupsPageOptions(
 
 /** Request body for CreateTodolistGroup. */
 data class CreateTodolistGroupBody(
-    val name: String
+    val name: String,
+    val color: String? = null
 )
 
 /** Options for UngroupTodolistGroup. */
@@ -1844,12 +1852,15 @@ data class GetTodolistOrGroupOptions(
 /** Request body for UpdateTodolistOrGroup. */
 data class UpdateTodolistOrGroupBody(
     val name: String,
-    val description: String? = null
+    val description: String? = null,
+    val trackTodolist: Boolean? = null
 )
 
 /** Request body for RepositionTodolist. */
 data class RepositionTodolistBody(
-    val position: Int
+    val position: Int,
+    val showCompleted: Boolean? = null,
+    val parentId: Long? = null
 )
 
 /** Options for ListTodolists. */
@@ -1876,7 +1887,8 @@ data class ListTodolistsPageOptions(
 data class CreateTodolistBody(
     val name: String,
     val description: String? = null,
-    val visibleToClients: Boolean? = null
+    val visibleToClients: Boolean? = null,
+    val trackTodolist: Boolean? = null
 )
 
 /** Options for ListTodosetTodos. */

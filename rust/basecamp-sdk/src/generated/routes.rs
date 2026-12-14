@@ -6547,6 +6547,36 @@ pub static UPDATE_TIMESHEET_ENTRY: Route = Route {
     metadata: &metadata::UPDATE_TIMESHEET_ENTRY,
 };
 
+/// `PUT /buckets/{bucketId}/todolists/{todolistId}/groups/{groupId}.json`.
+pub static UPDATE_TODOLIST_GROUP: Route = Route {
+    id: "UpdateTodolistGroup",
+    service: "TodolistGroups",
+    method: Method::PUT,
+    path: "/buckets/{bucketId}/todolists/{todolistId}/groups/{groupId}.json",
+    pattern: "/buckets/{bucketId}/todolists/{todolistId}/groups/{groupId}",
+    resource_type: "todolist_group",
+    params: &[
+        RouteParam {
+            name: "bucketId",
+            kind: ParamKind::Int64,
+        },
+        RouteParam {
+            name: "todolistId",
+            kind: ParamKind::Int64,
+        },
+        RouteParam {
+            name: "groupId",
+            kind: ParamKind::Int64,
+        },
+    ],
+    body: BodyKind::Json,
+    response: Representation::Json,
+    pagination: Pagination::None,
+    write: None,
+    deprecated: false,
+    metadata: &metadata::UPDATE_TODOLIST_GROUP,
+};
+
 /// `PUT /todolists/{id}.json`.
 pub static UPDATE_TODOLIST_OR_GROUP: Route = Route {
     id: "UpdateTodolistOrGroup",
@@ -6564,7 +6594,7 @@ pub static UPDATE_TODOLIST_OR_GROUP: Route = Route {
     pagination: Pagination::None,
     write: Some(&WriteSemantics {
         clears_omitted: true,
-        preserved_on_omission: &[],
+        preserved_on_omission: &["track_todolist"],
     }),
     deprecated: false,
     metadata: &metadata::UPDATE_TODOLIST_OR_GROUP,
@@ -7016,6 +7046,7 @@ pub static ROUTES: &[&Route] = &[
     &UPDATE_SUBTASK,
     &UPDATE_TEMPLATE,
     &UPDATE_TIMESHEET_ENTRY,
+    &UPDATE_TODOLIST_GROUP,
     &UPDATE_TODOLIST_OR_GROUP,
     &UPDATE_TOOL,
     &UPDATE_UPLOAD,

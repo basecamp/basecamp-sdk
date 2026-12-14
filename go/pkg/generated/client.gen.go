@@ -2009,7 +2009,9 @@ type CreateTodoResponseContent = Todo
 
 // CreateTodolistGroupRequestContent defines model for CreateTodolistGroupRequestContent.
 type CreateTodolistGroupRequestContent struct {
-	Name string `json:"name"`
+	// Color The group's color: white, red, orange, yellow, green, blue, aqua, purple, gray, pink or brown. Anything else is a 422.
+	Color *string `json:"color,omitempty"`
+	Name  string  `json:"name"`
 }
 
 // CreateTodolistGroupResponseContent A to-do list, or a group inside one. There is only this shape.
@@ -2036,9 +2038,14 @@ type CreateTodolistGroupResponseContent = Todolist
 
 // CreateTodolistRequestContent defines model for CreateTodolistRequestContent.
 type CreateTodolistRequestContent struct {
-	Description      *string `json:"description,omitempty"`
-	Name             string  `json:"name"`
-	VisibleToClients *bool   `json:"visible_to_clients,omitempty"`
+	Description *string `json:"description,omitempty"`
+	Name        string  `json:"name"`
+
+	// TrackTodolist true plots the new list on the project's hill chart. Omitted, the list is
+	// not tracked. Ignored where there is no hill chart, or one the caller can't
+	// change. The response doesn't say whether the list is tracked.
+	TrackTodolist    *bool `json:"track_todolist,omitempty"`
+	VisibleToClients *bool `json:"visible_to_clients,omitempty"`
 }
 
 // CreateTodolistResponseContent A to-do list, or a group inside one. There is only this shape.
@@ -5054,12 +5061,30 @@ type RepositionTodoRequestContent struct {
 
 // RepositionTodolistGroupRequestContent defines model for RepositionTodolistGroupRequestContent.
 type RepositionTodolistGroupRequestContent struct {
+	// ParentId A to-do list in the same project to move the group into instead of the list
+	// that holds it. Omitted, the group stays in its list. 422 when it isn't one.
+	// An archived list answers 204 too, and the group isn't moved.
+	ParentId *int64 `json:"parent_id,omitempty"`
+
+	// Position 1-based index among the list's groups
 	Position int32 `json:"position"`
 }
 
 // RepositionTodolistRequestContent defines model for RepositionTodolistRequestContent.
 type RepositionTodolistRequestContent struct {
+	// ParentId The to-do set, or a to-do list, in the same project to move the list under
+	// instead of its current parent. Omitted, the list stays where it is. 422 when
+	// it is neither. An archived list answers 204 too, and nothing moves.
+	ParentId *int64 `json:"parent_id,omitempty"`
+
+	// Position 1-based index among the lists `show_completed` counts, the moved list left out
 	Position int32 `json:"position"`
+
+	// ShowCompleted Which lists `position` counts: true counts every list, completed ones
+	// included. Omitted or false, it counts only incomplete lists. (Omitted on a
+	// request that carries a web session's cookie, it follows that session's "show
+	// completed lists" setting.)
+	ShowCompleted *bool `json:"show_completed,omitempty"`
 }
 
 // RepositionToolRequestContent defines model for RepositionToolRequestContent.
@@ -7144,6 +7169,37 @@ type UpdateTimesheetEntryRequestContent struct {
 // UpdateTimesheetEntryResponseContent defines model for UpdateTimesheetEntryResponseContent.
 type UpdateTimesheetEntryResponseContent = TimesheetEntry
 
+// UpdateTodolistGroupRequestContent defines model for UpdateTodolistGroupRequestContent.
+type UpdateTodolistGroupRequestContent struct {
+	// Color The group's color: white, red, orange, yellow, green, blue, aqua, purple, gray, pink or brown, or "" to clear it. Anything else is a 422.
+	Color string `json:"color"`
+
+	// Name The group's new name. Omitted, the name and description stay as they are. Sent, it erases the group's description.
+	Name *string `json:"name,omitempty"`
+}
+
+// UpdateTodolistGroupResponseContent A to-do list, or a group inside one. There is only this shape.
+//
+// BC3 has no group model: a "group" is a `Todolist` whose parent is another
+// `Todolist` (`Todolist.group?`), there is no `Todolist::Group` class, and
+// `todolists/groups/index.json.jbuilder` and `show.json.jbuilder` both render
+// `todolists/_todolist.json.jbuilder` — the same partial the list routes use.
+// So a group reports `"type": "Todolist"` (the shared recording partial emits
+// `recordable_type`) and carries `description`/`description_attachments` like
+// any other list. Every operation that returns a list or a group returns this
+// structure: the polymorphic GET/PUT, the todoset-scoped list, and the
+// group list, group create and group get.
+//
+// Discriminate STRUCTURALLY, never on `type` — which reads `"Todolist"` for
+// both variants. `_todolist.json.jbuilder` branches on `recording.parent.todoset?`
+// and emits exactly one of:
+//
+// - `groups_url` — a to-do list; its `parent` is a Todoset.
+// - `group_position_url` — a group; its `parent` is a Todolist.
+//
+// The two are mutually exclusive and exactly one is always present.
+type UpdateTodolistGroupResponseContent = Todolist
+
 // UpdateTodolistOrGroupRequestContent defines model for UpdateTodolistOrGroupRequestContent.
 type UpdateTodolistOrGroupRequestContent struct {
 	// Description Description (rich text HTML) - writable for a todolist group as well as a todolist, and omitting it clears it either way
@@ -7151,6 +7207,12 @@ type UpdateTodolistOrGroupRequestContent struct {
 
 	// Name Name (required for a to-do list and for a group alike) - presence-validated server-side, so omitting it is a 422, not a preserve
 	Name string `json:"name"`
+
+	// TrackTodolist true plots the list on the project's hill chart, false takes it off, and
+	// omitting it leaves the list as it is. Write-only: no response says whether
+	// a list is tracked. Ignored for a group, and where there is no hill chart or
+	// one the caller can't change.
+	TrackTodolist *bool `json:"track_todolist,omitempty"`
 }
 
 // UpdateTodolistOrGroupResponseContent A to-do list, or a group inside one. There is only this shape.
@@ -8352,6 +8414,9 @@ type CreateToolJSONRequestBody = CreateToolRequestContent
 // CreateTemplatificationJSONRequestBody defines body for CreateTemplatification for application/json ContentType.
 type CreateTemplatificationJSONRequestBody = CreateTemplatificationRequestContent
 
+// UpdateTodolistGroupJSONRequestBody defines body for UpdateTodolistGroup for application/json ContentType.
+type UpdateTodolistGroupJSONRequestBody = UpdateTodolistGroupRequestContent
+
 // CreateTodosetTodoJSONRequestBody defines body for CreateTodosetTodo for application/json ContentType.
 type CreateTodosetTodoJSONRequestBody = CreateTodosetTodoRequestContent
 
@@ -9355,6 +9420,11 @@ type ClientInterface interface {
 
 	// StarBucketAtURL sends the StarBucket request to a caller-supplied absolute URL (SPEC §24 link sibling)
 	StarBucketAtURL(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateTodolistGroupWithBody request with any body
+	UpdateTodolistGroupWithBody(ctx context.Context, accountId string, bucketId int64, todolistId int64, groupId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	UpdateTodolistGroup(ctx context.Context, accountId string, bucketId int64, todolistId int64, groupId int64, body UpdateTodolistGroupJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListTodosetTodos request
 	ListTodosetTodos(ctx context.Context, accountId string, bucketId int64, todosetId int64, params *ListTodosetTodosParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -11043,6 +11113,24 @@ func (c *Client) StarBucket(ctx context.Context, accountId string, bucketId int6
 	return c.doWithRetry(ctx, func() (*http.Request, error) {
 		return NewStarBucketRequest(c.Server, accountId, bucketId)
 	}, true, "StarBucket", reqEditors...)
+
+}
+
+// UpdateTodolistGroupWithBody is marked as idempotent and will be retried on transient failures.
+
+func (c *Client) UpdateTodolistGroupWithBody(ctx context.Context, accountId string, bucketId int64, todolistId int64, groupId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewUpdateTodolistGroupRequestWithBody(c.Server, accountId, bucketId, todolistId, groupId, contentType, body)
+	}, true, "UpdateTodolistGroup", reqEditors...)
+
+}
+
+func (c *Client) UpdateTodolistGroup(ctx context.Context, accountId string, bucketId int64, todolistId int64, groupId int64, body UpdateTodolistGroupJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewUpdateTodolistGroupRequest(c.Server, accountId, bucketId, todolistId, groupId, body)
+	}, true, "UpdateTodolistGroup", reqEditors...)
 
 }
 
@@ -17356,6 +17444,74 @@ func NewStarBucketRequest(server string, accountId string, bucketId int64) (*htt
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewUpdateTodolistGroupRequest calls the generic UpdateTodolistGroup builder with application/json body
+func NewUpdateTodolistGroupRequest(server string, accountId string, bucketId int64, todolistId int64, groupId int64, body UpdateTodolistGroupJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateTodolistGroupRequestWithBody(server, accountId, bucketId, todolistId, groupId, "application/json", bodyReader)
+}
+
+// NewUpdateTodolistGroupRequestWithBody generates requests for UpdateTodolistGroup with any type of body
+func NewUpdateTodolistGroupRequestWithBody(server string, accountId string, bucketId int64, todolistId int64, groupId int64, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "accountId", runtime.ParamLocationPath, accountId)
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithLocation("simple", false, "bucketId", runtime.ParamLocationPath, bucketId)
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithLocation("simple", false, "todolistId", runtime.ParamLocationPath, todolistId)
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam3 string
+
+	pathParam3, err = runtime.StyleParamWithLocation("simple", false, "groupId", runtime.ParamLocationPath, groupId)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/%s/buckets/%s/todolists/%s/groups/%s.json", pathParam0, pathParam1, pathParam2, pathParam3)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("PUT", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -33421,6 +33577,7 @@ var operationMetadata = map[string]OperationMetadata{
 	"GetTemplatification":                {Idempotent: true, HasSensitiveParams: false},
 	"UnstarBucket":                       {Idempotent: true, HasSensitiveParams: false},
 	"StarBucket":                         {Idempotent: true, HasSensitiveParams: false},
+	"UpdateTodolistGroup":                {Idempotent: true, HasSensitiveParams: false},
 	"ListTodosetTodos":                   {Idempotent: true, HasSensitiveParams: false},
 	"CreateTodosetTodo":                  {Idempotent: false, HasSensitiveParams: false},
 	"CreateCloudFile":                    {Idempotent: false, HasSensitiveParams: false},
@@ -33755,6 +33912,7 @@ var operationRetryMax = map[string]int{
 	"GetTemplatification":                3,
 	"UnstarBucket":                       3,
 	"StarBucket":                         3,
+	"UpdateTodolistGroup":                3,
 	"ListTodosetTodos":                   3,
 	"CreateTodosetTodo":                  3,
 	"CreateCloudFile":                    2,
@@ -34087,6 +34245,7 @@ var operationRetryOn = map[string][]int{
 	"GetTemplatification":                {429, 503},
 	"UnstarBucket":                       {429, 503},
 	"StarBucket":                         {429, 503},
+	"UpdateTodolistGroup":                {429, 503},
 	"ListTodosetTodos":                   {429, 503},
 	"CreateTodosetTodo":                  {429, 503},
 	"CreateCloudFile":                    {429, 503},
@@ -34421,6 +34580,7 @@ var operationRetryDelay = map[string]struct {
 	"GetTemplatification":                {baseDelayMs: 1000, backoff: "exponential"},
 	"UnstarBucket":                       {baseDelayMs: 1000, backoff: "exponential"},
 	"StarBucket":                         {baseDelayMs: 1000, backoff: "exponential"},
+	"UpdateTodolistGroup":                {baseDelayMs: 1000, backoff: "exponential"},
 	"ListTodosetTodos":                   {baseDelayMs: 1000, backoff: "exponential"},
 	"CreateTodosetTodo":                  {baseDelayMs: 1000, backoff: "exponential"},
 	"CreateCloudFile":                    {baseDelayMs: 1000, backoff: "exponential"},
@@ -36114,6 +36274,11 @@ type ClientWithResponsesInterface interface {
 
 	// StarBucketAtURLWithResponse sends the StarBucket request to a caller-supplied absolute URL (SPEC §24 link sibling)
 	StarBucketAtURLWithResponse(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*StarBucketResponse, error)
+
+	// UpdateTodolistGroupWithBodyWithResponse request with any body
+	UpdateTodolistGroupWithBodyWithResponse(ctx context.Context, accountId string, bucketId int64, todolistId int64, groupId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateTodolistGroupResponse, error)
+
+	UpdateTodolistGroupWithResponse(ctx context.Context, accountId string, bucketId int64, todolistId int64, groupId int64, body UpdateTodolistGroupJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateTodolistGroupResponse, error)
 
 	// ListTodosetTodosWithResponse request
 	ListTodosetTodosWithResponse(ctx context.Context, accountId string, bucketId int64, todosetId int64, params *ListTodosetTodosParams, reqEditors ...RequestEditorFn) (*ListTodosetTodosResponse, error)
@@ -38520,6 +38685,42 @@ func (r StarBucketResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r StarBucketResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UpdateTodolistGroupResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *UpdateTodolistGroupResponseContent
+	JSON401      *UnauthorizedErrorResponseContent
+	JSON403      *ForbiddenErrorResponseContent
+	JSON404      *NotFoundErrorResponseContent
+	JSON422      *ValidationErrorResponseContent
+	JSON429      *RateLimitErrorResponseContent
+	JSON500      *InternalServerErrorResponseContent
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateTodolistGroupResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateTodolistGroupResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdateTodolistGroupResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -48844,6 +49045,23 @@ func (c *ClientWithResponses) StarBucketWithResponse(ctx context.Context, accoun
 	return ParseStarBucketResponse(rsp)
 }
 
+// UpdateTodolistGroupWithBodyWithResponse request with arbitrary body returning *UpdateTodolistGroupResponse
+func (c *ClientWithResponses) UpdateTodolistGroupWithBodyWithResponse(ctx context.Context, accountId string, bucketId int64, todolistId int64, groupId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateTodolistGroupResponse, error) {
+	rsp, err := c.UpdateTodolistGroupWithBody(ctx, accountId, bucketId, todolistId, groupId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateTodolistGroupResponse(rsp)
+}
+
+func (c *ClientWithResponses) UpdateTodolistGroupWithResponse(ctx context.Context, accountId string, bucketId int64, todolistId int64, groupId int64, body UpdateTodolistGroupJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateTodolistGroupResponse, error) {
+	rsp, err := c.UpdateTodolistGroup(ctx, accountId, bucketId, todolistId, groupId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateTodolistGroupResponse(rsp)
+}
+
 // ListTodosetTodosWithResponse request returning *ListTodosetTodosResponse
 func (c *ClientWithResponses) ListTodosetTodosWithResponse(ctx context.Context, accountId string, bucketId int64, todosetId int64, params *ListTodosetTodosParams, reqEditors ...RequestEditorFn) (*ListTodosetTodosResponse, error) {
 	rsp, err := c.ListTodosetTodos(ctx, accountId, bucketId, todosetId, params, reqEditors...)
@@ -54366,6 +54584,68 @@ func ParseStarBucketResponse(rsp *http.Response) (*StarBucketResponse, error) {
 		var dest NotFoundErrorResponseContent
 		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
 			response.JSON404 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest RateLimitErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON429 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest InternalServerErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON500 = &dest
+		}
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateTodolistGroupResponse parses an HTTP response from a UpdateTodolistGroupWithResponse call
+func ParseUpdateTodolistGroupResponse(rsp *http.Response) (*UpdateTodolistGroupResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateTodolistGroupResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest UpdateTodolistGroupResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON401 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ForbiddenErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON403 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON404 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest ValidationErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON422 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:

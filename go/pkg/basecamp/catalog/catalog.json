@@ -3005,6 +3005,10 @@
           "name": {
             "type": "string"
           },
+          "track_todolist": {
+            "description": "true plots the new list on the project's hill chart. Omitted, the list is\nnot tracked. Ignored where there is no hill chart, or one the caller can't\nchange. The response doesn't say whether the list is tracked.",
+            "type": "boolean"
+          },
           "visible_to_clients": {
             "type": "boolean"
           }
@@ -3057,6 +3061,10 @@
       ],
       "body": {
         "properties": {
+          "color": {
+            "description": "The group's color: white, red, orange, yellow, green, blue, aqua, purple, gray, pink or brown. Anything else is a 422.",
+            "type": "string"
+          },
           "name": {
             "type": "string"
           }
@@ -13295,7 +13303,7 @@
       "tag": "Todos",
       "method": "PUT",
       "path": "/{accountId}/todosets/todolists/{todolistId}/position.json",
-      "doc": "Reposition a to-do list within its to-do set.\nposition is the 1-based index among the to-do lists the caller can see; the server\ntranslates it relative to loose to-dos and hidden completed lists. Shifts siblings.",
+      "doc": "Reposition a to-do list within its to-do set, or move it under another parent\nin the same project. Shifts siblings.\n\n`position` is 1-based, and `show_completed` says which lists it counts.\nLeave `show_completed` out and it counts only the incomplete lists: a caller\nthat shows completed lists too, and counts them, has to send `true` or the\nlist lands lower than asked.\n\n`parent_id` names the project's to-do set or one of its to-do lists to move the\nlist under, as a group in the second case. Lists nest one level deep, so a list\nthat has groups can't go under another list, and nothing can go under a group:\nboth answer 422.",
       "readonly": false,
       "idempotent": true,
       "retry": {
@@ -13331,9 +13339,19 @@
       ],
       "body": {
         "properties": {
+          "parent_id": {
+            "description": "The to-do set, or a to-do list, in the same project to move the list under\ninstead of its current parent. Omitted, the list stays where it is. 422 when\nit is neither. An archived list answers 204 too, and nothing moves.",
+            "format": "int64",
+            "type": "integer"
+          },
           "position": {
+            "description": "1-based index among the lists `show_completed` counts, the moved list left out",
             "format": "int32",
             "type": "integer"
+          },
+          "show_completed": {
+            "description": "Which lists `position` counts: true counts every list, completed ones\nincluded. Omitted or false, it counts only incomplete lists. (Omitted on a\nrequest that carries a web session's cookie, it follows that session's \"show\ncompleted lists\" setting.)",
+            "type": "boolean"
           }
         },
         "required": [
@@ -13348,7 +13366,7 @@
       "tag": "Todos",
       "method": "PUT",
       "path": "/{accountId}/todolists/groups/{groupId}/position.json",
-      "doc": "Reposition a todolist group",
+      "doc": "Reposition a to-do list group within its list, or move it to another list in\nthe same project with `parent_id`",
       "readonly": false,
       "idempotent": true,
       "retry": {
@@ -13384,7 +13402,13 @@
       ],
       "body": {
         "properties": {
+          "parent_id": {
+            "description": "A to-do list in the same project to move the group into instead of the list\nthat holds it. Omitted, the group stays in its list. 422 when it isn't one.\nAn archived list answers 204 too, and the group isn't moved.",
+            "format": "int64",
+            "type": "integer"
+          },
           "position": {
+            "description": "1-based index among the list's groups",
             "format": "int32",
             "type": "integer"
           }
@@ -16856,11 +16880,90 @@
       }
     },
     {
+      "operationId": "UpdateTodolistGroup",
+      "tag": "Todos",
+      "method": "PUT",
+      "path": "/{accountId}/buckets/{bucketId}/todolists/{todolistId}/groups/{groupId}.json",
+      "doc": "Set a to-do list group's color, and optionally its name, on the group's own route.\n\nThe server sets the color from every request, so one without `color` clears it.\nThat makes `color` required here: send the group's current color to keep it, or\n\"\" to clear it.\n\nSending only `color` leaves the name and description alone. Sending `name` too\nerases the group's description, which this route can't carry. To rename a group\nand keep its description, use the merge-safe update of the to-do lists service,\nwhich takes a group's ID and never touches its color.",
+      "readonly": false,
+      "idempotent": true,
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      },
+      "params": [
+        {
+          "name": "accountId",
+          "in": "path",
+          "required": true,
+          "description": "Basecamp account ID (numeric string)",
+          "schema": {
+            "description": "Basecamp account ID (numeric string)",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          }
+        },
+        {
+          "name": "bucketId",
+          "in": "path",
+          "required": true,
+          "description": "The project that holds the group.",
+          "schema": {
+            "description": "The project that holds the group.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        {
+          "name": "todolistId",
+          "in": "path",
+          "required": true,
+          "description": "The to-do list that holds the group.",
+          "schema": {
+            "description": "The to-do list that holds the group.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        {
+          "name": "groupId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "format": "int64",
+            "type": "integer"
+          }
+        }
+      ],
+      "body": {
+        "properties": {
+          "color": {
+            "description": "The group's color: white, red, orange, yellow, green, blue, aqua, purple, gray, pink or brown, or \"\" to clear it. Anything else is a 422.",
+            "type": "string"
+          },
+          "name": {
+            "description": "The group's new name. Omitted, the name and description stay as they are. Sent, it erases the group's description.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "color"
+        ],
+        "type": "object"
+      },
+      "bodyRequired": true
+    },
+    {
       "operationId": "UpdateTodolistOrGroup",
       "tag": "Todos",
       "method": "PUT",
       "path": "/{accountId}/todolists/{id}.json",
-      "doc": "Replace a todolist (or todolist group) with a new complete representation.\nThe endpoint is polymorphic - it addresses a to-do list or a group, and answers\nwith the same flat Todolist shape either way.\nThe request body is the recordable's full writable state: TodolistsController#update\nbuilds a brand-new Todolist from the permitted params and swaps it in, so any\nwritable field omitted from the request is cleared server-side (a request that\nomits description erases the description). name is required - it is\npresence-validated on the model, so a request without it is rejected.\nTo set some fields while preserving the rest, use the SDK's merge-safe\nupdate or edit methods, which GET the current list and PUT the full\nrepresentation back. Those read-modify-write helpers are not atomic:\na concurrent write between the GET and PUT is overwritten (last write\nwins for the whole representation; the window is one round-trip).",
+      "doc": "Replace a todolist (or todolist group) with a new complete representation.\nThe endpoint is polymorphic - it addresses a to-do list or a group, and answers\nwith the same flat Todolist shape either way.\nThe request body is the recordable's full writable state: TodolistsController#update\nbuilds a brand-new Todolist from the permitted params and swaps it in, so any\nwritable field omitted from the request is cleared server-side (a request that\nomits description erases the description). name is required - it is\npresence-validated on the model, so a request without it is rejected.\ntrack_todolist is the one exception: it is an instruction about the hill\nchart rather than part of the list, so omitting it changes nothing.\nTo set some fields while preserving the rest, use the SDK's merge-safe\nupdate or edit methods, which GET the current list and PUT the full\nrepresentation back. Those read-modify-write helpers are not atomic:\na concurrent write between the GET and PUT is overwritten (last write\nwins for the whole representation; the window is one round-trip).",
       "readonly": false,
       "idempotent": true,
       "retry": {
@@ -16874,7 +16977,10 @@
       },
       "write": {
         "mode": "replace",
-        "clearsOmitted": true
+        "clearsOmitted": true,
+        "preservedOnOmission": [
+          "track_todolist"
+        ]
       },
       "params": [
         {
@@ -16907,6 +17013,10 @@
           "name": {
             "description": "Name (required for a to-do list and for a group alike) - presence-validated server-side, so omitting it is a 422, not a preserve",
             "type": "string"
+          },
+          "track_todolist": {
+            "description": "true plots the list on the project's hill chart, false takes it off, and\nomitting it leaves the list as it is. Write-only: no response says whether\na list is tracked. Ignored for a group, and where there is no hill chart or\none the caller can't change.",
+            "type": "boolean"
           }
         },
         "required": [

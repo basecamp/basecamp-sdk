@@ -1,7 +1,9 @@
 package com.basecamp.sdk
 
 import com.basecamp.sdk.generated.services.CreateTodolistGroupBody
+import com.basecamp.sdk.generated.services.RepositionTodolistGroupBody
 import com.basecamp.sdk.generated.services.UngroupTodolistGroupOptions
+import com.basecamp.sdk.generated.services.UpdateTodolistGroupBody
 import com.basecamp.sdk.generated.todolistGroups
 import io.ktor.client.engine.mock.*
 import io.ktor.http.*
@@ -195,6 +197,56 @@ class TodolistGroupsServiceTest {
         }
         assertFailsWith<BasecampException.NotFound> {
             client.forAccount("12345").todolistGroups.ungroupTodolistGroup(todolistId = 2, groupId = 7)
+        }
+        client.close()
+    }
+
+    /**
+     * One PUT to the group's own route. A color alone must not bring the name
+     * along: BC3 rebuilds the group from a name and erases its description.
+     */
+    @Test
+    fun groupWritesSendOnlyWhatTheyAreGiven() = runTest {
+        val sent = mutableListOf<String>()
+        val client = testBasecampClient {
+            accessToken("test-token")
+            engine = MockEngine { request ->
+                val text = (request.body as io.ktor.http.content.TextContent).text
+                sent += "${request.method.value} ${request.url.encodedPath} $text"
+                respond(
+                    groupBody(7, "Phase 1", ""),
+                    HttpStatusCode.OK,
+                    headersOf(HttpHeaders.ContentType, "application/json"),
+                )
+            }
+        }
+        val groups = client.forAccount("12345").todolistGroups
+
+        assertEquals("Phase 1", groups.update(1, 2, 7, UpdateTodolistGroupBody(color = "green")).name)
+        groups.update(1, 2, 7, UpdateTodolistGroupBody(color = ""))
+        groups.create(2, CreateTodolistGroupBody(name = "Phase 1", color = "green"))
+        groups.reposition(7, RepositionTodolistGroupBody(position = 1, parentId = 9))
+
+        assertEquals(
+            listOf(
+                """PUT /12345/buckets/1/todolists/2/groups/7.json {"color":"green"}""",
+                """PUT /12345/buckets/1/todolists/2/groups/7.json {"color":""}""",
+                """POST /12345/todolists/2/groups.json {"name":"Phase 1","color":"green"}""",
+                """PUT /12345/todolists/groups/7/position.json {"position":1,"parent_id":9}""",
+            ),
+            sent,
+        )
+        client.close()
+    }
+
+    @Test
+    fun updateNotFoundThrows() = runTest {
+        val client = testBasecampClient {
+            accessToken("test-token")
+            engine = MockEngine { respond("", HttpStatusCode.NotFound) }
+        }
+        assertFailsWith<BasecampException.NotFound> {
+            client.forAccount("12345").todolistGroups.update(1, 2, 999, UpdateTodolistGroupBody(color = "green"))
         }
         client.close()
     }

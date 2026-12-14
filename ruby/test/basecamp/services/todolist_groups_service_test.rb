@@ -3,8 +3,10 @@
 # Tests for the TodolistGroupsService (generated from OpenAPI spec)
 #
 # Note: Generated services are spec-conformant:
-# - Only list(), create(), reposition(), ungroup_todolist_group() available
-# - No get(), update(), trash() - use recordings.trash() for deletion
+# - Only list(), create(), update(), reposition(), ungroup_todolist_group() available
+# - update() is the group's own route, the one that writes its color. A group's name
+#   and description go through todolists.update()
+# - No get(), trash() - use recordings.trash() for deletion
 # - No client-side validation (API validates)
 
 require "test_helper"
@@ -48,6 +50,60 @@ class TodolistGroupsServiceTest < Minitest::Test
 
     result = @account.todolist_groups.reposition(group_id: 2, position: 1)
     assert_nil result
+  end
+
+  def test_reposition_sends_parent_id
+    url = "#{BASE_URL}/12345/todolists/groups/2/position.json"
+    stub_request(:put, url).to_return(status: 204)
+
+    @account.todolist_groups.reposition(group_id: 2, position: 1, parent_id: 7)
+
+    assert_requested(:put, url, body: { "position" => 1, "parent_id" => 7 }, times: 1)
+  end
+
+  def test_create_sends_color
+    url = "#{BASE_URL}/12345/todolists/2/groups.json"
+    stub_request(:post, url)
+      .to_return(status: 201, body: load_fixture("todolist_groups/get.json").to_json, headers: { "Content-Type" => "application/json" })
+
+    @account.todolist_groups.create(todolist_id: 2, name: "Phase 1", color: "green")
+
+    assert_requested(:post, url, body: { "name" => "Phase 1", "color" => "green" }, times: 1)
+  end
+
+  # One PUT to the group's own route. A color alone must not bring the name along:
+  # BC3 rebuilds the group from a name and erases its description.
+  def test_update_sends_the_color_and_only_the_name_it_is_given
+    url = "#{BASE_URL}/12345/buckets/1/todolists/2/groups/4.json"
+    stub_request(:put, url)
+      .to_return(status: 200, body: load_fixture("todolist_groups/get.json").to_json, headers: { "Content-Type" => "application/json" })
+
+    group = @account.todolist_groups.update(bucket_id: 1, todolist_id: 2, group_id: 4, color: "green")
+    @account.todolist_groups.update(bucket_id: 1, todolist_id: 2, group_id: 4, color: "")
+    @account.todolist_groups.update(bucket_id: 1, todolist_id: 2, group_id: 4, color: "green", name: "Phase 2")
+
+    assert_equal "Phase 1", group["name"]
+    assert_requested(:put, url, body: { "color" => "green" }, times: 1)
+    assert_requested(:put, url, body: { "color" => "" }, times: 1)
+    assert_requested(:put, url, body: { "color" => "green", "name" => "Phase 2" }, times: 1)
+  end
+
+  # BC3 clears a color the body leaves out, so it can't be forgotten.
+  def test_update_requires_a_color
+    assert_raises(ArgumentError) do
+      @account.todolist_groups.update(bucket_id: 1, todolist_id: 2, group_id: 4, name: "Phase 2")
+    end
+    assert_raises(Basecamp::UsageError) do
+      @account.todolist_groups.update(bucket_id: 1, todolist_id: 2, group_id: 4, color: nil)
+    end
+  end
+
+  def test_update_not_found
+    stub_request(:put, "#{BASE_URL}/12345/buckets/1/todolists/2/groups/999.json").to_return(status: 404, body: "")
+
+    assert_raises(Basecamp::NotFoundError) do
+      @account.todolist_groups.update(bucket_id: 1, todolist_id: 2, group_id: 999, color: "green")
+    end
   end
 
   # ---------------------------------------------------------------------
@@ -105,7 +161,7 @@ class TodolistGroupsServiceTest < Minitest::Test
     assert_equal "", result.last["description"]
   end
 
-  # Note: get(), update() not available in generated service (spec-conformant)
+  # Note: get() not available in generated service (spec-conformant)
   # Note: trash() is on RecordingsService - use recordings.trash(project_id:, recording_id:)
   # Note: No client-side validation - API validates
 

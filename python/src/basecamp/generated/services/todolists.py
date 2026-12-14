@@ -38,7 +38,13 @@ class TodolistsService(BaseService):
         )
 
     def replace(
-        self, *, id: int, name: str, description: str | None = None, request_options: RequestOptions | None = None
+        self,
+        *,
+        id: int,
+        name: str,
+        description: str | None = None,
+        track_todolist: bool | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Replace a todolist (or todolist group) with a new complete representation.
         The endpoint is polymorphic - it addresses a to-do list or a group, and answers
@@ -48,6 +54,8 @@ class TodolistsService(BaseService):
         writable field omitted from the request is cleared server-side (a request that
         omits description erases the description). name is required - it is
         presence-validated on the model, so a request without it is rejected.
+        track_todolist is the one exception: it is an instruction about the hill
+        chart rather than part of the list, so omitting it changes nothing.
         To set some fields while preserving the rest, use the SDK's merge-safe
         update or edit methods, which GET the current list and PUT the full
         representation back. Those read-modify-write helpers are not atomic:
@@ -60,30 +68,58 @@ class TodolistsService(BaseService):
                 server-side, so omitting it is a 422, not a preserve
             description: Description (rich text HTML) - writable for a todolist group as well as a
                 todolist, and omitting it clears it either way
+            track_todolist: true plots the list on the project's hill chart, false takes it off, and
+                omitting it leaves the list as it is. Write-only: no response says whether a list is
+                tracked. Ignored for a group, and where there is no hill chart or one the caller
+                can't change.
         """
         return self._request(
             OperationInfo(service="todolists", operation="replace", is_mutation=True, resource_id=id),
             "PUT",
             f"/todolists/{id}.json",
-            json_body=self._compact(name=name, description=description),
+            json_body=self._compact(name=name, description=description, track_todolist=track_todolist),
             operation="UpdateTodolistOrGroup",
             request_options=request_options,
         )
 
-    def reposition(self, *, todolist_id: int, position: int, request_options: RequestOptions | None = None) -> None:
-        """Reposition a to-do list within its to-do set.
-        position is the 1-based index among the to-do lists the caller can see; the server
-        translates it relative to loose to-dos and hidden completed lists. Shifts siblings.
+    def reposition(
+        self,
+        *,
+        todolist_id: int,
+        position: int,
+        show_completed: bool | None = None,
+        parent_id: int | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> None:
+        """Reposition a to-do list within its to-do set, or move it under another parent
+        in the same project. Shifts siblings.
+
+        `position` is 1-based, and `show_completed` says which lists it counts.
+        Leave `show_completed` out and it counts only the incomplete lists: a caller
+        that shows completed lists too, and counts them, has to send `true` or the
+        list lands lower than asked.
+
+        `parent_id` names the project's to-do set or one of its to-do lists to move the
+        list under, as a group in the second case. Lists nest one level deep, so a list
+        that has groups can't go under another list, and nothing can go under a group:
+        both answer 422.
 
         Args:
             todolist_id: The todolist id.
-            position: The position.
+            position: 1-based index among the lists `show_completed` counts, the moved list left out
+            show_completed: Which lists `position` counts: true counts every list, completed ones
+                included. Omitted or false, it counts only incomplete lists. (Omitted on a request
+                that carries a web session's cookie, it follows that session's "show completed
+                lists" setting.)
+            parent_id: The to-do set, or a to-do list, in the same project to move the list under
+                instead of its current parent. Omitted, the list stays where it is. 422 when it is
+                neither. An archived list answers 204 too, and nothing moves.
         """
         self._request_void(
             OperationInfo(service="todolists", operation="reposition", is_mutation=True, resource_id=todolist_id),
             "PUT",
             f"/todosets/todolists/{todolist_id}/position.json",
-            json_body=self._compact(position=position),
+            json_body=self._compact(position=position, show_completed=show_completed, parent_id=parent_id),
             operation="RepositionTodolist",
             request_options=request_options,
         )
@@ -162,6 +198,7 @@ class TodolistsService(BaseService):
         name: str,
         description: str | None = None,
         visible_to_clients: bool | None = None,
+        track_todolist: bool | None = None,
         request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Create a new todolist in a todoset.
@@ -171,12 +208,17 @@ class TodolistsService(BaseService):
             name: The name.
             description: The description.
             visible_to_clients: The visible to clients.
+            track_todolist: true plots the new list on the project's hill chart. Omitted, the list
+                is not tracked. Ignored where there is no hill chart, or one the caller can't
+                change. The response doesn't say whether the list is tracked.
         """
         return self._request(
             OperationInfo(service="todolists", operation="create", is_mutation=True, resource_id=todoset_id),
             "POST",
             f"/todosets/{todoset_id}/todolists.json",
-            json_body=self._compact(name=name, description=description, visible_to_clients=visible_to_clients),
+            json_body=self._compact(
+                name=name, description=description, visible_to_clients=visible_to_clients, track_todolist=track_todolist
+            ),
             operation="CreateTodolist",
             request_options=request_options,
         )
@@ -209,7 +251,13 @@ class AsyncTodolistsService(AsyncBaseService):
         )
 
     async def replace(
-        self, *, id: int, name: str, description: str | None = None, request_options: RequestOptions | None = None
+        self,
+        *,
+        id: int,
+        name: str,
+        description: str | None = None,
+        track_todolist: bool | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Replace a todolist (or todolist group) with a new complete representation.
         The endpoint is polymorphic - it addresses a to-do list or a group, and answers
@@ -219,6 +267,8 @@ class AsyncTodolistsService(AsyncBaseService):
         writable field omitted from the request is cleared server-side (a request that
         omits description erases the description). name is required - it is
         presence-validated on the model, so a request without it is rejected.
+        track_todolist is the one exception: it is an instruction about the hill
+        chart rather than part of the list, so omitting it changes nothing.
         To set some fields while preserving the rest, use the SDK's merge-safe
         update or edit methods, which GET the current list and PUT the full
         representation back. Those read-modify-write helpers are not atomic:
@@ -231,32 +281,58 @@ class AsyncTodolistsService(AsyncBaseService):
                 server-side, so omitting it is a 422, not a preserve
             description: Description (rich text HTML) - writable for a todolist group as well as a
                 todolist, and omitting it clears it either way
+            track_todolist: true plots the list on the project's hill chart, false takes it off, and
+                omitting it leaves the list as it is. Write-only: no response says whether a list is
+                tracked. Ignored for a group, and where there is no hill chart or one the caller
+                can't change.
         """
         return await self._request(
             OperationInfo(service="todolists", operation="replace", is_mutation=True, resource_id=id),
             "PUT",
             f"/todolists/{id}.json",
-            json_body=self._compact(name=name, description=description),
+            json_body=self._compact(name=name, description=description, track_todolist=track_todolist),
             operation="UpdateTodolistOrGroup",
             request_options=request_options,
         )
 
     async def reposition(
-        self, *, todolist_id: int, position: int, request_options: RequestOptions | None = None
+        self,
+        *,
+        todolist_id: int,
+        position: int,
+        show_completed: bool | None = None,
+        parent_id: int | None = None,
+        request_options: RequestOptions | None = None,
     ) -> None:
-        """Reposition a to-do list within its to-do set.
-        position is the 1-based index among the to-do lists the caller can see; the server
-        translates it relative to loose to-dos and hidden completed lists. Shifts siblings.
+        """Reposition a to-do list within its to-do set, or move it under another parent
+        in the same project. Shifts siblings.
+
+        `position` is 1-based, and `show_completed` says which lists it counts.
+        Leave `show_completed` out and it counts only the incomplete lists: a caller
+        that shows completed lists too, and counts them, has to send `true` or the
+        list lands lower than asked.
+
+        `parent_id` names the project's to-do set or one of its to-do lists to move the
+        list under, as a group in the second case. Lists nest one level deep, so a list
+        that has groups can't go under another list, and nothing can go under a group:
+        both answer 422.
 
         Args:
             todolist_id: The todolist id.
-            position: The position.
+            position: 1-based index among the lists `show_completed` counts, the moved list left out
+            show_completed: Which lists `position` counts: true counts every list, completed ones
+                included. Omitted or false, it counts only incomplete lists. (Omitted on a request
+                that carries a web session's cookie, it follows that session's "show completed
+                lists" setting.)
+            parent_id: The to-do set, or a to-do list, in the same project to move the list under
+                instead of its current parent. Omitted, the list stays where it is. 422 when it is
+                neither. An archived list answers 204 too, and nothing moves.
         """
         await self._request_void(
             OperationInfo(service="todolists", operation="reposition", is_mutation=True, resource_id=todolist_id),
             "PUT",
             f"/todosets/todolists/{todolist_id}/position.json",
-            json_body=self._compact(position=position),
+            json_body=self._compact(position=position, show_completed=show_completed, parent_id=parent_id),
             operation="RepositionTodolist",
             request_options=request_options,
         )
@@ -335,6 +411,7 @@ class AsyncTodolistsService(AsyncBaseService):
         name: str,
         description: str | None = None,
         visible_to_clients: bool | None = None,
+        track_todolist: bool | None = None,
         request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Create a new todolist in a todoset.
@@ -344,12 +421,17 @@ class AsyncTodolistsService(AsyncBaseService):
             name: The name.
             description: The description.
             visible_to_clients: The visible to clients.
+            track_todolist: true plots the new list on the project's hill chart. Omitted, the list
+                is not tracked. Ignored where there is no hill chart, or one the caller can't
+                change. The response doesn't say whether the list is tracked.
         """
         return await self._request(
             OperationInfo(service="todolists", operation="create", is_mutation=True, resource_id=todoset_id),
             "POST",
             f"/todosets/{todoset_id}/todolists.json",
-            json_body=self._compact(name=name, description=description, visible_to_clients=visible_to_clients),
+            json_body=self._compact(
+                name=name, description=description, visible_to_clients=visible_to_clients, track_todolist=track_todolist
+            ),
             operation="CreateTodolist",
             request_options=request_options,
         )
