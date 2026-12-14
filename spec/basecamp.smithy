@@ -1524,7 +1524,8 @@ structure ProjectTeam {
   @required
   count: Integer
 
-  /// The first people on the team, up to 20. ListProjectPeople returns everyone.
+  /// The first people on the team, up to 20. ListProjectPeople pages through
+  /// everyone with access to the project, its clients included.
   @required
   sample: ProjectTeamPersonList
 }

@@ -420,16 +420,18 @@ func TestMyNotificationsService_Get_PreviewableAttachments(t *testing.T) {
 		t.Errorf("ID = %v", logo.ID)
 	}
 	const sgid = "BAh7BkkiC19yYWlscwY6BkVU--f4fec6f98ff48e45ceb144416a3a68234452a864"
-	const key = "f628dbcc65dd018a72ae025824ffa8fb4fe3ecf8"
-	logo.ID = nil
+	const key = "c0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ff"
+	if logo.Caption == nil || *logo.Caption != "The new logo" {
+		t.Errorf("Caption = %v", logo.Caption)
+	}
+	logo.ID, logo.Caption = nil, nil
 	want := PreviewableAttachment{
 		ContentType:    "image/png",
 		Filename:       "company-logo.png",
 		Width:          164,
 		Height:         39,
-		Caption:        "The new logo",
 		ByteSize:       1281,
-		DownloadURL:    "https://storage.3.basecamp.com/195539477/blobs/" + key + "/download/company-logo.png",
+		DownloadURL:    "https://3.basecampapi.com/195539477/blobs/" + key + "/download/company-logo.png",
 		PreviewURL:     "https://preview.3.basecamp.com/195539477/blobs/" + key + "/previews/full",
 		ThumbnailURL:   "https://preview.3.basecamp.com/195539477/blobs/" + key + "/previews/card",
 		Previewable:    true,
@@ -441,8 +443,8 @@ func TestMyNotificationsService_Get_PreviewableAttachments(t *testing.T) {
 	if logo != want {
 		t.Errorf("logo = %+v\nwant   %+v", logo, want)
 	}
-	if video.Caption != "" || !video.ProcessingPreview {
-		t.Errorf("video: Caption=%q ProcessingPreview=%v, want none and true", video.Caption, video.ProcessingPreview)
+	if video.Caption != nil || !video.ProcessingPreview {
+		t.Errorf("video: Caption=%v ProcessingPreview=%v, want nil and true", video.Caption, video.ProcessingPreview)
 	}
 }
 

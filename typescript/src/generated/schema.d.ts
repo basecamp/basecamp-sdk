@@ -8610,7 +8610,10 @@ export interface components {
              * @description Everyone on the team, however many `sample` holds.
              */
             count: number;
-            /** @description The first people on the team, up to 20. ListProjectPeople returns everyone. */
+            /**
+             * @description The first people on the team, up to 20. ListProjectPeople pages through
+             *     everyone with access to the project, its clients included.
+             */
             sample: components["schemas"]["ProjectTeamPerson"][];
         };
         /** @description A person as a project's team sample renders them: id, name and avatar only. */

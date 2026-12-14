@@ -42,7 +42,8 @@ send them there, so they are always empty. They are deprecated, and stay:
 | `filesize` | `byte_size` |
 
 Kotlin and Rust warn where you read one, which fails a build that treats
-warnings as errors.
+warnings as errors. In Go, an unkeyed literal of `basecamp.Project` or
+`basecamp.PreviewableAttachment` needs the new fields; a keyed one doesn't.
 
 # v0.51.0
 

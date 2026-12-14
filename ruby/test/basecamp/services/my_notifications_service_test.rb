@@ -71,7 +71,7 @@ class MyNotificationsServiceTest < Minitest::Test
     assert_match %r{/previews/card\z}, logo.thumbnail_url
     assert_equal logo.sgid, logo.attachable_sgid
     assert_match %r{/attachments/#{logo.sgid}.json\z}, logo.status_url
-    assert_equal "f628dbcc65dd018a72ae025824ffa8fb4fe3ecf8", logo.key
+    assert_equal "c0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ff", logo.key
     assert_nil logo.processing_preview
     assert_nil video.caption
     assert_equal true, video.processing_preview

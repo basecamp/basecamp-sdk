@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import NotRequired, get_type_hints
 
 import httpx
 import pytest
 import respx
 
 from basecamp import Client
+from basecamp.generated import types
 
 
 def _bubble_ups() -> list[dict]:
@@ -39,6 +41,16 @@ def _bubble_ups() -> list[dict]:
 
 
 FIXTURE = Path(__file__).resolve().parents[3] / "spec" / "fixtures" / "my_notifications" / "get.json"
+
+
+def test_previewable_attachment_type_declares_what_basecamp_sends():
+    hints = get_type_hints(types.PreviewableAttachment, include_extras=True)
+    assert hints["caption"] == NotRequired[str | None]
+    assert hints["byte_size"] == NotRequired[int]
+    for key in ("download_url", "preview_url", "thumbnail_url", "attachable_sgid", "sgid", "status_url", "key"):
+        assert hints[key] == NotRequired[str], key
+    for key in ("previewable", "processing_preview"):
+        assert hints[key] == NotRequired[bool], key
 
 
 class TestSyncMyNotifications:

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import NotRequired, get_type_hints
 
 import httpx
 import pytest
@@ -10,6 +11,7 @@ import respx
 from basecamp import AsyncClient
 from basecamp.client import Client
 from basecamp.errors import ApiError, ErrorCode, ForbiddenError, LimitExceededError, NotFoundError, ValidationError
+from basecamp.generated import types
 
 BASE = "https://3.basecampapi.com/12345"
 
@@ -771,6 +773,14 @@ def _project_fixture(name: str):
 
 
 class TestProjectColorPeopleAndAllAccess:
+    def test_the_types_declare_them(self):
+        hints = get_type_hints(types.Project, include_extras=True)
+        assert hints["color"] == NotRequired[str | None]
+        assert hints["people"] == NotRequired[types.ProjectPeople]
+        assert hints["all_access"] == NotRequired[bool]
+        assert get_type_hints(types.ProjectTeam) == {"count": int, "sample": list[types.ProjectTeamPerson]}
+        assert get_type_hints(types.ProjectTeamPerson) == {"id": int, "name": str, "avatar_url": str}
+
     @staticmethod
     def _check(projects):
         colored, uncolored = projects

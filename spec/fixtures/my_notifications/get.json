@@ -56,12 +56,12 @@
           "content_type": "image/png",
           "width": 164,
           "height": 39,
-          "key": "f628dbcc65dd018a72ae025824ffa8fb4fe3ecf8",
+          "key": "c0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ff",
           "filename": "company-logo.png",
-          "download_url": "https://storage.3.basecamp.com/195539477/blobs/f628dbcc65dd018a72ae025824ffa8fb4fe3ecf8/download/company-logo.png",
+          "download_url": "https://3.basecampapi.com/195539477/blobs/c0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ff/download/company-logo.png",
           "previewable": true,
-          "preview_url": "https://preview.3.basecamp.com/195539477/blobs/f628dbcc65dd018a72ae025824ffa8fb4fe3ecf8/previews/full",
-          "thumbnail_url": "https://preview.3.basecamp.com/195539477/blobs/f628dbcc65dd018a72ae025824ffa8fb4fe3ecf8/previews/card"
+          "preview_url": "https://preview.3.basecamp.com/195539477/blobs/c0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ff/previews/full",
+          "thumbnail_url": "https://preview.3.basecamp.com/195539477/blobs/c0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ff/previews/card"
         },
         {
           "id": 1046628514,
@@ -73,13 +73,13 @@
           "content_type": "video/mp4",
           "width": 1280,
           "height": 720,
-          "key": "0c9d1b7a5e42f83c6d10b9e7a4f25836cd71e0fb",
+          "key": "beefcafebeefcafebeefcafebeefcafebeefcafe",
           "filename": "launch-teaser.mp4",
-          "download_url": "https://storage.3.basecamp.com/195539477/blobs/0c9d1b7a5e42f83c6d10b9e7a4f25836cd71e0fb/download/launch-teaser.mp4",
+          "download_url": "https://3.basecampapi.com/195539477/blobs/beefcafebeefcafebeefcafebeefcafebeefcafe/download/launch-teaser.mp4",
           "previewable": true,
           "processing_preview": true,
-          "preview_url": "https://preview.3.basecamp.com/195539477/blobs/0c9d1b7a5e42f83c6d10b9e7a4f25836cd71e0fb/previews/full",
-          "thumbnail_url": "https://preview.3.basecamp.com/195539477/blobs/0c9d1b7a5e42f83c6d10b9e7a4f25836cd71e0fb/previews/card"
+          "preview_url": "https://preview.3.basecamp.com/195539477/blobs/beefcafebeefcafebeefcafebeefcafebeefcafe/previews/full?processing=true",
+          "thumbnail_url": "https://preview.3.basecamp.com/195539477/blobs/beefcafebeefcafebeefcafebeefcafebeefcafe/previews/card?processing=true"
         }
       ],
       "app_url": "https://3.basecamp.com/195539477/buckets/2085958505/messages/1069479842",

@@ -88,8 +88,8 @@ type PreviewableAttachment struct {
 	// doesn't know it.
 	Width  int32 `json:"width,omitempty"`
 	Height int32 `json:"height,omitempty"`
-	// Caption is the caption written under the file, empty when it has none.
-	Caption string `json:"caption,omitempty"`
+	// Caption is the caption written under the file, nil when it has none.
+	Caption *string `json:"caption"`
 	// ByteSize is the size of the file in bytes.
 	ByteSize int64 `json:"byte_size,omitempty"`
 	// DownloadURL is the original file. It requires authentication: use

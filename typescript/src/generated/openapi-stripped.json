@@ -40432,7 +40432,7 @@
             "items": {
               "$ref": "#/components/schemas/ProjectTeamPerson"
             },
-            "description": "The first people on the team, up to 20. ListProjectPeople returns everyone."
+            "description": "The first people on the team, up to 20. ListProjectPeople pages through\neveryone with access to the project, its clients included."
           }
         },
         "required": [

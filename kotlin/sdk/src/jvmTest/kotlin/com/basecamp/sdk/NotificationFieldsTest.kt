@@ -78,10 +78,10 @@ class NotificationFieldsTest {
         val result = client.forAccount("195539477").myNotifications.myNotifications()
         val (logo, video) = assertNotNull(result.unreads?.first()?.previewableAttachments)
 
-        val key = "f628dbcc65dd018a72ae025824ffa8fb4fe3ecf8"
+        val key = "c0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ff"
         assertEquals("The new logo", logo.caption)
         assertEquals(1281L, logo.byteSize)
-        assertEquals("https://storage.3.basecamp.com/195539477/blobs/$key/download/company-logo.png", logo.downloadUrl)
+        assertEquals("https://3.basecampapi.com/195539477/blobs/$key/download/company-logo.png", logo.downloadUrl)
         assertEquals("https://preview.3.basecamp.com/195539477/blobs/$key/previews/full", logo.previewUrl)
         assertEquals("https://preview.3.basecamp.com/195539477/blobs/$key/previews/card", logo.thumbnailUrl)
         assertEquals(true, logo.previewable)

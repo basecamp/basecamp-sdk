@@ -86,12 +86,12 @@ describe("MyNotificationsService", () => {
       const result = await client.myNotifications.myNotifications();
       const [logo, video] = result.unreads![0]!.previewable_attachments!;
 
-      const key = "f628dbcc65dd018a72ae025824ffa8fb4fe3ecf8";
+      const key = "c0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ff";
       const sgid = "BAh7BkkiC19yYWlscwY6BkVU--f4fec6f98ff48e45ceb144416a3a68234452a864";
       expect(logo!.caption).toBe("The new logo");
       expect(logo!.byte_size).toBe(1281);
       expect(logo!.download_url).toBe(
-        `https://storage.3.basecamp.com/195539477/blobs/${key}/download/company-logo.png`
+        `https://3.basecampapi.com/195539477/blobs/${key}/download/company-logo.png`
       );
       expect(logo!.preview_url).toBe(`https://preview.3.basecamp.com/195539477/blobs/${key}/previews/full`);
       expect(logo!.thumbnail_url).toBe(`https://preview.3.basecamp.com/195539477/blobs/${key}/previews/card`);

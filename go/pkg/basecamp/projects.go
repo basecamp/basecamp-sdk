@@ -61,7 +61,8 @@ type ProjectTeam struct {
 	// Count is everyone on the team, however many Sample holds.
 	Count int `json:"count"`
 	// Sample is the first people on the team, up to 20.
-	// People().ListProjectPeople returns everyone.
+	// People().ListProjectPeople pages through everyone with access to the
+	// project, its clients included.
 	Sample []ProjectTeamPerson `json:"sample"`
 }
 

@@ -7326,7 +7326,8 @@ impl<'de> Deserialize<'de> for ProjectStatus {
 pub struct ProjectTeam {
     /// Everyone on the team, however many `sample` holds.
     pub count: i32,
-    /// The first people on the team, up to 20. ListProjectPeople returns everyone.
+    /// The first people on the team, up to 20. ListProjectPeople pages through
+    /// everyone with access to the project, its clients included.
     pub sample: Vec<ProjectTeamPerson>,
 }
 

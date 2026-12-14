@@ -50,11 +50,11 @@ final class NotificationFieldsTests: XCTestCase {
         XCTAssertEqual(attachments.count, 2)
         let (logo, video) = (attachments[0], attachments[1])
 
-        let key = "f628dbcc65dd018a72ae025824ffa8fb4fe3ecf8"
+        let key = "c0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ff"
         XCTAssertEqual(logo.caption, "The new logo")
         XCTAssertEqual(logo.byteSize, 1281)
         XCTAssertEqual(
-            logo.downloadUrl, "https://storage.3.basecamp.com/195539477/blobs/\(key)/download/company-logo.png")
+            logo.downloadUrl, "https://3.basecampapi.com/195539477/blobs/\(key)/download/company-logo.png")
         XCTAssertEqual(logo.previewUrl, "https://preview.3.basecamp.com/195539477/blobs/\(key)/previews/full")
         XCTAssertEqual(logo.thumbnailUrl, "https://preview.3.basecamp.com/195539477/blobs/\(key)/previews/card")
         XCTAssertEqual(logo.previewable, true)
