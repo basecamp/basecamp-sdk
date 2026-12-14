@@ -40,6 +40,34 @@ impl<'a> UploadsService<'a> {
 
     /// Create a new upload in a vault
     ///
+    /// Publishes a staged attachment, named by `attachable_sgid`, as an upload. The
+    /// SDK doesn't resend it after a lost answer or a 5xx, so after either the
+    /// upload may or may not have been saved, and what to do next is the caller's
+    /// decision.
+    ///
+    /// Sending it again with the same `attachable_sgid` is safe: since BC3 #14934
+    /// (6699d5c), publishing the same staged attachment again never creates a
+    /// second upload, even while the first request is still running. That covers
+    /// one staged attachment, not one file staged twice. A server from before it
+    /// can save both when the two requests overlap.
+    ///
+    /// A retry's `201` means the first request saved nothing and this one did.
+    ///
+    /// A retry's `404` leaves it unknown: the first request probably saved its
+    /// upload, which uses up the attachment, but a bad `attachable_sgid` answers
+    /// the same.
+    ///
+    /// A retry's `507` leaves it unknown too: the storage limit is checked first,
+    /// so this says nothing about the first request, whose upload may be what
+    /// reached the limit.
+    ///
+    /// A retry that lands just as the first request finishes can also get a 5xx;
+    /// send it again. After a `404` or `507`, look for the upload with
+    /// `ListUploads`, but its absence is no proof that nothing was saved: the list
+    /// can lag a new upload by a few seconds, and the first request may still be
+    /// finishing. Don't stage the file again to retry: that makes a new
+    /// `attachable_sgid`, and publishing it can create a second upload.
+    ///
     /// `POST /vaults/{vaultId}/uploads.json` — not idempotent, sent exactly once.
     pub async fn create(
         &self,

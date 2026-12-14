@@ -8,7 +8,7 @@ import respx
 
 from basecamp import AsyncClient
 from basecamp.client import Client
-from basecamp.errors import ErrorCode, ForbiddenError, LimitExceededError, NotFoundError, ValidationError
+from basecamp.errors import ApiError, ErrorCode, ForbiddenError, LimitExceededError, NotFoundError, ValidationError
 
 BASE = "https://3.basecampapi.com/12345"
 
@@ -137,6 +137,48 @@ class TestProjects:
         client, account = make_account()
         with pytest.raises(NotFoundError) as excinfo:
             account.projects.record_project_visit(project_id=999)
+        client.close()
+
+        assert excinfo.value.http_status == 404
+
+    @respx.mock
+    def test_join_project(self):
+        route = respx.post(f"{BASE}/buckets/42/admissions.json").mock(return_value=httpx.Response(201))
+
+        client, account = make_account()
+        assert account.projects.join_project(project_id=42) is None
+        client.close()
+
+        assert route.call_count == 1
+        assert route.calls.last.request.content == b""
+
+    @respx.mock
+    def test_join_project_already_on_project_is_a_302_api_error(self):
+        # A person who already has access gets a 302 to the project. No write's
+        # redirect is followed, so the join raises an API error carrying 302:
+        # the person is on the project either way.
+        route = respx.post(f"{BASE}/buckets/42/admissions.json").mock(
+            return_value=httpx.Response(302, headers={"Location": f"{BASE}/projects/42"})
+        )
+        followed = respx.get(f"{BASE}/projects/42").mock(return_value=httpx.Response(200, json={"id": 42}))
+
+        client, account = make_account()
+        with pytest.raises(ApiError) as excinfo:
+            account.projects.join_project(project_id=42)
+        client.close()
+
+        assert excinfo.value.http_status == 302
+        assert route.call_count == 1
+        assert followed.call_count == 0
+
+    @respx.mock
+    def test_join_project_not_found(self):
+        # A missing project, or one whose policy doesn't admit the person.
+        respx.post(f"{BASE}/buckets/999/admissions.json").mock(return_value=httpx.Response(404))
+
+        client, account = make_account()
+        with pytest.raises(NotFoundError) as excinfo:
+            account.projects.join_project(project_id=999)
         client.close()
 
         assert excinfo.value.http_status == 404

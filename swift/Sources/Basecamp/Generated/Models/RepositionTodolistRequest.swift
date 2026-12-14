@@ -14,9 +14,13 @@ import BasecampSharedTodoBucket
 import BasecampSharedTodolist
 
 public struct RepositionTodolistRequest: Codable, Sendable {
+    public var parentId: Int?
     public let position: Int32
+    public var showCompleted: Bool?
 
-    public init(position: Int32) {
+    public init(parentId: Int? = nil, position: Int32, showCompleted: Bool? = nil) {
+        self.parentId = parentId
         self.position = position
+        self.showCompleted = showCompleted
     }
 }

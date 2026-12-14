@@ -13,5 +13,7 @@ package com.basecamp.sdk.generated.services
 /** Request body for the merge-safe Todolists update: null fields are untouched. */
 data class UpdateTodolistBody(
     val name: String? = null,
-    val description: String? = null
+    val description: String? = null,
+    /** true plots the list on the project's hill chart, false takes it off, null leaves it as it is. */
+    val trackTodolist: Boolean? = null
 )

@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -1108,6 +1109,99 @@ func TestTodolistsService_CreateVisibleToClients(t *testing.T) {
 			}
 			if tc.present && val != tc.want {
 				t.Errorf("visible_to_clients=%v, want %v", val, tc.want)
+			}
+		})
+	}
+}
+
+// track_todolist is a three-way choice, and it travels beside the list's full
+// state on every write path: nil never reaches the wire, and an explicit false
+// does. Reading it back is impossible, so a composite must not invent one.
+func TestTodolistsService_TrackTodolist(t *testing.T) {
+	fixture := loadTodolistsFixture(t, "get.json")
+	writes := map[string]func(svc *TodolistsService, track *bool) error{
+		"update": func(svc *TodolistsService, track *bool) error {
+			_, err := svc.Update(context.Background(), 1, &UpdateTodolistRequest{Name: "Launch", TrackTodolist: track})
+			return err
+		},
+		"edit": func(svc *TodolistsService, track *bool) error {
+			_, err := svc.Edit(context.Background(), 1, func(f *TodolistFields) error {
+				if f.TrackTodolist != nil {
+					t.Error("TrackTodolist is write-only: Edit must hand it over nil")
+				}
+				f.Name, f.TrackTodolist = "Launch", track
+				return nil
+			})
+			return err
+		},
+		"replace": func(svc *TodolistsService, track *bool) error {
+			_, err := svc.Replace(context.Background(), 1, &ReplaceTodolistRequest{Name: "Launch", TrackTodolist: track})
+			return err
+		},
+	}
+	for name, write := range writes {
+		for _, track := range []*bool{nil, Ptr(true), Ptr(false)} {
+			svc, reqs := testTodolistsCaptureServer(t, fixture, fixture, nil)
+			if err := write(svc, track); err != nil {
+				t.Fatalf("%s: unexpected error: %v", name, err)
+			}
+			body := (*reqs)[len(*reqs)-1].body
+			got, sent := body["track_todolist"]
+			if sent != (track != nil) || (track != nil && got != *track) {
+				t.Errorf("%s: track_todolist sent=%v value=%v (body=%v)", name, sent, got, body)
+			}
+			if name != "replace" && body["description"] == nil {
+				t.Errorf("%s: the description was dropped beside track_todolist (body=%v)", name, body)
+			}
+		}
+	}
+}
+
+func TestTodolistsService_CreateTrackTodolist(t *testing.T) {
+	fixture := loadTodolistsFixture(t, "get.json")
+	for _, track := range []*bool{nil, Ptr(true), Ptr(false)} {
+		var body map[string]any
+		svc := testTodolistsServer(t, func(w http.ResponseWriter, r *http.Request) {
+			body = decodeRequestBody(t, r)
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(201)
+			w.Write(fixture)
+		})
+		if _, err := svc.Create(context.Background(), 200, &CreateTodolistRequest{Name: "Launch", TrackTodolist: track}); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		got, sent := body["track_todolist"]
+		if sent != (track != nil) || (track != nil && got != *track) {
+			t.Errorf("track_todolist sent=%v value=%v (body=%v)", sent, got, body)
+		}
+	}
+}
+
+func TestTodolistsService_RepositionWithOptions(t *testing.T) {
+	cases := []struct {
+		name string
+		opts *RepositionTodolistOptions
+		want map[string]any
+	}{
+		{"nil options", nil, map[string]any{"position": json.Number("3")}},
+		{"zero options", &RepositionTodolistOptions{}, map[string]any{"position": json.Number("3")}},
+		{"show completed", &RepositionTodolistOptions{ShowCompleted: boolPtr(true)}, map[string]any{"position": json.Number("3"), "show_completed": true}},
+		{"hide completed", &RepositionTodolistOptions{ShowCompleted: boolPtr(false)}, map[string]any{"position": json.Number("3"), "show_completed": false}},
+		{"parent", &RepositionTodolistOptions{ParentID: Ptr(int64(7))}, map[string]any{"position": json.Number("3"), "parent_id": json.Number("7")}},
+		{"zero parent", &RepositionTodolistOptions{ParentID: Ptr(int64(0))}, map[string]any{"position": json.Number("3"), "parent_id": json.Number("0")}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var body map[string]any
+			svc := testTodolistsServer(t, func(w http.ResponseWriter, r *http.Request) {
+				body = decodeRequestBody(t, r)
+				w.WriteHeader(204)
+			})
+			if err := svc.RepositionWithOptions(context.Background(), 1069479519, 3, tc.opts); err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if !reflect.DeepEqual(body, tc.want) {
+				t.Errorf("body = %v, want %v", body, tc.want)
 			}
 		})
 	}

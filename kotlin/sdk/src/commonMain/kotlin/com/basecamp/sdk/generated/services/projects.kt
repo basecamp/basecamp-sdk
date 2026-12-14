@@ -58,6 +58,14 @@ interface ProjectsApi {
         throw NotImplementedError("ProjectsApi.unstarBucketByLink is not faked: override it in your fake")
 
     /**
+     * Join the current person to an all-access project. A 302 error means they're already on it.
+     * @param projectId The project ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun joinProject(projectId: Long, requestOptions: RequestOptions = RequestOptions.Default): Unit =
+        throw NotImplementedError("ProjectsApi.joinProject is not faked: override it in your fake")
+
+    /**
      * Get the current user's home screen: the projects on it (pinned first, then
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
@@ -314,6 +322,25 @@ class ProjectsService(client: AccountClient) : BaseService(client), ProjectsApi 
         )
         request(info, requestOptions, {
             httpDelete(target, operationName = info.operation)
+        }) { Unit }
+    }
+
+    /**
+     * Join the current person to an all-access project. A 302 error means they're already on it.
+     * @param projectId The project ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    override suspend fun joinProject(projectId: Long, requestOptions: RequestOptions): Unit {
+        val info = OperationInfo(
+            service = "Projects",
+            operation = "JoinProject",
+            resourceType = "project",
+            isMutation = true,
+            projectId = projectId,
+            resourceId = null,
+        )
+        request(info, requestOptions, {
+            httpPost("/buckets/${projectId}/admissions.json", operationName = info.operation)
         }) { Unit }
     }
 

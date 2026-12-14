@@ -88,6 +88,8 @@ grouped:
       methods: ["CreateWithBody", "Create"]
     - operation: GetProject
       methods: ["Get"]
+    - operation: JoinProject
+      methods: ["Join"]
     - operation: ListProjects
       methods: ["List"]
     - operation: ListRecentProjects
@@ -465,6 +467,7 @@ not_grouped:
   - UpdateSubscription
   - UpdateSubtask
   - UpdateTimesheetEntry
+  - UpdateTodolistGroup
   - UpdateTodolistOrGroup
   - UpdateTool
   - UpdateWormhole

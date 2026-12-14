@@ -554,6 +554,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/buckets/{bucketId}/todolists/{todolistId}/groups/{groupId}.json": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * @description Set a to-do list group's color, and optionally its name, on the group's own route.
+         *
+         *     The server sets the color from every request, so one without `color` clears it.
+         *     That makes `color` required here: send the group's current color to keep it, or
+         *     "" to clear it.
+         *
+         *     Sending only `color` leaves the name and description alone. Sending `name` too
+         *     erases the group's description, which this route can't carry. To rename a group
+         *     and keep its description, use the merge-safe update of the to-do lists service,
+         *     which takes a group's ID and never touches its color.
+         */
+        put: operations["UpdateTodolistGroup"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/buckets/{bucketId}/todosets/{todosetId}/todos.json": {
         parameters: {
             query?: never;
@@ -649,6 +677,55 @@ export interface paths {
         put?: never;
         /** @description Create a new webhook for a project */
         post: operations["CreateWebhook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/buckets/{projectId}/admissions.json": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Join the current person to an all-access project. A 302 error means they're already on it.
+         *
+         *     Returns 201 Created with no body. The API counterpart of opening an
+         *     all-access project in the web app and joining it; UpdateProjectAccess, by
+         *     contrast, grants or revokes access for the people it names.
+         *
+         *     The project's `admissions` policy decides who may join: `team` admits the
+         *     account's team (not clients) and its agents, `employee` the team members and
+         *     agents who belong to the account's own company, and `invite` only account
+         *     owners. An agent's own token joins as a person does, and a personal agent
+         *     joins only a project its boss is already on; a token a person delegated to
+         *     an agent acts as that person.
+         *
+         *     A project that doesn't exist, or whose policy doesn't admit the current
+         *     person, answers 404. The policy is checked first, so that includes people
+         *     who already have access but aren't admitted by it, such as a client. When
+         *     the policy admits the person and they already have access, nothing changes
+         *     and Basecamp answers `302 Found` to the project instead of 201. No SDK
+         *     follows a write's redirect, so every SDK raises an API error carrying 302
+         *     (in a browser, TypeScript's carries no status: the browser hides it). Read
+         *     that 302 as already joined: the person is on the project.
+         *
+         *     ListProjects lists only projects the person already has access to. Find one
+         *     to join with ListProjectsDirectory, whose `can_join` marks them. An owner
+         *     who isn't yet on an `invite` project gets 403 from GetProject, with
+         *     `admission_url` and `admission_method` in the body naming this operation.
+         *     Reading a project, or most resources in one, that the person could join
+         *     joins them as this operation does, without subscribing them.
+         *
+         *     Not retried on 429 or 503: after a join whose 201 was lost, a replay
+         *     answers the 302, so it would report a join that worked as an error.
+         */
+        post: operations["JoinProject"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4552,7 +4629,10 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** @description Reposition a todolist group */
+        /**
+         * @description Reposition a to-do list group within its list, or move it to another list in
+         *     the same project with `parent_id`
+         */
         put: operations["RepositionTodolistGroup"];
         post?: never;
         delete?: never;
@@ -4583,6 +4663,8 @@ export interface paths {
          *     writable field omitted from the request is cleared server-side (a request that
          *     omits description erases the description). name is required - it is
          *     presence-validated on the model, so a request without it is rejected.
+         *     track_todolist is the one exception: it is an instruction about the hill
+         *     chart rather than part of the list, so omitting it changes nothing.
          *     To set some fields while preserving the rest, use the SDK's merge-safe
          *     update or edit methods, which GET the current list and PUT the full
          *     representation back. Those read-modify-write helpers are not atomic:
@@ -4842,9 +4924,18 @@ export interface paths {
         };
         get?: never;
         /**
-         * @description Reposition a to-do list within its to-do set.
-         *     position is the 1-based index among the to-do lists the caller can see; the server
-         *     translates it relative to loose to-dos and hidden completed lists. Shifts siblings.
+         * @description Reposition a to-do list within its to-do set, or move it under another parent
+         *     in the same project. Shifts siblings.
+         *
+         *     `position` is 1-based, and `show_completed` says which lists it counts.
+         *     Leave `show_completed` out and it counts only the incomplete lists: a caller
+         *     that shows completed lists too, and counts them, has to send `true` or the
+         *     list lands lower than asked.
+         *
+         *     `parent_id` names the project's to-do set or one of its to-do lists to move the
+         *     list under, as a group in the second case. Lists nest one level deep, so a list
+         *     that has groups can't go under another list, and nothing can go under a group:
+         *     both answer 422.
          */
         put: operations["RepositionTodolist"];
         post?: never;
@@ -5096,7 +5187,37 @@ export interface paths {
          */
         get: operations["ListUploads"];
         put?: never;
-        /** @description Create a new upload in a vault */
+        /**
+         * @description Create a new upload in a vault
+         *
+         *     Publishes a staged attachment, named by `attachable_sgid`, as an upload. The
+         *     SDK doesn't resend it after a lost answer or a 5xx, so after either the
+         *     upload may or may not have been saved, and what to do next is the caller's
+         *     decision.
+         *
+         *     Sending it again with the same `attachable_sgid` is safe: since BC3 #14934
+         *     (6699d5c), publishing the same staged attachment again never creates a
+         *     second upload, even while the first request is still running. That covers
+         *     one staged attachment, not one file staged twice. A server from before it
+         *     can save both when the two requests overlap.
+         *
+         *     A retry's `201` means the first request saved nothing and this one did.
+         *
+         *     A retry's `404` leaves it unknown: the first request probably saved its
+         *     upload, which uses up the attachment, but a bad `attachable_sgid` answers
+         *     the same.
+         *
+         *     A retry's `507` leaves it unknown too: the storage limit is checked first,
+         *     so this says nothing about the first request, whose upload may be what
+         *     reached the limit.
+         *
+         *     A retry that lands just as the first request finishes can also get a 5xx;
+         *     send it again. After a `404` or `507`, look for the upload with
+         *     `ListUploads`, but its absence is no proof that nothing was saved: the list
+         *     can lag a new upload by a few seconds, and the first request may still be
+         *     finishing. Don't stage the file again to retry: that makes a new
+         *     `attachable_sgid`, and publishing it can create a second upload.
+         */
         post: operations["CreateUpload"];
         delete?: never;
         options?: never;
@@ -6373,12 +6494,20 @@ export interface components {
         CreateTodoResponseContent: components["schemas"]["Todo"];
         CreateTodolistGroupRequestContent: {
             name: string;
+            /** @description The group's color: white, red, orange, yellow, green, blue, aqua, purple, gray, pink or brown. Anything else is a 422. */
+            color?: string;
         };
         CreateTodolistGroupResponseContent: components["schemas"]["Todolist"];
         CreateTodolistRequestContent: {
             name: string;
             description?: string;
             visible_to_clients?: boolean;
+            /**
+             * @description true plots the new list on the project's hill chart. Omitted, the list is
+             *     not tracked. Ignored where there is no hill chart, or one the caller can't
+             *     change. The response doesn't say whether the list is tracked.
+             */
+            track_todolist?: boolean;
         };
         CreateTodolistResponseContent: components["schemas"]["Todolist"];
         CreateTodosetTodoRequestContent: {
@@ -8194,12 +8323,34 @@ export interface components {
             can_ping?: boolean;
             can_access_timesheet?: boolean;
             can_access_hill_charts?: boolean;
+            /**
+             * Format: date-time
+             * @description When the person was removed from the account. Absent for anyone who
+             *     hasn't been.
+             */
+            tombstoned_at?: string;
+            out_of_office?: components["schemas"]["PersonOutOfOffice"];
         };
         PersonCompany: {
             /** Format: int64 */
             id: number;
             /** Format: password */
             name: string;
+        };
+        /**
+         * @description The days a person is away, as short display strings (`"Sep 01"`), with no
+         *     year. They are not ISO 8601 dates, whatever BC3's people docs say: BC3
+         *     renders them with `l(date, format: :short)`. Show them as they are.
+         *     `GetOutOfOffice` answers ISO 8601, but only for yourself or someone whose
+         *     dates you may edit; for anyone else it is a 403.
+         */
+        PersonOutOfOffice: {
+            /** @description First day away. */
+            start_date?: string;
+            /** @description Last day away. */
+            end_date?: string;
+            /** @description First day back: the day after `end_date`. */
+            back_on_date?: string;
         };
         /**
          * @description A Ping: a private conversation between people, held in its own bucket with
@@ -9057,12 +9208,39 @@ export interface components {
             parent_id?: number;
         };
         RepositionTodolistGroupRequestContent: {
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description 1-based index among the list's groups
+             */
             position: number;
+            /**
+             * Format: int64
+             * @description A to-do list in the same project to move the group into instead of the list
+             *     that holds it. Omitted, the group stays in its list. 422 when it isn't one.
+             *     An archived list answers 204 too, and the group isn't moved.
+             */
+            parent_id?: number;
         };
         RepositionTodolistRequestContent: {
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description 1-based index among the lists `show_completed` counts, the moved list left out
+             */
             position: number;
+            /**
+             * @description Which lists `position` counts: true counts every list, completed ones
+             *     included. Omitted or false, it counts only incomplete lists. (Omitted on a
+             *     request that carries a web session's cookie, it follows that session's "show
+             *     completed lists" setting.)
+             */
+            show_completed?: boolean;
+            /**
+             * Format: int64
+             * @description The to-do set, or a to-do list, in the same project to move the list under
+             *     instead of its current parent. Omitted, the list stays where it is. 422 when
+             *     it is neither. An archived list answers 204 too, and nothing moves.
+             */
+            parent_id?: number;
         };
         RepositionToolRequestContent: {
             /** Format: int32 */
@@ -10894,11 +11072,25 @@ export interface components {
             person_id?: number;
         };
         UpdateTimesheetEntryResponseContent: components["schemas"]["TimesheetEntry"];
+        UpdateTodolistGroupRequestContent: {
+            /** @description The group's color: white, red, orange, yellow, green, blue, aqua, purple, gray, pink or brown, or "" to clear it. Anything else is a 422. */
+            color: string;
+            /** @description The group's new name. Omitted, the name and description stay as they are. Sent, it erases the group's description. */
+            name?: string;
+        };
+        UpdateTodolistGroupResponseContent: components["schemas"]["Todolist"];
         UpdateTodolistOrGroupRequestContent: {
             /** @description Name (required for a to-do list and for a group alike) - presence-validated server-side, so omitting it is a 422, not a preserve */
             name: string;
             /** @description Description (rich text HTML) - writable for a todolist group as well as a todolist, and omitting it clears it either way */
             description?: string;
+            /**
+             * @description true plots the list on the project's hill chart, false takes it off, and
+             *     omitting it leaves the list as it is. Write-only: no response says whether
+             *     a list is tracked. Ignored for a group, and where there is no hill chart or
+             *     one the caller can't change.
+             */
+            track_todolist?: boolean;
         };
         UpdateTodolistOrGroupResponseContent: components["schemas"]["Todolist"];
         UpdateToolRequestContent: {
@@ -13735,6 +13927,90 @@ export interface operations {
             };
         };
     };
+    UpdateTodolistGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The project that holds the group. */
+                bucketId: number;
+                /** @description The to-do list that holds the group. */
+                todolistId: number;
+                groupId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateTodolistGroupRequestContent"];
+            };
+        };
+        responses: {
+            /** @description UpdateTodolistGroup 200 response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdateTodolistGroupResponseContent"];
+                };
+            };
+            /** @description UnauthorizedError 401 response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnauthorizedErrorResponseContent"];
+                };
+            };
+            /** @description ForbiddenError 403 response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenErrorResponseContent"];
+                };
+            };
+            /** @description NotFoundError 404 response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundErrorResponseContent"];
+                };
+            };
+            /** @description ValidationError 422 response */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationErrorResponseContent"];
+                };
+            };
+            /** @description RateLimitError 429 response */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RateLimitErrorResponseContent"];
+                };
+            };
+            /** @description InternalServerError 500 response */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InternalServerErrorResponseContent"];
+                };
+            };
+        };
+    };
     ListTodosetTodos: {
         parameters: {
             query?: {
@@ -14159,6 +14435,71 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WebhookLimitErrorResponseContent"];
+                };
+            };
+        };
+    };
+    JoinProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description JoinProject 201 response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description UnauthorizedError 401 response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnauthorizedErrorResponseContent"];
+                };
+            };
+            /** @description ForbiddenError 403 response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenErrorResponseContent"];
+                };
+            };
+            /** @description NotFoundError 404 response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundErrorResponseContent"];
+                };
+            };
+            /** @description RateLimitError 429 response */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RateLimitErrorResponseContent"];
+                };
+            };
+            /** @description InternalServerError 500 response */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InternalServerErrorResponseContent"];
                 };
             };
         };
@@ -32583,6 +32924,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ForbiddenErrorResponseContent"];
+                };
+            };
+            /** @description NotFoundError 404 response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundErrorResponseContent"];
                 };
             };
             /** @description ValidationError 422 response */

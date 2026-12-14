@@ -36,7 +36,7 @@ export interface MetadataOutput {
 const metadata: MetadataOutput = {
   "$schema": "https://basecamp.com/schemas/sdk-metadata.json",
   "version": "1.0.0",
-  "generated": "2026-12-13T09:48:04.821Z",
+  "generated": "2026-12-14T03:19:43.610Z",
   "operations": {
     "GetAccount": {
       "retry": {
@@ -532,6 +532,20 @@ const metadata: MetadataOutput = {
         "natural": true
       }
     },
+    "UpdateTodolistGroup": {
+      "retry": {
+        "maxAttempts": 3,
+        "baseDelayMs": 1000,
+        "backoff": "exponential",
+        "retryOn": [
+          429,
+          503
+        ]
+      },
+      "idempotent": {
+        "natural": true
+      }
+    },
     "ListTodosetTodos": {
       "retry": {
         "maxAttempts": 3,
@@ -600,6 +614,17 @@ const metadata: MetadataOutput = {
     "CreateWebhook": {
       "retry": {
         "maxAttempts": 2,
+        "baseDelayMs": 1000,
+        "backoff": "exponential",
+        "retryOn": [
+          429,
+          503
+        ]
+      }
+    },
+    "JoinProject": {
+      "retry": {
+        "maxAttempts": 3,
         "baseDelayMs": 1000,
         "backoff": "exponential",
         "retryOn": [

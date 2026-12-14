@@ -497,7 +497,7 @@ export interface BasecampClientOptions {
   executor?: RequestExecutor;
 }
 
-export const VERSION = "0.48.1";
+export const VERSION = "0.49.0";
 export const API_VERSION = "2026-11-29";
 const DEFAULT_USER_AGENT = `basecamp-sdk-ts/${VERSION} (api:${API_VERSION})`;
 
@@ -1570,7 +1570,7 @@ export function normalizeUrlPath(url: string): string {
   // Note: Some paths have context-dependent placeholders, but we use consistent
   // placeholders that match our PATH_TO_OPERATION entries
   const idMapping: Record<string, string> = {
-    buckets: "{bucketId}",  // every bucket-scoped route names it {bucketId}
+    buckets: "{bucketId}",  // every bucket-scoped route but admissions (below) names it {bucketId}
     projects: "{projectId}",
     templates: "{templateId}",
     card_tables: "{cardTableId}",
@@ -1649,6 +1649,9 @@ export function normalizeUrlPath(url: string): string {
       // First numeric segment is always the accountId
       if (isFirstSegment) {
         normalized.push("{accountId}");
+      } else if (prevSegment === "buckets" && segments[i + 1] === "admissions") {
+        // Only a project has admissions, so JoinProject names its bucket {projectId}.
+        normalized.push("{projectId}");
       } else {
         const placeholder = prevSegment ? idMapping[prevSegment] : undefined;
         normalized.push(placeholder ?? "{id}");

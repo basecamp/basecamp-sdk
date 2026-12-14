@@ -911,5 +911,358 @@
       "error-mapping",
       "limit-exceeded"
     ]
+  },
+  {
+    "name": "create-upload publishes a staged attachment",
+    "description": "CreateUpload makes a staged attachment an upload in the vault: one POST, naming it by attachable_sgid. visible_to_clients reaches the wire even when false.",
+    "operation": "CreateUpload",
+    "method": "POST",
+    "path": "/vaults/{vaultId}/uploads.json",
+    "pathParams": {
+      "vaultId": 1069479098
+    },
+    "requestBody": {
+      "attachable_sgid": "BAh7CEkiCGdpZAY6BkVUSSIrZ2lkOi8vYmMzL0F0dGFjaG1lbnQvMTA0NjYyODUxMw--f4fec6f98ff48e45ceb144416a3a68234452a864",
+      "description": "<div>Company logo</div>",
+      "base_name": "logo",
+      "visible_to_clients": false
+    },
+    "mockResponses": [
+      {
+        "status": 201,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "id": 1069479400,
+          "status": "active",
+          "visible_to_clients": false,
+          "created_at": "2022-11-22T08:35:00.000Z",
+          "updated_at": "2022-11-22T08:35:00.000Z",
+          "title": "logo.png",
+          "inherits_status": true,
+          "type": "Upload",
+          "url": "https://3.basecampapi.com/999999999/buckets/2085958500/uploads/1069479400.json",
+          "app_url": "https://3.basecamp.com/999999999/buckets/2085958500/uploads/1069479400",
+          "bookmark_url": "https://3.basecampapi.com/999999999/my/bookmarks/BAh7CEkiCGdpZAY6BkVUSSIuZ2lkOi8vYmMzL1JlY29yZGluZy8xMDY5NDc5NDAwP2V4cGlyZXNfaW4GOwBUSSIMcHVycG9zZQY7AFRJIg1yZWFkYWJsZQY7AFRJIg9leHBpcmVzX2F0BjsAVDA=--abcd1234.json",
+          "subscription_url": "https://3.basecampapi.com/999999999/buckets/2085958500/recordings/1069479400/subscription.json",
+          "comments_count": 1,
+          "comments_url": "https://3.basecampapi.com/999999999/buckets/2085958500/recordings/1069479400/comments.json",
+          "position": 1,
+          "parent": {
+            "id": 1069479098,
+            "title": "Docs & Files",
+            "type": "Vault",
+            "url": "https://3.basecampapi.com/999999999/buckets/2085958500/vaults/1069479098.json",
+            "app_url": "https://3.basecamp.com/999999999/buckets/2085958500/vaults/1069479098"
+          },
+          "bucket": {
+            "id": 2085958500,
+            "name": "The Leto Laptop",
+            "type": "Project"
+          },
+          "creator": {
+            "id": 1049715915,
+            "attachable_sgid": "BAh7CEkiCGdpZAY6BkVUSSIrZ2lkOi8vYmMzL1BlcnNvbi8xMDQ5NzE1OTE1P2V4cGlyZXNfaW4GOwBUSSIMcHVycG9zZQY7AFRJIg9hdHRhY2hhYmxlBjsAVEkiD2V4cGlyZXNfYXQGOwBUMA==--abcd1234",
+            "name": "Victor Cooper",
+            "email_address": "victor@honchodesign.com",
+            "personable_type": "User",
+            "title": "Chief Strategist",
+            "bio": "Don't let your dreams be dreams",
+            "location": "Chicago, IL",
+            "created_at": "2022-11-22T08:23:21.000Z",
+            "updated_at": "2022-11-22T08:23:21.000Z",
+            "admin": true,
+            "owner": true,
+            "client": false,
+            "employee": true,
+            "time_zone": "America/Chicago",
+            "avatar_url": "https://3.basecamp-static.com/195539477/people/BAhpBMpkkT4=--5520caeec1845b5a20c5b41d2c9de6578bcbb83d/avatar?v=1",
+            "can_manage_projects": true,
+            "can_manage_people": true
+          },
+          "description": "Company logo in high resolution",
+          "content_type": "image/png",
+          "byte_size": 245678,
+          "width": 1024,
+          "height": 768,
+          "download_url": "https://3.basecampapi.com/999999999/blobs/abcd1234/download/logo.png",
+          "filename": "logo.png",
+          "description_attachments": []
+        }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "noError"
+      },
+      {
+        "type": "requestCount",
+        "expected": 1
+      },
+      {
+        "type": "requestMethod",
+        "expected": "POST"
+      },
+      {
+        "type": "requestPath",
+        "expected": "/999/vaults/1069479098/uploads.json"
+      },
+      {
+        "type": "requestBody",
+        "expected": {
+          "attachable_sgid": "BAh7CEkiCGdpZAY6BkVUSSIrZ2lkOi8vYmMzL0F0dGFjaG1lbnQvMTA0NjYyODUxMw--f4fec6f98ff48e45ceb144416a3a68234452a864",
+          "description": "<div>Company logo</div>",
+          "base_name": "logo",
+          "visible_to_clients": false
+        }
+      },
+      {
+        "type": "responseBody",
+        "path": "id",
+        "expected": 1069479400
+      },
+      {
+        "type": "responseBody",
+        "path": "filename",
+        "expected": "logo.png"
+      }
+    ],
+    "tags": [
+      "uploads",
+      "write",
+      "publish"
+    ]
+  },
+  {
+    "name": "create-upload 404 keeps its status",
+    "description": "On a first request a 404 is a bad attachable_sgid or vault. On a retry after a lost answer it leaves the first request's outcome unknown: bc3 publishes one staged attachment once and answers the second request 404 (basecamp/bc3#14934). A caller tells the two apart only by what it sent before, so the error must reach it as a 404, after one attempt.",
+    "operation": "CreateUpload",
+    "method": "POST",
+    "path": "/vaults/{vaultId}/uploads.json",
+    "pathParams": {
+      "vaultId": 1069479098
+    },
+    "requestBody": {
+      "attachable_sgid": "BAh7CEkiCGdpZAY6BkVUSSIrZ2lkOi8vYmMzL0F0dGFjaG1lbnQvMTA0NjYyODUxMw--f4fec6f98ff48e45ceb144416a3a68234452a864",
+      "description": "<div>Company logo</div>",
+      "base_name": "logo",
+      "visible_to_clients": false
+    },
+    "mockResponses": [
+      {
+        "status": 404,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "status": 404,
+          "error": "Not Found"
+        }
+      },
+      {
+        "status": 201,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "id": 1069479400
+        }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 1
+      },
+      {
+        "type": "errorCode",
+        "expected": "not_found"
+      },
+      {
+        "type": "errorField",
+        "path": "httpStatus",
+        "expected": 404
+      },
+      {
+        "type": "errorField",
+        "path": "retryable",
+        "expected": false
+      }
+    ],
+    "tags": [
+      "uploads",
+      "write",
+      "publish",
+      "error-mapping"
+    ]
+  },
+  {
+    "name": "create-upload 507 is limit_exceeded and keeps its status",
+    "description": "bc3 checks the storage limit before anything else, so a retry after a lost answer can get 507 whether or not the first request saved its upload (basecamp/bc3#14934). It must reach the caller as a 507, not a generic retryable server error, after one attempt.",
+    "operation": "CreateUpload",
+    "method": "POST",
+    "path": "/vaults/{vaultId}/uploads.json",
+    "pathParams": {
+      "vaultId": 1069479098
+    },
+    "requestBody": {
+      "attachable_sgid": "BAh7CEkiCGdpZAY6BkVUSSIrZ2lkOi8vYmMzL0F0dGFjaG1lbnQvMTA0NjYyODUxMw--f4fec6f98ff48e45ceb144416a3a68234452a864",
+      "description": "<div>Company logo</div>",
+      "base_name": "logo",
+      "visible_to_clients": false
+    },
+    "mockResponses": [
+      {
+        "status": 507,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "error": "The storage limit for this account has been reached."
+        }
+      },
+      {
+        "status": 201,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "id": 1069479400
+        }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 1
+      },
+      {
+        "type": "errorCode",
+        "expected": "limit_exceeded"
+      },
+      {
+        "type": "errorField",
+        "path": "httpStatus",
+        "expected": 507
+      },
+      {
+        "type": "errorField",
+        "path": "retryable",
+        "expected": false
+      },
+      {
+        "type": "errorMessage",
+        "expected": "storage limit"
+      }
+    ],
+    "tags": [
+      "uploads",
+      "write",
+      "publish",
+      "error-mapping",
+      "limit-exceeded"
+    ]
+  },
+  {
+    "name": "create-upload is attempted once on 503",
+    "description": "Publishing carries no idempotency flag, so Gate 2 stops the SDK resending it on a 503, though the operation's retry_on names that status. The 201 queued behind it must go unread: a resend would report a success the caller was never told is a second request.",
+    "operation": "CreateUpload",
+    "method": "POST",
+    "path": "/vaults/{vaultId}/uploads.json",
+    "pathParams": {
+      "vaultId": 1069479098
+    },
+    "requestBody": {
+      "attachable_sgid": "BAh7CEkiCGdpZAY6BkVUSSIrZ2lkOi8vYmMzL0F0dGFjaG1lbnQvMTA0NjYyODUxMw--f4fec6f98ff48e45ceb144416a3a68234452a864",
+      "description": "<div>Company logo</div>",
+      "base_name": "logo",
+      "visible_to_clients": false
+    },
+    "configOverrides": {
+      "maxRetries": 3
+    },
+    "mockResponses": [
+      {
+        "status": 503
+      },
+      {
+        "status": 201,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "id": 1069479400
+        }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 1
+      },
+      {
+        "type": "statusCode",
+        "expected": 503
+      }
+    ],
+    "tags": [
+      "uploads",
+      "write",
+      "publish",
+      "no-retry",
+      "post"
+    ]
+  },
+  {
+    "name": "create-upload is attempted once when the answer is lost",
+    "description": "The connection drops before the answer arrives, so the upload may or may not have been saved. The SDK surfaces that as a network error and sends nothing more; whether to retry with the same attachable_sgid is the caller's decision. The 201 queued behind it must go unread.",
+    "operation": "CreateUpload",
+    "method": "POST",
+    "path": "/vaults/{vaultId}/uploads.json",
+    "pathParams": {
+      "vaultId": 1069479098
+    },
+    "requestBody": {
+      "attachable_sgid": "BAh7CEkiCGdpZAY6BkVUSSIrZ2lkOi8vYmMzL0F0dGFjaG1lbnQvMTA0NjYyODUxMw--f4fec6f98ff48e45ceb144416a3a68234452a864",
+      "description": "<div>Company logo</div>",
+      "base_name": "logo",
+      "visible_to_clients": false
+    },
+    "configOverrides": {
+      "maxRetries": 3
+    },
+    "mockResponses": [
+      {
+        "networkError": true
+      },
+      {
+        "status": 201,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "id": 1069479400
+        }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 1
+      },
+      {
+        "type": "errorType",
+        "expected": "network"
+      }
+    ],
+    "tags": [
+      "uploads",
+      "write",
+      "publish",
+      "network",
+      "no-retry",
+      "post"
+    ]
   }
 ]

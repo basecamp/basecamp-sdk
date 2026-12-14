@@ -80,6 +80,7 @@ service Basecamp {
     UnarchiveProject,
     ListRecentProjects,
     RecordProjectVisit,
+    JoinProject,
     ListProjectsDirectory,
     GetHome,
     UpdateProjectWallpaper,
@@ -108,6 +109,7 @@ service Basecamp {
     RepositionTodolist,
     ListTodolistGroups,
     CreateTodolistGroup,
+    UpdateTodolistGroup,
     RepositionTodolistGroup,
     UngroupTodolistGroup,
 
@@ -1000,6 +1002,57 @@ structure RecordProjectVisitInput {
 }
 
 structure RecordProjectVisitOutput {}
+
+/// Join the current person to an all-access project. A 302 error means they're already on it.
+///
+/// Returns 201 Created with no body. The API counterpart of opening an
+/// all-access project in the web app and joining it; UpdateProjectAccess, by
+/// contrast, grants or revokes access for the people it names.
+///
+/// The project's `admissions` policy decides who may join: `team` admits the
+/// account's team (not clients) and its agents, `employee` the team members and
+/// agents who belong to the account's own company, and `invite` only account
+/// owners. An agent's own token joins as a person does, and a personal agent
+/// joins only a project its boss is already on; a token a person delegated to
+/// an agent acts as that person.
+///
+/// A project that doesn't exist, or whose policy doesn't admit the current
+/// person, answers 404. The policy is checked first, so that includes people
+/// who already have access but aren't admitted by it, such as a client. When
+/// the policy admits the person and they already have access, nothing changes
+/// and Basecamp answers `302 Found` to the project instead of 201. No SDK
+/// follows a write's redirect, so every SDK raises an API error carrying 302
+/// (in a browser, TypeScript's carries no status: the browser hides it). Read
+/// that 302 as already joined: the person is on the project.
+///
+/// ListProjects lists only projects the person already has access to. Find one
+/// to join with ListProjectsDirectory, whose `can_join` marks them. An owner
+/// who isn't yet on an `invite` project gets 403 from GetProject, with
+/// `admission_url` and `admission_method` in the body naming this operation.
+/// Reading a project, or most resources in one, that the person could join
+/// joins them as this operation does, without subscribing them.
+///
+/// Not retried on 429 or 503: after a join whose 201 was lost, a replay
+/// answers the 302, so it would report a join that worked as an error.
+@basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
+@http(method: "POST", uri: "/{accountId}/buckets/{projectId}/admissions.json", code: 201)
+operation JoinProject {
+  input: JoinProjectInput
+  output: JoinProjectOutput
+  errors: [NotFoundError, UnauthorizedError, ForbiddenError, RateLimitError, InternalServerError]
+}
+
+structure JoinProjectInput {
+  @required
+  @httpLabel
+  accountId: AccountId
+
+  @required
+  @httpLabel
+  projectId: ProjectId
+}
+
+structure JoinProjectOutput {}
 
 /// List the project directory: every project the current user can see in the
 /// account, including all-access projects they have not joined, alphabetical
@@ -2262,6 +2315,11 @@ structure CreateTodolistInput {
   description: TodolistDescription
 
   visible_to_clients: Boolean
+
+  /// true plots the new list on the project's hill chart. Omitted, the list is
+  /// not tracked. Ignored where there is no hill chart, or one the caller can't
+  /// change. The response doesn't say whether the list is tracked.
+  track_todolist: Boolean
 }
 
 structure CreateTodolistOutput {
@@ -2277,6 +2335,8 @@ structure CreateTodolistOutput {
 /// writable field omitted from the request is cleared server-side (a request that
 /// omits description erases the description). name is required - it is
 /// presence-validated on the model, so a request without it is rejected.
+/// track_todolist is the one exception: it is an instruction about the hill
+/// chart rather than part of the list, so omitting it changes nothing.
 /// To set some fields while preserving the rest, use the SDK's merge-safe
 /// update or edit methods, which GET the current list and PUT the full
 /// representation back. Those read-modify-write helpers are not atomic:
@@ -2285,7 +2345,7 @@ structure CreateTodolistOutput {
 @idempotent
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @basecampIdempotent(natural: true)
-@basecampWriteSemantics(mode: "replace", clearsOmitted: true)
+@basecampWriteSemantics(mode: "replace", clearsOmitted: true, preservedOnOmission: ["track_todolist"])
 @http(method: "PUT", uri: "/{accountId}/todolists/{id}")
 operation UpdateTodolistOrGroup {
   input: UpdateTodolistOrGroupInput
@@ -2308,6 +2368,12 @@ structure UpdateTodolistOrGroupInput {
 
   /// Description (rich text HTML) - writable for a todolist group as well as a todolist, and omitting it clears it either way
   description: TodolistDescription
+
+  /// true plots the list on the project's hill chart, false takes it off, and
+  /// omitting it leaves the list as it is. Write-only: no response says whether
+  /// a list is tracked. Ignored for a group, and where there is no hill chart or
+  /// one the caller can't change.
+  track_todolist: Boolean
 }
 
 structure UpdateTodolistOrGroupOutput {
@@ -2315,9 +2381,18 @@ structure UpdateTodolistOrGroupOutput {
   result: Todolist
 }
 
-/// Reposition a to-do list within its to-do set.
-/// position is the 1-based index among the to-do lists the caller can see; the server
-/// translates it relative to loose to-dos and hidden completed lists. Shifts siblings.
+/// Reposition a to-do list within its to-do set, or move it under another parent
+/// in the same project. Shifts siblings.
+///
+/// `position` is 1-based, and `show_completed` says which lists it counts.
+/// Leave `show_completed` out and it counts only the incomplete lists: a caller
+/// that shows completed lists too, and counts them, has to send `true` or the
+/// list lands lower than asked.
+///
+/// `parent_id` names the project's to-do set or one of its to-do lists to move the
+/// list under, as a group in the second case. Lists nest one level deep, so a list
+/// that has groups can't go under another list, and nothing can go under a group:
+/// both answer 422.
 @idempotent
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @basecampIdempotent(natural: true)
@@ -2337,15 +2412,29 @@ structure RepositionTodolistInput {
   @httpLabel
   todolistId: TodolistId
 
+  /// 1-based index among the lists `show_completed` counts, the moved list left out
   @required
   position: Integer
+
+  /// Which lists `position` counts: true counts every list, completed ones
+  /// included. Omitted or false, it counts only incomplete lists. (Omitted on a
+  /// request that carries a web session's cookie, it follows that session's "show
+  /// completed lists" setting.)
+  show_completed: Boolean
+
+  /// The to-do set, or a to-do list, in the same project to move the list under
+  /// instead of its current parent. Omitted, the list stays where it is. 422 when
+  /// it is neither. An archived list answers 204 too, and nothing moves.
+  parent_id: TodolistId
 }
 
 structure RepositionTodolistOutput {}
 
 // ===== Todolist Group Operations =====
-// Note: GetTodolistGroup and UpdateTodolistGroup are consolidated into
-// GetTodolistOrGroup and UpdateTodolistOrGroup above (polymorphic endpoints)
+// Note: a group is read through GetTodolistOrGroup and its name and description
+// are written through UpdateTodolistOrGroup above (polymorphic endpoints).
+// UpdateTodolistGroup below is the group's own route, the only one that writes
+// its color.
 // TrashTodolist and TrashTodolistGroup use generic TrashRecording operation
 // Every group projection is a Todolist: BC3 renders groups through
 // todolists/_todolist.json.jbuilder, so there is one response shape here.
@@ -2403,6 +2492,9 @@ structure CreateTodolistGroupInput {
 
   @required
   name: TodolistGroupName
+
+  /// The group's color: white, red, orange, yellow, green, blue, aqua, purple, gray, pink or brown. Anything else is a 422.
+  color: String
 }
 
 structure CreateTodolistGroupOutput {
@@ -2410,7 +2502,60 @@ structure CreateTodolistGroupOutput {
   group: Todolist
 }
 
-/// Reposition a todolist group
+/// Set a to-do list group's color, and optionally its name, on the group's own route.
+///
+/// The server sets the color from every request, so one without `color` clears it.
+/// That makes `color` required here: send the group's current color to keep it, or
+/// "" to clear it.
+///
+/// Sending only `color` leaves the name and description alone. Sending `name` too
+/// erases the group's description, which this route can't carry. To rename a group
+/// and keep its description, use the merge-safe update of the to-do lists service,
+/// which takes a group's ID and never touches its color.
+@idempotent
+@basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
+@basecampIdempotent(natural: true)
+@http(method: "PUT", uri: "/{accountId}/buckets/{bucketId}/todolists/{todolistId}/groups/{groupId}")
+operation UpdateTodolistGroup {
+  input: UpdateTodolistGroupInput
+  output: UpdateTodolistGroupOutput
+  errors: [NotFoundError, ValidationError, UnauthorizedError, ForbiddenError, RateLimitError, InternalServerError]
+}
+
+structure UpdateTodolistGroupInput {
+  @required
+  @httpLabel
+  accountId: AccountId
+
+  /// The project that holds the group.
+  @required
+  @httpLabel
+  bucketId: ProjectId
+
+  /// The to-do list that holds the group.
+  @required
+  @httpLabel
+  todolistId: TodolistId
+
+  @required
+  @httpLabel
+  groupId: TodolistGroupId
+
+  /// The group's color: white, red, orange, yellow, green, blue, aqua, purple, gray, pink or brown, or "" to clear it. Anything else is a 422.
+  @required
+  color: String
+
+  /// The group's new name. Omitted, the name and description stay as they are. Sent, it erases the group's description.
+  name: TodolistGroupName
+}
+
+structure UpdateTodolistGroupOutput {
+
+  group: Todolist
+}
+
+/// Reposition a to-do list group within its list, or move it to another list in
+/// the same project with `parent_id`
 @idempotent
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @basecampIdempotent(natural: true)
@@ -2430,8 +2575,14 @@ structure RepositionTodolistGroupInput {
   @httpLabel
   groupId: TodolistGroupId
 
+  /// 1-based index among the list's groups
   @required
   position: Integer
+
+  /// A to-do list in the same project to move the group into instead of the list
+  /// that holds it. Omitted, the group stays in its list. 422 when it isn't one.
+  /// An archived list answers 204 too, and the group isn't moved.
+  parent_id: TodolistId
 }
 
 structure RepositionTodolistGroupOutput {}
@@ -2702,6 +2853,31 @@ structure Person {
   can_ping: Boolean
   can_access_timesheet: Boolean
   can_access_hill_charts: Boolean
+
+  /// When the person was removed from the account. Absent for anyone who
+  /// hasn't been.
+  tombstoned_at: ISO8601Timestamp
+
+  /// The person's dates away, sent only on the days they are out of office.
+  /// Absence doesn't mean the person is in: some responses carry an
+  /// abbreviated person, which never has it.
+  out_of_office: PersonOutOfOffice
+}
+
+/// The days a person is away, as short display strings (`"Sep 01"`), with no
+/// year. They are not ISO 8601 dates, whatever BC3's people docs say: BC3
+/// renders them with `l(date, format: :short)`. Show them as they are.
+/// `GetOutOfOffice` answers ISO 8601, but only for yourself or someone whose
+/// dates you may edit; for anyone else it is a 403.
+structure PersonOutOfOffice {
+  /// First day away.
+  start_date: String
+
+  /// Last day away.
+  end_date: String
+
+  /// First day back: the day after `end_date`.
+  back_on_date: String
 }
 
 structure PersonCompany {
@@ -3835,12 +4011,40 @@ structure GetUploadOutput {
 }
 
 /// Create a new upload in a vault
+///
+/// Publishes a staged attachment, named by `attachable_sgid`, as an upload. The
+/// SDK doesn't resend it after a lost answer or a 5xx, so after either the
+/// upload may or may not have been saved, and what to do next is the caller's
+/// decision.
+///
+/// Sending it again with the same `attachable_sgid` is safe: since BC3 #14934
+/// (6699d5c), publishing the same staged attachment again never creates a
+/// second upload, even while the first request is still running. That covers
+/// one staged attachment, not one file staged twice. A server from before it
+/// can save both when the two requests overlap.
+///
+/// A retry's `201` means the first request saved nothing and this one did.
+///
+/// A retry's `404` leaves it unknown: the first request probably saved its
+/// upload, which uses up the attachment, but a bad `attachable_sgid` answers
+/// the same.
+///
+/// A retry's `507` leaves it unknown too: the storage limit is checked first,
+/// so this says nothing about the first request, whose upload may be what
+/// reached the limit.
+///
+/// A retry that lands just as the first request finishes can also get a 5xx;
+/// send it again. After a `404` or `507`, look for the upload with
+/// `ListUploads`, but its absence is no proof that nothing was saved: the list
+/// can lag a new upload by a few seconds, and the first request may still be
+/// finishing. Don't stage the file again to retry: that makes a new
+/// `attachable_sgid`, and publishing it can create a second upload.
 @basecampRetry(maxAttempts: 2, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @http(method: "POST", uri: "/{accountId}/vaults/{vaultId}/uploads.json", code: 201)
 operation CreateUpload {
   input: CreateUploadInput
   output: CreateUploadOutput
-  errors: [ValidationError, StorageLimitError, UnauthorizedError, ForbiddenError, RateLimitError, InternalServerError]
+  errors: [NotFoundError, ValidationError, StorageLimitError, UnauthorizedError, ForbiddenError, RateLimitError, InternalServerError]
 }
 
 structure CreateUploadInput {

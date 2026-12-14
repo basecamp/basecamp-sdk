@@ -2111,7 +2111,7 @@ function recordingInstant(value: unknown): string {
  * IGNORES and typing it here would refuse a body the reference accepts; and a
  * person's id is `FlexibleInt64` there against a plain `int64` here.
  *
- * `created_at` / `updated_at` are `*time.Time` in Go: a non-string fails on
+ * `created_at` / `updated_at` / `tombstoned_at` are `*time.Time` in Go: a non-string fails on
  * both sides, and a string that is not RFC 3339 fails only there. That residue
  * is declared rather than closed, alongside the recording's own unread
  * top-level fields.
@@ -2128,6 +2128,7 @@ const PERSON_STRING_FIELDS = [
   "tagline",
   "time_zone",
   "title",
+  "tombstoned_at",
   "updated_at",
 ] as const;
 
@@ -2142,6 +2143,9 @@ const PERSON_BOOL_FIELDS = [
   "employee",
   "owner",
 ] as const;
+
+/** The fields of a person's `out_of_office`: `PersonOutOfOffice`, all strings. */
+const OUT_OF_OFFICE_STRING_FIELDS = ["back_on_date", "end_date", "start_date"] as const;
 
 const PARENT_STRING_FIELDS = ["title", "type", "url", "app_url"] as const;
 
@@ -2199,6 +2203,21 @@ function memberCompany(member: Record<string, unknown>, what: string): void {
   const fields = company as Record<string, unknown>;
   wireInteger(fields["id"], `${what} company`, RECORDING_HINT);
   memberString(fields, "name", `${what} company`);
+}
+
+/** A person's `out_of_office`: `PersonOutOfOffice`, three display strings. */
+function memberOutOfOffice(member: Record<string, unknown>, what: string): void {
+  const away = member["out_of_office"];
+  if (away === undefined || away === null) return;
+  if (typeof away !== "object" || Array.isArray(away)) {
+    throw Errors.apiError(
+      truncateErrorMessage(`${what} out_of_office is ${describeWireValue(away)} rather than an object`),
+      undefined,
+      { retryable: false, hint: "the response is malformed; the recording cannot be summarized from it" },
+    );
+  }
+  const fields = away as Record<string, unknown>;
+  for (const field of OUT_OF_OFFICE_STRING_FIELDS) memberString(fields, field, `${what} out_of_office`);
 }
 
 /**
@@ -2334,7 +2353,7 @@ function boundedPersonId(parsed: bigint, raw: unknown, what: string): number {
  * body before any composite sees it:
  *
  *   - the three `flexiblePersonId` names: a `7.0` this runtime cannot see, a
- *     person's `created_at` / `updated_at` checked for type and not parsed, and
+ *     person's three timestamps checked for type and not parsed, and
  *     an id past 2^53 it cannot hold;
  *   - `9223372036854775807` as a parent or bucket id, which `wireInteger` in the
  *     two arms below refuses for the same parse reason;
@@ -2370,6 +2389,7 @@ function nestedIdentity<T>(value: T, what: string, kind: NestedKind, parentHasBu
       for (const field of PERSON_STRING_FIELDS) memberString(member, field, what);
       for (const field of PERSON_BOOL_FIELDS) memberBool(member, field, what);
       memberCompany(member, what);
+      memberOutOfOffice(member, what);
       // Absent is the zero value and is NOT invented — the reference emits a
       // whole struct and this tier emits the object it was given, so writing an
       // id in would be half a decode in the other direction.

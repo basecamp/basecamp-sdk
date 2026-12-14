@@ -36,7 +36,7 @@ interface TodolistsApi {
         throw NotImplementedError("TodolistsApi.replace is not faked: override it in your fake")
 
     /**
-     * Reposition a to-do list within its to-do set.
+     * Reposition a to-do list within its to-do set, or move it under another parent
      * @param todolistId The todolist ID
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
@@ -135,6 +135,7 @@ open class TodolistsService(client: AccountClient) : BaseService(client), Todoli
             httpPut("/todolists/${id}.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("name", kotlinx.serialization.json.JsonPrimitive(body.name))
                 body.description?.let { put("description", kotlinx.serialization.json.JsonPrimitive(it)) }
+                body.trackTodolist?.let { put("track_todolist", kotlinx.serialization.json.JsonPrimitive(it)) }
             }), operationName = info.operation)
         }) { body ->
             json.decodeFromString<Todolist>(body)
@@ -142,7 +143,7 @@ open class TodolistsService(client: AccountClient) : BaseService(client), Todoli
     }
 
     /**
-     * Reposition a to-do list within its to-do set.
+     * Reposition a to-do list within its to-do set, or move it under another parent
      * @param todolistId The todolist ID
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
@@ -159,6 +160,8 @@ open class TodolistsService(client: AccountClient) : BaseService(client), Todoli
         request(info, requestOptions, {
             httpPut("/todosets/todolists/${todolistId}/position.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("position", kotlinx.serialization.json.JsonPrimitive(body.position))
+                body.showCompleted?.let { put("show_completed", kotlinx.serialization.json.JsonPrimitive(it)) }
+                body.parentId?.let { put("parent_id", kotlinx.serialization.json.JsonPrimitive(it)) }
             }), operationName = info.operation)
         }) { Unit }
     }
@@ -247,6 +250,7 @@ open class TodolistsService(client: AccountClient) : BaseService(client), Todoli
                 put("name", kotlinx.serialization.json.JsonPrimitive(body.name))
                 body.description?.let { put("description", kotlinx.serialization.json.JsonPrimitive(it)) }
                 body.visibleToClients?.let { put("visible_to_clients", kotlinx.serialization.json.JsonPrimitive(it)) }
+                body.trackTodolist?.let { put("track_todolist", kotlinx.serialization.json.JsonPrimitive(it)) }
             }), operationName = info.operation)
         }) { body ->
             json.decodeFromString<Todolist>(body)

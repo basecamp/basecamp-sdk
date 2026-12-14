@@ -552,16 +552,19 @@ func TestReplaceTodolistGroupRequest_NameAlwaysMarshals(t *testing.T) {
 // compiling the moment the alias is respelled as a separate definition.
 var _ Todolist = TodolistGroup{}
 
-// TodolistGroupsService deliberately ships no merge-safe Update or Edit. This
-// pins the reason so the gap cannot be closed by accident, and so it reopens on
-// its own the moment the reason expires. The failure messages are written to be
-// read cold, months from now, by someone who has never seen this decision.
+// TodolistGroupsService deliberately ships no merge-safe composite. This pins the
+// reason so the gap cannot be closed by accident, and so it reopens on its own the
+// moment the reason expires. The failure messages are written to be read cold,
+// months from now, by someone who has never seen this decision.
 //
 // The reason is NOT data loss any more. Before #544 the group projection
 // modelled no description, so a composite reading through it would have PUT
 // back a zero value and erased the description on every call. TodolistGroup is
 // now an alias for Todolist and carries the field, so that hazard is gone. What
-// remains is a cross-SDK parity argument, which is smaller but still real.
+// remains is that Todolists().Update and Edit are already that composite.
+//
+// Update is not on the list: it is one request to the group's own route, for the
+// color, and TestTodolistGroupsService_Update pins that it reads nothing first.
 func TestTodolistGroupsService_ShipsNoMergeSafeComposite(t *testing.T) {
 	// The alias is load-bearing for the reason below: "todolists.Update already
 	// addresses the same route through the same projection" is only true while
@@ -586,29 +589,18 @@ note on TodolistGroupsService.Replace, and todolistFromGenerated serving both se
 	}
 
 	svc := reflect.PointerTo(reflect.TypeFor[TodolistGroupsService]())
-	for _, name := range []string{"Update", "Edit"} {
-		if _, ok := svc.MethodByName(name); ok {
-			t.Errorf(`TodolistGroupsService.%s exists, but this service deliberately ships no merge-safe composite.
+	if _, ok := svc.MethodByName("Edit"); ok {
+		t.Errorf(`TodolistGroupsService.Edit exists, but this service deliberately ships no merge-safe composite.
 
-The old reason — TodolistGroup modelled no description, so a composite would have read "" and
-PUT that back, erasing it on a full-replace endpoint — expired with #544. TodolistGroup is now
-an alias for Todolist and carries the field, so %s would be safe to build. It is still withheld
-for a different and smaller reason:
+PUT /{accountId}/todolists/{id}.json is one polymorphic route, and Todolists().Update and
+Todolists().Edit already address it through the very same projection, literally the same Go type.
+A group round-trips {name, description} through them correctly, with no type-sniffing. The other
+six SDKs spell a group's merge-safe write the same way, so an Edit here would exist in Go alone.
 
-  1. The other five SDKs (TypeScript, Ruby, Python, Kotlin, Swift) expose no group write at
-     all — their TodolistGroups surface is List/Create/Reposition. Go already diverges by
-     offering Replace; adding a composite on top would widen that asymmetry, not close a gap.
-  2. There is nothing to close. PUT /{accountId}/todolists/{id}.json is one polymorphic route, and
-     todolists.Update/Edit already address it through the very same projection — literally the
-     same Go type. A group round-trips {name, description} through them correctly, with no
-     type-sniffing. %s would be a sixth spelling of a composite that already works.
-
-Either remove %s, or land the cross-SDK group-write surface first and update SPEC section 5's
+Either remove Edit, or land the cross-SDK surface first and update SPEC section 5's
 "Go asymmetry" paragraph, the note on TodolistGroupsService.Replace, and this guard together.
 
-Context: #544 (flat-shape consolidation), #545 (the Todolists triad this guard came from).`,
-				name, name, name, name)
-		}
+Context: #544 (flat-shape consolidation), #545 (the Todolists triad this guard came from).`)
 	}
 	if _, ok := svc.MethodByName("Replace"); !ok {
 		t.Error(`expected TodolistGroupsService.Replace, the verbatim write this service does offer.
@@ -741,5 +733,114 @@ func TestTodolistGroupsService_Ungroup_NotFound(t *testing.T) {
 	apiErr, ok := errors.AsType[*Error](err)
 	if !ok || apiErr.Code != CodeNotFound {
 		t.Errorf("expected %s, got: %v", CodeNotFound, err)
+	}
+}
+
+// One PUT to the group's own route, with no read before it: a color alone must
+// not bring the name along, because BC3 rebuilds the group from a name and erases
+// its description.
+func TestTodolistGroupsService_Update(t *testing.T) {
+	cases := []struct {
+		name string
+		req  *UpdateTodolistGroupRequest
+		want map[string]any
+	}{
+		{"color alone", &UpdateTodolistGroupRequest{Color: Ptr("green")}, map[string]any{"color": "green"}},
+		{"cleared color", &UpdateTodolistGroupRequest{Color: Ptr("")}, map[string]any{"color": ""}},
+		{"blank name", &UpdateTodolistGroupRequest{Color: Ptr("green"), Name: Ptr("")}, map[string]any{"color": "green", "name": ""}},
+		{"name and color", &UpdateTodolistGroupRequest{Color: Ptr("green"), Name: Ptr("Phase 2")}, map[string]any{"color": "green", "name": "Phase 2"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			svc, reqs := testTodolistGroupsCaptureServer(t, loadTodolistGroupsFixture(t, "get.json"), nil)
+			group, err := svc.Update(context.Background(), 1, 2, 4, tc.req)
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if group.Name != "Phase 1" {
+				t.Errorf("expected the response's group, got %q", group.Name)
+			}
+			if len(*reqs) != 1 {
+				t.Fatalf("expected one request, got %v", *reqs)
+			}
+			req := (*reqs)[0]
+			if req.method != "PUT" || req.path != "/99999/buckets/1/todolists/2/groups/4.json" {
+				t.Errorf("unexpected request: %s %s", req.method, req.path)
+			}
+			if !reflect.DeepEqual(req.body, tc.want) {
+				t.Errorf("body = %v, want %v", req.body, tc.want)
+			}
+		})
+	}
+}
+
+// BC3 clears the color a request leaves out, so forgetting it is refused here
+// rather than sent.
+func TestTodolistGroupsService_UpdateRequiresColor(t *testing.T) {
+	svc, reqs := testTodolistGroupsCaptureServer(t, loadTodolistGroupsFixture(t, "get.json"), nil)
+	for _, req := range []*UpdateTodolistGroupRequest{nil, {}, {Name: Ptr("Phase 2")}} {
+		_, err := svc.Update(context.Background(), 1, 2, 4, req)
+		if apiErr, ok := errors.AsType[*Error](err); !ok || apiErr.Code != CodeUsage {
+			t.Errorf("expected a usage error for %+v, got %v", req, err)
+		}
+	}
+	if len(*reqs) != 0 {
+		t.Errorf("expected no requests, got %v", *reqs)
+	}
+}
+
+func TestTodolistGroupsService_Update_NotFound(t *testing.T) {
+	svc := testTodolistGroupsServer(t, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(404)
+	})
+	_, err := svc.Update(context.Background(), 1, 2, 999, &UpdateTodolistGroupRequest{Color: Ptr("green")})
+	if apiErr, ok := errors.AsType[*Error](err); !ok || apiErr.Code != CodeNotFound {
+		t.Errorf("expected not_found, got %v", err)
+	}
+}
+
+func TestTodolistGroupsService_CreateColor(t *testing.T) {
+	for color, want := range map[string]map[string]any{
+		"":      {"name": "Phase 1"},
+		"green": {"name": "Phase 1", "color": "green"},
+	} {
+		var body map[string]any
+		svc := testTodolistGroupsServer(t, func(w http.ResponseWriter, r *http.Request) {
+			body = decodeRequestBody(t, r)
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(201)
+			w.Write(loadTodolistGroupsFixture(t, "get.json"))
+		})
+		if _, err := svc.Create(context.Background(), 2, &CreateTodolistGroupRequest{Name: "Phase 1", Color: color}); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if !reflect.DeepEqual(body, want) {
+			t.Errorf("body = %v, want %v", body, want)
+		}
+	}
+}
+
+func TestTodolistGroupsService_RepositionWithOptions(t *testing.T) {
+	// An explicit zero is the caller's mistake, for BC3 to refuse, not an omission.
+	cases := []struct {
+		parentID *int64
+		want     map[string]any
+	}{
+		{nil, map[string]any{"position": json.Number("2")}},
+		{Ptr(int64(0)), map[string]any{"position": json.Number("2"), "parent_id": json.Number("0")}},
+		{Ptr(int64(7)), map[string]any{"position": json.Number("2"), "parent_id": json.Number("7")}},
+	}
+	for _, tc := range cases {
+		var body map[string]any
+		svc := testTodolistGroupsServer(t, func(w http.ResponseWriter, r *http.Request) {
+			body = decodeRequestBody(t, r)
+			w.WriteHeader(204)
+		})
+		if err := svc.RepositionWithOptions(context.Background(), 4, 2, &RepositionTodolistGroupOptions{ParentID: tc.parentID}); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if !reflect.DeepEqual(body, tc.want) {
+			t.Errorf("body = %v, want %v", body, tc.want)
+		}
 	}
 }

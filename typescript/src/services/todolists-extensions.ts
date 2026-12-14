@@ -170,7 +170,7 @@ function writableString(
 }
 
 /**
- * Request parameters for update. Both fields are optional: an omitted field
+ * Request parameters for update. Every field is optional: an omitted field
  * is left untouched on the todolist, guaranteed. An explicitly-passed empty
  * string is a set (clears the description).
  */
@@ -179,18 +179,30 @@ export interface UpdateTodolistRequest {
   name?: string;
   /** Rich text description (HTML). Omit to leave unchanged; `""` clears it. */
   description?: string;
+  /**
+   * `true` plots the list on the project's hill chart, `false` takes it off.
+   * Sent only when set, so leaving it out leaves the list as it is.
+   */
+  trackTodolist?: boolean;
 }
 
 /**
  * A todolist's full writable state, handed to the `edit` callback. The whole
  * object is PUT back to the server, so clearing the description means setting
- * it empty (`""`) — there is no third state.
+ * it empty (`""`) — there is no third state. `trackTodolist` is the one member
+ * that isn't list state.
  */
 export interface TodolistFields {
   /** Display name (required; the server rejects a missing one with a 422). */
   name: string;
   /** Rich text description (HTML). Set `""` to clear. */
   description: string;
+  /**
+   * Write-only: never populated from the current list, because no response says
+   * whether a list is tracked. Set `true` to plot the list on the project's hill
+   * chart or `false` to take it off; unset, it isn't sent and nothing changes.
+   */
+  trackTodolist?: boolean;
 }
 
 /**
@@ -201,8 +213,9 @@ export interface TodolistFields {
  * `TodolistsController#update` rebuilds the recordable from only the permitted
  * params, so a sparse PUT that omits `description` erases it, and one that
  * omits `name` is a 422 — the attribute is presence-validated server-side, so
- * omitting it is never a preserve. The writable set is exactly
- * `{name, description}`.
+ * omitting it is never a preserve. The list's writable state is exactly
+ * `{name, description}`; `track_todolist` is an instruction about the hill
+ * chart that the server leaves alone when a PUT omits it.
  *
  * The route serves a to-do list and a to-do list group alike, and since #544
  * both are the one flat `Todolist` shape — BC3's
@@ -247,6 +260,7 @@ export class TodolistsService extends GeneratedTodolistsService {
     const fields = await this.currentFields(id, requestOptions);
     if (req.name !== undefined) fields.name = req.name;
     if (req.description !== undefined) fields.description = req.description;
+    if (req.trackTodolist !== undefined) fields.trackTodolist = req.trackTodolist;
     return this.putFields(id, fields, requestOptions);
   }
 
@@ -298,11 +312,13 @@ export class TodolistsService extends GeneratedTodolistsService {
   }
 
   /**
-   * PUTs the full writable state via `replace`. Both fields are always sent:
+   * PUTs the full writable state via `replace`. Name and description are always sent:
    * description included when empty, because on a full-replace endpoint `""`
    * is how a clear is expressed — never JSON null (SPEC §18 body compaction),
    * and never by omission, which would leave the field to the server's own
    * clear-by-default and read as an accident rather than an intent.
+   * `trackTodolist` goes out only when the caller set it; null reads as unset,
+   * since the server would take it as `false`.
    */
   private async putFields(id: number, f: TodolistFields, requestOptions?: RequestOptions): Promise<Todolist> {
     // The caller's side of the origin rule. `currentFields` already rejected an
@@ -325,7 +341,7 @@ export class TodolistsService extends GeneratedTodolistsService {
     // the caller as a `Todolist`; check its shape too rather than let an array
     // or a scalar out under that type.
     return requireTodolistObject(
-      await this.replace(id, { name, description }, requestOptions),
+      await this.replace(id, { name, description, trackTodolist: f.trackTodolist ?? undefined }, requestOptions),
       "UpdateTodolistOrGroup"
     );
   }

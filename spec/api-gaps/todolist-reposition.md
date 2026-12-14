@@ -64,11 +64,20 @@ hidden-completed-list translation — so a caller sending a simple visible index
 through the generic route mis-positions the list whenever loose to-dos or
 hidden completed lists exist.
 
+That translation is the route's default, not its only mode. Without
+`show_completed`, or with it `false`, the controller counts only the incomplete
+lists; `show_completed: true` makes `position` count every list. The body also
+takes `parent_id`, which moves the list under another parent in the project. The
+SDK first shipped `position` alone, so a client showing completed lists among
+the others could not say so, and its lists landed in the wrong place. Both
+members are now modelled on `RepositionTodolist`.
+
 ## Suggested API shape
 
 `PUT /:account_id/todosets/todolists/:id/position.json`, body
-`{ position }` where `position` is the 1-based index among the to-do lists the
-caller can see. The server applies the loose-to-do `position_offset` and
+`{ position, show_completed, parent_id }` where `position` is the 1-based index
+among the incomplete to-do lists, or among every list with `show_completed`
+true. The server applies the loose-to-do `position_offset` and
 hidden-completed-list translation, shifts siblings to make room, and returns
 **204 No Content**. This matches the dedicated controller already live
 upstream.

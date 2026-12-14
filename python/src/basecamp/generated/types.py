@@ -997,12 +997,14 @@ class CreateTodoRequestContent(TypedDict):
 
 
 class CreateTodolistGroupRequestContent(TypedDict):
+    color: NotRequired[str]
     name: str
 
 
 class CreateTodolistRequestContent(TypedDict):
     description: NotRequired[str]
     name: str
+    track_todolist: NotRequired[bool]
     visible_to_clients: NotRequired[bool]
 
 
@@ -1899,17 +1901,25 @@ class Person(TypedDict):
     system_label: NotRequired[str]
     location: NotRequired[str | None]
     name: str
+    out_of_office: NotRequired[PersonOutOfOffice]
     owner: NotRequired[bool]
     personable_type: NotRequired[str]
     tagline: NotRequired[str | None]
     time_zone: NotRequired[str]
     title: NotRequired[str | None]
+    tombstoned_at: NotRequired[DateTimeString]
     updated_at: NotRequired[DateTimeString]
 
 
 class PersonCompany(TypedDict):
     id: int
     name: str
+
+
+class PersonOutOfOffice(TypedDict):
+    back_on_date: NotRequired[str]
+    end_date: NotRequired[str]
+    start_date: NotRequired[str]
 
 
 class Ping(TypedDict):
@@ -2324,11 +2334,14 @@ class RepositionTodoRequestContent(TypedDict):
 
 
 class RepositionTodolistGroupRequestContent(TypedDict):
+    parent_id: NotRequired[int]
     position: int
 
 
 class RepositionTodolistRequestContent(TypedDict):
+    parent_id: NotRequired[int]
     position: int
+    show_completed: NotRequired[bool]
 
 
 class RepositionToolRequestContent(TypedDict):
@@ -3141,9 +3154,15 @@ class UpdateTimesheetEntryRequestContent(TypedDict):
     person_id: NotRequired[int]
 
 
+class UpdateTodolistGroupRequestContent(TypedDict):
+    color: str
+    name: NotRequired[str]
+
+
 class UpdateTodolistOrGroupRequestContent(TypedDict):
     description: NotRequired[str]
     name: str
+    track_todolist: NotRequired[bool]
 
 
 class UpdateToolRequestContent(TypedDict):

@@ -3733,6 +3733,26 @@ pub static GET_WEBHOOK: Route = Route {
     metadata: &metadata::GET_WEBHOOK,
 };
 
+/// `POST /buckets/{projectId}/admissions.json`.
+pub static JOIN_PROJECT: Route = Route {
+    id: "JoinProject",
+    service: "Projects",
+    method: Method::POST,
+    path: "/buckets/{projectId}/admissions.json",
+    pattern: "/buckets/{projectId}/admissions",
+    resource_type: "project",
+    params: &[RouteParam {
+        name: "projectId",
+        kind: ParamKind::Int64,
+    }],
+    body: BodyKind::None,
+    response: Representation::Empty,
+    pagination: Pagination::None,
+    write: None,
+    deprecated: false,
+    metadata: &metadata::JOIN_PROJECT,
+};
+
 /// `GET /questions/{questionId}/answers.json`.
 pub static LIST_ANSWERS: Route = Route {
     id: "ListAnswers",
@@ -6647,6 +6667,36 @@ pub static UPDATE_TIMESHEET_ENTRY: Route = Route {
     metadata: &metadata::UPDATE_TIMESHEET_ENTRY,
 };
 
+/// `PUT /buckets/{bucketId}/todolists/{todolistId}/groups/{groupId}.json`.
+pub static UPDATE_TODOLIST_GROUP: Route = Route {
+    id: "UpdateTodolistGroup",
+    service: "TodolistGroups",
+    method: Method::PUT,
+    path: "/buckets/{bucketId}/todolists/{todolistId}/groups/{groupId}.json",
+    pattern: "/buckets/{bucketId}/todolists/{todolistId}/groups/{groupId}",
+    resource_type: "todolist_group",
+    params: &[
+        RouteParam {
+            name: "bucketId",
+            kind: ParamKind::Int64,
+        },
+        RouteParam {
+            name: "todolistId",
+            kind: ParamKind::Int64,
+        },
+        RouteParam {
+            name: "groupId",
+            kind: ParamKind::Int64,
+        },
+    ],
+    body: BodyKind::Json,
+    response: Representation::Json,
+    pagination: Pagination::None,
+    write: None,
+    deprecated: false,
+    metadata: &metadata::UPDATE_TODOLIST_GROUP,
+};
+
 /// `PUT /todolists/{id}.json`.
 pub static UPDATE_TODOLIST_OR_GROUP: Route = Route {
     id: "UpdateTodolistOrGroup",
@@ -6664,7 +6714,7 @@ pub static UPDATE_TODOLIST_OR_GROUP: Route = Route {
     pagination: Pagination::None,
     write: Some(&WriteSemantics {
         clears_omitted: true,
-        preserved_on_omission: &[],
+        preserved_on_omission: &["track_todolist"],
     }),
     deprecated: false,
     metadata: &metadata::UPDATE_TODOLIST_OR_GROUP,
@@ -6981,6 +7031,7 @@ pub static ROUTES: &[&Route] = &[
     &GET_UPLOAD,
     &GET_VAULT,
     &GET_WEBHOOK,
+    &JOIN_PROJECT,
     &LIST_ANSWERS,
     &LIST_ASSIGNABLE_PEOPLE,
     &LIST_CAMPFIRE_LINES,
@@ -7121,6 +7172,7 @@ pub static ROUTES: &[&Route] = &[
     &UPDATE_SUBTASK,
     &UPDATE_TEMPLATE,
     &UPDATE_TIMESHEET_ENTRY,
+    &UPDATE_TODOLIST_GROUP,
     &UPDATE_TODOLIST_OR_GROUP,
     &UPDATE_TOOL,
     &UPDATE_UPLOAD,

@@ -1251,6 +1251,11 @@ func executeOperation(ctx context.Context, account *basecamp.AccountClient, tc T
 		}
 		return operationResult{result: summarizeProjects(projects)}
 
+	case "JoinProject":
+		projectID := getInt64Param(tc.PathParams, "projectId")
+		err := account.Projects().Join(ctx, projectID)
+		return operationResult{err: err}
+
 	case "RecordProjectVisit":
 		projectID := getInt64Param(tc.PathParams, "projectId")
 		err := account.Projects().RecordVisit(ctx, projectID)
@@ -1998,8 +2003,9 @@ func executeOperation(ctx context.Context, account *basecamp.AccountClient, tc T
 		// the group fixture runs through this very case with no branching.
 		todolistID := getInt64Param(tc.PathParams, "id")
 		req := &basecamp.UpdateTodolistRequest{
-			Name:        getStringParam(tc.RequestBody, "name"),
-			Description: getStringParam(tc.RequestBody, "description"),
+			Name:          getStringParam(tc.RequestBody, "name"),
+			Description:   getStringParam(tc.RequestBody, "description"),
+			TrackTodolist: getOptBoolParam(tc.RequestBody, "track_todolist"),
 		}
 		_, err := account.Todolists().Update(ctx, todolistID, req)
 		return operationResult{err: err}
@@ -2016,6 +2022,9 @@ func executeOperation(ctx context.Context, account *basecamp.AccountClient, tc T
 			}
 			if _, ok := tc.RequestBody["description"]; ok {
 				f.Description = getStringParam(tc.RequestBody, "description")
+			}
+			if _, ok := tc.RequestBody["track_todolist"]; ok {
+				f.TrackTodolist = getOptBoolParam(tc.RequestBody, "track_todolist")
 			}
 			return nil
 		})
@@ -2063,8 +2072,9 @@ func executeOperation(ctx context.Context, account *basecamp.AccountClient, tc T
 	case "ReplaceTodolist":
 		todolistID := getInt64Param(tc.PathParams, "id")
 		req := &basecamp.ReplaceTodolistRequest{
-			Name:        getStringParam(tc.RequestBody, "name"),
-			Description: getStringParam(tc.RequestBody, "description"),
+			Name:          getStringParam(tc.RequestBody, "name"),
+			Description:   getStringParam(tc.RequestBody, "description"),
+			TrackTodolist: getOptBoolParam(tc.RequestBody, "track_todolist"),
 		}
 		_, err := account.Todolists().Replace(ctx, todolistID, req)
 		return operationResult{err: err}
@@ -2288,6 +2298,26 @@ func executeOperation(ctx context.Context, account *basecamp.AccountClient, tc T
 			return operationResult{err: copyErr}
 		}
 		return operationResult{err: nil}
+
+	case "CreateUpload":
+		vaultID := getInt64Param(tc.PathParams, "vaultId")
+		req := &basecamp.CreateUploadRequest{
+			AttachableSGID: getStringParam(tc.RequestBody, "attachable_sgid"),
+			Description:    getStringParam(tc.RequestBody, "description"),
+			BaseName:       getStringParam(tc.RequestBody, "base_name"),
+		}
+		if raw, ok := tc.RequestBody["subscriptions"]; ok {
+			ids := toInt64Slice(raw)
+			req.Subscriptions = &ids
+		}
+		if visible, ok := tc.RequestBody["visible_to_clients"].(bool); ok {
+			req.VisibleToClients = &visible
+		}
+		upload, err := account.Uploads().Create(ctx, vaultID, req)
+		if err != nil {
+			return operationResult{err: err}
+		}
+		return operationResult{result: upload}
 
 	case "CreateUploadVersion":
 		// Presence-bearing, like ReplaceScheduleEntry: a key the fixture omits
@@ -2633,7 +2663,80 @@ func executeOperation(ctx context.Context, account *basecamp.AccountClient, tc T
 	case "RepositionTodolistGroup":
 		groupID := getInt64Param(tc.PathParams, "groupId")
 		position := getInt64Param(tc.RequestBody, "position")
-		err := account.TodolistGroups().Reposition(ctx, groupID, int(position))
+		var err error
+		if _, ok := tc.RequestBody["parent_id"]; ok {
+			err = account.TodolistGroups().RepositionWithOptions(ctx, groupID, int(position), &basecamp.RepositionTodolistGroupOptions{
+				ParentID: getOptParam(tc.RequestBody, "parent_id", getInt64Param),
+			})
+		} else {
+			err = account.TodolistGroups().Reposition(ctx, groupID, int(position))
+		}
+		return operationResult{err: err}
+
+	case "CreateTodolistGroup":
+		_, err := account.TodolistGroups().Create(ctx, getInt64Param(tc.PathParams, "todolistId"), &basecamp.CreateTodolistGroupRequest{
+			Name:  getStringParam(tc.RequestBody, "name"),
+			Color: getStringParam(tc.RequestBody, "color"),
+		})
+		return operationResult{err: err}
+
+	case "UpdateTodolistGroup":
+		_, err := account.TodolistGroups().Update(
+			ctx,
+			getInt64Param(tc.PathParams, "bucketId"),
+			getInt64Param(tc.PathParams, "todolistId"),
+			getInt64Param(tc.PathParams, "groupId"),
+			&basecamp.UpdateTodolistGroupRequest{
+				Color: basecamp.Ptr(getStringParam(tc.RequestBody, "color")),
+				Name:  getOptParam(tc.RequestBody, "name", getStringParam),
+			},
+		)
+		return operationResult{err: err}
+
+	case "CreateTodolist":
+		_, err := account.Todolists().Create(ctx, getInt64Param(tc.PathParams, "todosetId"), &basecamp.CreateTodolistRequest{
+			Name:          getStringParam(tc.RequestBody, "name"),
+			Description:   getStringParam(tc.RequestBody, "description"),
+			TrackTodolist: getOptBoolParam(tc.RequestBody, "track_todolist"),
+		})
+		return operationResult{err: err}
+
+	case "RepositionTodolist":
+		todolistID := getInt64Param(tc.PathParams, "todolistId")
+		position := int(getInt64Param(tc.RequestBody, "position"))
+		var err error
+		if len(tc.RequestBody) > 1 {
+			err = account.Todolists().RepositionWithOptions(ctx, todolistID, position, &basecamp.RepositionTodolistOptions{
+				ShowCompleted: getOptBoolParam(tc.RequestBody, "show_completed"),
+				ParentID:      getOptParam(tc.RequestBody, "parent_id", getInt64Param),
+			})
+		} else {
+			err = account.Todolists().Reposition(ctx, todolistID, position)
+		}
+		return operationResult{err: err}
+
+	case "UncompleteTodo":
+		err := account.Todos().Uncomplete(ctx, getInt64Param(tc.PathParams, "todoId"))
+		return operationResult{err: err}
+
+	case "RepositionTodo":
+		var parentID *int64
+		if _, ok := tc.RequestBody["parent_id"]; ok {
+			parentID = basecamp.Ptr(getInt64Param(tc.RequestBody, "parent_id"))
+		}
+		err := account.Todos().Reposition(ctx, getInt64Param(tc.PathParams, "todoId"), int(getInt64Param(tc.RequestBody, "position")), parentID)
+		return operationResult{err: err}
+
+	case "TrashRecording":
+		err := account.Recordings().Trash(ctx, getInt64Param(tc.PathParams, "recordingId"))
+		return operationResult{err: err}
+
+	case "ArchiveRecording":
+		err := account.Recordings().Archive(ctx, getInt64Param(tc.PathParams, "recordingId"))
+		return operationResult{err: err}
+
+	case "MarkAsRead":
+		err := account.MyNotifications().MarkAsRead(ctx, getStringSliceParam(tc.RequestBody, "readables"))
 		return operationResult{err: err}
 
 	case "UngroupTodolistGroup":
@@ -3442,6 +3545,15 @@ func flexibleTimeForm(ft interface{ DateOnly() bool }) string {
 		return "date"
 	}
 	return "date-time"
+}
+
+// getOptParam reads a member the SDK takes as a pointer: nil when the fixture
+// leaves it out, and whatever get reads, zero included, when it doesn't.
+func getOptParam[T any](params map[string]interface{}, key string, get func(map[string]interface{}, string) T) *T {
+	if _, ok := params[key]; !ok {
+		return nil
+	}
+	return basecamp.Ptr(get(params, key))
 }
 
 func getInt64Param(params map[string]interface{}, key string) int64 {

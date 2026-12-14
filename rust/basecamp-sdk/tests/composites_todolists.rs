@@ -88,6 +88,7 @@ async fn replace_omission_clears_sparse_replace_sends_the_request_verbatim_with_
                     &UpdateTodolistOrGroupRequestContent {
                         name: "The whole new list".to_string(),
                         description: None,
+                        track_todolist: None,
                     },
                 )
                 .await
@@ -95,4 +96,53 @@ async fn replace_omission_clears_sparse_replace_sends_the_request_verbatim_with_
     )
     .await
     .expect("replaced");
+}
+
+#[tokio::test]
+async fn update_track_sends_an_explicit_choice_beside_the_preserved_state() {
+    for (case, track) in [
+        (
+            "update-track: track_todolist true is sent beside the preserved name and description",
+            true,
+        ),
+        (
+            "update-track: track_todolist false takes the list off the hill chart",
+            false,
+        ),
+    ] {
+        run(FIXTURE, case, |account| async move {
+            account
+                .todolists()
+                .update(
+                    2,
+                    &UpdateTodolistRequest {
+                        track_todolist: Some(track),
+                        ..Default::default()
+                    },
+                )
+                .await
+        })
+        .await
+        .expect("updated");
+    }
+}
+
+#[tokio::test]
+async fn edit_track_starts_unset_and_sends_what_the_closure_sets() {
+    run(
+        FIXTURE,
+        "edit-track: track_todolist set in the callback is sent",
+        |account| async move {
+            account
+                .todolists()
+                .edit(2, |list| {
+                    assert_eq!(list.track_todolist, None);
+                    list.track_todolist = Some(false);
+                    Ok(())
+                })
+                .await
+        },
+    )
+    .await
+    .expect("edited");
 }

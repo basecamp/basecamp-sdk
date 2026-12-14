@@ -16,9 +16,11 @@ import BasecampSharedTodolist
 public struct UpdateTodolistOrGroupRequest: Codable, Sendable {
     public var description: String?
     public let name: String
+    public var trackTodolist: Bool?
 
-    public init(description: String? = nil, name: String) {
+    public init(description: String? = nil, name: String, trackTodolist: Bool? = nil) {
         self.description = description
         self.name = name
+        self.trackTodolist = trackTodolist
     }
 }

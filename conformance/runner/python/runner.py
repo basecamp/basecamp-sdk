@@ -62,7 +62,7 @@ _TODO_WRITE_FIELDS = (
 # The todolist writable set is exactly this pair, and it is the same pair for a
 # todolist group — the composite is deliberately variant-agnostic, so nothing
 # downstream branches on which shape came back from the GET.
-_TODOLIST_WRITE_FIELDS = ("name", "description")
+_TODOLIST_WRITE_FIELDS = ("name", "description", "track_todolist")
 _DOCUMENT_WRITE_FIELDS = ("title", "content")
 _SCHEDULE_ENTRY_WRITE_FIELDS = (
     "summary",
@@ -1233,6 +1233,8 @@ class OperationMapper:
                 return self._account.projects.get(project_id=path_params["projectId"], request_options=ro)
             case "ListRecentProjects":
                 return self._account.projects.list_recent_projects()
+            case "JoinProject":
+                return self._account.projects.join_project(project_id=path_params["projectId"])
             case "RecordProjectVisit":
                 return self._account.projects.record_project_visit(project_id=path_params["projectId"])
             case "ListPings":
@@ -1673,6 +1675,16 @@ class OperationMapper:
                 return self._account.tools.enable(tool_id=path_params["toolId"])
             case "UploadsDownload":
                 return self._account.uploads.download(upload_id=path_params["uploadId"])
+            case "CreateUpload":
+                return self._account.uploads.create(
+                    vault_id=path_params["vaultId"],
+                    attachable_sgid=body["attachable_sgid"],
+                    **{
+                        key: body[key]
+                        for key in ("description", "base_name", "subscriptions", "visible_to_clients")
+                        if key in body
+                    },
+                )
             case "CreateUploadVersion":
                 # Presence-bearing, like ReplaceScheduleEntry: a key the fixture
                 # omits is never passed, so an unaddressed description stays off
@@ -1777,8 +1789,44 @@ class OperationMapper:
                 )
             case "RepositionTodolistGroup":
                 return self._account.todolist_groups.reposition(
-                    group_id=path_params["groupId"], position=body["position"]
+                    group_id=path_params["groupId"], position=body["position"], parent_id=body.get("parent_id")
                 )
+            case "CreateTodolistGroup":
+                return self._account.todolist_groups.create(
+                    todolist_id=path_params["todolistId"], name=body["name"], color=body.get("color")
+                )
+            case "UpdateTodolistGroup":
+                return self._account.todolist_groups.update(
+                    bucket_id=path_params["bucketId"],
+                    todolist_id=path_params["todolistId"],
+                    group_id=path_params["groupId"],
+                    color=body["color"],
+                    name=body.get("name"),
+                )
+            case "CreateTodolist":
+                return self._account.todolists.create(
+                    todoset_id=path_params["todosetId"],
+                    **{k: body[k] for k in _TODOLIST_WRITE_FIELDS if k in body},
+                )
+            case "RepositionTodolist":
+                return self._account.todolists.reposition(
+                    todolist_id=path_params["todolistId"],
+                    position=body["position"],
+                    show_completed=body.get("show_completed"),
+                    parent_id=body.get("parent_id"),
+                )
+            case "UncompleteTodo":
+                return self._account.todos.uncomplete(todo_id=path_params["todoId"])
+            case "RepositionTodo":
+                return self._account.todos.reposition(
+                    todo_id=path_params["todoId"], position=body["position"], parent_id=body.get("parent_id")
+                )
+            case "TrashRecording":
+                return self._account.recordings.trash(recording_id=path_params["recordingId"])
+            case "ArchiveRecording":
+                return self._account.recordings.archive(recording_id=path_params["recordingId"])
+            case "MarkAsRead":
+                return self._account.my_notifications.mark_as_read(readables=body["readables"])
             case "UngroupTodolistGroup":
                 return self._account.todolist_groups.ungroup_todolist_group(
                     todolist_id=path_params["todolistId"],

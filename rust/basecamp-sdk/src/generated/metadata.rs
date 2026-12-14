@@ -554,6 +554,9 @@ pub static GET_VAULT: OperationMetadata = OperationMetadata { operation: "GetVau
 /// `GetWebhook`.
 #[rustfmt::skip]
 pub static GET_WEBHOOK: OperationMetadata = OperationMetadata { operation: "GetWebhook", idempotent: false, readonly: true, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
+/// `JoinProject`.
+#[rustfmt::skip]
+pub static JOIN_PROJECT: OperationMetadata = OperationMetadata { operation: "JoinProject", idempotent: false, readonly: false, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
 /// `ListAnswers`.
 #[rustfmt::skip]
 pub static LIST_ANSWERS: OperationMetadata = OperationMetadata { operation: "ListAnswers", idempotent: false, readonly: true, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
@@ -974,6 +977,9 @@ pub static UPDATE_TEMPLATE: OperationMetadata = OperationMetadata { operation: "
 /// `UpdateTimesheetEntry`.
 #[rustfmt::skip]
 pub static UPDATE_TIMESHEET_ENTRY: OperationMetadata = OperationMetadata { operation: "UpdateTimesheetEntry", idempotent: true, readonly: false, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
+/// `UpdateTodolistGroup`.
+#[rustfmt::skip]
+pub static UPDATE_TODOLIST_GROUP: OperationMetadata = OperationMetadata { operation: "UpdateTodolistGroup", idempotent: true, readonly: false, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
 /// `UpdateTodolistOrGroup`.
 #[rustfmt::skip]
 pub static UPDATE_TODOLIST_OR_GROUP: OperationMetadata = OperationMetadata { operation: "UpdateTodolistOrGroup", idempotent: true, readonly: false, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
@@ -1181,6 +1187,7 @@ pub static OPERATIONS: &[&OperationMetadata] = &[
     &GET_UPLOAD,
     &GET_VAULT,
     &GET_WEBHOOK,
+    &JOIN_PROJECT,
     &LIST_ANSWERS,
     &LIST_ASSIGNABLE_PEOPLE,
     &LIST_CAMPFIRE_LINES,
@@ -1321,6 +1328,7 @@ pub static OPERATIONS: &[&OperationMetadata] = &[
     &UPDATE_SUBTASK,
     &UPDATE_TEMPLATE,
     &UPDATE_TIMESHEET_ENTRY,
+    &UPDATE_TODOLIST_GROUP,
     &UPDATE_TODOLIST_OR_GROUP,
     &UPDATE_TOOL,
     &UPDATE_UPLOAD,

@@ -3,7 +3,8 @@
  *
  * Note: Generated services are spec-conformant:
  * - No get() method (not in API spec)
- * - No update() method (not in API spec)
+ * - update() is the group's own route, the one that writes its color. A group's
+ *   name and description go through todolists.update()
  * - No domain-specific trash() (use recordings.trash())
  * - Client-side check: create() rejects a missing name; the API validates the rest
  * - reposition() takes a request object, not bare number
@@ -139,6 +140,20 @@ describe("TodolistGroupsService", () => {
 
     // Client-side validation short-circuits before any HTTP call. No MSW handler
     // is registered here, so a leaked request fails via onUnhandledRequest: "error".
+    it("sends a color", async () => {
+      let body: unknown;
+      server.use(
+        http.post(`${BASE_URL}/todolists/222/groups.json`, async ({ request }) => {
+          body = await request.json();
+          return HttpResponse.json({ id: 333, name: "Phase 1", color: "green" }, { status: 201 });
+        })
+      );
+
+      await client.todolistGroups.create(222, { name: "Phase 1", color: "green" });
+
+      expect(body).toEqual({ name: "Phase 1", color: "green" });
+    });
+
     it("rejects a missing name", async () => {
       await expect(
         client.todolistGroups.create(1, { name: "" })
@@ -169,6 +184,59 @@ describe("TodolistGroupsService", () => {
       ).resolves.toBeUndefined();
     });
 
+    it("moves the group to another list with parentId", async () => {
+      let body: unknown;
+      server.use(
+        http.put(`${BASE_URL}/todolists/groups/333/position.json`, async ({ request }) => {
+          body = await request.json();
+          return new HttpResponse(null, { status: 204 });
+        })
+      );
+
+      await client.todolistGroups.reposition(333, { position: 2, parentId: 444 });
+
+      expect(body).toEqual({ position: 2, parent_id: 444 });
+    });
+  });
+
+  describe("update", () => {
+    it.each([
+      [{ color: "green" }, { color: "green" }],
+      [{ color: "" }, { color: "" }],
+      [{ color: "green", name: "Phase 2" }, { color: "green", name: "Phase 2" }],
+    ])("PUTs %o to the group's own route and nothing else", async (req, wire) => {
+      let body: unknown;
+      server.use(
+        http.put(`${BASE_URL}/buckets/1/todolists/222/groups/333.json`, async ({ request }) => {
+          body = await request.json();
+          return HttpResponse.json({ id: 333, name: "Phase 1", color: "green" });
+        })
+      );
+
+      const group = await client.todolistGroups.update(1, 222, 333, req);
+
+      expect(body).toEqual(wire);
+      expect(group.color).toBe("green");
+    });
+
+    // BC3 clears a color the body leaves out, so it can't be forgotten.
+    it("refuses a request without a color before sending it", async () => {
+      await expect(
+        client.todolistGroups.update(1, 222, 333, { name: "Phase 2" } as never)
+      ).rejects.toThrow(BasecampError);
+    });
+
+    it("throws not_found for a missing group", async () => {
+      server.use(
+        http.put(`${BASE_URL}/buckets/1/todolists/222/groups/999.json`, () =>
+          HttpResponse.json({ error: "Not found" }, { status: 404 })
+        )
+      );
+
+      await expect(client.todolistGroups.update(1, 222, 999, { color: "green" })).rejects.toMatchObject({
+        code: "not_found",
+      });
+    });
   });
 
   // The URI literal ?ungroup=true is what makes this an ungroup: the same route

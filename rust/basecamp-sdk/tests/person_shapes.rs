@@ -68,6 +68,26 @@ fn an_absent_person_id_is_zero_and_a_null_one_fails_the_read() {
 }
 
 #[test]
+fn a_person_carries_dates_away_and_removal() {
+    let away: Person = serde_json::from_str(include_str!(
+        "../../../spec/fixtures/people/get-out-of-office.json"
+    ))
+    .unwrap();
+    let dates = away.out_of_office.unwrap();
+    assert_eq!(dates.start_date.as_deref(), Some("Sep 01"));
+    assert_eq!(dates.end_date.as_deref(), Some("Oct 10"));
+    assert_eq!(dates.back_on_date.as_deref(), Some("Oct 11"));
+    assert!(away.tombstoned_at.is_none());
+
+    let removed: Person = serde_json::from_value(
+        json!({"id": 2, "name": "Removed", "tombstoned_at": "2026-05-28T17:22:27.508Z"}),
+    )
+    .unwrap();
+    assert!(removed.tombstoned_at.is_some());
+    assert!(removed.out_of_office.is_none());
+}
+
+#[test]
 fn a_null_element_in_a_person_list_is_the_zero_person() {
     assert_eq!(assignee_ids(&json!([null])).unwrap(), vec![0]);
     assert_eq!(

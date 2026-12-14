@@ -99,7 +99,7 @@ val SERVICE_SPLITS: Map<String, Map<String, List<String>>> = mapOf(
         "Todolists" to listOf("GetTodolistOrGroup", "UpdateTodolistOrGroup", "ListTodolists", "CreateTodolist", "RepositionTodolist"),
         "Todosets" to listOf("GetTodoset"),
         "HillCharts" to listOf("GetHillChart", "UpdateHillChartSettings", "ListHillChartVersions", "GetHillChartVersion", "CreateHillChartVersion"),
-        "TodolistGroups" to listOf("ListTodolistGroups", "CreateTodolistGroup", "RepositionTodolistGroup", "UngroupTodolistGroup"),
+        "TodolistGroups" to listOf("ListTodolistGroups", "CreateTodolistGroup", "UpdateTodolistGroup", "RepositionTodolistGroup", "UngroupTodolistGroup"),
     ),
     "Untagged" to mapOf(
         "Timeline" to listOf("GetProjectTimeline"),
@@ -347,6 +347,8 @@ val RESOURCE_TYPE_OVERRIDES = mapOf(
     "ListRecentProjects" to "project",
     "RecordProjectVisit" to "project",
     "AssignCard" to "card",
+    // "Join" is not a verb pattern either; the join is project state.
+    "JoinProject" to "project",
     // Client access is the client-side counterpart of UpdateProjectAccess, which
     // reports "project_access"; the inferred "project_client_access" would split
     // the pair. The enablement toggle is project state, as the Go wrapper reports.

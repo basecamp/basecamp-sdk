@@ -1156,5 +1156,21 @@ func personFromGenerated(gp generated.Person) Person {
 		}
 	}
 
+	if gp.TombstonedAt != nil {
+		p.TombstonedAt = gp.TombstonedAt.Format(time.RFC3339Nano)
+	}
+	p.OutOfOffice = personOutOfOfficeFromGenerated(gp.OutOfOffice)
+
 	return p
+}
+
+func personOutOfOfficeFromGenerated(g *generated.PersonOutOfOffice) *PersonOutOfOffice {
+	if g == nil {
+		return nil
+	}
+	return &PersonOutOfOffice{
+		StartDate:  deref(g.StartDate),
+		EndDate:    deref(g.EndDate),
+		BackOnDate: deref(g.BackOnDate),
+	}
 }

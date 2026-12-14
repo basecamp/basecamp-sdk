@@ -907,7 +907,7 @@ describe("recordings.summarize", () => {
     // earlier version of this comment claimed the second protection instead.
     const PERSON_STRINGS = [
       "attachable_sgid", "avatar_url", "bio", "created_at", "email_address", "location",
-      "name", "personable_type", "tagline", "time_zone", "title", "updated_at",
+      "name", "personable_type", "tagline", "time_zone", "title", "tombstoned_at", "updated_at",
     ];
     const PERSON_BOOLS = [
       "admin", "can_access_hill_charts", "can_access_timesheet", "can_manage_people",
@@ -951,6 +951,12 @@ describe("recordings.summarize", () => {
         ["creator.company", `{"id":1,"title":"t","content":"c",${BUCKET_JSON},"creator":{"id":9,"name":"A","company":7}}`],
         ["creator.company.name", `{"id":1,"title":"t","content":"c",${BUCKET_JSON},"creator":{"id":9,"name":"A","company":{"id":1,"name":7}}}`],
         ["creator.company.id", `{"id":1,"title":"t","content":"c",${BUCKET_JSON},"creator":{"id":9,"name":"A","company":{"id":"1","name":"N"}}}`],
+        // A person's dates away: an object of three strings.
+        ["creator.out_of_office", `{"id":1,"title":"t","content":"c",${BUCKET_JSON},"creator":{"id":9,"name":"A","out_of_office":7}}`],
+        ...["start_date", "end_date", "back_on_date"].map((f): [string, string] => [
+          `creator.out_of_office.${f}`,
+          `{"id":1,"title":"t","content":"c",${BUCKET_JSON},"creator":{"id":9,"name":"A","out_of_office":{"${f}":7}}}`,
+        ]),
         // A RecordingParent's bucket, which is a typed struct there — all
         // THREE of its fields. The id had no coverage in any port: a nested
         // bucket has no second reader, where the TOP-LEVEL bucket's id is read
@@ -980,7 +986,7 @@ describe("recordings.summarize", () => {
     it("refuses no body the reference accepts", async () => {
       // NULL is a no-op at any depth in Go's decoder, so a present null is not
       // a wrong type at any of these positions.
-      for (const field of [...PERSON_STRINGS, ...PERSON_BOOLS]) {
+      for (const field of [...PERSON_STRINGS, ...PERSON_BOOLS, "out_of_office"]) {
         const summary = await summarizeBody(
           `{"id":1,"title":"t","content":"c",${BUCKET_JSON},"creator":{"id":9,"name":"A","${field}":null}}`,
         );

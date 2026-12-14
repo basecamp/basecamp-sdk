@@ -13,6 +13,46 @@ what wrong behaviour you get if you ignore one. This file is that half.
 
 # Unreleased
 
+### To-do list and group writes carry every parameter Basecamp takes
+
+New in every SDK, and additive on the wire: a call that sets none of these
+sends the body it sent before.
+
+- Creating and updating a to-do list take `track_todolist`, which puts the list
+  on the project's hill chart or takes it off. The merge-safe `update` and
+  `edit` send it only when you set it, since no response says whether a list is
+  tracked.
+- `RepositionTodolist` takes `show_completed` and `parent_id`. **Without
+  `show_completed`, `position` counts only the incomplete lists**, as it always
+  has. An app that shows completed lists among the others and sends what it sees
+  must send `true`, or the list lands lower than asked.
+- `RepositionTodolistGroup` takes `parent_id`, and `CreateTodolistGroup` takes
+  `color`.
+- `UpdateTodolistGroup` changes a group's color, and optionally its name.
+  `color` is required, because Basecamp clears one that is left out, and sending
+  a `name` erases the group's description. To rename a group and keep its
+  description, keep using `todolists.update` with the group's id.
+
+In Go, the two repositions take the new members through
+`RepositionWithOptions`; `Reposition` is unchanged.
+
+What may stop compiling, in the languages where a new field on a request type
+can:
+
+- **Rust:** a literal that names every field of
+  `UpdateTodolistOrGroupRequestContent`, `CreateTodolistRequestContent`,
+  `CreateTodolistGroupRequestContent`, `RepositionTodolistRequestContent`,
+  `RepositionTodolistGroupRequestContent`,
+  `services::todolists::UpdateTodolistRequest` or `TodolistFields`. Build the
+  generated ones with `new(…)` and struct update, and `UpdateTodolistRequest`
+  with `..Default::default()`.
+- **Go:** an unkeyed literal of `CreateTodolistRequest`,
+  `UpdateTodolistRequest`, `ReplaceTodolistRequest`, `TodolistFields` or
+  `CreateTodolistGroupRequest`, or of the generated bodies. Write it keyed.
+- **Kotlin:** nothing at the source level, as the new parameters come last with
+  defaults. Constructor and `copy` signatures change in the binary, so
+  recompile.
+
 ### My Tasks by project, and what the caller assigned to others
 
 Five operations are new on `MyAssignments`, in every SDK. Nothing existing

@@ -45,7 +45,9 @@ data class Person(
     @SerialName("can_manage_people") val canManagePeople: Boolean? = null,
     @SerialName("can_ping") val canPing: Boolean? = null,
     @SerialName("can_access_timesheet") val canAccessTimesheet: Boolean? = null,
-    @SerialName("can_access_hill_charts") val canAccessHillCharts: Boolean? = null
+    @SerialName("can_access_hill_charts") val canAccessHillCharts: Boolean? = null,
+    @SerialName("tombstoned_at") val tombstonedAt: Instant? = null,
+    @SerialName("out_of_office") val outOfOffice: PersonOutOfOffice? = null
 )
 
 /** [Person]'s serializer: the generated one, labelling a system actor in the same pass. */
