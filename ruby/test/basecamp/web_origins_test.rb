@@ -121,6 +121,16 @@ class WebOriginsTest < Minitest::Test
     assert_not_nil Basecamp::Config.web_origin_refusal("http://dev.test", development_http_hosts: { "dev.test" => true })
   end
 
+  def test_the_checks_refuse_an_object_with_no_methods
+    entry = BasicObject.new
+    refusal = Basecamp::Config.development_http_host_refusal(entry)
+    assert_kind_of Basecamp::Config::Refusal, refusal
+    assert_match(/BasicObject/, refusal.to_s)
+    assert_nil Basecamp::Config.web_origin_refusal("https://app.example.com", development_http_hosts: [ entry ])
+    assert_not_nil Basecamp::Config.web_origin_refusal(entry)
+    assert_raises(Basecamp::UsageError) { Basecamp::Config.new(development_http_hosts: [ entry ]) }
+  end
+
   def test_the_checks_development_hosts_must_be_a_list
     assert_nil Basecamp::Config.web_origin_refusal("https://app.example.test", development_http_hosts: nil)
     assert_raises(Basecamp::UsageError) do

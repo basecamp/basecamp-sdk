@@ -268,7 +268,15 @@ module Basecamp
     Refusal = Data.define(:entry, :reason) do
       # @return [String] +"<entry inspected>": <reason>+, the entry whole
       def to_s
-        "#{entry.inspect}: #{reason}"
+        "#{Refusal.describe(entry)}: #{reason}"
+      end
+
+      # An entry inspected, without calling a method on it: a BasicObject
+      # has none, and a refusal must not fail to describe what it refused.
+      def self.describe(entry)
+        Kernel === entry ? entry.inspect : Kernel.instance_method(:inspect).bind_call(entry)
+      rescue StandardError
+        "#<unprintable entry>"
       end
     end
 
@@ -316,7 +324,7 @@ module Basecamp
     end
 
     def self.development_http_host?(entry)
-      entry.is_a?(String) && entry.match?(DEVELOPMENT_HOST)
+      String === entry && entry.match?(DEVELOPMENT_HOST)
     rescue ArgumentError, EncodingError
       # Invalid bytes for the string's encoding, or an encoding the pattern
       # cannot read: not a host name.
@@ -327,8 +335,8 @@ module Basecamp
     # Only explains a refusal development_http_host? has already decided; it
     # decides nothing, so a branch here can never admit or refuse an entry.
     def self.development_http_host_reason(entry)
-      text = entry.is_a?(String) && entry.valid_encoding? && entry.encoding.ascii_compatible? ? entry : nil
-      if !entry.is_a?(String)
+      text = String === entry && entry.valid_encoding? && entry.encoding.ascii_compatible? ? entry : nil
+      if !(String === entry)
         "is not a string"
       elsif !entry.valid_encoding?
         "is not valid #{entry.encoding} text"
@@ -432,7 +440,7 @@ module Basecamp
       if refusal
         raise Basecamp::UsageError.new(
           "development_http_hosts entry must be a bare host name (no scheme, port, path, userinfo or wildcard): " \
-          "#{Basecamp::Security.truncate(entry.inspect)} #{refusal.reason}"
+          "#{Basecamp::Security.truncate(Refusal.describe(entry))} #{refusal.reason}"
         )
       else
         entry.downcase.freeze
