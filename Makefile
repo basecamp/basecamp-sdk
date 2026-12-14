@@ -391,7 +391,7 @@ approve-release:
 ifndef VERSION
 	$(error VERSION is required. Usage: make approve-release VERSION=x.y.z)
 endif
-	@./scripts/approve-release v$(VERSION)
+	@./scripts/approve-release "v$(VERSION)"
 
 .PHONY: test-approve-release
 test-approve-release:

@@ -3,25 +3,28 @@
 
 # approve-release — approve every publish of one release tag in one step.
 #
-# A v* tag starts one release workflow per SDK, and each publish job waits in
-# its own environment (release-go, release-npm, release-pypi, …) for a
-# required reviewer. Those reviewers stay where they are: GitHub enforces each
-# one on the job that holds the registry identity, whatever the workflow YAML
-# on main says, so no edit to a workflow can publish around them. This script
-# only removes the clicking. It
+# A v* tag starts one release workflow per SDK, and each publish job (the Go
+# module tag, GitHub Packages, npm, PyPI, RubyGems, crates.io; Swift has none)
+# waits in its own environment for a required reviewer. Those reviewers stay
+# where they are: GitHub holds each publish job until its environment is
+# approved, whatever the workflow YAML on main says. This script removes the
+# clicking, not a control. It
 #
 #   1. resolves the tag to its commit and refuses a commit that is not on main;
 #   2. reads, from the release workflows AT THAT COMMIT, the environment each
-#      publish job enters, so the set it waits for is the set GitHub will ask
-#      about (basecamp-sdk, hey-sdk and fizzy-sdk each have their own);
+#      job enters, so the set it waits for is the set GitHub will ask about
+#      (basecamp-sdk, hey-sdk and fizzy-sdk each have their own);
 #   3. waits, up to --wait seconds, until every one of them is pending review
 #      (or already reviewed) on the tag push's own runs;
 #   4. prints the tag, the commit and every run and environment, and asks once;
-#   5. submits one approval per run through the pending-deployments API.
+#   5. checks that nothing it showed has changed, then submits one approval per
+#      run through the pending-deployments API, stopping at the first failure.
 #
 # GitHub records each approval per environment under the person who runs this,
-# and refuses it where they are not a required reviewer. A person runs it, at
-# the release they mean to approve: agents and the sdk-release job never do.
+# and refuses it where they are not a required reviewer. The approvals are one
+# request per run, so a failure part-way leaves the earlier runs approved; the
+# output says which. A person runs it, at the release they mean to approve:
+# agents and the sdk-release job never do.
 #
 # Usage: scripts/approve-release vX.Y.Z [--repo OWNER/NAME] [--list] [--yes] [--wait SECONDS]
 #   --list   print what is pending for the tag and exit; approves nothing
@@ -31,12 +34,14 @@
 require "json"
 require "open3"
 require "optparse"
+require "yaml"
 
 module ApproveRelease
   class Error < StandardError; end
 
+  TAG_FORMAT = /\Av\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?\z/
   WORKFLOW_FILE = /\Arelease-[\w.-]+\.ya?ml\z/
-  ENVIRONMENT_KEY = /^\s+environment:(.*)$/
+  ENVIRONMENT_NAME = /\A[\w.-]+\z/
   POLL_SECONDS = 60
 
   Target = Struct.new(:workflow, :environment)
@@ -45,7 +50,25 @@ module ApproveRelease
   # The only door to GitHub: gh, authenticated as the person running this.
   class GitHub
     def get(path)
-      call("api", path)
+      JSON.parse(call("api", path))
+    end
+
+    # Every item under key, across all pages.
+    def list(path, key)
+      call("api", "--paginate", "--jq", ".#{key}[]", path).each_line.map { |line| JSON.parse(line) }
+    end
+
+    # The repository the origin remote names: the one make release pushes the tag to.
+    def origin_repo
+      url, status = Open3.capture2("git", "remote", "get-url", "origin")
+      name = status.success? && url.strip[%r{github\.com[:/]([\w.-]+/[\w.-]+?)(?:\.git)?\z}, 1]
+      name or raise Error, "origin is not a GitHub remote (#{url.strip}); pass --repo OWNER/NAME"
+    end
+
+    # Whether path answers at all (false on a 404).
+    def exists?(path)
+      _, err, status = Open3.capture3("gh", "api", "--silent", path)
+      status.success? || (err.include?("HTTP 404") ? false : raise(Error, "gh api #{path}: #{err.strip}"))
     end
 
     # ids: environment ids to approve in one review of one run.
@@ -59,7 +82,7 @@ module ApproveRelease
       def call(*args)
         out, err, status = Open3.capture3("gh", *args)
         status.success? or raise Error, "gh #{args.join(" ")}: #{err.strip}"
-        JSON.parse(out)
+        out
       end
   end
 
@@ -73,15 +96,23 @@ module ApproveRelease
     end
 
     def sha
-      @sha ||= peel(@gh.get("repos/#{repo}/git/ref/tags/#{tag}")["object"])
+      @sha ||= resolve_sha
+    end
+
+    # Reads the tag again; a tag moved since it was first read is an error.
+    def verify_unmoved!
+      resolve_sha == sha or raise Error, "#{tag} moved while waiting; nothing approved"
     end
 
     # The release workflows refuse a tag whose commit is not on main; so does this,
-    # before anyone is asked to approve it.
-    def verify_on_main!
+    # before anyone is asked to approve it. A branch named like the tag would make
+    # a branch push's runs indistinguishable from the tag's, so it is refused too.
+    def verify!
       status = @gh.get("repos/#{repo}/compare/#{sha}...main")["status"]
       %w[ahead identical].include?(status) or \
         raise Error, "#{tag} (#{sha}) is not on main (main is #{status} of it)"
+      @gh.exists?("repos/#{repo}/branches/#{tag}") and \
+        raise Error, "a branch named #{tag} exists; its runs could pass for the tag's. Approve in the GitHub UI"
     end
 
     def targets
@@ -96,59 +127,80 @@ module ApproveRelease
       end
     end
 
-    # One row per expected environment, read from the newest tag-push run of its workflow.
+    # One row per expected environment, read fresh from the tag push's run of its workflow.
     def rows
-      runs = latest_runs
+      runs = tag_runs
+      pending = {}
+      reviews = {}
       targets.map do |target|
         run = runs[target.workflow]
-        run ? row_for(target, run) : Row.new(target: target, run: nil, state: :waiting)
+        if run
+          pending[run["id"]] ||= @gh.get("repos/#{repo}/actions/runs/#{run["id"]}/pending_deployments")
+          reviews[run["id"]] ||= @gh.get("repos/#{repo}/actions/runs/#{run["id"]}/approvals")
+          row_for(target, run, pending[run["id"]], reviews[run["id"]])
+        else
+          Row.new(target: target, run: nil, state: :waiting)
+        end
       end
     end
 
     private
+      def resolve_sha
+        ref = @gh.get("repos/#{repo}/git/ref/tags/#{tag}")
+        ref["ref"] == "refs/tags/#{tag}" or raise Error, "#{tag} resolved to #{ref["ref"].inspect}"
+        peel(ref["object"])
+      end
+
       def peel(object)
         object["type"] == "commit" ? object["sha"] : peel(@gh.get("repos/#{repo}/git/tags/#{object["sha"]}")["object"])
       end
 
+      # Every job's environment, read as YAML: a plain name, or a mapping with one.
+      # Anything else (an expression, a missing name) is an error, never a smaller set.
       def environments_in(name)
         content = @gh.get("repos/#{repo}/contents/.github/workflows/#{name}?ref=#{sha}")["content"]
-        content.unpack1("m").scan(ENVIRONMENT_KEY).map do |(value)|
-          env = value.sub(/\s#.*\z/, "").strip.delete_prefix('"').delete_suffix('"') \
-            .delete_prefix("'").delete_suffix("'")
-          env.match?(/\A[\w.-]+\z/) or \
-            raise Error, "#{name}: cannot read environment #{value.strip.inspect}; only a plain name is supported"
+        jobs = YAML.safe_load(content.unpack1("m"), aliases: false).fetch("jobs", {})
+        jobs.select { |_, job| job.is_a?(Hash) && job.key?("environment") }.map do |job_id, job|
+          value = job["environment"]
+          env = value.is_a?(Hash) ? value["name"] : value
+          (env.is_a?(String) && env.match?(ENVIRONMENT_NAME)) or \
+            raise Error, "#{name}: job #{job_id}'s environment #{value.inspect} is not a plain name"
           env
         end
+      rescue Psych::Exception => e
+        raise Error, "#{name}: #{e.message}"
       end
 
-      def latest_runs
-        @gh.get("repos/#{repo}/actions/runs?head_sha=#{sha}&event=push&per_page=100")["workflow_runs"] \
-          .select { |run| run["head_branch"] == tag } \
-          .group_by { |run| run["path"].sub(/@.*\z/, "") } \
-          .transform_values { |runs| runs.max_by { |run| run["id"] } }
+      # The tag push's run of each release workflow. A tag pushed more than once
+      # at this commit leaves runs from different pushes; which belong together
+      # is not something to guess, so that is an error.
+      def tag_runs
+        runs = @gh.list("repos/#{repo}/actions/runs?head_sha=#{sha}&event=push&per_page=100", "workflow_runs") \
+          .select { |run| run["head_branch"] == tag }
+        by_workflow = runs.group_by { |run| run["path"].sub(/@.*\z/, "") }
+        repeated = by_workflow.select { |_, list| list.size > 1 }.keys
+        repeated.empty? or \
+          raise Error, "#{tag} was pushed more than once at #{sha} (#{repeated.join(", ")}); approve in the GitHub UI"
+        by_workflow.transform_values(&:first)
       end
 
-      def row_for(target, run)
-        pending = pending_for(run).find { |p| p.dig("environment", "name") == target.environment }
-        review = pending ? nil : reviews_for(run).find { |r| r["environments"].any? { |e| e["name"] == target.environment } }
+      def same_name?(a, b)
+        a.to_s.casecmp?(b.to_s)
+      end
+
+      def row_for(target, run, pending, reviews)
+        waiting = pending.find { |p| same_name?(p.dig("environment", "name"), target.environment) }
+        review = reviews.find { |r| r["environments"].any? { |e| same_name?(e["name"], target.environment) } }
 
         state =
-          if pending then :pending
+          if run["status"] == "completed" then run["conclusion"] == "success" ? :done : :failed
+          elsif waiting then :pending
           elsif review then review["state"] == "approved" ? :approved : :rejected
-          elsif run["status"] == "completed" then run["conclusion"] == "success" ? :done : :failed
           else :waiting
           end
 
         Row.new target: target, run: run, state: state, \
-          environment_id: pending&.dig("environment", "id"), can_approve: pending&.fetch("current_user_can_approve", false)
-      end
-
-      def pending_for(run)
-        (@pending ||= {})[run["id"]] ||= @gh.get("repos/#{repo}/actions/runs/#{run["id"]}/pending_deployments")
-      end
-
-      def reviews_for(run)
-        (@reviews ||= {})[run["id"]] ||= @gh.get("repos/#{repo}/actions/runs/#{run["id"]}/approvals")
+          environment_id: waiting&.dig("environment", "id"), can_approve: waiting&.fetch("current_user_can_approve", false)
       end
   end
 
@@ -161,6 +213,11 @@ module ApproveRelease
 
   def self.fatal?(rows)
     rows.any? { |row| FATAL.include?(row.state) }
+  end
+
+  # What a confirmation covers: every pending run and environment id.
+  def self.fingerprint(rows)
+    rows.select { |row| row.state == :pending }.map { |row| [row.run["id"], row.run["run_attempt"], row.environment_id] }.sort
   end
 
   def self.table(release, rows)
@@ -184,18 +241,19 @@ module ApproveRelease
       o.on("--yes") { options[:yes] = true }
       o.on("--wait SECONDS", Integer) { |v| options[:wait] = v }
     end
-    tag = parser.parse(argv).first
-    tag&.match?(/\Av\S+\z/) or raise Error, parser.banner
-    repo = options[:repo] || gh.get("repos/{owner}/{repo}")["full_name"]
+    args = parser.permute(argv)
+    (args.size == 1 && args.first.match?(TAG_FORMAT)) or raise Error, parser.banner
+    tag = args.first
+    repo = options[:repo] || gh.origin_repo
 
     release = Release.new(gh: gh, repo: repo, tag: tag)
-    release.verify_on_main!
+    release.verify!
     deadline = clock.call + options[:wait]
 
     rows = release.rows
     until options[:list] || ready?(rows) || fatal?(rows) || clock.call >= deadline
       out.puts "Waiting: #{rows.count { |r| SETTLED.include?(r.state) }} of #{rows.size} environments ready for review"
-      sleeper.call(POLL_SECONDS)
+      sleeper.call([POLL_SECONDS, deadline - clock.call].min)
       rows = release.rows
     end
 
@@ -217,28 +275,39 @@ module ApproveRelease
       out.puts "Not approving: you are not a required reviewer of #{refused.map { |r| r.target.environment }.join(", ")}."
       1
     else
-      approve(gh, release, pending, out: out, input: input, confirmed: options[:yes])
+      approve(gh, release, rows, out: out, input: input, confirmed: options[:yes])
     end
   end
 
-  def self.approve(gh, release, pending, out:, input:, confirmed:)
+  def self.approve(gh, release, rows, out:, input:, confirmed:)
+    pending = rows.select { |row| row.state == :pending }
     out.print "Approve #{pending.size} environments for #{release.tag} at #{release.sha}? [y/N] " unless confirmed
     if confirmed || input.gets.to_s.strip.casecmp?("y")
-      comment = "Approved #{release.tag} at #{release.sha} with scripts/approve-release"
-      failures = pending.group_by { |row| row.run["id"] }.filter_map do |run_id, rows|
-        envs = rows.map { |row| row.target.environment }.join(", ")
-        gh.approve(release.repo, run_id, rows.map(&:environment_id), comment)
-        out.puts "Approved #{envs} (run #{run_id})"
-        nil
-      rescue Error => e
-        out.puts "FAILED to approve #{envs} (run #{run_id}): #{e.message}"
-        run_id
+      # What is approved is what was shown: the tag, the runs, their attempts and environments.
+      release.verify_unmoved!
+      fresh = release.rows
+      if fingerprint(fresh) != fingerprint(rows) || !ready?(fresh)
+        out.puts "Not approving: the runs changed since they were shown. Run this again."
+        1
+      else
+        comment = "Approved #{release.tag} at #{release.sha} with scripts/approve-release"
+        approved = []
+        pending.group_by { |row| row.run["id"] }.each do |run_id, run_rows|
+          envs = run_rows.map { |row| row.target.environment }.join(", ")
+          gh.approve(release.repo, run_id, run_rows.map(&:environment_id), comment)
+          out.puts "Approved #{envs} (run #{run_id})"
+          approved << run_id
+        end
+        0
       end
-      failures.empty? ? 0 : 1
     else
       out.puts "Not approved."
       1
     end
+  rescue Error => e
+    out.puts "FAILED: #{e.message}"
+    out.puts "Approved before the failure: #{approved.empty? ? "none" : approved.join(", ")}" if approved
+    1
   end
 end
 

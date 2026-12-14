@@ -7,6 +7,7 @@
 
 require "json"
 require "stringio"
+require "tmpdir"
 load File.join(__dir__, "approve-release")
 
 REPO = "basecamp/basecamp-sdk"
@@ -17,8 +18,9 @@ class FakeGitHub
   attr_reader :approvals
   attr_accessor :snapshots
 
-  def initialize(files:, on_main: "ahead", tag_object: { "type" => "commit", "sha" => SHA }, snapshots:)
+  def initialize(files:, on_main: "ahead", tag_object: { "type" => "commit", "sha" => SHA }, snapshots:, branch: false)
     @files = files
+    @branch = branch
     @on_main = on_main
     @tag_object = tag_object
     @snapshots = snapshots # one { runs:, pending:, reviews: } per poll; the last repeats
@@ -28,24 +30,37 @@ class FakeGitHub
 
   def get(path)
     case path
-    when "repos/{owner}/{repo}" then { "full_name" => REPO }
-    when "repos/#{REPO}/git/ref/tags/#{TAG}" then { "object" => @tag_object }
+    when "repos/#{REPO}/git/ref/tags/#{TAG}" then { "ref" => "refs/tags/#{TAG}", "object" => @tag_object }
     when "repos/#{REPO}/git/tags/annotated" then { "object" => { "type" => "commit", "sha" => SHA } }
     when "repos/#{REPO}/compare/#{SHA}...main" then { "status" => @on_main }
     when "repos/#{REPO}/contents/.github/workflows?ref=#{SHA}"
       (@files.keys + ["test.yml"]).map { |name| { "name" => name } }
     when %r{\Arepos/#{REPO}/contents/\.github/workflows/([^?]+)\?ref=#{SHA}\z}
       { "content" => [@files.fetch($1)].pack("m") }
-    when "repos/#{REPO}/actions/runs?head_sha=#{SHA}&event=push&per_page=100"
-      @current = @snapshots[[@polls, @snapshots.size - 1].min]
-      @polls += 1
-      { "workflow_runs" => @current[:runs] }
     when %r{\Arepos/#{REPO}/actions/runs/(\d+)/pending_deployments\z}
       @current[:pending].fetch($1.to_i, [])
     when %r{\Arepos/#{REPO}/actions/runs/(\d+)/approvals\z}
       @current[:reviews].fetch($1.to_i, [])
     else raise "unexpected GET #{path}"
     end
+  end
+
+  def list(path, key)
+    raise "unexpected list #{path}" unless path == "repos/#{REPO}/actions/runs?head_sha=#{SHA}&event=push&per_page=100" && key == "workflow_runs"
+
+    @current = @snapshots[[@polls, @snapshots.size - 1].min]
+    @polls += 1
+    @current[:runs]
+  end
+
+  def origin_repo
+    REPO
+  end
+
+  def exists?(path)
+    raise "unexpected exists? #{path}" unless path == "repos/#{REPO}/branches/#{TAG}"
+
+    @branch
   end
 
   def approve(repo, run_id, ids, comment)
@@ -74,7 +89,7 @@ FILES = {
 }.freeze
 
 def run(id, workflow, status: "in_progress", conclusion: nil, branch: TAG)
-  { "id" => id, "path" => ".github/workflows/#{workflow}", "head_branch" => branch, "status" => status,
+  { "id" => id, "run_attempt" => 1, "path" => ".github/workflows/#{workflow}", "head_branch" => branch, "status" => status,
     "conclusion" => conclusion, "html_url" => "https://example.test/runs/#{id}" }
 end
 
@@ -162,12 +177,12 @@ gh = FakeGitHub.new(files: FILES, snapshots: [cannot])
 status, out, = main(gh, [TAG, "--yes"])
 check "refuses where the person cannot approve", status == 1 && gh.approvals.empty? && out.include?("release-go"), out
 
-# A re-pushed tag at the same commit: the newest run of each workflow counts.
+# A tag pushed twice at this commit leaves runs of two pushes: refuse rather than pick.
 repushed = { runs: [run(5, "release-python.yml", status: "completed", conclusion: "failure"), run(11, "release-python.yml"), RUNS[1]],
              pending: { 11 => [pending("release-pypi", 601)], 20 => [pending("release-go", 502)] }, reviews: {} }
 gh = FakeGitHub.new(files: FILES, snapshots: [repushed])
-status, = main(gh, [TAG, "--yes"])
-check "reads the newest run of each workflow", status == 0 && gh.approvals.map { |a| a[1..2] }.sort == [[11, [601]], [20, [502]]]
+status, message, = main(gh, [TAG, "--yes"])
+check "refuses runs from more than one push of the tag", status == :error && message.include?("more than once") && gh.approvals.empty?, message
 
 # A run of the same workflow on a branch named otherwise is not the tag's.
 branchy = BOTH_PENDING.merge(runs: [run(10, "release-python.yml", branch: "main"), RUNS[1]])
@@ -186,10 +201,19 @@ status, = main(gh, [TAG, "--yes"])
 check "peels an annotated tag", status == 0 && gh.approvals.size == 2
 
 # An environment it cannot read is an error, not a silently smaller set.
-gh = FakeGitHub.new(files: FILES.merge("release-ruby.yml" => "jobs:\n  publish:\n    environment:\n      name: release-rubygems\n"),
+gh = FakeGitHub.new(files: FILES.merge("release-ruby.yml" => "jobs:\n  publish:\n    environment:\n      url: https://x\n"),
                     snapshots: [BOTH_PENDING])
 status, message, = main(gh, [TAG, "--yes"])
-check "refuses a block-form environment", status == :error && message.include?("release-ruby.yml"), message
+check "refuses an environment mapping without a name", status == :error && message.include?("release-ruby.yml"), message
+
+# The mapping form and a quoted key are read; a run script mentioning environment: is not.
+odd = FILES.merge(
+  "release-go.yml" => "jobs:\n  tag:\n    'environment':\n      name: release-go\n",
+  "release-python.yml" => "jobs:\n  publish:\n    environment: release-pypi\n    steps:\n      - run: |\n          environment: bogus\n"
+)
+gh = FakeGitHub.new(files: odd, snapshots: [BOTH_PENDING])
+status, out, = main(gh, [TAG, "--yes"])
+check "reads mapping and quoted-key environments, not run text", status == 0 && gh.approvals.map { |a| a[2] }.flatten.sort == [501, 502], out
 
 gh = FakeGitHub.new(files: FILES.merge("release-ruby.yml" => "jobs:\n  publish:\n    environment: {{ inputs.env }}\n"),
                     snapshots: [BOTH_PENDING])
@@ -198,12 +222,84 @@ check "refuses an expression environment", status == :error
 
 # A failed approval is reported and fails the run; the other still goes through.
 gh = FakeGitHub.new(files: FILES, snapshots: [BOTH_PENDING])
-gh.fail_on(10)
+gh.fail_on(20)
 status, out, = main(gh, [TAG, "--yes"])
-check "reports a partial failure", status == 1 && gh.approvals.map { |a| a[1] } == [20] && out.include?("FAILED"), out
+check "stops at the first failed approval and says so", status == 1 && gh.approvals.empty? && out.include?("FAILED") && out.include?("none"), out
 
 # Rejects anything but a v tag.
 status, = main(FakeGitHub.new(files: FILES, snapshots: [BOTH_PENDING]), ["main"])
 check "rejects a non-v argument", status == :error
+
+# A run seen building, then pending, under the same id: each poll reads it fresh.
+building = { runs: RUNS, pending: { 10 => [pending("release-pypi", 501)] }, reviews: {} }
+gh = FakeGitHub.new(files: FILES, snapshots: [building, BOTH_PENDING])
+status, out, slept = main(gh, [TAG, "--yes"])
+check "sees a run's environment become pending between polls", status == 0 && slept == [60] && gh.approvals.size == 2, out
+
+# A run whose environment was approved and which then failed is a failure, not settled.
+approved_then_failed = { runs: [RUNS[0], run(20, "release-go.yml", status: "completed", conclusion: "failure")],
+                         pending: { 10 => [pending("release-pypi", 501)] },
+                         reviews: { 20 => [{ "state" => "approved", "environments" => [{ "name" => "release-go" }] }] } }
+gh = FakeGitHub.new(files: FILES, snapshots: [approved_then_failed])
+status, = main(gh, [TAG, "--yes"])
+check "an approved run that failed stops every approval", status == 1 && gh.approvals.empty?
+
+# A branch named like the tag is refused before anything is read.
+gh = FakeGitHub.new(files: FILES, snapshots: [BOTH_PENDING], branch: true)
+status, message, = main(gh, [TAG, "--yes"])
+check "refuses when a branch is named like the tag", status == :error && message.include?("branch") && gh.approvals.empty?, message
+
+# --list wins wherever it sits, POSIXLY_CORRECT or not.
+begin
+  ENV["POSIXLY_CORRECT"] = "1"
+  gh = FakeGitHub.new(files: FILES, snapshots: [BOTH_PENDING])
+  status, = main(gh, ["--yes", TAG, "--list"])
+  check "--list after the tag still approves nothing", status == 0 && gh.approvals.empty?
+ensure
+  ENV.delete("POSIXLY_CORRECT")
+end
+
+# The deadline holds: no sleep past it; the poll at the deadline is the last one.
+gh = FakeGitHub.new(files: FILES, snapshots: [early, early, BOTH_PENDING])
+status, _, slept = main(gh, [TAG, "--yes", "--wait", "1"])
+check "never sleeps past --wait", slept == [1] && status == 1 && gh.approvals.empty?, slept.inspect
+
+# What is approved is what was shown: a change after the table stops it.
+moved = BOTH_PENDING.merge(pending: { 10 => [pending("release-pypi", 777)], 20 => [pending("release-go", 502)] })
+gh = FakeGitHub.new(files: FILES, snapshots: [BOTH_PENDING, moved])
+status, out, = main(gh, [TAG])
+check "refuses when the runs changed after the prompt", status == 1 && gh.approvals.empty? && out.include?("changed"), out
+
+# Refuses a tag argument that is not a plain version.
+status, = main(FakeGitHub.new(files: FILES, snapshots: [BOTH_PENDING]), ["v1.2.3#x"])
+check "rejects a tag with extra characters", status == :error
+
+# The real adapter sends what GitHub's API documents.
+Dir.mktmpdir do |dir|
+  log = File.join(dir, "argv")
+  File.write(File.join(dir, "gh"), "#!/bin/sh\nprintf '%s\\n' \"$@\" > #{log}\necho '{}'\n")
+  File.chmod(0o755, File.join(dir, "gh"))
+  path = ENV["PATH"]
+  ENV["PATH"] = "#{dir}:#{path}"
+  begin
+    ApproveRelease::GitHub.new.approve(REPO, 42, [501, 502], "ok")
+  ensure
+    ENV["PATH"] = path
+  end
+  argv = File.read(log).split("\n")
+  check "the adapter POSTs integer environment ids and string fields", argv == \
+    ["api", "--method", "POST", "repos/#{REPO}/actions/runs/42/pending_deployments",
+     "-F", "environment_ids[]=501", "-F", "environment_ids[]=502", "-f", "state=approved", "-f", "comment=ok"], argv.inspect
+end
+
+# The default repository is origin's, the remote make release pushes the tag to.
+Dir.mktmpdir do |dir|
+  names = ["git@github.com:basecamp/basecamp-sdk.git", "https://github.com/basecamp/basecamp-sdk"].map do |url|
+    system("git", "init", "-q", dir) && system("git", "-C", dir, "remote", "remove", "origin", err: File::NULL)
+    system("git", "-C", dir, "remote", "add", "origin", url)
+    Dir.chdir(dir) { ApproveRelease::GitHub.new.origin_repo }
+  end
+  check "reads the repository from origin", names == ["basecamp/basecamp-sdk"] * 2, names.inspect
+end
 
 exit($failures.zero? ? 0 : 1)
