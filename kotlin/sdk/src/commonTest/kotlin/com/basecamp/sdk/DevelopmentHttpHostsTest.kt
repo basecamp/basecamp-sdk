@@ -9,6 +9,8 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -184,5 +186,47 @@ class DevelopmentHttpHostsTest {
         assertEquals("http://$storage:3001/blob/1?sig=x", hops[1].first)
         assertNull(hops[1].second)
         c.close()
+    }
+
+    // The public check (BasecampConfig.developmentHttpHostRefusal) is the one
+    // the constructor applies, so an app filtering its candidates with it can
+    // never fail construction.
+
+    @Test fun theCheckAcceptsBareHostsAndRefusesEachMalformedClass() {
+        for (good in listOf(dev, dev.uppercase(), "192.168.1.5", "localhost", "dev.example.test")) {
+            assertNull(BasecampConfig.developmentHttpHostRefusal(good), good)
+        }
+        for (bad in listOf(
+            "", " ", "http://$dev", "$dev:3001", "$dev/path", "user@$dev", "*.nip.io", "$dev?x", "$dev#f", "[::1]",
+            "$dev\\evil", "a b.test",
+        )) {
+            val refusal = BasecampConfig.developmentHttpHostRefusal(bad)
+            assertNotNull(refusal, "entry \"$bad\"")
+            assertEquals(bad, refusal.entry)
+            assertTrue(refusal.reason.isNotBlank(), refusal.toString())
+            assertEquals("\"$bad\": ${refusal.reason}", refusal.toString())
+        }
+        assertEquals(
+            BasecampConfig.Refusal("*", "must be a bare host (no scheme, port, path, userinfo or wildcard)"),
+            BasecampConfig.developmentHttpHostRefusal("*"),
+        )
+    }
+
+    @Test fun theConstructorRefusesAnEntryExactlyWhenTheCheckDoes() {
+        val table = listOf(
+            dev, dev.uppercase(), "3.BaseCamp.10.0.1.1.nip.io", "192.168.1.5", "localhost", "dev.example.test",
+            "", " ", "\t", " $dev", "$dev ", "http://$dev", "https://$dev", "$dev:3001", "$dev:", "$dev/", "$dev/path",
+            "user@$dev", "user:pw@$dev", "*", "*.nip.io", "$dev?x", "$dev#f", "$dev%20", "[::1]", "::1", "$dev\\evil",
+            "bücher.test", "xn--bcher-kva.test", "dev\u007f.test", "a..b", ".", "-",
+        )
+        for (entry in table) {
+            val refusal = BasecampConfig.developmentHttpHostRefusal(entry)
+            val failure = runCatching { BasecampConfig(developmentHttpHosts = setOf(entry)) }.exceptionOrNull()
+            assertEquals(refusal != null, failure != null, "entry \"$entry\": check $refusal, constructor $failure")
+            if (failure != null) {
+                assertIs<IllegalArgumentException>(failure)
+                assertEquals("developmentHttpHosts entry ${refusal!!.reason}: \"$entry\"", failure.message)
+            }
+        }
     }
 }

@@ -131,14 +131,9 @@ internal fun isLocalhostHost(host: String): Boolean {
  *   builder configuration failure does.
  */
 internal fun normalizeDevelopmentHttpHost(entry: String): String {
-    val h = entry.lowercase()
-    val malformed = h.isEmpty() ||
-        h.any { it <= ' ' || it == '\u007f' || it in "/\\:@*?#%[]" } ||
-        parseAbsoluteUrl("http://$h/")?.host?.lowercase() != h
-    require(!malformed) {
-        "developmentHttpHosts entry must be a bare host (no scheme, port, path, userinfo or wildcard): \"$entry\""
-    }
-    return h
+    val refusal = BasecampConfig.developmentHttpHostRefusal(entry)
+    require(refusal == null) { "developmentHttpHosts entry ${refusal?.reason}: \"$entry\"" }
+    return entry.lowercase()
 }
 
 /**

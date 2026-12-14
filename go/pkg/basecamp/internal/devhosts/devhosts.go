@@ -6,6 +6,7 @@
 package devhosts
 
 import (
+	"errors"
 	"fmt"
 	"net"
 	"sort"
@@ -30,34 +31,45 @@ func Parse(entries []string) (*Set, error) {
 	}
 	s := &Set{hosts: make(map[string]struct{}, len(entries))}
 	for _, entry := range entries {
-		host, err := normalize(entry)
-		if err != nil {
-			return nil, err
+		host, reason := Check(entry)
+		if reason != "" {
+			return nil, errors.New(Describe(entry, reason))
 		}
 		s.hosts[host] = struct{}{}
 	}
 	return s, nil
 }
 
-func normalize(entry string) (string, error) {
+// Check is the entry rule Parse applies: the entry lowercased and "" when it
+// is accepted, or "" and the reason it is refused. basecamp.
+// CheckDevelopmentHTTPHost is its public face.
+func Check(entry string) (host, reason string) {
 	if entry == "" {
-		return "", fmt.Errorf("development HTTP host entry is empty")
+		return "", "is empty"
 	}
-	host := strings.ToLower(entry)
+	host = strings.ToLower(entry)
 	if ip := net.ParseIP(host); ip != nil {
-		return host, nil
+		return host, ""
 	}
 	if strings.HasPrefix(host, ".") || strings.HasSuffix(host, ".") || strings.Contains(host, "..") {
-		return "", fmt.Errorf("development HTTP host %q has an empty label", entry)
+		return "", "has an empty label"
 	}
 	for i := 0; i < len(host); i++ {
 		b := host[i]
 		if (b >= 'a' && b <= 'z') || (b >= '0' && b <= '9') || b == '-' || b == '_' || b == '.' {
 			continue
 		}
-		return "", fmt.Errorf("development HTTP host %q must be a bare host: no scheme, port, path, userinfo or wildcard", entry)
+		return "", "must be a bare host: no scheme, port, path, userinfo or wildcard"
 	}
-	return host, nil
+	return host, ""
+}
+
+// Describe is the message for an entry Check refused with reason.
+func Describe(entry, reason string) string {
+	if entry == "" {
+		return "development HTTP host entry " + reason
+	}
+	return fmt.Sprintf("development HTTP host %q %s", entry, reason)
 }
 
 // Union returns the set holding both s and o.

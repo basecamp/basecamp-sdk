@@ -8,7 +8,10 @@ mod support;
 use std::sync::Arc;
 
 use basecamp_sdk::links::SubscriptionLink;
-use basecamp_sdk::{Client, ClientBuilder, Config, ErrorCode, ResolvedUrl};
+use basecamp_sdk::{
+    Client, ClientBuilder, Config, ErrorCode, ResolvedUrl, development_http_host_refusal,
+    web_origin_refusal,
+};
 use support::{Answer, Scripted};
 
 const ORIGIN: &str = "https://staging-3.example.test";
@@ -143,6 +146,132 @@ fn a_malformed_entry_is_refused_at_construction() {
             .err()
             .unwrap_or_else(|| panic!("{entry:?} was accepted"));
         assert_eq!(error.code(), ErrorCode::Usage, "{entry:?}");
+    }
+}
+
+#[test]
+fn the_public_check_accepts_an_origin_and_names_what_it_refuses() {
+    let none: [&str; 0] = [];
+    for origin in [
+        "https://app.example.test",
+        "https://APP.example.test/",
+        "https://web.example.test:8443",
+        "http://localhost:3000",
+        "http://3.basecamp.localhost:3001",
+    ] {
+        assert_eq!(web_origin_refusal(origin, &none), None, "{origin:?}");
+    }
+    assert_eq!(
+        web_origin_refusal("http://dev.example.test:3001", &["DEV.example.test"]),
+        None
+    );
+    for origin in [
+        "",
+        "app.example.test",
+        "https://app.example.test/999",
+        "https://u@app.example.test",
+        "https://*.example.test",
+        " https://app.example.test",
+        "http://app.example.test",
+        "http://dev.example.test",
+    ] {
+        let refusal =
+            web_origin_refusal(origin, &none).unwrap_or_else(|| panic!("{origin:?} was accepted"));
+        assert_eq!(refusal.entry, origin);
+        assert!(!refusal.reason.is_empty(), "{origin:?}");
+        assert_eq!(
+            refusal.to_string(),
+            format!("{origin:?}: {}", refusal.reason)
+        );
+    }
+}
+
+#[test]
+fn the_public_check_ignores_a_development_host_the_builder_would_refuse() {
+    // Listed with a port, the host is not a development host, so plain http is refused;
+    // listed bare beside it, it is.
+    assert!(
+        web_origin_refusal("http://dev.example.test:3001", &["dev.example.test:3001"]).is_some()
+    );
+    assert!(
+        web_origin_refusal(
+            "http://dev.example.test:3001",
+            &["dev.example.test:3001", "Dev.Example.Test"]
+        )
+        .is_none()
+    );
+    assert!(web_origin_refusal("http://dev.example.test", &["http://dev.example.test"]).is_some());
+}
+
+/// The builder refuses a web origin exactly when the public check does, given the development
+/// hosts the public check would keep: every branch of the rule, with each list.
+#[test]
+fn the_builder_refuses_an_origin_iff_the_public_check_does() {
+    let origins = [
+        "https://app.example.test",
+        "https://APP.EXAMPLE.TEST",
+        "HTTPS://app.example.test/",
+        "https://app.example.test:443",
+        "https://app.example.test:8443",
+        "https://10.0.1.1",
+        "https://bücher.example.test",
+        "http://localhost",
+        "http://localhost:3000",
+        "http://3.basecamp.localhost:3001",
+        "http://127.0.0.1:3000",
+        "http://[::1]:3000",
+        "http://app.example.test",
+        "http://dev.example.test",
+        "http://DEV.example.test:3001",
+        "http://x.dev.example.test",
+        "",
+        " ",
+        "app.example.test",
+        "https://",
+        "https://*.example.test",
+        "https://app.example.test/999",
+        "https://app.example.test//",
+        "https://app.example.test?x",
+        "https://app.example.test#x",
+        "https://u:p@app.example.test",
+        "https://u@app.example.test",
+        "https://app.example.test:0",
+        "https://app.example.test:",
+        "ftp://app.example.test",
+        " https://app.example.test",
+        "https://app.example.test ",
+        "https://app\\example.test",
+    ];
+    let lists: [&[&str]; 4] = [
+        &[],
+        &["dev.example.test"],
+        &["DEV.Example.Test", "other.test"],
+        &["dev.example.test:3001", "*.example.test", ""],
+    ];
+    for hosts in lists {
+        let valid: Vec<&str> = hosts
+            .iter()
+            .copied()
+            .filter(|host| development_http_host_refusal(host).is_none())
+            .collect();
+        for origin in origins {
+            let script = Scripted::new(vec![]);
+            let built = Client::builder(Config::default())
+                .access_token("test-token")
+                .http_client(script.clone())
+                .development_http_hosts(valid.iter().copied())
+                .web_origins([origin])
+                .build();
+            let refusal = web_origin_refusal(origin, hosts);
+            assert_eq!(
+                built.is_err(),
+                refusal.is_some(),
+                "{origin:?} with {hosts:?}: check {refusal:?}"
+            );
+            if let Err(error) = built {
+                assert_eq!(error.code(), ErrorCode::Usage, "{origin:?}");
+            }
+        }
     }
 }
 

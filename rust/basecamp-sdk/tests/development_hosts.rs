@@ -11,8 +11,8 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use basecamp_sdk::links::BookmarkLink;
 use basecamp_sdk::{
-    AccountClient, Client, ClientBuilder, Config, ErrorCode, ExecutorError, ExecutorRequest,
-    ExecutorResponse, RequestExecutor,
+    AccountClient, Client, ClientBuilder, Config, ConfigRefusal, ErrorCode, ExecutorError,
+    ExecutorRequest, ExecutorResponse, RequestExecutor, development_http_host_refusal,
 };
 use support::{Answer, PROJECT, Scripted};
 
@@ -134,6 +134,97 @@ fn a_malformed_entry_is_refused_at_build() {
             .err()
             .unwrap_or_else(|| panic!("{entry:?} was accepted beside an executor"));
         assert_eq!(error.code(), ErrorCode::Usage, "{entry:?}");
+    }
+}
+
+#[test]
+fn the_public_check_accepts_a_bare_host_and_names_what_it_refuses() {
+    for entry in [DEV, "Dev.Test", "10.0.1.1", "localhost", "a-b.test"] {
+        assert_eq!(development_http_host_refusal(entry), None, "{entry:?}");
+    }
+    for entry in [
+        "",
+        " ",
+        " a.test",
+        "http://a.test",
+        "a.test:3001",
+        "a.test/path",
+        "user@a.test",
+        "*",
+        "*.a.test",
+        "[::1]",
+    ] {
+        let refusal = development_http_host_refusal(entry)
+            .unwrap_or_else(|| panic!("{entry:?} was accepted"));
+        assert_eq!(refusal.entry, entry);
+        assert!(!refusal.reason.is_empty(), "{entry:?}");
+        assert_eq!(
+            refusal.to_string(),
+            format!("{entry:?}: {}", refusal.reason)
+        );
+    }
+    let refusal = development_http_host_refusal("a.test:80").unwrap();
+    assert_eq!(
+        refusal,
+        ConfigRefusal {
+            entry: "a.test:80".into(),
+            reason: refusal.reason.clone(),
+        }
+    );
+}
+
+/// The builder refuses a development host exactly when the public check does, on every
+/// branch of the rule.
+#[test]
+fn the_builder_refuses_an_entry_iff_the_public_check_does() {
+    let entries = [
+        DEV,
+        "Dev.Test",
+        "DEV.TEST",
+        "10.0.1.1",
+        "10.1",
+        "localhost",
+        "xn--bcher-kva.test",
+        "bücher.test",
+        "",
+        " ",
+        "a test",
+        "a.test\n",
+        "http://a.test",
+        "a.test:3001",
+        "a.test:80",
+        "a.test/",
+        "a.test/path",
+        "user@a.test",
+        "user:pw@a.test",
+        "*",
+        "*.a.test",
+        "a.test?x",
+        "a.test#x",
+        "a%41.test",
+        "[::1]",
+        "::1",
+        "a..test",
+        "-a.test",
+        "a\\b.test",
+    ];
+    for entry in entries {
+        let script = Scripted::new(vec![]);
+        let built = builder("https://3.basecampapi.com", &[entry], &script).build();
+        let refusal = development_http_host_refusal(entry);
+        assert_eq!(
+            built.is_err(),
+            refusal.is_some(),
+            "{entry:?}: build {:?}, check {refusal:?}",
+            built.err()
+        );
+        if let (Err(error), Some(refusal)) = (
+            builder("https://3.basecampapi.com", &[entry], &script).build(),
+            refusal,
+        ) {
+            assert_eq!(error.code(), ErrorCode::Usage, "{entry:?}");
+            assert!(error.message().contains(&refusal.reason), "{error}");
+        }
     }
 }
 

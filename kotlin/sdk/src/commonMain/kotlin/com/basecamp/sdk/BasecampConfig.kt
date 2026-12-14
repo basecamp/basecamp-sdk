@@ -1,5 +1,6 @@
 package com.basecamp.sdk
 
+import kotlin.jvm.JvmStatic
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -88,9 +89,18 @@ data class BasecampConfig(
             "maxPages must be > 0, got: $maxPages"
         }
         for (origin in acceptedWebOrigins) {
-            val refusal = listedOriginRefusal(origin, normalizedDevelopmentHttpHosts)
-            require(refusal == null) { "webOrigins entry refused: $refusal" }
+            val refusal = webOriginRefusal(origin, normalizedDevelopmentHttpHosts)
+            require(refusal == null) { "webOrigins entry refused: ${refusal?.reason}" }
         }
+    }
+
+    /**
+     * Why a [developmentHttpHosts] or [webOrigins] entry is refused: the
+     * [entry] as given and a human-readable [reason]. Returned by
+     * [developmentHttpHostRefusal] and [webOriginRefusal].
+     */
+    data class Refusal(val entry: String, val reason: String) {
+        override fun toString(): String = "\"$entry\": $reason"
     }
 
     companion object {
@@ -103,5 +113,54 @@ data class BasecampConfig(
         internal const val ENABLE_CACHE_NO_EFFECT =
             "enableCache has no effect: the Kotlin SDK has no ETag store yet. It takes effect when the SDK store lands (#1142); until then, cache in your own HttpClient or request executor."
         val DEFAULT_TIMEOUT: Duration = 30.seconds
+
+        /**
+         * Why [entry] is not a valid [developmentHttpHosts] entry, or null when
+         * it is one (SPEC.md §9 "Development Hosts"). An entry is a bare host:
+         * no scheme, port, path, query, fragment, userinfo or wildcard, not
+         * empty, and it must round-trip through the transport's own URL parser
+         * as exactly that host, case-insensitively. IPv6 literals are refused
+         * (a bracketed host carries a ':').
+         *
+         * The constructor applies exactly this check to every entry, and
+         * throws [IllegalArgumentException] on the first refusal, so an app
+         * building the list at run time can filter its candidates with this
+         * function and never fail construction.
+         */
+        @JvmStatic
+        fun developmentHttpHostRefusal(entry: String): Refusal? {
+            val h = entry.lowercase()
+            val malformed = h.isEmpty() ||
+                h.any { it <= ' ' || it == '\u007f' || it in "/\\:@*?#%[]" } ||
+                parseAbsoluteUrl("http://$h/")?.host?.lowercase() != h
+            return if (malformed) Refusal(entry, DEVELOPMENT_HOST_REASON) else null
+        }
+
+        /**
+         * Why [origin] is not a valid [webOrigins] entry, or null when it is
+         * one (SPEC.md §24 "Web Origins"): a scheme and an authority with no
+         * path, https unless its host is localhost-class or one of
+         * [developmentHttpHosts].
+         *
+         * [developmentHttpHosts] is the development-host list the config will
+         * carry. An entry counts only if [developmentHttpHostRefusal] accepts
+         * it, compared case-insensitively, so an app may pass its unfiltered
+         * candidate list and get the answer for the config it builds after
+         * filtering that list. Defaults to none.
+         *
+         * The constructor applies exactly this check to every [webOrigins]
+         * entry, with its validated [developmentHttpHosts], and throws
+         * [IllegalArgumentException] on the first refusal.
+         */
+        @JvmStatic
+        fun webOriginRefusal(origin: String, developmentHttpHosts: Set<String> = emptySet()): Refusal? {
+            val devHosts = developmentHttpHosts
+                .filter { developmentHttpHostRefusal(it) == null }
+                .mapTo(HashSet()) { it.lowercase() }
+            return listedOriginRefusal(origin, devHosts)?.let { Refusal(origin, it) }
+        }
+
+        private const val DEVELOPMENT_HOST_REASON =
+            "must be a bare host (no scheme, port, path, userinfo or wildcard)"
     }
 }

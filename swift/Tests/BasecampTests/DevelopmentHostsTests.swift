@@ -143,10 +143,30 @@ final class DevelopmentHostsTests: XCTestCase {
             "", "*", "*.nip.io", "http://\(devHost)", "\(devHost):3001", "\(devHost)/path",
             "user@\(devHost)", "\(devHost)?q", "\(devHost)#f", "[::1]", "::1", "a b", "\(devHost)\\x",
         ] {
-            XCTAssertNotNil(BasecampConfig.developmentHostRefusal(entry), "accepted \"\(entry)\"")
+            XCTAssertNotNil(BasecampConfig.refusal(developmentHost: entry), "accepted \"\(entry)\"")
         }
         for entry in [devHost, "3.BASECAMP.10.0.1.1.NIP.IO", "192.168.1.5", "dev.test"] {
-            XCTAssertNil(BasecampConfig.developmentHostRefusal(entry), "refused \"\(entry)\"")
+            XCTAssertNil(BasecampConfig.refusal(developmentHost: entry), "refused \"\(entry)\"")
+        }
+    }
+
+    /// The public check names the entry and why, for each class the
+    /// initializer traps on (SPEC §9 "Development Hosts").
+    func testThePublicCheckEchoesTheEntryAndAReason() {
+        for entry in [
+            "", "*.nip.io", "http://\(devHost)", "\(devHost):3001", "\(devHost)/path", "user@\(devHost)",
+            "a b", "dév.test", "[::1]",
+        ] {
+            let refusal = BasecampConfig.refusal(developmentHost: entry)
+            XCTAssertEqual(refusal?.entry, entry, "accepted \"\(entry)\"")
+            XCTAssertFalse(refusal?.reason.isEmpty ?? true, entry)
+            XCTAssertEqual(refusal?.description, "\"\(entry)\": \(refusal?.reason ?? "")")
+        }
+        XCTAssertEqual(
+            BasecampConfig.refusal(developmentHost: "\(devHost):3001"),
+            BasecampConfig.Refusal(entry: "\(devHost):3001", reason: "carries a port; any port is allowed for a listed host"))
+        for entry in [devHost, "Dev.Example.Test", "localhost", "10.0.1.1"] {
+            XCTAssertNil(BasecampConfig.refusal(developmentHost: entry), entry)
         }
     }
 

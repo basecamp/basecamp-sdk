@@ -104,6 +104,61 @@ class DevelopmentHostsTest < Minitest::Test
     end
   end
 
+  # -- The public check --
+
+  # One table: every refusal branch of the reason, and accepted entries.
+  CANDIDATES = [
+    DEV, DEV.upcase, "localhost", "192.168.1.5", "a_b.test", "x", "\u212A.test",
+    "http://#{DEV}", "#{DEV}:3001", "#{DEV}/", "#{DEV}/path", "*", "*.nip.io", "", " #{DEV}", "#{DEV}\n",
+    "user@#{DEV}", "a..b", ".a.test", "a.test.", "-a.test", "::1", "[::1]", "é.test", "\xFF".dup.force_encoding("UTF-8"),
+    "a.test".encode("UTF-16LE"), nil, 42, :sym
+  ].freeze
+
+  def test_the_check_accepts_bare_hosts
+    [ DEV, DEV.upcase, "localhost", "192.168.1.5", "a_b.test" ].each do |entry|
+      assert_nil Basecamp::Config.development_http_host_refusal(entry), entry
+    end
+  end
+
+  def test_the_check_refuses_each_malformed_class_with_the_entry_and_a_reason
+    {
+      "#{DEV}:3001" => /port/, "http://#{DEV}" => /scheme/, "#{DEV}/path" => /path/, "user@#{DEV}" => /userinfo/,
+      "*.nip.io" => /wildcard/, "" => /empty/, " #{DEV}" => /whitespace/, "é.test" => /non-ASCII/, "[::1]" => /IPv6/,
+      "a..b" => /not a host name/, nil => /not a string/, 42 => /not a string/
+    }.each do |entry, reason|
+      refusal = Basecamp::Config.development_http_host_refusal(entry)
+
+      assert_instance_of Basecamp::Config::Refusal, refusal, entry.inspect
+      entry.nil? ? assert_nil(refusal.entry) : assert_same(entry, refusal.entry)
+      assert_match reason, refusal.reason
+      assert_equal "#{entry.inspect}: #{refusal.reason}", refusal.to_s
+    end
+  end
+
+  def test_a_refusal_is_a_value
+    refusal = Basecamp::Config.development_http_host_refusal("#{DEV}:3001")
+
+    assert_equal refusal, Basecamp::Config.development_http_host_refusal("#{DEV}:3001")
+    assert_equal "carries a port; any port is allowed for a listed host", refusal.reason
+    assert_equal "\"#{DEV}:3001\": carries a port; any port is allowed for a listed host", refusal.to_s
+    assert_predicate refusal, :frozen?
+  end
+
+  def test_the_constructor_refuses_an_entry_exactly_when_the_check_does
+    CANDIDATES.each do |entry|
+      refusal = Basecamp::Config.development_http_host_refusal(entry)
+      error = begin
+        Basecamp::Config.new(development_http_hosts: [ entry ])
+        nil
+      rescue Basecamp::UsageError => e
+        e
+      end
+
+      assert_equal !refusal.nil?, !error.nil?, entry.inspect
+      assert_includes error.message, refusal.reason, entry.inspect if refusal
+    end
+  end
+
   def test_a_bare_string_instead_of_a_list_is_rejected
     assert_raises(Basecamp::UsageError) { Basecamp::Config.new(development_http_hosts: DEV) }
   end

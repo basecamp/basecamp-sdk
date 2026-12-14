@@ -831,6 +831,12 @@ export {
   redactHeadersRecord,
 } from "./security.js";
 
+// Configuration entry checks: exactly the checks the client applies to
+// `developmentHttpHosts` (SPEC.md §9) and `webOrigins` (SPEC.md §24) at
+// construction, for an app that builds those lists at run time.
+export { developmentHttpHostRefusal, type ConfigRefusal } from "./security.js";
+export { webOriginRefusal } from "./resolve-url.js";
+
 // Re-export generated types
 export type { paths } from "./generated/schema.js";
 // The operation map the raw client is typed with: `paths` with open enums as plain string (see wire-paths.ts).

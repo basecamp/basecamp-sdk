@@ -18,7 +18,7 @@ use url::Url;
 use crate::client::AccountClient;
 use crate::error::Error;
 use crate::resource_routes_gen::{RESOURCE_ORIGIN_FAMILIES, RESOURCE_ROUTES};
-use crate::security::is_development_host;
+use crate::security::{ConfigRefusal, checked_development_host, is_development_host};
 
 pub use crate::resource_routes_gen::ResourceKind;
 
@@ -237,6 +237,66 @@ pub(crate) fn accepted_origins(base_url: &str, web_origins: &[Origin]) -> HashSe
     accepted
 }
 
+/// Checks one [`ClientBuilder::web_origins`](crate::ClientBuilder::web_origins) entry
+/// (SPEC.md §24 "Web Origins", §25 `acceptedOrigins`): `None` when it is accepted, or the
+/// refusal.
+///
+/// This is exactly the check [`ClientBuilder::build`](crate::ClientBuilder::build) applies to
+/// each web origin, refusing the first one this refuses with a `usage` error, so an app that
+/// builds its list at run time can drop what the client would refuse, and cannot drift from
+/// it. An origin is a scheme and an authority with no path, on HTTPS unless its host is
+/// localhost or one of the development hosts.
+///
+/// `development_http_hosts` stands for
+/// [`ClientBuilder::development_http_hosts`](crate::ClientBuilder::development_http_hosts),
+/// and may be empty. Only its entries [`development_http_host_refusal`](crate::development_http_host_refusal)
+/// accepts count, compared case-insensitively; the rest are ignored. So an app can pass its
+/// unfiltered candidates and get the answer for the client it builds once it has dropped the
+/// refused ones.
+pub fn web_origin_refusal<S: AsRef<str>>(
+    origin: &str,
+    development_http_hosts: &[S],
+) -> Option<ConfigRefusal> {
+    let hosts: Vec<String> = development_http_hosts
+        .iter()
+        .filter_map(|entry| checked_development_host(entry.as_ref()).ok())
+        .collect();
+    checked_listed_origin(origin, &hosts)
+        .err()
+        .map(|fault| fault.refusal(origin))
+}
+
+/// Why a listed origin is refused.
+enum OriginFault {
+    /// Not a scheme and an authority with no path.
+    Malformed,
+    /// Plain `http` on a host that may not use it.
+    Cleartext,
+}
+
+impl OriginFault {
+    fn refusal(&self, raw: &str) -> ConfigRefusal {
+        let reason = match self {
+            Self::Malformed => "is not a scheme and authority with no path",
+            Self::Cleartext => {
+                "uses plain http, which is allowed only for localhost and development hosts"
+            }
+        };
+        ConfigRefusal::new(raw, reason)
+    }
+
+    fn error(&self, refused: &str) -> Error {
+        Error::usage(match self {
+            Self::Malformed => {
+                format!("{refused}: it is not a scheme and authority with no path")
+            }
+            Self::Cleartext => {
+                format!("{refused}: plain http is allowed only for localhost and development hosts")
+            }
+        })
+    }
+}
+
 /// One listed origin (SPEC §25 `acceptedOrigins` step 3): a scheme and an authority with no
 /// path, on HTTPS unless its host may use plain HTTP. `refused` opens the error for any other.
 pub(crate) fn listed_origin(
@@ -244,22 +304,21 @@ pub(crate) fn listed_origin(
     development_hosts: &[String],
     refused: &str,
 ) -> Result<Origin, Error> {
-    let malformed = || {
-        Error::usage(format!(
-            "{refused}: it is not a scheme and authority with no path"
-        ))
-    };
+    checked_listed_origin(raw, development_hosts).map_err(|fault| fault.error(refused))
+}
+
+/// The rule behind [`listed_origin`] and [`web_origin_refusal`]; `development_hosts` are
+/// already normalized by [`checked_development_host`].
+fn checked_listed_origin(raw: &str, development_hosts: &[String]) -> Result<Origin, OriginFault> {
     if has_forbidden_byte(raw) {
-        return Err(malformed());
+        return Err(OriginFault::Malformed);
     }
-    let split = split_authority(raw).ok_or_else(malformed)?;
+    let split = split_authority(raw).ok_or(OriginFault::Malformed)?;
     if !(split.rest.is_empty() || split.rest == "/") {
-        return Err(malformed());
+        return Err(OriginFault::Malformed);
     }
     if split.origin.0 != "https" && !permits_cleartext(raw, &split.origin.1, development_hosts) {
-        return Err(Error::usage(format!(
-            "{refused}: plain http is allowed only for localhost and development hosts"
-        )));
+        return Err(OriginFault::Cleartext);
     }
     Ok(split.origin)
 }

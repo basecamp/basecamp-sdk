@@ -189,12 +189,22 @@ func (ac *AccountClient) acceptedOrigins(extra []string) (map[string]bool, error
 // localhost lets its host use plain http. The error names the rule broken,
 // never the entry.
 func exactOrigin(raw string, dev *devhosts.Set) (string, error) {
+	origin, refusal := checkWebOrigin(raw, dev)
+	if refusal != nil {
+		return "", errors.New(refusal.Reason)
+	}
+	return origin, nil
+}
+
+// checkWebOrigin is the one origin rule behind exactOrigin, NewClient's
+// WithWebOrigins check and CheckWebOrigin: the origin's key, or the refusal.
+func checkWebOrigin(raw string, dev *devhosts.Set) (string, *ConfigRefusal) {
 	scheme, host, port, rest, ok := splitAuthority(raw)
 	if !ok || (rest != "" && rest != "/") || hasForbiddenByte(raw) {
-		return "", errors.New("it is not a scheme and authority with no path")
+		return "", &ConfigRefusal{Entry: raw, Reason: "it is not a scheme and authority with no path"}
 	}
 	if !strings.EqualFold(scheme, "https") && !permitsCleartext(raw, dev) {
-		return "", errors.New("plain http is allowed only for localhost and development hosts")
+		return "", &ConfigRefusal{Entry: raw, Reason: "plain http is allowed only for localhost and development hosts"}
 	}
 	return originKey(scheme, host, port), nil
 }

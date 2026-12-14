@@ -11,7 +11,7 @@ from basecamp.async_auth import (
 from basecamp.async_client import AsyncAccountClient, AsyncClient
 from basecamp.auth import AuthStrategy, BearerAuth, OAuthTokenProvider, StaticTokenProvider, TokenProvider
 from basecamp.client import AccountClient, Client
-from basecamp.config import Config
+from basecamp.config import Config, ConfigRefusal
 from basecamp.download import DownloadResult
 from basecamp.errors import (
     AmbiguousError,
@@ -99,6 +99,7 @@ __all__ = [
     "AsyncClient",
     "AsyncAccountClient",
     "Config",
+    "ConfigRefusal",
     "BasecampError",
     "AuthError",
     "ForbiddenError",

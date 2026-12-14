@@ -1704,6 +1704,7 @@ A client may be configured with a set of **development hosts** that may use plai
 - **Exact host match.** Case-insensitive, compared against the host the transport's own URL parser yields (userinfo and port excluded). No wildcards and no suffix rule: listing `3.basecamp.10.0.1.1.nip.io` admits neither `storage.3.basecamp.10.0.1.1.nip.io` nor any other host. An entry carries no scheme, port, path or userinfo, and any port on a listed host is accepted. A malformed entry fails construction with `usage` (Go panics, as it does for every configuration failure, §3).
 - **HTTPS exemption only.** A listed host is excused from the HTTPS requirement wherever localhost is: the base URL (§2), an absolute `http://` request URL that is same-origin with the base (§3 `buildURL` step 2a), a download's hop 2 (§14) after a plain-`http` hop 1 (a hop 1 over `https` never downgrades to a listed host), and, in Go, the Event Feed's base origin and `ws://` cable URL (§23). It is never excused from an origin check: a pagination link, continuation, server-provided link (§24), redirect or credential-attach guard that requires the base origin still requires it, so a different listed host is cross-origin like any other and never receives the credential. Cross-origin redirects are still stripped of credentials, and an `https` → `http` downgrade is refused as before. Where an SDK lets a localhost URL of any origin past an origin check, that latitude is localhost's alone.
 - **Unchanged elsewhere.** The OAuth helpers (§16) take no client configuration and keep the plain localhost rule.
+- **Checking an entry first.** An app that builds the list at run time (from a stage, a typed-in host, an account URL) can ask whether an entry would be accepted without constructing a client. Every SDK exposes the check its constructor applies, as the same function, so an app's filter and the SDK's rule cannot drift: Go `CheckDevelopmentHTTPHost(entry)` (a `*ConfigRefusal`, nil when accepted), TypeScript `developmentHttpHostRefusal(entry)`, Ruby `Basecamp::Config.development_http_host_refusal(entry)`, Python `Config.development_http_host_refusal(entry)`, Rust `development_http_host_refusal(entry)`, Swift `BasecampConfig.refusal(developmentHost:)`, Kotlin `BasecampConfig.developmentHttpHostRefusal(entry)`. Each returns a refusal carrying the entry as given and a reason, or nothing when the entry is accepted; a non-string entry, where the language admits one, is refused rather than raised. The constructor fails on an entry exactly when the check refuses it.
 
 Conformance cases in `security.json` (tag `development-hosts`) pin that a listed `http` host constructs and is used, that an unlisted `http` host still fails with `usage` when a different host is listed, that a subdomain of a listed host is not admitted, and that a pagination link to a second listed host is rejected as cross-origin.
 
@@ -6972,6 +6973,20 @@ A client takes a list of **web origins**, `config.web_origins`: Go
   host listed in `development_http_hosts`. A local Basecamp reached over a LAN
   name lists its API host there, and its web host in both. Being a development
   host does not make a host a web origin.
+- **Checking an entry first.** As for development hosts (§9), each SDK exposes
+  the check its constructor applies to an entry: Go `CheckWebOrigin(origin,
+  developmentHTTPHosts...)`, TypeScript `webOriginRefusal(origin,
+  developmentHttpHosts)`, Ruby `Basecamp::Config.web_origin_refusal(origin,
+  development_http_hosts:)`, Python `Config.web_origin_refusal(origin,
+  development_http_hosts)`, Rust `web_origin_refusal(origin,
+  development_http_hosts)`, Swift
+  `BasecampConfig.refusal(webOrigin:developmentHosts:)`, Kotlin
+  `BasecampConfig.webOriginRefusal(origin, developmentHttpHosts)`. The
+  development hosts are optional, and only those the development-host check
+  accepts count, compared without case, so an app may pass its unfiltered
+  candidates and get the answer for the configuration it will build once it
+  drops the refused ones. The constructor fails on an entry exactly when this
+  check, given the configuration's development hosts, refuses it.
 
 Conformance cases in `links.json` (tag `web-origins`) pin that a link on a listed
 origin is sent to the base URL's origin, that a subdomain of a listed origin is

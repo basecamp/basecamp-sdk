@@ -284,7 +284,9 @@ impl ClientBuilder {
     /// `cleartextTrafficPermitted` is.
     ///
     /// Each entry is a bare host — a name or an IPv4 address — with no scheme, port, path,
-    /// userinfo or wildcard; [`ClientBuilder::build`] refuses a malformed one with `usage`.
+    /// userinfo or wildcard; [`ClientBuilder::build`] refuses a malformed one with `usage`,
+    /// by [`development_http_host_refusal`](crate::development_http_host_refusal), which an app
+    /// may call to filter a list it builds at run time.
     /// A host matches exactly, case-insensitively, at any port: listing `a.test` does not
     /// admit `x.a.test`. A listed host may then be the base URL and a download's signed
     /// second hop over plain `http`.
@@ -318,8 +320,9 @@ impl ClientBuilder {
     /// Each entry is a scheme and an authority with no path, matched exactly, port included:
     /// no wildcard, and no subdomain of a listed host. It is HTTPS, unless its host is
     /// localhost or in [`ClientBuilder::development_http_hosts`]. [`ClientBuilder::build`]
-    /// refuses any other with `usage`. Each call replaces the list; the default is empty.
-    /// Code only: nothing reads it from the environment.
+    /// refuses any other with `usage`, by [`web_origin_refusal`](crate::web_origin_refusal),
+    /// which an app may call to filter a list it builds at run time. Each call replaces the
+    /// list; the default is empty. Code only: nothing reads it from the environment.
     pub fn web_origins<I, S>(mut self, origins: I) -> ClientBuilder
     where
         I: IntoIterator<Item = S>,

@@ -109,6 +109,99 @@ func TestWebOrigins_MalformedEntryRefusedAtConstruction(t *testing.T) {
 	}
 }
 
+func TestCheckWebOrigin(t *testing.T) {
+	for _, c := range []struct {
+		origin string
+		dev    []string
+	}{
+		{"https://app.example.test", nil}, {"https://APP.example.test/", nil}, {"https://web.example.test:8443", nil},
+		{"http://localhost:3000", nil}, {"http://3.basecamp.localhost:3001", nil},
+		{"http://dev.example.test:3001", []string{"dev.example.test"}}, {"http://DEV.example.test", []string{"Dev.Example.Test"}},
+	} {
+		if r := CheckWebOrigin(c.origin, c.dev...); r != nil {
+			t.Errorf("CheckWebOrigin(%q, %q) = %v, want nil", c.origin, c.dev, r)
+		}
+	}
+	for _, origin := range []string{
+		"", "app.example.test", "https://", "https://*.example.test", "https://app.example.test/999", "https://u:p@app.example.test",
+		"https://app.example.test:0", "ftp://app.example.test", " https://app.example.test", "http://app.example.test", "https://äpp.example.test",
+	} {
+		r := CheckWebOrigin(origin)
+		if r == nil || r.Entry != origin || r.Reason == "" {
+			t.Errorf("CheckWebOrigin(%q) = %#v, want a refusal echoing the entry with a reason", origin, r)
+		}
+	}
+}
+
+// A development-host entry the host check refuses does not count: the answer
+// is the one for the client built from the entries that pass.
+func TestCheckWebOrigin_IgnoresRefusedDevelopmentHosts(t *testing.T) {
+	if r := CheckWebOrigin("http://dev.example.test:3001", "dev.example.test:3001", "http://dev.example.test", "*.example.test"); r == nil {
+		t.Error("an http origin was accepted on refused development-host entries")
+	}
+	if r := CheckWebOrigin("http://dev.example.test:3001", "dev.example.test:3001", "dev.example.test"); r != nil {
+		t.Errorf("the accepted entry beside a refused one did not count: %v", r)
+	}
+}
+
+// NewClient refuses a web origin exactly when CheckWebOrigin does, given the
+// development hosts that CheckDevelopmentHTTPHost accepts, and with the same
+// reason in its panic.
+func TestCheckWebOrigin_ParityWithNewClient(t *testing.T) {
+	origins := []string{
+		"https://app.example.test", "https://APP.EXAMPLE.TEST", "https://app.example.test/", "https://app.example.test:8443",
+		"", " ", "app.example.test", "https://", "https://*.example.test", "https://app.example.test/999", "https://app.example.test//",
+		"https://app.example.test?x", "https://app.example.test#x", "https://u:p@app.example.test", "https://u@app.example.test",
+		"https://app.example.test:0", "https://app.example.test:", "ftp://app.example.test", " https://app.example.test",
+		"https://äpp.example.test", "https://app.example.test.", "http://app.example.test", "http://dev.example.test:3001",
+		"HTTP://Dev.Example.Test", "http://localhost:3000", "http://3.basecamp.localhost", "http://192.168.1.5:3000",
+	}
+	devLists := [][]string{
+		nil,
+		{"dev.example.test"},
+		{"DEV.example.test", "192.168.1.5"},
+		{"dev.example.test:3001", "*.example.test", "app.example.test"}, // the first two are refused, so do not count
+	}
+	refused, total := 0, 0
+	defer func() {
+		if refused == 0 || refused == total {
+			t.Errorf("the table has %d refused of %d cases; it needs both kinds", refused, total)
+		}
+	}()
+	for _, dev := range devLists {
+		var accepted []string
+		for _, entry := range dev {
+			if CheckDevelopmentHTTPHost(entry) == nil {
+				accepted = append(accepted, entry)
+			}
+		}
+		for _, origin := range origins {
+			refusal := CheckWebOrigin(origin, dev...)
+			total++
+			if refusal != nil {
+				refused++
+			}
+			opts := []ClientOption{WithWebOrigins(origin)}
+			if len(accepted) > 0 {
+				opts = append(opts, WithDevelopmentHTTPHosts(accepted...))
+			}
+			r := constructionPanic("https://3.basecampapi.com", opts...)
+			switch {
+			case refusal == nil && r != nil:
+				t.Errorf("%q on %q: check accepts, NewClient panicked: %v", origin, dev, r)
+			case refusal != nil && r == nil:
+				t.Errorf("%q on %q: check refuses (%s), NewClient accepted", origin, dev, refusal.Reason)
+			case refusal != nil:
+				var e *Error
+				err, _ := r.(error)
+				if !errors.As(err, &e) || e.Code != CodeUsage || !strings.HasSuffix(err.Error(), "origin refused: "+refusal.Reason) {
+					t.Errorf("%q on %q: panic %v, want a usage *Error carrying %q", origin, dev, r, refusal.Reason)
+				}
+			}
+		}
+	}
+}
+
 func TestWebOrigins_ResolveURL(t *testing.T) {
 	client := NewClient(&Config{BaseURL: "https://staging-3.example.test"}, &StaticTokenProvider{Token: "t"},
 		WithWebOrigins("https://app.example.test"), WithWebOrigins("https://old.example.test"))
