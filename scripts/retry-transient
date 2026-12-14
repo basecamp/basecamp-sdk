@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # retry-transient LOG CMD [ARGS...]
 #
-# Runs CMD with its output shown and written to LOG (rewritten each attempt).
-# When CMD fails and LOG shows a transient network failure (a 429 or 5xx from
-# a repository, a reset or timed-out connection), it waits and runs CMD again,
-# up to RETRY_ATTEMPTS times in all (default 3), waiting RETRY_BASE_SECONDS
-# times the attempt number between them (default 30: 30 s, then 60 s). Any
-# other failure is returned at once, with CMD's exit status.
+# Runs CMD with its output shown and appended to LOG (emptied first), so LOG
+# holds every attempt and a check for a diagnostic in it sees them all. When
+# CMD fails and THIS attempt's output shows a transient network failure (a 429
+# or 5xx from a repository, a reset or timed-out connection), it waits and runs
+# CMD again, up to RETRY_ATTEMPTS times in all (default 3), waiting
+# RETRY_BASE_SECONDS times the attempt number between them (default 30: 30 s,
+# then 60 s). Any other failure is returned at once, with CMD's exit status.
 #
 # Why: every release workflow calls smithy-verify.yml for the same tag at the
 # same moment, so seven Gradle and Smithy builds resolve from Maven Central
@@ -19,15 +20,29 @@ shift
 
 attempts=${RETRY_ATTEMPTS:-3}
 base=${RETRY_BASE_SECONDS:-30}
-transient='Received status code (429|5[0-9][0-9])|Too Many Requests|status code: 429|Connection reset|connect timed out|Read timed out'
+# Gradle: "Received status code 429 from server: Too Many Requests", "> Connection reset".
+# Maven Resolver (the Smithy CLI, under --stacktrace): "status code: 429, reason phrase: ...",
+# "SocketTimeoutException: Read timed out". Anchored to those shapes, so compiler output
+# that quotes a source line mentioning a 429 is not one.
+transient='Received status code (429|5[0-9][0-9]) from server|status code: (429|5[0-9][0-9])|(> |Exception: )(Connection reset|[Cc]onnect timed out|Connection timed out|Read timed out)'
+
+current=$(mktemp)
+trap 'rm -f "$current"' EXIT
+: > "$log" || exit 1
 
 attempt=1
 while :; do
-  "$@" 2>&1 | tee "$log"
-  status=${PIPESTATUS[0]}
-  if [ "$status" -eq 0 ]; then
+  "$@" 2>&1 | tee "$current"
+  statuses=("${PIPESTATUS[@]}")
+  status=${statuses[0]}
+  # A log that could not be written must not pass for a clean one.
+  if [ "${statuses[1]}" -ne 0 ] || ! cat "$current" >> "$log"; then
+    echo "::error::retry-transient could not write its log"
+    [ "$status" -ne 0 ] || status=1
+    exit "$status"
+  elif [ "$status" -eq 0 ]; then
     exit 0
-  elif [ "$attempt" -ge "$attempts" ] || ! grep -Eq "$transient" "$log"; then
+  elif [ "$attempt" -ge "$attempts" ] || ! grep -Eq "$transient" "$current"; then
     exit "$status"
   fi
   wait=$((base * attempt))

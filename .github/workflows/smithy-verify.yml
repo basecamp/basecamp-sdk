@@ -10,7 +10,8 @@ jobs:
   smithy:
     name: Verify Smithy spec
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # Room for retry-transient's waits and the resolvers' own retries.
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: spec
@@ -84,12 +85,13 @@ jobs:
           version: "1.66.0"
           smithy-build: "spec/smithy-build.json"
 
-      # The Smithy CLI resolves smithy-build.json's Maven dependencies itself.
+      # The Smithy CLI resolves smithy-build.json's Maven dependencies itself;
+      # --stacktrace prints the cause, where a 429's status code is.
       - name: Validate Smithy spec
-        run: ../scripts/retry-transient "$RUNNER_TEMP/smithy-validate.log" smithy validate
+        run: ../scripts/retry-transient "$RUNNER_TEMP/smithy-validate.log" smithy validate --stacktrace
 
       - name: Build OpenAPI
-        run: ../scripts/retry-transient "$RUNNER_TEMP/smithy-build.log" smithy build
+        run: ../scripts/retry-transient "$RUNNER_TEMP/smithy-build.log" smithy build --stacktrace
 
       # behavior-model-check consumes spec/build/smithy/source/model/model.json,
       # which only exists after `smithy build` — so this is the one job that can
