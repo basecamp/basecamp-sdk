@@ -45,6 +45,20 @@ Kotlin and Rust warn where you read one, which fails a build that treats
 warnings as errors. In Go, an unkeyed literal of `basecamp.Project` or
 `basecamp.PreviewableAttachment` needs the new fields; a keyed one doesn't.
 
+### Kotlin: kotlinx.serialization is back at its 1.12.0 floor
+
+0.51.0 asked for kotlinx.serialization 1.13.0, which the SDK doesn't need, so
+Gradle raised an app on 1.12.0. The SDK asks for 1.12.0 again, as it did in
+0.50.0. An app that asks for a newer version keeps it. An app that got 1.13.0
+only through the SDK gets 1.12.0, unless it declares 1.13.0 itself. Declare it
+if your code catches what a custom serializer throws while reading or writing
+JSON: 1.12.0 wraps most of those exceptions, and 1.13.0 stopped.
+
+0.51.0 also raised Ktor from 3.6.1 to 3.6.2, and that stays: 3.6.2 fixes
+[CVE-2026-142045](https://www.cve.org/CVERecord?id=CVE-2026-142045), a leak
+between users through Ktor's shared client cache. The SDK doesn't install that
+cache, but your own Ktor client might.
+
 # v0.51.0
 
 ### Check a development host or web origin before you configure a client
