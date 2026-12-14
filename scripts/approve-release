@@ -58,11 +58,14 @@ module ApproveRelease
       call("api", "--paginate", "--jq", ".#{key}[]", path).each_line.map { |line| JSON.parse(line) }
     end
 
-    # The repository the origin remote names: the one make release pushes the tag to.
+    # The repository origin pushes to: the one make release pushes the tag to.
+    # Only github.com, and only one push URL; the URL itself is never printed,
+    # since it can carry a credential.
     def origin_repo
-      url, status = Open3.capture2("git", "remote", "get-url", "origin")
-      name = status.success? && url.strip[%r{github\.com[:/]([\w.-]+/[\w.-]+?)(?:\.git)?\z}, 1]
-      name or raise Error, "origin is not a GitHub remote (#{url.strip}); pass --repo OWNER/NAME"
+      out, status = Open3.capture2("git", "remote", "get-url", "--push", "--all", "origin")
+      urls = status.success? ? out.split : []
+      names = urls.map { |url| url[%r{\A(?:https://(?:[^@/]+@)?github\.com/|(?:ssh://)?git@github\.com[:/])([\w.-]+/[\w.-]+?)(?:\.git)?/?\z}, 1] }
+      (names.size == 1 && names.first) or raise Error, "origin does not push to exactly one github.com repository; pass --repo OWNER/NAME"
     end
 
     # Whether path answers at all (false on a 404).
@@ -127,9 +130,16 @@ module ApproveRelease
       end
     end
 
+    # Release workflows of the tag push that ended badly, environment or not:
+    # release-github.yml waits on Swift too, so a failed Swift run stops this.
+    # Read from the same listing as the last call to rows.
+    attr_reader :failed_runs
+
     # One row per expected environment, read fresh from the tag push's run of its workflow.
     def rows
       runs = tag_runs
+      @failed_runs = runs.select { |path, run| File.basename(path).match?(WORKFLOW_FILE) && \
+        run["status"] == "completed" && !%w[success skipped].include?(run["conclusion"]) }.keys.map { |path| File.basename(path) }.sort
       pending = {}
       reviews = {}
       targets.map do |target|
@@ -195,7 +205,8 @@ module ApproveRelease
         state =
           if run["status"] == "completed" then run["conclusion"] == "success" ? :done : :failed
           elsif waiting then :pending
-          elsif review then review["state"] == "approved" ? :approved : :rejected
+          # Review history has no attempt: on a re-run it may be the last attempt's.
+          elsif review && run["run_attempt"].to_i <= 1 then review["state"] == "approved" ? :approved : :rejected
           else :waiting
           end
 
@@ -211,8 +222,8 @@ module ApproveRelease
     rows.all? { |row| SETTLED.include?(row.state) }
   end
 
-  def self.fatal?(rows)
-    rows.any? { |row| FATAL.include?(row.state) }
+  def self.fatal?(rows, failed = [])
+    failed.any? || rows.any? { |row| FATAL.include?(row.state) }
   end
 
   # What a confirmation covers: every pending run and environment id.
@@ -251,10 +262,12 @@ module ApproveRelease
     deadline = clock.call + options[:wait]
 
     rows = release.rows
-    until options[:list] || ready?(rows) || fatal?(rows) || clock.call >= deadline
+    failed = release.failed_runs
+    until options[:list] || ready?(rows) || fatal?(rows, failed) || (remaining = deadline - clock.call) <= 0
       out.puts "Waiting: #{rows.count { |r| SETTLED.include?(r.state) }} of #{rows.size} environments ready for review"
-      sleeper.call([POLL_SECONDS, deadline - clock.call].min)
+      sleeper.call([POLL_SECONDS, remaining].min)
       rows = release.rows
+      failed = release.failed_runs
     end
 
     out.puts table(release, rows)
@@ -262,8 +275,8 @@ module ApproveRelease
 
     if options[:list]
       0
-    elsif fatal?(rows)
-      out.puts "Not approving: a run was rejected or failed before its environment was reviewed."
+    elsif fatal?(rows, failed)
+      out.puts "Not approving: a release run was rejected or failed#{failed.any? ? " (#{failed.join(", ")})" : ""}."
       1
     elsif !ready?(rows)
       out.puts "Not approving: not every environment was ready within #{options[:wait]}s. Run this again to keep waiting."
@@ -272,7 +285,8 @@ module ApproveRelease
       out.puts "Nothing left to approve."
       0
     elsif (refused = pending.reject(&:can_approve)).any?
-      out.puts "Not approving: you are not a required reviewer of #{refused.map { |r| r.target.environment }.join(", ")}."
+      out.puts "Not approving: GitHub says you cannot approve #{refused.map { |r| r.target.environment }.join(", ")} " \
+        "(not a required reviewer, or self-review is prevented there)."
       1
     else
       approve(gh, release, rows, out: out, input: input, confirmed: options[:yes])
@@ -283,10 +297,13 @@ module ApproveRelease
     pending = rows.select { |row| row.state == :pending }
     out.print "Approve #{pending.size} environments for #{release.tag} at #{release.sha}? [y/N] " unless confirmed
     if confirmed || input.gets.to_s.strip.casecmp?("y")
-      # What is approved is what was shown: the tag, the runs, their attempts and environments.
+      # What is approved is what was shown: the tag still on main, the runs, their
+      # attempts and environments, and the person still able to approve each one.
       release.verify_unmoved!
+      release.verify!
       fresh = release.rows
-      if fingerprint(fresh) != fingerprint(rows) || !ready?(fresh)
+      if fingerprint(fresh) != fingerprint(rows) || !ready?(fresh) || release.failed_runs.any? || \
+         fresh.any? { |row| row.state == :pending && !row.can_approve }
         out.puts "Not approving: the runs changed since they were shown. Run this again."
         1
       else

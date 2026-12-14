@@ -32,7 +32,7 @@ class FakeGitHub
     case path
     when "repos/#{REPO}/git/ref/tags/#{TAG}" then { "ref" => "refs/tags/#{TAG}", "object" => @tag_object }
     when "repos/#{REPO}/git/tags/annotated" then { "object" => { "type" => "commit", "sha" => SHA } }
-    when "repos/#{REPO}/compare/#{SHA}...main" then { "status" => @on_main }
+    when "repos/#{REPO}/compare/#{SHA}...main" then { "status" => @on_main.is_a?(Array) ? @on_main.shift || "behind" : @on_main }
     when "repos/#{REPO}/contents/.github/workflows?ref=#{SHA}"
       (@files.keys + ["test.yml"]).map { |name| { "name" => name } }
     when %r{\Arepos/#{REPO}/contents/\.github/workflows/([^?]+)\?ref=#{SHA}\z}
@@ -292,14 +292,44 @@ Dir.mktmpdir do |dir|
      "-F", "environment_ids[]=501", "-F", "environment_ids[]=502", "-f", "state=approved", "-f", "comment=ok"], argv.inspect
 end
 
+# A failed release run with no environment (Swift, which the GitHub Release waits on) stops it too.
+swift_failed = BOTH_PENDING.merge(runs: [RUNS[0], RUNS[1], run(30, "release-swift.yml", status: "completed", conclusion: "failure")])
+gh = FakeGitHub.new(files: FILES, snapshots: [swift_failed])
+status, out, = main(gh, [TAG, "--yes"])
+check "a failed Swift run stops every approval", status == 1 && gh.approvals.empty? && out.include?("release-swift.yml"), out
+
+# On a re-run, review history may be the last attempt's: it doesn't make the run settled.
+rerun = { runs: [RUNS[0], run(20, "release-go.yml").merge("run_attempt" => 2)],
+          pending: { 10 => [pending("release-pypi", 501)] },
+          reviews: { 20 => [{ "state" => "approved", "environments" => [{ "name" => "release-go" }] }] } }
+gh = FakeGitHub.new(files: FILES, snapshots: [rerun])
+status, = main(gh, [TAG, "--yes", "--wait", "0"])
+check "an earlier attempt's approval does not settle a re-run", status == 1 && gh.approvals.empty?
+
+# Checked again after the prompt: the tag still on main, the person still able to approve.
+gh = FakeGitHub.new(files: FILES, snapshots: [BOTH_PENDING], on_main: ["ahead", "behind"])
+status, = main(gh, [TAG])
+check "refuses when main moved off the tag during the prompt", status == 1 && gh.approvals.empty?
+lost = BOTH_PENDING.merge(pending: { 10 => [pending("release-pypi", 501, can: false)], 20 => [pending("release-go", 502)] })
+gh = FakeGitHub.new(files: FILES, snapshots: [BOTH_PENDING, lost])
+status, = main(gh, [TAG])
+check "refuses when approval rights went during the prompt", status == 1 && gh.approvals.empty?
+
 # The default repository is origin's, the remote make release pushes the tag to.
 Dir.mktmpdir do |dir|
-  names = ["git@github.com:basecamp/basecamp-sdk.git", "https://github.com/basecamp/basecamp-sdk"].map do |url|
+  origin = lambda do |url, push: nil|
     system("git", "init", "-q", dir) && system("git", "-C", dir, "remote", "remove", "origin", err: File::NULL)
     system("git", "-C", dir, "remote", "add", "origin", url)
+    system("git", "-C", dir, "remote", "set-url", "--push", "origin", push) if push
     Dir.chdir(dir) { ApproveRelease::GitHub.new.origin_repo }
+  rescue ApproveRelease::Error => e
+    e
   end
-  check "reads the repository from origin", names == ["basecamp/basecamp-sdk"] * 2, names.inspect
+  names = [origin.call("git@github.com:basecamp/basecamp-sdk.git"), origin.call("https://github.com/basecamp/basecamp-sdk"),
+           origin.call("https://github.com/someone/fork.git", push: "git@github.com:basecamp/basecamp-sdk.git")]
+  check "reads the repository origin pushes to", names == ["basecamp/basecamp-sdk"] * 3, names.inspect
+  odd = [origin.call("https://mirror-github.com/basecamp/basecamp-sdk"), origin.call("https://github.com.evil.test/basecamp/basecamp-sdk")]
+  check "refuses a remote that is not github.com", odd.all? { |r| r.is_a?(ApproveRelease::Error) && !r.message.include?("basecamp-sdk") }, odd.inspect
 end
 
 exit($failures.zero? ? 0 : 1)
