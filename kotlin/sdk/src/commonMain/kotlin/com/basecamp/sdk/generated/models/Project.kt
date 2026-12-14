@@ -39,7 +39,10 @@ data class Project(
     val wallpaper: ProjectWallpaper? = null,
     val logo: ProjectLogo? = null,
     @Deprecated("This shape is deprecated since 2024-01: Use Client Visibility feature instead")
-    val clientside: ClientSide? = null
+    val clientside: ClientSide? = null,
+    val color: String? = null,
+    val people: ProjectPeople? = null,
+    @SerialName("all_access") val allAccess: Boolean? = null
 ) {
     /** [bookmarkUrl] as a typed [BookmarkLink] (SPEC.md §24), for the `…ByLink` methods. */
     val bookmarkLink: BookmarkLink? get() = bookmarkUrl?.let { BookmarkLink(it) }

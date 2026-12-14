@@ -480,6 +480,55 @@ class ProjectsServiceTest < Minitest::Test
     assert_raises(Basecamp::NotFoundError) { @account.projects.get_home }
   end
 
+  def test_get_home_reads_color_people_and_all_access
+    projects = load_fixture("projects/list.json")
+    stub_get("/12345/home.json", response_body: {
+      "projects" => projects, "stacks" => [], "ordered_root_bucket_ids" => projects.map { |p| p["id"] }
+    })
+
+    assert_color_people_and_all_access @account.projects.get_home["projects"]
+  end
+
+  def test_list_projects_reads_color_people_and_all_access
+    stub_get("/12345/projects.json", response_body: load_fixture("projects/list.json"))
+
+    assert_color_people_and_all_access @account.projects.list.to_a
+  end
+
+  def test_get_project_reads_color_people_and_all_access
+    stub_get("/12345/projects/2085958499.json", response_body: load_fixture("projects/get.json"))
+
+    project = @account.projects.get(project_id: 2085958499)
+
+    assert_equal "blue", project["color"]
+    assert_equal false, project["all_access"]
+    assert_equal 3, project["people"]["team"]["count"]
+    assert_equal [ "Annie Bryan", "Cheryl Walters", "Jared Davis" ], project["people"]["team"]["sample"].map { |p| p["name"] }
+  end
+
+  def test_project_type_reads_color_people_and_all_access
+    colored, uncolored = load_fixture("projects/list.json").map { |p| Basecamp::Types::Project.new(p) }
+
+    assert_equal [ "blue", false ], [ colored.color, colored.all_access ]
+    assert_equal 1049715938, colored.people.team.sample.first.id
+    assert_nil uncolored.color
+    assert_equal true, uncolored.all_access
+
+    unsent = Basecamp::Types::Project.new(sample_project)
+    assert_nil unsent.color
+    assert_nil unsent.people
+    assert_nil unsent.all_access
+  end
+
+  def assert_color_people_and_all_access(projects)
+    assert_equal [ "blue", nil ], projects.map { |p| p.fetch("color") }
+    assert_equal [ false, true ], projects.map { |p| p["all_access"] }
+    assert_equal [ 3, 1 ], projects.map { |p| p["people"]["team"]["count"] }
+    annie = projects.last["people"]["team"]["sample"].first
+    assert_equal [ 1049715938, "Annie Bryan" ], annie.values_at("id", "name")
+    assert_match %r{/avatar\z}, annie["avatar_url"]
+  end
+
   def test_star_bucket_posts_to_stars
     stub = stub_request(:post, "https://3.basecampapi.com/12345/buckets/5/stars.json").to_return(status: 204)
 

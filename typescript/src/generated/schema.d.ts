@@ -8336,19 +8336,83 @@ export interface components {
             /** @description Time display format: twelve_hour or twenty_four_hour */
             time_format?: string;
         };
+        /**
+         * @description A previewable file in a notification's content: an image, or a video or
+         *     document Basecamp can draw a thumbnail for. A notification carries at most
+         *     the first 10.
+         */
         PreviewableAttachment: {
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description The attachment's id.
+             */
             id?: number;
+            /**
+             * @deprecated
+             * @description This shape is deprecated since 2026-12: Never sent by Basecamp; read download_url for the file, or preview_url for an image of it
+             */
             url?: string;
+            /**
+             * @deprecated
+             * @description This shape is deprecated since 2026-12: Never sent by Basecamp; read the notification's app_url instead
+             */
             app_url?: string;
             content_type?: string;
             filename?: string;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @deprecated
+             * @description This shape is deprecated since 2026-12: Never sent by Basecamp; read byte_size instead
+             */
             filesize?: number;
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description Pixel width of the original. Basecamp sends null when it doesn't know it.
+             */
             width?: number;
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description Pixel height of the original. Basecamp sends null when it doesn't know it.
+             */
             height?: number;
+            /** @description The caption written under the file. Null when it has none. */
+            caption?: string | null;
+            /**
+             * Format: int64
+             * @description Size of the file in bytes.
+             */
+            byte_size?: number;
+            /** @description URL of the original file. */
+            download_url?: string;
+            /** @description URL of a full-size preview image of the file. */
+            preview_url?: string;
+            /** @description URL of a thumbnail image of the file, sized for a card. */
+            thumbnail_url?: string;
+            /**
+             * @description Whether Basecamp can draw a preview of the file. Always true here, since a
+             *     notification lists only previewable attachments.
+             */
+            previewable?: boolean;
+            /**
+             * @description True while Basecamp is still making the preview, so the preview and
+             *     thumbnail URLs may not show the file yet. Absent otherwise.
+             */
+            processing_preview?: boolean;
+            /** @description Signed global ID for embedding the file in rich text. Same value as `sgid`. */
+            attachable_sgid?: string;
+            /** @description Signed global ID for embedding the file in rich text. */
+            sgid?: string;
+            /**
+             * @description URL to poll just after an upload for whether the preview is still being
+             *     made. Basecamp answers it with 403 once the file is in use, as one in a
+             *     notification is.
+             */
+            status_url?: string;
+            /**
+             * @description Basecamp's storage key for the file, the one its preview and download URLs
+             *     are built from.
+             */
+            key?: string;
         };
         PrioritizeAssignmentRequestContent: {
             /**
@@ -8396,6 +8460,21 @@ export interface components {
             logo?: components["schemas"]["ProjectLogo"];
             /** @deprecated */
             clientside?: components["schemas"]["ClientSide"];
+            /**
+             * @description The current user's own color for the project on their home screen, which
+             *     nobody else sees: white, red, orange, yellow, green, blue, aqua, purple,
+             *     gray, pink or brown. Null when they haven't picked one, and always null for
+             *     an agent. Not the `color` that CreateProject and UpdateProject set, which is
+             *     the project's own and isn't returned.
+             */
+            color?: string | null;
+            people?: components["schemas"]["ProjectPeople"];
+            /**
+             * @description True when the project is all-access for the current user: its access policy
+             *     lets them join without an invitation, whether or not they have. False on an
+             *     invite-only project, and for someone the policy leaves out. Absent on BC4.
+             */
+            all_access?: boolean;
         };
         ProjectAccessResult: {
             granted?: components["schemas"]["Person"][];
@@ -8501,6 +8580,13 @@ export interface components {
             url: string;
         };
         /**
+         * @description The people on a project, by group, for drawing a row of avatars. Only the
+         *     team is sent: the project's clients are not in it. Absent on BC4.
+         */
+        ProjectPeople: {
+            team: components["schemas"]["ProjectTeam"];
+        };
+        /**
          * @description What a project is for. Values from bc3 app/models/project/purpose.rb
          *     (`enum_with_change_tracking :purpose`).
          *     Open: Basecamp can add a value. A value this SDK does not list still decodes,
@@ -8517,6 +8603,25 @@ export interface components {
          * @enum {string}
          */
         ProjectStatus: "active" | "drafted" | "archived" | "trashed" | "playgrounded" | "deleted" | "importing" | (string & {});
+        /** @description The team on a project: how many there are, and the first few to draw. */
+        ProjectTeam: {
+            /**
+             * Format: int32
+             * @description Everyone on the team, however many `sample` holds.
+             */
+            count: number;
+            /** @description The first people on the team, up to 20. ListProjectPeople returns everyone. */
+            sample: components["schemas"]["ProjectTeamPerson"][];
+        };
+        /** @description A person as a project's team sample renders them: id, name and avatar only. */
+        ProjectTeamPerson: {
+            /** Format: int64 */
+            id: number;
+            /** Format: password */
+            name: string;
+            /** Format: password */
+            avatar_url: string;
+        };
         /**
          * @description The project's wallpaper, included only in single-project responses when attached.
          *     Project lists and home responses omit it.

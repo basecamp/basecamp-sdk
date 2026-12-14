@@ -6672,17 +6672,25 @@ pub struct PreferencesPayload {
     pub time_format: Option<String>,
 }
 
-/// The `PreviewableAttachment` shape of the Basecamp API.
+/// A previewable file in a notification's content: an image, or a video or
+/// document Basecamp can draw a thumbnail for. A notification carries at most
+/// the first 10.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct PreviewableAttachment {
-    /// `id`.
+    /// The attachment's id.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id: Option<i64>,
-    /// `url`.
+    /// This shape is deprecated since 2026-12: Never sent by Basecamp; read download_url for the file, or preview_url for an image of it
+    #[deprecated(
+        note = "This shape is deprecated since 2026-12: Never sent by Basecamp; read download_url for the file, or preview_url for an image of it"
+    )]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
-    /// `app_url`.
+    /// This shape is deprecated since 2026-12: Never sent by Basecamp; read the notification's app_url instead
+    #[deprecated(
+        note = "This shape is deprecated since 2026-12: Never sent by Basecamp; read the notification's app_url instead"
+    )]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub app_url: Option<String>,
     /// `content_type`.
@@ -6691,15 +6699,56 @@ pub struct PreviewableAttachment {
     /// `filename`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub filename: Option<String>,
-    /// `filesize`.
+    /// This shape is deprecated since 2026-12: Never sent by Basecamp; read byte_size instead
+    #[deprecated(
+        note = "This shape is deprecated since 2026-12: Never sent by Basecamp; read byte_size instead"
+    )]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub filesize: Option<i64>,
-    /// `width`.
+    /// Pixel width of the original. Basecamp sends null when it doesn't know it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub width: Option<i32>,
-    /// `height`.
+    /// Pixel height of the original. Basecamp sends null when it doesn't know it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub height: Option<i32>,
+    /// The caption written under the file. Null when it has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub caption: Option<String>,
+    /// Size of the file in bytes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub byte_size: Option<i64>,
+    /// URL of the original file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub download_url: Option<AuthRoutableUrl>,
+    /// URL of a full-size preview image of the file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preview_url: Option<String>,
+    /// URL of a thumbnail image of the file, sized for a card.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thumbnail_url: Option<String>,
+    /// Whether Basecamp can draw a preview of the file. Always true here, since a
+    /// notification lists only previewable attachments.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previewable: Option<bool>,
+    /// True while Basecamp is still making the preview, so the preview and
+    /// thumbnail URLs may not show the file yet. Absent otherwise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub processing_preview: Option<bool>,
+    /// Signed global ID for embedding the file in rich text. Same value as `sgid`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attachable_sgid: Option<String>,
+    /// Signed global ID for embedding the file in rich text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sgid: Option<String>,
+    /// URL to poll just after an upload for whether the preview is still being
+    /// made. Basecamp answers it with 403 once the file is in use, as one in a
+    /// notification is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status_url: Option<String>,
+    /// Basecamp's storage key for the file, the one its preview and download URLs
+    /// are built from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
 }
 
 /// The `PrioritizeAssignmentRequestContent` shape of the Basecamp API.
@@ -6784,6 +6833,21 @@ pub struct Project {
     )]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub clientside: Option<ClientSide>,
+    /// The current user's own color for the project on their home screen, which
+    /// nobody else sees: white, red, orange, yellow, green, blue, aqua, purple,
+    /// gray, pink or brown. Null when they haven't picked one, and always null for
+    /// an agent. Not the `color` that CreateProject and UpdateProject set, which is
+    /// the project's own and isn't returned.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
+    /// `people`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub people: Option<ProjectPeople>,
+    /// True when the project is all-access for the current user: its access policy
+    /// lets them join without an invitation, whether or not they have. False on an
+    /// invite-only project, and for someone the policy leaves out. Absent on BC4.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub all_access: Option<bool>,
 }
 
 impl Project {
@@ -7053,6 +7117,15 @@ pub struct ProjectLogo {
     pub url: String,
 }
 
+/// The people on a project, by group, for drawing a row of avatars. Only the
+/// team is sent: the project's clients are not in it. Absent on BC4.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct ProjectPeople {
+    /// `team`.
+    pub team: ProjectTeam,
+}
+
 /// What a project is for. Values from bc3 app/models/project/purpose.rb
 /// (`enum_with_change_tracking :purpose`).
 /// Open: Basecamp can add a value. A value this SDK does not list still decodes,
@@ -7245,6 +7318,28 @@ impl<'de> Deserialize<'de> for ProjectStatus {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         Ok(Self::from(String::deserialize(deserializer)?))
     }
+}
+
+/// The team on a project: how many there are, and the first few to draw.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct ProjectTeam {
+    /// Everyone on the team, however many `sample` holds.
+    pub count: i32,
+    /// The first people on the team, up to 20. ListProjectPeople returns everyone.
+    pub sample: Vec<ProjectTeamPerson>,
+}
+
+/// A person as a project's team sample renders them: id, name and avatar only.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct ProjectTeamPerson {
+    /// `id`.
+    pub id: i64,
+    /// `name`.
+    pub name: SensitiveString,
+    /// `avatar_url`.
+    pub avatar_url: SensitiveString,
 }
 
 /// The project's wallpaper, included only in single-project responses when attached.

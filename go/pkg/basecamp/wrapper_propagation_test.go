@@ -671,7 +671,7 @@ func TestNotification_DirectDecode_PropagatesNewFields(t *testing.T) {
 			{"id": 9, "name": "P2", "personable_type": "User"}
 		],
 		"previewable_attachments": [
-			{"id": 100, "url": "https://example.com/u", "app_url": "https://example.com/au", "content_type": "image/png", "filename": "img.png", "filesize": 1234, "width": 100, "height": 200}
+			{"id": 100, "download_url": "https://example.com/d", "content_type": "image/png", "filename": "img.png", "byte_size": 1234, "width": 100, "height": 200}
 		]
 	}`)
 
@@ -698,7 +698,7 @@ func TestNotification_DirectDecode_PropagatesNewFields(t *testing.T) {
 		t.Fatalf("PreviewableAttachments: got %d", len(n.PreviewableAttachments))
 	}
 	pa := n.PreviewableAttachments[0]
-	if pa.ID == nil || *pa.ID != 100 || pa.URL == "" || pa.ContentType == "" {
+	if pa.ID == nil || *pa.ID != 100 || pa.DownloadURL == "" || pa.ContentType == "" || pa.ByteSize != 1234 {
 		t.Errorf("PreviewableAttachment[0]: %+v", pa)
 	}
 }

@@ -48,6 +48,35 @@ class MyNotificationsServiceTest < Minitest::Test
     assert_equal "2026-08-01T00:00:00Z", result[1]["bubble_up_at"]
   end
 
+  def test_previewable_attachments
+    stub_get("/12345/my/readings.json", response_body: load_fixture("my_notifications/get.json"))
+
+    logo, video = @account.my_notifications.get_my_notifications["unreads"].first["previewable_attachments"]
+
+    assert_equal [ "The new logo", 1281, true ], logo.values_at("caption", "byte_size", "previewable")
+    assert_match %r{/download/company-logo.png\z}, logo["download_url"]
+    assert_match %r{/previews/full\z}, logo["preview_url"]
+    assert_match %r{/previews/card\z}, logo["thumbnail_url"]
+    assert_nil video.fetch("caption")
+    assert_equal true, video["processing_preview"]
+  end
+
+  def test_previewable_attachment_type
+    logo, video = load_fixture("my_notifications/get.json")["unreads"].first["previewable_attachments"]
+      .map { |a| Basecamp::Types::PreviewableAttachment.new(a) }
+
+    assert_equal [ "The new logo", 1281, true ], [ logo.caption, logo.byte_size, logo.previewable ]
+    assert_match %r{/download/company-logo.png\z}, logo.download_url
+    assert_match %r{/previews/full\z}, logo.preview_url
+    assert_match %r{/previews/card\z}, logo.thumbnail_url
+    assert_equal logo.sgid, logo.attachable_sgid
+    assert_match %r{/attachments/#{logo.sgid}.json\z}, logo.status_url
+    assert_equal "f628dbcc65dd018a72ae025824ffa8fb4fe3ecf8", logo.key
+    assert_nil logo.processing_preview
+    assert_nil video.caption
+    assert_equal true, video.processing_preview
+  end
+
   def test_settings_without_a_snooze
     stub_get("/12345/my/notifications.json", response_body: load_fixture("my_notifications/settings.json"))
 

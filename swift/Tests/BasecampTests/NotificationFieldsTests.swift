@@ -41,6 +41,32 @@ final class NotificationFieldsTests: XCTestCase {
         XCTAssertEqual(result.bubbleUps?.first?.iconType, "message")
     }
 
+    func testReadsWhatBasecampSendsOnAPreviewableAttachment() async throws {
+        let transport = MockTransport(statusCode: 200, data: try fixture("my_notifications/get.json"))
+        let account = makeTestAccountClient(transport: transport)
+
+        let result = try await account.myNotifications.myNotifications()
+        let attachments = try XCTUnwrap(result.unreads?.first?.previewableAttachments)
+        XCTAssertEqual(attachments.count, 2)
+        let (logo, video) = (attachments[0], attachments[1])
+
+        let key = "f628dbcc65dd018a72ae025824ffa8fb4fe3ecf8"
+        XCTAssertEqual(logo.caption, "The new logo")
+        XCTAssertEqual(logo.byteSize, 1281)
+        XCTAssertEqual(
+            logo.downloadUrl, "https://storage.3.basecamp.com/195539477/blobs/\(key)/download/company-logo.png")
+        XCTAssertEqual(logo.previewUrl, "https://preview.3.basecamp.com/195539477/blobs/\(key)/previews/full")
+        XCTAssertEqual(logo.thumbnailUrl, "https://preview.3.basecamp.com/195539477/blobs/\(key)/previews/card")
+        XCTAssertEqual(logo.previewable, true)
+        XCTAssertNil(logo.processingPreview)
+        let sgid = try XCTUnwrap(logo.sgid)
+        XCTAssertEqual(logo.attachableSgid, sgid)
+        XCTAssertEqual(logo.statusUrl, "https://upload.3.basecamp.com/195539477/attachments/\(sgid).json")
+        XCTAssertEqual(logo.key, key)
+        XCTAssertNil(video.caption)
+        XCTAssertEqual(video.processingPreview, true)
+    }
+
     func testCreateSendsTimeZoneNameOnlyWhenSet() async throws {
         let transport = MockTransport(statusCode: 201, data: try fixture("schedules/entry_get.json"))
         let account = makeTestAccountClient(transport: transport)

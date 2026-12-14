@@ -79,6 +79,33 @@ describe("MyNotificationsService", () => {
     });
   });
 
+  describe("previewable attachments", () => {
+    it("reads what Basecamp sends on each", async () => {
+      server.use(http.get(`${BASE_URL}/my/readings.json`, () => HttpResponse.json(notificationsFixture)));
+
+      const result = await client.myNotifications.myNotifications();
+      const [logo, video] = result.unreads![0]!.previewable_attachments!;
+
+      const key = "f628dbcc65dd018a72ae025824ffa8fb4fe3ecf8";
+      const sgid = "BAh7BkkiC19yYWlscwY6BkVU--f4fec6f98ff48e45ceb144416a3a68234452a864";
+      expect(logo!.caption).toBe("The new logo");
+      expect(logo!.byte_size).toBe(1281);
+      expect(logo!.download_url).toBe(
+        `https://storage.3.basecamp.com/195539477/blobs/${key}/download/company-logo.png`
+      );
+      expect(logo!.preview_url).toBe(`https://preview.3.basecamp.com/195539477/blobs/${key}/previews/full`);
+      expect(logo!.thumbnail_url).toBe(`https://preview.3.basecamp.com/195539477/blobs/${key}/previews/card`);
+      expect(logo!.previewable).toBe(true);
+      expect(logo!.processing_preview).toBeUndefined();
+      expect(logo!.attachable_sgid).toBe(sgid);
+      expect(logo!.sgid).toBe(sgid);
+      expect(logo!.status_url).toBe(`https://upload.3.basecamp.com/195539477/attachments/${sgid}.json`);
+      expect(logo!.key).toBe(key);
+      expect(video!.caption).toBeNull();
+      expect(video!.processing_preview).toBe(true);
+    });
+  });
+
   describe("system actor normalization", () => {
     it("should normalize LocalPerson creator.id to number and preserve system_label", async () => {
       server.use(

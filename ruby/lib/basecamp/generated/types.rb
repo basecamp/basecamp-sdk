@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # Auto-generated from OpenAPI spec. Do not edit manually.
-# Generated: 2026-12-14T02:53:08Z
+# Generated: 2026-12-14T21:29:15Z
 
 require "json"
 require "time"
@@ -4768,15 +4768,32 @@ module Basecamp
     # PreviewableAttachment
     class PreviewableAttachment
       include TypeHelpers
-      attr_accessor :app_url, :content_type, :filename, :filesize, :height, :id, :url, :width
+      # @!attribute [rw] app_url
+      #   @deprecated This shape is deprecated since 2026-12: Never sent by Basecamp; read the notification's app_url instead
+      # @!attribute [rw] filesize
+      #   @deprecated This shape is deprecated since 2026-12: Never sent by Basecamp; read byte_size instead
+      # @!attribute [rw] url
+      #   @deprecated This shape is deprecated since 2026-12: Never sent by Basecamp; read download_url for the file, or preview_url for an image of it
+      attr_accessor :app_url, :attachable_sgid, :byte_size, :caption, :content_type, :download_url, :filename, :filesize, :height, :id, :key, :preview_url, :previewable, :processing_preview, :sgid, :status_url, :thumbnail_url, :url, :width
 
       def initialize(data = {})
         @app_url = data["app_url"]
+        @attachable_sgid = data["attachable_sgid"]
+        @byte_size = parse_integer(data["byte_size"])
+        @caption = data["caption"]
         @content_type = data["content_type"]
+        @download_url = data["download_url"]
         @filename = data["filename"]
         @filesize = parse_integer(data["filesize"])
         @height = parse_integer(data["height"])
         @id = parse_integer(data["id"])
+        @key = data["key"]
+        @preview_url = data["preview_url"]
+        @previewable = parse_boolean(data["previewable"])
+        @processing_preview = parse_boolean(data["processing_preview"])
+        @sgid = data["sgid"]
+        @status_url = data["status_url"]
+        @thumbnail_url = data["thumbnail_url"]
         @url = data["url"]
         @width = parse_integer(data["width"])
       end
@@ -4784,11 +4801,22 @@ module Basecamp
       def to_h
         {
           "app_url" => @app_url,
+          "attachable_sgid" => @attachable_sgid,
+          "byte_size" => @byte_size,
+          "caption" => @caption,
           "content_type" => @content_type,
+          "download_url" => @download_url,
           "filename" => @filename,
           "filesize" => @filesize,
           "height" => @height,
           "id" => @id,
+          "key" => @key,
+          "preview_url" => @preview_url,
+          "previewable" => @previewable,
+          "processing_preview" => @processing_preview,
+          "sgid" => @sgid,
+          "status_url" => @status_url,
+          "thumbnail_url" => @thumbnail_url,
           "url" => @url,
           "width" => @width,
         }.compact
@@ -4816,7 +4844,7 @@ module Basecamp
       #   @return [String, nil] one of Basecamp::Types::ProjectPurpose::ALL, or a value BC3 added since (open enum: kept as sent)
       # @!attribute [rw] start_date
       #   @return [String, nil] calendar date as sent, YYYY-MM-DD (format: date)
-      attr_accessor :app_url, :created_at, :id, :name, :status, :updated_at, :url, :bookmark_url, :bookmarked, :client_company, :clients_enabled, :clientside, :description, :dock, :end_date, :logo, :purpose, :star_url, :starred, :start_date, :timesheet_enabled, :wallpaper
+      attr_accessor :app_url, :created_at, :id, :name, :status, :updated_at, :url, :all_access, :bookmark_url, :bookmarked, :client_company, :clients_enabled, :clientside, :color, :description, :dock, :end_date, :logo, :people, :purpose, :star_url, :starred, :start_date, :timesheet_enabled, :wallpaper
 
       # @return [Array<Symbol>]
       def self.required_fields
@@ -4831,15 +4859,18 @@ module Basecamp
         @status = data["status"]
         @updated_at = parse_datetime(data["updated_at"])
         @url = data["url"]
+        @all_access = parse_boolean(data["all_access"])
         @bookmark_url = data["bookmark_url"]
         @bookmarked = parse_boolean(data["bookmarked"])
         @client_company = parse_type(data["client_company"], "ClientCompany")
         @clients_enabled = parse_boolean(data["clients_enabled"])
         @clientside = parse_type(data["clientside"], "ClientSide")
+        @color = data["color"]
         @description = data["description"]
         @dock = parse_array(data["dock"], "DockItem")
         @end_date = data["end_date"]
         @logo = parse_type(data["logo"], "ProjectLogo")
+        @people = parse_type(data["people"], "ProjectPeople")
         @purpose = data["purpose"]
         @star_url = data["star_url"]
         @starred = parse_boolean(data["starred"])
@@ -4857,15 +4888,18 @@ module Basecamp
           "status" => @status,
           "updated_at" => @updated_at,
           "url" => @url,
+          "all_access" => @all_access,
           "bookmark_url" => @bookmark_url,
           "bookmarked" => @bookmarked,
           "client_company" => @client_company,
           "clients_enabled" => @clients_enabled,
           "clientside" => @clientside,
+          "color" => @color,
           "description" => @description,
           "dock" => @dock,
           "end_date" => @end_date,
           "logo" => @logo,
+          "people" => @people,
           "purpose" => @purpose,
           "star_url" => @star_url,
           "starred" => @starred,
@@ -5067,6 +5101,87 @@ module Basecamp
       def to_h
         {
           "url" => @url,
+        }.compact
+      end
+
+      def to_json(*args)
+        to_h.to_json(*args)
+      end
+    end
+
+    # ProjectPeople
+    class ProjectPeople
+      include TypeHelpers
+      attr_accessor :team
+
+      # @return [Array<Symbol>]
+      def self.required_fields
+        %i[team].freeze
+      end
+
+      def initialize(data = {})
+        @team = parse_type(data["team"], "ProjectTeam")
+      end
+
+      def to_h
+        {
+          "team" => @team,
+        }.compact
+      end
+
+      def to_json(*args)
+        to_h.to_json(*args)
+      end
+    end
+
+    # ProjectTeam
+    class ProjectTeam
+      include TypeHelpers
+      attr_accessor :count, :sample
+
+      # @return [Array<Symbol>]
+      def self.required_fields
+        %i[count sample].freeze
+      end
+
+      def initialize(data = {})
+        @count = parse_integer(data["count"])
+        @sample = parse_array(data["sample"], "ProjectTeamPerson")
+      end
+
+      def to_h
+        {
+          "count" => @count,
+          "sample" => @sample,
+        }.compact
+      end
+
+      def to_json(*args)
+        to_h.to_json(*args)
+      end
+    end
+
+    # ProjectTeamPerson
+    class ProjectTeamPerson
+      include TypeHelpers
+      attr_accessor :avatar_url, :id, :name
+
+      # @return [Array<Symbol>]
+      def self.required_fields
+        %i[avatar_url id name].freeze
+      end
+
+      def initialize(data = {})
+        @avatar_url = data["avatar_url"]
+        @id = parse_integer(data["id"])
+        @name = data["name"]
+      end
+
+      def to_h
+        {
+          "avatar_url" => @avatar_url,
+          "id" => @id,
+          "name" => @name,
         }.compact
       end
 

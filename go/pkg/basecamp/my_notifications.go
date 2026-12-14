@@ -64,16 +64,57 @@ type Notification struct {
 }
 
 // PreviewableAttachment represents a preview-renderable attachment surfaced on
-// a Notification (e.g. images in a ping).
+// a Notification (e.g. images in a ping): an image, or a video or document
+// Basecamp can draw a thumbnail for. A notification carries at most the first 10.
 type PreviewableAttachment struct {
-	ID          *int64 `json:"id,omitempty"`
-	AppURL      string `json:"app_url,omitempty"`
+	ID *int64 `json:"id,omitempty"`
+	// AppURL is always empty.
+	//
+	// Deprecated: Never sent by Basecamp; read the notification's app_url instead
+	// (Notification.AppURL).
+	AppURL string `json:"app_url,omitempty"`
+	// URL is always empty.
+	//
+	// Deprecated: Never sent by Basecamp; read download_url for the file, or preview_url for an image of it
+	// (DownloadURL, PreviewURL).
 	URL         string `json:"url,omitempty"`
 	ContentType string `json:"content_type,omitempty"`
 	Filename    string `json:"filename,omitempty"`
-	Filesize    int64  `json:"filesize,omitempty"`
-	Width       int32  `json:"width,omitempty"`
-	Height      int32  `json:"height,omitempty"`
+	// Filesize is always zero.
+	//
+	// Deprecated: Never sent by Basecamp; read byte_size instead (ByteSize).
+	Filesize int64 `json:"filesize,omitempty"`
+	// Width and Height are the original's size in pixels, zero when Basecamp
+	// doesn't know it.
+	Width  int32 `json:"width,omitempty"`
+	Height int32 `json:"height,omitempty"`
+	// Caption is the caption written under the file, empty when it has none.
+	Caption string `json:"caption,omitempty"`
+	// ByteSize is the size of the file in bytes.
+	ByteSize int64 `json:"byte_size,omitempty"`
+	// DownloadURL is the original file. It requires authentication: use
+	// AccountClient.DownloadURL.
+	DownloadURL string `json:"download_url,omitempty"`
+	// PreviewURL is a full-size preview image of the file.
+	PreviewURL string `json:"preview_url,omitempty"`
+	// ThumbnailURL is a thumbnail image of the file, sized for a card.
+	ThumbnailURL string `json:"thumbnail_url,omitempty"`
+	// Previewable is always true here: a notification lists only previewable
+	// attachments.
+	Previewable bool `json:"previewable,omitempty"`
+	// ProcessingPreview is true while Basecamp is still making the preview, so
+	// PreviewURL and ThumbnailURL may not show the file yet.
+	ProcessingPreview bool `json:"processing_preview,omitempty"`
+	// AttachableSGID is the signed global ID for embedding the file in rich text.
+	// SGID is the same value.
+	AttachableSGID string `json:"attachable_sgid,omitempty"`
+	SGID           string `json:"sgid,omitempty"`
+	// StatusURL says, just after an upload, whether the preview is still being
+	// made. Basecamp answers it with 403 once the file is in use, as one in a
+	// notification is.
+	StatusURL string `json:"status_url,omitempty"`
+	// Key is Basecamp's storage key for the file.
+	Key string `json:"key,omitempty"`
 }
 
 // NotificationsResult contains the notifications grouped by status.

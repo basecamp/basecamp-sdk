@@ -397,6 +397,55 @@ func TestMyNotificationsService_Get_ReadingAndPingFields(t *testing.T) {
 	}
 }
 
+// TestMyNotificationsService_Get_PreviewableAttachments checks every field bc3
+// sends on a previewable attachment, over the same shared fixture.
+func TestMyNotificationsService_Get_PreviewableAttachments(t *testing.T) {
+	fixture := notificationSettingsFixture(t, "get.json")
+	svc := testMyNotificationsServer(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write(fixture)
+	})
+
+	result, err := svc.Get(context.Background(), 0)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	attachments := result.Unreads[0].PreviewableAttachments
+	if len(attachments) != 2 {
+		t.Fatalf("expected 2 attachments, got %d", len(attachments))
+	}
+	logo, video := attachments[0], attachments[1]
+
+	if logo.ID == nil || *logo.ID != 1046628513 {
+		t.Errorf("ID = %v", logo.ID)
+	}
+	const sgid = "BAh7BkkiC19yYWlscwY6BkVU--f4fec6f98ff48e45ceb144416a3a68234452a864"
+	const key = "f628dbcc65dd018a72ae025824ffa8fb4fe3ecf8"
+	logo.ID = nil
+	want := PreviewableAttachment{
+		ContentType:    "image/png",
+		Filename:       "company-logo.png",
+		Width:          164,
+		Height:         39,
+		Caption:        "The new logo",
+		ByteSize:       1281,
+		DownloadURL:    "https://storage.3.basecamp.com/195539477/blobs/" + key + "/download/company-logo.png",
+		PreviewURL:     "https://preview.3.basecamp.com/195539477/blobs/" + key + "/previews/full",
+		ThumbnailURL:   "https://preview.3.basecamp.com/195539477/blobs/" + key + "/previews/card",
+		Previewable:    true,
+		AttachableSGID: sgid,
+		SGID:           sgid,
+		StatusURL:      "https://upload.3.basecamp.com/195539477/attachments/" + sgid + ".json",
+		Key:            key,
+	}
+	if logo != want {
+		t.Errorf("logo = %+v\nwant   %+v", logo, want)
+	}
+	if video.Caption != "" || !video.ProcessingPreview {
+		t.Errorf("video: Caption=%q ProcessingPreview=%v, want none and true", video.Caption, video.ProcessingPreview)
+	}
+}
+
 func notificationSettingsFixture(t *testing.T, name string) []byte {
 	t.Helper()
 	data, err := os.ReadFile(filepath.Join("..", "..", "..", "spec", "fixtures", "my_notifications", name))

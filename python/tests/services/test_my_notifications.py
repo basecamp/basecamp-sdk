@@ -62,6 +62,25 @@ class TestSyncMyNotifications:
         assert group["avatar_url"] == group["image_url"]
 
     @respx.mock
+    def test_get_my_notifications_passes_previewable_attachments_through(self):
+        respx.get("https://3.basecampapi.com/12345/my/readings.json").mock(
+            return_value=httpx.Response(200, json=json.loads(FIXTURE.read_text()))
+        )
+
+        c = Client(access_token="test-token")
+        result = c.for_account("12345").my_notifications.get_my_notifications()
+        c.close()
+
+        logo, video = result["unreads"][0]["previewable_attachments"]
+        assert (logo["caption"], logo["byte_size"], logo["previewable"]) == ("The new logo", 1281, True)
+        assert logo["download_url"].endswith("/download/company-logo.png")
+        assert logo["preview_url"].endswith("/previews/full")
+        assert logo["thumbnail_url"].endswith("/previews/card")
+        assert "processing_preview" not in logo
+        assert video["caption"] is None
+        assert video["processing_preview"] is True
+
+    @respx.mock
     def test_get_bubble_ups_returns_parsed_readings(self):
         route = respx.get("https://3.basecampapi.com/12345/my/readings/bubble_ups.json").mock(
             return_value=httpx.Response(200, json=_bubble_ups())
