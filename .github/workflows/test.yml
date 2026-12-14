@@ -256,6 +256,9 @@ jobs:
       - name: MIGRATING heading promotion self-test
         run: make test-promote-migrating
 
+      - name: Transient-retry wrapper self-test
+        run: make test-retry-transient
+
       # scripts/approve-release submits a person's approval for every publish
       # environment of a tag; the self-test pins what it waits for and what it
       # refuses to approve (a tag off main, an environment the workflows don't
