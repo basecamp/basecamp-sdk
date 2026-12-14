@@ -52,8 +52,8 @@ public struct RichTextAttachment: Codable, Sendable {
         self.previewable = try container.decode(Bool.self, forKey: "previewable")
         self.sgid = try container.decode(String.self, forKey: "sgid")
         self.thumbnailUrl = try container.decode(String.self, forKey: "thumbnailUrl")
-        self.height = try container.decodeIfPresent(Int32.self, forKey: "height")
-        self.width = try container.decodeIfPresent(Int32.self, forKey: "width")
+        self.height = try container.decodeDimensionIfPresent(forKey: "height")
+        self.width = try container.decodeDimensionIfPresent(forKey: "width")
     }
 
     public func encode(to encoder: any Encoder) throws {

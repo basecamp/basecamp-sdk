@@ -63,15 +63,15 @@
             "created_at": "2026-01-15T10:00:00.000Z",
             "kind": "todo_created",
             "parent_recording_id": 2001,
-            "url": "https://3.basecampapi.com/999/buckets/3001/todos/4001.json",
-            "app_url": "https://3.basecamp.com/999/buckets/3001/todos/4001",
+            "url": "https://3.basecampapi.com/999/buckets/3001/uploads/4001.json",
+            "app_url": "https://3.basecamp.com/999/buckets/3001/uploads/4001",
             "creator": {
               "id": 5001,
               "name": "Synthetic Person"
             },
-            "action": "added a to-do",
-            "target": "Synthetic to-do",
-            "title": "Synthetic to-do",
+            "action": "uploaded a file",
+            "target": "clip.mp4",
+            "title": "Uploaded clip.mp4",
             "summary_excerpt": "",
             "avatars_sample": [],
             "bucket": {
@@ -117,8 +117,8 @@
               "created_at": "2026-01-15T10:00:00.000Z",
               "kind": "todo_created",
               "parent_recording_id": 2001,
-              "url": "https://3.basecampapi.com/999/buckets/3001/todos/4001.json",
-              "app_url": "https://3.basecamp.com/999/buckets/3001/todos/4001",
+              "url": "https://3.basecampapi.com/999/buckets/3001/uploads/4001.json",
+              "app_url": "https://3.basecamp.com/999/buckets/3001/uploads/4001",
               "creator": {
                 "id": 5001,
                 "name": "Synthetic Person"
@@ -137,6 +137,73 @@
             }
           ]
         }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "timeline",
+      "decode"
+    ]
+  },
+  {
+    "name": "GetProjectTimeline decodes an attachment whose height is a few ulps off an integer",
+    "description": "Basecamp computes a video's size in floating point, so an attachment's height can arrive as 752.0000000000001, and both dimensions are null for a file that has none. A number within 1e-6 of an integer is that integer (SPEC.md §10 \"Nullable Numeric Dimensions\"). One refused dimension fails the whole feed.",
+    "operation": "GetProjectTimeline",
+    "method": "GET",
+    "path": "/projects/{projectId}/timeline.json",
+    "pathParams": {
+      "projectId": 3001
+    },
+    "mockResponses": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "id": 6002,
+            "created_at": "2026-01-15T10:00:00.000Z",
+            "kind": "upload_created",
+            "parent_recording_id": 2001,
+            "url": "https://3.basecampapi.com/999/buckets/3001/uploads/4001.json",
+            "app_url": "https://3.basecamp.com/999/buckets/3001/uploads/4001",
+            "creator": {
+              "id": 5001,
+              "name": "Synthetic Person"
+            },
+            "action": "added a to-do",
+            "target": "Synthetic to-do",
+            "title": "Synthetic to-do",
+            "summary_excerpt": "",
+            "avatars_sample": [],
+            "bucket": {
+              "id": 3001,
+              "name": "Synthetic Project",
+              "url": "https://3.basecampapi.com/999/projects/3001.json",
+              "app_url": "https://3.basecamp.com/999/projects/3001"
+            },
+            "attachments": [
+              {
+                "id": 4001,
+                "filename": "clip.mp4",
+                "content_type": "video/mp4",
+                "byte_size": 204800,
+                "width": 1280,
+                "height": 752.0000000000001
+              },
+              {
+                "id": 4002,
+                "filename": "notes.txt",
+                "content_type": "text/plain",
+                "byte_size": 120,
+                "width": null,
+                "height": null
+              }
+            ]
+          }
+        ]
       }
     ],
     "assertions": [

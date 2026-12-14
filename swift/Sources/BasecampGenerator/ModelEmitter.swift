@@ -382,6 +382,12 @@ func isPersonSchema(_ schemaName: String, schemas: [String: Any]) -> Bool {
     }
 }
 
+/// Whether a property is a pixel dimension, which Basecamp can send a few ulps
+/// off an integer: the members the OpenAPI marks for Go's `types.FlexInt`.
+func isPixelDimension(_ propSchema: [String: Any]) -> Bool {
+    propSchema["x-go-type"] as? String == "types.FlexInt"
+}
+
 /// The person type a property lists, when the property is an array of
 /// non-null references to a person schema; `nil` otherwise.
 func personListElement(_ propSchema: [String: Any], schemas: [String: Any]) -> String? {
@@ -504,7 +510,8 @@ private func emitZeroPerson(typeName: String, orderedProps: [String], properties
 /// helpers (`decodeWireInstant`, `decodeWireInstantOrNull`,
 /// `decodeWireInstantIfPresent`; `encodeWireInstant`,
 /// `encodeWireInstantIfPresent`), so it reads and writes an RFC 3339 string
-/// whatever date strategy the coder carries.
+/// whatever date strategy the coder carries. A pixel dimension decodes through
+/// `decodeDimensionIfPresent`.
 private func emitExplicitCoding(orderedProps: [String], properties: [String: Any], requiredFields: Set<String>, schemas: [String: Any], isPerson: Bool, typedDates: Bool) -> [String] {
     var lines: [String] = []
 
@@ -553,6 +560,11 @@ private func emitExplicitCoding(orderedProps: [String], properties: [String: Any
         } else if baseType == "Date" {
             let helper = required ? (nullable ? "decodeWireInstantOrNull" : "decodeWireInstant") : "decodeWireInstantIfPresent"
             lines.append("        self.\(camelName) = try container.\(helper)(forKey: \"\(camelName)\")")
+        } else if isPixelDimension(propSchema) {
+            guard !required else {
+                fatalError("\(propName): a required pixel dimension has no decode helper (WireDimensions.swift)")
+            }
+            lines.append("        self.\(camelName) = try container.decodeDimensionIfPresent(forKey: \"\(camelName)\")")
         } else if required && nullable {
             // `decode(T?.self)` requires the key present but accepts null.
             lines.append("        self.\(camelName) = try container.decode(\(baseType)?.self, forKey: \"\(camelName)\")")
