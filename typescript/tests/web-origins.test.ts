@@ -115,6 +115,13 @@ describe("webOriginRefusal", () => {
     });
   }
 
+  it("refuses an entry that cannot be formatted rather than throwing", () => {
+    const { proxy, revoke } = Proxy.revocable({}, {});
+    revoke();
+    expect(webOriginRefusal(proxy)?.entry).toBe("[object]");
+    expect(developmentHttpHostRefusal(proxy)?.entry).toBe("[object]");
+  });
+
   it("refuses a non-string rather than throwing", () => {
     for (const origin of [1, null, undefined, {}]) {
       expect(webOriginRefusal(origin)).toEqual({ entry: String(origin), reason: "is not a string" });

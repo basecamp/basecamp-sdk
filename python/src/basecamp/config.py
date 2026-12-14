@@ -97,7 +97,16 @@ class ConfigRefusal:
 
 
 def _refusal(entry: object, reason: str) -> ConfigRefusal:
-    return ConfigRefusal(entry=entry if isinstance(entry, str) else repr(entry), reason=reason)
+    return ConfigRefusal(entry=entry if isinstance(entry, str) else _describe(entry), reason=reason)
+
+
+def _describe(entry: object) -> str:
+    # repr can raise (an int past the conversion limit, a hostile __repr__);
+    # a check must return its refusal, not fail formatting it.
+    try:
+        return repr(entry)
+    except Exception:
+        return f"<{type(entry).__name__}>"
 
 
 @dataclass(frozen=True)

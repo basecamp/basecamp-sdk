@@ -245,3 +245,14 @@ def test_parity_with_the_constructor(origin, hosts):
         assert refused, f"the constructor refused {origin!r} and the check accepted it"
     else:
         assert not refused, f"the check refused {origin!r} and the constructor accepted it"
+
+
+def test_a_check_refuses_an_entry_whose_repr_raises():
+    class Hostile:
+        def __repr__(self) -> str:
+            raise RuntimeError("no")
+
+    refusal = Config.web_origin_refusal(Hostile())
+    assert refusal is not None
+    assert refusal.entry == "<Hostile>"
+    assert Config.development_http_host_refusal(Hostile()) is not None

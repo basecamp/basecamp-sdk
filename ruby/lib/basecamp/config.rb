@@ -368,7 +368,7 @@ module Basecamp
       elsif hosts.is_a?(String) || !hosts.is_a?(Enumerable)
         raise Basecamp::UsageError.new("development_http_hosts must be a list of host names, not a #{hosts.class}")
       else
-        hosts.select { |entry| development_http_host?(entry) }.map(&:downcase)
+        hosts.filter_map { |entry| entry.downcase if development_http_host?(entry) }
       end
     end
     private_class_method :accepted_development_http_hosts

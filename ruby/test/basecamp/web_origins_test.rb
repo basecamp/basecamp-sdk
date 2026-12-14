@@ -115,6 +115,12 @@ class WebOriginsTest < Minitest::Test
     assert_nil Basecamp::Config.web_origin_refusal("http://dev.example.test", development_http_hosts: DEV_HOSTS)
   end
 
+  def test_the_check_reads_a_hash_of_development_hosts_as_the_constructor_does
+    # A Hash enumerates [key, value] pairs, which are not host names.
+    assert_nil Basecamp::Config.web_origin_refusal("https://app.example.com", development_http_hosts: { "dev.test" => true })
+    assert_not_nil Basecamp::Config.web_origin_refusal("http://dev.test", development_http_hosts: { "dev.test" => true })
+  end
+
   def test_the_checks_development_hosts_must_be_a_list
     assert_nil Basecamp::Config.web_origin_refusal("https://app.example.test", development_http_hosts: nil)
     assert_raises(Basecamp::UsageError) do

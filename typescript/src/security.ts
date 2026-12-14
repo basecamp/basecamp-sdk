@@ -202,7 +202,13 @@ export function configRefusal(entry: unknown, reason: string): ConfigRefusal {
   try {
     text = String(entry);
   } catch {
-    text = Object.prototype.toString.call(entry);
+    // Formatting must not throw (a revoked proxy throws on both String and
+    // Object.prototype.toString); typeof never does.
+    try {
+      text = Object.prototype.toString.call(entry);
+    } catch {
+      text = `[${typeof entry}]`;
+    }
   }
   const refusal = { entry: text, reason };
   Object.defineProperty(refusal, "toString", {
