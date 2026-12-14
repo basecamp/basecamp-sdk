@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# Self-test for scripts/retry-transient: retries only transient failures, at
+# most RETRY_ATTEMPTS times, and returns the command's own exit status.
+set -uo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+scratch=$(mktemp -d)
+trap 'rm -rf "${scratch:?}"' EXIT
+export RETRY_BASE_SECONDS=0
+failures=0
+
+# fake OUTCOMES...: each run pops the next outcome: ok, 429, 503, reset, or compile.
+cat > "$scratch/fake" <<'SH'
+#!/usr/bin/env bash
+n=$(cat "$FAKE_STATE/count" 2>/dev/null || echo 0); n=$((n + 1)); echo "$n" > "$FAKE_STATE/count"
+outcome=$(sed -n "${n}p" "$FAKE_STATE/outcomes"); outcome=${outcome:-ok}
+case "$outcome" in
+  ok) echo "BUILD SUCCESSFUL"; exit 0 ;;
+  429) echo "> Received status code 429 from server: Too Many Requests"; exit 1 ;;
+  503) echo "> Received status code 503 from server: Service Unavailable"; exit 1 ;;
+  reset) echo "> Connection reset"; exit 1 ;;
+  maven) echo "[WARNING] Could not transfer artifact ... status code: 429, reason phrase: Too Many Requests (429)"; exit 1 ;;
+  timeout) echo "Caused by: java.net.SocketTimeoutException: Read timed out"; exit 1 ;;
+  compile) echo 'Foo.java:3: error: cannot find symbol'; echo '  String s = "Too Many Requests: " + staus;'; exit 7 ;;
+  encoding) echo "warning: unmappable character (0xE2) for encoding US-ASCII"; echo "> Received status code 429 from server: Too Many Requests"; exit 1 ;;
+esac
+SH
+chmod +x "$scratch/fake"
+
+check() { # name, outcomes, expected status, expected runs
+  local name=$1 outcomes=$2 want_status=$3 want_runs=$4 state status runs
+  state=$(mktemp -d "$scratch/s.XXXXXX")
+  # shellcheck disable=SC2086 # one outcome per word
+  printf '%s\n' $outcomes > "$state/outcomes"
+  FAKE_STATE=$state "$here/retry-transient" "$state/log" "$scratch/fake" > /dev/null
+  status=$?
+  runs=$(cat "$state/count")
+  if [ "$status" = "$want_status" ] && [ "$runs" = "$want_runs" ]; then
+    echo "ok   $name"
+  else
+    echo "FAIL $name: status $status (want $want_status), runs $runs (want $want_runs)"
+    failures=$((failures + 1))
+  fi
+}
+
+check "passes through a first-time success" "ok" 0 1
+check "retries a 429 and succeeds" "429 ok" 0 2
+check "retries 503 and a reset connection" "503 reset ok" 0 3
+check "retries Maven Resolver's 429 and a read timeout" "maven timeout ok" 0 3
+check "gives up after three transient failures" "429 429 429 ok" 1 3
+check "never retries a real failure, and keeps its status" "compile ok" 7 1
+check "stops at a real failure after a transient one" "429 compile ok" 7 2
+
+# The encoding check greps LOG after a success; a retry must not erase what an earlier attempt said.
+state=$(mktemp -d "$scratch/s.XXXXXX"); printf '%s\n' encoding ok > "$state/outcomes"
+FAKE_STATE=$state "$here/retry-transient" "$state/log" "$scratch/fake" > /dev/null
+if grep -q "unmappable character" "$state/log" && grep -q "BUILD SUCCESSFUL" "$state/log"; then
+  echo "ok   the log keeps every attempt's output"
+else
+  echo "FAIL the log keeps every attempt's output"; failures=$((failures + 1))
+fi
+
+# A log that can't be written fails the step even when the command succeeds.
+state=$(mktemp -d "$scratch/s.XXXXXX"); echo ok > "$state/outcomes"; mkdir "$state/log"
+if FAKE_STATE=$state "$here/retry-transient" "$state/log" "$scratch/fake" > /dev/null 2>&1; then
+  echo "FAIL an unwritable log fails the step"; failures=$((failures + 1))
+else
+  echo "ok   an unwritable log fails the step"
+fi
+
+[ "$failures" -eq 0 ]

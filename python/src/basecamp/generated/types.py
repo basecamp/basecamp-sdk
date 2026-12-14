@@ -1986,12 +1986,26 @@ class PreferencesPayload(TypedDict):
 
 
 class PreviewableAttachment(TypedDict):
+    # deprecated (source-only): This shape is deprecated since 2026-12: Never sent by Basecamp; read the notification's app_url instead
     app_url: NotRequired[str]
+    attachable_sgid: NotRequired[str]
+    byte_size: NotRequired[int]
+    caption: NotRequired[Optional[str]]
     content_type: NotRequired[str]
+    download_url: NotRequired[str]
     filename: NotRequired[str]
+    # deprecated (source-only): This shape is deprecated since 2026-12: Never sent by Basecamp; read byte_size instead
     filesize: NotRequired[int]
     height: NotRequired[int]
     id: NotRequired[int]
+    key: NotRequired[str]
+    preview_url: NotRequired[str]
+    previewable: NotRequired[bool]
+    processing_preview: NotRequired[bool]
+    sgid: NotRequired[str]
+    status_url: NotRequired[str]
+    thumbnail_url: NotRequired[str]
+    # deprecated (source-only): This shape is deprecated since 2026-12: Never sent by Basecamp; read download_url for the file, or preview_url for an image of it
     url: NotRequired[str]
     width: NotRequired[int]
 
@@ -2001,6 +2015,7 @@ class PrioritizeAssignmentRequestContent(TypedDict):
 
 
 class Project(TypedDict):
+    all_access: NotRequired[bool]
     app_url: str
     bookmark_url: NotRequired[BookmarkLink]
     bookmarked: NotRequired[bool]
@@ -2008,6 +2023,7 @@ class Project(TypedDict):
     clients_enabled: NotRequired[bool]
     # deprecated (source-only): This shape is deprecated since 2024-01: Use Client Visibility feature instead
     clientside: NotRequired[ClientSide]
+    color: NotRequired[Optional[str]]
     created_at: DateTimeString
     description: NotRequired[Optional[str]]
     dock: NotRequired[list[DockItem]]
@@ -2015,6 +2031,7 @@ class Project(TypedDict):
     id: int
     logo: NotRequired[ProjectLogo]
     name: str
+    people: NotRequired[ProjectPeople]
     purpose: NotRequired[ProjectPurpose | str]
     star_url: NotRequired[StarLink]
     starred: NotRequired[bool]
@@ -2073,6 +2090,21 @@ class ProjectLimitErrorResponseContent(TypedDict):
 
 class ProjectLogo(TypedDict):
     url: str
+
+
+class ProjectPeople(TypedDict):
+    team: ProjectTeam
+
+
+class ProjectTeam(TypedDict):
+    count: int
+    sample: list[ProjectTeamPerson]
+
+
+class ProjectTeamPerson(TypedDict):
+    avatar_url: str
+    id: int
+    name: str
 
 
 class ProjectWallpaper(TypedDict):

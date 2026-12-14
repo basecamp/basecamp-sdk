@@ -39,6 +39,38 @@ type Project struct {
 	// Logo is present only in single-project responses with an attached logo.
 	Logo       *ProjectLogo `json:"logo,omitempty"`
 	Clientside *Clientside  `json:"clientside,omitempty"`
+	// Color is the caller's own color for the project on their home screen, nil
+	// when they haven't picked one. It is not the color CreateProjectRequest and
+	// UpdateProjectRequest set, which is the project's and isn't returned.
+	Color *string `json:"color"`
+	// People is who is on the project, for drawing a row of avatars. Nil on BC4.
+	People *ProjectPeople `json:"people,omitempty"`
+	// AllAccess is true when the project's access policy lets the caller join
+	// without an invitation, whether or not they have. Nil on BC4.
+	AllAccess *bool `json:"all_access,omitempty"`
+}
+
+// ProjectPeople is the people on a project, by group. Only the team is sent:
+// the project's clients are not in it.
+type ProjectPeople struct {
+	Team ProjectTeam `json:"team"`
+}
+
+// ProjectTeam is how many people are on a project's team, and the first few.
+type ProjectTeam struct {
+	// Count is everyone on the team, however many Sample holds.
+	Count int `json:"count"`
+	// Sample is the first people on the team, up to 20.
+	// People().ListProjectPeople pages through everyone with access to the
+	// project, its clients included.
+	Sample []ProjectTeamPerson `json:"sample"`
+}
+
+// ProjectTeamPerson is a person as a project's team sample renders them.
+type ProjectTeamPerson struct {
+	ID        int64  `json:"id"`
+	Name      string `json:"name"`
+	AvatarURL string `json:"avatar_url"`
 }
 
 // ProjectWallpaper is a project's wallpaper image and how it is laid out.
@@ -1077,7 +1109,20 @@ func projectFromGenerated(gp generated.Project) Project {
 		}
 	}
 
+	p.Color = gp.Color
+	p.AllAccess = gp.AllAccess
+	if gp.People != nil {
+		p.People = &ProjectPeople{Team: ProjectTeam{
+			Count:  int(gp.People.Team.Count),
+			Sample: mapSlice(gp.People.Team.Sample, projectTeamPersonFromGenerated),
+		}}
+	}
+
 	return p
+}
+
+func projectTeamPersonFromGenerated(gp generated.ProjectTeamPerson) ProjectTeamPerson {
+	return ProjectTeamPerson{ID: gp.Id, Name: gp.Name, AvatarURL: gp.AvatarUrl}
 }
 
 // dockItemFromGenerated converts a generated DockItem to our clean DockItem type.

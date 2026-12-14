@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import NotRequired, get_type_hints
 
 import httpx
 import pytest
 import respx
 
 from basecamp import Client
+from basecamp.generated import types
 
 
 def _bubble_ups() -> list[dict]:
@@ -41,6 +43,16 @@ def _bubble_ups() -> list[dict]:
 FIXTURE = Path(__file__).resolve().parents[3] / "spec" / "fixtures" / "my_notifications" / "get.json"
 
 
+def test_previewable_attachment_type_declares_what_basecamp_sends():
+    hints = get_type_hints(types.PreviewableAttachment, include_extras=True)
+    assert hints["caption"] == NotRequired[str | None]
+    assert hints["byte_size"] == NotRequired[int]
+    for key in ("download_url", "preview_url", "thumbnail_url", "attachable_sgid", "sgid", "status_url", "key"):
+        assert hints[key] == NotRequired[str], key
+    for key in ("previewable", "processing_preview"):
+        assert hints[key] == NotRequired[bool], key
+
+
 class TestSyncMyNotifications:
     @respx.mock
     def test_get_my_notifications_passes_icon_type_and_ping_avatar_url_through(self):
@@ -60,6 +72,25 @@ class TestSyncMyNotifications:
         assert direct["avatar_url"] == direct["participants"][0]["avatar_url"]
         assert group["named"] is True
         assert group["avatar_url"] == group["image_url"]
+
+    @respx.mock
+    def test_get_my_notifications_passes_previewable_attachments_through(self):
+        respx.get("https://3.basecampapi.com/12345/my/readings.json").mock(
+            return_value=httpx.Response(200, json=json.loads(FIXTURE.read_text()))
+        )
+
+        c = Client(access_token="test-token")
+        result = c.for_account("12345").my_notifications.get_my_notifications()
+        c.close()
+
+        logo, video = result["unreads"][0]["previewable_attachments"]
+        assert (logo["caption"], logo["byte_size"], logo["previewable"]) == ("The new logo", 1281, True)
+        assert logo["download_url"].endswith("/download/company-logo.png")
+        assert logo["preview_url"].endswith("/previews/full")
+        assert logo["thumbnail_url"].endswith("/previews/card")
+        assert "processing_preview" not in logo
+        assert video["caption"] is None
+        assert video["processing_preview"] is True
 
     @respx.mock
     def test_get_bubble_ups_returns_parsed_readings(self):

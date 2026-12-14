@@ -14,6 +14,9 @@
 # smithy-build.json restores it; the reason assertions below catch it falling
 # back to the generic "deprecated".
 #
+# Three more are the never-sent `url`, `app_url` and `filesize` on
+# PreviewableAttachment, which point at what Basecamp sends instead.
+#
 # A sixth site is a deprecated former NAME rather than a deprecated member: the
 # CardStep component, kept in openapi.json as a deprecated $ref to Subtask when
 # the shape was renamed. Every SDK emits it as an alias of Subtask, marked in
@@ -91,6 +94,14 @@ assert_tree_count() {
 
 echo "==> Checking deprecation parity across seven SDKs"
 
+# The three PreviewableAttachment members Basecamp never sends (url, app_url,
+# filesize), each naming what to read instead. Every SDK carries all three.
+PREVIEWABLE_REASONS=(
+    "This shape is deprecated since 2026-12: Never sent by Basecamp; read download_url for the file, or preview_url for an image of it"
+    "This shape is deprecated since 2026-12: Never sent by Basecamp; read the notification's app_url instead"
+    "This shape is deprecated since 2026-12: Never sent by Basecamp; read byte_size instead"
+)
+
 # ---- Go (editor/static: // Deprecated: godoc) --------------------------------
 GO=go/pkg/generated/client.gen.go
 assert_contains "$GO" "// Deprecated: prefer type_names[]." "Go: search 'type' param marker"
@@ -106,11 +117,16 @@ assert_count "$GO" "^[[:space:]]*// Deprecated: This shape is deprecated since 2
 # go/legacy-enum-constants.tsv. Go-only: no other SDK shipped bare names.
 assert_count "$GO" "^[[:space:]]*// Deprecated: use FirstWeekDay[A-Z][a-z]*\.$" 7 "Go: seven legacy FirstWeekDay constant markers"
 assert_contains "$GO" "// Deprecated: This shape is deprecated since 2026-12: Never sent by Basecamp, which spells the key app_todoslists_url; read that instead" "Go: Todoset app_todolists_url marker"
-# Exactly 18: 3 params + ClientSide type + clientside property + CardStep alias
-# + completed_at and completer on Card and Subtask + Todoset app_todolists_url,
-# plus the seven legacy constants above. A control field gaining a marker would
+for reason in "${PREVIEWABLE_REASONS[@]}"; do
+    assert_contains "$GO" "// Deprecated: $reason" "Go: PreviewableAttachment marker ($reason)"
+    assert_contains go/pkg/basecamp/my_notifications.go "// Deprecated: ${reason#*: }" "Go wrapper: PreviewableAttachment marker ($reason)"
+done
+# Exactly 21: 3 params + ClientSide type + clientside property + CardStep alias
+# + completed_at and completer on Card and Subtask + Todoset app_todolists_url
+# + url, app_url and filesize on PreviewableAttachment, plus the seven legacy
+# constants above. A control field gaining a marker would
 # bump this count.
-assert_count "$GO" "^[[:space:]]*// Deprecated:" 18 "Go: exactly eighteen deprecation markers (controls clean)"
+assert_count "$GO" "^[[:space:]]*// Deprecated:" 21 "Go: exactly twenty-one deprecation markers (controls clean)"
 # The hand-written wrapper package carries its own Subtask, so its alias is
 # hand-written beside it.
 assert_contains go/pkg/basecamp/cards.go "type CardStep = Subtask" "Go wrapper: CardStep alias of Subtask"
@@ -126,8 +142,12 @@ assert_count "$TS_SVC" "@deprecated" 3 "TS: exactly three option markers (contro
 # (from the component/property `deprecated`), plus the 3 search params in the
 # paths section (from the param-level `deprecated: true` hoisted for Go), plus
 # the CardStep component, plus completed_at and completer on Card and Subtask,
-# plus Todoset's app_todolists_url. Eleven.
-assert_count typescript/src/generated/schema.d.ts "@deprecated" 11 "TS: ClientSide + property + 3 param + CardStep + 4 completion + Todoset markers (openapi-typescript)"
+# plus Todoset's app_todolists_url, plus url, app_url and filesize on
+# PreviewableAttachment. Fourteen.
+assert_count typescript/src/generated/schema.d.ts "@deprecated" 14 "TS: ClientSide + property + 3 param + CardStep + 4 completion + Todoset + 3 PreviewableAttachment markers (openapi-typescript)"
+for reason in "${PREVIEWABLE_REASONS[@]}"; do
+    assert_contains typescript/src/generated/schema.d.ts "@description $reason" "TS: PreviewableAttachment reason ($reason)"
+done
 assert_contains typescript/src/generated/schema.d.ts "@description This shape is deprecated since 2026-12: Never sent by Basecamp, which spells the key app_todoslists_url; read that instead" "TS: Todoset app_todolists_url reason"
 assert_count typescript/src/generated/schema.d.ts "@description This shape is deprecated since 2026-10: Never sent by Basecamp; read completion.created_at instead$" 2 "TS: Card + Subtask completed_at reason"
 assert_count typescript/src/generated/schema.d.ts "@description This shape is deprecated since 2026-10: Never sent by Basecamp; read completion.creator instead$" 2 "TS: Card + Subtask completer reason"
@@ -156,6 +176,9 @@ for sw_model in Card Subtask; do
     assert_contains swift/Sources/Basecamp/Generated/Models/$sw_model.swift "/// Deprecated: This shape is deprecated since 2026-10: Never sent by Basecamp; read completion.creator instead" "Swift: $sw_model completer marker"
 done
 assert_contains swift/Sources/Basecamp/Generated/Models/Todoset.swift "/// Deprecated: This shape is deprecated since 2026-12: Never sent by Basecamp, which spells the key app_todoslists_url; read that instead" "Swift: Todoset app_todolists_url marker"
+for reason in "${PREVIEWABLE_REASONS[@]}"; do
+    assert_contains swift/Sources/Basecamp/Generated/Models/PreviewableAttachment.swift "/// Deprecated: $reason" "Swift: PreviewableAttachment marker ($reason)"
+done
 assert_tree_count swift/Sources/Basecamp/Generated "@available(*, deprecated" 0 "Swift: no @available anywhere in generated Swift (doc-only signal class)"
 
 # ---- Kotlin (compiler warning: @Deprecated) ----------------------------------
@@ -174,6 +197,9 @@ for kt_model in Card Subtask; do
     assert_contains kotlin/sdk/src/commonMain/kotlin/com/basecamp/sdk/generated/models/$kt_model.kt '@Deprecated("This shape is deprecated since 2026-10: Never sent by Basecamp; read completion.creator instead")' "Kotlin: $kt_model completer marker"
 done
 assert_contains kotlin/sdk/src/commonMain/kotlin/com/basecamp/sdk/generated/models/Todoset.kt '@Deprecated("This shape is deprecated since 2026-12: Never sent by Basecamp, which spells the key app_todoslists_url; read that instead")' "Kotlin: Todoset app_todolists_url marker"
+for reason in "${PREVIEWABLE_REASONS[@]}"; do
+    assert_contains kotlin/sdk/src/commonMain/kotlin/com/basecamp/sdk/generated/models/PreviewableAttachment.kt "@Deprecated(\"$reason\")" "Kotlin: PreviewableAttachment marker ($reason)"
+done
 # Zero-generator-warning suppressions (generic, conditional).
 assert_contains kotlin/sdk/src/commonMain/kotlin/com/basecamp/sdk/generated/models/Project.kt '@Suppress("DEPRECATION")' "Kotlin: model @Suppress for deprecated-type reference"
 assert_contains kotlin/sdk/src/commonMain/kotlin/com/basecamp/sdk/generated/services/search.kt '@Suppress("DEPRECATION")' "Kotlin: search service @Suppress for deprecated-param reads"
@@ -198,11 +224,15 @@ assert_contains "$RS_TYPES" "pub type CardStep = Subtask;" "Rust: CardStep alias
 assert_count "$RS_TYPES" 'note = "This shape is deprecated since 2026-10: Never sent by Basecamp; read completion.created_at instead"' 2 "Rust: Card + Subtask completed_at markers"
 assert_count "$RS_TYPES" 'note = "This shape is deprecated since 2026-10: Never sent by Basecamp; read completion.creator instead"' 2 "Rust: Card + Subtask completer markers"
 assert_contains "$RS_TYPES" 'note = "This shape is deprecated since 2026-12: Never sent by Basecamp, which spells the key app_todoslists_url; read that instead"' "Rust: Todoset app_todolists_url marker"
-# Exactly 11 in the whole generated tree: 3 params + ClientSide type +
+for reason in "${PREVIEWABLE_REASONS[@]}"; do
+    assert_contains "$RS_TYPES" "note = \"$reason\"" "Rust: PreviewableAttachment marker ($reason)"
+done
+# Exactly 14 in the whole generated tree: 3 params + ClientSide type +
 # clientside field + CardStep alias + completed_at and completer on Card and
-# Subtask + Todoset app_todolists_url. A control item gaining a marker anywhere
+# Subtask + Todoset app_todolists_url + url, app_url and filesize on
+# PreviewableAttachment. A control item gaining a marker anywhere
 # would bump this count.
-assert_tree_count "$RS_GEN" '#[deprecated(' 11 "Rust: exactly eleven deprecation markers (controls clean)"
+assert_tree_count "$RS_GEN" '#[deprecated(' 14 "Rust: exactly fourteen deprecation markers (controls clean)"
 # Zero-warning suppressions where the deprecated items are read or constructed:
 # `#[allow(deprecated)]` on the search method, and types.rs's crate-style inner
 # `#![allow(deprecated, …)]` — hence the bare `allow(deprecated` token.
@@ -221,6 +251,9 @@ assert_contains "$RB_TYPES" "CardStep = Subtask" "Ruby: CardStep constant alias 
 assert_count "$RB_TYPES" "^ +#   @deprecated This shape is deprecated since 2026-10: Never sent by Basecamp; read completion.created_at instead$" 2 "Ruby: Card + Subtask completed_at YARD markers"
 assert_count "$RB_TYPES" "^ +#   @deprecated This shape is deprecated since 2026-10: Never sent by Basecamp; read completion.creator instead$" 2 "Ruby: Card + Subtask completer YARD markers"
 assert_contains "$RB_TYPES" "#   @deprecated This shape is deprecated since 2026-12: Never sent by Basecamp, which spells the key app_todoslists_url; read that instead" "Ruby: Todoset app_todolists_url YARD marker"
+for reason in "${PREVIEWABLE_REASONS[@]}"; do
+    assert_contains "$RB_TYPES" "#   @deprecated $reason" "Ruby: PreviewableAttachment YARD marker ($reason)"
+done
 # Text matches only; the YARD registry sub-check below proves the tag attaches
 # to the CardStep constant and not to whatever follows it.
 
@@ -235,6 +268,10 @@ assert_count python/src/basecamp/generated/types.py "^ +# deprecated \(source-on
 assert_count python/src/basecamp/generated/types.py "^ +# deprecated \(source-only\): This shape is deprecated since 2026-10: Never sent by Basecamp; read completion.creator instead$" 2 "Python: Card + Subtask completer source-only comments"
 assert_contains python/src/basecamp/generated/types.py "CardStep = Subtask" "Python: CardStep alias of Subtask"
 assert_contains python/src/basecamp/generated/types.py "# deprecated (source-only): This shape is deprecated since 2026-12: Never sent by Basecamp, which spells the key app_todoslists_url; read that instead" "Python: Todoset app_todolists_url source-only comment"
+
+for reason in "${PREVIEWABLE_REASONS[@]}"; do
+    assert_contains python/src/basecamp/generated/types.py "# deprecated (source-only): $reason" "Python: PreviewableAttachment source-only comment ($reason)"
+done
 
 # ---- Control: the plural replacements and search method stay clean -----------
 # The exact-count assertions above already prove no field beyond the three
