@@ -2812,6 +2812,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/my/sidebar/circles/group_matches.json": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Find the group Pings that already hold everyone someone is about to ping,
+         *     so they can pick one up instead of starting another.
+         *
+         *     `matches` are the caller's active group Pings with all of `person_ids` in
+         *     them, whoever else they hold, most recently updated first, at most ten. The
+         *     Ping CreatePing would return for exactly these people is left out of it;
+         *     `forkable` is true when there is one, and is what makes CreatePing's
+         *     `new_group` worth offering.
+         *
+         *     `matches` is empty and `forkable` false when the people and the caller
+         *     don't make a group (more than one other person), when there are none, when
+         *     there are more than 20, and when the caller cannot reach any one of them.
+         *
+         *     Answers `403 Forbidden` when the caller cannot ping.
+         */
+        get: operations["GetMatchingPingGroups"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/my/unreads.json": {
         parameters: {
             query?: never;
@@ -5571,6 +5603,13 @@ export interface components {
             /** Format: int32 */
             subtasks_completed_count?: number;
             subtasks_url?: string;
+            /**
+             * Format: int32
+             * @description Comment count of the card: the singular branch-partial key that
+             *     kanban/cards/_card.json.jbuilder emits beside the envelope's plural
+             *     `comments_count`. The same pair a gauge needle carries.
+             */
+            comment_count?: number;
         };
         CardColumn: {
             /** Format: int64 */
@@ -5593,7 +5632,11 @@ export interface components {
             description?: string;
             /** Format: int32 */
             cards_count?: number;
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @deprecated
+             * @description This shape is deprecated since 2026-12: Never sent by Basecamp for a card column; read comment_count instead
+             */
             comments_count?: number;
             cards_url?: string;
             parent: components["schemas"]["RecordingParent"];
@@ -5618,6 +5661,12 @@ export interface components {
             can_move?: boolean;
             /** @description See `can_move`. */
             can_archive_or_trash?: boolean;
+            /**
+             * Format: int32
+             * @description How many comments the column has. The list partial renders the envelope
+             *     without its comment keys, so a column has no `comments_count`.
+             */
+            comment_count?: number;
         };
         CardColumnOnHold: {
             /** Format: int64 */
@@ -7389,6 +7438,15 @@ export interface components {
             ordered_root_bucket_ids: number[];
         };
         GetInboxResponseContent: components["schemas"]["Inbox"];
+        GetMatchingPingGroupsResponseContent: {
+            /**
+             * @description Whether a Ping with exactly these people already exists, the one
+             *     CreatePing returns unless `new_group` is true.
+             */
+            forkable: boolean;
+            /** @description Other group Pings with all of these people in them. */
+            matches: components["schemas"]["PingGroupMatch"][];
+        };
         GetMessageBoardResponseContent: components["schemas"]["MessageBoard"];
         GetMessageResponseContent: components["schemas"]["Message"];
         GetMessageTypeResponseContent: components["schemas"]["MessageType"];
@@ -8466,6 +8524,36 @@ export interface components {
             start_date: string;
             end_date: string;
             back_on_date: string;
+        };
+        /**
+         * @description A group Ping GetMatchingPingGroups offers. A Ping without its Campfire, links
+         *     and bookmark; GetPing reads the rest by `id`.
+         */
+        PingGroupMatch: {
+            /**
+             * Format: int64
+             * @description The Ping's id, which is also its bucket's id.
+             */
+            id: number;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+            /**
+             * @description The Ping's name for the caller: its given name when `named`, else the
+             *     names of the other people in it.
+             */
+            title: string;
+            /** @description Whether someone gave the Ping a name. */
+            named: boolean;
+            /** @description The Ping's own image, present only when one was uploaded. */
+            image_url?: string;
+            /** Format: password */
+            avatar_url: string;
+            url: string;
+            app_url: string;
+            /** @description The people in the Ping other than the caller. */
+            people: components["schemas"]["Person"][];
         };
         /**
          * @description The Ping's Campfire endpoints, so a client need not derive them from
@@ -9732,9 +9820,9 @@ export interface components {
             archived_cards_count?: number;
             /**
              * Format: int32
-             * @description Comment count of a kanban list or gauge needle (branch-partial key,
+             * @description Comment count of a kanban list, card or gauge needle (branch-partial key,
              *     singular `comment_count` — distinct from the envelope's
-             *     `comments_count`, which a needle also carries).
+             *     `comments_count`, which a card and a needle also carry).
              */
             comment_count?: number;
             /** @description API URL of the kanban list's cards. */
@@ -9793,6 +9881,38 @@ export interface components {
             download_url?: string;
             /** @description Web (app-host) download URL of a file-attachment hit. */
             app_download_url?: string;
+            /**
+             * @description Whether a to-do, card or subtask is done, or every to-do in a to-do list
+             *     is. Absent on every other type of result.
+             */
+            completed?: boolean;
+            /** @description Whether a schedule entry is all-day. Absent on every other type of result. */
+            all_day?: boolean;
+            /**
+             * @description When a schedule entry starts: a date for an all-day entry, else a
+             *     timestamp, as ScheduleEntry's `starts_at` describes. Absent on every other
+             *     type of result.
+             */
+            starts_at?: string;
+            /** @description When a schedule entry ends. See `starts_at`. */
+            ends_at?: string;
+            /**
+             * Format: int32
+             * @description Number of documents directly in a folder. Absent on every other type of
+             *     result, like the two counts below. The three are not everything in the
+             *     folder: Google documents and cloud files have no count of their own.
+             */
+            documents_count?: number;
+            /**
+             * Format: int32
+             * @description Number of uploads directly in a folder. See `documents_count`.
+             */
+            uploads_count?: number;
+            /**
+             * Format: int32
+             * @description Number of folders directly in a folder. See `documents_count`.
+             */
+            vaults_count?: number;
         };
         /**
          * @description A file attached to a search result, in either of two wire shapes.
@@ -9845,6 +9965,11 @@ export interface components {
             title?: string;
             /** @description Browser preview URL of the blob (chat upload-line variant). */
             url?: string;
+            /**
+             * @description The caption its author gave the file, null without one (rich-text
+             *     variant).
+             */
+            caption?: string | null;
         };
         /**
          * @description A selectable search filter option. `key` is the value passed back as a
@@ -22259,6 +22384,68 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BadRequestErrorResponseContent"];
+                };
+            };
+            /** @description UnauthorizedError 401 response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnauthorizedErrorResponseContent"];
+                };
+            };
+            /** @description ForbiddenError 403 response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenErrorResponseContent"];
+                };
+            };
+            /** @description RateLimitError 429 response */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RateLimitErrorResponseContent"];
+                };
+            };
+            /** @description InternalServerError 500 response */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InternalServerErrorResponseContent"];
+                };
+            };
+        };
+    };
+    GetMatchingPingGroups: {
+        parameters: {
+            query: {
+                /**
+                 * @description Person ids of the people to ping, at most 20. The caller is counted in
+                 *     whether or not their own id is among them.
+                 */
+                "person_ids[]": number[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description GetMatchingPingGroups 200 response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GetMatchingPingGroupsResponseContent"];
                 };
             };
             /** @description UnauthorizedError 401 response */

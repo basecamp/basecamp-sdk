@@ -28,6 +28,7 @@ public struct ListPingAutocompletablesPingOptions: Sendable {
 /// section 18) are not requirements.
 public protocol PingsServiceProtocol: Sendable {
     func create(req: CreatePingRequest, requestOptions: RequestOptions) async throws -> Ping
+    func matchingPingGroups(personIds: [Int], requestOptions: RequestOptions) async throws -> GetMatchingPingGroupsResponseContent
     func get(pingId: Int, requestOptions: RequestOptions) async throws -> Ping
     func listPingAutocompletables(options: ListPingAutocompletablesPingOptions?, requestOptions: RequestOptions) async throws -> [PingAutocompletable]
     func list(requestOptions: RequestOptions) async throws -> [Ping]
@@ -36,6 +37,9 @@ public protocol PingsServiceProtocol: Sendable {
 extension PingsServiceProtocol {
     public func create(req: CreatePingRequest) async throws -> Ping {
         return try await create(req: req, requestOptions: .init())
+    }
+    public func matchingPingGroups(personIds: [Int]) async throws -> GetMatchingPingGroupsResponseContent {
+        return try await matchingPingGroups(personIds: personIds, requestOptions: .init())
     }
     public func get(pingId: Int) async throws -> Ping {
         return try await get(pingId: pingId, requestOptions: .init())
@@ -58,6 +62,9 @@ extension PingsServiceProtocol where Self: BasecampFake {
     public func create(req: CreatePingRequest, requestOptions: RequestOptions) async throws -> Ping {
         throw NotFakedError(service: "PingsService", method: "create", requirement: "create(req:requestOptions:)")
     }
+    public func matchingPingGroups(personIds: [Int], requestOptions: RequestOptions) async throws -> GetMatchingPingGroupsResponseContent {
+        throw NotFakedError(service: "PingsService", method: "matchingPingGroups", requirement: "matchingPingGroups(personIds:requestOptions:)")
+    }
     public func get(pingId: Int, requestOptions: RequestOptions) async throws -> Ping {
         throw NotFakedError(service: "PingsService", method: "get", requirement: "get(pingId:requestOptions:)")
     }
@@ -77,6 +84,20 @@ public final class PingsService: BaseService, @unchecked Sendable {
             path: "/circles.json",
             body: req,
             retryConfig: Metadata.retryConfig(for: "CreatePing"),
+            requestOptions: requestOptions
+        )
+    }
+
+    public func matchingPingGroups(personIds: [Int], requestOptions: RequestOptions = .init()) async throws -> GetMatchingPingGroupsResponseContent {
+        var queryItems: [URLQueryItem] = []
+        for item in personIds {
+            queryItems.append(URLQueryItem(name: "person_ids[]", value: String(item)))
+        }
+        return try await request(
+            OperationInfo(service: "Pings", operation: "GetMatchingPingGroups", resourceType: "matching_ping_group", isMutation: false),
+            method: "GET",
+            path: "/my/sidebar/circles/group_matches.json" + queryString(queryItems),
+            retryConfig: Metadata.retryConfig(for: "GetMatchingPingGroups"),
             requestOptions: requestOptions
         )
     }

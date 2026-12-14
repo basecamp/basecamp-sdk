@@ -27,6 +27,7 @@ public struct Card: Codable, Sendable {
     public var bookmarkUrl: String?
     public var boostsCount: Int32?
     public var boostsUrl: String?
+    public var commentCount: Int32?
     public var commentsCount: Int32?
     public var commentsUrl: String?
     public var completed: Bool?
@@ -66,6 +67,7 @@ public struct Card: Codable, Sendable {
         bookmarkUrl: String? = nil,
         boostsCount: Int32? = nil,
         boostsUrl: String? = nil,
+        commentCount: Int32? = nil,
         commentsCount: Int32? = nil,
         commentsUrl: String? = nil,
         completed: Bool? = nil,
@@ -102,6 +104,7 @@ public struct Card: Codable, Sendable {
         self.bookmarkUrl = bookmarkUrl
         self.boostsCount = boostsCount
         self.boostsUrl = boostsUrl
+        self.commentCount = commentCount
         self.commentsCount = commentsCount
         self.commentsUrl = commentsUrl
         self.completed = completed
@@ -141,6 +144,7 @@ public struct Card: Codable, Sendable {
         self.bookmarkUrl = try container.decodeIfPresent(String.self, forKey: "bookmarkUrl")
         self.boostsCount = try container.decodeIfPresent(Int32.self, forKey: "boostsCount")
         self.boostsUrl = try container.decodeIfPresent(String.self, forKey: "boostsUrl")
+        self.commentCount = try container.decodeIfPresent(Int32.self, forKey: "commentCount")
         self.commentsCount = try container.decodeIfPresent(Int32.self, forKey: "commentsCount")
         self.commentsUrl = try container.decodeIfPresent(String.self, forKey: "commentsUrl")
         self.completed = try container.decodeIfPresent(Bool.self, forKey: "completed")
@@ -180,6 +184,7 @@ public struct Card: Codable, Sendable {
         try container.encodeIfPresent(self.bookmarkUrl, forKey: "bookmarkUrl")
         try container.encodeIfPresent(self.boostsCount, forKey: "boostsCount")
         try container.encodeIfPresent(self.boostsUrl, forKey: "boostsUrl")
+        try container.encodeIfPresent(self.commentCount, forKey: "commentCount")
         try container.encodeIfPresent(self.commentsCount, forKey: "commentsCount")
         try container.encodeIfPresent(self.commentsUrl, forKey: "commentsUrl")
         try container.encodeIfPresent(self.completed, forKey: "completed")

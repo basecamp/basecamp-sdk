@@ -1998,6 +1998,11 @@ async function executeOperation(
         await client.projects.home();
         break;
 
+      case "GetMatchingPingGroups": {
+        const groups = await client.pings.matchingPingGroups([1049715915, 1049715916]);
+        return { result: groups };
+      }
+
       case "ListPingAutocompletables":
         await client.pings.listPingAutocompletables();
         break;

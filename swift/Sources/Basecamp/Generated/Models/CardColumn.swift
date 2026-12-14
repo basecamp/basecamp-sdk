@@ -28,6 +28,8 @@ public struct CardColumn: Codable, Sendable {
     public var cardsCount: Int32?
     public var cardsUrl: String?
     public var color: String?
+    public var commentCount: Int32?
+    /// Deprecated: This shape is deprecated since 2026-12: Never sent by Basecamp for a card column; read comment_count instead
     public var commentsCount: Int32?
     public var description: String?
     public var onHold: CardColumnOnHold?
@@ -55,6 +57,7 @@ public struct CardColumn: Codable, Sendable {
         cardsCount: Int32? = nil,
         cardsUrl: String? = nil,
         color: String? = nil,
+        commentCount: Int32? = nil,
         commentsCount: Int32? = nil,
         description: String? = nil,
         onHold: CardColumnOnHold? = nil,
@@ -81,6 +84,7 @@ public struct CardColumn: Codable, Sendable {
         self.cardsCount = cardsCount
         self.cardsUrl = cardsUrl
         self.color = color
+        self.commentCount = commentCount
         self.commentsCount = commentsCount
         self.description = description
         self.onHold = onHold
@@ -110,6 +114,7 @@ public struct CardColumn: Codable, Sendable {
         self.cardsCount = try container.decodeIfPresent(Int32.self, forKey: "cardsCount")
         self.cardsUrl = try container.decodeIfPresent(String.self, forKey: "cardsUrl")
         self.color = try container.decodeIfPresent(String.self, forKey: "color")
+        self.commentCount = try container.decodeIfPresent(Int32.self, forKey: "commentCount")
         self.commentsCount = try container.decodeIfPresent(Int32.self, forKey: "commentsCount")
         self.description = try container.decodeIfPresent(String.self, forKey: "description")
         self.onHold = try container.decodeIfPresent(CardColumnOnHold.self, forKey: "onHold")
@@ -139,6 +144,7 @@ public struct CardColumn: Codable, Sendable {
         try container.encodeIfPresent(self.cardsCount, forKey: "cardsCount")
         try container.encodeIfPresent(self.cardsUrl, forKey: "cardsUrl")
         try container.encodeIfPresent(self.color, forKey: "color")
+        try container.encodeIfPresent(self.commentCount, forKey: "commentCount")
         try container.encodeIfPresent(self.commentsCount, forKey: "commentsCount")
         try container.encodeIfPresent(self.description, forKey: "description")
         try container.encodeIfPresent(self.onHold, forKey: "onHold")

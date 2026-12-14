@@ -1859,6 +1859,8 @@ class OperationMapper:
                 return self._account.projects.list_projects_directory()
             case "GetHome":
                 return self._account.projects.get_home()
+            case "GetMatchingPingGroups":
+                return self._account.pings.get_matching_ping_groups(person_ids=[1049715915, 1049715916])
             case "ListPingAutocompletables":
                 return self._account.pings.list_ping_autocompletables()
             # Same fixed window as GetUpcomingSchedule, for the same reason.

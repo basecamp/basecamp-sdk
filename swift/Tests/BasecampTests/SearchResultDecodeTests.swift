@@ -255,4 +255,41 @@ final class SearchResultDecodeTests: XCTestCase {
         XCTAssertEqual(attachment.width, 1024)
         XCTAssertEqual(attachment.previewable, true)
     }
+
+    // MARK: - What the generic branch takes from each recordable
+
+    private func sharedFixture(_ path: String) throws -> Data {
+        let repoRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()  // BasecampTests
+            .deletingLastPathComponent()  // Tests
+            .deletingLastPathComponent()  // swift
+            .deletingLastPathComponent()  // <repo root>
+        return try Data(contentsOf: repoRoot.appendingPathComponent("spec/fixtures/\(path)"))
+    }
+
+    func testResultsCarryEachRecordablesOwnFields() throws {
+        let results = try makeDecoder().decode(
+            [SearchResult].self, from: try sharedFixture("search/recordable_results.json"))
+        XCTAssertEqual(results.count, 6)
+
+        XCTAssertEqual(results[0].allDay, true)
+        XCTAssertEqual(results[0].startsAt?.wireValue, "2026-12-08")
+        XCTAssertEqual(results[0].endsAt?.wireValue, "2026-12-10")
+        XCTAssertEqual(results[1].allDay, false)
+        XCTAssertEqual(results[1].startsAt?.wireValue, "2026-12-09T15:00:00.000Z")
+        XCTAssertEqual(results[2...4].map(\.completed), [true, false, nil])
+
+        let folder = results[4]
+        XCTAssertEqual([folder.documentsCount, folder.uploadsCount, folder.vaultsCount], [3, 12, 0])
+
+        XCTAssertEqual(results[5].attachments?.map(\.caption), ["The hinge, exploded", nil])
+        XCTAssertNil(results[5].vaultsCount)
+    }
+
+    /// A column's own count is `comment_count`; it has no `comments_count`.
+    func testACardColumnCarriesCommentCount() throws {
+        let column = try makeDecoder().decode(
+            CardColumn.self, from: try sharedFixture("cards/column.json"))
+        XCTAssertEqual(column.commentCount, 3)
+    }
 }

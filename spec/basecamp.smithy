@@ -450,6 +450,7 @@ service Basecamp {
     ListPings,
     GetPing,
     ListPingAutocompletables,
+    GetMatchingPingGroups,
     CreatePing,
     CreateEmbed,
     GetEmbed
@@ -7962,6 +7963,7 @@ structure CardColumn {
   color: String
   description: String
   cards_count: Integer
+  @deprecated(message: "Never sent by Basecamp for a card column; read comment_count instead", since: "2026-12")
   comments_count: Integer
   cards_url: String
   @required
@@ -7986,6 +7988,10 @@ structure CardColumn {
   can_move: Boolean
   /// See `can_move`.
   can_archive_or_trash: Boolean
+
+  /// How many comments the column has. The list partial renders the envelope
+  /// without its comment keys, so a column has no `comments_count`.
+  comment_count: Integer
 }
 
 structure CardColumnOnHold {
@@ -8075,6 +8081,11 @@ structure Card {
   subtasks_count: Integer
   subtasks_completed_count: Integer
   subtasks_url: String
+
+  /// Comment count of the card: the singular branch-partial key that
+  /// kanban/cards/_card.json.jbuilder emits beside the envelope's plural
+  /// `comments_count`. The same pair a gauge needle carries.
+  comment_count: Integer
 }
 
 list SubtaskList {
@@ -13198,9 +13209,9 @@ structure SearchResult {
   /// Number of cards archived in the kanban list, on hold included
   /// (BC3 #14599).
   archived_cards_count: Integer
-  /// Comment count of a kanban list or gauge needle (branch-partial key,
+  /// Comment count of a kanban list, card or gauge needle (branch-partial key,
   /// singular `comment_count` — distinct from the envelope's
-  /// `comments_count`, which a needle also carries).
+  /// `comments_count`, which a card and a needle also carry).
   comment_count: Integer
   /// API URL of the kanban list's cards.
   cards_url: String
@@ -13250,6 +13261,28 @@ structure SearchResult {
   download_url: String
   /// Web (app-host) download URL of a file-attachment hit.
   app_download_url: String
+
+  // ----- generic-branch recordables (each through its own partial) -----
+
+  /// Whether a to-do, card or subtask is done, or every to-do in a to-do list
+  /// is. Absent on every other type of result.
+  completed: Boolean
+  /// Whether a schedule entry is all-day. Absent on every other type of result.
+  all_day: Boolean
+  /// When a schedule entry starts: a date for an all-day entry, else a
+  /// timestamp, as ScheduleEntry's `starts_at` describes. Absent on every other
+  /// type of result.
+  starts_at: ISO8601DateOrTimestamp
+  /// When a schedule entry ends. See `starts_at`.
+  ends_at: ISO8601DateOrTimestamp
+  /// Number of documents directly in a folder. Absent on every other type of
+  /// result, like the two counts below. The three are not everything in the
+  /// folder: Google documents and cloud files have no count of their own.
+  documents_count: Integer
+  /// Number of uploads directly in a folder. See `documents_count`.
+  uploads_count: Integer
+  /// Number of folders directly in a folder. See `documents_count`.
+  vaults_count: Integer
 }
 
 list SearchResultAttachmentList {
@@ -13304,6 +13337,10 @@ structure SearchResultAttachment {
   title: String
   /// Browser preview URL of the blob (chat upload-line variant).
   url: String
+
+  /// The caption its author gave the file, null without one (rich-text
+  /// variant).
+  caption: String
 }
 
 structure SearchMetadata {
@@ -17645,6 +17682,96 @@ structure PingAutocompletableOutOfOffice {
 
   @required
   back_on_date: String
+}
+
+/// Find the group Pings that already hold everyone someone is about to ping,
+/// so they can pick one up instead of starting another.
+///
+/// `matches` are the caller's active group Pings with all of `person_ids` in
+/// them, whoever else they hold, most recently updated first, at most ten. The
+/// Ping CreatePing would return for exactly these people is left out of it;
+/// `forkable` is true when there is one, and is what makes CreatePing's
+/// `new_group` worth offering.
+///
+/// `matches` is empty and `forkable` false when the people and the caller
+/// don't make a group (more than one other person), when there are none, when
+/// there are more than 20, and when the caller cannot reach any one of them.
+///
+/// Answers `403 Forbidden` when the caller cannot ping.
+@readonly
+@basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
+@http(method: "GET", uri: "/{accountId}/my/sidebar/circles/group_matches.json")
+operation GetMatchingPingGroups {
+  input: GetMatchingPingGroupsInput
+  output: GetMatchingPingGroupsOutput
+  errors: [UnauthorizedError, ForbiddenError, RateLimitError, InternalServerError]
+}
+
+structure GetMatchingPingGroupsInput {
+  @required
+  @httpLabel
+  accountId: AccountId
+
+  /// Person ids of the people to ping, at most 20. The caller is counted in
+  /// whether or not their own id is among them.
+  @required
+  @httpQuery("person_ids[]")
+  person_ids: PersonIdList
+}
+
+structure GetMatchingPingGroupsOutput {
+  /// Whether a Ping with exactly these people already exists, the one
+  /// CreatePing returns unless `new_group` is true.
+  @required
+  forkable: Boolean
+
+  /// Other group Pings with all of these people in them.
+  @required
+  matches: PingGroupMatchList
+}
+
+list PingGroupMatchList {
+  member: PingGroupMatch
+}
+
+/// A group Ping GetMatchingPingGroups offers. A Ping without its Campfire, links
+/// and bookmark; GetPing reads the rest by `id`.
+structure PingGroupMatch {
+  /// The Ping's id, which is also its bucket's id.
+  @required
+  id: PingId
+
+  @required
+  created_at: ISO8601Timestamp
+
+  @required
+  updated_at: ISO8601Timestamp
+
+  /// The Ping's name for the caller: its given name when `named`, else the
+  /// names of the other people in it.
+  @required
+  title: String
+
+  /// Whether someone gave the Ping a name.
+  @required
+  named: Boolean
+
+  /// The Ping's own image, present only when one was uploaded.
+  image_url: String
+
+  @required
+  @basecampSensitive(category: "pii", redact: true)
+  avatar_url: AvatarUrl
+
+  @required
+  url: String
+
+  @required
+  app_url: String
+
+  /// The people in the Ping other than the caller.
+  @required
+  people: PersonList
 }
 
 /// Create a Ping with people, or return the one that already holds exactly

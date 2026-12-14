@@ -180,6 +180,94 @@ func (s *PingsService) Autocompletables(ctx context.Context, opts *PingAutocompl
 	return result, nil
 }
 
+// PingGroupMatch is a group Ping that already holds everyone asked about,
+// whoever else it holds: a Ping without its Campfire, links and bookmark. Get
+// reads the rest by ID.
+type PingGroupMatch struct {
+	// ID is the Ping's id, which is also its bucket's id.
+	ID        int64     `json:"id"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+	// Title is the Ping's name for the caller: its given name when Named,
+	// else the names of the other people in it.
+	Title string `json:"title"`
+	Named bool   `json:"named"`
+	// ImageURL is the Ping's own image; empty unless one was uploaded.
+	ImageURL  string `json:"image_url,omitempty"`
+	AvatarURL string `json:"avatar_url"`
+	URL       string `json:"url"`
+	AppURL    string `json:"app_url"`
+	// People are the people in the Ping other than the caller.
+	People []Person `json:"people"`
+}
+
+// MatchingPingGroups are the group Pings to offer someone about to ping a
+// group.
+type MatchingPingGroups struct {
+	// Forkable is whether a Ping with exactly these people already exists, the
+	// one Create returns unless NewGroup is set. It is not among Matches.
+	Forkable bool `json:"forkable"`
+	// Matches are the other group Pings with all of these people in them, most
+	// recently updated first, at most ten.
+	Matches []PingGroupMatch `json:"matches"`
+}
+
+// MatchingGroups returns the caller's active group Pings that already hold
+// everyone in personIDs, so they can pick one up instead of starting another.
+// The caller is counted in whether or not their own id is among them.
+//
+// Nothing matches, and Forkable is false, when the people and the caller don't
+// make a group (more than one other person), when there are none or more than
+// 20, and when the caller cannot reach any one of them. A caller who cannot ping gets
+// 403.
+func (s *PingsService) MatchingGroups(ctx context.Context, personIDs []int64) (result *MatchingPingGroups, err error) {
+	op := OperationInfo{
+		Service: "Pings", Operation: "MatchingGroups",
+		ResourceType: "ping", IsMutation: false,
+	}
+	if gater, ok := s.client.parent.hooks.(GatingHooks); ok {
+		if ctx, err = gater.OnOperationGate(ctx, op); err != nil {
+			return
+		}
+	}
+	start := time.Now()
+	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
+	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
+
+	resp, err := s.client.parent.gen.GetMatchingPingGroupsWithResponse(ctx, s.client.accountID, &generated.GetMatchingPingGroupsParams{PersonIds: personIDs})
+	if err != nil {
+		return nil, err
+	}
+	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+		return nil, err
+	}
+	if resp.JSON200 == nil {
+		err = fmt.Errorf("unexpected empty response")
+		return nil, err
+	}
+
+	result = &MatchingPingGroups{Forkable: resp.JSON200.Forkable, Matches: []PingGroupMatch{}}
+	for _, gm := range resp.JSON200.Matches {
+		match := PingGroupMatch{
+			ID:        gm.Id,
+			CreatedAt: gm.CreatedAt,
+			UpdatedAt: gm.UpdatedAt,
+			Title:     gm.Title,
+			Named:     gm.Named,
+			ImageURL:  deref(gm.ImageUrl),
+			AvatarURL: gm.AvatarUrl,
+			URL:       gm.Url,
+			AppURL:    gm.AppUrl,
+			People:    []Person{},
+		}
+		for _, person := range gm.People {
+			match.People = append(match.People, personFromGenerated(person))
+		}
+		result.Matches = append(result.Matches, match)
+	}
+	return result, nil
+}
+
 // Get returns a Ping by its id, which is its bucket's id. A bucket that is not
 // a Ping the caller is in answers 404; a caller who cannot ping gets 403.
 func (s *PingsService) Get(ctx context.Context, pingID int64) (result *Ping, err error) {

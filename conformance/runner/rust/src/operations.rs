@@ -794,6 +794,12 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
             .await
         }
         "GetHome" => unit(account.projects().home().await),
+        "GetMatchingPingGroups" => json(
+            account
+                .pings()
+                .matching_ping_groups(&[1_049_715_915, 1_049_715_916])
+                .await?,
+        ),
         "ListPingAutocompletables" => {
             let params = pings::ListPingAutocompletablesParams::default();
             unit(account.pings().list_ping_autocompletables(&params).await)

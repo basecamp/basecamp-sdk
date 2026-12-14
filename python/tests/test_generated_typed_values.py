@@ -117,7 +117,7 @@ def test_every_member_is_annotated_by_its_format_or_enum():
                 assert "Date" not in annotation, prop
     assert seen["date-time"] >= 100
     assert seen["date"] >= 30
-    assert seen["either"] == 10
+    assert seen["either"] == 12
     assert seen["enum"] >= 50
 
 

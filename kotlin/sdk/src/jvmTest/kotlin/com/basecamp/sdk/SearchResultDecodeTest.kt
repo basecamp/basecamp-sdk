@@ -1,5 +1,6 @@
 package com.basecamp.sdk
 
+import com.basecamp.sdk.generated.models.CardColumn
 import com.basecamp.sdk.generated.models.SearchResult
 import com.basecamp.sdk.generated.search
 import io.ktor.client.engine.mock.MockEngine
@@ -9,6 +10,7 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -188,5 +190,36 @@ class SearchResultDecodeTest {
     fun missingRequiredNullableMembersThrow() = runTest {
         val e = runCatching { search("""[{"id": 1, "type": "Message"}]""") }.exceptionOrNull()
         assertNotNull(e, "a hit missing content/description must not decode")
+    }
+
+    @Test
+    fun carriesEachRecordablesOwnFields() = runTest {
+        val results = search(File(repoRoot(), "spec/fixtures/search/recordable_results.json").readText())
+        assertEquals(6, results.size)
+
+        val allDay = results[0]
+        assertEquals(true, allDay.allDay)
+        assertEquals("2026-12-08", allDay.startsAt?.date?.toString())
+        assertEquals("2026-12-10", allDay.endsAt?.date?.toString())
+        val timed = results[1]
+        assertEquals(false, timed.allDay)
+        assertEquals("2026-12-09T15:00:00Z", timed.startsAt?.instant?.toString())
+
+        assertEquals(listOf(true, false, null), listOf(results[2], results[3], results[4]).map { it.completed })
+
+        val folder = results[4]
+        assertEquals(listOf(3, 12, 0), listOf(folder.documentsCount, folder.uploadsCount, folder.vaultsCount))
+
+        assertEquals(listOf("The hinge, exploded", null), results[5].attachments?.map { it.caption })
+        assertNull(results[5].vaultsCount)
+    }
+
+    /** A column's own count is `comment_count`; it has no `comments_count`. */
+    @Test
+    fun aCardColumnCarriesCommentCount() {
+        val column = Json { ignoreUnknownKeys = true }.decodeFromString<CardColumn>(
+            File(repoRoot(), "spec/fixtures/cards/column.json").readText(),
+        )
+        assertEquals(3, column.commentCount)
     }
 }

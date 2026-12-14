@@ -264,4 +264,32 @@ class PingsServiceTest {
         }
         client.close()
     }
+
+    @Test
+    fun matchingPingGroupsSendsEveryIdAsPersonIds() = runTest {
+        val client = mockClient { request ->
+            assertEquals("/195539477/my/sidebar/circles/group_matches.json", request.url.encodedPath)
+            assertEquals(listOf("1049715915", "1049715916"), request.url.parameters.getAll("person_ids[]"))
+            respond(
+                content = """{"forkable": true, "matches": []}""",
+                status = HttpStatusCode.OK,
+                headers = jsonHeaders(),
+            )
+        }
+
+        val groups = client.forAccount("195539477").pings.matchingPingGroups(listOf(1049715915L, 1049715916L))
+
+        assertTrue(groups.forkable)
+        assertTrue(groups.matches.isEmpty())
+        client.close()
+    }
+
+    @Test
+    fun matchingPingGroupsMapsACallerWhoCannotPingToForbidden() = runTest {
+        val client = mockClient { respond(content = "", status = HttpStatusCode.Forbidden) }
+        assertFailsWith<BasecampException.Forbidden> {
+            client.forAccount("195539477").pings.matchingPingGroups(listOf(1049715915L))
+        }
+        client.close()
+    }
 }

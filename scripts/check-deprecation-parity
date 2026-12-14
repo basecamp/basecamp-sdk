@@ -121,16 +121,18 @@ for reason in "${PREVIEWABLE_REASONS[@]}"; do
     assert_contains "$GO" "// Deprecated: $reason" "Go: PreviewableAttachment marker ($reason)"
     assert_contains go/pkg/basecamp/my_notifications.go "// Deprecated: ${reason#*: }" "Go wrapper: PreviewableAttachment marker ($reason)"
 done
-# Exactly 21: 3 params + ClientSide type + clientside property + CardStep alias
+assert_contains "$GO" "// Deprecated: This shape is deprecated since 2026-12: Never sent by Basecamp for a card column; read comment_count instead" "Go: CardColumn comments_count marker"
+# Exactly 22: 3 params + ClientSide type + clientside property + CardStep alias
 # + completed_at and completer on Card and Subtask + Todoset app_todolists_url
-# + url, app_url and filesize on PreviewableAttachment, plus the seven legacy
-# constants above. A control field gaining a marker would
+# + url, app_url and filesize on PreviewableAttachment + CardColumn comments_count,
+# plus the seven legacy constants above. A control field gaining a marker would
 # bump this count.
-assert_count "$GO" "^[[:space:]]*// Deprecated:" 21 "Go: exactly twenty-one deprecation markers (controls clean)"
+assert_count "$GO" "^[[:space:]]*// Deprecated:" 22 "Go: exactly twenty-two deprecation markers (controls clean)"
 # The hand-written wrapper package carries its own Subtask, so its alias is
 # hand-written beside it.
 assert_contains go/pkg/basecamp/cards.go "type CardStep = Subtask" "Go wrapper: CardStep alias of Subtask"
 assert_contains go/pkg/basecamp/cards.go "// Deprecated: renamed to Subtask, the same Kanban::Step record." "Go wrapper: CardStep alias marker"
+assert_contains go/pkg/basecamp/cards.go "// Deprecated: never sent by Basecamp for a card column; use CommentCount." "Go wrapper: CardColumn CommentsCount marker"
 
 # ---- TypeScript (editor/static: @deprecated JSDoc) ---------------------------
 TS_SVC=typescript/src/generated/services/search.ts
@@ -143,11 +145,12 @@ assert_count "$TS_SVC" "@deprecated" 3 "TS: exactly three option markers (contro
 # paths section (from the param-level `deprecated: true` hoisted for Go), plus
 # the CardStep component, plus completed_at and completer on Card and Subtask,
 # plus Todoset's app_todolists_url, plus url, app_url and filesize on
-# PreviewableAttachment. Fourteen.
-assert_count typescript/src/generated/schema.d.ts "@deprecated" 14 "TS: ClientSide + property + 3 param + CardStep + 4 completion + Todoset + 3 PreviewableAttachment markers (openapi-typescript)"
+# PreviewableAttachment, plus CardColumn's comments_count. Fifteen.
+assert_count typescript/src/generated/schema.d.ts "@deprecated" 15 "TS: ClientSide + property + 3 param + CardStep + 4 completion + Todoset + 3 PreviewableAttachment + CardColumn markers (openapi-typescript)"
 for reason in "${PREVIEWABLE_REASONS[@]}"; do
     assert_contains typescript/src/generated/schema.d.ts "@description $reason" "TS: PreviewableAttachment reason ($reason)"
 done
+assert_contains typescript/src/generated/schema.d.ts "@description This shape is deprecated since 2026-12: Never sent by Basecamp for a card column; read comment_count instead" "TS: CardColumn comments_count reason"
 assert_contains typescript/src/generated/schema.d.ts "@description This shape is deprecated since 2026-12: Never sent by Basecamp, which spells the key app_todoslists_url; read that instead" "TS: Todoset app_todolists_url reason"
 assert_count typescript/src/generated/schema.d.ts "@description This shape is deprecated since 2026-10: Never sent by Basecamp; read completion.created_at instead$" 2 "TS: Card + Subtask completed_at reason"
 assert_count typescript/src/generated/schema.d.ts "@description This shape is deprecated since 2026-10: Never sent by Basecamp; read completion.creator instead$" 2 "TS: Card + Subtask completer reason"
@@ -179,6 +182,7 @@ assert_contains swift/Sources/Basecamp/Generated/Models/Todoset.swift "/// Depre
 for reason in "${PREVIEWABLE_REASONS[@]}"; do
     assert_contains swift/Sources/Basecamp/Generated/Models/PreviewableAttachment.swift "/// Deprecated: $reason" "Swift: PreviewableAttachment marker ($reason)"
 done
+assert_contains swift/Sources/Basecamp/Generated/Models/CardColumn.swift "/// Deprecated: This shape is deprecated since 2026-12: Never sent by Basecamp for a card column; read comment_count instead" "Swift: CardColumn comments_count marker"
 assert_tree_count swift/Sources/Basecamp/Generated "@available(*, deprecated" 0 "Swift: no @available anywhere in generated Swift (doc-only signal class)"
 
 # ---- Kotlin (compiler warning: @Deprecated) ----------------------------------
@@ -200,6 +204,7 @@ assert_contains kotlin/sdk/src/commonMain/kotlin/com/basecamp/sdk/generated/mode
 for reason in "${PREVIEWABLE_REASONS[@]}"; do
     assert_contains kotlin/sdk/src/commonMain/kotlin/com/basecamp/sdk/generated/models/PreviewableAttachment.kt "@Deprecated(\"$reason\")" "Kotlin: PreviewableAttachment marker ($reason)"
 done
+assert_contains kotlin/sdk/src/commonMain/kotlin/com/basecamp/sdk/generated/models/CardColumn.kt '@Deprecated("This shape is deprecated since 2026-12: Never sent by Basecamp for a card column; read comment_count instead")' "Kotlin: CardColumn comments_count marker"
 # Zero-generator-warning suppressions (generic, conditional).
 assert_contains kotlin/sdk/src/commonMain/kotlin/com/basecamp/sdk/generated/models/Project.kt '@Suppress("DEPRECATION")' "Kotlin: model @Suppress for deprecated-type reference"
 assert_contains kotlin/sdk/src/commonMain/kotlin/com/basecamp/sdk/generated/services/search.kt '@Suppress("DEPRECATION")' "Kotlin: search service @Suppress for deprecated-param reads"
@@ -227,12 +232,14 @@ assert_contains "$RS_TYPES" 'note = "This shape is deprecated since 2026-12: Nev
 for reason in "${PREVIEWABLE_REASONS[@]}"; do
     assert_contains "$RS_TYPES" "note = \"$reason\"" "Rust: PreviewableAttachment marker ($reason)"
 done
-# Exactly 14 in the whole generated tree: 3 params + ClientSide type +
+assert_contains "$RS_TYPES" 'note = "This shape is deprecated since 2026-12: Never sent by Basecamp for a card column; read comment_count instead"' "Rust: CardColumn comments_count marker"
+# Exactly 15 in the whole generated tree: 3 params + ClientSide type +
 # clientside field + CardStep alias + completed_at and completer on Card and
 # Subtask + Todoset app_todolists_url + url, app_url and filesize on
-# PreviewableAttachment. A control item gaining a marker anywhere
+# PreviewableAttachment + CardColumn comments_count. A control item gaining a
+# marker anywhere
 # would bump this count.
-assert_tree_count "$RS_GEN" '#[deprecated(' 14 "Rust: exactly fourteen deprecation markers (controls clean)"
+assert_tree_count "$RS_GEN" '#[deprecated(' 15 "Rust: exactly fifteen deprecation markers (controls clean)"
 # Zero-warning suppressions where the deprecated items are read or constructed:
 # `#[allow(deprecated)]` on the search method, and types.rs's crate-style inner
 # `#![allow(deprecated, …)]` — hence the bare `allow(deprecated` token.
@@ -254,6 +261,7 @@ assert_contains "$RB_TYPES" "#   @deprecated This shape is deprecated since 2026
 for reason in "${PREVIEWABLE_REASONS[@]}"; do
     assert_contains "$RB_TYPES" "#   @deprecated $reason" "Ruby: PreviewableAttachment YARD marker ($reason)"
 done
+assert_contains "$RB_TYPES" "#   @deprecated This shape is deprecated since 2026-12: Never sent by Basecamp for a card column; read comment_count instead" "Ruby: CardColumn comments_count YARD marker"
 # Text matches only; the YARD registry sub-check below proves the tag attaches
 # to the CardStep constant and not to whatever follows it.
 
@@ -268,6 +276,7 @@ assert_count python/src/basecamp/generated/types.py "^ +# deprecated \(source-on
 assert_count python/src/basecamp/generated/types.py "^ +# deprecated \(source-only\): This shape is deprecated since 2026-10: Never sent by Basecamp; read completion.creator instead$" 2 "Python: Card + Subtask completer source-only comments"
 assert_contains python/src/basecamp/generated/types.py "CardStep = Subtask" "Python: CardStep alias of Subtask"
 assert_contains python/src/basecamp/generated/types.py "# deprecated (source-only): This shape is deprecated since 2026-12: Never sent by Basecamp, which spells the key app_todoslists_url; read that instead" "Python: Todoset app_todolists_url source-only comment"
+assert_contains python/src/basecamp/generated/types.py "# deprecated (source-only): This shape is deprecated since 2026-12: Never sent by Basecamp for a card column; read comment_count instead" "Python: CardColumn comments_count source-only comment"
 
 for reason in "${PREVIEWABLE_REASONS[@]}"; do
     assert_contains python/src/basecamp/generated/types.py "# deprecated (source-only): $reason" "Python: PreviewableAttachment source-only comment ($reason)"

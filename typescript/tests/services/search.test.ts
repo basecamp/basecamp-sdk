@@ -14,6 +14,7 @@ import type { BasecampClient } from "../../src/client.js";
 // `api_search_result_template_path` special-cases. Imported rather than restated
 // so this cannot drift from the copy the other five SDKs and the conformance
 // runners assert against.
+import recordableResultsFixture from "../../../spec/fixtures/search/recordable_results.json" with { type: "json" };
 import searchResultsFixture from "../../../spec/fixtures/search/results.json" with { type: "json" };
 
 const BASE_URL = "https://3.basecampapi.com/12345";
@@ -435,5 +436,20 @@ describe("SearchService", () => {
       expect(metadata.default_creator_label).toBe("Anyone");
       expect(metadata.default_type_label).toBe("Everything");
     });
+  });
+});
+
+describe("SearchService recordable fields", () => {
+  it("carries event bounds, completion, folder counts and captions", async () => {
+    server.use(http.get(`${BASE_URL}/search.json`, () => HttpResponse.json(recordableResultsFixture)));
+    const client = createBasecampClient({ accountId: "12345", accessToken: "test-token", enableRetry: false });
+
+    const [allDay, timed, todo, todolist, folder, message] = await client.search.search("Leto");
+
+    expect([allDay!.all_day, allDay!.starts_at, allDay!.ends_at]).toEqual([true, "2026-12-08", "2026-12-10"]);
+    expect([timed!.all_day, timed!.starts_at]).toEqual([false, "2026-12-09T15:00:00.000Z"]);
+    expect([todo!.completed, todolist!.completed, folder!.completed]).toEqual([true, false, undefined]);
+    expect([folder!.documents_count, folder!.uploads_count, folder!.vaults_count]).toEqual([3, 12, 0]);
+    expect(message!.attachments!.map((a) => a.caption)).toEqual(["The hinge, exploded", null]);
   });
 });

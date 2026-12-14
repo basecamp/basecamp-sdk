@@ -244,3 +244,40 @@ class TestListPingAutocompletables:
         assert dict(route.calls.last.request.url.params) == {"people_only": "true"}
         assert [e["type"] for e in result] == ["person", "group", "circle"]
         assert result[0]["value"] == 1049715915
+
+
+class TestGetMatchingPingGroups:
+    URL = f"{BASE}/my/sidebar/circles/group_matches.json"
+
+    @respx.mock
+    def test_sends_each_id_and_returns_the_groups(self):
+        route = respx.get(self.URL).mock(return_value=httpx.Response(200, json=_fixture("matching_groups.json")))
+
+        result = _pings().get_matching_ping_groups(person_ids=[1049715915, 1049715916])
+
+        assert route.calls.last.request.url.params.multi_items() == [
+            ("person_ids[]", "1049715915"),
+            ("person_ids[]", "1049715916"),
+        ]
+        assert result["forkable"] is True
+        named, unnamed = result["matches"]
+        assert (named["id"], named["named"]) == (2085958600, True)
+        assert [p["name"] for p in named["people"]] == ["Annie Bryan", "Cheryl Walters"]
+        assert unnamed["named"] is False
+        assert "image_url" not in unnamed
+
+    @respx.mock
+    def test_403_when_the_caller_cannot_ping(self):
+        respx.get(self.URL).mock(return_value=httpx.Response(403))
+
+        with pytest.raises(ForbiddenError):
+            _pings().get_matching_ping_groups(person_ids=[1049715915])
+
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_async(self):
+        respx.get(self.URL).mock(return_value=httpx.Response(200, json={"forkable": False, "matches": []}))
+
+        result = await _async_pings().get_matching_ping_groups(person_ids=[1049715915])
+
+        assert result == {"forkable": False, "matches": []}

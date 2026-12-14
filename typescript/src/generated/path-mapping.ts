@@ -305,6 +305,7 @@ export const PATH_TO_OPERATION: Record<string, string> = {
   "GET:/{accountId}/my/readings/bubble_ups.json": "GetBubbleUps",
   "GET:/{accountId}/my/recent_projects.json": "ListRecentProjects",
   "GET:/{accountId}/my/schedules/upcoming.json": "GetMyUpcomingSchedule",
+  "GET:/{accountId}/my/sidebar/circles/group_matches.json": "GetMatchingPingGroups",
   "PUT:/{accountId}/my/unreads.json": "MarkAsRead",
   "DELETE:/{accountId}/my/unreads/{readableSgid}.json": "MarkReadableRead",
   "POST:/{accountId}/my/unreads/{readableSgid}.json": "MarkReadableUnread",

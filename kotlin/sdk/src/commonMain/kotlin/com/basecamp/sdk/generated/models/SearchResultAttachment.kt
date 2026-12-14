@@ -27,5 +27,6 @@ data class SearchResultAttachment(
     @Serializable(with = FlexibleIntSerializer::class)
     val height: Int? = null,
     val title: String? = null,
-    val url: String? = null
+    val url: String? = null,
+    val caption: String? = null
 )

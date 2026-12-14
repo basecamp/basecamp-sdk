@@ -57,29 +57,30 @@ type CardTable struct {
 
 // CardColumn represents a column in a card table.
 type CardColumn struct {
-	ID               int64             `json:"id"`
-	Status           RecordingStatus   `json:"status"`
-	VisibleToClients bool              `json:"visible_to_clients"`
-	CreatedAt        time.Time         `json:"created_at"`
-	UpdatedAt        time.Time         `json:"updated_at"`
-	Title            string            `json:"title"`
-	InheritsStatus   bool              `json:"inherits_status"`
-	Type             string            `json:"type"`
-	URL              string            `json:"url"`
-	AppURL           string            `json:"app_url"`
-	BookmarkURL      string            `json:"bookmark_url"`
-	Position         int               `json:"position,omitempty"`
-	Color            string            `json:"color,omitempty"`
-	Description      string            `json:"description,omitempty"`
-	CardsCount       int               `json:"cards_count"`
-	CommentCount     int               `json:"comment_count"`
-	CommentsCount    int               `json:"comments_count,omitempty"`
-	CardsURL         string            `json:"cards_url,omitempty"`
-	OnHold           *CardColumnOnHold `json:"on_hold,omitempty"`
-	Parent           *Parent           `json:"parent,omitempty"`
-	Bucket           *Bucket           `json:"bucket,omitempty"`
-	Creator          *Person           `json:"creator,omitempty"`
-	Subscribers      []Person          `json:"subscribers,omitzero"`
+	ID               int64           `json:"id"`
+	Status           RecordingStatus `json:"status"`
+	VisibleToClients bool            `json:"visible_to_clients"`
+	CreatedAt        time.Time       `json:"created_at"`
+	UpdatedAt        time.Time       `json:"updated_at"`
+	Title            string          `json:"title"`
+	InheritsStatus   bool            `json:"inherits_status"`
+	Type             string          `json:"type"`
+	URL              string          `json:"url"`
+	AppURL           string          `json:"app_url"`
+	BookmarkURL      string          `json:"bookmark_url"`
+	Position         int             `json:"position,omitempty"`
+	Color            string          `json:"color,omitempty"`
+	Description      string          `json:"description,omitempty"`
+	CardsCount       int             `json:"cards_count"`
+	CommentCount     int             `json:"comment_count"`
+	// Deprecated: never sent by Basecamp for a card column; use CommentCount.
+	CommentsCount int               `json:"comments_count,omitempty"`
+	CardsURL      string            `json:"cards_url,omitempty"`
+	OnHold        *CardColumnOnHold `json:"on_hold,omitempty"`
+	Parent        *Parent           `json:"parent,omitempty"`
+	Bucket        *Bucket           `json:"bucket,omitempty"`
+	Creator       *Person           `json:"creator,omitempty"`
+	Subscribers   []Person          `json:"subscribers,omitzero"`
 	// ArchivedCardsCount counts the cards archived in the column, on hold
 	// included.
 	ArchivedCardsCount *int32 `json:"archived_cards_count,omitempty"`
@@ -1616,7 +1617,7 @@ func cardColumnFromGenerated(gc generated.CardColumn) CardColumn {
 		Color:            deref(gc.Color),
 		Description:      deref(gc.Description),
 		CardsCount:       int(deref(gc.CardsCount)),
-		CommentCount:     int(deref(gc.CommentsCount)),
+		CommentCount:     int(deref(gc.CommentCount)),
 		CommentsCount:    int(deref(gc.CommentsCount)),
 		CardsURL:         deref(gc.CardsUrl),
 		CreatedAt:        gc.CreatedAt,
@@ -1689,6 +1690,7 @@ func cardFromGenerated(gc generated.Card) Card {
 		Description:      deref(gc.Description),
 		Completed:        deref(gc.Completed),
 		CommentsCount:    int(deref(gc.CommentsCount)),
+		CommentCount:     int(deref(gc.CommentCount)),
 		BoostsCount:      int(deref(gc.BoostsCount)),
 		BoostsURL:        deref(gc.BoostsUrl),
 		CommentsURL:      deref(gc.CommentsUrl),

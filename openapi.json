@@ -17550,6 +17550,105 @@
         }
       }
     },
+    "/{accountId}/my/sidebar/circles/group_matches.json": {
+      "get": {
+        "description": "Find the group Pings that already hold everyone someone is about to ping,\nso they can pick one up instead of starting another.\n\n`matches` are the caller's active group Pings with all of `person_ids` in\nthem, whoever else they hold, most recently updated first, at most ten. The\nPing CreatePing would return for exactly these people is left out of it;\n`forkable` is true when there is one, and is what makes CreatePing's\n`new_group` worth offering.\n\n`matches` is empty and `forkable` false when the people and the caller\ndon't make a group (more than one other person), when there are none, when\nthere are more than 20, and when the caller cannot reach any one of them.\n\nAnswers `403 Forbidden` when the caller cannot ping.",
+        "operationId": "GetMatchingPingGroups",
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "description": "Basecamp account ID (numeric string)",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$",
+              "description": "Basecamp account ID (numeric string)"
+            },
+            "required": true
+          },
+          {
+            "name": "person_ids[]",
+            "in": "query",
+            "description": "Person ids of the people to ping, at most 20. The caller is counted in\nwhether or not their own id is among them.",
+            "style": "form",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "description": "Person ids of the people to ping, at most 20. The caller is counted in\nwhether or not their own id is among them."
+            },
+            "explode": true,
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "GetMatchingPingGroups 200 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetMatchingPingGroupsResponseContent"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError 401 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorResponseContent"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ForbiddenError 403 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenErrorResponseContent"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RateLimitError 429 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitErrorResponseContent"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "InternalServerError 500 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Pings"
+        ],
+        "x-basecamp-retry": {
+          "maxAttempts": 3,
+          "baseDelayMs": 1000,
+          "backoff": "exponential",
+          "retryOn": [
+            429,
+            503
+          ]
+        }
+      }
+    },
     "/{accountId}/my/unreads.json": {
       "put": {
         "description": "Mark specified items as read\n\nA batch is capped at 500 readables; a larger one is refused with 422\nbefore any per-item work (bc3 `f3437f5c732`).",
@@ -36887,6 +36986,11 @@
           },
           "subtasks_url": {
             "type": "string"
+          },
+          "comment_count": {
+            "type": "integer",
+            "description": "Comment count of the card: the singular branch-partial key that\nkanban/cards/_card.json.jbuilder emits beside the envelope's plural\n`comments_count`. The same pair a gauge needle carries.",
+            "format": "int32"
           }
         },
         "required": [
@@ -36972,7 +37076,10 @@
           },
           "comments_count": {
             "type": "integer",
-            "format": "int32"
+            "deprecated": true,
+            "description": "This shape is deprecated since 2026-12: Never sent by Basecamp for a card column; read comment_count instead",
+            "format": "int32",
+            "x-deprecated-reason": "This shape is deprecated since 2026-12: Never sent by Basecamp for a card column; read comment_count instead"
           },
           "cards_url": {
             "type": "string"
@@ -37008,6 +37115,11 @@
           "can_archive_or_trash": {
             "type": "boolean",
             "description": "See `can_move`."
+          },
+          "comment_count": {
+            "type": "integer",
+            "description": "How many comments the column has. The list partial renders the envelope\nwithout its comment keys, so a column has no `comments_count`.",
+            "format": "int32"
           }
         },
         "required": [
@@ -41269,6 +41381,26 @@
       "GetInboxResponseContent": {
         "$ref": "#/components/schemas/Inbox"
       },
+      "GetMatchingPingGroupsResponseContent": {
+        "type": "object",
+        "properties": {
+          "forkable": {
+            "type": "boolean",
+            "description": "Whether a Ping with exactly these people already exists, the one\nCreatePing returns unless `new_group` is true."
+          },
+          "matches": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PingGroupMatch"
+            },
+            "description": "Other group Pings with all of these people in them."
+          }
+        },
+        "required": [
+          "forkable",
+          "matches"
+        ]
+      },
       "GetMessageBoardResponseContent": {
         "$ref": "#/components/schemas/MessageBoard"
       },
@@ -44153,6 +44285,77 @@
           "start_date"
         ]
       },
+      "PingGroupMatch": {
+        "type": "object",
+        "description": "A group Ping GetMatchingPingGroups offers. A Ping without its Campfire, links\nand bookmark; GetPing reads the rest by `id`.",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "description": "The Ping's id, which is also its bucket's id.",
+            "format": "int64"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "x-go-type": "time.Time",
+            "x-go-type-import": {
+              "path": "time"
+            }
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "x-go-type": "time.Time",
+            "x-go-type-import": {
+              "path": "time"
+            }
+          },
+          "title": {
+            "type": "string",
+            "description": "The Ping's name for the caller: its given name when `named`, else the\nnames of the other people in it."
+          },
+          "named": {
+            "type": "boolean",
+            "description": "Whether someone gave the Ping a name."
+          },
+          "image_url": {
+            "type": "string",
+            "description": "The Ping's own image, present only when one was uploaded."
+          },
+          "avatar_url": {
+            "type": "string",
+            "format": "password",
+            "x-basecamp-sensitive": {
+              "category": "pii",
+              "redact": true
+            }
+          },
+          "url": {
+            "type": "string"
+          },
+          "app_url": {
+            "type": "string"
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Person"
+            },
+            "description": "The people in the Ping other than the caller."
+          }
+        },
+        "required": [
+          "app_url",
+          "avatar_url",
+          "created_at",
+          "id",
+          "named",
+          "people",
+          "title",
+          "updated_at",
+          "url"
+        ]
+      },
       "PingLinks": {
         "type": "object",
         "description": "The Ping's Campfire endpoints, so a client need not derive them from\n`room_url`. The wire object also repeats `url`, `app_url`, `bookmark_url`\nand `edit_title_url` as `self`, `app`, `bookmark` and `edit_title`; those\nare read from the Ping's own fields.",
@@ -46580,7 +46783,7 @@
           },
           "comment_count": {
             "type": "integer",
-            "description": "Comment count of a kanban list or gauge needle (branch-partial key,\nsingular `comment_count` — distinct from the envelope's\n`comments_count`, which a needle also carries).",
+            "description": "Comment count of a kanban list, card or gauge needle (branch-partial key,\nsingular `comment_count` — distinct from the envelope's\n`comments_count`, which a card and a needle also carry).",
             "format": "int32"
           },
           "cards_url": {
@@ -46657,6 +46860,47 @@
           "app_download_url": {
             "type": "string",
             "description": "Web (app-host) download URL of a file-attachment hit."
+          },
+          "completed": {
+            "type": "boolean",
+            "description": "Whether a to-do, card or subtask is done, or every to-do in a to-do list\nis. Absent on every other type of result."
+          },
+          "all_day": {
+            "type": "boolean",
+            "description": "Whether a schedule entry is all-day. Absent on every other type of result."
+          },
+          "starts_at": {
+            "type": "string",
+            "description": "When a schedule entry starts: a date for an all-day entry, else a\ntimestamp, as ScheduleEntry's `starts_at` describes. Absent on every other\ntype of result.",
+            "x-basecamp-date-or-date-time": true,
+            "x-go-type": "types.FlexibleTime",
+            "x-go-type-import": {
+              "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
+            }
+          },
+          "ends_at": {
+            "type": "string",
+            "description": "When a schedule entry ends. See `starts_at`.",
+            "x-basecamp-date-or-date-time": true,
+            "x-go-type": "types.FlexibleTime",
+            "x-go-type-import": {
+              "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
+            }
+          },
+          "documents_count": {
+            "type": "integer",
+            "description": "Number of documents directly in a folder. Absent on every other type of\nresult, like the two counts below. The three are not everything in the\nfolder: Google documents and cloud files have no count of their own.",
+            "format": "int32"
+          },
+          "uploads_count": {
+            "type": "integer",
+            "description": "Number of uploads directly in a folder. See `documents_count`.",
+            "format": "int32"
+          },
+          "vaults_count": {
+            "type": "integer",
+            "description": "Number of folders directly in a folder. See `documents_count`.",
+            "format": "int32"
           }
         },
         "required": [
@@ -46734,6 +46978,11 @@
           "url": {
             "type": "string",
             "description": "Browser preview URL of the blob (chat upload-line variant)."
+          },
+          "caption": {
+            "type": "string",
+            "description": "The caption its author gave the file, null without one (rich-text\nvariant).",
+            "nullable": true
           }
         },
         "required": [

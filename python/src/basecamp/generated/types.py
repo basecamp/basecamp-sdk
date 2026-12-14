@@ -449,6 +449,7 @@ class Card(TypedDict):
     boosts_count: NotRequired[int]
     boosts_url: NotRequired[str]
     bucket: TodoBucket
+    comment_count: NotRequired[int]
     comments_count: NotRequired[int]
     comments_url: NotRequired[str]
     completed: NotRequired[bool]
@@ -492,6 +493,8 @@ class CardColumn(TypedDict):
     cards_count: NotRequired[int]
     cards_url: NotRequired[str]
     color: NotRequired[str]
+    comment_count: NotRequired[int]
+    # deprecated (source-only): This shape is deprecated since 2026-12: Never sent by Basecamp for a card column; read comment_count instead
     comments_count: NotRequired[int]
     created_at: DateTimeString
     creator: Person
@@ -1443,6 +1446,11 @@ class GetHomeResponseContent(TypedDict):
     stacks: list[Folder]
 
 
+class GetMatchingPingGroupsResponseContent(TypedDict):
+    forkable: bool
+    matches: list[PingGroupMatch]
+
+
 class GetMyAssignmentsResponseContent(TypedDict):
     non_priorities: NotRequired[list[MyAssignment]]
     priorities: NotRequired[list[MyAssignment]]
@@ -1970,6 +1978,19 @@ class PingAutocompletableOutOfOffice(TypedDict):
     start_date: str
 
 
+class PingGroupMatch(TypedDict):
+    app_url: str
+    avatar_url: str
+    created_at: DateTimeString
+    id: int
+    image_url: NotRequired[str]
+    named: bool
+    people: list[Person]
+    title: str
+    updated_at: DateTimeString
+    url: str
+
+
 class PingLinks(TypedDict):
     files: str
     lines: str
@@ -2474,6 +2495,7 @@ class SearchMetadata(TypedDict):
 
 
 class SearchResult(TypedDict):
+    all_day: NotRequired[bool]
     app_download_url: NotRequired[str]
     app_url: NotRequired[str]
     archived_cards_count: NotRequired[int]
@@ -2490,6 +2512,7 @@ class SearchResult(TypedDict):
     comment_count: NotRequired[int]
     comments_count: NotRequired[int]
     comments_url: NotRequired[str]
+    completed: NotRequired[bool]
     content: str | None
     content_attachments: NotRequired[list[RichTextAttachment]]
     content_type: NotRequired[str]
@@ -2497,7 +2520,9 @@ class SearchResult(TypedDict):
     creator: NotRequired[Person]
     description: str | None
     description_attachments: NotRequired[list[RichTextAttachment]]
+    documents_count: NotRequired[int]
     download_url: NotRequired[str]
+    ends_at: NotRequired[DateOrDateTimeString]
     filename: NotRequired[str]
     height: NotRequired[Optional[int | float]]
     id: NotRequired[int]
@@ -2514,6 +2539,7 @@ class SearchResult(TypedDict):
     preview_url: NotRequired[str]
     previewable: NotRequired[bool]
     sound_url: NotRequired[str]
+    starts_at: NotRequired[DateOrDateTimeString]
     status: NotRequired[str]
     subject: NotRequired[str]
     subscribers: NotRequired[list[Person]]
@@ -2522,13 +2548,16 @@ class SearchResult(TypedDict):
     title: NotRequired[str]
     type: NotRequired[str]
     updated_at: NotRequired[DateTimeString]
+    uploads_count: NotRequired[int]
     url: NotRequired[str]
+    vaults_count: NotRequired[int]
     visible_to_clients: NotRequired[bool]
     width: NotRequired[Optional[int | float]]
 
 
 class SearchResultAttachment(TypedDict):
     byte_size: int
+    caption: NotRequired[Optional[str]]
     content_type: str
     download_url: str
     filename: str

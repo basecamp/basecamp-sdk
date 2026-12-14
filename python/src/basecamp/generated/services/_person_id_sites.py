@@ -520,6 +520,7 @@ PERSON_ID_SITES: dict[str, tuple[tuple[str, ...], ...]] = {
     "GetGoogleDocument": (("creator",),),
     "GetHillChartVersion": (("creator",),),
     "GetInbox": (("creator",),),
+    "GetMatchingPingGroups": (("matches", "[]", "people", "[]"),),
     "GetMessage": (("creator",),),
     "GetMessageBoard": (("creator",),),
     "GetMyNotifications": (

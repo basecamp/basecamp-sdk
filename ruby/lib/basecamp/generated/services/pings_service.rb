@@ -51,6 +51,17 @@ module Basecamp
           http_get("/circles/#{ping_id}.json", operation: "GetPing", request_options: request_options).json(operation: "GetPing")
         end
       end
+
+      # Find the group Pings that already hold everyone someone is about to ping,
+      # @param person_ids [Array] Person ids of the people to ping, at most 20. The caller is counted in
+      #   whether or not their own id is among them.
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
+      # @return [Hash] response data
+      def get_matching_ping_groups(person_ids:, request_options: nil)
+        with_operation(service: "pings", operation: "get_matching_ping_groups", is_mutation: false) do
+          http_get("/my/sidebar/circles/group_matches.json", params: compact_query_params(person_ids: person_ids), operation: "GetMatchingPingGroups", request_options: request_options).json(operation: "GetMatchingPingGroups")
+        end
+      end
     end
   end
 end

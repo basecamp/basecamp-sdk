@@ -2799,6 +2799,10 @@ func executeOperation(ctx context.Context, account *basecamp.AccountClient, tc T
 		_, err := account.Projects().Home(ctx)
 		return operationResult{err: err}
 
+	case "GetMatchingPingGroups":
+		groups, err := account.Pings().MatchingGroups(ctx, []int64{1049715915, 1049715916})
+		return operationResult{err: err, result: groups}
+
 	case "ListPingAutocompletables":
 		_, err := account.Pings().Autocompletables(ctx, nil)
 		return operationResult{err: err}

@@ -15,6 +15,7 @@ public struct SearchResultAttachment: Codable, Sendable {
     public let contentType: String
     public let downloadUrl: String
     public let filename: String
+    public var caption: String?
     public var height: Int32?
     public var id: Int?
     public var previewUrl: String?
@@ -30,6 +31,7 @@ public struct SearchResultAttachment: Codable, Sendable {
         contentType: String,
         downloadUrl: String,
         filename: String,
+        caption: String? = nil,
         height: Int32? = nil,
         id: Int? = nil,
         previewUrl: String? = nil,
@@ -44,6 +46,7 @@ public struct SearchResultAttachment: Codable, Sendable {
         self.contentType = contentType
         self.downloadUrl = downloadUrl
         self.filename = filename
+        self.caption = caption
         self.height = height
         self.id = id
         self.previewUrl = previewUrl
@@ -61,6 +64,7 @@ public struct SearchResultAttachment: Codable, Sendable {
         self.contentType = try container.decode(String.self, forKey: "contentType")
         self.downloadUrl = try container.decode(String.self, forKey: "downloadUrl")
         self.filename = try container.decode(String.self, forKey: "filename")
+        self.caption = try container.decodeIfPresent(String.self, forKey: "caption")
         self.height = try container.decodeDimensionIfPresent(forKey: "height")
         self.id = try container.decodeIfPresent(Int.self, forKey: "id")
         self.previewUrl = try container.decodeIfPresent(String.self, forKey: "previewUrl")
@@ -78,6 +82,7 @@ public struct SearchResultAttachment: Codable, Sendable {
         try container.encode(self.contentType, forKey: "contentType")
         try container.encode(self.downloadUrl, forKey: "downloadUrl")
         try container.encode(self.filename, forKey: "filename")
+        try container.encodeIfPresent(self.caption, forKey: "caption")
         try container.encodeIfPresent(self.height, forKey: "height")
         try container.encodeIfPresent(self.id, forKey: "id")
         try container.encodeIfPresent(self.previewUrl, forKey: "previewUrl")

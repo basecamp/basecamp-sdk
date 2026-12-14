@@ -129,4 +129,31 @@ impl<'a> PingsService<'a> {
         );
         self.client.send(operation).await
     }
+
+    /// Find the group Pings that already hold everyone someone is about to ping,
+    /// so they can pick one up instead of starting another.
+    ///
+    /// `matches` are the caller's active group Pings with all of `person_ids` in
+    /// them, whoever else they hold, most recently updated first, at most ten. The
+    /// Ping CreatePing would return for exactly these people is left out of it;
+    /// `forkable` is true when there is one, and is what makes CreatePing's
+    /// `new_group` worth offering.
+    ///
+    /// `matches` is empty and `forkable` false when the people and the caller
+    /// don't make a group (more than one other person), when there are none, when
+    /// there are more than 20, and when the caller cannot reach any one of them.
+    ///
+    /// Answers `403 Forbidden` when the caller cannot ping.
+    ///
+    /// `GET /my/sidebar/circles/group_matches.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    pub async fn matching_ping_groups(
+        &self,
+        person_ids: &[i64],
+    ) -> Result<GetMatchingPingGroupsResponseContent, Error> {
+        let mut operation = self
+            .client
+            .operation(&routes::GET_MATCHING_PING_GROUPS, &[]);
+        operation.query_list("person_ids[]", person_ids);
+        self.client.send(operation).await
+    }
 }

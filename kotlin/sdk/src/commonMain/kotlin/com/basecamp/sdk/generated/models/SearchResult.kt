@@ -7,6 +7,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlin.time.Instant
+import com.basecamp.sdk.FlexibleTime
 import com.basecamp.sdk.serialization.FlexibleIntSerializer
 
 /**
@@ -68,7 +69,14 @@ data class SearchResult(
     @SerialName("preview_url") val previewUrl: String? = null,
     @SerialName("thumbnail_url") val thumbnailUrl: String? = null,
     @SerialName("download_url") val downloadUrl: String? = null,
-    @SerialName("app_download_url") val appDownloadUrl: String? = null
+    @SerialName("app_download_url") val appDownloadUrl: String? = null,
+    val completed: Boolean? = null,
+    @SerialName("all_day") val allDay: Boolean? = null,
+    @SerialName("starts_at") val startsAt: FlexibleTime? = null,
+    @SerialName("ends_at") val endsAt: FlexibleTime? = null,
+    @SerialName("documents_count") val documentsCount: Int? = null,
+    @SerialName("uploads_count") val uploadsCount: Int? = null,
+    @SerialName("vaults_count") val vaultsCount: Int? = null
 ) {
     /** [bookmarkUrl] as a typed [BookmarkLink] (SPEC.md §24), for the `…ByLink` methods. */
     val bookmarkLink: BookmarkLink? get() = bookmarkUrl?.let { BookmarkLink(it) }

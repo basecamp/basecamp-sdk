@@ -227,4 +227,42 @@ final class PingsServiceTests: XCTestCase {
             guard case .forbidden = error else { return XCTFail("Expected .forbidden, got \(error)") }
         }
     }
+
+    // MARK: - Matching groups
+
+    func testMatchingPingGroupsSendsEveryIdAndDecodesTheSharedFixture() async throws {
+        let transport = MockTransport(statusCode: 200, data: try fixture("matching_groups"))
+        let account = makeTestAccountClient(transport: transport)
+
+        let groups = try await account.pings.matchingPingGroups(personIds: [1049715915, 1049715916])
+
+        XCTAssertEqual(transport.lastRequest?.request.httpMethod, "GET")
+        XCTAssertEqual(path(transport), "/999999999/my/sidebar/circles/group_matches.json")
+        let query = transport.lastRequest?.request.url
+            .flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false) }?.queryItems
+        XCTAssertEqual(
+            query,
+            [
+                URLQueryItem(name: "person_ids[]", value: "1049715915"),
+                URLQueryItem(name: "person_ids[]", value: "1049715916"),
+            ])
+        XCTAssertTrue(groups.forkable)
+        XCTAssertEqual(groups.matches.map(\.id), [2085958600, 2085958604])
+        XCTAssertEqual(groups.matches.map(\.named), [true, false])
+        XCTAssertEqual(groups.matches[0].people.map(\.name), ["Annie Bryan", "Cheryl Walters"])
+        XCTAssertNotNil(groups.matches[0].imageUrl)
+        XCTAssertNil(groups.matches[1].imageUrl)
+    }
+
+    func testMatchingPingGroupsForbiddenWhenTheCallerCannotPing() async throws {
+        let transport = MockTransport(statusCode: 403, data: Data())
+        let account = makeTestAccountClient(transport: transport)
+
+        do {
+            _ = try await account.pings.matchingPingGroups(personIds: [1049715915])
+            XCTFail("Expected error")
+        } catch let error as BasecampError {
+            guard case .forbidden = error else { return XCTFail("Expected .forbidden, got \(error)") }
+        }
+    }
 }

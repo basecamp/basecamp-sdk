@@ -172,6 +172,19 @@ targets:
   - id: ping-list
     operation: ListPings
     fixture: pings/list.json
+  # my/sidebar/circles/group_matches/index.json.jbuilder: a named group with its
+  # own image, and an unnamed one without.
+  - id: ping-matching-groups
+    operation: GetMatchingPingGroups
+    fixture: pings/matching_groups.json
+  - id: ping-group-match
+    fixture: pings/matching_groups.json
+    pointer: "/matches/0"
+    schema: PingGroupMatch
+  - id: card-column-get
+    fixture: cards/column.json
+    pointer: ""
+    schema: CardColumn
   - id: embed-pending
     operation: CreateEmbed
     fixture: embeds/pending.json
@@ -545,6 +558,33 @@ targets:
     fixture: search/results.json
     pointer: "/7"
     schema: SearchResult
+  # What the generic branch takes from each recordable's own partial: a schedule
+  # entry's bounds (dates when all-day), completion, and a folder's counts. The
+  # last hit's attachments carry a caption and a null one.
+  - id: search-result-all-day-entry
+    fixture: search/recordable_results.json
+    pointer: "/0"
+    schema: SearchResult
+  - id: search-result-timed-entry
+    fixture: search/recordable_results.json
+    pointer: "/1"
+    schema: SearchResult
+  - id: search-result-completed-todo
+    fixture: search/recordable_results.json
+    pointer: "/2"
+    schema: SearchResult
+  - id: search-result-folder
+    fixture: search/recordable_results.json
+    pointer: "/4"
+    schema: SearchResult
+  - id: search-result-attachments-captioned
+    fixture: search/recordable_results.json
+    pointer: "/5/attachments/0"
+    schema: SearchResultAttachment
+  - id: search-result-attachments-null-caption
+    fixture: search/recordable_results.json
+    pointer: "/5/attachments/1"
+    schema: SearchResultAttachment
   # Both SearchResultAttachment wire variants: the rich-text attachment/blob
   # shape a generic result re-emits under `attachments`, and the bespoke
   # six-key aggregate a chat upload line builds inline.
@@ -693,6 +733,8 @@ covered_schemas:
   Subtask: [subtask-get, subtask-get-completed]
   RecordingCompletion: [recording-completion]
   Ping: [ping-get]
+  PingGroupMatch: [ping-group-match]
+  CardColumn: [card-column-get]
   NotificationSettings: [my-notification-settings-on, my-notification-settings-snoozed]
   Embed: [embed-active]
   Todolist: [todolist-get, todolist-group-get, todolist-get-expanded, todolist-expanded-group]
@@ -727,8 +769,11 @@ covered_schemas:
   Recording: [recording-get, recording-list-todolist, recording-list-todo]
   Todo: [todo-get]
   SearchResult: [search-result-0, search-result-todolist, search-result-attachment,
-                 search-result-chat-upload, search-result-kanban-list, search-result-needle]
-  SearchResultAttachment: [search-result-attachments-richtext, search-result-attachments-upload]
+                 search-result-chat-upload, search-result-kanban-list, search-result-needle,
+                 search-result-all-day-entry, search-result-timed-entry,
+                 search-result-completed-todo, search-result-folder]
+  SearchResultAttachment: [search-result-attachments-richtext, search-result-attachments-upload,
+                           search-result-attachments-captioned, search-result-attachments-null-caption]
   RichTextAttachment: [richtext-comment-0, richtext-upload-0]
   Gauge: [gauge-get]
   GaugeNeedle: [gauge-needle-get]

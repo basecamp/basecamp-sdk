@@ -12,6 +12,7 @@ import { BasecampError } from "../../src/errors.js";
 import type { BasecampClient } from "../../src/client.js";
 import pingFixture from "../../../spec/fixtures/pings/get.json" with { type: "json" };
 import pingListFixture from "../../../spec/fixtures/pings/list.json" with { type: "json" };
+import matchingGroupsFixture from "../../../spec/fixtures/pings/matching_groups.json" with { type: "json" };
 
 // Sourced from the shared, coverage-guarded fixtures (spec/fixtures/manifest.yaml)
 // so the wire shape stays tied to the spec; the fixtures' ids live on a
@@ -253,6 +254,44 @@ describe("PingsService.listPingAutocompletables", () => {
     );
 
     const err = await client.pings.listPingAutocompletables({ peopleOnly: true }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(BasecampError);
+    expect((err as BasecampError).code).toBe("forbidden");
+  });
+});
+
+describe("PingsService matchingPingGroups", () => {
+  const URL_PATH = `${BASE_URL}/my/sidebar/circles/group_matches.json`;
+  const client = createBasecampClient({ accountId: "12345", accessToken: "test-token", enableRetry: false });
+
+  it("sends each id as person_ids[] and returns the groups", async () => {
+    let params: [string, string][] = [];
+    server.use(
+      http.get(URL_PATH, ({ request }) => {
+        params = [...new URL(request.url).searchParams.entries()];
+        return HttpResponse.json(matchingGroupsFixture);
+      })
+    );
+
+    const result = await client.pings.matchingPingGroups([1049715915, 1049715916]);
+
+    expect(params).toEqual([
+      ["person_ids[]", "1049715915"],
+      ["person_ids[]", "1049715916"],
+    ]);
+    expect(result.forkable).toBe(true);
+    expect(result.matches.map((m) => [m.id, m.named])).toEqual([
+      [2085958600, true],
+      [2085958604, false],
+    ]);
+    expect(result.matches[0]!.image_url).toContain("/image");
+    expect(result.matches[1]!.image_url).toBeUndefined();
+    expect(result.matches[0]!.people.map((p) => p.name)).toEqual(["Annie Bryan", "Cheryl Walters"]);
+  });
+
+  it("throws forbidden when the caller cannot ping", async () => {
+    server.use(http.get(URL_PATH, () => new HttpResponse(null, { status: 403 })));
+
+    const err = await client.pings.matchingPingGroups([1049715915]).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(BasecampError);
     expect((err as BasecampError).code).toBe("forbidden");
   });

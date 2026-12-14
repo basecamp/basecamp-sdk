@@ -799,15 +799,20 @@ type CampfireLineOriginal struct {
 
 // Card defines model for Card.
 type Card struct {
-	AppUrl        string     `json:"app_url"`
-	Assignees     []Person   `json:"assignees,omitempty"`
-	BookmarkUrl   *string    `json:"bookmark_url,omitempty"`
-	BoostsCount   *int32     `json:"boosts_count,omitempty"`
-	BoostsUrl     *string    `json:"boosts_url,omitempty"`
-	Bucket        TodoBucket `json:"bucket"`
-	CommentsCount *int32     `json:"comments_count,omitempty"`
-	CommentsUrl   *string    `json:"comments_url,omitempty"`
-	Completed     *bool      `json:"completed,omitempty"`
+	AppUrl      string     `json:"app_url"`
+	Assignees   []Person   `json:"assignees,omitempty"`
+	BookmarkUrl *string    `json:"bookmark_url,omitempty"`
+	BoostsCount *int32     `json:"boosts_count,omitempty"`
+	BoostsUrl   *string    `json:"boosts_url,omitempty"`
+	Bucket      TodoBucket `json:"bucket"`
+
+	// CommentCount Comment count of the card: the singular branch-partial key that
+	// kanban/cards/_card.json.jbuilder emits beside the envelope's plural
+	// `comments_count`. The same pair a gauge needle carries.
+	CommentCount  *int32  `json:"comment_count,omitempty"`
+	CommentsCount *int32  `json:"comments_count,omitempty"`
+	CommentsUrl   *string `json:"comments_url,omitempty"`
+	Completed     *bool   `json:"completed,omitempty"`
 
 	// CompletedAt This shape is deprecated since 2026-10: Never sent by Basecamp; read completion.created_at instead
 	//
@@ -878,10 +883,18 @@ type CardColumn struct {
 	// These answer for the user only, not for the recording's `status`.
 	// Only a column of type `Kanban::Column` carries these two; the triage,
 	// Not now and Done lists have neither.
-	CanMove        *bool             `json:"can_move,omitempty"`
-	CardsCount     *int32            `json:"cards_count,omitempty"`
-	CardsUrl       *string           `json:"cards_url,omitempty"`
-	Color          *string           `json:"color,omitempty"`
+	CanMove    *bool   `json:"can_move,omitempty"`
+	CardsCount *int32  `json:"cards_count,omitempty"`
+	CardsUrl   *string `json:"cards_url,omitempty"`
+	Color      *string `json:"color,omitempty"`
+
+	// CommentCount How many comments the column has. The list partial renders the envelope
+	// without its comment keys, so a column has no `comments_count`.
+	CommentCount *int32 `json:"comment_count,omitempty"`
+
+	// CommentsCount This shape is deprecated since 2026-12: Never sent by Basecamp for a card column; read comment_count instead
+	//
+	// Deprecated: This shape is deprecated since 2026-12: Never sent by Basecamp for a card column; read comment_count instead
 	CommentsCount  *int32            `json:"comments_count,omitempty"`
 	CreatedAt      time.Time         `json:"created_at"`
 	Creator        Person            `json:"creator"`
@@ -3097,6 +3110,16 @@ type GetHomeResponseContent struct {
 // GetInboxResponseContent defines model for GetInboxResponseContent.
 type GetInboxResponseContent = Inbox
 
+// GetMatchingPingGroupsResponseContent defines model for GetMatchingPingGroupsResponseContent.
+type GetMatchingPingGroupsResponseContent struct {
+	// Forkable Whether a Ping with exactly these people already exists, the one
+	// CreatePing returns unless `new_group` is true.
+	Forkable bool `json:"forkable"`
+
+	// Matches Other group Pings with all of these people in them.
+	Matches []PingGroupMatch `json:"matches"`
+}
+
 // GetMessageBoardResponseContent defines model for GetMessageBoardResponseContent.
 type GetMessageBoardResponseContent = MessageBoard
 
@@ -4356,6 +4379,32 @@ type PingAutocompletableOutOfOffice struct {
 	StartDate  string `json:"start_date"`
 }
 
+// PingGroupMatch A group Ping GetMatchingPingGroups offers. A Ping without its Campfire, links
+// and bookmark; GetPing reads the rest by `id`.
+type PingGroupMatch struct {
+	AppUrl    string    `json:"app_url"`
+	AvatarUrl string    `json:"avatar_url"`
+	CreatedAt time.Time `json:"created_at"`
+
+	// Id The Ping's id, which is also its bucket's id.
+	Id int64 `json:"id"`
+
+	// ImageUrl The Ping's own image, present only when one was uploaded.
+	ImageUrl *string `json:"image_url,omitempty"`
+
+	// Named Whether someone gave the Ping a name.
+	Named bool `json:"named"`
+
+	// People The people in the Ping other than the caller.
+	People []Person `json:"people"`
+
+	// Title The Ping's name for the caller: its given name when `named`, else the
+	// names of the other people in it.
+	Title     string    `json:"title"`
+	UpdatedAt time.Time `json:"updated_at"`
+	Url       string    `json:"url"`
+}
+
 // PingLinks The Ping's Campfire endpoints, so a client need not derive them from
 // `room_url`. The wire object also repeats `url`, `app_url`, `bookmark_url`
 // and `edit_title_url` as `self`, `app`, `bookmark` and `edit_title`; those
@@ -5458,6 +5507,9 @@ type SearchResponseContent = []SearchResult
 // of the envelope. Members are therefore optional unless every branch emits
 // them; the doc comments name the branches that carry each optional member.
 type SearchResult struct {
+	// AllDay Whether a schedule entry is all-day. Absent on every other type of result.
+	AllDay *bool `json:"all_day,omitempty"`
+
 	// AppDownloadUrl Web (app-host) download URL of a file-attachment hit.
 	AppDownloadUrl *string `json:"app_download_url,omitempty"`
 
@@ -5513,9 +5565,9 @@ type SearchResult struct {
 	// pass layers `nullable: true` onto the OpenAPI).
 	Color *string `json:"color,omitempty"`
 
-	// CommentCount Comment count of a kanban list or gauge needle (branch-partial key,
+	// CommentCount Comment count of a kanban list, card or gauge needle (branch-partial key,
 	// singular `comment_count` — distinct from the envelope's
-	// `comments_count`, which a needle also carries).
+	// `comments_count`, which a card and a needle also carry).
 	CommentCount *int32 `json:"comment_count,omitempty"`
 
 	// CommentsCount Comment count, emitted by the recording envelope when the branch passes
@@ -5525,6 +5577,10 @@ type SearchResult struct {
 
 	// CommentsUrl See `comments_count` — the companion URL.
 	CommentsUrl *string `json:"comments_url,omitempty"`
+
+	// Completed Whether a to-do, card or subtask is done, or every to-do in a to-do list
+	// is. Absent on every other type of result.
+	Completed *bool `json:"completed,omitempty"`
 
 	// Content Always present, always null. `api/searches/show.json.jbuilder` renders the
 	// recording's own partial and then unconditionally overwrites `content` with
@@ -5552,8 +5608,16 @@ type SearchResult struct {
 	// DescriptionAttachments See `content_attachments` — the description-attribute companion array.
 	DescriptionAttachments []RichTextAttachment `json:"description_attachments,omitempty"`
 
+	// DocumentsCount Number of documents directly in a folder. Absent on every other type of
+	// result, like the two counts below. The three are not everything in the
+	// folder: Google documents and cloud files have no count of their own.
+	DocumentsCount *int32 `json:"documents_count,omitempty"`
+
 	// DownloadUrl Authenticated download URL of a file-attachment hit.
 	DownloadUrl *string `json:"download_url,omitempty"`
+
+	// EndsAt When a schedule entry ends. See `starts_at`.
+	EndsAt *types.FlexibleTime `json:"ends_at,omitempty"`
 
 	// Filename Filename of a file-attachment hit. This and the following file keys are
 	// emitted only by the file-attachment branch — the one branch that omits
@@ -5619,8 +5683,13 @@ type SearchResult struct {
 
 	// SoundUrl Sound URL of a play-kind chat line; always emitted for that kind.
 	SoundUrl *string `json:"sound_url,omitempty"`
-	Status   *string `json:"status,omitempty"`
-	Subject  *string `json:"subject,omitempty"`
+
+	// StartsAt When a schedule entry starts: a date for an all-day entry, else a
+	// timestamp, as ScheduleEntry's `starts_at` describes. Absent on every other
+	// type of result.
+	StartsAt *types.FlexibleTime `json:"starts_at,omitempty"`
+	Status   *string             `json:"status,omitempty"`
+	Subject  *string             `json:"subject,omitempty"`
 
 	// Subscribers Everyone subscribed to the kanban list, as full Person projections.
 	Subscribers []Person `json:"subscribers,omitempty"`
@@ -5644,10 +5713,16 @@ type SearchResult struct {
 	Type      *string    `json:"type,omitempty"`
 	UpdatedAt *time.Time `json:"updated_at,omitempty"`
 
+	// UploadsCount Number of uploads directly in a folder. See `documents_count`.
+	UploadsCount *int32 `json:"uploads_count,omitempty"`
+
 	// Url See `id` — omitted by the file-attachment branch, emitted by every other
 	// branch.
-	Url              *string `json:"url,omitempty"`
-	VisibleToClients *bool   `json:"visible_to_clients,omitempty"`
+	Url *string `json:"url,omitempty"`
+
+	// VaultsCount Number of folders directly in a folder. See `documents_count`.
+	VaultsCount      *int32 `json:"vaults_count,omitempty"`
+	VisibleToClients *bool  `json:"visible_to_clients,omitempty"`
 
 	// Width Pixel width, emitted only when the file is previewable. May be
 	// float-spelled (`1024.0`) and nullable, like every other blob dimension —
@@ -5667,6 +5742,10 @@ type SearchResult struct {
 type SearchResultAttachment struct {
 	// ByteSize Size of the file in bytes (both variants).
 	ByteSize int64 `json:"byte_size"`
+
+	// Caption The caption its author gave the file, null without one (rich-text
+	// variant).
+	Caption *string `json:"caption,omitempty"`
 
 	// ContentType MIME type of the file (both variants).
 	ContentType string `json:"content_type"`
@@ -8110,6 +8189,13 @@ type GetMyUpcomingScheduleParams struct {
 	WindowEndsOn string `form:"window_ends_on" json:"window_ends_on"`
 }
 
+// GetMatchingPingGroupsParams defines parameters for GetMatchingPingGroups.
+type GetMatchingPingGroupsParams struct {
+	// PersonIds Person ids of the people to ping, at most 20. The caller is counted in
+	// whether or not their own id is among them.
+	PersonIds []int64 `form:"person_ids[]" json:"person_ids[]"`
+}
+
 // ListPeopleParams defines parameters for ListPeople.
 type ListPeopleParams struct {
 	// Page Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
@@ -10033,6 +10119,9 @@ type ClientInterface interface {
 
 	// GetMyUpcomingSchedule request
 	GetMyUpcomingSchedule(ctx context.Context, accountId string, params *GetMyUpcomingScheduleParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetMatchingPingGroups request
+	GetMatchingPingGroups(ctx context.Context, accountId string, params *GetMatchingPingGroupsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// MarkAsReadWithBody request with any body
 	MarkAsReadWithBody(ctx context.Context, accountId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -13108,6 +13197,16 @@ func (c *Client) GetMyUpcomingSchedule(ctx context.Context, accountId string, pa
 	return c.doWithRetry(ctx, func() (*http.Request, error) {
 		return NewGetMyUpcomingScheduleRequest(c.Server, accountId, params)
 	}, true, "GetMyUpcomingSchedule", reqEditors...)
+
+}
+
+// GetMatchingPingGroups is marked as idempotent and will be retried on transient failures.
+
+func (c *Client) GetMatchingPingGroups(ctx context.Context, accountId string, params *GetMatchingPingGroupsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewGetMatchingPingGroupsRequest(c.Server, accountId, params)
+	}, true, "GetMatchingPingGroups", reqEditors...)
 
 }
 
@@ -24365,6 +24464,58 @@ func NewGetMyUpcomingScheduleRequest(server string, accountId string, params *Ge
 	return req, nil
 }
 
+// NewGetMatchingPingGroupsRequest generates requests for GetMatchingPingGroups
+func NewGetMatchingPingGroupsRequest(server string, accountId string, params *GetMatchingPingGroupsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "accountId", runtime.ParamLocationPath, accountId)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/%s/my/sidebar/circles/group_matches.json", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		queryValues := queryURL.Query()
+
+		if queryFrag, err := runtime.StyleParamWithLocation("form", true, "person_ids[]", runtime.ParamLocationQuery, params.PersonIds); err != nil {
+			return nil, err
+		} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+			return nil, err
+		} else {
+			for k, v := range parsed {
+				for _, v2 := range v {
+					queryValues.Add(k, v2)
+				}
+			}
+		}
+
+		queryURL.RawQuery = queryValues.Encode()
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewMarkAsReadRequest calls the generic MarkAsRead builder with application/json body
 func NewMarkAsReadRequest(server string, accountId string, body MarkAsReadJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -34171,6 +34322,7 @@ var operationMetadata = map[string]OperationMetadata{
 	"GetBubbleUps":                       {Idempotent: true, HasSensitiveParams: false},
 	"ListRecentProjects":                 {Idempotent: true, HasSensitiveParams: false},
 	"GetMyUpcomingSchedule":              {Idempotent: true, HasSensitiveParams: false},
+	"GetMatchingPingGroups":              {Idempotent: true, HasSensitiveParams: false},
 	"MarkAsRead":                         {Idempotent: true, HasSensitiveParams: false},
 	"MarkReadableRead":                   {Idempotent: true, HasSensitiveParams: false},
 	"MarkReadableUnread":                 {Idempotent: true, HasSensitiveParams: false},
@@ -34512,6 +34664,7 @@ var operationRetryMax = map[string]int{
 	"GetBubbleUps":                       3,
 	"ListRecentProjects":                 3,
 	"GetMyUpcomingSchedule":              3,
+	"GetMatchingPingGroups":              3,
 	"MarkAsRead":                         2,
 	"MarkReadableRead":                   3,
 	"MarkReadableUnread":                 3,
@@ -34851,6 +35004,7 @@ var operationRetryOn = map[string][]int{
 	"GetBubbleUps":                       {429, 503},
 	"ListRecentProjects":                 {429, 503},
 	"GetMyUpcomingSchedule":              {429, 503},
+	"GetMatchingPingGroups":              {429, 503},
 	"MarkAsRead":                         {429, 503},
 	"MarkReadableRead":                   {429, 503},
 	"MarkReadableUnread":                 {429, 503},
@@ -35192,6 +35346,7 @@ var operationRetryDelay = map[string]struct {
 	"GetBubbleUps":                       {baseDelayMs: 1000, backoff: "exponential"},
 	"ListRecentProjects":                 {baseDelayMs: 1000, backoff: "exponential"},
 	"GetMyUpcomingSchedule":              {baseDelayMs: 1000, backoff: "exponential"},
+	"GetMatchingPingGroups":              {baseDelayMs: 1000, backoff: "exponential"},
 	"MarkAsRead":                         {baseDelayMs: 1000, backoff: "exponential"},
 	"MarkReadableRead":                   {baseDelayMs: 1000, backoff: "exponential"},
 	"MarkReadableUnread":                 {baseDelayMs: 1000, backoff: "exponential"},
@@ -37233,6 +37388,9 @@ type ClientWithResponsesInterface interface {
 
 	// GetMyUpcomingScheduleWithResponse request
 	GetMyUpcomingScheduleWithResponse(ctx context.Context, accountId string, params *GetMyUpcomingScheduleParams, reqEditors ...RequestEditorFn) (*GetMyUpcomingScheduleResponse, error)
+
+	// GetMatchingPingGroupsWithResponse request
+	GetMatchingPingGroupsWithResponse(ctx context.Context, accountId string, params *GetMatchingPingGroupsParams, reqEditors ...RequestEditorFn) (*GetMatchingPingGroupsResponse, error)
 
 	// MarkAsReadWithBodyWithResponse request with any body
 	MarkAsReadWithBodyWithResponse(ctx context.Context, accountId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*MarkAsReadResponse, error)
@@ -43561,6 +43719,40 @@ func (r GetMyUpcomingScheduleResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r GetMyUpcomingScheduleResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetMatchingPingGroupsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *GetMatchingPingGroupsResponseContent
+	JSON401      *UnauthorizedErrorResponseContent
+	JSON403      *ForbiddenErrorResponseContent
+	JSON429      *RateLimitErrorResponseContent
+	JSON500      *InternalServerErrorResponseContent
+}
+
+// Status returns HTTPResponse.Status
+func (r GetMatchingPingGroupsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetMatchingPingGroupsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetMatchingPingGroupsResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -51223,6 +51415,15 @@ func (c *ClientWithResponses) GetMyUpcomingScheduleWithResponse(ctx context.Cont
 		return nil, err
 	}
 	return ParseGetMyUpcomingScheduleResponse(rsp)
+}
+
+// GetMatchingPingGroupsWithResponse request returning *GetMatchingPingGroupsResponse
+func (c *ClientWithResponses) GetMatchingPingGroupsWithResponse(ctx context.Context, accountId string, params *GetMatchingPingGroupsParams, reqEditors ...RequestEditorFn) (*GetMatchingPingGroupsResponse, error) {
+	rsp, err := c.GetMatchingPingGroups(ctx, accountId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetMatchingPingGroupsResponse(rsp)
 }
 
 // MarkAsReadWithBodyWithResponse request with arbitrary body returning *MarkAsReadResponse
@@ -62025,6 +62226,56 @@ func ParseGetMyUpcomingScheduleResponse(rsp *http.Response) (*GetMyUpcomingSched
 		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
 			response.JSON400 = &dest
 		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON401 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ForbiddenErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON403 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest RateLimitErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON429 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest InternalServerErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON500 = &dest
+		}
+
+	}
+
+	return response, nil
+}
+
+// ParseGetMatchingPingGroupsResponse parses an HTTP response from a GetMatchingPingGroupsWithResponse call
+func ParseGetMatchingPingGroupsResponse(rsp *http.Response) (*GetMatchingPingGroupsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetMatchingPingGroupsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest GetMatchingPingGroupsResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent

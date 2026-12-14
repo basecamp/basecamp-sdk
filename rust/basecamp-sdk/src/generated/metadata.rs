@@ -404,6 +404,9 @@ pub static GET_HOME: OperationMetadata = OperationMetadata { operation: "GetHome
 /// `GetInbox`.
 #[rustfmt::skip]
 pub static GET_INBOX: OperationMetadata = OperationMetadata { operation: "GetInbox", idempotent: false, readonly: true, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
+/// `GetMatchingPingGroups`.
+#[rustfmt::skip]
+pub static GET_MATCHING_PING_GROUPS: OperationMetadata = OperationMetadata { operation: "GetMatchingPingGroups", idempotent: false, readonly: true, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
 /// `GetMessage`.
 #[rustfmt::skip]
 pub static GET_MESSAGE: OperationMetadata = OperationMetadata { operation: "GetMessage", idempotent: false, readonly: true, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
@@ -1137,6 +1140,7 @@ pub static OPERATIONS: &[&OperationMetadata] = &[
     &GET_HILL_CHART_VERSION,
     &GET_HOME,
     &GET_INBOX,
+    &GET_MATCHING_PING_GROUPS,
     &GET_MESSAGE,
     &GET_MESSAGE_BOARD,
     &GET_MESSAGE_TYPE,

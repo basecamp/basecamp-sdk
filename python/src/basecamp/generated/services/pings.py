@@ -125,6 +125,37 @@ class PingsService(BaseService):
             request_options=request_options,
         )
 
+    def get_matching_ping_groups(
+        self, *, person_ids: list[int], request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
+        """Find the group Pings that already hold everyone someone is about to ping,
+        so they can pick one up instead of starting another.
+
+        `matches` are the caller's active group Pings with all of `person_ids` in
+        them, whoever else they hold, most recently updated first, at most ten. The
+        Ping CreatePing would return for exactly these people is left out of it;
+        `forkable` is true when there is one, and is what makes CreatePing's
+        `new_group` worth offering.
+
+        `matches` is empty and `forkable` false when the people and the caller
+        don't make a group (more than one other person), when there are none, when
+        there are more than 20, and when the caller cannot reach any one of them.
+
+        Answers `403 Forbidden` when the caller cannot ping.
+
+        Args:
+            person_ids: Person ids of the people to ping, at most 20. The caller is counted in
+                whether or not their own id is among them.
+        """
+        return self._request(
+            OperationInfo(service="pings", operation="get_matching_ping_groups", is_mutation=False),
+            "GET",
+            "/my/sidebar/circles/group_matches.json",
+            params={k: v for k, v in {"person_ids[]": person_ids}.items() if v is not None},
+            operation="GetMatchingPingGroups",
+            request_options=request_options,
+        )
+
 
 class AsyncPingsService(AsyncBaseService):
     async def list_ping_autocompletables(
@@ -237,5 +268,36 @@ class AsyncPingsService(AsyncBaseService):
             "GET",
             f"/circles/{ping_id}.json",
             operation="GetPing",
+            request_options=request_options,
+        )
+
+    async def get_matching_ping_groups(
+        self, *, person_ids: list[int], request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
+        """Find the group Pings that already hold everyone someone is about to ping,
+        so they can pick one up instead of starting another.
+
+        `matches` are the caller's active group Pings with all of `person_ids` in
+        them, whoever else they hold, most recently updated first, at most ten. The
+        Ping CreatePing would return for exactly these people is left out of it;
+        `forkable` is true when there is one, and is what makes CreatePing's
+        `new_group` worth offering.
+
+        `matches` is empty and `forkable` false when the people and the caller
+        don't make a group (more than one other person), when there are none, when
+        there are more than 20, and when the caller cannot reach any one of them.
+
+        Answers `403 Forbidden` when the caller cannot ping.
+
+        Args:
+            person_ids: Person ids of the people to ping, at most 20. The caller is counted in
+                whether or not their own id is among them.
+        """
+        return await self._request(
+            OperationInfo(service="pings", operation="get_matching_ping_groups", is_mutation=False),
+            "GET",
+            "/my/sidebar/circles/group_matches.json",
+            params={k: v for k, v in {"person_ids[]": person_ids}.items() if v is not None},
+            operation="GetMatchingPingGroups",
             request_options=request_options,
         )
