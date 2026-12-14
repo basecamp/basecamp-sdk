@@ -1,0 +1,252 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# approve-release — approve every publish of one release tag in one step.
+#
+# A v* tag starts one release workflow per SDK, and each publish job waits in
+# its own environment (release-go, release-npm, release-pypi, …) for a
+# required reviewer. Those reviewers stay where they are: GitHub enforces each
+# one on the job that holds the registry identity, whatever the workflow YAML
+# on main says, so no edit to a workflow can publish around them. This script
+# only removes the clicking. It
+#
+#   1. resolves the tag to its commit and refuses a commit that is not on main;
+#   2. reads, from the release workflows AT THAT COMMIT, the environment each
+#      publish job enters, so the set it waits for is the set GitHub will ask
+#      about (basecamp-sdk, hey-sdk and fizzy-sdk each have their own);
+#   3. waits, up to --wait seconds, until every one of them is pending review
+#      (or already reviewed) on the tag push's own runs;
+#   4. prints the tag, the commit and every run and environment, and asks once;
+#   5. submits one approval per run through the pending-deployments API.
+#
+# GitHub records each approval per environment under the person who runs this,
+# and refuses it where they are not a required reviewer. A person runs it, at
+# the release they mean to approve: agents and the sdk-release job never do.
+#
+# Usage: scripts/approve-release vX.Y.Z [--repo OWNER/NAME] [--list] [--yes] [--wait SECONDS]
+#   --list   print what is pending for the tag and exit; approves nothing
+#   --yes    skip the confirmation prompt (the table is still printed)
+#   --wait   how long to wait for every environment to be pending (default 3600)
+
+require "json"
+require "open3"
+require "optparse"
+
+module ApproveRelease
+  class Error < StandardError; end
+
+  WORKFLOW_FILE = /\Arelease-[\w.-]+\.ya?ml\z/
+  ENVIRONMENT_KEY = /^\s+environment:(.*)$/
+  POLL_SECONDS = 60
+
+  Target = Struct.new(:workflow, :environment)
+  Row = Struct.new(:target, :run, :state, :environment_id, :can_approve, keyword_init: true)
+
+  # The only door to GitHub: gh, authenticated as the person running this.
+  class GitHub
+    def get(path)
+      call("api", path)
+    end
+
+    # ids: environment ids to approve in one review of one run.
+    def approve(repo, run_id, ids, comment)
+      call "api", "--method", "POST", "repos/#{repo}/actions/runs/#{run_id}/pending_deployments", \
+        *ids.flat_map { |id| ["-F", "environment_ids[]=#{id}"] }, \
+        "-f", "state=approved", "-f", "comment=#{comment}"
+    end
+
+    private
+      def call(*args)
+        out, err, status = Open3.capture3("gh", *args)
+        status.success? or raise Error, "gh #{args.join(" ")}: #{err.strip}"
+        JSON.parse(out)
+      end
+  end
+
+  class Release
+    attr_reader :repo, :tag
+
+    def initialize(gh:, repo:, tag:)
+      @gh = gh
+      @repo = repo
+      @tag = tag
+    end
+
+    def sha
+      @sha ||= peel(@gh.get("repos/#{repo}/git/ref/tags/#{tag}")["object"])
+    end
+
+    # The release workflows refuse a tag whose commit is not on main; so does this,
+    # before anyone is asked to approve it.
+    def verify_on_main!
+      status = @gh.get("repos/#{repo}/compare/#{sha}...main")["status"]
+      %w[ahead identical].include?(status) or \
+        raise Error, "#{tag} (#{sha}) is not on main (main is #{status} of it)"
+    end
+
+    def targets
+      @targets ||= begin
+        names = @gh.get("repos/#{repo}/contents/.github/workflows?ref=#{sha}") \
+          .map { |entry| entry["name"] }.grep(WORKFLOW_FILE).sort
+        found = names.flat_map do |name|
+          environments_in(name).map { |env| Target.new(".github/workflows/#{name}", env) }
+        end
+        found.empty? and raise Error, "no release workflow at #{sha} names an environment"
+        found
+      end
+    end
+
+    # One row per expected environment, read from the newest tag-push run of its workflow.
+    def rows
+      runs = latest_runs
+      targets.map do |target|
+        run = runs[target.workflow]
+        run ? row_for(target, run) : Row.new(target: target, run: nil, state: :waiting)
+      end
+    end
+
+    private
+      def peel(object)
+        object["type"] == "commit" ? object["sha"] : peel(@gh.get("repos/#{repo}/git/tags/#{object["sha"]}")["object"])
+      end
+
+      def environments_in(name)
+        content = @gh.get("repos/#{repo}/contents/.github/workflows/#{name}?ref=#{sha}")["content"]
+        content.unpack1("m").scan(ENVIRONMENT_KEY).map do |(value)|
+          env = value.sub(/\s#.*\z/, "").strip.delete_prefix('"').delete_suffix('"') \
+            .delete_prefix("'").delete_suffix("'")
+          env.match?(/\A[\w.-]+\z/) or \
+            raise Error, "#{name}: cannot read environment #{value.strip.inspect}; only a plain name is supported"
+          env
+        end
+      end
+
+      def latest_runs
+        @gh.get("repos/#{repo}/actions/runs?head_sha=#{sha}&event=push&per_page=100")["workflow_runs"] \
+          .select { |run| run["head_branch"] == tag } \
+          .group_by { |run| run["path"].sub(/@.*\z/, "") } \
+          .transform_values { |runs| runs.max_by { |run| run["id"] } }
+      end
+
+      def row_for(target, run)
+        pending = pending_for(run).find { |p| p.dig("environment", "name") == target.environment }
+        review = pending ? nil : reviews_for(run).find { |r| r["environments"].any? { |e| e["name"] == target.environment } }
+
+        state =
+          if pending then :pending
+          elsif review then review["state"] == "approved" ? :approved : :rejected
+          elsif run["status"] == "completed" then run["conclusion"] == "success" ? :done : :failed
+          else :waiting
+          end
+
+        Row.new target: target, run: run, state: state, \
+          environment_id: pending&.dig("environment", "id"), can_approve: pending&.fetch("current_user_can_approve", false)
+      end
+
+      def pending_for(run)
+        (@pending ||= {})[run["id"]] ||= @gh.get("repos/#{repo}/actions/runs/#{run["id"]}/pending_deployments")
+      end
+
+      def reviews_for(run)
+        (@reviews ||= {})[run["id"]] ||= @gh.get("repos/#{repo}/actions/runs/#{run["id"]}/approvals")
+      end
+  end
+
+  SETTLED = %i[pending approved done].freeze
+  FATAL = %i[rejected failed].freeze
+
+  def self.ready?(rows)
+    rows.all? { |row| SETTLED.include?(row.state) }
+  end
+
+  def self.fatal?(rows)
+    rows.any? { |row| FATAL.include?(row.state) }
+  end
+
+  def self.table(release, rows)
+    width = rows.map { |row| File.basename(row.target.workflow).length }.max
+    env_width = rows.map { |row| row.target.environment.length }.max
+    lines = rows.map do |row|
+      "  #{File.basename(row.target.workflow).ljust(width)}  #{row.target.environment.ljust(env_width)}  " \
+        "#{row.state.to_s.ljust(8)}  #{row.run ? row.run["html_url"] : "(no run yet)"}"
+    end
+    ["#{release.repo} #{release.tag} at #{release.sha}", *lines].join("\n")
+  end
+
+  # Returns the exit status. Every side effect goes through gh, out, input, sleeper and clock.
+  def self.main(argv, gh: GitHub.new, out: $stdout, input: $stdin, sleeper: ->(s) { sleep(s) }, \
+                clock: -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) })
+    options = { wait: 3600, list: false, yes: false, repo: nil }
+    parser = OptionParser.new do |o|
+      o.banner = "Usage: scripts/approve-release vX.Y.Z [--repo OWNER/NAME] [--list] [--yes] [--wait SECONDS]"
+      o.on("--repo REPO") { |v| options[:repo] = v }
+      o.on("--list") { options[:list] = true }
+      o.on("--yes") { options[:yes] = true }
+      o.on("--wait SECONDS", Integer) { |v| options[:wait] = v }
+    end
+    tag = parser.parse(argv).first
+    tag&.match?(/\Av\S+\z/) or raise Error, parser.banner
+    repo = options[:repo] || gh.get("repos/{owner}/{repo}")["full_name"]
+
+    release = Release.new(gh: gh, repo: repo, tag: tag)
+    release.verify_on_main!
+    deadline = clock.call + options[:wait]
+
+    rows = release.rows
+    until options[:list] || ready?(rows) || fatal?(rows) || clock.call >= deadline
+      out.puts "Waiting: #{rows.count { |r| SETTLED.include?(r.state) }} of #{rows.size} environments ready for review"
+      sleeper.call(POLL_SECONDS)
+      rows = release.rows
+    end
+
+    out.puts table(release, rows)
+    pending = rows.select { |row| row.state == :pending }
+
+    if options[:list]
+      0
+    elsif fatal?(rows)
+      out.puts "Not approving: a run was rejected or failed before its environment was reviewed."
+      1
+    elsif !ready?(rows)
+      out.puts "Not approving: not every environment was ready within #{options[:wait]}s. Run this again to keep waiting."
+      1
+    elsif pending.empty?
+      out.puts "Nothing left to approve."
+      0
+    elsif (refused = pending.reject(&:can_approve)).any?
+      out.puts "Not approving: you are not a required reviewer of #{refused.map { |r| r.target.environment }.join(", ")}."
+      1
+    else
+      approve(gh, release, pending, out: out, input: input, confirmed: options[:yes])
+    end
+  end
+
+  def self.approve(gh, release, pending, out:, input:, confirmed:)
+    out.print "Approve #{pending.size} environments for #{release.tag} at #{release.sha}? [y/N] " unless confirmed
+    if confirmed || input.gets.to_s.strip.casecmp?("y")
+      comment = "Approved #{release.tag} at #{release.sha} with scripts/approve-release"
+      failures = pending.group_by { |row| row.run["id"] }.filter_map do |run_id, rows|
+        envs = rows.map { |row| row.target.environment }.join(", ")
+        gh.approve(release.repo, run_id, rows.map(&:environment_id), comment)
+        out.puts "Approved #{envs} (run #{run_id})"
+        nil
+      rescue Error => e
+        out.puts "FAILED to approve #{envs} (run #{run_id}): #{e.message}"
+        run_id
+      end
+      failures.empty? ? 0 : 1
+    else
+      out.puts "Not approved."
+      1
+    end
+  end
+end
+
+if $PROGRAM_NAME == __FILE__
+  begin
+    exit ApproveRelease.main(ARGV)
+  rescue ApproveRelease::Error, OptionParser::ParseError => e
+    warn "approve-release: #{e.message}"
+    exit 1
+  end
+end

@@ -162,13 +162,18 @@ When reviewing a PR that touches `spec/basecamp.smithy`, verify that `openapi.js
 
 ## Release Procedure
 
-Two commands cut a release. `make release` handles pushing `main`, tagging, and triggering all 8 workflows (Go, TypeScript, Ruby, Swift, Kotlin, Python, Rust, GitHub Release).
+Two commands cut a release, and a third approves it. `make release` handles pushing `main`, tagging, and triggering all 8 workflows (Go, TypeScript, Ruby, Swift, Kotlin, Python, Rust, GitHub Release). Each publish but Swift's then waits in its own environment for a required reviewer; `make approve-release` approves them all in one step.
 
 ```bash
 make bump VERSION=x.y.z   # updates 11 version files + lockfiles
 # commit the bump
 make release VERSION=x.y.z  # pushes main, tags, pushes tag
+make approve-release VERSION=x.y.z  # one approval for every publish
 ```
+
+### What `make approve-release` does
+
+`scripts/approve-release` resolves the tag, refuses a commit that isn't on `main`, and reads from the release workflows at that commit which environment each publish job enters. It waits (up to an hour; run it again to keep waiting) until every one of them is pending review on the tag push's own runs, prints the tag, the commit and each run, asks once, and approves them all as you through the pending-deployments API. It approves nothing if any run was rejected or failed first, or if you aren't a reviewer of every one. `--list` shows the state and approves nothing. The per-environment reviewers stay as they are: GitHub still enforces each one on the job that holds the registry identity, so the script removes the clicking, not a control. A person runs it; agents and the `sdk-release` job don't.
 
 ### What `make release` does
 
