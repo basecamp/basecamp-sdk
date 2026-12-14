@@ -281,14 +281,16 @@ Dir.mktmpdir do |dir|
   File.chmod(0o755, File.join(dir, "gh"))
   path = ENV["PATH"]
   ENV["PATH"] = "#{dir}:#{path}"
+  ENV["GH_HOST"] = "ghe.example.test"
   begin
     ApproveRelease::GitHub.new.approve(REPO, 42, [501, 502], "ok")
   ensure
     ENV["PATH"] = path
+    ENV.delete("GH_HOST")
   end
   argv = File.read(log).split("\n")
   check "the adapter POSTs integer environment ids and string fields", argv == \
-    ["api", "--method", "POST", "repos/#{REPO}/actions/runs/42/pending_deployments",
+    ["api", "--hostname", "github.com", "--method", "POST", "repos/#{REPO}/actions/runs/42/pending_deployments",
      "-F", "environment_ids[]=501", "-F", "environment_ids[]=502", "-f", "state=approved", "-f", "comment=ok"], argv.inspect
 end
 

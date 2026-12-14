@@ -49,13 +49,16 @@ module ApproveRelease
 
   # The only door to GitHub: gh, authenticated as the person running this.
   class GitHub
+    # Pinned, whatever GH_HOST says: origin_repo only accepts github.com remotes.
+    HOST = "github.com"
+
     def get(path)
-      JSON.parse(call("api", path))
+      JSON.parse(call("api", "--hostname", HOST, path))
     end
 
     # Every item under key, across all pages.
     def list(path, key)
-      call("api", "--paginate", "--jq", ".#{key}[]", path).each_line.map { |line| JSON.parse(line) }
+      call("api", "--hostname", HOST, "--paginate", "--jq", ".#{key}[]", path).each_line.map { |line| JSON.parse(line) }
     end
 
     # The repository origin pushes to: the one make release pushes the tag to.
@@ -70,13 +73,13 @@ module ApproveRelease
 
     # Whether path answers at all (false on a 404).
     def exists?(path)
-      _, err, status = Open3.capture3("gh", "api", "--silent", path)
+      _, err, status = Open3.capture3("gh", "api", "--hostname", HOST, "--silent", path)
       status.success? || (err.include?("HTTP 404") ? false : raise(Error, "gh api #{path}: #{err.strip}"))
     end
 
     # ids: environment ids to approve in one review of one run.
     def approve(repo, run_id, ids, comment)
-      call "api", "--method", "POST", "repos/#{repo}/actions/runs/#{run_id}/pending_deployments", \
+      call "api", "--hostname", HOST, "--method", "POST", "repos/#{repo}/actions/runs/#{run_id}/pending_deployments", \
         *ids.flat_map { |id| ["-F", "environment_ids[]=#{id}"] }, \
         "-f", "state=approved", "-f", "comment=#{comment}"
     end
