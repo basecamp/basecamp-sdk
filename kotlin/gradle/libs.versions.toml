@@ -4,8 +4,12 @@ kotlin = "2.4.21"
 # releases: the SDK's POM and the ktor-bom platform ask for these versions, and
 # an app's own catalog at or above them wins. CI builds and tests at the floor.
 # Raise one only when the SDK needs an API from the newer release, or the floor
-# has a known vulnerability. .github/dependabot.yml ignores both for that reason.
+# has a known vulnerability. .github/dependabot.yml ignores them for that reason.
 ktor = "3.6.1"
+# basecamp-sdk-cio alone asks for more: before 3.6.2 the CIO engine reads a
+# chunked download cut off in transit as complete (KTOR-6905; CioEngineTest).
+# Only an app with no Ktor engine of its own takes that artifact.
+ktor-cio = "3.6.2"
 kotlinx-serialization = "1.12.0"
 kotlinx-coroutines = "1.11.0"
 
@@ -15,7 +19,11 @@ junit = "6.1.3"
 [libraries]
 ktor-bom = { module = "io.ktor:ktor-bom", version.ref = "ktor" }
 ktor-client-core = { module = "io.ktor:ktor-client-core", version.ref = "ktor" }
+# CIO at the SDK's floor, for the SDK's own tests.
 ktor-client-cio = { module = "io.ktor:ktor-client-cio", version.ref = "ktor" }
+# What basecamp-sdk-cio publishes.
+ktor-cio-bom = { module = "io.ktor:ktor-bom", version.ref = "ktor-cio" }
+ktor-cio-engine = { module = "io.ktor:ktor-client-cio", version.ref = "ktor-cio" }
 ktor-client-mock = { module = "io.ktor:ktor-client-mock", version.ref = "ktor" }
 
 kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "kotlinx-serialization" }

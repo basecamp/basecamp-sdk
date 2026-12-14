@@ -18,8 +18,11 @@ what wrong behaviour you get if you ignore one. This file is that half.
 0.51.0 asked for Ktor 3.6.2 and kotlinx.serialization 1.13.0, which the SDK
 doesn't need, so Gradle raised an app on older versions to those. The SDK asks
 for Ktor 3.6.1 and kotlinx.serialization 1.12.0 again, as it did in 0.50.0. An
-app that declares newer versions keeps them. An app that declares none and
-wants the newer ones now has to ask for them itself.
+app that declares newer versions keeps them.
+
+`basecamp-sdk-cio` still asks for Ktor 3.6.2. Before that release the CIO
+engine read a chunked download whose connection closed partway as a complete
+file. An app that brings its own engine doesn't take that artifact.
 
 # v0.51.0
 

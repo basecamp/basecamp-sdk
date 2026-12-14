@@ -140,9 +140,9 @@ updates:
           - "io.ktor:*"
           - "org.jetbrains.kotlinx:*"
     ignore:
-      # Ktor and kotlinx-serialization are published floors, not pins: the SDK's
-      # POM asks for the versions in kotlin/gradle/libs.versions.toml, and
-      # Gradle raises every app below them. Raise one by hand, on the terms in
+      # Ktor and kotlinx-serialization are published floors, not pins: the
+      # SDK's POMs ask for the versions in kotlin/gradle/libs.versions.toml,
+      # and Gradle raises every app below them. Raise one by hand, on the terms in
       # that file's note. As with the Go floors above, leave `versions` off so
       # security updates still come.
       - dependency-name: "io.ktor:*"
