@@ -15,12 +15,18 @@ what wrong behaviour you get if you ignore one. This file is that half.
 
 ### Check a development host or web origin before you configure a client
 
-New in every SDK, and additive: nothing you do today changes. Each SDK now
+New in every SDK, and additive. Each SDK now
 exposes, as public functions, the checks its client configuration applies to
 a `developmentHTTPHosts` / `development_http_hosts` entry and a `webOrigins` /
 `web_origins` entry (SPEC.md §9 "Development Hosts", §24 "Web Origins"). Each
 returns a refusal, the entry with a reason, or nothing when the entry is
 accepted, and the constructor refuses exactly what the check refuses.
+
+One error class changes: in Ruby, a `development_http_hosts` entry that is not
+valid UTF-8 (`"\xFF"`) used to escape the constructor as an `ArgumentError`
+from the regex match, and is now a `Basecamp::UsageError` like every other
+refused entry. Code that rescued `ArgumentError` for it rescues
+`Basecamp::UsageError` instead.
 
 | SDK | Development host | Web origin |
 |-----|------------------|------------|
