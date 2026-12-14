@@ -1,7 +1,7 @@
 {
   "$schema": "https://basecamp.com/schemas/sdk-metadata.json",
   "version": "1.0.0",
-  "generated": "2026-12-13T10:55:16Z",
+  "generated": "2026-12-14T02:53:07Z",
   "operations": {
     "GetAccount": {
       "retry": {
@@ -484,6 +484,20 @@
       }
     },
     "UnstarBucket": {
+      "retry": {
+        "maxAttempts": 3,
+        "baseDelayMs": 1000,
+        "backoff": "exponential",
+        "retryOn": [
+          429,
+          503
+        ]
+      },
+      "idempotent": {
+        "natural": true
+      }
+    },
+    "UpdateTodolistGroup": {
       "retry": {
         "maxAttempts": 3,
         "baseDelayMs": 1000,
@@ -5485,6 +5499,42 @@
     "UpdateTimesheetEntry": [
       "creator",
       "person"
+    ],
+    "UpdateTodolistGroup": [
+      "creator",
+      "groups.[].creator",
+      "groups.[].recently_completed_todos.[].assignees.[]",
+      "groups.[].recently_completed_todos.[].completion.creator",
+      "groups.[].recently_completed_todos.[].completion_subscribers.[]",
+      "groups.[].recently_completed_todos.[].creator",
+      "groups.[].recently_completed_todos.[].steps.[].assignees.[]",
+      "groups.[].recently_completed_todos.[].steps.[].completer",
+      "groups.[].recently_completed_todos.[].steps.[].completion.creator",
+      "groups.[].recently_completed_todos.[].steps.[].creator",
+      "groups.[].remaining_todos.[].assignees.[]",
+      "groups.[].remaining_todos.[].completion.creator",
+      "groups.[].remaining_todos.[].completion_subscribers.[]",
+      "groups.[].remaining_todos.[].creator",
+      "groups.[].remaining_todos.[].steps.[].assignees.[]",
+      "groups.[].remaining_todos.[].steps.[].completer",
+      "groups.[].remaining_todos.[].steps.[].completion.creator",
+      "groups.[].remaining_todos.[].steps.[].creator",
+      "recently_completed_todos.[].assignees.[]",
+      "recently_completed_todos.[].completion.creator",
+      "recently_completed_todos.[].completion_subscribers.[]",
+      "recently_completed_todos.[].creator",
+      "recently_completed_todos.[].steps.[].assignees.[]",
+      "recently_completed_todos.[].steps.[].completer",
+      "recently_completed_todos.[].steps.[].completion.creator",
+      "recently_completed_todos.[].steps.[].creator",
+      "remaining_todos.[].assignees.[]",
+      "remaining_todos.[].completion.creator",
+      "remaining_todos.[].completion_subscribers.[]",
+      "remaining_todos.[].creator",
+      "remaining_todos.[].steps.[].assignees.[]",
+      "remaining_todos.[].steps.[].completer",
+      "remaining_todos.[].steps.[].completion.creator",
+      "remaining_todos.[].steps.[].creator"
     ],
     "UpdateTodolistOrGroup": [
       "creator",

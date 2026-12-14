@@ -200,8 +200,9 @@ jq -r '.operations | to_entries[] | select(.value.idempotent == true or .value.r
 # repeat answers 302 instead of 201, which every SDK raises as an error, so
 # retrying a join the server already took would turn it into one. Not flagged
 # idempotent, and not readonly.
-expected_idempotent=118
-expected_union=270
+# To-do list groups (+1 op): UpdateTodolistGroup's PUT converges (+1 each).
+expected_idempotent=119
+expected_union=271
 nIdempotent=$(wc -l < "$WORK/idempotentSet" | tr -d ' ')
 nUnion=$(wc -l < "$WORK/unionSet" | tr -d ' ')
 echo "    source of truth: $nIdempotent idempotent, $nUnion idempotent∪readonly"

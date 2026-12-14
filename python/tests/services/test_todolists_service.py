@@ -929,3 +929,66 @@ class TestAsyncReplace:
         assert not get_route.called
         assert put_route.call_count == 1
         assert _put_body(put_route) == {"name": "The whole new list"}
+
+
+# Write-only: no response says whether a list is tracked, so an unset one must stay
+# off the wire, and an explicit False must not.
+TRACK_CASES = [(None, {}), (True, {"track_todolist": True}), (False, {"track_todolist": False})]
+_STATE = {"name": "Hardware", "description": "<p>Ship the hardware</p>"}
+
+
+class TestTrackTodolist:
+    @pytest.mark.parametrize(("track", "sent"), TRACK_CASES)
+    @respx.mock
+    def test_travels_beside_the_full_state(self, track, sent):
+        respx.get(f"{BASE}/todolists/2.json").mock(return_value=httpx.Response(200, json=_todolist_full()))
+        put = respx.put(f"{BASE}/todolists/2.json").mock(return_value=httpx.Response(200, json=_todolist_full()))
+        post = respx.post(f"{BASE}/todosets/3/todolists.json").mock(
+            return_value=httpx.Response(201, json=_todolist_full())
+        )
+        todolists = _sync_todolists()
+
+        todolists.update(id=2, track_todolist=track)
+        assert _put_body(put) == {**_STATE, **sent}
+
+        edit = todolists.edit(id=2)
+        with edit as todolist:
+            assert todolist.track_todolist is None
+            todolist.track_todolist = track
+        assert _put_body(put) == {**_STATE, **sent}
+
+        with edit:
+            edit.description = ""
+        assert _put_body(put) == {"name": "Hardware", "description": ""}, "entering again must not replay it"
+
+        todolists.replace(id=2, name="Hardware", track_todolist=track)
+        assert _put_body(put) == {"name": "Hardware", **sent}
+
+        todolists.create(todoset_id=3, name="Hardware", track_todolist=track)
+        assert _put_body(post) == {"name": "Hardware", **sent}
+
+    @pytest.mark.parametrize(("track", "sent"), TRACK_CASES)
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_async_travels_beside_the_full_state(self, track, sent):
+        respx.get(f"{BASE}/todolists/2.json").mock(return_value=httpx.Response(200, json=_todolist_full()))
+        put = respx.put(f"{BASE}/todolists/2.json").mock(return_value=httpx.Response(200, json=_todolist_full()))
+        todolists = _async_todolists()
+
+        await todolists.update(id=2, track_todolist=track)
+        assert _put_body(put) == {**_STATE, **sent}
+
+        async with todolists.edit(id=2) as todolist:
+            assert todolist.track_todolist is None
+            todolist.track_todolist = track
+        assert _put_body(put) == {**_STATE, **sent}
+
+
+class TestRepositionOptions:
+    @respx.mock
+    def test_sends_show_completed_and_parent_id(self):
+        route = respx.put(f"{BASE}/todosets/todolists/42/position.json").mock(return_value=httpx.Response(204))
+
+        _sync_todolists().reposition(todolist_id=42, position=3, show_completed=True, parent_id=7)
+
+        assert json.loads(route.calls.last.request.content) == {"position": 3, "show_completed": True, "parent_id": 7}

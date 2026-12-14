@@ -3218,5 +3218,149 @@
       "merge",
       "malformed"
     ]
+  },
+  {
+    "name": "uncomplete-todo: one DELETE to the completion",
+    "description": "UncompleteTodo takes back a completion: a DELETE to the route CompleteTodo POSTs to.",
+    "operation": "UncompleteTodo",
+    "method": "DELETE",
+    "path": "/todos/{todoId}/completion.json",
+    "pathParams": {
+      "todoId": 1
+    },
+    "mockResponses": [
+      {
+        "status": 204
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 1
+      },
+      {
+        "type": "requestMethod",
+        "expected": "DELETE",
+        "index": 0
+      },
+      {
+        "type": "requestPath",
+        "expected": "/999/todos/1/completion.json",
+        "index": 0
+      },
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "todos",
+      "write"
+    ]
+  },
+  {
+    "name": "reposition-todo: parent_id reaches the wire",
+    "description": "parent_id moves the to-do into another list, or a group, in the project.",
+    "operation": "RepositionTodo",
+    "method": "PUT",
+    "path": "/todos/{todoId}/position.json",
+    "pathParams": {
+      "todoId": 1
+    },
+    "requestBody": {
+      "position": 3,
+      "parent_id": 2
+    },
+    "mockResponses": [
+      {
+        "status": 200
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 1
+      },
+      {
+        "type": "requestMethod",
+        "expected": "PUT",
+        "index": 0
+      },
+      {
+        "type": "requestPath",
+        "expected": "/999/todos/1/position.json",
+        "index": 0
+      },
+      {
+        "type": "requestBody",
+        "path": "position",
+        "expected": 3,
+        "index": 0
+      },
+      {
+        "type": "requestBody",
+        "path": "parent_id",
+        "expected": 2,
+        "index": 0
+      },
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "todos",
+      "write"
+    ]
+  },
+  {
+    "name": "reposition-todo: an unset parent_id stays off the wire",
+    "description": "Absent, the to-do stays in its list.",
+    "operation": "RepositionTodo",
+    "method": "PUT",
+    "path": "/todos/{todoId}/position.json",
+    "pathParams": {
+      "todoId": 1
+    },
+    "requestBody": {
+      "position": 1
+    },
+    "mockResponses": [
+      {
+        "status": 200
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 1
+      },
+      {
+        "type": "requestMethod",
+        "expected": "PUT",
+        "index": 0
+      },
+      {
+        "type": "requestPath",
+        "expected": "/999/todos/1/position.json",
+        "index": 0
+      },
+      {
+        "type": "requestBody",
+        "path": "position",
+        "expected": 1,
+        "index": 0
+      },
+      {
+        "type": "requestBodyAbsent",
+        "path": "parent_id",
+        "index": 0
+      },
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "todos",
+      "write"
+    ]
   }
 ]

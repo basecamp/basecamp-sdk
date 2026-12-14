@@ -1,5 +1,7 @@
 package com.basecamp.sdk
 
+import com.basecamp.sdk.generated.services.CreateTodolistBody
+import com.basecamp.sdk.generated.services.RepositionTodolistBody
 import com.basecamp.sdk.generated.services.UpdateTodolistBody
 import com.basecamp.sdk.generated.services.UpdateTodolistOrGroupBody
 import com.basecamp.sdk.generated.todolists
@@ -276,6 +278,57 @@ class TodolistsServiceTest {
         assertNull(list.groupPositionUrl, "a list's parent is a Todoset, so it has no group_position_url")
         assertEquals("blue", list.color)
 
+        client.close()
+    }
+
+    /**
+     * Write-only: no response says whether a list is tracked, so an unset one
+     * stays off the wire beside the full state, and an explicit false does not.
+     */
+    @Test
+    fun trackTodolistTravelsBesideTheFullState() = runTest {
+        for (track in listOf(null, true, false)) {
+            val sent = if (track == null) "" else ""","track_todolist":$track"""
+            val state = """{"name":"Launch list","description":"<p>Things to do before launch</p>"$sent}"""
+            val bodies = mutableListOf<JsonObject>()
+            val client = testBasecampClient {
+                accessToken("test-token")
+                engine = MockEngine { request ->
+                    (request.body as? io.ktor.http.content.TextContent)
+                        ?.let { bodies += json.parseToJsonElement(it.text).jsonObject }
+                    respond(todolistJson, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+                }
+            }
+            val todolists = client.forAccount("12345").todolists
+
+            todolists.update(42, UpdateTodolistBody(trackTodolist = track))
+            todolists.edit(42) {
+                assertNull(trackTodolist)
+                trackTodolist = track
+            }
+            todolists.replace(42, UpdateTodolistOrGroupBody(name = "Launch list", trackTodolist = track))
+            todolists.create(3, CreateTodolistBody(name = "Launch list", trackTodolist = track))
+
+            val sparse = """{"name":"Launch list"$sent}"""
+            assertEquals(listOf(state, state, sparse, sparse).map { json.parseToJsonElement(it) }, bodies.toList<Any>())
+            client.close()
+        }
+    }
+
+    @Test
+    fun repositionSendsShowCompletedAndParentIdOnlyWhenSet() = runTest {
+        val capture = WriteCapture()
+        val client = captureClient(capture)
+        val todolists = client.forAccount("12345").todolists
+
+        todolists.reposition(42, RepositionTodolistBody(position = 3))
+        assertEquals(json.parseToJsonElement("""{"position":3}""").jsonObject, capture.putBody)
+
+        todolists.reposition(42, RepositionTodolistBody(position = 3, showCompleted = true, parentId = 7))
+        assertEquals(
+            json.parseToJsonElement("""{"position":3,"show_completed":true,"parent_id":7}""").jsonObject,
+            capture.putBody,
+        )
         client.close()
     }
 

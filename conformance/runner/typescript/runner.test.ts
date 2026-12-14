@@ -382,12 +382,14 @@ function mapTodoWireFields(body: Record<string, unknown>): Record<string, unknow
 
 /**
  * Fixture wire keys → SDK todolist write params. The writable set on
- * `PUT /{accountId}/todolists/{id}.json` is exactly {name, description}, and both
- * spell the same in either direction.
+ * `PUT /{accountId}/todolists/{id}.json` is {name, description} plus the
+ * track_todolist directive; CreateTodolist takes those and visible_to_clients.
  */
 const TODOLIST_WIRE_TO_SDK: Record<string, string> = {
   name: "name",
   description: "description",
+  track_todolist: "trackTodolist",
+  visible_to_clients: "visibleToClients",
 };
 
 /** Map only the keys present in the fixture requestBody onto SDK param names. */
@@ -1851,7 +1853,62 @@ async function executeOperation(
       case "RepositionTodolistGroup":
         await client.todolistGroups.reposition(Number(params.groupId), {
           position: Number(body.position),
+          ...("parent_id" in body ? { parentId: Number(body.parent_id) } : {}),
         });
+        break;
+
+      case "CreateTodolistGroup":
+        await client.todolistGroups.create(Number(params.todolistId), {
+          name: body.name as string,
+          ...("color" in body ? { color: body.color as string } : {}),
+        });
+        break;
+
+      case "UpdateTodolistGroup":
+        await client.todolistGroups.update(
+          Number(params.bucketId),
+          Number(params.todolistId),
+          Number(params.groupId),
+          {
+            color: body.color as string,
+            ...("name" in body ? { name: body.name as string } : {}),
+          },
+        );
+        break;
+
+      case "CreateTodolist":
+        await client.todolists.create(Number(params.todosetId), mapTodolistWireFields(body) as { name: string });
+        break;
+
+      case "RepositionTodolist":
+        await client.todolists.reposition(Number(params.todolistId), {
+          position: Number(body.position),
+          ...("show_completed" in body ? { showCompleted: body.show_completed as boolean } : {}),
+          ...("parent_id" in body ? { parentId: Number(body.parent_id) } : {}),
+        });
+        break;
+
+      case "UncompleteTodo":
+        await client.todos.uncomplete(Number(params.todoId));
+        break;
+
+      case "RepositionTodo":
+        await client.todos.reposition(Number(params.todoId), {
+          position: Number(body.position),
+          ...("parent_id" in body ? { parentId: Number(body.parent_id) } : {}),
+        });
+        break;
+
+      case "TrashRecording":
+        await client.recordings.trash(Number(params.recordingId));
+        break;
+
+      case "ArchiveRecording":
+        await client.recordings.archive(Number(params.recordingId));
+        break;
+
+      case "MarkAsRead":
+        await client.myNotifications.markAsRead({ readables: body.readables as string[] });
         break;
 
       case "UngroupTodolistGroup":

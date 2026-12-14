@@ -109,6 +109,7 @@ service Basecamp {
     RepositionTodolist,
     ListTodolistGroups,
     CreateTodolistGroup,
+    UpdateTodolistGroup,
     RepositionTodolistGroup,
     UngroupTodolistGroup,
 
@@ -2309,6 +2310,11 @@ structure CreateTodolistInput {
   description: TodolistDescription
 
   visible_to_clients: Boolean
+
+  /// true plots the new list on the project's hill chart. Omitted, the list is
+  /// not tracked. Ignored where there is no hill chart, or one the caller can't
+  /// change. The response doesn't say whether the list is tracked.
+  track_todolist: Boolean
 }
 
 structure CreateTodolistOutput {
@@ -2324,6 +2330,8 @@ structure CreateTodolistOutput {
 /// writable field omitted from the request is cleared server-side (a request that
 /// omits description erases the description). name is required - it is
 /// presence-validated on the model, so a request without it is rejected.
+/// track_todolist is the one exception: it is an instruction about the hill
+/// chart rather than part of the list, so omitting it changes nothing.
 /// To set some fields while preserving the rest, use the SDK's merge-safe
 /// update or edit methods, which GET the current list and PUT the full
 /// representation back. Those read-modify-write helpers are not atomic:
@@ -2332,7 +2340,7 @@ structure CreateTodolistOutput {
 @idempotent
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @basecampIdempotent(natural: true)
-@basecampWriteSemantics(mode: "replace", clearsOmitted: true)
+@basecampWriteSemantics(mode: "replace", clearsOmitted: true, preservedOnOmission: ["track_todolist"])
 @http(method: "PUT", uri: "/{accountId}/todolists/{id}")
 operation UpdateTodolistOrGroup {
   input: UpdateTodolistOrGroupInput
@@ -2355,6 +2363,12 @@ structure UpdateTodolistOrGroupInput {
 
   /// Description (rich text HTML) - writable for a todolist group as well as a todolist, and omitting it clears it either way
   description: TodolistDescription
+
+  /// true plots the list on the project's hill chart, false takes it off, and
+  /// omitting it leaves the list as it is. Write-only: no response says whether
+  /// a list is tracked. Ignored for a group, and where there is no hill chart or
+  /// one the caller can't change.
+  track_todolist: Boolean
 }
 
 structure UpdateTodolistOrGroupOutput {
@@ -2362,9 +2376,18 @@ structure UpdateTodolistOrGroupOutput {
   result: Todolist
 }
 
-/// Reposition a to-do list within its to-do set.
-/// position is the 1-based index among the to-do lists the caller can see; the server
-/// translates it relative to loose to-dos and hidden completed lists. Shifts siblings.
+/// Reposition a to-do list within its to-do set, or move it under another parent
+/// in the same project. Shifts siblings.
+///
+/// `position` is 1-based, and `show_completed` says which lists it counts.
+/// Leave `show_completed` out and it counts only the incomplete lists: a caller
+/// that shows completed lists too, and counts them, has to send `true` or the
+/// list lands lower than asked.
+///
+/// `parent_id` names the project's to-do set or one of its to-do lists to move the
+/// list under, as a group in the second case. Lists nest one level deep, so a list
+/// that has groups can't go under another list, and nothing can go under a group:
+/// both answer 422.
 @idempotent
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @basecampIdempotent(natural: true)
@@ -2384,15 +2407,29 @@ structure RepositionTodolistInput {
   @httpLabel
   todolistId: TodolistId
 
+  /// 1-based index among the lists `show_completed` counts, the moved list left out
   @required
   position: Integer
+
+  /// Which lists `position` counts: true counts every list, completed ones
+  /// included. Omitted or false, it counts only incomplete lists. (Omitted on a
+  /// request that carries a web session's cookie, it follows that session's "show
+  /// completed lists" setting.)
+  show_completed: Boolean
+
+  /// The to-do set, or a to-do list, in the same project to move the list under
+  /// instead of its current parent. Omitted, the list stays where it is. 422 when
+  /// it is neither. An archived list answers 204 too, and nothing moves.
+  parent_id: TodolistId
 }
 
 structure RepositionTodolistOutput {}
 
 // ===== Todolist Group Operations =====
-// Note: GetTodolistGroup and UpdateTodolistGroup are consolidated into
-// GetTodolistOrGroup and UpdateTodolistOrGroup above (polymorphic endpoints)
+// Note: a group is read through GetTodolistOrGroup and its name and description
+// are written through UpdateTodolistOrGroup above (polymorphic endpoints).
+// UpdateTodolistGroup below is the group's own route, the only one that writes
+// its color.
 // TrashTodolist and TrashTodolistGroup use generic TrashRecording operation
 // Every group projection is a Todolist: BC3 renders groups through
 // todolists/_todolist.json.jbuilder, so there is one response shape here.
@@ -2450,6 +2487,9 @@ structure CreateTodolistGroupInput {
 
   @required
   name: TodolistGroupName
+
+  /// The group's color: white, red, orange, yellow, green, blue, aqua, purple, gray, pink or brown. Anything else is a 422.
+  color: String
 }
 
 structure CreateTodolistGroupOutput {
@@ -2457,7 +2497,60 @@ structure CreateTodolistGroupOutput {
   group: Todolist
 }
 
-/// Reposition a todolist group
+/// Set a to-do list group's color, and optionally its name, on the group's own route.
+///
+/// The server sets the color from every request, so one without `color` clears it.
+/// That makes `color` required here: send the group's current color to keep it, or
+/// "" to clear it.
+///
+/// Sending only `color` leaves the name and description alone. Sending `name` too
+/// erases the group's description, which this route can't carry. To rename a group
+/// and keep its description, use the merge-safe update of the to-do lists service,
+/// which takes a group's ID and never touches its color.
+@idempotent
+@basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
+@basecampIdempotent(natural: true)
+@http(method: "PUT", uri: "/{accountId}/buckets/{bucketId}/todolists/{todolistId}/groups/{groupId}")
+operation UpdateTodolistGroup {
+  input: UpdateTodolistGroupInput
+  output: UpdateTodolistGroupOutput
+  errors: [NotFoundError, ValidationError, UnauthorizedError, ForbiddenError, RateLimitError, InternalServerError]
+}
+
+structure UpdateTodolistGroupInput {
+  @required
+  @httpLabel
+  accountId: AccountId
+
+  /// The project that holds the group.
+  @required
+  @httpLabel
+  bucketId: ProjectId
+
+  /// The to-do list that holds the group.
+  @required
+  @httpLabel
+  todolistId: TodolistId
+
+  @required
+  @httpLabel
+  groupId: TodolistGroupId
+
+  /// The group's color: white, red, orange, yellow, green, blue, aqua, purple, gray, pink or brown, or "" to clear it. Anything else is a 422.
+  @required
+  color: String
+
+  /// The group's new name. Omitted, the name and description stay as they are. Sent, it erases the group's description.
+  name: TodolistGroupName
+}
+
+structure UpdateTodolistGroupOutput {
+
+  group: Todolist
+}
+
+/// Reposition a to-do list group within its list, or move it to another list in
+/// the same project with `parent_id`
 @idempotent
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @basecampIdempotent(natural: true)
@@ -2477,8 +2570,14 @@ structure RepositionTodolistGroupInput {
   @httpLabel
   groupId: TodolistGroupId
 
+  /// 1-based index among the list's groups
   @required
   position: Integer
+
+  /// A to-do list in the same project to move the group into instead of the list
+  /// that holds it. Omitted, the group stays in its list. 422 when it isn't one.
+  /// An archived list answers 204 too, and the group isn't moved.
+  parent_id: TodolistId
 }
 
 structure RepositionTodolistGroupOutput {}

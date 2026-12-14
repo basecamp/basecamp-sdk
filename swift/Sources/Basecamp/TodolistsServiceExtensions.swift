@@ -8,13 +8,18 @@ import BasecampSDKCore
 public struct UpdateTodolistRequest: Codable, Sendable {
     public var description: String?
     public var name: String?
+    /// `true` plots the list on the project's hill chart, `false` takes it off,
+    /// and `nil` leaves it as it is.
+    public var trackTodolist: Bool?
 
     public init(
         description: String? = nil,
-        name: String? = nil
+        name: String? = nil,
+        trackTodolist: Bool? = nil
     ) {
         self.description = description
         self.name = name
+        self.trackTodolist = trackTodolist
     }
 }
 
@@ -30,6 +35,11 @@ public struct TodolistFields: Sendable {
     public var name: String
     /// Rich text description (HTML). Set `""` to clear.
     public var description: String
+    /// Write-only: never populated from the current list, because no response
+    /// says whether a list is tracked. Set `true` to plot the list on the
+    /// project's hill chart or `false` to take it off; left `nil`, it isn't sent
+    /// and nothing changes.
+    public var trackTodolist: Bool?
 
     init(from todolist: Todolist) {
         name = todolist.name
@@ -72,6 +82,7 @@ extension TodolistsService {
         var fields = TodolistFields(from: try await fetchTodolist(id: id, requestOptions: requestOptions))
         if let name = req.name { fields.name = name }
         if let description = req.description { fields.description = description }
+        if let trackTodolist = req.trackTodolist { fields.trackTodolist = trackTodolist }
         return try await putFields(id: id, fields: fields, requestOptions: requestOptions)
     }
 
@@ -97,11 +108,12 @@ extension TodolistsService {
         return try await putFields(id: id, fields: fields, requestOptions: requestOptions)
     }
 
-    /// PUTs the full writable state via `replace`. Both fields are ALWAYS sent,
+    /// PUTs the full writable state via `replace`. Name and description are ALWAYS sent,
     /// the description included when empty: `""` is how a clear is expressed on
     /// a full-replace endpoint, and an explicit JSON null is never sent (SPEC
     /// §18 body compaction). `name` is presence-validated server-side, so an
     /// empty one is caught here rather than spent on a 422 round-trip.
+    /// `trackTodolist` goes out only when the caller set it.
     private func putFields(id: Int, fields: TodolistFields, requestOptions: RequestOptions) async throws -> Todolist {
         guard !fields.name.isEmpty else {
             throw BasecampError.usage(
@@ -113,7 +125,8 @@ extension TodolistsService {
             id: id,
             req: UpdateTodolistOrGroupRequest(
                 description: fields.description,
-                name: fields.name
+                name: fields.name,
+                trackTodolist: fields.trackTodolist
             ),
             requestOptions: requestOptions
         )

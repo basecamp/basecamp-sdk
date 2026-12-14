@@ -20,6 +20,8 @@ const BASE_URL = "https://3.basecampapi.com/12345";
 // overridable per call.
 const sampleTodolist = (id = todolistFixture.id) => ({ ...todolistFixture, id });
 
+const describedTodolistForTracking = { id: 42, name: "Hardware", description: "<p>Ship it</p>" };
+
 describe("TodolistsService", () => {
   let client: BasecampClient;
 
@@ -1083,6 +1085,20 @@ describe("TodolistsService", () => {
       await expect(client.todolists.reposition(id, { position: 3 })).resolves.toBeUndefined();
     });
 
+    it("sends showCompleted and parentId", async () => {
+      let body: unknown;
+      server.use(
+        http.put(`${BASE_URL}/todosets/todolists/42/position.json`, async ({ request }) => {
+          body = await request.json();
+          return new HttpResponse(null, { status: 204 });
+        })
+      );
+
+      await client.todolists.reposition(42, { position: 3, showCompleted: true, parentId: 7 });
+
+      expect(body).toEqual({ position: 3, show_completed: true, parent_id: 7 });
+    });
+
     it("should throw not_found for missing todolist", async () => {
       server.use(
         http.put(`${BASE_URL}/todosets/todolists/999/position.json`, () => {
@@ -1091,6 +1107,38 @@ describe("TodolistsService", () => {
       );
 
       await expect(client.todolists.reposition(999, { position: 1 })).rejects.toThrow(BasecampError);
+    });
+  });
+
+  // Write-only: no response says whether a list is tracked, so an unset one must
+  // stay off the wire, and an explicit false must not.
+  describe("trackTodolist", () => {
+    it.each([
+      [undefined, {}],
+      [true, { track_todolist: true }],
+      [false, { track_todolist: false }],
+    ])("%s travels beside the full state on update, edit, replace and create", async (trackTodolist, sent) => {
+      const bodies: unknown[] = [];
+      const capture = async ({ request }: { request: Request }) => {
+        bodies.push(await request.json());
+        return HttpResponse.json(describedTodolistForTracking);
+      };
+      server.use(
+        http.get(`${BASE_URL}/todolists/42.json`, () => HttpResponse.json(describedTodolistForTracking)),
+        http.put(`${BASE_URL}/todolists/42.json`, capture),
+        http.post(`${BASE_URL}/todosets/3/todolists.json`, capture)
+      );
+
+      await client.todolists.update(42, { trackTodolist });
+      await client.todolists.edit(42, (list) => {
+        expect(list.trackTodolist).toBeUndefined();
+        list.trackTodolist = trackTodolist;
+      });
+      await client.todolists.replace(42, { name: "Hardware", trackTodolist });
+      await client.todolists.create(3, { name: "Hardware", trackTodolist });
+
+      const state = { name: "Hardware", description: "<p>Ship it</p>" };
+      expect(bodies).toEqual([{ ...state, ...sent }, { ...state, ...sent }, { name: "Hardware", ...sent }, { name: "Hardware", ...sent }]);
     });
   });
 });

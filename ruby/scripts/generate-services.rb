@@ -164,7 +164,7 @@ class ServiceGenerator
       'Todolists' => %w[GetTodolistOrGroup UpdateTodolistOrGroup ListTodolists CreateTodolist RepositionTodolist],
       'Todosets' => %w[GetTodoset],
       'HillCharts' => %w[GetHillChart UpdateHillChartSettings ListHillChartVersions GetHillChartVersion CreateHillChartVersion],
-      'TodolistGroups' => %w[ListTodolistGroups CreateTodolistGroup RepositionTodolistGroup UngroupTodolistGroup]
+      'TodolistGroups' => %w[ListTodolistGroups CreateTodolistGroup UpdateTodolistGroup RepositionTodolistGroup UngroupTodolistGroup]
     },
     'Untagged' => {
       'Timeline' => %w[GetProjectTimeline],
@@ -513,6 +513,12 @@ class ServiceGenerator
   # The one service internal operations generate into, and the only thing in it
   # (SPEC.md section 5, "Internal Operations").
   INTERNAL_SERVICE = 'Internal'
+
+  # Required body members refused when nil, as "operationId.member". A nil is
+  # dropped from the body like any other, and Basecamp clears a group color the
+  # body leaves out, so a nil here would clear it in silence. "" is the clear
+  # (SPEC.md section 5, "A group's own route").
+  REFUSED_WHEN_NIL = [ 'UpdateTodolistGroup.color' ].freeze
 
   # Said on every internal method and on the Internal service itself.
   INTERNAL_NOTICE = "Internal: first-party clients only (Basecamp's own apps and CLI); other OAuth clients are refused (404 or 401). Unstable: may change or disappear without a major version."
@@ -982,6 +988,14 @@ class ServiceGenerator
     end
 
     lines << "      def #{op[:method_name]}(#{params})"
+
+    (op[:body_params] || []).each do |b|
+      if REFUSED_WHEN_NIL.include?("#{op[:operation_id]}.#{b[:name]}")
+        name = to_snake_case(b[:name])
+        lines << "        raise Basecamp::UsageError.new(\"#{name} is required\") if #{name}.nil?"
+        lines << ''
+      end
+    end
 
     # Build the path
     path_expr = build_path_expression(op)

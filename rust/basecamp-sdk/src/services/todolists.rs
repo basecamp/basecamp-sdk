@@ -31,6 +31,8 @@ pub struct UpdateTodolistRequest {
     pub name: Option<String>,
     /// Rich text description (HTML).
     pub description: Option<String>,
+    /// `true` plots the list on the project's hill chart, `false` takes it off.
+    pub track_todolist: Option<bool>,
 }
 
 /// A todolist's full writable state, handed to the [`TodolistsService::edit`] closure.
@@ -42,6 +44,10 @@ pub struct TodolistFields {
     pub name: String,
     /// Rich text description (HTML). Set `""` to clear.
     pub description: String,
+    /// Write-only: always `None` on entry, because no response says whether a list is
+    /// tracked. Set `Some(true)` to plot the list on the project's hill chart or
+    /// `Some(false)` to take it off; left `None`, it isn't sent and nothing changes.
+    pub track_todolist: Option<bool>,
 }
 
 impl TodolistFields {
@@ -59,6 +65,7 @@ impl TodolistFields {
         Ok(TodolistFields {
             name: todolist.name.clone(),
             description: todolist.description.clone(),
+            track_todolist: None,
         })
     }
 
@@ -69,14 +76,19 @@ impl TodolistFields {
         if let Some(description) = &request.description {
             self.description.clone_from(description);
         }
+        if request.track_todolist.is_some() {
+            self.track_todolist = request.track_todolist;
+        }
     }
 
-    /// Both fields always, the description included when empty: `""` is how a clear is
-    /// spelled on a full-replace endpoint, never `null` (SPEC §18) and never omission.
+    /// Name and description always, the description included when empty: `""` is how a
+    /// clear is spelled on a full-replace endpoint, never `null` (SPEC §18) and never
+    /// omission. `track_todolist` only when the caller set it.
     fn into_body(self) -> UpdateTodolistOrGroupRequestContent {
         UpdateTodolistOrGroupRequestContent {
             name: self.name,
             description: Some(self.description),
+            track_todolist: self.track_todolist,
         }
     }
 }

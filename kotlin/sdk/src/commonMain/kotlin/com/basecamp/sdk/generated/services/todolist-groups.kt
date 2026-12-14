@@ -18,7 +18,18 @@ import kotlinx.serialization.json.JsonElement
  */
 interface TodolistGroupsApi {
     /**
-     * Reposition a todolist group
+     * Set a to-do list group's color, and optionally its name, on the group's own route.
+     * @param bucketId The project that holds the group.
+     * @param todolistId The to-do list that holds the group.
+     * @param groupId The group ID
+     * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun update(bucketId: Long, todolistId: Long, groupId: Long, body: UpdateTodolistGroupBody, requestOptions: RequestOptions = RequestOptions.Default): Todolist =
+        throw NotImplementedError("TodolistGroupsApi.update is not faked: override it in your fake")
+
+    /**
+     * Reposition a to-do list group within its list, or move it to another list in
      * @param groupId The group ID
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
@@ -97,7 +108,34 @@ interface TodolistGroupsApi {
 class TodolistGroupsService(client: AccountClient) : BaseService(client), TodolistGroupsApi {
 
     /**
-     * Reposition a todolist group
+     * Set a to-do list group's color, and optionally its name, on the group's own route.
+     * @param bucketId The project that holds the group.
+     * @param todolistId The to-do list that holds the group.
+     * @param groupId The group ID
+     * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    override suspend fun update(bucketId: Long, todolistId: Long, groupId: Long, body: UpdateTodolistGroupBody, requestOptions: RequestOptions): Todolist {
+        val info = OperationInfo(
+            service = "TodolistGroups",
+            operation = "UpdateTodolistGroup",
+            resourceType = "todolist_group",
+            isMutation = true,
+            projectId = bucketId,
+            resourceId = groupId,
+        )
+        return request(info, requestOptions, {
+            httpPut("/buckets/${bucketId}/todolists/${todolistId}/groups/${groupId}.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
+                put("color", kotlinx.serialization.json.JsonPrimitive(body.color))
+                body.name?.let { put("name", kotlinx.serialization.json.JsonPrimitive(it)) }
+            }), operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<Todolist>(body)
+        }
+    }
+
+    /**
+     * Reposition a to-do list group within its list, or move it to another list in
      * @param groupId The group ID
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
@@ -114,6 +152,7 @@ class TodolistGroupsService(client: AccountClient) : BaseService(client), Todoli
         request(info, requestOptions, {
             httpPut("/todolists/groups/${groupId}/position.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("position", kotlinx.serialization.json.JsonPrimitive(body.position))
+                body.parentId?.let { put("parent_id", kotlinx.serialization.json.JsonPrimitive(it)) }
             }), operationName = info.operation)
         }) { Unit }
     }
@@ -211,6 +250,7 @@ class TodolistGroupsService(client: AccountClient) : BaseService(client), Todoli
         return request(info, requestOptions, {
             httpPost("/todolists/${todolistId}/groups.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("name", kotlinx.serialization.json.JsonPrimitive(body.name))
+                body.color?.let { put("color", kotlinx.serialization.json.JsonPrimitive(it)) }
             }), operationName = info.operation)
         }) { body ->
             json.decodeFromString<Todolist>(body)

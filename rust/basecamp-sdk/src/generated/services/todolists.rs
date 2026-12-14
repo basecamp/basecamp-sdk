@@ -137,6 +137,8 @@ impl<'a> TodolistsService<'a> {
     /// writable field omitted from the request is cleared server-side (a request that
     /// omits description erases the description). name is required - it is
     /// presence-validated on the model, so a request without it is rejected.
+    /// track_todolist is the one exception: it is an instruction about the hill
+    /// chart rather than part of the list, so omitting it changes nothing.
     /// To set some fields while preserving the rest, use the SDK's merge-safe
     /// update or edit methods, which GET the current list and PUT the full
     /// representation back. Those read-modify-write helpers are not atomic:
@@ -156,9 +158,18 @@ impl<'a> TodolistsService<'a> {
         self.client.send(operation).await
     }
 
-    /// Reposition a to-do list within its to-do set.
-    /// position is the 1-based index among the to-do lists the caller can see; the server
-    /// translates it relative to loose to-dos and hidden completed lists. Shifts siblings.
+    /// Reposition a to-do list within its to-do set, or move it under another parent
+    /// in the same project. Shifts siblings.
+    ///
+    /// `position` is 1-based, and `show_completed` says which lists it counts.
+    /// Leave `show_completed` out and it counts only the incomplete lists: a caller
+    /// that shows completed lists too, and counts them, has to send `true` or the
+    /// list lands lower than asked.
+    ///
+    /// `parent_id` names the project's to-do set or one of its to-do lists to move the
+    /// list under, as a group in the second case. Lists nest one level deep, so a list
+    /// that has groups can't go under another list, and nothing can go under a group:
+    /// both answer 422.
     ///
     /// `PUT /todosets/todolists/{todolistId}/position.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn reposition(

@@ -61,7 +61,7 @@ _TODO_WRITE_FIELDS = (
 # The todolist writable set is exactly this pair, and it is the same pair for a
 # todolist group — the composite is deliberately variant-agnostic, so nothing
 # downstream branches on which shape came back from the GET.
-_TODOLIST_WRITE_FIELDS = ("name", "description")
+_TODOLIST_WRITE_FIELDS = ("name", "description", "track_todolist")
 _DOCUMENT_WRITE_FIELDS = ("title", "content")
 _SCHEDULE_ENTRY_WRITE_FIELDS = ("summary", "starts_at", "ends_at", "description", "all_day", "participant_ids", "notify", "url", "highlighted")
 # Create takes `status` too — it is a Recording column, so BC3 reads it outside
@@ -1749,8 +1749,44 @@ class OperationMapper:
                 )
             case "RepositionTodolistGroup":
                 return self._account.todolist_groups.reposition(
-                    group_id=path_params["groupId"], position=body["position"]
+                    group_id=path_params["groupId"], position=body["position"], parent_id=body.get("parent_id")
                 )
+            case "CreateTodolistGroup":
+                return self._account.todolist_groups.create(
+                    todolist_id=path_params["todolistId"], name=body["name"], color=body.get("color")
+                )
+            case "UpdateTodolistGroup":
+                return self._account.todolist_groups.update(
+                    bucket_id=path_params["bucketId"],
+                    todolist_id=path_params["todolistId"],
+                    group_id=path_params["groupId"],
+                    color=body["color"],
+                    name=body.get("name"),
+                )
+            case "CreateTodolist":
+                return self._account.todolists.create(
+                    todoset_id=path_params["todosetId"],
+                    **{k: body[k] for k in _TODOLIST_WRITE_FIELDS if k in body},
+                )
+            case "RepositionTodolist":
+                return self._account.todolists.reposition(
+                    todolist_id=path_params["todolistId"],
+                    position=body["position"],
+                    show_completed=body.get("show_completed"),
+                    parent_id=body.get("parent_id"),
+                )
+            case "UncompleteTodo":
+                return self._account.todos.uncomplete(todo_id=path_params["todoId"])
+            case "RepositionTodo":
+                return self._account.todos.reposition(
+                    todo_id=path_params["todoId"], position=body["position"], parent_id=body.get("parent_id")
+                )
+            case "TrashRecording":
+                return self._account.recordings.trash(recording_id=path_params["recordingId"])
+            case "ArchiveRecording":
+                return self._account.recordings.archive(recording_id=path_params["recordingId"])
+            case "MarkAsRead":
+                return self._account.my_notifications.mark_as_read(readables=body["readables"])
             case "UngroupTodolistGroup":
                 return self._account.todolist_groups.ungroup_todolist_group(
                     todolist_id=path_params["todolistId"],

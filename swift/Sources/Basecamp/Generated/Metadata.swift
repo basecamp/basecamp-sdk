@@ -329,6 +329,7 @@ package enum Metadata {
         "UpdateSubtask",
         "UpdateTemplate",
         "UpdateTimesheetEntry",
+        "UpdateTodolistGroup",
         "UpdateTodolistOrGroup",
         "UpdateTool",
         "UpdateUpload",
@@ -356,7 +357,7 @@ package enum Metadata {
         0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
         0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0,
         0, 0, 1, 0, 0, 1, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        0, 0, 0, 0, 0, 2,
+        0, 0, 0, 0, 0, 0, 2,
     ]
 
     private static let configs: [String: RetryConfig] = Dictionary(
@@ -478,6 +479,7 @@ package enum Metadata {
         "UpdateSubtask",
         "UpdateTemplate",
         "UpdateTimesheetEntry",
+        "UpdateTodolistGroup",
         "UpdateTodolistOrGroup",
         "UpdateTool",
         "UpdateUpload",
