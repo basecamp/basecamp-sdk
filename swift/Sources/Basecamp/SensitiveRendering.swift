@@ -48,12 +48,13 @@ public enum SensitiveRendering {
 /// logger.debug("request headers: \(safe)")
 /// ```
 public enum SensitiveHeaders {
-    /// `Authorization`, `Cookie`, `Set-Cookie` and `X-CSRF-Token`, lower-cased.
-    public static let names: Set<String> = ["authorization", "cookie", "set-cookie", "x-csrf-token"]
-
-    /// Whether a header of this name carries a credential, in any case.
+    /// Whether a header of this name carries a credential: `Authorization`,
+    /// `Cookie`, `Set-Cookie` or `X-CSRF-Token`, in any case.
     public static func contains(_ name: String) -> Bool {
-        names.contains(name.lowercased())
+        switch name.lowercased() {
+        case "authorization", "cookie", "set-cookie", "x-csrf-token": true
+        default: false
+        }
     }
 
     /// A copy of `headers` with each credential header's value replaced by
@@ -62,7 +63,7 @@ public enum SensitiveHeaders {
     public static func redacted(_ headers: [String: String]) -> [String: String] {
         var result = headers
         for name in headers.keys where contains(name) {
-            result[name] = RedactedValue().description
+            result[name] = "[REDACTED]"
         }
         return result
     }

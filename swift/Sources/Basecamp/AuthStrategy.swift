@@ -62,9 +62,6 @@ enum UnsendableCredential {
     /// Whether every byte is visible ASCII, a space or a tab: what a header
     /// value carries as given.
     static func isSendable(_ value: String) -> Bool {
-        for byte in value.utf8 where byte != 0x09 && (byte < 0x20 || byte > 0x7E) {
-            return false
-        }
-        return true
+        value.utf8.allSatisfy { $0 == 0x09 || (0x20...0x7E).contains($0) }
     }
 }

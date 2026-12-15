@@ -108,7 +108,9 @@ final class CredentialRenderingTests: XCTestCase {
             "Content-Type": "application/json",
             "X-Request-Id": "req-1",
         ])
-        XCTAssertEqual(SensitiveHeaders.names, ["authorization", "cookie", "set-cookie", "x-csrf-token"])
+        for name in ["authorization", "Cookie", "SET-COOKIE", "x-csrf-token"] {
+            XCTAssertTrue(SensitiveHeaders.contains(name), name)
+        }
         XCTAssertTrue(SensitiveHeaders.contains("AUTHORIZATION"))
         XCTAssertFalse(SensitiveHeaders.contains("Accept"))
         XCTAssertEqual(SensitiveHeaders.redacted([:]), [:])

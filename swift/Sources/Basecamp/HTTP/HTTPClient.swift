@@ -186,9 +186,13 @@ package final class HTTPClient: Sendable {
             let failingURL = urlError.failingURL?.absoluteString
                 ?? urlError.userInfo[NSURLErrorFailingURLStringErrorKey] as? String
             if let failingURL {
-                let shown = keepsPath(failingURL, apiOrigin: apiOrigin, requested: requested)
-                    ? stripQueryAndFragment(failingURL) : urlOriginForDisplay(failingURL)
-                if let projected = URL(string: shown) {
+                // Origin and path when it is the URL the SDK built, on the API
+                // origin with no userinfo; its origin alone anywhere else.
+                let stripped = stripQueryAndFragment(failingURL)
+                let keepsPath = requested.map(stripQueryAndFragment) == stripped
+                    && URL(string: failingURL)?.user == nil
+                    && apiOrigin.map { isSameOrigin(failingURL, $0) } == true
+                if let projected = URL(string: keepsPath ? stripped : urlOriginForDisplay(failingURL)) {
                     userInfo[NSURLErrorFailingURLErrorKey] = projected
                     userInfo[NSURLErrorFailingURLStringErrorKey] = projected.absoluteString
                 }
@@ -202,17 +206,6 @@ package final class HTTPClient: Sendable {
                 cause: projectedTransportError(cause, apiOrigin: apiOrigin, requested: requested, depth: depth + 1))
         }
         return error
-    }
-
-    /// Whether a failing URL may be named by its path: it is the URL the SDK
-    /// built, on the API origin, with no userinfo.
-    private static func keepsPath(_ failing: String, apiOrigin: String?, requested: String?) -> Bool {
-        guard let apiOrigin, let requested, let failingURL = URLComponents(string: failing),
-              failingURL.user == nil, failingURL.password == nil,
-              isSameOrigin(failing, apiOrigin)
-        else { return false }
-        // The same scheme, host, port and path as the URL the SDK built.
-        return stripQueryAndFragment(failing) == stripQueryAndFragment(requested)
     }
 
     /// SPEC §9 projection of a credential-bearing URL for rendering: the origin
