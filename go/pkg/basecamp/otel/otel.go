@@ -16,6 +16,8 @@ package otel
 
 import (
 	"context"
+	"strconv"
+	"strings"
 	"time"
 
 	"go.opentelemetry.io/otel"
@@ -25,6 +27,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/basecamp/basecamp-sdk/go/pkg/basecamp"
+	"github.com/basecamp/basecamp-sdk/go/pkg/basecamp/internal/projection"
 )
 
 const (
@@ -41,12 +44,23 @@ const (
 	attrBasecampAttempt      = "basecamp.attempt"
 	attrBasecampStatus       = "basecamp.status"
 	attrBasecampCached       = "basecamp.cached"
+	attrBasecampErrorKind    = "basecamp.error_kind"
+	attrBasecampErrorCode    = "basecamp.error_code"
 	attrHTTPMethod           = "http.method"
-	attrHTTPURL              = "http.url"
 	attrHTTPStatusCode       = "http.status_code"
+	attrErrorType            = "error.type"
+	attrExceptionType        = "exception.type"
 )
 
 // Hooks implements basecamp.Hooks using OpenTelemetry for tracing and metrics.
+//
+// Spans record a request URL as its route (basecamp.url: the origin, then
+// each path segment that isn't a literal of some API route as "*", no query)
+// and an error as its type, kind, code and status (error.type,
+// basecamp.error_kind, basecamp.error_code, basecamp.status), never the
+// error's text or the URL's own path values and query: either can carry a
+// credential in spellings the SDK cannot reliably find. The call still returns
+// the error, and other hooks receive it and RequestInfo.URL unchanged.
 type Hooks struct {
 	tracer            trace.Tracer
 	meter             metric.Meter
@@ -169,8 +183,7 @@ func (h *Hooks) OnOperationEnd(ctx context.Context, op basecamp.OperationInfo, e
 	defer span.End()
 
 	if err != nil {
-		span.RecordError(err)
-		span.SetStatus(codes.Error, err.Error())
+		recordError(span, projection.Describe(err, 0))
 	} else {
 		span.SetStatus(codes.Ok, "")
 	}
@@ -190,9 +203,8 @@ func (h *Hooks) OnRequestStart(ctx context.Context, info basecamp.RequestInfo) c
 		trace.WithSpanKind(trace.SpanKindClient),
 		trace.WithAttributes(
 			attribute.String(attrHTTPMethod, info.Method),
-			attribute.String(attrHTTPURL, info.URL),
 			attribute.String(attrBasecampMethod, info.Method),
-			attribute.String(attrBasecampURL, info.URL),
+			attribute.String(attrBasecampURL, projection.URL(info.URL)),
 			attribute.Int(attrBasecampAttempt, info.Attempt),
 		),
 	)
@@ -222,8 +234,7 @@ func (h *Hooks) OnRequestEnd(ctx context.Context, info basecamp.RequestInfo, res
 
 	// Record error if present
 	if result.Error != nil {
-		span.RecordError(result.Error)
-		span.SetStatus(codes.Error, result.Error.Error())
+		recordError(span, projection.Describe(result.Error, result.StatusCode))
 	} else {
 		span.SetStatus(codes.Ok, "")
 	}
@@ -254,12 +265,11 @@ func (h *Hooks) OnRequestEnd(ctx context.Context, info basecamp.RequestInfo, res
 func (h *Hooks) OnRetry(ctx context.Context, info basecamp.RequestInfo, attempt int, err error) {
 	span, ok := ctx.Value(spanKey{}).(trace.Span)
 	if ok && span != nil {
-		span.AddEvent("retry",
-			trace.WithAttributes(
-				attribute.Int("attempt", attempt),
-				attribute.String("error", err.Error()),
-			),
-		)
+		attrs := []attribute.KeyValue{attribute.Int("attempt", attempt)}
+		if err != nil {
+			attrs = append(attrs, errorAttributes(projection.Describe(err, 0))...)
+		}
+		span.AddEvent("retry", trace.WithAttributes(attrs...))
 	}
 
 	if h.retries != nil {
@@ -268,4 +278,48 @@ func (h *Hooks) OnRetry(ctx context.Context, info basecamp.RequestInfo, attempt 
 			attribute.Int("attempt", attempt),
 		))
 	}
+}
+
+// errorAttributes are what a span records of an error in place of its text.
+func errorAttributes(d projection.Error) []attribute.KeyValue {
+	attrs := []attribute.KeyValue{attribute.String(attrErrorType, d.Type)}
+	if d.Kind != "" {
+		attrs = append(attrs, attribute.String(attrBasecampErrorKind, d.Kind))
+	}
+	if d.Code != "" {
+		attrs = append(attrs, attribute.String(attrBasecampErrorCode, d.Code))
+	}
+	if d.Status != 0 {
+		attrs = append(attrs, attribute.Int(attrBasecampStatus, d.Status))
+	}
+	return attrs
+}
+
+// recordError marks span failed with d: its attributes, an "exception" event
+// carrying the error's type alone (span.RecordError would add its text), and
+// an Error status described by d's kind, code and status, or else its type.
+func recordError(span trace.Span, d projection.Error) {
+	span.SetAttributes(errorAttributes(d)...)
+	span.AddEvent("exception", trace.WithAttributes(attribute.String(attrExceptionType, d.Type)))
+	span.SetStatus(codes.Error, statusDescription(d))
+}
+
+// statusDescription is d as a span status description: "timeout",
+// "http status, api_error, 503", or the error's type when the SDK knows
+// nothing more of it.
+func statusDescription(d projection.Error) string {
+	var parts []string
+	if d.Kind != "" {
+		parts = append(parts, d.Kind)
+	}
+	if d.Code != "" {
+		parts = append(parts, d.Code)
+	}
+	if d.Status != 0 {
+		parts = append(parts, strconv.Itoa(d.Status))
+	}
+	if len(parts) == 0 {
+		return d.Type
+	}
+	return strings.Join(parts, ", ")
 }

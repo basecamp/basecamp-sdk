@@ -128,8 +128,18 @@ func TestOnOperationEndWithError(t *testing.T) {
 	if span.Status.Code != codes.Error {
 		t.Errorf("expected status Error, got %v", span.Status.Code)
 	}
-	if span.Status.Description != "not found" {
-		t.Errorf("expected status description 'not found', got %q", span.Status.Description)
+	// The error's type, never its text.
+	if span.Status.Description != "*errors.errorString" {
+		t.Errorf("expected status description '*errors.errorString', got %q", span.Status.Description)
+	}
+	var errorType any
+	for _, attr := range span.Attributes {
+		if attr.Key == "error.type" {
+			errorType = attr.Value.AsInterface()
+		}
+	}
+	if errorType != "*errors.errorString" {
+		t.Errorf("expected error.type='*errors.errorString', got %v", errorType)
 	}
 }
 

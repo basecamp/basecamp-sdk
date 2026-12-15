@@ -41,6 +41,31 @@ in a path or a query value, in spellings the SDK can't reliably find, so none of
 it is logged. You still have the error itself: the call returns it, and a hook
 of your own receives it, and `RequestInfo.URL`, unchanged.
 
+### Go: the `otel` hooks record an error's type and a URL's route
+
+Go only. If a dashboard, alert or query reads these span attributes, events or
+status descriptions, update it. Metrics are unchanged.
+
+The `go/pkg/basecamp/otel` hooks record the same projection as `SlogHooks`:
+
+- The `basecamp.request` span drops `http.url`. `basecamp.url` is now the origin
+  and the route, as `SlogHooks` logs it: `/*/my/unreads/*`, no query.
+  (`http.url` names the full URL in OpenTelemetry's conventions, so it is
+  dropped rather than given a value it doesn't describe.)
+- A failed span's status description is no longer the error's text. It is the
+  SDK's kind, code and status where it knows them (`timeout`,
+  `http status, api_error, 503`), or else the error's Go type.
+- A failed span gains `error.type` (the Go type, as `SlogHooks`'s
+  `error_type`), and `basecamp.error_kind`, `basecamp.error_code` and
+  `basecamp.status` when the SDK knows them. The operation span gets these too.
+- Its `exception` event carries `exception.type` alone, with no
+  `exception.message` or stack trace.
+- The `retry` event drops `error`, and carries `error.type`,
+  `basecamp.error_kind`, `basecamp.error_code` and `basecamp.status` in its place.
+
+You still have the error and the full URL: the call returns the error, and a
+hook of your own receives it, and `RequestInfo.URL`, unchanged.
+
 ---
 
 # v0.53.0

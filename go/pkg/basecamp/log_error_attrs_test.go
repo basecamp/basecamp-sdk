@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/basecamp/basecamp-sdk/go/pkg/basecamp/internal/projection"
 )
 
 func TestLogURLKeepsRouteLiteralsOnly(t *testing.T) {
@@ -108,7 +110,7 @@ type panickyError struct{}
 func (panickyError) Error() string { return "panicky" }
 func (panickyError) Unwrap() error { panic("caller's Unwrap") }
 
-// errorKind's walk is bounded: a cyclic error ends it, as errors.Is would
+// projection.Describe's walk is bounded: a cyclic error ends it, as errors.Is would
 // not; Timeout is asked of leaves alone, so a *url.Error that is its own cause
 // ends it too; a panic in a caller's method ends it; and a kind past the bound
 // is not found.
@@ -122,22 +124,22 @@ func TestErrorKindWalkIsBounded(t *testing.T) {
 		done := make(chan struct{})
 		go func() {
 			defer close(done)
-			if kind, _, _ := errorKind(err); kind != "" {
+			if kind := projection.Describe(err, 0).Kind; kind != "" {
 				t.Errorf("%s: kind = %q, want none", name, kind)
 			}
-			_ = errorType(err)
+			_ = projection.Type(err)
 		}()
 		select {
 		case <-done:
 		case <-time.After(5 * time.Second):
-			t.Fatalf("%s: errorKind did not return", name)
+			t.Fatalf("%s: the walk did not return", name)
 		}
 	}
 	deep := fmt.Errorf("wrap: %w", context.Canceled)
-	for range errorWalkLimit - 1 {
+	for range projection.WalkLimit - 1 {
 		deep = fmt.Errorf("wrap: %w", deep)
 	}
-	if kind, _, _ := errorKind(deep); kind != "" {
+	if kind := projection.Describe(deep, 0).Kind; kind != "" {
 		t.Errorf("kind past the walk's bound = %q, want none", kind)
 	}
 }
