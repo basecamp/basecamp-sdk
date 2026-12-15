@@ -608,6 +608,7 @@ export {
 export {
   InternalService,
   type CreateDeviceInternalRequest,
+  type CreateReplyInternalRequest,
   type NavigationPingsInternalOptions,
   type UpdateDeviceInternalRequest,
 } from "./generated/services/internal.js";

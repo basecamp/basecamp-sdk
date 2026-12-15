@@ -240,6 +240,56 @@ class TestSettings:
         assert json.loads(route.calls.last.request.content) == {"sort_pings_first": False}
         assert settings["sort_pings_first"] is False
 
+    @respx.mock
+    def test_enable_posts_and_returns_the_settings(self):
+        route = respx.post(SETTINGS).mock(return_value=httpx.Response(200, json=_settings_fixture("settings.json")))
+
+        settings = Client(access_token="t").for_account("12345").my_notifications.enable_my_notifications()
+
+        assert settings["state"] == "on"
+        assert route.call_count == 1
+
+    @respx.mock
+    def test_disable_deletes_and_decodes_the_200_body(self):
+        route = respx.delete(SETTINGS).mock(
+            return_value=httpx.Response(200, json=_settings_fixture("settings_off.json"))
+        )
+
+        settings = Client(access_token="t").for_account("12345").my_notifications.disable_my_notifications()
+
+        assert (settings["state"], settings["sort_pings_first"]) == ("off_by_choice", True)
+        assert route.call_count == 1
+
+    @respx.mock
+    def test_enable_forbidden(self):
+        from basecamp.errors import ForbiddenError
+
+        respx.post(SETTINGS).mock(return_value=httpx.Response(403))
+
+        with pytest.raises(ForbiddenError):
+            Client(access_token="t").for_account("12345").my_notifications.enable_my_notifications()
+
+    @respx.mock
+    def test_disable_forbidden(self):
+        from basecamp.errors import ForbiddenError
+
+        respx.delete(SETTINGS).mock(return_value=httpx.Response(403))
+
+        with pytest.raises(ForbiddenError):
+            Client(access_token="t").for_account("12345").my_notifications.disable_my_notifications()
+
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_async_enable_and_disable(self):
+        from basecamp import AsyncClient
+
+        respx.post(SETTINGS).mock(return_value=httpx.Response(200, json=_settings_fixture("settings.json")))
+        respx.delete(SETTINGS).mock(return_value=httpx.Response(200, json=_settings_fixture("settings_off.json")))
+
+        notifications = AsyncClient(access_token="t").for_account("12345").my_notifications
+        assert (await notifications.enable_my_notifications())["state"] == "on"
+        assert (await notifications.disable_my_notifications())["state"] == "off_by_choice"
+
     @pytest.mark.asyncio
     @respx.mock
     async def test_async_read_and_update(self):

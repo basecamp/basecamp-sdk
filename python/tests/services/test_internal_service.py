@@ -256,3 +256,31 @@ class TestDevices:
         )
 
         assert result["uuid"] == DEVICE["uuid"]
+
+
+REPLY_URL = f"{BASE}/internal/replies/1069479400.json"
+
+
+@respx.mock
+def test_create_reply_posts_the_content():
+    route = respx.post(REPLY_URL).mock(return_value=httpx.Response(204))
+
+    assert _internal().create_reply(recording_id=1069479400, content="On my way") is None
+    assert json.loads(route.calls.last.request.content) == {"content": "On my way"}
+
+
+@respx.mock
+def test_create_reply_404():
+    respx.post(REPLY_URL).mock(return_value=httpx.Response(404, json={"error": "Not found"}))
+
+    with pytest.raises(NotFoundError):
+        _internal().create_reply(recording_id=1069479400, content="On my way")
+
+
+@respx.mock
+@pytest.mark.asyncio
+async def test_async_create_reply():
+    route = respx.post(REPLY_URL).mock(return_value=httpx.Response(204))
+
+    assert await _async_internal().create_reply(recording_id=1069479400, content="On my way") is None
+    assert route.call_count == 1

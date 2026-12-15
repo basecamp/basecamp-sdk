@@ -13,4 +13,4 @@ pub mod types;
 pub const API_VERSION: &str = "2026-11-29";
 
 /// How many operations the model declares.
-pub const OPERATION_COUNT: usize = 335;
+pub const OPERATION_COUNT: usize = 338;

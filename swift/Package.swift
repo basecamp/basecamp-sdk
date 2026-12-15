@@ -712,7 +712,8 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
         "BasecampInternal",
         [
             "Generated/Accessors/AccountClient+Internal.swift", "Generated/Models/CreateDeviceRequest.swift",
-            "Generated/Models/Device.swift", "Generated/Models/DevicePlatform.swift",
+            "Generated/Models/CreateReplyRequest.swift", "Generated/Models/Device.swift",
+            "Generated/Models/DevicePlatform.swift",
             "Generated/Models/GetNavigationAssignmentsResponseContent.swift",
             "Generated/Models/GetNavigationPingsResponseContent.swift",
             "Generated/Models/NavigationPingRecent.swift", "Generated/Models/NavigationPingUnread.swift",

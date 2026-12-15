@@ -1751,6 +1751,14 @@ func dispatchOperation(_ tc: TestCase, _ account: AccountClient) async throws ->
             req: UpdateMyNotificationSettingsRequest(sortPingsFirst: try rb.optBool("sort_pings_first") ?? true))
         return DispatchResult()
 
+    case "EnableMyNotifications":
+        _ = try await account.myNotifications.enableMyNotifications()
+        return DispatchResult()
+
+    case "DisableMyNotifications":
+        _ = try await account.myNotifications.disableMyNotifications()
+        return DispatchResult()
+
     case "GetNavigationPings":
         _ = try await account.internal.navigationPings()
         return DispatchResult()
@@ -1779,6 +1787,12 @@ func dispatchOperation(_ tc: TestCase, _ account: AccountClient) async throws ->
 
     case "DeleteDevice":
         try await account.internal.deleteDevice(deviceId: pathParams.longParam("deviceId"))
+        return DispatchResult()
+
+    case "CreateReply":
+        try await account.internal.createReply(
+            recordingId: pathParams.longParam("recordingId"),
+            req: CreateReplyRequest(content: try rb.stringParam("content")))
         return DispatchResult()
 
     case "ListProjectsDirectory":

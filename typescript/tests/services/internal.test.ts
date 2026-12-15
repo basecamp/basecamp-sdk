@@ -293,4 +293,28 @@ describe("InternalService devices", () => {
     const err = await client.internal.deleteDevice(1069479901).catch((e: unknown) => e);
     expect((err as BasecampError).code).toBe("not_found");
   });
+
+  it("createReply posts the content and resolves on 204", async () => {
+    let body: unknown;
+    server.use(
+      http.post(`${BASE_URL}/internal/replies/1069479400.json`, async ({ request }) => {
+        body = await request.json();
+        return new HttpResponse(null, { status: 204 });
+      })
+    );
+
+    await expect(client.internal.createReply(1069479400, { content: "On my way" })).resolves.toBeUndefined();
+    expect(body).toEqual({ content: "On my way" });
+  });
+
+  it("createReply throws not_found for a recording the caller cannot see", async () => {
+    server.use(
+      http.post(`${BASE_URL}/internal/replies/1069479400.json`, () =>
+        HttpResponse.json({ error: "Not found" }, { status: 404 })
+      )
+    );
+
+    const err = await client.internal.createReply(1069479400, { content: "On my way" }).catch((e: unknown) => e);
+    expect((err as BasecampError).code).toBe("not_found");
+  });
 });

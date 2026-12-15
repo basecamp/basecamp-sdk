@@ -1843,6 +1843,10 @@ class OperationMapper:
                 return self._account.my_notifications.update_my_notification_settings(
                     sort_pings_first=body["sort_pings_first"]
                 )
+            case "EnableMyNotifications":
+                return self._account.my_notifications.enable_my_notifications()
+            case "DisableMyNotifications":
+                return self._account.my_notifications.disable_my_notifications()
             case "GetNavigationPings":
                 return self._account.internal.get_navigation_pings()
             case "GetNavigationAssignments":
@@ -1857,6 +1861,8 @@ class OperationMapper:
                 return self._account.internal.update_device(device_id=path_params["deviceId"], token=body["token"])
             case "DeleteDevice":
                 return self._account.internal.delete_device(device_id=path_params["deviceId"])
+            case "CreateReply":
+                return self._account.internal.create_reply(recording_id=path_params["recordingId"], content=body["content"])
             case "ListProjectsDirectory":
                 return self._account.projects.list_projects_directory()
             case "GetHome":

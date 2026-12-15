@@ -104,6 +104,7 @@ final class PersonIdReachDifferentialTests: XCTestCase {
         ("CreateProjectRequest", Basecamp.CreateProjectRequest.self),
         ("CreateQuestionRequest", Basecamp.CreateQuestionRequest.self),
         ("CreateRecordingBoostRequest", Basecamp.CreateRecordingBoostRequest.self),
+        ("CreateReplyRequest", Basecamp.CreateReplyRequest.self),
         ("CreateScheduleEntryRequest", Basecamp.CreateScheduleEntryRequest.self),
         ("CreateStreamTicketResponseContent", Basecamp.CreateStreamTicketResponseContent.self),
         ("CreateSubtaskRequest", Basecamp.CreateSubtaskRequest.self),
