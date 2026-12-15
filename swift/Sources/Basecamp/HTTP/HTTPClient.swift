@@ -207,11 +207,12 @@ package final class HTTPClient: Sendable {
     /// Whether a failing URL may be named by its path: it is the URL the SDK
     /// built, on the API origin, with no userinfo.
     private static func keepsPath(_ failing: String, apiOrigin: String?, requested: String?) -> Bool {
-        guard let apiOrigin, let requested, let failingURL = URL(string: failing),
+        guard let apiOrigin, let requested, let failingURL = URLComponents(string: failing),
               failingURL.user == nil, failingURL.password == nil,
-              isSameOrigin(failing, apiOrigin), isSameOrigin(failing, requested)
+              isSameOrigin(failing, apiOrigin)
         else { return false }
-        return failingURL.path == URL(string: requested)?.path
+        // The same scheme, host, port and path as the URL the SDK built.
+        return stripQueryAndFragment(failing) == stripQueryAndFragment(requested)
     }
 
     /// SPEC §9 projection of a credential-bearing URL for rendering: the origin
