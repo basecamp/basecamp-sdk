@@ -10,7 +10,7 @@ module Basecamp
       # Get the current user's own upcoming schedule: the same report as
       # @param window_starts_on [String] Inclusive first day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.
       # @param window_ends_on [String] Inclusive last day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.
-      # @param time_zone [String, nil] IANA zone name (`America/Los_Angeles`) whose midnights bound the window; UTC when absent, 400 when unknown. Response times stay UTC.
+      # @param time_zone [String, nil] IANA zone name (`America/Los_Angeles`) whose midnights bound the window for timed entries and occurrences; UTC when absent or empty, 400 when unknown.
       # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
       def get_my_upcoming_schedule(window_starts_on:, window_ends_on:, time_zone: nil, request_options: nil)
@@ -53,7 +53,7 @@ module Basecamp
       # Get upcoming schedule entries and assignable items within a date window.
       # @param window_starts_on [String] Inclusive first day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.
       # @param window_ends_on [String] Inclusive last day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.
-      # @param time_zone [String, nil] IANA zone name (`America/Los_Angeles`) whose midnights bound the window; UTC when absent, 400 when unknown. Response times stay UTC.
+      # @param time_zone [String, nil] IANA zone name (`America/Los_Angeles`) whose midnights bound the window for timed entries and occurrences; UTC when absent or empty, 400 when unknown.
       # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
       def upcoming(window_starts_on:, window_ends_on:, time_zone: nil, request_options: nil)

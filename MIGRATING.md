@@ -18,10 +18,11 @@ what wrong behaviour you get if you ignore one. This file is that half.
 **The merged upcoming schedule now sends its zone.** `upcomingMerged` and
 `myUpcomingScheduleMerged` (in each language's case) already took a time zone
 to order the list in. They now also send it on their read, as `time_zone`, so
-Basecamp starts and ends the window at that zone's midnights instead of UTC's.
-Before, a caller behind UTC lost timed events late on the window's last local
-day and got some from the evening before its first. Times in the response are
-still UTC. Without a zone nothing is sent and nothing changes. A zone your
+Basecamp starts and ends the window for timed entries and occurrences at that
+zone's midnights instead of UTC's; all-day entries, to-dos and cards are chosen
+by date, as before. Before, a caller behind UTC lost timed events late on the
+window's last local day and got some from the evening before its first. The
+response is rendered as before. Without a zone nothing is sent and nothing changes. A zone your
 platform resolves but Basecamp doesn't know is now Basecamp's `400`, raised as
 the read's error.
 

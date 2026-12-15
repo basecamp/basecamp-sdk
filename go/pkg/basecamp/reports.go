@@ -238,8 +238,8 @@ func (s *ReportsService) UpcomingSchedule(ctx context.Context, startDate, endDat
 type UpcomingScheduleOptions struct {
 	// TimeZone is the IANA zone name ("America/Los_Angeles") whose midnights
 	// bound the window, sent as time_zone. "" sends nothing, and BC3 cuts the
-	// window at UTC midnights. It selects the window only: every time in the
-	// response is still UTC. BC3 answers 400 for a zone it does not know.
+	// window at UTC midnights. It selects the window only: the response
+	// renders as without it. BC3 answers 400 for a zone it does not know.
 	TimeZone string
 }
 

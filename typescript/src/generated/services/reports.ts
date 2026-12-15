@@ -24,7 +24,7 @@ export type Person = components["schemas"]["Person"];
  * Options for myUpcomingSchedule.
  */
 export interface MyUpcomingScheduleReportOptions {
-  /** IANA zone name (`America/Los_Angeles`) whose midnights bound the window; UTC when absent, 400 when unknown. Response times stay UTC. */
+  /** IANA zone name (`America/Los_Angeles`) whose midnights bound the window for timed entries and occurrences; UTC when absent or empty, 400 when unknown. */
   timeZone?: string;
 }
 
@@ -46,7 +46,7 @@ export interface ProgressPageReportOptions extends Omit<ProgressReportOptions, "
  * Options for upcoming.
  */
 export interface UpcomingReportOptions {
-  /** IANA zone name (`America/Los_Angeles`) whose midnights bound the window; UTC when absent, 400 when unknown. Response times stay UTC. */
+  /** IANA zone name (`America/Los_Angeles`) whose midnights bound the window for timed entries and occurrences; UTC when absent or empty, 400 when unknown. */
   timeZone?: string;
 }
 

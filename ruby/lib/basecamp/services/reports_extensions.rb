@@ -46,7 +46,7 @@ module Basecamp
       # +assignables+ are the read's own, in wire order.
       #
       # The zone is also sent on the read as +time_zone+, so bc3 bounds the
-      # window at that zone's midnights; the response's times stay UTC, and
+      # window at that zone's midnights; the response renders as without it, and
       # with no zone nothing is sent. A zone
       # other than +"UTC"+ is resolved with the +tzinfo+ gem, loaded only then:
       # the SDK does not depend on it, so an app passing a zone adds +tzinfo+ to

@@ -95,7 +95,7 @@ func (o *UpcomingMergedOptions) scheduleOptions() *UpcomingScheduleOptions {
 // order is total and stable across SDKs. Assignables are returned as the read
 // answered them. A zone is also sent as time_zone (UpcomingScheduleWithOptions),
 // so the window bc3 selects starts and ends at that zone's midnights; the
-// response's times stay UTC.
+// response renders as without it.
 //
 // Occurrences of one repeating entry share its ID: identify a merged element
 // by ID with StartsAt. Nothing is deduplicated.

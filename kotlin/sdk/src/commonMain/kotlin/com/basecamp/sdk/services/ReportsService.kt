@@ -69,7 +69,7 @@ data class MergedUpcomingSchedule(
  * when it is null. bc3's web calendar orders in the viewer's zone, and the
  * report carries none, so an app showing the schedule in the device's zone
  * passes that zone. It is also sent on the read as `time_zone`, so bc3 bounds
- * the window at that zone's midnights; the response's times stay UTC, and with
+ * the window at that zone's midnights; the response renders as without it, and with
  * no zone nothing is sent.
  *
  * Hand-written composition over the generated reads (AGENTS.md; SPEC.md §18):

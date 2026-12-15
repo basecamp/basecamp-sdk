@@ -71,7 +71,7 @@ impl ReportsService<'_> {
     /// UTC when it is `None`. Pass the zone the schedule is shown in (the device's, say)
     /// to order the list as bc3's web calendar does for a viewer there. It is also sent on
     /// the read as `time_zone`, so bc3 bounds the window at that zone's midnights (with
-    /// `None` nothing is sent); the response's times stay UTC. It is resolved from the platform's zone
+    /// `None` nothing is sent); the response renders as without it. It is resolved from the platform's zone
     /// database (`/usr/share/zoneinfo` on Unix, a copy bundled into the binary on
     /// Windows and WebAssembly).
     ///

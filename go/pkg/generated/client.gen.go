@@ -8236,7 +8236,7 @@ type GetMyUpcomingScheduleParams struct {
 	// WindowEndsOn Inclusive last day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.
 	WindowEndsOn string `form:"window_ends_on" json:"window_ends_on"`
 
-	// TimeZone IANA zone name (`America/Los_Angeles`) whose midnights bound the window; UTC when absent, 400 when unknown. Response times stay UTC.
+	// TimeZone IANA zone name (`America/Los_Angeles`) whose midnights bound the window for timed entries and occurrences; UTC when absent or empty, 400 when unknown.
 	TimeZone *string `form:"time_zone,omitempty" json:"time_zone,omitempty"`
 }
 
@@ -8416,7 +8416,7 @@ type GetUpcomingScheduleParams struct {
 	// WindowEndsOn Inclusive last day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.
 	WindowEndsOn string `form:"window_ends_on" json:"window_ends_on"`
 
-	// TimeZone IANA zone name (`America/Los_Angeles`) whose midnights bound the window; UTC when absent, 400 when unknown. Response times stay UTC.
+	// TimeZone IANA zone name (`America/Los_Angeles`) whose midnights bound the window for timed entries and occurrences; UTC when absent or empty, 400 when unknown.
 	TimeZone *string `form:"time_zone,omitempty" json:"time_zone,omitempty"`
 }
 

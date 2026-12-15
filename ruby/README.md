@@ -418,7 +418,7 @@ schedule["schedule_entries"] # entries and occurrences, merged
 `time_zone` is an IANA zone name. It sets the zone the merge reads calendar
 dates in (what started before the window, and when an all-day entry starts),
 and it is sent on the read as `time_zone`, so Basecamp also bounds the window at
-that zone's midnights; times in the response stay UTC. Pass the zone your app
+that zone's midnights; the response renders as without it. Pass the zone your app
 shows the schedule in. Any zone other
 than `"UTC"` is resolved with the `tzinfo` gem, which the SDK loads only then
 and does not depend on: add `gem "tzinfo", "~> 2.0"` to your Gemfile to use one

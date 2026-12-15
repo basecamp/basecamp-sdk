@@ -22539,7 +22539,7 @@ export interface operations {
                 window_starts_on: string;
                 /** @description Inclusive last day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it. */
                 window_ends_on: string;
-                /** @description IANA zone name (`America/Los_Angeles`) whose midnights bound the window; UTC when absent, 400 when unknown. Response times stay UTC. */
+                /** @description IANA zone name (`America/Los_Angeles`) whose midnights bound the window for timed entries and occurrences; UTC when absent or empty, 400 when unknown. */
                 time_zone?: string;
             };
             header?: never;
@@ -28284,7 +28284,7 @@ export interface operations {
                 window_starts_on: string;
                 /** @description Inclusive last day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it. */
                 window_ends_on: string;
-                /** @description IANA zone name (`America/Los_Angeles`) whose midnights bound the window; UTC when absent, 400 when unknown. Response times stay UTC. */
+                /** @description IANA zone name (`America/Los_Angeles`) whose midnights bound the window for timed entries and occurrences; UTC when absent or empty, 400 when unknown. */
                 time_zone?: string;
             };
             header?: never;

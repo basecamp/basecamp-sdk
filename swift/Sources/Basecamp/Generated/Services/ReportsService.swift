@@ -23,7 +23,7 @@ public struct AssignedReportOptions: Sendable {
 }
 
 public struct MyUpcomingScheduleReportOptions: Sendable {
-    /// IANA zone name (`America/Los_Angeles`) whose midnights bound the window; UTC when absent, 400 when unknown. Response times stay UTC.
+    /// IANA zone name (`America/Los_Angeles`) whose midnights bound the window for timed entries and occurrences; UTC when absent or empty, 400 when unknown.
     public var timeZone: String?
 
     public init(timeZone: String? = nil) {
@@ -81,7 +81,7 @@ public struct ProgressPageReportOptions: Sendable {
 }
 
 public struct UpcomingReportOptions: Sendable {
-    /// IANA zone name (`America/Los_Angeles`) whose midnights bound the window; UTC when absent, 400 when unknown. Response times stay UTC.
+    /// IANA zone name (`America/Los_Angeles`) whose midnights bound the window for timed entries and occurrences; UTC when absent or empty, 400 when unknown.
     public var timeZone: String?
 
     public init(timeZone: String? = nil) {

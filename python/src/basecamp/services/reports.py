@@ -63,7 +63,7 @@ def _zone(value: object) -> datetime.tzinfo:
     Resolved from the platform's zone database (``zoneinfo``) before any request;
     a name it cannot resolve, the empty string included, is refused as usage.
     The zone is also sent on the read as ``time_zone``, so bc3 bounds the window
-    at its midnights; the response's times stay UTC.
+    at its midnights; the response renders as without it.
     """
     if value is None or value == "UTC":
         # No zone database needed for UTC (Windows without the tzdata package).

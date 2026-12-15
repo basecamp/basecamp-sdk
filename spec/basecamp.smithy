@@ -12628,13 +12628,16 @@ structure GetUpcomingScheduleInput {
   @httpQuery("window_ends_on")
   window_ends_on: ISO8601Date
 
-  // bc3 zones only the window's selection: the window runs from the zone's
-  // midnight on window_starts_on to the end of window_ends_on in that zone, and
-  // everything the response carries is still rendered in UTC. Without it the
-  // window is cut at UTC midnights, so a caller behind UTC loses timed events
-  // late on the last local day. Optional and additive on the wire.
+  // bc3 (PR 15090) zones only which timed entries and recurring occurrences
+  // fall in the window: it runs from the zone's midnight on window_starts_on
+  // to the end of window_ends_on in that zone. All-day entries, to-dos, cards
+  // and steps are chosen by date regardless, and the response renders as it
+  // does without the parameter. Without it, or empty, the window is cut at
+  // UTC midnights, so a caller behind UTC loses timed events late on the last
+  // local day. An unknown name is 400 (BadRequestError). Optional and
+  // additive on the wire.
 
-  /// IANA zone name (`America/Los_Angeles`) whose midnights bound the window; UTC when absent, 400 when unknown. Response times stay UTC.
+  /// IANA zone name (`America/Los_Angeles`) whose midnights bound the window for timed entries and occurrences; UTC when absent or empty, 400 when unknown.
   @httpQuery("time_zone")
   time_zone: String
 }
@@ -12687,13 +12690,16 @@ structure GetMyUpcomingScheduleInput {
   @httpQuery("window_ends_on")
   window_ends_on: ISO8601Date
 
-  // bc3 zones only the window's selection: the window runs from the zone's
-  // midnight on window_starts_on to the end of window_ends_on in that zone, and
-  // everything the response carries is still rendered in UTC. Without it the
-  // window is cut at UTC midnights, so a caller behind UTC loses timed events
-  // late on the last local day. Optional and additive on the wire.
+  // bc3 (PR 15090) zones only which timed entries and recurring occurrences
+  // fall in the window: it runs from the zone's midnight on window_starts_on
+  // to the end of window_ends_on in that zone. All-day entries, to-dos, cards
+  // and steps are chosen by date regardless, and the response renders as it
+  // does without the parameter. Without it, or empty, the window is cut at
+  // UTC midnights, so a caller behind UTC loses timed events late on the last
+  // local day. An unknown name is 400 (BadRequestError). Optional and
+  // additive on the wire.
 
-  /// IANA zone name (`America/Los_Angeles`) whose midnights bound the window; UTC when absent, 400 when unknown. Response times stay UTC.
+  /// IANA zone name (`America/Los_Angeles`) whose midnights bound the window for timed entries and occurrences; UTC when absent or empty, 400 when unknown.
   @httpQuery("time_zone")
   time_zone: String
 }

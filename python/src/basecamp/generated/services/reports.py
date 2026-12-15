@@ -32,8 +32,8 @@ class ReportsService(BaseService):
                 answers 400 without it.
             window_ends_on: Inclusive last day of the window, `YYYY-MM-DD`. Required — BC3 answers
                 400 without it.
-            time_zone: IANA zone name (`America/Los_Angeles`) whose midnights bound the window; UTC
-                when absent, 400 when unknown. Response times stay UTC.
+            time_zone: IANA zone name (`America/Los_Angeles`) whose midnights bound the window for
+                timed entries and occurrences; UTC when absent or empty, 400 when unknown.
         """
         return self._request(
             OperationInfo(service="reports", operation="get_my_upcoming_schedule", is_mutation=False),
@@ -120,8 +120,8 @@ class ReportsService(BaseService):
                 answers 400 without it.
             window_ends_on: Inclusive last day of the window, `YYYY-MM-DD`. Required — BC3 answers
                 400 without it.
-            time_zone: IANA zone name (`America/Los_Angeles`) whose midnights bound the window; UTC
-                when absent, 400 when unknown. Response times stay UTC.
+            time_zone: IANA zone name (`America/Los_Angeles`) whose midnights bound the window for
+                timed entries and occurrences; UTC when absent or empty, 400 when unknown.
         """
         return self._request(
             OperationInfo(service="reports", operation="upcoming", is_mutation=False),
@@ -260,8 +260,8 @@ class AsyncReportsService(AsyncBaseService):
                 answers 400 without it.
             window_ends_on: Inclusive last day of the window, `YYYY-MM-DD`. Required — BC3 answers
                 400 without it.
-            time_zone: IANA zone name (`America/Los_Angeles`) whose midnights bound the window; UTC
-                when absent, 400 when unknown. Response times stay UTC.
+            time_zone: IANA zone name (`America/Los_Angeles`) whose midnights bound the window for
+                timed entries and occurrences; UTC when absent or empty, 400 when unknown.
         """
         return await self._request(
             OperationInfo(service="reports", operation="get_my_upcoming_schedule", is_mutation=False),
@@ -348,8 +348,8 @@ class AsyncReportsService(AsyncBaseService):
                 answers 400 without it.
             window_ends_on: Inclusive last day of the window, `YYYY-MM-DD`. Required — BC3 answers
                 400 without it.
-            time_zone: IANA zone name (`America/Los_Angeles`) whose midnights bound the window; UTC
-                when absent, 400 when unknown. Response times stay UTC.
+            time_zone: IANA zone name (`America/Los_Angeles`) whose midnights bound the window for
+                timed entries and occurrences; UTC when absent or empty, 400 when unknown.
         """
         return await self._request(
             OperationInfo(service="reports", operation="upcoming", is_mutation=False),

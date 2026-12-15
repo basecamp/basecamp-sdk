@@ -1483,7 +1483,7 @@ data class MoveRecordingBody(
 
 /** Options for GetMyUpcomingSchedule. */
 data class GetMyUpcomingScheduleOptions(
-    /** IANA zone name (`America/Los_Angeles`) whose midnights bound the window; UTC when absent, 400 when unknown. Response times stay UTC. */
+    /** IANA zone name (`America/Los_Angeles`) whose midnights bound the window for timed entries and occurrences; UTC when absent or empty, 400 when unknown. */
     val timeZone: String? = null
 ) {
 }
@@ -1506,7 +1506,7 @@ data class GetProgressReportPageOptions(
 
 /** Options for GetUpcomingSchedule. */
 data class GetUpcomingScheduleOptions(
-    /** IANA zone name (`America/Los_Angeles`) whose midnights bound the window; UTC when absent, 400 when unknown. Response times stay UTC. */
+    /** IANA zone name (`America/Los_Angeles`) whose midnights bound the window for timed entries and occurrences; UTC when absent or empty, 400 when unknown. */
     val timeZone: String? = null
 ) {
 }

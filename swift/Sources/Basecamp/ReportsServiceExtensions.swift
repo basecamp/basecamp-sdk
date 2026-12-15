@@ -50,7 +50,7 @@ extension ReportsService {
     ///   calendar dates in, as an app showing the schedule in that zone orders it;
     ///   `nil` reads them in UTC. A zone is also sent on the read as
     ///   `time_zone`, so bc3 bounds the window at its midnights; `nil` sends
-    ///   nothing. The response's times stay UTC.
+    ///   nothing. The response renders as without it.
     /// - Throws: `BasecampError.usage` before any request when `windowStartsOn`
     ///   is not a `YYYY-MM-DD` calendar date or `timeZone` is not a zone name
     ///   the platform knows (an empty string included); otherwise whatever the
@@ -88,7 +88,7 @@ extension ReportsService {
     ///   calendar dates in, as an app showing the schedule in that zone orders it;
     ///   `nil` reads them in UTC. A zone is also sent on the read as
     ///   `time_zone`, so bc3 bounds the window at its midnights; `nil` sends
-    ///   nothing. The response's times stay UTC.
+    ///   nothing. The response renders as without it.
     /// - Throws: `BasecampError.usage` before any request when `windowStartsOn`
     ///   is not a `YYYY-MM-DD` calendar date or `timeZone` is not a zone name
     ///   the platform knows (an empty string included); otherwise whatever the
