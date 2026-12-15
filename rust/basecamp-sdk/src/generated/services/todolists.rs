@@ -171,6 +171,14 @@ impl<'a> TodolistsService<'a> {
     /// that has groups can't go under another list, and nothing can go under a group:
     /// both answer 422.
     ///
+    /// `todolistId` may name a to-do list group too. With the project's to-do set as
+    /// `parent_id` (the `parent` of the list the group is in), the group leaves its
+    /// list and becomes a to-do list of its own, with its to-dos, keeping its id:
+    /// this is how the API turns a group into a list. `position` and
+    /// `show_completed` place it among the to-do set's lists as for any list. An
+    /// archived or trashed group answers 204 too and stays where it is. 403 when the
+    /// caller can't move it, which its `can_move` reports.
+    ///
     /// `PUT /todosets/todolists/{todolistId}/position.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn reposition(
         &self,

@@ -97,6 +97,7 @@
   "ListPeopleOptions": ["page", "maxItems"],
   "ListPeoplePageOptions": ["page"],
   "ListPingAutocompletablesOptions": ["peopleOnly", "includeCircleEntries", "includeUnnamedCircles"],
+  "ListProjectAutocompletablesOptions": ["peopleScope", "includeGroups", "excludeAgents", "mentionable"],
   "ListProjectPeopleOptions": ["page", "maxItems"],
   "ListProjectPeoplePageOptions": ["page"],
   "ListProjectsDirectoryOptions": ["nameFilter", "showArchivedAndTrashed", "view", "page", "maxItems"],

@@ -2,6 +2,7 @@
 import Foundation
 import BasecampSDKCore
 import BasecampSharedPerson
+import BasecampSharedPingAutocompletable
 
 public struct CreatePingRequest: Codable, Sendable {
     public var newGroup: Bool?

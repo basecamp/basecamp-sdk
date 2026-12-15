@@ -27,6 +27,7 @@
 @_exported import BasecampSharedCardTable
 @_exported import BasecampSharedEventDetails
 @_exported import BasecampSharedFilingStatus
+@_exported import BasecampSharedPingAutocompletable
 @_exported import BasecampSharedProject
 @_exported import BasecampSharedTimelineEvent
 @_exported import BasecampAccount

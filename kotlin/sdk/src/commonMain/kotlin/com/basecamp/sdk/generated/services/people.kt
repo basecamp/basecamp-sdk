@@ -18,6 +18,15 @@ import kotlinx.serialization.json.JsonElement
  */
 interface PeopleApi {
     /**
+     * List the people, and optionally the groups, who can be mentioned or assigned
+     * @param projectId The project ID
+     * @param options Optional query parameters and pagination control
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun listProjectAutocompletables(projectId: Long, options: ListProjectAutocompletablesOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): List<PingAutocompletable> =
+        throw NotImplementedError("PeopleApi.listProjectAutocompletables is not faked: override it in your fake")
+
+    /**
      * List all account users who can be pinged
      * @param options Optional query parameters and pagination control
      * @param requestOptions Per-call options carried to the transport on every request this call makes
@@ -255,6 +264,34 @@ interface PeopleApi {
  * @generated from OpenAPI spec — do not edit directly
  */
 class PeopleService(client: AccountClient) : BaseService(client), PeopleApi {
+
+    /**
+     * List the people, and optionally the groups, who can be mentioned or assigned
+     * @param projectId The project ID
+     * @param options Optional query parameters and pagination control
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    override suspend fun listProjectAutocompletables(projectId: Long, options: ListProjectAutocompletablesOptions?, requestOptions: RequestOptions): List<PingAutocompletable> {
+        val info = OperationInfo(
+            service = "People",
+            operation = "ListProjectAutocompletables",
+            resourceType = "project_autocompletable",
+            isMutation = false,
+            projectId = projectId,
+            resourceId = null,
+        )
+        val qs = buildQueryString(
+            "people_scope" to options?.peopleScope,
+            "include_groups" to options?.includeGroups,
+            "exclude_agents" to options?.excludeAgents,
+            "mentionable" to options?.mentionable,
+        )
+        return request(info, requestOptions, {
+            httpGet("/autocompletables/buckets/${projectId}/people.json" + qs, operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<List<PingAutocompletable>>(body)
+        }
+    }
 
     /**
      * List all account users who can be pinged

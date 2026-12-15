@@ -2,6 +2,7 @@
 import Foundation
 import BasecampSDKCore
 import BasecampSharedPerson
+import BasecampSharedPingAutocompletable
 
 public struct UpdateMyPreferencesRequest: Codable, Sendable {
     public let person: PreferencesPayload

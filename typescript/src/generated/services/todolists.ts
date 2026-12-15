@@ -60,7 +60,9 @@ completed lists" setting.) */
   showCompleted?: boolean;
   /** The to-do set, or a to-do list, in the same project to move the list under
 instead of its current parent. Omitted, the list stays where it is. 422 when
-it is neither. An archived list answers 204 too, and nothing moves. */
+it is neither. An archived list answers 204 too, and nothing moves. For a
+to-do list group, the project's to-do set turns the group into a to-do list
+of its own. */
   parentId?: number;
 }
 

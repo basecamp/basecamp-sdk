@@ -126,6 +126,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/autocompletables/buckets/{projectId}/people.json": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description List the people, and optionally the groups, who can be mentioned or assigned
+         *     work on a project: the list behind Basecamp's mention and assignee pickers.
+         *     One unpaginated array, people first.
+         *
+         *     On a project open to everyone, or to all employees, it includes the people
+         *     who could join and haven't yet, which ListProjectPeople leaves out. Agents
+         *     are listed only once they're on the project. The list is for the project
+         *     as a whole, not one item in it: for an item clients can't see, ask for
+         *     `people_scope=team_users`.
+         *
+         *     Entries are PingAutocompletable, as ListPingAutocompletables renders them,
+         *     with `type` `person` or `group` only: no `circle` entries and no `rank`. A
+         *     group's `value` is the comma-joined ids of its people in this list, and its
+         *     `name` ends in their count.
+         *
+         *     Answers `404 Not Found` when the current user can't see the project, and
+         *     `403 Forbidden` for an account owner not yet on an invite-only project.
+         *     Reading the list joins the current user to a project open to them that they
+         *     haven't joined, as reading the project does.
+         */
+        get: operations["ListProjectAutocompletables"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/autocompletables/circles/people.json": {
         parameters: {
             query?: never;
@@ -3627,7 +3664,25 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * @description Report whether the recording is bubbled up for the current user, and when a
+         *     scheduled bubble-up will resurface it.
+         *
+         *     `bubbled` is true while the recording is bubbled up now, and false when the
+         *     current user has no reading of it. `bubble_up_at` is when a scheduled
+         *     bubble-up resurfaces it, and `null` when none is scheduled: a recording
+         *     bubbled up "now" answers `bubbled: true` with a null `bubble_up_at`, one
+         *     scheduled for later `bubbled: false` with its time.
+         *
+         *     Answers `404 Not Found` for a recording the current user can't see. Every
+         *     person reads their own bubble-up, never anyone else's.
+         *
+         *     By link: a recording's `bubble_up_url` (`Recording`, `Todolist`,
+         *     `SearchResult`) answers this read. A notification's `bubble_up_url` names a
+         *     reading, whose bubble-up takes POST and DELETE only and answers this read
+         *     `404 Not Found`.
+         */
+        get: operations["GetBubbleUp"];
         put?: never;
         /**
          * @description Bubble up a recording for the current user, resurfacing it in the current
@@ -4968,6 +5023,14 @@ export interface paths {
          *     list under, as a group in the second case. Lists nest one level deep, so a list
          *     that has groups can't go under another list, and nothing can go under a group:
          *     both answer 422.
+         *
+         *     `todolistId` may name a to-do list group too. With the project's to-do set as
+         *     `parent_id` (the `parent` of the list the group is in), the group leaves its
+         *     list and becomes a to-do list of its own, with its to-dos, keeping its id:
+         *     this is how the API turns a group into a list. `position` and
+         *     `show_completed` place it among the to-do set's lists as for any list. An
+         *     archived or trashed group answers 204 too and stays where it is. 403 when the
+         *     caller can't move it, which its `can_move` reports.
          */
         put: operations["RepositionTodolist"];
         post?: never;
@@ -5396,6 +5459,18 @@ export interface components {
             created_at: string;
             booster?: components["schemas"]["Person"];
             recording?: components["schemas"]["RecordingParent"];
+        };
+        /** @description The current user's bubble-up of one recording. */
+        BubbleUpStatus: {
+            /** @description True while the recording is bubbled up for the current user. */
+            bubbled: boolean;
+            /**
+             * Format: date-time
+             * @description When a scheduled bubble-up resurfaces the recording. Always present;
+             *     `null` when none is scheduled, including while it is bubbled up now.
+             *     Required-presence with nullable value, like `Draft.scheduled_posting_at`.
+             */
+            bubble_up_at: string | null;
         };
         /**
          * @description One project's slice of a filtered card listing: the parent project and the
@@ -7387,6 +7462,7 @@ export interface components {
         };
         GetBookmarkResponseContent: components["schemas"]["BookmarkStatus"];
         GetBoostResponseContent: components["schemas"]["Boost"];
+        GetBubbleUpResponseContent: components["schemas"]["BubbleUpStatus"];
         GetBubbleUpsResponseContent: components["schemas"]["Notification"][];
         GetCalendarResponseContent: components["schemas"]["Calendar"];
         GetCampfireLineResponseContent: components["schemas"]["CampfireLine"];
@@ -7830,6 +7906,7 @@ export interface components {
         ListPingAutocompletablesResponseContent: components["schemas"]["PingAutocompletable"][];
         ListPingablePeopleResponseContent: components["schemas"]["Person"][];
         ListPingsResponseContent: components["schemas"]["Ping"][];
+        ListProjectAutocompletablesResponseContent: components["schemas"]["PingAutocompletable"][];
         ListProjectPeopleResponseContent: components["schemas"]["Person"][];
         ListProjectsDirectoryResponseContent: components["schemas"]["ProjectDirectoryEntry"][];
         ListProjectsResponseContent: components["schemas"]["Project"][];
@@ -8454,9 +8531,10 @@ export interface components {
             people: components["schemas"]["Person"][];
         };
         /**
-         * @description One entry of the Pings people-picker, as bc3's
-         *     `Autocompletables::PeopleSerializer` renders it. Which keys are present
-         *     depends on `type`; see ListPingAutocompletables.
+         * @description One entry of a people picker, as bc3's `Autocompletables::PeopleSerializer`
+         *     renders it for the Pings picker (ListPingAutocompletables) and a project's
+         *     mention and assignee pickers (ListProjectAutocompletables). Which keys are
+         *     present depends on `type`; see ListPingAutocompletables.
          */
         PingAutocompletable: {
             /** @description `person`, `group` or `circle`. */
@@ -9434,7 +9512,9 @@ export interface components {
              * Format: int64
              * @description The to-do set, or a to-do list, in the same project to move the list under
              *     instead of its current parent. Omitted, the list stays where it is. 422 when
-             *     it is neither. An archived list answers 204 too, and nothing moves.
+             *     it is neither. An archived list answers 204 too, and nothing moves. For a
+             *     to-do list group, the project's to-do set turns the group into a to-do list
+             *     of its own.
              */
             parent_id?: number;
         };
@@ -12049,6 +12129,88 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description UnauthorizedError 401 response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnauthorizedErrorResponseContent"];
+                };
+            };
+            /** @description ForbiddenError 403 response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenErrorResponseContent"];
+                };
+            };
+            /** @description NotFoundError 404 response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundErrorResponseContent"];
+                };
+            };
+            /** @description RateLimitError 429 response */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RateLimitErrorResponseContent"];
+                };
+            };
+            /** @description InternalServerError 500 response */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InternalServerErrorResponseContent"];
+                };
+            };
+        };
+    };
+    ListProjectAutocompletables: {
+        parameters: {
+            query?: {
+                /**
+                 * @description `users` for everyone, clients included, or `team_users` to leave out
+                 *     clients. Omitted or unrecognized, `users`.
+                 */
+                people_scope?: string;
+                /** @description Follow the people with the account's groups that have someone among them. */
+                include_groups?: boolean;
+                /** @description Leave out agents. */
+                exclude_agents?: boolean;
+                /**
+                 * @description Picking people to mention: a project template, where mentions aren't
+                 *     allowed, answers an empty list.
+                 */
+                mentionable?: boolean;
+            };
+            header?: never;
+            path: {
+                projectId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description ListProjectAutocompletables 200 response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListProjectAutocompletablesResponseContent"];
+                };
             };
             /** @description UnauthorizedError 401 response */
             401: {
@@ -26036,6 +26198,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ValidationErrorResponseContent"];
+                };
+            };
+            /** @description RateLimitError 429 response */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RateLimitErrorResponseContent"];
+                };
+            };
+            /** @description InternalServerError 500 response */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InternalServerErrorResponseContent"];
+                };
+            };
+        };
+    };
+    GetBubbleUp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                recordingId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description GetBubbleUp 200 response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GetBubbleUpResponseContent"];
+                };
+            };
+            /** @description UnauthorizedError 401 response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnauthorizedErrorResponseContent"];
+                };
+            };
+            /** @description ForbiddenError 403 response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenErrorResponseContent"];
+                };
+            };
+            /** @description NotFoundError 404 response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundErrorResponseContent"];
                 };
             };
             /** @description RateLimitError 429 response */

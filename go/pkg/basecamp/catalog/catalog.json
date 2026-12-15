@@ -5031,6 +5031,46 @@
       ]
     },
     {
+      "operationId": "GetBubbleUp",
+      "tag": "BubbleUps",
+      "method": "GET",
+      "path": "/{accountId}/recordings/{recordingId}/bubble_up.json",
+      "doc": "Report whether the recording is bubbled up for the current user, and when a\nscheduled bubble-up will resurface it.\n\n`bubbled` is true while the recording is bubbled up now, and false when the\ncurrent user has no reading of it. `bubble_up_at` is when a scheduled\nbubble-up resurfaces it, and `null` when none is scheduled: a recording\nbubbled up \"now\" answers `bubbled: true` with a null `bubble_up_at`, one\nscheduled for later `bubbled: false` with its time.\n\nAnswers `404 Not Found` for a recording the current user can't see. Every\nperson reads their own bubble-up, never anyone else's.\n\nBy link: a recording's `bubble_up_url` (`Recording`, `Todolist`,\n`SearchResult`) answers this read. A notification's `bubble_up_url` names a\nreading, whose bubble-up takes POST and DELETE only and answers this read\n`404 Not Found`.",
+      "readonly": true,
+      "idempotent": false,
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      },
+      "params": [
+        {
+          "name": "accountId",
+          "in": "path",
+          "required": true,
+          "description": "Basecamp account ID (numeric string)",
+          "schema": {
+            "description": "Basecamp account ID (numeric string)",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          }
+        },
+        {
+          "name": "recordingId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "format": "int64",
+            "type": "integer"
+          }
+        }
+      ]
+    },
+    {
       "operationId": "GetBubbleUps",
       "tag": "MyNotifications",
       "method": "GET",
@@ -11122,6 +11162,82 @@
       ]
     },
     {
+      "operationId": "ListProjectAutocompletables",
+      "tag": "People",
+      "method": "GET",
+      "path": "/{accountId}/autocompletables/buckets/{projectId}/people.json",
+      "doc": "List the people, and optionally the groups, who can be mentioned or assigned\nwork on a project: the list behind Basecamp's mention and assignee pickers.\nOne unpaginated array, people first.\n\nOn a project open to everyone, or to all employees, it includes the people\nwho could join and haven't yet, which ListProjectPeople leaves out. Agents\nare listed only once they're on the project. The list is for the project\nas a whole, not one item in it: for an item clients can't see, ask for\n`people_scope=team_users`.\n\nEntries are PingAutocompletable, as ListPingAutocompletables renders them,\nwith `type` `person` or `group` only: no `circle` entries and no `rank`. A\ngroup's `value` is the comma-joined ids of its people in this list, and its\n`name` ends in their count.\n\nAnswers `404 Not Found` when the current user can't see the project, and\n`403 Forbidden` for an account owner not yet on an invite-only project.\nReading the list joins the current user to a project open to them that they\nhaven't joined, as reading the project does.",
+      "readonly": true,
+      "idempotent": false,
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      },
+      "params": [
+        {
+          "name": "accountId",
+          "in": "path",
+          "required": true,
+          "description": "Basecamp account ID (numeric string)",
+          "schema": {
+            "description": "Basecamp account ID (numeric string)",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          }
+        },
+        {
+          "name": "projectId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        {
+          "name": "people_scope",
+          "in": "query",
+          "description": "`users` for everyone, clients included, or `team_users` to leave out\nclients. Omitted or unrecognized, `users`.",
+          "schema": {
+            "description": "`users` for everyone, clients included, or `team_users` to leave out\nclients. Omitted or unrecognized, `users`.",
+            "type": "string"
+          }
+        },
+        {
+          "name": "include_groups",
+          "in": "query",
+          "description": "Follow the people with the account's groups that have someone among them.",
+          "schema": {
+            "description": "Follow the people with the account's groups that have someone among them.",
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "exclude_agents",
+          "in": "query",
+          "description": "Leave out agents.",
+          "schema": {
+            "description": "Leave out agents.",
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "mentionable",
+          "in": "query",
+          "description": "Picking people to mention: a project template, where mentions aren't\nallowed, answers an empty list.",
+          "schema": {
+            "description": "Picking people to mention: a project template, where mentions aren't\nallowed, answers an empty list.",
+            "type": "boolean"
+          }
+        }
+      ]
+    },
+    {
       "operationId": "ListProjectPeople",
       "tag": "People",
       "method": "GET",
@@ -13571,7 +13687,7 @@
       "tag": "Todos",
       "method": "PUT",
       "path": "/{accountId}/todosets/todolists/{todolistId}/position.json",
-      "doc": "Reposition a to-do list within its to-do set, or move it under another parent\nin the same project. Shifts siblings.\n\n`position` is 1-based, and `show_completed` says which lists it counts.\nLeave `show_completed` out and it counts only the incomplete lists: a caller\nthat shows completed lists too, and counts them, has to send `true` or the\nlist lands lower than asked.\n\n`parent_id` names the project's to-do set or one of its to-do lists to move the\nlist under, as a group in the second case. Lists nest one level deep, so a list\nthat has groups can't go under another list, and nothing can go under a group:\nboth answer 422.",
+      "doc": "Reposition a to-do list within its to-do set, or move it under another parent\nin the same project. Shifts siblings.\n\n`position` is 1-based, and `show_completed` says which lists it counts.\nLeave `show_completed` out and it counts only the incomplete lists: a caller\nthat shows completed lists too, and counts them, has to send `true` or the\nlist lands lower than asked.\n\n`parent_id` names the project's to-do set or one of its to-do lists to move the\nlist under, as a group in the second case. Lists nest one level deep, so a list\nthat has groups can't go under another list, and nothing can go under a group:\nboth answer 422.\n\n`todolistId` may name a to-do list group too. With the project's to-do set as\n`parent_id` (the `parent` of the list the group is in), the group leaves its\nlist and becomes a to-do list of its own, with its to-dos, keeping its id:\nthis is how the API turns a group into a list. `position` and\n`show_completed` place it among the to-do set's lists as for any list. An\narchived or trashed group answers 204 too and stays where it is. 403 when the\ncaller can't move it, which its `can_move` reports.",
       "readonly": false,
       "idempotent": true,
       "retry": {
@@ -13608,7 +13724,7 @@
       "body": {
         "properties": {
           "parent_id": {
-            "description": "The to-do set, or a to-do list, in the same project to move the list under\ninstead of its current parent. Omitted, the list stays where it is. 422 when\nit is neither. An archived list answers 204 too, and nothing moves.",
+            "description": "The to-do set, or a to-do list, in the same project to move the list under\ninstead of its current parent. Omitted, the list stays where it is. 422 when\nit is neither. An archived list answers 204 too, and nothing moves. For a\nto-do list group, the project's to-do set turns the group into a to-do list\nof its own.",
             "format": "int64",
             "type": "integer"
           },

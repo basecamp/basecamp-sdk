@@ -734,6 +734,144 @@
         }
       }
     },
+    "/{accountId}/autocompletables/buckets/{projectId}/people.json": {
+      "get": {
+        "description": "List the people, and optionally the groups, who can be mentioned or assigned\nwork on a project: the list behind Basecamp's mention and assignee pickers.\nOne unpaginated array, people first.\n\nOn a project open to everyone, or to all employees, it includes the people\nwho could join and haven't yet, which ListProjectPeople leaves out. Agents\nare listed only once they're on the project. The list is for the project\nas a whole, not one item in it: for an item clients can't see, ask for\n`people_scope=team_users`.\n\nEntries are PingAutocompletable, as ListPingAutocompletables renders them,\nwith `type` `person` or `group` only: no `circle` entries and no `rank`. A\ngroup's `value` is the comma-joined ids of its people in this list, and its\n`name` ends in their count.\n\nAnswers `404 Not Found` when the current user can't see the project, and\n`403 Forbidden` for an account owner not yet on an invite-only project.\nReading the list joins the current user to a project open to them that they\nhaven't joined, as reading the project does.",
+        "operationId": "ListProjectAutocompletables",
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "description": "Basecamp account ID (numeric string)",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$",
+              "description": "Basecamp account ID (numeric string)"
+            },
+            "required": true
+          },
+          {
+            "name": "projectId",
+            "in": "path",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "required": true
+          },
+          {
+            "name": "people_scope",
+            "in": "query",
+            "description": "`users` for everyone, clients included, or `team_users` to leave out\nclients. Omitted or unrecognized, `users`.",
+            "schema": {
+              "type": "string",
+              "description": "`users` for everyone, clients included, or `team_users` to leave out\nclients. Omitted or unrecognized, `users`."
+            }
+          },
+          {
+            "name": "include_groups",
+            "in": "query",
+            "description": "Follow the people with the account's groups that have someone among them.",
+            "schema": {
+              "type": "boolean",
+              "description": "Follow the people with the account's groups that have someone among them."
+            }
+          },
+          {
+            "name": "exclude_agents",
+            "in": "query",
+            "description": "Leave out agents.",
+            "schema": {
+              "type": "boolean",
+              "description": "Leave out agents."
+            }
+          },
+          {
+            "name": "mentionable",
+            "in": "query",
+            "description": "Picking people to mention: a project template, where mentions aren't\nallowed, answers an empty list.",
+            "schema": {
+              "type": "boolean",
+              "description": "Picking people to mention: a project template, where mentions aren't\nallowed, answers an empty list."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ListProjectAutocompletables 200 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListProjectAutocompletablesResponseContent"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError 401 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorResponseContent"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ForbiddenError 403 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenErrorResponseContent"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NotFoundError 404 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundErrorResponseContent"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RateLimitError 429 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitErrorResponseContent"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "InternalServerError 500 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "People"
+        ],
+        "x-basecamp-retry": {
+          "maxAttempts": 3,
+          "baseDelayMs": 1000,
+          "backoff": "exponential",
+          "retryOn": [
+            429,
+            503
+          ]
+        }
+      }
+    },
     "/{accountId}/autocompletables/circles/people.json": {
       "get": {
         "description": "List the people, groups and Pings the current user can start a Ping with:\nthe Pings people-picker. One unpaginated array, people first.\n\nEntries are polymorphic on `type`:\n\n- `person`: `value` is the person's id as a JSON **integer**.\n- `group`: a user group, or a Ping rendered as a group of its people; `value` is a **string** of comma-joined person ids (`\"1,2,3\"`).\n- `circle`: an existing group Ping, offered only with `include_circle_entries`; `value` is the **string** `\"circle:<id>\"`.\n\nBecause `value` changes JSON type with `type`, it is modeled as a document\n(raw JSON); switch on `type` before reading it. The entry is one shape\nwith the person-only keys optional, not a union: the array is internally\ntagged on `type`, and none of the SDK generators decodes a tagged union. `rank` (1 for people, 2\nfor groups and Pings) is present only with `include_circle_entries`.\n`out_of_office` dates are display strings localized for the viewer\n(`Jan 5`), not ISO dates. A circle entry's `url` is a path, not a URL.\n\nA public operation: any client may call it, third-party OAuth clients and\npersonal access tokens included. The gate is the caller's person: BC3\nanswers `403 Forbidden` when that person cannot ping.",
@@ -23826,6 +23964,110 @@
           ]
         }
       },
+      "get": {
+        "description": "Report whether the recording is bubbled up for the current user, and when a\nscheduled bubble-up will resurface it.\n\n`bubbled` is true while the recording is bubbled up now, and false when the\ncurrent user has no reading of it. `bubble_up_at` is when a scheduled\nbubble-up resurfaces it, and `null` when none is scheduled: a recording\nbubbled up \"now\" answers `bubbled: true` with a null `bubble_up_at`, one\nscheduled for later `bubbled: false` with its time.\n\nAnswers `404 Not Found` for a recording the current user can't see. Every\nperson reads their own bubble-up, never anyone else's.\n\nBy link: a recording's `bubble_up_url` (`Recording`, `Todolist`,\n`SearchResult`) answers this read. A notification's `bubble_up_url` names a\nreading, whose bubble-up takes POST and DELETE only and answers this read\n`404 Not Found`.",
+        "operationId": "GetBubbleUp",
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "description": "Basecamp account ID (numeric string)",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$",
+              "description": "Basecamp account ID (numeric string)"
+            },
+            "required": true
+          },
+          {
+            "name": "recordingId",
+            "in": "path",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "GetBubbleUp 200 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetBubbleUpResponseContent"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError 401 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorResponseContent"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ForbiddenError 403 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenErrorResponseContent"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NotFoundError 404 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundErrorResponseContent"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RateLimitError 429 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitErrorResponseContent"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "InternalServerError 500 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "BubbleUps"
+        ],
+        "x-basecamp-link-action": {
+          "kind": "BubbleUp",
+          "pathSuffix": "bubble_up"
+        },
+        "x-basecamp-retry": {
+          "maxAttempts": 3,
+          "baseDelayMs": 1000,
+          "backoff": "exponential",
+          "retryOn": [
+            429,
+            503
+          ]
+        }
+      },
       "post": {
         "description": "Bubble up a recording for the current user, resurfacing it in the current\nuser's readings (the BC5 successor to \"save\"). Returns 204 No Content with\nno body.\n\nThe `at` field controls timing. Send `\"now\"` to bubble up immediately, or a\nscheduling keyword (`\"today\"`, `\"tomorrow\"`, `\"weekend\"`, `\"next_week\"`) or\nan ISO8601 date (e.g. `\"2026-09-10\"`) to schedule it to resurface later.\nNOTE: bc3 currently requires `at` — omitting it raises on the server\n(`Date.iso8601(nil)`), so send `\"now\"` for the immediate case. The field is\nmodeled optional (not `@required`) so a future bc3 default (`params[:at] ||=\n\"now\"`) makes omission mean \"now\" without an SDK change.\n\nIdempotent: bubbling up an already-bubbled recording is set-membership and\nstill returns 204.",
         "operationId": "CreateBubbleUp",
@@ -33545,7 +33787,7 @@
     },
     "/{accountId}/todosets/todolists/{todolistId}/position.json": {
       "put": {
-        "description": "Reposition a to-do list within its to-do set, or move it under another parent\nin the same project. Shifts siblings.\n\n`position` is 1-based, and `show_completed` says which lists it counts.\nLeave `show_completed` out and it counts only the incomplete lists: a caller\nthat shows completed lists too, and counts them, has to send `true` or the\nlist lands lower than asked.\n\n`parent_id` names the project's to-do set or one of its to-do lists to move the\nlist under, as a group in the second case. Lists nest one level deep, so a list\nthat has groups can't go under another list, and nothing can go under a group:\nboth answer 422.",
+        "description": "Reposition a to-do list within its to-do set, or move it under another parent\nin the same project. Shifts siblings.\n\n`position` is 1-based, and `show_completed` says which lists it counts.\nLeave `show_completed` out and it counts only the incomplete lists: a caller\nthat shows completed lists too, and counts them, has to send `true` or the\nlist lands lower than asked.\n\n`parent_id` names the project's to-do set or one of its to-do lists to move the\nlist under, as a group in the second case. Lists nest one level deep, so a list\nthat has groups can't go under another list, and nothing can go under a group:\nboth answer 422.\n\n`todolistId` may name a to-do list group too. With the project's to-do set as\n`parent_id` (the `parent` of the list the group is in), the group leaves its\nlist and becomes a to-do list of its own, with its to-dos, keeping its id:\nthis is how the API turns a group into a list. `position` and\n`show_completed` place it among the to-do set's lists as for any list. An\narchived or trashed group answers 204 too and stays where it is. 403 when the\ncaller can't move it, which its `can_move` reports.",
         "operationId": "RepositionTodolist",
         "requestBody": {
           "content": {
@@ -36429,6 +36671,29 @@
         "required": [
           "created_at",
           "id"
+        ]
+      },
+      "BubbleUpStatus": {
+        "type": "object",
+        "description": "The current user's bubble-up of one recording.",
+        "properties": {
+          "bubbled": {
+            "type": "boolean",
+            "description": "True while the recording is bubbled up for the current user."
+          },
+          "bubble_up_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When a scheduled bubble-up resurfaces the recording. Always present;\n`null` when none is scheduled, including while it is bubbled up now.\nRequired-presence with nullable value, like `Draft.scheduled_posting_at`.",
+            "format": "date-time",
+            "x-go-type": "time.Time"
+          }
+        },
+        "required": [
+          "bubble_up_at",
+          "bubbled"
         ]
       },
       "BucketCardsGroup": {
@@ -41169,6 +41434,9 @@
       "GetBoostResponseContent": {
         "$ref": "#/components/schemas/Boost"
       },
+      "GetBubbleUpResponseContent": {
+        "$ref": "#/components/schemas/BubbleUpStatus"
+      },
       "GetBubbleUpsResponseContent": {
         "type": "array",
         "items": {
@@ -42561,6 +42829,12 @@
         "type": "array",
         "items": {
           "$ref": "#/components/schemas/Ping"
+        }
+      },
+      "ListProjectAutocompletablesResponseContent": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/PingAutocompletable"
         }
       },
       "ListProjectPeopleResponseContent": {
@@ -44139,7 +44413,7 @@
       },
       "PingAutocompletable": {
         "type": "object",
-        "description": "One entry of the Pings people-picker, as bc3's\n`Autocompletables::PeopleSerializer` renders it. Which keys are present\ndepends on `type`; see ListPingAutocompletables.",
+        "description": "One entry of a people picker, as bc3's `Autocompletables::PeopleSerializer`\nrenders it for the Pings picker (ListPingAutocompletables) and a project's\nmention and assignee pickers (ListProjectAutocompletables). Which keys are\npresent depends on `type`; see ListPingAutocompletables.",
         "properties": {
           "type": {
             "type": "string",
@@ -46162,7 +46436,7 @@
           },
           "parent_id": {
             "type": "integer",
-            "description": "The to-do set, or a to-do list, in the same project to move the list under\ninstead of its current parent. Omitted, the list stays where it is. 422 when\nit is neither. An archived list answers 204 too, and nothing moves.",
+            "description": "The to-do set, or a to-do list, in the same project to move the list under\ninstead of its current parent. Omitted, the list stays where it is. 422 when\nit is neither. An archived list answers 204 too, and nothing moves. For a\nto-do list group, the project's to-do set turns the group into a to-do list\nof its own.",
             "format": "int64"
           }
         },

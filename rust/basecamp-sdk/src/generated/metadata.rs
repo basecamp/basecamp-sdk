@@ -272,6 +272,9 @@ pub static GET_BOOKMARK: OperationMetadata = OperationMetadata { operation: "Get
 /// `GetBoost`.
 #[rustfmt::skip]
 pub static GET_BOOST: OperationMetadata = OperationMetadata { operation: "GetBoost", idempotent: false, readonly: true, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
+/// `GetBubbleUp`.
+#[rustfmt::skip]
+pub static GET_BUBBLE_UP: OperationMetadata = OperationMetadata { operation: "GetBubbleUp", idempotent: false, readonly: true, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
 /// `GetBubbleUps`.
 #[rustfmt::skip]
 pub static GET_BUBBLE_UPS: OperationMetadata = OperationMetadata { operation: "GetBubbleUps", idempotent: false, readonly: true, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
@@ -665,6 +668,9 @@ pub static LIST_PINGABLE_PEOPLE: OperationMetadata = OperationMetadata { operati
 /// `ListPings`.
 #[rustfmt::skip]
 pub static LIST_PINGS: OperationMetadata = OperationMetadata { operation: "ListPings", idempotent: false, readonly: true, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
+/// `ListProjectAutocompletables`.
+#[rustfmt::skip]
+pub static LIST_PROJECT_AUTOCOMPLETABLES: OperationMetadata = OperationMetadata { operation: "ListProjectAutocompletables", idempotent: false, readonly: true, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
 /// `ListProjectPeople`.
 #[rustfmt::skip]
 pub static LIST_PROJECT_PEOPLE: OperationMetadata = OperationMetadata { operation: "ListProjectPeople", idempotent: false, readonly: true, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
@@ -1096,6 +1102,7 @@ pub static OPERATIONS: &[&OperationMetadata] = &[
     &GET_ASSIGNED_TODOS,
     &GET_BOOKMARK,
     &GET_BOOST,
+    &GET_BUBBLE_UP,
     &GET_BUBBLE_UPS,
     &GET_CALENDAR,
     &GET_CAMPFIRE,
@@ -1227,6 +1234,7 @@ pub static OPERATIONS: &[&OperationMetadata] = &[
     &LIST_PING_AUTOCOMPLETABLES,
     &LIST_PINGABLE_PEOPLE,
     &LIST_PINGS,
+    &LIST_PROJECT_AUTOCOMPLETABLES,
     &LIST_PROJECT_PEOPLE,
     &LIST_PROJECTS,
     &LIST_PROJECTS_DIRECTORY,

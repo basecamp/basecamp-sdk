@@ -2,6 +2,7 @@
 import Foundation
 import BasecampSDKCore
 import BasecampSharedPerson
+import BasecampSharedPingAutocompletable
 
 public struct ListPingAutocompletablesPingOptions: Sendable {
     /// Leave out existing Pings; groups of the offered people stay. False or omitted includes them.

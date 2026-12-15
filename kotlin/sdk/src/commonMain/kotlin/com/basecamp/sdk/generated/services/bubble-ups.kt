@@ -18,6 +18,26 @@ import kotlinx.serialization.json.JsonElement
  */
 interface BubbleUpsApi {
     /**
+     * Report whether the recording is bubbled up for the current user, and when a
+     * @param recordingId The recording ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun getBubbleUp(recordingId: Long, requestOptions: RequestOptions = RequestOptions.Default): BubbleUpStatus =
+        throw NotImplementedError("BubbleUpsApi.getBubbleUp is not faked: override it in your fake")
+
+    /**
+     * Report whether the recording is bubbled up for the current user, and when a
+     *
+     * Sent to a server-provided [BubbleUpLink] rather than an id-built path (SPEC.md §24).
+     * The link must be on the configured origin (or its app host), for this account,
+     * and end in this kind's path; otherwise a usage error is thrown before anything is sent.
+     * @param link The BubbleUp link, as read from a model or persisted
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun getBubbleUpByLink(link: BubbleUpLink, requestOptions: RequestOptions = RequestOptions.Default): BubbleUpStatus =
+        throw NotImplementedError("BubbleUpsApi.getBubbleUpByLink is not faked: override it in your fake")
+
+    /**
      * Bubble up a recording for the current user, resurfacing it in the current
      * @param recordingId The recording ID
      * @param body Request body
@@ -66,6 +86,53 @@ interface BubbleUpsApi {
  * @generated from OpenAPI spec — do not edit directly
  */
 class BubbleUpsService(client: AccountClient) : BaseService(client), BubbleUpsApi {
+
+    /**
+     * Report whether the recording is bubbled up for the current user, and when a
+     * @param recordingId The recording ID
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    override suspend fun getBubbleUp(recordingId: Long, requestOptions: RequestOptions): BubbleUpStatus {
+        val info = OperationInfo(
+            service = "BubbleUps",
+            operation = "GetBubbleUp",
+            resourceType = "bubble_up",
+            isMutation = false,
+            projectId = null,
+            resourceId = recordingId,
+        )
+        return request(info, requestOptions, {
+            httpGet("/recordings/${recordingId}/bubble_up.json", operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<BubbleUpStatus>(body)
+        }
+    }
+
+    /**
+     * Report whether the recording is bubbled up for the current user, and when a
+     *
+     * Sent to a server-provided [BubbleUpLink] rather than an id-built path (SPEC.md §24).
+     * The link must be on the configured origin (or its app host), for this account,
+     * and end in this kind's path; otherwise a usage error is thrown before anything is sent.
+     * @param link The BubbleUp link, as read from a model or persisted
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    override suspend fun getBubbleUpByLink(link: BubbleUpLink, requestOptions: RequestOptions): BubbleUpStatus {
+        val target = linkTarget(link.url, "BubbleUp", "bubble_up")
+        val info = OperationInfo(
+            service = "BubbleUps",
+            operation = "GetBubbleUp",
+            resourceType = "bubble_up",
+            isMutation = false,
+            projectId = null,
+            resourceId = null,
+        )
+        return request(info, requestOptions, {
+            httpGet(target, operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<BubbleUpStatus>(body)
+        }
+    }
 
     /**
      * Bubble up a recording for the current user, resurfacing it in the current

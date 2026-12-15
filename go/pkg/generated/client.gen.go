@@ -652,6 +652,17 @@ type Boost struct {
 	Recording *RecordingParent `json:"recording,omitempty"`
 }
 
+// BubbleUpStatus The current user's bubble-up of one recording.
+type BubbleUpStatus struct {
+	// BubbleUpAt When a scheduled bubble-up resurfaces the recording. Always present;
+	// `null` when none is scheduled, including while it is bubbled up now.
+	// Required-presence with nullable value, like `Draft.scheduled_posting_at`.
+	BubbleUpAt *time.Time `json:"bubble_up_at"`
+
+	// Bubbled True while the recording is bubbled up for the current user.
+	Bubbled bool `json:"bubbled"`
+}
+
 // BucketCardsGroup One project's slice of a filtered card listing: the parent project and the
 // matching cards (each carrying its steps).
 type BucketCardsGroup struct {
@@ -2958,6 +2969,9 @@ type GetBookmarkResponseContent = BookmarkStatus
 // GetBoostResponseContent defines model for GetBoostResponseContent.
 type GetBoostResponseContent = Boost
 
+// GetBubbleUpResponseContent The current user's bubble-up of one recording.
+type GetBubbleUpResponseContent = BubbleUpStatus
+
 // GetBubbleUpsResponseContent defines model for GetBubbleUpsResponseContent.
 type GetBubbleUpsResponseContent = []Notification
 
@@ -3694,6 +3708,9 @@ type ListPingablePeopleResponseContent = []Person
 // ListPingsResponseContent defines model for ListPingsResponseContent.
 type ListPingsResponseContent = []Ping
 
+// ListProjectAutocompletablesResponseContent defines model for ListProjectAutocompletablesResponseContent.
+type ListProjectAutocompletablesResponseContent = []PingAutocompletable
+
 // ListProjectPeopleResponseContent defines model for ListProjectPeopleResponseContent.
 type ListProjectPeopleResponseContent = []Person
 
@@ -4311,9 +4328,10 @@ type Ping struct {
 	Url       string    `json:"url"`
 }
 
-// PingAutocompletable One entry of the Pings people-picker, as bc3's
-// `Autocompletables::PeopleSerializer` renders it. Which keys are present
-// depends on `type`; see ListPingAutocompletables.
+// PingAutocompletable One entry of a people picker, as bc3's `Autocompletables::PeopleSerializer`
+// renders it for the Pings picker (ListPingAutocompletables) and a project's
+// mention and assignee pickers (ListProjectAutocompletables). Which keys are
+// present depends on `type`; see ListPingAutocompletables.
 type PingAutocompletable struct {
 	// Agent Person only: true for an agent.
 	Agent     *bool  `json:"agent,omitempty"`
@@ -5266,7 +5284,9 @@ type RepositionTodolistGroupRequestContent struct {
 type RepositionTodolistRequestContent struct {
 	// ParentId The to-do set, or a to-do list, in the same project to move the list under
 	// instead of its current parent. Omitted, the list stays where it is. 422 when
-	// it is neither. An archived list answers 204 too, and nothing moves.
+	// it is neither. An archived list answers 204 too, and nothing moves. For a
+	// to-do list group, the project's to-do set turns the group into a to-do list
+	// of its own.
 	ParentId *int64 `json:"parent_id,omitempty"`
 
 	// Position 1-based index among the lists `show_completed` counts, the moved list left out
@@ -7828,6 +7848,23 @@ type CreateAttachmentParams struct {
 	Name string `form:"name" json:"name"`
 }
 
+// ListProjectAutocompletablesParams defines parameters for ListProjectAutocompletables.
+type ListProjectAutocompletablesParams struct {
+	// PeopleScope `users` for everyone, clients included, or `team_users` to leave out
+	// clients. Omitted or unrecognized, `users`.
+	PeopleScope *string `form:"people_scope,omitempty" json:"people_scope,omitempty"`
+
+	// IncludeGroups Follow the people with the account's groups that have someone among them.
+	IncludeGroups *bool `form:"include_groups,omitempty" json:"include_groups,omitempty"`
+
+	// ExcludeAgents Leave out agents.
+	ExcludeAgents *bool `form:"exclude_agents,omitempty" json:"exclude_agents,omitempty"`
+
+	// Mentionable Picking people to mention: a project template, where mentions aren't
+	// allowed, answers an empty list.
+	Mentionable *bool `form:"mentionable,omitempty" json:"mentionable,omitempty"`
+}
+
 // ListPingAutocompletablesParams defines parameters for ListPingAutocompletables.
 type ListPingAutocompletablesParams struct {
 	// PeopleOnly Leave out existing Pings; groups of the offered people stay. False or omitted includes them.
@@ -9535,6 +9572,9 @@ type ClientInterface interface {
 	// UploadDirectUploadWithBody request with any body
 	UploadDirectUploadWithBody(ctx context.Context, accountId string, attachableSgid string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListProjectAutocompletables request
+	ListProjectAutocompletables(ctx context.Context, accountId string, projectId int64, params *ListProjectAutocompletablesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListPingAutocompletables request
 	ListPingAutocompletables(ctx context.Context, accountId string, params *ListPingAutocompletablesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -10331,6 +10371,12 @@ type ClientInterface interface {
 	// DeleteBubbleUpAtURL sends the DeleteBubbleUp request to a caller-supplied absolute URL (SPEC §24 link sibling)
 	DeleteBubbleUpAtURL(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetBubbleUp request
+	GetBubbleUp(ctx context.Context, accountId string, recordingId int64, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetBubbleUpAtURL sends the GetBubbleUp request to a caller-supplied absolute URL (SPEC §24 link sibling)
+	GetBubbleUpAtURL(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// CreateBubbleUpWithBody request with any body
 	CreateBubbleUpWithBody(ctx context.Context, accountId string, recordingId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -10887,6 +10933,16 @@ func (c *Client) UploadDirectUploadWithBody(ctx context.Context, accountId strin
 	return c.doWithRetry(ctx, func() (*http.Request, error) {
 		return NewUploadDirectUploadRequestWithBody(c.Server, accountId, attachableSgid, contentType, body)
 	}, true, "UploadDirectUpload", reqEditors...)
+
+}
+
+// ListProjectAutocompletables is marked as idempotent and will be retried on transient failures.
+
+func (c *Client) ListProjectAutocompletables(ctx context.Context, accountId string, projectId int64, params *ListProjectAutocompletablesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewListProjectAutocompletablesRequest(c.Server, accountId, projectId, params)
+	}, true, "ListProjectAutocompletables", reqEditors...)
 
 }
 
@@ -13963,6 +14019,16 @@ func (c *Client) DeleteBubbleUp(ctx context.Context, accountId string, recording
 
 }
 
+// GetBubbleUp is marked as idempotent and will be retried on transient failures.
+
+func (c *Client) GetBubbleUp(ctx context.Context, accountId string, recordingId int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewGetBubbleUpRequest(c.Server, accountId, recordingId)
+	}, true, "GetBubbleUp", reqEditors...)
+
+}
+
 // CreateBubbleUpWithBody is marked as idempotent and will be retried on transient failures.
 
 func (c *Client) CreateBubbleUpWithBody(ctx context.Context, accountId string, recordingId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -16025,6 +16091,117 @@ func NewUploadDirectUploadRequestWithBody(server string, accountId string, attac
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListProjectAutocompletablesRequest generates requests for ListProjectAutocompletables
+func NewListProjectAutocompletablesRequest(server string, accountId string, projectId int64, params *ListProjectAutocompletablesParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "accountId", runtime.ParamLocationPath, accountId)
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithLocation("simple", false, "projectId", runtime.ParamLocationPath, projectId)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/%s/autocompletables/buckets/%s/people.json", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		queryValues := queryURL.Query()
+
+		if params.PeopleScope != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "people_scope", runtime.ParamLocationQuery, *params.PeopleScope); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.IncludeGroups != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "include_groups", runtime.ParamLocationQuery, *params.IncludeGroups); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.ExcludeAgents != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "exclude_agents", runtime.ParamLocationQuery, *params.ExcludeAgents); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.Mentionable != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "mentionable", runtime.ParamLocationQuery, *params.Mentionable); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		queryURL.RawQuery = queryValues.Encode()
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
 
 	return req, nil
 }
@@ -27348,6 +27525,47 @@ func NewDeleteBubbleUpRequest(server string, accountId string, recordingId int64
 	return req, nil
 }
 
+// NewGetBubbleUpRequest generates requests for GetBubbleUp
+func NewGetBubbleUpRequest(server string, accountId string, recordingId int64) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "accountId", runtime.ParamLocationPath, accountId)
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithLocation("simple", false, "recordingId", runtime.ParamLocationPath, recordingId)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/%s/recordings/%s/bubble_up.json", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewCreateBubbleUpRequest calls the generic CreateBubbleUp builder with application/json body
 func NewCreateBubbleUpRequest(server string, accountId string, recordingId int64, body CreateBubbleUpJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -33760,6 +33978,37 @@ func (c *Client) DeleteBubbleUpAtURL(ctx context.Context, target string, reqEdit
 
 }
 
+// NewGetBubbleUpRequestAtURL builds the GetBubbleUp request against target, an
+// absolute URL used verbatim (SPEC §24 link sibling).
+func NewGetBubbleUpRequestAtURL(target string) (*http.Request, error) {
+	// The target is never put in an error: its query may carry a secret.
+	targetURL, err := url.Parse(target)
+	if err != nil || !targetURL.IsAbs() || targetURL.Host == "" {
+		return nil, fmt.Errorf("GetBubbleUp: link target must be an absolute URL")
+	}
+	req, err := http.NewRequest("GET", target, nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// GetBubbleUpAtURL sends the GetBubbleUp operation to target, an absolute URL used
+// verbatim, through the same retry policy and request editors as GetBubbleUp.
+// A target off the client's server origin is refused before any request
+// editor runs.
+func (c *Client) GetBubbleUpAtURL(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	if err := c.checkLinkTarget("GetBubbleUp", target); err != nil {
+		return nil, err
+	}
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewGetBubbleUpRequestAtURL(target)
+	}, true, "GetBubbleUp", reqEditors...)
+
+}
+
 // NewCreateBubbleUpRequestAtURLWithBody builds the CreateBubbleUp request against target, an
 // absolute URL used verbatim (SPEC §24 link sibling).
 func NewCreateBubbleUpRequestAtURLWithBody(target string, contentType string, body io.Reader) (*http.Request, error) {
@@ -34164,6 +34413,7 @@ var operationMetadata = map[string]OperationMetadata{
 	"CreateAttachment":                   {Idempotent: false, HasSensitiveParams: false},
 	"CreateDirectUpload":                 {Idempotent: false, HasSensitiveParams: false},
 	"UploadDirectUpload":                 {Idempotent: true, HasSensitiveParams: false},
+	"ListProjectAutocompletables":        {Idempotent: true, HasSensitiveParams: false},
 	"ListPingAutocompletables":           {Idempotent: true, HasSensitiveParams: false},
 	"DeleteBoost":                        {Idempotent: true, HasSensitiveParams: false},
 	"GetBoost":                           {Idempotent: true, HasSensitiveParams: false},
@@ -34378,6 +34628,7 @@ var operationMetadata = map[string]OperationMetadata{
 	"ListRecordingBoosts":                {Idempotent: true, HasSensitiveParams: false},
 	"CreateRecordingBoost":               {Idempotent: false, HasSensitiveParams: false},
 	"DeleteBubbleUp":                     {Idempotent: true, HasSensitiveParams: false},
+	"GetBubbleUp":                        {Idempotent: true, HasSensitiveParams: false},
 	"CreateBubbleUp":                     {Idempotent: true, HasSensitiveParams: false},
 	"SetClientVisibility":                {Idempotent: true, HasSensitiveParams: false},
 	"ListComments":                       {Idempotent: true, HasSensitiveParams: false},
@@ -34506,6 +34757,7 @@ var operationRetryMax = map[string]int{
 	"CreateAttachment":                   3,
 	"CreateDirectUpload":                 3,
 	"UploadDirectUpload":                 3,
+	"ListProjectAutocompletables":        3,
 	"ListPingAutocompletables":           3,
 	"DeleteBoost":                        3,
 	"GetBoost":                           3,
@@ -34720,6 +34972,7 @@ var operationRetryMax = map[string]int{
 	"ListRecordingBoosts":                3,
 	"CreateRecordingBoost":               2,
 	"DeleteBubbleUp":                     3,
+	"GetBubbleUp":                        3,
 	"CreateBubbleUp":                     3,
 	"SetClientVisibility":                3,
 	"ListComments":                       3,
@@ -34846,6 +35099,7 @@ var operationRetryOn = map[string][]int{
 	"CreateAttachment":                   {429, 503},
 	"CreateDirectUpload":                 {429, 503},
 	"UploadDirectUpload":                 {429, 503},
+	"ListProjectAutocompletables":        {429, 503},
 	"ListPingAutocompletables":           {429, 503},
 	"DeleteBoost":                        {429, 503},
 	"GetBoost":                           {429, 503},
@@ -35060,6 +35314,7 @@ var operationRetryOn = map[string][]int{
 	"ListRecordingBoosts":                {429, 503},
 	"CreateRecordingBoost":               {429, 503},
 	"DeleteBubbleUp":                     {429, 503},
+	"GetBubbleUp":                        {429, 503},
 	"CreateBubbleUp":                     {429, 503},
 	"SetClientVisibility":                {429, 503},
 	"ListComments":                       {429, 503},
@@ -35188,6 +35443,7 @@ var operationRetryDelay = map[string]struct {
 	"CreateAttachment":                   {baseDelayMs: 2000, backoff: "exponential"},
 	"CreateDirectUpload":                 {baseDelayMs: 2000, backoff: "exponential"},
 	"UploadDirectUpload":                 {baseDelayMs: 2000, backoff: "exponential"},
+	"ListProjectAutocompletables":        {baseDelayMs: 1000, backoff: "exponential"},
 	"ListPingAutocompletables":           {baseDelayMs: 1000, backoff: "exponential"},
 	"DeleteBoost":                        {baseDelayMs: 1000, backoff: "exponential"},
 	"GetBoost":                           {baseDelayMs: 1000, backoff: "exponential"},
@@ -35402,6 +35658,7 @@ var operationRetryDelay = map[string]struct {
 	"ListRecordingBoosts":                {baseDelayMs: 1000, backoff: "exponential"},
 	"CreateRecordingBoost":               {baseDelayMs: 1000, backoff: "exponential"},
 	"DeleteBubbleUp":                     {baseDelayMs: 1000, backoff: "exponential"},
+	"GetBubbleUp":                        {baseDelayMs: 1000, backoff: "exponential"},
 	"CreateBubbleUp":                     {baseDelayMs: 1000, backoff: "exponential"},
 	"SetClientVisibility":                {baseDelayMs: 1000, backoff: "exponential"},
 	"ListComments":                       {baseDelayMs: 1000, backoff: "exponential"},
@@ -35592,6 +35849,7 @@ var operationLinkActions = map[string]LinkAction{
 	"DeleteBookmark":     {Kind: "Bookmark", PathSuffix: "my/bookmarks/*"},
 	"GetBookmark":        {Kind: "Bookmark", PathSuffix: "my/bookmarks/*"},
 	"DeleteBubbleUp":     {Kind: "BubbleUp", PathSuffix: "bubble_up"},
+	"GetBubbleUp":        {Kind: "BubbleUp", PathSuffix: "bubble_up"},
 	"CreateBubbleUp":     {Kind: "BubbleUp", PathSuffix: "bubble_up"},
 	"Unsubscribe":        {Kind: "Subscription", PathSuffix: "subscription"},
 	"GetSubscription":    {Kind: "Subscription", PathSuffix: "subscription"},
@@ -36804,6 +37062,9 @@ type ClientWithResponsesInterface interface {
 	// UploadDirectUploadWithBodyWithResponse request with any body
 	UploadDirectUploadWithBodyWithResponse(ctx context.Context, accountId string, attachableSgid string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UploadDirectUploadResponse, error)
 
+	// ListProjectAutocompletablesWithResponse request
+	ListProjectAutocompletablesWithResponse(ctx context.Context, accountId string, projectId int64, params *ListProjectAutocompletablesParams, reqEditors ...RequestEditorFn) (*ListProjectAutocompletablesResponse, error)
+
 	// ListPingAutocompletablesWithResponse request
 	ListPingAutocompletablesWithResponse(ctx context.Context, accountId string, params *ListPingAutocompletablesParams, reqEditors ...RequestEditorFn) (*ListPingAutocompletablesResponse, error)
 
@@ -37600,6 +37861,12 @@ type ClientWithResponsesInterface interface {
 	// DeleteBubbleUpAtURLWithResponse sends the DeleteBubbleUp request to a caller-supplied absolute URL (SPEC §24 link sibling)
 	DeleteBubbleUpAtURLWithResponse(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*DeleteBubbleUpResponse, error)
 
+	// GetBubbleUpWithResponse request
+	GetBubbleUpWithResponse(ctx context.Context, accountId string, recordingId int64, reqEditors ...RequestEditorFn) (*GetBubbleUpResponse, error)
+
+	// GetBubbleUpAtURLWithResponse sends the GetBubbleUp request to a caller-supplied absolute URL (SPEC §24 link sibling)
+	GetBubbleUpAtURLWithResponse(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*GetBubbleUpResponse, error)
+
 	// CreateBubbleUpWithBodyWithResponse request with any body
 	CreateBubbleUpWithBodyWithResponse(ctx context.Context, accountId string, recordingId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateBubbleUpResponse, error)
 
@@ -38288,6 +38555,41 @@ func (r UploadDirectUploadResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r UploadDirectUploadResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListProjectAutocompletablesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *ListProjectAutocompletablesResponseContent
+	JSON401      *UnauthorizedErrorResponseContent
+	JSON403      *ForbiddenErrorResponseContent
+	JSON404      *NotFoundErrorResponseContent
+	JSON429      *RateLimitErrorResponseContent
+	JSON500      *InternalServerErrorResponseContent
+}
+
+// Status returns HTTPResponse.Status
+func (r ListProjectAutocompletablesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListProjectAutocompletablesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListProjectAutocompletablesResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -45651,6 +45953,41 @@ func (r DeleteBubbleUpResponse) ContentType() string {
 	return ""
 }
 
+type GetBubbleUpResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *GetBubbleUpResponseContent
+	JSON401      *UnauthorizedErrorResponseContent
+	JSON403      *ForbiddenErrorResponseContent
+	JSON404      *NotFoundErrorResponseContent
+	JSON429      *RateLimitErrorResponseContent
+	JSON500      *InternalServerErrorResponseContent
+}
+
+// Status returns HTTPResponse.Status
+func (r GetBubbleUpResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetBubbleUpResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetBubbleUpResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type CreateBubbleUpResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -49587,6 +49924,15 @@ func (c *ClientWithResponses) UploadDirectUploadWithBodyWithResponse(ctx context
 	return ParseUploadDirectUploadResponse(rsp)
 }
 
+// ListProjectAutocompletablesWithResponse request returning *ListProjectAutocompletablesResponse
+func (c *ClientWithResponses) ListProjectAutocompletablesWithResponse(ctx context.Context, accountId string, projectId int64, params *ListProjectAutocompletablesParams, reqEditors ...RequestEditorFn) (*ListProjectAutocompletablesResponse, error) {
+	rsp, err := c.ListProjectAutocompletables(ctx, accountId, projectId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListProjectAutocompletablesResponse(rsp)
+}
+
 // ListPingAutocompletablesWithResponse request returning *ListPingAutocompletablesResponse
 func (c *ClientWithResponses) ListPingAutocompletablesWithResponse(ctx context.Context, accountId string, params *ListPingAutocompletablesParams, reqEditors ...RequestEditorFn) (*ListPingAutocompletablesResponse, error) {
 	rsp, err := c.ListPingAutocompletables(ctx, accountId, params, reqEditors...)
@@ -52033,6 +52379,15 @@ func (c *ClientWithResponses) DeleteBubbleUpWithResponse(ctx context.Context, ac
 	return ParseDeleteBubbleUpResponse(rsp)
 }
 
+// GetBubbleUpWithResponse request returning *GetBubbleUpResponse
+func (c *ClientWithResponses) GetBubbleUpWithResponse(ctx context.Context, accountId string, recordingId int64, reqEditors ...RequestEditorFn) (*GetBubbleUpResponse, error) {
+	rsp, err := c.GetBubbleUp(ctx, accountId, recordingId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetBubbleUpResponse(rsp)
+}
+
 // CreateBubbleUpWithBodyWithResponse request with arbitrary body returning *CreateBubbleUpResponse
 func (c *ClientWithResponses) CreateBubbleUpWithBodyWithResponse(ctx context.Context, accountId string, recordingId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateBubbleUpResponse, error) {
 	rsp, err := c.CreateBubbleUpWithBody(ctx, accountId, recordingId, contentType, body, reqEditors...)
@@ -53449,6 +53804,15 @@ func (c *ClientWithResponses) DeleteBubbleUpAtURLWithResponse(ctx context.Contex
 	return ParseDeleteBubbleUpResponse(rsp)
 }
 
+// GetBubbleUpAtURLWithResponse sends the GetBubbleUp request to target and returns *GetBubbleUpResponse
+func (c *ClientWithResponses) GetBubbleUpAtURLWithResponse(ctx context.Context, target string, reqEditors ...RequestEditorFn) (*GetBubbleUpResponse, error) {
+	rsp, err := c.GetBubbleUpAtURL(ctx, target, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetBubbleUpResponse(rsp)
+}
+
 // CreateBubbleUpAtURLWithBodyWithResponse sends the CreateBubbleUp request to target and returns *CreateBubbleUpResponse
 func (c *ClientWithResponses) CreateBubbleUpAtURLWithBodyWithResponse(ctx context.Context, target string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateBubbleUpResponse, error) {
 	rsp, err := c.CreateBubbleUpAtURLWithBody(ctx, target, contentType, body, reqEditors...)
@@ -53890,6 +54254,62 @@ func ParseUploadDirectUploadResponse(rsp *http.Response) (*UploadDirectUploadRes
 	switch {
 	case rsp.StatusCode == 204:
 		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON401 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ForbiddenErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON403 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON404 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest RateLimitErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON429 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest InternalServerErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON500 = &dest
+		}
+
+	}
+
+	return response, nil
+}
+
+// ParseListProjectAutocompletablesResponse parses an HTTP response from a ListProjectAutocompletablesWithResponse call
+func ParseListProjectAutocompletablesResponse(rsp *http.Response) (*ListProjectAutocompletablesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListProjectAutocompletablesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ListProjectAutocompletablesResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent
@@ -65188,6 +65608,62 @@ func ParseDeleteBubbleUpResponse(rsp *http.Response) (*DeleteBubbleUpResponse, e
 	switch {
 	case rsp.StatusCode == 204:
 		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON401 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ForbiddenErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON403 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON404 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest RateLimitErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON429 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest InternalServerErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON500 = &dest
+		}
+
+	}
+
+	return response, nil
+}
+
+// ParseGetBubbleUpResponse parses an HTTP response from a GetBubbleUpWithResponse call
+func ParseGetBubbleUpResponse(rsp *http.Response) (*GetBubbleUpResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetBubbleUpResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest GetBubbleUpResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent

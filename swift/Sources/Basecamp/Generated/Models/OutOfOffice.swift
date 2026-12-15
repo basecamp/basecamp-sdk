@@ -2,6 +2,7 @@
 import Foundation
 import BasecampSDKCore
 import BasecampSharedPerson
+import BasecampSharedPingAutocompletable
 
 public struct OutOfOffice: Codable, Sendable {
     public var backOnDate: CalendarDate?

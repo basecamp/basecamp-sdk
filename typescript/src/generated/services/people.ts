@@ -16,8 +16,26 @@ import { Errors } from "../../errors.js";
 // Types
 // =============================================================================
 
+/** PingAutocompletable entity from the Basecamp API. */
+export type PingAutocompletable = components["schemas"]["PingAutocompletable"];
 /** Person entity from the Basecamp API. */
 export type Person = components["schemas"]["Person"];
+
+/**
+ * Options for listProjectAutocompletables.
+ */
+export interface ListProjectAutocompletablesPeopleOptions {
+  /** `users` for everyone, clients included, or `team_users` to leave out
+clients. Omitted or unrecognized, `users`. */
+  peopleScope?: string;
+  /** Follow the people with the account's groups that have someone among them. */
+  includeGroups?: boolean;
+  /** Leave out agents. */
+  excludeAgents?: boolean;
+  /** Picking people to mention: a project template, where mentions aren't
+allowed, answers an empty list. */
+  mentionable?: boolean;
+}
 
 /**
  * Options for listPingable.
@@ -130,6 +148,43 @@ export interface UpdateProjectAccessPeopleRequest {
  * Service for People operations.
  */
 export class PeopleService extends BaseService {
+
+  /**
+   * List the people, and optionally the groups, who can be mentioned or assigned
+   * @param projectId - The project ID
+   * @param options - Optional query parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
+   * @returns Array of PingAutocompletable
+   *
+   * @example
+   * ```ts
+   * const result = await client.people.listProjectAutocompletables(123);
+   *
+   * // With options
+   * const filtered = await client.people.listProjectAutocompletables(123, { peopleScope: "example" });
+   * ```
+   */
+  async listProjectAutocompletables(projectId: number, options?: ListProjectAutocompletablesPeopleOptions, requestOptions?: RequestOptions): Promise<PingAutocompletable[]> {
+    const response = await this.request<PingAutocompletable[]>(
+      {
+        service: "People",
+        operation: "ListProjectAutocompletables",
+        resourceType: "project_autocompletable",
+        isMutation: false,
+        projectId,
+      },
+      (init) =>
+        this.client.GET("/autocompletables/buckets/{projectId}/people.json", {
+          ...init,
+          params: {
+            path: { projectId },
+            query: { "people_scope": options?.peopleScope, "include_groups": options?.includeGroups, "exclude_agents": options?.excludeAgents, mentionable: options?.mentionable },
+          },
+        })
+      , requestOptions
+    );
+    return response ?? [];
+  }
 
   /**
    * List all account users who can be pinged

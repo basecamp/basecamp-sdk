@@ -348,6 +348,11 @@ class Boost(TypedDict):
     recording: NotRequired[RecordingParent]
 
 
+class BubbleUpStatus(TypedDict):
+    bubble_up_at: DateTimeString | None
+    bubbled: bool
+
+
 class BucketCardsGroup(TypedDict):
     bucket: RecordingBucket
     cards: list[Card]

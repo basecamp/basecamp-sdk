@@ -248,6 +248,17 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
         ]
     ),
     (
+        "BasecampSharedPingAutocompletable",
+        [
+            "Generated/Models/PingAutocompletable.swift",
+            "Generated/Models/PingAutocompletableMentionable.swift",
+            "Generated/Models/PingAutocompletableOutOfOffice.swift",
+        ],
+        [
+            "BasecampSDKCore",
+        ]
+    ),
+    (
         "BasecampSharedProject",
         [
             "Generated/Models/ClientCompany.swift", "Generated/Models/ClientSide.swift",
@@ -328,7 +339,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
     (
         "BasecampBubbleUps",
         [
-            "Generated/Accessors/AccountClient+BubbleUps.swift",
+            "Generated/Accessors/AccountClient+BubbleUps.swift", "Generated/Models/BubbleUpStatus.swift",
             "Generated/Models/CreateBubbleUpRequest.swift", "Generated/Services/BubbleUpsService.swift",
         ],
         [
@@ -692,13 +703,11 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
         [
             "Generated/Accessors/AccountClient+Pings.swift", "Generated/Models/CreatePingRequest.swift",
             "Generated/Models/GetMatchingPingGroupsResponseContent.swift", "Generated/Models/Ping.swift",
-            "Generated/Models/PingAutocompletable.swift",
-            "Generated/Models/PingAutocompletableMentionable.swift",
-            "Generated/Models/PingAutocompletableOutOfOffice.swift", "Generated/Models/PingGroupMatch.swift",
-            "Generated/Models/PingLinks.swift", "Generated/Services/PingsService.swift",
+            "Generated/Models/PingGroupMatch.swift", "Generated/Models/PingLinks.swift",
+            "Generated/Services/PingsService.swift",
         ],
         [
-            "BasecampSDKCore", "BasecampSharedPerson",
+            "BasecampSDKCore", "BasecampSharedPerson", "BasecampSharedPingAutocompletable",
         ]
     ),
     (
@@ -806,7 +815,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Services/PeopleService.swift",
         ],
         [
-            "BasecampSDKCore", "BasecampSharedPerson",
+            "BasecampSDKCore", "BasecampSharedPerson", "BasecampSharedPingAutocompletable",
         ]
     ),
     (
@@ -1149,14 +1158,14 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "BasecampSharedCardColumnOnHold", "BasecampSharedCardColumn", "BasecampSharedTodolist",
             "BasecampSharedWormhole", "BasecampSharedAdmissionsPolicy", "BasecampSharedCampfireLineOriginal",
             "BasecampSharedCard", "BasecampSharedCardTable", "BasecampSharedEventDetails",
-            "BasecampSharedFilingStatus", "BasecampSharedProject", "BasecampSharedTimelineEvent",
-            "BasecampAccount", "BasecampAttachments", "BasecampBookmarks", "BasecampBoosts",
-            "BasecampBubbleUps", "BasecampCalendars", "BasecampCampfires", "BasecampCardColumns",
-            "BasecampCardSteps", "BasecampCardTables", "BasecampCards", "BasecampCheckins",
-            "BasecampClientApprovals", "BasecampClientCorrespondences", "BasecampClientReplies",
-            "BasecampClientVisibility", "BasecampCloudFiles", "BasecampComments", "BasecampDocuments",
-            "BasecampDoors", "BasecampDrafts", "BasecampEmbeds", "BasecampEventFeed", "BasecampEvents",
-            "BasecampEverything", "BasecampFolders", "BasecampForwards", "BasecampGauges",
+            "BasecampSharedFilingStatus", "BasecampSharedPingAutocompletable", "BasecampSharedProject",
+            "BasecampSharedTimelineEvent", "BasecampAccount", "BasecampAttachments", "BasecampBookmarks",
+            "BasecampBoosts", "BasecampBubbleUps", "BasecampCalendars", "BasecampCampfires",
+            "BasecampCardColumns", "BasecampCardSteps", "BasecampCardTables", "BasecampCards",
+            "BasecampCheckins", "BasecampClientApprovals", "BasecampClientCorrespondences",
+            "BasecampClientReplies", "BasecampClientVisibility", "BasecampCloudFiles", "BasecampComments",
+            "BasecampDocuments", "BasecampDoors", "BasecampDrafts", "BasecampEmbeds", "BasecampEventFeed",
+            "BasecampEvents", "BasecampEverything", "BasecampFolders", "BasecampForwards", "BasecampGauges",
             "BasecampGoogleDocuments", "BasecampHillCharts", "BasecampMyAssignments", "BasecampPings",
             "BasecampInternal", "BasecampLineup", "BasecampMessageBoards", "BasecampMessageTypes",
             "BasecampMessages", "BasecampMyNotes", "BasecampMyNotifications", "BasecampPeople",

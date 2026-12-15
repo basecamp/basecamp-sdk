@@ -13,6 +13,8 @@ import type { BubbleUpLink } from "../links.js";
 // Types
 // =============================================================================
 
+/** BubbleUpStatus entity from the Basecamp API. */
+export type BubbleUpStatus = components["schemas"]["BubbleUpStatus"];
 
 /**
  * Request parameters for createBubbleUp.
@@ -35,6 +37,66 @@ value — omitting `at` errors server-side (`Date.iso8601(nil)`) — so send
  * Service for BubbleUps operations.
  */
 export class BubbleUpsService extends BaseService {
+
+  /**
+   * Report whether the recording is bubbled up for the current user, and when a
+   * @param recordingId - The recording ID
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
+   * @returns The BubbleUpStatus
+   * @throws {BasecampError} If the resource is not found
+   *
+   * @example
+   * ```ts
+   * const result = await client.bubbleUps.getBubbleUp(123);
+   * ```
+   */
+  async getBubbleUp(recordingId: number, requestOptions?: RequestOptions): Promise<BubbleUpStatus> {
+    const response = await this.request<BubbleUpStatus>(
+      {
+        service: "BubbleUps",
+        operation: "GetBubbleUp",
+        resourceType: "bubble_up",
+        isMutation: false,
+        resourceId: recordingId,
+      },
+      (init) =>
+        this.client.GET("/recordings/{recordingId}/bubble_up.json", {
+          ...init,
+          params: {
+            path: { recordingId },
+          },
+        })
+      , requestOptions
+    );
+    return response;
+  }
+
+  /**
+   * Report whether the recording is bubbled up for the current user, and when a
+   *
+   * Acts through a server-provided link instead of ids (SPEC section 24): the
+   * request goes to the link as given, after it is checked against this
+   * client's origin and account and the path of a BubbleUp link.
+   * @param link - A BubbleUpLink read from a model, or rebuilt with `bubbleUpLink(url)`
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
+   * @returns What {@link getBubbleUp} returns
+   * @throws {BasecampError} With code "usage", before any request, if the link is not a BubbleUp link of this client's origin and account
+   */
+  async getBubbleUpByLink(link: BubbleUpLink, requestOptions?: RequestOptions): Promise<BubbleUpStatus> {
+    const url = this.resolveLink(link, "BubbleUp", "bubble_up");
+    const info = {
+      service: "BubbleUps",
+      operation: "GetBubbleUp",
+      resourceType: "bubble_up",
+      isMutation: false,
+    };
+    const response = await this.request<BubbleUpStatus>(
+      info,
+      (init) => this.sendLink<BubbleUpStatus>("GET", info, url, init),
+      requestOptions,
+    );
+    return response;
+  }
 
   /**
    * Bubble up a recording for the current user, resurfacing it in the current

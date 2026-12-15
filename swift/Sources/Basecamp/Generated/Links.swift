@@ -31,7 +31,7 @@ public struct BookmarkLink: BasecampLink {
 
 /// A server-provided `BubbleUp` link (SPEC §24): the URL exactly as received.
 ///
-/// Acted on by `CreateBubbleUp`, `DeleteBubbleUp` through their
+/// Acted on by `CreateBubbleUp`, `DeleteBubbleUp`, `GetBubbleUp` through their
 /// `ByLink` siblings. Encodes as the bare URL string, so it persists as one.
 public struct BubbleUpLink: BasecampLink {
     public static let kind = "BubbleUp"

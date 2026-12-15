@@ -291,6 +291,19 @@ pub struct Boost {
     pub recording: Option<RecordingParent>,
 }
 
+/// The current user's bubble-up of one recording.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct BubbleUpStatus {
+    /// True while the recording is bubbled up for the current user.
+    pub bubbled: bool,
+    /// When a scheduled bubble-up resurfaces the recording. Always present;
+    /// `null` when none is scheduled, including while it is bubbled up now.
+    /// Required-presence with nullable value, like `Draft.scheduled_posting_at`.
+    #[serde(deserialize_with = "serde::Deserialize::deserialize")]
+    pub bubble_up_at: Option<DateTime>,
+}
+
 /// One project's slice of a filtered card listing: the parent project and the
 /// matching cards (each carrying its steps).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -4510,6 +4523,9 @@ pub type GetBookmarkResponseContent = BookmarkStatus;
 /// `GetBoostResponseContent`.
 pub type GetBoostResponseContent = Boost;
 
+/// `GetBubbleUpResponseContent`.
+pub type GetBubbleUpResponseContent = BubbleUpStatus;
+
 /// `GetBubbleUpsResponseContent`.
 pub type GetBubbleUpsResponseContent = Vec<Notification>;
 
@@ -5471,6 +5487,9 @@ pub type ListPingablePeopleResponseContent = Vec<Person>;
 
 /// `ListPingsResponseContent`.
 pub type ListPingsResponseContent = Vec<Ping>;
+
+/// `ListProjectAutocompletablesResponseContent`.
+pub type ListProjectAutocompletablesResponseContent = Vec<PingAutocompletable>;
 
 /// `ListProjectPeopleResponseContent`.
 pub type ListProjectPeopleResponseContent = Vec<Person>;
@@ -6587,9 +6606,10 @@ impl Ping {
     }
 }
 
-/// One entry of the Pings people-picker, as bc3's
-/// `Autocompletables::PeopleSerializer` renders it. Which keys are present
-/// depends on `type`; see ListPingAutocompletables.
+/// One entry of a people picker, as bc3's `Autocompletables::PeopleSerializer`
+/// renders it for the Pings picker (ListPingAutocompletables) and a project's
+/// mention and assignee pickers (ListProjectAutocompletables). Which keys are
+/// present depends on `type`; see ListPingAutocompletables.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct PingAutocompletable {
@@ -8903,7 +8923,9 @@ pub struct RepositionTodolistRequestContent {
     pub show_completed: Option<bool>,
     /// The to-do set, or a to-do list, in the same project to move the list under
     /// instead of its current parent. Omitted, the list stays where it is. 422 when
-    /// it is neither. An archived list answers 204 too, and nothing moves.
+    /// it is neither. An archived list answers 204 too, and nothing moves. For a
+    /// to-do list group, the project's to-do set turns the group into a to-do list
+    /// of its own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parent_id: Option<i64>,
 }

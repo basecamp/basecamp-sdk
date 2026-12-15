@@ -29,7 +29,7 @@ value class BookmarkLink(val url: String) {
  * acting on it refuses a link off the configured origin, for another account, or
  * of another kind, with a usage error before sending anything.
  *
- * Acted on by: CreateBubbleUp (POST), DeleteBubbleUp (DELETE).
+ * Acted on by: CreateBubbleUp (POST), DeleteBubbleUp (DELETE), GetBubbleUp (GET).
  *
  * @generated from OpenAPI spec — do not edit directly
  */

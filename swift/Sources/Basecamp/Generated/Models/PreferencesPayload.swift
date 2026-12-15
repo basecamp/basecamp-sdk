@@ -2,6 +2,7 @@
 import Foundation
 import BasecampSDKCore
 import BasecampSharedPerson
+import BasecampSharedPingAutocompletable
 
 public struct PreferencesPayload: Codable, Sendable {
     public var firstWeekDay: String?

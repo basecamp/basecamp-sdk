@@ -157,6 +157,7 @@ export const PATH_TO_OPERATION: Record<string, string> = {
   "GET:/{accountId}/recordings/{recordingId}/boosts.json": "ListRecordingBoosts",
   "POST:/{accountId}/recordings/{recordingId}/boosts.json": "CreateRecordingBoost",
   "DELETE:/{accountId}/recordings/{recordingId}/bubble_up.json": "DeleteBubbleUp",
+  "GET:/{accountId}/recordings/{recordingId}/bubble_up.json": "GetBubbleUp",
   "POST:/{accountId}/recordings/{recordingId}/bubble_up.json": "CreateBubbleUp",
   "PUT:/{accountId}/recordings/{recordingId}/client_visibility.json": "SetClientVisibility",
   "GET:/{accountId}/recordings/{recordingId}/comments.json": "ListComments",
@@ -258,6 +259,7 @@ export const PATH_TO_OPERATION: Record<string, string> = {
   "PUT:/{accountId}/attachments/direct_uploads/{attachableSgid}.json": "UploadDirectUpload",
 
   // People
+  "GET:/{accountId}/autocompletables/buckets/{projectId}/people.json": "ListProjectAutocompletables",
   "GET:/{accountId}/autocompletables/circles/people.json": "ListPingAutocompletables",
   "GET:/{accountId}/circles/people.json": "ListPingablePeople",
   "GET:/{accountId}/people.json": "ListPeople",
