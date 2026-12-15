@@ -25,12 +25,26 @@ interface MyNotificationsApi {
         throw NotImplementedError("MyNotificationsApi.myNotificationSettings is not faked: override it in your fake")
 
     /**
+     * Turn the current user's notifications on: ends a snooze, or an off they
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun enableMyNotifications(requestOptions: RequestOptions = RequestOptions.Default): NotificationSettings =
+        throw NotImplementedError("MyNotificationsApi.enableMyNotifications is not faked: override it in your fake")
+
+    /**
      * Choose whether Pings come first among the current user's notifications.
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
     suspend fun updateMyNotificationSettings(body: UpdateMyNotificationSettingsBody, requestOptions: RequestOptions = RequestOptions.Default): NotificationSettings =
         throw NotImplementedError("MyNotificationsApi.updateMyNotificationSettings is not faked: override it in your fake")
+
+    /**
+     * Turn the current user's notifications off until they turn them on again
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun disableMyNotifications(requestOptions: RequestOptions = RequestOptions.Default): NotificationSettings =
+        throw NotImplementedError("MyNotificationsApi.disableMyNotifications is not faked: override it in your fake")
 
     /**
      * Get the current user's notifications (the "Hey!" menu in Basecamp 4).
@@ -145,6 +159,26 @@ class MyNotificationsService(client: AccountClient) : BaseService(client), MyNot
     }
 
     /**
+     * Turn the current user's notifications on: ends a snooze, or an off they
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    override suspend fun enableMyNotifications(requestOptions: RequestOptions): NotificationSettings {
+        val info = OperationInfo(
+            service = "MyNotifications",
+            operation = "EnableMyNotifications",
+            resourceType = "my_notification",
+            isMutation = true,
+            projectId = null,
+            resourceId = null,
+        )
+        return request(info, requestOptions, {
+            httpPost("/my/notifications.json", operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<NotificationSettings>(body)
+        }
+    }
+
+    /**
      * Choose whether Pings come first among the current user's notifications.
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
@@ -162,6 +196,26 @@ class MyNotificationsService(client: AccountClient) : BaseService(client), MyNot
             httpPut("/my/notifications.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("sort_pings_first", kotlinx.serialization.json.JsonPrimitive(body.sortPingsFirst))
             }), operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<NotificationSettings>(body)
+        }
+    }
+
+    /**
+     * Turn the current user's notifications off until they turn them on again
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    override suspend fun disableMyNotifications(requestOptions: RequestOptions): NotificationSettings {
+        val info = OperationInfo(
+            service = "MyNotifications",
+            operation = "DisableMyNotifications",
+            resourceType = "my_notification",
+            isMutation = true,
+            projectId = null,
+            resourceId = null,
+        )
+        return request(info, requestOptions, {
+            httpDelete("/my/notifications.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<NotificationSettings>(body)
         }

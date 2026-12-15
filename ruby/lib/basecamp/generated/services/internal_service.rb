@@ -66,6 +66,20 @@ module Basecamp
         end
       end
 
+      # Reply to a recording from its push notification. Internal: what Basecamp's
+      #
+      # Internal: first-party clients only (Basecamp's own apps and CLI); other OAuth clients are refused (404 or 401). Unstable: may change or disappear without a major version.
+      # @param recording_id [Integer] The recording the notification is about.
+      # @param content [String] The reply's text: the new comment's content, or the new chat line's.
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
+      # @return [void]
+      def create_reply(recording_id:, content:, request_options: nil)
+        with_operation(service: "internal", operation: "create_reply", is_mutation: true, resource_id: recording_id) do
+          http_post("/internal/replies/#{recording_id}.json", body: compact_params(content: content), request_options: request_options, operation: "CreateReply")
+          nil
+        end
+      end
+
       # Get the navigation menu's assignments: the current user's prioritized
       #
       # Internal: first-party clients only (Basecamp's own apps and CLI); other OAuth clients are refused (404 or 401). Unstable: may change or disappear without a major version.

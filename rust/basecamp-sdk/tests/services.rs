@@ -466,6 +466,63 @@ async fn my_notification_settings_read_and_update() {
 }
 
 #[tokio::test]
+async fn my_notifications_enable_and_disable() {
+    let server = MockServer::start().await;
+    let on: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../spec/fixtures/my_notifications/settings.json"
+    ))
+    .unwrap();
+    let off: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../spec/fixtures/my_notifications/settings_off.json"
+    ))
+    .unwrap();
+    Mock::given(method("POST"))
+        .and(path("/999/my/notifications.json"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(on))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("DELETE"))
+        .and(path("/999/my/notifications.json"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(off))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let account = account(&server);
+
+    let settings = account
+        .my_notifications()
+        .enable_my_notifications()
+        .await
+        .unwrap();
+    assert_eq!(settings.state.as_str(), "on");
+
+    let settings = account
+        .my_notifications()
+        .disable_my_notifications()
+        .await
+        .unwrap();
+    assert_eq!(settings.state.as_str(), "off_by_choice");
+    assert!(settings.refresh_in.is_none());
+}
+
+#[tokio::test]
+async fn my_notifications_disable_maps_403_to_forbidden() {
+    let server = MockServer::start().await;
+    Mock::given(method("DELETE"))
+        .and(path("/999/my/notifications.json"))
+        .respond_with(ResponseTemplate::new(403))
+        .mount(&server)
+        .await;
+    let error = account(&server)
+        .my_notifications()
+        .disable_my_notifications()
+        .await
+        .unwrap_err();
+    assert_eq!(error.code(), basecamp_sdk::ErrorCode::Forbidden);
+}
+
+#[tokio::test]
 async fn checkins_reminders_reaches_the_wire() {
     let server = MockServer::start().await;
     Mock::given(method("GET"))
@@ -2579,6 +2636,46 @@ async fn internal_delete_device_reaches_the_wire() {
         .delete_device(1_069_479_901)
         .await
         .unwrap();
+}
+
+#[tokio::test]
+async fn internal_create_reply_posts_the_content() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/999/internal/replies/1069479400.json"))
+        .and(body_json(serde_json::json!({"content": "On my way"})))
+        .respond_with(ResponseTemplate::new(204))
+        .expect(1)
+        .mount(&server)
+        .await;
+    account(&server)
+        .internal()
+        .create_reply(
+            1_069_479_400,
+            &basecamp_sdk::models::CreateReplyRequestContent::new("On my way"),
+        )
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn internal_create_reply_maps_404_to_not_found() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/999/internal/replies/1069479400.json"))
+        .respond_with(ResponseTemplate::new(404))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let error = account(&server)
+        .internal()
+        .create_reply(
+            1_069_479_400,
+            &basecamp_sdk::models::CreateReplyRequestContent::new("On my way"),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(error.code(), basecamp_sdk::ErrorCode::NotFound);
 }
 
 #[tokio::test]

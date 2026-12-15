@@ -928,6 +928,10 @@ class CreateRecordingBoostRequestContent(TypedDict):
     content: str
 
 
+class CreateReplyRequestContent(TypedDict):
+    content: str
+
+
 class CreateScheduleEntryRequestContent(TypedDict):
     all_day: NotRequired[bool]
     description: NotRequired[str]

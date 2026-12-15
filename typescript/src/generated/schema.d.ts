@@ -2081,6 +2081,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/internal/replies/{recordingId}.json": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Reply to a recording from its push notification. Internal: what Basecamp's
+         *     own apps call when a person answers a notification without opening it. The
+         *     notification carries this path as `reply_url`, without the `.json` the SDK
+         *     sends; bc3 routes both spellings to the same action.
+         *
+         *     What it makes depends on the recording: a message gets a new comment; a
+         *     comment gets a new comment on the recording it comments on; a Campfire or
+         *     Ping line gets a new line in the same chat, a plain line rather than a
+         *     reply that quotes it. Any other recording gets nothing, and the answer is
+         *     the same. Answers `204 No Content` either way; nothing made is returned.
+         *
+         *     The recording is looked up in this account and must be one the caller can
+         *     see: `404` for one in another account, in a project the caller cannot see,
+         *     or deleted. `403` for a line in an archived Ping. `401 Unauthorized` with
+         *     no body, not 404, to a client bc3 does not trust; a personal access token
+         *     passes. Each call makes something new, so it is not idempotent.
+         */
+        post: operations["CreateReply"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/lineup/markers.json": {
         parameters: {
             query?: never;
@@ -2612,8 +2646,28 @@ export interface paths {
          *     and it must be sent: without a value for it, the answer is 400.
          */
         put: operations["UpdateMyNotificationSettings"];
-        post?: never;
-        delete?: never;
+        /**
+         * @description Turn the current user's notifications on: ends a snooze, or an off they
+         *     chose with DisableMyNotifications. Returns the settings.
+         *
+         *     It changes nothing else, so the answered `state` is not always `on`: it is
+         *     `off_by_schedule` outside the person's scheduled hours, and `off_de_facto`
+         *     when their email, push and web notifications are each turned off.
+         *     Naturally idempotent: turning on notifications that are on changes nothing
+         *     and answers the same settings. Answers `403` to a caller that is not a
+         *     user, an agent included.
+         */
+        post: operations["EnableMyNotifications"];
+        /**
+         * @description Turn the current user's notifications off until they turn them on again
+         *     (EnableMyNotifications). Returns the settings, with `state`
+         *     `off_by_choice`; a snooze in progress ends with it.
+         *
+         *     Naturally idempotent: turning off notifications that are off changes
+         *     nothing and answers the same settings. Answers `403` to a caller that is
+         *     not a user, an agent included.
+         */
+        delete: operations["DisableMyNotifications"];
         options?: never;
         head?: never;
         patch?: never;
@@ -6410,6 +6464,10 @@ export interface components {
             content: string;
         };
         CreateRecordingBoostResponseContent: components["schemas"]["Boost"];
+        CreateReplyRequestContent: {
+            /** @description The reply's text: the new comment's content, or the new chat line's. */
+            content: string;
+        };
         CreateScheduleEntryRequestContent: {
             summary: string;
             /**
@@ -6766,6 +6824,7 @@ export interface components {
             headers: components["schemas"]["DirectUploadHeaders"];
         };
         DisableCardColumnOnHoldResponseContent: components["schemas"]["CardColumn"];
+        DisableMyNotificationsResponseContent: components["schemas"]["NotificationSettings"];
         DisableProjectClientsResponseContent: components["schemas"]["ProjectClientEnablement"];
         DockItem: {
             /** Format: int64 */
@@ -6946,6 +7005,7 @@ export interface components {
          */
         EmbedStatus: "pending" | "active" | "not_found" | (string & {});
         EnableCardColumnOnHoldResponseContent: components["schemas"]["CardColumn"];
+        EnableMyNotificationsResponseContent: components["schemas"]["NotificationSettings"];
         EnableOutOfOfficeRequestContent: {
             out_of_office: components["schemas"]["OutOfOfficePayload"];
         };
@@ -20088,6 +20148,74 @@ export interface operations {
             };
         };
     };
+    CreateReply: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The recording the notification is about. */
+                recordingId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateReplyRequestContent"];
+            };
+        };
+        responses: {
+            /** @description CreateReply 204 response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description BareUnauthorizedError 401 response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description ForbiddenError 403 response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenErrorResponseContent"];
+                };
+            };
+            /** @description NotFoundError 404 response */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotFoundErrorResponseContent"];
+                };
+            };
+            /** @description RateLimitError 429 response */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RateLimitErrorResponseContent"];
+                };
+            };
+            /** @description InternalServerError 500 response */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InternalServerErrorResponseContent"];
+                };
+            };
+        };
+    };
     ListLineupMarkers: {
         parameters: {
             query?: never;
@@ -21812,6 +21940,118 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BadRequestErrorResponseContent"];
+                };
+            };
+            /** @description UnauthorizedError 401 response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnauthorizedErrorResponseContent"];
+                };
+            };
+            /** @description ForbiddenError 403 response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenErrorResponseContent"];
+                };
+            };
+            /** @description RateLimitError 429 response */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RateLimitErrorResponseContent"];
+                };
+            };
+            /** @description InternalServerError 500 response */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InternalServerErrorResponseContent"];
+                };
+            };
+        };
+    };
+    EnableMyNotifications: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description EnableMyNotifications 200 response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnableMyNotificationsResponseContent"];
+                };
+            };
+            /** @description UnauthorizedError 401 response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnauthorizedErrorResponseContent"];
+                };
+            };
+            /** @description ForbiddenError 403 response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenErrorResponseContent"];
+                };
+            };
+            /** @description RateLimitError 429 response */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RateLimitErrorResponseContent"];
+                };
+            };
+            /** @description InternalServerError 500 response */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InternalServerErrorResponseContent"];
+                };
+            };
+        };
+    };
+    DisableMyNotifications: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description DisableMyNotifications 200 response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DisableMyNotificationsResponseContent"];
                 };
             };
             /** @description UnauthorizedError 401 response */

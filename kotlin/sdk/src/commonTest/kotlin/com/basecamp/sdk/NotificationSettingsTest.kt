@@ -89,6 +89,49 @@ class NotificationSettingsTest {
     }
 
     @Test
+    fun enablePostsAndReturnsTheSettings() = runTest {
+        val client = mockClient { request ->
+            assertEquals(HttpMethod.Post, request.method)
+            assertEquals("/12345/my/notifications.json", request.url.encodedPath)
+            respond(settings, HttpStatusCode.OK, jsonHeaders())
+        }
+
+        val result = client.forAccount("12345").myNotifications.enableMyNotifications()
+
+        assertEquals(NotificationSettingsState.ON, result.state)
+        client.close()
+    }
+
+    @Test
+    fun disableDeletesAndDecodesThe200Body() = runTest {
+        val client = mockClient { request ->
+            assertEquals(HttpMethod.Delete, request.method)
+            assertEquals("/12345/my/notifications.json", request.url.encodedPath)
+            respond(
+                """{"state": "off_by_choice", "hide_badge_counts": false, "sort_pings_first": true}""",
+                HttpStatusCode.OK,
+                jsonHeaders(),
+            )
+        }
+
+        val result = client.forAccount("12345").myNotifications.disableMyNotifications()
+
+        assertEquals(NotificationSettingsState.OFF_BY_CHOICE, result.state)
+        assertNull(result.refreshIn)
+        client.close()
+    }
+
+    @Test
+    fun disableForbiddenIsAForbiddenError() = runTest {
+        val client = mockClient { respond("", HttpStatusCode.Forbidden) }
+
+        assertFailsWith<BasecampException.Forbidden> {
+            client.forAccount("12345").myNotifications.disableMyNotifications()
+        }
+        client.close()
+    }
+
+    @Test
     fun unauthorizedIsAnAuthError() = runTest {
         val client = mockClient { respond("", HttpStatusCode.Unauthorized) }
 

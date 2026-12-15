@@ -755,6 +755,10 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
                     .await,
             )
         }
+        "EnableMyNotifications" => unit(account.my_notifications().enable_my_notifications().await),
+        "DisableMyNotifications" => {
+            unit(account.my_notifications().disable_my_notifications().await)
+        }
         "GetNavigationPings" => {
             let params = internal::GetNavigationPingsParams::default();
             unit(account.internal().navigation_pings(&params).await)
@@ -784,6 +788,16 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
             )
         }
         "DeleteDevice" => unit(account.internal().delete_device(id("deviceId")).await),
+        "CreateReply" => {
+            let request =
+                basecamp_sdk::models::CreateReplyRequestContent::new(string_param(body, "content"));
+            unit(
+                account
+                    .internal()
+                    .create_reply(id("recordingId"), &request)
+                    .await,
+            )
+        }
         "ListProjectsDirectory" => {
             let params = projects::ListProjectsDirectoryParams::default();
             list(
@@ -1551,7 +1565,11 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
         "GetUpcomingSchedule" => {
             let result = account
                 .reports()
-                .upcoming(UPCOMING_WINDOW_START, UPCOMING_WINDOW_END, &Default::default())
+                .upcoming(
+                    UPCOMING_WINDOW_START,
+                    UPCOMING_WINDOW_END,
+                    &Default::default(),
+                )
                 .await?;
             Ok(Outcome::Json(summarize_upcoming(&result)))
         }

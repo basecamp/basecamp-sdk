@@ -355,6 +355,76 @@ func (s *MyNotificationsService) UpdateSettings(ctx context.Context, sortPingsFi
 	return &settings, nil
 }
 
+// Enable turns the current user's notifications on, ending a snooze or an
+// off they chose with Disable, and returns the settings. It changes nothing
+// else, so the answered State is not always on: NotificationSettingsStateOffBySchedule
+// outside the person's scheduled hours, NotificationSettingsStateOffDeFacto when
+// their email, push and web notifications are each turned off. Repeating it is
+// harmless.
+func (s *MyNotificationsService) Enable(ctx context.Context) (result *NotificationSettings, err error) {
+	op := OperationInfo{
+		Service: "MyNotifications", Operation: "Enable",
+		ResourceType: "notification", IsMutation: true,
+	}
+	if gater, ok := s.client.parent.hooks.(GatingHooks); ok {
+		if ctx, err = gater.OnOperationGate(ctx, op); err != nil {
+			return
+		}
+	}
+	start := time.Now()
+	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
+	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
+
+	resp, err := s.client.parent.gen.EnableMyNotificationsWithResponse(ctx, s.client.accountID)
+	if err != nil {
+		return nil, err
+	}
+	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+		return nil, err
+	}
+	if resp.JSON200 == nil {
+		err = fmt.Errorf("unexpected empty response")
+		return nil, err
+	}
+
+	settings := notificationSettingsFromGenerated(*resp.JSON200)
+	return &settings, nil
+}
+
+// Disable turns the current user's notifications off until they turn them
+// on again with Enable, and returns the settings, whose State is
+// NotificationSettingsStateOffByChoice. A snooze in progress ends with it.
+// Repeating it is harmless.
+func (s *MyNotificationsService) Disable(ctx context.Context) (result *NotificationSettings, err error) {
+	op := OperationInfo{
+		Service: "MyNotifications", Operation: "Disable",
+		ResourceType: "notification", IsMutation: true,
+	}
+	if gater, ok := s.client.parent.hooks.(GatingHooks); ok {
+		if ctx, err = gater.OnOperationGate(ctx, op); err != nil {
+			return
+		}
+	}
+	start := time.Now()
+	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
+	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
+
+	resp, err := s.client.parent.gen.DisableMyNotificationsWithResponse(ctx, s.client.accountID)
+	if err != nil {
+		return nil, err
+	}
+	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+		return nil, err
+	}
+	if resp.JSON200 == nil {
+		err = fmt.Errorf("unexpected empty response")
+		return nil, err
+	}
+
+	settings := notificationSettingsFromGenerated(*resp.JSON200)
+	return &settings, nil
+}
+
 // BubbleUps returns the current user's current and scheduled bubble-ups.
 // Current bubble-ups come first (ordered by most recently bubbled up), then
 // scheduled bubble-ups (ordered by scheduled time). The list is paginated at

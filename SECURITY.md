@@ -203,7 +203,7 @@ tracing::info!(?safe, "response headers");
 ## Retry Behavior
 
 Retry eligibility is decided per *operation*, not per HTTP method. `behavior-model.json` classifies
-all `335` operations: the 160 GETs are retryable by method, and 119 mutations are flagged <!-- @operation-count -->
+all `338` operations: the 160 GETs are retryable by method, and 119 mutations are flagged <!-- @operation-count -->
 `idempotent: true` — all 65 PUTs, all 37 DELETEs, and 17 POSTs (`CompleteTodo`, `PauseQuestion`,
 `SubscribeToCardColumn`, `Subscribe`, `EnableCardColumnOnHold`, `CreateBookmark`, `PrioritizeAssignment`,
 `SpotlightRecording`, `RecordProjectVisit`, `CreateBubbleUp`, `EnableProjectClients`, `CreateStreamTicket`, `CompleteSubtask`,

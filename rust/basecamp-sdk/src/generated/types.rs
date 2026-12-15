@@ -2295,6 +2295,23 @@ impl CreateRecordingBoostRequestContent {
 /// `CreateRecordingBoostResponseContent`.
 pub type CreateRecordingBoostResponseContent = Boost;
 
+/// The `CreateReplyRequestContent` shape of the Basecamp API.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CreateReplyRequestContent {
+    /// The reply's text: the new comment's content, or the new chat line's.
+    pub content: String,
+}
+
+impl CreateReplyRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    /// A `String` member accepts anything `Into<String>`.
+    pub fn new(content: impl Into<String>) -> Self {
+        Self {
+            content: content.into(),
+        }
+    }
+}
+
 /// The `CreateScheduleEntryRequestContent` shape of the Basecamp API.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CreateScheduleEntryRequestContent {
@@ -3122,6 +3139,9 @@ pub struct DirectUploadTarget {
 /// `DisableCardColumnOnHoldResponseContent`.
 pub type DisableCardColumnOnHoldResponseContent = CardColumn;
 
+/// `DisableMyNotificationsResponseContent`.
+pub type DisableMyNotificationsResponseContent = NotificationSettings;
+
 /// `DisableProjectClientsResponseContent`.
 pub type DisableProjectClientsResponseContent = ProjectClientEnablement;
 
@@ -3483,6 +3503,9 @@ impl<'de> Deserialize<'de> for EmbedStatus {
 
 /// `EnableCardColumnOnHoldResponseContent`.
 pub type EnableCardColumnOnHoldResponseContent = CardColumn;
+
+/// `EnableMyNotificationsResponseContent`.
+pub type EnableMyNotificationsResponseContent = NotificationSettings;
 
 /// The `EnableOutOfOfficeRequestContent` shape of the Basecamp API.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

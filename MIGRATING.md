@@ -51,6 +51,31 @@ or web view, open `gauges_app_url` instead.** It is optional, last in `Folder` a
 when `gauges_url` is. Additive: in Go, only an unkeyed literal of
 `basecamp.Folder` or `basecamp.FolderWithProjects` needs the new field.
 
+### Turning notifications on and off, and replying from a push notification
+
+New in every SDK, and additive.
+
+`EnableMyNotifications` and `DisableMyNotifications`, on the my-notifications
+service beside the settings read and update, turn the current user's
+notifications on and off and return the settings. Turning on ends a snooze or
+an off by choice, and changes nothing else: outside the person's scheduled
+hours the answered `state` is `off_by_schedule`. Turning off answers
+`off_by_choice`. Both are safe to repeat.
+
+`CreateReply`, on the internal service (first-party clients only), is the
+reply a person sends from a push notification's `reply_url`: a comment on a
+message, a comment beside a comment, or a new line in a Campfire or Ping. It
+answers `204` and returns nothing it made, and it is not retried once sent.
+
+| SDK | Turn on / off | Reply from a notification |
+|-----|---------------|---------------------------|
+| Go | `MyNotifications().Enable(ctx)` / `Disable(ctx)` | `Internal().CreateReply(ctx, recordingID, content)` |
+| TypeScript | `myNotifications.enableMyNotifications()` / `disableMyNotifications()` | `internal.createReply(recordingId, { content })` |
+| Ruby, Python | `my_notifications.enable_my_notifications` / `disable_my_notifications` | `internal.create_reply(recording_id: …, content: …)` |
+| Kotlin | `myNotifications.enableMyNotifications()` / `disableMyNotifications()` | `internal.createReply(recordingId, CreateReplyBody(content))` |
+| Swift | `myNotifications.enableMyNotifications()` / `disableMyNotifications()` | `internal.createReply(recordingId:req:)` |
+| Rust | `my_notifications().enable_my_notifications()` / `disable_my_notifications()` | `internal().create_reply(recording_id, &CreateReplyRequestContent::new(content))` |
+
 # v0.53.0
 
 ### A card column's comment count, what search results leave out, and group pings to pick up

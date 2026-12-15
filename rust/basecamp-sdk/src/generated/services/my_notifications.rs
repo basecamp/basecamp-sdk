@@ -90,6 +90,42 @@ impl<'a> MyNotificationsService<'a> {
             .await
     }
 
+    /// Turn the current user's notifications off until they turn them on again
+    /// (EnableMyNotifications). Returns the settings, with `state`
+    /// `off_by_choice`; a snooze in progress ends with it.
+    ///
+    /// Naturally idempotent: turning off notifications that are off changes
+    /// nothing and answers the same settings. Answers `403` to a caller that is
+    /// not a user, an agent included.
+    ///
+    /// `DELETE /my/notifications.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    pub async fn disable_my_notifications(
+        &self,
+    ) -> Result<DisableMyNotificationsResponseContent, Error> {
+        let operation = self
+            .client
+            .operation(&routes::DISABLE_MY_NOTIFICATIONS, &[]);
+        self.client.send(operation).await
+    }
+
+    /// Turn the current user's notifications on: ends a snooze, or an off they
+    /// chose with DisableMyNotifications. Returns the settings.
+    ///
+    /// It changes nothing else, so the answered `state` is not always `on`: it is
+    /// `off_by_schedule` outside the person's scheduled hours, and `off_de_facto`
+    /// when their email, push and web notifications are each turned off.
+    /// Naturally idempotent: turning on notifications that are on changes nothing
+    /// and answers the same settings. Answers `403` to a caller that is not a
+    /// user, an agent included.
+    ///
+    /// `POST /my/notifications.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    pub async fn enable_my_notifications(
+        &self,
+    ) -> Result<EnableMyNotificationsResponseContent, Error> {
+        let operation = self.client.operation(&routes::ENABLE_MY_NOTIFICATIONS, &[]);
+        self.client.send(operation).await
+    }
+
     /// Mark specified items as read
     ///
     /// A batch is capped at 500 readables; a larger one is refused with 422

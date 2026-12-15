@@ -10,6 +10,7 @@ import type { BasecampClient } from "../../src/client.js";
 import notificationsFixture from "../../../spec/fixtures/my_notifications/get.json" with { type: "json" };
 import settingsFixture from "../../../spec/fixtures/my_notifications/settings.json" with { type: "json" };
 import snoozedFixture from "../../../spec/fixtures/my_notifications/settings_snoozed.json" with { type: "json" };
+import offFixture from "../../../spec/fixtures/my_notifications/settings_off.json" with { type: "json" };
 
 const BASE_URL = "https://3.basecampapi.com/12345";
 
@@ -70,6 +71,36 @@ describe("MyNotificationsService", () => {
         code: "validation",
         httpStatus: 400,
       });
+    });
+
+    it("turns them on with a POST and reads the settings back", async () => {
+      let method: string | undefined;
+      server.use(
+        http.post(`${BASE_URL}/my/notifications.json`, ({ request }) => {
+          method = request.method;
+          return HttpResponse.json(settingsFixture);
+        })
+      );
+
+      const settings = await client.myNotifications.enableMyNotifications();
+
+      expect(method).toBe("POST");
+      expect(settings.state).toBe("on");
+    });
+
+    it("turns them off with a DELETE and decodes the 200 body", async () => {
+      server.use(http.delete(`${BASE_URL}/my/notifications.json`, () => HttpResponse.json(offFixture)));
+
+      const settings = await client.myNotifications.disableMyNotifications();
+
+      expect(settings).toMatchObject({ state: "off_by_choice", sort_pings_first: true });
+      expect(settings.refresh_at).toBeUndefined();
+    });
+
+    it("rejects turning them off with forbidden on a 403", async () => {
+      server.use(http.delete(`${BASE_URL}/my/notifications.json`, () => new HttpResponse(null, { status: 403 })));
+
+      await expect(client.myNotifications.disableMyNotifications()).rejects.toMatchObject({ code: "forbidden" });
     });
 
     it("rejects with auth_required on a 401", async () => {

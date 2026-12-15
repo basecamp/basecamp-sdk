@@ -65,6 +65,38 @@ impl<'a> InternalService<'a> {
         self.client.send(operation).await
     }
 
+    /// Reply to a recording from its push notification. Internal: what Basecamp's
+    /// own apps call when a person answers a notification without opening it. The
+    /// notification carries this path as `reply_url`, without the `.json` the SDK
+    /// sends; bc3 routes both spellings to the same action.
+    ///
+    /// What it makes depends on the recording: a message gets a new comment; a
+    /// comment gets a new comment on the recording it comments on; a Campfire or
+    /// Ping line gets a new line in the same chat, a plain line rather than a
+    /// reply that quotes it. Any other recording gets nothing, and the answer is
+    /// the same. Answers `204 No Content` either way; nothing made is returned.
+    ///
+    /// The recording is looked up in this account and must be one the caller can
+    /// see: `404` for one in another account, in a project the caller cannot see,
+    /// or deleted. `403` for a line in an archived Ping. `401 Unauthorized` with
+    /// no body, not 404, to a client bc3 does not trust; a personal access token
+    /// passes. Each call makes something new, so it is not idempotent.
+    ///
+    /// Internal: first-party clients only (Basecamp's own apps and CLI); other OAuth clients are refused (404 or 401). Unstable: may change or disappear without a major version.
+    ///
+    /// `POST /internal/replies/{recordingId}.json` — not idempotent, sent exactly once.
+    pub async fn create_reply(
+        &self,
+        recording_id: i64,
+        body: &CreateReplyRequestContent,
+    ) -> Result<(), Error> {
+        let mut operation = self
+            .client
+            .operation(&routes::CREATE_REPLY, &[&recording_id]);
+        operation.json(body)?;
+        self.client.send_unit(operation).await
+    }
+
     /// Unregister one of the current user's devices, so it gets no more push
     /// notifications from this account. Internal: what Basecamp's own apps call
     /// on sign-out. Answers `204 No Content`.

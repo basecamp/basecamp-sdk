@@ -44,6 +44,8 @@ public struct MyNotificationsMyNotificationOptions: Sendable {
 /// method throws `NotFakedError`. Hand-written composites on the class (SPEC.md
 /// section 18) are not requirements.
 public protocol MyNotificationsServiceProtocol: Sendable {
+    func disableMyNotifications(requestOptions: RequestOptions) async throws -> NotificationSettings
+    func enableMyNotifications(requestOptions: RequestOptions) async throws -> NotificationSettings
     func bubbleUps(options: BubbleUpsMyNotificationOptions?, requestOptions: RequestOptions) async throws -> ListResult<BasecampNotification>
     func bubbleUpsPage(options: BubbleUpsPageMyNotificationOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<BasecampNotification>
     func myNotificationSettings(requestOptions: RequestOptions) async throws -> NotificationSettings
@@ -57,6 +59,12 @@ public protocol MyNotificationsServiceProtocol: Sendable {
 }
 
 extension MyNotificationsServiceProtocol {
+    public func disableMyNotifications() async throws -> NotificationSettings {
+        return try await disableMyNotifications(requestOptions: .init())
+    }
+    public func enableMyNotifications() async throws -> NotificationSettings {
+        return try await enableMyNotifications(requestOptions: .init())
+    }
     public func bubbleUps() async throws -> ListResult<BasecampNotification> {
         return try await bubbleUps(options: nil, requestOptions: .init())
     }
@@ -120,6 +128,12 @@ extension MyNotificationsServiceProtocol {
 }
 
 extension MyNotificationsServiceProtocol where Self: BasecampFake {
+    public func disableMyNotifications(requestOptions: RequestOptions) async throws -> NotificationSettings {
+        throw NotFakedError(service: "MyNotificationsService", method: "disableMyNotifications", requirement: "disableMyNotifications(requestOptions:)")
+    }
+    public func enableMyNotifications(requestOptions: RequestOptions) async throws -> NotificationSettings {
+        throw NotFakedError(service: "MyNotificationsService", method: "enableMyNotifications", requirement: "enableMyNotifications(requestOptions:)")
+    }
     public func bubbleUps(options: BubbleUpsMyNotificationOptions?, requestOptions: RequestOptions) async throws -> ListResult<BasecampNotification> {
         throw NotFakedError(service: "MyNotificationsService", method: "bubbleUps", requirement: "bubbleUps(options:requestOptions:)")
     }
@@ -153,6 +167,26 @@ extension MyNotificationsServiceProtocol where Self: BasecampFake {
 }
 
 public final class MyNotificationsService: BaseService, @unchecked Sendable {
+    public func disableMyNotifications(requestOptions: RequestOptions = .init()) async throws -> NotificationSettings {
+        return try await request(
+            OperationInfo(service: "MyNotifications", operation: "DisableMyNotifications", resourceType: "my_notification", isMutation: true),
+            method: "DELETE",
+            path: "/my/notifications.json",
+            retryConfig: Metadata.retryConfig(for: "DisableMyNotifications"),
+            requestOptions: requestOptions
+        )
+    }
+
+    public func enableMyNotifications(requestOptions: RequestOptions = .init()) async throws -> NotificationSettings {
+        return try await request(
+            OperationInfo(service: "MyNotifications", operation: "EnableMyNotifications", resourceType: "my_notification", isMutation: true),
+            method: "POST",
+            path: "/my/notifications.json",
+            retryConfig: Metadata.retryConfig(for: "EnableMyNotifications"),
+            requestOptions: requestOptions
+        )
+    }
+
     public func bubbleUps(options: BubbleUpsMyNotificationOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> ListResult<BasecampNotification> {
         var queryItems: [URLQueryItem] = []
         if let page = options?.page, page > 0 {

@@ -59,6 +59,17 @@ interface InternalApi {
         throw NotImplementedError("InternalApi.deleteDevice is not faked: override it in your fake")
 
     /**
+     * Reply to a recording from its push notification. Internal: what Basecamp's
+     *
+     * Internal: first-party clients only (Basecamp's own apps and CLI); other OAuth clients are refused (404 or 401). Unstable: may change or disappear without a major version.
+     * @param recordingId The recording the notification is about.
+     * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun createReply(recordingId: Long, body: CreateReplyBody, requestOptions: RequestOptions = RequestOptions.Default): Unit =
+        throw NotImplementedError("InternalApi.createReply is not faked: override it in your fake")
+
+    /**
      * Get the navigation menu's assignments: the current user's prioritized
      *
      * Internal: first-party clients only (Basecamp's own apps and CLI); other OAuth clients are refused (404 or 401). Unstable: may change or disappear without a major version.
@@ -183,6 +194,30 @@ class InternalService(client: AccountClient) : BaseService(client), InternalApi 
         )
         request(info, requestOptions, {
             httpDelete("/internal/devices/${deviceId}.json", operationName = info.operation)
+        }) { Unit }
+    }
+
+    /**
+     * Reply to a recording from its push notification. Internal: what Basecamp's
+     *
+     * Internal: first-party clients only (Basecamp's own apps and CLI); other OAuth clients are refused (404 or 401). Unstable: may change or disappear without a major version.
+     * @param recordingId The recording the notification is about.
+     * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    override suspend fun createReply(recordingId: Long, body: CreateReplyBody, requestOptions: RequestOptions): Unit {
+        val info = OperationInfo(
+            service = "Internal",
+            operation = "CreateReply",
+            resourceType = "reply",
+            isMutation = true,
+            projectId = null,
+            resourceId = recordingId,
+        )
+        request(info, requestOptions, {
+            httpPost("/internal/replies/${recordingId}.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
+                put("content", kotlinx.serialization.json.JsonPrimitive(body.content))
+            }), operationName = info.operation)
         }) { Unit }
     }
 

@@ -9,6 +9,8 @@ bc3_refs:
   routes:
     - GET /:account_id/my/notifications.json
     - PUT /:account_id/my/notifications.json
+    - POST /:account_id/my/notifications.json
+    - DELETE /:account_id/my/notifications.json
   controllers:
     - app/controllers/my/notifications_controller.rb
   views:
@@ -142,9 +144,15 @@ without that because the Basecamp iOS app needs the read now, and the evidence i
 checkable without docs: bc3's own API tests cover both actions on the API host
 (`test/api/my/notifications_controller_api_test.rb`). The waivers cite them.
 
+## Absorbed: on and off (2026-12-15)
+
+`POST` (turn on) and `DELETE` (turn off) are modelled as `EnableMyNotifications`
+and `DisableMyNotifications`, on the same service, for the Basecamp Android app.
+Both answer the same settings object. bc3's API test covers neither action;
+`test/controllers/my/notifications_controller_test.rb` drives both ("enable
+notifications", "disable notifications"), and the waivers cite it.
+
 Still open, hence `partial-coverage`:
 
-- `POST` (turn on) and `DELETE` (turn off) are not modelled; nothing asks for
-  them yet.
-- bc3 still owes the `doc/api` section above. When it lands, delete the two
+- bc3 still owes the `doc/api` section above. When it lands, delete the four
   waivers.

@@ -104,6 +104,34 @@ export class MyNotificationsService extends BaseService {
   }
 
   /**
+   * Turn the current user's notifications on: ends a snooze, or an off they
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
+   * @returns The my_notification
+   * @throws {BasecampError} If the request fails
+   *
+   * @example
+   * ```ts
+   * const result = await client.myNotifications.enableMyNotifications();
+   * ```
+   */
+  async enableMyNotifications(requestOptions?: RequestOptions): Promise<components["schemas"]["EnableMyNotificationsResponseContent"]> {
+    const response = await this.request<components["schemas"]["EnableMyNotificationsResponseContent"]>(
+      {
+        service: "MyNotifications",
+        operation: "EnableMyNotifications",
+        resourceType: "my_notification",
+        isMutation: true,
+      },
+      (init) =>
+        this.client.POST("/my/notifications.json", {
+          ...init,
+        })
+      , requestOptions
+    );
+    return response;
+  }
+
+  /**
    * Choose whether Pings come first among the current user's notifications.
    * @param req - My_notification_setting update parameters
    * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
@@ -129,6 +157,34 @@ export class MyNotificationsService extends BaseService {
           body: {
             sort_pings_first: req.sortPingsFirst,
           },
+        })
+      , requestOptions
+    );
+    return response;
+  }
+
+  /**
+   * Turn the current user's notifications off until they turn them on again
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
+   * @returns The my_notification
+   * @throws {BasecampError} If the request fails
+   *
+   * @example
+   * ```ts
+   * const result = await client.myNotifications.disableMyNotifications();
+   * ```
+   */
+  async disableMyNotifications(requestOptions?: RequestOptions): Promise<components["schemas"]["DisableMyNotificationsResponseContent"]> {
+    const response = await this.request<components["schemas"]["DisableMyNotificationsResponseContent"]>(
+      {
+        service: "MyNotifications",
+        operation: "DisableMyNotifications",
+        resourceType: "my_notification",
+        isMutation: true,
+      },
+      (init) =>
+        this.client.DELETE("/my/notifications.json", {
+          ...init,
         })
       , requestOptions
     );

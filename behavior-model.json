@@ -418,6 +418,17 @@
         ]
       }
     },
+    "CreateReply": {
+      "retry": {
+        "max": 2,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      }
+    },
     "CreateScheduleEntry": {
       "retry": {
         "max": 2,
@@ -868,6 +879,18 @@
         ]
       }
     },
+    "DisableMyNotifications": {
+      "idempotent": true,
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      }
+    },
     "DisableOutOfOffice": {
       "idempotent": true,
       "retry": {
@@ -908,6 +931,18 @@
       "idempotent": true,
       "retry": {
         "max": 2,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      }
+    },
+    "EnableMyNotifications": {
+      "idempotent": true,
+      "retry": {
+        "max": 3,
         "base_delay_ms": 1000,
         "backoff": "exponential",
         "retry_on": [
