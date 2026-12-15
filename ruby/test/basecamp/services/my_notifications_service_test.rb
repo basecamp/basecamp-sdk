@@ -142,6 +142,12 @@ class MyNotificationsServiceTest < Minitest::Test
     assert_requested stub, times: 1
   end
 
+  def test_enable_my_notifications_raises_on_403
+    stub_request(:post, "https://3.basecampapi.com/12345/my/notifications.json").to_return(status: 403)
+
+    assert_raises(Basecamp::ForbiddenError) { @account.my_notifications.enable_my_notifications }
+  end
+
   def test_disable_my_notifications_raises_on_403
     stub_request(:delete, "https://3.basecampapi.com/12345/my/notifications.json").to_return(status: 403)
 

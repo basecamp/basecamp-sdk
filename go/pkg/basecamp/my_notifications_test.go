@@ -583,6 +583,18 @@ func TestMyNotificationsService_Disable(t *testing.T) {
 	}
 }
 
+func TestMyNotificationsService_Enable_Forbidden(t *testing.T) {
+	svc := testMyNotificationsServer(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+	})
+
+	_, err := svc.Enable(context.Background())
+	var apiErr *Error
+	if !errors.As(err, &apiErr) || apiErr.HTTPStatus != http.StatusForbidden {
+		t.Fatalf("expected a 403 error, got %v", err)
+	}
+}
+
 func TestMyNotificationsService_Disable_Forbidden(t *testing.T) {
 	svc := testMyNotificationsServer(t, func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusForbidden)

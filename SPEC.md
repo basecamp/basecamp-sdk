@@ -7810,8 +7810,8 @@ Every operation has a `retry` block, including non-idempotent POSTs. For non-ide
 ### Operation Counts
 
 - Total operations: `338` <!-- @operation-count -->
-- Idempotent: 119 (flagged with `idempotent: true`)
-- Non-idempotent: 216 (no `idempotent` field, or not present)
+- Idempotent: 121 (flagged with `idempotent: true`)
+- Non-idempotent: 217 (no `idempotent` field, or not present)
 - All operations use `retry_on: [429, 503]`, except `UpdateProjectClientAccess` and `CreateEmbed` (`[503]`)
 
 ---

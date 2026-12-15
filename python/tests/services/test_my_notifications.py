@@ -261,6 +261,15 @@ class TestSettings:
         assert route.call_count == 1
 
     @respx.mock
+    def test_enable_forbidden(self):
+        from basecamp.errors import ForbiddenError
+
+        respx.post(SETTINGS).mock(return_value=httpx.Response(403))
+
+        with pytest.raises(ForbiddenError):
+            Client(access_token="t").for_account("12345").my_notifications.enable_my_notifications()
+
+    @respx.mock
     def test_disable_forbidden(self):
         from basecamp.errors import ForbiddenError
 

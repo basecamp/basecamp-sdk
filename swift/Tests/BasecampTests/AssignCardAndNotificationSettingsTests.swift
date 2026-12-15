@@ -105,6 +105,17 @@ final class AssignCardAndNotificationSettingsTests: XCTestCase {
         XCTAssertEqual(transport.lastRequest?.request.httpMethod, "DELETE")
     }
 
+    func testEnableForbidden() async throws {
+        let account = makeTestAccountClient(transport: MockTransport(statusCode: 403, data: Data()))
+
+        do {
+            _ = try await account.myNotifications.enableMyNotifications()
+            XCTFail("expected a forbidden error")
+        } catch BasecampError.forbidden {
+            // expected
+        }
+    }
+
     func testDisableForbidden() async throws {
         let account = makeTestAccountClient(transport: MockTransport(statusCode: 403, data: Data()))
 

@@ -97,6 +97,12 @@ describe("MyNotificationsService", () => {
       expect(settings.refresh_at).toBeUndefined();
     });
 
+    it("rejects turning them on with forbidden on a 403", async () => {
+      server.use(http.post(`${BASE_URL}/my/notifications.json`, () => new HttpResponse(null, { status: 403 })));
+
+      await expect(client.myNotifications.enableMyNotifications()).rejects.toMatchObject({ code: "forbidden" });
+    });
+
     it("rejects turning them off with forbidden on a 403", async () => {
       server.use(http.delete(`${BASE_URL}/my/notifications.json`, () => new HttpResponse(null, { status: 403 })));
 

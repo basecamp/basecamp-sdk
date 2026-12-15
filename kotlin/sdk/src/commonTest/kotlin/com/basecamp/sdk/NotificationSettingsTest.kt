@@ -122,6 +122,16 @@ class NotificationSettingsTest {
     }
 
     @Test
+    fun enableForbiddenIsAForbiddenError() = runTest {
+        val client = mockClient { respond("", HttpStatusCode.Forbidden) }
+
+        assertFailsWith<BasecampException.Forbidden> {
+            client.forAccount("12345").myNotifications.enableMyNotifications()
+        }
+        client.close()
+    }
+
+    @Test
     fun disableForbiddenIsAForbiddenError() = runTest {
         val client = mockClient { respond("", HttpStatusCode.Forbidden) }
 

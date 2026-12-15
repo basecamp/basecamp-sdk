@@ -507,6 +507,22 @@ async fn my_notifications_enable_and_disable() {
 }
 
 #[tokio::test]
+async fn my_notifications_enable_maps_403_to_forbidden() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/999/my/notifications.json"))
+        .respond_with(ResponseTemplate::new(403))
+        .mount(&server)
+        .await;
+    let error = account(&server)
+        .my_notifications()
+        .enable_my_notifications()
+        .await
+        .unwrap_err();
+    assert_eq!(error.code(), basecamp_sdk::ErrorCode::Forbidden);
+}
+
+#[tokio::test]
 async fn my_notifications_disable_maps_403_to_forbidden() {
     let server = MockServer::start().await;
     Mock::given(method("DELETE"))
