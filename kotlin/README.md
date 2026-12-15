@@ -1301,6 +1301,17 @@ val client = BasecampClient {
 }
 ```
 
+### Redacting Headers
+
+To log headers from your own executor or Ktor plugin, pass them through
+`redactHeaders` first. It returns a copy with the values of `Authorization`,
+`Cookie`, `Set-Cookie` and `X-CSRF-Token` (any case) replaced by
+`[REDACTED]`, for a Ktor `Headers` or a `Map<String, String>`:
+
+```kotlin
+logger.debug("response headers: ${redactHeaders(response.headers)}")
+```
+
 ### Zero Overhead When Disabled
 
 By default, the SDK uses `NoopHooks` (a singleton object) — no overhead when observability isn't needed.
