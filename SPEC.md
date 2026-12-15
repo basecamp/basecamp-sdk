@@ -3540,6 +3540,32 @@ END
 
 ## §15. Webhooks
 
+### What Basecamp Sends
+
+Basecamp does not sign webhook deliveries. A delivery is an HTTPS `POST` of the event JSON
+carrying `Content-Type`, `User-Agent` and `X-Request-Id`, and nothing else: no signature
+header, and a webhook has no secret to create, read or rotate (`CreateWebhook` and
+`UpdateWebhook` take a `payload_url`, `types` and `active`, and no response returns one).
+Basecamp refuses (`400`) a `payload_url` that is not HTTPS, on create and update. A
+webhook's `recent_deliveries` shows each request as sent, headers included.
+
+So nothing in a delivery proves it came from Basecamp. A receiver authenticates a delivery
+otherwise:
+
+- **A secret in the payload URL.** Register a `payload_url` carrying an unguessable token
+  (a path segment or query value of 128 random bits or more), and refuse any request whose
+  URL lacks it. The URL is sent only over HTTPS; treat it as a credential, keep it out of
+  logs, and rotate it by updating the webhook's `payload_url`.
+- **The payload as a hint.** Before acting on a delivery, read the recording it names through
+  the SDK with your own credential, and act on what the API returns, not on the delivered
+  body.
+
+The verifier and receiver below implement an HMAC-SHA256 scheme that Basecamp's deliveries
+do not use. A receiver given a secret therefore rejects every delivery Basecamp sends,
+because none carries the signature header. Give a receiver a secret only when something of
+your own in front of it (a proxy or relay that re-signs each delivery) adds that header;
+without a secret the receiver verifies nothing and only parses, deduplicates and routes.
+
 ### HMAC-SHA256 Verification
 
 ```

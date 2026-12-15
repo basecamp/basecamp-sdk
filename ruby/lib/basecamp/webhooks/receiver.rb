@@ -6,6 +6,10 @@ module Basecamp
   module Webhooks
     # Receives and routes webhook events from Basecamp.
     # Framework-agnostic: works with raw body strings and a header accessor.
+    #
+    # Basecamp does not sign deliveries (SPEC.md §15), so leave +secret+ unset
+    # for them: with one, every delivery straight from Basecamp is rejected. Set
+    # it only when a relay of your own signs each delivery.
     class Receiver
       DEFAULT_SIGNATURE_HEADER = "X-Basecamp-Signature"
       DEFAULT_DEDUP_WINDOW_SIZE = 1000

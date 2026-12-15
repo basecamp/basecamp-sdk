@@ -12,11 +12,16 @@ All SDK implementations enforce HTTPS for API communication with specific except
 |---------|---------------|---------------------|
 | Base URLs | Yes | Yes - for local dev/testing |
 | OAuth endpoints | Yes | Yes - for local OAuth testing |
-| Webhook payload URLs | Yes | **No** - webhooks are production-only |
 
 Localhost is defined as: `localhost`, any `*.localhost` subdomain (RFC 6761), `127.0.0.1`, or the IPv6 loopback `::1` (also accepted in its bracketed URL form `[::1]`). Host matching is case-insensitive.
 
-**Rationale**: Base URLs and OAuth endpoints may use localhost during development. Webhook payload URLs never allow localhost because webhooks are a server-to-server feature that only makes sense in production contexts.
+**Rationale**: Base URLs and OAuth endpoints may use localhost during development.
+
+**Webhook payload URLs** are Basecamp's to check, not the SDK's: Basecamp refuses a `payload_url` that is not HTTPS when a webhook is created or updated. Of the SDKs, only Go's hand-written `Webhooks().Create`/`Update` check it first, and only its scheme (no localhost refusal); the rest send it as given.
+
+### Webhook Deliveries
+
+Basecamp does not sign webhook deliveries: they carry no `X-Basecamp-Signature` header, and a webhook has no secret. The HMAC verifiers and receivers the SDKs ship check a signature that only a relay of your own would add, and a receiver given a secret rejects every delivery straight from Basecamp. Authenticate deliveries by an unguessable token in the `payload_url`, and treat a delivery's body as a hint to re-read through the API. SPEC.md §15 has the details.
 
 ### Credential Protection
 
@@ -132,10 +137,13 @@ state = Basecamp::Oauth::Pkce.generate_state
 
 ```kotlin
 // Kotlin
-val pkce = Pkce.generate()
+import com.basecamp.sdk.oauth.generatePkce
+import com.basecamp.sdk.oauth.generateState
+
+val pkce = generatePkce()
 // pkce.verifier, pkce.challenge
 
-val state = Pkce.generateState()
+val state = generateState()
 ```
 
 ```python
@@ -230,7 +238,7 @@ transports. Everywhere else the 401 is surfaced to the caller:
 
 | SDK | 401 behavior |
 |-----|--------------|
-| Go — hand-written `pkg/basecamp` | Refresh via `AuthManager`, then a single retry (`client.go`) |
+| Go — hand-written `pkg/basecamp` | The raw `Get`/`Post`/`Put`/`Delete` methods, with no executor set, refresh via `AuthManager` and retry once (`client.go`); a `NewDefaultExecutor` whose token provider is an `AuthManager` refreshes and replays once (`executor.go`), for every call it carries. The typed services (`account.Todos().Get`, ...) on the default transport do **not** refresh on a 401: they rely on `AuthManager`'s proactive refresh, 5 minutes before expiry, and return the 401 as an `auth` `*Error` |
 | Go — generated `pkg/generated` operations | **No reactive refresh.** `AuthTransport` obtains a token proactively per request via `TokenProvider.AccessToken`. A 401 is **not** returned as an error by the `*WithResponse` variants: they populate `response.JSON401` and return `(response, nil)`, so a caller checking only `err` would read the request as successful. Check `JSON401` (or the status code) explicitly. The `ParseHTTPError` helper is what maps a 401 to `AuthError` |
 | Ruby | Refresh, then a single retry (`http.rb`), on the raw upload path (`single_request_raw`, used by `post_raw`/`put_raw`) as well; the replay reopens the body from its first byte |
 | Python (sync **and** async) | Refresh, then a single retry (`_http.py`, `_async_http.py`) |
