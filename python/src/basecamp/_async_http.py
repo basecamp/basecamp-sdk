@@ -12,6 +12,7 @@ from basecamp._executor_http import build_api_url, retry_policy_for
 from basecamp._version import API_VERSION, VERSION
 from basecamp.config import policy_backoff, saturating_backoff
 from basecamp.errors import (
+    RETRY_AFTER_CEILING_SECONDS,
     ApiError,
     AuthError,
     BasecampError,
@@ -392,6 +393,10 @@ class AsyncHttpClient:
             if error is not None:
                 if not self._is_retryable_error(error, operation, retry_on=retry_on):
                     raise error
+                # A Retry-After past the ceiling is not waited out: the response
+                # comes back as its error, carrying the server's value.
+                if error.retry_after is not None and error.retry_after > RETRY_AFTER_CEILING_SECONDS:
+                    raise error
                 last_error = error
                 if attempt >= max_attempts:
                     break
@@ -600,8 +605,9 @@ class AsyncHttpClient:
     def _calculate_delay(
         self, attempt: int, server_retry_after: int | None = None, policy: RetryPolicy | None = None
     ) -> float:
-        # Retry-After is server-directed and exempt from the ceiling (SPEC
-        # section 7); only the locally-computed term saturates.
+        # Retry-After is server-directed and exempt from the backoff ceiling
+        # (SPEC section 7); the loop never gets here with one past
+        # RETRY_AFTER_CEILING_SECONDS. Only the locally-computed term saturates.
         if server_retry_after and server_retry_after > 0:
             return float(server_retry_after)
         # An executor request's own delay and curve (SPEC section 13).
