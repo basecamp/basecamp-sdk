@@ -179,7 +179,11 @@ page at a time" below).
 methods and their `…WithResponse` twins.
 
 **Swift:** a type of your own that conforms to `MyAssignmentsServiceProtocol`
-must add the new requirements, or also adopt `BasecampFake`.
+must add the new requirements, or also adopt `BasecampFake`. `RecordingType`
+moves to a shared-model module of its own, `BasecampSharedRecordingType`, since
+the by-project lists use it too. Code that imports `Basecamp` or a service product
+is unaffected; only a name qualified with its old module,
+`BasecampSharedRecordingParent.RecordingType`, has to change.
 
 # v0.48.0
 

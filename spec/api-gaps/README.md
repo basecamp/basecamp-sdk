@@ -25,7 +25,7 @@ making the absorption journey publicly auditable.
    a contract from an open BC3 PR: the status says what the SDK has done,
    and the entry's `bc3_pr` and its "What's missing" section say the routes
    answer 404 until that PR deploys ([first-party-endpoints](first-party-endpoints.md)
-   and [my-tasks-by-project](my-tasks-by-project.md) are such entries).
+   is the one such entry).
 4. **Archive**: entries more than a year past `absorbed-in-sdk` may be moved
    to `archive/` for tidiness; they remain readable as historical record.
 
@@ -106,7 +106,7 @@ making the absorption journey publicly auditable.
 | [recording-menu-permissions](recording-menu-permissions.md) | absorbed-in-sdk | master | low |
 | [search-custom-date-range](search-custom-date-range.md) | absorbed-in-sdk | master | low |
 | [first-party-endpoints](first-party-endpoints.md) | absorbed-in-sdk | n/a | medium |
-| [my-tasks-by-project](my-tasks-by-project.md) | absorbed-in-sdk | n/a | high |
+| [my-tasks-by-project](my-tasks-by-project.md) | absorbed-in-sdk | master | high |
 | [todo-repetition-schedule](todo-repetition-schedule.md) | absorbed-in-sdk | n/a | high |
 | [upcoming-schedule-highlighted](upcoming-schedule-highlighted.md) | absorbed-in-sdk | n/a | medium |
 | [person-rich-avatar](person-rich-avatar.md) | no-json-contract | n/a | medium |

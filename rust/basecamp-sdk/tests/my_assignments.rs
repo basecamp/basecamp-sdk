@@ -19,6 +19,12 @@ const BY_PROJECT: &str = include_str!("../../../spec/fixtures/my_assignments/by_
 const NEXT_PAGE: &str =
     include_str!("../../../spec/fixtures/my_assignments/by_project_next_page.json");
 const OVERDUE: &str = include_str!("../../../spec/fixtures/my_assignments/overdue_assignings.json");
+const BY_PROJECT_CARDS: &str =
+    include_str!("../../../spec/fixtures/my_assignments/by_project_cards.json");
+const ASSIGNINGS_CARDS: &str =
+    include_str!("../../../spec/fixtures/my_assignments/assignings_by_project_cards.json");
+const OVERDUE_STEPS: &str =
+    include_str!("../../../spec/fixtures/my_assignments/overdue_assignings_steps.json");
 
 /// A cursor with the escaped characters a decode and a rebuild would change.
 const CURSOR: &str = "eyJwYWdlIjoyfQ%2B%2F%3D%3D";
@@ -193,4 +199,105 @@ async fn by_project_maps_403() {
         .await
         .unwrap_err();
     assert_eq!(error.code(), ErrorCode::Forbidden);
+}
+
+async fn one_page(at: &'static str, body: Value) -> MockServer {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path(at))
+        .respond_with(ResponseTemplate::new(200).set_body_json(body))
+        .mount(&server)
+        .await;
+    server
+}
+
+/// Cards and steps as bc3's shared assignable view sends them: the card table lists keep
+/// their types, an on hold section keeps its own id with its column's URL, a step rides in
+/// its card's or to-do's children, and a card listed only for its step can have no assignees.
+#[tokio::test]
+async fn by_project_lists_decode_cards_and_steps() {
+    let server = one_page(
+        "/999/my/assignments/buckets.json",
+        fixture(BY_PROJECT_CARDS),
+    )
+    .await;
+    let client = account(&server);
+    let mine = client
+        .my_assignments()
+        .list_my_assignments_by_project()
+        .await
+        .unwrap();
+    let lists = &mine[0].lists;
+    assert_eq!(
+        lists.iter().map(|l| l.r#type.clone()).collect::<Vec<_>>(),
+        [
+            RecordingType::KanbanTriage,
+            RecordingType::KanbanColumn,
+            RecordingType::KanbanOnHold,
+            RecordingType::Todoset,
+            RecordingType::Todolist,
+        ]
+    );
+    let (column, on_hold) = (&lists[1], &lists[2]);
+    assert_ne!(on_hold.id, column.id);
+    assert_eq!(on_hold.app_url, column.app_url);
+    assert_eq!(
+        on_hold.assignments[0].parent.as_ref().unwrap().id,
+        on_hold.id
+    );
+
+    let card = &column.assignments[0];
+    assert_eq!(card.r#type.as_deref(), Some("card"));
+    let step = &card.children.as_ref().unwrap()[0];
+    assert_eq!(step.r#type.as_deref(), Some("step"));
+    assert_eq!(step.parent.as_ref().unwrap().id, card.id);
+    assert_eq!(step.due_on.as_ref().unwrap().to_string(), "2026-12-16");
+    assert_eq!(
+        step.app_url.as_deref().unwrap(),
+        format!(
+            "{}#__recording_1069480922",
+            card.app_url.as_deref().unwrap()
+        )
+    );
+
+    let todo = &lists[4].assignments[0];
+    let todo_step = &todo.children.as_ref().unwrap()[0];
+    assert_eq!(todo_step.r#type.as_deref(), Some("step"));
+    assert_ne!(
+        todo.assignees.as_ref().unwrap()[0].id,
+        todo_step.assignees.as_ref().unwrap()[0].id
+    );
+
+    let server = one_page("/999/my/assignings/buckets.json", fixture(ASSIGNINGS_CARDS)).await;
+    let client = account(&server);
+    let assigned = client
+        .my_assignments()
+        .list_my_assignings_by_project()
+        .await
+        .unwrap();
+    let lists = &assigned[0].lists;
+    assert_eq!(lists[0].r#type, RecordingType::KanbanNotNowColumn);
+    let unassigned = &lists[1].assignments[0];
+    assert_eq!(unassigned.assignees.as_ref().unwrap().len(), 0);
+    assert_eq!(
+        unassigned.children.as_ref().unwrap()[0].r#type.as_deref(),
+        Some("step")
+    );
+
+    let server = one_page("/999/my/assignings/overdue.json", fixture(OVERDUE_STEPS)).await;
+    let client = account(&server);
+    let overdue = client
+        .my_assignments()
+        .list_my_overdue_assignings()
+        .await
+        .unwrap();
+    assert_eq!(
+        overdue
+            .iter()
+            .map(|a| a.r#type.as_deref().unwrap())
+            .collect::<Vec<_>>(),
+        ["step", "card"]
+    );
+    assert_eq!(overdue[0].parent.as_ref().unwrap().id, 1_069_480_921);
+    assert!(overdue[0].children.as_ref().unwrap().is_empty());
 }

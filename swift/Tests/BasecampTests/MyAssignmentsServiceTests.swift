@@ -78,6 +78,52 @@ final class MyAssignmentsServiceTests: XCTestCase {
             sent(transport).last, "/999999999/my/assignments/buckets.json?page=\(Self.cursor)")
     }
 
+    /// Cards and steps as bc3's shared assignable view sends them: the card
+    /// table lists keep their types, an on hold section keeps its own id with
+    /// its column's URL, a step rides in its card's or to-do's children, and a
+    /// card listed only for its step can have no assignees.
+    func testByProjectListsDecodeCardsAndSteps() async throws {
+        let mine = try await makeTestAccountClient(transport: twoPages(
+            Self.cursor, try fixture("by_project_cards"), Data("[]".utf8)
+        )).myAssignments.listMyAssignmentsByProjectPage()
+        let lists = mine.items[0].lists
+        XCTAssertEqual(
+            lists.map { $0.type }, [.kanbanTriage, .kanbanColumn, .kanbanOnHold, .todoset, .todolist])
+        XCTAssertTrue(lists.allSatisfy { $0.type.isKnown })
+
+        let column = lists[1], onHold = lists[2]
+        XCTAssertNotEqual(onHold.id, column.id)
+        XCTAssertEqual(onHold.appUrl, column.appUrl)
+        XCTAssertEqual(onHold.assignments[0].parent?.id, onHold.id)
+
+        let card = column.assignments[0]
+        XCTAssertEqual(card.type, "card")
+        let step = try XCTUnwrap(card.children?.first)
+        XCTAssertEqual(step.type, "step")
+        XCTAssertEqual(step.parent?.id, card.id)
+        XCTAssertEqual(step.dueOn?.description, "2026-12-16")
+        XCTAssertEqual(step.appUrl, (card.appUrl ?? "") + "#__recording_1069480922")
+
+        let todo = lists[4].assignments[0]
+        XCTAssertEqual(todo.children?.map { $0.type }, ["step"])
+        XCTAssertNotEqual(todo.assignees?.first?.id, todo.children?.first?.assignees?.first?.id)
+
+        let assigned = try await makeTestAccountClient(transport: twoPages(
+            Self.cursor, try fixture("assignings_by_project_cards"), Data("[]".utf8)
+        )).myAssignments.listMyAssigningsByProjectPage()
+        XCTAssertEqual(assigned.items[0].lists.map { $0.type }, [.kanbanNotNowColumn, .kanbanColumn])
+        let unassigned = assigned.items[0].lists[1].assignments[0]
+        XCTAssertEqual(unassigned.assignees?.count, 0)
+        XCTAssertEqual(unassigned.children?.map { $0.type }, ["step"])
+
+        let overdue = try await makeTestAccountClient(transport: twoPages(
+            Self.cursor, try fixture("overdue_assignings_steps"), Data("[]".utf8)
+        )).myAssignments.listMyOverdueAssigningsPage()
+        XCTAssertEqual(overdue.items.map { $0.type }, ["step", "card"])
+        XCTAssertEqual(overdue.items[0].parent?.id, 1069480921)
+        XCTAssertEqual(overdue.items[0].children?.count, 0)
+    }
+
     func testOverdueAssigningsFollowTheCursor() async throws {
         let transport = twoPages(
             Self.cursor, try fixture("overdue_assignings"), Data(#"[{"id":2}]"#.utf8))

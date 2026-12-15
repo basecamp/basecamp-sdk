@@ -97,6 +97,24 @@ targets:
   - id: my-overdue-assignings
     operation: ListMyOverdueAssignings
     fixture: my_assignments/overdue_assignings.json
+  # Cards and steps, as bc3's shared assignable view serves them (doc/api's
+  # examples hold only to-dos): every kind of card table list, an on hold
+  # section whose app_url is its column's, a card or to-do listed for a step
+  # in its children, a card with no assignees, and a step standing alone in the
+  # overdue list.
+  - id: my-assignments-by-project-cards
+    operation: ListMyAssignmentsByProject
+    fixture: my_assignments/by_project_cards.json
+  - id: my-assignings-by-project-cards
+    operation: ListMyAssigningsByProject
+    fixture: my_assignments/assignings_by_project_cards.json
+  - id: my-overdue-assignings-steps
+    operation: ListMyOverdueAssignings
+    fixture: my_assignments/overdue_assignings_steps.json
+  - id: my-assignment-project-list-on-hold
+    fixture: my_assignments/by_project_cards.json
+    pointer: "/0/lists/2"
+    schema: MyAssignmentProjectList
   - id: my-assignment-project
     fixture: my_assignments/by_project.json
     pointer: "/0"

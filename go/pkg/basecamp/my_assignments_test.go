@@ -317,3 +317,75 @@ func TestMyAssignmentsService_ListsMapNotFound(t *testing.T) {
 		}
 	}
 }
+
+// Cards and steps come through as bc3's shared assignable view sends them: the
+// card table lists keep their types, an on hold section keeps its own ID with
+// its column's URL, a step rides in its card's or to-do's children, and a card
+// listed only for its step can have no assignees.
+func TestMyAssignmentsService_ByProjectCardsAndSteps(t *testing.T) {
+	serve := func(path, fixture string) *MyAssignmentsService {
+		body := myAssignmentsFixture(t, fixture)
+		return testMyAssignmentsServer(t, func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path != path {
+				w.WriteHeader(http.StatusNotFound)
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write(body)
+		})
+	}
+
+	mine, err := serve("/99999/my/assignments/buckets.json", "by_project_cards.json").
+		AssignmentsByProject(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lists := mine.Projects[0].Lists
+	var types []RecordingType
+	for _, list := range lists {
+		types = append(types, list.Type)
+	}
+	if want := []RecordingType{RecordingTypeKanbanTriage, RecordingTypeKanbanColumn, RecordingTypeKanbanOnHold, RecordingTypeTodoset, RecordingTypeTodolist}; !reflect.DeepEqual(types, want) {
+		t.Errorf("list types = %v, want %v", types, want)
+	}
+	column, onHold := lists[1], lists[2]
+	if onHold.ID == column.ID || onHold.AppURL != column.AppURL || onHold.Assignments[0].Parent.ID != onHold.ID {
+		t.Errorf("on hold section = %+v, column = %+v", onHold, column)
+	}
+	card := column.Assignments[0]
+	if card.Type != "card" || len(card.Children) != 1 {
+		t.Fatalf("card = %+v", card)
+	}
+	if step := card.Children[0]; step.Type != "step" || step.Parent.ID != card.ID || step.DueOn != "2026-12-16" ||
+		step.AppURL != card.AppURL+"#__recording_1069480922" || len(step.Assignees) != 1 {
+		t.Errorf("card step = %+v", step)
+	}
+	if todo := lists[4].Assignments[0]; len(todo.Children) != 1 || todo.Children[0].Type != "step" || todo.Children[0].Parent.ID != todo.ID ||
+		todo.Assignees[0].ID == todo.Children[0].Assignees[0].ID {
+		t.Errorf("to-do listed for its step = %+v", todo)
+	}
+
+	assigned, err := serve("/99999/my/assignings/buckets.json", "assignings_by_project_cards.json").
+		AssigningsByProject(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if list := assigned.Projects[0].Lists[0]; list.Type != RecordingTypeKanbanNotNowColumn {
+		t.Errorf("first assigned list type = %q", list.Type)
+	}
+	if card := assigned.Projects[0].Lists[1].Assignments[0]; len(card.Assignees) != 0 || len(card.Children) != 1 || card.Children[0].Type != "step" {
+		t.Errorf("card listed for its step = %+v", card)
+	}
+
+	overdue, err := serve("/99999/my/assignings/overdue.json", "overdue_assignings_steps.json").
+		OverdueAssignings(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if step := overdue.Assignments[0]; step.Type != "step" || step.Parent.ID != 1069480921 || len(step.Children) != 0 || step.DueOn != "2026-12-01" {
+		t.Errorf("overdue step = %+v", step)
+	}
+	if card := overdue.Assignments[1]; card.Type != "card" {
+		t.Errorf("overdue card = %+v", card)
+	}
+}

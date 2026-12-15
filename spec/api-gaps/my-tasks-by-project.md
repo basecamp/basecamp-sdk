@@ -13,7 +13,7 @@ smithy_refs:
   - "MyAssignmentProject structure"
   - "MyAssignmentProjectList structure"
 bc3_refs:
-  introduced_in: "BC3 #14782 (read at 2c73ae8b) and #14807, stacked on it (read at f9db4e73); both open"
+  introduced_in: "BC3 #14782 (read at 2c73ae8b, merged as d06fedf8) and #14807, stacked on it (read at f9db4e73, merged at d30a4f9e as 852a8b03); both deployed to production in 71e58681 on 2026-12-15"
   routes:
     - GET /:account_id/my/assignments/buckets.json
     - GET /:account_id/my/assignings/buckets.json
@@ -37,12 +37,14 @@ bc3_refs:
 
 ## What's missing
 
-Absorbed ahead of bc3: the SDK models these operations against two open PRs,
+The SDK modeled these operations against two PRs while they were open,
 BC3 **#14782** (read at `2c73ae8b`) and **#14807**, stacked on it (read at
-`f9db4e73`). The four new routes answer 404 until those PRs deploy. The fifth
-operation reads a route bc3 already serves, which ignores `page` until then.
-The provenance pin is not moved for them here; it moves at the next sync past
-their merges.
+`f9db4e73`). #14782 merged as `d06fedf8` and #14807 as `852a8b03`, and both
+reached production in `71e58681` on 2026-12-15. Between the heads read and the
+merges, nothing changed in the controllers, presenters, views or
+`doc/api/sections/my_assignments.md` that serve them. The provenance pin is not
+moved for them here; it moves at the next sync past their merges, which also
+deletes the four route allowlist entries this registers.
 
 What the PRs add:
 
