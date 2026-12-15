@@ -7706,6 +7706,15 @@
             "format": "date",
             "type": "string"
           }
+        },
+        {
+          "name": "time_zone",
+          "in": "query",
+          "description": "IANA zone name (`America/Los_Angeles`) whose midnights bound the window; UTC when absent, 400 when unknown. Response times stay UTC.",
+          "schema": {
+            "description": "IANA zone name (`America/Los_Angeles`) whose midnights bound the window; UTC when absent, 400 when unknown. Response times stay UTC.",
+            "type": "string"
+          }
         }
       ]
     },
@@ -9235,6 +9244,15 @@
           "schema": {
             "description": "Inclusive last day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.",
             "format": "date",
+            "type": "string"
+          }
+        },
+        {
+          "name": "time_zone",
+          "in": "query",
+          "description": "IANA zone name (`America/Los_Angeles`) whose midnights bound the window; UTC when absent, 400 when unknown. Response times stay UTC.",
+          "schema": {
+            "description": "IANA zone name (`America/Los_Angeles`) whose midnights bound the window; UTC when absent, 400 when unknown. Response times stay UTC.",
             "type": "string"
           }
         }

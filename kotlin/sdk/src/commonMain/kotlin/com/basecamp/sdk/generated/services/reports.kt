@@ -41,9 +41,10 @@ interface ReportsApi {
      * Get the current user's own upcoming schedule: the same report as
      * @param windowStartsOn Inclusive first day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.
      * @param windowEndsOn Inclusive last day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.
+     * @param options Optional query parameters and pagination control
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun myUpcomingSchedule(windowStartsOn: String, windowEndsOn: String, requestOptions: RequestOptions = RequestOptions.Default): GetMyUpcomingScheduleResponseContent =
+    suspend fun myUpcomingSchedule(windowStartsOn: String, windowEndsOn: String, options: GetMyUpcomingScheduleOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): GetMyUpcomingScheduleResponseContent =
         throw NotImplementedError("ReportsApi.myUpcomingSchedule is not faked: override it in your fake")
 
     /**
@@ -91,9 +92,10 @@ interface ReportsApi {
      * Get upcoming schedule entries and assignable items within a date window.
      * @param windowStartsOn Inclusive first day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.
      * @param windowEndsOn Inclusive last day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.
+     * @param options Optional query parameters and pagination control
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    suspend fun upcoming(windowStartsOn: String, windowEndsOn: String, requestOptions: RequestOptions = RequestOptions.Default): GetUpcomingScheduleResponseContent =
+    suspend fun upcoming(windowStartsOn: String, windowEndsOn: String, options: GetUpcomingScheduleOptions? = null, requestOptions: RequestOptions = RequestOptions.Default): GetUpcomingScheduleResponseContent =
         throw NotImplementedError("ReportsApi.upcoming is not faked: override it in your fake")
 
     /**
@@ -168,9 +170,10 @@ open class ReportsService(client: AccountClient) : BaseService(client), ReportsA
      * Get the current user's own upcoming schedule: the same report as
      * @param windowStartsOn Inclusive first day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.
      * @param windowEndsOn Inclusive last day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.
+     * @param options Optional query parameters and pagination control
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    final override suspend fun myUpcomingSchedule(windowStartsOn: String, windowEndsOn: String, requestOptions: RequestOptions): GetMyUpcomingScheduleResponseContent {
+    final override suspend fun myUpcomingSchedule(windowStartsOn: String, windowEndsOn: String, options: GetMyUpcomingScheduleOptions?, requestOptions: RequestOptions): GetMyUpcomingScheduleResponseContent {
         val info = OperationInfo(
             service = "Reports",
             operation = "GetMyUpcomingSchedule",
@@ -182,6 +185,7 @@ open class ReportsService(client: AccountClient) : BaseService(client), ReportsA
         val qs = buildQueryString(
             "window_starts_on" to windowStartsOn,
             "window_ends_on" to windowEndsOn,
+            "time_zone" to options?.timeZone,
         )
         return request(info, requestOptions, {
             httpGet("/my/schedules/upcoming.json" + qs, operationName = info.operation)
@@ -267,9 +271,10 @@ open class ReportsService(client: AccountClient) : BaseService(client), ReportsA
      * Get upcoming schedule entries and assignable items within a date window.
      * @param windowStartsOn Inclusive first day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.
      * @param windowEndsOn Inclusive last day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.
+     * @param options Optional query parameters and pagination control
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
-    final override suspend fun upcoming(windowStartsOn: String, windowEndsOn: String, requestOptions: RequestOptions): GetUpcomingScheduleResponseContent {
+    final override suspend fun upcoming(windowStartsOn: String, windowEndsOn: String, options: GetUpcomingScheduleOptions?, requestOptions: RequestOptions): GetUpcomingScheduleResponseContent {
         val info = OperationInfo(
             service = "Reports",
             operation = "GetUpcomingSchedule",
@@ -281,6 +286,7 @@ open class ReportsService(client: AccountClient) : BaseService(client), ReportsA
         val qs = buildQueryString(
             "window_starts_on" to windowStartsOn,
             "window_ends_on" to windowEndsOn,
+            "time_zone" to options?.timeZone,
         )
         return request(info, requestOptions, {
             httpGet("/reports/schedules/upcoming.json" + qs, operationName = info.operation)

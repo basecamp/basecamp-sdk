@@ -10,11 +10,12 @@ module Basecamp
       # Get the current user's own upcoming schedule: the same report as
       # @param window_starts_on [String] Inclusive first day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.
       # @param window_ends_on [String] Inclusive last day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.
+      # @param time_zone [String, nil] IANA zone name (`America/Los_Angeles`) whose midnights bound the window; UTC when absent, 400 when unknown. Response times stay UTC.
       # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
-      def get_my_upcoming_schedule(window_starts_on:, window_ends_on:, request_options: nil)
+      def get_my_upcoming_schedule(window_starts_on:, window_ends_on:, time_zone: nil, request_options: nil)
         with_operation(service: "reports", operation: "get_my_upcoming_schedule", is_mutation: false) do
-          http_get("/my/schedules/upcoming.json", params: compact_query_params(window_starts_on: window_starts_on, window_ends_on: window_ends_on), operation: "GetMyUpcomingSchedule", request_options: request_options).json(operation: "GetMyUpcomingSchedule")
+          http_get("/my/schedules/upcoming.json", params: compact_query_params(window_starts_on: window_starts_on, window_ends_on: window_ends_on, time_zone: time_zone), operation: "GetMyUpcomingSchedule", request_options: request_options).json(operation: "GetMyUpcomingSchedule")
         end
       end
 
@@ -52,11 +53,12 @@ module Basecamp
       # Get upcoming schedule entries and assignable items within a date window.
       # @param window_starts_on [String] Inclusive first day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.
       # @param window_ends_on [String] Inclusive last day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.
+      # @param time_zone [String, nil] IANA zone name (`America/Los_Angeles`) whose midnights bound the window; UTC when absent, 400 when unknown. Response times stay UTC.
       # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
-      def upcoming(window_starts_on:, window_ends_on:, request_options: nil)
+      def upcoming(window_starts_on:, window_ends_on:, time_zone: nil, request_options: nil)
         with_operation(service: "reports", operation: "upcoming", is_mutation: false) do
-          http_get("/reports/schedules/upcoming.json", params: compact_query_params(window_starts_on: window_starts_on, window_ends_on: window_ends_on), operation: "GetUpcomingSchedule", request_options: request_options).json(operation: "GetUpcomingSchedule")
+          http_get("/reports/schedules/upcoming.json", params: compact_query_params(window_starts_on: window_starts_on, window_ends_on: window_ends_on, time_zone: time_zone), operation: "GetUpcomingSchedule", request_options: request_options).json(operation: "GetUpcomingSchedule")
         end
       end
 

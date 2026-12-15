@@ -1481,6 +1481,13 @@ data class MoveRecordingBody(
     val parentId: Long? = null
 )
 
+/** Options for GetMyUpcomingSchedule. */
+data class GetMyUpcomingScheduleOptions(
+    /** IANA zone name (`America/Los_Angeles`) whose midnights bound the window; UTC when absent, 400 when unknown. Response times stay UTC. */
+    val timeZone: String? = null
+) {
+}
+
 /** Options for GetProgressReport. */
 data class GetProgressReportOptions(
     /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
@@ -1494,6 +1501,13 @@ data class GetProgressReportOptions(
 data class GetProgressReportPageOptions(
     /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
     val page: Long? = null
+) {
+}
+
+/** Options for GetUpcomingSchedule. */
+data class GetUpcomingScheduleOptions(
+    /** IANA zone name (`America/Los_Angeles`) whose midnights bound the window; UTC when absent, 400 when unknown. Response times stay UTC. */
+    val timeZone: String? = null
 ) {
 }
 

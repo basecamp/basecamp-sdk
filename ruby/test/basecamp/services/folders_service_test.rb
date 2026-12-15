@@ -24,7 +24,8 @@ class FoldersServiceTest < Minitest::Test
       "gauges_url" => nil,
       "color" => nil,
       "image_url" => nil,
-      "url" => "https://3.basecampapi.com/12345/stacks/#{id}.json"
+      "url" => "https://3.basecampapi.com/12345/stacks/#{id}.json",
+      "gauges_app_url" => nil
     }
   end
 
@@ -65,6 +66,16 @@ class FoldersServiceTest < Minitest::Test
     assert_equal "Stack", result[0]["type"]
     assert_equal [ 201, 202 ], result[0]["bucket_ids"]
     assert_not result[0].key?("projects")
+  end
+
+  def test_list_folders_carries_both_gauges_links
+    gauged = sample_folder(id: 1).merge("gauges_url" => "https://3.basecampapi.com/12345/reports/gauges.json?bucket_ids%5B%5D=201&bucket_ids%5B%5D=202", "gauges_app_url" => "https://3.basecamp.com/12345/reports/gauges?bucket_ids%5B%5D=201&bucket_ids%5B%5D=202")
+    stub_get("/12345/stacks.json", response_body: [ gauged ])
+
+    folder = @account.folders.list_folders.first
+
+    assert_equal "https://3.basecampapi.com/12345/reports/gauges.json?bucket_ids%5B%5D=201&bucket_ids%5B%5D=202", folder["gauges_url"]
+    assert_equal "https://3.basecamp.com/12345/reports/gauges?bucket_ids%5B%5D=201&bucket_ids%5B%5D=202", folder["gauges_app_url"]
   end
 
   def test_list_folders_decodes_the_always_present_nullable_fields

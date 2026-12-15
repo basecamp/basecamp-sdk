@@ -27,6 +27,7 @@ def _folder(folder_id: int, name: str = "Client work") -> dict:
         "color": None,
         "image_url": None,
         "url": f"{BASE}/stacks/{folder_id}.json",
+        "gauges_app_url": None,
     }
 
 
@@ -72,6 +73,26 @@ class TestListFolders:
         assert result[0]["type"] == "Stack"
         assert result[0]["bucket_ids"] == [201, 202]
         assert "projects" not in result[0]
+
+    @respx.mock
+    def test_carries_both_gauges_links(self):
+        gauged = {
+            **_folder(1),
+            "gauges_url": "https://3.basecampapi.com/12345/reports/gauges.json?bucket_ids%5B%5D=201&bucket_ids%5B%5D=202",
+            "gauges_app_url": "https://3.basecamp.com/12345/reports/gauges?bucket_ids%5B%5D=201&bucket_ids%5B%5D=202",
+        }
+        respx.get(f"{BASE}/stacks.json").mock(return_value=httpx.Response(200, json=[gauged]))
+
+        folder = _folders().list_folders()[0]
+
+        assert (
+            folder["gauges_url"]
+            == "https://3.basecampapi.com/12345/reports/gauges.json?bucket_ids%5B%5D=201&bucket_ids%5B%5D=202"
+        )
+        assert (
+            folder["gauges_app_url"]
+            == "https://3.basecamp.com/12345/reports/gauges?bucket_ids%5B%5D=201&bucket_ids%5B%5D=202"
+        )
 
     @respx.mock
     def test_decodes_the_always_present_nullable_fields(self):

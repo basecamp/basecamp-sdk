@@ -12627,6 +12627,16 @@ structure GetUpcomingScheduleInput {
   @required
   @httpQuery("window_ends_on")
   window_ends_on: ISO8601Date
+
+  // bc3 zones only the window's selection: the window runs from the zone's
+  // midnight on window_starts_on to the end of window_ends_on in that zone, and
+  // everything the response carries is still rendered in UTC. Without it the
+  // window is cut at UTC midnights, so a caller behind UTC loses timed events
+  // late on the last local day. Optional and additive on the wire.
+
+  /// IANA zone name (`America/Los_Angeles`) whose midnights bound the window; UTC when absent, 400 when unknown. Response times stay UTC.
+  @httpQuery("time_zone")
+  time_zone: String
 }
 
 structure GetUpcomingScheduleOutput {
@@ -12676,6 +12686,16 @@ structure GetMyUpcomingScheduleInput {
   @required
   @httpQuery("window_ends_on")
   window_ends_on: ISO8601Date
+
+  // bc3 zones only the window's selection: the window runs from the zone's
+  // midnight on window_starts_on to the end of window_ends_on in that zone, and
+  // everything the response carries is still rendered in UTC. Without it the
+  // window is cut at UTC midnights, so a caller behind UTC loses timed events
+  // late on the last local day. Optional and additive on the wire.
+
+  /// IANA zone name (`America/Los_Angeles`) whose midnights bound the window; UTC when absent, 400 when unknown. Response times stay UTC.
+  @httpQuery("time_zone")
+  time_zone: String
 }
 
 /// Identical to GetUpcomingScheduleOutput, member for member.
@@ -17202,11 +17222,11 @@ structure Folder {
   @basecampLink(kind: "Star")
   star_url: String
 
-  /// Gauges URL covering this folder's projects; always emitted, `null` when
-  /// none of them is gauged. `@required` models the presence — the nullability
-  /// is layered on in the OpenAPI (smithy-build.json jsonAdd -> type:
-  /// ["string","null"]), so Go types it *string because the value is nullable,
-  /// not because the key is optional.
+  /// The API's gauges list for this folder's projects (ListGauges, filtered by
+  /// `bucket_ids`); always emitted, `null` when none of them is gauged.
+  /// `@required` models the presence — the nullability is layered on in the
+  /// OpenAPI (smithy-build.json jsonAdd -> type: ["string","null"]), so Go types
+  /// it *string because the value is nullable, not because the key is optional.
   @required
   gauges_url: String
 
@@ -17228,6 +17248,13 @@ structure Folder {
   /// GetHome's `stacks` carry it; ListFolders and the single-folder operations
   /// omit it.
   bookmarked: Boolean
+
+  /// The same gauges as gauges_url, as a web page (Mission Control) on the web
+  /// host, for a person to open; `null` when `gauges_url` is. Optional, unlike
+  /// gauges_url, so a server from before bc3 sent it still reads: absent and
+  /// `null` both mean there is no page to open. Last in the shape so Kotlin's
+  /// positional constructor arguments keep their places.
+  gauges_app_url: String
 }
 
 /// One folder plus the projects grouped inside it, as get/create/update return it.
@@ -17263,10 +17290,11 @@ structure FolderWithProjects {
   @basecampLink(kind: "Star")
   star_url: String
 
-  /// Gauges URL covering this folder's projects; always emitted, `null` when
-  /// none of them is gauged. Required-and-nullable (see Folder.gauges_url).
+  /// The API's gauges list for this folder's projects; always emitted, `null`
+  /// when none of them is gauged. Required-and-nullable (see Folder.gauges_url).
   @required
   gauges_url: String
+
 
   /// The viewer's colour customization for this folder; always emitted, `null`
   /// when unset. Required-and-nullable.
@@ -17285,6 +17313,10 @@ structure FolderWithProjects {
   /// an empty folder.
   @required
   projects: ProjectList
+
+  /// The same gauges as gauges_url, as a web page (Mission Control); `null`
+  /// when `gauges_url` is. Optional and last (see Folder.gauges_app_url).
+  gauges_app_url: String
 }
 
 // =============================================================================

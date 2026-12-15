@@ -10,6 +10,8 @@ import com.basecamp.sdk.UtcCalendarZone
 import com.basecamp.sdk.calendarZoneOrNull
 import com.basecamp.sdk.generated.models.UpcomingAssignable
 import com.basecamp.sdk.generated.models.UpcomingScheduleEntry
+import com.basecamp.sdk.generated.services.GetMyUpcomingScheduleOptions
+import com.basecamp.sdk.generated.services.GetUpcomingScheduleOptions
 import kotlin.time.Instant
 
 /**
@@ -66,7 +68,9 @@ data class MergedUpcomingSchedule(
  * (`America/Los_Angeles`) resolved from the platform's zone database, or UTC
  * when it is null. bc3's web calendar orders in the viewer's zone, and the
  * report carries none, so an app showing the schedule in the device's zone
- * passes that zone. It is never sent: it changes the order and nothing else.
+ * passes that zone. It is also sent on the read as `time_zone`, so bc3 bounds
+ * the window at that zone's midnights; the response's times stay UTC, and with
+ * no zone nothing is sent.
  *
  * Hand-written composition over the generated reads (AGENTS.md; SPEC.md §18):
  * each composite makes exactly one generated read, with the caller's request
@@ -91,7 +95,8 @@ class ReportsService(client: AccountClient) :
      * @param windowStartsOn Inclusive first day of the window, `YYYY-MM-DD`.
      * @param windowEndsOn Inclusive last day of the window, `YYYY-MM-DD`; the server's to judge.
      * @param timeZone The IANA zone name (`America/Los_Angeles`) the order reads
-     *   calendar dates in; null means UTC. Never sent on the wire.
+     *   calendar dates in, also sent as `time_zone` so bc3 bounds the window at
+     *   its midnights; null means UTC, and sends nothing.
      * @param requestOptions Passed through unchanged to the one read.
      * @throws BasecampException.Usage before any request when [windowStartsOn] is
      *   not a real `YYYY-MM-DD` calendar date, or [timeZone] is not an IANA zone
@@ -107,7 +112,7 @@ class ReportsService(client: AccountClient) :
     ): MergedUpcomingSchedule {
         val windowStart = parseWindowStart(windowStartsOn)
         val zone = resolveZone(timeZone)
-        val read = upcoming(windowStartsOn, windowEndsOn, requestOptions)
+        val read = upcoming(windowStartsOn, windowEndsOn, GetUpcomingScheduleOptions(timeZone), requestOptions)
         return merge(windowStart, zone, read.scheduleEntries, read.recurringScheduleEntryOccurrences, read.assignables)
     }
 
@@ -126,7 +131,8 @@ class ReportsService(client: AccountClient) :
      * @param windowStartsOn Inclusive first day of the window, `YYYY-MM-DD`.
      * @param windowEndsOn Inclusive last day of the window, `YYYY-MM-DD`; the server's to judge.
      * @param timeZone The IANA zone name (`America/Los_Angeles`) the order reads
-     *   calendar dates in; null means UTC. Never sent on the wire.
+     *   calendar dates in, also sent as `time_zone` so bc3 bounds the window at
+     *   its midnights; null means UTC, and sends nothing.
      * @param requestOptions Passed through unchanged to the one read.
      * @throws BasecampException.Usage before any request when [windowStartsOn] is
      *   not a real `YYYY-MM-DD` calendar date, or [timeZone] is not an IANA zone
@@ -142,7 +148,7 @@ class ReportsService(client: AccountClient) :
     ): MergedUpcomingSchedule {
         val windowStart = parseWindowStart(windowStartsOn)
         val zone = resolveZone(timeZone)
-        val read = myUpcomingSchedule(windowStartsOn, windowEndsOn, requestOptions)
+        val read = myUpcomingSchedule(windowStartsOn, windowEndsOn, GetMyUpcomingScheduleOptions(timeZone), requestOptions)
         return merge(windowStart, zone, read.scheduleEntries, read.recurringScheduleEntryOccurrences, read.assignables)
     }
 

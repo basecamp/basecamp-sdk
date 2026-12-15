@@ -16,8 +16,8 @@
 //! and reach the read as given, cache policy included (rule 7).
 
 pub use crate::generated::services::reports::{
-    GetAssignedTodosParams, GetOverdueTodosParams, GetPersonProgressParams,
-    GetProgressReportParams, ReportsService,
+    GetAssignedTodosParams, GetMyUpcomingScheduleParams, GetOverdueTodosParams,
+    GetPersonProgressParams, GetProgressReportParams, GetUpcomingScheduleParams, ReportsService,
 };
 
 use jiff::tz::TimeZone;
@@ -69,8 +69,9 @@ impl ReportsService<'_> {
     ///
     /// The zone is `time_zone`, an IANA zone name such as `"America/Los_Angeles"`, or
     /// UTC when it is `None`. Pass the zone the schedule is shown in (the device's, say)
-    /// to order the list as bc3's web calendar does for a viewer there. It is never sent:
-    /// it changes the order and nothing else. It is resolved from the platform's zone
+    /// to order the list as bc3's web calendar does for a viewer there. It is also sent on
+    /// the read as `time_zone`, so bc3 bounds the window at that zone's midnights (with
+    /// `None` nothing is sent); the response's times stay UTC. It is resolved from the platform's zone
     /// database (`/usr/share/zoneinfo` on Unix, a copy bundled into the binary on
     /// Windows and WebAssembly).
     ///
@@ -87,7 +88,12 @@ impl ReportsService<'_> {
     ) -> Result<MergedUpcomingSchedule, Error> {
         let starts_on = window_start(window_starts_on)?;
         let zone = zone(time_zone)?;
-        let read = self.upcoming(window_starts_on, window_ends_on).await?;
+        let params = GetUpcomingScheduleParams {
+            time_zone: time_zone.map(str::to_owned),
+        };
+        let read = self
+            .upcoming(window_starts_on, window_ends_on, &params)
+            .await?;
         merge(
             starts_on,
             &zone,
@@ -102,7 +108,8 @@ impl ReportsService<'_> {
     /// as [`upcoming_merged`](Self::upcoming_merged) does (bc3's
     /// `Recording::Scheduled#upcoming_first_key`, then position in the read). No
     /// deduplication: an element's identity is `id` with `starts_at`. `time_zone` is the
-    /// IANA zone the order reads calendar dates in, UTC when `None`, and is never sent.
+    /// IANA zone the order reads calendar dates in, UTC when `None`, and is sent on the
+    /// read as `time_zone` when given.
     /// A `window_starts_on` that is not `YYYY-MM-DD`, or a `time_zone` the zone database
     /// does not know, is a `usage` error before any request.
     pub async fn my_upcoming_schedule_merged(
@@ -113,8 +120,11 @@ impl ReportsService<'_> {
     ) -> Result<MergedUpcomingSchedule, Error> {
         let starts_on = window_start(window_starts_on)?;
         let zone = zone(time_zone)?;
+        let params = GetMyUpcomingScheduleParams {
+            time_zone: time_zone.map(str::to_owned),
+        };
         let read = self
-            .my_upcoming_schedule(window_starts_on, window_ends_on)
+            .my_upcoming_schedule(window_starts_on, window_ends_on, &params)
             .await?;
         merge(
             starts_on,

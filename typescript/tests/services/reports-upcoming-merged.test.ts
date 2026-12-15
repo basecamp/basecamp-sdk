@@ -182,7 +182,7 @@ describe("ReportsService merged upcoming schedule", () => {
     expect(order(plain.schedule_entries)).toBe("2/2,1/1");
   });
 
-  it("keys started-before-window and all-day midnight in the caller's zone, never sending it", async () => {
+  it("keys started-before-window and all-day midnight in the caller's zone, and sends the zone", async () => {
     serve(UPCOMING, zonedBody);
     serve(MY_UPCOMING, zonedBody);
 
@@ -202,12 +202,21 @@ describe("ReportsService merged upcoming schedule", () => {
     expect(order(utc.schedule_entries)).toBe("10/1,12/3,13/6,11/2,5/5,4/4");
     expect(order(explicitUtc.schedule_entries)).toBe("10/1,12/3,13/6,11/2,5/5,4/4");
     expect(requests).toHaveLength(4);
-    for (const url of requests) {
-      expect(Object.fromEntries(url.searchParams)).toEqual({
-        window_starts_on: "2026-06-01",
-        window_ends_on: "2026-06-30",
-      });
-    }
+    // The zone, when given, goes on the read as time_zone so bc3 bounds the
+    // window at its midnights; with none, the read carries the window alone.
+    const window = { window_starts_on: "2026-06-01", window_ends_on: "2026-06-30" };
+    expect(requests.map((url) => Object.fromEntries(url.searchParams))).toEqual([
+      { ...window, time_zone: "America/Los_Angeles" },
+      { ...window, time_zone: "America/Los_Angeles" },
+      window,
+      { ...window, time_zone: "UTC" },
+    ]);
+    expect(requests.map((url) => url.pathname)).toEqual([
+      expect.stringMatching(/\/reports\/schedules\/upcoming\.json$/),
+      expect.stringMatching(/\/my\/schedules\/upcoming\.json$/),
+      expect.stringMatching(/\/reports\/schedules\/upcoming\.json$/),
+      expect.stringMatching(/\/reports\/schedules\/upcoming\.json$/),
+    ]);
   });
 
   it("starts an all-day element at the first instant that exists on its day where the zone skips midnight", async () => {

@@ -45,14 +45,16 @@ module Basecamp
       # element's identity is +id+ with +starts_at+, never +id+ alone.
       # +assignables+ are the read's own, in wire order.
       #
-      # The zone is never sent; it changes the order and nothing else. A zone
+      # The zone is also sent on the read as +time_zone+, so bc3 bounds the
+      # window at that zone's midnights; the response's times stay UTC, and
+      # with no zone nothing is sent. A zone
       # other than +"UTC"+ is resolved with the +tzinfo+ gem, loaded only then:
       # the SDK does not depend on it, so an app passing a zone adds +tzinfo+ to
       # its Gemfile (Rails apps already have it).
       #
       # @param window_starts_on [String] first day of the window, YYYY-MM-DD
       # @param window_ends_on [String] last day of the window (the server judges it)
-      # @param time_zone [String, nil] IANA zone name (+"America/Los_Angeles"+) to read calendar dates in; nil is UTC
+      # @param time_zone [String, nil] IANA zone name (+"America/Los_Angeles"+) to read calendar dates in and bound the window by; nil is UTC
       # @param request_options [RequestOptions, nil] per-call options (SPEC §13), passed to the generated read unchanged
       # @return [Hash] {"schedule_entries" => Array<Hash>, "assignables" => Array<Hash>}
       # @raise [UsageError] before any request, when +window_starts_on+ is not a YYYY-MM-DD calendar date, or
@@ -62,7 +64,8 @@ module Basecamp
         window_start = merge_window_start(window_starts_on)
         zone = merge_zone(time_zone)
         merge_upcoming \
-          upcoming(window_starts_on: window_starts_on, window_ends_on: window_ends_on, request_options: request_options),
+          upcoming(window_starts_on: window_starts_on, window_ends_on: window_ends_on, time_zone: time_zone,
+            request_options: request_options),
           window_start, zone
       end
 
@@ -70,11 +73,11 @@ module Basecamp
       # (+GetMyUpcomingSchedule+) exactly as {#upcoming_merged} merges the
       # account's: same order (bc3's +Recording::Scheduled#upcoming_first_key+),
       # same identity (+id+ with +starts_at+), no dedupe, assignables untouched,
-      # and the same optional +time_zone+, never sent.
+      # and the same optional +time_zone+, sent on the read.
       #
       # @param window_starts_on [String] first day of the window, YYYY-MM-DD
       # @param window_ends_on [String] last day of the window (the server judges it)
-      # @param time_zone [String, nil] IANA zone name to read calendar dates in; nil is UTC
+      # @param time_zone [String, nil] IANA zone name to read calendar dates in and bound the window by; nil is UTC
       # @param request_options [RequestOptions, nil] per-call options (SPEC §13), passed to the generated read unchanged
       # @return [Hash] {"schedule_entries" => Array<Hash>, "assignables" => Array<Hash>}
       # @raise [UsageError] before any request, when +window_starts_on+ is not a YYYY-MM-DD calendar date, or
@@ -85,7 +88,7 @@ module Basecamp
         zone = merge_zone(time_zone)
         merge_upcoming \
           get_my_upcoming_schedule(window_starts_on: window_starts_on, window_ends_on: window_ends_on,
-            request_options: request_options),
+            time_zone: time_zone, request_options: request_options),
           window_start, zone
       end
 

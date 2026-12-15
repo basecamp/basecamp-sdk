@@ -11,6 +11,44 @@ what wrong behaviour you get if you ignore one. This file is that half.
 
 ---
 
+# v0.54.0
+
+### The upcoming schedule's window in your zone, and a folder's gauges as a web page
+
+**The merged upcoming schedule now sends its zone.** `upcomingMerged` and
+`myUpcomingScheduleMerged` (in each language's case) already took a time zone
+to order the list in. They now also send it on their read, as `time_zone`, so
+Basecamp starts and ends the window at that zone's midnights instead of UTC's.
+Before, a caller behind UTC lost timed events late on the window's last local
+day and got some from the evening before its first. Times in the response are
+still UTC. Without a zone nothing is sent and nothing changes. A zone your
+platform resolves but Basecamp doesn't know is now Basecamp's `400`, raised as
+the read's error.
+
+**`GetUpcomingSchedule` and `GetMyUpcomingSchedule` take an optional
+`time_zone`.** Where the generated signatures changed, update callers:
+
+| SDK | Before | Now |
+|-----|--------|-----|
+| TypeScript | `upcoming(start, end, requestOptions?)` | `upcoming(start, end, options?, requestOptions?)`; pass `undefined` or `{ timeZone }` before request options |
+| Kotlin | `upcoming(start, end, requestOptions)` | `upcoming(start, end, options: GetUpcomingScheduleOptions? = null, requestOptions)`; a positional request options argument becomes named, and a `ReportsApi` fake overrides the new signature |
+| Swift | `upcoming(windowStartsOn:windowEndsOn:requestOptions:)` requirement | `upcoming(windowStartsOn:windowEndsOn:options:requestOptions:)`; callers compile unchanged, a `ReportsServiceProtocol` fake implements the new requirement |
+| Rust | `upcoming(start, end)` | `upcoming(start, end, &GetUpcomingScheduleParams { time_zone })`; pass `&Default::default()` for none |
+| Go | `UpcomingSchedule(ctx, start, end)` | unchanged; `UpcomingScheduleWithOptions(ctx, start, end, &basecamp.UpcomingScheduleOptions{TimeZone: ...})` beside it |
+| Ruby, Python | `upcoming(window_starts_on:, window_ends_on:)` | unchanged; `time_zone:` is a new optional keyword |
+
+The same holds for `myUpcomingSchedule` (`GetMyUpcomingScheduleOptions`,
+`MyUpcomingScheduleReportOptions`, `GetMyUpcomingScheduleParams`,
+`MyUpcomingScheduleWithOptions`).
+
+**A folder has `gauges_app_url`.** `gauges_url` is the API's gauges list for
+the folder's projects (`ListGauges`), on the API host. The new
+`gauges_app_url` is the same gauges as a web page, Mission Control, for a
+person to open. Open `gauges_app_url` where you showed `gauges_url` to a
+person. It is optional, last in `Folder` and `FolderWithProjects`, and null
+when `gauges_url` is. Additive: in Go, only an unkeyed literal of
+`basecamp.Folder` or `basecamp.FolderWithProjects` needs the new field.
+
 # v0.53.0
 
 ### A card column's comment count, what search results leave out, and group pings to pick up

@@ -21,6 +21,14 @@ export type TimelineEvent = components["schemas"]["TimelineEvent"];
 export type Person = components["schemas"]["Person"];
 
 /**
+ * Options for myUpcomingSchedule.
+ */
+export interface MyUpcomingScheduleReportOptions {
+  /** IANA zone name (`America/Los_Angeles`) whose midnights bound the window; UTC when absent, 400 when unknown. Response times stay UTC. */
+  timeZone?: string;
+}
+
+/**
  * Options for progress.
  */
 export interface ProgressReportOptions extends PaginationOptions {
@@ -33,6 +41,14 @@ export interface ProgressReportOptions extends PaginationOptions {
  * the continuation from an earlier page.
  */
 export interface ProgressPageReportOptions extends Omit<ProgressReportOptions, "maxItems">, PageReadOptions {}
+
+/**
+ * Options for upcoming.
+ */
+export interface UpcomingReportOptions {
+  /** IANA zone name (`America/Los_Angeles`) whose midnights bound the window; UTC when absent, 400 when unknown. Response times stay UTC. */
+  timeZone?: string;
+}
 
 /**
  * Options for assigned.
@@ -80,6 +96,7 @@ export class ReportsService extends BaseService {
    * Get the current user's own upcoming schedule: the same report as
    * @param windowStartsOn - Inclusive first day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.
    * @param windowEndsOn - Inclusive last day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.
+   * @param options - Optional query parameters
    * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The my_upcoming_schedule
    *
@@ -88,7 +105,7 @@ export class ReportsService extends BaseService {
    * const result = await client.reports.myUpcomingSchedule("window_starts_on", "window_ends_on");
    * ```
    */
-  async myUpcomingSchedule(windowStartsOn: string, windowEndsOn: string, requestOptions?: RequestOptions): Promise<components["schemas"]["GetMyUpcomingScheduleResponseContent"]> {
+  async myUpcomingSchedule(windowStartsOn: string, windowEndsOn: string, options?: MyUpcomingScheduleReportOptions, requestOptions?: RequestOptions): Promise<components["schemas"]["GetMyUpcomingScheduleResponseContent"]> {
     const response = await this.request<components["schemas"]["GetMyUpcomingScheduleResponseContent"]>(
       {
         service: "Reports",
@@ -100,7 +117,7 @@ export class ReportsService extends BaseService {
         this.client.GET("/my/schedules/upcoming.json", {
           ...init,
           params: {
-            query: { "window_starts_on": windowStartsOn, "window_ends_on": windowEndsOn },
+            query: { "window_starts_on": windowStartsOn, "window_ends_on": windowEndsOn, "time_zone": options?.timeZone },
           },
         })
       , requestOptions
@@ -185,6 +202,7 @@ export class ReportsService extends BaseService {
    * Get upcoming schedule entries and assignable items within a date window.
    * @param windowStartsOn - Inclusive first day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.
    * @param windowEndsOn - Inclusive last day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.
+   * @param options - Optional query parameters
    * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The upcoming_schedule
    *
@@ -193,7 +211,7 @@ export class ReportsService extends BaseService {
    * const result = await client.reports.upcoming("window_starts_on", "window_ends_on");
    * ```
    */
-  async upcoming(windowStartsOn: string, windowEndsOn: string, requestOptions?: RequestOptions): Promise<components["schemas"]["GetUpcomingScheduleResponseContent"]> {
+  async upcoming(windowStartsOn: string, windowEndsOn: string, options?: UpcomingReportOptions, requestOptions?: RequestOptions): Promise<components["schemas"]["GetUpcomingScheduleResponseContent"]> {
     const response = await this.request<components["schemas"]["GetUpcomingScheduleResponseContent"]>(
       {
         service: "Reports",
@@ -205,7 +223,7 @@ export class ReportsService extends BaseService {
         this.client.GET("/reports/schedules/upcoming.json", {
           ...init,
           params: {
-            query: { "window_starts_on": windowStartsOn, "window_ends_on": windowEndsOn },
+            query: { "window_starts_on": windowStartsOn, "window_ends_on": windowEndsOn, "time_zone": options?.timeZone },
           },
         })
       , requestOptions

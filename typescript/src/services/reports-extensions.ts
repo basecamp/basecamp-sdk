@@ -97,7 +97,7 @@ export class ReportsService extends GeneratedReportsService {
    *
    * @param windowStartsOn - Inclusive first day of the window, `YYYY-MM-DD`
    * @param windowEndsOn - Inclusive last day of the window, `YYYY-MM-DD`; the server's to judge
-   * @param options - `timeZone`: the IANA zone the order reads calendar dates in; UTC when absent. Never sent
+   * @param options - `timeZone`: the IANA zone the order reads calendar dates in, also sent as `time_zone` so the server bounds the window at its midnights; UTC, and nothing sent, when absent
    * @param requestOptions - Per-call request options (SPEC §13), passed to the read unchanged
    * @returns The merged entries and the read's assignables
    * @throws {BasecampError} `usage` before any request when `windowStartsOn` is not a
@@ -117,7 +117,7 @@ export class ReportsService extends GeneratedReportsService {
   ): Promise<MergedUpcomingSchedule> {
     const windowStart = windowStartDate(windowStartsOn, "upcomingMerged");
     const zone = resolveZone(options?.timeZone, "upcomingMerged");
-    const envelope = await this.upcoming(windowStartsOn, windowEndsOn, requestOptions);
+    const envelope = await this.upcoming(windowStartsOn, windowEndsOn, { timeZone: options?.timeZone }, requestOptions);
     return mergeUpcoming(envelope, windowStart, zone, "GetUpcomingSchedule");
   }
 
@@ -147,7 +147,7 @@ export class ReportsService extends GeneratedReportsService {
    *
    * @param windowStartsOn - Inclusive first day of the window, `YYYY-MM-DD`
    * @param windowEndsOn - Inclusive last day of the window, `YYYY-MM-DD`; the server's to judge
-   * @param options - `timeZone`: the IANA zone the order reads calendar dates in; UTC when absent. Never sent
+   * @param options - `timeZone`: the IANA zone the order reads calendar dates in, also sent as `time_zone` so the server bounds the window at its midnights; UTC, and nothing sent, when absent
    * @param requestOptions - Per-call request options (SPEC §13), passed to the read unchanged
    * @returns The merged entries and the read's assignables
    * @throws {BasecampError} `usage` before any request when `windowStartsOn` is not a
@@ -167,7 +167,7 @@ export class ReportsService extends GeneratedReportsService {
   ): Promise<MergedUpcomingSchedule> {
     const windowStart = windowStartDate(windowStartsOn, "myUpcomingScheduleMerged");
     const zone = resolveZone(options?.timeZone, "myUpcomingScheduleMerged");
-    const envelope = await this.myUpcomingSchedule(windowStartsOn, windowEndsOn, requestOptions);
+    const envelope = await this.myUpcomingSchedule(windowStartsOn, windowEndsOn, { timeZone: options?.timeZone }, requestOptions);
     return mergeUpcoming(envelope, windowStart, zone, "GetMyUpcomingSchedule");
   }
 }

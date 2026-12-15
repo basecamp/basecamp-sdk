@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -327,11 +328,12 @@ func TestUpcomingScheduleMerged_OrdersInTheCallersZone(t *testing.T) {
 		name string
 		opts *UpcomingMergedOptions
 		want string
+		sent []string // time_zone as sent; nil when absent
 	}{
-		{"Los Angeles", &UpcomingMergedOptions{TimeZone: "America/Los_Angeles"}, "10/1,11/2,4/4,5/5,12/3,13/6"},
-		{"nil options", nil, "10/1,12/3,13/6,11/2,5/5,4/4"},
-		{"empty zone", &UpcomingMergedOptions{}, "10/1,12/3,13/6,11/2,5/5,4/4"},
-		{"explicit UTC", &UpcomingMergedOptions{TimeZone: "UTC"}, "10/1,12/3,13/6,11/2,5/5,4/4"},
+		{"Los Angeles", &UpcomingMergedOptions{TimeZone: "America/Los_Angeles"}, "10/1,11/2,4/4,5/5,12/3,13/6", []string{"America/Los_Angeles"}},
+		{"nil options", nil, "10/1,12/3,13/6,11/2,5/5,4/4", nil},
+		{"empty zone", &UpcomingMergedOptions{}, "10/1,12/3,13/6,11/2,5/5,4/4", nil},
+		{"explicit UTC", &UpcomingMergedOptions{TimeZone: "UTC"}, "10/1,12/3,13/6,11/2,5/5,4/4", []string{"UTC"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			svc, requests := upcomingMergedServer(t, 200, body)
@@ -342,12 +344,31 @@ func TestUpcomingScheduleMerged_OrdersInTheCallersZone(t *testing.T) {
 			if got := mergedOrder(result); got != tc.want {
 				t.Errorf("order = %s\n want %s", got, tc.want)
 			}
-			// The zone is never sent: the read carries the window and nothing else.
+			// The zone, when given, is sent as time_zone so bc3 bounds the
+			// window at its midnights; with none the read carries the window
+			// alone.
 			assertOneWindowRead(t, *requests, "/99999/reports/schedules/upcoming.json", "2026-06-01", "2026-06-30")
-			if len((*requests)[0].query) != 2 {
-				t.Errorf("expected only the window in the query, got %v", (*requests)[0].query)
+			query := (*requests)[0].query
+			if got := query["time_zone"]; !slices.Equal(got, tc.sent) {
+				t.Errorf("time_zone sent = %v, want %v", got, tc.sent)
+			}
+			if want := 2 + len(tc.sent); len(query) != want {
+				t.Errorf("expected %d query parameters, got %v", want, query)
 			}
 		})
+	}
+}
+
+// MyUpcomingScheduleMerged sends the caller's zone on its read the same way.
+func TestMyUpcomingScheduleMerged_SendsTheCallersZone(t *testing.T) {
+	svc, requests := upcomingMergedServer(t, 200, upcomingMergedCaseBody(t, "ReportsUpcomingMerged"))
+	_, err := svc.MyUpcomingScheduleMerged(context.Background(), "2026-06-01", "2026-06-30", &UpcomingMergedOptions{TimeZone: "Europe/Berlin"})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	assertOneWindowRead(t, *requests, "/99999/my/schedules/upcoming.json", "2026-06-01", "2026-06-30")
+	if got := (*requests)[0].query["time_zone"]; !slices.Equal(got, []string{"Europe/Berlin"}) {
+		t.Errorf("time_zone sent = %v, want [Europe/Berlin]", got)
 	}
 }
 

@@ -23,6 +23,7 @@ function sampleFolder(id: number, name = "Client work") {
     color: null,
     image_url: null,
     url: `${BASE_URL}/stacks/${id}.json`,
+    gauges_app_url: null,
   };
 }
 
@@ -89,6 +90,20 @@ describe("FoldersService", () => {
       expect(folder.gauges_url).toBeNull();
       expect(folder.color).toBeNull();
       expect(folder.image_url).toBeNull();
+    });
+
+    it("carries a gauged folder's API gauges_url and its web gauges_app_url", async () => {
+      server.use(
+        http.get(`${BASE_URL}/stacks.json`, () => {
+          return HttpResponse.json([
+            { ...sampleFolder(1), gauges_url: "https://3.basecampapi.com/12345/reports/gauges.json?bucket_ids%5B%5D=201&bucket_ids%5B%5D=202", gauges_app_url: "https://3.basecamp.com/12345/reports/gauges?bucket_ids%5B%5D=201&bucket_ids%5B%5D=202" },
+          ]);
+        })
+      );
+
+      const [folder] = await client.folders.listFolders();
+      expect(folder.gauges_url).toBe("https://3.basecampapi.com/12345/reports/gauges.json?bucket_ids%5B%5D=201&bucket_ids%5B%5D=202");
+      expect(folder.gauges_app_url).toBe("https://3.basecamp.com/12345/reports/gauges?bucket_ids%5B%5D=201&bucket_ids%5B%5D=202");
     });
 
     it("surfaces 401 as BasecampError", async () => {

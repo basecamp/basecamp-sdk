@@ -247,6 +247,24 @@ class ReportsServiceTest < Minitest::Test
     assert_equal "Ship the hardware", result["assignables"].first["content"]
   end
 
+  # time_zone, when given, rides alongside the window on both reads.
+  def test_upcoming_reads_send_time_zone
+    window = { window_starts_on: "2026-06-01", window_ends_on: "2026-06-30" }
+    body = load_fixture("schedules/upcoming.json").to_json
+    my = stub_request(:get, "#{BASE_URL}/12345/my/schedules/upcoming.json")
+      .with(query: window.merge(time_zone: "America/Los_Angeles"))
+      .to_return(status: 200, body: body, headers: { "Content-Type" => "application/json" })
+    account = stub_request(:get, "#{BASE_URL}/12345/reports/schedules/upcoming.json")
+      .with(query: window.merge(time_zone: "Europe/Berlin"))
+      .to_return(status: 200, body: body, headers: { "Content-Type" => "application/json" })
+
+    @account.reports.get_my_upcoming_schedule(**window, time_zone: "America/Los_Angeles")
+    @account.reports.upcoming(**window, time_zone: "Europe/Berlin")
+
+    assert_requested my, times: 1
+    assert_requested account, times: 1
+  end
+
   def test_get_my_upcoming_schedule_requires_both_window_bounds
     assert_raises(ArgumentError) { @account.reports.get_my_upcoming_schedule(window_starts_on: "2026-06-01") }
     assert_raises(ArgumentError) { @account.reports.get_my_upcoming_schedule(window_ends_on: "2026-06-30") }

@@ -17610,6 +17610,15 @@
               "x-go-type": "string"
             },
             "required": true
+          },
+          {
+            "name": "time_zone",
+            "in": "query",
+            "description": "IANA zone name (`America/Los_Angeles`) whose midnights bound the window; UTC when absent, 400 when unknown. Response times stay UTC.",
+            "schema": {
+              "type": "string",
+              "description": "IANA zone name (`America/Los_Angeles`) whose midnights bound the window; UTC when absent, 400 when unknown. Response times stay UTC."
+            }
           }
         ],
         "responses": {
@@ -27216,6 +27225,15 @@
               "x-go-type": "string"
             },
             "required": true
+          },
+          {
+            "name": "time_zone",
+            "in": "query",
+            "description": "IANA zone name (`America/Los_Angeles`) whose midnights bound the window; UTC when absent, 400 when unknown. Response times stay UTC.",
+            "schema": {
+              "type": "string",
+              "description": "IANA zone name (`America/Los_Angeles`) whose midnights bound the window; UTC when absent, 400 when unknown. Response times stay UTC."
+            }
           }
         ],
         "responses": {
@@ -40799,7 +40817,7 @@
               "string",
               "null"
             ],
-            "description": "Gauges URL covering this folder's projects; always emitted, `null` when\nnone of them is gauged. `@required` models the presence — the nullability\nis layered on in the OpenAPI (smithy-build.json jsonAdd -> type:\n[\"string\",\"null\"]), so Go types it *string because the value is nullable,\nnot because the key is optional.",
+            "description": "The API's gauges list for this folder's projects (ListGauges, filtered by\n`bucket_ids`); always emitted, `null` when none of them is gauged.\n`@required` models the presence — the nullability is layered on in the\nOpenAPI (smithy-build.json jsonAdd -> type: [\"string\",\"null\"]), so Go types\nit *string because the value is nullable, not because the key is optional.",
             "x-go-type": "string"
           },
           "color": {
@@ -40824,6 +40842,10 @@
           "bookmarked": {
             "type": "boolean",
             "description": "True when the folder is pinned on the current user's home screen. Only\nGetHome's `stacks` carry it; ListFolders and the single-folder operations\nomit it."
+          },
+          "gauges_app_url": {
+            "type": "string",
+            "description": "The same gauges as gauges_url, as a web page (Mission Control) on the web\nhost, for a person to open; `null` when `gauges_url` is. Optional, unlike\ngauges_url, so a server from before bc3 sent it still reads: absent and\n`null` both mean there is no page to open. Last in the shape so Kotlin's\npositional constructor arguments keep their places."
           }
         },
         "required": [
@@ -40894,7 +40916,7 @@
               "string",
               "null"
             ],
-            "description": "Gauges URL covering this folder's projects; always emitted, `null` when\nnone of them is gauged. Required-and-nullable (see Folder.gauges_url).",
+            "description": "The API's gauges list for this folder's projects; always emitted, `null`\nwhen none of them is gauged. Required-and-nullable (see Folder.gauges_url).",
             "x-go-type": "string"
           },
           "color": {
@@ -40922,6 +40944,10 @@
               "$ref": "#/components/schemas/Project"
             },
             "description": "The projects filed into this folder, expanded. Always emitted; empty for\nan empty folder."
+          },
+          "gauges_app_url": {
+            "type": "string",
+            "description": "The same gauges as gauges_url, as a web page (Mission Control); `null`\nwhen `gauges_url` is. Optional and last (see Folder.gauges_app_url)."
           }
         },
         "required": [
