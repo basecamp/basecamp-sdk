@@ -18,6 +18,9 @@ pub const MAX_ERROR_MESSAGE_LENGTH: usize = 500;
 pub const MAX_ERROR_BODY_BYTES: usize = 1_048_576;
 /// The ceiling both `Retry-After` forms saturate at, in seconds (SPEC §7's Rust row).
 pub const MAX_RETRY_AFTER_SECONDS: u32 = 2_147_483_647;
+/// A `Retry-After` longer than this is not waited out; the response comes back as its
+/// error, carrying the server's value.
+pub const RETRY_AFTER_CEILING_SECONDS: u32 = 60;
 
 /// Machine-readable error categories, shared with every Basecamp SDK.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

@@ -8,7 +8,7 @@ use url::Url;
 
 use crate::client::{AccountClient, header_value};
 use crate::deadline::Deadline;
-use crate::error::{Error, ErrorCode, parse_retry_after_header};
+use crate::error::{Error, ErrorCode, RETRY_AFTER_CEILING_SECONDS, parse_retry_after_header};
 use crate::executor::{ExecutorRequest, RequestExecutor};
 use crate::hooks::{OperationInfo, RequestInfo, RequestResult};
 use crate::http::header::USER_AGENT;
@@ -330,9 +330,14 @@ impl AccountClient {
             }
             // A timed-out attempt spent its whole per-attempt budget and is not resent
             // (SPEC §14); neither is one the operation deadline cut short.
+            // Nor is an answer whose Retry-After is past the ceiling: it goes back as its
+            // error, carrying the server's value.
             let retried = match &sent {
                 Err(_) => !cause.is_timeout() && !cause.is_deadline_exceeded(),
-                Ok(_) => status.is_some_and(|s| DOWNLOAD_RETRY_ON.contains(&s.as_u16())),
+                Ok(_) => {
+                    status.is_some_and(|s| DOWNLOAD_RETRY_ON.contains(&s.as_u16()))
+                        && retry_after.is_none_or(|seconds| seconds <= RETRY_AFTER_CEILING_SECONDS)
+                }
             };
             if retried && attempt < attempts {
                 let delay = match retry_after {

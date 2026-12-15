@@ -552,3 +552,108 @@ async fn an_unrepresentable_deadline_is_no_deadline() {
         .await
         .unwrap();
 }
+
+/// A GET answered `status` with `Retry-After: value`, then a 200 a resend would read: what
+/// the call returned, how many requests went out, how long it waited, and the retries the
+/// hooks saw.
+async fn answered_once(
+    status: u16,
+    value: &'static str,
+) -> (
+    Result<(), basecamp_sdk::Error>,
+    usize,
+    Duration,
+    Vec<String>,
+) {
+    let script = Scripted::new(vec![
+        Answer::Status(status, vec![("retry-after", value)], ""),
+        Answer::Status(200, vec![], PROJECT),
+    ]);
+    let log = Arc::new(support::HookLog::default());
+    let client =
+        basecamp_sdk::Client::builder(no_jitter().with_base_url("https://3.basecampapi.com"))
+            .access_token("t")
+            .http_client(script.clone())
+            .hooks(log.clone())
+            .build()
+            .unwrap()
+            .for_account("999");
+    let started = tokio::time::Instant::now();
+    let result = client.projects().get(12345).await.map(|_| ());
+    let retries = log
+        .lines()
+        .into_iter()
+        .filter(|line| line.starts_with("retry"))
+        .collect();
+    (result, script.sent_count(), started.elapsed(), retries)
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_429_past_the_retry_after_ceiling_is_returned_not_waited_out() {
+    let (result, sent, waited, retries) = answered_once(429, "86400").await;
+    let error = result.unwrap_err();
+    assert_eq!(sent, 1);
+    assert_eq!(waited, Duration::ZERO);
+    assert!(retries.is_empty(), "no retry happens: {retries:?}");
+    assert_eq!(error.code(), ErrorCode::RateLimit);
+    assert_eq!(error.http_status(), Some(429));
+    assert_eq!(
+        error.retry_after(),
+        Some(86_400),
+        "the server's value, not 60"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_503_past_the_retry_after_ceiling_is_returned_as_api_error() {
+    let (result, sent, waited, retries) = answered_once(503, "86400").await;
+    let error = result.unwrap_err();
+    assert_eq!(sent, 1);
+    assert_eq!(waited, Duration::ZERO);
+    assert!(retries.is_empty());
+    assert_eq!(error.code(), ErrorCode::ApiError);
+    assert_eq!(error.http_status(), Some(503));
+    assert_eq!(error.retry_after(), Some(86_400));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_saturated_retry_after_is_returned_with_the_saturated_value() {
+    for value in ["99999999999", "1234567890123456789012345"] {
+        let (result, sent, waited, retries) = answered_once(429, value).await;
+        let error = result.unwrap_err();
+        assert_eq!(sent, 1, "{value}");
+        assert_eq!(waited, Duration::ZERO, "{value}");
+        assert!(retries.is_empty(), "{value}");
+        assert_eq!(error.retry_after(), Some(2_147_483_647), "{value}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_far_future_retry_after_date_is_returned_not_waited_out() {
+    // The latest year jiff's Timestamp holds whole: `Fri, 31 Dec 9999 23:59:59 GMT` lies
+    // past its range, parses to no value, and takes the backoff like any unusable value.
+    let (result, sent, waited, retries) = answered_once(429, "Thu, 31 Dec 9998 23:59:59 GMT").await;
+    let error = result.unwrap_err();
+    assert_eq!(sent, 1);
+    assert_eq!(waited, Duration::ZERO);
+    assert!(retries.is_empty());
+    assert_eq!(error.code(), ErrorCode::RateLimit);
+    assert!(error.retry_after().unwrap() > basecamp_sdk::error::RETRY_AFTER_CEILING_SECONDS);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_retry_after_at_the_ceiling_is_waited_and_one_past_it_is_not() {
+    assert_eq!(basecamp_sdk::error::RETRY_AFTER_CEILING_SECONDS, 60);
+
+    let (result, sent, waited, retries) = answered_once(429, "60").await;
+    result.unwrap();
+    assert_eq!(sent, 2);
+    assert_eq!(waited, Duration::from_secs(60));
+    assert_eq!(retries, ["retry 1 -> 2 in 60s"]);
+
+    let (result, sent, waited, retries) = answered_once(429, "61").await;
+    assert_eq!(result.unwrap_err().retry_after(), Some(61));
+    assert_eq!(sent, 1);
+    assert_eq!(waited, Duration::ZERO);
+    assert!(retries.is_empty());
+}
