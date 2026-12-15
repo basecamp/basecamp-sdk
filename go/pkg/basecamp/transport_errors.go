@@ -225,5 +225,21 @@ func (d projectingDoer) Do(req *http.Request) (*http.Response, error) {
 	if err != nil {
 		err = redactTransportError(err, hopOrigin(d.client.cfg.BaseURL, req, err))
 	}
-	return resp, err
+	return withoutHopErrorBody(resp), err
+}
+
+// withoutHopErrorBody closes a hop's 4xx or 5xx body and hands the generated
+// client an empty one, before its response parsing reads anything: a hop's
+// refusal is mapped by its status alone (checkResponse), and a body that
+// fails to read would otherwise put the read's own error, and whatever text
+// it quotes, in front of the caller and the hooks.
+func withoutHopErrorBody(resp *http.Response) *http.Response {
+	if resp != nil && resp.StatusCode >= 400 && isHop(resp.Request) {
+		if resp.Body != nil {
+			_ = resp.Body.Close()
+		}
+		resp.Body = http.NoBody
+		resp.ContentLength = 0
+	}
+	return resp
 }

@@ -322,6 +322,44 @@ func TestSameURLRedirectRefusalIsMappedByStatus(t *testing.T) {
 	}
 }
 
+// TestFollowedHopBrokenRefusalBodyIsMappedByStatus pins that a hop's
+// refusal whose body fails to read, with a read error quoting the body, is
+// still mapped by its status alone: typed operations never read that body.
+func TestFollowedHopBrokenRefusalBodyIsMappedByStatus(t *testing.T) {
+	storage := newCountingServer(t, func(w http.ResponseWriter, r *http.Request) {
+		conn, buf, err := w.(http.Hijacker).Hijack()
+		if err != nil {
+			t.Errorf("hijack: %v", err)
+			return
+		}
+		defer func() { _ = conn.Close() }()
+		// A chunked 422 whose trailer is a malformed header line: the read
+		// error net/http reports quotes that line.
+		_, _ = buf.WriteString("HTTP/1.1 422 Unprocessable Entity\r\nContent-Type: application/json\r\n" +
+			"Transfer-Encoding: chunked\r\n\r\n2\r\n{}\r\n0\r\n" + hopBodyMarker + "\r\n\r\n")
+		_ = buf.Flush()
+	})
+	api := newCountingServer(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Location", hopTarget(storage.URL))
+		w.WriteHeader(http.StatusFound)
+	})
+	for _, s := range hopStacks(t, api.URL) {
+		t.Run(s.name, func(t *testing.T) {
+			err := s.call(context.Background())
+			sdkErr, ok := errors.AsType[*Error](err)
+			if !ok {
+				t.Fatalf("err = %T %v, want *Error", err, err)
+			}
+			if sdkErr.Code != CodeValidation || sdkErr.HTTPStatus != http.StatusUnprocessableEntity {
+				t.Errorf("code, status = %q, %d; want %q, 422", sdkErr.Code, sdkErr.HTTPStatus, CodeValidation)
+			}
+			assertNoHopMarkers(t, "error", renderChain(err))
+			assertNoHopMarkers(t, "hooks", s.hooks.rendered())
+			assertNoHopMarkers(t, "log", s.log.String())
+		})
+	}
+}
+
 // TestAPIOriginNetworkFailureNamesOriginAndPath pins the other side: a
 // failure on a URL the SDK built for the API still names its origin and path,
 // with the transport's own text, and never the query.

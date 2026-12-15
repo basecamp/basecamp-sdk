@@ -395,7 +395,8 @@ func wrapExecutorHooks(h Hooks) Hooks {
 type executorDoer struct{ c *Client }
 
 func (d executorDoer) Do(req *http.Request) (*http.Response, error) {
-	return d.c.execute(req)
+	resp, err := d.c.execute(req)
+	return withoutHopErrorBody(resp), err
 }
 
 // naturallyIdempotent is SPEC §7's method set.
