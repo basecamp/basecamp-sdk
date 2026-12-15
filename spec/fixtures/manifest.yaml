@@ -181,6 +181,28 @@ targets:
     fixture: pings/matching_groups.json
     pointer: "/matches/0"
     schema: PingGroupMatch
+  # Autocompletables::PeopleSerializer through Autocompletables::Buckets::PeopleController
+  # (BC3 #15048, doc/api/sections/people.md): two people, one out of office, and
+  # a group from include_groups=true. No circle entries and no rank on this route.
+  - id: project-autocompletables
+    operation: ListProjectAutocompletables
+    fixture: people/autocompletables.json
+  - id: project-autocompletable-person
+    fixture: people/autocompletables.json
+    pointer: "/1"
+    schema: PingAutocompletable
+  - id: project-autocompletable-group
+    fixture: people/autocompletables.json
+    pointer: "/2"
+    schema: PingAutocompletable
+  # app/views/api/recordings/bubble_ups/_state.json.jbuilder (BC3 #15046): no
+  # reading answers false and null; a scheduled bubble-up false and its time.
+  - id: bubble-up-get
+    operation: GetBubbleUp
+    fixture: bubble_ups/get.json
+  - id: bubble-up-get-scheduled
+    operation: GetBubbleUp
+    fixture: bubble_ups/get-scheduled.json
   - id: card-column-get
     fixture: cards/column.json
     pointer: ""
@@ -734,6 +756,8 @@ covered_schemas:
   RecordingCompletion: [recording-completion]
   Ping: [ping-get]
   PingGroupMatch: [ping-group-match]
+  PingAutocompletable: [project-autocompletable-person, project-autocompletable-group]
+  BubbleUpStatus: [bubble-up-get, bubble-up-get-scheduled]
   CardColumn: [card-column-get]
   NotificationSettings: [my-notification-settings-on, my-notification-settings-snoozed]
   Embed: [embed-active]

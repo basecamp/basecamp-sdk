@@ -2342,6 +2342,11 @@ private suspend fun dispatchOperation(tc: TestCase, account: AccountClient): Dis
             DispatchResult()
         }
 
+        "GetBubbleUp" -> {
+            account.bubbleUps.getBubbleUp(tc.pathParams.longParam("recordingId"))
+            DispatchResult()
+        }
+
         "CreateBubbleUp" -> {
             val rb = tc.requestBody
             account.bubbleUps.createBubbleUp(
@@ -2939,6 +2944,19 @@ private suspend fun dispatchOperation(tc: TestCase, account: AccountClient): Dis
         "GetMatchingPingGroups" -> {
             val groups = account.pings.matchingPingGroups(listOf(1049715915L, 1049715916L))
             DispatchResult(resultJson = Json.encodeToJsonElement(GetMatchingPingGroupsResponseContent.serializer(), groups))
+        }
+
+        "ListProjectAutocompletables" -> {
+            account.people.listProjectAutocompletables(
+                tc.pathParams.longParam("projectId"),
+                ListProjectAutocompletablesOptions(
+                    peopleScope = "team_users",
+                    includeGroups = true,
+                    excludeAgents = true,
+                    mentionable = true,
+                ),
+            )
+            DispatchResult()
         }
 
         "ListPingAutocompletables" -> {

@@ -179,6 +179,19 @@ class LinksTest < Minitest::Test
     assert_equal [ [ "bubbleups", "create_bubble_up", true ] ], operations
   end
 
+  def test_get_bubble_up_by_link
+    link = Basecamp::Links::BubbleUpLink.new("#{API}/999/buckets/5/recordings/42/bubble_up.json")
+    stub = stub_request(:get, link.to_s)
+      .to_return(status: 200, body: { "bubbled" => true, "bubble_up_at" => nil }.to_json,
+                 headers: { "Content-Type" => "application/json" })
+
+    status = @account.bubble_ups.get_bubble_up_by_link(link: link)
+
+    assert_requested stub, times: 1
+    assert_equal({ "bubbled" => true, "bubble_up_at" => nil }, status)
+    assert_equal [ [ "bubbleups", "get_bubble_up", false ] ], operations
+  end
+
   def test_delete_bubble_up_by_link
     link = "#{API}/999/buckets/5/recordings/42/bubble_up.json"
     stub = stub_request(:delete, link).to_return(status: 204)

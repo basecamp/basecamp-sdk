@@ -225,6 +225,7 @@ service Basecamp {
     GetMyProfile,
     ListProjectPeople,
     ListPingablePeople,
+    ListProjectAutocompletables,
     UpdateProjectAccess,
     UpdateProjectClientAccess,
     EnableProjectClients,
@@ -404,6 +405,7 @@ service Basecamp {
     GetBookmark,
     CreateBookmark,
     DeleteBookmark,
+    GetBubbleUp,
     CreateBubbleUp,
     DeleteBubbleUp,
     BookmarkReadable,
@@ -2446,6 +2448,14 @@ structure UpdateTodolistOrGroupOutput {
 /// list under, as a group in the second case. Lists nest one level deep, so a list
 /// that has groups can't go under another list, and nothing can go under a group:
 /// both answer 422.
+///
+/// `todolistId` may name a to-do list group too. With the project's to-do set as
+/// `parent_id` (the `parent` of the list the group is in), the group leaves its
+/// list and becomes a to-do list of its own, with its to-dos, keeping its id:
+/// this is how the API turns a group into a list. `position` and
+/// `show_completed` place it among the to-do set's lists as for any list. An
+/// archived or trashed group answers 204 too and stays where it is. 403 when the
+/// caller can't move it, which its `can_move` reports.
 @idempotent
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @basecampIdempotent(natural: true)
@@ -2477,7 +2487,9 @@ structure RepositionTodolistInput {
 
   /// The to-do set, or a to-do list, in the same project to move the list under
   /// instead of its current parent. Omitted, the list stays where it is. 422 when
-  /// it is neither. An archived list answers 204 too, and nothing moves.
+  /// it is neither. An archived list answers 204 too, and nothing moves. For a
+  /// to-do list group, the project's to-do set turns the group into a to-do list
+  /// of its own.
   parent_id: TodolistId
 }
 
@@ -8347,6 +8359,69 @@ structure ListProjectPeopleInput {
 structure ListProjectPeopleOutput {
 
   people: PersonList
+}
+
+/// List the people, and optionally the groups, who can be mentioned or assigned
+/// work on a project: the list behind Basecamp's mention and assignee pickers.
+/// One unpaginated array, people first.
+///
+/// On a project open to everyone, or to all employees, it includes the people
+/// who could join and haven't yet, which ListProjectPeople leaves out. Agents
+/// are listed only once they're on the project. The list is for the project
+/// as a whole, not one item in it: for an item clients can't see, ask for
+/// `people_scope=team_users`.
+///
+/// Entries are PingAutocompletable, as ListPingAutocompletables renders them,
+/// with `type` `person` or `group` only: no `circle` entries and no `rank`. A
+/// group's `value` is the comma-joined ids of its people in this list, and its
+/// `name` ends in their count.
+///
+/// Answers `404 Not Found` when the current user can't see the project, and
+/// `403 Forbidden` for an account owner not yet on an invite-only project.
+/// Reading the list joins the current user to a project open to them that they
+/// haven't joined, as reading the project does.
+@readonly
+@basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
+@http(method: "GET", uri: "/{accountId}/autocompletables/buckets/{projectId}/people.json")
+operation ListProjectAutocompletables {
+  input: ListProjectAutocompletablesInput
+  output: ListProjectAutocompletablesOutput
+  errors: [NotFoundError, UnauthorizedError, ForbiddenError, RateLimitError, InternalServerError]
+}
+
+structure ListProjectAutocompletablesInput {
+  @required
+  @httpLabel
+  accountId: AccountId
+
+  @required
+  @httpLabel
+  projectId: ProjectId
+
+  // BC3 compares each boolean to the string "true": anything else, omitted
+  // included, is false.
+
+  /// `users` for everyone, clients included, or `team_users` to leave out
+  /// clients. Omitted or unrecognized, `users`.
+  @httpQuery("people_scope")
+  people_scope: String
+
+  /// Follow the people with the account's groups that have someone among them.
+  @httpQuery("include_groups")
+  include_groups: Boolean
+
+  /// Leave out agents.
+  @httpQuery("exclude_agents")
+  exclude_agents: Boolean
+
+  /// Picking people to mention: a project template, where mentions aren't
+  /// allowed, answers an empty list.
+  @httpQuery("mentionable")
+  mentionable: Boolean
+}
+
+structure ListProjectAutocompletablesOutput {
+  autocompletables: PingAutocompletableList
 }
 
 /// List all account users who can be pinged
@@ -16215,6 +16290,59 @@ structure DeleteBookmarkInput {
 
 structure DeleteBookmarkOutput {}
 
+/// Report whether the recording is bubbled up for the current user, and when a
+/// scheduled bubble-up will resurface it.
+///
+/// `bubbled` is true while the recording is bubbled up now, and false when the
+/// current user has no reading of it. `bubble_up_at` is when a scheduled
+/// bubble-up resurfaces it, and `null` when none is scheduled: a recording
+/// bubbled up "now" answers `bubbled: true` with a null `bubble_up_at`, one
+/// scheduled for later `bubbled: false` with its time.
+///
+/// Answers `404 Not Found` for a recording the current user can't see. Every
+/// person reads their own bubble-up, never anyone else's.
+///
+/// By link: a recording's `bubble_up_url` (`Recording`, `Todolist`,
+/// `SearchResult`) answers this read. A notification's `bubble_up_url` names a
+/// reading, whose bubble-up takes POST and DELETE only and answers this read
+/// `404 Not Found`.
+@readonly
+@basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
+@basecampLinkAction(kind: "BubbleUp", pathSuffix: "bubble_up")
+@http(method: "GET", uri: "/{accountId}/recordings/{recordingId}/bubble_up.json")
+operation GetBubbleUp {
+  input: GetBubbleUpInput
+  output: GetBubbleUpOutput
+  errors: [NotFoundError, UnauthorizedError, ForbiddenError, RateLimitError, InternalServerError]
+}
+
+structure GetBubbleUpInput {
+  @required
+  @httpLabel
+  accountId: AccountId
+
+  @required
+  @httpLabel
+  recordingId: RecordingId
+}
+
+structure GetBubbleUpOutput {
+  bubble_up_status: BubbleUpStatus
+}
+
+/// The current user's bubble-up of one recording.
+structure BubbleUpStatus {
+  /// True while the recording is bubbled up for the current user.
+  @required
+  bubbled: Boolean
+
+  /// When a scheduled bubble-up resurfaces the recording. Always present;
+  /// `null` when none is scheduled, including while it is bubbled up now.
+  /// Required-presence with nullable value, like `Draft.scheduled_posting_at`.
+  @required
+  bubble_up_at: ISO8601Timestamp
+}
+
 /// Bubble up a recording for the current user, resurfacing it in the current
 /// user's readings (the BC5 successor to "save"). Returns 204 No Content with
 /// no body.
@@ -17595,9 +17723,10 @@ list PingAutocompletableList {
   member: PingAutocompletable
 }
 
-/// One entry of the Pings people-picker, as bc3's
-/// `Autocompletables::PeopleSerializer` renders it. Which keys are present
-/// depends on `type`; see ListPingAutocompletables.
+/// One entry of a people picker, as bc3's `Autocompletables::PeopleSerializer`
+/// renders it for the Pings picker (ListPingAutocompletables) and a project's
+/// mention and assignee pickers (ListProjectAutocompletables). Which keys are
+/// present depends on `type`; see ListPingAutocompletables.
 structure PingAutocompletable {
   /// `person`, `group` or `circle`.
   @required

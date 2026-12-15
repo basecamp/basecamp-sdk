@@ -303,4 +303,32 @@ class PeopleServiceTest < Minitest::Test
 
     assert_equal 403, error.http_status
   end
+
+  # The project people-picker (BC3 #15048). BC3 reads each flag only as the
+  # string "true".
+  def test_list_project_autocompletables
+    stub_request(:get, "#{BASE_URL}/12345/autocompletables/buckets/2085958499/people.json")
+      .with(query: { "people_scope" => "team_users", "include_groups" => "true",
+                     "exclude_agents" => "true", "mentionable" => "true" })
+      .to_return(status: 200, body: load_fixture("people/autocompletables.json").to_json,
+                 headers: { "Content-Type" => "application/json" })
+
+    _, person, group = @account.people.list_project_autocompletables(
+      project_id: 2085958499, people_scope: "team_users", include_groups: true, exclude_agents: true, mentionable: true
+    )
+
+    assert_equal 1049715938, person["value"]
+    assert_equal "gid://bc3/Person/1049715938", person.dig("mentionable", "gid")
+    assert_equal "Dec 21", person.dig("out_of_office", "back_on_date")
+    assert_equal "group", group["type"]
+    assert_equal "1049715913,1049715938", group["value"]
+    assert_nil group["rank"]
+  end
+
+  def test_list_project_autocompletables_raises_not_found
+    stub_request(:get, "#{BASE_URL}/12345/autocompletables/buckets/1/people.json")
+      .to_return(status: 404, body: { "error" => "Not found" }.to_json, headers: { "Content-Type" => "application/json" })
+
+    assert_raises(Basecamp::NotFoundError) { @account.people.list_project_autocompletables(project_id: 1) }
+  end
 end

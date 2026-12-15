@@ -185,6 +185,8 @@ val METHOD_NAME_OVERRIDES = mapOf(
     "GetMyProfile" to "me",
     // "bookmark(id)" reads as the action; keep the getter explicit.
     "GetBookmark" to "getBookmark",
+    // "bubbleUp(id)" reads as the action CreateBubbleUp performs; keep the getter explicit.
+    "GetBubbleUp" to "getBubbleUp",
     // "folder(id)" reads as a noun with no verb; the rest of the family is
     // listFolders/createFolder/updateFolder/deleteFolder, and Ruby and Python
     // already emit get_folder. Keep all six SDKs on one name.
@@ -414,6 +416,7 @@ val TYPE_ALIASES = mapOf(
     "Subscription" to "Subscription",
     "Bookmark" to "Bookmark",
     "BookmarkStatus" to "BookmarkStatus",
+    "BubbleUpStatus" to "BubbleUpStatus",
     "Folder" to "Folder",
     "FolderWithProjects" to "FolderWithProjects",
     "Draft" to "Draft",

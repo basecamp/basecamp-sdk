@@ -365,6 +365,8 @@ const METHOD_NAME_OVERRIDES: Record<string, string> = {
   GetMyProfile: "me",
   // "bookmark(id)" reads as the action; keep the getter explicit.
   GetBookmark: "getBookmark",
+  // "bubbleUp(id)" reads as the action CreateBubbleUp performs; keep the getter explicit.
+  GetBubbleUp: "getBubbleUp",
   // "folder(id)" reads as a noun with no verb; the rest of the family is
   // listFolders/createFolder/updateFolder/deleteFolder, and Ruby and Python
   // already emit get_folder. Keep all six SDKs on one name.
@@ -549,6 +551,7 @@ const TYPE_ALIASES: Record<string, [string, "response" | "request" | "entity"]> 
   Subscription: ["Subscription", "entity"],
   Bookmark: ["Bookmark", "entity"],
   BookmarkStatus: ["BookmarkStatus", "entity"],
+  BubbleUpStatus: ["BubbleUpStatus", "entity"],
   Folder: ["Folder", "entity"],
   FolderWithProjects: ["FolderWithProjects", "entity"],
   Draft: ["Draft", "entity"],

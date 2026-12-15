@@ -295,6 +295,7 @@ not_grouped:
   - GetAssignedTodos
   - GetBookmark
   - GetBoost
+  - GetBubbleUp
   - GetBubbleUps
   - GetCalendar
   - GetCampfireLine
@@ -397,6 +398,7 @@ not_grouped:
   - ListPingAutocompletables
   - ListPingablePeople
   - ListPings
+  - ListProjectAutocompletables
   - ListProjectPeople
   - ListProjectsDirectory
   - ListQuestionAnswerers

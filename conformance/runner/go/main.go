@@ -1722,6 +1722,11 @@ func executeOperation(ctx context.Context, account *basecamp.AccountClient, tc T
 		err := account.Bookmarks().Delete(ctx, recordingID)
 		return operationResult{err: err}
 
+	case "GetBubbleUp":
+		recordingID := getInt64Param(tc.PathParams, "recordingId")
+		_, err := account.BubbleUps().Get(ctx, recordingID)
+		return operationResult{err: err}
+
 	case "CreateBubbleUp":
 		recordingID := getInt64Param(tc.PathParams, "recordingId")
 		var at *string
@@ -2802,6 +2807,13 @@ func executeOperation(ctx context.Context, account *basecamp.AccountClient, tc T
 	case "GetMatchingPingGroups":
 		groups, err := account.Pings().MatchingGroups(ctx, []int64{1049715915, 1049715916})
 		return operationResult{err: err, result: groups}
+
+	case "ListProjectAutocompletables":
+		projectID := getInt64Param(tc.PathParams, "projectId")
+		_, err := account.People().ProjectAutocompletables(ctx, projectID, &basecamp.ProjectAutocompletablesOptions{
+			PeopleScope: "team_users", IncludeGroups: true, ExcludeAgents: true, Mentionable: true,
+		})
+		return operationResult{err: err}
 
 	case "ListPingAutocompletables":
 		_, err := account.Pings().Autocompletables(ctx, nil)

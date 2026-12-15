@@ -1421,6 +1421,8 @@ class OperationMapper:
                 return self._account.bookmarks.create_bookmark(recording_id=path_params["recordingId"])
             case "DeleteBookmark":
                 return self._account.bookmarks.delete_bookmark(recording_id=path_params["recordingId"])
+            case "GetBubbleUp":
+                return self._account.bubble_ups.get_bubble_up(recording_id=path_params["recordingId"])
             case "CreateBubbleUp":
                 return self._account.bubble_ups.create_bubble_up(
                     recording_id=path_params["recordingId"], at=(body or {}).get("at")
@@ -1861,6 +1863,14 @@ class OperationMapper:
                 return self._account.projects.get_home()
             case "GetMatchingPingGroups":
                 return self._account.pings.get_matching_ping_groups(person_ids=[1049715915, 1049715916])
+            case "ListProjectAutocompletables":
+                return self._account.people.list_project_autocompletables(
+                    project_id=path_params["projectId"],
+                    people_scope="team_users",
+                    include_groups=True,
+                    exclude_agents=True,
+                    mentionable=True,
+                )
             case "ListPingAutocompletables":
                 return self._account.pings.list_ping_autocompletables()
             # Same fixed window as GetUpcomingSchedule, for the same reason.

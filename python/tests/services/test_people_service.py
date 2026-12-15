@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 import httpx
 import pytest
 import respx
 
 from basecamp import AsyncClient, Client, Config
-from basecamp.errors import ForbiddenError, RateLimitError, ValidationError
+from basecamp.errors import ForbiddenError, NotFoundError, RateLimitError, ValidationError
 
 BASE = "https://3.basecampapi.com/12345"
 CLIENT_USERS = f"{BASE}/projects/100/people/client_users.json"
@@ -279,3 +280,59 @@ class TestMyAvatar:
             await account.people.delete_my_avatar()
 
         assert excinfo.value.http_status == 403
+
+
+_AUTOCOMPLETABLES = json.loads(
+    (Path(__file__).resolve().parents[3] / "spec" / "fixtures" / "people" / "autocompletables.json").read_text()
+)
+
+
+class TestListProjectAutocompletables:
+    """The project people-picker (BC3 #15048). BC3 reads each flag only as the string "true"."""
+
+    @respx.mock
+    def test_sends_its_flags_as_true_and_reads_people_and_groups(self):
+        route = respx.get(f"{BASE}/autocompletables/buckets/2085958499/people.json").mock(
+            return_value=httpx.Response(200, json=_AUTOCOMPLETABLES)
+        )
+
+        result = _people().list_project_autocompletables(
+            project_id=2085958499, people_scope="team_users", include_groups=True, exclude_agents=True, mentionable=True
+        )
+
+        assert dict(route.calls.last.request.url.params) == {
+            "people_scope": "team_users",
+            "include_groups": "true",
+            "exclude_agents": "true",
+            "mentionable": "true",
+        }
+        _, person, group = result
+        assert person["value"] == 1049715938
+        assert person["mentionable"]["gid"] == "gid://bc3/Person/1049715938"
+        assert person["out_of_office"]["back_on_date"] == "Dec 21"
+        assert group["type"] == "group"
+        assert group["value"] == "1049715913,1049715938"
+        assert "rank" not in group
+
+    @respx.mock
+    def test_404_without_access_to_the_project(self):
+        respx.get(f"{BASE}/autocompletables/buckets/1/people.json").mock(
+            return_value=httpx.Response(404, json={"error": "Not found"})
+        )
+
+        with pytest.raises(NotFoundError):
+            _people().list_project_autocompletables(project_id=1)
+
+    @respx.mock
+    @pytest.mark.asyncio
+    async def test_async_sends_no_query_without_options(self):
+        route = respx.get(f"{BASE}/autocompletables/buckets/1/people.json").mock(
+            return_value=httpx.Response(200, json=[])
+        )
+
+        client = AsyncClient(access_token="test-token")
+        result = await client.for_account("12345").people.list_project_autocompletables(project_id=1)
+        await client.close()
+
+        assert result == []
+        assert route.calls.last.request.url.query == b""

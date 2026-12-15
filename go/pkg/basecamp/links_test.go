@@ -305,6 +305,14 @@ func TestLinkSiblings(t *testing.T) {
 			func(ctx context.Context, ac *AccountClient, link string) error {
 				return ac.MyNotifications().MarkReadableReadByLink(ctx, UnreadLink(link))
 			}},
+		{"GetBubbleUp", "/999/buckets/5/recordings/42/bubble_up.json", "GET", nil, `{"bubbled":true,"bubble_up_at":null}`, "BubbleUps", "Get",
+			func(ctx context.Context, ac *AccountClient, link string) error {
+				got, err := ac.BubbleUps().GetByLink(ctx, BubbleUpLink(link))
+				if err == nil && (got == nil || !got.Bubbled || got.BubbleUpAt != nil) {
+					return errors.New("bubble-up status not decoded")
+				}
+				return err
+			}},
 		{"CreateBubbleUp", "/999/my/readings/77/bubble_up.json", "POST", map[string]any{"at": "tomorrow"}, "", "BubbleUps", "Create",
 			func(ctx context.Context, ac *AccountClient, link string) error {
 				return ac.BubbleUps().CreateByLink(ctx, BubbleUpLink(link), &at)
@@ -445,6 +453,11 @@ func TestLinkSiblingOperationInfoMatchesIDMethod(t *testing.T) {
 			func(ctx context.Context, ac *AccountClient, l string) error {
 				return ac.MyNotifications().MarkReadableReadByLink(ctx, UnreadLink(l))
 			}, "/999/my/unreads/x"},
+		{"BubbleUps.Get", func(ctx context.Context, ac *AccountClient) error { _, err := ac.BubbleUps().Get(ctx, 1); return err },
+			func(ctx context.Context, ac *AccountClient, l string) error {
+				_, err := ac.BubbleUps().GetByLink(ctx, BubbleUpLink(l))
+				return err
+			}, "/999/buckets/1/recordings/2/bubble_up"},
 		{"BubbleUps.Create", func(ctx context.Context, ac *AccountClient) error { return ac.BubbleUps().Create(ctx, 1, nil) },
 			func(ctx context.Context, ac *AccountClient, l string) error {
 				return ac.BubbleUps().CreateByLink(ctx, BubbleUpLink(l), nil)
@@ -710,6 +723,7 @@ func TestLinkSiblingMethodsTakeTheirKind(t *testing.T) {
 		"DeleteBookmark":     ac.Bookmarks().DeleteByLink,
 		"MarkReadableUnread": ac.MyNotifications().MarkReadableUnreadByLink,
 		"MarkReadableRead":   ac.MyNotifications().MarkReadableReadByLink,
+		"GetBubbleUp":        ac.BubbleUps().GetByLink,
 		"CreateBubbleUp":     ac.BubbleUps().CreateByLink,
 		"DeleteBubbleUp":     ac.BubbleUps().DeleteByLink,
 		"StarBucket":         ac.Projects().StarByLink,

@@ -46,7 +46,7 @@ type UnreadLink string
 // String returns the link exactly as received.
 func (l UnreadLink) String() string { return string(l) }
 
-// BubbleUpLink is a bubble_up_url: BubbleUps CreateByLink, DeleteByLink.
+// BubbleUpLink is a bubble_up_url: BubbleUps GetByLink, CreateByLink, DeleteByLink.
 type BubbleUpLink string
 
 // String returns the link exactly as received.
@@ -374,6 +374,31 @@ func (s *MyNotificationsService) MarkReadableReadByLink(ctx context.Context, lin
 		}
 		return checkResponse(resp.HTTPResponse, resp.Body)
 	})
+}
+
+// GetByLink reports the bubble-up a recording's bubble_up_url addresses
+// (GetBubbleUp, sent to the link). A notification's bubble_up_url names a
+// reading, which answers this read 404.
+func (s *BubbleUpsService) GetByLink(ctx context.Context, link BubbleUpLink) (result *BubbleUpStatus, err error) {
+	op := OperationInfo{Service: "BubbleUps", Operation: "Get", ResourceType: "bubble_up", IsMutation: false}
+	err = s.client.runByLink(ctx, op, "GetBubbleUp", string(link), func(ctx context.Context, target string) error {
+		resp, err := s.client.parent.gen.GetBubbleUpAtURLWithResponse(ctx, target)
+		if err != nil {
+			return err
+		}
+		if err := checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+			return err
+		}
+		if resp.JSON200 == nil {
+			return fmt.Errorf("unexpected empty response")
+		}
+		result = bubbleUpStatusFromGenerated(*resp.JSON200)
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return result, nil
 }
 
 // CreateByLink bubbles up the recording or reading a bubble_up_url addresses

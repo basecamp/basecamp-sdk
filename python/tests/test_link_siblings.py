@@ -117,6 +117,16 @@ CASES = [
     ),
     Case(
         "bubble_ups",
+        "get_bubble_up_by_link",
+        "get_bubble_up",
+        "GetBubbleUp",
+        "GET",
+        BubbleUpLink(f"{API}/999/buckets/5/recordings/42/bubble_up.json"),
+        status=200,
+        response={"bubbled": True, "bubble_up_at": None},
+    ),
+    Case(
+        "bubble_ups",
         "create_bubble_up_by_link",
         "create_bubble_up",
         "CreateBubbleUp",

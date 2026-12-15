@@ -7,6 +7,7 @@ import { server } from "../setup.js";
 import { createBasecampClient } from "../../src/client.js";
 import { BasecampError } from "../../src/errors.js";
 import type { BasecampClient } from "../../src/client.js";
+import autocompletablesFixture from "../../../spec/fixtures/people/autocompletables.json" with { type: "json" };
 
 const BASE_URL = "https://3.basecampapi.com/12345";
 
@@ -441,5 +442,75 @@ describe("PeopleService", () => {
         httpStatus: 403,
       });
     });
+  });
+});
+
+// The project people-picker (BC3 #15048): PingAutocompletable entries, person
+// and group only. BC3 reads each flag only as the string "true".
+describe("PeopleService.listProjectAutocompletables", () => {
+  let client: BasecampClient;
+
+  beforeEach(() => {
+    client = createBasecampClient({
+      accountId: "12345",
+      accessToken: "test-token",
+      enableRetry: false,
+    });
+  });
+
+  it("sends its flags as true and reads people and groups", async () => {
+    let params: [string, string][] = [];
+    server.use(
+      http.get(`${BASE_URL}/autocompletables/buckets/2085958499/people.json`, ({ request }) => {
+        params = [...new URL(request.url).searchParams.entries()].sort();
+        return HttpResponse.json(autocompletablesFixture);
+      })
+    );
+
+    const result = await client.people.listProjectAutocompletables(2085958499, {
+      peopleScope: "team_users",
+      includeGroups: true,
+      excludeAgents: true,
+      mentionable: true,
+    });
+
+    expect(params).toEqual([
+      ["exclude_agents", "true"],
+      ["include_groups", "true"],
+      ["mentionable", "true"],
+      ["people_scope", "team_users"],
+    ]);
+    expect(result.map((e) => e.type)).toEqual(["person", "person", "group"]);
+    const [, person, group] = result;
+    expect(person!.value).toBe(1049715938);
+    expect(person!.mentionable!.gid).toBe("gid://bc3/Person/1049715938");
+    expect(person!.out_of_office!.back_on_date).toBe("Dec 21");
+    expect(group!.value).toBe("1049715913,1049715938");
+    expect(group!.rank).toBeUndefined();
+  });
+
+  it("sends no query without options", async () => {
+    let search = "unset";
+    server.use(
+      http.get(`${BASE_URL}/autocompletables/buckets/1/people.json`, ({ request }) => {
+        search = new URL(request.url).search;
+        return HttpResponse.json([]);
+      })
+    );
+
+    expect(await client.people.listProjectAutocompletables(1)).toEqual([]);
+    expect(search).toBe("");
+  });
+
+  it("throws not_found without access to the project", async () => {
+    server.use(
+      http.get(`${BASE_URL}/autocompletables/buckets/1/people.json`, () =>
+        HttpResponse.json({ error: "Not found" }, { status: 404 })
+      )
+    );
+
+    const error = await client.people.listProjectAutocompletables(1).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(BasecampError);
+    expect((error as BasecampError).code).toBe("not_found");
   });
 });

@@ -25,8 +25,8 @@ use basecamp_sdk::services::schedules::UpdateScheduleEntryRequest;
 use basecamp_sdk::services::todolists::{GetTodolistOrGroupParams, UpdateTodolistRequest};
 use basecamp_sdk::services::todos::UpdateTodoRequest;
 use basecamp_sdk::services::{
-    DateChange, bookmarks, drafts, event_feed, internal, pings, projects, reports, search,
-    timeline, timesheets, todolist_groups, todos,
+    DateChange, bookmarks, drafts, event_feed, internal, people, pings, projects, reports,
+    search, timeline, timesheets, todolist_groups, todos,
 };
 use basecamp_sdk::{
     AccountClient, Client, Config, Date, Error, FlexibleTime, FlexibleTimeValue, ListResult, Page,
@@ -800,6 +800,20 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
                 .matching_ping_groups(&[1_049_715_915, 1_049_715_916])
                 .await?,
         ),
+        "ListProjectAutocompletables" => {
+            let params = people::ListProjectAutocompletablesParams {
+                people_scope: Some("team_users".to_owned()),
+                include_groups: Some(true),
+                exclude_agents: Some(true),
+                mentionable: Some(true),
+            };
+            unit(
+                account
+                    .people()
+                    .list_project_autocompletables(id("projectId"), &params)
+                    .await,
+            )
+        }
         "ListPingAutocompletables" => {
             let params = pings::ListPingAutocompletablesParams::default();
             unit(account.pings().list_ping_autocompletables(&params).await)
@@ -1399,6 +1413,7 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
         ),
         "CreateBookmark" => unit(account.bookmarks().create_bookmark(id("recordingId")).await),
         "DeleteBookmark" => unit(account.bookmarks().delete_bookmark(id("recordingId")).await),
+        "GetBubbleUp" => unit(account.bubble_ups().get_bubble_up(id("recordingId")).await),
         "CreateBubbleUp" => {
             let request = CreateBubbleUpRequestContent {
                 at: optional_string_param(body, "at"),

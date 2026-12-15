@@ -1361,6 +1361,46 @@
     ]
   },
   {
+    "name": "GetBubbleUp constructs the per-recording bubble-up path and reads a null bubble_up_at",
+    "description": "Verifies GetBubbleUp GETs /recordings/{recordingId}/bubble_up.json (BC3 #15046). bubble_up_at is always present and null unless a bubble-up is scheduled, so an SDK that typed it as a non-null timestamp fails to decode this body.",
+    "operation": "GetBubbleUp",
+    "method": "GET",
+    "path": "/recordings/{recordingId}/bubble_up.json",
+    "pathParams": {
+      "recordingId": 900
+    },
+    "mockResponses": [
+      {
+        "status": 200,
+        "body": {
+          "bubbled": true,
+          "bubble_up_at": null
+        }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestPath",
+        "expected": "/999/recordings/900/bubble_up.json"
+      },
+      {
+        "type": "requestMethod",
+        "expected": "GET"
+      },
+      {
+        "type": "requestCount",
+        "expected": 1
+      },
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "path",
+      "bubble_ups"
+    ]
+  },
+  {
     "name": "CreateBubbleUp constructs the per-recording bubble_up path",
     "description": "Verifies CreateBubbleUp POSTs /recordings/{recordingId}/bubble_up.json and accepts 204. Sends the optional 'at' schedule.",
     "operation": "CreateBubbleUp",
@@ -3977,6 +4017,109 @@
     "tags": [
       "path",
       "pings"
+    ]
+  },
+  {
+    "name": "ListProjectAutocompletables sends its flags as true to /autocompletables/buckets/{projectId}/people.json",
+    "description": "Verifies ListProjectAutocompletables constructs /autocompletables/buckets/{projectId}/people.json (BC3 #15048) and sends each flag as the string true, the only value BC3 reads as true. The dispatch sets people_scope to team_users and include_groups, exclude_agents and mentionable to true. value is raw JSON whose type follows type: an integer for a person and a string for a group.",
+    "operation": "ListProjectAutocompletables",
+    "method": "GET",
+    "path": "/autocompletables/buckets/{projectId}/people.json",
+    "pathParams": {
+      "projectId": 2085958499
+    },
+    "mockResponses": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "type": "person",
+            "value": 1049715913,
+            "name": "Victor Cooper",
+            "client": false,
+            "agent": false,
+            "employee": true,
+            "avatar_url": "https://3.basecampapi.com/195539477/people/BAhpBMlkkT4=--5fe7b70fbee7a7f0e2e1e19df7579e5d880c753d/avatar",
+            "company_id": 1033447817,
+            "company_name": "Honcho Design",
+            "mentionable": {
+              "sgid": "BAh7BkkiC19yYWlscwY6BkVUewdJIglkYXRhBjsAVEkiIGdpZDovL2JjMy9QZXJzb24vMTA0OTcxNTkxMwY7AFRJIghwdXIGOwBUSSIPYXR0YWNoYWJsZQY7AFQ=--698572e7252329cf1d526c80a1990da1adb381ae",
+              "gid": "gid://bc3/Person/1049715913",
+              "name": "Victor",
+              "type": "person"
+            }
+          },
+          {
+            "type": "person",
+            "value": 1049715938,
+            "name": "Annie Bryan",
+            "client": false,
+            "agent": false,
+            "employee": true,
+            "avatar_url": "https://3.basecampapi.com/195539477/people/BAhpBOJkkT4=--732a71fbd28ec10d9bf4466abd3588a8bea40bdb/avatar",
+            "company_id": 1033447817,
+            "company_name": "Honcho Design",
+            "mentionable": {
+              "sgid": "BAh7BkkiC19yYWlscwY6BkVUewdJIglkYXRhBjsAVEkiIGdpZDovL2JjMy9QZXJzb24vMTA0OTcxNTkzOAY7AFRJIghwdXIGOwBUSSIPYXR0YWNoYWJsZQY7AFQ=--60f891de016b11d5c1a454513ea4cefe2132fead",
+              "gid": "gid://bc3/Person/1049715938",
+              "name": "Annie",
+              "type": "person"
+            },
+            "out_of_office": {
+              "start_date": "Dec 14",
+              "end_date": "Dec 18",
+              "back_on_date": "Dec 21"
+            }
+          },
+          {
+            "type": "group",
+            "value": "1049715913,1049715938",
+            "name": "Programmers (2)",
+            "avatar_url": "https://3.basecampapi.com/assets/icons/group.svg"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestPath",
+        "expected": "/999/autocompletables/buckets/2085958499/people.json"
+      },
+      {
+        "type": "requestMethod",
+        "expected": "GET"
+      },
+      {
+        "type": "requestQueryParam",
+        "path": "people_scope",
+        "expected": "team_users"
+      },
+      {
+        "type": "requestQueryParam",
+        "path": "include_groups",
+        "expected": "true"
+      },
+      {
+        "type": "requestQueryParam",
+        "path": "exclude_agents",
+        "expected": "true"
+      },
+      {
+        "type": "requestQueryParam",
+        "path": "mentionable",
+        "expected": "true"
+      },
+      {
+        "type": "requestCount",
+        "expected": 1
+      },
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "path",
+      "people"
     ]
   },
   {

@@ -127,6 +127,23 @@ describe("link siblings", () => {
     expect(seen[1]!.body).toBe("");
   });
 
+  it("BubbleUp: GET on a recording's bubble_up_url decodes the status", async () => {
+    const seen = serve([() => HttpResponse.json({ bubbled: true, bubble_up_at: null })]);
+    const { client, operations } = observed();
+    const link = bubbleUpLink(`${ORIGIN}/999/buckets/5/recordings/42/bubble_up.json`);
+
+    const status = await client.bubbleUps.getBubbleUpByLink(link);
+
+    expect(status).toEqual({ bubbled: true, bubble_up_at: null });
+    expect(seen.map((s) => [s.method, s.url])).toEqual([
+      ["GET", `${ORIGIN}/999/buckets/5/recordings/42/bubble_up.json`],
+    ]);
+    expect(operations.map((o) => [o.phase, o.info.operation, o.info.service])).toEqual([
+      ["start", "GetBubbleUp", "BubbleUps"],
+      ["end", "GetBubbleUp", "BubbleUps"],
+    ]);
+  });
+
   it("Star: POST and DELETE on a project's star_url", async () => {
     const seen = serve([noContent]);
     const { client, operations } = observed();
