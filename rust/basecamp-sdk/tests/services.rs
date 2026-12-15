@@ -1343,12 +1343,12 @@ async fn people_list_project_autocompletables_sends_its_flags() {
     };
     let entries = account(&server)
         .people()
-        .list_project_autocompletables(2085958499, &params)
+        .list_project_autocompletables(2_085_958_499, &params)
         .await
         .unwrap();
     let types: Vec<&str> = entries.iter().map(|e| e.r#type.as_str()).collect();
     assert_eq!(types, ["person", "person", "group"]);
-    assert_eq!(entries[1].value, serde_json::json!(1049715938));
+    assert_eq!(entries[1].value, serde_json::json!(1_049_715_938));
     assert_eq!(
         entries[1].mentionable.as_ref().map(|m| m.gid.as_str()),
         Some("gid://bc3/Person/1049715938")

@@ -109,8 +109,11 @@ class TodolistsService(BaseService):
         list and becomes a to-do list of its own, with its to-dos, keeping its id:
         this is how the API turns a group into a list. `position` and
         `show_completed` place it among the to-do set's lists as for any list. An
-        archived or trashed group answers 204 too and stays where it is. 403 when the
-        caller can't move it, which its `can_move` reports.
+        archived group answers 204 and stays in its list. A trashed group, in the trash
+        on its own or with its list, can still move, and under the active to-do set it
+        comes out of the trash, as any trashed recording moved somewhere active does:
+        check its `status` before promoting it. 403 when the caller can't move it,
+        which its `can_move` reports.
 
         Args:
             todolist_id: The todolist id.
@@ -331,8 +334,11 @@ class AsyncTodolistsService(AsyncBaseService):
         list and becomes a to-do list of its own, with its to-dos, keeping its id:
         this is how the API turns a group into a list. `position` and
         `show_completed` place it among the to-do set's lists as for any list. An
-        archived or trashed group answers 204 too and stays where it is. 403 when the
-        caller can't move it, which its `can_move` reports.
+        archived group answers 204 and stays in its list. A trashed group, in the trash
+        on its own or with its list, can still move, and under the active to-do set it
+        comes out of the trash, as any trashed recording moved somewhere active does:
+        check its `status` before promoting it. 403 when the caller can't move it,
+        which its `can_move` reports.
 
         Args:
             todolist_id: The todolist id.
