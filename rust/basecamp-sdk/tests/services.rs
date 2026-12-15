@@ -831,7 +831,7 @@ async fn folders_carry_both_gauges_links() {
         let mut folder = serde_json::json!({
             "id": id, "name": "Marketing", "type": "Stack",
             "created_at": "2026-02-01T09:00:00.000Z", "updated_at": "2026-11-01T09:00:00.000Z",
-            "bucket_ids": [2085958499_i64], "is_emoji_only_name": false,
+            "bucket_ids": [2_085_958_499_i64], "is_emoji_only_name": false,
             "star_url": "https://3.basecampapi.com/999/buckets/1/stars.json",
             "gauges_url": null, "color": null, "image_url": null,
             "url": "https://3.basecampapi.com/999/stacks/1.json"
