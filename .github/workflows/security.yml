@@ -606,6 +606,43 @@ jobs:
         working-directory: .
         run: ./scripts/assert-lockfiles-unchanged --verify-clean
 
+  # Trivy above gates only HIGH and CRITICAL. pip-audit fails on any known
+  # vulnerability in a version uv.lock pins, the dev group included, as
+  # bundler-audit does for Ruby. It reads the lock as an exported, hashed
+  # requirements file under $RUNNER_TEMP and installs nothing from it.
+  pip-audit:
+    name: pip-audit (Python SDK)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: python
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@07a047e608db84b3d8c06cd9a7c7dcc9c355c18e # v10.3.2
+
+      - name: Export the locked dependencies
+        run: uv export --frozen --all-groups --no-emit-project --format requirements-txt -o "$RUNNER_TEMP/python-requirements.txt"
+
+      - name: Run pip-audit
+        run: uvx --from 'pip-audit==2.10.0' pip-audit --disable-pip --require-hashes -r "$RUNNER_TEMP/python-requirements.txt"
+
+      # Ground truth, and the authoritative check: the static parser predicts
+      # that nothing writes a lockfile, this observes whether anything did. A CI
+      # checkout starts pristine, so the committed tree is the baseline. Catches
+      # a manifest that was modified AND one CREATED where none was tracked, and
+      # runs on failure too, so a job cannot fail and hide what it dirtied.
+      - name: Dependency manifests unchanged by this job
+        if: always()
+        working-directory: .
+        run: ./scripts/assert-lockfiles-unchanged --verify-clean
+
   gradle-dependency-check:
     name: Gradle Dependency Check (Kotlin SDK)
     runs-on: ubuntu-latest
@@ -633,11 +670,38 @@ jobs:
           # Kotlin Tests (test.yml) alone writes the shared Gradle cache; see there.
           cache-read-only: true
 
-      - name: Run dependency verification
-        run: ./gradlew :basecamp-sdk:dependencies --scan
+      # The same pinned release binary as the Go module graph job above.
+      - name: Install osv-scanner
+        working-directory: .
+        env:
+          OSV_SCANNER_VERSION: '2.7.0'
+          OSV_SCANNER_SHA256: '160c6253e2922e9e0a6a9771c5c4c40a4b3c6090b34a3cdd5e80c96cc2e4218b'
+        run: |
+          bin="$RUNNER_TEMP/osv-scanner"
+          curl -sSfL -o "$bin" "https://github.com/google/osv-scanner/releases/download/v${OSV_SCANNER_VERSION}/osv-scanner_linux_amd64"
+          echo "${OSV_SCANNER_SHA256}  ${bin}" | sha256sum --check --strict
+          chmod +x "$bin"
 
-      - name: Check for known vulnerabilities
-        run: ./gradlew :basecamp-sdk:dependencyInsight --dependency org.jetbrains.kotlin --scan || true
+      # The Kotlin SDK commits no lockfile, so the scan reads the versions
+      # Gradle resolves: the runtime and test runtime classpaths of
+      # basecamp-sdk and basecamp-sdk-cio, written as gradle.lockfile files
+      # under $RUNNER_TEMP, outside the checkout. The init script fails if a
+      # module resolves no ktor-client-core, so an empty resolution can't
+      # pass the scan below.
+      - name: Resolve the SDK's JVM dependencies
+        run: |
+          ./gradlew --init-script gradle/resolved-dependencies.init.gradle.kts \
+            -PresolvedDependenciesDir="$RUNNER_TEMP/kotlin-dependencies" writeResolvedDependencies
+
+      # Exits nonzero on any known vulnerability in a resolved version, and
+      # on finding no gradle.lockfile. No ignore list: an exception would go
+      # in an osv-scanner.toml [[IgnoredVulns]] entry with a reason and an
+      # ignoreUntil date.
+      - name: Scan the resolved dependencies for known vulnerabilities
+        run: |
+          "$RUNNER_TEMP/osv-scanner" scan source --recursive \
+            --x-no-default-plugins --x-plugins java/gradlelockfile \
+            "$RUNNER_TEMP/kotlin-dependencies"
 
       # Ground truth, and the authoritative check: the static parser predicts
       # that nothing writes a lockfile, this observes whether anything did. A CI
