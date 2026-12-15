@@ -270,7 +270,7 @@ class PeopleService(client: AccountClient) : BaseService(client), PeopleApi {
             projectId = null,
             resourceId = null,
         )
-        return requestPaginated(info, options, requestOptions, {
+        return requestPaginated(info, options?.let { PaginationOptions(maxItems = it.maxItems) }, requestOptions, {
             httpGet("/circles/people.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<Person>>(body)

@@ -138,7 +138,7 @@ export class MyAssignmentsService extends BaseService {
         this.client.GET("/my/assignings/buckets.json", {
           ...init,
         })
-      , options, requestOptions
+      , { maxItems: options?.maxItems }, requestOptions
     );
   }
 
@@ -281,7 +281,7 @@ export class MyAssignmentsService extends BaseService {
         this.client.GET("/my/assignings/overdue.json", {
           ...init,
         })
-      , options, requestOptions
+      , { maxItems: options?.maxItems }, requestOptions
     );
   }
 
@@ -375,7 +375,7 @@ export class MyAssignmentsService extends BaseService {
         this.client.GET("/my/assignments/buckets.json", {
           ...init,
         })
-      , options, requestOptions
+      , { maxItems: options?.maxItems }, requestOptions
     );
   }
 
@@ -469,7 +469,7 @@ export class MyAssignmentsService extends BaseService {
         this.client.GET("/my/assignments/completed.json?page=1", {
           ...init,
         })
-      , options, requestOptions
+      , { maxItems: options?.maxItems }, requestOptions
     );
   }
 

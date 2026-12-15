@@ -341,7 +341,7 @@ func TestMyAssignmentsService_ByProjectCardsAndSteps(t *testing.T) {
 		t.Fatal(err)
 	}
 	lists := mine.Projects[0].Lists
-	var types []RecordingType
+	types := make([]RecordingType, 0, len(lists))
 	for _, list := range lists {
 		types = append(types, list.Type)
 	}

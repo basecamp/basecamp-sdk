@@ -229,6 +229,20 @@ describe("MyAssignmentsService — My Tasks by project", () => {
     expect(queries).toEqual(["", "?page=2", "?page=2"]);
   });
 
+  // These operations send no page of the caller's, so a `page` can't pin one:
+  // the walk still follows every link, and `maxItems` still caps it.
+  it("a page option doesn't stop a walk whose operation sends no page", async () => {
+    const queries = twoPages("/my/assignments/completed.json", "2", [{ id: 1 }], [{ id: 2 }]);
+    const all = await client.myAssignments.listMyCompletedAssignments({ page: 2 });
+    expect(all.map((a) => a.id)).toEqual([1, 2]);
+    expect(all.meta.truncated).toBe(false);
+    expect((await client.myAssignments.listMyCompletedAssignments({ maxItems: 1 })).map((a) => a.id)).toEqual([1]);
+    expect(queries).toEqual(["?page=1", "?page=2", "?page=1"]);
+
+    twoPages("/my/assignments/buckets.json", CURSOR, fixture("by_project.json"), fixture("by_project_next_page.json"));
+    expect(await client.myAssignments.listMyAssignmentsByProject({ page: 2 })).toHaveLength(3);
+  });
+
   it("listMyCompletedAssignments asks for page 1, which myCompletedAssignments doesn't", async () => {
     const queries = twoPages("/my/assignments/completed.json", "2", [{ id: 1 }], [{ id: 2 }]);
     expect(await client.myAssignments.myCompletedAssignments()).toHaveLength(1);

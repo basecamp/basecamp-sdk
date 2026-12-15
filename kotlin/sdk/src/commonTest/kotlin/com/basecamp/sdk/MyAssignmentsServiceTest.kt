@@ -127,6 +127,23 @@ class MyAssignmentsServiceTest {
         client.close()
     }
 
+    /** These operations send no page of the caller's, so a page can't pin one; maxItems still caps the walk. */
+    @Test
+    fun aPageOptionDoesNotStopAWalkWhoseOperationSendsNoPage() = runTest {
+        val sent = mutableListOf<String>()
+        val client = twoPages("2", """[{"id":1}]""", """[{"id":2}]""", sent)
+        val service = client.forAccount("12345").myAssignments
+
+        val all = service.listMyCompletedAssignments(PaginationOptions(page = 2))
+        assertEquals(listOf(1L, 2L), all.map { it.id })
+        assertFalse(all.meta.truncated)
+        assertEquals(listOf(1L), service.listMyCompletedAssignments(PaginationOptions(maxItems = 1)).map { it.id })
+
+        val path = "/12345/my/assignments/completed.json"
+        assertEquals(listOf("$path?page=1", "$path?page=2", "$path?page=1"), sent)
+        client.close()
+    }
+
     @Test
     fun byProjectMapsForbidden() = runTest {
         val client = testBasecampClient {

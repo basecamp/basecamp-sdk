@@ -710,7 +710,7 @@ class CheckinsService(client: AccountClient) : BaseService(client), CheckinsApi 
             projectId = null,
             resourceId = questionId,
         )
-        return requestPaginated(info, options, requestOptions, {
+        return requestPaginated(info, options?.let { PaginationOptions(maxItems = it.maxItems) }, requestOptions, {
             httpGet("/questions/${questionId}/answers/by.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<Person>>(body)

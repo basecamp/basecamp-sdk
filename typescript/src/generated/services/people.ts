@@ -154,7 +154,7 @@ export class PeopleService extends BaseService {
         this.client.GET("/circles/people.json", {
           ...init,
         })
-      , options, requestOptions
+      , { maxItems: options?.maxItems }, requestOptions
     );
   }
 

@@ -693,7 +693,7 @@ export class CheckinsService extends BaseService {
             path: { questionId },
           },
         })
-      , options, requestOptions
+      , { maxItems: options?.maxItems }, requestOptions
     );
   }
 

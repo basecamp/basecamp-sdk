@@ -89,7 +89,7 @@ export class MessageTypesService extends BaseService {
             path: { bucketId },
           },
         })
-      , options, requestOptions
+      , { maxItems: options?.maxItems }, requestOptions
     );
   }
 

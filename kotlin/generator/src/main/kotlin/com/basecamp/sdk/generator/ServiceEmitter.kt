@@ -6,6 +6,13 @@ import kotlinx.serialization.json.*
 private const val REQUEST_OPTIONS_DEFAULT = " = RequestOptions.Default"
 private const val REQUEST_OPTIONS_PARAM = "requestOptions: RequestOptions$REQUEST_OPTIONS_DEFAULT"
 
+/**
+ * The pagination options a walk gets when its operation declares no `page`:
+ * the caller's item cap alone. A `page` there would pin a first page the
+ * request never asked for and stop the walk after it (SPEC §8).
+ */
+private const val CAP_ONLY_OPTIONS = "options?.let { PaginationOptions(maxItems = it.maxItems) }"
+
 /** An override may not restate a default the `<Name>Api` interface declares. */
 private fun String.withoutDefaults(): String = replace(" = null", "").replace(REQUEST_OPTIONS_DEFAULT, "")
 
@@ -271,7 +278,7 @@ class ServiceEmitter(private val api: OpenApiParser) {
         if (isWrappedPaginated) {
             // Convert custom options to PaginationOptions
             val wrappedHasOptionalQuery = op.queryParams.any { !it.required }
-            val wrappedOptionsArg = if (wrappedHasOptionalQuery) "${optionsAccess(op)}toPaginationOptions()" else "options"
+            val wrappedOptionsArg = if (wrappedHasOptionalQuery) "${optionsAccess(op)}toPaginationOptions()" else CAP_ONLY_OPTIONS
             appendWrappedPaginatedCall(
                 sb, op, pathWithQuery,
                 primitive = "requestPaginatedWrapped",
@@ -284,7 +291,7 @@ class ServiceEmitter(private val api: OpenApiParser) {
 
             // Convert custom options to PaginationOptions
             val hasOptionalQuery = op.queryParams.any { !it.required }
-            val optionsArg = if (hasOptionalQuery) "${optionsAccess(op)}toPaginationOptions()" else "options"
+            val optionsArg = if (hasOptionalQuery) "${optionsAccess(op)}toPaginationOptions()" else CAP_ONLY_OPTIONS
 
             sb.appendLine("        return requestPaginated(info, $optionsArg, requestOptions, {")
             sb.appendLine("            httpGet($pathWithQuery, operationName = info.operation)")

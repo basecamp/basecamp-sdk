@@ -217,7 +217,7 @@ class MyAssignmentsService(client: AccountClient) : BaseService(client), MyAssig
             projectId = null,
             resourceId = null,
         )
-        return requestPaginated(info, options, requestOptions, {
+        return requestPaginated(info, options?.let { PaginationOptions(maxItems = it.maxItems) }, requestOptions, {
             httpGet("/my/assignings/buckets.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<MyAssignmentProject>>(body)
@@ -329,7 +329,7 @@ class MyAssignmentsService(client: AccountClient) : BaseService(client), MyAssig
             projectId = null,
             resourceId = null,
         )
-        return requestPaginated(info, options, requestOptions, {
+        return requestPaginated(info, options?.let { PaginationOptions(maxItems = it.maxItems) }, requestOptions, {
             httpGet("/my/assignings/overdue.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<MyAssignment>>(body)
@@ -401,7 +401,7 @@ class MyAssignmentsService(client: AccountClient) : BaseService(client), MyAssig
             projectId = null,
             resourceId = null,
         )
-        return requestPaginated(info, options, requestOptions, {
+        return requestPaginated(info, options?.let { PaginationOptions(maxItems = it.maxItems) }, requestOptions, {
             httpGet("/my/assignments/buckets.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<MyAssignmentProject>>(body)
@@ -473,7 +473,7 @@ class MyAssignmentsService(client: AccountClient) : BaseService(client), MyAssig
             projectId = null,
             resourceId = null,
         )
-        return requestPaginated(info, options, requestOptions, {
+        return requestPaginated(info, options?.let { PaginationOptions(maxItems = it.maxItems) }, requestOptions, {
             httpGet("/my/assignments/completed.json?page=1", operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<MyAssignment>>(body)

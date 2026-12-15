@@ -192,7 +192,7 @@ open class UploadsService(client: AccountClient) : BaseService(client), UploadsA
             projectId = null,
             resourceId = uploadId,
         )
-        return requestPaginated(info, options, requestOptions, {
+        return requestPaginated(info, options?.let { PaginationOptions(maxItems = it.maxItems) }, requestOptions, {
             httpGet("/uploads/${uploadId}/versions.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<UploadVersion>>(body)

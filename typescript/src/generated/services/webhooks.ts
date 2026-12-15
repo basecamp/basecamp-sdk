@@ -93,7 +93,7 @@ export class WebhooksService extends BaseService {
             path: { bucketId },
           },
         })
-      , options, requestOptions
+      , { maxItems: options?.maxItems }, requestOptions
     );
   }
 

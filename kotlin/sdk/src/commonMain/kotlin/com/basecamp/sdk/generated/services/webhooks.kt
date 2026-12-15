@@ -102,7 +102,7 @@ class WebhooksService(client: AccountClient) : BaseService(client), WebhooksApi 
             projectId = bucketId,
             resourceId = null,
         )
-        return requestPaginated(info, options, requestOptions, {
+        return requestPaginated(info, options?.let { PaginationOptions(maxItems = it.maxItems) }, requestOptions, {
             httpGet("/buckets/${bucketId}/webhooks.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<Webhook>>(body)

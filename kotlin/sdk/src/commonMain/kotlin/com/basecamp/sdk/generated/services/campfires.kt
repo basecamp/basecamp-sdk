@@ -279,7 +279,7 @@ class CampfiresService(client: AccountClient) : BaseService(client), CampfiresAp
             projectId = bucketId,
             resourceId = campfireId,
         )
-        return requestPaginated(info, options, requestOptions, {
+        return requestPaginated(info, options?.let { PaginationOptions(maxItems = it.maxItems) }, requestOptions, {
             httpGet("/buckets/${bucketId}/chats/${campfireId}/integrations.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<Chatbot>>(body)
