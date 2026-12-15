@@ -50,7 +50,10 @@ type GatingHooks interface {
 	OnOperationGate(ctx context.Context, op OperationInfo) (context.Context, error)
 }
 
-// RequestInfo contains information about an HTTP request.
+// RequestInfo contains information about an HTTP request. URL is the request
+// URL whole, except on requests whose URL can be signed: a download's first
+// hop reaches the hooks as origin and path, and a hop net/http follows after
+// a redirect, on any host, as its origin alone.
 type RequestInfo struct {
 	Method string
 	URL    string

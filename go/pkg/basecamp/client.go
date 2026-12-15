@@ -752,7 +752,10 @@ func (c *Client) initGeneratedClient() {
 			retryCfg.BaseDelay = 0
 		}
 
-		var doer generated.HttpRequestDoer = &etagDoer{client: c, next: c.httpClient}
+		// A transport failure reaches a typed operation's caller as the
+		// generated client got it: projected beneath the cache, so a hop's
+		// signed URL is not in it (projectingDoer).
+		var doer generated.HttpRequestDoer = &etagDoer{client: c, next: projectingDoer{next: c.httpClient, client: c}}
 		editor := authEditor
 		if c.executor != nil {
 			// SPEC §13 "Request Executor": one execute per call, no auth, no
@@ -1192,7 +1195,7 @@ func (c *Client) singleRequest(ctx context.Context, method, url string, body any
 		// Execute request (hooks are called in transport layer)
 		resp, err = c.httpClient.Do(req) // #nosec G704 -- SDK HTTP client: URL is caller-configured
 		if err != nil {
-			return nil, ErrNetwork(err)
+			return nil, networkError(err, hopOrigin(c.cfg.BaseURL, req, err))
 		}
 	}
 	defer func() { _ = resp.Body.Close() }()
@@ -1294,7 +1297,7 @@ func (c *Client) singleRequest(ctx context.Context, method, url string, body any
 		// The generated service layer maps these through checkResponse; the raw
 		// escape hatch used to fall through to the default arm and report
 		// api_error with the field-keyed detail dropped.
-		respBody, _ := limitedReadAll(resp.Body, MaxErrorBodyBytes)
+		respBody := apiErrorBody(resp)
 		serverMsg, serverHint, fieldErrors := parseErrorBody(respBody)
 		return nil, validationErrorFromBody(serverMsg, serverHint, fieldErrors, resp.StatusCode, requestID, parseRetryAfter(resp.Header.Get("Retry-After")), respBody)
 
@@ -1304,7 +1307,7 @@ func (c *Client) singleRequest(ctx context.Context, method, url string, body any
 		// otherwise fall through to the default arm and report an account limit
 		// as a generic api_error. Decided before the 5xx arms — a limit is not a
 		// transient failure, and no retry can satisfy it (SPEC §6, step 11).
-		respBody, _ := limitedReadAll(resp.Body, MaxErrorBodyBytes)
+		respBody := apiErrorBody(resp)
 		serverMsg, serverHint, _ := parseErrorBody(respBody)
 		return nil, (&Error{
 			Code:       CodeLimitExceeded,
@@ -1341,7 +1344,7 @@ func (c *Client) singleRequest(ctx context.Context, method, url string, body any
 		// One SPEC §6 parser, shared with checkResponse: members decode
 		// independently and messages are truncated, where the struct decode
 		// this arm used before failed whole on any unexpected member type.
-		respBody, _ := limitedReadAll(resp.Body, MaxErrorBodyBytes)
+		respBody := apiErrorBody(resp)
 		serverMsg, serverHint, _ := parseErrorBody(respBody)
 		// Retryability is left exactly as ErrAPI set it — untouched here so the
 		// retry contract stays the one §7 pins.

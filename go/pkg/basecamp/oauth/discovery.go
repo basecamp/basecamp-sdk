@@ -492,7 +492,19 @@ func (d *Discoverer) fetchDiscoveryDocument(ctx context.Context, client *http.Cl
 
 	resp, err := noRedirectClient(client).Do(req) // #nosec G704 -- SDK HTTP client: URL is origin-root validated
 	if err != nil {
-		return nil, basecamp.ErrNetwork(fmt.Errorf("OAuth discovery request failed: %w", err))
+		cause := fmt.Errorf("OAuth discovery request failed: %w", err)
+		netErr := basecamp.ErrNetwork(cause)
+		if errors.Is(err, surfguard.ErrBlocked) {
+			// ErrNetwork renders the issuer by its origin and keeps a
+			// transport failure's classification alone. An issuer-policy
+			// refusal is more than that: the caller tells it apart by
+			// errors.Is(surfguard.ErrBlocked) and errors.As(*surfguard.Violation)
+			// (fetchASMetadata), so its chain is kept whole. The URL in it is
+			// a well-known path under a validated origin root, and no
+			// redirect is followed.
+			netErr.Cause = cause
+		}
+		return nil, netErr
 	}
 	defer func() { _ = resp.Body.Close() }()
 

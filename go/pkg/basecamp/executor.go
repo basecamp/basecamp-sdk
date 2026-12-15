@@ -499,6 +499,9 @@ func (c *Client) execute(req *http.Request) (*http.Response, error) {
 	if resp.Request != nil && resp.Request.URL != nil && resp.Request.URL.String() != req.URL.String() {
 		moved := *req
 		moved.URL = resp.Request.URL
+		// The redirect that led there marks the answer as a hop's, mapped by
+		// its status alone (checkResponse).
+		moved.Response = resp.Request.Response
 		final = &moved
 	}
 	resp.Request = final
@@ -523,7 +526,13 @@ func (c *Client) executorError(ctx context.Context, err error, download bool) er
 		mapped.Cause = ErrExecutorTimeout
 		return mapped
 	case errors.Is(err, ErrExecutorTimeout):
-		return ErrNetwork(err)
+		mapped := ErrNetwork(err)
+		if !errors.Is(mapped, ErrExecutorTimeout) {
+			// The projection keeps a transport failure's classification
+			// alone; the executor's own timeout is part of it.
+			mapped.Cause = errors.Join(ErrExecutorTimeout, mapped.Cause)
+		}
+		return mapped
 	case download:
 		// A *url.Error renders the signed URL. The executor's Cancelled
 		// outcome is the bare context sentinel (SPEC §13), anything else the
@@ -548,14 +557,15 @@ func (c *Client) executorError(ctx context.Context, err error, download bool) er
 // otherwise. An SDK error a wrapped default executor throws passes through a
 // client as itself (SPEC §13), so the default executor maps its own
 // transport's failures rather than leave a raw *url.Error to reach the
-// caller.
-func defaultTransportError(ctx context.Context, err error) error {
+// caller. err has already been projected (projectingDoer's rule), so the
+// network error trusts apiOrigin's URLs as the raw path does.
+func defaultTransportError(ctx context.Context, err error, apiOrigin string) error {
 	var sdkErr *Error
 	switch {
 	case errors.As(err, &sdkErr), ctx.Err() != nil, errors.Is(err, context.Canceled):
 		return err
 	}
-	return ErrNetwork(err)
+	return networkError(err, apiOrigin)
 }
 
 // errCacheMissStatus is a 504 answering only-if-cached (SPEC §6 step 10).
@@ -662,12 +672,16 @@ func (d *DefaultExecutor) Execute(ctx context.Context, req *ExecutorRequest) (*h
 			// A *url.Error renders the signed URL: what OnRetry and the
 			// caller see is the bare context sentinel or the projection.
 			err = downloadTransportError(ctx.Err(), err)
+		} else if err != nil {
+			// What OnRetry and the caller see names a hop net/http followed
+			// by its origin alone (projectingDoer).
+			err = redactTransportError(err, hopOrigin(c.cfg.BaseURL, hr, err))
 		}
 		var lastErr error
 		switch {
 		case err != nil:
 			if ctx.Err() != nil || !req.Idempotent {
-				return nil, defaultTransportError(ctx, err)
+				return nil, defaultTransportError(ctx, err, c.cfg.BaseURL)
 			}
 			lastErr = err
 		case resp.StatusCode == http.StatusUnauthorized && !refreshed:
@@ -699,7 +713,7 @@ func (d *DefaultExecutor) Execute(ctx context.Context, req *ExecutorRequest) (*h
 
 		if attempt >= maxAttempts {
 			if err != nil {
-				return nil, defaultTransportError(ctx, err)
+				return nil, defaultTransportError(ctx, err, c.cfg.BaseURL)
 			}
 			return resp, nil
 		}
