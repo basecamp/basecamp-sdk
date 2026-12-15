@@ -10,8 +10,19 @@ extension KeyedDecodingContainer {
     /// within `1e-6` of an integer (Go's `types.FlexIntTolerance`) is that
     /// integer. A real fraction (`1024.5`) and a value outside `Int32` are still
     /// refused.
+    ///
+    /// A value the decoder can't read as a `Double` gets `Int32`'s own reading,
+    /// so nothing that decoded before fails now: `JSONDecoder` refuses `1e-400`
+    /// as a `Double` and reads it as `Int32` `0`, and a decoder of your own may
+    /// not widen an integer to a `Double` at all.
     package func decodeDimensionIfPresent(forKey key: Key) throws -> Int32? {
-        guard let number = try decodeIfPresent(Double.self, forKey: key) else { return nil }
+        let read: Double?
+        do {
+            read = try decodeIfPresent(Double.self, forKey: key)
+        } catch {
+            return try decodeIfPresent(Int32.self, forKey: key)
+        }
+        guard let number = read else { return nil }
         let rounded = number.rounded()
         guard abs(number - rounded) <= 1e-6, let dimension = Int32(exactly: rounded) else {
             throw DecodingError.dataCorruptedError(

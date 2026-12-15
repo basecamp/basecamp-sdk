@@ -2201,7 +2201,7 @@ only residual is a pre-existing encoder behavior in three SDKs, noted below:
   int coercion, so a float-spelled `1024.0` stays a Python `float`, and the type
   admits both `int` and `float` rather than lying with a bare `int`.
 - **Ruby / Swift / Rust** decode faithfully but omit a `nil` dimension on **re-encode**
-  (Ruby `to_h` `.compact`; Swift's synthesized encoder; Rust's
+  (Ruby `to_h` `.compact`; Swift's generated `encodeIfPresent`; Rust's
   `skip_serializing_if = "Option::is_none"`). This is a pre-existing
   SDK-wide *encoder* behavior, **out of scope** for this response field (`todos
   show --json` surfaces it via the Go SDK, which round-trips faithfully).
@@ -2215,7 +2215,9 @@ everywhere in int32 range (under `5e-7` even at 2^31) and far below any
 fraction a pixel count could mean. Go (`types.FlexIntTolerance`), Kotlin
 (`FlexibleIntSerializer.TOLERANCE`), Rust (`flex_int::TOLERANCE`) and Swift
 (`decodeDimensionIfPresent`) implement it. TypeScript and Python pass the number
-through unchanged. Residual: Ruby's `parse_integer` truncates with `to_i`, so
+through unchanged. Kotlin also reads a quoted number (`"752"`), which the
+others refuse; Swift reads a value it can't take as a `Double` the way `Int32`
+always has. Residual: Ruby's `parse_integer` truncates with `to_i`, so
 `751.9999999999999` reads `751` and `1024.5` reads `1024` instead of being
 refused.
 

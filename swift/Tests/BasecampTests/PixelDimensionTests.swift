@@ -41,6 +41,38 @@ final class PixelDimensionTests: XCTestCase {
         }
     }
 
+    /// What `Double` can't read is read as `Int32` read it before.
+    func testFallsBackToInt32WhereDoubleRefuses() throws {
+        struct Plain: Decodable { let width: Int32? }
+        for literal in ["1e-400", "\"752\""] {
+            let data = Data("{\"width\": \(literal)}".utf8)
+            let before = try? JSONDecoder().decode(Plain.self, from: data).width
+            let after = try? JSONDecoder().decode(TimelineAttachment.self, from: data).width
+            XCTAssertEqual(after, before, literal)
+        }
+    }
+
+    func testAProjectTimelineReadsANoisyHeightAndANullOne() async throws {
+        let body = """
+        [
+          {"id": 6002, "kind": "upload_created",
+           "attachments": [{"id": 4001, "type": "Upload", "filename": "clip.mp4", "width": 1280, "height": 752.0000000000001}]},
+          {"id": 6003, "kind": "upload_created",
+           "attachments": [{"id": 4002, "type": "Upload", "filename": "scan.pdf", "width": null, "height": null}]}
+        ]
+        """
+        let transport = MockTransport(statusCode: 200, data: Data(body.utf8), headers: ["X-Total-Count": "2"])
+        let events = try await makeTestAccountClient(transport: transport).timeline.projectTimeline(projectId: 3001)
+
+        XCTAssertEqual(events.count, 2)
+        let clip = try XCTUnwrap(events[0].attachments?.first)
+        XCTAssertEqual(clip.width, 1280)
+        XCTAssertEqual(clip.height, 752)
+        let scan = try XCTUnwrap(events[1].attachments?.first)
+        XCTAssertNil(scan.width)
+        XCTAssertNil(scan.height)
+    }
+
     /// One dimension used to fail the whole read.
     func testAFeedReadsPastANoisyDimension() async throws {
         let body = """
