@@ -66,7 +66,7 @@ module Basecamp
         end
       end
 
-      # Reply to a recording from its push notification. Internal: what Basecamp's
+      # Reply to a recording from its push notification. 204 even when nothing is made.
       #
       # Internal: first-party clients only (Basecamp's own apps and CLI); other OAuth clients are refused (404 or 401). Unstable: may change or disappear without a major version.
       # @param recording_id [Integer] The recording the notification is about.

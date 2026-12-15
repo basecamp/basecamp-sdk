@@ -65,9 +65,10 @@ impl<'a> InternalService<'a> {
         self.client.send(operation).await
     }
 
-    /// Reply to a recording from its push notification. Internal: what Basecamp's
-    /// own apps call when a person answers a notification without opening it. The
-    /// notification carries this path as `reply_url`, without the `.json` the SDK
+    /// Reply to a recording from its push notification. 204 even when nothing is made.
+    ///
+    /// Internal: what Basecamp's own apps call when a person answers a
+    /// notification without opening it. The notification carries this path as `reply_url`, without the `.json` the SDK
     /// sends; bc3 routes both spellings to the same action.
     ///
     /// What it makes depends on the recording: a message gets a new comment; a

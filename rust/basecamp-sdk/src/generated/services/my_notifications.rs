@@ -90,8 +90,9 @@ impl<'a> MyNotificationsService<'a> {
             .await
     }
 
-    /// Turn the current user's notifications off until they turn them on again
-    /// (EnableMyNotifications). Returns the settings, with `state`
+    /// Turn the current user's notifications off until they turn them on again.
+    ///
+    /// EnableMyNotifications turns them on. Returns the settings, with `state`
     /// `off_by_choice`; a snooze in progress ends with it.
     ///
     /// Naturally idempotent: turning off notifications that are off changes
@@ -108,10 +109,10 @@ impl<'a> MyNotificationsService<'a> {
         self.client.send(operation).await
     }
 
-    /// Turn the current user's notifications on: ends a snooze, or an off they
-    /// chose with DisableMyNotifications. Returns the settings.
+    /// Turn the current user's notifications on. The answered `state` may still be off.
     ///
-    /// It changes nothing else, so the answered `state` is not always `on`: it is
+    /// Ends a snooze, or an off they chose with DisableMyNotifications, and
+    /// returns the settings. It changes nothing else, so the answered `state` is not always `on`: it is
     /// `off_by_schedule` outside the person's scheduled hours, and `off_de_facto`
     /// when their email, push and web notifications are each turned off.
     /// Naturally idempotent: turning on notifications that are on changes nothing

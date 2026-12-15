@@ -15807,9 +15807,10 @@ structure Device {
 // client bc3 does not trust and a browser session are answered 401 with no
 // body (BareUnauthorizedError); a personal access token passes.
 
-/// Reply to a recording from its push notification. Internal: what Basecamp's
-/// own apps call when a person answers a notification without opening it. The
-/// notification carries this path as `reply_url`, without the `.json` the SDK
+/// Reply to a recording from its push notification. 204 even when nothing is made.
+///
+/// Internal: what Basecamp's own apps call when a person answers a
+/// notification without opening it. The notification carries this path as `reply_url`, without the `.json` the SDK
 /// sends; bc3 routes both spellings to the same action.
 ///
 /// What it makes depends on the recording: a message gets a new comment; a
@@ -16640,10 +16641,10 @@ structure UpdateMyNotificationSettingsOutput {
   settings: NotificationSettings
 }
 
-/// Turn the current user's notifications on: ends a snooze, or an off they
-/// chose with DisableMyNotifications. Returns the settings.
+/// Turn the current user's notifications on. The answered `state` may still be off.
 ///
-/// It changes nothing else, so the answered `state` is not always `on`: it is
+/// Ends a snooze, or an off they chose with DisableMyNotifications, and
+/// returns the settings. It changes nothing else, so the answered `state` is not always `on`: it is
 /// `off_by_schedule` outside the person's scheduled hours, and `off_de_facto`
 /// when their email, push and web notifications are each turned off.
 /// Naturally idempotent: turning on notifications that are on changes nothing
@@ -16669,8 +16670,9 @@ structure EnableMyNotificationsOutput {
   settings: NotificationSettings
 }
 
-/// Turn the current user's notifications off until they turn them on again
-/// (EnableMyNotifications). Returns the settings, with `state`
+/// Turn the current user's notifications off until they turn them on again.
+///
+/// EnableMyNotifications turns them on. Returns the settings, with `state`
 /// `off_by_choice`; a snooze in progress ends with it.
 ///
 /// Naturally idempotent: turning off notifications that are off changes

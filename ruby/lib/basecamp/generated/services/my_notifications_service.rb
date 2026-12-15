@@ -16,7 +16,7 @@ module Basecamp
         end
       end
 
-      # Turn the current user's notifications on: ends a snooze, or an off they
+      # Turn the current user's notifications on. The answered `state` may still be off.
       # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
       def enable_my_notifications(request_options: nil)
@@ -35,7 +35,7 @@ module Basecamp
         end
       end
 
-      # Turn the current user's notifications off until they turn them on again
+      # Turn the current user's notifications off until they turn them on again.
       # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
       def disable_my_notifications(request_options: nil)

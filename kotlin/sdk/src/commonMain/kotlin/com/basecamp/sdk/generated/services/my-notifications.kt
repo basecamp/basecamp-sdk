@@ -25,7 +25,7 @@ interface MyNotificationsApi {
         throw NotImplementedError("MyNotificationsApi.myNotificationSettings is not faked: override it in your fake")
 
     /**
-     * Turn the current user's notifications on: ends a snooze, or an off they
+     * Turn the current user's notifications on. The answered `state` may still be off.
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
     suspend fun enableMyNotifications(requestOptions: RequestOptions = RequestOptions.Default): NotificationSettings =
@@ -40,7 +40,7 @@ interface MyNotificationsApi {
         throw NotImplementedError("MyNotificationsApi.updateMyNotificationSettings is not faked: override it in your fake")
 
     /**
-     * Turn the current user's notifications off until they turn them on again
+     * Turn the current user's notifications off until they turn them on again.
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
     suspend fun disableMyNotifications(requestOptions: RequestOptions = RequestOptions.Default): NotificationSettings =
@@ -159,7 +159,7 @@ class MyNotificationsService(client: AccountClient) : BaseService(client), MyNot
     }
 
     /**
-     * Turn the current user's notifications on: ends a snooze, or an off they
+     * Turn the current user's notifications on. The answered `state` may still be off.
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
     override suspend fun enableMyNotifications(requestOptions: RequestOptions): NotificationSettings {
@@ -202,7 +202,7 @@ class MyNotificationsService(client: AccountClient) : BaseService(client), MyNot
     }
 
     /**
-     * Turn the current user's notifications off until they turn them on again
+     * Turn the current user's notifications off until they turn them on again.
      * @param requestOptions Per-call options carried to the transport on every request this call makes
      */
     override suspend fun disableMyNotifications(requestOptions: RequestOptions): NotificationSettings {

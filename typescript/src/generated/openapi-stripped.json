@@ -12347,7 +12347,7 @@
     },
     "/internal/replies/{recordingId}.json": {
       "post": {
-        "description": "Reply to a recording from its push notification. Internal: what Basecamp's\nown apps call when a person answers a notification without opening it. The\nnotification carries this path as `reply_url`, without the `.json` the SDK\nsends; bc3 routes both spellings to the same action.\n\nWhat it makes depends on the recording: a message gets a new comment; a\ncomment gets a new comment on the recording it comments on; a Campfire or\nPing line gets a new line in the same chat, a plain line rather than a\nreply that quotes it. Any other recording gets nothing, and the answer is\nthe same. Answers `204 No Content` either way; nothing made is returned.\n\nThe recording is looked up in this account and must be one the caller can\nsee: `404` for one in another account, in a project the caller cannot see,\nor deleted. `403` for a line in an archived Ping. `401 Unauthorized` with\nno body, not 404, to a client bc3 does not trust; a personal access token\npasses. Each call makes something new, so it is not idempotent.",
+        "description": "Reply to a recording from its push notification. 204 even when nothing is made.\n\nInternal: what Basecamp's own apps call when a person answers a\nnotification without opening it. The notification carries this path as `reply_url`, without the `.json` the SDK\nsends; bc3 routes both spellings to the same action.\n\nWhat it makes depends on the recording: a message gets a new comment; a\ncomment gets a new comment on the recording it comments on; a Campfire or\nPing line gets a new line in the same chat, a plain line rather than a\nreply that quotes it. Any other recording gets nothing, and the answer is\nthe same. Answers `204 No Content` either way; nothing made is returned.\n\nThe recording is looked up in this account and must be one the caller can\nsee: `404` for one in another account, in a project the caller cannot see,\nor deleted. `403` for a line in an archived Ping. `401 Unauthorized` with\nno body, not 404, to a client bc3 does not trust; a personal access token\npasses. Each call makes something new, so it is not idempotent.",
         "operationId": "CreateReply",
         "requestBody": {
           "content": {
@@ -14735,7 +14735,7 @@
     },
     "/my/notifications.json": {
       "delete": {
-        "description": "Turn the current user's notifications off until they turn them on again\n(EnableMyNotifications). Returns the settings, with `state`\n`off_by_choice`; a snooze in progress ends with it.\n\nNaturally idempotent: turning off notifications that are off changes\nnothing and answers the same settings. Answers `403` to a caller that is\nnot a user, an agent included.",
+        "description": "Turn the current user's notifications off until they turn them on again.\n\nEnableMyNotifications turns them on. Returns the settings, with `state`\n`off_by_choice`; a snooze in progress ends with it.\n\nNaturally idempotent: turning off notifications that are off changes\nnothing and answers the same settings. Answers `403` to a caller that is\nnot a user, an agent included.",
         "operationId": "DisableMyNotifications",
         "parameters": [],
         "responses": {
@@ -14876,7 +14876,7 @@
         }
       },
       "post": {
-        "description": "Turn the current user's notifications on: ends a snooze, or an off they\nchose with DisableMyNotifications. Returns the settings.\n\nIt changes nothing else, so the answered `state` is not always `on`: it is\n`off_by_schedule` outside the person's scheduled hours, and `off_de_facto`\nwhen their email, push and web notifications are each turned off.\nNaturally idempotent: turning on notifications that are on changes nothing\nand answers the same settings. Answers `403` to a caller that is not a\nuser, an agent included.",
+        "description": "Turn the current user's notifications on. The answered `state` may still be off.\n\nEnds a snooze, or an off they chose with DisableMyNotifications, and\nreturns the settings. It changes nothing else, so the answered `state` is not always `on`: it is\n`off_by_schedule` outside the person's scheduled hours, and `off_de_facto`\nwhen their email, push and web notifications are each turned off.\nNaturally idempotent: turning on notifications that are on changes nothing\nand answers the same settings. Answers `403` to a caller that is not a\nuser, an agent included.",
         "operationId": "EnableMyNotifications",
         "parameters": [],
         "responses": {

@@ -104,7 +104,7 @@ export class MyNotificationsService extends BaseService {
   }
 
   /**
-   * Turn the current user's notifications on: ends a snooze, or an off they
+   * Turn the current user's notifications on. The answered `state` may still be off.
    * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The my_notification
    * @throws {BasecampError} If the request fails
@@ -164,7 +164,7 @@ export class MyNotificationsService extends BaseService {
   }
 
   /**
-   * Turn the current user's notifications off until they turn them on again
+   * Turn the current user's notifications off until they turn them on again.
    * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
    * @returns The my_notification
    * @throws {BasecampError} If the request fails

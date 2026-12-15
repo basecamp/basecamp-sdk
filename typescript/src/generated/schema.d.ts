@@ -2091,9 +2091,10 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * @description Reply to a recording from its push notification. Internal: what Basecamp's
-         *     own apps call when a person answers a notification without opening it. The
-         *     notification carries this path as `reply_url`, without the `.json` the SDK
+         * @description Reply to a recording from its push notification. 204 even when nothing is made.
+         *
+         *     Internal: what Basecamp's own apps call when a person answers a
+         *     notification without opening it. The notification carries this path as `reply_url`, without the `.json` the SDK
          *     sends; bc3 routes both spellings to the same action.
          *
          *     What it makes depends on the recording: a message gets a new comment; a
@@ -2647,10 +2648,10 @@ export interface paths {
          */
         put: operations["UpdateMyNotificationSettings"];
         /**
-         * @description Turn the current user's notifications on: ends a snooze, or an off they
-         *     chose with DisableMyNotifications. Returns the settings.
+         * @description Turn the current user's notifications on. The answered `state` may still be off.
          *
-         *     It changes nothing else, so the answered `state` is not always `on`: it is
+         *     Ends a snooze, or an off they chose with DisableMyNotifications, and
+         *     returns the settings. It changes nothing else, so the answered `state` is not always `on`: it is
          *     `off_by_schedule` outside the person's scheduled hours, and `off_de_facto`
          *     when their email, push and web notifications are each turned off.
          *     Naturally idempotent: turning on notifications that are on changes nothing
@@ -2659,8 +2660,9 @@ export interface paths {
          */
         post: operations["EnableMyNotifications"];
         /**
-         * @description Turn the current user's notifications off until they turn them on again
-         *     (EnableMyNotifications). Returns the settings, with `state`
+         * @description Turn the current user's notifications off until they turn them on again.
+         *
+         *     EnableMyNotifications turns them on. Returns the settings, with `state`
          *     `off_by_choice`; a snooze in progress ends with it.
          *
          *     Naturally idempotent: turning off notifications that are off changes
