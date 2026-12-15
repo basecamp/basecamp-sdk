@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # Auto-generated from OpenAPI spec. Do not edit manually.
-# Generated: 2026-12-15T09:01:02Z
+# Generated: 2026-12-15T18:59:12Z
 
 require "json"
 require "time"
@@ -2806,7 +2806,7 @@ module Basecamp
       #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
       # @!attribute [rw] updated_at
       #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
-      attr_accessor :bucket_ids, :color, :created_at, :gauges_url, :id, :image_url, :is_emoji_only_name, :name, :star_url, :type, :updated_at, :url, :bookmarked
+      attr_accessor :bucket_ids, :color, :created_at, :gauges_url, :id, :image_url, :is_emoji_only_name, :name, :star_url, :type, :updated_at, :url, :bookmarked, :gauges_app_url
 
       # @return [Array<Symbol>]
       def self.required_fields
@@ -2827,6 +2827,7 @@ module Basecamp
         @updated_at = parse_datetime(data["updated_at"])
         @url = data["url"]
         @bookmarked = parse_boolean(data["bookmarked"])
+        @gauges_app_url = data["gauges_app_url"]
       end
 
       def to_h
@@ -2844,6 +2845,7 @@ module Basecamp
           "updated_at" => @updated_at,
           "url" => @url,
           "bookmarked" => @bookmarked,
+          "gauges_app_url" => @gauges_app_url,
         }.reject { |k, v| v.nil? && !["color", "gauges_url", "image_url"].include?(k) }
       end
 
@@ -2859,7 +2861,7 @@ module Basecamp
       #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
       # @!attribute [rw] updated_at
       #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
-      attr_accessor :bucket_ids, :color, :created_at, :gauges_url, :id, :image_url, :is_emoji_only_name, :name, :projects, :star_url, :type, :updated_at, :url
+      attr_accessor :bucket_ids, :color, :created_at, :gauges_url, :id, :image_url, :is_emoji_only_name, :name, :projects, :star_url, :type, :updated_at, :url, :gauges_app_url
 
       # @return [Array<Symbol>]
       def self.required_fields
@@ -2880,6 +2882,7 @@ module Basecamp
         @type = data["type"]
         @updated_at = parse_datetime(data["updated_at"])
         @url = data["url"]
+        @gauges_app_url = data["gauges_app_url"]
       end
 
       def to_h
@@ -2897,6 +2900,7 @@ module Basecamp
           "type" => @type,
           "updated_at" => @updated_at,
           "url" => @url,
+          "gauges_app_url" => @gauges_app_url,
         }.reject { |k, v| v.nil? && !["color", "gauges_url", "image_url"].include?(k) }
       end
 

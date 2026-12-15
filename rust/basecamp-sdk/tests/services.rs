@@ -822,6 +822,50 @@ async fn folders_list_folders_reaches_the_wire() {
     account(&server).folders().list_folders().await.unwrap();
 }
 
+/// `gauges_url` is the API's gauges list and `gauges_app_url` the web page; a folder from a
+/// server that sends no `gauges_app_url` still decodes, with `None`.
+#[tokio::test]
+async fn folders_carry_both_gauges_links() {
+    let server = MockServer::start().await;
+    let folder = |id: i64, gauged: bool| {
+        let mut folder = serde_json::json!({
+            "id": id, "name": "Marketing", "type": "Stack",
+            "created_at": "2026-02-01T09:00:00.000Z", "updated_at": "2026-11-01T09:00:00.000Z",
+            "bucket_ids": [2_085_958_499_i64], "is_emoji_only_name": false,
+            "star_url": "https://3.basecampapi.com/999/buckets/1/stars.json",
+            "gauges_url": null, "color": null, "image_url": null,
+            "url": "https://3.basecampapi.com/999/stacks/1.json"
+        });
+        if gauged {
+            folder["gauges_url"] =
+                "https://3.basecampapi.com/999/reports/gauges.json?bucket_ids=2085958499".into();
+            folder["gauges_app_url"] =
+                "https://3.basecamp.com/999/reports/gauges?bucket_ids=2085958499".into();
+        }
+        folder
+    };
+    Mock::given(method("GET"))
+        .and(path("/999/stacks.json"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_json(serde_json::json!([folder(1, true), folder(2, false)])),
+        )
+        .expect(1)
+        .mount(&server)
+        .await;
+    let folders = account(&server).folders().list_folders().await.unwrap();
+    assert_eq!(
+        folders[0].gauges_url.as_deref(),
+        Some("https://3.basecampapi.com/999/reports/gauges.json?bucket_ids=2085958499")
+    );
+    assert_eq!(
+        folders[0].gauges_app_url.as_deref(),
+        Some("https://3.basecamp.com/999/reports/gauges?bucket_ids=2085958499")
+    );
+    assert_eq!(folders[1].gauges_url, None);
+    assert_eq!(folders[1].gauges_app_url, None);
+}
+
 #[tokio::test]
 async fn forwards_get_reaches_the_wire() {
     let server = MockServer::start().await;
@@ -2741,7 +2785,7 @@ async fn reports_my_upcoming_schedule_reads_highlighted_when_sent() {
         .await;
     let result = account(&server)
         .reports()
-        .my_upcoming_schedule("2026-06-01", "2026-06-30")
+        .my_upcoming_schedule("2026-06-01", "2026-06-30", &Default::default())
         .await
         .unwrap();
     assert_eq!(result.schedule_entries[0].highlighted, Some(true));
@@ -2774,7 +2818,7 @@ async fn reports_my_upcoming_schedule_reaches_the_wire() {
         .await;
     let report = account(&server)
         .reports()
-        .my_upcoming_schedule("2026-12-01", "2026-12-31")
+        .my_upcoming_schedule("2026-12-01", "2026-12-31", &Default::default())
         .await
         .unwrap();
     // The schedule each entry is filed under, id + title: what tells apart the
@@ -2784,6 +2828,56 @@ async fn reports_my_upcoming_schedule_reaches_the_wire() {
     assert_eq!(entry.parent.title, "Schedule");
     let occurrence = &report.recurring_schedule_entry_occurrences[0];
     assert_eq!(occurrence.parent.title, "Schedule");
+}
+
+#[tokio::test]
+async fn reports_upcoming_reads_send_time_zone() {
+    let server = MockServer::start().await;
+    for (route, zone) in [
+        ("/999/my/schedules/upcoming.json", "America/Los_Angeles"),
+        ("/999/reports/schedules/upcoming.json", "Europe/Berlin"),
+    ] {
+        Mock::given(method("GET"))
+            .and(path(route))
+            .and(wiremock::matchers::query_param(
+                "window_starts_on",
+                "2026-12-01",
+            ))
+            .and(wiremock::matchers::query_param(
+                "window_ends_on",
+                "2026-12-31",
+            ))
+            .and(wiremock::matchers::query_param("time_zone", zone))
+            .respond_with(ResponseTemplate::new(200).set_body_raw(
+                include_str!("../../../spec/fixtures/schedules/upcoming.json"),
+                "application/json",
+            ))
+            .expect(1)
+            .mount(&server)
+            .await;
+    }
+    let account = account(&server);
+    let reports = account.reports();
+    reports
+        .my_upcoming_schedule(
+            "2026-12-01",
+            "2026-12-31",
+            &basecamp_sdk::services::reports::GetMyUpcomingScheduleParams {
+                time_zone: Some("America/Los_Angeles".into()),
+            },
+        )
+        .await
+        .unwrap();
+    reports
+        .upcoming(
+            "2026-12-01",
+            "2026-12-31",
+            &basecamp_sdk::services::reports::GetUpcomingScheduleParams {
+                time_zone: Some("Europe/Berlin".into()),
+            },
+        )
+        .await
+        .unwrap();
 }
 
 /// The route's URI fixes `?ungroup=true`. It has to reach the wire as a real query parameter:

@@ -2855,8 +2855,8 @@ func executeOperation(ctx context.Context, account *basecamp.AccountClient, tc T
 	case "ReportsUpcomingMerged", "ReportsMyUpcomingScheduleMerged":
 		start := getStringParam(tc.QueryParams, "window_starts_on")
 		end := getStringParam(tc.QueryParams, "window_ends_on")
-		// time_zone is the composite's argument, never a query parameter:
-		// absent, "" is UTC.
+		// time_zone is the composite's argument, which the composite itself
+		// sends on its read: absent, "" is UTC and nothing is sent.
 		opts := &basecamp.UpcomingMergedOptions{TimeZone: getStringParam(tc.QueryParams, "time_zone")}
 		var merged *basecamp.MergedUpcomingSchedule
 		var err error

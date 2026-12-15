@@ -594,10 +594,12 @@ export {
   type UpcomingAssignable,
 } from "./services/reports-extensions.js";
 export {
+  type MyUpcomingScheduleReportOptions,
   type OverdueReportOptions,
   type PersonProgressReportOptions,
   type PersonProgressPageReportOptions,
   type ProgressPageReportOptions,
+  type UpcomingReportOptions,
 } from "./generated/services/reports.js";
 
 // Internal service - generated. First-party clients only (Basecamp's own apps

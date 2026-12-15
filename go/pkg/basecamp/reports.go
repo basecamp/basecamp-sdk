@@ -225,7 +225,35 @@ type (
 //
 // The returned items are the report's reduced calendar projections, not the
 // full ScheduleEntry / Todo shapes — see the type aliases above.
-func (s *ReportsService) UpcomingSchedule(ctx context.Context, startDate, endDate string) (result *UpcomingScheduleResponse, err error) {
+//
+// The window is cut at UTC midnights; UpcomingScheduleWithOptions takes the
+// zone whose midnights cut it instead.
+func (s *ReportsService) UpcomingSchedule(ctx context.Context, startDate, endDate string) (*UpcomingScheduleResponse, error) {
+	return s.UpcomingScheduleWithOptions(ctx, startDate, endDate, nil)
+}
+
+// UpcomingScheduleOptions are the optional arguments of
+// UpcomingScheduleWithOptions and MyUpcomingScheduleWithOptions. A nil
+// *UpcomingScheduleOptions is the zero value.
+type UpcomingScheduleOptions struct {
+	// TimeZone is the IANA zone name ("America/Los_Angeles") whose midnights
+	// bound the window, sent as time_zone. "" sends nothing, and BC3 cuts the
+	// window at UTC midnights. It selects the window only: the response
+	// renders as without it. BC3 answers 400 for a zone it does not know.
+	TimeZone string
+}
+
+func (o *UpcomingScheduleOptions) timeZone() *string {
+	if o == nil || o.TimeZone == "" {
+		return nil
+	}
+	return &o.TimeZone
+}
+
+// UpcomingScheduleWithOptions is UpcomingSchedule with the window's zone:
+// opts.TimeZone, when set, is sent as time_zone so BC3 bounds the window at
+// that zone's midnights. A nil opts is UpcomingSchedule.
+func (s *ReportsService) UpcomingScheduleWithOptions(ctx context.Context, startDate, endDate string, opts *UpcomingScheduleOptions) (result *UpcomingScheduleResponse, err error) {
 	op := OperationInfo{
 		Service: "Reports", Operation: "UpcomingSchedule",
 		ResourceType: "schedule_entry", IsMutation: false,
@@ -265,6 +293,7 @@ func (s *ReportsService) UpcomingSchedule(ctx context.Context, startDate, endDat
 	params := &generated.GetUpcomingScheduleParams{
 		WindowStartsOn: startDate,
 		WindowEndsOn:   endDate,
+		TimeZone:       opts.timeZone(),
 	}
 
 	resp, err := s.client.parent.gen.GetUpcomingScheduleWithResponse(ctx, s.client.accountID, params)
@@ -281,8 +310,16 @@ func (s *ReportsService) UpcomingSchedule(ctx context.Context, startDate, endDat
 // MyUpcomingSchedule is UpcomingSchedule scoped to the caller: the schedule
 // entries and recurring occurrences they take part in and the dated
 // assignables assigned to them, in the window. Both bounds are required and
-// must be YYYY-MM-DD.
-func (s *ReportsService) MyUpcomingSchedule(ctx context.Context, startDate, endDate string) (result *MyUpcomingScheduleResponse, err error) {
+// must be YYYY-MM-DD. The window is cut at UTC midnights;
+// MyUpcomingScheduleWithOptions takes the zone whose midnights cut it instead.
+func (s *ReportsService) MyUpcomingSchedule(ctx context.Context, startDate, endDate string) (*MyUpcomingScheduleResponse, error) {
+	return s.MyUpcomingScheduleWithOptions(ctx, startDate, endDate, nil)
+}
+
+// MyUpcomingScheduleWithOptions is MyUpcomingSchedule with the window's zone:
+// opts.TimeZone, when set, is sent as time_zone (see UpcomingScheduleOptions).
+// A nil opts is MyUpcomingSchedule.
+func (s *ReportsService) MyUpcomingScheduleWithOptions(ctx context.Context, startDate, endDate string, opts *UpcomingScheduleOptions) (result *MyUpcomingScheduleResponse, err error) {
 	op := OperationInfo{
 		Service: "Reports", Operation: "MyUpcomingSchedule",
 		ResourceType: "schedule_entry", IsMutation: false,
@@ -322,6 +359,7 @@ func (s *ReportsService) MyUpcomingSchedule(ctx context.Context, startDate, endD
 	params := &generated.GetMyUpcomingScheduleParams{
 		WindowStartsOn: startDate,
 		WindowEndsOn:   endDate,
+		TimeZone:       opts.timeZone(),
 	}
 
 	resp, err := s.client.parent.gen.GetMyUpcomingScheduleWithResponse(ctx, s.client.accountID, params)

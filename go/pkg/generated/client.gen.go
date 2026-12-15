@@ -2721,11 +2721,18 @@ type Folder struct {
 	Color     *string   `json:"color"`
 	CreatedAt time.Time `json:"created_at"`
 
-	// GaugesUrl Gauges URL covering this folder's projects; always emitted, `null` when
-	// none of them is gauged. `@required` models the presence — the nullability
-	// is layered on in the OpenAPI (smithy-build.json jsonAdd -> type:
-	// ["string","null"]), so Go types it *string because the value is nullable,
-	// not because the key is optional.
+	// GaugesAppUrl The same gauges as gauges_url, as a web page (Mission Control) on the web
+	// host, for a person to open; `null` when `gauges_url` is. Optional, unlike
+	// gauges_url, so a server from before bc3 sent it still reads: absent and
+	// `null` both mean there is no page to open. Last in the shape so Kotlin's
+	// positional constructor arguments keep their places.
+	GaugesAppUrl *string `json:"gauges_app_url,omitempty"`
+
+	// GaugesUrl The API's gauges list for this folder's projects (ListGauges, filtered by
+	// `bucket_ids`); always emitted, `null` when none of them is gauged.
+	// `@required` models the presence — the nullability is layered on in the
+	// OpenAPI (smithy-build.json jsonAdd -> type: ["string","null"]), so Go types
+	// it *string because the value is nullable, not because the key is optional.
 	GaugesUrl *string `json:"gauges_url"`
 	Id        int64   `json:"id"`
 
@@ -2757,8 +2764,12 @@ type FolderWithProjects struct {
 	Color     *string   `json:"color"`
 	CreatedAt time.Time `json:"created_at"`
 
-	// GaugesUrl Gauges URL covering this folder's projects; always emitted, `null` when
-	// none of them is gauged. Required-and-nullable (see Folder.gauges_url).
+	// GaugesAppUrl The same gauges as gauges_url, as a web page (Mission Control); `null`
+	// when `gauges_url` is. Optional and last (see Folder.gauges_app_url).
+	GaugesAppUrl *string `json:"gauges_app_url,omitempty"`
+
+	// GaugesUrl The API's gauges list for this folder's projects; always emitted, `null`
+	// when none of them is gauged. Required-and-nullable (see Folder.gauges_url).
 	GaugesUrl *string `json:"gauges_url"`
 	Id        int64   `json:"id"`
 
@@ -8226,6 +8237,9 @@ type GetMyUpcomingScheduleParams struct {
 
 	// WindowEndsOn Inclusive last day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.
 	WindowEndsOn string `form:"window_ends_on" json:"window_ends_on"`
+
+	// TimeZone IANA zone name (`America/Los_Angeles`) whose midnights bound the window for timed entries and occurrences; UTC when absent or empty, 400 when unknown.
+	TimeZone *string `form:"time_zone,omitempty" json:"time_zone,omitempty"`
 }
 
 // GetMatchingPingGroupsParams defines parameters for GetMatchingPingGroups.
@@ -8403,6 +8417,9 @@ type GetUpcomingScheduleParams struct {
 
 	// WindowEndsOn Inclusive last day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it.
 	WindowEndsOn string `form:"window_ends_on" json:"window_ends_on"`
+
+	// TimeZone IANA zone name (`America/Los_Angeles`) whose midnights bound the window for timed entries and occurrences; UTC when absent or empty, 400 when unknown.
+	TimeZone *string `form:"time_zone,omitempty" json:"time_zone,omitempty"`
 }
 
 // GetTimesheetReportParams defines parameters for GetTimesheetReport.
@@ -24751,6 +24768,22 @@ func NewGetMyUpcomingScheduleRequest(server string, accountId string, params *Ge
 			}
 		}
 
+		if params.TimeZone != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "time_zone", runtime.ParamLocationQuery, *params.TimeZone); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
 		queryURL.RawQuery = queryValues.Encode()
 	}
 
@@ -29199,6 +29232,22 @@ func NewGetUpcomingScheduleRequest(server string, accountId string, params *GetU
 					queryValues.Add(k, v2)
 				}
 			}
+		}
+
+		if params.TimeZone != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "time_zone", runtime.ParamLocationQuery, *params.TimeZone); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
 		}
 
 		queryURL.RawQuery = queryValues.Encode()

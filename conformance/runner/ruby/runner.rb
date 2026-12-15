@@ -1282,7 +1282,7 @@ class OperationMapper
     # The merged composites read their window from the case's queryParams (the
     # bad-window case needs a start that is not a date), unlike the raw reads
     # above, whose fixed window predates requestQueryParam. A case's time_zone
-    # is the method's argument, never sent: the composite sends the window alone.
+    # is the method's argument, which the composite sends on its read.
     when "ReportsUpcomingMerged"
       summarize_merged_upcoming(
         @account.reports.upcoming_merged(

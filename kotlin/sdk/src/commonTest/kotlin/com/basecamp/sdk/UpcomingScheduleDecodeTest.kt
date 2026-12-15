@@ -1,6 +1,8 @@
 package com.basecamp.sdk
 
 import com.basecamp.sdk.generated.reports
+import com.basecamp.sdk.generated.services.GetMyUpcomingScheduleOptions
+import com.basecamp.sdk.generated.services.GetUpcomingScheduleOptions
 import io.ktor.client.engine.mock.*
 import io.ktor.http.*
 import kotlinx.coroutines.test.runTest
@@ -240,6 +242,32 @@ class UpcomingScheduleDecodeTest {
         assertEquals(1069479523L, result.scheduleEntries.single().id)
         assertEquals(1, result.recurringScheduleEntryOccurrences.size)
         assertEquals(2, result.assignables.size)
+        client.close()
+    }
+
+    /** `time_zone`, when given, rides alongside the window on both reads; absent, nothing is sent. */
+    @Test
+    fun upcomingReadsSendTimeZoneWhenGiven() = runTest {
+        val seen = mutableListOf<Url>()
+        val client = testBasecampClient {
+            accessToken("test-token")
+            engine = MockEngine { request ->
+                seen += request.url
+                respond(
+                    content = populatedWindow,
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, "application/json"),
+                )
+            }
+        }
+        val reports = client.forAccount("999").reports
+
+        reports.myUpcomingSchedule("2026-06-01", "2026-06-30", GetMyUpcomingScheduleOptions(timeZone = "America/Los_Angeles"))
+        reports.upcoming("2026-06-01", "2026-06-30", GetUpcomingScheduleOptions(timeZone = "Europe/Berlin"))
+        reports.upcoming("2026-06-01", "2026-06-30")
+
+        assertEquals(listOf("America/Los_Angeles", "Europe/Berlin", null), seen.map { it.parameters["time_zone"] })
+        assertEquals(setOf("window_starts_on", "window_ends_on"), seen.last().parameters.names())
         client.close()
     }
 

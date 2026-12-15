@@ -2979,7 +2979,7 @@ private suspend fun dispatchOperation(tc: TestCase, account: AccountClient): Dis
 
         // SPEC §18 "Merged Upcoming Schedule": the window comes from the case,
         // since the bad-window case's refusal is what it tests. queryParams.time_zone
-        // is the composite's argument, never sent.
+        // is the composite's argument, which it sends on its read.
         "ReportsUpcomingMerged" -> {
             val merged = account.reports.upcomingMerged(
                 tc.windowParam("window_starts_on"), tc.windowParam("window_ends_on"), tc.timeZoneParam())

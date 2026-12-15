@@ -46,7 +46,8 @@ type UpcomingMergedOptions struct {
 	// TimeZone is the IANA zone name ("America/Los_Angeles") whose calendar
 	// dates key the merge: an app showing the schedule in the device's zone
 	// passes that zone to order the list as bc3's web calendar does for a
-	// viewer there. "" means UTC. It is never sent on the wire.
+	// viewer there, and sends it as time_zone so bc3 also bounds the window at
+	// that zone's midnights. "" means UTC, and sends nothing.
 	TimeZone string
 }
 
@@ -67,6 +68,15 @@ func (o *UpcomingMergedOptions) location() (*time.Location, error) {
 	return loc, nil
 }
 
+// scheduleOptions is the read's options: the zone, once location has
+// accepted it, sent as the caller gave it.
+func (o *UpcomingMergedOptions) scheduleOptions() *UpcomingScheduleOptions {
+	if o == nil || o.TimeZone == "" {
+		return nil
+	}
+	return &UpcomingScheduleOptions{TimeZone: o.TimeZone}
+}
+
 // UpcomingScheduleMerged reads the upcoming schedule for the window with
 // UpcomingSchedule (GetUpcomingSchedule, one request) and merges its
 // schedule_entries with its recurring_schedule_entry_occurrences into one
@@ -83,7 +93,9 @@ func (o *UpcomingMergedOptions) location() (*time.Location, error) {
 // text); then ID ascending; then position in the read, schedule entries before
 // occurrences, each in wire order. The key applies at every length, so the
 // order is total and stable across SDKs. Assignables are returned as the read
-// answered them. The zone is never sent: it changes the order and nothing else.
+// answered them. A zone is also sent as time_zone (UpcomingScheduleWithOptions),
+// so the window bc3 selects starts and ends at that zone's midnights; the
+// response renders as without it.
 //
 // Occurrences of one repeating entry share its ID: identify a merged element
 // by ID with StartsAt. Nothing is deduplicated.
@@ -103,7 +115,7 @@ func (s *ReportsService) UpcomingScheduleMerged(ctx context.Context, startDate, 
 	if err != nil {
 		return nil, err
 	}
-	resp, err := s.UpcomingSchedule(ctx, startDate, endDate)
+	resp, err := s.UpcomingScheduleWithOptions(ctx, startDate, endDate, opts.scheduleOptions())
 	if err != nil {
 		return nil, err
 	}
@@ -139,7 +151,7 @@ func (s *ReportsService) MyUpcomingScheduleMerged(ctx context.Context, startDate
 	if err != nil {
 		return nil, err
 	}
-	resp, err := s.MyUpcomingSchedule(ctx, startDate, endDate)
+	resp, err := s.MyUpcomingScheduleWithOptions(ctx, startDate, endDate, opts.scheduleOptions())
 	if err != nil {
 		return nil, err
 	}

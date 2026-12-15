@@ -486,6 +486,9 @@ walk(
 #   PreviewableAttachment.caption and SearchResultAttachment.caption:
 #     attachments/_attachment.json.jbuilder writes attachment.try(:caption), nil
 #     for a file without one.
+#   Folder.gauges_app_url and FolderWithProjects.gauges_app_url:
+#     api/stacks/_stack.json.jbuilder writes nil when none of the stack
+#     projects is gauged (bc3 PR 15089), as it does gauges_url.
 .components.schemas.Project.properties.description += { "nullable": true }
 |
 .components.schemas.DockItem.properties.position += { "nullable": true }
@@ -513,6 +516,10 @@ walk(
 .components.schemas.PreviewableAttachment.properties.caption += { "nullable": true }
 |
 .components.schemas.SearchResultAttachment.properties.caption += { "nullable": true }
+|
+.components.schemas.Folder.properties.gauges_app_url += { "nullable": true }
+|
+.components.schemas.FolderWithProjects.properties.gauges_app_url += { "nullable": true }
 |
 # Sixth pass: Person.id → types.FlexibleInt64
 # The API sometimes returns person IDs as JSON strings (e.g. in notification
