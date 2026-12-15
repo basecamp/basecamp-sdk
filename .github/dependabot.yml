@@ -140,18 +140,51 @@ updates:
           - "io.ktor:*"
           - "org.jetbrains.kotlinx:*"
     ignore:
-      # kotlinx-serialization is a published floor, not a pin: the SDK's POM
-      # asks for the version in kotlin/gradle/libs.versions.toml, and Gradle
-      # raises every app below it. Raise it by hand, on the terms in that
+      # Kotlin, kotlinx-serialization and kotlinx-coroutines are published
+      # floors, not pins: the SDK's POM asks for the versions in
+      # kotlin/gradle/libs.versions.toml (Kotlin as kotlin-stdlib, and the
+      # compiler sets the metadata version an app's compiler must read), and
+      # Gradle raises every app below them. They stay at what Basecamp's
+      # Android app builds with; raise them by hand, on the terms in that
       # file's note. As with the Go floors above, leave `versions` off so this
       # doesn't block security updates too. Dependabot opens those only for
       # advisories GitHub has reviewed, and when this was written (2026-12) it
       # hadn't reviewed JetBrains' 2026 ones for serialization or Ktor, so a
       # vulnerable floor may need raising without a PR to prompt it.
       #
-      # Ktor is a floor too, but isn't ignored for that reason: its releases
-      # often carry security fixes.
+      # Kotlin reaches Dependabot as the Gradle plugins on the catalog's
+      # `kotlin` version; each one sharing it is listed, so none can raise it
+      # alone. The same goes for coroutines' core and test artifacts. Gradle
+      # itself (the wrapper) is a build tool, not a floor, and isn't ignored.
+      #
+      # Ktor is a floor too, but isn't ignored: its releases often carry
+      # security fixes.
+      - dependency-name: "org.jetbrains.kotlin.multiplatform"
+        update-types:
+          - "version-update:semver-major"
+          - "version-update:semver-minor"
+          - "version-update:semver-patch"
+      - dependency-name: "org.jetbrains.kotlin.jvm"
+        update-types:
+          - "version-update:semver-major"
+          - "version-update:semver-minor"
+          - "version-update:semver-patch"
+      - dependency-name: "org.jetbrains.kotlin.plugin.serialization"
+        update-types:
+          - "version-update:semver-major"
+          - "version-update:semver-minor"
+          - "version-update:semver-patch"
       - dependency-name: "org.jetbrains.kotlinx:kotlinx-serialization-json"
+        update-types:
+          - "version-update:semver-major"
+          - "version-update:semver-minor"
+          - "version-update:semver-patch"
+      - dependency-name: "org.jetbrains.kotlinx:kotlinx-coroutines-core"
+        update-types:
+          - "version-update:semver-major"
+          - "version-update:semver-minor"
+          - "version-update:semver-patch"
+      - dependency-name: "org.jetbrains.kotlinx:kotlinx-coroutines-test"
         update-types:
           - "version-update:semver-major"
           - "version-update:semver-minor"

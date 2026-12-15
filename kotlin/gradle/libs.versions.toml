@@ -1,11 +1,16 @@
 [versions]
-kotlin = "2.4.21"
-# ktor and kotlinx-serialization are the published floors, not the newest
-# releases: the SDK's POM and the ktor-bom platform ask for these versions, and
-# an app's own catalog at or above them wins. CI builds and tests at the floor.
+# These are the published floors, not the newest releases. The SDK's POM asks
+# for ktor (with the ktor-bom platform), kotlinx-serialization and
+# kotlinx-coroutines at these versions, and kotlin-stdlib at the kotlin
+# version, whose compiler also sets the metadata version an app's compiler
+# must read. An app's own versions at or above them win. CI builds and tests
+# at the floor. kotlin, kotlinx-serialization and kotlinx-coroutines stay at
+# what Basecamp's Android app builds with (core-android's catalog).
 # Raise one only when the SDK needs an API from the newer release, or the floor
 # has a known vulnerability: ktor-client-core before 3.6.2 has CVE-2026-142045.
-# .github/dependabot.yml ignores version updates to kotlinx-serialization.
+# .github/dependabot.yml ignores version updates to the Kotlin Gradle plugins,
+# kotlinx-serialization and kotlinx-coroutines.
+kotlin = "2.4.21"
 ktor = "3.6.2"
 kotlinx-serialization = "1.12.0"
 kotlinx-coroutines = "1.11.0"

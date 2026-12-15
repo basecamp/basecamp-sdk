@@ -12,7 +12,7 @@ Thank you for your interest in contributing to the Basecamp SDK. This document p
 | TypeScript | Node.js 22.12+, npm |
 | Ruby | Ruby 3.2+, Bundler |
 | Swift | Swift 6.0+, Xcode 16+ |
-| Kotlin | JDK 17+, Kotlin 2.0+ |
+| Kotlin | JDK 17+ (Gradle brings Kotlin) |
 | Python | Python 3.11+, [uv](https://docs.astral.sh/uv/) |
 | Rust | Rust 1.88+ (MSRV; CI pins 1.98.1 via `rust/rust-toolchain.toml`), [cargo-deny](https://embarkstudios.github.io/cargo-deny/) |
 
