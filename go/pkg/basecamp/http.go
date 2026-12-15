@@ -225,7 +225,7 @@ func (t *loggingTransport) RoundTrip(req *http.Request) (*http.Response, error) 
 	if t.client.logger != nil {
 		t.client.logger.Debug("http request",
 			"method", req.Method,
-			"url", displayURL)
+			"url", logURL(displayURL))
 	}
 
 	resp, err := t.inner.RoundTrip(req)
