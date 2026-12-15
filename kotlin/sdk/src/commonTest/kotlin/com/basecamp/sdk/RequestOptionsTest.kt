@@ -377,13 +377,20 @@ class RequestOptionsTest {
     }
 
     @Test
-    fun anInjectedClientsCrossOriginRedirectDropsAuthorization() = runTest {
-        // Ktor's HttpRedirect drops Authorization itself. The caller header's
-        // fate on this hop is the injected client's redirect policy, not the
-        // SDK's (it installs nothing on an app's client), so it is not pinned.
-        val hop = followRedirect("http://other.example:4000/elsewhere.json", injected = true).requests[1]
-        assertEquals("other.example", hop.url.host)
-        assertNull(hop.headers[HttpHeaders.Authorization])
+    fun anInjectedClientsCrossOriginRedirectIsNotFollowed() = runTest {
+        // Ktor's HttpRedirect drops only Authorization, and the app's plugins
+        // run on every hop, so the SDK refuses its requests' hop off the API
+        // origin on an injected client rather than strip it (parity with Go
+        // under a caller's transport).
+        val seen = Seen()
+        val client = appClient(seen, redirectingEngine(seen, "http://other.example:4000/elsewhere.json"))
+        val refused = assertFailsWith<BasecampException.Api> {
+            client.forAccount("12345").projects.get(1L, requestOptions = cacheThenNetwork)
+        }
+        assertEquals(1, seen.requests.size, "the cross-origin hop must not be sent")
+        assertEquals(302, refused.httpStatus)
+        assertTrue("http://other.example:4000" in refused.message!!, refused.message)
+        assertFalse("elsewhere" in refused.message!!, refused.message)
     }
 
     @Test

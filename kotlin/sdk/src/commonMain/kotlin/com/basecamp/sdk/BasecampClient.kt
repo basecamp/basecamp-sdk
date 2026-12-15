@@ -306,8 +306,11 @@ class BasecampClient internal constructor(
         // set, and a caller's request-option headers, would follow a redirect
         // to another origin. On the client the SDK builds, this runs inside the
         // redirect loop (installed after HttpRedirect, so on every hop) and
-        // strips them there. An injected HttpClient's redirect policy is the
-        // app's; the SDK installs nothing on it.
+        // strips them there. An injected HttpClient runs its own plugins on
+        // every hop after anything the SDK could strip, so BasecampHttpClient
+        // instead installs one HttpSend interceptor on it that refuses an SDK
+        // request's hop off the API origin (parity with Go under a caller
+        // transport); the app's own requests on that client pass untouched.
         val apiBaseUrl = config.baseUrl
         install(createClientPlugin("BasecampRequestOptionsOrigin") {
             on(Send) { request ->

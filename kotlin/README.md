@@ -866,8 +866,12 @@ val projects = client.forAccount("12345").projects.list(
 
 Your headers go only to the API origin. On a redirect to another origin, the client the SDK builds drops
 them along with `Authorization`, and with `configure` set it doesn't follow that redirect at all (an `Api` error
-carrying the 3xx status and naming only the Location's origin), since it can't tell what your hook added; if you pass your own `HttpClient`, its redirect policy decides, and Ktor's
-default `HttpRedirect` drops only `Authorization`.
+carrying the 3xx status and naming only the Location's origin), since it can't tell what your hook added. If you
+pass your own `HttpClient`, its plugins run on every hop (Ktor's `HttpRedirect` drops only `Authorization`), so the
+SDK doesn't follow a redirect of its requests off the API origin either: it installs one `HttpSend` interceptor on
+your client, once, that answers such a hop with the same `Api` error and leaves your own requests on that client
+alone. Same-origin redirects of reads are followed as before. On any client, a redirect whose Location carries a
+username or password is never followed.
 
 The download helpers don't take request options yet. The hand-written composites (the merge-safe
 `update`/`edit` methods, `updateEntry`/`editEntry`, `summarize`, the mention helpers) take them and
