@@ -243,19 +243,22 @@ class TestSyncUpcomingMerged:
         assert _order(zoned) == ZONE_ORDER
         assert _order(utc) == ZONE_ORDER_UTC
         assert _order(explicit_utc) == ZONE_ORDER_UTC
-        # The zone is never sent: the query is the window alone.
-        assert route.call_count == 3
-        for call in route.calls:
-            assert dict(call.request.url.params) == WINDOW
+        # The zone goes on the read as time_zone, so bc3 bounds the window at
+        # its midnights; with none the query is the window alone.
+        assert [dict(call.request.url.params) for call in route.calls] == [
+            {**WINDOW, "time_zone": "America/Los_Angeles"},
+            WINDOW,
+            {**WINDOW, "time_zone": "UTC"},
+        ]
 
     @respx.mock
-    def test_my_upcoming_schedule_merged_takes_the_zone_and_does_not_send_it(self):
+    def test_my_upcoming_schedule_merged_takes_the_zone_and_sends_it(self):
         route = respx.get(MY_UPCOMING_URL).mock(return_value=httpx.Response(200, json=ZONE_BODY))
 
         result = _account().reports.my_upcoming_schedule_merged(**WINDOW, time_zone="America/Los_Angeles")
 
         assert _order(result) == ZONE_ORDER
-        assert dict(route.calls.last.request.url.params) == WINDOW
+        assert dict(route.calls.last.request.url.params) == {**WINDOW, "time_zone": "America/Los_Angeles"}
 
     @respx.mock
     def test_an_all_day_start_where_the_zone_skips_midnight_is_the_first_instant_that_exists(self):
@@ -360,7 +363,7 @@ class TestAsyncUpcomingMerged:
         assert my_route.call_count == 0
 
     @respx.mock
-    async def test_a_time_zone_orders_in_that_zone_and_is_not_sent(self):
+    async def test_a_time_zone_orders_in_that_zone_and_is_sent(self):
         route = respx.get(UPCOMING_URL).mock(return_value=httpx.Response(200, json=ZONE_BODY))
         my_route = respx.get(MY_UPCOMING_URL).mock(return_value=httpx.Response(200, json=ZONE_BODY))
 
@@ -374,8 +377,11 @@ class TestAsyncUpcomingMerged:
         assert _order(zoned) == ZONE_ORDER
         assert _order(my_zoned) == ZONE_ORDER
         assert _order(utc) == ZONE_ORDER_UTC
-        assert dict(route.calls.last.request.url.params) == WINDOW
-        assert dict(my_route.calls.last.request.url.params) == WINDOW
+        assert [dict(call.request.url.params) for call in route.calls] == [
+            {**WINDOW, "time_zone": "America/Los_Angeles"},
+            WINDOW,
+        ]
+        assert dict(my_route.calls.last.request.url.params) == {**WINDOW, "time_zone": "America/Los_Angeles"}
 
     @respx.mock
     async def test_an_unknown_zone_is_usage_before_any_request(self):

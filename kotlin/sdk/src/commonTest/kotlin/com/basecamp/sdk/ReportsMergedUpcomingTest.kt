@@ -276,19 +276,26 @@ class ReportsMergedUpcomingTest {
     }
 
     @Test
-    fun theTimeZoneIsNeverSent() = runTest {
+    fun theTimeZoneIsSentOnTheRead() = runTest {
         val capture = Capture()
         val client = mockClient(capture, losAngelesWindow)
 
         client.forAccount("999").reports.upcomingMerged("2026-06-01", "2026-06-30", timeZone = "America/Los_Angeles")
         client.forAccount("999").reports.myUpcomingScheduleMerged("2026-06-01", "2026-06-30", timeZone = "America/Los_Angeles")
+        client.forAccount("999").reports.upcomingMerged("2026-06-01", "2026-06-30")
 
-        assertEquals(2, capture.requests.size)
+        // The zone goes on the read as time_zone, so bc3 bounds the window at
+        // its midnights; with none the read carries the window alone.
+        assertEquals(3, capture.requests.size)
         for (request in capture.requests) {
-            assertEquals(setOf("window_starts_on", "window_ends_on"), request.url.parameters.names())
             assertEquals("2026-06-01", request.url.parameters["window_starts_on"])
             assertEquals("2026-06-30", request.url.parameters["window_ends_on"])
         }
+        assertEquals(
+            listOf("America/Los_Angeles", "America/Los_Angeles", null),
+            capture.requests.map { it.url.parameters["time_zone"] },
+        )
+        assertEquals(setOf("window_starts_on", "window_ends_on"), capture.requests.last().url.parameters.names())
         client.close()
     }
 

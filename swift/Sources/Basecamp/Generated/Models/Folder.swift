@@ -17,6 +17,7 @@ public struct Folder: Codable, Sendable {
     public let updatedAt: Date
     public let url: String
     public var bookmarked: Bool?
+    public var gaugesAppUrl: String?
 
     public init(
         bucketIds: [Int],
@@ -31,7 +32,8 @@ public struct Folder: Codable, Sendable {
         type: String,
         updatedAt: Date,
         url: String,
-        bookmarked: Bool? = nil
+        bookmarked: Bool? = nil,
+        gaugesAppUrl: String? = nil
     ) {
         self.bucketIds = bucketIds
         self.color = color
@@ -46,6 +48,7 @@ public struct Folder: Codable, Sendable {
         self.updatedAt = updatedAt
         self.url = url
         self.bookmarked = bookmarked
+        self.gaugesAppUrl = gaugesAppUrl
     }
 
     public init(from decoder: any Decoder) throws {
@@ -63,6 +66,7 @@ public struct Folder: Codable, Sendable {
         self.updatedAt = try container.decodeWireInstant(forKey: "updatedAt")
         self.url = try container.decode(String.self, forKey: "url")
         self.bookmarked = try container.decodeIfPresent(Bool.self, forKey: "bookmarked")
+        self.gaugesAppUrl = try container.decodeIfPresent(String.self, forKey: "gaugesAppUrl")
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -80,6 +84,7 @@ public struct Folder: Codable, Sendable {
         try container.encodeWireInstant(self.updatedAt, forKey: "updatedAt")
         try container.encode(self.url, forKey: "url")
         try container.encodeIfPresent(self.bookmarked, forKey: "bookmarked")
+        try container.encodeIfPresent(self.gaugesAppUrl, forKey: "gaugesAppUrl")
     }
 }
 

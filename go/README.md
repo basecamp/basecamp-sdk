@@ -620,7 +620,7 @@ for both.
 | Service | Methods |
 |---------|---------|
 | `Timeline()` | Progress, ProjectTimeline, PersonProgress |
-| `Reports()` | AssignablePeople, AssignedTodos, OverdueTodos, UpcomingSchedule, MyUpcomingSchedule, UpcomingScheduleMerged, MyUpcomingScheduleMerged |
+| `Reports()` | AssignablePeople, AssignedTodos, OverdueTodos, UpcomingSchedule, MyUpcomingSchedule, UpcomingScheduleWithOptions, MyUpcomingScheduleWithOptions, UpcomingScheduleMerged, MyUpcomingScheduleMerged |
 | `Timesheet()` | Report, ProjectReport, RecordingReport, Get, Create, Update, Destroy |
 | `Search()` | Search |
 | `Events()` | List, ListForRecording |

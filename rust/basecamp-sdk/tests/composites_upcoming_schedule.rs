@@ -251,22 +251,62 @@ async fn a_zone_keys_started_before_and_all_day_starts_in_that_zone() {
         .await
         .unwrap();
     assert_eq!(order(&utc), "10/1,12/3,13/6,11/2,5/5,4/4");
-    // The zone is never sent: each read's query is the window and nothing else.
-    for request in server.received_requests().await.unwrap() {
-        let mut query: Vec<(String, String)> = request
-            .url
-            .query_pairs()
-            .map(|(key, value)| (key.into_owned(), value.into_owned()))
-            .collect();
-        query.sort();
-        assert_eq!(
-            query,
+    // The zone goes on the read as time_zone, so bc3 bounds the window at its
+    // midnights; with none the query is the window alone.
+    let queries: Vec<Vec<(String, String)>> = server
+        .received_requests()
+        .await
+        .unwrap()
+        .iter()
+        .map(|request| {
+            let mut query: Vec<(String, String)> = request
+                .url
+                .query_pairs()
+                .map(|(key, value)| (key.into_owned(), value.into_owned()))
+                .collect();
+            query.sort();
+            query
+        })
+        .collect();
+    let pair = |key: &str, value: &str| (key.to_string(), value.to_string());
+    assert_eq!(
+        queries,
+        vec![
             vec![
-                ("window_ends_on".to_string(), "2026-06-30".to_string()),
-                ("window_starts_on".to_string(), "2026-06-01".to_string()),
-            ]
-        );
-    }
+                pair("time_zone", "America/Los_Angeles"),
+                pair("window_ends_on", "2026-06-30"),
+                pair("window_starts_on", "2026-06-01"),
+            ],
+            vec![
+                pair("window_ends_on", "2026-06-30"),
+                pair("window_starts_on", "2026-06-01"),
+            ],
+        ]
+    );
+}
+
+#[tokio::test]
+async fn my_upcoming_schedule_merged_sends_the_zone() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path(MY_UPCOMING))
+        .and(wiremock::matchers::query_param(
+            "time_zone",
+            "America/Los_Angeles",
+        ))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_json(fixture_body("upcoming-merged-time-zone:")),
+        )
+        .expect(1)
+        .mount(&server)
+        .await;
+    let reports_account = account(&server);
+    let zoned = reports_account
+        .reports()
+        .my_upcoming_schedule_merged("2026-06-01", "2026-06-30", Some("America/Los_Angeles"))
+        .await
+        .unwrap();
+    assert_eq!(order(&zoned), "10/1,11/2,4/4,5/5,12/3,13/6");
 }
 
 #[tokio::test]

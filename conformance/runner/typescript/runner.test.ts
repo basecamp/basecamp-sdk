@@ -500,8 +500,8 @@ function summarizeUpcoming(
 
 /**
  * The merged composites' options: a case's queryParams.time_zone is the zone
- * argument (SPEC §18 "Merged Upcoming Schedule"), handed to the method and
- * never sent on the wire. Absent, the composite keys dates in UTC.
+ * argument (SPEC §18 "Merged Upcoming Schedule"), handed to the method, which
+ * sends it on its read. Absent, the composite keys dates in UTC and sends none.
  */
 function mergedUpcomingOptions(tc: TestCase): { timeZone: string } | undefined {
   const timeZone = tc.queryParams?.time_zone;
@@ -2027,7 +2027,7 @@ async function executeOperation(
 
       // The merged composites (SPEC §18 "Merged Upcoming Schedule") read their
       // window from the case: the bad-window case's start is the input under
-      // test. A time_zone there is the method's argument, never sent. Projected flat, as summarizeUpcoming is, for the same reason.
+      // test. A time_zone there is the method's argument, which it sends on its read. Projected flat, as summarizeUpcoming is, for the same reason.
       case "ReportsUpcomingMerged":
         return {
           result: summarizeMergedUpcoming(

@@ -7228,11 +7228,11 @@ export interface components {
             is_emoji_only_name: boolean;
             star_url: import("./links.js").StarLink;
             /**
-             * @description Gauges URL covering this folder's projects; always emitted, `null` when
-             *     none of them is gauged. `@required` models the presence — the nullability
-             *     is layered on in the OpenAPI (smithy-build.json jsonAdd -> type:
-             *     ["string","null"]), so Go types it *string because the value is nullable,
-             *     not because the key is optional.
+             * @description The API's gauges list for this folder's projects (ListGauges, filtered by
+             *     `bucket_ids`); always emitted, `null` when none of them is gauged.
+             *     `@required` models the presence — the nullability is layered on in the
+             *     OpenAPI (smithy-build.json jsonAdd -> type: ["string","null"]), so Go types
+             *     it *string because the value is nullable, not because the key is optional.
              */
             gauges_url: string | null;
             /**
@@ -7253,6 +7253,14 @@ export interface components {
              *     omit it.
              */
             bookmarked?: boolean;
+            /**
+             * @description The same gauges as gauges_url, as a web page (Mission Control) on the web
+             *     host, for a person to open; `null` when `gauges_url` is. Optional, unlike
+             *     gauges_url, so a server from before bc3 sent it still reads: absent and
+             *     `null` both mean there is no page to open. Last in the shape so Kotlin's
+             *     positional constructor arguments keep their places.
+             */
+            gauges_app_url?: string | null;
         };
         /**
          * @description One folder plus the projects grouped inside it, as get/create/update return it.
@@ -7278,8 +7286,8 @@ export interface components {
             is_emoji_only_name: boolean;
             star_url: import("./links.js").StarLink;
             /**
-             * @description Gauges URL covering this folder's projects; always emitted, `null` when
-             *     none of them is gauged. Required-and-nullable (see Folder.gauges_url).
+             * @description The API's gauges list for this folder's projects; always emitted, `null`
+             *     when none of them is gauged. Required-and-nullable (see Folder.gauges_url).
              */
             gauges_url: string | null;
             /**
@@ -7298,6 +7306,11 @@ export interface components {
              *     an empty folder.
              */
             projects: components["schemas"]["Project"][];
+            /**
+             * @description The same gauges as gauges_url, as a web page (Mission Control); `null`
+             *     when `gauges_url` is. Optional and last (see Folder.gauges_app_url).
+             */
+            gauges_app_url?: string | null;
         };
         ForbiddenErrorResponseContent: {
             error: string;
@@ -22526,6 +22539,8 @@ export interface operations {
                 window_starts_on: string;
                 /** @description Inclusive last day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it. */
                 window_ends_on: string;
+                /** @description IANA zone name (`America/Los_Angeles`) whose midnights bound the window for timed entries and occurrences; UTC when absent or empty, 400 when unknown. */
+                time_zone?: string;
             };
             header?: never;
             path?: never;
@@ -28269,6 +28284,8 @@ export interface operations {
                 window_starts_on: string;
                 /** @description Inclusive last day of the window, `YYYY-MM-DD`. Required — BC3 answers 400 without it. */
                 window_ends_on: string;
+                /** @description IANA zone name (`America/Los_Angeles`) whose midnights bound the window for timed entries and occurrences; UTC when absent or empty, 400 when unknown. */
+                time_zone?: string;
             };
             header?: never;
             path?: never;

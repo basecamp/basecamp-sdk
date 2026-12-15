@@ -335,6 +335,28 @@ describe("ReportsService.myUpcomingSchedule", () => {
     expect(result.assignables[0]!.content).toBe("Ship the hardware");
   });
 
+  it("sends time_zone when given, alongside the window", async () => {
+    const seen: URL[] = [];
+    server.use(
+      http.get(`${BASE_URL}/my/schedules/upcoming.json`, ({ request }) => {
+        seen.push(new URL(request.url));
+        return HttpResponse.json(fixture);
+      }),
+      http.get(`${BASE_URL}/reports/schedules/upcoming.json`, ({ request }) => {
+        seen.push(new URL(request.url));
+        return HttpResponse.json(fixture);
+      }),
+    );
+
+    await client.reports.myUpcomingSchedule("2026-06-01", "2026-06-30", { timeZone: "America/Los_Angeles" });
+    await client.reports.upcoming("2026-06-01", "2026-06-30", { timeZone: "Europe/Berlin" });
+
+    expect(seen.map((url) => Object.fromEntries(url.searchParams))).toEqual([
+      { window_starts_on: "2026-06-01", window_ends_on: "2026-06-30", time_zone: "America/Los_Angeles" },
+      { window_starts_on: "2026-06-01", window_ends_on: "2026-06-30", time_zone: "Europe/Berlin" },
+    ]);
+  });
+
   it("throws validation for a malformed window (BC3's 400)", async () => {
     server.use(
       http.get(`${BASE_URL}/my/schedules/upcoming.json`, () => new HttpResponse(null, { status: 400 })),

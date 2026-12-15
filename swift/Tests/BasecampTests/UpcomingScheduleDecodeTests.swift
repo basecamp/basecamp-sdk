@@ -217,6 +217,32 @@ final class UpcomingScheduleDecodeTests: XCTestCase {
         XCTAssertTrue(url.absoluteString.contains("window_ends_on=2026-06-30"), url.absoluteString)
     }
 
+    /// `time_zone`, when given, rides alongside the window on both reads.
+    func testUpcomingReadsSendTimeZoneWhenGiven() async throws {
+        let transport = MockTransport(
+            statusCode: 200,
+            data: try sharedFixture(),
+            headers: ["Content-Type": "application/json"]
+        )
+        let account = makeTestAccountClient(transport: transport)
+
+        _ = try await account.reports.myUpcomingSchedule(
+            windowStartsOn: "2026-06-01", windowEndsOn: "2026-06-30",
+            options: MyUpcomingScheduleReportOptions(timeZone: "America/Los_Angeles"))
+        let mine = try XCTUnwrap(transport.lastRequest?.request.url?.absoluteString)
+        XCTAssertTrue(mine.contains("time_zone=America/Los_Angeles"), mine)
+
+        _ = try await account.reports.upcoming(
+            windowStartsOn: "2026-06-01", windowEndsOn: "2026-06-30",
+            options: UpcomingReportOptions(timeZone: "Europe/Berlin"))
+        let accounts = try XCTUnwrap(transport.lastRequest?.request.url?.absoluteString)
+        XCTAssertTrue(accounts.contains("time_zone=Europe/Berlin"), accounts)
+
+        _ = try await account.reports.upcoming(windowStartsOn: "2026-06-01", windowEndsOn: "2026-06-30")
+        let plain = try XCTUnwrap(transport.lastRequest?.request.url?.absoluteString)
+        XCTAssertFalse(plain.contains("time_zone"), plain)
+    }
+
     /// BC3 answers a malformed bound with a bodiless 400, which maps to the status.
     func testMyUpcomingScheduleMalformedBoundIsBadRequest() async throws {
         let transport = MockTransport(statusCode: 400, data: Data())

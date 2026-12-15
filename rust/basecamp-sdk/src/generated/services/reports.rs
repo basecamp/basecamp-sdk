@@ -22,6 +22,13 @@ pub struct GetAssignedTodosParams {
     pub group_by: Option<String>,
 }
 
+/// Optional query parameters for `GetMyUpcomingSchedule`.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct GetMyUpcomingScheduleParams {
+    /// IANA zone name (`America/Los_Angeles`) whose midnights bound the window for timed entries and occurrences; UTC when absent or empty, 400 when unknown.
+    pub time_zone: Option<String>,
+}
+
 /// Optional query parameters for `GetOverdueTodos`.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct GetOverdueTodosParams {
@@ -43,6 +50,13 @@ pub struct GetPersonProgressParams {
 pub struct GetProgressReportParams {
     /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
     pub page: Option<i32>,
+}
+
+/// Optional query parameters for `GetUpcomingSchedule`.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct GetUpcomingScheduleParams {
+    /// IANA zone name (`America/Los_Angeles`) whose midnights bound the window for timed entries and occurrences; UTC when absent or empty, 400 when unknown.
+    pub time_zone: Option<String>,
 }
 
 /// `Reports` operations, sent through one [`AccountClient`].
@@ -88,12 +102,14 @@ impl<'a> ReportsService<'a> {
         &self,
         window_starts_on: &str,
         window_ends_on: &str,
+        params: &GetMyUpcomingScheduleParams,
     ) -> Result<GetMyUpcomingScheduleResponseContent, Error> {
         let mut operation = self
             .client
             .operation(&routes::GET_MY_UPCOMING_SCHEDULE, &[]);
         operation.query("window_starts_on", window_starts_on);
         operation.query("window_ends_on", window_ends_on);
+        operation.query_optional("time_zone", params.time_zone.as_ref());
         self.client.send(operation).await
     }
 
@@ -213,10 +229,12 @@ impl<'a> ReportsService<'a> {
         &self,
         window_starts_on: &str,
         window_ends_on: &str,
+        params: &GetUpcomingScheduleParams,
     ) -> Result<GetUpcomingScheduleResponseContent, Error> {
         let mut operation = self.client.operation(&routes::GET_UPCOMING_SCHEDULE, &[]);
         operation.query("window_starts_on", window_starts_on);
         operation.query("window_ends_on", window_ends_on);
+        operation.query_optional("time_zone", params.time_zone.as_ref());
         self.client.send(operation).await
     }
 }

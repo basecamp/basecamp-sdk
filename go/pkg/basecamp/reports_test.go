@@ -394,6 +394,47 @@ func TestReportsService_MyUpcomingSchedule(t *testing.T) {
 	}
 }
 
+// The zoned variants send time_zone; the plain reads and an empty zone send
+// none, so bc3 keeps cutting the window at UTC midnights.
+func TestReportsService_UpcomingScheduleWithOptions_SendsTimeZone(t *testing.T) {
+	var queries []map[string][]string
+	svc := testReportsServer(t, func(w http.ResponseWriter, r *http.Request) {
+		queries = append(queries, r.URL.Query())
+		w.Header().Set("Content-Type", "application/json")
+		w.Write(loadSpecFixture(t, "schedules/upcoming.json"))
+	})
+	ctx := context.Background()
+	zoned := &UpcomingScheduleOptions{TimeZone: "America/Los_Angeles"}
+	if _, err := svc.UpcomingScheduleWithOptions(ctx, "2026-12-01", "2026-12-31", zoned); err != nil {
+		t.Fatalf("UpcomingScheduleWithOptions: %v", err)
+	}
+	if _, err := svc.MyUpcomingScheduleWithOptions(ctx, "2026-12-01", "2026-12-31", zoned); err != nil {
+		t.Fatalf("MyUpcomingScheduleWithOptions: %v", err)
+	}
+	if _, err := svc.UpcomingScheduleWithOptions(ctx, "2026-12-01", "2026-12-31", &UpcomingScheduleOptions{}); err != nil {
+		t.Fatalf("UpcomingScheduleWithOptions empty zone: %v", err)
+	}
+	if _, err := svc.UpcomingSchedule(ctx, "2026-12-01", "2026-12-31"); err != nil {
+		t.Fatalf("UpcomingSchedule: %v", err)
+	}
+	if _, err := svc.MyUpcomingSchedule(ctx, "2026-12-01", "2026-12-31"); err != nil {
+		t.Fatalf("MyUpcomingSchedule: %v", err)
+	}
+	want := [][]string{{"America/Los_Angeles"}, {"America/Los_Angeles"}, nil, nil, nil}
+	if len(queries) != len(want) {
+		t.Fatalf("expected %d requests, got %d", len(want), len(queries))
+	}
+	for i, q := range queries {
+		got, ok := q["time_zone"]
+		if want[i] == nil && ok {
+			t.Errorf("request %d: expected no time_zone, got %v", i, got)
+		}
+		if want[i] != nil && (len(got) != 1 || got[0] != want[i][0]) {
+			t.Errorf("request %d: time_zone = %v, want %v", i, got, want[i])
+		}
+	}
+}
+
 func TestReportsService_MyUpcomingSchedule_RejectsMissingWindowBounds(t *testing.T) {
 	cases := []struct {
 		name      string

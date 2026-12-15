@@ -22,6 +22,15 @@ public struct AssignedReportOptions: Sendable {
     }
 }
 
+public struct MyUpcomingScheduleReportOptions: Sendable {
+    /// IANA zone name (`America/Los_Angeles`) whose midnights bound the window for timed entries and occurrences; UTC when absent or empty, 400 when unknown.
+    public var timeZone: String?
+
+    public init(timeZone: String? = nil) {
+        self.timeZone = timeZone
+    }
+}
+
 public struct OverdueReportOptions: Sendable {
     /// Page number for paginating through results. Defaults to 1. This operation is not auto-paginated in any SDK, so a page is returned as asked for and later pages are not followed.
     public var page: Int?
@@ -71,6 +80,15 @@ public struct ProgressPageReportOptions: Sendable {
     }
 }
 
+public struct UpcomingReportOptions: Sendable {
+    /// IANA zone name (`America/Los_Angeles`) whose midnights bound the window for timed entries and occurrences; UTC when absent or empty, 400 when unknown.
+    public var timeZone: String?
+
+    public init(timeZone: String? = nil) {
+        self.timeZone = timeZone
+    }
+}
+
 
 public struct PersonProgressResult: Sendable {
     public let events: ListResult<TimelineEvent>
@@ -104,13 +122,13 @@ public struct PersonProgressPageResult: Sendable {
 /// section 18) are not requirements.
 public protocol ReportsServiceProtocol: Sendable {
     func assigned(personId: Int, options: AssignedReportOptions?, requestOptions: RequestOptions) async throws -> GetAssignedTodosResponseContent
-    func myUpcomingSchedule(windowStartsOn: String, windowEndsOn: String, requestOptions: RequestOptions) async throws -> GetMyUpcomingScheduleResponseContent
+    func myUpcomingSchedule(windowStartsOn: String, windowEndsOn: String, options: MyUpcomingScheduleReportOptions?, requestOptions: RequestOptions) async throws -> GetMyUpcomingScheduleResponseContent
     func overdue(options: OverdueReportOptions?, requestOptions: RequestOptions) async throws -> GetOverdueTodosResponseContent
     func personProgress(personId: Int, options: PersonProgressReportOptions?, requestOptions: RequestOptions) async throws -> PersonProgressResult
     func personProgressPage(personId: Int, options: PersonProgressPageReportOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> PersonProgressPageResult
     func progress(options: ProgressReportOptions?, requestOptions: RequestOptions) async throws -> ListResult<TimelineEvent>
     func progressPage(options: ProgressPageReportOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<TimelineEvent>
-    func upcoming(windowStartsOn: String, windowEndsOn: String, requestOptions: RequestOptions) async throws -> GetUpcomingScheduleResponseContent
+    func upcoming(windowStartsOn: String, windowEndsOn: String, options: UpcomingReportOptions?, requestOptions: RequestOptions) async throws -> GetUpcomingScheduleResponseContent
 }
 
 extension ReportsServiceProtocol {
@@ -124,7 +142,13 @@ extension ReportsServiceProtocol {
         return try await assigned(personId: personId, options: nil, requestOptions: requestOptions)
     }
     public func myUpcomingSchedule(windowStartsOn: String, windowEndsOn: String) async throws -> GetMyUpcomingScheduleResponseContent {
-        return try await myUpcomingSchedule(windowStartsOn: windowStartsOn, windowEndsOn: windowEndsOn, requestOptions: .init())
+        return try await myUpcomingSchedule(windowStartsOn: windowStartsOn, windowEndsOn: windowEndsOn, options: nil, requestOptions: .init())
+    }
+    public func myUpcomingSchedule(windowStartsOn: String, windowEndsOn: String, options: MyUpcomingScheduleReportOptions?) async throws -> GetMyUpcomingScheduleResponseContent {
+        return try await myUpcomingSchedule(windowStartsOn: windowStartsOn, windowEndsOn: windowEndsOn, options: options, requestOptions: .init())
+    }
+    public func myUpcomingSchedule(windowStartsOn: String, windowEndsOn: String, requestOptions: RequestOptions) async throws -> GetMyUpcomingScheduleResponseContent {
+        return try await myUpcomingSchedule(windowStartsOn: windowStartsOn, windowEndsOn: windowEndsOn, options: nil, requestOptions: requestOptions)
     }
     public func overdue() async throws -> GetOverdueTodosResponseContent {
         return try await overdue(options: nil, requestOptions: .init())
@@ -196,7 +220,13 @@ extension ReportsServiceProtocol {
         return try await progressPage(options: nil, continuation: continuation, requestOptions: requestOptions)
     }
     public func upcoming(windowStartsOn: String, windowEndsOn: String) async throws -> GetUpcomingScheduleResponseContent {
-        return try await upcoming(windowStartsOn: windowStartsOn, windowEndsOn: windowEndsOn, requestOptions: .init())
+        return try await upcoming(windowStartsOn: windowStartsOn, windowEndsOn: windowEndsOn, options: nil, requestOptions: .init())
+    }
+    public func upcoming(windowStartsOn: String, windowEndsOn: String, options: UpcomingReportOptions?) async throws -> GetUpcomingScheduleResponseContent {
+        return try await upcoming(windowStartsOn: windowStartsOn, windowEndsOn: windowEndsOn, options: options, requestOptions: .init())
+    }
+    public func upcoming(windowStartsOn: String, windowEndsOn: String, requestOptions: RequestOptions) async throws -> GetUpcomingScheduleResponseContent {
+        return try await upcoming(windowStartsOn: windowStartsOn, windowEndsOn: windowEndsOn, options: nil, requestOptions: requestOptions)
     }
 }
 
@@ -204,8 +234,8 @@ extension ReportsServiceProtocol where Self: BasecampFake {
     public func assigned(personId: Int, options: AssignedReportOptions?, requestOptions: RequestOptions) async throws -> GetAssignedTodosResponseContent {
         throw NotFakedError(service: "ReportsService", method: "assigned", requirement: "assigned(personId:options:requestOptions:)")
     }
-    public func myUpcomingSchedule(windowStartsOn: String, windowEndsOn: String, requestOptions: RequestOptions) async throws -> GetMyUpcomingScheduleResponseContent {
-        throw NotFakedError(service: "ReportsService", method: "myUpcomingSchedule", requirement: "myUpcomingSchedule(windowStartsOn:windowEndsOn:requestOptions:)")
+    public func myUpcomingSchedule(windowStartsOn: String, windowEndsOn: String, options: MyUpcomingScheduleReportOptions?, requestOptions: RequestOptions) async throws -> GetMyUpcomingScheduleResponseContent {
+        throw NotFakedError(service: "ReportsService", method: "myUpcomingSchedule", requirement: "myUpcomingSchedule(windowStartsOn:windowEndsOn:options:requestOptions:)")
     }
     public func overdue(options: OverdueReportOptions?, requestOptions: RequestOptions) async throws -> GetOverdueTodosResponseContent {
         throw NotFakedError(service: "ReportsService", method: "overdue", requirement: "overdue(options:requestOptions:)")
@@ -222,8 +252,8 @@ extension ReportsServiceProtocol where Self: BasecampFake {
     public func progressPage(options: ProgressPageReportOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<TimelineEvent> {
         throw NotFakedError(service: "ReportsService", method: "progressPage", requirement: "progressPage(options:continuation:requestOptions:)")
     }
-    public func upcoming(windowStartsOn: String, windowEndsOn: String, requestOptions: RequestOptions) async throws -> GetUpcomingScheduleResponseContent {
-        throw NotFakedError(service: "ReportsService", method: "upcoming", requirement: "upcoming(windowStartsOn:windowEndsOn:requestOptions:)")
+    public func upcoming(windowStartsOn: String, windowEndsOn: String, options: UpcomingReportOptions?, requestOptions: RequestOptions) async throws -> GetUpcomingScheduleResponseContent {
+        throw NotFakedError(service: "ReportsService", method: "upcoming", requirement: "upcoming(windowStartsOn:windowEndsOn:options:requestOptions:)")
     }
 }
 
@@ -242,10 +272,13 @@ public final class ReportsService: BaseService, @unchecked Sendable {
         )
     }
 
-    public func myUpcomingSchedule(windowStartsOn: String, windowEndsOn: String, requestOptions: RequestOptions = .init()) async throws -> GetMyUpcomingScheduleResponseContent {
+    public func myUpcomingSchedule(windowStartsOn: String, windowEndsOn: String, options: MyUpcomingScheduleReportOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> GetMyUpcomingScheduleResponseContent {
         var queryItems: [URLQueryItem] = []
         queryItems.append(URLQueryItem(name: "window_starts_on", value: windowStartsOn))
         queryItems.append(URLQueryItem(name: "window_ends_on", value: windowEndsOn))
+        if let timeZone = options?.timeZone {
+            queryItems.append(URLQueryItem(name: "time_zone", value: timeZone))
+        }
         return try await request(
             OperationInfo(service: "Reports", operation: "GetMyUpcomingSchedule", resourceType: "my_upcoming_schedule", isMutation: false),
             method: "GET",
@@ -357,10 +390,13 @@ public final class ReportsService: BaseService, @unchecked Sendable {
         )
     }
 
-    public func upcoming(windowStartsOn: String, windowEndsOn: String, requestOptions: RequestOptions = .init()) async throws -> GetUpcomingScheduleResponseContent {
+    public func upcoming(windowStartsOn: String, windowEndsOn: String, options: UpcomingReportOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> GetUpcomingScheduleResponseContent {
         var queryItems: [URLQueryItem] = []
         queryItems.append(URLQueryItem(name: "window_starts_on", value: windowStartsOn))
         queryItems.append(URLQueryItem(name: "window_ends_on", value: windowEndsOn))
+        if let timeZone = options?.timeZone {
+            queryItems.append(URLQueryItem(name: "time_zone", value: timeZone))
+        }
         return try await request(
             OperationInfo(service: "Reports", operation: "GetUpcomingSchedule", resourceType: "upcoming_schedule", isMutation: false),
             method: "GET",

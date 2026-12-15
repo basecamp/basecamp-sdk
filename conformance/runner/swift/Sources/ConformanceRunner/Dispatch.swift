@@ -1807,8 +1807,7 @@ func dispatchOperation(_ tc: TestCase, _ account: AccountClient) async throws ->
     // The merged composites (SPEC §18 "Merged Upcoming Schedule") read their
     // window from the case's queryParams: the refusal case's bad window start
     // is the behaviour under test. A `time_zone` there is the method's
-    // `timeZone` argument, never a query parameter: the SDK sends only the
-    // window.
+    // `timeZone` argument, which the composite sends on its read.
     case "ReportsUpcomingMerged":
         let merged = try await account.reports.upcomingMerged(
             windowStartsOn: tc.queryParams.stringParam("window_starts_on"),
