@@ -64,13 +64,18 @@ function isRead(method: string): boolean {
  * Whether the parser took userinfo out of a Location, empty or not. The WHATWG
  * parser drops an empty one ("https://:@host") and accepts many spellings of
  * an authority (extra slashes, backslashes, a bare "http:@host"), so the raw
- * text is not parsed again here. The parser keeps every "@" in a path as
- * written, so the Location carried userinfo exactly when its text before any
- * query or fragment holds more "@" than the parsed path.
+ * text is not judged by its shape here. An "@" can only end userinfo: a host
+ * may not hold one, and a path, query or fragment keeps it as data, whatever
+ * dot segments the parser removes around it. So the Location is parsed again
+ * with every "@" written as "%40", and it carried userinfo exactly when that
+ * parse fails or lands on another host.
  */
-function hadUserinfo(location: string, parsed: URL): boolean {
-  const count = (text: string) => text.split("@").length - 1;
-  return count(location.split(/[?#]/, 1)[0] ?? "") > count(parsed.pathname);
+function hadUserinfo(location: string, base: string, parsed: URL): boolean {
+  try {
+    return new URL(location.replaceAll("@", "%40"), base).host !== parsed.host;
+  } catch {
+    return true;
+  }
 }
 
 function requestIdOf(response: Response): string | undefined {
@@ -388,7 +393,7 @@ async function followManually(
     // the retry loop takes for a network failure. `next.origin`, which the
     // message names, carries no userinfo. The parser drops an empty one
     // ("https://:@host"), so the "@" it consumed is counted too.
-    if (next.username || next.password || hadUserinfo(location, next)) {
+    if (next.username || next.password || hadUserinfo(location, current.url, next)) {
       throw notFollowed(response, next, "its Location carries a username or password");
     }
 

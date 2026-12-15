@@ -569,6 +569,15 @@ describe("a 3xx the default transport does not follow is never success (SPEC §1
       expect(t.sent).toHaveLength(3);
     });
 
+    for (const location of ["/999/a@b/../projects.json", "/999/a@b/%2e%2e/projects.json"]) {
+      it(`${location}: an @ in a path segment a dot segment removes is not userinfo`, async () => {
+        const t = scripted([redirect(302, location), ok]);
+        expect((await transport(t.fetchImpl)(apiRequest("/projects.json"))).status).toBe(200);
+        expect(t.sent).toHaveLength(2);
+        expect(t.sent[1]?.url).toBe("https://3.basecampapi.com/999/projects.json");
+      });
+    }
+
     it("through the client, the 302 is api_error, never retried as a network error", async () => {
       let hops = 0;
       server.use(
