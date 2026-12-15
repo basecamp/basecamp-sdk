@@ -838,10 +838,10 @@ async fn folders_carry_both_gauges_links() {
         });
         if gauged {
             folder["gauges_url"] =
-                "https://3.basecampapi.com/999/reports/gauges.json?bucket_ids%5B%5D=2085958499"
+                "https://3.basecampapi.com/999/reports/gauges.json?bucket_ids=2085958499"
                     .into();
             folder["gauges_app_url"] =
-                "https://3.basecamp.com/999/reports/gauges?bucket_ids%5B%5D=2085958499".into();
+                "https://3.basecamp.com/999/reports/gauges?bucket_ids=2085958499".into();
         }
         folder
     };
@@ -857,11 +857,11 @@ async fn folders_carry_both_gauges_links() {
     let folders = account(&server).folders().list_folders().await.unwrap();
     assert_eq!(
         folders[0].gauges_url.as_deref(),
-        Some("https://3.basecampapi.com/999/reports/gauges.json?bucket_ids%5B%5D=2085958499")
+        Some("https://3.basecampapi.com/999/reports/gauges.json?bucket_ids=2085958499")
     );
     assert_eq!(
         folders[0].gauges_app_url.as_deref(),
-        Some("https://3.basecamp.com/999/reports/gauges?bucket_ids%5B%5D=2085958499")
+        Some("https://3.basecamp.com/999/reports/gauges?bucket_ids=2085958499")
     );
     assert_eq!(folders[1].gauges_url, None);
     assert_eq!(folders[1].gauges_app_url, None);

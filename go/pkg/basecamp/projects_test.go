@@ -1402,8 +1402,8 @@ func TestProjectsService_Home(t *testing.T) {
   "stacks": [
     {"id": 2085958700, "name": "Marketing", "type": "Stack", "created_at": "2026-02-01T09:00:00.000Z", "updated_at": "2026-11-01T09:00:00.000Z",
      "bucket_ids": [2085958499], "color": null, "image_url": null, "url": "https://3.basecampapi.com/99999/stacks/2085958700.json",
-     "gauges_url": "https://3.basecampapi.com/99999/reports/gauges.json?bucket_ids%5B%5D=2085958499",
-     "gauges_app_url": "https://3.basecamp.com/99999/reports/gauges?bucket_ids%5B%5D=2085958499",
+     "gauges_url": "https://3.basecampapi.com/99999/reports/gauges.json?bucket_ids=2085958499",
+     "gauges_app_url": "https://3.basecamp.com/99999/reports/gauges?bucket_ids=2085958499",
      "bookmarked": true},
     {"id": 2085958701, "name": "Archive", "type": "Stack", "created_at": "2026-02-01T09:00:00.000Z", "updated_at": "2026-11-01T09:00:00.000Z",
      "bucket_ids": [], "color": "#e5a03c", "image_url": null, "url": "https://3.basecampapi.com/99999/stacks/2085958701.json",
@@ -1436,8 +1436,8 @@ func TestProjectsService_Home(t *testing.T) {
 	}
 	// gauges_url is the API's gauges list, gauges_app_url the web page; both
 	// null on a folder with nothing gauged.
-	if g := home.Stacks[0]; g.GaugesURL == nil || *g.GaugesURL != "https://3.basecampapi.com/99999/reports/gauges.json?bucket_ids%5B%5D=2085958499" ||
-		g.GaugesAppURL == nil || *g.GaugesAppURL != "https://3.basecamp.com/99999/reports/gauges?bucket_ids%5B%5D=2085958499" {
+	if g := home.Stacks[0]; g.GaugesURL == nil || *g.GaugesURL != "https://3.basecampapi.com/99999/reports/gauges.json?bucket_ids=2085958499" ||
+		g.GaugesAppURL == nil || *g.GaugesAppURL != "https://3.basecamp.com/99999/reports/gauges?bucket_ids=2085958499" {
 		t.Errorf("first stack gauges = %v / %v", g.GaugesURL, g.GaugesAppURL)
 	}
 	if g := home.Stacks[1]; g.GaugesURL != nil || g.GaugesAppURL != nil {

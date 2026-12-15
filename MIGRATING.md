@@ -41,11 +41,12 @@ The same holds for `myUpcomingSchedule` (`GetMyUpcomingScheduleOptions`,
 `MyUpcomingScheduleReportOptions`, `GetMyUpcomingScheduleParams`,
 `MyUpcomingScheduleWithOptions`).
 
-**A folder has `gauges_app_url`.** `gauges_url` is the API's gauges list for
-the folder's projects (`ListGauges`), on the API host. The new
-`gauges_app_url` is the same gauges as a web page, Mission Control, for a
-person to open. Open `gauges_app_url` where you showed `gauges_url` to a
-person. It is optional, last in `Folder` and `FolderWithProjects`, and null
+**A folder has `gauges_app_url`.** Once Basecamp ships the matching change,
+`gauges_url` is always the API's gauges list for the folder's projects
+(`ListGauges`, a `.json` link on the API host), where it used to follow the
+host you read from. The new `gauges_app_url` is the same gauges as a web page,
+Mission Control, for a person to open. **If you open `gauges_url` in a browser
+or web view, open `gauges_app_url` instead.** It is optional, last in `Folder` and `FolderWithProjects`, and null
 when `gauges_url` is. Additive: in Go, only an unkeyed literal of
 `basecamp.Folder` or `basecamp.FolderWithProjects` needs the new field.
 

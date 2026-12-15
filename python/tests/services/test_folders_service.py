@@ -78,8 +78,8 @@ class TestListFolders:
     def test_carries_both_gauges_links(self):
         gauged = {
             **_folder(1),
-            "gauges_url": "https://3.basecampapi.com/12345/reports/gauges.json?bucket_ids%5B%5D=201&bucket_ids%5B%5D=202",
-            "gauges_app_url": "https://3.basecamp.com/12345/reports/gauges?bucket_ids%5B%5D=201&bucket_ids%5B%5D=202",
+            "gauges_url": "https://3.basecampapi.com/12345/reports/gauges.json?bucket_ids=201%2C202",
+            "gauges_app_url": "https://3.basecamp.com/12345/reports/gauges?bucket_ids=201%2C202",
         }
         respx.get(f"{BASE}/stacks.json").mock(return_value=httpx.Response(200, json=[gauged]))
 
@@ -87,11 +87,11 @@ class TestListFolders:
 
         assert (
             folder["gauges_url"]
-            == "https://3.basecampapi.com/12345/reports/gauges.json?bucket_ids%5B%5D=201&bucket_ids%5B%5D=202"
+            == "https://3.basecampapi.com/12345/reports/gauges.json?bucket_ids=201%2C202"
         )
         assert (
             folder["gauges_app_url"]
-            == "https://3.basecamp.com/12345/reports/gauges?bucket_ids%5B%5D=201&bucket_ids%5B%5D=202"
+            == "https://3.basecamp.com/12345/reports/gauges?bucket_ids=201%2C202"
         )
 
     @respx.mock

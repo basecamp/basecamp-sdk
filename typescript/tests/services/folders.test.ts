@@ -96,14 +96,14 @@ describe("FoldersService", () => {
       server.use(
         http.get(`${BASE_URL}/stacks.json`, () => {
           return HttpResponse.json([
-            { ...sampleFolder(1), gauges_url: "https://3.basecampapi.com/12345/reports/gauges.json?bucket_ids%5B%5D=201&bucket_ids%5B%5D=202", gauges_app_url: "https://3.basecamp.com/12345/reports/gauges?bucket_ids%5B%5D=201&bucket_ids%5B%5D=202" },
+            { ...sampleFolder(1), gauges_url: "https://3.basecampapi.com/12345/reports/gauges.json?bucket_ids=201%2C202", gauges_app_url: "https://3.basecamp.com/12345/reports/gauges?bucket_ids=201%2C202" },
           ]);
         })
       );
 
       const [folder] = await client.folders.listFolders();
-      expect(folder.gauges_url).toBe("https://3.basecampapi.com/12345/reports/gauges.json?bucket_ids%5B%5D=201&bucket_ids%5B%5D=202");
-      expect(folder.gauges_app_url).toBe("https://3.basecamp.com/12345/reports/gauges?bucket_ids%5B%5D=201&bucket_ids%5B%5D=202");
+      expect(folder.gauges_url).toBe("https://3.basecampapi.com/12345/reports/gauges.json?bucket_ids=201%2C202");
+      expect(folder.gauges_app_url).toBe("https://3.basecamp.com/12345/reports/gauges?bucket_ids=201%2C202");
     });
 
     it("surfaces 401 as BasecampError", async () => {

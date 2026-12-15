@@ -77,8 +77,8 @@ final class ProjectsDirectoryHomeUngroupTests: XCTestCase {
                     {"id": 2085958700, "name": "Marketing", "type": "Stack", "is_emoji_only_name": false,
                      "created_at": "2026-02-01T09:00:00.000Z", "updated_at": "2026-11-01T09:00:00.000Z",
                      "bucket_ids": [2085958499], "color": null, "image_url": null,
-                     "gauges_url": "https://3.basecampapi.com/999999999/reports/gauges.json?bucket_ids%5B%5D=2085958499",
-                     "gauges_app_url": "https://3.basecamp.com/999999999/reports/gauges?bucket_ids%5B%5D=2085958499",
+                     "gauges_url": "https://3.basecampapi.com/999999999/reports/gauges.json?bucket_ids=2085958499",
+                     "gauges_app_url": "https://3.basecamp.com/999999999/reports/gauges?bucket_ids=2085958499",
                      "star_url": "https://3.basecampapi.com/999999999/buckets/2085958700/stars.json",
                      "url": "https://3.basecampapi.com/999999999/stacks/2085958700.json",
                      "bookmarked": true},
@@ -104,8 +104,8 @@ final class ProjectsDirectoryHomeUngroupTests: XCTestCase {
         XCTAssertEqual(home.stacks[0].bookmarked, true)
         // gauges_url is the API's gauges list, gauges_app_url the web page; a
         // server that sends no gauges_app_url (the second stack) still decodes.
-        XCTAssertEqual(home.stacks[0].gaugesUrl, "https://3.basecampapi.com/999999999/reports/gauges.json?bucket_ids%5B%5D=2085958499")
-        XCTAssertEqual(home.stacks[0].gaugesAppUrl, "https://3.basecamp.com/999999999/reports/gauges?bucket_ids%5B%5D=2085958499")
+        XCTAssertEqual(home.stacks[0].gaugesUrl, "https://3.basecampapi.com/999999999/reports/gauges.json?bucket_ids=2085958499")
+        XCTAssertEqual(home.stacks[0].gaugesAppUrl, "https://3.basecamp.com/999999999/reports/gauges?bucket_ids=2085958499")
         XCTAssertNil(home.stacks[1].gaugesUrl)
         XCTAssertNil(home.stacks[1].gaugesAppUrl)
         XCTAssertEqual(home.orderedRootBucketIds, [2085958700, 2085958499])
