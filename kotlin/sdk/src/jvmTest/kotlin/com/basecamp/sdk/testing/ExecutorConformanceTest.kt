@@ -957,6 +957,19 @@ class ExecutorConformanceTest {
     }
 
     @Test
+    fun aStagingExecutorThatKeepsNoTagsPassesThePageWalkCases() {
+        val report = run { baseUrl ->
+            val store = com.basecamp.sdk.StagingStore(send = default(baseUrl)::execute)
+            object : RequestExecutor, com.basecamp.sdk.PageWalkStaging by store {
+                override suspend fun execute(request: ExecutorRequest): ExecutorResponse =
+                    store.execute(request).let { ExecutorResponse(it.status, it.headers, it.body, it.url, it.notModified) }
+            }
+        }
+        assertTrue(passed(report, "page-walk-tag"), report.toString())
+        assertTrue(passed(report, "page-walk-staging"), report.toString())
+    }
+
+    @Test
     fun anExecutorThatKeepsTheOldTagThroughA304IsCaught() {
         val report = run { baseUrl -> com.basecamp.sdk.TaggingStore(retags = false, send = default(baseUrl)::execute) }
         assertFalse(passed(report, "page-walk-tag"), report.toString())

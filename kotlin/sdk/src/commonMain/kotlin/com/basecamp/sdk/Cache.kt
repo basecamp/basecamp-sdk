@@ -6,6 +6,8 @@ import io.ktor.util.AttributeKey
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import kotlin.concurrent.Volatile
 import kotlin.coroutines.AbstractCoroutineContextElement
@@ -217,18 +219,17 @@ internal class WalkTagRecorder(
         val Detached = WalkTagRecorder(counting = false)
     }
 
-    @Volatile private var answers = 0
-    @Volatile private var recorded: String? = null
+    /** The answers so far and the last one's tag, updated as one: a page read may make its GETs in parallel. */
+    private val seen = MutableStateFlow(0 to null as String?)
 
     /** One GET's outcome: the 2xx's tag (an empty one is none), or null for none or a failure. */
     fun record(tag: String?) {
         if (!counting) return
-        answers++
-        recorded = tag?.takeIf { it.isNotEmpty() }
+        seen.update { (answers, _) -> answers + 1 to tag?.takeIf { it.isNotEmpty() } }
     }
 
     /** The tag, when exactly one GET was answered. */
-    val tag: String? get() = if (answers == 1) recorded else null
+    val tag: String? get() = seen.value.let { (answers, tag) -> if (answers == 1) tag else null }
 }
 
 /**

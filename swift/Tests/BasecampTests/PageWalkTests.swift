@@ -40,7 +40,10 @@ private final class ShiftingList: @unchecked Sendable {
     var requests: [String] { lock.withLock { _requests } }
 
     static func ids(version: Int, pages: Int) -> [Int] {
-        (1...pages).flatMap { page in page == 1 ? [version * 10 + 1, version * 10 + 9] : [version * 10 + page] }
+        let base: Int = version * 10
+        var ids: [Int] = [base + 1, base + 9]
+        for page in 1...pages where page > 1 { ids.append(base + page) }
+        return ids
     }
 
     func handle(_ request: URLRequest) -> (Data, HTTPURLResponse) {
@@ -61,7 +64,8 @@ private final class ShiftingList: @unchecked Sendable {
         }
         var headers = ["Content-Type": "application/json", "ETag": etag]
         if page < pages { headers["Link"] = "<\(apiOrigin)/1/projects.json?page=\(page + 1)>; rel=\"next\"" }
-        let ids = page == 1 ? [version * 10 + 1, version * 10 + 9] : [version * 10 + page]
+        let base: Int = version * 10
+        let ids: [Int] = page == 1 ? [base + 1, base + 9] : [base + page]
         return (projects(ids), HTTPURLResponse(
             url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: headers)!)
     }
@@ -470,6 +474,19 @@ final class PageWalkTests: XCTestCase {
         XCTAssertEqual(cache.entry(for: "k")?.walkTag, "elsewhere/2")
     }
 
+    func testAWalkThatOutgrowsTheStoreIsForgotten() async {
+        let cache = ETagCache(maxEntries: 2)
+        cache.store(url: "k1", data: entry("old"), etag: "e")
+        await cache.beginWalk("w")
+        for page in 1...4 {
+            cache.store(url: "k\(page)", data: entry("new"), etag: "n", walk: PageWalk(id: "w", page: page))
+        }
+        await cache.finishWalk("w", commit: true)
+
+        XCTAssertEqual(cache.data(for: "k1"), entry("old"), "the stored list is left as it was")
+        XCTAssertNil(cache.entry(for: "k4"), "no page after the third is stored either")
+    }
+
     func testTheOldestHeldWalkIsForgottenToMakeRoom() async {
         let cache = ETagCache()
         await cache.beginWalk("first")
@@ -499,6 +516,8 @@ private struct StagingWrapper: RequestExecutor, PageWalkStaging {
 private final class WalkStore: RequestExecutor, PageWalkStaging, @unchecked Sendable {
     enum Mode {
         case stages
+        /// Correct: stages walks, and returns no tags.
+        case stagesUntagged
         /// Wrong: a bare 304 under a walk keeps the entry's old tag.
         case keepsOldTagOn304
         /// Wrong: an overlapping walk's commit writes over a later-begun one's.
@@ -551,7 +570,7 @@ private final class WalkStore: RequestExecutor, PageWalkStaging, @unchecked Send
         let stored = request.method == "GET" ? lock.withLock { live[request.url] } : nil
         if request.method == "GET", request.requestOptions[CachePolicy.Key.self] == .cacheOnly {
             guard let stored else { throw ExecutorError.cacheMiss }
-            return answer(stored.response, tag: stored.tag)
+            return answer(stored.response, tag: mode == .stagesUntagged ? nil : stored.tag)
         }
         var urlRequest = URLRequest(url: request.url)
         urlRequest.httpMethod = request.method
@@ -628,6 +647,10 @@ final class PageWalkConformanceTests: XCTestCase {
         let store = WalkStore(.stages)
         await check(TestExecutor { try await store.execute($0) }, "page-walk-tag")
         await check(WalkStore(.stages), "page-walk-staging")
+    }
+
+    func testAStoreThatStagesButKeepsNoTagsPasses() async {
+        await check(WalkStore(.stagesUntagged), "page-walk-staging")
     }
 
     func testTheDefaultExecutorWithTheSDKStorePasses() async {

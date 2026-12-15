@@ -1049,16 +1049,14 @@ object ExecutorConformance {
         val a = PageWalk(walkId("a"), 1)
         val b = PageWalk(walkId("b"), 1)
         val failures = mutableListOf<String>()
-        var tagged = 0
-        var hits = 0
+        val answers = mutableListOf<String?>()
         suspend fun step(label: String, walk: PageWalk?, expected: PageWalk?) {
             val status = walkFetch(executor, server, WALK_TAG_PATH, walk, label)
             if (status !in 200..299 && status != 304) throw Failure("$label: the read returned $status")
             when (val read = walkRead(executor, server, WALK_TAG_PATH, label)) {
                 WalkRead.Miss -> {}
                 is WalkRead.Hit -> {
-                    hits++
-                    if (read.tag != null) tagged++
+                    answers += read.tag
                     if (read.tag != null && read.tag != expected?.tag) {
                         failures += "$label: the cache-only read returned walk tag ${read.tag}, not " +
                             (expected?.tag ?: "none")
@@ -1073,9 +1071,10 @@ object ExecutorConformance {
         server.walkTagVersion.set(2)
         step("a 200 under no walk", null, null)
         expect(failures.isEmpty()) { failures.joinToString("; ") }
+        val tagged = answers.count { it != null }
         return when {
-            tagged > 0 -> "every walk tag returned was the last storing request's ($tagged of $hits stored answers tagged)"
-            hits > 0 -> "the stored answers carried no walk tag (keeps no tags)"
+            tagged > 0 -> "every walk tag returned was the last storing request's ($tagged of ${answers.size} stored answers tagged)"
+            answers.isNotEmpty() -> "the stored answers carried no walk tag (keeps no tags)"
             else -> "every cache-only read missed (keeps no tags)"
         }
     }
@@ -1099,7 +1098,7 @@ object ExecutorConformance {
                 WalkRead.Miss -> throw Failure("$label: the cache-only read missed, not the body of fetch $n")
                 is WalkRead.Hit -> {
                     expect(r.body == body) { "$label: the cache-only read returned ${r.body}, not $body" }
-                    if (tag != null) expect(r.tag == tag) { "$label: the cache-only read returned walk tag ${r.tag}, not $tag" }
+                    if (tag != null && r.tag != null) expect(r.tag == tag) { "$label: the cache-only read returned walk tag ${r.tag}, not $tag" }
                 }
             }
         }

@@ -783,9 +783,11 @@ private struct Suite {
             // Nothing stored, so nothing to hold.
             return []
         }
+        // A tag is checked when one is returned: a store that stages but keeps
+        // no tags is correct.
         func expect(_ version: Int, tag: String?, _ when: String) async {
             switch await cached(path) {
-            case .hit(version, let got) where tag == nil || got == tag:
+            case .hit(version, let got) where tag == nil || got == nil || got == tag:
                 break
             case .hit(let got, let gotTag):
                 failures.append("\(when): the cache-only read came back version \(got.map(String.init) ?? "?") tagged \(gotTag ?? "none"), not version \(version)\(tag.map { " tagged \($0)" } ?? "")")
