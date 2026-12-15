@@ -100,7 +100,8 @@ describe("Link header origin validation", () => {
     // the initial request URL, not rejected.
     let fetchCallCount = 0;
     const originalFetch = globalThis.fetch;
-    globalThis.fetch = vi.fn().mockImplementation(async (url: string) => {
+    globalThis.fetch = vi.fn().mockImplementation(async (input: string | Request) => {
+      const url = typeof input === "string" ? input : input.url;
       fetchCallCount++;
       // Return page 2 with no further links
       const resp = new Response(JSON.stringify([{ id: 2 }]), {
@@ -134,7 +135,8 @@ describe("Link header origin validation", () => {
   it("fetchAllPages accepts same-origin Link with explicit default port", async () => {
     let fetchCallCount = 0;
     const originalFetch = globalThis.fetch;
-    globalThis.fetch = vi.fn().mockImplementation(async (url: string) => {
+    globalThis.fetch = vi.fn().mockImplementation(async (input: string | Request) => {
+      const url = typeof input === "string" ? input : input.url;
       fetchCallCount++;
       const resp = new Response(JSON.stringify([{ id: 2 }]), {
         status: 200,
@@ -169,7 +171,8 @@ describe("Link header origin validation", () => {
     // These must be resolved against the current page URL, not the initial one.
     const fetchedUrls: string[] = [];
     const originalFetch = globalThis.fetch;
-    globalThis.fetch = vi.fn().mockImplementation(async (url: string) => {
+    globalThis.fetch = vi.fn().mockImplementation(async (input: string | Request) => {
+      const url = typeof input === "string" ? input : input.url;
       fetchedUrls.push(url);
       // Page 2 returns a path-relative link to page 3
       if (url.includes("page=2")) {
@@ -265,7 +268,8 @@ describe("pagination page cap", () => {
   function installEndlessFetch(): { count: () => number; restore: () => void } {
     let fetchCallCount = 0;
     const originalFetch = globalThis.fetch;
-    globalThis.fetch = vi.fn().mockImplementation(async (url: string) => {
+    globalThis.fetch = vi.fn().mockImplementation(async (input: string | Request) => {
+      const url = typeof input === "string" ? input : input.url;
       fetchCallCount++;
       await new Promise((resolve) => setTimeout(resolve, 0));
       const page = fetchCallCount + 1;
@@ -313,7 +317,8 @@ describe("pagination page cap", () => {
       const selfUrl = `${BASE_URL}/projects.json`;
       let fetchCallCount = 0;
       const originalFetch = globalThis.fetch;
-      globalThis.fetch = vi.fn().mockImplementation(async (url: string) => {
+      globalThis.fetch = vi.fn().mockImplementation(async (input: string | Request) => {
+      const url = typeof input === "string" ? input : input.url;
         fetchCallCount++;
         await new Promise((resolve) => setTimeout(resolve, 0));
         expect(url).toBe(selfUrl);
@@ -338,7 +343,8 @@ describe("pagination page cap", () => {
     it("stops at the natural end rather than at the cap", async () => {
       let fetchCallCount = 0;
       const originalFetch = globalThis.fetch;
-      globalThis.fetch = vi.fn().mockImplementation(async (url: string) => {
+      globalThis.fetch = vi.fn().mockImplementation(async (input: string | Request) => {
+      const url = typeof input === "string" ? input : input.url;
         fetchCallCount++;
         return finalPage(url, 2);
       });
@@ -357,7 +363,8 @@ describe("pagination page cap", () => {
     it("stops at the natural end under the default cap", async () => {
       let fetchCallCount = 0;
       const originalFetch = globalThis.fetch;
-      globalThis.fetch = vi.fn().mockImplementation(async (url: string) => {
+      globalThis.fetch = vi.fn().mockImplementation(async (input: string | Request) => {
+      const url = typeof input === "string" ? input : input.url;
         fetchCallCount++;
         return finalPage(url, 2);
       });
@@ -410,7 +417,8 @@ describe("pagination page cap", () => {
       const selfUrl = `${BASE_URL}/projects.json`;
       let fetchCallCount = 0;
       const originalFetch = globalThis.fetch;
-      globalThis.fetch = vi.fn().mockImplementation(async (url: string) => {
+      globalThis.fetch = vi.fn().mockImplementation(async (input: string | Request) => {
+      const url = typeof input === "string" ? input : input.url;
         fetchCallCount++;
         await new Promise((resolve) => setTimeout(resolve, 0));
         expect(url).toBe(selfUrl);
@@ -432,7 +440,8 @@ describe("pagination page cap", () => {
     it("stops at the natural end rather than at the cap", async () => {
       let fetchCallCount = 0;
       const originalFetch = globalThis.fetch;
-      globalThis.fetch = vi.fn().mockImplementation(async (url: string) => {
+      globalThis.fetch = vi.fn().mockImplementation(async (input: string | Request) => {
+      const url = typeof input === "string" ? input : input.url;
         fetchCallCount++;
         return finalPage(url, 2);
       });
@@ -450,7 +459,8 @@ describe("pagination page cap", () => {
     it("stops at the natural end under the default cap", async () => {
       let fetchCallCount = 0;
       const originalFetch = globalThis.fetch;
-      globalThis.fetch = vi.fn().mockImplementation(async (url: string) => {
+      globalThis.fetch = vi.fn().mockImplementation(async (input: string | Request) => {
+      const url = typeof input === "string" ? input : input.url;
         fetchCallCount++;
         return finalPage(url, 2);
       });
@@ -524,7 +534,8 @@ describe("pagination page cap", () => {
     function installCountingFetch(): { count: () => number; restore: () => void } {
       let fetchCallCount = 0;
       const originalFetch = globalThis.fetch;
-      globalThis.fetch = vi.fn().mockImplementation(async (url: string) => {
+      globalThis.fetch = vi.fn().mockImplementation(async (input: string | Request) => {
+      const url = typeof input === "string" ? input : input.url;
         fetchCallCount++;
         return finalPage(url, 2);
       });
