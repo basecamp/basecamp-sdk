@@ -1285,9 +1285,11 @@ func (p *StaticTokenProvider) AccessToken(ctx context.Context) (string, error) {
 
 // AuthTransport is an http.RoundTripper that adds Bearer token authentication.
 //
-// The credential is attached only to requests whose origin (scheme and host)
-// matches Origin. Any other request — including a redirect hop that leaves the
-// API origin, which net/http hands to the transport as a fresh request — is
+// The credential is attached only to requests whose origin (scheme, host and
+// port) matches Origin, and only while every earlier hop of the request's
+// redirect chain stayed on that origin. Any other request — including a
+// redirect hop that leaves the API origin, which net/http hands to the
+// transport as a fresh request, and a later hop that comes back to it — is
 // forwarded without an Authorization header.
 type AuthTransport struct {
 	// TokenProvider supplies access tokens for requests.
@@ -1332,7 +1334,7 @@ func (t *AuthTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	// Clone request to avoid mutating the original
 	req2 := req.Clone(req.Context())
 
-	if t.allowsCredential(req.URL) {
+	if t.allowsCredential(req) {
 		token, err := t.TokenProvider.AccessToken(req.Context())
 		if err != nil {
 			return nil, err
@@ -1359,30 +1361,78 @@ func (t *AuthTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	return base.RoundTrip(req2)
 }
 
-func (t *AuthTransport) allowsCredential(target *url.URL) bool {
+// allowsCredential reports whether req may carry the credential: it and every
+// earlier hop of its redirect chain go to the configured origin. Once a chain
+// leaves the origin, a hop that comes back to it goes without the credential
+// too, since its path was chosen off the origin.
+func (t *AuthTransport) allowsCredential(req *http.Request) bool {
 	if t.Origin == nil {
 		return false
 	}
 	origin, err := url.Parse(t.Origin.Origin())
-	return err == nil && sameOrigin(origin, target)
-}
-
-// sameOrigin reports whether two URLs share scheme and host, with a default
-// port treated as absent.
-func sameOrigin(a, b *url.URL) bool {
-	return a.Scheme != "" && strings.EqualFold(a.Scheme, b.Scheme) &&
-		strings.EqualFold(originHost(a), originHost(b))
-}
-
-func originHost(u *url.URL) string {
-	host, port := u.Hostname(), u.Port()
-	defaultPort := port == "" ||
-		(strings.EqualFold(u.Scheme, "https") && port == "443") ||
-		(strings.EqualFold(u.Scheme, "http") && port == "80")
-	if defaultPort {
-		return host
+	if err != nil {
+		return false
 	}
-	return host + ":" + port
+	for hop := req; hop != nil; hop = previousHop(hop) {
+		if !sameOrigin(origin, hop.URL) {
+			return false
+		}
+	}
+	return true
+}
+
+// previousHop returns the request whose redirect produced req, or nil when req
+// is the first of its chain or the transport underneath recorded no request on
+// the redirect's response.
+func previousHop(req *http.Request) *http.Request {
+	if req.Response == nil {
+		return nil
+	}
+	return req.Response.Request
+}
+
+// sameOrigin reports whether two URLs share scheme, host and port, with a
+// scheme's default port filled in where none is written. Scheme and host
+// compare case-insensitively in ASCII alone.
+func sameOrigin(a, b *url.URL) bool {
+	return a.Scheme != "" && asciiEqualFold(a.Scheme, b.Scheme) &&
+		asciiEqualFold(originHost(a), originHost(b))
+}
+
+// originHost is u's host and port, joined so an IPv6 literal stays bracketed.
+func originHost(u *url.URL) string {
+	port := u.Port()
+	if port == "" {
+		switch {
+		case asciiEqualFold(u.Scheme, "https"):
+			port = "443"
+		case asciiEqualFold(u.Scheme, "http"):
+			port = "80"
+		}
+	}
+	return net.JoinHostPort(u.Hostname(), port)
+}
+
+// asciiEqualFold reports whether a and b are equal under ASCII case folding.
+// Unlike strings.EqualFold it folds no other letter, so a host spelled with a
+// Unicode lookalike (U+017F for s, U+212A for K) never matches an ASCII one.
+func asciiEqualFold(a, b string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := 0; i < len(a); i++ {
+		x, y := a[i], b[i]
+		if 'A' <= x && x <= 'Z' {
+			x += 'a' - 'A'
+		}
+		if 'A' <= y && y <= 'Z' {
+			y += 'a' - 'A'
+		}
+		if x != y {
+			return false
+		}
+	}
+	return true
 }
 
 // WithAuthTransport returns a ClientOption that configures authentication.
@@ -1416,8 +1466,9 @@ func WithAuthTransport(tokenProvider TokenProvider, userAgent string) ClientOpti
 }
 
 // stripAuthorizationAcrossOrigins is the default redirect policy: follow up to
-// 10 redirects of a read, dropping the Authorization header whenever a hop
-// leaves the origin of the initial request. A write's redirect is never
+// 10 redirects of a read, dropping the Authorization header from a hop once the
+// chain has left the origin of the initial request, including a hop that comes
+// back to it. A write's redirect is never
 // followed (SPEC §13 "Redirect Handling"): its 3xx is returned as the answer,
 // since bc3 redirects a recurring schedule entry's PUT to an occurrence, where
 // a resent PUT is a different write and a GET reads back as a false success.
@@ -1433,8 +1484,13 @@ func stripAuthorizationAcrossOrigins(req *http.Request, via []*http.Request) err
 	if len(via) >= 10 {
 		return fmt.Errorf("stopped after 10 redirects")
 	}
-	if !sameOrigin(via[0].URL, req.URL) {
-		req.Header.Del("Authorization")
+	// Sticky: once the chain has left the origin, a hop that comes back to it
+	// is stripped too.
+	for _, hop := range append(via[1:len(via):len(via)], req) {
+		if !sameOrigin(via[0].URL, hop.URL) {
+			req.Header.Del("Authorization")
+			break
+		}
 	}
 	return nil
 }
