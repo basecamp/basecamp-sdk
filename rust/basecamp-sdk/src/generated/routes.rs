@@ -2744,6 +2744,23 @@ pub static GET_INBOX: Route = Route {
     metadata: &metadata::GET_INBOX,
 };
 
+/// `GET /my/sidebar/circles/group_matches.json`.
+pub static GET_MATCHING_PING_GROUPS: Route = Route {
+    id: "GetMatchingPingGroups",
+    service: "Pings",
+    method: Method::GET,
+    path: "/my/sidebar/circles/group_matches.json",
+    pattern: "/my/sidebar/circles/group_matches",
+    resource_type: "matching_ping_group",
+    params: &[],
+    body: BodyKind::None,
+    response: Representation::Json,
+    pagination: Pagination::None,
+    write: None,
+    deprecated: false,
+    metadata: &metadata::GET_MATCHING_PING_GROUPS,
+};
+
 /// `GET /messages/{messageId}.json`.
 pub static GET_MESSAGE: Route = Route {
     id: "GetMessage",
@@ -6981,6 +6998,7 @@ pub static ROUTES: &[&Route] = &[
     &GET_HILL_CHART_VERSION,
     &GET_HOME,
     &GET_INBOX,
+    &GET_MATCHING_PING_GROUPS,
     &GET_MESSAGE,
     &GET_MESSAGE_BOARD,
     &GET_MESSAGE_TYPE,

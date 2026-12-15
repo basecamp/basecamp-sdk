@@ -110,6 +110,7 @@ making the absorption journey publicly auditable.
 | [todo-repetition-schedule](todo-repetition-schedule.md) | absorbed-in-sdk | n/a | high |
 | [upcoming-schedule-highlighted](upcoming-schedule-highlighted.md) | absorbed-in-sdk | n/a | medium |
 | [person-rich-avatar](person-rich-avatar.md) | no-json-contract | n/a | medium |
+| [project-autocompletable-people](project-autocompletable-people.md) | no-json-contract | n/a | medium |
 
 > Statuses reflect how BC3's **BC5 API train** actually shipped (8 PRs merged
 > to `master`, 2026-07-18..21); BC3 #10947 closed unmerged, superseded by the

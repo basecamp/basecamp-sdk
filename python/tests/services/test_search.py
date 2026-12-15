@@ -11,6 +11,7 @@ import pytest
 import respx
 
 from basecamp import AsyncClient, Client
+from basecamp.generated.types import SearchResult, SearchResultAttachment
 
 SEARCH_URL = "https://3.basecampapi.com/12345/search.json"
 METADATA_URL = "https://3.basecampapi.com/12345/searches/metadata.json"
@@ -386,3 +387,30 @@ class TestAsyncSearch:
         assert metadata["file_search_types"][1]["key"] == "Image"
         assert metadata["default_creator_label"] == "Anyone"
         assert metadata["default_type_label"] == "Everything"
+
+
+@respx.mock
+def test_results_carry_each_recordables_own_fields():
+    hits = json.loads((_FIXTURES / "recordable_results.json").read_text(encoding="utf-8"))
+    respx.get(SEARCH_URL).mock(return_value=httpx.Response(200, json=hits))
+
+    account = Client(access_token="test-token").for_account("12345")
+    all_day, timed, todo, todolist, folder, message = account.search.search(q="Leto")
+
+    assert (all_day["all_day"], all_day["starts_at"], all_day["ends_at"]) == (True, "2026-12-08", "2026-12-10")
+    assert (timed["all_day"], timed["starts_at"]) == (False, "2026-12-09T15:00:00.000Z")
+    assert (todo["completed"], todolist["completed"]) == (True, False)
+    assert (folder["documents_count"], folder["uploads_count"], folder["vaults_count"]) == (3, 12, 0)
+    assert [a["caption"] for a in message["attachments"]] == ["The hinge, exploded", None]
+
+    # The generated types name every one of them.
+    assert {
+        "completed",
+        "all_day",
+        "starts_at",
+        "ends_at",
+        "documents_count",
+        "uploads_count",
+        "vaults_count",
+    } <= SearchResult.__annotations__.keys()
+    assert "caption" in SearchResultAttachment.__annotations__

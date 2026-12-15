@@ -70,4 +70,18 @@ class PingsFixtureTest {
         )
         client.close()
     }
+
+    @Test
+    fun matchingGroupsReadsTheSharedFixture() = runTest {
+        val client = client(fixture("matching_groups.json"))
+        val groups = client.forAccount("195539477").pings.matchingPingGroups(listOf(1049715915L, 1049715916L))
+        assertTrue(groups.forkable)
+        val (named, unnamed) = groups.matches
+        assertEquals(2085958600L, named.id)
+        assertTrue(named.named)
+        assertEquals(listOf("Annie Bryan", "Cheryl Walters"), named.people.map { it.name })
+        assertFalse(unnamed.named)
+        assertNull(unnamed.imageUrl)
+        client.close()
+    }
 }

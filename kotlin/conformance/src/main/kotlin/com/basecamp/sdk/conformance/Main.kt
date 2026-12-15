@@ -2936,6 +2936,11 @@ private suspend fun dispatchOperation(tc: TestCase, account: AccountClient): Dis
             DispatchResult()
         }
 
+        "GetMatchingPingGroups" -> {
+            val groups = account.pings.matchingPingGroups(listOf(1049715915L, 1049715916L))
+            DispatchResult(resultJson = Json.encodeToJsonElement(GetMatchingPingGroupsResponseContent.serializer(), groups))
+        }
+
         "ListPingAutocompletables" -> {
             account.pings.listPingAutocompletables()
             DispatchResult()

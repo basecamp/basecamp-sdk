@@ -36,7 +36,7 @@ export interface MetadataOutput {
 const metadata: MetadataOutput = {
   "$schema": "https://basecamp.com/schemas/sdk-metadata.json",
   "version": "1.0.0",
-  "generated": "2026-12-15T05:41:26.312Z",
+  "generated": "2026-12-15T07:49:38.198Z",
   "operations": {
     "GetAccount": {
       "retry": {
@@ -2178,6 +2178,17 @@ const metadata: MetadataOutput = {
       }
     },
     "GetMyUpcomingSchedule": {
+      "retry": {
+        "maxAttempts": 3,
+        "baseDelayMs": 1000,
+        "backoff": "exponential",
+        "retryOn": [
+          429,
+          503
+        ]
+      }
+    },
+    "GetMatchingPingGroups": {
       "retry": {
         "maxAttempts": 3,
         "baseDelayMs": 1000,

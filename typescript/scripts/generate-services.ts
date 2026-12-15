@@ -2280,7 +2280,8 @@ function generateExampleArgs(op: ParsedOperation, hasRequest: boolean): string {
   // Required query params
   const requiredQueryParams = op.queryParams.filter((q) => q.required);
   for (const q of requiredQueryParams) {
-    args.push(q.type === "number" ? "123" : `"${q.name}"`);
+    // A list renders a list, so the example type-checks (`person_ids[]`).
+    args.push(q.type === "number" ? "123" : q.type.endsWith("[]") ? "[1234]" : `"${q.name}"`);
   }
 
   return args.join(", ");
@@ -2420,6 +2421,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
 // argument, and the two have to name the same element.
 export {
   generateExampleValue,
+  generateExampleArgs,
   setSchemas,
   buildReturnType,
   generateMethod,

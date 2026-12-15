@@ -577,6 +577,9 @@ export const PERSON_ID_SITES: Readonly<Record<string, readonly string[]>> = {
   "GetInbox": [
     "creator"
   ],
+  "GetMatchingPingGroups": [
+    "matches.[].people.[]"
+  ],
   "GetMessage": [
     "creator"
   ],

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/basecamp/basecamp-sdk/go/pkg/generated"
+	"github.com/basecamp/basecamp-sdk/go/pkg/types"
 )
 
 // SearchResult represents a single search result from the Basecamp API.
@@ -132,6 +133,22 @@ type SearchResult struct {
 	CardsURL           string            `json:"cards_url,omitempty"`
 	OnHold             *CardColumnOnHold `json:"on_hold,omitempty"`
 
+	// Completed is whether a to-do, card or subtask is done, or every to-do in
+	// a to-do list is. Nil on every other type of result.
+	Completed *bool `json:"completed,omitempty"`
+	// AllDay, StartsAt and EndsAt are a schedule entry's: StartsAt and EndsAt
+	// are bare dates for an all-day entry (FlexibleTime.DateOnly) and timestamps
+	// otherwise. Nil on every other type of result.
+	AllDay   *bool               `json:"all_day,omitempty"`
+	StartsAt *types.FlexibleTime `json:"starts_at,omitempty"`
+	EndsAt   *types.FlexibleTime `json:"ends_at,omitempty"`
+	// DocumentsCount, UploadsCount and VaultsCount count what is directly in a
+	// folder. They aren't everything in it: Google documents and cloud files
+	// have no count of their own. Nil on every other type of result.
+	DocumentsCount *int32 `json:"documents_count,omitempty"`
+	UploadsCount   *int32 `json:"uploads_count,omitempty"`
+	VaultsCount    *int32 `json:"vaults_count,omitempty"`
+
 	// Filename through AppDownloadURL are the file-attachment branch's keys —
 	// the one branch that omits the ID/Title/Type/URL/AppURL envelope keys.
 	Filename    string `json:"filename,omitempty"`
@@ -163,11 +180,14 @@ type SearchResultAttachment struct {
 	DownloadURL string `json:"download_url"`
 
 	// Rich-text attachment/blob variant.
-	ID           int64  `json:"id,omitempty"`
-	SGID         string `json:"sgid,omitempty"`
-	Previewable  bool   `json:"previewable,omitempty"`
-	PreviewURL   string `json:"preview_url,omitempty"`
-	ThumbnailURL string `json:"thumbnail_url,omitempty"`
+	ID   int64  `json:"id,omitempty"`
+	SGID string `json:"sgid,omitempty"`
+	// Caption is the caption its author gave the file; nil without one, and on
+	// the chat upload-line variant.
+	Caption      *string `json:"caption,omitempty"`
+	Previewable  bool    `json:"previewable,omitempty"`
+	PreviewURL   string  `json:"preview_url,omitempty"`
+	ThumbnailURL string  `json:"thumbnail_url,omitempty"`
 	// Width and Height may be float-spelled (1024.0) on the wire and are null
 	// for non-image blobs — hence *int32, like RichTextAttachment's.
 	Width  *int32 `json:"width,omitempty"`
@@ -584,6 +604,13 @@ func searchResultFromGenerated(gsr generated.SearchResult) SearchResult {
 		ThumbnailURL:         deref(gsr.ThumbnailUrl),
 		DownloadURL:          deref(gsr.DownloadUrl),
 		AppDownloadURL:       deref(gsr.AppDownloadUrl),
+		Completed:            gsr.Completed,
+		AllDay:               gsr.AllDay,
+		StartsAt:             gsr.StartsAt,
+		EndsAt:               gsr.EndsAt,
+		DocumentsCount:       gsr.DocumentsCount,
+		UploadsCount:         gsr.UploadsCount,
+		VaultsCount:          gsr.VaultsCount,
 	}
 
 	if gsr.Id != nil {
@@ -662,6 +689,7 @@ func searchResultAttachmentFromGenerated(ga generated.SearchResultAttachment) Se
 		DownloadURL:  ga.DownloadUrl,
 		ID:           deref(ga.Id),
 		SGID:         deref(ga.Sgid),
+		Caption:      ga.Caption,
 		Previewable:  deref(ga.Previewable),
 		PreviewURL:   deref(ga.PreviewUrl),
 		ThumbnailURL: deref(ga.ThumbnailUrl),

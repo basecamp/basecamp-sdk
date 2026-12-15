@@ -6,6 +6,7 @@ import { http, HttpResponse } from "msw";
 import { server } from "../setup.js";
 import { createBasecampClient } from "../../src/client.js";
 import type { BasecampClient } from "../../src/client.js";
+import columnFixture from "../../../spec/fixtures/cards/column.json" with { type: "json" };
 
 const BASE_URL = "https://3.basecampapi.com/12345";
 
@@ -42,6 +43,14 @@ describe("CardColumnsService", () => {
       const column = await client.cardColumns.get(columnId);
       expect(column.id).toBe(columnId);
       expect(column.title).toBe("In Progress");
+    });
+
+    it("carries comment_count, and no comments_count", async () => {
+      server.use(http.get(`${BASE_URL}/card_tables/columns/42.json`, () => HttpResponse.json(columnFixture)));
+
+      const column = await client.cardColumns.get(42);
+      expect(column.comment_count).toBe(3);
+      expect(column.comments_count).toBeUndefined();
     });
   });
 

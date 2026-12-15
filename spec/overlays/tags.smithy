@@ -470,6 +470,7 @@ apply DeleteSubtask @tags(["Subtasks"])
 // Pings (wire path and bucket type "Circle")
 apply ListPings @tags(["Pings"])
 apply ListPingAutocompletables @tags(["Pings"])
+apply GetMatchingPingGroups @tags(["Pings"])
 apply GetPing @tags(["Pings"])
 apply CreatePing @tags(["Pings"])
 

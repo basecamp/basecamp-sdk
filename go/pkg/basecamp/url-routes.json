@@ -1924,6 +1924,19 @@
       }
     },
     {
+      "pattern": "/{accountId}/my/sidebar/circles/group_matches",
+      "resource": "Pings",
+      "operations": {
+        "GET": "GetMatchingPingGroups"
+      },
+      "params": {
+        "accountId": {
+          "role": "account",
+          "type": "string"
+        }
+      }
+    },
+    {
       "pattern": "/{accountId}/my/unreads",
       "resource": "MyNotifications",
       "operations": {

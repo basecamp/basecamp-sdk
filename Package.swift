@@ -691,10 +691,11 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
         "BasecampPings",
         [
             "Generated/Accessors/AccountClient+Pings.swift", "Generated/Models/CreatePingRequest.swift",
-            "Generated/Models/Ping.swift", "Generated/Models/PingAutocompletable.swift",
+            "Generated/Models/GetMatchingPingGroupsResponseContent.swift", "Generated/Models/Ping.swift",
+            "Generated/Models/PingAutocompletable.swift",
             "Generated/Models/PingAutocompletableMentionable.swift",
-            "Generated/Models/PingAutocompletableOutOfOffice.swift", "Generated/Models/PingLinks.swift",
-            "Generated/Services/PingsService.swift",
+            "Generated/Models/PingAutocompletableOutOfOffice.swift", "Generated/Models/PingGroupMatch.swift",
+            "Generated/Models/PingLinks.swift", "Generated/Services/PingsService.swift",
         ],
         [
             "BasecampSDKCore", "BasecampSharedPerson",

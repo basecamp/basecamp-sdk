@@ -11,6 +11,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/basecamp/basecamp-sdk/go/pkg/generated"
 )
 
 // unmarshalCardsWithNumbers is an alias for the shared unmarshalWithNumbers helper.
@@ -313,6 +315,9 @@ func TestCardColumn_Unmarshal(t *testing.T) {
 	}
 	if column.CardsCount != 2 {
 		t.Errorf("expected cards_count 2, got %d", column.CardsCount)
+	}
+	if column.CommentCount != 3 {
+		t.Errorf("expected comment_count 3, got %d", column.CommentCount)
 	}
 
 	// Verify parent (card table)
@@ -1592,5 +1597,32 @@ func TestCardColumnsService_MoveTargetsTheCardTable(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// A list's comment_count reaches CommentCount through the service, not just a
+// direct decode. Basecamp never sends a column comments_count, so reading that
+// key always answered zero.
+func TestCardColumnsService_Get_CommentCount(t *testing.T) {
+	fixture := loadCardsFixture(t, "column.json")
+	svc := testCardColumnsServer(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Write(fixture)
+	})
+
+	column, err := svc.Get(context.Background(), cardColumnsTestColumnID)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if column.CommentCount != 3 {
+		t.Errorf("CommentCount = %d, want the wire's comment_count 3", column.CommentCount)
+	}
+}
+
+// A card carries both spellings, and each reaches its own field.
+func TestCard_CommentCounts(t *testing.T) {
+	card := cardFromGenerated(generated.Card{CommentCount: ptr(int32(2)), CommentsCount: ptr(int32(2))})
+	if card.CommentCount != 2 || card.CommentsCount != 2 {
+		t.Errorf("CommentCount, CommentsCount = %d, %d; want 2, 2", card.CommentCount, card.CommentsCount)
 	}
 }

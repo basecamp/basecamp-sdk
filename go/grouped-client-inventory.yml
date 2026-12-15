@@ -334,6 +334,7 @@ not_grouped:
   - GetHillChartVersion
   - GetHome
   - GetInbox
+  - GetMatchingPingGroups
   - GetMessageBoard
   - GetMessageType
   - GetMyAssignments

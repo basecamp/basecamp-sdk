@@ -49,6 +49,15 @@ recordings carry is the id GetPing takes.
      */
     suspend fun get(pingId: Long, requestOptions: RequestOptions = RequestOptions.Default): Ping =
         throw NotImplementedError("PingsApi.get is not faked: override it in your fake")
+
+    /**
+     * Find the group Pings that already hold everyone someone is about to ping,
+     * @param personIds Person ids of the people to ping, at most 20. The caller is counted in
+whether or not their own id is among them.
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun matchingPingGroups(personIds: List<Long>, requestOptions: RequestOptions = RequestOptions.Default): GetMatchingPingGroupsResponseContent =
+        throw NotImplementedError("PingsApi.matchingPingGroups is not faked: override it in your fake")
 }
 
 /**
@@ -148,6 +157,31 @@ recordings carry is the id GetPing takes.
             httpGet("/circles/${pingId}.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<Ping>(body)
+        }
+    }
+
+    /**
+     * Find the group Pings that already hold everyone someone is about to ping,
+     * @param personIds Person ids of the people to ping, at most 20. The caller is counted in
+whether or not their own id is among them.
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    override suspend fun matchingPingGroups(personIds: List<Long>, requestOptions: RequestOptions): GetMatchingPingGroupsResponseContent {
+        val info = OperationInfo(
+            service = "Pings",
+            operation = "GetMatchingPingGroups",
+            resourceType = "matching_ping_group",
+            isMutation = false,
+            projectId = null,
+            resourceId = null,
+        )
+        val qs = buildQueryString(
+            "person_ids[]" to personIds,
+        )
+        return request(info, requestOptions, {
+            httpGet("/my/sidebar/circles/group_matches.json" + qs, operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<GetMatchingPingGroupsResponseContent>(body)
         }
     }
 }

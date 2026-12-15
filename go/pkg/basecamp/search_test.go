@@ -11,6 +11,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/basecamp/basecamp-sdk/go/pkg/generated"
 )
@@ -833,5 +834,57 @@ func TestSearchService_Search_ChatReplyOriginal(t *testing.T) {
 	}
 	if r.Original != nil && (r.Original.Status != RecordingStatusActive || r.Original.Type != RecordingTypeChatLinesText) {
 		t.Errorf("expected original active Chat::Lines::Text, got %q %q", r.Original.Status, r.Original.Type)
+	}
+}
+
+// The generic branch renders each recordable's own partial, so a result also
+// carries a schedule entry's bounds, a to-do's or to-do list's completion, a
+// folder's counts and its attachments' captions. Each must reach the public
+// type, survive a re-marshal, and stay nil on the results that lack it.
+func TestSearchResult_RecordableFields(t *testing.T) {
+	var results []SearchResult
+	if err := json.Unmarshal(loadSearchFixture(t, "recordable_results.json"), &results); err != nil {
+		t.Fatalf("failed to unmarshal recordable_results.json: %v", err)
+	}
+	if len(results) != 6 {
+		t.Fatalf("expected 6 results, got %d", len(results))
+	}
+	allDay, timed, todo, todolist, folder, message := results[0], results[1], results[2], results[3], results[4], results[5]
+
+	if allDay.AllDay == nil || !*allDay.AllDay || allDay.StartsAt == nil || !allDay.StartsAt.DateOnly() || allDay.EndsAt == nil || allDay.EndsAt.Format("2006-01-02") != "2026-12-10" {
+		t.Errorf("all-day entry: AllDay=%v StartsAt=%v EndsAt=%v", allDay.AllDay, allDay.StartsAt, allDay.EndsAt)
+	}
+	if timed.AllDay == nil || *timed.AllDay || timed.StartsAt == nil || timed.StartsAt.DateOnly() || !timed.StartsAt.Equal(time.Date(2026, 12, 9, 15, 0, 0, 0, time.UTC)) {
+		t.Errorf("timed entry: AllDay=%v StartsAt=%v", timed.AllDay, timed.StartsAt)
+	}
+	if todo.Completed == nil || !*todo.Completed || todolist.Completed == nil || *todolist.Completed {
+		t.Errorf("Completed: to-do %v, to-do list %v; want true, false", todo.Completed, todolist.Completed)
+	}
+	if folder.DocumentsCount == nil || *folder.DocumentsCount != 3 || folder.UploadsCount == nil || *folder.UploadsCount != 12 || folder.VaultsCount == nil || *folder.VaultsCount != 0 {
+		t.Errorf("folder counts: %v %v %v", folder.DocumentsCount, folder.UploadsCount, folder.VaultsCount)
+	}
+	if c := message.Attachments[0].Caption; c == nil || *c != "The hinge, exploded" {
+		t.Errorf("caption = %v", c)
+	}
+	if c := message.Attachments[1].Caption; c != nil {
+		t.Errorf("a null caption decoded as %q", *c)
+	}
+	if message.Completed != nil || message.AllDay != nil || message.StartsAt != nil || message.EndsAt != nil || message.DocumentsCount != nil || message.UploadsCount != nil || message.VaultsCount != nil {
+		t.Errorf("a message carries none of these fields: %+v", message)
+	}
+
+	out, err := json.Marshal(folder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var obj map[string]any
+	if err := json.Unmarshal(out, &obj); err != nil {
+		t.Fatal(err)
+	}
+	if obj["vaults_count"] != float64(0) {
+		t.Errorf("a folder with no folders in it must keep vaults_count 0, got %v", obj["vaults_count"])
+	}
+	if _, ok := obj["completed"]; ok {
+		t.Error("a folder must not gain a completed key")
 	}
 }

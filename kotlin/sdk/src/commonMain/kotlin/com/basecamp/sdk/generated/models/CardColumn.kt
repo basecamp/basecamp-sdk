@@ -33,13 +33,15 @@ data class CardColumn(
     val color: String? = null,
     val description: String? = null,
     @SerialName("cards_count") val cardsCount: Int? = null,
+    @Deprecated("This shape is deprecated since 2026-12: Never sent by Basecamp for a card column; read comment_count instead")
     @SerialName("comments_count") val commentsCount: Int? = null,
     @SerialName("cards_url") val cardsUrl: String? = null,
     val subscribers: List<Person>? = null,
     @SerialName("on_hold") val onHold: CardColumnOnHold? = null,
     @SerialName("archived_cards_count") val archivedCardsCount: Int? = null,
     @SerialName("can_move") val canMove: Boolean? = null,
-    @SerialName("can_archive_or_trash") val canArchiveOrTrash: Boolean? = null
+    @SerialName("can_archive_or_trash") val canArchiveOrTrash: Boolean? = null,
+    @SerialName("comment_count") val commentCount: Int? = null
 ) {
     /** [bookmarkUrl] as a typed [BookmarkLink] (SPEC.md §24), for the `…ByLink` methods. */
     val bookmarkLink: BookmarkLink? get() = bookmarkUrl?.let { BookmarkLink(it) }

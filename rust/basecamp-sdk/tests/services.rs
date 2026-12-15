@@ -2848,6 +2848,13 @@ error_case!(
 );
 
 error_case!(
+    pings_matching_ping_groups_maps_a_rejection,
+    |account: basecamp_sdk::AccountClient| async move {
+        account.pings().matching_ping_groups(&[1]).await
+    }
+);
+
+error_case!(
     embeds_create_maps_a_rejection,
     |account: basecamp_sdk::AccountClient| async move {
         account

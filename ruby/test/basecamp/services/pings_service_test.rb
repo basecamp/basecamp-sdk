@@ -139,4 +139,27 @@ class PingsServiceTest < Minitest::Test
 
     assert_raises(Basecamp::ForbiddenError) { @account.pings.list_ping_autocompletables(people_only: true) }
   end
+
+  def test_get_matching_ping_groups
+    request = stub_request(:get, "#{BASE_URL}/12345/my/sidebar/circles/group_matches.json?person_ids%5B%5D=1049715915&person_ids%5B%5D=1049715916")
+      .to_return(status: 200, body: load_fixture("pings/matching_groups.json").to_json, headers: { "Content-Type" => "application/json" })
+
+    groups = @account.pings.get_matching_ping_groups(person_ids: [ 1049715915, 1049715916 ])
+
+    assert_requested request
+    assert_equal true, groups["forkable"]
+    named, unnamed = groups["matches"]
+    assert_equal [ 2085958600, true ], named.values_at("id", "named")
+    assert_equal [ "Annie Bryan", "Cheryl Walters" ], named["people"].map { |p| p["name"] }
+    assert_equal false, unnamed["named"]
+    assert_not unnamed.key?("image_url")
+  end
+
+  def test_get_matching_ping_groups_forbidden_when_the_caller_cannot_ping
+    stub_request(:get, "#{BASE_URL}/12345/my/sidebar/circles/group_matches.json")
+      .with(query: hash_including({}))
+      .to_return(status: 403)
+
+    assert_raises(Basecamp::ForbiddenError) { @account.pings.get_matching_ping_groups(person_ids: [ 1049715915 ]) }
+  end
 end

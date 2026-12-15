@@ -7167,6 +7167,51 @@
       ]
     },
     {
+      "operationId": "GetMatchingPingGroups",
+      "tag": "Pings",
+      "method": "GET",
+      "path": "/{accountId}/my/sidebar/circles/group_matches.json",
+      "doc": "Find the group Pings that already hold everyone someone is about to ping,\nso they can pick one up instead of starting another.\n\n`matches` are the caller's active group Pings with all of `person_ids` in\nthem, whoever else they hold, most recently updated first, at most ten. The\nPing CreatePing would return for exactly these people is left out of it;\n`forkable` is true when there is one, and is what makes CreatePing's\n`new_group` worth offering.\n\n`matches` is empty and `forkable` false when the people and the caller\ndon't make a group (more than one other person), when there are none, when\nthere are more than 20, and when the caller cannot reach any one of them.\n\nAnswers `403 Forbidden` when the caller cannot ping.",
+      "readonly": true,
+      "idempotent": false,
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      },
+      "params": [
+        {
+          "name": "accountId",
+          "in": "path",
+          "required": true,
+          "description": "Basecamp account ID (numeric string)",
+          "schema": {
+            "description": "Basecamp account ID (numeric string)",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          }
+        },
+        {
+          "name": "person_ids[]",
+          "in": "query",
+          "required": true,
+          "description": "Person ids of the people to ping, at most 20. The caller is counted in\nwhether or not their own id is among them.",
+          "schema": {
+            "description": "Person ids of the people to ping, at most 20. The caller is counted in\nwhether or not their own id is among them.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          }
+        }
+      ]
+    },
+    {
       "operationId": "GetMessage",
       "tag": "Messages",
       "method": "GET",

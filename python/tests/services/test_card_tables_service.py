@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 import httpx
 import pytest
 import respx
 
 from basecamp import AsyncClient, Client
+from basecamp.generated.types import CardColumn
 
 CARD_TABLE_URL = "https://3.basecampapi.com/12345/card_tables/1069479345.json"
 
@@ -68,3 +72,16 @@ class TestAsyncCardTables:
         assert table["wormholes"][0]["destination_url"] is not None
         assert table["wormholes"][1]["linked"] is False
         assert table["wormholes"][1]["destination_url"] is None
+
+
+@respx.mock
+def test_a_column_carries_comment_count():
+    fixture = Path(__file__).resolve().parents[3] / "spec" / "fixtures" / "cards" / "column.json"
+    respx.get("https://3.basecampapi.com/12345/card_tables/columns/42.json").mock(
+        return_value=httpx.Response(200, json=json.loads(fixture.read_text(encoding="utf-8")))
+    )
+
+    column = Client(access_token="test-token").for_account("12345").card_columns.get(column_id=42)
+
+    assert column["comment_count"] == 3
+    assert "comment_count" in CardColumn.__annotations__

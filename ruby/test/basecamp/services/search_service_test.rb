@@ -296,4 +296,25 @@ class SearchServiceTest < Minitest::Test
     assert_equal "Anyone", result["default_creator_label"]
     assert_equal "Everything", result["default_type_label"]
   end
+
+  def test_search_carries_each_recordables_own_fields
+    stub_request(:get, "https://3.basecampapi.com/12345/search.json")
+      .with(query: { q: "Leto" })
+      .to_return(status: 200, body: load_fixture("search/recordable_results.json").to_json)
+
+    hits = @account.search.search(q: "Leto").to_a
+    all_day, timed, todo, todolist, folder, message = hits
+
+    assert_equal [ true, "2026-12-08", "2026-12-10" ], all_day.values_at("all_day", "starts_at", "ends_at")
+    assert_equal [ false, "2026-12-09T15:00:00.000Z" ], timed.values_at("all_day", "starts_at")
+    assert_equal [ true, false ], [ todo["completed"], todolist["completed"] ]
+    assert_equal [ 3, 12, 0 ], folder.values_at("documents_count", "uploads_count", "vaults_count")
+    assert_equal [ "The hinge, exploded", nil ], message["attachments"].map { |a| a["caption"] }
+
+    typed = Basecamp::Types::SearchResult.new(folder)
+    assert_equal [ 3, 12, 0 ], [ typed.documents_count, typed.uploads_count, typed.vaults_count ]
+    assert_equal "2026-12-08", Basecamp::Types::SearchResult.new(all_day).starts_at
+    assert_equal true, Basecamp::Types::SearchResult.new(todo).completed
+    assert_equal "The hinge, exploded", Basecamp::Types::SearchResultAttachment.new(message["attachments"].first).caption
+  end
 end

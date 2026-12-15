@@ -13,6 +13,7 @@ import BasecampSharedRichTextAttachment
 public struct SearchResult: Codable, Sendable {
     public let content: String?
     public let description: String?
+    public var allDay: Bool?
     public var appDownloadUrl: String?
     public var appUrl: String?
     public var archivedCardsCount: Int32?
@@ -29,12 +30,15 @@ public struct SearchResult: Codable, Sendable {
     public var commentCount: Int32?
     public var commentsCount: Int32?
     public var commentsUrl: String?
+    public var completed: Bool?
     public var contentAttachments: [RichTextAttachment]?
     public var contentType: String?
     public var createdAt: Date?
     public var creator: Person?
     public var descriptionAttachments: [RichTextAttachment]?
+    public var documentsCount: Int32?
     public var downloadUrl: String?
+    public var endsAt: FlexibleTime?
     public var filename: String?
     public var height: Int32?
     public var id: Int?
@@ -51,6 +55,7 @@ public struct SearchResult: Codable, Sendable {
     public var previewUrl: String?
     public var previewable: Bool?
     public var soundUrl: String?
+    public var startsAt: FlexibleTime?
     public var status: String?
     public var subject: String?
     public var subscribers: [Person]?
@@ -59,13 +64,16 @@ public struct SearchResult: Codable, Sendable {
     public var title: String?
     public var type: String?
     public var updatedAt: Date?
+    public var uploadsCount: Int32?
     public var url: String?
+    public var vaultsCount: Int32?
     public var visibleToClients: Bool?
     public var width: Int32?
 
     public init(
         content: String?,
         description: String?,
+        allDay: Bool? = nil,
         appDownloadUrl: String? = nil,
         appUrl: String? = nil,
         archivedCardsCount: Int32? = nil,
@@ -82,12 +90,15 @@ public struct SearchResult: Codable, Sendable {
         commentCount: Int32? = nil,
         commentsCount: Int32? = nil,
         commentsUrl: String? = nil,
+        completed: Bool? = nil,
         contentAttachments: [RichTextAttachment]? = nil,
         contentType: String? = nil,
         createdAt: Date? = nil,
         creator: Person? = nil,
         descriptionAttachments: [RichTextAttachment]? = nil,
+        documentsCount: Int32? = nil,
         downloadUrl: String? = nil,
+        endsAt: FlexibleTime? = nil,
         filename: String? = nil,
         height: Int32? = nil,
         id: Int? = nil,
@@ -104,6 +115,7 @@ public struct SearchResult: Codable, Sendable {
         previewUrl: String? = nil,
         previewable: Bool? = nil,
         soundUrl: String? = nil,
+        startsAt: FlexibleTime? = nil,
         status: String? = nil,
         subject: String? = nil,
         subscribers: [Person]? = nil,
@@ -112,12 +124,15 @@ public struct SearchResult: Codable, Sendable {
         title: String? = nil,
         type: String? = nil,
         updatedAt: Date? = nil,
+        uploadsCount: Int32? = nil,
         url: String? = nil,
+        vaultsCount: Int32? = nil,
         visibleToClients: Bool? = nil,
         width: Int32? = nil
     ) {
         self.content = content
         self.description = description
+        self.allDay = allDay
         self.appDownloadUrl = appDownloadUrl
         self.appUrl = appUrl
         self.archivedCardsCount = archivedCardsCount
@@ -134,12 +149,15 @@ public struct SearchResult: Codable, Sendable {
         self.commentCount = commentCount
         self.commentsCount = commentsCount
         self.commentsUrl = commentsUrl
+        self.completed = completed
         self.contentAttachments = contentAttachments
         self.contentType = contentType
         self.createdAt = createdAt
         self.creator = creator
         self.descriptionAttachments = descriptionAttachments
+        self.documentsCount = documentsCount
         self.downloadUrl = downloadUrl
+        self.endsAt = endsAt
         self.filename = filename
         self.height = height
         self.id = id
@@ -156,6 +174,7 @@ public struct SearchResult: Codable, Sendable {
         self.previewUrl = previewUrl
         self.previewable = previewable
         self.soundUrl = soundUrl
+        self.startsAt = startsAt
         self.status = status
         self.subject = subject
         self.subscribers = subscribers
@@ -164,7 +183,9 @@ public struct SearchResult: Codable, Sendable {
         self.title = title
         self.type = type
         self.updatedAt = updatedAt
+        self.uploadsCount = uploadsCount
         self.url = url
+        self.vaultsCount = vaultsCount
         self.visibleToClients = visibleToClients
         self.width = width
     }
@@ -173,6 +194,7 @@ public struct SearchResult: Codable, Sendable {
         let container = try decoder.container(keyedBy: WireKey.self)
         self.content = try container.decode(String?.self, forKey: "content")
         self.description = try container.decode(String?.self, forKey: "description")
+        self.allDay = try container.decodeIfPresent(Bool.self, forKey: "allDay")
         self.appDownloadUrl = try container.decodeIfPresent(String.self, forKey: "appDownloadUrl")
         self.appUrl = try container.decodeIfPresent(String.self, forKey: "appUrl")
         self.archivedCardsCount = try container.decodeIfPresent(Int32.self, forKey: "archivedCardsCount")
@@ -189,12 +211,15 @@ public struct SearchResult: Codable, Sendable {
         self.commentCount = try container.decodeIfPresent(Int32.self, forKey: "commentCount")
         self.commentsCount = try container.decodeIfPresent(Int32.self, forKey: "commentsCount")
         self.commentsUrl = try container.decodeIfPresent(String.self, forKey: "commentsUrl")
+        self.completed = try container.decodeIfPresent(Bool.self, forKey: "completed")
         self.contentAttachments = try container.decodeIfPresent([RichTextAttachment].self, forKey: "contentAttachments")
         self.contentType = try container.decodeIfPresent(String.self, forKey: "contentType")
         self.createdAt = try container.decodeWireInstantIfPresent(forKey: "createdAt")
         self.creator = try container.decodeIfPresent(Person.self, forKey: "creator")
         self.descriptionAttachments = try container.decodeIfPresent([RichTextAttachment].self, forKey: "descriptionAttachments")
+        self.documentsCount = try container.decodeIfPresent(Int32.self, forKey: "documentsCount")
         self.downloadUrl = try container.decodeIfPresent(String.self, forKey: "downloadUrl")
+        self.endsAt = try container.decodeIfPresent(FlexibleTime.self, forKey: "endsAt")
         self.filename = try container.decodeIfPresent(String.self, forKey: "filename")
         self.height = try container.decodeDimensionIfPresent(forKey: "height")
         self.id = try container.decodeIfPresent(Int.self, forKey: "id")
@@ -211,6 +236,7 @@ public struct SearchResult: Codable, Sendable {
         self.previewUrl = try container.decodeIfPresent(String.self, forKey: "previewUrl")
         self.previewable = try container.decodeIfPresent(Bool.self, forKey: "previewable")
         self.soundUrl = try container.decodeIfPresent(String.self, forKey: "soundUrl")
+        self.startsAt = try container.decodeIfPresent(FlexibleTime.self, forKey: "startsAt")
         self.status = try container.decodeIfPresent(String.self, forKey: "status")
         self.subject = try container.decodeIfPresent(String.self, forKey: "subject")
         self.subscribers = try container.decodePeopleIfPresent([Person].self, forKey: "subscribers")
@@ -219,7 +245,9 @@ public struct SearchResult: Codable, Sendable {
         self.title = try container.decodeIfPresent(String.self, forKey: "title")
         self.type = try container.decodeIfPresent(String.self, forKey: "type")
         self.updatedAt = try container.decodeWireInstantIfPresent(forKey: "updatedAt")
+        self.uploadsCount = try container.decodeIfPresent(Int32.self, forKey: "uploadsCount")
         self.url = try container.decodeIfPresent(String.self, forKey: "url")
+        self.vaultsCount = try container.decodeIfPresent(Int32.self, forKey: "vaultsCount")
         self.visibleToClients = try container.decodeIfPresent(Bool.self, forKey: "visibleToClients")
         self.width = try container.decodeDimensionIfPresent(forKey: "width")
     }
@@ -228,6 +256,7 @@ public struct SearchResult: Codable, Sendable {
         var container = encoder.container(keyedBy: WireKey.self)
         try container.encode(self.content, forKey: "content")
         try container.encode(self.description, forKey: "description")
+        try container.encodeIfPresent(self.allDay, forKey: "allDay")
         try container.encodeIfPresent(self.appDownloadUrl, forKey: "appDownloadUrl")
         try container.encodeIfPresent(self.appUrl, forKey: "appUrl")
         try container.encodeIfPresent(self.archivedCardsCount, forKey: "archivedCardsCount")
@@ -244,12 +273,15 @@ public struct SearchResult: Codable, Sendable {
         try container.encodeIfPresent(self.commentCount, forKey: "commentCount")
         try container.encodeIfPresent(self.commentsCount, forKey: "commentsCount")
         try container.encodeIfPresent(self.commentsUrl, forKey: "commentsUrl")
+        try container.encodeIfPresent(self.completed, forKey: "completed")
         try container.encodeIfPresent(self.contentAttachments, forKey: "contentAttachments")
         try container.encodeIfPresent(self.contentType, forKey: "contentType")
         try container.encodeWireInstantIfPresent(self.createdAt, forKey: "createdAt")
         try container.encodeIfPresent(self.creator, forKey: "creator")
         try container.encodeIfPresent(self.descriptionAttachments, forKey: "descriptionAttachments")
+        try container.encodeIfPresent(self.documentsCount, forKey: "documentsCount")
         try container.encodeIfPresent(self.downloadUrl, forKey: "downloadUrl")
+        try container.encodeIfPresent(self.endsAt, forKey: "endsAt")
         try container.encodeIfPresent(self.filename, forKey: "filename")
         try container.encodeIfPresent(self.height, forKey: "height")
         try container.encodeIfPresent(self.id, forKey: "id")
@@ -266,6 +298,7 @@ public struct SearchResult: Codable, Sendable {
         try container.encodeIfPresent(self.previewUrl, forKey: "previewUrl")
         try container.encodeIfPresent(self.previewable, forKey: "previewable")
         try container.encodeIfPresent(self.soundUrl, forKey: "soundUrl")
+        try container.encodeIfPresent(self.startsAt, forKey: "startsAt")
         try container.encodeIfPresent(self.status, forKey: "status")
         try container.encodeIfPresent(self.subject, forKey: "subject")
         try container.encodeIfPresent(self.subscribers, forKey: "subscribers")
@@ -274,7 +307,9 @@ public struct SearchResult: Codable, Sendable {
         try container.encodeIfPresent(self.title, forKey: "title")
         try container.encodeIfPresent(self.type, forKey: "type")
         try container.encodeWireInstantIfPresent(self.updatedAt, forKey: "updatedAt")
+        try container.encodeIfPresent(self.uploadsCount, forKey: "uploadsCount")
         try container.encodeIfPresent(self.url, forKey: "url")
+        try container.encodeIfPresent(self.vaultsCount, forKey: "vaultsCount")
         try container.encodeIfPresent(self.visibleToClients, forKey: "visibleToClients")
         try container.encodeIfPresent(self.width, forKey: "width")
     }

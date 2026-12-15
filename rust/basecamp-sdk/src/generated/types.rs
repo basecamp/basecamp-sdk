@@ -658,6 +658,11 @@ pub struct Card {
     /// `subtasks_url`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub subtasks_url: Option<String>,
+    /// Comment count of the card: the singular branch-partial key that
+    /// kanban/cards/_card.json.jbuilder emits beside the envelope's plural
+    /// `comments_count`. The same pair a gauge needle carries.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub comment_count: Option<i32>,
 }
 
 impl Card {
@@ -715,7 +720,10 @@ pub struct CardColumn {
     /// `cards_count`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cards_count: Option<i32>,
-    /// `comments_count`.
+    /// This shape is deprecated since 2026-12: Never sent by Basecamp for a card column; read comment_count instead
+    #[deprecated(
+        note = "This shape is deprecated since 2026-12: Never sent by Basecamp for a card column; read comment_count instead"
+    )]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub comments_count: Option<i32>,
     /// `cards_url`.
@@ -752,6 +760,10 @@ pub struct CardColumn {
     /// See `can_move`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub can_archive_or_trash: Option<bool>,
+    /// How many comments the column has. The list partial renders the envelope
+    /// without its comment keys, so a column has no `comments_count`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub comment_count: Option<i32>,
 }
 
 impl CardColumn {
@@ -4639,6 +4651,17 @@ pub struct GetHomeResponseContent {
 /// `GetInboxResponseContent`.
 pub type GetInboxResponseContent = Inbox;
 
+/// The `GetMatchingPingGroupsResponseContent` shape of the Basecamp API.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct GetMatchingPingGroupsResponseContent {
+    /// Whether a Ping with exactly these people already exists, the one
+    /// CreatePing returns unless `new_group` is true.
+    pub forkable: bool,
+    /// Other group Pings with all of these people in them.
+    pub matches: Vec<PingGroupMatch>,
+}
+
 /// `GetMessageBoardResponseContent`.
 pub type GetMessageBoardResponseContent = MessageBoard;
 
@@ -6641,6 +6664,36 @@ pub struct PingAutocompletableOutOfOffice {
     pub end_date: String,
     /// `back_on_date`.
     pub back_on_date: String,
+}
+
+/// A group Ping GetMatchingPingGroups offers. A Ping without its Campfire, links
+/// and bookmark; GetPing reads the rest by `id`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct PingGroupMatch {
+    /// The Ping's id, which is also its bucket's id.
+    pub id: i64,
+    /// `created_at`.
+    pub created_at: DateTime,
+    /// `updated_at`.
+    pub updated_at: DateTime,
+    /// The Ping's name for the caller: its given name when `named`, else the
+    /// names of the other people in it.
+    pub title: String,
+    /// Whether someone gave the Ping a name.
+    pub named: bool,
+    /// The Ping's own image, present only when one was uploaded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image_url: Option<String>,
+    /// `avatar_url`.
+    pub avatar_url: SensitiveString,
+    /// `url`.
+    pub url: String,
+    /// `app_url`.
+    pub app_url: String,
+    /// The people in the Ping other than the caller.
+    #[serde(deserialize_with = "crate::types::person_list::deserialize")]
+    pub people: Vec<Person>,
 }
 
 /// The Ping's Campfire endpoints, so a client need not derive them from
@@ -9380,9 +9433,9 @@ pub struct SearchResult {
     /// (BC3 #14599).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub archived_cards_count: Option<i32>,
-    /// Comment count of a kanban list or gauge needle (branch-partial key,
+    /// Comment count of a kanban list, card or gauge needle (branch-partial key,
     /// singular `comment_count` — distinct from the envelope's
-    /// `comments_count`, which a needle also carries).
+    /// `comments_count`, which a card and a needle also carry).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub comment_count: Option<i32>,
     /// API URL of the kanban list's cards.
@@ -9448,6 +9501,32 @@ pub struct SearchResult {
     /// Web (app-host) download URL of a file-attachment hit.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub app_download_url: Option<String>,
+    /// Whether a to-do, card or subtask is done, or every to-do in a to-do list
+    /// is. Absent on every other type of result.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub completed: Option<bool>,
+    /// Whether a schedule entry is all-day. Absent on every other type of result.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub all_day: Option<bool>,
+    /// When a schedule entry starts: a date for an all-day entry, else a
+    /// timestamp, as ScheduleEntry's `starts_at` describes. Absent on every other
+    /// type of result.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub starts_at: Option<FlexibleTime>,
+    /// When a schedule entry ends. See `starts_at`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ends_at: Option<FlexibleTime>,
+    /// Number of documents directly in a folder. Absent on every other type of
+    /// result, like the two counts below. The three are not everything in the
+    /// folder: Google documents and cloud files have no count of their own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub documents_count: Option<i32>,
+    /// Number of uploads directly in a folder. See `documents_count`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uploads_count: Option<i32>,
+    /// Number of folders directly in a folder. See `documents_count`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vaults_count: Option<i32>,
 }
 
 impl SearchResult {
@@ -9529,6 +9608,10 @@ pub struct SearchResultAttachment {
     /// Browser preview URL of the blob (chat upload-line variant).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
+    /// The caption its author gave the file, null without one (rich-text
+    /// variant).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub caption: Option<String>,
 }
 
 /// A selectable search filter option. `key` is the value passed back as a

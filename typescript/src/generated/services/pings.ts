@@ -180,4 +180,36 @@ recordings carry is the id GetPing takes.
     );
     return response;
   }
+
+  /**
+   * Find the group Pings that already hold everyone someone is about to ping,
+   * @param personIds - Person ids of the people to ping, at most 20. The caller is counted in
+whether or not their own id is among them.
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
+   * @returns The matching_ping_group
+   *
+   * @example
+   * ```ts
+   * const result = await client.pings.matchingPingGroups([1234]);
+   * ```
+   */
+  async matchingPingGroups(personIds: number[], requestOptions?: RequestOptions): Promise<components["schemas"]["GetMatchingPingGroupsResponseContent"]> {
+    const response = await this.request<components["schemas"]["GetMatchingPingGroupsResponseContent"]>(
+      {
+        service: "Pings",
+        operation: "GetMatchingPingGroups",
+        resourceType: "matching_ping_group",
+        isMutation: false,
+      },
+      (init) =>
+        this.client.GET("/my/sidebar/circles/group_matches.json", {
+          ...init,
+          params: {
+            query: { "person_ids[]": personIds },
+          },
+        })
+      , requestOptions
+    );
+    return response;
+  }
 }

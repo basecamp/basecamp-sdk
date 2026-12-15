@@ -1785,6 +1785,10 @@ func dispatchOperation(_ tc: TestCase, _ account: AccountClient) async throws ->
         _ = try await account.projects.home()
         return DispatchResult()
 
+    case "GetMatchingPingGroups":
+        let groups = try await account.pings.matchingPingGroups(personIds: [1049715915, 1049715916])
+        return DispatchResult(resultJSON: try resultJSON(groups))
+
     case "ListPingAutocompletables":
         _ = try await account.pings.listPingAutocompletables()
         return DispatchResult()

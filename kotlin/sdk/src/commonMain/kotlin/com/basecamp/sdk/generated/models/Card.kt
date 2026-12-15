@@ -52,7 +52,8 @@ data class Card(
     @SerialName("boosts_url") val boostsUrl: String? = null,
     @SerialName("subtasks_count") val subtasksCount: Int? = null,
     @SerialName("subtasks_completed_count") val subtasksCompletedCount: Int? = null,
-    @SerialName("subtasks_url") val subtasksUrl: String? = null
+    @SerialName("subtasks_url") val subtasksUrl: String? = null,
+    @SerialName("comment_count") val commentCount: Int? = null
 ) {
     /** [bookmarkUrl] as a typed [BookmarkLink] (SPEC.md §24), for the `…ByLink` methods. */
     val bookmarkLink: BookmarkLink? get() = bookmarkUrl?.let { BookmarkLink(it) }

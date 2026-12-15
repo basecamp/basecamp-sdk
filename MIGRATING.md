@@ -11,6 +11,44 @@ what wrong behaviour you get if you ignore one. This file is that half.
 
 ---
 
+# Unreleased
+
+### A card column's comment count, what search results leave out, and group pings to pick up
+
+New in every SDK, and additive.
+
+**If you read `comments_count` on a card column, switch to `comment_count`.**
+Basecamp sends `comment_count` for a list, so `comments_count` was always empty.
+It is deprecated, and stays. Kotlin and Rust warn where you read it, which fails
+a build that treats warnings as errors. A card carries both keys, with the same
+number, and now has both.
+
+In Go, `CardColumn.CommentCount` was always 0, as was `Card.CommentCount`. Both
+now hold the count. An unkeyed Go literal of `basecamp.SearchResult` or
+`basecamp.SearchResultAttachment` needs the new fields; a keyed one doesn't.
+
+A search result now has what Basecamp sends for each type of record:
+
+- `starts_at`, `ends_at` and `all_day` on a schedule entry. The two bounds are
+  bare dates for an all-day entry.
+- `completed` on a to-do, card or subtask, and on a to-do list once every to-do
+  in it is done.
+- `documents_count`, `uploads_count` and `vaults_count` on a folder.
+- `caption` on each of its `attachments`, null without one.
+
+`GetMatchingPingGroups`, on the pings service, returns the group pings that
+already hold everyone you name, so your app can offer one before it starts
+another. Its `forkable` says whether a ping with exactly those people exists.
+
+| SDK | Call |
+|-----|------|
+| Go | `Pings().MatchingGroups(ctx, personIDs)` |
+| TypeScript | `pings.matchingPingGroups(personIds)` |
+| Ruby, Python | `pings.get_matching_ping_groups(person_ids: …)` |
+| Kotlin | `pings.matchingPingGroups(personIds)` |
+| Swift | `pings.matchingPingGroups(personIds:)` |
+| Rust | `pings().matching_ping_groups(&person_ids)` |
+
 # v0.52.0
 
 ### A project's color, people and all_access, and what a previewable attachment really carries

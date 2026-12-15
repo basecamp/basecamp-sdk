@@ -16,6 +16,7 @@ use wiremock::{Mock, MockServer, ResponseTemplate};
 
 const LIST: &str = include_str!("../../../spec/fixtures/pings/list.json");
 const GET: &str = include_str!("../../../spec/fixtures/pings/get.json");
+const MATCHING: &str = include_str!("../../../spec/fixtures/pings/matching_groups.json");
 
 fn fixture(raw: &str) -> Value {
     serde_json::from_str(raw).unwrap()
@@ -174,4 +175,54 @@ async fn create_maps_403_and_a_bodiless_422() {
         assert_eq!(error.code(), code);
         assert_eq!(error.http_status(), Some(status));
     }
+}
+
+#[tokio::test]
+async fn matching_groups_sends_every_id_and_decodes_the_groups() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/999/my/sidebar/circles/group_matches.json"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(fixture(MATCHING)))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let groups = account(&server)
+        .pings()
+        .matching_ping_groups(&[1_049_715_915, 1_049_715_916])
+        .await
+        .unwrap();
+    let requests = server.received_requests().await.unwrap();
+    let query: Vec<(String, String)> = requests[0]
+        .url
+        .query_pairs()
+        .map(|(k, v)| (k.into_owned(), v.into_owned()))
+        .collect();
+    assert_eq!(
+        query,
+        [
+            ("person_ids[]".to_owned(), "1049715915".to_owned()),
+            ("person_ids[]".to_owned(), "1049715916".to_owned()),
+        ]
+    );
+    assert!(groups.forkable);
+    let (named, unnamed) = (&groups.matches[0], &groups.matches[1]);
+    assert_eq!(named.id, 2_085_958_600);
+    assert!(named.named && named.image_url.is_some());
+    assert_eq!(named.people.len(), 2);
+    assert!(!unnamed.named && unnamed.image_url.is_none());
+}
+
+#[tokio::test]
+async fn matching_groups_maps_403() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(403))
+        .mount(&server)
+        .await;
+    let error = account(&server)
+        .pings()
+        .matching_ping_groups(&[1_049_715_915])
+        .await
+        .unwrap_err();
+    assert_eq!(error.code(), ErrorCode::Forbidden);
 }

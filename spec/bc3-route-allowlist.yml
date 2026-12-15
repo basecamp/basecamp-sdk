@@ -361,6 +361,15 @@ sdk_routes_absent_from_bc3_docs:
       Remove this entry at the repin past that merge, once the route is evidenced here
       or documented.
 
+  - method: GET
+    path: /my/sidebar/circles/group_matches
+    reason: >-
+      GetMatchingPingGroups. Drawn at config/routes.rb:641 (`resources :group_matches, only: :index`
+      in namespace :my > :sidebar > :circles); My::Sidebar::Circles::GroupMatchesController
+      declares serves_api_requests and renders app/views/api/my/sidebar/circles/group_matches/index.json.jbuilder,
+      and test/api/my/sidebar/circles/group_matches_controller_api_test.rb covers it. doc/api does
+      not describe it. Remove this entry once it does.
+
   - method: DELETE
     path: /todolists/:id/groups/:id
     reason: >-

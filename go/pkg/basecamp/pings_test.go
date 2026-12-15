@@ -356,3 +356,63 @@ func TestPingsService_Autocompletables_PingsDisabled(t *testing.T) {
 		t.Errorf("expected no choices with the error, got %#v", choices)
 	}
 }
+
+func TestPingsService_MatchingGroups(t *testing.T) {
+	fixture := loadPingsFixture(t, "matching_groups.json")
+	var gotMethod, gotPath string
+	var gotQuery url.Values
+	svc := testPingsServer(t, func(w http.ResponseWriter, r *http.Request) {
+		gotMethod, gotPath, gotQuery = r.Method, r.URL.Path, r.URL.Query()
+		w.Header().Set("Content-Type", "application/json")
+		w.Write(fixture)
+	})
+
+	groups, err := svc.MatchingGroups(context.Background(), []int64{1049715915, 1049715916})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if gotMethod != "GET" || gotPath != "/99999/my/sidebar/circles/group_matches.json" {
+		t.Errorf("unexpected request %s %s", gotMethod, gotPath)
+	}
+	if ids := gotQuery["person_ids[]"]; len(gotQuery) != 1 || len(ids) != 2 || ids[0] != "1049715915" || ids[1] != "1049715916" {
+		t.Errorf("expected both ids as person_ids[], got %v", gotQuery)
+	}
+	if !groups.Forkable || len(groups.Matches) != 2 {
+		t.Fatalf("expected forkable and 2 matches, got %+v", groups)
+	}
+	named, unnamed := groups.Matches[0], groups.Matches[1]
+	if named.ID != 2085958600 || !named.Named || named.Title != "Launch crew" || named.ImageURL == "" || len(named.People) != 2 || named.People[0].Name != "Annie Bryan" {
+		t.Errorf("unexpected named match: %+v", named)
+	}
+	if unnamed.Named || unnamed.ImageURL != "" || unnamed.AvatarURL == "" || unnamed.AppURL == "" {
+		t.Errorf("unexpected unnamed match: %+v", unnamed)
+	}
+}
+
+func TestPingsService_MatchingGroups_None(t *testing.T) {
+	svc := testPingsServer(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(`{"forkable":false,"matches":[]}`))
+	})
+
+	for _, ids := range [][]int64{nil, {}, {1049715915}} {
+		groups, err := svc.MatchingGroups(context.Background(), ids)
+		if err != nil {
+			t.Fatalf("MatchingGroups(%v): unexpected error: %v", ids, err)
+		}
+		if groups.Forkable || groups.Matches == nil || len(groups.Matches) != 0 {
+			t.Errorf("MatchingGroups(%v): expected no matches in an empty, non-nil list, got %+v", ids, groups)
+		}
+	}
+}
+
+func TestPingsService_MatchingGroups_Forbidden(t *testing.T) {
+	svc := testPingsServer(t, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+	})
+
+	_, err := svc.MatchingGroups(context.Background(), []int64{1049715915})
+	if apiErr, ok := errors.AsType[*Error](err); !ok || apiErr.Code != CodeForbidden {
+		t.Errorf("expected %s, got: %v", CodeForbidden, err)
+	}
+}

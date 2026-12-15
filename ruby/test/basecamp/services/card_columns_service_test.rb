@@ -34,6 +34,15 @@ class CardColumnsServiceTest < Minitest::Test
     assert_equal "To Do", column["title"]
   end
 
+  def test_get_column_carries_comment_count
+    stub_get("/12345/card_tables/columns/200.json", response_body: load_fixture("cards/column.json"))
+
+    column = @account.card_columns.get(column_id: 200)
+
+    assert_equal 3, column["comment_count"]
+    assert_equal 3, Basecamp::Types::CardColumn.new(column).comment_count
+  end
+
   def test_create_column
     new_column = sample_column(id: 999, title: "In Review")
     stub_post("/12345/card_tables/200/columns.json", response_body: new_column)

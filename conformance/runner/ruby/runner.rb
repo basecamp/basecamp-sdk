@@ -1248,6 +1248,8 @@ class OperationMapper
       @account.projects.list_projects_directory.to_a
     when "GetHome"
       @account.projects.get_home
+    when "GetMatchingPingGroups"
+      @account.pings.get_matching_ping_groups(person_ids: [ 1049715915, 1049715916 ])
     when "ListPingAutocompletables"
       @account.pings.list_ping_autocompletables
     # Same fixed window as GetUpcomingSchedule, for the same reason.
