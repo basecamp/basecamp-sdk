@@ -38,10 +38,27 @@ func networkError(cause error, apiOrigin string) *Error {
 // diagnostic. Every other URL is projected to its origin, and beneath it only
 // the failure's classification survives. An error with nothing to drop is
 // returned as it is.
+//
+// The walk visits at most transportErrorWalkBudget errors, its classification
+// of what it drops included. A transport's error can lead back to itself (an
+// Unwrap returning itself, a *url.Error whose Err is itself, an As building a
+// fresh *url.Error around it on every call), and the walk would otherwise
+// follow it until the stack overflowed, a fatal error no recover catches.
+// Past the budget an error is replaced by a bare transportFailureError,
+// unread, so whatever lies beyond it is dropped rather than shown unprojected.
 func redactTransportError(err error, apiOrigin string) error {
-	_, redacted := projectTransportError(err, apiOrigin)
+	budget := transportErrorWalkBudget
+	_, redacted := projectTransportError(err, apiOrigin, &budget)
 	return redacted
 }
+
+// transportErrorWalkBudget is how many errors one redactTransportError visits:
+// far more than any tree net/http builds, or a caller's own wrapping and
+// joining, so that only a cycle or a tree as unbounded reaches it, and few
+// enough that a cycle ends at once, however it branches. One budget is shared
+// across the whole tree, so a cycle that joins itself costs no more than one
+// that leads straight back.
+const transportErrorWalkBudget = 256
 
 // projectTransportError rebuilds err's tree with every *url.Error projected,
 // reporting whether anything was. A projected *url.Error off the trusted
@@ -51,31 +68,44 @@ func redactTransportError(err error, apiOrigin string) error {
 // since whatever a transport put there is text this package did not build. A
 // wrapper around a projected URL is dropped in favour of the projection, and
 // a multi-error is rebuilt from its projected members and their classified
-// siblings.
-func projectTransportError(err error, apiOrigin string) (projected bool, result error) {
-	switch e := err.(type) { //nolint:errorlint // rebuilding the tree node by node is the point
-	case nil:
+// siblings. Each error visited spends one of budget; once it is spent, an
+// error is projected to a bare transportFailureError, unread, and so are all
+// of a multi-error's remaining members together.
+func projectTransportError(err error, apiOrigin string, budget *int) (projected bool, result error) {
+	if err == nil {
 		return false, nil
+	}
+	if *budget <= 0 {
+		return true, &transportFailureError{}
+	}
+	*budget--
+	switch e := err.(type) { //nolint:errorlint // rebuilding the tree node by node is the point
 	case *url.Error:
 		trusted := trustedURL(e.URL, apiOrigin)
 		projectedURL := projectURL(e.URL, trusted)
 		if !trusted {
-			stand, _ := classifyFailure(e)
+			stand, _ := classifyWithin(e.Err, budget)
 			return true, &url.Error{Op: transportOp(e.Op), URL: projectedURL, Err: stand}
 		}
-		innerProjected, inner := projectTransportError(e.Err, apiOrigin)
+		innerProjected, inner := projectTransportError(e.Err, apiOrigin, budget)
 		if projectedURL == e.URL && !innerProjected {
 			return false, err
 		}
 		return true, &url.Error{Op: transportOp(e.Op), URL: projectedURL, Err: inner}
 	case interface{ Unwrap() []error }:
 		members := e.Unwrap()
-		kept := make([]error, 0, len(members))
+		kept := make([]error, 0, min(len(members), transportErrorWalkBudget+1))
 		for _, member := range members {
-			if memberProjected, projectedMember := projectTransportError(member, apiOrigin); memberProjected {
+			if *budget <= 0 {
+				// One stand-in answers for every member the walk can't reach.
+				projected = true
+				kept = append(kept, &transportFailureError{})
+				break
+			}
+			if memberProjected, projectedMember := projectTransportError(member, apiOrigin, budget); memberProjected {
 				projected = true
 				kept = append(kept, projectedMember)
-			} else if stand, classified := classifyFailure(member); classified {
+			} else if stand, classified := classifyWithin(member, budget); classified {
 				kept = append(kept, stand)
 			}
 		}
@@ -84,7 +114,7 @@ func projectTransportError(err error, apiOrigin string) (projected bool, result 
 		}
 		return true, errors.Join(kept...)
 	case interface{ Unwrap() error }:
-		causeProjected, projectedCause := projectTransportError(e.Unwrap(), apiOrigin)
+		causeProjected, projectedCause := projectTransportError(e.Unwrap(), apiOrigin, budget)
 		if !causeProjected {
 			return false, err
 		}
@@ -92,12 +122,24 @@ func projectTransportError(err error, apiOrigin string) (projected bool, result 
 	}
 	// An error can expose a *url.Error through an As method without unwrapping
 	// to it; its own rendering is then text this package cannot vouch for, and
-	// the transport error it exposes is what is kept, projected.
-	if exposed, ok := errors.AsType[*url.Error](err); ok {
-		_, projectedExposed := projectTransportError(exposed, apiOrigin)
+	// the transport error it exposes is what is kept, projected. err unwraps
+	// to nothing here, so this is one call of its As, not a walk.
+	if exposed, ok := exposedURLError(err); ok {
+		_, projectedExposed := projectTransportError(exposed, apiOrigin, budget)
 		return true, projectedExposed
 	}
 	return false, err
+}
+
+// exposedURLError is the *url.Error err's own As method answers with, if it
+// has one.
+func exposedURLError(err error) (*url.Error, bool) {
+	var exposed *url.Error
+	as, ok := err.(interface{ As(any) bool }) //nolint:errorlint // one node of a bounded walk
+	if ok && as.As(&exposed) && exposed != nil {
+		return exposed, true
+	}
+	return nil, false
 }
 
 // trustedURL reports whether rawURL is on apiOrigin and carries no userinfo:
@@ -122,10 +164,38 @@ func isHop(req *http.Request) bool {
 // one net/http met on a hop it followed: the *url.Error then names the hop's
 // URL, not req's.
 func hopOrigin(apiOrigin string, req *http.Request, err error) string {
-	if urlErr, ok := errors.AsType[*url.Error](err); ok && req != nil && req.URL != nil && urlErr.URL != req.URL.String() {
+	budget := transportErrorWalkBudget
+	if urlErr := firstURLError(err, &budget); urlErr != nil && req != nil && req.URL != nil && urlErr.URL != req.URL.String() {
 		return ""
 	}
 	return apiOrigin
+}
+
+// firstURLError is the first *url.Error in err's tree, in the order errors.As
+// looks, within budget: errors.As itself never ends on a tree that leads back
+// to itself.
+func firstURLError(err error, budget *int) *url.Error {
+	if err == nil || *budget <= 0 {
+		return nil
+	}
+	*budget--
+	if urlErr, ok := err.(*url.Error); ok { //nolint:errorlint // one node of a bounded walk
+		return urlErr
+	}
+	if exposed, ok := exposedURLError(err); ok {
+		return exposed
+	}
+	switch e := err.(type) { //nolint:errorlint // one node of a bounded walk
+	case interface{ Unwrap() error }:
+		return firstURLError(e.Unwrap(), budget)
+	case interface{ Unwrap() []error }:
+		for _, member := range e.Unwrap() {
+			if found := firstURLError(member, budget); found != nil {
+				return found
+			}
+		}
+	}
+	return nil
 }
 
 // projectURL projects rawURL to its origin (scheme and host) or, with
@@ -161,26 +231,75 @@ func transportOp(op string) string {
 // package cannot vouch for: a transportFailureError carrying the net.Error
 // flags the failure reports and unwrapping to the context sentinels it
 // wrapped, so errors.Is still sees a cancellation or a deadline. classified
-// reports whether the failure had any of those to carry.
+// reports whether the failure had any of those to carry. It walks err within
+// a budget of its own (classifyWithin).
 func classifyFailure(err error) (stand *transportFailureError, classified bool) {
-	stand = &transportFailureError{sentinel: contextSentinels(err)}
-	if netErr, ok := errors.AsType[net.Error](err); ok {
-		stand.timeout, stand.temporary = netErr.Timeout(), netErr.Temporary()
-		classified = true
-	}
-	return stand, classified || stand.sentinel != nil
+	budget := transportErrorWalkBudget
+	return classifyWithin(err, &budget)
 }
 
-// contextSentinels is every bare context sentinel err wraps: one, both
-// joined, or nil.
-func contextSentinels(err error) error {
+// classifyWithin is classifyFailure spending budget, one per error visited.
+// errors.Is and errors.As never end on a tree that leads back to itself, and
+// a *url.Error's own Timeout asks its Err, so it never ends on one whose Err
+// is itself: the walk reads the tree node by node instead. A node is a
+// context sentinel when it is one or its own Is says so, as errors.Is
+// decides. The net.Error flags are read where the tree ends, off the first
+// error that reports them and unwraps to nothing: a wrapper's flags (a
+// *url.Error's, a *net.OpError's) are its cause's. Past the budget the walk
+// stops with what it found.
+func classifyWithin(err error, budget *int) (stand *transportFailureError, classified bool) {
+	var found failureClass
+	found.walk(err, budget)
 	var sentinels []error
-	for _, sentinel := range []error{context.Canceled, context.DeadlineExceeded} {
-		if errors.Is(err, sentinel) {
-			sentinels = append(sentinels, sentinel)
+	if found.canceled {
+		sentinels = append(sentinels, context.Canceled)
+	}
+	if found.deadline {
+		sentinels = append(sentinels, context.DeadlineExceeded)
+	}
+	stand = &transportFailureError{timeout: found.timeout, temporary: found.temporary, sentinel: errors.Join(sentinels...)}
+	return stand, found.netError || stand.sentinel != nil
+}
+
+// failureClass is what classifyWithin has found so far.
+type failureClass struct {
+	canceled, deadline           bool
+	netError, timeout, temporary bool
+}
+
+func (c *failureClass) walk(err error, budget *int) {
+	if err == nil || *budget <= 0 {
+		return
+	}
+	*budget--
+	c.canceled = c.canceled || isSentinel(err, context.Canceled)
+	c.deadline = c.deadline || isSentinel(err, context.DeadlineExceeded)
+	leaf := true
+	switch e := err.(type) { //nolint:errorlint // one node of a bounded walk
+	case interface{ Unwrap() error }:
+		if cause := e.Unwrap(); cause != nil {
+			leaf = false
+			c.walk(cause, budget)
+		}
+	case interface{ Unwrap() []error }:
+		for _, member := range e.Unwrap() {
+			leaf = false
+			c.walk(member, budget)
 		}
 	}
-	return errors.Join(sentinels...)
+	if netErr, ok := err.(net.Error); ok && leaf && !c.netError { //nolint:errorlint // one node of a bounded walk
+		c.netError, c.timeout, c.temporary = true, netErr.Timeout(), netErr.Temporary()
+	}
+}
+
+// isSentinel reports whether err is sentinel itself or says it is, one node
+// of errors.Is.
+func isSentinel(err, sentinel error) bool {
+	if err == sentinel { //nolint:errorlint // one node of a bounded walk
+		return true
+	}
+	is, ok := err.(interface{ Is(error) bool }) //nolint:errorlint // one node of a bounded walk
+	return ok && is.Is(sentinel)
 }
 
 // transportFailureError is the cause beneath a projected URL: a transport
