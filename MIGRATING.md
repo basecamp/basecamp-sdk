@@ -11,7 +11,7 @@ what wrong behaviour you get if you ignore one. This file is that half.
 
 ---
 
-# Unreleased
+# v0.54.0
 
 ### The upcoming schedule's window in your zone, and a folder's gauges as a web page
 
