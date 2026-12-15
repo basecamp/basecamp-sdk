@@ -1,5 +1,5 @@
 [versions]
-kotlin = "2.4.21"
+kotlin = "2.5.0"
 # ktor and kotlinx-serialization are the published floors, not the newest
 # releases: the SDK's POM and the ktor-bom platform ask for these versions, and
 # an app's own catalog at or above them wins. CI builds and tests at the floor.
