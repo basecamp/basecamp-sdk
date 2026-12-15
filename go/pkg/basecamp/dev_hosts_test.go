@@ -142,6 +142,79 @@ func TestDevelopmentHTTPHosts_MalformedEntriesRefused(t *testing.T) {
 	}
 }
 
+func TestCheckDevelopmentHTTPHost(t *testing.T) {
+	for _, entry := range []string{"dev.test", "3.Basecamp.10.0.1.1.nip.io", "192.168.1.5", "fe80::1", "dev_box.test", "localhost"} {
+		if r := CheckDevelopmentHTTPHost(entry); r != nil {
+			t.Errorf("CheckDevelopmentHTTPHost(%q) = %v, want nil", entry, r)
+		}
+	}
+	for _, entry := range []string{"", "http://dev.test", "dev.test:3001", "dev.test/path", "user@dev.test", "*", "*.dev.test", ".dev.test", "dev.test.", "a..test", "[fe80::1]", "dev test", "dév.test"} {
+		r := CheckDevelopmentHTTPHost(entry)
+		if r == nil || r.Entry != entry || r.Reason == "" {
+			t.Errorf("CheckDevelopmentHTTPHost(%q) = %#v, want a refusal echoing the entry with a reason", entry, r)
+			continue
+		}
+		if want := fmt.Sprintf("%q: %s", entry, r.Reason); r.Error() != want {
+			t.Errorf("Error() = %q, want %q", r.Error(), want)
+		}
+		if *r != (ConfigRefusal{Entry: entry, Reason: r.Reason}) {
+			t.Errorf("refusal %v is not equal to its own fields", r)
+		}
+	}
+}
+
+// developmentHostCandidates is the parity table: every refusal branch of the
+// development-host rule and accepted entries beside them.
+var developmentHostCandidates = []string{
+	"dev.test", "DEV.Test", "3.basecamp.10.0.1.1.nip.io", "192.168.1.5", "fe80::1", "FE80::1", "dev_box.test", "localhost", "a-b.test",
+	"", " ", "dev.test ", "http://dev.test", "dev.test:3001", "dev.test/path", "user@dev.test", "*", "*.dev.test",
+	".dev.test", "dev.test.", "a..test", "[fe80::1]", "dev test", "dév.test", "dev.test?x", "dev.test#x", "192.168.1.5:3000",
+}
+
+// NewClient's panic text is unchanged by building it from the refusal.
+func TestDevelopmentHTTPHosts_PanicText(t *testing.T) {
+	for entry, want := range map[string]string{
+		"":              "basecamp: WithDevelopmentHTTPHosts: development HTTP host entry is empty",
+		"dev.test:3001": `basecamp: WithDevelopmentHTTPHosts: development HTTP host "dev.test:3001" must be a bare host: no scheme, port, path, userinfo or wildcard`,
+		"a..test":       `basecamp: WithDevelopmentHTTPHosts: development HTTP host "a..test" has an empty label`,
+	} {
+		err, _ := constructionPanic("https://3.basecampapi.com", WithDevelopmentHTTPHosts(entry)).(error)
+		if err == nil || err.Error() != want {
+			t.Errorf("%q: panic %v, want %q", entry, err, want)
+		}
+	}
+}
+
+// NewClient refuses an entry exactly when CheckDevelopmentHTTPHost does, with
+// the same reason in its panic.
+func TestCheckDevelopmentHTTPHost_ParityWithNewClient(t *testing.T) {
+	refused := 0
+	defer func() {
+		if refused == 0 || refused == len(developmentHostCandidates) {
+			t.Errorf("the table has %d refused of %d entries; it needs both kinds", refused, len(developmentHostCandidates))
+		}
+	}()
+	for _, entry := range developmentHostCandidates {
+		refusal := CheckDevelopmentHTTPHost(entry)
+		if refusal != nil {
+			refused++
+		}
+		r := constructionPanic("https://3.basecampapi.com", WithDevelopmentHTTPHosts("ok.test", entry))
+		switch {
+		case refusal == nil && r != nil:
+			t.Errorf("%q: check accepts, NewClient panicked: %v", entry, r)
+		case refusal != nil && r == nil:
+			t.Errorf("%q: check refuses (%s), NewClient accepted", entry, refusal.Reason)
+		case refusal != nil:
+			var e *Error
+			err, _ := r.(error)
+			if !errors.As(err, &e) || e.Code != CodeUsage || !strings.Contains(err.Error(), refusal.Reason) {
+				t.Errorf("%q: panic %v, want a usage *Error carrying %q", entry, r, refusal.Reason)
+			}
+		}
+	}
+}
+
 func TestDevelopmentHTTPHosts_RepeatedOptionsAccumulate(t *testing.T) {
 	c := NewClient(&Config{BaseURL: "https://3.basecampapi.com"}, &StaticTokenProvider{Token: "t"},
 		WithDevelopmentHTTPHosts("B.test"), WithDevelopmentHTTPHosts("a.test", "b.test"))

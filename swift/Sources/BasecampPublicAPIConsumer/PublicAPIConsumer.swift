@@ -422,3 +422,21 @@ public enum PublicAPIConsumer {
         }
     }
 }
+
+// MARK: - Configuration entry checks (SPEC §9, §24)
+
+extension PublicAPIConsumer {
+    /// An app filters the lists it builds at run time with the checks the
+    /// initializer applies, so the initializer never traps on them.
+    public static func filteredConfig(hosts: [String], origins: [String]) -> (BasecampConfig, [String]) {
+        let goodHosts = Set(hosts.filter { BasecampConfig.refusal(developmentHost: $0) == nil })
+        var refused: [BasecampConfig.Refusal] = hosts.compactMap { BasecampConfig.refusal(developmentHost: $0) }
+        refused += origins.compactMap { BasecampConfig.refusal(webOrigin: $0, developmentHosts: Set(hosts)) }
+        let goodOrigins = Set(origins.filter { BasecampConfig.refusal(webOrigin: $0, developmentHosts: goodHosts) == nil })
+        let made = BasecampConfig.Refusal(entry: "x", reason: "y")
+        _ = (made == refused.first, Set(refused))
+        return (
+            BasecampConfig(developmentHTTPHosts: goodHosts, webOrigins: goodOrigins),
+            refused.map { "\($0.entry) \($0.reason) \($0.description)" })
+    }
+}

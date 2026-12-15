@@ -481,6 +481,10 @@ walk(
 #     writes what its helpers return, nil for an event kind they do not name or
 #     one with no recording.
 #   Recording.description: the door shape writes doors.description, nullable.
+#   Project.color: projects/_project.json.jbuilder writes bucket_color, nil until
+#     the current user picks a color for the project.
+#   PreviewableAttachment.caption: attachments/_attachment.json.jbuilder writes
+#     attachment.try(:caption), nil for a file without one.
 .components.schemas.Project.properties.description += { "nullable": true }
 |
 .components.schemas.DockItem.properties.position += { "nullable": true }
@@ -502,6 +506,10 @@ walk(
 .components.schemas.TimelineEvent.properties.summary_excerpt += { "nullable": true }
 |
 .components.schemas.Recording.properties.description += { "nullable": true }
+|
+.components.schemas.Project.properties.color += { "nullable": true }
+|
+.components.schemas.PreviewableAttachment.properties.caption += { "nullable": true }
 |
 # Sixth pass: Person.id → types.FlexibleInt64
 # The API sometimes returns person IDs as JSON strings (e.g. in notification

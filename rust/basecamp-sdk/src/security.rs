@@ -54,16 +54,70 @@ pub(crate) fn is_development_host(url: &Url, development_hosts: &[String]) -> bo
     }
 }
 
-/// One development-host entry as the client keeps it, or a `usage` error naming it. An entry
-/// is a bare host — a name or an IPv4 literal — with no scheme, port, path, userinfo or
-/// wildcard, and not empty. It is kept as the URL parser reads it, lowercased, so it compares
-/// like with like against a parsed URL's host.
+/// A configuration entry [`ClientBuilder::build`](crate::ClientBuilder::build) refuses: the
+/// entry as given and why, as [`development_http_host_refusal`] and
+/// [`web_origin_refusal`](crate::web_origin_refusal) report it.
+///
+/// Displays as `"<entry>": <reason>`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConfigRefusal {
+    /// The entry exactly as it was given.
+    pub entry: String,
+    /// Why it is refused, for a person to read.
+    pub reason: String,
+}
+
+impl ConfigRefusal {
+    pub(crate) fn new(entry: &str, reason: &str) -> Self {
+        Self {
+            entry: entry.to_string(),
+            reason: reason.to_string(),
+        }
+    }
+}
+
+impl std::fmt::Display for ConfigRefusal {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{:?}: {}", self.entry, self.reason)
+    }
+}
+
+impl std::error::Error for ConfigRefusal {}
+
+/// Why a development-host entry is refused: the one reason every malformed entry gets.
+const DEVELOPMENT_HOST_REASON: &str =
+    "must be a bare host name or IPv4 address: no scheme, port, path, userinfo or wildcard";
+
+/// Checks one [`ClientBuilder::development_http_hosts`](crate::ClientBuilder::development_http_hosts)
+/// entry (SPEC.md §9 "Development Hosts"): `None` when it is accepted, or the refusal.
+///
+/// This is exactly the check [`ClientBuilder::build`](crate::ClientBuilder::build) applies to
+/// each entry, refusing the first one this refuses with a `usage` error, so an app that
+/// builds its list at run time can drop what the client would refuse, and cannot drift from
+/// it. An entry is a bare host, a name or an IPv4 literal, with no scheme, port, path,
+/// userinfo or wildcard, and not empty. Case does not matter: the client keeps the host
+/// lowercased.
+pub fn development_http_host_refusal(entry: &str) -> Option<ConfigRefusal> {
+    checked_development_host(entry).err()
+}
+
+/// One development-host entry as the client keeps it, or a `usage` error naming it, by
+/// [`checked_development_host`].
 pub(crate) fn development_host(entry: &str) -> Result<String, Error> {
-    let refuse = || {
+    checked_development_host(entry).map_err(|refusal| {
         Error::usage(format!(
-            "development HTTP host {entry:?} must be a bare host name or IPv4 address: no scheme, port, path, userinfo or wildcard"
+            "development HTTP host {:?} {}",
+            refusal.entry, refusal.reason
         ))
-    };
+    })
+}
+
+/// One development-host entry as the client keeps it, or its refusal. An entry is a bare
+/// host — a name or an IPv4 literal — with no scheme, port, path, userinfo or wildcard, and
+/// not empty. It is kept as the URL parser reads it, lowercased, so it compares like with
+/// like against a parsed URL's host.
+pub(crate) fn checked_development_host(entry: &str) -> Result<String, ConfigRefusal> {
+    let refuse = || ConfigRefusal::new(entry, DEVELOPMENT_HOST_REASON);
     // Textually first: a parse alone would fold `a.test:80` (the default port) away.
     if entry.is_empty()
         || entry.chars().any(|c| {

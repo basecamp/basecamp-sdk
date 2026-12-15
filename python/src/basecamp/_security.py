@@ -225,41 +225,60 @@ def is_localhost(url: str) -> bool:
     return host in ("localhost", "127.0.0.1", "::1") or host.endswith(".localhost")
 
 
-def normalize_development_http_hosts(hosts: object) -> frozenset[str]:
-    """Validate a client's development HTTP hosts and return them lowercased.
+def development_http_host_entries(hosts: object) -> list[object]:
+    """The entries of a development-hosts collection, or UsageError for its shape.
 
-    Each entry is a bare host the client may reach over plain http (SPEC
-    section 9 "Development Hosts"): no scheme, port, path, query, fragment,
-    userinfo or wildcard, and not empty. Matching is exact, so each entry is
-    stored in the form :func:`is_development_host` compares against: the
-    ASCII host ``httpx.URL`` (the transport's parser) dials for
-    ``http://<entry>/`` (the IDNA A-label for a Unicode name), lowercased.
-
-    Raises :class:`~basecamp.errors.UsageError` on any malformed entry.
+    A single string is refused rather than read as its characters. The entries
+    themselves are not checked here: :func:`check_development_http_host` does that.
     """
     if isinstance(hosts, (str, bytes)):
         raise UsageError("development_http_hosts must be a collection of host names, not a single string")
     try:
-        entries = list(hosts)  # type: ignore[call-overload]
+        return list(hosts)  # type: ignore[call-overload]
     except TypeError as e:
         raise UsageError("development_http_hosts must be an iterable of host names") from e
+
+
+def check_development_http_host(entry: object) -> tuple[str, None] | tuple[None, str]:
+    """One development HTTP host entry: ``(host, None)`` when accepted, ``(None, reason)`` when refused.
+
+    The one rule for an entry (SPEC section 9 "Development Hosts"): a bare
+    host, with no scheme, port, path, query, fragment, userinfo or wildcard,
+    and not empty. The accepted host is the form :func:`is_development_host`
+    compares against: the ASCII host ``httpx.URL`` (the transport's parser)
+    dials for ``http://<entry>/`` (the IDNA A-label for a Unicode name),
+    lowercased. :meth:`basecamp.Config.development_http_host_refusal` and the
+    Config constructor both read this.
+    """
+    if not isinstance(entry, str):
+        return None, "must be a string"
+    if not entry:
+        return None, "must not be empty"
+    if any(c <= " " or c in "\\/:@?#*%[]" for c in entry):
+        return None, "must be a bare host (no scheme, port, path, userinfo or wildcard)"
+    try:
+        host = _dialed_host(httpx.URL(f"http://{entry}/"))
+    except (httpx.InvalidURL, ValueError):
+        return None, "is not a valid host"
+    if not host:
+        return None, "is not a valid host"
+    return host, None
+
+
+def normalize_development_http_hosts(hosts: object) -> frozenset[str]:
+    """Validate a client's development HTTP hosts and return them lowercased.
+
+    Each entry is checked by :func:`check_development_http_host` and stored in
+    the form it returns.
+
+    Raises :class:`~basecamp.errors.UsageError` on any malformed entry.
+    """
     normalized: set[str] = set()
-    for entry in entries:
-        if not isinstance(entry, str):
-            raise UsageError(f"development_http_hosts entry must be a string: {entry!r}")
-        if not entry:
-            raise UsageError("development_http_hosts entry must not be empty")
-        if any(c <= " " or c in "\\/:@?#*%[]" for c in entry):
-            raise UsageError(
-                "development_http_hosts entry must be a bare host (no scheme, port, path, userinfo or wildcard): "
-                + truncate(entry)
-            )
-        try:
-            host = _dialed_host(httpx.URL(f"http://{entry}/"))
-        except (httpx.InvalidURL, ValueError) as e:
-            raise UsageError(f"development_http_hosts entry is not a valid host: {truncate(entry)}") from e
-        if not host:
-            raise UsageError(f"development_http_hosts entry is not a valid host: {truncate(entry)}")
+    for entry in development_http_host_entries(hosts):
+        host, reason = check_development_http_host(entry)
+        if host is None:
+            shown = truncate(entry) if isinstance(entry, str) else repr(entry)
+            raise UsageError(f"development_http_hosts entry {reason}" + (f": {shown}" if shown else ""))
         normalized.add(host)
     return frozenset(normalized)
 

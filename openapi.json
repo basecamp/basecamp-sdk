@@ -44260,16 +44260,24 @@
       },
       "PreviewableAttachment": {
         "type": "object",
+        "description": "A previewable file in a notification's content: an image, or a video or\ndocument Basecamp can draw a thumbnail for. A notification carries at most\nthe first 10.",
         "properties": {
           "id": {
             "type": "integer",
+            "description": "The attachment's id.",
             "format": "int64"
           },
           "url": {
-            "type": "string"
+            "type": "string",
+            "deprecated": true,
+            "description": "This shape is deprecated since 2026-12: Never sent by Basecamp; read download_url for the file, or preview_url for an image of it",
+            "x-deprecated-reason": "This shape is deprecated since 2026-12: Never sent by Basecamp; read download_url for the file, or preview_url for an image of it"
           },
           "app_url": {
-            "type": "string"
+            "type": "string",
+            "deprecated": true,
+            "description": "This shape is deprecated since 2026-12: Never sent by Basecamp; read the notification's app_url instead",
+            "x-deprecated-reason": "This shape is deprecated since 2026-12: Never sent by Basecamp; read the notification's app_url instead"
           },
           "content_type": {
             "type": "string"
@@ -44279,15 +44287,67 @@
           },
           "filesize": {
             "type": "integer",
-            "format": "int64"
+            "deprecated": true,
+            "description": "This shape is deprecated since 2026-12: Never sent by Basecamp; read byte_size instead",
+            "format": "int64",
+            "x-deprecated-reason": "This shape is deprecated since 2026-12: Never sent by Basecamp; read byte_size instead"
           },
           "width": {
             "type": "integer",
+            "description": "Pixel width of the original. Basecamp sends null when it doesn't know it.",
             "format": "int32"
           },
           "height": {
             "type": "integer",
+            "description": "Pixel height of the original. Basecamp sends null when it doesn't know it.",
             "format": "int32"
+          },
+          "caption": {
+            "type": "string",
+            "description": "The caption written under the file. Null when it has none.",
+            "nullable": true
+          },
+          "byte_size": {
+            "type": "integer",
+            "description": "Size of the file in bytes.",
+            "format": "int64"
+          },
+          "download_url": {
+            "type": "string",
+            "description": "URL of the original file.",
+            "x-basecamp-auth-routable-url": {}
+          },
+          "preview_url": {
+            "type": "string",
+            "description": "URL of a full-size preview image of the file."
+          },
+          "thumbnail_url": {
+            "type": "string",
+            "description": "URL of a thumbnail image of the file, sized for a card."
+          },
+          "previewable": {
+            "type": "boolean",
+            "description": "Whether Basecamp can draw a preview of the file. Always true here, since a\nnotification lists only previewable attachments."
+          },
+          "processing_preview": {
+            "type": "boolean",
+            "description": "True while Basecamp is still making the preview, so the preview and\nthumbnail URLs may not show the file yet. Absent otherwise."
+          },
+          "attachable_sgid": {
+            "type": "string",
+            "description": "Signed global ID for embedding the file in rich text. Same value as `sgid`."
+          },
+          "sgid": {
+            "type": "string",
+            "description": "Signed global ID for embedding the file in rich text."
+          },
+          "status_url": {
+            "type": "string",
+            "description": "URL to poll just after an upload for whether the preview is still being\nmade. Basecamp answers it with 403 once the file is in use, as one in a\nnotification is."
+          },
+          "key": {
+            "type": "string",
+            "description": "Basecamp's storage key for the file, the one its preview and download URLs\nare built from."
           }
         }
       },
@@ -44410,6 +44470,18 @@
             "$ref": "#/components/schemas/ClientSide",
             "deprecated": true,
             "x-deprecated-reason": "This shape is deprecated since 2024-01: Use Client Visibility feature instead"
+          },
+          "color": {
+            "type": "string",
+            "description": "The current user's own color for the project on their home screen, which\nnobody else sees: white, red, orange, yellow, green, blue, aqua, purple,\ngray, pink or brown. Null when they haven't picked one, and always null for\nan agent. Not the `color` that CreateProject and UpdateProject set, which is\nthe project's own and isn't returned.",
+            "nullable": true
+          },
+          "people": {
+            "$ref": "#/components/schemas/ProjectPeople"
+          },
+          "all_access": {
+            "type": "boolean",
+            "description": "True when the project is all-access for the current user: its access policy\nlets them join without an invitation, whether or not they have. False on an\ninvite-only project, and for someone the policy leaves out. Absent on BC4."
           }
         },
         "required": [
@@ -44623,6 +44695,18 @@
           "url"
         ]
       },
+      "ProjectPeople": {
+        "type": "object",
+        "description": "The people on a project, by group, for drawing a row of avatars. Only the\nteam is sent: the project's clients are not in it. Absent on BC4.",
+        "properties": {
+          "team": {
+            "$ref": "#/components/schemas/ProjectTeam"
+          }
+        },
+        "required": [
+          "team"
+        ]
+      },
       "ProjectPurpose": {
         "description": "What a project is for. Values from bc3 app/models/project/purpose.rb\n(`enum_with_change_tracking :purpose`).\nOpen: Basecamp can add a value. A value this SDK does not list still decodes,\nkeeps its exact string, and is sent back unchanged.",
         "anyOf": [
@@ -44661,6 +44745,59 @@
           }
         ],
         "x-basecamp-open-enum": true
+      },
+      "ProjectTeam": {
+        "type": "object",
+        "description": "The team on a project: how many there are, and the first few to draw.",
+        "properties": {
+          "count": {
+            "type": "integer",
+            "description": "Everyone on the team, however many `sample` holds.",
+            "format": "int32"
+          },
+          "sample": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProjectTeamPerson"
+            },
+            "description": "The first people on the team, up to 20. ListProjectPeople pages through\neveryone with access to the project, its clients included."
+          }
+        },
+        "required": [
+          "count",
+          "sample"
+        ]
+      },
+      "ProjectTeamPerson": {
+        "type": "object",
+        "description": "A person as a project's team sample renders them: id, name and avatar only.",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string",
+            "format": "password",
+            "x-basecamp-sensitive": {
+              "category": "pii",
+              "redact": true
+            }
+          },
+          "avatar_url": {
+            "type": "string",
+            "format": "password",
+            "x-basecamp-sensitive": {
+              "category": "pii",
+              "redact": true
+            }
+          }
+        },
+        "required": [
+          "avatar_url",
+          "id",
+          "name"
+        ]
       },
       "ProjectWallpaper": {
         "type": "object",

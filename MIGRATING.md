@@ -13,6 +13,98 @@ what wrong behaviour you get if you ignore one. This file is that half.
 
 # Unreleased
 
+### A project's color, people and all_access, and what a previewable attachment really carries
+
+New in every SDK, and additive. A project from home, a project list or a single
+project now has:
+
+- `color`: the current user's own color for the project on their home screen,
+  null until they pick one. It is not the `color` that creating or updating a
+  project sets, which belongs to the project and isn't returned.
+- `people`: the team, as a `count` and a `sample` of up to 20 people with their
+  id, name and avatar.
+- `all_access`: whether the project's access policy lets the current user join
+  without an invitation.
+
+All three are optional, since BC4 sends no `people` or `all_access`.
+
+A previewable attachment on a notification now has `caption`, `byte_size`,
+`download_url`, `preview_url`, `thumbnail_url`, `previewable`,
+`processing_preview`, `attachable_sgid`, `sgid`, `status_url` and `key`.
+
+**If you read `url`, `app_url` or `filesize` on one, switch.** Basecamp doesn't
+send them there, so they are always empty. They are deprecated, and stay:
+
+| Instead of | Read |
+|------------|------|
+| `url` | `download_url` for the file, `preview_url` or `thumbnail_url` for an image of it |
+| `app_url` | the notification's own `app_url` |
+| `filesize` | `byte_size` |
+
+Kotlin and Rust warn where you read one, which fails a build that treats
+warnings as errors. In Go, an unkeyed literal of `basecamp.Project` or
+`basecamp.PreviewableAttachment` needs the new fields; a keyed one doesn't.
+
+### Kotlin: kotlinx.serialization is back at its 1.12.0 floor
+
+0.51.0 asked for kotlinx.serialization 1.13.0, which the SDK doesn't need, so
+Gradle raised an app on 1.12.0. The SDK asks for 1.12.0 again, as it did in
+0.50.0. An app that asks for a newer version keeps it. An app that got 1.13.0
+only through the SDK gets 1.12.0, unless it declares 1.13.0 itself. Declare it
+if your code catches what a custom serializer throws while reading or writing
+JSON: 1.12.0 wraps most of those exceptions, and 1.13.0 stopped.
+
+0.51.0 also raised Ktor from 3.6.1 to 3.6.2, and that stays: 3.6.2 fixes
+[CVE-2026-142045](https://www.cve.org/CVERecord?id=CVE-2026-142045), a leak
+between users through Ktor's shared client cache. The SDK doesn't install that
+cache, but your own Ktor client might.
+
+# v0.51.0
+
+### Check a development host or web origin before you configure a client
+
+New in every SDK, and additive. Each SDK now
+exposes, as public functions, the checks its client configuration applies to
+a `developmentHTTPHosts` / `development_http_hosts` entry and a `webOrigins` /
+`web_origins` entry (SPEC.md §9 "Development Hosts", §24 "Web Origins"). Each
+returns a refusal, the entry with a reason, or nothing when the entry is
+accepted, and the constructor refuses exactly what the check refuses.
+
+One error class changes: in Ruby, a `development_http_hosts` entry that is not
+valid UTF-8 (`"\xFF"`) used to escape the constructor as an `ArgumentError`
+from the regex match, and is now a `Basecamp::UsageError` like every other
+refused entry. Code that rescued `ArgumentError` for it rescues
+`Basecamp::UsageError` instead.
+
+| SDK | Development host | Web origin |
+|-----|------------------|------------|
+| Swift | `BasecampConfig.refusal(developmentHost:)` | `BasecampConfig.refusal(webOrigin:developmentHosts:)` |
+| Kotlin | `BasecampConfig.developmentHttpHostRefusal(entry)` | `BasecampConfig.webOriginRefusal(origin, developmentHttpHosts)` |
+| Go | `basecamp.CheckDevelopmentHTTPHost(entry)` | `basecamp.CheckWebOrigin(origin, hosts...)` |
+| TypeScript | `developmentHttpHostRefusal(entry)` | `webOriginRefusal(origin, developmentHttpHosts)` |
+| Ruby | `Basecamp::Config.development_http_host_refusal(entry)` | `Basecamp::Config.web_origin_refusal(origin, development_http_hosts:)` |
+| Python | `Config.development_http_host_refusal(entry)` | `Config.web_origin_refusal(origin, development_http_hosts)` |
+| Rust | `development_http_host_refusal(entry)` | `web_origin_refusal(origin, development_http_hosts)` |
+
+**If your app keeps its own copy of these rules to filter entries before it
+builds a configuration, replace the copy with these calls.** That matters most
+in Swift, where `BasecampConfig.init` stops the app with `preconditionFailure`
+on a refused entry: a copy looser than the SDK's rule stops the app at launch,
+and a stricter one drops an origin the SDK would take. Filter the development
+hosts first, then check each web origin against them; the web-origin check
+counts only the development hosts the SDK accepts, so passing the unfiltered
+list gives the same answer.
+
+```swift
+let hosts = candidateHosts.filter { BasecampConfig.refusal(developmentHost: $0) == nil }
+let origins = candidateOrigins.filter {
+    BasecampConfig.refusal(webOrigin: $0, developmentHosts: Set(hosts)) == nil
+}
+let config = BasecampConfig(baseURL: api, developmentHTTPHosts: Set(hosts), webOrigins: Set(origins))
+```
+
+# v0.50.0
+
 ### To-do list and group writes carry every parameter Basecamp takes
 
 New in every SDK, and additive on the wire: a call that sets none of these

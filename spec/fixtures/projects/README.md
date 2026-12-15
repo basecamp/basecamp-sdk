@@ -46,5 +46,6 @@ JSON fixtures extracted from the canonical projects docs in `basecamp/bc3/doc/ap
 - `bookmarked` and `starred` describe the current user's home page (BC3 #13042): `bookmarked` is true when the project is pinned there at all, `starred` only when the pin carries a star — so `starred` implies `bookmarked`, never the reverse. list.json carries one starred project and one bookmarked-but-unstarred project (id: 2085958500), so a decoder that conflated the two would fail on the second
 - `star_url` is the bucket stars collection, `/buckets/{id}/stars.json`
 - recent.json is the recently-visited list (BC3 #13043): the standard project projection plus `bookmarked` only — the wire omits `starred` here, which is fine because `starred` is optional. Entries are ordered most recent visit first, and one entry is unpinned (`bookmarked: false`) so the flag is exercised both ways
+- `color`, `people` and `all_access` are in every project BC3 returns. `color` is the current user's own, so it is null until they pick one: the second project in list.json and recent.json. `people.team.sample` holds up to 20 people and `count` everyone, so the two agree here
 - DockItem.position can be null when enabled=false
 - All timestamps are ISO8601 format

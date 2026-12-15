@@ -4315,6 +4315,10 @@
     "PingAutocompletableMentionable": [
       "$.name"
     ],
+    "ProjectTeamPerson": [
+      "$.name",
+      "$.avatar_url"
+    ],
     "TemplateLibraryConfirmationPerson": [
       "$.name",
       "$.avatar_url"

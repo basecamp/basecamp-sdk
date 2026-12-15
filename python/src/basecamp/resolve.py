@@ -198,14 +198,30 @@ def accepted_origins(base_url: str, web_origins: Iterable[str], development_host
     return accepted
 
 
-def normalize_web_origins(origins: object, development_hosts: Iterable[str]) -> tuple[str, ...]:
-    """The ``web_origins`` setting as a tuple, or ``UsageError`` for a malformed entry."""
+def web_origin_entries(origins: object) -> tuple[object, ...]:
+    """The ``web_origins`` setting as a tuple, or ``UsageError`` for its shape.
+
+    The entries themselves are not checked here: :func:`web_origin_refusal_reason` does that.
+    """
     if isinstance(origins, (str, bytes)) or not isinstance(origins, Iterable):
         raise UsageError("web_origins must be a collection of origin strings")
-    listed = tuple(origins)
-    for raw in listed:
-        _exact_origin(raw, development_hosts, "web_origins entry refused")
-    return listed
+    return tuple(origins)
+
+
+def web_origin_refusal_reason(raw: object, development_hosts: Iterable[str]) -> str | None:
+    """Why one listed origin is refused (section 25 acceptedOrigins step 3), or None when accepted.
+
+    ``development_hosts`` is a set :func:`basecamp._security.normalize_development_http_hosts`
+    returned, or one built the same way.
+    """
+    if not isinstance(raw, str):
+        return "it is not a string"
+    split = _split_authority(raw)
+    if split is None or split[3] not in ("", "/") or _has_forbidden_char(raw):
+        return "it is not a scheme and authority with no path"
+    if split[0] != "https" and not _security.permits_cleartext(raw, development_hosts):
+        return "plain http is allowed only for localhost and development hosts"
+    return None
 
 
 def origin_of(url: str) -> _Origin | None:
@@ -216,14 +232,11 @@ def origin_of(url: str) -> _Origin | None:
 
 def _exact_origin(raw: object, development_hosts: Iterable[str], refused: str) -> _Origin:
     # Section 25 acceptedOrigins step 3: one listed origin.
-    if not isinstance(raw, str):
-        raise UsageError(f"{refused}: it is not a string")
-    split = _split_authority(raw)
-    if split is None or split[3] not in ("", "/") or _has_forbidden_char(raw):
-        raise UsageError(f"{refused}: it is not a scheme and authority with no path")
+    reason = web_origin_refusal_reason(raw, development_hosts)
+    split = _split_authority(raw) if isinstance(raw, str) else None
+    if reason is not None or split is None:
+        raise UsageError(f"{refused}: {reason}")
     scheme, host, port, _ = split
-    if scheme != "https" and not _security.permits_cleartext(raw, development_hosts):
-        raise UsageError(f"{refused}: plain http is allowed only for localhost and development hosts")
     return _origin_key(scheme, host, port)
 
 

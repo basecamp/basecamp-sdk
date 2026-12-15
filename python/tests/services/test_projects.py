@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
+from typing import NotRequired, get_type_hints
 
 import httpx
 import pytest
@@ -9,6 +11,7 @@ import respx
 from basecamp import AsyncClient
 from basecamp.client import Client
 from basecamp.errors import ApiError, ErrorCode, ForbiddenError, LimitExceededError, NotFoundError, ValidationError
+from basecamp.generated import types
 
 BASE = "https://3.basecampapi.com/12345"
 
@@ -755,6 +758,67 @@ class TestGetHome:
         await client.close()
 
         assert home["ordered_root_bucket_ids"] == [9001, 1]
+
+
+FIXTURES = Path(__file__).resolve().parents[3] / "spec" / "fixtures" / "projects"
+ANNIE = {
+    "id": 1049715938,
+    "name": "Annie Bryan",
+    "avatar_url": "https://3.basecampapi.com/195539477/people/BAhpBOJkkT4=--732a71fbd28ec10d9bf4466abd3588a8bea40bdb/avatar",
+}
+
+
+def _project_fixture(name: str):
+    return json.loads((FIXTURES / name).read_text(encoding="utf-8"))
+
+
+class TestProjectColorPeopleAndAllAccess:
+    def test_the_types_declare_them(self):
+        hints = get_type_hints(types.Project, include_extras=True)
+        assert hints["color"] == NotRequired[str | None]
+        assert hints["people"] == NotRequired[types.ProjectPeople]
+        assert hints["all_access"] == NotRequired[bool]
+        assert get_type_hints(types.ProjectTeam) == {"count": int, "sample": list[types.ProjectTeamPerson]}
+        assert get_type_hints(types.ProjectTeamPerson) == {"id": int, "name": str, "avatar_url": str}
+
+    @staticmethod
+    def _check(projects):
+        colored, uncolored = projects
+        assert (colored["color"], colored["all_access"]) == ("blue", False)
+        assert colored["people"]["team"]["count"] == 3
+        assert colored["people"]["team"]["sample"][0] == ANNIE
+        assert (uncolored["color"], uncolored["all_access"]) == (None, True)
+        assert uncolored["people"]["team"] == {"count": 1, "sample": [ANNIE]}
+
+    @respx.mock
+    def test_home(self):
+        home = {"projects": _project_fixture("list.json"), "stacks": [], "ordered_root_bucket_ids": []}
+        respx.get(f"{BASE}/home.json").mock(return_value=httpx.Response(200, json=home))
+
+        client, account = make_account()
+        self._check(account.projects.get_home()["projects"])
+        client.close()
+
+    @respx.mock
+    def test_list(self):
+        respx.get(f"{BASE}/projects.json").mock(return_value=httpx.Response(200, json=_project_fixture("list.json")))
+
+        client, account = make_account()
+        self._check(list(account.projects.list()))
+        client.close()
+
+    @respx.mock
+    def test_get(self):
+        respx.get(f"{BASE}/projects/2085958499.json").mock(
+            return_value=httpx.Response(200, json=_project_fixture("get.json"))
+        )
+
+        client, account = make_account()
+        project = account.projects.get(project_id=2085958499)
+        client.close()
+
+        assert (project["color"], project["all_access"]) == ("blue", False)
+        assert project["people"]["team"]["sample"][0] == ANNIE
 
 
 class TestStarBucket:

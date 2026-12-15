@@ -7,7 +7,8 @@ from dataclasses import dataclass
 from typing import Any
 
 from basecamp import _security
-from basecamp.resolve import normalize_web_origins
+from basecamp.errors import UsageError
+from basecamp.resolve import web_origin_entries, web_origin_refusal_reason
 
 DEFAULT_BASE_URL = "https://3.basecampapi.com"
 DEFAULT_TIMEOUT = 30.0
@@ -79,6 +80,36 @@ def saturating_backoff(base_delay: float, attempt: int) -> float:
 
 
 @dataclass(frozen=True)
+class ConfigRefusal:
+    """Why one configuration entry is refused.
+
+    Returned by :meth:`Config.development_http_host_refusal` and
+    :meth:`Config.web_origin_refusal`, the checks the Config constructor applies.
+    """
+
+    #: The entry as given (its ``repr`` when it was not a string).
+    entry: str
+    #: Why it is refused, for a person to read.
+    reason: str
+
+    def __str__(self) -> str:
+        return f"{self.entry!r}: {self.reason}"
+
+
+def _refusal(entry: object, reason: str) -> ConfigRefusal:
+    return ConfigRefusal(entry=entry if isinstance(entry, str) else _describe(entry), reason=reason)
+
+
+def _describe(entry: object) -> str:
+    # repr can raise (an int past the conversion limit, a hostile __repr__);
+    # a check must return its refusal, not fail formatting it.
+    try:
+        return repr(entry)
+    except Exception:
+        return f"<{type(entry).__name__}>"
+
+
+@dataclass(frozen=True)
 class Config:
     """Configuration for the Basecamp API client."""
 
@@ -122,7 +153,12 @@ class Config:
             "development_http_hosts",
             _security.normalize_development_http_hosts(self.development_http_hosts),
         )
-        object.__setattr__(self, "web_origins", normalize_web_origins(self.web_origins, self.development_http_hosts))
+        web_origins = web_origin_entries(self.web_origins)
+        for origin in web_origins:
+            refusal = Config.web_origin_refusal(origin, self.development_http_hosts)
+            if refusal is not None:
+                raise UsageError(f"web_origins entry refused: {refusal.reason}")
+        object.__setattr__(self, "web_origins", web_origins)
 
         # HTTPS enforcement (skip for the default URL, localhost and a listed
         # development host)
@@ -159,6 +195,50 @@ class Config:
         # already refused, but only incidentally, by being ``0``.
         if isinstance(self.max_pages, bool) or not isinstance(self.max_pages, int) or self.max_pages <= 0:
             raise ValueError("max_pages must be a positive integer")
+
+    @staticmethod
+    def development_http_host_refusal(entry: object) -> ConfigRefusal | None:
+        """Why ``entry`` cannot be a ``development_http_hosts`` entry, or None when it can.
+
+        This is exactly the check the constructor applies to each entry (it
+        raises :class:`~basecamp.errors.UsageError` with the reason where this
+        returns a refusal), so an app building the list at run time can filter
+        its candidates with it and never construct a Config that refuses them.
+        An entry is a bare host: no scheme, port, path, query, fragment,
+        userinfo or wildcard, not empty, and a host the transport can dial. A
+        non-string entry is refused, not raised on. See SPEC.md section 9
+        "Development Hosts".
+        """
+        _, reason = _security.check_development_http_host(entry)
+        return None if reason is None else _refusal(entry, reason)
+
+    @staticmethod
+    def web_origin_refusal(origin: object, development_http_hosts: Iterable[object] = ()) -> ConfigRefusal | None:
+        """Why ``origin`` cannot be a ``web_origins`` entry, or None when it can.
+
+        This is exactly the check the constructor applies to each entry (it
+        raises :class:`~basecamp.errors.UsageError` with the reason where this
+        returns a refusal). An origin is a scheme and an authority with no
+        path; it is https, unless its host is localhost or a development host.
+
+        ``development_http_hosts`` is the list the Config will be built with.
+        An entry of it counts only when :meth:`development_http_host_refusal`
+        accepts it, and it is compared case-insensitively, so an app can pass
+        its unfiltered candidates and get the answer for the Config it builds
+        after filtering them. A single string, rather than a collection, raises
+        :class:`~basecamp.errors.UsageError` as the constructor does. A
+        non-string origin is refused, not raised on. See SPEC.md section 24
+        "Web Origins".
+        """
+        hosts = frozenset(
+            host
+            for host, _ in map(
+                _security.check_development_http_host, _security.development_http_host_entries(development_http_hosts)
+            )
+            if host is not None
+        )
+        reason = web_origin_refusal_reason(origin, hosts)
+        return None if reason is None else _refusal(origin, reason)
 
     @classmethod
     def from_env(cls) -> Config:

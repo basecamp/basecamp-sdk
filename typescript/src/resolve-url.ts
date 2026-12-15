@@ -19,7 +19,13 @@ import {
   type ResourceParams,
   type ResourceRoute,
 } from "./generated/resource-routes.js";
-import { isLocalhost, type DevelopmentHttpHosts } from "./security.js";
+import {
+  acceptedDevelopmentHttpHosts,
+  configRefusal,
+  isLocalhost,
+  type ConfigRefusal,
+  type DevelopmentHttpHosts,
+} from "./security.js";
 
 export type { ResourceKind, ResourceOperations, ResourceParams } from "./generated/resource-routes.js";
 
@@ -156,18 +162,48 @@ export function originOf(url: string): string | null {
   return parts ? originKey(parts.scheme, parts.host, parts.port) : null;
 }
 
-/** Section 25 acceptedOrigins step 3: the key of one listed origin, or a usage error. */
-function exactOrigin(raw: unknown, developmentHosts: DevelopmentHttpHosts, refused: string): string {
-  const parts = typeof raw === "string" && !hasForbiddenChar(raw) ? splitAuthority(raw) : null;
+/**
+ * SPEC.md section 24 "Web Origins": checks one `webOrigins` entry, returning
+ * why it is refused, or null when it is accepted. The entry must be a string
+ * holding a scheme (http or https) and an authority with no path (a lone
+ * trailing `/` is allowed), no userinfo, and a host of ASCII labels; and it
+ * must use https unless its host is localhost-class or one of
+ * `developmentHttpHosts`.
+ *
+ * `developmentHttpHosts` (default none) counts only the entries
+ * {@link developmentHttpHostRefusal} accepts, compared case-insensitively, so
+ * an app may pass its unfiltered candidate list and get the answer for the
+ * configuration it builds after filtering it.
+ *
+ * `createBasecampClient` applies exactly this check to every `webOrigins`
+ * entry and refuses the option with `usage` when it returns a refusal.
+ */
+export function webOriginRefusal(origin: unknown, developmentHttpHosts?: readonly unknown[]): ConfigRefusal | null {
+  return originRefusal(origin, acceptedDevelopmentHttpHosts(developmentHttpHosts)).refusal;
+}
+
+type OriginCheck = { refusal: ConfigRefusal; key?: undefined } | { refusal: null; key: string };
+
+/** Section 25 acceptedOrigins step 3 over an already-validated development-host set: the origin key, or why not. */
+function originRefusal(raw: unknown, developmentHosts: DevelopmentHttpHosts): OriginCheck {
+  if (typeof raw !== "string") return { refusal: configRefusal(raw, "is not a string") };
+  const parts = hasForbiddenChar(raw) ? null : splitAuthority(raw);
   if (!parts || (parts.rest !== "" && parts.rest !== "/")) {
-    throw new BasecampError("usage", `${refused}: it is not a scheme and authority with no path`);
+    return { refusal: configRefusal(raw, "is not a scheme and authority with no path") };
   }
   // The cleartext rule of permitsCleartext, judged on the host as written.
   const host = parts.host.toLowerCase();
   if (parts.scheme !== "https" && !isLocalhost(host) && !developmentHosts.has(host)) {
-    throw new BasecampError("usage", `${refused}: plain http is allowed only for localhost and development hosts`);
+    return { refusal: configRefusal(raw, "uses plain http, which is allowed only for localhost and development hosts") };
   }
-  return originKey(parts.scheme, parts.host, parts.port);
+  return { refusal: null, key: originKey(parts.scheme, parts.host, parts.port) };
+}
+
+/** The key of one listed origin, or a usage error naming why it is refused. */
+function exactOrigin(raw: unknown, developmentHosts: DevelopmentHttpHosts, refused: string): string {
+  const check = originRefusal(raw, developmentHosts);
+  if (check.refusal !== null) throw new BasecampError("usage", `${refused}: it ${check.refusal.reason}`);
+  return check.key;
 }
 
 /**

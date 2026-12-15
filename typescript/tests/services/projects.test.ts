@@ -7,6 +7,8 @@ import { server } from "../setup.js";
 import { createBasecampClient } from "../../src/client.js";
 import { BasecampError } from "../../src/errors.js";
 import type { BasecampClient } from "../../src/client.js";
+import projectFixture from "../../../spec/fixtures/projects/get.json" with { type: "json" };
+import projectsFixture from "../../../spec/fixtures/projects/list.json" with { type: "json" };
 
 const BASE_URL = "https://3.basecampapi.com/12345";
 
@@ -824,6 +826,74 @@ describe("ProjectsService.home", () => {
     const err = await client.projects.home().catch((e: unknown) => e);
     expect(err).toBeInstanceOf(BasecampError);
     expect((err as BasecampError).code).toBe("not_found");
+  });
+});
+
+describe("a project's color, people and all_access", () => {
+  let client: BasecampClient;
+
+  beforeEach(() => {
+    client = createBasecampClient({
+      accountId: "12345",
+      accessToken: "test-token",
+      enableRetry: false,
+    });
+  });
+
+  const annie = {
+    id: 1049715938,
+    name: "Annie Bryan",
+    avatar_url:
+      "https://3.basecampapi.com/195539477/people/BAhpBOJkkT4=--732a71fbd28ec10d9bf4466abd3588a8bea40bdb/avatar",
+  };
+
+  it("reads them from home", async () => {
+    server.use(
+      http.get(`${BASE_URL}/home.json`, () =>
+        HttpResponse.json({
+          projects: projectsFixture,
+          stacks: [],
+          ordered_root_bucket_ids: projectsFixture.map((p) => p.id),
+        })
+      )
+    );
+
+    const { projects } = await client.projects.home();
+
+    expect(projects.map((p) => p.color)).toEqual(["blue", null]);
+    expect(projects.map((p) => p.all_access)).toEqual([false, true]);
+    expect(projects.map((p) => p.people?.team.count)).toEqual([3, 1]);
+    expect(projects[0]!.people?.team.sample[0]).toEqual(annie);
+  });
+
+  it("reads them from the project list", async () => {
+    server.use(http.get(`${BASE_URL}/projects.json`, () => HttpResponse.json(projectsFixture)));
+
+    const projects = await client.projects.list();
+
+    expect(projects.map((p) => p.color)).toEqual(["blue", null]);
+    expect(projects.map((p) => p.all_access)).toEqual([false, true]);
+    expect(projects[1]!.people?.team.sample).toEqual([annie]);
+  });
+
+  it("reads them from a single project", async () => {
+    server.use(http.get(`${BASE_URL}/projects/2085958499.json`, () => HttpResponse.json(projectFixture)));
+
+    const project = await client.projects.get(2085958499);
+
+    expect(project.color).toBe("blue");
+    expect(project.all_access).toBe(false);
+    expect(project.people?.team.sample.map((p) => p.name)).toEqual(["Annie Bryan", "Cheryl Walters", "Jared Davis"]);
+  });
+
+  it("leaves them undefined when they are not sent", async () => {
+    server.use(http.get(`${BASE_URL}/projects/1.json`, () => HttpResponse.json(sampleProject(1))));
+
+    const project = await client.projects.get(1);
+
+    expect(project.color).toBeUndefined();
+    expect(project.people).toBeUndefined();
+    expect(project.all_access).toBeUndefined();
   });
 });
 

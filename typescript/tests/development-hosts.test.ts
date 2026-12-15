@@ -6,7 +6,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { http, HttpResponse } from "msw";
 import { server } from "./setup.js";
-import { BasecampError, createBasecampClient, defaultExecutor } from "../src/index.js";
+import { BasecampError, createBasecampClient, defaultExecutor, developmentHttpHostRefusal } from "../src/index.js";
 import { normalizeDevelopmentHttpHosts, permitsCleartext } from "../src/security.js";
 
 const DEV_HOST = "3.basecamp.10.0.1.1.nip.io";
@@ -137,6 +137,86 @@ describe("developmentHttpHosts: entries", () => {
     expect(permitsCleartext(new URL("http://b.a.test/"), hosts)).toBe(false);
     expect(permitsCleartext(new URL("ws://a.test/"), hosts)).toBe(false);
     expect(permitsCleartext(new URL("http://localhost/"))).toBe(true);
+  });
+});
+
+describe("developmentHttpHostRefusal", () => {
+  it("accepts bare hosts, any case, and IPv4 literals", () => {
+    for (const entry of ["a.test", "A.Test", DEV_HOST, "192.168.1.5", "localhost", "dev-box"]) {
+      expect(developmentHttpHostRefusal(entry), entry).toBeNull();
+    }
+  });
+
+  const refused: [string, unknown, RegExp][] = [
+    ["a scheme", "http://a.test", /scheme/],
+    ["a port", "a.test:3001", /port/],
+    ["a path", "a.test/x", /path/],
+    ["a backslash", "a.test\\x", /path/],
+    ["a query", "a.test?x", /query/],
+    ["a fragment", "a.test#x", /fragment/],
+    ["userinfo", "user@a.test", /userinfo/],
+    ["a wildcard", "*.a.test", /wildcard/],
+    ["a bracketed literal", "[::1]", /bracketed/],
+    ["an IPv6 literal", "::1", /IPv6/],
+    ["empty", "", /empty/],
+    ["whitespace", " a.test", /whitespace/],
+    ["a non-ASCII name", "bücher.test", /spells/],
+    ["a shortened IPv4 literal", "127.1", /spells/],
+    ["an unparseable host", "a..b%", /./],
+  ];
+  for (const [what, entry, reason] of refused) {
+    it(`refuses ${what}, echoing the entry with a reason`, () => {
+      const refusal = developmentHttpHostRefusal(entry);
+      expect(refusal).not.toBeNull();
+      expect(refusal!.entry).toBe(entry);
+      expect(refusal!.reason).toMatch(reason);
+      expect(String(refusal)).toBe(`${JSON.stringify(entry)}: ${refusal!.reason}`);
+    });
+  }
+
+  it("refuses a non-string rather than throwing, echoing it as a string", () => {
+    for (const entry of [42, null, undefined, {}, ["a.test"]]) {
+      expect(developmentHttpHostRefusal(entry)).toEqual({ entry: String(entry), reason: "is not a string" });
+    }
+    expect(developmentHttpHostRefusal(Object.create(null))).toMatchObject({ reason: "is not a string" });
+  });
+
+  it("is plain data: equal refusals are equal", () => {
+    expect(developmentHttpHostRefusal("a.test:1")).toEqual(developmentHttpHostRefusal("a.test:1"));
+    expect(Object.keys(developmentHttpHostRefusal("a.test:1")!)).toEqual(["entry", "reason"]);
+  });
+
+  // Parity: the constructor refuses an entry exactly when the public check does.
+  const candidates: unknown[] = [
+    "a.test", "A.TEST", "Mixed.Case.Test", "192.168.1.5", "localhost", "x", "a-b.test", "a.test.",
+    "http://a.test", "a.test:3001", "a.test:", "a.test/", "a.test/x", "a.test\\x", "a.test?x", "a.test#x",
+    "user@a.test", "user:pw@a.test", "*", "*.a.test", "[::1]", "::1", "", " ", " a.test", "a.test ", "a\tb",
+    "bücher.test", "xn--bcher-kva.test", "127.1", "0x7f.0.0.1", "a..test", "%41.test", "a_b.test", 42, null,
+  ];
+  it.each(candidates.map((entry) => [JSON.stringify(entry) ?? String(entry), entry] as const))(
+    "constructor and check agree on %s",
+    (_label, entry) => {
+      let constructorRefused = false;
+      try {
+        createBasecampClient({
+          accountId: "999", accessToken: "tok", baseUrl: "https://3.basecampapi.com/999",
+          developmentHttpHosts: [entry as string],
+        });
+      } catch (error) {
+        expect(error).toBeInstanceOf(BasecampError);
+        expect((error as BasecampError).code).toBe("usage");
+        constructorRefused = true;
+      }
+      expect(constructorRefused).toBe(developmentHttpHostRefusal(entry) !== null);
+    },
+  );
+
+  it("the constructor's message names the entry and the check's reason", () => {
+    const error = usage(() => createBasecampClient({
+      accountId: "999", accessToken: "tok", developmentHttpHosts: ["a.test:3001"],
+    }));
+    expect(error.message).toContain('"a.test:3001"');
+    expect(error.message).toContain(developmentHttpHostRefusal("a.test:3001")!.reason);
   });
 });
 

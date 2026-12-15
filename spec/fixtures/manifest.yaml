@@ -326,6 +326,39 @@ targets:
     fixture: my_notifications/get.json
     pointer: "/unreads/3"
     schema: Notification
+  # previewable_attachments renders attachments/_attachment.json.jbuilder, the
+  # shape doc/api/sections/attachments.md shows for an upload. The first has a
+  # caption; the second has none, and its preview is still being made, the only
+  # time processing_preview is sent.
+  - id: previewable-attachment-captioned
+    fixture: my_notifications/get.json
+    pointer: "/unreads/0/previewable_attachments/0"
+    schema: PreviewableAttachment
+  - id: previewable-attachment-processing
+    fixture: my_notifications/get.json
+    pointer: "/unreads/0/previewable_attachments/1"
+    schema: PreviewableAttachment
+  # app/views/api/projects/_project.json.jbuilder, which every operation that
+  # returns a project renders: color (null until the caller picks one), people
+  # and all_access always. The second project in each list has a null color.
+  - id: project-get
+    fixture: projects/get.json
+    pointer: ""
+    schema: Project
+  - id: project-list-no-color
+    fixture: projects/list.json
+    pointer: "/1"
+    schema: Project
+  - id: project-recent-no-color
+    fixture: projects/recent.json
+    pointer: "/1"
+    schema: Project
+  - id: projects-list
+    operation: ListProjects
+    fixture: projects/list.json
+  - id: projects-recent
+    operation: ListRecentProjects
+    fixture: projects/recent.json
   # app/views/api/my/notifications/show.json.jbuilder: refresh_in and refresh_at
   # only while a snooze or off-hours period has an end (off_until), so one
   # fixture without them and one with.
@@ -659,6 +692,8 @@ covered_schemas:
   ScheduleEntry: [schedule-entry-get, schedule-entry-occurrence-get]
   RecurrenceSchedule: [schedule-entry-recurrence-schedule]
   Notification: [notification-reading, notification-group-ping]
+  PreviewableAttachment: [previewable-attachment-captioned, previewable-attachment-processing]
+  Project: [project-get, project-list-no-color, project-recent-no-color]
   UpcomingScheduleEntry: [upcoming-schedule-entry-0, upcoming-schedule-occurrence-0]
   UpcomingAssignable: [upcoming-assignable-todo, upcoming-assignable-card]
   UpcomingScheduleBucket: [upcoming-schedule-bucket]

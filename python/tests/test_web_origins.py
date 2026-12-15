@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import dataclasses
+import re
 
 import httpx
 import pytest
 import respx
 
-from basecamp import AsyncClient, Client, Config, SubscriptionLink, UsageError
+from basecamp import AsyncClient, Client, Config, ConfigRefusal, SubscriptionLink, UsageError
 
 ORIGIN = "https://staging-3.example.test"
 PATH = "/999/buckets/5/recordings/42/subscription"
@@ -132,3 +133,126 @@ def test_it_is_resolve_urls_default_which_a_calls_origins_add_to():
     assert outcome("https://app.example.test", origins=["https://call.example.test"]) == "resource"
     assert outcome("https://call.example.test", origins=["https://call.example.test"]) == "resource"
     assert outcome("https://call.example.test") == "foreign"
+
+
+WEB_ORIGIN_CANDIDATES = [
+    "https://app.example.test",
+    "https://APP.example.test/",
+    "https://app.example.test:8443",
+    "HTTPS://app.example.test",
+    "http://localhost:3000",
+    "http://3.basecamp.localhost:3001",
+    "http://127.0.0.1:3000",
+    "http://dev.example.test:3001",
+    "http://DEV.example.test",
+    "http://app.example.test",
+    "http://bad.test:3001",
+    "",
+    " https://app.example.test",
+    "https://app.example.test ",
+    "app.example.test",
+    "https://",
+    "https://*.example.test",
+    "https://app.example.test/999",
+    "https://app.example.test?x",
+    "https://app.example.test#x",
+    "https://u:p@app.example.test",
+    "https://app.example.test:0",
+    "https://app.example.test:",
+    "https://bücher.example.test",
+    "ftp://app.example.test",
+    1,
+    None,
+]
+
+# The development hosts an app might pass unfiltered: one listed with an upper
+# case, one malformed (a port) whose host must not count, and junk.
+DEV_HOST_LISTS = [
+    (),
+    ("dev.example.test",),
+    ("DEV.EXAMPLE.TEST",),
+    ("dev.example.test", "bad.test:3001", "", 1),
+    ("bad.test:3001",),
+]
+
+
+@pytest.mark.parametrize(
+    "origin", ["https://app.example.test", "https://app.example.test:8443/", "http://localhost:3000"]
+)
+def test_the_check_accepts_a_well_formed_origin(origin):
+    assert Config.web_origin_refusal(origin) is None
+
+
+@pytest.mark.parametrize(
+    "origin",
+    [
+        "",
+        "app.example.test",
+        "https://*.example.test",
+        "https://app.example.test/999",
+        "https://u@app.example.test",
+        "http://app.example.test",
+    ],
+)
+def test_the_check_refuses_a_malformed_origin_with_a_reason(origin):
+    refusal = Config.web_origin_refusal(origin)
+    assert isinstance(refusal, ConfigRefusal)
+    assert refusal.entry == origin
+    assert refusal.reason
+    assert str(refusal) == f"{origin!r}: {refusal.reason}"
+
+
+def test_the_check_refuses_a_non_string_rather_than_raising():
+    assert Config.web_origin_refusal(None) == ConfigRefusal(entry="None", reason="it is not a string")
+
+
+def test_http_on_a_listed_development_host_case_insensitively():
+    assert Config.web_origin_refusal("http://dev.example.test:3001") is not None
+    assert Config.web_origin_refusal("http://dev.example.test:3001", ["DEV.example.TEST"]) is None
+    assert Config.web_origin_refusal("http://DEV.example.test:3001", ["dev.example.test"]) is None
+
+
+def test_an_invalid_development_host_entry_is_ignored():
+    # "bad.test:3001" carries a port, so the Config an app builds after
+    # filtering does not list bad.test, and http on it stays refused.
+    hosts = ["dev.example.test", "bad.test:3001"]
+    assert Config.web_origin_refusal("http://bad.test:3001", hosts) is not None
+    assert Config.web_origin_refusal("http://dev.example.test", hosts) is None
+
+
+def test_a_single_string_of_development_hosts_is_usage():
+    with pytest.raises(UsageError, match="not a single string"):
+        Config.web_origin_refusal("http://dev.example.test", "dev.example.test")  # type: ignore[arg-type]
+
+
+def test_the_constructor_raises_with_the_reason():
+    refusal = Config.web_origin_refusal("https://app.example.test/999")
+    assert refusal is not None
+    with pytest.raises(UsageError, match=re.escape(refusal.reason)):
+        Config(web_origins=["https://app.example.test/999"])
+
+
+@pytest.mark.parametrize("hosts", DEV_HOST_LISTS)
+@pytest.mark.parametrize("origin", WEB_ORIGIN_CANDIDATES)
+def test_parity_with_the_constructor(origin, hosts):
+    # The constructor refuses a malformed development host outright, so it is
+    # built with the list the app would build it with: filtered by the check.
+    accepted_hosts = [h for h in hosts if Config.development_http_host_refusal(h) is None]
+    refused = Config.web_origin_refusal(origin, hosts) is not None
+    try:
+        Config(web_origins=[origin], development_http_hosts=accepted_hosts)
+    except UsageError:
+        assert refused, f"the constructor refused {origin!r} and the check accepted it"
+    else:
+        assert not refused, f"the check refused {origin!r} and the constructor accepted it"
+
+
+def test_a_check_refuses_an_entry_whose_repr_raises():
+    class Hostile:
+        def __repr__(self) -> str:
+            raise RuntimeError("no")
+
+    refusal = Config.web_origin_refusal(Hostile())
+    assert refusal is not None
+    assert refusal.entry == "<Hostile>"
+    assert Config.development_http_host_refusal(Hostile()) is not None

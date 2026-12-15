@@ -14,6 +14,30 @@
     "star_url": "https://3.basecampapi.com/195539477/buckets/2085958499/stars.json",
     "url": "https://3.basecampapi.com/195539477/projects/2085958499.json",
     "app_url": "https://3.basecamp.com/195539477/projects/2085958499",
+    "color": "blue",
+    "people": {
+      "team": {
+        "count": 3,
+        "sample": [
+          {
+            "id": 1049715938,
+            "name": "Annie Bryan",
+            "avatar_url": "https://3.basecampapi.com/195539477/people/BAhpBOJkkT4=--732a71fbd28ec10d9bf4466abd3588a8bea40bdb/avatar"
+          },
+          {
+            "id": 1049715939,
+            "name": "Cheryl Walters",
+            "avatar_url": "https://3.basecampapi.com/195539477/people/BAhpBONkkT4=--b57b5a44335d4c3ba1a2585abd6e5c7e4c85fdd6/avatar"
+          },
+          {
+            "id": 1049715940,
+            "name": "Jared Davis",
+            "avatar_url": "https://3.basecampapi.com/195539477/people/BAhpBORkkT4=--2667d9ced3ec021946197cbb6c3083f0f95f3b6a/avatar"
+          }
+        ]
+      }
+    },
+    "all_access": false,
     "dock": [
       {
         "id": 1069479338,
@@ -112,6 +136,20 @@
       "url": "https://3.basecampapi.com/195539477/buckets/2085958500/client/board.json",
       "app_url": "https://3.basecamp.com/195539477/buckets/2085958500/client/board"
     },
+    "color": null,
+    "people": {
+      "team": {
+        "count": 1,
+        "sample": [
+          {
+            "id": 1049715938,
+            "name": "Annie Bryan",
+            "avatar_url": "https://3.basecampapi.com/195539477/people/BAhpBOJkkT4=--732a71fbd28ec10d9bf4466abd3588a8bea40bdb/avatar"
+          }
+        ]
+      }
+    },
+    "all_access": true,
     "dock": [
       {
         "id": 1069479551,

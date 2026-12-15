@@ -1499,6 +1499,58 @@ structure Project {
   logo: ProjectLogo
   @deprecated(message: "Use Client Visibility feature instead", since: "2024-01")
   clientside: ClientSide
+
+  /// The current user's own color for the project on their home screen, which
+  /// nobody else sees: white, red, orange, yellow, green, blue, aqua, purple,
+  /// gray, pink or brown. Null when they haven't picked one, and always null for
+  /// an agent. Not the `color` that CreateProject and UpdateProject set, which is
+  /// the project's own and isn't returned.
+  color: String
+
+  /// Who is on the project, as a count and a sample of avatars. Absent on BC4.
+  people: ProjectPeople
+
+  /// True when the project is all-access for the current user: its access policy
+  /// lets them join without an invitation, whether or not they have. False on an
+  /// invite-only project, and for someone the policy leaves out. Absent on BC4.
+  all_access: Boolean
+}
+
+/// The people on a project, by group, for drawing a row of avatars. Only the
+/// team is sent: the project's clients are not in it. Absent on BC4.
+structure ProjectPeople {
+  @required
+  team: ProjectTeam
+}
+
+/// The team on a project: how many there are, and the first few to draw.
+structure ProjectTeam {
+  /// Everyone on the team, however many `sample` holds.
+  @required
+  count: Integer
+
+  /// The first people on the team, up to 20. ListProjectPeople pages through
+  /// everyone with access to the project, its clients included.
+  @required
+  sample: ProjectTeamPersonList
+}
+
+list ProjectTeamPersonList {
+  member: ProjectTeamPerson
+}
+
+/// A person as a project's team sample renders them: id, name and avatar only.
+structure ProjectTeamPerson {
+  @required
+  id: PersonId
+
+  @required
+  @basecampSensitive(category: "pii", redact: true)
+  name: PersonName
+
+  @required
+  @basecampSensitive(category: "pii", redact: true)
+  avatar_url: AvatarUrl
 }
 
 list DockItemList {
@@ -16512,15 +16564,68 @@ list PreviewableAttachmentList {
   member: PreviewableAttachment
 }
 
+/// A previewable file in a notification's content: an image, or a video or
+/// document Basecamp can draw a thumbnail for. A notification carries at most
+/// the first 10.
 structure PreviewableAttachment {
+  /// The attachment's id.
   id: Long
+
+  @deprecated(message: "Never sent by Basecamp; read download_url for the file, or preview_url for an image of it", since: "2026-12")
   url: String
+
+  @deprecated(message: "Never sent by Basecamp; read the notification's app_url instead", since: "2026-12")
   app_url: String
+
   content_type: String
   filename: String
+
+  @deprecated(message: "Never sent by Basecamp; read byte_size instead", since: "2026-12")
   filesize: Long
+
+  /// Pixel width of the original. Basecamp sends null when it doesn't know it.
   width: Integer
+  /// Pixel height of the original. Basecamp sends null when it doesn't know it.
   height: Integer
+
+  /// The caption written under the file. Null when it has none.
+  caption: String
+
+  /// Size of the file in bytes.
+  byte_size: Long
+
+  /// URL of the original file.
+  @basecampAuthRoutableUrl
+  download_url: String
+
+  /// URL of a full-size preview image of the file.
+  preview_url: String
+
+  /// URL of a thumbnail image of the file, sized for a card.
+  thumbnail_url: String
+
+  /// Whether Basecamp can draw a preview of the file. Always true here, since a
+  /// notification lists only previewable attachments.
+  previewable: Boolean
+
+  /// True while Basecamp is still making the preview, so the preview and
+  /// thumbnail URLs may not show the file yet. Absent otherwise.
+  processing_preview: Boolean
+
+  /// Signed global ID for embedding the file in rich text. Same value as `sgid`.
+  attachable_sgid: String
+
+  /// Signed global ID for embedding the file in rich text.
+  sgid: String
+
+  /// URL to poll just after an upload for whether the preview is still being
+  /// made. Basecamp answers it with 403 once the file is in use, as one in a
+  /// notification is.
+  status_url: String
+
+  /// Basecamp's storage key for the file, the one its preview and download URLs
+  /// are built from.
+  key: String
 }
 
 // =============================================================================

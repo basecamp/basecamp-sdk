@@ -4424,16 +4424,73 @@ type PreferencesPayload struct {
 	TimeZoneName *string `json:"time_zone_name,omitempty"`
 }
 
-// PreviewableAttachment defines model for PreviewableAttachment.
+// PreviewableAttachment A previewable file in a notification's content: an image, or a video or
+// document Basecamp can draw a thumbnail for. A notification carries at most
+// the first 10.
 type PreviewableAttachment struct {
-	AppUrl      *string `json:"app_url,omitempty"`
+	// AppUrl This shape is deprecated since 2026-12: Never sent by Basecamp; read the notification's app_url instead
+	//
+	// Deprecated: This shape is deprecated since 2026-12: Never sent by Basecamp; read the notification's app_url instead
+	AppUrl *string `json:"app_url,omitempty"`
+
+	// AttachableSgid Signed global ID for embedding the file in rich text. Same value as `sgid`.
+	AttachableSgid *string `json:"attachable_sgid,omitempty"`
+
+	// ByteSize Size of the file in bytes.
+	ByteSize *int64 `json:"byte_size,omitempty"`
+
+	// Caption The caption written under the file. Null when it has none.
+	Caption     *string `json:"caption,omitempty"`
 	ContentType *string `json:"content_type,omitempty"`
+
+	// DownloadUrl URL of the original file.
+	DownloadUrl *string `json:"download_url,omitempty"`
 	Filename    *string `json:"filename,omitempty"`
-	Filesize    *int64  `json:"filesize,omitempty"`
-	Height      *int32  `json:"height,omitempty"`
-	Id          *int64  `json:"id,omitempty"`
-	Url         *string `json:"url,omitempty"`
-	Width       *int32  `json:"width,omitempty"`
+
+	// Filesize This shape is deprecated since 2026-12: Never sent by Basecamp; read byte_size instead
+	//
+	// Deprecated: This shape is deprecated since 2026-12: Never sent by Basecamp; read byte_size instead
+	Filesize *int64 `json:"filesize,omitempty"`
+
+	// Height Pixel height of the original. Basecamp sends null when it doesn't know it.
+	Height *int32 `json:"height,omitempty"`
+
+	// Id The attachment's id.
+	Id *int64 `json:"id,omitempty"`
+
+	// Key Basecamp's storage key for the file, the one its preview and download URLs
+	// are built from.
+	Key *string `json:"key,omitempty"`
+
+	// PreviewUrl URL of a full-size preview image of the file.
+	PreviewUrl *string `json:"preview_url,omitempty"`
+
+	// Previewable Whether Basecamp can draw a preview of the file. Always true here, since a
+	// notification lists only previewable attachments.
+	Previewable *bool `json:"previewable,omitempty"`
+
+	// ProcessingPreview True while Basecamp is still making the preview, so the preview and
+	// thumbnail URLs may not show the file yet. Absent otherwise.
+	ProcessingPreview *bool `json:"processing_preview,omitempty"`
+
+	// Sgid Signed global ID for embedding the file in rich text.
+	Sgid *string `json:"sgid,omitempty"`
+
+	// StatusUrl URL to poll just after an upload for whether the preview is still being
+	// made. Basecamp answers it with 403 once the file is in use, as one in a
+	// notification is.
+	StatusUrl *string `json:"status_url,omitempty"`
+
+	// ThumbnailUrl URL of a thumbnail image of the file, sized for a card.
+	ThumbnailUrl *string `json:"thumbnail_url,omitempty"`
+
+	// Url This shape is deprecated since 2026-12: Never sent by Basecamp; read download_url for the file, or preview_url for an image of it
+	//
+	// Deprecated: This shape is deprecated since 2026-12: Never sent by Basecamp; read download_url for the file, or preview_url for an image of it
+	Url *string `json:"url,omitempty"`
+
+	// Width Pixel width of the original. Basecamp sends null when it doesn't know it.
+	Width *int32 `json:"width,omitempty"`
 }
 
 // PrioritizeAssignmentRequestContent defines model for PrioritizeAssignmentRequestContent.
@@ -4444,6 +4501,10 @@ type PrioritizeAssignmentRequestContent struct {
 
 // Project defines model for Project.
 type Project struct {
+	// AllAccess True when the project is all-access for the current user: its access policy
+	// lets them join without an invitation, whether or not they have. False on an
+	// invite-only project, and for someone the policy leaves out. Absent on BC4.
+	AllAccess   *bool   `json:"all_access,omitempty"`
 	AppUrl      string  `json:"app_url"`
 	BookmarkUrl *string `json:"bookmark_url,omitempty"`
 
@@ -4456,7 +4517,14 @@ type Project struct {
 	// Clientside This shape is deprecated since 2024-01: Use Client Visibility feature instead
 	//
 	// Deprecated: This shape is deprecated since 2024-01: Use Client Visibility feature instead
-	Clientside  *ClientSide `json:"clientside,omitempty"`
+	Clientside *ClientSide `json:"clientside,omitempty"`
+
+	// Color The current user's own color for the project on their home screen, which
+	// nobody else sees: white, red, orange, yellow, green, blue, aqua, purple,
+	// gray, pink or brown. Null when they haven't picked one, and always null for
+	// an agent. Not the `color` that CreateProject and UpdateProject set, which is
+	// the project's own and isn't returned.
+	Color       *string     `json:"color,omitempty"`
 	CreatedAt   time.Time   `json:"created_at"`
 	Description *string     `json:"description,omitempty"`
 	Dock        []DockItem  `json:"dock,omitempty"`
@@ -4467,6 +4535,10 @@ type Project struct {
 	// Project lists and home responses omit it. Absent logos omit this member, not null.
 	Logo *ProjectLogo `json:"logo,omitempty"`
 	Name string       `json:"name"`
+
+	// People The people on a project, by group, for drawing a row of avatars. Only the
+	// team is sent: the project's clients are not in it. Absent on BC4.
+	People *ProjectPeople `json:"people,omitempty"`
 
 	// Purpose What a project is for. Values from bc3 app/models/project/purpose.rb
 	// (`enum_with_change_tracking :purpose`).
@@ -4609,6 +4681,13 @@ type ProjectLogo struct {
 	Url string `json:"url"`
 }
 
+// ProjectPeople The people on a project, by group, for drawing a row of avatars. Only the
+// team is sent: the project's clients are not in it. Absent on BC4.
+type ProjectPeople struct {
+	// Team The team on a project: how many there are, and the first few to draw.
+	Team ProjectTeam `json:"team"`
+}
+
 // ProjectPurpose What a project is for. Values from bc3 app/models/project/purpose.rb
 // (`enum_with_change_tracking :purpose`).
 // Open: Basecamp can add a value. A value this SDK does not list still decodes,
@@ -4621,6 +4700,23 @@ type ProjectPurpose string
 // Open: Basecamp can add a value. A value this SDK does not list still decodes,
 // keeps its exact string, and is sent back unchanged.
 type ProjectStatus string
+
+// ProjectTeam The team on a project: how many there are, and the first few to draw.
+type ProjectTeam struct {
+	// Count Everyone on the team, however many `sample` holds.
+	Count int32 `json:"count"`
+
+	// Sample The first people on the team, up to 20. ListProjectPeople pages through
+	// everyone with access to the project, its clients included.
+	Sample []ProjectTeamPerson `json:"sample"`
+}
+
+// ProjectTeamPerson A person as a project's team sample renders them: id, name and avatar only.
+type ProjectTeamPerson struct {
+	AvatarUrl string `json:"avatar_url"`
+	Id        int64  `json:"id"`
+	Name      string `json:"name"`
+}
 
 // ProjectWallpaper The project's wallpaper, included only in single-project responses when attached.
 // Project lists and home responses omit it.

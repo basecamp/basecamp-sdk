@@ -249,8 +249,10 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
         [
             "Generated/Models/ClientCompany.swift", "Generated/Models/ClientSide.swift",
             "Generated/Models/DockItem.swift", "Generated/Models/Project.swift",
-            "Generated/Models/ProjectLogo.swift", "Generated/Models/ProjectPurpose.swift",
-            "Generated/Models/ProjectStatus.swift", "Generated/Models/ProjectWallpaper.swift",
+            "Generated/Models/ProjectLogo.swift", "Generated/Models/ProjectPeople.swift",
+            "Generated/Models/ProjectPurpose.swift", "Generated/Models/ProjectStatus.swift",
+            "Generated/Models/ProjectTeam.swift", "Generated/Models/ProjectTeamPerson.swift",
+            "Generated/Models/ProjectWallpaper.swift",
         ],
         [
             "BasecampSDKCore",
