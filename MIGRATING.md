@@ -13,6 +13,36 @@ what wrong behaviour you get if you ignore one. This file is that half.
 
 # Unreleased
 
+### Go: `SlogHooks` and `WithLogger` log an error's type and a URL's route
+
+Go only. If you parse these log lines, or alert on their text, update the parser.
+
+`SlogHooks` no longer logs an error's text. Where its "basecamp request failed",
+"basecamp request retry" and "basecamp operation failed" lines had `error`,
+they now have:
+
+- `error_type`: the error's Go type, such as `*basecamp.Error`, or
+  `url.Error / *net.OpError` for a `*url.Error` and its cause;
+- `error_kind`, when the SDK knows one: `timeout`, `canceled` or `http status`;
+- `error_code`, one of the SDK's codes (`network`, `api_error`, ...);
+- `status`, when the failure carries an HTTP status.
+
+The `WithLogger` "retrying request" debug line drops `error` the same way, and
+gains `url`.
+
+Every `url` these loggers print, on `SlogHooks` lines and on the `WithLogger`
+"http request", "executor request" and "retrying request" lines, is now the
+origin and the route: a path segment that isn't a literal of some API route
+prints as `*`, and the query is dropped. `/999/buckets/1/todos/2.json?page=2`
+logs as `/*/buckets/*/todos/*.json`.
+
+An error's text can carry a value from the request, such as a signed global id
+in a path or a query value, in spellings the SDK can't reliably find, so none of
+it is logged. You still have the error itself: the call returns it, and a hook
+of your own receives it, and `RequestInfo.URL`, unchanged.
+
+# v0.54.0
+
 ### The upcoming schedule's window in your zone, and a folder's gauges as a web page
 
 **The merged upcoming schedule now sends its zone.** `upcomingMerged` and
@@ -51,33 +81,30 @@ or web view, open `gauges_app_url` instead.** It is optional, last in `Folder` a
 when `gauges_url` is. Additive: in Go, only an unkeyed literal of
 `basecamp.Folder` or `basecamp.FolderWithProjects` needs the new field.
 
-### Go: `SlogHooks` and `WithLogger` log an error's type and a URL's route
+### Turning notifications on and off, and replying from a push notification
 
-Go only. If you parse these log lines, or alert on their text, update the parser.
+New in every SDK, and additive.
 
-`SlogHooks` no longer logs an error's text. Where its "basecamp request failed",
-"basecamp request retry" and "basecamp operation failed" lines had `error`,
-they now have:
+`EnableMyNotifications` and `DisableMyNotifications`, on the my-notifications
+service beside the settings read and update, turn the current user's
+notifications on and off and return the settings. Turning on ends a snooze or
+an off by choice, and changes nothing else: outside the person's scheduled
+hours the answered `state` is `off_by_schedule`. Turning off answers
+`off_by_choice`. Both are safe to repeat.
 
-- `error_type`: the error's Go type, such as `*basecamp.Error`, or
-  `url.Error / *net.OpError` for a `*url.Error` and its cause;
-- `error_kind`, when the SDK knows one: `timeout`, `canceled` or `http status`;
-- `error_code`, one of the SDK's codes (`network`, `api_error`, ...);
-- `status`, when the failure carries an HTTP status.
+`CreateReply`, on the internal service (first-party clients only), is the
+reply a person sends from a push notification's `reply_url`: a comment on a
+message, a comment beside a comment, or a new line in a Campfire or Ping. It
+answers `204` and returns nothing it made, and it is not retried once sent.
 
-The `WithLogger` "retrying request" debug line drops `error` the same way, and
-gains `url`.
-
-Every `url` these loggers print, on `SlogHooks` lines and on the `WithLogger`
-"http request", "executor request" and "retrying request" lines, is now the
-origin and the route: a path segment that isn't a literal of some API route
-prints as `*`, and the query is dropped. `/999/buckets/1/todos/2.json?page=2`
-logs as `/*/buckets/*/todos/*.json`.
-
-An error's text can carry a value from the request, such as a signed global id
-in a path or a query value, in spellings the SDK can't reliably find, so none of
-it is logged. You still have the error itself: the call returns it, and a hook
-of your own receives it, and `RequestInfo.URL`, unchanged.
+| SDK | Turn on / off | Reply from a notification |
+|-----|---------------|---------------------------|
+| Go | `MyNotifications().Enable(ctx)` / `Disable(ctx)` | `Internal().CreateReply(ctx, recordingID, content)` |
+| TypeScript | `myNotifications.enableMyNotifications()` / `disableMyNotifications()` | `internal.createReply(recordingId, { content })` |
+| Ruby, Python | `my_notifications.enable_my_notifications` / `disable_my_notifications` | `internal.create_reply(recording_id: …, content: …)` |
+| Kotlin | `myNotifications.enableMyNotifications()` / `disableMyNotifications()` | `internal.createReply(recordingId, CreateReplyBody(content))` |
+| Swift | `myNotifications.enableMyNotifications()` / `disableMyNotifications()` | `internal.createReply(recordingId:req:)` |
+| Rust | `my_notifications().enable_my_notifications()` / `disable_my_notifications()` | `internal().create_reply(recording_id, &CreateReplyRequestContent::new(content))` |
 
 # v0.53.0
 

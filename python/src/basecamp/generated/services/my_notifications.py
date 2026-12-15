@@ -25,6 +25,25 @@ class MyNotificationsService(BaseService):
             request_options=request_options,
         )
 
+    def enable_my_notifications(self, *, request_options: RequestOptions | None = None) -> dict[str, Any]:
+        """Turn the current user's notifications on. The answered `state` may still be off.
+
+        Ends a snooze, or an off they chose with DisableMyNotifications, and
+        returns the settings. It changes nothing else, so the answered `state` is not always `on`: it is
+        `off_by_schedule` outside the person's scheduled hours, and `off_de_facto`
+        when their email, push and web notifications are each turned off.
+        Naturally idempotent: turning on notifications that are on changes nothing
+        and answers the same settings. Answers `403` to a caller that is not a
+        user, an agent included.
+        """
+        return self._request(
+            OperationInfo(service="mynotifications", operation="enable_my_notifications", is_mutation=True),
+            "POST",
+            "/my/notifications.json",
+            operation="EnableMyNotifications",
+            request_options=request_options,
+        )
+
     def update_my_notification_settings(
         self, *, sort_pings_first: bool, request_options: RequestOptions | None = None
     ) -> dict[str, Any]:
@@ -41,6 +60,24 @@ class MyNotificationsService(BaseService):
             "/my/notifications.json",
             json_body=self._compact(sort_pings_first=sort_pings_first),
             operation="UpdateMyNotificationSettings",
+            request_options=request_options,
+        )
+
+    def disable_my_notifications(self, *, request_options: RequestOptions | None = None) -> dict[str, Any]:
+        """Turn the current user's notifications off until they turn them on again.
+
+        EnableMyNotifications turns them on. Returns the settings, with `state`
+        `off_by_choice`; a snooze in progress ends with it.
+
+        Naturally idempotent: turning off notifications that are off changes
+        nothing and answers the same settings. Answers `403` to a caller that is
+        not a user, an agent included.
+        """
+        return self._request(
+            OperationInfo(service="mynotifications", operation="disable_my_notifications", is_mutation=True),
+            "DELETE",
+            "/my/notifications.json",
+            operation="DisableMyNotifications",
             request_options=request_options,
         )
 
@@ -246,6 +283,25 @@ class AsyncMyNotificationsService(AsyncBaseService):
             request_options=request_options,
         )
 
+    async def enable_my_notifications(self, *, request_options: RequestOptions | None = None) -> dict[str, Any]:
+        """Turn the current user's notifications on. The answered `state` may still be off.
+
+        Ends a snooze, or an off they chose with DisableMyNotifications, and
+        returns the settings. It changes nothing else, so the answered `state` is not always `on`: it is
+        `off_by_schedule` outside the person's scheduled hours, and `off_de_facto`
+        when their email, push and web notifications are each turned off.
+        Naturally idempotent: turning on notifications that are on changes nothing
+        and answers the same settings. Answers `403` to a caller that is not a
+        user, an agent included.
+        """
+        return await self._request(
+            OperationInfo(service="mynotifications", operation="enable_my_notifications", is_mutation=True),
+            "POST",
+            "/my/notifications.json",
+            operation="EnableMyNotifications",
+            request_options=request_options,
+        )
+
     async def update_my_notification_settings(
         self, *, sort_pings_first: bool, request_options: RequestOptions | None = None
     ) -> dict[str, Any]:
@@ -262,6 +318,24 @@ class AsyncMyNotificationsService(AsyncBaseService):
             "/my/notifications.json",
             json_body=self._compact(sort_pings_first=sort_pings_first),
             operation="UpdateMyNotificationSettings",
+            request_options=request_options,
+        )
+
+    async def disable_my_notifications(self, *, request_options: RequestOptions | None = None) -> dict[str, Any]:
+        """Turn the current user's notifications off until they turn them on again.
+
+        EnableMyNotifications turns them on. Returns the settings, with `state`
+        `off_by_choice`; a snooze in progress ends with it.
+
+        Naturally idempotent: turning off notifications that are off changes
+        nothing and answers the same settings. Answers `403` to a caller that is
+        not a user, an agent included.
+        """
+        return await self._request(
+            OperationInfo(service="mynotifications", operation="disable_my_notifications", is_mutation=True),
+            "DELETE",
+            "/my/notifications.json",
+            operation="DisableMyNotifications",
             request_options=request_options,
         )
 

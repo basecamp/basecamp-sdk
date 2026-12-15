@@ -255,6 +255,7 @@ not_grouped:
   - CreateProjectFromTemplate
   - CreateQuestion
   - CreateRecordingBoost
+  - CreateReply
   - CreateStreamTicket
   - CreateSubtask
   - CreateTimesheetEntry
@@ -282,10 +283,12 @@ not_grouped:
   - DestroyGaugeNeedle
   - DestroyTimesheetEntry
   - DisableCardColumnOnHold
+  - DisableMyNotifications
   - DisableOutOfOffice
   - DisableProjectClients
   - DisableTool
   - EnableCardColumnOnHold
+  - EnableMyNotifications
   - EnableOutOfOffice
   - EnableProjectClients
   - EnableTool

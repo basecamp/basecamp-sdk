@@ -43,6 +43,14 @@ export interface UpdateDeviceInternalRequest {
 }
 
 /**
+ * Request parameters for createReply.
+ */
+export interface CreateReplyInternalRequest {
+  /** The reply's text: the new comment's content, or the new chat line's. */
+  content: string;
+}
+
+/**
  * Options for navigationPings.
  */
 export interface NavigationPingsInternalOptions {
@@ -214,6 +222,47 @@ export class InternalService extends BaseService {
           ...init,
           params: {
             path: { deviceId },
+          },
+        })
+      , requestOptions
+    );
+  }
+
+  /**
+   * Reply to a recording from its push notification. 204 even when nothing is made.
+   *
+   * Internal: first-party clients only (Basecamp's own apps and CLI); other OAuth clients are refused (404 or 401). Unstable: may change or disappear without a major version.
+   * @param recordingId - The recording the notification is about.
+   * @param req - Reply creation parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
+   * @returns void
+   * @throws {BasecampError} If required fields are missing or invalid
+   *
+   * @example
+   * ```ts
+   * await client.internal.createReply(123, { content: "Hello world" });
+   * ```
+   */
+  async createReply(recordingId: number, req: CreateReplyInternalRequest, requestOptions?: RequestOptions): Promise<void> {
+    if (!req.content) {
+      throw Errors.validation("Content is required");
+    }
+    await this.request(
+      {
+        service: "Internal",
+        operation: "CreateReply",
+        resourceType: "reply",
+        isMutation: true,
+        resourceId: recordingId,
+      },
+      (init) =>
+        this.client.POST("/internal/replies/{recordingId}.json", {
+          ...init,
+          params: {
+            path: { recordingId },
+          },
+          body: {
+            content: req.content,
           },
         })
       , requestOptions

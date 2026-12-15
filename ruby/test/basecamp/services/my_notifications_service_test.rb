@@ -122,6 +122,38 @@ class MyNotificationsServiceTest < Minitest::Test
     assert_requested stub, times: 1
   end
 
+  def test_enable_my_notifications_posts_and_returns_the_settings
+    stub = stub_request(:post, "https://3.basecampapi.com/12345/my/notifications.json")
+      .to_return(status: 200, body: load_fixture("my_notifications/settings.json").to_json, headers: { "Content-Type" => "application/json" })
+
+    settings = @account.my_notifications.enable_my_notifications
+
+    assert_equal "on", settings["state"]
+    assert_requested stub, times: 1
+  end
+
+  def test_disable_my_notifications_deletes_and_decodes_the_200_body
+    stub = stub_request(:delete, "https://3.basecampapi.com/12345/my/notifications.json")
+      .to_return(status: 200, body: load_fixture("my_notifications/settings_off.json").to_json, headers: { "Content-Type" => "application/json" })
+
+    settings = @account.my_notifications.disable_my_notifications
+
+    assert_equal [ "off_by_choice", true ], settings.values_at("state", "sort_pings_first")
+    assert_requested stub, times: 1
+  end
+
+  def test_enable_my_notifications_raises_on_403
+    stub_request(:post, "https://3.basecampapi.com/12345/my/notifications.json").to_return(status: 403)
+
+    assert_raises(Basecamp::ForbiddenError) { @account.my_notifications.enable_my_notifications }
+  end
+
+  def test_disable_my_notifications_raises_on_403
+    stub_request(:delete, "https://3.basecampapi.com/12345/my/notifications.json").to_return(status: 403)
+
+    assert_raises(Basecamp::ForbiddenError) { @account.my_notifications.disable_my_notifications }
+  end
+
   # The shared fixture carries the two fields the spec used to leave out:
   # icon_type on every reading and avatar_url on a ping.
   def test_my_notifications_passes_icon_type_and_ping_avatar_url_through

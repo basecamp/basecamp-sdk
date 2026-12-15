@@ -116,6 +116,9 @@ pub static CREATE_QUESTION: OperationMetadata = OperationMetadata { operation: "
 /// `CreateRecordingBoost`.
 #[rustfmt::skip]
 pub static CREATE_RECORDING_BOOST: OperationMetadata = OperationMetadata { operation: "CreateRecordingBoost", idempotent: false, readonly: false, retry: RetryConfig { max_attempts: 2, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
+/// `CreateReply`.
+#[rustfmt::skip]
+pub static CREATE_REPLY: OperationMetadata = OperationMetadata { operation: "CreateReply", idempotent: false, readonly: false, retry: RetryConfig { max_attempts: 2, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
 /// `CreateScheduleEntry`.
 #[rustfmt::skip]
 pub static CREATE_SCHEDULE_ENTRY: OperationMetadata = OperationMetadata { operation: "CreateScheduleEntry", idempotent: false, readonly: false, retry: RetryConfig { max_attempts: 2, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
@@ -233,6 +236,9 @@ pub static DESTROY_TIMESHEET_ENTRY: OperationMetadata = OperationMetadata { oper
 /// `DisableCardColumnOnHold`.
 #[rustfmt::skip]
 pub static DISABLE_CARD_COLUMN_ON_HOLD: OperationMetadata = OperationMetadata { operation: "DisableCardColumnOnHold", idempotent: true, readonly: false, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
+/// `DisableMyNotifications`.
+#[rustfmt::skip]
+pub static DISABLE_MY_NOTIFICATIONS: OperationMetadata = OperationMetadata { operation: "DisableMyNotifications", idempotent: true, readonly: false, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
 /// `DisableOutOfOffice`.
 #[rustfmt::skip]
 pub static DISABLE_OUT_OF_OFFICE: OperationMetadata = OperationMetadata { operation: "DisableOutOfOffice", idempotent: true, readonly: false, retry: RetryConfig { max_attempts: 2, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
@@ -245,6 +251,9 @@ pub static DISABLE_TOOL: OperationMetadata = OperationMetadata { operation: "Dis
 /// `EnableCardColumnOnHold`.
 #[rustfmt::skip]
 pub static ENABLE_CARD_COLUMN_ON_HOLD: OperationMetadata = OperationMetadata { operation: "EnableCardColumnOnHold", idempotent: true, readonly: false, retry: RetryConfig { max_attempts: 2, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
+/// `EnableMyNotifications`.
+#[rustfmt::skip]
+pub static ENABLE_MY_NOTIFICATIONS: OperationMetadata = OperationMetadata { operation: "EnableMyNotifications", idempotent: true, readonly: false, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
 /// `EnableOutOfOffice`.
 #[rustfmt::skip]
 pub static ENABLE_OUT_OF_OFFICE: OperationMetadata = OperationMetadata { operation: "EnableOutOfOffice", idempotent: false, readonly: false, retry: RetryConfig { max_attempts: 2, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
@@ -1050,6 +1059,7 @@ pub static OPERATIONS: &[&OperationMetadata] = &[
     &CREATE_PROJECT_FROM_TEMPLATE,
     &CREATE_QUESTION,
     &CREATE_RECORDING_BOOST,
+    &CREATE_REPLY,
     &CREATE_SCHEDULE_ENTRY,
     &CREATE_STREAM_TICKET,
     &CREATE_SUBTASK,
@@ -1089,10 +1099,12 @@ pub static OPERATIONS: &[&OperationMetadata] = &[
     &DESTROY_GAUGE_NEEDLE,
     &DESTROY_TIMESHEET_ENTRY,
     &DISABLE_CARD_COLUMN_ON_HOLD,
+    &DISABLE_MY_NOTIFICATIONS,
     &DISABLE_OUT_OF_OFFICE,
     &DISABLE_PROJECT_CLIENTS,
     &DISABLE_TOOL,
     &ENABLE_CARD_COLUMN_ON_HOLD,
+    &ENABLE_MY_NOTIFICATIONS,
     &ENABLE_OUT_OF_OFFICE,
     &ENABLE_PROJECT_CLIENTS,
     &ENABLE_TOOL,

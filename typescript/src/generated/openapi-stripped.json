@@ -12345,6 +12345,96 @@
         "x-basecamp-visibility": "internal"
       }
     },
+    "/internal/replies/{recordingId}.json": {
+      "post": {
+        "description": "Reply to a recording from its push notification. 204 even when nothing is made.\n\nInternal: what Basecamp's own apps call when a person answers a\nnotification without opening it. The notification carries this path as `reply_url`, without the `.json` the SDK\nsends; bc3 routes both spellings to the same action.\n\nWhat it makes depends on the recording: a message gets a new comment; a\ncomment gets a new comment on the recording it comments on; a Campfire or\nPing line gets a new line in the same chat, a plain line rather than a\nreply that quotes it. Any other recording gets nothing, and the answer is\nthe same. Answers `204 No Content` either way; nothing made is returned.\n\nThe recording is looked up in this account and must be one the caller can\nsee: `404` for one in another account, in a project the caller cannot see,\nor deleted. `403` for a line in an archived Ping. `401 Unauthorized` with\nno body, not 404, to a client bc3 does not trust; a personal access token\npasses. Each call makes something new, so it is not idempotent.",
+        "operationId": "CreateReply",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateReplyRequestContent"
+              }
+            }
+          },
+          "required": true
+        },
+        "parameters": [
+          {
+            "name": "recordingId",
+            "in": "path",
+            "description": "The recording the notification is about.",
+            "schema": {
+              "type": "integer",
+              "description": "The recording the notification is about.",
+              "format": "int64"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "CreateReply 204 response"
+          },
+          "401": {
+            "description": "BareUnauthorizedError 401 response"
+          },
+          "403": {
+            "description": "ForbiddenError 403 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenErrorResponseContent"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NotFoundError 404 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundErrorResponseContent"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RateLimitError 429 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitErrorResponseContent"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "InternalServerError 500 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Internal"
+        ],
+        "x-basecamp-retry": {
+          "maxAttempts": 2,
+          "baseDelayMs": 1000,
+          "backoff": "exponential",
+          "retryOn": [
+            429,
+            503
+          ]
+        },
+        "x-basecamp-visibility": "internal"
+      }
+    },
     "/lineup/markers.json": {
       "get": {
         "description": "List all lineup markers for the account",
@@ -14644,6 +14734,78 @@
       }
     },
     "/my/notifications.json": {
+      "delete": {
+        "description": "Turn the current user's notifications off until they turn them on again.\n\nEnableMyNotifications turns them on. Returns the settings, with `state`\n`off_by_choice`; a snooze in progress ends with it.\n\nNaturally idempotent: turning off notifications that are off changes\nnothing and answers the same settings. Answers `403` to a caller that is\nnot a user, an agent included.",
+        "operationId": "DisableMyNotifications",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "DisableMyNotifications 200 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DisableMyNotificationsResponseContent"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError 401 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorResponseContent"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ForbiddenError 403 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenErrorResponseContent"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RateLimitError 429 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitErrorResponseContent"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "InternalServerError 500 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "MyNotifications"
+        ],
+        "x-basecamp-idempotent": {
+          "natural": true
+        },
+        "x-basecamp-retry": {
+          "maxAttempts": 3,
+          "baseDelayMs": 1000,
+          "backoff": "exponential",
+          "retryOn": [
+            429,
+            503
+          ]
+        }
+      },
       "get": {
         "description": "Get the current user's notification settings: whether notifications are on,\nand how they are shown. The notifications themselves are GetMyNotifications.",
         "operationId": "GetMyNotificationSettings",
@@ -14703,6 +14865,78 @@
         "tags": [
           "MyNotifications"
         ],
+        "x-basecamp-retry": {
+          "maxAttempts": 3,
+          "baseDelayMs": 1000,
+          "backoff": "exponential",
+          "retryOn": [
+            429,
+            503
+          ]
+        }
+      },
+      "post": {
+        "description": "Turn the current user's notifications on. The answered `state` may still be off.\n\nEnds a snooze, or an off they chose with DisableMyNotifications, and\nreturns the settings. It changes nothing else, so the answered `state` is not always `on`: it is\n`off_by_schedule` outside the person's scheduled hours, and `off_de_facto`\nwhen their email, push and web notifications are each turned off.\nNaturally idempotent: turning on notifications that are on changes nothing\nand answers the same settings. Answers `403` to a caller that is not a\nuser, an agent included.",
+        "operationId": "EnableMyNotifications",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "EnableMyNotifications 200 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnableMyNotificationsResponseContent"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError 401 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorResponseContent"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ForbiddenError 403 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenErrorResponseContent"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RateLimitError 429 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitErrorResponseContent"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "InternalServerError 500 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "MyNotifications"
+        ],
+        "x-basecamp-idempotent": {
+          "natural": true
+        },
         "x-basecamp-retry": {
           "maxAttempts": 3,
           "baseDelayMs": 1000,
@@ -35298,6 +35532,18 @@
       "CreateRecordingBoostResponseContent": {
         "$ref": "#/components/schemas/Boost"
       },
+      "CreateReplyRequestContent": {
+        "type": "object",
+        "properties": {
+          "content": {
+            "type": "string",
+            "description": "The reply's text: the new comment's content, or the new chat line's."
+          }
+        },
+        "required": [
+          "content"
+        ]
+      },
       "CreateScheduleEntryRequestContent": {
         "type": "object",
         "properties": {
@@ -35997,6 +36243,9 @@
       "DisableCardColumnOnHoldResponseContent": {
         "$ref": "#/components/schemas/CardColumn"
       },
+      "DisableMyNotificationsResponseContent": {
+        "$ref": "#/components/schemas/NotificationSettings"
+      },
       "DisableProjectClientsResponseContent": {
         "$ref": "#/components/schemas/ProjectClientEnablement"
       },
@@ -36433,6 +36682,9 @@
       },
       "EnableCardColumnOnHoldResponseContent": {
         "$ref": "#/components/schemas/CardColumn"
+      },
+      "EnableMyNotificationsResponseContent": {
+        "$ref": "#/components/schemas/NotificationSettings"
       },
       "EnableOutOfOfficeRequestContent": {
         "type": "object",
