@@ -85,14 +85,8 @@ class TestListFolders:
 
         folder = _folders().list_folders()[0]
 
-        assert (
-            folder["gauges_url"]
-            == "https://3.basecampapi.com/12345/reports/gauges.json?bucket_ids=201%2C202"
-        )
-        assert (
-            folder["gauges_app_url"]
-            == "https://3.basecamp.com/12345/reports/gauges?bucket_ids=201%2C202"
-        )
+        assert folder["gauges_url"] == "https://3.basecampapi.com/12345/reports/gauges.json?bucket_ids=201%2C202"
+        assert folder["gauges_app_url"] == "https://3.basecamp.com/12345/reports/gauges?bucket_ids=201%2C202"
 
     @respx.mock
     def test_decodes_the_always_present_nullable_fields(self):

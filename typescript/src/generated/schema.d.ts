@@ -7260,7 +7260,7 @@ export interface components {
              *     `null` both mean there is no page to open. Last in the shape so Kotlin's
              *     positional constructor arguments keep their places.
              */
-            gauges_app_url?: string;
+            gauges_app_url?: string | null;
         };
         /**
          * @description One folder plus the projects grouped inside it, as get/create/update return it.
@@ -7310,7 +7310,7 @@ export interface components {
              * @description The same gauges as gauges_url, as a web page (Mission Control); `null`
              *     when `gauges_url` is. Optional and last (see Folder.gauges_app_url).
              */
-            gauges_app_url?: string;
+            gauges_app_url?: string | null;
         };
         ForbiddenErrorResponseContent: {
             error: string;

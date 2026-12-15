@@ -838,8 +838,7 @@ async fn folders_carry_both_gauges_links() {
         });
         if gauged {
             folder["gauges_url"] =
-                "https://3.basecampapi.com/999/reports/gauges.json?bucket_ids=2085958499"
-                    .into();
+                "https://3.basecampapi.com/999/reports/gauges.json?bucket_ids=2085958499".into();
             folder["gauges_app_url"] =
                 "https://3.basecamp.com/999/reports/gauges?bucket_ids=2085958499".into();
         }

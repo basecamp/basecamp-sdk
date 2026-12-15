@@ -1295,7 +1295,7 @@ class Folder(TypedDict):
     bucket_ids: list[int]
     color: str | None
     created_at: DateTimeString
-    gauges_app_url: NotRequired[str]
+    gauges_app_url: NotRequired[Optional[str]]
     gauges_url: str | None
     id: int
     image_url: str | None
@@ -1311,7 +1311,7 @@ class FolderWithProjects(TypedDict):
     bucket_ids: list[int]
     color: str | None
     created_at: DateTimeString
-    gauges_app_url: NotRequired[str]
+    gauges_app_url: NotRequired[Optional[str]]
     gauges_url: str | None
     id: int
     image_url: str | None

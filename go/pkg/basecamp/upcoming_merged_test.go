@@ -95,8 +95,11 @@ func upcomingMergedServer(t *testing.T, status int, body []byte) (*ReportsServic
 	return svc, &requests
 }
 
-func assertOneWindowRead(t *testing.T, requests []upcomingRequest, path, start, end string) {
+// assertOneWindowRead holds a test to one GET of path over June 2026, the
+// window every merged test reads.
+func assertOneWindowRead(t *testing.T, requests []upcomingRequest, path string) {
 	t.Helper()
+	const start, end = "2026-06-01", "2026-06-30"
 	if len(requests) != 1 {
 		t.Fatalf("expected exactly one request, got %d", len(requests))
 	}
@@ -119,7 +122,7 @@ func TestUpcomingScheduleMerged_MergesInUpcomingFirstOrder(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	assertOneWindowRead(t, *requests, "/99999/reports/schedules/upcoming.json", "2026-06-01", "2026-06-30")
+	assertOneWindowRead(t, *requests, "/99999/reports/schedules/upcoming.json")
 
 	// 60 is all-day on the window's first day; 700's -02:00 start is 01:00Z on
 	// June 1; 250's +02:00 start (09:00Z) precedes 300's 10:00Z though its text
@@ -141,7 +144,7 @@ func TestMyUpcomingScheduleMerged_MergesTheCallersSchedule(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	assertOneWindowRead(t, *requests, "/99999/my/schedules/upcoming.json", "2026-06-01", "2026-06-30")
+	assertOneWindowRead(t, *requests, "/99999/my/schedules/upcoming.json")
 	if got := mergedOrder(result); got != "800/1,800/2" {
 		t.Errorf("order = %s, want 800/1,800/2", got)
 	}
@@ -347,7 +350,7 @@ func TestUpcomingScheduleMerged_OrdersInTheCallersZone(t *testing.T) {
 			// The zone, when given, is sent as time_zone so bc3 bounds the
 			// window at its midnights; with none the read carries the window
 			// alone.
-			assertOneWindowRead(t, *requests, "/99999/reports/schedules/upcoming.json", "2026-06-01", "2026-06-30")
+			assertOneWindowRead(t, *requests, "/99999/reports/schedules/upcoming.json")
 			query := (*requests)[0].query
 			if got := query["time_zone"]; !slices.Equal(got, tc.sent) {
 				t.Errorf("time_zone sent = %v, want %v", got, tc.sent)
@@ -366,7 +369,7 @@ func TestMyUpcomingScheduleMerged_SendsTheCallersZone(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	assertOneWindowRead(t, *requests, "/99999/my/schedules/upcoming.json", "2026-06-01", "2026-06-30")
+	assertOneWindowRead(t, *requests, "/99999/my/schedules/upcoming.json")
 	if got := (*requests)[0].query["time_zone"]; !slices.Equal(got, []string{"Europe/Berlin"}) {
 		t.Errorf("time_zone sent = %v, want [Europe/Berlin]", got)
 	}
