@@ -1250,6 +1250,10 @@ class OperationMapper
       @account.my_notifications.get_my_notification_settings
     when "UpdateMyNotificationSettings"
       @account.my_notifications.update_my_notification_settings(sort_pings_first: body["sort_pings_first"])
+    when "EnableMyNotifications"
+      @account.my_notifications.enable_my_notifications
+    when "DisableMyNotifications"
+      @account.my_notifications.disable_my_notifications
     when "GetNavigationPings"
       @account.internal.get_navigation_pings
     when "GetNavigationAssignments"
@@ -1262,6 +1266,8 @@ class OperationMapper
       @account.internal.update_device(device_id: path_params["deviceId"], token: body["token"])
     when "DeleteDevice"
       @account.internal.delete_device(device_id: path_params["deviceId"])
+    when "CreateReply"
+      @account.internal.create_reply(recording_id: path_params["recordingId"], content: body["content"])
     when "ListProjectsDirectory"
       @account.projects.list_projects_directory.to_a
     when "GetHome"

@@ -128,6 +128,23 @@ sdk_routes_absent_from_bc3_docs:
       (test/api/my/notifications_controller_api_test.rb) covers it.
 
   - method: POST
+    path: /my/notifications
+    reason: >-
+      EnableMyNotifications. Same route, controller, view and registry entry as
+      the GET above: My::NotificationsController#create calls `on!` and renders
+      the same show view for JSON. Its API test covers only GET and PUT; bc3's
+      "enable notifications" (test/controllers/my/notifications_controller_test.rb)
+      drives this action, and serves_api_requests puts it on the API host.
+
+  - method: DELETE
+    path: /my/notifications
+    reason: >-
+      DisableMyNotifications. Same route, controller, view and registry entry as
+      the GET above: My::NotificationsController#destroy calls `off!` and renders
+      the same show view for JSON; bc3's "disable notifications"
+      (test/controllers/my/notifications_controller_test.rb) drives it.
+
+  - method: POST
     path: /attachments/direct_uploads
     reason: >-
       CreateDirectUpload. Drawn in bc3 at config/routes.rb:1491 (post
@@ -463,6 +480,19 @@ sdk_routes_absent_from_bc3_docs:
       drives it on the API host (api_env). First-party only, so doc/api is silent
       on purpose and will stay silent: this entry is permanent, not a repin
       countdown.
+
+  # Direct reply from a push notification: the path is the reply_url bc3's
+  # notifiers put in the push payload.
+  - method: POST
+    path: /internal/replies/:id
+    reason: >-
+      CreateReply (internal). Served at and before the revision spec/api-provenance.json
+      pins: `post "replies/:id" => "replies#create", as: :reply` in the internal
+      namespace of config/routes.rb draws it, and Internal::RepliesController
+      declares serves_api_requests and ensure_trusted_oauth_client;
+      test/controllers/internal/replies_controller_test.rb drives it on the API
+      host (api_env). First-party only, so doc/api is silent on purpose and will
+      stay silent: this entry is permanent, not a repin countdown.
 
 # ---------------------------------------------------------------------------
 # Known-defective SDK routes — bc3 does NOT serve these, and we know it.

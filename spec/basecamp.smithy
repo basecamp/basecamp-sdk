@@ -371,6 +371,7 @@ service Basecamp {
     GetDevice,
     UpdateDevice,
     DeleteDevice,
+    CreateReply,
 
     // Batch 15b - Everything Aggregates (flat family)
     GetEverythingMessages,
@@ -413,6 +414,8 @@ service Basecamp {
     MarkReadableRead,
     GetMyNotificationSettings,
     UpdateMyNotificationSettings,
+    EnableMyNotifications,
+    DisableMyNotifications,
     StarBucket,
     UnstarBucket,
 
@@ -15797,6 +15800,57 @@ structure Device {
   updated_at: ISO8601Timestamp
 }
 
+// ----- Push direct reply (internal) -----
+//
+// bc3's Internal::RepliesController, on the API host. It gates as the device
+// operations do, with ensure_trusted_oauth_client: a token from an OAuth
+// client bc3 does not trust and a browser session are answered 401 with no
+// body (BareUnauthorizedError); a personal access token passes.
+
+/// Reply to a recording from its push notification. 204 even when nothing is made.
+///
+/// Internal: what Basecamp's own apps call when a person answers a
+/// notification without opening it. The notification carries this path as `reply_url`, without the `.json` the SDK
+/// sends; bc3 routes both spellings to the same action.
+///
+/// What it makes depends on the recording: a message gets a new comment; a
+/// comment gets a new comment on the recording it comments on; a Campfire or
+/// Ping line gets a new line in the same chat, a plain line rather than a
+/// reply that quotes it. Any other recording gets nothing, and the answer is
+/// the same. Answers `204 No Content` either way; nothing made is returned.
+///
+/// The recording is looked up in this account and must be one the caller can
+/// see: `404` for one in another account, in a project the caller cannot see,
+/// or deleted. `403` for a line in an archived Ping. `401 Unauthorized` with
+/// no body, not 404, to a client bc3 does not trust; a personal access token
+/// passes. Each call makes something new, so it is not idempotent.
+@basecampVisibility("internal")
+@basecampRetry(maxAttempts: 2, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
+@http(method: "POST", uri: "/{accountId}/internal/replies/{recordingId}", code: 204)
+operation CreateReply {
+  input: CreateReplyInput
+  output: CreateReplyOutput
+  errors: [NotFoundError, BareUnauthorizedError, ForbiddenError, RateLimitError, InternalServerError]
+}
+
+structure CreateReplyInput {
+  @required
+  @httpLabel
+  accountId: AccountId
+
+  /// The recording the notification is about.
+  @required
+  @httpLabel
+  recordingId: RecordingId
+
+  /// The reply's text: the new comment's content, or the new chat line's.
+  @required
+  content: String
+}
+
+structure CreateReplyOutput {}
+
+
 // =============================================================================
 // BATCH 16 - My Notifications
 // =============================================================================
@@ -16583,6 +16637,64 @@ structure UpdateMyNotificationSettingsInput {
 }
 
 structure UpdateMyNotificationSettingsOutput {
+
+  settings: NotificationSettings
+}
+
+/// Turn the current user's notifications on. The answered `state` may still be off.
+///
+/// Ends a snooze, or an off they chose with DisableMyNotifications, and
+/// returns the settings. It changes nothing else, so the answered `state` is not always `on`: it is
+/// `off_by_schedule` outside the person's scheduled hours, and `off_de_facto`
+/// when their email, push and web notifications are each turned off.
+/// Naturally idempotent: turning on notifications that are on changes nothing
+/// and answers the same settings. Answers `403` to a caller that is not a
+/// user, an agent included.
+@basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
+@basecampIdempotent(natural: true)
+@http(method: "POST", uri: "/{accountId}/my/notifications.json")
+operation EnableMyNotifications {
+  input: EnableMyNotificationsInput
+  output: EnableMyNotificationsOutput
+  errors: [UnauthorizedError, ForbiddenError, RateLimitError, InternalServerError]
+}
+
+structure EnableMyNotificationsInput {
+  @required
+  @httpLabel
+  accountId: AccountId
+}
+
+structure EnableMyNotificationsOutput {
+
+  settings: NotificationSettings
+}
+
+/// Turn the current user's notifications off until they turn them on again.
+///
+/// EnableMyNotifications turns them on. Returns the settings, with `state`
+/// `off_by_choice`; a snooze in progress ends with it.
+///
+/// Naturally idempotent: turning off notifications that are off changes
+/// nothing and answers the same settings. Answers `403` to a caller that is
+/// not a user, an agent included.
+@idempotent
+@basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
+@basecampIdempotent(natural: true)
+@http(method: "DELETE", uri: "/{accountId}/my/notifications.json", code: 200)
+operation DisableMyNotifications {
+  input: DisableMyNotificationsInput
+  output: DisableMyNotificationsOutput
+  errors: [UnauthorizedError, ForbiddenError, RateLimitError, InternalServerError]
+}
+
+structure DisableMyNotificationsInput {
+  @required
+  @httpLabel
+  accountId: AccountId
+}
+
+structure DisableMyNotificationsOutput {
 
   settings: NotificationSettings
 }

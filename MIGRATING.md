@@ -56,6 +56,8 @@ hop 1, a plain-http signed storage URL is refused with a `usage` error before
 it is sent, unless its host is localhost-class. A plain-http hop 1 may still go
 to a listed development host. Rust already did this.
 
+# v0.54.0
+
 ### The upcoming schedule's window in your zone, and a folder's gauges as a web page
 
 **The merged upcoming schedule now sends its zone.** `upcomingMerged` and
@@ -93,6 +95,31 @@ Mission Control, for a person to open. **If you open `gauges_url` in a browser
 or web view, open `gauges_app_url` instead.** It is optional, last in `Folder` and `FolderWithProjects`, and null
 when `gauges_url` is. Additive: in Go, only an unkeyed literal of
 `basecamp.Folder` or `basecamp.FolderWithProjects` needs the new field.
+
+### Turning notifications on and off, and replying from a push notification
+
+New in every SDK, and additive.
+
+`EnableMyNotifications` and `DisableMyNotifications`, on the my-notifications
+service beside the settings read and update, turn the current user's
+notifications on and off and return the settings. Turning on ends a snooze or
+an off by choice, and changes nothing else: outside the person's scheduled
+hours the answered `state` is `off_by_schedule`. Turning off answers
+`off_by_choice`. Both are safe to repeat.
+
+`CreateReply`, on the internal service (first-party clients only), is the
+reply a person sends from a push notification's `reply_url`: a comment on a
+message, a comment beside a comment, or a new line in a Campfire or Ping. It
+answers `204` and returns nothing it made, and it is not retried once sent.
+
+| SDK | Turn on / off | Reply from a notification |
+|-----|---------------|---------------------------|
+| Go | `MyNotifications().Enable(ctx)` / `Disable(ctx)` | `Internal().CreateReply(ctx, recordingID, content)` |
+| TypeScript | `myNotifications.enableMyNotifications()` / `disableMyNotifications()` | `internal.createReply(recordingId, { content })` |
+| Ruby, Python | `my_notifications.enable_my_notifications` / `disable_my_notifications` | `internal.create_reply(recording_id: …, content: …)` |
+| Kotlin | `myNotifications.enableMyNotifications()` / `disableMyNotifications()` | `internal.createReply(recordingId, CreateReplyBody(content))` |
+| Swift | `myNotifications.enableMyNotifications()` / `disableMyNotifications()` | `internal.createReply(recordingId:req:)` |
+| Rust | `my_notifications().enable_my_notifications()` / `disable_my_notifications()` | `internal().create_reply(recording_id, &CreateReplyRequestContent::new(content))` |
 
 # v0.53.0
 

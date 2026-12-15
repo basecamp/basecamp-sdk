@@ -16,6 +16,15 @@ module Basecamp
         end
       end
 
+      # Turn the current user's notifications on. The answered `state` may still be off.
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
+      # @return [Hash] response data
+      def enable_my_notifications(request_options: nil)
+        with_operation(service: "mynotifications", operation: "enable_my_notifications", is_mutation: true) do
+          http_post("/my/notifications.json", operation: "EnableMyNotifications", request_options: request_options).json(operation: "EnableMyNotifications")
+        end
+      end
+
       # Choose whether Pings come first among the current user's notifications.
       # @param sort_pings_first [Boolean] Whether Pings sort above other notifications.
       # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
@@ -23,6 +32,15 @@ module Basecamp
       def update_my_notification_settings(sort_pings_first:, request_options: nil)
         with_operation(service: "mynotifications", operation: "update_my_notification_settings", is_mutation: true) do
           http_put("/my/notifications.json", body: compact_params(sort_pings_first: sort_pings_first), operation: "UpdateMyNotificationSettings", request_options: request_options).json(operation: "UpdateMyNotificationSettings")
+        end
+      end
+
+      # Turn the current user's notifications off until they turn them on again.
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
+      # @return [Hash] response data
+      def disable_my_notifications(request_options: nil)
+        with_operation(service: "mynotifications", operation: "disable_my_notifications", is_mutation: true) do
+          http_delete("/my/notifications.json", operation: "DisableMyNotifications", request_options: request_options).json(operation: "DisableMyNotifications")
         end
       end
 

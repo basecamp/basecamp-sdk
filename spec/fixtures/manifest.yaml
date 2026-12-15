@@ -428,6 +428,16 @@ targets:
     fixture: my_notifications/settings_snoozed.json
     pointer: ""
     schema: NotificationSettings
+  - id: my-notification-settings-enable
+    operation: EnableMyNotifications
+    fixture: my_notifications/settings.json
+  - id: my-notification-settings-disable
+    operation: DisableMyNotifications
+    fixture: my_notifications/settings_off.json
+  - id: my-notification-settings-off
+    fixture: my_notifications/settings_off.json
+    pointer: ""
+    schema: NotificationSettings
   # The upcoming-schedule report renders BC3's reduced calendar partials, not the
   # per-resource ones, so it has its own shape family (#635). An operation entry
   # validates the WHOLE envelope, which is the point: the fabricated bodies the

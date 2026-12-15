@@ -188,4 +188,19 @@ class InternalServiceTest < Minitest::Test
 
     assert_raises(Basecamp::NotFoundError) { @account.internal.delete_device(device_id: 1069479901) }
   end
+
+  def test_create_reply_posts_the_content
+    stub = stub_request(:post, "#{BASE_URL}/12345/internal/replies/1069479400.json")
+      .with(body: { "content" => "On my way" })
+      .to_return(status: 204, body: "")
+
+    assert_nil @account.internal.create_reply(recording_id: 1069479400, content: "On my way")
+    assert_requested stub, times: 1
+  end
+
+  def test_create_reply_forbidden_in_an_archived_ping
+    stub_request(:post, "#{BASE_URL}/12345/internal/replies/1069479400.json").to_return(status: 403, body: "")
+
+    assert_raises(Basecamp::ForbiddenError) { @account.internal.create_reply(recording_id: 1069479400, content: "Still here?") }
+  end
 end

@@ -3564,6 +3564,51 @@
     ]
   },
   {
+    "name": "CreateReply posts the content to /internal/replies/{recordingId}.json and accepts 204",
+    "description": "Verifies the internal push reply posts {content} to the recording's reply path and accepts the 204 with no body bc3 answers: the action renders nothing.",
+    "operation": "CreateReply",
+    "method": "POST",
+    "path": "/internal/replies/{recordingId}.json",
+    "pathParams": {
+      "recordingId": 1069479400
+    },
+    "requestBody": {
+      "content": "On my way"
+    },
+    "mockResponses": [
+      {
+        "status": 204
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestPath",
+        "expected": "/999/internal/replies/1069479400.json"
+      },
+      {
+        "type": "requestMethod",
+        "expected": "POST"
+      },
+      {
+        "type": "requestCount",
+        "expected": 1
+      },
+      {
+        "type": "requestBody",
+        "path": "content",
+        "expected": "On my way"
+      },
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "path",
+      "internal",
+      "replies"
+    ]
+  },
+  {
     "name": "ListProjectsDirectory constructs /projects/directory.json",
     "description": "Verifies ListProjectsDirectory constructs /projects/directory.json. The entry is the directory projection, not Project: color is present-but-null (required-nullable) and can_join is set, pinning the decode in every SDK. No Link header, so one page.",
     "operation": "ListProjectsDirectory",
@@ -4614,6 +4659,84 @@
         "type": "requestBody",
         "path": "sort_pings_first",
         "expected": false
+      },
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "path",
+      "my-notifications"
+    ]
+  },
+  {
+    "name": "EnableMyNotifications posts to /my/notifications.json and decodes the settings",
+    "description": "Verifies turning notifications on posts with no body to the settings resource, not the feed at /my/readings.json, and decodes the settings bc3 answers with, here off_by_schedule: turning on outside the person's schedule leaves them off.",
+    "operation": "EnableMyNotifications",
+    "method": "POST",
+    "path": "/my/notifications.json",
+    "mockResponses": [
+      {
+        "status": 200,
+        "body": {
+          "state": "off_by_schedule",
+          "hide_badge_counts": false,
+          "sort_pings_first": true,
+          "refresh_in": 3600,
+          "refresh_at": "2026-12-16T08:00:00.000Z"
+        }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestPath",
+        "expected": "/999/my/notifications.json"
+      },
+      {
+        "type": "requestMethod",
+        "expected": "POST"
+      },
+      {
+        "type": "requestCount",
+        "expected": 1
+      },
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "path",
+      "my-notifications"
+    ]
+  },
+  {
+    "name": "DisableMyNotifications deletes /my/notifications.json and decodes the 200 body",
+    "description": "Verifies turning notifications off sends DELETE to the settings resource and decodes the settings bc3 answers with a 200, where most DELETEs answer 204 with no body.",
+    "operation": "DisableMyNotifications",
+    "method": "DELETE",
+    "path": "/my/notifications.json",
+    "mockResponses": [
+      {
+        "status": 200,
+        "body": {
+          "state": "off_by_choice",
+          "hide_badge_counts": false,
+          "sort_pings_first": false
+        }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestPath",
+        "expected": "/999/my/notifications.json"
+      },
+      {
+        "type": "requestMethod",
+        "expected": "DELETE"
+      },
+      {
+        "type": "requestCount",
+        "expected": 1
       },
       {
         "type": "noError"

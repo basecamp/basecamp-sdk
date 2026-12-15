@@ -428,3 +428,45 @@ func TestInternalService_DeleteDeviceNotFound(t *testing.T) {
 		t.Fatalf("err = %v, want not found", err)
 	}
 }
+
+func TestInternalService_CreateReply(t *testing.T) {
+	var gotMethod, gotPath string
+	var sent map[string]any
+	svc := testInternalServer(t, func(w http.ResponseWriter, r *http.Request) {
+		gotMethod, gotPath = r.Method, r.URL.Path
+		_ = json.NewDecoder(r.Body).Decode(&sent)
+		w.WriteHeader(http.StatusNoContent)
+	})
+
+	if err := svc.CreateReply(context.Background(), 1069479400, "On my way"); err != nil {
+		t.Fatalf("CreateReply: %v", err)
+	}
+	if gotMethod != http.MethodPost || gotPath != "/99999/internal/replies/1069479400.json" {
+		t.Errorf("sent %s %s", gotMethod, gotPath)
+	}
+	if len(sent) != 1 || sent["content"] != "On my way" {
+		t.Errorf("body = %v", sent)
+	}
+}
+
+func TestInternalService_CreateReplyRequiresContent(t *testing.T) {
+	svc := testInternalServer(t, func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("sent a request: %s %s", r.Method, r.URL.Path)
+	})
+	err := svc.CreateReply(context.Background(), 1069479400, "")
+	var apiErr *Error
+	if !errors.As(err, &apiErr) || apiErr.Code != CodeUsage {
+		t.Fatalf("err = %v, want a usage error", err)
+	}
+}
+
+func TestInternalService_CreateReplyForbiddenInAnArchivedPing(t *testing.T) {
+	svc := testInternalServer(t, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+	})
+	err := svc.CreateReply(context.Background(), 1069479400, "Still here?")
+	var apiErr *Error
+	if !errors.As(err, &apiErr) || apiErr.HTTPStatus != http.StatusForbidden {
+		t.Fatalf("err = %v, want a 403", err)
+	}
+}

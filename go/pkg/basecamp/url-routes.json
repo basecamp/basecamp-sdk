@@ -1505,6 +1505,23 @@
       }
     },
     {
+      "pattern": "/{accountId}/internal/replies/{recordingId}",
+      "resource": "Internal",
+      "operations": {
+        "POST": "CreateReply"
+      },
+      "params": {
+        "accountId": {
+          "role": "account",
+          "type": "string"
+        },
+        "recordingId": {
+          "role": "recording",
+          "type": "int64"
+        }
+      }
+    },
+    {
       "pattern": "/{accountId}/lineup/markers",
       "resource": "Lineup",
       "operations": {
@@ -1794,7 +1811,9 @@
       "pattern": "/{accountId}/my/notifications",
       "resource": "MyNotifications",
       "operations": {
+        "DELETE": "DisableMyNotifications",
         "GET": "GetMyNotificationSettings",
+        "POST": "EnableMyNotifications",
         "PUT": "UpdateMyNotificationSettings"
       },
       "params": {

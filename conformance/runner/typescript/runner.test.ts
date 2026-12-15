@@ -1965,6 +1965,14 @@ async function executeOperation(
         });
         break;
 
+      case "EnableMyNotifications":
+        await client.myNotifications.enableMyNotifications();
+        break;
+
+      case "DisableMyNotifications":
+        await client.myNotifications.disableMyNotifications();
+        break;
+
       case "GetNavigationPings":
         await client.internal.navigationPings();
         break;
@@ -1992,6 +2000,10 @@ async function executeOperation(
 
       case "DeleteDevice":
         await client.internal.deleteDevice(Number(params.deviceId));
+        break;
+
+      case "CreateReply":
+        await client.internal.createReply(Number(params.recordingId), { content: String(body.content) });
         break;
 
       case "ListProjectsDirectory":

@@ -2898,6 +2898,16 @@ private suspend fun dispatchOperation(tc: TestCase, account: AccountClient): Dis
             DispatchResult()
         }
 
+        "EnableMyNotifications" -> {
+            account.myNotifications.enableMyNotifications()
+            DispatchResult()
+        }
+
+        "DisableMyNotifications" -> {
+            account.myNotifications.disableMyNotifications()
+            DispatchResult()
+        }
+
         "GetNavigationPings" -> {
             account.internal.navigationPings()
             DispatchResult()
@@ -2935,6 +2945,14 @@ private suspend fun dispatchOperation(tc: TestCase, account: AccountClient): Dis
 
         "DeleteDevice" -> {
             account.internal.deleteDevice(tc.pathParams.longParam("deviceId"))
+            DispatchResult()
+        }
+
+        "CreateReply" -> {
+            account.internal.createReply(
+                tc.pathParams.longParam("recordingId"),
+                CreateReplyBody(content = tc.requestBody.stringParam("content")),
+            )
             DispatchResult()
         }
 

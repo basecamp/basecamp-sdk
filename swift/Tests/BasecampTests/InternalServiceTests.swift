@@ -229,4 +229,26 @@ final class InternalServiceTests: XCTestCase {
             guard case .notFound = error else { return XCTFail("Expected .notFound, got \(error)") }
         }
     }
+
+    func testCreateReplyPostsTheContent() async throws {
+        let transport = MockTransport(statusCode: 204, data: Data())
+        let account = makeTestAccountClient(transport: transport)
+
+        try await account.internal.createReply(recordingId: 1069479400, req: CreateReplyRequest(content: "On my way"))
+
+        XCTAssertEqual(transport.lastRequest?.request.httpMethod, "POST")
+        XCTAssertEqual(url(transport)?.path, "/999999999/internal/replies/1069479400.json")
+        XCTAssertEqual(try sentJSON(transport) as? [String: String], ["content": "On my way"])
+    }
+
+    func testCreateReplyForbiddenInAnArchivedPing() async throws {
+        let account = makeTestAccountClient(transport: MockTransport(statusCode: 403, data: Data()))
+
+        do {
+            try await account.internal.createReply(recordingId: 1069479400, req: CreateReplyRequest(content: "Still here?"))
+            XCTFail("Expected error")
+        } catch let error as BasecampError {
+            guard case .forbidden = error else { return XCTFail("Expected .forbidden, got \(error)") }
+        }
+    }
 }

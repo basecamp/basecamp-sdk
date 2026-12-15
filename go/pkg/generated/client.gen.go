@@ -1755,6 +1755,12 @@ type CreateRecordingBoostRequestContent struct {
 // CreateRecordingBoostResponseContent defines model for CreateRecordingBoostResponseContent.
 type CreateRecordingBoostResponseContent = Boost
 
+// CreateReplyRequestContent defines model for CreateReplyRequestContent.
+type CreateReplyRequestContent struct {
+	// Content The reply's text: the new comment's content, or the new chat line's.
+	Content string `json:"content"`
+}
+
 // CreateScheduleEntryRequestContent defines model for CreateScheduleEntryRequestContent.
 type CreateScheduleEntryRequestContent struct {
 	AllDay      *bool   `json:"all_day,omitempty"`
@@ -2268,6 +2274,9 @@ type DirectUploadTarget struct {
 // DisableCardColumnOnHoldResponseContent defines model for DisableCardColumnOnHoldResponseContent.
 type DisableCardColumnOnHoldResponseContent = CardColumn
 
+// DisableMyNotificationsResponseContent The current user's notification settings.
+type DisableMyNotificationsResponseContent = NotificationSettings
+
 // DisableProjectClientsResponseContent The project's client-enablement state after a toggle.
 type DisableProjectClientsResponseContent = ProjectClientEnablement
 
@@ -2447,6 +2456,9 @@ type EmbedStatus string
 
 // EnableCardColumnOnHoldResponseContent defines model for EnableCardColumnOnHoldResponseContent.
 type EnableCardColumnOnHoldResponseContent = CardColumn
+
+// EnableMyNotificationsResponseContent The current user's notification settings.
+type EnableMyNotificationsResponseContent = NotificationSettings
 
 // EnableOutOfOfficeRequestContent defines model for EnableOutOfOfficeRequestContent.
 type EnableOutOfOfficeRequestContent struct {
@@ -8795,6 +8807,9 @@ type CreateDeviceJSONRequestBody = CreateDeviceRequestContent
 // UpdateDeviceJSONRequestBody defines body for UpdateDevice for application/json ContentType.
 type UpdateDeviceJSONRequestBody = UpdateDeviceRequestContent
 
+// CreateReplyJSONRequestBody defines body for CreateReply for application/json ContentType.
+type CreateReplyJSONRequestBody = CreateReplyRequestContent
+
 // CreateLineupMarkerJSONRequestBody defines body for CreateLineupMarker for application/json ContentType.
 type CreateLineupMarkerJSONRequestBody = CreateLineupMarkerRequestContent
 
@@ -10152,6 +10167,11 @@ type ClientInterface interface {
 
 	UpdateDevice(ctx context.Context, accountId string, deviceId int64, body UpdateDeviceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// CreateReplyWithBody request with any body
+	CreateReplyWithBody(ctx context.Context, accountId string, recordingId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	CreateReply(ctx context.Context, accountId string, recordingId int64, body CreateReplyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListLineupMarkers request
 	ListLineupMarkers(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -10246,8 +10266,14 @@ type ClientInterface interface {
 
 	UpdateMyNote(ctx context.Context, accountId string, body UpdateMyNoteJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// DisableMyNotifications request
+	DisableMyNotifications(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetMyNotificationSettings request
 	GetMyNotificationSettings(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// EnableMyNotifications request
+	EnableMyNotifications(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// UpdateMyNotificationSettingsWithBody request with any body
 	UpdateMyNotificationSettingsWithBody(ctx context.Context, accountId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -12862,6 +12888,38 @@ func (c *Client) UpdateDevice(ctx context.Context, accountId string, deviceId in
 
 }
 
+// CreateReplyWithBody executes the CreateReply operation.
+
+func (c *Client) CreateReplyWithBody(ctx context.Context, accountId string, recordingId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+
+	req, err := NewCreateReplyRequestWithBody(c.Server, accountId, recordingId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	ctx = withOperation(ctx, "CreateReply", false)
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+
+}
+
+func (c *Client) CreateReply(ctx context.Context, accountId string, recordingId int64, body CreateReplyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+
+	req, err := NewCreateReplyRequest(c.Server, accountId, recordingId, body)
+	if err != nil {
+		return nil, err
+	}
+	ctx = withOperation(ctx, "CreateReply", false)
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+
+}
+
 // ListLineupMarkers is marked as idempotent and will be retried on transient failures.
 
 func (c *Client) ListLineupMarkers(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -13200,6 +13258,16 @@ func (c *Client) UpdateMyNote(ctx context.Context, accountId string, body Update
 
 }
 
+// DisableMyNotifications is marked as idempotent and will be retried on transient failures.
+
+func (c *Client) DisableMyNotifications(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewDisableMyNotificationsRequest(c.Server, accountId)
+	}, true, "DisableMyNotifications", reqEditors...)
+
+}
+
 // GetMyNotificationSettings is marked as idempotent and will be retried on transient failures.
 
 func (c *Client) GetMyNotificationSettings(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -13207,6 +13275,16 @@ func (c *Client) GetMyNotificationSettings(ctx context.Context, accountId string
 	return c.doWithRetry(ctx, func() (*http.Request, error) {
 		return NewGetMyNotificationSettingsRequest(c.Server, accountId)
 	}, true, "GetMyNotificationSettings", reqEditors...)
+
+}
+
+// EnableMyNotifications is marked as idempotent and will be retried on transient failures.
+
+func (c *Client) EnableMyNotifications(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewEnableMyNotificationsRequest(c.Server, accountId)
+	}, true, "EnableMyNotifications", reqEditors...)
 
 }
 
@@ -22892,6 +22970,60 @@ func NewUpdateDeviceRequestWithBody(server string, accountId string, deviceId in
 	return req, nil
 }
 
+// NewCreateReplyRequest calls the generic CreateReply builder with application/json body
+func NewCreateReplyRequest(server string, accountId string, recordingId int64, body CreateReplyJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateReplyRequestWithBody(server, accountId, recordingId, "application/json", bodyReader)
+}
+
+// NewCreateReplyRequestWithBody generates requests for CreateReply with any type of body
+func NewCreateReplyRequestWithBody(server string, accountId string, recordingId int64, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "accountId", runtime.ParamLocationPath, accountId)
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithLocation("simple", false, "recordingId", runtime.ParamLocationPath, recordingId)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/%s/internal/replies/%s.json", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewListLineupMarkersRequest generates requests for ListLineupMarkers
 func NewListLineupMarkersRequest(server string, accountId string) (*http.Request, error) {
 	var err error
@@ -24119,6 +24251,40 @@ func NewUpdateMyNoteRequestWithBody(server string, accountId string, contentType
 	return req, nil
 }
 
+// NewDisableMyNotificationsRequest generates requests for DisableMyNotifications
+func NewDisableMyNotificationsRequest(server string, accountId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "accountId", runtime.ParamLocationPath, accountId)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/%s/my/notifications.json", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("DELETE", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewGetMyNotificationSettingsRequest generates requests for GetMyNotificationSettings
 func NewGetMyNotificationSettingsRequest(server string, accountId string) (*http.Request, error) {
 	var err error
@@ -24146,6 +24312,40 @@ func NewGetMyNotificationSettingsRequest(server string, accountId string) (*http
 	}
 
 	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewEnableMyNotificationsRequest generates requests for EnableMyNotifications
+func NewEnableMyNotificationsRequest(server string, accountId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "accountId", runtime.ParamLocationPath, accountId)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/%s/my/notifications.json", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -34701,6 +34901,7 @@ var operationMetadata = map[string]OperationMetadata{
 	"DeleteDevice":                       {Idempotent: true, HasSensitiveParams: false},
 	"GetDevice":                          {Idempotent: true, HasSensitiveParams: false},
 	"UpdateDevice":                       {Idempotent: true, HasSensitiveParams: false},
+	"CreateReply":                        {Idempotent: false, HasSensitiveParams: false},
 	"ListLineupMarkers":                  {Idempotent: true, HasSensitiveParams: false},
 	"CreateLineupMarker":                 {Idempotent: false, HasSensitiveParams: false},
 	"DeleteLineupMarker":                 {Idempotent: true, HasSensitiveParams: false},
@@ -34728,7 +34929,9 @@ var operationMetadata = map[string]OperationMetadata{
 	"GetNavigationPings":                 {Idempotent: true, HasSensitiveParams: false},
 	"GetMyNote":                          {Idempotent: true, HasSensitiveParams: false},
 	"UpdateMyNote":                       {Idempotent: true, HasSensitiveParams: false},
+	"DisableMyNotifications":             {Idempotent: true, HasSensitiveParams: false},
 	"GetMyNotificationSettings":          {Idempotent: true, HasSensitiveParams: false},
+	"EnableMyNotifications":              {Idempotent: true, HasSensitiveParams: false},
 	"UpdateMyNotificationSettings":       {Idempotent: true, HasSensitiveParams: false},
 	"GetMyPreferences":                   {Idempotent: true, HasSensitiveParams: false},
 	"UpdateMyPreferences":                {Idempotent: true, HasSensitiveParams: false},
@@ -35045,6 +35248,7 @@ var operationRetryMax = map[string]int{
 	"DeleteDevice":                       2,
 	"GetDevice":                          3,
 	"UpdateDevice":                       2,
+	"CreateReply":                        2,
 	"ListLineupMarkers":                  3,
 	"CreateLineupMarker":                 2,
 	"DeleteLineupMarker":                 3,
@@ -35072,7 +35276,9 @@ var operationRetryMax = map[string]int{
 	"GetNavigationPings":                 3,
 	"GetMyNote":                          3,
 	"UpdateMyNote":                       3,
+	"DisableMyNotifications":             3,
 	"GetMyNotificationSettings":          3,
+	"EnableMyNotifications":              3,
 	"UpdateMyNotificationSettings":       3,
 	"GetMyPreferences":                   3,
 	"UpdateMyPreferences":                2,
@@ -35387,6 +35593,7 @@ var operationRetryOn = map[string][]int{
 	"DeleteDevice":                       {429, 503},
 	"GetDevice":                          {429, 503},
 	"UpdateDevice":                       {429, 503},
+	"CreateReply":                        {429, 503},
 	"ListLineupMarkers":                  {429, 503},
 	"CreateLineupMarker":                 {429, 503},
 	"DeleteLineupMarker":                 {429, 503},
@@ -35414,7 +35621,9 @@ var operationRetryOn = map[string][]int{
 	"GetNavigationPings":                 {429, 503},
 	"GetMyNote":                          {429, 503},
 	"UpdateMyNote":                       {429, 503},
+	"DisableMyNotifications":             {429, 503},
 	"GetMyNotificationSettings":          {429, 503},
+	"EnableMyNotifications":              {429, 503},
 	"UpdateMyNotificationSettings":       {429, 503},
 	"GetMyPreferences":                   {429, 503},
 	"UpdateMyPreferences":                {429, 503},
@@ -35731,6 +35940,7 @@ var operationRetryDelay = map[string]struct {
 	"DeleteDevice":                       {baseDelayMs: 1000, backoff: "exponential"},
 	"GetDevice":                          {baseDelayMs: 1000, backoff: "exponential"},
 	"UpdateDevice":                       {baseDelayMs: 1000, backoff: "exponential"},
+	"CreateReply":                        {baseDelayMs: 1000, backoff: "exponential"},
 	"ListLineupMarkers":                  {baseDelayMs: 1000, backoff: "exponential"},
 	"CreateLineupMarker":                 {baseDelayMs: 1000, backoff: "exponential"},
 	"DeleteLineupMarker":                 {baseDelayMs: 1000, backoff: "exponential"},
@@ -35758,7 +35968,9 @@ var operationRetryDelay = map[string]struct {
 	"GetNavigationPings":                 {baseDelayMs: 1000, backoff: "exponential"},
 	"GetMyNote":                          {baseDelayMs: 1000, backoff: "exponential"},
 	"UpdateMyNote":                       {baseDelayMs: 1000, backoff: "exponential"},
+	"DisableMyNotifications":             {baseDelayMs: 1000, backoff: "exponential"},
 	"GetMyNotificationSettings":          {baseDelayMs: 1000, backoff: "exponential"},
+	"EnableMyNotifications":              {baseDelayMs: 1000, backoff: "exponential"},
 	"UpdateMyNotificationSettings":       {baseDelayMs: 1000, backoff: "exponential"},
 	"GetMyPreferences":                   {baseDelayMs: 1000, backoff: "exponential"},
 	"UpdateMyPreferences":                {baseDelayMs: 1000, backoff: "exponential"},
@@ -37837,6 +38049,11 @@ type ClientWithResponsesInterface interface {
 
 	UpdateDeviceWithResponse(ctx context.Context, accountId string, deviceId int64, body UpdateDeviceJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateDeviceResponse, error)
 
+	// CreateReplyWithBodyWithResponse request with any body
+	CreateReplyWithBodyWithResponse(ctx context.Context, accountId string, recordingId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateReplyResponse, error)
+
+	CreateReplyWithResponse(ctx context.Context, accountId string, recordingId int64, body CreateReplyJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateReplyResponse, error)
+
 	// ListLineupMarkersWithResponse request
 	ListLineupMarkersWithResponse(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*ListLineupMarkersResponse, error)
 
@@ -37931,8 +38148,14 @@ type ClientWithResponsesInterface interface {
 
 	UpdateMyNoteWithResponse(ctx context.Context, accountId string, body UpdateMyNoteJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateMyNoteResponse, error)
 
+	// DisableMyNotificationsWithResponse request
+	DisableMyNotificationsWithResponse(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*DisableMyNotificationsResponse, error)
+
 	// GetMyNotificationSettingsWithResponse request
 	GetMyNotificationSettingsWithResponse(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*GetMyNotificationSettingsResponse, error)
+
+	// EnableMyNotificationsWithResponse request
+	EnableMyNotificationsWithResponse(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*EnableMyNotificationsResponse, error)
 
 	// UpdateMyNotificationSettingsWithBodyWithResponse request with any body
 	UpdateMyNotificationSettingsWithBodyWithResponse(ctx context.Context, accountId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateMyNotificationSettingsResponse, error)
@@ -42962,6 +43185,39 @@ func (r UpdateDeviceResponse) ContentType() string {
 	return ""
 }
 
+type CreateReplyResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON403      *ForbiddenErrorResponseContent
+	JSON404      *NotFoundErrorResponseContent
+	JSON429      *RateLimitErrorResponseContent
+	JSON500      *InternalServerErrorResponseContent
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateReplyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateReplyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateReplyResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListLineupMarkersResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -43883,6 +44139,40 @@ func (r UpdateMyNoteResponse) ContentType() string {
 	return ""
 }
 
+type DisableMyNotificationsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *DisableMyNotificationsResponseContent
+	JSON401      *UnauthorizedErrorResponseContent
+	JSON403      *ForbiddenErrorResponseContent
+	JSON429      *RateLimitErrorResponseContent
+	JSON500      *InternalServerErrorResponseContent
+}
+
+// Status returns HTTPResponse.Status
+func (r DisableMyNotificationsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DisableMyNotificationsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DisableMyNotificationsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetMyNotificationSettingsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -43911,6 +44201,40 @@ func (r GetMyNotificationSettingsResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r GetMyNotificationSettingsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type EnableMyNotificationsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *EnableMyNotificationsResponseContent
+	JSON401      *UnauthorizedErrorResponseContent
+	JSON403      *ForbiddenErrorResponseContent
+	JSON429      *RateLimitErrorResponseContent
+	JSON500      *InternalServerErrorResponseContent
+}
+
+// Status returns HTTPResponse.Status
+func (r EnableMyNotificationsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r EnableMyNotificationsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r EnableMyNotificationsResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -51647,6 +51971,23 @@ func (c *ClientWithResponses) UpdateDeviceWithResponse(ctx context.Context, acco
 	return ParseUpdateDeviceResponse(rsp)
 }
 
+// CreateReplyWithBodyWithResponse request with arbitrary body returning *CreateReplyResponse
+func (c *ClientWithResponses) CreateReplyWithBodyWithResponse(ctx context.Context, accountId string, recordingId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateReplyResponse, error) {
+	rsp, err := c.CreateReplyWithBody(ctx, accountId, recordingId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateReplyResponse(rsp)
+}
+
+func (c *ClientWithResponses) CreateReplyWithResponse(ctx context.Context, accountId string, recordingId int64, body CreateReplyJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateReplyResponse, error) {
+	rsp, err := c.CreateReply(ctx, accountId, recordingId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateReplyResponse(rsp)
+}
+
 // ListLineupMarkersWithResponse request returning *ListLineupMarkersResponse
 func (c *ClientWithResponses) ListLineupMarkersWithResponse(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*ListLineupMarkersResponse, error) {
 	rsp, err := c.ListLineupMarkers(ctx, accountId, reqEditors...)
@@ -51930,6 +52271,15 @@ func (c *ClientWithResponses) UpdateMyNoteWithResponse(ctx context.Context, acco
 	return ParseUpdateMyNoteResponse(rsp)
 }
 
+// DisableMyNotificationsWithResponse request returning *DisableMyNotificationsResponse
+func (c *ClientWithResponses) DisableMyNotificationsWithResponse(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*DisableMyNotificationsResponse, error) {
+	rsp, err := c.DisableMyNotifications(ctx, accountId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDisableMyNotificationsResponse(rsp)
+}
+
 // GetMyNotificationSettingsWithResponse request returning *GetMyNotificationSettingsResponse
 func (c *ClientWithResponses) GetMyNotificationSettingsWithResponse(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*GetMyNotificationSettingsResponse, error) {
 	rsp, err := c.GetMyNotificationSettings(ctx, accountId, reqEditors...)
@@ -51937,6 +52287,15 @@ func (c *ClientWithResponses) GetMyNotificationSettingsWithResponse(ctx context.
 		return nil, err
 	}
 	return ParseGetMyNotificationSettingsResponse(rsp)
+}
+
+// EnableMyNotificationsWithResponse request returning *EnableMyNotificationsResponse
+func (c *ClientWithResponses) EnableMyNotificationsWithResponse(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*EnableMyNotificationsResponse, error) {
+	rsp, err := c.EnableMyNotifications(ctx, accountId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseEnableMyNotificationsResponse(rsp)
 }
 
 // UpdateMyNotificationSettingsWithBodyWithResponse request with arbitrary body returning *UpdateMyNotificationSettingsResponse
@@ -60916,6 +61275,55 @@ func ParseUpdateDeviceResponse(rsp *http.Response) (*UpdateDeviceResponse, error
 	return response, nil
 }
 
+// ParseCreateReplyResponse parses an HTTP response from a CreateReplyWithResponse call
+func ParseCreateReplyResponse(rsp *http.Response) (*CreateReplyResponse, error) {
+	bodyBytes, err := readResponseBody(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateReplyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case rsp.StatusCode == 401:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ForbiddenErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON403 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFoundErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON404 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest RateLimitErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON429 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest InternalServerErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON500 = &dest
+		}
+
+	}
+
+	return response, nil
+}
+
 // ParseListLineupMarkersResponse parses an HTTP response from a ListLineupMarkersWithResponse call
 func ParseListLineupMarkersResponse(rsp *http.Response) (*ListLineupMarkersResponse, error) {
 	bodyBytes, err := readResponseBody(rsp.Body)
@@ -62292,6 +62700,56 @@ func ParseUpdateMyNoteResponse(rsp *http.Response) (*UpdateMyNoteResponse, error
 	return response, nil
 }
 
+// ParseDisableMyNotificationsResponse parses an HTTP response from a DisableMyNotificationsWithResponse call
+func ParseDisableMyNotificationsResponse(rsp *http.Response) (*DisableMyNotificationsResponse, error) {
+	bodyBytes, err := readResponseBody(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DisableMyNotificationsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest DisableMyNotificationsResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON401 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ForbiddenErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON403 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest RateLimitErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON429 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest InternalServerErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON500 = &dest
+		}
+
+	}
+
+	return response, nil
+}
+
 // ParseGetMyNotificationSettingsResponse parses an HTTP response from a GetMyNotificationSettingsWithResponse call
 func ParseGetMyNotificationSettingsResponse(rsp *http.Response) (*GetMyNotificationSettingsResponse, error) {
 	bodyBytes, err := readResponseBody(rsp.Body)
@@ -62308,6 +62766,56 @@ func ParseGetMyNotificationSettingsResponse(rsp *http.Response) (*GetMyNotificat
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest GetMyNotificationSettingsResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON401 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ForbiddenErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON403 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest RateLimitErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON429 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest InternalServerErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON500 = &dest
+		}
+
+	}
+
+	return response, nil
+}
+
+// ParseEnableMyNotificationsResponse parses an HTTP response from a EnableMyNotificationsWithResponse call
+func ParseEnableMyNotificationsResponse(rsp *http.Response) (*EnableMyNotificationsResponse, error) {
+	bodyBytes, err := readResponseBody(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &EnableMyNotificationsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest EnableMyNotificationsResponseContent
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

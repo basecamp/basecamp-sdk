@@ -1107,6 +1107,11 @@ data class UpdateDeviceBody(
         "UpdateDeviceBody(name=${name}, token=${if (token.isNullOrEmpty()) token else "[REDACTED]"}, platform=${platform}, uuid=${uuid})"
 }
 
+/** Request body for CreateReply. */
+data class CreateReplyBody(
+    val content: String
+)
+
 /** Options for GetNavigationPings. */
 data class GetNavigationPingsOptions(
     /** How many recent Pings to return, 1 to 100. BC3 uses 10 when absent or out of range. */

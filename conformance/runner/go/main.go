@@ -2794,6 +2794,14 @@ func executeOperation(ctx context.Context, account *basecamp.AccountClient, tc T
 		_, err := account.MyNotifications().UpdateSettings(ctx, getBoolParam(tc.RequestBody, "sort_pings_first"))
 		return operationResult{err: err}
 
+	case "EnableMyNotifications":
+		_, err := account.MyNotifications().Enable(ctx)
+		return operationResult{err: err}
+
+	case "DisableMyNotifications":
+		_, err := account.MyNotifications().Disable(ctx)
+		return operationResult{err: err}
+
 	case "GetNavigationPings":
 		_, err := account.Internal().NavigationPings(ctx, nil)
 		return operationResult{err: err}
@@ -2822,6 +2830,10 @@ func executeOperation(ctx context.Context, account *basecamp.AccountClient, tc T
 
 	case "DeleteDevice":
 		err := account.Internal().DeleteDevice(ctx, getInt64Param(tc.PathParams, "deviceId"))
+		return operationResult{err: err}
+
+	case "CreateReply":
+		err := account.Internal().CreateReply(ctx, getInt64Param(tc.PathParams, "recordingId"), getStringParam(tc.RequestBody, "content"))
 		return operationResult{err: err}
 
 	case "ListProjectsDirectory":

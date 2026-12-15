@@ -420,3 +420,46 @@ func (s *InternalService) DeleteDevice(ctx context.Context, deviceID int64) (err
 	}
 	return checkResponse(resp.HTTPResponse, resp.Body)
 }
+
+// CreateReply replies to a recording from its push notification, as Basecamp's
+// own apps do when a person answers a notification without opening it. A
+// message gets a new comment, a comment gets a new comment on the recording it
+// comments on, and a Campfire or Ping line gets a new plain line in the same
+// chat. Any other recording gets nothing, with the same answer: bc3 answers 204
+// either way and returns nothing it made. Each call makes something new, so it
+// is not idempotent.
+//
+// bc3 answers 404 for a recording in another account, in a project the caller
+// cannot see, or deleted; 403 for a line in an archived Ping; and 401, not
+// 404, to a client it does not trust. A personal access token passes that gate.
+//
+// Internal: first-party clients only (Basecamp's own apps and CLI); other OAuth
+// clients are refused (404 or 401). Unstable: may change or disappear without a
+// major version.
+func (s *InternalService) CreateReply(ctx context.Context, recordingID int64, content string) (err error) {
+	op := OperationInfo{
+		Service: "Internal", Operation: "CreateReply",
+		ResourceType: "reply", IsMutation: true,
+		ResourceID: recordingID,
+	}
+	if gater, ok := s.client.parent.hooks.(GatingHooks); ok {
+		if ctx, err = gater.OnOperationGate(ctx, op); err != nil {
+			return
+		}
+	}
+	start := time.Now()
+	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
+	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
+
+	if content == "" {
+		err = ErrUsage("reply content is required")
+		return err
+	}
+	resp, err := s.client.parent.gen.CreateReplyWithResponse(ctx, s.client.accountID, recordingID, generated.CreateReplyJSONRequestBody{
+		Content: content,
+	})
+	if err != nil {
+		return err
+	}
+	return checkResponse(resp.HTTPResponse, resp.Body)
+}

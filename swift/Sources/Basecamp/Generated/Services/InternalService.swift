@@ -24,6 +24,7 @@ public struct NavigationPingsInternalOptions: Sendable {
 /// section 18) are not requirements.
 public protocol InternalServiceProtocol: Sendable {
     func createDevice(req: CreateDeviceRequest, requestOptions: RequestOptions) async throws -> Device
+    func createReply(recordingId: Int, req: CreateReplyRequest, requestOptions: RequestOptions) async throws
     func deleteDevice(deviceId: Int, requestOptions: RequestOptions) async throws
     func device(deviceId: Int, requestOptions: RequestOptions) async throws -> Device
     func navigationAssignments(requestOptions: RequestOptions) async throws -> GetNavigationAssignmentsResponseContent
@@ -34,6 +35,9 @@ public protocol InternalServiceProtocol: Sendable {
 extension InternalServiceProtocol {
     public func createDevice(req: CreateDeviceRequest) async throws -> Device {
         return try await createDevice(req: req, requestOptions: .init())
+    }
+    public func createReply(recordingId: Int, req: CreateReplyRequest) async throws {
+        try await createReply(recordingId: recordingId, req: req, requestOptions: .init())
     }
     public func deleteDevice(deviceId: Int) async throws {
         try await deleteDevice(deviceId: deviceId, requestOptions: .init())
@@ -61,6 +65,9 @@ extension InternalServiceProtocol {
 extension InternalServiceProtocol where Self: BasecampFake {
     public func createDevice(req: CreateDeviceRequest, requestOptions: RequestOptions) async throws -> Device {
         throw NotFakedError(service: "InternalService", method: "createDevice", requirement: "createDevice(req:requestOptions:)")
+    }
+    public func createReply(recordingId: Int, req: CreateReplyRequest, requestOptions: RequestOptions) async throws {
+        throw NotFakedError(service: "InternalService", method: "createReply", requirement: "createReply(recordingId:req:requestOptions:)")
     }
     public func deleteDevice(deviceId: Int, requestOptions: RequestOptions) async throws {
         throw NotFakedError(service: "InternalService", method: "deleteDevice", requirement: "deleteDevice(deviceId:requestOptions:)")
@@ -91,6 +98,18 @@ public final class InternalService: BaseService, @unchecked Sendable {
             path: "/internal/devices.json",
             body: req,
             retryConfig: Metadata.retryConfig(for: "CreateDevice"),
+            requestOptions: requestOptions
+        )
+    }
+
+    /// Internal: first-party clients only (Basecamp's own apps and CLI); other OAuth clients are refused (404 or 401). Unstable: may change or disappear without a major version.
+    public func createReply(recordingId: Int, req: CreateReplyRequest, requestOptions: RequestOptions = .init()) async throws {
+        try await requestVoid(
+            OperationInfo(service: "Internal", operation: "CreateReply", resourceType: "reply", isMutation: true, resourceId: recordingId),
+            method: "POST",
+            path: "/internal/replies/\(recordingId).json",
+            body: req,
+            retryConfig: Metadata.retryConfig(for: "CreateReply"),
             requestOptions: requestOptions
         )
     }
