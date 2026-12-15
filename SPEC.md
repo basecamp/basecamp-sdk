@@ -991,8 +991,8 @@ parsed value meets one it MUST bound the value there: saturate, never let the co
 wrap, and never fall back to the local backoff. A bound of
 that kind belongs at the sleep, so wherever the error carries `retry_after` the caller reads what the
 server said, never the clamped copy. TypeScript's `Math.min(seconds × 1000,
-MAX_TIMEOUT_MS)`, applied in both of its retry loops as the delay is computed, is the worked example:
-the parser's result stays the public `retryAfter`, and only what reaches the timer is clamped.
+MAX_TIMEOUT_MS)` was the worked example until `RETRY_AFTER_CEILING_SECONDS` made a 60 s wait the
+longest any loop schedules, and was removed with it.
 
 That is a guarantee about the field's *integrity*, and the Status Mapping Algorithm above now settles
 its *presence* too: `retry_after` is populated at every status the header parses at, so an exhausted
@@ -1071,8 +1071,7 @@ type a standard-library parse happened to use. Below the ceiling, a host that ca
 value it can hold MUST still saturate at its own limit — at the sleep, never by falling back to the
 local backoff, which would replace a server's request for a long wait with the millisecond curve and
 hammer a peer that just asked to be left alone. TypeScript's `setTimeout` bound of 2,147,483,647 ms
-is the worked example: the parser's result stays the public `retryAfter`, and only what reaches the
-timer is clamped. Every other host can schedule the full ceiling — 2,147,483,647 s is inside `sleep`,
+was the worked example (removed once nothing past 60 s reached a timer). Every other host can schedule the full ceiling — 2,147,483,647 s is inside `sleep`,
 `time.sleep`, `float`, `Duration`, coroutine `delay` and `Task.sleep`'s nanosecond `UInt64` alike — so
 no second bound is needed elsewhere, and none is permitted. Swift's sleep used to clamp at 86,400 s —
 a policy cap by its own comment ("no SDK retry is worth sleeping longer"), five orders of magnitude
