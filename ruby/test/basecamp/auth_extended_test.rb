@@ -61,9 +61,64 @@ class OAuthAutoRefreshTest < Minitest::Test
     provider.refresh
 
     assert_equal "new-access", received_access
-    # Implementation passes original refresh_token to callback, not the new one from response
-    assert_equal "old-refresh", received_refresh
+    # A rotated refresh token is the one to keep, so the callback gets it.
+    assert_equal "new-refresh", received_refresh
     assert_not_nil received_expires
+  end
+
+  def test_next_refresh_sends_rotated_refresh_token
+    provider = Basecamp::OauthTokenProvider.new(
+      access_token: "old-token",
+      refresh_token: "first-refresh",
+      client_id: "client-id",
+      client_secret: "client-secret"
+    )
+
+    token_url = "https://launchpad.37signals.com/authorization/token"
+    first = stub_request(:post, token_url)
+      .with(body: hash_including("refresh_token" => "first-refresh"))
+      .to_return(
+        status: 200,
+        body: { access_token: "second-access", refresh_token: "second-refresh", expires_in: 3600 }.to_json,
+        headers: { "Content-Type" => "application/json" }
+      )
+    second = stub_request(:post, token_url)
+      .with(body: hash_including("refresh_token" => "second-refresh"))
+      .to_return(
+        status: 200,
+        body: { access_token: "third-access", expires_in: 3600 }.to_json,
+        headers: { "Content-Type" => "application/json" }
+      )
+
+    assert provider.refresh
+    assert provider.refresh
+
+    assert_requested first, times: 1
+    assert_requested second, times: 1
+    assert_equal "third-access", provider.access_token
+  end
+
+  def test_refresh_keeps_refresh_token_when_response_sends_empty_one
+    received_refresh = nil
+    provider = Basecamp::OauthTokenProvider.new(
+      access_token: "old-token",
+      refresh_token: "original-refresh",
+      client_id: "client-id",
+      client_secret: "client-secret",
+      on_refresh: ->(_access, refresh, _expires) { received_refresh = refresh }
+    )
+
+    stub_request(:post, "https://launchpad.37signals.com/authorization/token")
+      .to_return(
+        status: 200,
+        body: { access_token: "new-token", refresh_token: "", expires_in: 3600 }.to_json,
+        headers: { "Content-Type" => "application/json" }
+      )
+
+    provider.refresh
+
+    assert_equal "original-refresh", received_refresh
+    assert provider.refreshable?
   end
 
   def test_refresh_preserves_refresh_token_if_not_returned
