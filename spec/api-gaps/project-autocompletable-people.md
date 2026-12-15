@@ -20,7 +20,10 @@ bc3_refs:
 
 # People and groups to mention or assign in a project
 
-## What was missing
+## What's missing
+
+Nothing now; this is what was.
+
 
 The people a composer offers for a project, with the groups among them, their
 mentionable sgids, and the people who could still be admitted. Basecamp's apps
@@ -42,7 +45,10 @@ A native client needs one read to fill its mention and assignee pickers.
 `ListAssignablePeople` lists everyone assignable in the account, not in one
 project.
 
-## The contract
+## Suggested API shape
+
+The shape BC3 #15048 documented:
+
 
 `GET /autocompletables/buckets/:bucket_id/people.json` takes `people_scope`
 (`users`, the default, or `team_users`), and `include_groups`,
@@ -51,7 +57,12 @@ answers the items `ListPingAutocompletables` answers, as `person` and `group`
 entries only. `404` without access to the project; `403` for an owner not yet
 on an invite-only project; reading it joins a project open to the reader.
 
-## SDK absorption
+## Implementation notes for BC3
+
+None left. The controller needed no change to answer on the API host; BC3
+#15048 declared it, tested it and documented it.
+
+## SDK absorption plan when this lands
 
 **Absorbed.** `ListProjectAutocompletables`, tagged People because bc3
 documents it beside the people of a project and it is scoped to one, reuses

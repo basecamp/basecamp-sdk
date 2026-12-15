@@ -243,11 +243,19 @@ async fn bubble_ups_get_bubble_up_reads_the_status() {
         .mount(&server)
         .await;
 
-    let status = account(&server).bubble_ups().get_bubble_up(100).await.unwrap();
+    let status = account(&server)
+        .bubble_ups()
+        .get_bubble_up(100)
+        .await
+        .unwrap();
     assert!(!status.bubbled);
     assert_eq!(status.bubble_up_at, None);
 
-    let status = account(&server).bubble_ups().get_bubble_up(101).await.unwrap();
+    let status = account(&server)
+        .bubble_ups()
+        .get_bubble_up(101)
+        .await
+        .unwrap();
     assert!(!status.bubbled);
     assert_eq!(
         status.bubble_up_at,
@@ -1316,7 +1324,10 @@ async fn people_list_project_autocompletables_sends_its_flags() {
     .unwrap();
     Mock::given(method("GET"))
         .and(path("/999/autocompletables/buckets/2085958499/people.json"))
-        .and(wiremock::matchers::query_param("people_scope", "team_users"))
+        .and(wiremock::matchers::query_param(
+            "people_scope",
+            "team_users",
+        ))
         .and(wiremock::matchers::query_param("include_groups", "true"))
         .and(wiremock::matchers::query_param("exclude_agents", "true"))
         .and(wiremock::matchers::query_param("mentionable", "true"))

@@ -198,11 +198,13 @@ targets:
   # app/views/api/recordings/bubble_ups/_state.json.jbuilder (BC3 #15046): no
   # reading answers false and null; a scheduled bubble-up false and its time.
   - id: bubble-up-get
-    operation: GetBubbleUp
     fixture: bubble_ups/get.json
+    pointer: ""
+    schema: BubbleUpStatus
   - id: bubble-up-get-scheduled
-    operation: GetBubbleUp
     fixture: bubble_ups/get-scheduled.json
+    pointer: ""
+    schema: BubbleUpStatus
   - id: card-column-get
     fixture: cards/column.json
     pointer: ""

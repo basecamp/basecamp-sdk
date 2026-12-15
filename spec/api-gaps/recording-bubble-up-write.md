@@ -102,7 +102,7 @@ API-root render path for `show`. Documenting the three in `doc/api/` would let
 `check-bc3-route-parity` drop the `sdk_routes_absent_from_bc3_docs` waivers
 these operations carry.
 
-## SDK absorption
+## SDK absorption plan when this lands
 
 **Absorbed.** `BubbleUpsService` models `CreateBubbleUp` (with the optional
 `at`), `DeleteBubbleUp` and `GetBubbleUp`; the `BubbleUps` tag resolves to

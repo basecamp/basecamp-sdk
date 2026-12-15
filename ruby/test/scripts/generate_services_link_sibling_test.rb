@@ -132,13 +132,13 @@ class GenerateServicesLinkSiblingTest < Minitest::Test
     assert_raises(RuntimeError) { render_service([ action ]) }
   end
 
-  def test_the_real_spec_emits_seventeen_siblings_one_per_action
+  def test_the_real_spec_emits_eighteen_siblings_one_per_action
     generator = ServiceGenerator.new(File.expand_path("../../../openapi.json", __dir__))
     services = generator.send(:group_operations)
     actions = services.values.flat_map { |s| s[:operations].select { |op| op[:link_kind] } }
     emitted = services.values.sum { |s| generator.send(:generate_service, s).scan(/def \w+_by_link\(/).length }
 
-    assert_equal 17, actions.length
+    assert_equal 18, actions.length
     assert_equal actions.length, emitted
   end
 
