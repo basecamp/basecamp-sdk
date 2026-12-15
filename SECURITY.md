@@ -164,7 +164,7 @@ let state = basecamp_sdk::oauth::generate_state();
 
 ## Header Redaction
 
-Go, TypeScript, Ruby, Python, and Rust SDKs provide utilities to safely log HTTP requests without exposing credentials:
+All seven SDKs provide utilities to safely log HTTP requests without exposing credentials:
 
 ```go
 // Go
@@ -196,6 +196,18 @@ print(f"Headers: {safe}")
 // Rust
 let safe = basecamp_sdk::security::redact_headers(response.headers());
 tracing::info!(?safe, "response headers");
+```
+
+```kotlin
+// Kotlin (com.basecamp.sdk; also takes a Map<String, String>)
+val safe = redactHeaders(response.headers)
+logger.debug("response headers: $safe")
+```
+
+```swift
+// Swift
+let safe = SensitiveHeaders.redacted(request.allHTTPHeaderFields ?? [:])
+logger.debug("request headers: \(safe)")
 ```
 
 **Redacted headers**: `Authorization`, `Cookie`, `Set-Cookie`, `X-CSRF-Token`
