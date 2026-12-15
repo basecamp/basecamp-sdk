@@ -958,9 +958,31 @@ has a valid `Retry-After` header" with no status test of its own, and it is reac
 response that already passed step 3f's `status IN retry_config.retry_on`. The status gates the five
 SDKs grew are narrower than the algorithm they implement; what was missing was this section saying so.
 
-**The value is honoured as given.** It is exempt from §7's backoff ceiling (§7 "Backoff Ceiling",
-requirement 4): the ceiling governs the locally computed formula, and a client that silently caps a
-server's instruction retries sooner than the origin asked for. **Nothing is added to it either** — a
+**The value is honoured as given, up to a ceiling past which nothing is resent.** A parsed value of
+at most **`RETRY_AFTER_CEILING_SECONDS` (60)** is waited exactly. It is exempt from §7's backoff ceiling
+(§7 "Backoff Ceiling", requirement 4): that ceiling governs the locally computed formula, and a client
+that silently caps a server's instruction retries sooner than the origin asked for. A parsed value
+**above** `RETRY_AFTER_CEILING_SECONDS` is not slept, and the request is **not resent**: the loop
+stops there and the response goes back to the caller as the error its status maps to (§6 Status
+Mapping: `rate_limit` for a 429, `api_error` for a 503, and so on), carrying the parsed value in
+`retry_after` — the origin's number, or `MAX_RETRY_AFTER_SECONDS` where it saturated, never the 60.
+That is not a policy cap: a cap would wait 60 s and resend, which is exactly the "sooner than the
+origin asked" this paragraph rules out. It hands the long wait to the caller, who can schedule it,
+surface it, or give up, instead of holding a call open for a day on one header.
+
+| Parsed `Retry-After` at a status the loop retries | Wait | Resent | Caller sees |
+|---|---|---|---|
+| absent or `undefined` (Parsing Algorithm step 3) | backoff formula | yes | — |
+| 1 – 60 | exactly the value | yes | — (or the status's error if the retry fails too) |
+| 61 – 2,147,483,647 (saturated values included) | none | **no** | the status's error, `retry_after` = the parsed value |
+
+The rule is the same in every loop the definition above puts inside and that retries the same
+request — §7's generated-operation retry, §14's hop 1, each SDK's default executor and any upload or
+page-read resend built on them — and `retry.json` and `downloads.json` pin it with `Retry-After:
+86400` (one request, `rate_limit`, `retryAfter` 86400). §16's device poll and §23's connector timers
+are not retries of the same request and keep their own bounds: the poll's wait is clamped to the
+device code's remaining lifetime, and the connector's timers run under the caller's context. It
+follows fizzy-sdk's Rust client, which stops at a 60-second `Retry-After` the same way. **Nothing is added to it either** — a
 jitter term is part of the locally computed formula, where it exists to decorrelate clients choosing
 the same delay independently; a delay the origin named is already the origin's choice, so adding to
 it makes the client wait longer than it was told for no benefit. An implementation MAY have a **host
@@ -977,8 +999,10 @@ its *presence* too: `retry_after` is populated at every status the header parses
 503 that was slept on for the value the origin named surfaces that value, and so does the error §7
 step 3i hands to `on_retry`. For the SDKs whose delay loop reads the value off the constructed error
 it is literally the same change as the status gate, because one parse feeds both. The one exception
-to integrity is the ceiling: a value above `MAX_RETRY_AFTER_SECONDS` saturates in the parser, so the
-field reads the ceiling rather than the origin's number (Parsing Algorithm above).
+to integrity is the parser's bound: a value above `MAX_RETRY_AFTER_SECONDS` saturates in the parser, so
+the field reads that bound rather than the origin's number (Parsing Algorithm above).
+`RETRY_AFTER_CEILING_SECONDS` never reaches the field: it decides whether the loop resends, not what
+the error reports.
 
 Read the paragraph before last narrowly: it says what may not be done *to* the value — not capped, not summed
 with a jitter term. It does not say what the value is combined *with*, which is the next paragraph's
@@ -1036,7 +1060,9 @@ divergence that sat on this axis — the generated Go client sleeping `retryDela
 the §7 row — is closed: `go/templates/client.tmpl` now waits a server-directed delay exactly and adds
 its jitter to the local curve alone.
 
-**Representability is not a policy cap, and its one bound is fixed by the Parsing Algorithm.** A
+**Representability is not a policy cap, and its one bound is fixed by the Parsing Algorithm.** Since
+`RETRY_AFTER_CEILING_SECONDS`, no loop sleeps more than 60 s on a header, so the host limits below are
+no longer reachable from a sleep; the paragraph stands for what the parser and the error field carry. A
 policy cap answers "how long *should* a caller wait"; representability answers "can this host express
 the value at all", and where the answer is no there is nothing to preserve. The Parsing Algorithm
 above pins that bound once for every SDK — `MAX_RETRY_AFTER_SECONDS`, applied in the parser to both
@@ -1072,7 +1098,8 @@ not settled here.
 `[CONFLICT: four of the SDK sleep paths give the caller no handle today — TypeScript's multipart
 upload and `DownloadURL` hop 1, Ruby, and Python's sync client — and all four carried the exposure
 before the status rule, since each honoured Retry-After on its 429 path already; the status
-convergence widened it rather than introducing it. Per-path inventory and remedies in #775.]`
+convergence widened it rather than introducing it. Per-path inventory and remedies in #775. Since
+`RETRY_AFTER_CEILING_SECONDS` the exposure on each is at most 60 s per attempt.]`
 
 Strictly, none of those four is *uninterruptible*: a signal on the main thread, or `Thread#raise`
 from another, will break any of them. What they lack is a cancellation handle the caller can **hold**,
@@ -1083,7 +1110,10 @@ per-SDK inventory, which changes as work lands and belongs in #775: the status g
 all seven loops (§7 and §14 hop 1 alike, `retry.json` and `downloads.json` pin it); the added-jitter
 term is gone; `retry_after` is on the error at every status except in Kotlin and Swift (Status
 Mapping Algorithm); every parser implements the table, ceiling and sign row included (Parsing
-Algorithm); no policy cap remains; and the cancellation handle is owed by the four paths above.
+Algorithm); no policy cap remains; every loop stops at `RETRY_AFTER_CEILING_SECONDS` rather than
+sleeping past it (`retry.json` and `downloads.json`, `Retry-After: 86400`), except the generated Go
+client's loop (`go/templates/client.tmpl`), which still sleeps the parsed value and is owed the same
+check; and the cancellation handle is owed by the four paths above.
 
 ---
 
@@ -1151,7 +1181,7 @@ Kotlin, and Ruby.
 - **Go** implements the three-gate on its generated operation path: it retries operations classified idempotent at generation time — GET/HEAD by method, plus any operation carrying `x-basecamp-idempotent` (the naturally-idempotent PUT/DELETE mutations like `UpdateProject`/`TrashProject`, and the flagged-idempotent POSTs like `CompleteTodo`) — with exponential backoff; non-idempotent operations (e.g. `CreateTodo`) are single-attempt. The separate hand-written `doRequestURL` helper remains GET-only for ordinary retries, with a mutation-specific single re-attempt after successful 401 token refresh.
 - **Ruby** is stricter: only GET retries; all non-GET methods do not retry. Governed GETs (those carrying their canonical operation ID) are bounded by the per-op ceiling and status-gated on the declared `retryOn`; ungoverned GETs (`get_absolute`, OAuth discovery) keep the taxonomy-driven pre-metadata status contract, under the same floored caller cap. Ruby is acceptably conservative.
 - **Swift** implements the three-gate algorithm: the transport retries only when the method is naturally idempotent (GET/HEAD/PUT/DELETE) **or** the operation is marked `idempotent: true`, so non-idempotent POSTs like `CreateProject` are attempted exactly once while the ten idempotent POSTs (`CompleteTodo`, `CreateBookmark`, `CreateBubbleUp`, `EnableCardColumnOnHold`, `PauseQuestion`, `PrioritizeAssignment`, `RecordProjectVisit`, `SpotlightRecording`, `Subscribe`, `SubscribeToCardColumn`) keep retrying. The gate covers both retry paths — HTTP status (`429`/`503`) and network errors — so Swift retries network errors but only for retry-eligible operations. A network error is classified by *meaning*, not by type: a `Transport` that reports connectivity failure as the SDK's own `BasecampError.network` reaches the retry branch exactly as a raw `URLError` does (#567). `Transport` is `public`, so that normalization is the natural implementation and must not be the one that disables retry. Any other `BasecampError` out of the transport (`.auth`, `.usage`, `.api`, …) stays terminal on sight, and the non-HTTP-response guard raises a distinct internal error so a deterministic programming fault is never mistaken for a transport blip. `BaseService` threads the per-operation flag from generated `Metadata` into the transport; the naturally-idempotent method set is allowlisted so PATCH/OPTIONS and future methods stay fail-closed.
-- **Rust** implements the three-gate algorithm on the generated route table: every generated method hands the transport its operation's full `(max, base_delay_ms, backoff, retry_on)` tuple and idempotency flag, so status retries run to the declared set and ceiling, non-idempotent POSTs are single-attempt, and network errors retry under the same idempotency gate — except a per-attempt transport timeout, which is terminal (§14's carve-out, applied in the main loop the download hop inherits it from). The caller's `max_retries` is a total-attempt cap (`u32`, so it cannot be negative) floored at one and intersected with the operation's `max`; the backoff term saturates in the log domain, and `Retry-After` is honoured at every retryable status, parsed as seconds or an IMF-fixdate (rounded up) and saturating at 2,147,483,647.
+- **Rust** implements the three-gate algorithm on the generated route table: every generated method hands the transport its operation's full `(max, base_delay_ms, backoff, retry_on)` tuple and idempotency flag, so status retries run to the declared set and ceiling, non-idempotent POSTs are single-attempt, and network errors retry under the same idempotency gate — except a per-attempt transport timeout, which is terminal (§14's carve-out, applied in the main loop the download hop inherits it from). The caller's `max_retries` is a total-attempt cap (`u32`, so it cannot be negative) floored at one and intersected with the operation's `max`; the backoff term saturates in the log domain, and `Retry-After` is honoured at every retryable status, parsed as seconds or an IMF-fixdate (rounded up) and saturating at 2,147,483,647; a value past `RETRY_AFTER_CEILING_SECONDS` (60) ends the loop with the status's error instead of a sleep.
 - The spec prescribes the three-gate algorithm.
 
 ### Retry Algorithm
@@ -1192,8 +1222,11 @@ FUNCTION executeWithRetry(request, retry_config) → Response
      g. If attempt == retry_config.max_attempts - 1 → return last_response.
 
      h. Calculate delay:
-        - If last_response exists and has valid Retry-After header →
-          delay = parsed value × 1000 (Retry-After is in seconds; delay is in ms).
+        - If last_response exists and has valid Retry-After header:
+          - If parsed value > RETRY_AFTER_CEILING_SECONDS (60) → return last_response, unslept and
+            not resent; it maps to its status's error with retry_after = parsed value (§6
+            "Retry-After Honouring"). on_retry is not invoked.
+          - Else → delay = parsed value × 1000 (Retry-After is in seconds; delay is in ms).
         - Else → delay = backoff formula (see below).
      i. retry_error = if last_response, construct BasecampError from HTTP status;
         if network error, use last_error.
@@ -1288,8 +1321,9 @@ Requirements:
 4. **`Retry-After` is exempt.** It is server-directed and takes precedence per step 3h,
    at every status that step reaches (§6 "Retry-After Honouring"); the ceiling governs
    the locally-computed formula only, and step 2's jitter is part of that formula rather
-   than an addend on a server-directed delay. The one bound on it is
-   `MAX_RETRY_AFTER_SECONDS`, applied in the parser (§6 "Retry-After Parsing Algorithm"),
+   than an addend on a server-directed delay. A value above `RETRY_AFTER_CEILING_SECONDS`
+   is not slept at all: step 3h returns the response instead of resending it. The one bound
+   on what the parser yields is `MAX_RETRY_AFTER_SECONDS`, applied in the parser (§6 "Retry-After Parsing Algorithm"),
    plus whatever a host's timer cannot schedule below that — TypeScript's clamp to the
    2,147,483,647 ms `setTimeout` accepts — applied at the sleep. A **policy** cap is a
    different thing and is not permitted: Swift's former 86,400 s clamp was one (the
@@ -3291,7 +3325,7 @@ FUNCTION downloadURL(raw_url: String) → DownloadResult
   3. Hop 1 — Authenticated API GET, wrapped in the hop-1 retry loop (below):
      a. Set Authorization and User-Agent headers only (no Accept or Content-Type — this is a binary download, not a JSON API call). Every attempt is authenticated — re-run the auth strategy on retry so a rotated token is picked up. Request hooks receive the rewritten URL projected to origin and path — no query, no fragment: the input may have been a signed storage URL whose signature step 2 preserved (§9 "Credential-Bearing Values Are Never Rendered").
      b. Fetch with redirect: manual (do not follow redirects automatically).
-     c. If the attempt fails with a network error, or the response status is in DOWNLOAD_RETRY_ON = {429, 502, 503, 504}: retry with exponential backoff while attempts remain (honor Retry-After at every status in the set, per §6), else surface the failure. 500 is DELIBERATELY outside the set — it is never retried.
+     c. If the attempt fails with a network error, or the response status is in DOWNLOAD_RETRY_ON = {429, 502, 503, 504}: retry with exponential backoff while attempts remain (honor Retry-After at every status in the set, per §6; a Retry-After past RETRY_AFTER_CEILING_SECONDS is not slept and surfaces the status's error at once), else surface the failure. 500 is DELIBERATELY outside the set — it is never retried.
      d. If response is redirect (301, 302, 303, 307, 308):
         - Extract Location header. ⊥ if absent.
         - Resolve Location against rewritten URL (handle relative redirects).
@@ -7511,7 +7545,7 @@ emitted table against `spec/resource-routes.json`.
 
 All magic numbers in one place, derived from shipping SDK code (not `rubric-audit.json`).
 
-Only `API_VERSION` is gated (`<!-- @api-version -->`, checked by `make doc-constants-check`). The other 15 pre-§23 rows are hand-maintained: 13 were read against their cited sources on 2026-08-03 — all 13 matched — `MAX_BACKOFF_DELAY` joined with #592 under that PR's own six-SDK verification (the sentence previously said 13 rows while the table carried 14), and `MAX_RETRY_AFTER_SECONDS` joined with the Retry-After convergence, read against all seven parsers as that work landed. The `EVENT_FEED_*` block below them is different in kind and marked so: those rows are contract-first — their source is §23's normative text, connector code ships in later PRs, and the two server-owned values are provisional until bc3's merge-time gate; when the connector lands, they join the read-against-source discipline. They are not gated because each is asserted of several SDKs at once in a different spelling per language (Go `1 * time.Second`, Python `1.0`, Ruby `1.0`, Kotlin `30.seconds`, Swift `1_000`), so a checker would need a per-row, per-language extraction rule rather than the one-value-one-source substitution the marker convention is built on. The name in the table is the concept, not a symbol to grep: `MAX_ERROR_MESSAGE_LENGTH` is `MaxErrorMessageBytes` in Go and `MAX_ERROR_MESSAGE_BYTES` in Ruby, and `TOKEN_REFRESH_BUFFER` is the literal `300` in `creds.ExpiresAt-300` (`go/pkg/basecamp/auth.go`) rather than a named constant at all. If one of these starts moving, gate that row rather than the appendix.
+Only `API_VERSION` is gated (`<!-- @api-version -->`, checked by `make doc-constants-check`). The other 16 pre-§23 rows are hand-maintained: 13 were read against their cited sources on 2026-08-03 — all 13 matched — `MAX_BACKOFF_DELAY` joined with #592 under that PR's own six-SDK verification (the sentence previously said 13 rows while the table carried 14), and `MAX_RETRY_AFTER_SECONDS` joined with the Retry-After convergence, read against all seven parsers as that work landed. `RETRY_AFTER_CEILING_SECONDS` joined with the Retry-After ceiling, read against every SDK's retry loops in the same change. The `EVENT_FEED_*` block below them is different in kind and marked so: those rows are contract-first — their source is §23's normative text, connector code ships in later PRs, and the two server-owned values are provisional until bc3's merge-time gate; when the connector lands, they join the read-against-source discipline. They are not gated because each is asserted of several SDKs at once in a different spelling per language (Go `1 * time.Second`, Python `1.0`, Ruby `1.0`, Kotlin `30.seconds`, Swift `1_000`), so a checker would need a per-row, per-language extraction rule rather than the one-value-one-source substitution the marker convention is built on. The name in the table is the concept, not a symbol to grep: `MAX_ERROR_MESSAGE_LENGTH` is `MaxErrorMessageBytes` in Go and `MAX_ERROR_MESSAGE_BYTES` in Ruby, and `TOKEN_REFRESH_BUFFER` is the literal `300` in `creds.ExpiresAt-300` (`go/pkg/basecamp/auth.go`) rather than a named constant at all. If one of these starts moving, gate that row rather than the appendix.
 
 | Constant | Value | Unit | Source |
 |----------|-------|------|--------|
@@ -7526,6 +7560,7 @@ Only `API_VERSION` is gated (`<!-- @api-version -->`, checked by `make doc-const
 | `DEFAULT_MAX_JITTER` | 100 | milliseconds | All seven SDKs |
 | `MAX_BACKOFF_DELAY` | 30,000 (30s) | milliseconds | All seven SDKs; ceiling on the §7 backoff term, jitter added on top. Was Go's generated `RetryConfig.MaxDelay` before #577 generalized it |
 | `MAX_RETRY_AFTER_SECONDS` | 2,147,483,647 | seconds | §6 Retry-After Parsing Algorithm — the value a parsed `Retry-After` saturates at, in both wire forms; a representability bound (the narrowest `retry_after` integer any SDK ships, and §16's shared ceiling), not a policy cap. All seven SDKs — `maxRetryAfterSeconds` (Go hand-written and generated, Swift), `MAX_RETRY_AFTER_SECONDS` (TypeScript, Python, Ruby, Kotlin, Rust) |
+| `RETRY_AFTER_CEILING_SECONDS` | 60 | seconds | §6 Retry-After Honouring — the longest parsed `Retry-After` a retry loop waits out; past it the request is not resent and the status's error comes back carrying the parsed value. A resend gate, not a cap on the reported value. `RetryAfterCeiling` (Go, a `time.Duration`), `retryAfterCeilingSeconds` (Swift), `RETRY_AFTER_CEILING_SECONDS` (TypeScript, Python, Ruby, Kotlin, Rust) |
 | `DEFAULT_MAX_PAGES` | 10,000 | — | All seven SDKs |
 | `MAX_CACHE_ENTRIES` | 1000 | entries | `typescript/src/client.ts` |
 | `MAX_TOKEN_HASH_ENTRIES` | 100 | entries | `typescript/src/client.ts` |
@@ -7679,6 +7714,7 @@ what `make doc-constants-check` asserts — not a case-by-case index.
 | `retry.json` | Partly numeric Retry-After rejected (`1*DIGIT`) | §6, §7 |
 | `retry.json` | GET retries on 503 with Retry-After (honoured at every declared status) | §6, §7 |
 | `retry.json` | Retry-After HTTP-date in the future is honoured (`{{httpdate+Ns}}`) | §6, §7, §19 |
+| `retry.json` | GET does not wait out a Retry-After past the ceiling | §6, §7 |
 | `request_options.json` | Caller headers and the probe value reach every retry attempt | §13, §7 |
 | `request_options.json` | Caller headers and the probe value reach every page of a walk | §13, §8 |
 | `request_options.json` | A single-resource read carries request options | §13 |
@@ -7728,6 +7764,7 @@ what `make doc-constants-check` asserts — not a case-by-case index.
 | `downloads.json` | DownloadURL does not retry hop 1 on 500 | §14, §7 |
 | `downloads.json` | DownloadURL honors Retry-After on 429 at the auth'd first hop | §14, §7 |
 | `downloads.json` | DownloadURL honors Retry-After on 502, 503 and 504 at the auth'd first hop | §14, §6 |
+| `downloads.json` | DownloadURL does not wait out a Retry-After past the ceiling at the auth'd first hop | §14, §6 |
 | `downloads.json` | DownloadURL surfaces redirect with no Location | §14 |
 | `downloads.json` | DownloadURL refuses a redirect on the signed second hop | §14 |
 | `network-retry.json` | Network error on a non-idempotent POST is not retried | §7 (Gate 2) |
