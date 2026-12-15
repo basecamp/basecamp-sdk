@@ -277,6 +277,51 @@ func TestFollowedHopRefusalIsMappedByStatus(t *testing.T) {
 	}
 }
 
+// TestSameURLRedirectRefusalIsMappedByStatus pins that a redirect back to
+// the URL just requested still marks the answer as a hop's: it is mapped by
+// its status alone through every stack, a wrapped default executor included,
+// though the final URL is the one the SDK sent.
+func TestSameURLRedirectRefusalIsMappedByStatus(t *testing.T) {
+	var mu sync.Mutex
+	seen := map[string]bool{}
+	api := newCountingServer(t, func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		// The first request for a URL is redirected back to it; the second
+		// is refused.
+		first := !seen[r.URL.RequestURI()]
+		seen[r.URL.RequestURI()] = true
+		mu.Unlock()
+		if first {
+			w.Header().Set("Location", r.URL.RequestURI())
+			w.WriteHeader(http.StatusFound)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusUnprocessableEntity)
+		_, _ = io.WriteString(w, `{"error":"`+hopBodyMarker+`","errors":{"base":["`+hopBodyMarker+`"]}}`)
+	})
+	for _, s := range hopStacks(t, api.URL) {
+		t.Run(s.name, func(t *testing.T) {
+			mu.Lock()
+			clear(seen)
+			mu.Unlock()
+			err := s.call(context.Background())
+			sdkErr, ok := errors.AsType[*Error](err)
+			if !ok {
+				t.Fatalf("err = %T %v, want *Error", err, err)
+			}
+			if sdkErr.Code != CodeValidation || sdkErr.HTTPStatus != http.StatusUnprocessableEntity {
+				t.Errorf("code, status = %q, %d; want %q, 422", sdkErr.Code, sdkErr.HTTPStatus, CodeValidation)
+			}
+			assertNoHopMarkers(t, "error", renderChain(err))
+			assertNoHopMarkers(t, "error hint", sdkErr.Hint)
+			if len(sdkErr.FieldErrors) != 0 {
+				t.Errorf("field errors = %v, want none from a hop", sdkErr.FieldErrors)
+			}
+		})
+	}
+}
+
 // TestAPIOriginNetworkFailureNamesOriginAndPath pins the other side: a
 // failure on a URL the SDK built for the API still names its origin and path,
 // with the transport's own text, and never the query.

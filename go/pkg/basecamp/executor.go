@@ -494,9 +494,10 @@ func (c *Client) execute(req *http.Request) (*http.Response, error) {
 	// The SDK's request stands for the exchange: its headers decide a
 	// cache-miss 504 (SPEC §6 step 10). The executor's final URL, when it
 	// followed a redirect and says so, is what a walk resolves its next link
-	// against.
+	// against; a redirect back to the same URL still marks the answer.
 	final := req
-	if resp.Request != nil && resp.Request.URL != nil && resp.Request.URL.String() != req.URL.String() {
+	if resp.Request != nil && resp.Request.URL != nil &&
+		(resp.Request.URL.String() != req.URL.String() || resp.Request.Response != nil) {
 		moved := *req
 		moved.URL = resp.Request.URL
 		// The redirect that led there marks the answer as a hop's, mapped by
