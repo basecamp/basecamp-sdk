@@ -157,7 +157,9 @@ type apiDownloadResponse struct {
 // requestAPIDownload owns only the authenticated hop, including its retry
 // policy. Keeping it separate lets ResolveDownloadURL stop before any file
 // bytes are requested from storage. Network errors and 429/502/503/504
-// retry with exponential backoff, honoring Retry-After; 500 never retries.
+// retry with exponential backoff, honoring Retry-After up to
+// RetryAfterCeiling (a longer one returns the error unresent); 500 never
+// retries.
 // An app executor owns retries when present. Callers own operation hooks,
 // response-status mapping and closing Body, including a direct 2xx body.
 func (c *Client) requestAPIDownload(ctx context.Context, rawURL string) (*apiDownloadResponse, error) {
@@ -280,7 +282,9 @@ func (c *Client) requestAPIDownload(ctx context.Context, rawURL string) (*apiDow
 			break
 		}
 
-		if attempt >= maxAttempts {
+		// A Retry-After past RetryAfterCeiling is not waited out: the mapped
+		// error goes back unresent, with no OnRetry.
+		if attempt >= maxAttempts || retryAfterPastCeiling(retryAfter) {
 			return nil, lastErr
 		}
 

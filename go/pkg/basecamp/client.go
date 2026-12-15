@@ -395,7 +395,8 @@ func WithWebOrigins(origins ...string) ClientOption {
 //   - Retries failed GET requests with exponential backoff
 //   - Does NOT retry POST/PUT/DELETE on 429/5xx (to avoid duplicating data)
 //   - Retries mutations once after successful 401 token refresh
-//   - Respects Retry-After headers at every retried status
+//   - Respects Retry-After headers at every retried status, up to
+//     RetryAfterCeiling; a longer one returns the error unresent
 //   - Follows pagination via Link headers
 //
 // Configuration options:
@@ -1049,12 +1050,16 @@ func (c *Client) doRequestURL(ctx context.Context, method, url string, body any)
 				return nil, err
 			}
 			lastErr = err
-			// A server-specified Retry-After replaces the backoff curve
-			// outright — no jitter, no policy ceiling (only the
-			// representability clamp parseRetryAfter already applied), same
-			// idiom as downloadURL. Every retryable arm of singleRequest sets
-			// it, so the header governs the wait at 503 as it does at 429
-			// (SPEC §6 "Retry-After Honouring").
+			// A Retry-After past RetryAfterCeiling is not waited out: the
+			// response goes back as its error, unresent, with no OnRetry.
+			if retryAfterPastCeiling(apiErr.RetryAfter) {
+				return nil, err
+			}
+			// A server-specified Retry-After within the ceiling replaces the
+			// backoff curve outright — no jitter — same idiom as downloadURL.
+			// Every retryable arm of singleRequest sets it, so the header
+			// governs the wait at 503 as it does at 429 (SPEC §6
+			// "Retry-After Honouring").
 			if apiErr.RetryAfter > 0 {
 				delay = time.Duration(apiErr.RetryAfter) * time.Second
 			} else {
@@ -1078,9 +1083,8 @@ func (c *Client) doRequestURL(ctx context.Context, method, url string, body any)
 		c.hooks.OnRetry(ctx, info, attempt+1, lastErr)
 
 		// Cancellation must win over the wait. A server-specified Retry-After
-		// has no policy ceiling by design — only the ~68-year representability
-		// clamp — so an uninterruptible sleep would let a server pin a request
-		// the caller already abandoned open for as long as it liked.
+		// can hold it for up to RetryAfterCeiling, so an uninterruptible sleep
+		// would keep a request the caller already abandoned open that long.
 		//
 		// The select alone cannot promise that. When both cases are ready Go
 		// picks one pseudo-randomly, and OnRetry has just run: a hook that
@@ -1523,6 +1527,17 @@ func parseNextLink(linkHeader string) string {
 // platform — the same 2147483647 SPEC §16 already names as a shared cross-SDK
 // ceiling — instead of an answer a reader has to compute from GOARCH.
 const maxRetryAfterSeconds = math.MaxInt32
+
+// RetryAfterCeiling is SPEC §6's RETRY_AFTER_CEILING_SECONDS: a Retry-After
+// longer than this is not waited out; the response comes back as its error,
+// carrying the server's value.
+const RetryAfterCeiling = 60 * time.Second
+
+// retryAfterPastCeiling reports whether a parsed Retry-After of seconds asks
+// for a longer wait than RetryAfterCeiling.
+func retryAfterPastCeiling(seconds int) bool {
+	return time.Duration(seconds)*time.Second > RetryAfterCeiling
+}
 
 // clampRetryAfterSeconds normalizes a delta-seconds value to the range Error's
 // RetryAfter field promises: non-negative, and small enough that the retry

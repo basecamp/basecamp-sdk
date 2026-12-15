@@ -135,7 +135,8 @@ type RetryPolicy struct {
 	// BaseDelay is the delay before the first retry.
 	BaseDelay time.Duration
 	// Backoff is the delay curve: "exponential", "linear" or "constant". A
-	// Retry-After on a retried status replaces the computed delay.
+	// Retry-After on a retried status replaces the computed delay; one past
+	// RetryAfterCeiling ends the retries.
 	Backoff string
 }
 
@@ -687,6 +688,10 @@ func (d *DefaultExecutor) Execute(ctx context.Context, req *ExecutorRequest) (*h
 			drainAndClose(resp)
 			return nil, ErrCacheMiss
 		case generated.IsCacheMissResponse(hr, resp) || !containsStatus(retryOn, resp.StatusCode) || !req.Idempotent:
+			return resp, nil
+		case retryAfterPastCeiling(parseRetryAfter(resp.Header.Get("Retry-After"))):
+			// Past RetryAfterCeiling: not waited out, so the response is the
+			// answer, unresent and undrained for the caller to map.
 			return resp, nil
 		default:
 			lastErr = ErrAPI(resp.StatusCode, fmt.Sprintf("Request failed (HTTP %d)", resp.StatusCode))

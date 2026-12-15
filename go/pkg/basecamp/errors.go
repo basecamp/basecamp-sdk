@@ -74,8 +74,9 @@ type Error struct {
 	// Retry-After header, resolved from either wire form (delta-seconds or
 	// HTTP-date) and carried at every status (SPEC §6). Zero when the server
 	// named no delay. The GET retry loop sleeps this instead of its backoff
-	// curve when it is positive; callers that give up and reschedule the work
-	// themselves read it off the returned error.
+	// curve when it is positive and within RetryAfterCeiling; past it, the
+	// error comes back unresent carrying this value. Callers that give up and
+	// reschedule the work themselves read it off the returned error.
 	//
 	// Never negative, and never large enough that `time.Duration(RetryAfter) *
 	// time.Second` overflows: both doors onto the field — the wire parser and

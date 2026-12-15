@@ -164,9 +164,10 @@ func TestClient_RetryAfterReplacesBackoff(t *testing.T) {
 // TestClient_RetryAfterHTTPDateReplacesBackoff covers the header's other wire
 // form. parseRetryAfter resolves it to whole seconds relative to now, so the
 // assertion is a tight window rather than an equality — but one nowhere near
-// the millisecond backoff it has to be told apart from.
+// the millisecond backoff it has to be told apart from. The date sits inside
+// RetryAfterCeiling, so it is waited.
 func TestClient_RetryAfterHTTPDateReplacesBackoff(t *testing.T) {
-	future := time.Now().Add(90 * time.Second).UTC().Format(http.TimeFormat)
+	future := time.Now().Add(45 * time.Second).UTC().Format(http.TimeFormat)
 	delays, err := retryAfterProbe(t, rateLimited(future))
 
 	if !errors.Is(err, context.Canceled) {
@@ -175,8 +176,8 @@ func TestClient_RetryAfterHTTPDateReplacesBackoff(t *testing.T) {
 	if len(delays) != 1 {
 		t.Fatalf("loop computed %d delays (%v), want exactly 1", len(delays), delays)
 	}
-	if delays[0] < 80*time.Second || delays[0] > 90*time.Second {
-		t.Errorf("computed a %v retry delay for an HTTP-date 90s out, want ~90s", delays[0])
+	if delays[0] < 35*time.Second || delays[0] > 46*time.Second {
+		t.Errorf("computed a %v retry delay for an HTTP-date 45s out, want ~45s", delays[0])
 	}
 }
 
@@ -227,12 +228,12 @@ func TestClient_RetryAfterAbsentOrUnusableKeepsBackoff(t *testing.T) {
 // `Retry-After: 9223372036854775807` multiplied by time.Second wraps to -1s,
 // and time.After on a non-positive duration fires immediately: the loop would
 // burn its whole attempt budget back-to-back against a peer that just asked it
-// to wait. Against the unclamped code this observes -1s and fails.
+// to wait. Against the unclamped code this fails.
 //
-// The delay is asserted, not the elapsed time — a clamped wait is ~68 years,
-// which is precisely why nothing here may sleep it.
+// A saturated value is past RetryAfterCeiling, so it is not waited at all: the
+// error comes back at once carrying the saturated value.
 //
-// SPEC §6 "Retry-After Parsing Algorithm" has ONE ceiling, MAX_RETRY_AFTER_SECONDS,
+// SPEC §6 "Retry-After Parsing Algorithm" has ONE parse ceiling, MAX_RETRY_AFTER_SECONDS,
 // and `1*DIGIT` has no upper bound, so no digit string is malformed for its
 // width: one past the largest int64 and a 20-digit value saturate exactly as a
 // value the parser can hold does. An earlier revision treated those two as
@@ -279,19 +280,17 @@ func assertSaturatedRetryAfter(t *testing.T, header string) {
 	t.Helper()
 	delays, err := retryAfterProbe(t, rateLimited(header))
 
-	if !errors.Is(err, context.Canceled) {
-		t.Fatalf("Get returned %v, want context.Canceled", err)
+	if len(delays) != 0 {
+		t.Fatalf("loop computed delays %v from an over-range Retry-After, want none: "+
+			"the saturated value is past RetryAfterCeiling and is not waited", delays)
 	}
-	if len(delays) != 1 {
-		t.Fatalf("loop computed %d delays (%v), want exactly 1", len(delays), delays)
+	var apiErr *Error
+	if !errors.As(err, &apiErr) {
+		t.Fatalf("Get returned %v, want the rate-limit *Error", err)
 	}
-	if delays[0] <= 0 {
-		t.Fatalf("computed a %v retry delay from an over-range Retry-After; a non-positive "+
-			"delay makes time.After fire at once, so the server-directed wait becomes a tight loop", delays[0])
-	}
-	if want := time.Duration(maxRetryAfterSeconds) * time.Second; delays[0] != want {
-		t.Errorf("computed a %v retry delay, want %v — an over-range Retry-After saturates at "+
-			"the honoured ceiling rather than falling back to the ~1ms backoff curve", delays[0], want)
+	if apiErr.RetryAfter != maxRetryAfterSeconds {
+		t.Errorf("Error.RetryAfter = %d, want %d — an over-range Retry-After saturates "+
+			"rather than falling back to the backoff curve or wrapping", apiErr.RetryAfter, maxRetryAfterSeconds)
 	}
 }
 
