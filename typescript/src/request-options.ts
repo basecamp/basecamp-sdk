@@ -17,6 +17,7 @@ import type { Middleware } from "openapi-fetch";
 import { BasecampError } from "./errors.js";
 import { applyCachePolicyHeader } from "./cache.js";
 import type { OperationInfo } from "./hooks.js";
+import { PAGE_WALK, walkIn, type PageWalk } from "./page-walk.js";
 
 /**
  * Options attached to one SDK call and carried to the transport on every
@@ -124,7 +125,9 @@ const snapshots = new WeakSet<RequestOptions>();
 export function snapshotRequestOptions(options: RequestOptions | undefined): RequestOptions | undefined {
   if (!options || snapshots.has(options)) return options;
   const headers = validatedSnapshot(options);
-  const values = options.values === undefined ? undefined : Object.freeze({ ...options.values });
+  // A page walk the SDK did not make is the caller's, and never carried
+  // (SPEC §13 "Page walks"): the SDK sets the key itself, on walks alone.
+  const values = options.values === undefined ? undefined : Object.freeze(withoutForeignWalk(options.values));
   const { configure, signal } = options;
   const call: RequestOptions = Object.freeze({
     ...(headers ? { headers } : {}),
@@ -157,6 +160,46 @@ export function withCachePolicyValue(options: RequestOptions, key: symbol | stri
   const sdk = sdkSetHeaders.get(base);
   if (sdk) sdkSetHeaders.set(call, sdk);
   return call;
+}
+
+/** `values` less a page walk the SDK did not make. */
+function withoutForeignWalk(values: Readonly<Record<string | symbol, unknown>>): Record<string | symbol, unknown> {
+  const copy: Record<string | symbol, unknown> = { ...values };
+  if (PAGE_WALK in copy && !walkIn(copy)) delete copy[PAGE_WALK];
+  return copy;
+}
+
+/**
+ * A call's snapshot with its page walk replaced (SPEC §13 "Page walks"):
+ * `walk` set under the walk key, or, when undefined, the key removed. Returns
+ * the snapshot itself when it already says so. `signal`, when given, replaces
+ * the call's.
+ */
+export function withPageWalkValue(options: RequestOptions | undefined, walk: PageWalk | undefined, signal?: AbortSignal): RequestOptions | undefined {
+  const base = snapshotRequestOptions(options);
+  const carries = base?.values !== undefined && PAGE_WALK in base.values;
+  if (!signal && (walk === undefined ? !carries : base?.values?.[PAGE_WALK] === walk)) return base;
+  const values: Record<string | symbol, unknown> = { ...base?.values };
+  if (walk) values[PAGE_WALK] = walk;
+  else delete values[PAGE_WALK];
+  const call: RequestOptions = Object.freeze({
+    ...base,
+    values: Object.freeze(values),
+    ...(signal ? { signal } : {}),
+  });
+  snapshots.add(call);
+  if (base) {
+    const headers = callSnapshots.get(base);
+    if (headers) callSnapshots.set(call, headers);
+    const sdk = sdkSetHeaders.get(base);
+    if (sdk) sdkSetHeaders.set(call, sdk);
+  }
+  return call;
+}
+
+/** A call's snapshot with no page walk: for every request that is not a walk's page. */
+export function withoutPageWalk(options: RequestOptions | undefined): RequestOptions | undefined {
+  return options?.values !== undefined && PAGE_WALK in options.values ? withPageWalkValue(options, undefined) : snapshotRequestOptions(options);
 }
 
 /**

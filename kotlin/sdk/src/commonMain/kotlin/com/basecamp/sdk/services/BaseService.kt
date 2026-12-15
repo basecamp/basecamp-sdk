@@ -185,7 +185,7 @@ abstract class BaseService(
     ): PreparedRequest<T> {
         requestOptions.validate()
         com.basecamp.sdk.refuseConfigureOnPrepared(requestOptions)
-        return http.prepare(info, HttpMethod.parse(method), accountUrl(path), body, requestOptions, decode)
+        return http.prepare(info, HttpMethod.parse(method), accountUrl(path), body, requestOptions.withWalk(null), decode)
     }
 
     /**
@@ -259,10 +259,13 @@ abstract class BaseService(
      * to the transport directly.
      */
     private suspend fun callWithRequestOptions(
-        requestOptions: RequestOptions,
+        callerOptions: RequestOptions,
         info: OperationInfo?,
         fn: suspend () -> HttpResponse,
+        /** Whether this is a page of a walk, whose page-walk slot it keeps (SPEC §13 "Page walks"); every other read drops it. */
+        walkPage: Boolean = false,
     ): HttpResponse {
+        val requestOptions = if (walkPage) callerOptions else callerOptions.withWalk(null)
         requestOptions.validate()
         // configure mutates the default stack's native request, which an app
         // executor never builds: refused before execute (SPEC §13).
@@ -377,6 +380,42 @@ abstract class BaseService(
         requestOptions: RequestOptions,
         fn: suspend () -> HttpResponse,
         parseItems: (String) -> List<T>,
+    ): ListResult<T> = asPageWalk(options, requestOptions) { pageOptions ->
+        walkPaginated(info, options, pageOptions, fn, parseItems)
+    }
+
+    /**
+     * Runs a paginated `list` as a page walk when it reads every page (SPEC.md
+     * §13 "Page walks"): no page selected, no item cap, a policy other than
+     * [CachePolicy.CacheOnly], under an app executor. Each page's request then
+     * carries [PageWalk] (a fresh id, page k), and an executor that
+     * implements [PageWalkStaging] is told when the walk begins and ends:
+     * committed when the list returns, abandoned when it fails or is
+     * cancelled. Any other `list` carries no walk. [walk] gets the options for
+     * page k.
+     */
+    private suspend fun <R> asPageWalk(
+        options: PaginationOptions?,
+        requestOptions: RequestOptions,
+        walk: suspend (pageOptions: (Int) -> RequestOptions) -> R,
+    ): R {
+        val reads = hasAppExecutor &&
+            (options?.page ?: 0L) <= 0L &&
+            (options?.maxItems ?: 0) <= 0 &&
+            requestOptions[CachePolicy.Key] != CachePolicy.CacheOnly
+        if (!reads) return walk { requestOptions.withWalk(null) }
+        val walkId = PageWalk.newId()
+        return stagedWalk(accountClient.parent.executor as? PageWalkStaging, walkId) {
+            walk { page -> requestOptions.withWalk(PageWalk(walkId, page)) }
+        }
+    }
+
+    private suspend fun <T> walkPaginated(
+        info: OperationInfo,
+        options: PaginationOptions?,
+        pageOptions: (Int) -> RequestOptions,
+        fn: suspend () -> HttpResponse,
+        parseItems: (String) -> List<T>,
     ): ListResult<T> {
         val startTime = currentTimeMillis()
         val maxItems = options?.maxItems
@@ -384,7 +423,7 @@ abstract class BaseService(
         hooks.safeOnOperationStart(info)
 
         try {
-            val response = callWithRequestOptions(requestOptions, info, fn)
+            val response = callWithRequestOptions(pageOptions(1), info, fn, walkPage = true)
 
             // The catch below reports the operation's end, once.
             if (!response.status.isSuccess()) throw errorFromResponse(response)
@@ -424,7 +463,7 @@ abstract class BaseService(
             for (page in 1 until maxPages) {
                 // Resolves the next link and refuses one off the origin (SSRF / token leakage).
                 val nextUrl = nextPageUrl(currentResponse) ?: break
-                currentResponse = fetchNextPage(info, nextUrl, requestOptions)
+                currentResponse = fetchNextPage(info, nextUrl, pageOptions(page + 1))
                 val pageItems = decodePage(info, currentResponse, parseItems).items
                 allItems.addAll(pageItems)
 
@@ -501,6 +540,17 @@ abstract class BaseService(
         fn: suspend () -> HttpResponse,
         parseItems: (String) -> List<T>,
         buildResult: (String, ListResult<T>) -> R,
+    ): R = asPageWalk(options, requestOptions) { pageOptions ->
+        walkPaginatedWrapped(info, options, pageOptions, fn, parseItems, buildResult)
+    }
+
+    private suspend fun <T, R> walkPaginatedWrapped(
+        info: OperationInfo,
+        options: PaginationOptions?,
+        pageOptions: (Int) -> RequestOptions,
+        fn: suspend () -> HttpResponse,
+        parseItems: (String) -> List<T>,
+        buildResult: (String, ListResult<T>) -> R,
     ): R {
         val startTime = currentTimeMillis()
         val maxItems = options?.maxItems
@@ -508,7 +558,7 @@ abstract class BaseService(
         hooks.safeOnOperationStart(info)
 
         try {
-            val response = callWithRequestOptions(requestOptions, info, fn)
+            val response = callWithRequestOptions(pageOptions(1), info, fn, walkPage = true)
 
             // The catch below reports the operation's end, once.
             if (!response.status.isSuccess()) throw errorFromResponse(response)
@@ -547,7 +597,7 @@ abstract class BaseService(
 
             for (page in 1 until maxPages) {
                 val nextUrl = nextPageUrl(currentResponse) ?: break
-                currentResponse = fetchNextPage(info, nextUrl, requestOptions)
+                currentResponse = fetchNextPage(info, nextUrl, pageOptions(page + 1))
                 val pageItems = decodePage(info, currentResponse, parseItems).items
                 allItems.addAll(pageItems)
 
@@ -667,9 +717,9 @@ abstract class BaseService(
             // [fn] builds from the base URL (see [firstRequestOrigin]).
             val requestUrl = if (continuation.isNullOrEmpty()) firstRequestOrigin else checkedContinuation(continuation, path)
             val response = if (continuation.isNullOrEmpty()) {
-                callWithRequestOptions(requestOptions, info, fn)
+                callWithRequestOptions(requestOptions, info, fn, walkPage = true)
             } else {
-                callWithRequestOptions(requestOptions, info) { fetchNextPage(info, requestUrl, requestOptions) }
+                callWithRequestOptions(requestOptions, info, { fetchNextPage(info, requestUrl, requestOptions) }, walkPage = true)
             }
             val decoded = decodePage(info, response, parseItems)
             val page = Page(
@@ -804,6 +854,8 @@ abstract class BaseService(
         fn: suspend () -> HttpResponse,
         parseItems: (String) -> List<T>,
     ): Flow<T> = flow {
+        // Not a page walk: a collector may stop it anywhere (SPEC §13 "Page walks").
+        val requestOptions = requestOptions.withWalk(null)
         val startTime = currentTimeMillis()
         hooks.safeOnOperationStart(info)
 

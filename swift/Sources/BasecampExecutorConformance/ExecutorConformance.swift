@@ -36,6 +36,8 @@ public enum ExecutorConformance {
         "redirected-read-whole",
         "streaming-body",
         "cancellation",
+        "page-walk-tag",
+        "page-walk-staging",
         "errors-pass-through",
     ]
 
@@ -63,6 +65,8 @@ public enum ExecutorConformance {
         cases.append(.init(name: "redirected-read-whole", failures: await suite.redirectedReadWhole()))
         cases.append(.init(name: "streaming-body", failures: await suite.streamingBody()))
         cases.append(.init(name: "cancellation", failures: await suite.cancellation()))
+        cases.append(.init(name: "page-walk-tag", failures: await suite.pageWalkTag()))
+        cases.append(.init(name: "page-walk-staging", failures: await suite.pageWalkStaging()))
         cases.append(.init(name: "errors-pass-through", failures: await suite.errorsPassThrough()))
         return ExecutorConformanceReport(cases: cases)
     }
@@ -92,6 +96,26 @@ public enum ExecutorConformance {
         if let cacheControl = request.combined("Cache-Control"),
            cacheControl.lowercased().contains("only-if-cached") {
             return .respond(status: 504, headers: [], body: Data())
+        }
+        // page-walk-tag and page-walk-staging: /page-walk/changing/<name> is
+        // a new version on every fetch; /page-walk/steady never changes and
+        // answers its ETag with a 304; a changing one the suite marks gone
+        // answers 404.
+        if request.path.hasPrefix("/page-walk/") {
+            if request.path.hasPrefix("/page-walk/steady") {
+                if request.header("If-None-Match") == pageWalkSteadyETag {
+                    return .respond(status: 304, headers: [("ETag", pageWalkSteadyETag)], body: Data())
+                }
+                return .respond(
+                    status: 200, headers: [("Content-Type", "application/json"), ("ETag", pageWalkSteadyETag)],
+                    body: Data(#"{"version":0}"#.utf8))
+            }
+            guard let version = state.nextPageWalkVersion(request.path) else {
+                return .respond(status: 404, headers: [], body: Data())
+            }
+            return .respond(
+                status: 200, headers: [("Content-Type", "application/json"), ("ETag", "\"pw-\(version)\"")],
+                body: Data(#"{"version":\#(version)}"#.utf8))
         }
         let segments = request.path.split(separator: "/").map(String.init)
         // write-redirect-not-followed: every write here is answered with a
@@ -173,6 +197,7 @@ public enum ExecutorConformance {
         return .respond(status: 404, headers: [], body: Data())
     }
 
+    static let pageWalkSteadyETag = #""pw-steady""#
     static let revalidationProjectId = 7
     static let revalidationETag = #""v1""#
     static let revalidationName = "Revalidated"
@@ -274,6 +299,22 @@ public struct ExecutorConformanceReport: Sendable, CustomStringConvertible {
 final class ServerState: @unchecked Sendable {
     private let lock = NSLock()
     private var failing: Int?
+    private var versions: [String: Int] = [:]
+    private var gone: Set<String> = []
+
+    /// The next version of a page-walk resource, or nil once it is gone.
+    func nextPageWalkVersion(_ path: String) -> Int? {
+        lock.withLock {
+            if gone.contains(path) { return nil }
+            versions[path, default: 0] += 1
+            return versions[path]
+        }
+    }
+
+    /// Makes a page-walk resource answer 404 from now on.
+    func markGone(_ path: String) {
+        lock.withLock { _ = gone.insert(path) }
+    }
 
     /// The status every read of error-keeps-stored's resource is answered
     /// with, or nil while it answers 200.
@@ -652,6 +693,142 @@ private struct Suite {
     /// body the server sent, byte for byte. One that
     /// stores nothing (a cache-only miss after the first read) must still
     /// miss after the 5xx, not serve the error it stored.
+    // MARK: page walks (SPEC §13 "Page walks")
+
+    /// What a cache-only read of a page-walk resource got.
+    private enum WalkRead: Equatable {
+        case hit(version: Int?, tag: String?)
+        case miss
+        case other(String)
+    }
+
+    private func walkGET(_ path: String, _ policy: CachePolicy, _ walk: PageWalk? = nil) -> ExecutorRequest {
+        var options = RequestOptions().with(CachePolicy.Key.self, policy)
+        options[PageWalk.Key.self] = walk
+        var headers = ["User-Agent": Self.userAgent, "Accept": "application/json"]
+        if let directive = policy == .cacheOnly ? "only-if-cached" : policy == .networkOnly ? "no-cache" : nil {
+            headers["Cache-Control"] = directive
+        }
+        return ExecutorRequest(
+            operation: operation("PageWalk"), method: "GET", url: server.url(path), headers: headers,
+            idempotent: true, requestOptions: options)
+    }
+
+    /// A networkOnly read, under `walk` if given; a failure is described.
+    private func fetch(_ path: String, _ walk: PageWalk? = nil) async -> String? {
+        do {
+            let response = try await executor.execute(walkGET(path, .networkOnly, walk))
+            return (200...299).contains(response.status) || response.status == 404
+                ? nil : "the read of \(path) came back HTTP \(response.status)"
+        } catch {
+            return "the read of \(path) threw \(error)"
+        }
+    }
+
+    private func cached(_ path: String) async -> WalkRead {
+        do {
+            let response = try await executor.execute(walkGET(path, .cacheOnly))
+            if response.status == 504 { return .miss }
+            guard (200...299).contains(response.status) else { return .other("came back HTTP \(response.status)") }
+            let object = try? JSONSerialization.jsonObject(with: response.body) as? [String: Any]
+            let tag = response.walkTag.flatMap { $0.isEmpty ? nil : $0 }
+            return .hit(version: object?["version"] as? Int, tag: tag)
+        } catch ExecutorError.cacheMiss {
+            return .miss
+        } catch {
+            return .other("threw \(error)")
+        }
+    }
+
+    func pageWalkTag() async -> [String] {
+        var failures: [String] = []
+        let changing = "/page-walk/changing/tag"
+        let steady = "/page-walk/steady/tag"
+        if let failure = await fetch(changing, PageWalk(id: "conformance-a", page: 1)) { return [failure] }
+        switch await cached(changing) {
+        case .miss, .hit(_, nil):
+            // No store, or a store that keeps no tags: correct, and
+            // observePages shows the first page alone from it.
+            return []
+        case .hit(_, let tag?) where tag != "conformance-a/1":
+            failures.append("a cache-only read of an entry walk conformance-a stored came back tagged \(tag), not conformance-a/1")
+        case .other(let what):
+            return ["the cache-only read \(what)"]
+        case .hit:
+            break
+        }
+        if let failure = await fetch(changing) { return failures + [failure] }
+        if case .hit(_, let tag?) = await cached(changing) {
+            failures.append("after a 200 to a request carrying no walk, the entry still came back tagged \(tag); a write outside a walk stores no tag")
+        }
+        if let failure = await fetch(steady, PageWalk(id: "conformance-a", page: 1)) { return failures + [failure] }
+        if let failure = await fetch(steady, PageWalk(id: "conformance-b", page: 2)) { return failures + [failure] }
+        switch await cached(steady) {
+        case .hit(_, "conformance-b/2"), .miss:
+            break
+        case .hit(_, let tag):
+            failures.append("after walk conformance-b revalidated an unchanged entry, it came back tagged \(tag ?? "none"), not conformance-b/2: a 304 under a walk retags the entry though nothing else changed")
+        case .other(let what):
+            failures.append("the cache-only read after a revalidation \(what)")
+        }
+        return failures
+    }
+
+    func pageWalkStaging() async -> [String] {
+        guard let staging = executor as? any PageWalkStaging else { return [] }
+        var failures: [String] = []
+        let path = "/page-walk/changing/staging"
+        if let failure = await fetch(path) { return [failure] }
+        guard case .hit(let first?, _) = await cached(path) else {
+            // Nothing stored, so nothing to hold.
+            return []
+        }
+        func expect(_ version: Int, tag: String?, _ when: String) async {
+            switch await cached(path) {
+            case .hit(version, let got) where tag == nil || got == tag:
+                break
+            case .hit(let got, let gotTag):
+                failures.append("\(when): the cache-only read came back version \(got.map(String.init) ?? "?") tagged \(gotTag ?? "none"), not version \(version)\(tag.map { " tagged \($0)" } ?? "")")
+            case .miss:
+                failures.append("\(when): the cache-only read missed, not version \(version)")
+            case .other(let what):
+                failures.append("\(when): the cache-only read \(what)")
+            }
+        }
+        await staging.beginWalk("conformance-held")
+        if let failure = await fetch(path, PageWalk(id: "conformance-held", page: 1)) { return failures + [failure] }
+        await expect(first, tag: nil, "while walk conformance-held was begun and unfinished")
+        await staging.finishWalk("conformance-held", commit: false)
+        await expect(first, tag: nil, "after walk conformance-held was abandoned")
+
+        await staging.beginWalk("conformance-commit")
+        if let failure = await fetch(path, PageWalk(id: "conformance-commit", page: 1)) { return failures + [failure] }
+        await staging.finishWalk("conformance-commit", commit: true)
+        await expect(first + 2, tag: "conformance-commit/1", "after walk conformance-commit committed")
+
+        await staging.beginWalk("conformance-earlier")
+        await staging.beginWalk("conformance-later")
+        if let failure = await fetch(path, PageWalk(id: "conformance-earlier", page: 1)) { return failures + [failure] }
+        if let failure = await fetch(path, PageWalk(id: "conformance-later", page: 1)) { return failures + [failure] }
+        await staging.finishWalk("conformance-later", commit: true)
+        await staging.finishWalk("conformance-earlier", commit: true)
+        await expect(first + 4, tag: "conformance-later/1",
+                     "after two overlapping walks committed in the opposite order to their begins (the later-begun one's list stands)")
+
+        let gone = "/page-walk/changing/gone"
+        if let failure = await fetch(gone) { return failures + [failure] }
+        await staging.beginWalk("conformance-refused")
+        if let failure = await fetch(gone, PageWalk(id: "conformance-refused", page: 1)) { return failures + [failure] }
+        state.markGone(gone)
+        if let failure = await fetch(gone) { return failures + [failure] }
+        let removed = await cached(gone) == .miss
+        await staging.finishWalk("conformance-refused", commit: true)
+        if removed, await cached(gone) != .miss {
+            failures.append("a walk that stored an entry before a 404 removed it brought it back when it committed: a removal is never held, and drops that URL from every held walk")
+        }
+        return failures
+    }
+
     func errorKeepsStored() async -> [String] {
         var failures: [String] = []
         let client: BasecampClient

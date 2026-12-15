@@ -263,6 +263,31 @@ open class BaseService: @unchecked Sendable {
         retryConfig: RetryConfig? = nil,
         requestOptions: RequestOptions = .init()
     ) async throws -> ListResult<T> {
+        // A read of every page is a page walk (SPEC §13 "Page walks"), so a
+        // failed one leaves the last whole list stored; a selected page, an
+        // item cap or a cache-only read is not.
+        try await accountClient.httpClient.runPageWalk(Self.walks(paginationOpts, requestOptions)) { walkId in
+            try await requestPaginated(
+                info, path: path, queryItems: queryItems, paginationOpts: paginationOpts,
+                retryConfig: retryConfig, requestOptions: requestOptions, walkId: walkId)
+        }
+    }
+
+    /// Whether a paginated read is a page walk: every page, from the origin.
+    private static func walks(_ paginationOpts: PaginationOptions?, _ requestOptions: RequestOptions) -> Bool {
+        (paginationOpts?.page ?? 0) <= 0 && (paginationOpts?.maxItems ?? 0) <= 0
+            && requestOptions[CachePolicy.Key.self] != .cacheOnly
+    }
+
+    private func requestPaginated<T: Decodable & Sendable>(
+        _ info: OperationInfo,
+        path: String,
+        queryItems: [URLQueryItem]?,
+        paginationOpts: PaginationOptions?,
+        retryConfig: RetryConfig?,
+        requestOptions: RequestOptions,
+        walkId: String?
+    ) async throws -> ListResult<T> {
         let startTime = CFAbsoluteTimeGetCurrent()
 
         safeInvokeHooks { $0.onOperationStart(info) }
@@ -270,7 +295,7 @@ open class BaseService: @unchecked Sendable {
         do {
             let urlString = try firstPageURL(path, queryItems: queryItems)
             let (data, response) = try await getPage(
-                info, url: urlString, retryConfig: retryConfig, requestOptions: requestOptions)
+                info, url: urlString, retryConfig: retryConfig, requestOptions: requestOptions.forWalkPage(walkId, 1))
 
             let firstPageItems: [T] = try Self.decodeArrayItems(info.operation, data: data)
             let totalCount = parseTotalCount(response)
@@ -302,7 +327,8 @@ open class BaseService: @unchecked Sendable {
                 initialResponse: response,
                 firstPageItems: firstPageItems,
                 maxItems: maxItems,
-                requestOptions: requestOptions
+                requestOptions: requestOptions,
+                walkId: walkId
             )
 
             let durationMs = millisSince(startTime)
@@ -355,6 +381,24 @@ open class BaseService: @unchecked Sendable {
         requestOptions: RequestOptions = .init(),
         buildResult: (Data, ListResult<T>) throws -> R
     ) async throws -> R {
+        try await accountClient.httpClient.runPageWalk(Self.walks(paginationOpts, requestOptions)) { walkId in
+            try await requestPaginatedWrapped(
+                info, path: path, itemsKey: itemsKey, queryItems: queryItems, paginationOpts: paginationOpts,
+                retryConfig: retryConfig, requestOptions: requestOptions, walkId: walkId, buildResult: buildResult)
+        }
+    }
+
+    private func requestPaginatedWrapped<T: Decodable & Sendable, R: Sendable>(
+        _ info: OperationInfo,
+        path: String,
+        itemsKey: String,
+        queryItems: [URLQueryItem]?,
+        paginationOpts: PaginationOptions?,
+        retryConfig: RetryConfig?,
+        requestOptions: RequestOptions,
+        walkId: String?,
+        buildResult: (Data, ListResult<T>) throws -> R
+    ) async throws -> R {
         let startTime = CFAbsoluteTimeGetCurrent()
 
         safeInvokeHooks { $0.onOperationStart(info) }
@@ -362,7 +406,7 @@ open class BaseService: @unchecked Sendable {
         do {
             let urlString = try firstPageURL(path, queryItems: queryItems)
             let (data, response) = try await getPage(
-                info, url: urlString, retryConfig: retryConfig, requestOptions: requestOptions)
+                info, url: urlString, retryConfig: retryConfig, requestOptions: requestOptions.forWalkPage(walkId, 1))
 
             let firstPageData = data
             let firstPageItems: [T] = try Self.decodeWrappedItems(
@@ -400,7 +444,8 @@ open class BaseService: @unchecked Sendable {
                 firstPageItems: firstPageItems,
                 itemsKey: itemsKey,
                 maxItems: maxItems,
-                requestOptions: requestOptions
+                requestOptions: requestOptions,
+                walkId: walkId
             )
 
             return try finishWrapped(
@@ -679,7 +724,8 @@ open class BaseService: @unchecked Sendable {
         initialResponse: HTTPURLResponse,
         firstPageItems: [T],
         maxItems: Int?,
-        requestOptions: RequestOptions
+        requestOptions: RequestOptions,
+        walkId: String?
     ) async throws -> (items: [T], truncated: Bool) {
         var allItems = firstPageItems
         var response = initialResponse
@@ -688,14 +734,14 @@ open class BaseService: @unchecked Sendable {
         var requestURL = initialURL
         let maxPages = accountClient.maxPages
 
-        for _ in 1..<maxPages {
+        for pageIndex in 1..<maxPages {
             guard let nextURL = try nextPageURL(after: response, requestURL: requestURL) else {
                 break
             }
 
             let page = try accountClient.httpClient.makeRequest(
                 info, method: "GET", url: nextURL, idempotent: true,
-                requestOptions: requestOptions, kind: .page)
+                requestOptions: requestOptions.forWalkPage(walkId, pageIndex + 1), kind: .page)
             let (data, nextResponse) = try await accountClient.httpClient.send(page)
 
             guard nextResponse.statusCode >= 200 && nextResponse.statusCode < 300 else {
@@ -729,7 +775,8 @@ open class BaseService: @unchecked Sendable {
         firstPageItems: [T],
         itemsKey: String,
         maxItems: Int?,
-        requestOptions: RequestOptions
+        requestOptions: RequestOptions,
+        walkId: String?
     ) async throws -> (items: [T], truncated: Bool) {
         var allItems = firstPageItems
         var response = initialResponse
@@ -738,14 +785,14 @@ open class BaseService: @unchecked Sendable {
         var requestURL = initialURL
         let maxPages = accountClient.maxPages
 
-        for _ in 1..<maxPages {
+        for pageIndex in 1..<maxPages {
             guard let nextURL = try nextPageURL(after: response, requestURL: requestURL) else {
                 break
             }
 
             let page = try accountClient.httpClient.makeRequest(
                 info, method: "GET", url: nextURL, idempotent: true,
-                requestOptions: requestOptions, kind: .page)
+                requestOptions: requestOptions.forWalkPage(walkId, pageIndex + 1), kind: .page)
             let (data, nextResponse) = try await accountClient.httpClient.send(page)
 
             guard nextResponse.statusCode >= 200 && nextResponse.statusCode < 300 else {

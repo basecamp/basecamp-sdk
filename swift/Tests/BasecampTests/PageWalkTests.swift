@@ -1,0 +1,491 @@
+import XCTest
+@testable import Basecamp
+@testable import BasecampSDKCore
+
+private let apiOrigin = "https://3.basecampapi.com"
+
+private func projects(_ ids: [Int]) -> Data {
+    try! JSONSerialization.data(withJSONObject: ids.map { id in
+        ["id": id, "name": "Project \(id)", "status": "active",
+         "app_url": "https://3.basecamp.com/1/projects/\(id)",
+         "url": "https://3.basecampapi.com/1/projects/\(id).json",
+         "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:00:00Z"] as [String: Any]
+    })
+}
+
+/// A list the server rewrites between reads. At version v, page p of
+/// `pages` holds project 10v+p (two on page 1: 10v+1 and 10v+9), links to
+/// page p+1 below the last, and carries ETag "vVpP" (a request sending it
+/// is answered 304). A page in `failing` answers 500, which no store evicts.
+private final class ShiftingList: @unchecked Sendable {
+    private let lock = NSLock()
+    private var _version = 1
+    private var _pages = 2
+    private var _failing: Set<Int> = []
+    private var _requests: [String] = []
+
+    var version: Int {
+        get { lock.withLock { _version } }
+        set { lock.withLock { _version = newValue } }
+    }
+    var pages: Int {
+        get { lock.withLock { _pages } }
+        set { lock.withLock { _pages = newValue } }
+    }
+    var failing: Set<Int> {
+        get { lock.withLock { _failing } }
+        set { lock.withLock { _failing = newValue } }
+    }
+    var requests: [String] { lock.withLock { _requests } }
+
+    static func ids(version: Int, pages: Int) -> [Int] {
+        (1...pages).flatMap { page in page == 1 ? [version * 10 + 1, version * 10 + 9] : [version * 10 + page] }
+    }
+
+    func handle(_ request: URLRequest) -> (Data, HTTPURLResponse) {
+        let query = request.url?.query ?? ""
+        let page = query.hasPrefix("page=") ? Int(query.dropFirst(5)) ?? 1 : 1
+        let (version, pages, failing) = lock.withLock { () -> (Int, Int, Bool) in
+            _requests.append("page\(page)")
+            return (_version, _pages, _failing.contains(page))
+        }
+        if failing {
+            return (Data("{}".utf8), HTTPURLResponse(
+                url: request.url!, statusCode: 500, httpVersion: "HTTP/1.1", headerFields: [:])!)
+        }
+        let etag = "\"v\(version)p\(page)\""
+        if request.value(forHTTPHeaderField: "If-None-Match") == etag {
+            return (Data(), HTTPURLResponse(
+                url: request.url!, statusCode: 304, httpVersion: "HTTP/1.1", headerFields: ["ETag": etag])!)
+        }
+        var headers = ["Content-Type": "application/json", "ETag": etag]
+        if page < pages { headers["Link"] = "<\(apiOrigin)/1/projects.json?page=\(page + 1)>; rel=\"next\"" }
+        let ids = page == 1 ? [version * 10 + 1, version * 10 + 9] : [version * 10 + page]
+        return (projects(ids), HTTPURLResponse(
+            url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: headers)!)
+    }
+}
+
+/// An app executor with a per-URL store in front of a `ShiftingList`: a
+/// networkOnly GET answered 200 is stored, a cacheOnly GET is answered from
+/// the store or misses. With `tags`, it stores each request's walk tag and
+/// returns it (SPEC §13 "Page walks"); without, it keeps none.
+private class StoreExecutor: RequestExecutor, @unchecked Sendable {
+    struct Stored {
+        let body: Data
+        let headers: [String: String]
+        let tag: String?
+    }
+
+    let server: ShiftingList
+    let tags: Bool
+    let lock = NSLock()
+    var stored: [URL: Stored] = [:]
+    private var _cacheOnlyURLs: [URL] = []
+
+    init(_ server: ShiftingList, tags: Bool) {
+        self.server = server
+        self.tags = tags
+    }
+
+    var cacheOnlyURLs: [URL] { lock.withLock { _cacheOnlyURLs } }
+
+    func execute(_ request: ExecutorRequest) async throws -> ExecutorResponse {
+        if request.requestOptions[CachePolicy.Key.self] == .cacheOnly {
+            let entry = lock.withLock { () -> Stored? in
+                _cacheOnlyURLs.append(request.url)
+                return stored[request.url]
+            }
+            guard let entry else { throw ExecutorError.cacheMiss }
+            return ExecutorResponse(status: 200, headers: entry.headers, body: entry.body, walkTag: tags ? entry.tag : nil)
+        }
+        let (data, response) = server.handle(URLRequest(url: request.url))
+        var headers: [String: String] = [:]
+        for (name, value) in response.allHeaderFields { headers["\(name)"] = "\(value)" }
+        if response.statusCode == 200 {
+            write(request.url, Stored(body: data, headers: headers, tag: request.requestOptions[PageWalk.Key.self]?.tag),
+                  walk: request.requestOptions[PageWalk.Key.self])
+        }
+        return ExecutorResponse(status: response.statusCode, headers: headers, body: data, url: request.url)
+    }
+
+    func write(_ url: URL, _ entry: Stored, walk: PageWalk?) {
+        lock.withLock { stored[url] = entry }
+    }
+}
+
+/// A `StoreExecutor` that tags and stages walks: it holds a begun walk's
+/// writes until `finishWalk`, and records every begin and finish.
+private final class StagingExecutor: StoreExecutor, PageWalkStaging, @unchecked Sendable {
+    private var held: [String: [URL: Stored]] = [:]
+    private var _calls: [String] = []
+
+    init(_ server: ShiftingList) { super.init(server, tags: true) }
+
+    private var _finishedCancelled = false
+
+    var calls: [String] { lock.withLock { _calls } }
+    /// Whether a finishWalk ran in a cancelled task.
+    var finishedCancelled: Bool { lock.withLock { _finishedCancelled } }
+
+    func beginWalk(_ id: String) async {
+        lock.withLock {
+            _calls.append("begin")
+            held[id] = [:]
+        }
+    }
+
+    func finishWalk(_ id: String, commit: Bool) async {
+        lock.withLock {
+            _calls.append(commit ? "commit" : "abandon")
+            _finishedCancelled = _finishedCancelled || Task.isCancelled
+            guard let entries = held.removeValue(forKey: id), commit else { return }
+            for (url, entry) in entries { stored[url] = entry }
+        }
+    }
+
+    override func write(_ url: URL, _ entry: Stored, walk: PageWalk?) {
+        lock.withLock {
+            if let walk, held[walk.id] != nil {
+                held[walk.id]?[url] = entry
+            } else {
+                stored[url] = entry
+            }
+        }
+    }
+}
+
+/// Wraps an executor and forwards `execute` alone, as a logging wrapper
+/// would: the walks it sees are never begun on what it wraps.
+private struct ForwardingExecutor: RequestExecutor {
+    let inner: any RequestExecutor
+    func execute(_ request: ExecutorRequest) async throws -> ExecutorResponse {
+        try await inner.execute(request)
+    }
+}
+
+/// SPEC §13 "Page walks": a cache pass never joins pages two reads stored.
+final class PageWalkTests: XCTestCase {
+    private static func collect(
+        _ stream: AsyncThrowingStream<ObservedPages<Project>, any Error>
+    ) async -> ([ObservedPages<Project>], (any Error)?) {
+        var emissions: [ObservedPages<Project>] = []
+        do {
+            for try await emission in stream { emissions.append(emission) }
+            return (emissions, nil)
+        } catch {
+            return (emissions, error)
+        }
+    }
+
+    private func observe(_ account: AccountClient) async -> ([ObservedPages<Project>], (any Error)?) {
+        await Self.collect(account.observePages { continuation, options in
+            try await account.projects.listPage(continuation: continuation, requestOptions: options)
+        })
+    }
+
+    private func ids(_ emission: ObservedPages<Project>?) -> [Int] {
+        emission?.pages.flatMap(\.items).map(\.id) ?? []
+    }
+
+    private func storeClient(_ server: ShiftingList) -> AccountClient {
+        makeTestClient(transport: MockTransport { request in server.handle(request) }, enableCache: true)
+            .forAccount("1")
+    }
+
+    private func executorClient(_ executor: any RequestExecutor, maxPages: Int = 10_000) throws -> AccountClient {
+        try BasecampClient(
+            executor: executor, userAgent: "test-suite",
+            config: BasecampConfig(baseURL: apiOrigin, maxPages: maxPages)
+        ).forAccount("1")
+    }
+
+    // MARK: - The SDK store keeps the last whole list
+
+    /// The bug: walk B rewrote page 1 and failed on page 2, and the next cache
+    /// pass joined B's page 1 to A's page 2 and called it complete.
+    func testAWalkThatFailsAfterPageOneLeavesTheLastWholeListCached() async throws {
+        let server = ShiftingList()
+        let account = storeClient(server)
+        _ = await observe(account)  // walk A, version 1
+        server.version = 2
+        server.failing = [2]
+
+        let (failed, failure) = await observe(account)
+        let (next, _) = await observe(account)
+
+        XCTAssertNotNil(failure)
+        XCTAssertEqual(ids(failed.first), [11, 19, 12], "the failed walk's cache emission is walk A")
+        XCTAssertEqual(next.first?.source, .cache)
+        XCTAssertEqual(ids(next.first), [11, 19, 12], "walk A, whole: never B's page 1 joined to A's page 2")
+        XCTAssertEqual(next.first?.complete, true)
+    }
+
+    func testAFailedListLeavesTheLastWholeListCached() async throws {
+        let server = ShiftingList()
+        let account = storeClient(server)
+        _ = try await account.projects.list()
+        server.version = 2
+        server.failing = [2]
+        do {
+            _ = try await account.projects.list()
+            XCTFail("page 2 answers 500")
+        } catch {}
+
+        let (emissions, _) = await observe(account)
+
+        XCTAssertEqual(ids(emissions.first), [11, 19, 12])
+        XCTAssertEqual(emissions.first?.complete, true)
+    }
+
+    func testAWalkCommitsTheNewListWhole() async throws {
+        let server = ShiftingList()
+        let account = storeClient(server)
+        _ = await observe(account)
+        server.version = 2
+        _ = await observe(account)
+
+        let (emissions, error) = await observe(account)
+
+        XCTAssertNil(error)
+        XCTAssertEqual(ids(emissions.first), [21, 29, 22])
+        XCTAssertEqual(emissions.first?.complete, true)
+        XCTAssertEqual(emissions.map(\.notModified), [false, true], "every page a 304 the store answered")
+    }
+
+    /// A single-page read of page 1 stores it untagged: the cache pass shows
+    /// it alone, never joined to a page 2 another read stored.
+    func testASinglePageReadOfPageOneLeavesItAlone() async throws {
+        let server = ShiftingList()
+        let account = storeClient(server)
+        _ = await observe(account)
+        server.version = 2
+        _ = try await account.projects.listPage()
+
+        let (emissions, _) = await observe(account)
+
+        XCTAssertEqual(ids(emissions.first), [21, 29])
+        XCTAssertEqual(emissions.first?.complete, false)
+        XCTAssertEqual(emissions.map(\.notModified), [false, false], "the cache emission held fewer pages")
+    }
+
+    // MARK: - App executors
+
+    func testAStagingExecutorKeepsTheLastWholeListAndFinishesEveryWalkOnce() async throws {
+        let server = ShiftingList()
+        let executor = StagingExecutor(server)
+        let account = try executorClient(executor)
+        _ = await observe(account)
+        server.version = 2
+        server.failing = [2]
+        _ = await observe(account)
+
+        let (emissions, _) = await observe(account)
+
+        XCTAssertEqual(ids(emissions.first), [11, 19, 12])
+        XCTAssertEqual(emissions.first?.complete, true)
+        XCTAssertEqual(executor.calls, ["begin", "commit", "begin", "abandon", "begin", "abandon"])
+    }
+
+    func testATagOnlyExecutorShowsTheNewestReadsPrefixAlone() async throws {
+        let server = ShiftingList()
+        let account = try executorClient(StoreExecutor(server, tags: true))
+        _ = await observe(account)
+        server.version = 2
+        server.failing = [2]
+        _ = await observe(account)
+
+        let (emissions, _) = await observe(account)
+
+        XCTAssertEqual(ids(emissions.first), [21, 29], "B's page 1, never joined to A's page 2")
+        XCTAssertEqual(emissions.first?.complete, false)
+    }
+
+    func testAnExecutorThatKeepsNoTagsShowsThePageOneAloneAndReadsNoFurther() async throws {
+        let server = ShiftingList()
+        let executor = StoreExecutor(server, tags: false)
+        let account = try executorClient(executor)
+        _ = await observe(account)
+
+        let (emissions, _) = await observe(account)
+
+        XCTAssertEqual(ids(emissions.first), [11, 19])
+        XCTAssertEqual(emissions.first?.complete, false)
+        XCTAssertEqual(executor.cacheOnlyURLs.count, 2, "one cache-only read per pass: page 1")
+        XCTAssertEqual(emissions.map(\.notModified), [false, false])
+    }
+
+    /// A walk maxPages cut short leaves the old page after it linked: the
+    /// tags stop the cache pass there, and the join is never complete.
+    func testATruncatedWalkIsNeverJoinedToTheOldPagesAfterIt() async throws {
+        let server = ShiftingList()
+        server.pages = 3
+        let executor = StoreExecutor(server, tags: true)
+        _ = await observe(try executorClient(executor, maxPages: 3))
+        server.version = 2
+        _ = await observe(try executorClient(executor, maxPages: 2))
+
+        let (emissions, _) = await observe(try executorClient(executor, maxPages: 3))
+
+        XCTAssertEqual(ids(emissions.first), [21, 29, 22])
+        XCTAssertEqual(emissions.first?.complete, false)
+    }
+
+    func testCancellingAWalkAbandonsItOnce() async throws {
+        let started = expectation(description: "page 2 in flight")
+        let server = ShiftingList()
+        let executor = StagingExecutor(server)
+        let slow = TestExecutor { request in
+            if request.url.query == "page=2", request.requestOptions[CachePolicy.Key.self] != .cacheOnly {
+                started.fulfill()
+                try await Task.sleep(nanoseconds: 30_000_000_000)
+            }
+            return try await executor.execute(request)
+        }
+        let wrapper = StagingWrapper(inner: slow, staging: executor)
+        let account = try executorClient(wrapper)
+        let consumer = Task { @Sendable () async -> Int in
+            await Self.collect(account.observePages { continuation, options in
+                try await account.projects.listPage(continuation: continuation, requestOptions: options)
+            }).0.count
+        }
+        await fulfillment(of: [started], timeout: 10)
+        consumer.cancel()
+        _ = await consumer.value
+        // The stream ends for the consumer before the cancelled producer
+        // unwinds, so its finishWalk lands a moment later.
+        let deadline = Date().addingTimeInterval(10)
+        while executor.calls.count < 2, Date() < deadline { try await Task.sleep(nanoseconds: 10_000_000) }
+        try await Task.sleep(nanoseconds: 50_000_000)
+
+        XCTAssertEqual(executor.calls, ["begin", "abandon"])
+        XCTAssertTrue(executor.stored.isEmpty, "page 1 was held, and dropped")
+        XCTAssertFalse(executor.finishedCancelled, "a store that stops on cancellation still ends the walk")
+    }
+
+    /// A wrapper that forwards execute alone: the default executor beneath
+    /// never began the walk, so it stores at once, tagged, and nothing is held
+    /// for ever.
+    func testAWrappedDefaultExecutorThatIsNotToldOfWalksStoresTaggedPages() async throws {
+        let server = ShiftingList()
+        let inner = DefaultExecutor(
+            accessToken: "t", userAgent: "test-suite",
+            config: BasecampConfig(baseURL: apiOrigin, enableCache: true),
+            transport: MockTransport { request in server.handle(request) })
+        let account = try executorClient(ForwardingExecutor(inner: inner))
+        _ = await observe(account)
+        server.version = 2
+        _ = await observe(account)
+
+        let (emissions, _) = await observe(account)
+
+        XCTAssertEqual(ids(emissions.first), [21, 29, 22], "walk B, stored at once and whole")
+        XCTAssertEqual(emissions.first?.complete, true)
+    }
+
+    func testADefaultExecutorToldOfWalksKeepsTheLastWholeList() async throws {
+        let server = ShiftingList()
+        let inner = DefaultExecutor(
+            accessToken: "t", userAgent: "test-suite",
+            config: BasecampConfig(baseURL: apiOrigin, enableCache: true),
+            transport: MockTransport { request in server.handle(request) })
+        let account = try executorClient(inner)
+        _ = await observe(account)
+        server.version = 2
+        server.failing = [2]
+        _ = await observe(account)
+
+        let (emissions, _) = await observe(account)
+
+        XCTAssertEqual(ids(emissions.first), [11, 19, 12])
+        XCTAssertEqual(emissions.first?.complete, true)
+    }
+
+    // MARK: - The store's rules
+
+    private func entry(_ body: String) -> Data { Data(body.utf8) }
+
+    func testOfTwoOverlappingWalksTheLaterBegunStandsWhicheverCommitsLast() async {
+        let cache = ETagCache()
+        let a = PageWalk(id: "A", page: 1), b = PageWalk(id: "B", page: 1)
+        await cache.beginWalk("A")
+        await cache.beginWalk("B")
+        cache.store(url: "k", data: entry("a"), etag: "ea", walk: a)
+        cache.store(url: "k", data: entry("b"), etag: "eb", walk: b)
+        XCTAssertNil(cache.entry(for: "k"), "held, unseen")
+
+        await cache.finishWalk("B", commit: true)
+        await cache.finishWalk("A", commit: true)
+
+        XCTAssertEqual(cache.entry(for: "k")?.data, entry("b"))
+        XCTAssertEqual(cache.entry(for: "k")?.walkTag, "B/1")
+    }
+
+    func testAnAbandonedWalkLeavesTheEntryAsItWas() async {
+        let cache = ETagCache()
+        cache.store(url: "k", data: entry("old"), etag: "e0")
+        await cache.beginWalk("A")
+        cache.store(url: "k", data: entry("new"), etag: "e1", walk: PageWalk(id: "A", page: 1))
+
+        await cache.finishWalk("A", commit: false)
+
+        XCTAssertEqual(cache.entry(for: "k")?.data, entry("old"))
+        XCTAssertNil(cache.entry(for: "k")?.walkTag)
+    }
+
+    func testARemovalDuringAHeldWalkIsNotBroughtBackByItsCommit() async {
+        let cache = ETagCache()
+        await cache.beginWalk("A")
+        cache.store(url: "k", data: entry("a"), etag: "ea", walk: PageWalk(id: "A", page: 1))
+        cache.remove("k")
+
+        await cache.finishWalk("A", commit: true)
+
+        XCTAssertNil(cache.entry(for: "k"))
+    }
+
+    func testABare304UnderAWalkRetagsTheEntryAndOneOutsideAWalkThatChangesItClearsTheTag() {
+        let cache = ETagCache()
+        cache.store(url: "k", data: entry("a"), etag: "ea", headers: ["Link": "<p2>"], walk: PageWalk(id: "A", page: 1))
+        let snapshot = cache.entry(for: "k")!
+
+        _ = cache.revalidate(url: "k", snapshot: snapshot, etag: "ea", headerNames: ["Link"],
+                             walk: PageWalk(id: "B", page: 1), notModifiedValue: { _ in nil })
+        XCTAssertEqual(cache.entry(for: "k")?.walkTag, "B/1", "nothing else changed, still retagged")
+
+        let retagged = cache.entry(for: "k")!
+        _ = cache.revalidate(url: "k", snapshot: retagged, etag: "ea", headerNames: ["Link"],
+                             notModifiedValue: { $0 == "Link" ? "<p3>" : nil })
+        XCTAssertNil(cache.entry(for: "k")?.walkTag, "a new Link outside a walk is no walk's page")
+
+        let untagged = cache.entry(for: "k")!
+        _ = cache.revalidate(url: "k", snapshot: untagged, etag: "ea", headerNames: ["Link"], notModifiedValue: { _ in nil })
+        XCTAssertEqual(cache.entry(for: "k"), untagged, "a bare 304 outside a walk changes nothing")
+    }
+
+    func testAWalkNeverBegunHereIsStoredAtOnceTagged() {
+        let cache = ETagCache()
+        cache.store(url: "k", data: entry("a"), etag: "ea", walk: PageWalk(id: "elsewhere", page: 2))
+        XCTAssertEqual(cache.entry(for: "k")?.walkTag, "elsewhere/2")
+    }
+
+    func testTheOldestHeldWalkIsForgottenToMakeRoom() async {
+        let cache = ETagCache()
+        await cache.beginWalk("first")
+        cache.store(url: "k", data: entry("a"), etag: "ea", walk: PageWalk(id: "first", page: 1))
+        for index in 0..<ETagCache.maxHeldWalks { await cache.beginWalk("w\(index)") }
+
+        await cache.finishWalk("first", commit: true)
+
+        XCTAssertNil(cache.entry(for: "k"), "forgotten: its commit writes nothing")
+    }
+}
+
+/// An executor that sends through `inner` and stages through `staging`.
+private struct StagingWrapper: RequestExecutor, PageWalkStaging {
+    let inner: any RequestExecutor
+    let staging: any PageWalkStaging
+    func execute(_ request: ExecutorRequest) async throws -> ExecutorResponse { try await inner.execute(request) }
+    func beginWalk(_ id: String) async { await staging.beginWalk(id) }
+    func finishWalk(_ id: String, commit: Bool) async { await staging.finishWalk(id, commit: commit) }
+}

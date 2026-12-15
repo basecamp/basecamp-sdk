@@ -3,15 +3,19 @@ package com.basecamp.sdk
 import io.ktor.http.Headers
 import io.ktor.http.HttpHeaders
 import io.ktor.util.AttributeKey
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import kotlin.concurrent.Volatile
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 
 /**
  * The per-call cache policy (SPEC.md §13 "Cache Policy and Reactive Reads"),
- * carried as a [RequestOptions] value under [Key] — the only value key the SDK
- * reads. Each value means what the matching RFC 9111 request directive means,
- * one request wide. It has no effect on a request that is not a GET.
+ * carried as a [RequestOptions] value under [Key]. It and [PageWalk.Key] are
+ * the only value keys the SDK reads. Each value means what the matching RFC
+ * 9111 request directive means, one request wide. It has no effect on a request that is not a GET.
  *
  * ```kotlin
  * account.projects.list(requestOptions = RequestOptions.with(CachePolicy.Key, CachePolicy.CacheOnly))
@@ -135,4 +139,124 @@ internal class ObserveRecorder(
     }
 
     val notModified: Boolean get() = sawRequest && !sawFresh
+}
+
+/**
+ * One page of a page walk (SPEC.md §13 "Page walks"): a request option under
+ * [Key] that marks a request as page [page] of the read [id], so a store can
+ * keep [tag] with what it stores and never join two reads' pages.
+ *
+ * The SDK sets it, never the caller: on the network pass of
+ * [BasecampClient.observePages] and on a paginated `list` that reads every
+ * page (no page selected, no item cap) on a GET that is not
+ * [CachePolicy.CacheOnly], under an app executor. Every other request has the
+ * key removed, whatever the caller set. An app executor reads it from
+ * [ExecutorRequest.requestOptions]: store [tag] with what the request stores
+ * or refreshes (a bare 304 included), and return the stored tag as
+ * [ExecutorResponse.walkTag] on a cache-only answer.
+ */
+class PageWalk(
+    /** Fresh per walk (a UUID); never contains "/". */
+    val id: String,
+    /** 1 for the first page, k for the k-th. */
+    val page: Int,
+) {
+    init {
+        require(id.isNotEmpty() && '/' !in id) { "A page walk's id is non-empty and never contains '/'" }
+        require(page >= 1) { "A page walk's page is 1 or more, not $page" }
+    }
+
+    /** `id/page`, in decimal: what a store keeps. */
+    val tag: String get() = "$id/$page"
+
+    override fun equals(other: Any?): Boolean = other is PageWalk && other.id == id && other.page == page
+
+    override fun hashCode(): Int = id.hashCode() * 31 + page
+
+    override fun toString(): String = "PageWalk($tag)"
+
+    companion object {
+        /** The [RequestOptions] key a walk's page requests carry their [PageWalk] under. */
+        val Key: AttributeKey<PageWalk> = AttributeKey("com.basecamp.sdk.PageWalk")
+
+        /** A fresh walk id: a random (version 4) UUID, which carries no "/". */
+        internal fun newId(): String {
+            val bytes = kotlin.random.Random.nextBytes(16)
+            bytes[6] = ((bytes[6].toInt() and 0x0f) or 0x40).toByte()
+            bytes[8] = ((bytes[8].toInt() and 0x3f) or 0x80).toByte()
+            val hex = bytes.joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
+            return "${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-" +
+                "${hex.substring(16, 20)}-${hex.substring(20)}"
+        }
+
+        /**
+         * The walk id of a first page's [tag] (`W/1`), or null when the tag is
+         * none or names another page.
+         */
+        internal fun firstPageWalkId(tag: String?): String? {
+            if (tag == null) return null
+            val slash = tag.indexOf('/')
+            return if (slash > 0 && tag.substring(slash + 1) == "1") tag.substring(0, slash) else null
+        }
+    }
+}
+
+/**
+ * Records, for one read of an [BasecampClient.observePages] cache pass, the
+ * walk tag of the GET it made (SPEC.md §13 "Page walks"): under an app
+ * executor, [ExecutorResponse.walkTag] of a 2xx. A read that made no GET, or
+ * more than one, or whose GET failed, has no tag. A coroutine-context element,
+ * as [ObserveRecorder] is, with a [Detached] instance installed around an app
+ * executor's `execute`.
+ */
+internal class WalkTagRecorder(
+    private val counting: Boolean = true,
+) : AbstractCoroutineContextElement(WalkTagRecorder) {
+    companion object : CoroutineContext.Key<WalkTagRecorder> {
+        /** Installed around an app executor's `execute`, so a client it uses inside records nothing here. */
+        val Detached = WalkTagRecorder(counting = false)
+    }
+
+    @Volatile private var answers = 0
+    @Volatile private var recorded: String? = null
+
+    /** One GET's outcome: the 2xx's tag (an empty one is none), or null for none or a failure. */
+    fun record(tag: String?) {
+        if (!counting) return
+        answers++
+        recorded = tag?.takeIf { it.isNotEmpty() }
+    }
+
+    /** The tag, when exactly one GET was answered. */
+    val tag: String? get() = if (answers == 1) recorded else null
+}
+
+/**
+ * Runs [walk], one page walk with id [id], on a store that stages walks when
+ * [staging] is not null (SPEC.md §13 "Page walks"): `beginWalk` first, then
+ * exactly one `finishWalk`, before [walk]'s result is used: commit when it
+ * returned, abandon when it failed or was cancelled. Both finishes run under
+ * [NonCancellable], so a cancelled walk still ends and a commit is never cut
+ * off halfway. Anything either call throws is ignored, short of this
+ * coroutine's own cancellation during the begin: neither may fail.
+ */
+internal suspend fun <T> stagedWalk(staging: PageWalkStaging?, id: String, walk: suspend () -> T): T {
+    if (staging == null) return walk()
+    var ended = false
+    try {
+        try {
+            staging.beginWalk(id)
+        } catch (_: Exception) {
+            currentCoroutineContext().ensureActive()
+        }
+        return walk().also { ended = true }
+    } finally {
+        withContext(NonCancellable) {
+            try {
+                staging.finishWalk(id, commit = ended)
+            } catch (_: Exception) {
+                // Never fails (SPEC §13 "Page walks"); the walk's own outcome is what surfaces.
+            }
+        }
+    }
 }

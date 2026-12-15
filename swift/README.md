@@ -918,6 +918,20 @@ What the SDK does and doesn't do on this path:
   still an `api` error). Leaving it false costs only that redraw; setting it
   wrongly hides a change, so never set it for an answer your cache served
   without asking the origin.
+- **Keep page walks whole.** `observePages`, and a `list` that reads every
+  page, send each page with a `PageWalk` under `PageWalk.Key` in the request
+  options. Store its `tag` with what you store or revalidate for that request
+  (a store without the key, or a 304 that changes the entry's `ETag`, `Link`,
+  `X-Total-Count` or URL, clears it), and return it on a `cacheOnly` answer as
+  `ExecutorResponse(…, walkTag:)`. Without it, `observePages`' cache emission
+  holds the first page alone, since the SDK can't tell which pages came from
+  one read. To also keep the last whole list through a failed walk, conform
+  the executor you hand the client to `PageWalkStaging`: hold a begun walk's
+  writes until `finishWalk(_:commit:)`, write them on `true` unless a walk begun
+  later already wrote that entry, drop them on `false`, and apply removals at
+  once. `DefaultExecutor` conforms, for its own store. SPEC §13 "Page walks"
+  has the rules; the conformance suite's `page-walk-tag` and
+  `page-walk-staging` cases check them.
 - **A URLCache hides the 304.** A session with a `URLCache` (`URLSession.shared`
   has one) revalidates on its own and hands you its stored 200 in place of the
   origin's 304, so the response alone can't tell you. Either take SDK traffic out

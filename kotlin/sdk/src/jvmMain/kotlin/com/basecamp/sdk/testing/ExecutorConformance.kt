@@ -7,6 +7,8 @@ import com.basecamp.sdk.ExecutorException
 import com.basecamp.sdk.ExecutorRequest
 import com.basecamp.sdk.ExecutorResponse
 import com.basecamp.sdk.OperationInfo
+import com.basecamp.sdk.PageWalk
+import com.basecamp.sdk.PageWalkStaging
 import com.basecamp.sdk.RequestBody
 import com.basecamp.sdk.RequestExecutor
 import com.basecamp.sdk.RequestOptions
@@ -130,6 +132,23 @@ import kotlin.time.toKotlinDuration
  *   it abandoned ends at the server too: every connection it opened for the
  *   held request closes while the server still holds the reply, none left
  *   running detached from the caller.
+ * - **page-walk-tag** (SPEC §13 "Page walks"): GETs carrying a [PageWalk]
+ *   the executor was never told to begin, each followed by a cache-only read
+ *   of the same URL. An executor that answers with no
+ *   [ExecutorResponse.walkTag] (or misses) passes: it keeps no tags. One that
+ *   returns a tag must return the tag of the request that last stored or
+ *   refreshed the entry: walk A's after a 200 under A, walk B's after a bare
+ *   304 under B (retagged though nothing else changed), and none after a 200
+ *   from a request carrying no walk.
+ * - **page-walk-staging**: for an executor that implements
+ *   [PageWalkStaging] (one that doesn't passes), through `beginWalk`,
+ *   `finishWalk` and cache-only reads of one URL the server changes on every
+ *   fetch: a begun walk's 200 is not seen until it commits; an abandoned walk
+ *   leaves the entry stored before it; a committed one is answered with its
+ *   body and tag; of two overlapping walks committed in the opposite order to
+ *   their begins, the later-begun one's entry stands. An executor that
+ *   removes an entry on a 404 must not bring it back when a walk that stored
+ *   it before the 404 commits.
  * - **errors-pass-through**: a client on an executor the suite supplies, which
  *   throws an exception of a suite-private type, surfaces that same instance,
  *   unwrapped (SPEC §13 "The executor's own errors are the app's"). It checks
@@ -162,6 +181,8 @@ object ExecutorConformance {
         "redirected-read-whole",
         "streaming-body",
         "cancellation",
+        "page-walk-tag",
+        "page-walk-staging",
         "errors-pass-through",
     )
 
@@ -301,6 +322,8 @@ object ExecutorConformance {
                 // Its stall is served on an origin of its own (see Loopback),
                 // so it gets an executor built for that origin.
                 "cancellation" to { cancellation(executorFor(server.stallUrl), server) },
+                "page-walk-tag" to { pageWalkTag(executor, server) },
+                "page-walk-staging" to { pageWalkStaging(executor, server) },
                 "errors-pass-through" to { errorsPassThrough(server) },
             )
             return Report(steps.map { (name, case) -> runCase(name, caseTimeout, case) })
@@ -308,6 +331,12 @@ object ExecutorConformance {
             server.stop()
         }
     }
+
+    /** page-walk-tag's resource: 200 with an ETag of its version, 304 to that ETag. */
+    private const val WALK_TAG_PATH = "/walk/tag"
+
+    /** page-walk-staging's resource: a new body and ETag on every fetch that reaches the server. */
+    private const val WALK_STAGED_PATH = "/walk/staged"
 
     /** The path a client's projects.list reads (with or without the .json suffix). */
     private fun isProjectsList(path: String): Boolean = path.removeSuffix(".json") == "/1/projects"
@@ -951,6 +980,184 @@ object ExecutorConformance {
         "ended with cancellation; the server saw the request closed"
     }
 
+    /** A cache-only read of a page-walk case's resource: a hit, with its body and tag, or a miss. */
+    private sealed class WalkRead {
+        class Hit(val body: String, val tag: String?) : WalkRead()
+        object Miss : WalkRead()
+    }
+
+    private suspend fun walkRead(executor: RequestExecutor, server: Loopback, path: String, label: String): WalkRead {
+        val response = try {
+            executor.execute(
+                request(
+                    server, HttpMethod.Get, path,
+                    Headers.build {
+                        append("Accept", "application/json")
+                        append("Cache-Control", "only-if-cached")
+                    },
+                    options = RequestOptions.with(CachePolicy.Key, CachePolicy.CacheOnly),
+                ),
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: ExecutorException.CacheMiss) {
+            return WalkRead.Miss
+        } catch (e: BasecampException) {
+            if (e.code == BasecampException.CODE_CACHE_MISS) return WalkRead.Miss
+            throw Failure("$label: the cache-only read threw ${e.code}")
+        }
+        return when (response.status) {
+            504 -> WalkRead.Miss
+            in 200..299 -> WalkRead.Hit(response.body.decodeToString(), response.walkTag?.takeIf { it.isNotEmpty() })
+            else -> throw Failure("$label: the cache-only read returned ${response.status}, not a stored answer or a miss")
+        }
+    }
+
+    /** A networked GET of [path], as a page walk's page when [walk] is given; its status. */
+    private suspend fun walkFetch(executor: RequestExecutor, server: Loopback, path: String, walk: PageWalk?, label: String): Int {
+        var options = RequestOptions.with(CachePolicy.Key, CachePolicy.NetworkOnly)
+        if (walk != null) options = options.with(PageWalk.Key, walk)
+        val response = try {
+            executor.execute(
+                request(
+                    server, HttpMethod.Get, path,
+                    Headers.build {
+                        append("Accept", "application/json")
+                        append("Cache-Control", "no-cache")
+                    },
+                    options = options,
+                ),
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            throw Failure("$label: the read threw ${e::class.simpleName} (${e.message})")
+        }
+        return response.status
+    }
+
+    private fun walkId(name: String): String = "conformance-$name-${java.util.UUID.randomUUID()}"
+
+    /**
+     * SPEC §13 "Page walks", tags: a store keeps the tag of the request that
+     * last stored or refreshed an entry. A 200 under walk A, a bare 304 under
+     * walk B, then a 200 from a request carrying no walk, each followed by a
+     * cache-only read: no tag passes at every step (a store that keeps none is
+     * correct); a tag must be A's, then B's, then absent.
+     */
+    private suspend fun pageWalkTag(executor: RequestExecutor, server: Loopback): String {
+        val a = PageWalk(walkId("a"), 1)
+        val b = PageWalk(walkId("b"), 1)
+        val failures = mutableListOf<String>()
+        var tagged = 0
+        var hits = 0
+        suspend fun step(label: String, walk: PageWalk?, expected: PageWalk?) {
+            val status = walkFetch(executor, server, WALK_TAG_PATH, walk, label)
+            if (status !in 200..299 && status != 304) throw Failure("$label: the read returned $status")
+            when (val read = walkRead(executor, server, WALK_TAG_PATH, label)) {
+                WalkRead.Miss -> {}
+                is WalkRead.Hit -> {
+                    hits++
+                    if (read.tag != null) tagged++
+                    if (read.tag != null && read.tag != expected?.tag) {
+                        failures += "$label: the cache-only read returned walk tag ${read.tag}, not " +
+                            (expected?.tag ?: "none")
+                    }
+                }
+            }
+        }
+        server.walkTagVersion.set(1)
+        step("a 200 under walk A", a, a)
+        // Same ETag: an executor that sends it gets a bare 304, which retags.
+        step("a 304 under walk B", b, b)
+        server.walkTagVersion.set(2)
+        step("a 200 under no walk", null, null)
+        expect(failures.isEmpty()) { failures.joinToString("; ") }
+        return when {
+            tagged > 0 -> "every walk tag returned was the last storing request's ($tagged of $hits stored answers tagged)"
+            hits > 0 -> "the stored answers carried no walk tag (keeps no tags)"
+            else -> "every cache-only read missed (keeps no tags)"
+        }
+    }
+
+    /**
+     * SPEC §13 "Page walks", staging, for an executor that implements
+     * [PageWalkStaging]; one that doesn't passes. The resource changes on
+     * every fetch, so each read shows which fetch it was stored by.
+     */
+    private suspend fun pageWalkStaging(executor: RequestExecutor, server: Loopback): String {
+        val staging = executor as? PageWalkStaging ?: return "does not stage (not PageWalkStaging)"
+        val path = WALK_STAGED_PATH
+        suspend fun fetch(label: String, walk: PageWalk?) {
+            val status = walkFetch(executor, server, path, walk, label)
+            if (status !in 200..299) throw Failure("$label: the read returned $status, not the 200 the server sent")
+        }
+        suspend fun read(label: String) = walkRead(executor, server, path, label)
+        suspend fun expectHit(label: String, n: Int, tag: String?) {
+            val body = """{"n":$n}"""
+            when (val r = read(label)) {
+                WalkRead.Miss -> throw Failure("$label: the cache-only read missed, not the body of fetch $n")
+                is WalkRead.Hit -> {
+                    expect(r.body == body) { "$label: the cache-only read returned ${r.body}, not $body" }
+                    if (tag != null) expect(r.tag == tag) { "$label: the cache-only read returned walk tag ${r.tag}, not $tag" }
+                }
+            }
+        }
+        val start = server.walkStagedFetches.get()
+        fun n(k: Int) = start + k
+
+        fetch("the first, unwalked read", null)
+        if (read("the first, unwalked read") == WalkRead.Miss) {
+            return "stages, but stored nothing for an unwalked read; not checked"
+        }
+        expectHit("the first, unwalked read", n(1), null)
+
+        val w1 = walkId("held")
+        staging.beginWalk(w1)
+        fetch("a begun walk", PageWalk(w1, 1))
+        expectHit("a begun walk's 200 before it finishes", n(1), null)
+        staging.finishWalk(w1, commit = false)
+        expectHit("an abandoned walk", n(1), null)
+
+        val w2 = walkId("committed")
+        staging.beginWalk(w2)
+        fetch("a committed walk", PageWalk(w2, 1))
+        staging.finishWalk(w2, commit = true)
+        expectHit("a committed walk", n(3), PageWalk(w2, 1).tag)
+
+        val earlier = walkId("earlier")
+        val later = walkId("later")
+        staging.beginWalk(earlier)
+        staging.beginWalk(later)
+        fetch("the earlier-begun of two walks", PageWalk(earlier, 1))
+        fetch("the later-begun of two walks", PageWalk(later, 1))
+        staging.finishWalk(later, commit = true)
+        staging.finishWalk(earlier, commit = true)
+        expectHit("two overlapping walks committed later-begun first", n(5), PageWalk(later, 1).tag)
+
+        val removed = walkId("removed")
+        staging.beginWalk(removed)
+        var removes = false
+        try {
+            fetch("a walk before a 404", PageWalk(removed, 1))
+            server.walkStagedGone = true
+            val status = walkFetch(executor, server, path, null, "a 404")
+            if (status != 404) throw Failure("a 404: the read returned $status, not the 404 the server sent")
+            server.walkStagedGone = false
+            removes = read("after a 404") == WalkRead.Miss
+        } finally {
+            server.walkStagedGone = false
+            staging.finishWalk(removed, commit = true)
+        }
+        if (removes) {
+            expect(read("a walk that stored the entry before its 404, committed") == WalkRead.Miss) {
+                "a walk that stored the entry before its 404 brought it back when it committed"
+            }
+        }
+        return "held a begun walk unseen, dropped an abandoned one, kept the later-begun of two" +
+            if (removes) ", and kept a 404's removal through a commit" else " (the 404 removed nothing; not checked)"
+    }
+
     /**
      * The suite's own failure type, which no SDK code knows. Copyable on
      * purpose (a message constructor), so coroutine stack-trace recovery could
@@ -1038,6 +1245,16 @@ object ExecutorConformance {
          */
         @Volatile
         var failingStatus: Int? = null
+
+        /** page-walk-tag's resource version: its body and ETag. */
+        val walkTagVersion = AtomicInteger(1)
+
+        /** How many fetches of page-walk-staging's resource reached the server; each is a new body. */
+        val walkStagedFetches = AtomicInteger(0)
+
+        /** Whether page-walk-staging's resource answers 404. */
+        @Volatile
+        var walkStagedGone = false
         val baseUrl: String
         val stallUrl: String
 
@@ -1122,6 +1339,18 @@ object ExecutorConformance {
                     }
                     REVALIDATED_PATH.matches(path) -> revalidate(exchange, REVALIDATED_ETAG, REVALIDATED_PROJECT)
                     path == PROBED_PATH -> revalidate(exchange, PROBED_ETAG, PROBED_PROJECT)
+                    path == WALK_TAG_PATH -> {
+                        val version = walkTagVersion.get()
+                        exchange.responseHeaders.add("Cache-Control", "max-age=3600")
+                        revalidate(exchange, "\"t$version\"", """{"v":$version}""")
+                    }
+                    path == WALK_STAGED_PATH && walkStagedGone -> reply(exchange, 404, "")
+                    path == WALK_STAGED_PATH -> {
+                        val n = walkStagedFetches.incrementAndGet()
+                        exchange.responseHeaders.add("Cache-Control", "max-age=3600")
+                        exchange.responseHeaders.add("ETag", "\"s$n\"")
+                        reply(exchange, 200, """{"n":$n}""")
+                    }
                     path == "/sends" -> {
                         exchange.responseHeaders.add("X-Conformance-Reply", "as-given")
                         reply(exchange, 200, SENDS_REPLY)

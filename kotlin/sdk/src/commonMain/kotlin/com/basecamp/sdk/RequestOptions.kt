@@ -54,6 +54,13 @@ class RequestOptions private constructor(
     /** Mutates the native request just before it is sent, on every request the call makes. */
     val configure: (HttpRequestBuilder.() -> Unit)?,
     private val values: Map<AttributeKey<*>, Value<*>>,
+    /**
+     * The page of a walk the SDK itself is making (SPEC.md §13 "Page walks"),
+     * held off [values] so no caller can set it: [forMethod] puts it under
+     * [PageWalk.Key] on a GET that is not cache-only, and removes any value a
+     * caller put there.
+     */
+    internal val walk: PageWalk? = null,
 ) {
     constructor(
         headers: Map<String, String> = emptyMap(),
@@ -68,7 +75,7 @@ class RequestOptions private constructor(
     val keys: Set<AttributeKey<*>> get() = values.keys
 
     /** True when nothing is attached: the default, which changes nothing about a call. */
-    val isEmpty: Boolean get() = headers.isEmpty() && configure == null && values.isEmpty()
+    val isEmpty: Boolean get() = headers.isEmpty() && configure == null && values.isEmpty() && walk == null
 
     /** The value under [key], for the caller's own use; the SDK never calls this. */
     @Suppress("UNCHECKED_CAST")
@@ -76,11 +83,11 @@ class RequestOptions private constructor(
 
     /** A copy carrying [value] under [key], replacing any value already there. */
     fun <T : Any> with(key: AttributeKey<T>, value: T): RequestOptions =
-        RequestOptions(headers, configure, values + (key to Value(key, value)))
+        RequestOptions(headers, configure, values + (key to Value(key, value)), walk)
 
     /** A copy that also sends header [name] with [value]. */
     fun withHeader(name: String, value: String): RequestOptions =
-        RequestOptions(headers + (name to value), configure, values)
+        RequestOptions(headers + (name to value), configure, values, walk)
 
     /**
      * A copy sending header [name] as [value] alone: any header of the
@@ -88,11 +95,15 @@ class RequestOptions private constructor(
      * request carries one, not two that disagree.
      */
     internal fun replacingHeader(name: String, value: String): RequestOptions =
-        RequestOptions(headers.filterKeys { !it.equals(name, ignoreCase = true) } + (name to value), configure, values)
+        RequestOptions(headers.filterKeys { !it.equals(name, ignoreCase = true) } + (name to value), configure, values, walk)
 
     /** A copy whose configure hook is [block], replacing any already set. */
     fun withConfigure(block: HttpRequestBuilder.() -> Unit): RequestOptions =
-        RequestOptions(headers, block, values)
+        RequestOptions(headers, block, values, walk)
+
+    /** A copy marking its GETs as page [walk] of the SDK's own walk, or as no walk's when null. */
+    internal fun withWalk(walk: PageWalk?): RequestOptions =
+        if (walk == this.walk) this else RequestOptions(headers, configure, values, walk)
 
     /**
      * True when a call may share the client's caches (the Campfire index
@@ -127,15 +138,22 @@ class RequestOptions private constructor(
      * These options as a request with [method] sees them: a cache policy is a
      * GET's (SPEC §13), so on any other method a non-default policy is
      * replaced with [CachePolicy.Default], for an app executor and in the
-     * default stack's request attributes alike.
+     * default stack's request attributes alike. [PageWalk.Key] carries the
+     * SDK's own [walk] on a GET that is not cache-only, and nothing anywhere
+     * else, whatever the caller put there (SPEC §13 "Page walks"). [built]:
+     * these are an [ExecutorRequest]'s options, already decided (the request
+     * [DefaultExecutor] is handed), so a [PageWalk.Key] value there stays.
      */
-    internal fun forMethod(method: HttpMethod): RequestOptions {
+    internal fun forMethod(method: HttpMethod, built: Boolean = false): RequestOptions {
         val policy = this[CachePolicy.Key]
-        return if (method != HttpMethod.Get && policy != null && policy != CachePolicy.Default) {
-            with(CachePolicy.Key, CachePolicy.Default)
-        } else {
-            this
+        var sent = if (built) values else values - PageWalk.Key
+        if (method != HttpMethod.Get && policy != null && policy != CachePolicy.Default) {
+            sent = sent + (CachePolicy.Key to Value(CachePolicy.Key, CachePolicy.Default))
         }
+        if (method == HttpMethod.Get && walk != null && policy != CachePolicy.CacheOnly) {
+            sent = sent + (PageWalk.Key to Value(PageWalk.Key, walk))
+        }
+        return if (sent == values && walk == null) this else RequestOptions(headers, configure, sent)
     }
 
     /** Names keys and header names only: values and header values never print. */
@@ -201,7 +219,7 @@ class RequestOptions private constructor(
      */
     internal fun applyTo(builder: HttpRequestBuilder, applyHeaders: Boolean = true) {
         if (isEmpty) return
-        val sent = forMethod(builder.method)
+        val sent = forMethod(builder.method, built = !applyHeaders)
         if (applyHeaders) for ((name, value) in headers) builder.headers[name] = value
         builder.attributes.put(Key, sent)
         for (v in sent.values.values) v.putInto(builder.attributes)

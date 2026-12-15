@@ -99,7 +99,9 @@ public struct RequestOptions: Sendable {
     package var sharesClientCaches: Bool {
         configure == nil
             && !headers.keys.contains { $0.caseInsensitiveCompare("Cache-Control") == .orderedSame }
-            && values.keys.allSatisfy { $0 == ObjectIdentifier(CachePolicy.Key.self) }
+            && values.keys.allSatisfy {
+                $0 == ObjectIdentifier(CachePolicy.Key.self) || $0 == ObjectIdentifier(PageWalk.Key.self)
+            }
             && (self[CachePolicy.Key.self] ?? .default) == .default
     }
 

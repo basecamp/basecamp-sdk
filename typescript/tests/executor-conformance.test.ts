@@ -6,6 +6,7 @@ import { describe, it, expect, beforeEach } from "vitest";
 import { http, passthrough } from "msw";
 import { server } from "./setup.js";
 import { BasecampError, CACHE_POLICY, createBasecampClient, CacheMissError, defaultExecutor, isNotModified, markNotModified, type RequestExecutor } from "../src/index.js";
+import { walkingStore, type WalkingStoreOptions } from "./helpers/walking-executor.js";
 import { runExecutorConformance, EXECUTOR_CONFORMANCE_CASES, EXECUTOR_CONFORMANCE_CASE_TIMEOUT_MS, type ExecutorConformanceCaseName } from "../src/executor-conformance/index.js";
 
 beforeEach(() => {
@@ -16,11 +17,11 @@ beforeEach(() => {
 const base = defaultExecutor({ accessToken: "tok" });
 
 describe("runExecutorConformance", () => {
-  it("the default executor passes all eleven cases", async () => {
+  it("the default executor passes all thirteen cases", async () => {
     const report = await runExecutorConformance(base);
     expect(report.cases.map((c) => c.name)).toEqual([...EXECUTOR_CONFORMANCE_CASES]);
     expect(report.cases.filter((c) => !c.passed)).toEqual([]);
-    expect(report.passed).toHaveLength(11);
+    expect(report.passed).toHaveLength(13);
   }, 60_000);
 
   it("runs the cases in order, the three redirect and store cases among them", () => {
@@ -35,6 +36,8 @@ describe("runExecutorConformance", () => {
       "redirected-read-whole",
       "streaming-body",
       "cancellation",
+      "page-walk-tag",
+      "page-walk-staging",
       "errors-pass-through",
     ]);
   });
@@ -280,14 +283,85 @@ describe("runExecutorConformance", () => {
     }, 30_000);
   });
 
-  it("errors-pass-through comes after cancellation and checks the SDK, never calling the given executor", async () => {
-    expect(EXECUTOR_CONFORMANCE_CASES.slice(-2)).toEqual(["cancellation", "errors-pass-through"]);
+  it("errors-pass-through comes last and checks the SDK, never calling the given executor", async () => {
+    expect(EXECUTOR_CONFORMANCE_CASES.slice(-2)).toEqual(["page-walk-staging", "errors-pass-through"]);
     let calls = 0;
     const counted: RequestExecutor = (r) => { calls++; return base(r); };
     const report = await runExecutorConformance(counted, { only: ["errors-pass-through"] });
     expect(report.failed).toEqual([]);
     expect(report.passed).toEqual(["errors-pass-through"]);
     expect(calls).toBe(0);
+  });
+
+  describe("page-walk-tag and page-walk-staging", () => {
+    const WALK_CASES = ["page-walk-tag", "page-walk-staging"] as const;
+    const model = (options: WalkingStoreOptions = {}) => walkingStore((r) => sendUnfollowed(r), options).executor;
+
+    it("run after cancellation, before errors-pass-through", () => {
+      expect(EXECUTOR_CONFORMANCE_CASES.slice(-4)).toEqual(["cancellation", "page-walk-tag", "page-walk-staging", "errors-pass-through"]);
+    });
+
+    it("a store that keeps tags and stages walks passes both", async () => {
+      const report = await runExecutorConformance(model(), { only: WALK_CASES });
+      expect(report.cases.filter((c) => !c.passed)).toEqual([]);
+      expect(report.passed).toEqual([...WALK_CASES]);
+    });
+
+    it("a store that keeps tags but doesn't stage passes both (staging is not applicable)", async () => {
+      expect((await runExecutorConformance(model({ stages: false }), { only: WALK_CASES })).failed).toEqual([]);
+    });
+
+    it("a store that keeps no tags passes page-walk-tag", async () => {
+      expect((await runExecutorConformance(model({ tags: false, stages: false }), { only: WALK_CASES })).failed).toEqual([]);
+    });
+
+    it("a store that returns another request's tag fails page-walk-tag", async () => {
+      const report = await runExecutorConformance(model({ fixedTag: "stale/1" }), { only: ["page-walk-tag"] });
+      expect(report.failed).toEqual(["page-walk-tag"]);
+      expect(report.cases[0]?.detail?.split("\n")).toHaveLength(3);
+      expect(report.cases[0]?.detail).toContain('after a 200 carrying no walk, the cache-only read\'s walkTag was "stale/1", not null');
+    });
+
+    it("a store that revalidates and retags on a bare 304 passes page-walk-tag, its walk B answered 304", async () => {
+      const store = walkingStore((r) => sendUnfollowed(r), { validates: true });
+      const report = await runExecutorConformance(store.executor, { only: ["page-walk-tag"] });
+      expect(report.failed).toEqual([]);
+      expect(store.revalidated.count).toBe(1);
+    });
+
+    it("a store that keeps the old tag on a 304 under a walk fails page-walk-tag", async () => {
+      const store = walkingStore((r) => sendUnfollowed(r), { validates: true, retagKeepsOld: true });
+      const report = await runExecutorConformance(store.executor, { only: ["page-walk-tag"] });
+      expect(report.failed).toEqual(["page-walk-tag"]);
+      expect(store.revalidated.count).toBe(1);
+      expect(report.cases[0]?.detail).toMatch(/^after a 304 under walk B, the cache-only read's walkTag was "[^"]+\/1", not "[^"]+\/1"$/);
+    });
+
+    it("a store that commits in finish order fails page-walk-staging", async () => {
+      const report = await runExecutorConformance(model({ commitInFinishOrder: true }), { only: ["page-walk-staging"] });
+      expect(report.failed).toEqual(["page-walk-staging"]);
+      expect(report.cases[0]?.detail).toBe(
+        "two overlapping walks committed in the opposite order to their begins: the cache-only read answered fetch 4, not fetch 5",
+      );
+    });
+
+    it("a store whose commit brings back an entry a 404 removed fails page-walk-staging", async () => {
+      const report = await runExecutorConformance(model({ commitResurrects: true }), { only: ["page-walk-staging"] });
+      expect(report.failed).toEqual(["page-walk-staging"]);
+      expect(report.cases[0]?.detail).toBe("a walk that stored the entry before a 404 removed it brought it back when it committed");
+    });
+
+    it("a store that shows a begun walk's writes before it finishes fails page-walk-staging", async () => {
+      const report = await runExecutorConformance(model({ writesThrough: true }), { only: ["page-walk-staging"] });
+      expect(report.failed).toEqual(["page-walk-staging"]);
+      expect(report.cases[0]?.detail?.split("\n")).toContain(
+        "a begun walk's 200, before it finished: the cache-only read answered fetch 2, not fetch 1",
+      );
+    });
+
+    it("the default executor passes both: it stores nothing and doesn't stage", async () => {
+      expect((await runExecutorConformance(base, { only: WALK_CASES })).failed).toEqual([]);
+    });
   });
 
   describe("revalidation", () => {
