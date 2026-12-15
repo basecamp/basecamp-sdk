@@ -242,8 +242,10 @@ const errorWalkLimit = 16
 // compares against the SDK's own sentinels and types alone, and calls no
 // caller-defined Is or As method (errors.Is and errors.As do, and follow an
 // Unwrap chain without limit), so a cyclic or self-exposing error ends it.
-// Timeout is asked only of a leaf, an error with no Unwrap: a wrapper's
-// Timeout may ask its cause in turn (*url.Error's does), without limit. A
+// Timeout is asked only of a leaf, an error that unwraps to nothing (no
+// Unwrap, or one that returns nil, as a *net.DNSError's usually does): a
+// wrapper's Timeout may ask its cause in turn (*url.Error's does), without
+// limit. A
 // panic in a caller's method ends the walk with what it found. The first
 // kind found in this order wins: canceled, timeout, http status.
 func errorKind(err error) (kind, code string, status int) {
@@ -271,16 +273,21 @@ func errorKind(err error) (kind, code string, status int) {
 					code = t.Code
 				}
 			}
+			leaf := true
 			switch u := e.(type) { //nolint:errorlint // one node of a bounded walk
 			case interface{ Unwrap() error }:
-				queue = append(queue, u.Unwrap())
-			case interface{ Unwrap() []error }:
-				members := u.Unwrap()
-				queue = append(queue, members[:min(len(members), errorWalkLimit)]...)
-			case interface{ Timeout() bool }:
-				if u.Timeout() {
-					timeout = true
+				if cause := u.Unwrap(); cause != nil {
+					queue = append(queue, cause)
+					leaf = false
 				}
+			case interface{ Unwrap() []error }:
+				if members := u.Unwrap(); len(members) > 0 {
+					queue = append(queue, members[:min(len(members), errorWalkLimit)]...)
+					leaf = false
+				}
+			}
+			if t, ok := e.(interface{ Timeout() bool }); ok && leaf && t.Timeout() {
+				timeout = true
 			}
 		}
 	}()

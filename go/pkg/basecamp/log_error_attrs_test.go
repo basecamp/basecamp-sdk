@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/url"
 	"strings"
 	"testing"
@@ -42,6 +43,10 @@ func TestShippedLoggersLogAnErrorsTypeKindAndURL(t *testing.T) {
 		"timeout": {
 			err:  &url.Error{Op: "Get", URL: requestURL, Err: context.DeadlineExceeded},
 			want: []string{`error_type="url.Error / context.deadlineExceededError"`, "error_kind=timeout"},
+		},
+		"DNS timeout": {
+			err:  &url.Error{Op: "Get", URL: requestURL, Err: &net.OpError{Op: "dial", Net: "tcp", Err: &net.DNSError{Err: "i/o timeout", Name: "3.basecampapi.com", IsTimeout: true}}},
+			want: []string{`error_type="url.Error / *net.OpError"`, "error_kind=timeout"},
 		},
 		"canceled": {
 			err:  fmt.Errorf("read: %w", context.Canceled),
