@@ -13,7 +13,12 @@ from basecamp.request_options import RequestOptions
 
 class ReportsService(BaseService):
     def get_my_upcoming_schedule(
-        self, *, window_starts_on: str, window_ends_on: str, request_options: RequestOptions | None = None
+        self,
+        *,
+        window_starts_on: str,
+        window_ends_on: str,
+        time_zone: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Get the current user's own upcoming schedule: the same report as
         GetUpcomingSchedule, scoped to what is on the current person's calendar
@@ -27,12 +32,14 @@ class ReportsService(BaseService):
                 answers 400 without it.
             window_ends_on: Inclusive last day of the window, `YYYY-MM-DD`. Required — BC3 answers
                 400 without it.
+            time_zone: IANA zone name (`America/Los_Angeles`) whose midnights bound the window for
+                timed entries and occurrences; UTC when absent or empty, 400 when unknown.
         """
         return self._request(
             OperationInfo(service="reports", operation="get_my_upcoming_schedule", is_mutation=False),
             "GET",
             "/my/schedules/upcoming.json",
-            params=self._compact(window_starts_on=window_starts_on, window_ends_on=window_ends_on),
+            params=self._compact(window_starts_on=window_starts_on, window_ends_on=window_ends_on, time_zone=time_zone),
             operation="GetMyUpcomingSchedule",
             request_options=request_options,
         )
@@ -89,7 +96,12 @@ class ReportsService(BaseService):
         )
 
     def upcoming(
-        self, *, window_starts_on: str, window_ends_on: str, request_options: RequestOptions | None = None
+        self,
+        *,
+        window_starts_on: str,
+        window_ends_on: str,
+        time_zone: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Get upcoming schedule entries and assignable items within a date window.
         This endpoint is preserved as the canonical API path on BC5;
@@ -108,12 +120,14 @@ class ReportsService(BaseService):
                 answers 400 without it.
             window_ends_on: Inclusive last day of the window, `YYYY-MM-DD`. Required — BC3 answers
                 400 without it.
+            time_zone: IANA zone name (`America/Los_Angeles`) whose midnights bound the window for
+                timed entries and occurrences; UTC when absent or empty, 400 when unknown.
         """
         return self._request(
             OperationInfo(service="reports", operation="upcoming", is_mutation=False),
             "GET",
             "/reports/schedules/upcoming.json",
-            params=self._compact(window_starts_on=window_starts_on, window_ends_on=window_ends_on),
+            params=self._compact(window_starts_on=window_starts_on, window_ends_on=window_ends_on, time_zone=time_zone),
             operation="GetUpcomingSchedule",
             request_options=request_options,
         )
@@ -227,7 +241,12 @@ class ReportsService(BaseService):
 
 class AsyncReportsService(AsyncBaseService):
     async def get_my_upcoming_schedule(
-        self, *, window_starts_on: str, window_ends_on: str, request_options: RequestOptions | None = None
+        self,
+        *,
+        window_starts_on: str,
+        window_ends_on: str,
+        time_zone: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Get the current user's own upcoming schedule: the same report as
         GetUpcomingSchedule, scoped to what is on the current person's calendar
@@ -241,12 +260,14 @@ class AsyncReportsService(AsyncBaseService):
                 answers 400 without it.
             window_ends_on: Inclusive last day of the window, `YYYY-MM-DD`. Required — BC3 answers
                 400 without it.
+            time_zone: IANA zone name (`America/Los_Angeles`) whose midnights bound the window for
+                timed entries and occurrences; UTC when absent or empty, 400 when unknown.
         """
         return await self._request(
             OperationInfo(service="reports", operation="get_my_upcoming_schedule", is_mutation=False),
             "GET",
             "/my/schedules/upcoming.json",
-            params=self._compact(window_starts_on=window_starts_on, window_ends_on=window_ends_on),
+            params=self._compact(window_starts_on=window_starts_on, window_ends_on=window_ends_on, time_zone=time_zone),
             operation="GetMyUpcomingSchedule",
             request_options=request_options,
         )
@@ -303,7 +324,12 @@ class AsyncReportsService(AsyncBaseService):
         )
 
     async def upcoming(
-        self, *, window_starts_on: str, window_ends_on: str, request_options: RequestOptions | None = None
+        self,
+        *,
+        window_starts_on: str,
+        window_ends_on: str,
+        time_zone: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Get upcoming schedule entries and assignable items within a date window.
         This endpoint is preserved as the canonical API path on BC5;
@@ -322,12 +348,14 @@ class AsyncReportsService(AsyncBaseService):
                 answers 400 without it.
             window_ends_on: Inclusive last day of the window, `YYYY-MM-DD`. Required — BC3 answers
                 400 without it.
+            time_zone: IANA zone name (`America/Los_Angeles`) whose midnights bound the window for
+                timed entries and occurrences; UTC when absent or empty, 400 when unknown.
         """
         return await self._request(
             OperationInfo(service="reports", operation="upcoming", is_mutation=False),
             "GET",
             "/reports/schedules/upcoming.json",
-            params=self._compact(window_starts_on=window_starts_on, window_ends_on=window_ends_on),
+            params=self._compact(window_starts_on=window_starts_on, window_ends_on=window_ends_on, time_zone=time_zone),
             operation="GetUpcomingSchedule",
             request_options=request_options,
         )

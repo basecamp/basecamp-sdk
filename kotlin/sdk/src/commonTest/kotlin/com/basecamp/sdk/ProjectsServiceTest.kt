@@ -890,7 +890,9 @@ class ProjectsServiceTest {
                          "created_at": "2026-02-01T09:00:00.000Z", "updated_at": "2026-11-01T09:00:00.000Z",
                          "bucket_ids": [2085958499], "is_emoji_only_name": false,
                          "star_url": "https://3.basecampapi.com/12345/stacks/2085958700/star.json",
-                         "gauges_url": null, "color": null, "image_url": null,
+                         "gauges_url": "https://3.basecampapi.com/12345/reports/gauges.json?bucket_ids=2085958499",
+                         "gauges_app_url": "https://3.basecamp.com/12345/reports/gauges?bucket_ids=2085958499",
+                         "color": null, "image_url": null,
                          "url": "https://3.basecampapi.com/12345/stacks/2085958700.json", "bookmarked": true}
                     ],
                     "ordered_root_bucket_ids": [2085958700, 2085958499]
@@ -907,6 +909,9 @@ class ProjectsServiceTest {
         assertEquals("Marketing", stack.name)
         assertEquals(listOf(2085958499L), stack.bucketIds)
         assertEquals(true, stack.bookmarked)
+        // gauges_url is the API's gauges list; gauges_app_url the web page.
+        assertEquals("https://3.basecampapi.com/12345/reports/gauges.json?bucket_ids=2085958499", stack.gaugesUrl)
+        assertEquals("https://3.basecamp.com/12345/reports/gauges?bucket_ids=2085958499", stack.gaugesAppUrl)
         assertEquals(listOf(2085958700L, 2085958499L), home.orderedRootBucketIds)
         client.close()
     }

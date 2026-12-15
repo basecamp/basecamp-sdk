@@ -160,6 +160,25 @@ class TestMyUpcomingSchedule:
         _assert_reduced_projection(result)
 
     @respx.mock
+    def test_sends_time_zone_alongside_the_window(self):
+        my_route = respx.get(MY_UPCOMING_URL).mock(return_value=httpx.Response(200, json=FIXTURE))
+        route = respx.get("https://3.basecampapi.com/12345/reports/schedules/upcoming.json").mock(
+            return_value=httpx.Response(200, json=FIXTURE)
+        )
+
+        c = Client(access_token="test-token")
+        reports = c.for_account("12345").reports
+        reports.get_my_upcoming_schedule(
+            window_starts_on="2026-06-01", window_ends_on="2026-06-30", time_zone="America/Los_Angeles"
+        )
+        reports.upcoming(window_starts_on="2026-06-01", window_ends_on="2026-06-30", time_zone="Europe/Berlin")
+        c.close()
+
+        window = {"window_starts_on": "2026-06-01", "window_ends_on": "2026-06-30"}
+        assert dict(my_route.calls.last.request.url.params) == {**window, "time_zone": "America/Los_Angeles"}
+        assert dict(route.calls.last.request.url.params) == {**window, "time_zone": "Europe/Berlin"}
+
+    @respx.mock
     def test_a_malformed_window_is_a_validation_error(self):
         respx.get(MY_UPCOMING_URL).mock(return_value=httpx.Response(400))
 

@@ -822,7 +822,11 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
         "GetMyUpcomingSchedule" => unit(
             account
                 .reports()
-                .my_upcoming_schedule(UPCOMING_WINDOW_START, UPCOMING_WINDOW_END)
+                .my_upcoming_schedule(
+                    UPCOMING_WINDOW_START,
+                    UPCOMING_WINDOW_END,
+                    &Default::default(),
+                )
                 .await,
         ),
         // --- SPEC section 18 composites (hand-written, over generated get + replace) -----
@@ -1547,13 +1551,13 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
         "GetUpcomingSchedule" => {
             let result = account
                 .reports()
-                .upcoming(UPCOMING_WINDOW_START, UPCOMING_WINDOW_END)
+                .upcoming(UPCOMING_WINDOW_START, UPCOMING_WINDOW_END, &Default::default())
                 .await?;
             Ok(Outcome::Json(summarize_upcoming(&result)))
         }
         // The merged composites (SPEC §18 "Merged Upcoming Schedule") read their window
         // from the case: the bad-window case depends on it. The case's time_zone query
-        // param is the method's zone argument, never sent.
+        // param is the method's zone argument, which it sends on its read.
         "ReportsUpcomingMerged" => {
             let (starts_on, ends_on, zone) = upcoming_window(case);
             let result = account

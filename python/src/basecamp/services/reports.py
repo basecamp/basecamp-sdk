@@ -62,7 +62,8 @@ def _zone(value: object) -> datetime.tzinfo:
 
     Resolved from the platform's zone database (``zoneinfo``) before any request;
     a name it cannot resolve, the empty string included, is refused as usage.
-    The zone is never sent: it changes the merge's order and nothing else.
+    The zone is also sent on the read as ``time_zone``, so bc3 bounds the window
+    at its midnights; the response renders as without it.
     """
     if value is None or value == "UTC":
         # No zone database needed for UTC (Windows without the tzdata package).
@@ -213,8 +214,9 @@ class ReportsService(_GeneratedReportsService):
         sort after the rest (a bare date is its own date in every zone); then
         ``starts_at`` as an instant (a bare date is its first instant in the
         zone, local midnight or the end of a skipped hour); then ``id``; then
-        position in the read, entries before occurrences. The zone is never
-        sent; it changes the order and nothing else. Pass the zone the schedule
+        position in the read, entries before occurrences. The zone is also
+        sent on the read as ``time_zone``, so bc3 bounds the window at its
+        midnights (nothing is sent when it is omitted). Pass the zone the schedule
         is shown in to order it as bc3's web calendar does for a viewer there.
 
         Nothing is deduplicated: every occurrence of one repeating entry carries
@@ -234,7 +236,10 @@ class ReportsService(_GeneratedReportsService):
         zone = _zone(time_zone)
         return _merged(
             self.upcoming(
-                window_starts_on=window_starts_on, window_ends_on=window_ends_on, request_options=request_options
+                window_starts_on=window_starts_on,
+                window_ends_on=window_ends_on,
+                time_zone=time_zone,
+                request_options=request_options,
             ),
             window_start,
             zone,
@@ -255,7 +260,7 @@ class ReportsService(_GeneratedReportsService):
         request with ``request_options`` unchanged, the two entry arrays merged
         in bc3's upcoming-first order (``Recording::Scheduled#upcoming_first_key``),
         ``assignables`` untouched. No dedupe: identity is ``id`` with
-        ``starts_at``, dates read in ``time_zone`` (UTC when omitted; never sent).
+        ``starts_at``, dates read in ``time_zone`` (UTC when omitted; sent on the read).
         A ``window_starts_on`` that is not ``YYYY-MM-DD``, or a ``time_zone``
         ``zoneinfo`` cannot resolve, raises :class:`UsageError` before any request.
         """
@@ -263,7 +268,10 @@ class ReportsService(_GeneratedReportsService):
         zone = _zone(time_zone)
         return _merged(
             self.get_my_upcoming_schedule(
-                window_starts_on=window_starts_on, window_ends_on=window_ends_on, request_options=request_options
+                window_starts_on=window_starts_on,
+                window_ends_on=window_ends_on,
+                time_zone=time_zone,
+                request_options=request_options,
             ),
             window_start,
             zone,
@@ -285,14 +293,17 @@ class AsyncReportsService(_GeneratedAsyncReportsService):
         entries and recurring occurrences merged in bc3's upcoming-first order
         (``Recording::Scheduled#upcoming_first_key``), no dedupe (identity is
         ``id`` with ``starts_at``), dates read in ``time_zone`` (UTC when
-        omitted; never sent), and a ``window_starts_on`` that is not
+        omitted; sent on the read), and a ``window_starts_on`` that is not
         ``YYYY-MM-DD`` or an unresolvable ``time_zone`` refused as
         :class:`UsageError` before any request."""
         window_start = _window_start(window_starts_on)
         zone = _zone(time_zone)
         return _merged(
             await self.upcoming(
-                window_starts_on=window_starts_on, window_ends_on=window_ends_on, request_options=request_options
+                window_starts_on=window_starts_on,
+                window_ends_on=window_ends_on,
+                time_zone=time_zone,
+                request_options=request_options,
             ),
             window_start,
             zone,
@@ -310,14 +321,17 @@ class AsyncReportsService(_GeneratedAsyncReportsService):
         ``get_my_upcoming_schedule`` read, merged in bc3's upcoming-first order
         (``Recording::Scheduled#upcoming_first_key``), no dedupe (identity is
         ``id`` with ``starts_at``), dates read in ``time_zone`` (UTC when
-        omitted; never sent), and a ``window_starts_on`` that is not
+        omitted; sent on the read), and a ``window_starts_on`` that is not
         ``YYYY-MM-DD`` or an unresolvable ``time_zone`` refused as
         :class:`UsageError` before any request."""
         window_start = _window_start(window_starts_on)
         zone = _zone(time_zone)
         return _merged(
             await self.get_my_upcoming_schedule(
-                window_starts_on=window_starts_on, window_ends_on=window_ends_on, request_options=request_options
+                window_starts_on=window_starts_on,
+                window_ends_on=window_ends_on,
+                time_zone=time_zone,
+                request_options=request_options,
             ),
             window_start,
             zone,
