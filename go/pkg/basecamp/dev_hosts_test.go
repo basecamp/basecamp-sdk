@@ -97,6 +97,25 @@ func TestDevelopmentHTTPHosts_ListedHTTPBaseSendsRequests(t *testing.T) {
 	}
 }
 
+// A typed operation goes through the generated client, which refuses a
+// plain-http base URL as this one does, so it must be told the same hosts.
+func TestDevelopmentHTTPHosts_ListedHTTPBaseSendsTypedOperations(t *testing.T) {
+	a := newRecordingServer(t, false, func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"id":42,"title":"t"}`)
+	})
+	client := NewClient(&Config{BaseURL: "http://3.basecamp.10.0.1.1.nip.io:3001"}, &StaticTokenProvider{Token: "secret"},
+		WithDevelopmentHTTPHosts("3.basecamp.10.0.1.1.nip.io"),
+		WithTransport(devHostRoutes(map[string]*httptest.Server{"3.basecamp.10.0.1.1.nip.io": a.Server})),
+		WithMaxRetries(1))
+	if _, err := client.ForAccount("99999").Cards().Get(context.Background(), 42); err != nil {
+		t.Fatalf("Cards().Get: %v", err)
+	}
+	if got := a.requests(); len(got) != 1 || got[0] != "Bearer secret" {
+		t.Fatalf("requests = %q, want one carrying the bearer", got)
+	}
+}
+
 func TestDevelopmentHTTPHosts_BaseURLMatching(t *testing.T) {
 	accepted := []struct{ base, listed string }{
 		{"http://dev.test", "dev.test"},

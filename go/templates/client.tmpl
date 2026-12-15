@@ -58,6 +58,10 @@ type {{ $clientTypeName }} struct {
 
 	// Logger for debug output (optional)
 	Logger *slog.Logger
+
+	// developmentHosts are the exact host names, besides localhost, whose base
+	// URL may use plain http (WithDevelopmentHTTPHosts).
+	developmentHosts []string
 }
 
 // ClientOption allows setting custom parameters during construction
@@ -76,15 +80,121 @@ func NewClient(server string, opts ...ClientOption) (*{{ $clientTypeName }}, err
             return nil, err
         }
     }
+    // Checked once every option has run, on the Server they settled on.
+    if err := checkServerURL(client.Server, client.developmentHosts); err != nil {
+        return nil, err
+    }
     // ensure the server URL always has a trailing slash
     if !strings.HasSuffix(client.Server, "/") {
         client.Server += "/"
     }
     // create httpClient, if not already present
     if client.Client == nil {
-        client.Client = &http.Client{}
+        client.Client = &http.Client{
+            Timeout:       DefaultTimeout,
+            CheckRedirect: redirectPolicy,
+            Transport:     locationGuard{},
+        }
     }
     return &client, nil
+}
+
+// DefaultTimeout bounds a whole request, redirects and body read included, on
+// an *http.Client this package builds. A caller-supplied client keeps its own.
+const DefaultTimeout = 30 * time.Second
+
+// MaxResponseBodyBytes is the most a typed operation reads of a response body
+// (50 MB). A larger body fails the call rather than being read into memory.
+const MaxResponseBodyBytes int64 = 50 * 1024 * 1024
+
+// readResponseBody reads body whole, refusing one over MaxResponseBodyBytes.
+func readResponseBody(body io.Reader) ([]byte, error) {
+	data, err := io.ReadAll(io.LimitReader(body, MaxResponseBodyBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(data)) > MaxResponseBodyBytes {
+		return nil, fmt.Errorf("response body exceeds %d byte limit", MaxResponseBodyBytes)
+	}
+	return data, nil
+}
+
+// WithDevelopmentHTTPHosts names exact host names, besides localhost, whose
+// base URL may use plain http, for testing against a development server on
+// another machine. Each entry is a bare host or IP literal: no scheme, port,
+// path, userinfo or wildcard. It is an https exemption for the base URL only.
+func WithDevelopmentHTTPHosts(hosts ...string) ClientOption {
+	return func(c *{{ $clientTypeName }}) error {
+		for _, entry := range hosts {
+			host, err := checkDevelopmentHost(entry)
+			if err != nil {
+				return err
+			}
+			c.developmentHosts = append(c.developmentHosts, host)
+		}
+		return nil
+	}
+}
+
+// checkDevelopmentHost lowercases entry in ASCII and refuses anything but a
+// bare host name or IP literal.
+func checkDevelopmentHost(entry string) (string, error) {
+	if entry == "" {
+		return "", errors.New("basecamp: development HTTP host entry is empty")
+	}
+	host := asciiLower(entry)
+	if net.ParseIP(host) != nil {
+		return host, nil
+	}
+	if strings.HasPrefix(host, ".") || strings.HasSuffix(host, ".") || strings.Contains(host, "..") {
+		return "", fmt.Errorf("basecamp: development HTTP host %q has an empty label", entry)
+	}
+	for i := 0; i < len(host); i++ {
+		b := host[i]
+		if (b >= 'a' && b <= 'z') || (b >= '0' && b <= '9') || b == '-' || b == '_' || b == '.' {
+			continue
+		}
+		return "", fmt.Errorf("basecamp: development HTTP host %q must be a bare host: no scheme, port, path, userinfo or wildcard", entry)
+	}
+	return host, nil
+}
+
+// checkServerURL refuses a base URL that is not https, unless its host is
+// localhost-class (localhost, *.localhost, 127.0.0.1, ::1) or one of the
+// development hosts, which may use plain http.
+func checkServerURL(server string, developmentHosts []string) error {
+	u, err := url.Parse(server)
+	if err != nil {
+		return errors.New("basecamp: base URL is not a valid URL")
+	}
+	switch {
+	case u.Scheme == "https" && u.Host != "":
+		return nil
+	case u.Scheme == "http" && u.Host != "":
+		host := asciiLower(u.Hostname())
+		if isLocalhost(host) || slices.Contains(developmentHosts, host) {
+			return nil
+		}
+	}
+	return errors.New("basecamp: base URL must use https unless its host is localhost or a development host")
+}
+
+// isLocalhost reports whether an ASCII-lowercased host is localhost, a name
+// under .localhost (RFC 6761), or a loopback literal.
+func isLocalhost(host string) bool {
+	return host == "localhost" || host == "127.0.0.1" || host == "::1" ||
+		strings.HasSuffix(host, ".localhost")
+}
+
+// asciiLower lowercases s in ASCII alone.
+func asciiLower(s string) string {
+	b := []byte(s)
+	for i, c := range b {
+		if 'A' <= c && c <= 'Z' {
+			b[i] = c + 'a' - 'A'
+		}
+	}
+	return string(b)
 }
 
 // WithHTTPClient allows overriding the default Doer, which is
@@ -1354,11 +1464,7 @@ func (t *AuthTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		req2.Header.Set("Accept", "application/json")
 	}
 
-	base := t.Base
-	if base == nil {
-		base = http.DefaultTransport
-	}
-	return base.RoundTrip(req2)
+	return locationGuard{Inner: t.Base}.RoundTrip(req2)
 }
 
 // allowsCredential reports whether req may carry the credential: it and every
@@ -1438,20 +1544,13 @@ func asciiEqualFold(a, b string) bool {
 // WithAuthTransport returns a ClientOption that configures authentication.
 //
 // A caller-supplied *http.Client keeps its settings: its transport is wrapped,
-// and if it has no CheckRedirect, one that drops Authorization on cross-origin
-// redirects is installed.
+// and the SDK's redirect policy runs ahead of its CheckRedirect (see
+// withRedirectPolicy). With no *http.Client, one is built with DefaultTimeout.
 func WithAuthTransport(tokenProvider TokenProvider, userAgent string) ClientOption {
 	return func(c *{{ $clientTypeName }}) error {
-		httpClient := &http.Client{}
-		if existing, ok := c.Client.(*http.Client); ok {
-			clone := *existing
-			httpClient = &clone
-		}
+		httpClient := policyClient(c.Client)
 		if httpClient.Transport == nil {
 			httpClient.Transport = http.DefaultTransport
-		}
-		if httpClient.CheckRedirect == nil {
-			httpClient.CheckRedirect = stripAuthorizationAcrossOrigins
 		}
 
 		httpClient.Transport = &AuthTransport{
@@ -1465,14 +1564,50 @@ func WithAuthTransport(tokenProvider TokenProvider, userAgent string) ClientOpti
 	}
 }
 
-// stripAuthorizationAcrossOrigins is the default redirect policy: follow up to
-// 10 redirects of a read, dropping the Authorization header from a hop once the
-// chain has left the origin of the initial request, including a hop that comes
-// back to it. A write's redirect is never
-// followed (SPEC §13 "Redirect Handling"): its 3xx is returned as the answer,
-// since bc3 redirects a recurring schedule entry's PUT to an occurrence, where
-// a resent PUT is a different write and a GET reads back as a false success.
-func stripAuthorizationAcrossOrigins(req *http.Request, via []*http.Request) error {
+// policyClient returns a shallow copy of doer when it is an *http.Client, or a
+// new client with DefaultTimeout, with the SDK's redirect policy wrapped around
+// its CheckRedirect. doer is not changed.
+func policyClient(doer HttpRequestDoer) *http.Client {
+	httpClient := &http.Client{Timeout: DefaultTimeout}
+	if existing, ok := doer.(*http.Client); ok {
+		clone := *existing
+		httpClient = &clone
+	}
+	httpClient.CheckRedirect = withRedirectPolicy(httpClient.CheckRedirect)
+	return httpClient
+}
+
+// withRedirectPolicy runs redirectPolicy first and then, for a hop it lets
+// through, the caller's own CheckRedirect, so a caller's policy can refuse
+// more but cannot take back the SDK's refusals or its cross-origin strip.
+func withRedirectPolicy(caller func(*http.Request, []*http.Request) error) func(*http.Request, []*http.Request) error {
+	if caller == nil {
+		return redirectPolicy
+	}
+	return func(req *http.Request, via []*http.Request) error {
+		if err := redirectPolicy(req, via); err != nil {
+			return err
+		}
+		return caller(req, via)
+	}
+}
+
+// crossOriginHeaders are the only headers a redirect hop off the origin keeps:
+// descriptive ones, which carry no credential. Content-Type goes with the body.
+var crossOriginHeaders = map[string]bool{"User-Agent": true, "Accept": true, "Content-Type": true}
+
+// redirectPolicy is the SDK's redirect policy (SPEC §13 "Redirect Handling"),
+// as the hand-written client's: follow up to 10 redirects of a read.
+//
+//   - A write's redirect is never followed: its 3xx is returned as the answer,
+//     since bc3 redirects a recurring schedule entry's PUT to an occurrence,
+//     where a resent PUT is a different write and a GET reads back as a false
+//     success.
+//   - A hop to a scheme other than http(s), from https down to http, or to a
+//     URL carrying userinfo is not followed: its 3xx is the answer.
+//   - Once the chain has left the origin of the initial request, every later
+//     hop, one that comes back included, keeps only crossOriginHeaders.
+func redirectPolicy(req *http.Request, via []*http.Request) error {
 	if m := via[0].Method; m != http.MethodGet && m != http.MethodHead {
 		// On a 307 or 308 net/http has already reopened the body (GetBody)
 		// for the hop it will not send, and returns without closing it.
@@ -1484,15 +1619,74 @@ func stripAuthorizationAcrossOrigins(req *http.Request, via []*http.Request) err
 	if len(via) >= 10 {
 		return fmt.Errorf("stopped after 10 redirects")
 	}
-	// Sticky: once the chain has left the origin, a hop that comes back to it
-	// is stripped too.
+	if req.URL.Scheme != "https" && req.URL.Scheme != "http" ||
+		via[len(via)-1].URL.Scheme == "https" && req.URL.Scheme == "http" {
+		return http.ErrUseLastResponse
+	}
+	// Userinfo in the URL, on any origin: net/http turns it into Basic auth
+	// after this runs, and logs would render it.
+	if req.URL.User != nil {
+		return http.ErrUseLastResponse
+	}
 	for _, hop := range append(via[1:len(via):len(via)], req) {
 		if !sameOrigin(via[0].URL, hop.URL) {
-			req.Header.Del("Authorization")
+			hasBody := req.Body != nil && req.Body != http.NoBody
+			for name := range req.Header {
+				canonical := http.CanonicalHeaderKey(name)
+				if !crossOriginHeaders[canonical] || canonical == "Content-Type" && !hasBody {
+					delete(req.Header, name)
+				}
+			}
 			break
 		}
 	}
 	return nil
+}
+
+// locationGuard answers, at the wire, a redirect whose Location net/http cannot
+// parse. http.Client.Do parses the Location of a 301, 302, 303, 307 or 308
+// before any CheckRedirect runs, and on failure discards the response and
+// returns an error quoting the whole header, which may carry a signed URL.
+// The guard removes such a Location, and the body that commonly echoes it, so
+// the client hands the 3xx back as it does any redirect without a Location.
+type locationGuard struct {
+	// Inner is the transport underneath. If nil, http.DefaultTransport is used.
+	Inner http.RoundTripper
+}
+
+// RoundTrip implements http.RoundTripper.
+func (t locationGuard) RoundTrip(req *http.Request) (*http.Response, error) {
+	inner := t.Inner
+	if inner == nil {
+		inner = http.DefaultTransport
+	}
+	resp, err := inner.RoundTrip(req)
+	if err != nil || resp == nil || req.URL == nil {
+		return resp, err
+	}
+	switch resp.StatusCode {
+	case http.StatusMovedPermanently, http.StatusFound, http.StatusSeeOther,
+		http.StatusTemporaryRedirect, http.StatusPermanentRedirect:
+	default:
+		return resp, nil
+	}
+	loc := resp.Header.Get("Location")
+	if loc == "" {
+		return resp, nil
+	}
+	if _, perr := req.URL.Parse(loc); perr == nil {
+		return resp, nil
+	}
+	resp.Header.Del("Location")
+	// Closed unread: a redirect page echoes its Location, and a body that
+	// stalls must not hold the status back from the caller.
+	if resp.Body != nil {
+		_ = resp.Body.Close()
+	}
+	resp.Body = http.NoBody
+	resp.ContentLength = 0
+	resp.Header.Del("Content-Length")
+	return resp, nil
 }
 
 // =============================================================================
@@ -1616,12 +1810,22 @@ func (t *CachingTransport) RoundTrip(req *http.Request) (*http.Response, error) 
 	// Cache successful GET responses with ETag
 	if resp.StatusCode == http.StatusOK {
 		if newETag := resp.Header.Get("ETag"); newETag != "" {
-			// Read and cache the body
-			body, err := io.ReadAll(resp.Body)
-			_ = resp.Body.Close()
+			// Read and cache the body, no more than a typed operation reads:
+			// a larger one is handed on uncached, as the prefix read so far
+			// followed by the rest of the stream, for the parser to refuse.
+			body, err := io.ReadAll(io.LimitReader(resp.Body, MaxResponseBodyBytes+1))
 			if err != nil {
+				_ = resp.Body.Close()
 				return nil, err
 			}
+			if int64(len(body)) > MaxResponseBodyBytes {
+				resp.Body = struct {
+					io.Reader
+					io.Closer
+				}{io.MultiReader(bytes.NewReader(body), resp.Body), resp.Body}
+				return resp, nil
+			}
+			_ = resp.Body.Close()
 			t.Cache.Set(url, newETag, body)
 			// Return response with new body reader
 			resp.Body = io.NopCloser(bytes.NewReader(body))
@@ -1635,14 +1839,8 @@ func (t *CachingTransport) RoundTrip(req *http.Request) (*http.Response, error) 
 func WithCachingTransport(cache ResponseCache) ClientOption {
 	return func(c *{{ $clientTypeName }}) error {
 		// Wrap the existing client's transport, keeping the rest of that
-		// client: its CheckRedirect is the redirect policy (WithAuthTransport's
-		// never follows a write's redirect, nor carries Authorization off the
-		// origin), and a fresh client would follow every redirect.
-		httpClient := &http.Client{}
-		if existing, ok := c.Client.(*http.Client); ok {
-			clone := *existing
-			httpClient = &clone
-		}
+		// client, with the SDK's redirect policy around its CheckRedirect.
+		httpClient := policyClient(c.Client)
 		existingTransport := httpClient.Transport
 		if existingTransport == nil {
 			existingTransport = http.DefaultTransport
@@ -1650,7 +1848,7 @@ func WithCachingTransport(cache ResponseCache) ClientOption {
 
 		httpClient.Transport = &CachingTransport{
 			Cache: cache,
-			Base:  existingTransport,
+			Base:  locationGuard{Inner: existingTransport},
 		}
 		c.Client = httpClient
 		return nil
