@@ -145,6 +145,24 @@ func routeAllToMock(server *httptest.Server) *http.Transport {
 	}
 }
 
+// routeHTTPSToMock sends each request, an https one included, to the plain-http
+// mock server, keeping its path and query. A download case whose base URL is
+// https uses it for hop 1, so the SDK sees an https first hop while the mock
+// answers it; hop 2 runs on the SDK's own transport and is never routed here.
+type routeHTTPSToMock struct{ mock *url.URL }
+
+func (r routeHTTPSToMock) RoundTrip(req *http.Request) (*http.Response, error) {
+	out := req.Clone(req.Context())
+	out.URL.Scheme = r.mock.Scheme
+	out.URL.Host = r.mock.Host
+	out.Host = ""
+	resp, err := http.DefaultTransport.RoundTrip(out)
+	if resp != nil {
+		resp.Request = req
+	}
+	return resp, err
+}
+
 // MockResponse defines a single mock HTTP response.
 type MockResponse struct {
 	Status       int               `json:"status"`
@@ -641,6 +659,11 @@ func runTest(tc TestCase) TestResult {
 		if tc.ConfigOverrides != nil && len(tc.ConfigOverrides.DevelopmentHTTPHosts) > 0 {
 			opts = append(opts, basecamp.WithDevelopmentHTTPHosts(tc.ConfigOverrides.DevelopmentHTTPHosts...))
 			inner = routeAllToMock(server)
+			opts = append(opts, basecamp.WithTransport(inner))
+		}
+		if tc.Operation == "DownloadURL" && strings.HasPrefix(baseURL, "https://") {
+			mockURL, _ := url.Parse(server.URL)
+			inner = routeHTTPSToMock{mock: mockURL}
 			opts = append(opts, basecamp.WithTransport(inner))
 		}
 		// The probe transport stands in for an app's, so only a case carrying
