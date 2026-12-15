@@ -92,6 +92,16 @@ func projectTransportError(err error, apiOrigin string, budget *int) (projected 
 			return false, err
 		}
 		return true, &url.Error{Op: transportOp(e.Op), URL: projectedURL, Err: inner}
+	}
+	// An error can expose a *url.Error through an As method, whether or not
+	// it also unwraps; its own rendering is then text this package cannot
+	// vouch for, and the transport error it exposes is what is kept,
+	// projected. This is one call of its As, not a walk.
+	if exposed, ok := exposedURLError(err); ok {
+		_, projectedExposed := projectTransportError(exposed, apiOrigin, budget)
+		return true, projectedExposed
+	}
+	switch e := err.(type) { //nolint:errorlint // rebuilding the tree node by node is the point
 	case interface{ Unwrap() []error }:
 		members := e.Unwrap()
 		kept := make([]error, 0, min(len(members), transportErrorWalkBudget+1))
@@ -119,14 +129,6 @@ func projectTransportError(err error, apiOrigin string, budget *int) (projected 
 			return false, err
 		}
 		return true, projectedCause
-	}
-	// An error can expose a *url.Error through an As method without unwrapping
-	// to it; its own rendering is then text this package cannot vouch for, and
-	// the transport error it exposes is what is kept, projected. err unwraps
-	// to nothing here, so this is one call of its As, not a walk.
-	if exposed, ok := exposedURLError(err); ok {
-		_, projectedExposed := projectTransportError(exposed, apiOrigin, budget)
-		return true, projectedExposed
 	}
 	return false, err
 }

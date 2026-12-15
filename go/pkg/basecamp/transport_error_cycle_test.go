@@ -262,3 +262,59 @@ func TestRedactTransportErrorKeepsCallerTreesWithinItsBudget(t *testing.T) {
 		t.Errorf("the timeout flag was lost: %v", got)
 	}
 }
+
+// unwrappingExposingError renders a signed URL, exposes it as a *url.Error
+// through As, and also unwraps: to one plain error, or to several.
+type unwrappingExposingError struct {
+	url  string
+	many bool
+}
+
+func (e *unwrappingExposingError) Error() string { return "failed at " + e.url }
+
+func (e *unwrappingExposingError) As(target any) bool {
+	p, ok := target.(**url.Error)
+	if ok {
+		*p = &url.Error{Op: "Get", URL: e.url, Err: errors.New("refused")}
+	}
+	return ok
+}
+
+func (e *unwrappingExposingError) Unwrap() error {
+	if e.many {
+		return nil
+	}
+	return errors.New("refused")
+}
+
+// unwrappingExposingJoinError is unwrappingExposingError unwrapping to several.
+type unwrappingExposingJoinError struct{ unwrappingExposingError }
+
+func (e *unwrappingExposingJoinError) Unwrap() []error {
+	return []error{errors.New("refused"), errors.New("again")}
+}
+
+// TestRedactTransportErrorReadsAsBeforeUnwrap pins that an error exposing a
+// *url.Error through As is projected to it even when it also unwraps, beneath
+// an API-origin *url.Error too: its own rendering, which names the signed
+// URL, is dropped.
+func TestRedactTransportErrorReadsAsBeforeUnwrap(t *testing.T) {
+	const api = "https://api.example"
+	signedURL := "https://storage.example/blob?sig=" + hopQueryMarker
+	for name, exposing := range map[string]error{
+		"unwrap":       &unwrappingExposingError{url: signedURL},
+		"unwrap-multi": &unwrappingExposingJoinError{unwrappingExposingError{url: signedURL, many: true}},
+	} {
+		for where, err := range map[string]error{
+			"bare":         exposing,
+			"under-api":    &url.Error{Op: "Get", URL: api + "/x", Err: exposing},
+			"wrapped-text": fmt.Errorf("transport: %w", exposing),
+		} {
+			got := redactTransportError(err, api)
+			assertNoHopMarkers(t, name+"/"+where, renderChain(got))
+			if !strings.Contains(got.Error(), "https://storage.example") {
+				t.Errorf("%s/%s: %q does not name the exposed origin", name, where, got.Error())
+			}
+		}
+	}
+}
