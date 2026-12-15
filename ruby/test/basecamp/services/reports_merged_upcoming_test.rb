@@ -50,10 +50,11 @@ class ReportsMergedUpcomingTest < Minitest::Test
   EMPTY_ENVELOPE = { "schedule_entries" => [], "recurring_schedule_entry_occurrences" => [], "assignables" => [] }.freeze
 
   # bc3 renders all three arrays every time; a test names only the ones it
-  # fills, or overrides one to break it.
-  def stub_upcoming(body, url: UPCOMING_URL)
+  # fills, or overrides one to break it. A zone the composite is given goes on
+  # the read as time_zone, so the stub matches it exactly.
+  def stub_upcoming(body, url: UPCOMING_URL, time_zone: nil)
     stub_request(:get, url)
-      .with(query: WINDOW)
+      .with(query: time_zone ? WINDOW.merge(time_zone: time_zone) : WINDOW)
       .to_return(status: 200, body: EMPTY_ENVELOPE.merge(body).to_json, headers: { "Content-Type" => "application/json" })
   end
 
@@ -253,7 +254,7 @@ class ReportsMergedUpcomingTest < Minitest::Test
   end
 
   def test_a_time_zone_keys_started_before_and_all_day_midnight_in_that_zone
-    stub = stub_upcoming(time_zone_body)
+    stub = stub_upcoming(time_zone_body, time_zone: "America/Los_Angeles")
 
     result = @account.reports.upcoming_merged(**WINDOW, time_zone: "America/Los_Angeles")
 
@@ -264,7 +265,7 @@ class ReportsMergedUpcomingTest < Minitest::Test
   # 1582-10-10 falls in the Julian reform gap Date.new skips by default; the
   # zone's calendar date is proleptic Gregorian, like the window's.
   def test_a_zone_date_is_proleptic_gregorian
-    stub_upcoming({ "schedule_entries" => [ element(1, "1582-10-10T12:00:00Z", 1), element(2, "2026-06-02", 2) ] })
+    stub_upcoming({ "schedule_entries" => [ element(1, "1582-10-10T12:00:00Z", 1), element(2, "2026-06-02", 2) ] }, time_zone: "UTC")
 
     result = @account.reports.upcoming_merged(**WINDOW, time_zone: "UTC")
 
@@ -274,12 +275,12 @@ class ReportsMergedUpcomingTest < Minitest::Test
   def test_without_a_time_zone_the_same_body_keys_in_utc
     assert_equal "10/1,12/3,13/6,11/2,5/5,4/4", order(merged(time_zone_body))
 
-    stub_upcoming(time_zone_body)
+    stub_upcoming(time_zone_body, time_zone: "UTC")
     assert_equal "10/1,12/3,13/6,11/2,5/5,4/4", order(@account.reports.upcoming_merged(**WINDOW, time_zone: "UTC"))
   end
 
   def test_my_upcoming_schedule_takes_the_time_zone_too
-    stub = stub_upcoming(time_zone_body, url: MY_UPCOMING_URL)
+    stub = stub_upcoming(time_zone_body, url: MY_UPCOMING_URL, time_zone: "America/Los_Angeles")
 
     result = @account.reports.my_upcoming_schedule_merged(**WINDOW, time_zone: "America/Los_Angeles")
 
@@ -287,19 +288,21 @@ class ReportsMergedUpcomingTest < Minitest::Test
     assert_equal "10/1,11/2,4/4,5/5,12/3,13/6", order(result)
   end
 
-  # The zone is the composite's argument, never a query parameter: the read
-  # sends the window and nothing else.
-  def test_the_time_zone_is_never_sent
+  # The zone also goes on the read as time_zone, so bc3 bounds the window at
+  # its midnights; without one the read sends the window and nothing else.
+  def test_the_time_zone_is_sent_on_the_read
     %i[upcoming_merged my_upcoming_schedule_merged].each do |method|
       url = method == :upcoming_merged ? UPCOMING_URL : MY_UPCOMING_URL
       stub_request(:get, /#{Regexp.escape(url)}/)
         .to_return(status: 200, body: EMPTY_ENVELOPE.to_json, headers: { "Content-Type" => "application/json" })
 
       @account.reports.public_send(method, **WINDOW, time_zone: "America/Los_Angeles")
+      @account.reports.public_send(method, **WINDOW)
 
-      assert_requested(:get, /#{Regexp.escape(url)}/, times: 1) do |request|
-        assert_equal WINDOW.transform_keys(&:to_s), URI.decode_www_form(request.uri.query).to_h
-      end
+      queries = []
+      assert_requested(:get, /#{Regexp.escape(url)}/, times: 2) { |request| queries << URI.decode_www_form(request.uri.query).to_h }
+      window = WINDOW.transform_keys(&:to_s)
+      assert_equal [ window.merge("time_zone" => "America/Los_Angeles"), window ], queries
     end
   end
 
@@ -328,7 +331,7 @@ class ReportsMergedUpcomingTest < Minitest::Test
     assert_match(/tzinfo/, error.message)
     assert_not_requested :any, /.*/
 
-    stub_upcoming({})
+    stub_upcoming({}, time_zone: "UTC")
     assert_equal [], reports.upcoming_merged(**WINDOW, time_zone: "UTC")["schedule_entries"]
   end
 
@@ -352,7 +355,7 @@ class ReportsMergedUpcomingTest < Minitest::Test
   # it, 01:00 local, 04:00Z: after 03:30Z (23:30 Sep 5 local) and before 04:30Z.
   def test_a_bare_date_whose_midnight_the_zone_skips_starts_at_the_jump
     window = { window_starts_on: "2026-09-05", window_ends_on: "2026-09-30" }
-    stub_request(:get, UPCOMING_URL).with(query: window).to_return \
+    stub_request(:get, UPCOMING_URL).with(query: window.merge(time_zone: "America/Santiago")).to_return \
       status: 200,
       body: EMPTY_ENVELOPE.merge("schedule_entries" => [
         element(1, "2026-09-06T04:30:00Z", 1),
@@ -372,7 +375,7 @@ class ReportsMergedUpcomingTest < Minitest::Test
   # 00:00 -05, so midnight is 04:00Z and again 05:00Z.
   def test_a_bare_date_whose_midnight_the_zone_repeats_starts_at_the_first
     window = { window_starts_on: "2012-11-01", window_ends_on: "2012-11-30" }
-    stub_request(:get, UPCOMING_URL).with(query: window).to_return \
+    stub_request(:get, UPCOMING_URL).with(query: window.merge(time_zone: "America/Havana")).to_return \
       status: 200,
       body: EMPTY_ENVELOPE.merge("schedule_entries" => [
         element(1, "2012-11-04T04:30:00Z", 1),

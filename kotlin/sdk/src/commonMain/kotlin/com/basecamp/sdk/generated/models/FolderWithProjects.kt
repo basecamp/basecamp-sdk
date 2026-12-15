@@ -27,7 +27,8 @@ data class FolderWithProjects(
     val color: String?,
     @SerialName("image_url") val imageUrl: String?,
     val url: String,
-    val projects: List<Project>
+    val projects: List<Project>,
+    @SerialName("gauges_app_url") val gaugesAppUrl: String? = null
 ) {
     /** [starUrl] as a typed [StarLink] (SPEC.md §24), for the `…ByLink` methods. */
     val starLink: StarLink get() = StarLink(starUrl)

@@ -4049,11 +4049,11 @@ pub struct Folder {
     pub is_emoji_only_name: bool,
     /// `star_url`.
     pub star_url: String,
-    /// Gauges URL covering this folder's projects; always emitted, `null` when
-    /// none of them is gauged. `@required` models the presence — the nullability
-    /// is layered on in the OpenAPI (smithy-build.json jsonAdd -\> type:
-    /// \["string","null"\]), so Go types it *string because the value is nullable,
-    /// not because the key is optional.
+    /// The API's gauges list for this folder's projects (ListGauges, filtered by
+    /// `bucket_ids`); always emitted, `null` when none of them is gauged.
+    /// `@required` models the presence — the nullability is layered on in the
+    /// OpenAPI (smithy-build.json jsonAdd -\> type: \["string","null"\]), so Go types
+    /// it *string because the value is nullable, not because the key is optional.
     #[serde(deserialize_with = "serde::Deserialize::deserialize")]
     pub gauges_url: Option<String>,
     /// The viewer's colour customization for this folder; always emitted, `null`
@@ -4072,6 +4072,13 @@ pub struct Folder {
     /// omit it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bookmarked: Option<bool>,
+    /// The same gauges as gauges_url, as a web page (Mission Control) on the web
+    /// host, for a person to open; `null` when `gauges_url` is. Optional, unlike
+    /// gauges_url, so a server from before bc3 sent it still reads: absent and
+    /// `null` both mean there is no page to open. Last in the shape so Kotlin's
+    /// positional constructor arguments keep their places.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gauges_app_url: Option<String>,
 }
 
 impl Folder {
@@ -4105,8 +4112,8 @@ pub struct FolderWithProjects {
     pub is_emoji_only_name: bool,
     /// `star_url`.
     pub star_url: String,
-    /// Gauges URL covering this folder's projects; always emitted, `null` when
-    /// none of them is gauged. Required-and-nullable (see Folder.gauges_url).
+    /// The API's gauges list for this folder's projects; always emitted, `null`
+    /// when none of them is gauged. Required-and-nullable (see Folder.gauges_url).
     #[serde(deserialize_with = "serde::Deserialize::deserialize")]
     pub gauges_url: Option<String>,
     /// The viewer's colour customization for this folder; always emitted, `null`
@@ -4122,6 +4129,10 @@ pub struct FolderWithProjects {
     /// The projects filed into this folder, expanded. Always emitted; empty for
     /// an empty folder.
     pub projects: Vec<Project>,
+    /// The same gauges as gauges_url, as a web page (Mission Control); `null`
+    /// when `gauges_url` is. Optional and last (see Folder.gauges_app_url).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gauges_app_url: Option<String>,
 }
 
 impl FolderWithProjects {

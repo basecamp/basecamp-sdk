@@ -48,8 +48,9 @@ extension ReportsService {
     ///
     /// - Parameter timeZone: An IANA zone name (`"America/Los_Angeles"`) to read
     ///   calendar dates in, as an app showing the schedule in that zone orders it;
-    ///   `nil` reads them in UTC. Never sent: it changes the order and nothing
-    ///   else.
+    ///   `nil` reads them in UTC. A zone is also sent on the read as
+    ///   `time_zone`, so bc3 bounds the window at its midnights; `nil` sends
+    ///   nothing. The response renders as without it.
     /// - Throws: `BasecampError.usage` before any request when `windowStartsOn`
     ///   is not a `YYYY-MM-DD` calendar date or `timeZone` is not a zone name
     ///   the platform knows (an empty string included); otherwise whatever the
@@ -61,7 +62,8 @@ extension ReportsService {
         let windowStart = try Self.mergedWindowStart(windowStartsOn, method: "upcomingMerged")
         let zone = try Self.mergedTimeZone(timeZone, method: "upcomingMerged")
         let read = try await upcoming(
-            windowStartsOn: windowStartsOn, windowEndsOn: windowEndsOn, requestOptions: requestOptions)
+            windowStartsOn: windowStartsOn, windowEndsOn: windowEndsOn,
+            options: UpcomingReportOptions(timeZone: timeZone), requestOptions: requestOptions)
         return Self.mergeUpcoming(
             entries: read.scheduleEntries, occurrences: read.recurringScheduleEntryOccurrences,
             assignables: read.assignables, windowStart: windowStart, timeZone: zone)
@@ -84,8 +86,9 @@ extension ReportsService {
     ///
     /// - Parameter timeZone: An IANA zone name (`"America/Los_Angeles"`) to read
     ///   calendar dates in, as an app showing the schedule in that zone orders it;
-    ///   `nil` reads them in UTC. Never sent: it changes the order and nothing
-    ///   else.
+    ///   `nil` reads them in UTC. A zone is also sent on the read as
+    ///   `time_zone`, so bc3 bounds the window at its midnights; `nil` sends
+    ///   nothing. The response renders as without it.
     /// - Throws: `BasecampError.usage` before any request when `windowStartsOn`
     ///   is not a `YYYY-MM-DD` calendar date or `timeZone` is not a zone name
     ///   the platform knows (an empty string included); otherwise whatever the
@@ -97,7 +100,8 @@ extension ReportsService {
         let windowStart = try Self.mergedWindowStart(windowStartsOn, method: "myUpcomingScheduleMerged")
         let zone = try Self.mergedTimeZone(timeZone, method: "myUpcomingScheduleMerged")
         let read = try await myUpcomingSchedule(
-            windowStartsOn: windowStartsOn, windowEndsOn: windowEndsOn, requestOptions: requestOptions)
+            windowStartsOn: windowStartsOn, windowEndsOn: windowEndsOn,
+            options: MyUpcomingScheduleReportOptions(timeZone: timeZone), requestOptions: requestOptions)
         return Self.mergeUpcoming(
             entries: read.scheduleEntries, occurrences: read.recurringScheduleEntryOccurrences,
             assignables: read.assignables, windowStart: windowStart, timeZone: zone)

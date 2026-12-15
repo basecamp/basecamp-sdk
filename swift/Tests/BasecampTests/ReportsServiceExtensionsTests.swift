@@ -193,8 +193,9 @@ final class ReportsServiceExtensionsTests: XCTestCase {
     /// last; all-day 10 starts at LA midnight (07:00Z), before 11 (07:30Z); 4
     /// (07:00Z on the 2nd, midnight there) ties all-day 5's LA midnight and
     /// wins on id. With no zone, or "UTC", every element is in the window and
-    /// the order is by UTC instant. The zone is never sent.
-    func testATimeZoneKeysTheOrderInThatZoneAndIsNeverSent() async throws {
+    /// the order is by UTC instant. A zone goes on the read as `time_zone`, so
+    /// bc3 bounds the window at its midnights; with none, nothing is sent.
+    func testATimeZoneKeysTheOrderInThatZoneAndIsSent() async throws {
         let (account, transport) = makeClient(body: try fixtureBody(caseNamed: "upcoming-merged-time-zone"))
 
         let la = try await account.reports.upcomingMerged(
@@ -210,10 +211,21 @@ final class ReportsServiceExtensionsTests: XCTestCase {
         XCTAssertEqual(order(none), ["10/1", "12/3", "13/6", "11/2", "5/5", "4/4"])
         XCTAssertEqual(order(utc), order(none))
         XCTAssertEqual(transport.requests.count, 4)
-        for recorded in transport.requests {
-            XCTAssertEqual(
-                query(recorded.request), ["window_starts_on": "2026-06-01", "window_ends_on": "2026-06-30"])
-        }
+        let window = ["window_starts_on": "2026-06-01", "window_ends_on": "2026-06-30"]
+        XCTAssertEqual(
+            transport.requests.map { query($0.request) },
+            [
+                window.merging(["time_zone": "America/Los_Angeles"]) { $1 },
+                window.merging(["time_zone": "America/Los_Angeles"]) { $1 },
+                window,
+                window.merging(["time_zone": "UTC"]) { $1 },
+            ])
+        XCTAssertEqual(
+            transport.requests.map { $0.request.url?.path ?? "" },
+            [
+                "/999999999/reports/schedules/upcoming.json", "/999999999/my/schedules/upcoming.json",
+                "/999999999/reports/schedules/upcoming.json", "/999999999/reports/schedules/upcoming.json",
+            ])
     }
 
     /// Santiago skips midnight on 6 September 2026 (24:00 on the 5th becomes

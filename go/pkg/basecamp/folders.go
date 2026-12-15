@@ -28,9 +28,13 @@ type Folder struct {
 	BucketIDs       []int64 `json:"bucket_ids"`
 	IsEmojiOnlyName bool    `json:"is_emoji_only_name"`
 	StarURL         string  `json:"star_url"`
-	// GaugesURL is nil when none of the folder's projects is gauged. The key is
-	// always present on the wire; the pointer models the null, not absence.
+	// GaugesURL is the API's gauges list for the folder's projects (the
+	// ListGauges read), nil when none of them is gauged. The key is always
+	// present on the wire; the pointer models the null, not absence.
 	GaugesURL *string `json:"gauges_url"`
+	// GaugesAppURL is the same gauges as a web page (Mission Control), for a
+	// person to open; nil when GaugesURL is, or when the server predates it.
+	GaugesAppURL *string `json:"gauges_app_url,omitempty"`
 	// Color is the viewer's colour customization, nil when unset.
 	Color *string `json:"color"`
 	// ImageURL is the viewer's folder image, nil when unset. Read-only: there is
@@ -63,8 +67,12 @@ type FolderWithProjects struct {
 	BucketIDs       []int64 `json:"bucket_ids"`
 	IsEmojiOnlyName bool    `json:"is_emoji_only_name"`
 	StarURL         string  `json:"star_url"`
-	// GaugesURL is nil when none of the folder's projects is gauged.
+	// GaugesURL is the API's gauges list for the folder's projects, nil when
+	// none of them is gauged.
 	GaugesURL *string `json:"gauges_url"`
+	// GaugesAppURL is the same gauges as a web page (Mission Control); nil
+	// when GaugesURL is, or when the server predates it.
+	GaugesAppURL *string `json:"gauges_app_url,omitempty"`
 	// Color is the viewer's colour customization, nil when unset.
 	Color *string `json:"color"`
 	// ImageURL is the viewer's folder image, nil when unset. Read-only.
@@ -275,6 +283,7 @@ func folderFromGenerated(gf generated.Folder) Folder {
 		IsEmojiOnlyName: gf.IsEmojiOnlyName,
 		StarURL:         gf.StarUrl,
 		GaugesURL:       gf.GaugesUrl,
+		GaugesAppURL:    gf.GaugesAppUrl,
 		Color:           gf.Color,
 		ImageURL:        gf.ImageUrl,
 		URL:             gf.Url,
@@ -296,6 +305,7 @@ func folderWithProjectsFromGenerated(gf generated.FolderWithProjects) FolderWith
 		IsEmojiOnlyName: gf.IsEmojiOnlyName,
 		StarURL:         gf.StarUrl,
 		GaugesURL:       gf.GaugesUrl,
+		GaugesAppURL:    gf.GaugesAppUrl,
 		Color:           gf.Color,
 		ImageURL:        gf.ImageUrl,
 		URL:             gf.Url,
