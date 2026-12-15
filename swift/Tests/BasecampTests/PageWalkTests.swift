@@ -1,6 +1,7 @@
 import XCTest
 @testable import Basecamp
 @testable import BasecampSDKCore
+@testable import BasecampExecutorConformance
 
 private let apiOrigin = "https://3.basecampapi.com"
 
@@ -475,9 +476,12 @@ final class PageWalkTests: XCTestCase {
         cache.store(url: "k", data: entry("a"), etag: "ea", walk: PageWalk(id: "first", page: 1))
         for index in 0..<ETagCache.maxHeldWalks { await cache.beginWalk("w\(index)") }
 
+        // A later page of the forgotten walk is dropped too, not stored at once.
+        cache.store(url: "k2", data: entry("b"), etag: "eb", walk: PageWalk(id: "first", page: 2))
         await cache.finishWalk("first", commit: true)
 
         XCTAssertNil(cache.entry(for: "k"), "forgotten: its commit writes nothing")
+        XCTAssertNil(cache.entry(for: "k2"), "nor does a page that lands after")
     }
 }
 
@@ -488,4 +492,161 @@ private struct StagingWrapper: RequestExecutor, PageWalkStaging {
     func execute(_ request: ExecutorRequest) async throws -> ExecutorResponse { try await inner.execute(request) }
     func beginWalk(_ id: String) async { await staging.beginWalk(id) }
     func finishWalk(_ id: String, commit: Bool) async { await staging.finishWalk(id, commit: commit) }
+}
+
+/// An executor over the network with a store, for the conformance suite's
+/// page-walk cases, and each way to get them wrong.
+private final class WalkStore: RequestExecutor, PageWalkStaging, @unchecked Sendable {
+    enum Mode {
+        case stages
+        /// Wrong: a bare 304 under a walk keeps the entry's old tag.
+        case keepsOldTagOn304
+        /// Wrong: an overlapping walk's commit writes over a later-begun one's.
+        case commitsInFinishOrder
+        /// Wrong: stores a begun walk's pages at once.
+        case writesThrough
+        /// Wrong: a commit brings back an entry a 404 removed.
+        case resurrects
+    }
+
+    struct Stored {
+        let response: ExecutorResponse
+        let etag: String?
+        let tag: String?
+        var stamp = 0
+    }
+
+    private let mode: Mode
+    private let lock = NSLock()
+    private var live: [URL: Stored] = [:]
+    private var held: [String: (stamp: Int, entries: [URL: Stored])] = [:]
+    private var stamps = 0
+    private let session: URLSession = {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.urlCache = nil
+        return URLSession(configuration: configuration)
+    }()
+
+    init(_ mode: Mode) { self.mode = mode }
+
+    func beginWalk(_ id: String) async {
+        lock.withLock {
+            stamps += 1
+            held[id] = (stamps, [:])
+        }
+    }
+
+    func finishWalk(_ id: String, commit: Bool) async {
+        lock.withLock {
+            guard let walk = held.removeValue(forKey: id), commit else { return }
+            for (url, var entry) in walk.entries {
+                if mode != .commitsInFinishOrder, let stamp = live[url]?.stamp, stamp > walk.stamp { continue }
+                entry.stamp = walk.stamp
+                live[url] = entry
+            }
+        }
+    }
+
+    func execute(_ request: ExecutorRequest) async throws -> ExecutorResponse {
+        let stored = request.method == "GET" ? lock.withLock { live[request.url] } : nil
+        if request.method == "GET", request.requestOptions[CachePolicy.Key.self] == .cacheOnly {
+            guard let stored else { throw ExecutorError.cacheMiss }
+            return answer(stored.response, tag: stored.tag)
+        }
+        var urlRequest = URLRequest(url: request.url)
+        urlRequest.httpMethod = request.method
+        for (name, value) in request.headers { urlRequest.setValue(value, forHTTPHeaderField: name) }
+        if let etag = stored?.etag { urlRequest.setValue(etag, forHTTPHeaderField: "If-None-Match") }
+        if let body = request.body { urlRequest.httpBody = try body.readAll() }
+        let (data, raw) = try await session.data(for: urlRequest)
+        let http = raw as! HTTPURLResponse
+        var headers: [String: String] = [:]
+        for (name, value) in http.allHeaderFields { headers["\(name)"] = "\(value)" }
+        let response = ExecutorResponse(status: http.statusCode, headers: headers, body: data, url: http.url)
+        guard request.method == "GET" else { return response }
+        let walk = request.requestOptions[PageWalk.Key.self]
+        if http.statusCode == 304, let stored {
+            if let walk, mode != .keepsOldTagOn304 {
+                write(request.url, Stored(response: stored.response, etag: stored.etag, tag: walk.tag), walk)
+            }
+            return answer(stored.response, tag: nil)
+        }
+        if http.statusCode == 200 {
+            write(request.url, Stored(response: response, etag: http.value(forHTTPHeaderField: "ETag"), tag: walk?.tag), walk)
+        } else if [401, 403, 404, 410].contains(http.statusCode) {
+            lock.withLock {
+                live[request.url] = nil
+                if mode != .resurrects { for id in held.keys { held[id]?.entries[request.url] = nil } }
+            }
+        }
+        return response
+    }
+
+    private func write(_ url: URL, _ entry: Stored, _ walk: PageWalk?) {
+        lock.withLock {
+            if let walk, held[walk.id] != nil, mode != .writesThrough {
+                held[walk.id]?.entries[url] = entry
+            } else {
+                live[url] = entry
+            }
+        }
+    }
+
+    private func answer(_ response: ExecutorResponse, tag: String?) -> ExecutorResponse {
+        ExecutorResponse(
+            status: response.status, headers: response.headers, body: response.body, url: response.url, walkTag: tag)
+    }
+}
+
+/// The conformance suite's `page-walk-tag` and `page-walk-staging` cases:
+/// what passes, and what each catches.
+final class PageWalkConformanceTests: XCTestCase {
+    private func check(
+        _ executor: any RequestExecutor, _ name: String, fails message: String? = nil, line: UInt = #line
+    ) async {
+        let other = name == "page-walk-tag" ? "page-walk-staging" : "page-walk-tag"
+        let report = await ExecutorConformance.run(executor)
+        XCTAssertEqual(report[other]?.passed, true, report.description, line: line)
+        if let message {
+            XCTAssertEqual(report[name]?.failures.count, 1, report.description, line: line)
+            XCTAssertTrue(report[name]?.failures.first?.hasPrefix(message) ?? false, report.description, line: line)
+        } else {
+            XCTAssertEqual(report[name]?.passed, true, report.description, line: line)
+        }
+    }
+
+    func testAStoreThatKeepsNoTagsPasses() async {
+        let store = WalkStore(.stages)
+        await check(TestExecutor { request in
+            let response = try await store.execute(request)
+            return ExecutorResponse(
+                status: response.status, headers: response.headers, body: response.body, url: response.url)
+        }, "page-walk-tag")
+    }
+
+    func testAStoreThatTagsAloneAndOneThatStagesPass() async {
+        let store = WalkStore(.stages)
+        await check(TestExecutor { try await store.execute($0) }, "page-walk-tag")
+        await check(WalkStore(.stages), "page-walk-staging")
+    }
+
+    func testTheDefaultExecutorWithTheSDKStorePasses() async {
+        let executor = DefaultExecutor(
+            auth: BearerAuth(tokenProvider: StaticTokenProvider("conformance-token")), userAgent: "conformance",
+            config: BasecampConfig(enableCache: true))
+        await check(executor, "page-walk-staging")
+    }
+
+    func testAStoreThatKeepsTheOldTagOnA304IsCaught() async {
+        await check(WalkStore(.keepsOldTagOn304), "page-walk-tag", fails: "after walk conformance-b revalidated an unchanged entry")
+    }
+
+    func testStagingMistakesAreCaught() async {
+        await check(WalkStore(.commitsInFinishOrder), "page-walk-staging", fails: "after two overlapping walks committed")
+        await check(WalkStore(.resurrects), "page-walk-staging", fails: "a walk that stored an entry before a 404")
+        let report = await ExecutorConformance.run(WalkStore(.writesThrough))
+        XCTAssertTrue(
+            report["page-walk-staging"]?.failures.first?.hasPrefix("while walk conformance-held was begun") ?? false,
+            report.description)
+    }
 }

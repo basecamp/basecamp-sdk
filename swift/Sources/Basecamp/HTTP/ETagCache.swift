@@ -18,6 +18,9 @@ package final class ETagCache: PageWalkStaging {
     package static let defaultMaxEntries = 1000
     /// Walks held at once; beginning another forgets the oldest.
     package static let maxHeldWalks = 16
+    /// Finished and forgotten walk ids remembered, so a late answer under one
+    /// is dropped, never stored.
+    private static let maxClosedWalks = 256
 
     /// One stored response: its validator, body, the headers it answers
     /// with (`Link`, `X-Total-Count`, which a 304 need not repeat), and the
@@ -63,6 +66,8 @@ package final class ETagCache: PageWalkStaging {
     nonisolated(unsafe) private var insertionOrder: [String] = []
     nonisolated(unsafe) private var held: [String: HeldWalk] = [:]
     nonisolated(unsafe) private var heldOrder: [String] = []
+    nonisolated(unsafe) private var closed: Set<String> = []
+    nonisolated(unsafe) private var closedOrder: [String] = []
     nonisolated(unsafe) private var lastStamp: UInt64 = 0
 
     package init(maxEntries: Int = defaultMaxEntries) {
@@ -107,20 +112,19 @@ package final class ETagCache: PageWalkStaging {
 
     package func beginWalk(_ id: String) async {
         lock.withLock {
+            guard held[id] == nil, !closed.contains(id) else { return }
             lastStamp += 1
-            if held[id] == nil { heldOrder.append(id) }
+            heldOrder.append(id)
             held[id] = HeldWalk(stamp: lastStamp)
-            while heldOrder.count > Self.maxHeldWalks {
-                held.removeValue(forKey: heldOrder.removeFirst())
-            }
+            if heldOrder.count > Self.maxHeldWalks { close(heldOrder[0]) }
         }
     }
 
     package func finishWalk(_ id: String, commit: Bool) async {
         lock.withLock {
-            guard let walk = held.removeValue(forKey: id) else { return }
-            heldOrder.removeAll { $0 == id }
-            guard commit else { return }
+            let walk = held[id]
+            close(id)
+            guard commit, let walk else { return }
             for (key, entry) in walk.entries {
                 // Begin order: a walk begun after this one, committed first,
                 // keeps its pages.
@@ -130,9 +134,25 @@ package final class ETagCache: PageWalkStaging {
         }
     }
 
-    /// Whether `walk` is held here (begun and not finished). Caller holds the lock.
-    private func holds(_ walk: PageWalk?) -> Bool {
-        walk.map { held[$0.id] != nil } ?? false
+    /// Ends a held walk, dropping what it holds, and remembers its id. Caller
+    /// holds the lock.
+    private func close(_ id: String) {
+        if held.removeValue(forKey: id) != nil { heldOrder.removeAll { $0 == id } }
+        guard closed.insert(id).inserted else { return }
+        closedOrder.append(id)
+        if closedOrder.count > Self.maxClosedWalks { closed.remove(closedOrder.removeFirst()) }
+    }
+
+    /// Takes a walk's write when it is not to be stored now: held, for a walk
+    /// begun here; dropped, for one already finished or forgotten. False for
+    /// no walk, or one never begun here. Caller holds the lock.
+    private func holds(_ walk: PageWalk?, _ key: String, _ entry: Entry) -> Bool {
+        guard let walk else { return false }
+        guard held[walk.id] != nil else { return closed.contains(walk.id) }
+        held[walk.id]?.entries[key] = entry
+        // A walk that outgrows the store is forgotten: its commit writes nothing.
+        if let count = held[walk.id]?.entries.count, count > maxEntries { close(walk.id) }
+        return true
     }
 
     /// Revalidates `snapshot`, the entry a conditional GET sent the ETag of,
@@ -174,9 +194,7 @@ package final class ETagCache: PageWalkStaging {
             Entry(etag: resolvedETag, data: snapshot.data, headers: headers, url: resolvedURL)
         }
         lock.withLock {
-            if holds(walk), let walk {
-                held[walk.id]?.entries[url] = merged
-            } else if merged != snapshot, entries[url] == snapshot {
+            if !holds(walk, url, merged), merged != snapshot, entries[url] == snapshot {
                 entries[url] = merged
             }
         }
@@ -193,11 +211,7 @@ package final class ETagCache: PageWalkStaging {
     ) {
         let entry = Entry(etag: etag, data: data, headers: headers, url: responseURL, walkTag: walk?.tag)
         lock.withLock {
-            if holds(walk), let walk {
-                held[walk.id]?.entries[url] = entry
-            } else {
-                insert(url, entry)
-            }
+            if !holds(walk, url, entry) { insert(url, entry) }
         }
     }
 
@@ -225,8 +239,7 @@ package final class ETagCache: PageWalkStaging {
         lock.withLock {
             entries.removeAll()
             insertionOrder.removeAll()
-            held.removeAll()
-            heldOrder.removeAll()
+            for id in heldOrder { close(id) }
         }
     }
 }
