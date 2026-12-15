@@ -1,5 +1,6 @@
 package com.basecamp.sdk.conformance
 
+import io.ktor.http.headersOf
 import kotlinx.serialization.json.JsonPrimitive
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -57,6 +58,17 @@ class RequestQueryTest {
         assertNull(checkForeignRequestCount(0, null, 1.0))
         assertNull(checkForeignRequestCount(1, null, 1.0))
         assertNotNull(checkForeignRequestCount(2, null, 1.0))
+    }
+
+    @Test
+    fun `foreignRequestHeaderAbsent reads every foreign request case-insensitively`() {
+        assertNull(checkForeignRequestHeaderAbsent(emptyList(), "Authorization"))
+        val foreign = listOf(headersOf("Accept", "*/*"), headersOf("x-api-key", ""))
+        assertNull(checkForeignRequestHeaderAbsent(foreign, "Authorization"))
+        assertEquals(
+            "Expected no request to the foreign origin to carry X-Api-Key, but foreign request 1 did",
+            checkForeignRequestHeaderAbsent(foreign, "X-Api-Key"),
+        )
     }
 
     @Test

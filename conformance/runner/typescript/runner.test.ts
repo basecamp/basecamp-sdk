@@ -45,7 +45,7 @@ import { checkDelayGaps } from "./delay-gaps.js";
 import { resolveHeaderValue } from "./header-tokens.js";
 import { errorRaisedFailure } from "./error-raised.js";
 import { checkRequestCount, checkUrlOrigin, requestCountApplies } from "./request-count.js";
-import { checkForeignRequestCount, checkRequestQueryAbsent } from "./request-query.js";
+import { checkForeignRequestCount, checkForeignRequestHeaderAbsent, checkRequestQueryAbsent } from "./request-query.js";
 import { checkQueryParam } from "./query-param.js";
 import { RequestOptionsForwarding } from "./request-options-forwarding.js";
 import { requestBodyRawFailure, requestHeaderValueFailure } from "./request-wire.js";
@@ -2184,6 +2184,7 @@ function suiteHasLinkNext(tc: TestCase): boolean {
 function installMockHandlers(tc: TestCase): {
   foreignOrigin: string;
   foreignRequestCount: () => number;
+  foreignRequestHeaders: () => Record<string, string>[];
   requestCount: () => number;
   requestTimes: () => number[];
   requestPaths: () => string[];
@@ -2231,6 +2232,7 @@ function installMockHandlers(tc: TestCase): {
   const requestHeadersList: Record<string, string>[] = [];
   let count = 0;
   let foreignCount = 0;
+  const foreignHeaders: Record<string, string>[] = [];
 
   // Active API origin: from configOverrides.baseUrl when present, else the
   // runner's default base URL.
@@ -2365,6 +2367,9 @@ function installMockHandlers(tc: TestCase): {
   // link could pass as an ordinary error.
   const foreignHandler = http.all(originPatternOf(foreignOrigin), async (info) => {
     foreignCount++;
+    const seen: Record<string, string> = {};
+    info.request.headers.forEach((v, k) => { seen[k] = v; });
+    foreignHeaders.push(seen);
     return respond(info);
   });
 
@@ -2390,6 +2395,7 @@ function installMockHandlers(tc: TestCase): {
   return {
     foreignOrigin,
     foreignRequestCount: () => foreignCount,
+    foreignRequestHeaders: () => foreignHeaders,
     requestCount: () => count,
     requestTimes: () => times,
     requestPaths: () => paths,
@@ -2621,6 +2627,12 @@ function checkAssertions(
           assertion.expected,
           assertion.max,
         );
+        if (failure) throw new Error(`[${tc.name}] ${failure}`);
+        break;
+      }
+
+      case "foreignRequestHeaderAbsent": {
+        const failure = checkForeignRequestHeaderAbsent(tracker.foreignRequestHeaders(), assertion.path!);
         if (failure) throw new Error(`[${tc.name}] ${failure}`);
         break;
       }
@@ -3190,7 +3202,7 @@ describe("foreign mock origin", () => {
     expect(tracker.foreignOrigin).not.toBe(apiOrigin);
     const first = await fetch(`${apiOrigin}/a.json?page=2`);
     expect(await first.json()).toEqual([{ id: 1 }]);
-    const second = await fetch(`${tracker.foreignOrigin}/b.json?page=`);
+    const second = await fetch(`${tracker.foreignOrigin}/b.json?page=`, { headers: { "X-Api-Key": "k3y" } });
     expect(await second.json()).toEqual([{ id: 2 }]);
     expect(tracker.requestCount()).toBe(2);
     expect(tracker.requestPaths()).toEqual(["/a.json", "/b.json"]);
@@ -3204,6 +3216,13 @@ describe("foreign mock origin", () => {
       ),
     ).toThrow(/foreign origin/);
     checkAssertions(wiringCase([], [{ type: "foreignRequestCount", max: 1 }]), tracker, {});
+    // Only the foreign request's headers are read: the API request carried
+    // no X-Api-Key, the foreign one did.
+    expect(tracker.foreignRequestHeaders()).toHaveLength(1);
+    expect(() =>
+      checkAssertions(wiringCase([], [{ type: "foreignRequestHeaderAbsent", path: "X-Api-Key" }]), tracker, {}),
+    ).toThrow(/foreign origin/);
+    checkAssertions(wiringCase([], [{ type: "foreignRequestHeaderAbsent", path: "Authorization" }]), tracker, {});
   });
 
   it("sends a followed redirect to the foreign origin through the same queue", async () => {
@@ -3279,9 +3298,10 @@ for (const { filename, tests } of suites) {
                     entry.replaceAll("{{foreignOrigin}}", () => tracker.foreignOrigin)),
                 }
               : {}),
-            // The probe transport only where a case carries request options;
-            // every other case keeps the default transport.
-            ...(tc.requestOptions ? { fetch: probeTransport } : {}),
+            // The probe transport, standing in for an app's, only where a case
+            // carries a probe value; every other case, one with caller headers
+            // alone included, keeps the default transport and its redirect policy.
+            ...(tc.requestOptions?.probe !== undefined ? { fetch: probeTransport } : {}),
           });
 
           executed = true;

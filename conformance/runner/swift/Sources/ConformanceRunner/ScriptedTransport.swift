@@ -80,7 +80,8 @@ final class ScriptedTransport: Transport, @unchecked Sendable {
     /// The second origin, which `{{foreignOrigin}}` resolves to. This
     /// transport answers every URL, so a request there is served from the same
     /// queue, in the same order, and captured like any other;
-    /// `foreignRequestCount` adds only that it reached that origin.
+    /// `foreignRequestCount` and `foreignRequestHeaderAbsent` add only that it
+    /// reached that origin.
     let foreignOrigin: String
     private let foreignKey: String?
 
@@ -93,8 +94,14 @@ final class ScriptedTransport: Transport, @unchecked Sendable {
 
     /// How many captured requests went to the foreign origin.
     var foreignRequestCount: Int {
+        foreignRequestHeaders.count
+    }
+
+    /// The headers of each captured request to the foreign origin, in order.
+    var foreignRequestHeaders: [[String: String]] {
         lock.withLock {
-            _captured.filter { $0.request.url.map(originKey) == foreignKey }.count
+            _captured.filter { $0.request.url.map(originKey) == foreignKey }
+                .map { $0.request.allHTTPHeaderFields ?? [:] }
         }
     }
 

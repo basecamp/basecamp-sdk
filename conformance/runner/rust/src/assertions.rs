@@ -504,6 +504,10 @@ fn check(run: &Run, assertion: &Assertion) -> Result<(), String> {
             check_foreign_request_count(recorded.foreign_count, &assertion.expected, assertion.max)
                 .map_or(Ok(()), Err)
         }
+        "foreignRequestHeaderAbsent" => {
+            check_foreign_request_header_absent(&recorded.foreign_headers, &assertion.path)
+                .map_or(Ok(()), Err)
+        }
         kind => Err(format!("Unknown assertion type: {kind}")),
     }
 }
@@ -554,6 +558,21 @@ pub fn check_foreign_request_count(count: usize, expected: &Value, max: f64) -> 
             "foreignRequestCount expected must be an integer, got {other}"
         )),
     }
+}
+
+/// One `foreignRequestHeaderAbsent` assertion (SPEC §19): no request the second mock origin
+/// received carried the header `name` (case-insensitively), whatever its value, an empty one
+/// included. It holds with no foreign request at all; a case pairs it with
+/// `foreignRequestCount` to say how many hops it reads.
+pub fn check_foreign_request_header_absent(foreign: &[HeaderMap], name: &str) -> Option<String> {
+    foreign
+        .iter()
+        .position(|headers| headers.keys().any(|key| key.as_str().eq_ignore_ascii_case(name)))
+        .map(|index| {
+            format!(
+                "Expected no request to the foreign origin to carry {name}, but foreign request {index} did"
+            )
+        })
 }
 
 /// One `urlOrigin` assertion: `None` when it holds, else the failure message.
@@ -893,6 +912,26 @@ mod tests {
         // A non-integer expected fails.
         assert!(check_foreign_request_count(0, &json!("0"), 0.0).is_some());
         assert!(check_foreign_request_count(0, &json!(0.5), 0.0).is_some());
+    }
+
+    #[test]
+    fn foreign_request_header_absent_reads_every_foreign_request_case_insensitively() {
+        use basecamp_sdk::http::HeaderValue;
+        assert_eq!(
+            check_foreign_request_header_absent(&[], "Authorization"),
+            None
+        );
+        let mut accept = HeaderMap::new();
+        accept.insert("accept", HeaderValue::from_static("*/*"));
+        let mut key = HeaderMap::new();
+        key.insert("x-api-key", HeaderValue::from_static(""));
+        let foreign = [accept, key];
+        assert_eq!(
+            check_foreign_request_header_absent(&foreign, "Authorization"),
+            None
+        );
+        let message = check_foreign_request_header_absent(&foreign, "X-Api-Key").unwrap();
+        assert!(message.contains("foreign request 1"), "{message}");
     }
 
     #[test]

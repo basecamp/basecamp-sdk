@@ -69,3 +69,14 @@ public func checkForeignRequestCount(_ count: Int, expected: ExpectedCount, max:
         return Double(count) > max ? "Expected at most \(Int(max)) requests to the foreign origin, got \(count)" : nil
     }
 }
+
+/// The foreignRequestHeaderAbsent assertion (SPEC §19): no request the second
+/// mock origin received carried the header `name` (case-insensitively),
+/// whatever its value, an empty one included. It holds with no foreign request
+/// at all; a case pairs it with foreignRequestCount to say how many hops it reads.
+public func checkForeignRequestHeaderAbsent(_ foreign: [[String: String]], name: String) -> String? {
+    let index = foreign.firstIndex { headers in
+        headers.keys.contains { $0.caseInsensitiveCompare(name) == .orderedSame }
+    }
+    return index.map { "Expected no request to the foreign origin to carry \(name), but foreign request \($0) did" }
+}

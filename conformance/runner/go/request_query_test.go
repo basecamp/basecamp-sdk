@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"net/http"
 	"net/url"
 	"testing"
 )
@@ -44,5 +45,18 @@ func TestCheckForeignRequestCount(t *testing.T) {
 		if (msg == "") != c.pass {
 			t.Errorf("count %d expected %v max %v: pass = %v, want %v (%s)", c.count, c.expected, c.max, msg == "", c.pass, msg)
 		}
+	}
+}
+
+func TestCheckForeignRequestHeaderAbsent(t *testing.T) {
+	if msg := checkForeignRequestHeaderAbsent(nil, "Authorization"); msg != "" {
+		t.Errorf("no foreign request: %s", msg)
+	}
+	foreign := []http.Header{{"Accept": {"*/*"}}, {"X-Api-Key": {""}}}
+	if msg := checkForeignRequestHeaderAbsent(foreign, "Authorization"); msg != "" {
+		t.Errorf("absent header: %s", msg)
+	}
+	if msg := checkForeignRequestHeaderAbsent(foreign, "x-api-key"); msg == "" {
+		t.Error("an empty X-Api-Key on the second foreign request passed")
 	}
 }

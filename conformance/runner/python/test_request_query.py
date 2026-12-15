@@ -10,7 +10,7 @@ from __future__ import annotations
 import httpx
 
 import runner as conformance_runner
-from runner import check_foreign_request_count, check_request_query_absent
+from runner import check_foreign_request_count, check_foreign_request_header_absent, check_request_query_absent
 
 QUERIES = [{}, {"page": ["2"]}, {"page": [""]}]
 
@@ -145,3 +145,29 @@ def test_an_unknown_assertion_type_fails():
     _, _, result, _ = _run(case, lambda runner: {})
     assert not result.passed
     assert "Unknown assertion type: noSuchAssertion" in result.message
+
+
+def test_foreign_request_header_absent_holds_with_no_foreign_request():
+    assert check_foreign_request_header_absent([], "Authorization") is None
+
+
+def test_foreign_request_header_absent_names_the_request_case_insensitively():
+    foreign = [{"accept": "*/*"}, {"x-api-key": ""}]
+    assert check_foreign_request_header_absent(foreign, "Authorization") is None
+    message = check_foreign_request_header_absent(foreign, "X-Api-Key")
+    assert message is not None and "foreign request 1" in message
+
+
+def test_the_foreign_origin_records_the_headers_it_received():
+    case = _case(
+        [{"status": 200, "body": []}],
+        [{"type": "foreignRequestCount", "expected": 1}, {"type": "foreignRequestHeaderAbsent", "path": "Cookie"}],
+    )
+
+    def fetch(runner):
+        return {"r": httpx.get(f"{runner.foreign_origin}/x", headers={"Cookie": "a=b"}).status_code}
+
+    runner, _, result, _ = _run(case, fetch)
+    assert runner.foreign_headers[0]["cookie"] == "a=b"
+    assert not result.passed
+    assert "Expected no request to the foreign origin to carry Cookie, but foreign request 0 did" in result.message

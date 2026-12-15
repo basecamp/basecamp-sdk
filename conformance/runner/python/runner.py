@@ -739,6 +739,19 @@ def check_foreign_request_count(count: int, expected: Any, max_count: Any) -> st
     return None
 
 
+def check_foreign_request_header_absent(foreign_headers: list[dict[str, str]], name: str) -> str | None:
+    """foreignRequestHeaderAbsent (SPEC section 19): no request the runner's
+    second mock origin received carried the header ``name`` (case-insensitively),
+    whatever its value, an empty one included. It holds with no foreign request
+    at all; a case pairs it with foreignRequestCount to say how many hops it reads.
+    """
+    wanted = name.lower()
+    for index, headers in enumerate(foreign_headers):
+        if any(key.lower() == wanted for key in headers):
+            return f"Expected no request to the foreign origin to carry {name}, but foreign request {index} did"
+    return None
+
+
 def _normalize_body(body: Any, status: int | None) -> Any:
     """Normalize a mock response body for SDK compatibility.
 
@@ -1947,9 +1960,14 @@ class TestRunner:
         self._test = test_case
         self._tracker = tracker
         self._mapper = mapper
-        # Requests the foreign origin received (foreignRequestCount).
-        self.foreign_count = 0
+        # The headers of each request the foreign origin received
+        # (foreignRequestCount counts them; foreignRequestHeaderAbsent reads them).
+        self.foreign_headers: list[dict[str, str]] = []
         self.foreign_origin = ""
+
+    @property
+    def foreign_count(self) -> int:
+        return len(self.foreign_headers)
 
     def run(self) -> TestResult:
         self._tracker.reset()
@@ -2063,7 +2081,7 @@ class TestRunner:
                 )
 
         def foreign_side_effect(request: httpx.Request) -> httpx.Response:
-            self.foreign_count += 1
+            self.foreign_headers.append(dict(request.headers.items()))
             return side_effect(request)
 
         # A single method-agnostic queue on the active client's origin
@@ -2315,6 +2333,11 @@ class TestRunner:
                     message = check_foreign_request_count(
                         self.foreign_count, assertion.get("expected"), assertion.get("max")
                     )
+                    if message:
+                        failures.append(message)
+
+                case "foreignRequestHeaderAbsent":
+                    message = check_foreign_request_header_absent(self.foreign_headers, assertion["path"])
                     if message:
                         failures.append(message)
 

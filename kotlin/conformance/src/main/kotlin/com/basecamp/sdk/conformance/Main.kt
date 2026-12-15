@@ -752,11 +752,12 @@ private fun runTest(tc: TestCase): TestResult {
 
     // The second origin, which {{foreignOrigin}} resolves to. MockEngine
     // answers every host, so a request there is served from the same queue,
-    // in the same order, and recorded like any other; foreignCount adds only
-    // that it reached that origin, for foreignRequestCount.
+    // in the same order, and recorded like any other; foreignHeaders adds only
+    // that it reached that origin, with what it carried, for
+    // foreignRequestCount and foreignRequestHeaderAbsent.
     val foreignOrigin = foreignOriginFor(tc.configOverrides?.baseUrl ?: DEFAULT_RUNNER_BASE_URL)
     val foreignOriginKey = originOf(foreignOrigin)
-    var foreignCount = 0
+    val foreignHeaders = mutableListOf<Headers>()
 
     // Detect if test uses Link next headers (SDK will auto-paginate)
     val autoPaginates = tc.mockResponses.any { mr ->
@@ -781,7 +782,7 @@ private fun runTest(tc: TestCase): TestResult {
             requestContentTypes.add(request.body.contentType?.toString())
             requestRawBodies.add(rawBody)
             requestRawQueries.add(request.url.encodedQuery)
-            if (originOf(request.url) == foreignOriginKey) foreignCount++
+            if (originOf(request.url) == foreignOriginKey) foreignHeaders.add(request.headers)
         }
 
         val idx = responseIndex.getAndIncrement()
@@ -857,9 +858,10 @@ private fun runTest(tc: TestCase): TestResult {
 
     val overrideBaseUrl = tc.configOverrides?.baseUrl
 
-    // A request-options case runs over an app-owned HttpClient carrying the
-    // probe plugin, so the value is read where an app would read it.
-    val probeClient = tc.requestOptions?.let {
+    // A case carrying a probe value runs over an app-owned HttpClient with the
+    // probe plugin, so the value is read where an app would read it; one with
+    // caller headers alone runs on the SDK's own client and redirect policy.
+    val probeClient = tc.requestOptions?.takeIf { it.probe != null }?.let {
         io.ktor.client.HttpClient(engine) { install(ProbePlugin) }
     }
     requestOptionsForwarded = false
@@ -1338,7 +1340,12 @@ private fun runTest(tc: TestCase): TestResult {
             }
 
             "foreignRequestCount" -> {
-                checkForeignRequestCount(synchronized(requestTimes) { foreignCount }, assertion.expected, assertion.max)
+                checkForeignRequestCount(synchronized(requestTimes) { foreignHeaders.size }, assertion.expected, assertion.max)
+                    ?.let { return TestResult(false, it) }
+            }
+
+            "foreignRequestHeaderAbsent" -> {
+                checkForeignRequestHeaderAbsent(synchronized(requestTimes) { foreignHeaders.toList() }, assertion.path)
                     ?.let { return TestResult(false, it) }
             }
 
