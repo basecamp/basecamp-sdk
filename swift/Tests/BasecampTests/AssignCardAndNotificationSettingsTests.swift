@@ -83,6 +83,50 @@ final class AssignCardAndNotificationSettingsTests: XCTestCase {
         XCTAssertEqual(try body(of: transport) as? [String: Bool], ["sort_pings_first": false])
     }
 
+    func testEnablePostsAndReturnsTheSettings() async throws {
+        let transport = MockTransport(statusCode: 200, data: try fixture("my_notifications/settings.json"))
+        let account = makeTestAccountClient(transport: transport)
+
+        let settings = try await account.myNotifications.enableMyNotifications()
+
+        XCTAssertEqual(settings.state, .on)
+        XCTAssertEqual(transport.lastRequest?.request.httpMethod, "POST")
+        XCTAssertEqual(transport.lastRequest?.request.url?.path, "/999999999/my/notifications.json")
+    }
+
+    func testDisableDeletesAndDecodesThe200Body() async throws {
+        let transport = MockTransport(statusCode: 200, data: try fixture("my_notifications/settings_off.json"))
+        let account = makeTestAccountClient(transport: transport)
+
+        let settings = try await account.myNotifications.disableMyNotifications()
+
+        XCTAssertEqual(settings.state, .offByChoice)
+        XCTAssertNil(settings.refreshIn)
+        XCTAssertEqual(transport.lastRequest?.request.httpMethod, "DELETE")
+    }
+
+    func testEnableForbidden() async throws {
+        let account = makeTestAccountClient(transport: MockTransport(statusCode: 403, data: Data()))
+
+        do {
+            _ = try await account.myNotifications.enableMyNotifications()
+            XCTFail("expected a forbidden error")
+        } catch BasecampError.forbidden {
+            // expected
+        }
+    }
+
+    func testDisableForbidden() async throws {
+        let account = makeTestAccountClient(transport: MockTransport(statusCode: 403, data: Data()))
+
+        do {
+            _ = try await account.myNotifications.disableMyNotifications()
+            XCTFail("expected a forbidden error")
+        } catch BasecampError.forbidden {
+            // expected
+        }
+    }
+
     func testSettingsUnauthorized() async throws {
         let account = makeTestAccountClient(transport: MockTransport(statusCode: 401, data: Data()))
 

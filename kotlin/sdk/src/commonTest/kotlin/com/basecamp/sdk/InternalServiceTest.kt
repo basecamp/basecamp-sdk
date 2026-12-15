@@ -3,6 +3,7 @@ package com.basecamp.sdk
 import com.basecamp.sdk.generated.`internal`
 import com.basecamp.sdk.generated.models.DevicePlatform
 import com.basecamp.sdk.generated.services.CreateDeviceBody
+import com.basecamp.sdk.generated.services.CreateReplyBody
 import com.basecamp.sdk.generated.services.GetNavigationPingsOptions
 import com.basecamp.sdk.generated.services.UpdateDeviceBody
 import io.ktor.http.content.TextContent
@@ -272,6 +273,29 @@ class InternalServiceTest {
 
         client.forAccount("195539477").`internal`.deleteDevice(1069479901L)
         assertFailsWith<BasecampException.NotFound> { client.forAccount("195539477").`internal`.deleteDevice(1069479901L) }
+        client.close()
+    }
+
+    @Test
+    fun createReplyPostsTheContentAndMapsNotFound() = runTest {
+        var calls = 0
+        val client = mockClient { request ->
+            calls++
+            assertEquals(HttpMethod.Post, request.method)
+            assertEquals("/195539477/internal/replies/1069479400.json", request.url.encodedPath)
+            val sent = Json.parseToJsonElement((request.body as TextContent).text).jsonObject
+            assertEquals("On my way", sent.getValue("content").jsonPrimitive.content)
+            if (calls == 1) {
+                respond(content = "", status = HttpStatusCode.NoContent)
+            } else {
+                respond(content = """{"error":"Not found"}""", status = HttpStatusCode.NotFound, headers = jsonHeaders())
+            }
+        }
+
+        val internal = client.forAccount("195539477").`internal`
+        internal.createReply(1069479400L, CreateReplyBody(content = "On my way"))
+        assertFailsWith<BasecampException.NotFound> { internal.createReply(1069479400L, CreateReplyBody(content = "On my way")) }
+        assertEquals(2, calls)
         client.close()
     }
 }

@@ -546,3 +546,63 @@ func TestMyNotificationsService_UpdateSettings_SendsFalse(t *testing.T) {
 		t.Error("expected sort_pings_first false")
 	}
 }
+
+func TestMyNotificationsService_Enable(t *testing.T) {
+	fixture := notificationSettingsFixture(t, "settings.json")
+	svc := testMyNotificationsServer(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || r.URL.Path != "/99999/my/notifications.json" {
+			t.Errorf("unexpected request: %s %s", r.Method, r.URL.Path)
+		}
+		serveJSON(fixture)(w, r)
+	})
+
+	settings, err := svc.Enable(context.Background())
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if settings.State != NotificationSettingsStateOn || !settings.SortPingsFirst {
+		t.Errorf("unexpected settings: %+v", settings)
+	}
+}
+
+func TestMyNotificationsService_Disable(t *testing.T) {
+	fixture := notificationSettingsFixture(t, "settings_off.json")
+	svc := testMyNotificationsServer(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodDelete || r.URL.Path != "/99999/my/notifications.json" {
+			t.Errorf("unexpected request: %s %s", r.Method, r.URL.Path)
+		}
+		serveJSON(fixture)(w, r)
+	})
+
+	settings, err := svc.Disable(context.Background())
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if settings.State != NotificationSettingsStateOffByChoice || settings.RefreshIn != nil {
+		t.Errorf("unexpected settings: %+v", settings)
+	}
+}
+
+func TestMyNotificationsService_Enable_Forbidden(t *testing.T) {
+	svc := testMyNotificationsServer(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+	})
+
+	_, err := svc.Enable(context.Background())
+	var apiErr *Error
+	if !errors.As(err, &apiErr) || apiErr.HTTPStatus != http.StatusForbidden {
+		t.Fatalf("expected a 403 error, got %v", err)
+	}
+}
+
+func TestMyNotificationsService_Disable_Forbidden(t *testing.T) {
+	svc := testMyNotificationsServer(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+	})
+
+	_, err := svc.Disable(context.Background())
+	var apiErr *Error
+	if !errors.As(err, &apiErr) || apiErr.HTTPStatus != http.StatusForbidden {
+		t.Fatalf("expected a 403 error, got %v", err)
+	}
+}

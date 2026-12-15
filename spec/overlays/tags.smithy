@@ -384,6 +384,8 @@ apply MarkReadableRead @tags(["MyNotifications"])
 apply MarkAsRead @tags(["MyNotifications"])
 apply GetMyNotificationSettings @tags(["MyNotifications"])
 apply UpdateMyNotificationSettings @tags(["MyNotifications"])
+apply EnableMyNotifications @tags(["MyNotifications"])
+apply DisableMyNotifications @tags(["MyNotifications"])
 
 // Out of Office
 apply GetOutOfOffice @tags(["People"])
@@ -487,3 +489,4 @@ apply CreateDevice @tags(["Internal"])
 apply GetDevice @tags(["Internal"])
 apply UpdateDevice @tags(["Internal"])
 apply DeleteDevice @tags(["Internal"])
+apply CreateReply @tags(["Internal"])

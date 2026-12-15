@@ -749,6 +749,26 @@ pub static CREATE_RECORDING_BOOST: Route = Route {
     metadata: &metadata::CREATE_RECORDING_BOOST,
 };
 
+/// `POST /internal/replies/{recordingId}.json`.
+pub static CREATE_REPLY: Route = Route {
+    id: "CreateReply",
+    service: "Internal",
+    method: Method::POST,
+    path: "/internal/replies/{recordingId}.json",
+    pattern: "/internal/replies/{recordingId}",
+    resource_type: "reply",
+    params: &[RouteParam {
+        name: "recordingId",
+        kind: ParamKind::Int64,
+    }],
+    body: BodyKind::Json,
+    response: Representation::Empty,
+    pagination: Pagination::None,
+    write: None,
+    deprecated: false,
+    metadata: &metadata::CREATE_REPLY,
+};
+
 /// `POST /schedules/{scheduleId}/entries.json`.
 pub static CREATE_SCHEDULE_ENTRY: Route = Route {
     id: "CreateScheduleEntry",
@@ -1563,6 +1583,23 @@ pub static DISABLE_CARD_COLUMN_ON_HOLD: Route = Route {
     metadata: &metadata::DISABLE_CARD_COLUMN_ON_HOLD,
 };
 
+/// `DELETE /my/notifications.json`.
+pub static DISABLE_MY_NOTIFICATIONS: Route = Route {
+    id: "DisableMyNotifications",
+    service: "MyNotifications",
+    method: Method::DELETE,
+    path: "/my/notifications.json",
+    pattern: "/my/notifications",
+    resource_type: "my_notification",
+    params: &[],
+    body: BodyKind::None,
+    response: Representation::Json,
+    pagination: Pagination::None,
+    write: None,
+    deprecated: false,
+    metadata: &metadata::DISABLE_MY_NOTIFICATIONS,
+};
+
 /// `DELETE /people/{personId}/out_of_office.json`.
 pub static DISABLE_OUT_OF_OFFICE: Route = Route {
     id: "DisableOutOfOffice",
@@ -1647,6 +1684,23 @@ pub static ENABLE_CARD_COLUMN_ON_HOLD: Route = Route {
     write: None,
     deprecated: false,
     metadata: &metadata::ENABLE_CARD_COLUMN_ON_HOLD,
+};
+
+/// `POST /my/notifications.json`.
+pub static ENABLE_MY_NOTIFICATIONS: Route = Route {
+    id: "EnableMyNotifications",
+    service: "MyNotifications",
+    method: Method::POST,
+    path: "/my/notifications.json",
+    pattern: "/my/notifications",
+    resource_type: "my_notification",
+    params: &[],
+    body: BodyKind::None,
+    response: Representation::Json,
+    pagination: Pagination::None,
+    write: None,
+    deprecated: false,
+    metadata: &metadata::ENABLE_MY_NOTIFICATIONS,
 };
 
 /// `POST /people/{personId}/out_of_office.json`.
@@ -6942,6 +6996,7 @@ pub static ROUTES: &[&Route] = &[
     &CREATE_PROJECT_FROM_TEMPLATE,
     &CREATE_QUESTION,
     &CREATE_RECORDING_BOOST,
+    &CREATE_REPLY,
     &CREATE_SCHEDULE_ENTRY,
     &CREATE_STREAM_TICKET,
     &CREATE_SUBTASK,
@@ -6981,10 +7036,12 @@ pub static ROUTES: &[&Route] = &[
     &DESTROY_GAUGE_NEEDLE,
     &DESTROY_TIMESHEET_ENTRY,
     &DISABLE_CARD_COLUMN_ON_HOLD,
+    &DISABLE_MY_NOTIFICATIONS,
     &DISABLE_OUT_OF_OFFICE,
     &DISABLE_PROJECT_CLIENTS,
     &DISABLE_TOOL,
     &ENABLE_CARD_COLUMN_ON_HOLD,
+    &ENABLE_MY_NOTIFICATIONS,
     &ENABLE_OUT_OF_OFFICE,
     &ENABLE_PROJECT_CLIENTS,
     &ENABLE_TOOL,
