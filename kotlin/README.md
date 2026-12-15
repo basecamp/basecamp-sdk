@@ -1,6 +1,6 @@
 # Basecamp Kotlin SDK
 
-[![Kotlin 2.4+](https://img.shields.io/badge/Kotlin-2.4+-blue.svg)](https://kotlinlang.org)
+[![Kotlin 2.3+](https://img.shields.io/badge/Kotlin-2.3+-blue.svg)](https://kotlinlang.org)
 [![GitHub Packages](https://img.shields.io/badge/GitHub%20Packages-com.basecamp%3Abasecamp--sdk-blue)](https://github.com/basecamp/basecamp-sdk/packages)
 [![Test](https://github.com/basecamp/basecamp-sdk/actions/workflows/test.yml/badge.svg)](https://github.com/basecamp/basecamp-sdk/actions/workflows/test.yml)
 
@@ -25,7 +25,7 @@ Official Kotlin SDK for the [Basecamp API](https://github.com/basecamp/bc3-api).
 ## Requirements
 
 - JDK 17+, or Android (the JVM artifact runs there as is; see [HTTP engine](#http-engine))
-- Kotlin 2.4+ (see [Dependency versions](#dependency-versions))
+- Kotlin 2.3+ (see [Dependency versions](#dependency-versions))
 - A Ktor client engine: `basecamp-sdk-cio` on the JVM, or the one your app already uses (see [HTTP engine](#http-engine))
 
 **Compatibility policy (pre-1.0).** The 0.x series makes no across-the-board
@@ -178,7 +178,7 @@ The JVM artifact is Java 17 bytecode, depends on nothing Android lacks, and work
 
 #### Dependency versions
 
-The SDK's POM asks for Ktor 3.6.2, kotlinx.serialization 1.12.0, kotlinx.coroutines 1.11.0 and kotlin-stdlib 2.4.21 as floors, the versions CI builds and tests with. The SDK is compiled with Kotlin 2.4.21, so your Kotlin compiler must read 2.4 metadata. Kotlin, serialization and coroutines stay at the versions Basecamp's Android app builds with; the SDK raises them only when it needs something from a newer release. Ktor before 3.6.2 has a known vulnerability in its client cache ([CVE-2026-142045](https://www.cve.org/CVERecord?id=CVE-2026-142045)). Gradle resolves each library to the highest version anything in the build asks for, so an app at or above a floor keeps its own version; only an app below one is moved up to it. The SDK also depends on `io.ktor:ktor-bom` at the floor as a platform, which gives every Ktor module in your build, your engine included, the same floor: an app on an older Ktor is raised to 3.6.2 across the board rather than keeping its engine behind `ktor-client-core`. It is a floor, not an alignment: each module still resolves to the highest version anything asks for, so an app that moves only `ktor-client-core` past 3.6.2 can still end up with modules at different versions. When you upgrade Ktor, declare `implementation(platform("io.ktor:ktor-bom:<your version>"))` yourself so every module moves together. kotlinx.serialization and kotlinx.coroutines align through their own BOMs. The SDK uses kotlinx-io only through Ktor, so its version is whatever your Ktor needs. To see what your build resolved, run `./gradlew :app:dependencyInsight --configuration releaseRuntimeClasspath --dependency io.ktor`. Maven doesn't read Gradle's platform metadata, so a Maven build aligns Ktor by importing `io.ktor:ktor-bom` in its own `<dependencyManagement>`.
+The SDK's POM asks for Ktor 3.6.2, kotlinx.serialization 1.12.0, kotlinx.coroutines 1.11.0 and kotlin-stdlib 2.4.21 as floors, the versions CI builds and tests with. The SDK is compiled with Kotlin 2.4.21, and a Kotlin compiler reads metadata up to one version newer than its own, so an app compiles against it on Kotlin 2.3 or newer, with kotlin-stdlib raised to 2.4.21. Kotlin, serialization and coroutines stay at the versions Basecamp's Android app builds with; the SDK raises them only when it needs something from a newer release. Ktor before 3.6.2 has a known vulnerability in its client cache ([CVE-2026-142045](https://www.cve.org/CVERecord?id=CVE-2026-142045)). Gradle resolves each library to the highest version anything in the build asks for, so an app at or above a floor keeps its own version; only an app below one is moved up to it. The SDK also depends on `io.ktor:ktor-bom` at the floor as a platform, which gives every Ktor module in your build, your engine included, the same floor: an app on an older Ktor is raised to 3.6.2 across the board rather than keeping its engine behind `ktor-client-core`. It is a floor, not an alignment: each module still resolves to the highest version anything asks for, so an app that moves only `ktor-client-core` past 3.6.2 can still end up with modules at different versions. When you upgrade Ktor, declare `implementation(platform("io.ktor:ktor-bom:<your version>"))` yourself so every module moves together. kotlinx.serialization and kotlinx.coroutines align through their own BOMs. The SDK uses kotlinx-io only through Ktor, so its version is whatever your Ktor needs. To see what your build resolved, run `./gradlew :app:dependencyInsight --configuration releaseRuntimeClasspath --dependency io.ktor`. Maven doesn't read Gradle's platform metadata, so a Maven build aligns Ktor by importing `io.ktor:ktor-bom` in its own `<dependencyManagement>`.
 
 ### Troubleshooting
 
