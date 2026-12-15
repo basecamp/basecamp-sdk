@@ -43,7 +43,8 @@ package final class HTTPClient: Sendable {
     /// 500, which stays aligned with the main GET loop's declared-set
     /// discipline rather than the error taxonomy's broader "all 5xx retryable"
     /// flag. Backoff is exponential from ``defaultBaseDelayMs``, honoring
-    /// `Retry-After` at every status in that set. The signed second hop is exempt: no retry, no auth.
+    /// `Retry-After` up to ``BasecampError/retryAfterCeilingSeconds`` at every
+    /// status in that set. The signed second hop is exempt: no retry, no auth.
     private static let downloadMaxAttempts = 3
     private static let downloadRetryOn: Set<Int> = [429, 502, 503, 504]
 
@@ -442,11 +443,14 @@ package final class HTTPClient: Sendable {
                         // it from the request before configure.
                         directive = .fail(BasecampError.cacheMiss(
                             message: BasecampError.cacheMissMessage(httpStatus: 504), httpStatus: 504))
-                    } else if effectiveConfig.retryOn.contains(statusCode), attempt < maxAttempts {
+                    } else if effectiveConfig.retryOn.contains(statusCode), attempt < maxAttempts,
                         // Parsed once: the same value governs the sleep and
                         // rides on the error onRetry receives (SPEC §7 step 3i).
-                        let retryAfter = BasecampError.parseRetryAfter(
-                            httpResponse.value(forHTTPHeaderField: "Retry-After"))
+                        // Past the ceiling it is not waited out: the response
+                        // goes back as its error, as on the last attempt.
+                        case let retryAfter = BasecampError.parseRetryAfter(
+                            httpResponse.value(forHTTPHeaderField: "Retry-After")),
+                        (retryAfter ?? 0) <= BasecampError.retryAfterCeilingSeconds {
                         let delaySeconds = calculateDelay(
                             attempt: attempt,
                             baseDelayMs: effectiveConfig.baseDelayMs,
@@ -809,9 +813,11 @@ package final class HTTPClient: Sendable {
                     // as on any other request: a cache miss, never retried.
                     directive = .fail(BasecampError.cacheMiss(
                         message: BasecampError.cacheMissMessage(httpStatus: 504), httpStatus: 504))
-                } else if retryPolicy.retryOn.contains(statusCode), attempt < maxAttempts {
-                    let retryAfter = BasecampError.parseRetryAfter(
-                        httpResponse.value(forHTTPHeaderField: "Retry-After"))
+                } else if retryPolicy.retryOn.contains(statusCode), attempt < maxAttempts,
+                    // Past the ceiling the hop-1 response goes back as is.
+                    case let retryAfter = BasecampError.parseRetryAfter(
+                        httpResponse.value(forHTTPHeaderField: "Retry-After")),
+                    (retryAfter ?? 0) <= BasecampError.retryAfterCeilingSeconds {
                     let delaySeconds = calculateDelay(
                         attempt: attempt,
                         baseDelayMs: retryPolicy.baseDelayMs,

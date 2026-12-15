@@ -523,6 +523,11 @@ public enum BasecampError: Error, Sendable, LocalizedError {
     /// sleep drop the day-long clamp it used to carry.
     public static let maxRetryAfterSeconds = 2_147_483_647
 
+    /// SPEC §6 `RETRY_AFTER_CEILING_SECONDS`: a Retry-After longer than this
+    /// is not waited out; the response comes back as its error, carrying the
+    /// server's value.
+    public static let retryAfterCeilingSeconds = 60
+
     /// Parses a Retry-After header value (SPEC §6 "Retry-After Parsing
     /// Algorithm"): RFC 9110 delay-seconds — `1*DIGIT`, so a signed value is
     /// not a delay even though `Int(_:)` would read one — or an IMF-fixdate

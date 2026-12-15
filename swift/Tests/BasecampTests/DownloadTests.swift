@@ -1127,29 +1127,19 @@ final class DownloadTests: XCTestCase {
         XCTAssertEqual(spy.ends, [1])
     }
 
-    /// A `Retry-After` large enough to overflow the nanosecond conversion must
-    /// not trap the process. `UInt64(_:)` on an out-of-range `Double` is a
-    /// runtime trap, so an unclamped conversion crashes here rather than
-    /// failing.
-    func testDownloadURL_absurdRetryAfterDoesNotTrap() async throws {
+    /// A `Retry-After` that saturates the parser is past the ceiling: hop 1
+    /// hands the 429 back at once, carrying the saturated value, rather than
+    /// sleeping it out (or trapping on its nanosecond conversion).
+    func testDownloadURL_absurdRetryAfterIsTheErrorAtOnce() async throws {
         let counter = Counter()
         let transport = MockTransport { request in
-            if counter.increment() == 1 {
-                return (
-                    Data("{}".utf8),
-                    makeHTTPResponse(
-                        url: request.url!.absoluteString,
-                        statusCode: 429,
-                        headers: ["Retry-After": "99999999999"]
-                    )
-                )
-            }
+            counter.increment()
             return (
-                Data("content".utf8),
+                Data("{}".utf8),
                 makeHTTPResponse(
                     url: request.url!.absoluteString,
-                    statusCode: 200,
-                    headers: ["Content-Type": "text/plain"]
+                    statusCode: 429,
+                    headers: ["Retry-After": "99999999999"]
                 )
             )
         }
@@ -1157,24 +1147,20 @@ final class DownloadTests: XCTestCase {
 
         let url = Self.hop1URL
         let task = Task { _ = try await account.downloadURL(url) }
-
-        // The clamped sleep is a day, so the call cannot finish here. Reaching
-        // this line at all is the assertion: an unclamped UInt64 conversion
-        // would have trapped inside the first backoff.
-        var waited = 0
-        while counter.value < 1 {
-            guard waited < 5_000 else {
-                task.cancel()
-                XCTFail("First hop-1 attempt never reached the transport")
-                return
-            }
-            try await Task.sleep(nanoseconds: 1_000_000)
-            waited += 1
+        let watchdog = Task {
+            try await Task.sleep(nanoseconds: 5_000_000_000)
+            task.cancel()
         }
-        try await Task.sleep(nanoseconds: 50_000_000)
-        task.cancel()
+        defer { watchdog.cancel() }
 
-        XCTAssertEqual(counter.value, 1, "The retry must still be waiting out the clamped delay")
+        do {
+            try await task.value
+            XCTFail("Expected rateLimit")
+        } catch let error as BasecampError {
+            guard case .rateLimit = error else { return XCTFail("Expected rateLimit, got \(error)") }
+            XCTAssertEqual(error.retryAfterSeconds, BasecampError.maxRetryAfterSeconds)
+        }
+        XCTAssertEqual(counter.value, 1, "A Retry-After past the ceiling must not be waited out")
     }
 }
 
