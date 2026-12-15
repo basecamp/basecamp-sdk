@@ -300,5 +300,23 @@
       "download",
       "issue-718"
     ]
+  },
+  {
+    "name": "GET does not wait out a Retry-After past the ceiling",
+    "description": "SPEC §6 \"Retry-After Honouring\": a Retry-After longer than RETRY_AFTER_CEILING_SECONDS (60) is not slept and the request is not resent. The 429 comes back at once as the rate_limit error it is, carrying the server's value (86400), not the ceiling. Until this case existed every loop slept the value out (up to the 2,147,483,647 s parser ceiling), so a single header could hold a call for a day; requestCount 1 is the assertion such a loop cannot pass, and errorField pins that the error reports what the server asked.",
+    "operation": "GetProject",
+    "method": "GET",
+    "path": "/projects/{projectId}.json",
+    "pathParams": {"projectId": 12345},
+    "mockResponses": [
+      {"status": 429, "headers": {"Retry-After": "86400"}, "body": {"error": "Rate limit exceeded"}},
+      {"status": 200, "body": {"id": 12345, "name": "Test Project", "status": "active", "created_at": "2025-01-01T00:00:00Z", "updated_at": "2025-01-01T00:00:00Z", "url": "https://3.basecampapi.com/999/projects/12345.json", "app_url": "https://3.basecamp.com/999/projects/12345"}}
+    ],
+    "assertions": [
+      {"type": "requestCount", "expected": 1},
+      {"type": "errorCode", "expected": "rate_limit"},
+      {"type": "errorField", "path": "retryAfter", "expected": 86400}
+    ],
+    "tags": ["retry", "429", "retry-after", "retry-after-ceiling"]
   }
 ]
