@@ -11,7 +11,7 @@ what wrong behaviour you get if you ignore one. This file is that half.
 
 ---
 
-# Unreleased
+# v0.52.0
 
 ### A project's color, people and all_access, and what a previewable attachment really carries
 
