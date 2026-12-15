@@ -303,6 +303,39 @@ async fn the_default_executor_returns_a_retry_after_past_the_ceiling_rather_than
     assert_eq!(error.retry_after(), Some(86_400));
 }
 
+#[tokio::test(start_paused = true)]
+async fn the_default_executor_keeps_a_refused_retry_after_when_its_body_breaks() {
+    let script = support::Scripted::new(vec![
+        support::Answer::BrokenBodyWith(429, vec![("retry-after", "86400")]),
+        support::Answer::Status(200, vec![], PROJECT),
+    ]);
+    let base = Client::builder(config())
+        .access_token("t")
+        .http_client(script.clone())
+        .build()
+        .unwrap();
+    let counted = Arc::new(Counting {
+        inner: base.default_executor().unwrap(),
+        calls: AtomicUsize::new(0),
+    });
+    let started = tokio::time::Instant::now();
+    let error = Client::builder(config())
+        .executor(counted.clone())
+        .build()
+        .unwrap()
+        .for_account("999")
+        .projects()
+        .get(1)
+        .await
+        .unwrap_err();
+    assert_eq!(script.sent_count(), 1);
+    assert_eq!(counted.calls.load(Ordering::SeqCst), 1);
+    assert_eq!(started.elapsed(), Duration::ZERO);
+    assert_eq!(error.code(), ErrorCode::RateLimit);
+    assert_eq!(error.http_status(), Some(429));
+    assert_eq!(error.retry_after(), Some(86_400));
+}
+
 #[tokio::test]
 async fn a_503_get_is_one_execute_whatever_the_retry_policy() {
     let executor = AppExecutor::new(vec![Outcome::Status(503, vec![], "")]);

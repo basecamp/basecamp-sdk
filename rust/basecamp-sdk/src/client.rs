@@ -1287,9 +1287,28 @@ impl Shared {
                         attempt += 1;
                         continue;
                     }
-                    let finished = self
-                        .finish(plan, url.clone(), response, deadline, only_if_cached)
-                        .await;
+                    // An answer refused for its Retry-After stays that answer when its body
+                    // then fails to arrive, rather than becoming a transport failure the
+                    // network arm below would resend.
+                    let refusal = (retry.retry_on.contains(&status.as_u16())
+                        && retry_after
+                            .is_some_and(|seconds| seconds > RETRY_AFTER_CEILING_SECONDS))
+                    .then(|| {
+                        Error::from_response_to(status, response.headers(), &[], only_if_cached)
+                    });
+                    let finished = match (
+                        self.finish(plan, url.clone(), response, deadline, only_if_cached)
+                            .await,
+                        refusal,
+                    ) {
+                        (Err(error), Some(refusal))
+                            if error.code() == ErrorCode::Network
+                                && !error.is_deadline_exceeded() =>
+                        {
+                            Err(refusal)
+                        }
+                        (finished, _) => finished,
+                    };
                     pending.end(&RequestResult {
                         status: Some(status),
                         duration,
