@@ -639,6 +639,20 @@ const DELAY_SECONDS = /^\d+$/;
 export const MAX_RETRY_AFTER_SECONDS = 2_147_483_647;
 const MAX_RETRY_AFTER_DIGITS = String(MAX_RETRY_AFTER_SECONDS).length;
 
+/**
+ * SPEC §6 `RETRY_AFTER_CEILING_SECONDS`: a Retry-After longer than this is not
+ * waited out; the response comes back as its error, carrying the server's value.
+ */
+export const RETRY_AFTER_CEILING_SECONDS = 60;
+
+/**
+ * Whether a retry loop waits out this parsed Retry-After rather than handing
+ * the response back. One test for every loop, so none of them drifts.
+ */
+export function retryAfterWithinCeiling(seconds: number): boolean {
+  return seconds <= RETRY_AFTER_CEILING_SECONDS;
+}
+
 function saturateRetryAfter(seconds: number): number {
   return seconds > MAX_RETRY_AFTER_SECONDS ? MAX_RETRY_AFTER_SECONDS : seconds;
 }
@@ -671,8 +685,8 @@ const IMF_FIXDATE =
  * `errorFromParsedBody` — so a server saying 3000000 was reported to the caller
  * as 2147483, and the hint said so in words. SPEC §6 defines parsing; the
  * platform's timer ceiling is a property of *scheduling* a wait, not of reading
- * the header. It now lives at the two sites that actually call `setTimeout`,
- * via `timerSafeDelayMs` in `retry.ts`.
+ * the header. The retry loops never schedule more than
+ * `RETRY_AFTER_CEILING_SECONDS`: a longer value ends the loop instead.
  */
 
 /**
@@ -719,8 +733,8 @@ export function parseRetryAfter(value: string | null): number | undefined {
   // Step 2 — an HTTP-date, reduced to the seconds remaining and honoured when
   // that is positive. A past date returns undefined rather than 0: handing back
   // 0 would mean "retry immediately", the opposite instruction. A far-future date
-  // yields a correspondingly huge value; bounding it to what a timer can serve
-  // is the caller's business, not this function's.
+  // yields a correspondingly huge value; the retry loops, not this function,
+  // decide what to do with it (RETRY_AFTER_CEILING_SECONDS).
   if (IMF_FIXDATE.test(trimmed)) {
     const date = Date.parse(trimmed);
     if (!isNaN(date)) {

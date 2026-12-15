@@ -102,7 +102,8 @@ export interface ExecutorRequest {
  * An operation's retry policy (SPEC §7), from the same per-operation metadata
  * the SDK's own stack uses. `maxAttempts` is 1 when the request is not
  * retry-eligible (not idempotent). A `Retry-After` at a retried status
- * replaces the computed delay.
+ * replaces the computed delay; one past `RETRY_AFTER_CEILING_SECONDS` (60)
+ * ends the retry, and the response is the answer.
  */
 export interface RetryPolicy {
   readonly maxAttempts: number;
@@ -431,8 +432,8 @@ function retryConfigFor(request: ExecutorRequest): RetryConfig {
 
 /**
  * The SDK's own stack as a {@link RequestExecutor}: authenticates every
- * attempt, retries an idempotent request on 429 and 503 (honouring
- * `Retry-After`) and on network errors, never retries an `only-if-cached`
+ * attempt, retries an idempotent request on 429 and 503 (honouring a
+ * `Retry-After` of up to 60 s) and on network errors, never retries an `only-if-cached`
  * 504, applies the call's `configure`, opens a stream body once per attempt,
  * and sends through the default transport and its redirect policy. It sends
  * the request's headers as given: they already carry the call's headers, and
