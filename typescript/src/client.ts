@@ -775,7 +775,7 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
   // Wire downloadURL — raw fetch, not openapi-fetch (like fetchPage).
   // Defined before service factories so UploadsService can inject it.
   const downloadURLFn = createDownloadURL({
-    authStrategy, userAgent, baseUrl, hooks, requestTimeoutMs, enableRetry,
+    authStrategy, userAgent, baseUrl, hooks, requestTimeoutMs, enableRetry, developmentHosts,
     ...(customFetch ? { fetch: customFetch } : {}),
     ...(signedDownloadFetch ? { signedDownloadFetch } : {}),
     ...(executor ? { execute: (request: Request) => executeOnce(executor, request, lifecycle, "none", enableRetry) } : {}),

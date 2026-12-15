@@ -2,6 +2,7 @@ import type { AuthStrategy } from "./auth-strategy.js";
 import type { BasecampHooks, OperationInfo, RequestInfo } from "./hooks.js";
 import { BasecampError, Errors, errorFromResponse, noteCacheDirective, renderThrown } from "./errors.js";
 import { safeInvoke } from "./hooks.js";
+import { isLocalhost, permitsCleartext, type DevelopmentHttpHosts } from "./security.js";
 import { isNotModified } from "./executor.js";
 import {
   applyRequestOptions,
@@ -99,6 +100,11 @@ interface DownloadDeps {
   /** false collapses hop 1 to exactly one attempt (SPEC §14). */
   enableRetry: boolean;
   /**
+   * The client's normalized `developmentHttpHosts`: a plain-http signed URL
+   * on one of them is dialled only after a plain-http hop 1 (SPEC §9).
+   */
+  developmentHosts?: DevelopmentHttpHosts;
+  /**
    * Test seam for the fixed policy's backoff base. Not wired to any client
    * option — production callers omit it and get the 1-second base.
    */
@@ -141,7 +147,7 @@ export function createDownloadURL(
 ): (rawURL: string, requestOptions?: RequestOptions) => Promise<DownloadResult> {
   const {
     authStrategy, userAgent, baseUrl, hooks, requestTimeoutMs, enableRetry, retryBaseDelayMs, execute,
-    fetch: callerFetch, signedDownloadFetch,
+    fetch: callerFetch, signedDownloadFetch, developmentHosts,
   } = deps;
   // Resolved per request, so test interceptors that patch it (MSW) apply.
   const hop1Fetch = (request: Request): Promise<Response> =>
@@ -397,6 +403,20 @@ export function createDownloadURL(
         } catch (err) {
           if (err instanceof BasecampError) throw err;
           throw new BasecampError("api_error", "redirect to undialable download URL: unparsable");
+        }
+
+        // A plain-http signed URL goes only to localhost, or, after a
+        // plain-http hop 1, to a listed development host: an https API
+        // handing out an http signed URL elsewhere is a downgrade, and the
+        // signature is a credential (SPEC §9). Refused before hop 2 is sent,
+        // naming the origin alone. Parity with Rust.
+        const signedURL = new URL(resolvedLocation);
+        if (
+          signedURL.protocol === "http:" &&
+          !isLocalhost(signedURL.hostname) &&
+          (new URL(rewrittenURL).protocol !== "http:" || !permitsCleartext(signedURL, developmentHosts))
+        ) {
+          throw new BasecampError("usage", `download redirect to an insecure origin: ${signedURL.origin}`);
         }
 
         // Hop 2: fetch from signed URL (no auth, no request hooks, no retry).
