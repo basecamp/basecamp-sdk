@@ -462,7 +462,7 @@ module Basecamp
           resolved_url = Security.resolve_url(rewritten_url, location)
 
           # Hop 2: fetch from signed URL (no auth, no hooks)
-          signed_response = fetch_signed_download(resolved_url)
+          signed_response = fetch_signed_download(resolved_url, rewritten_url)
 
           DownloadResult.new(
             body: signed_response.body,
@@ -825,7 +825,9 @@ module Basecamp
       end
     end
 
-    def fetch_signed_download(url)
+    # @param url [String] the signed URL hop 1 redirected to
+    # @param hop_one_url [String] the URL hop 1 was sent to
+    def fetch_signed_download(url, hop_one_url)
       # The Location target is server-supplied, and this unauthenticated hop
       # has no same_origin? gate to refuse it (a signed URL is legitimately
       # cross-origin), so illegible targets must be refused here — as
@@ -853,6 +855,18 @@ module Basecamp
           "unparsable"
         end
         raise ApiError.new("redirect to undialable download URL: #{origin}")
+      end
+
+      # A plain-http signed URL goes only to localhost, or, after a plain-http
+      # hop 1, to a listed development host: an https API handing out an http
+      # signed URL elsewhere is a downgrade, and the signature is a credential
+      # (SPEC §9 "Development Hosts"). Refused before hop 2 is sent, naming the
+      # origin alone. Parity with Rust.
+      if uri.scheme.casecmp?("http") && !Security.localhost?(url) &&
+          (!URI.parse(hop_one_url).scheme.to_s.casecmp?("http") ||
+            !Security.development_host?(url, config.development_http_hosts))
+        port = uri.port == uri.default_port ? "" : ":#{uri.port}"
+        raise UsageError.new("download redirect to an insecure origin: http://#{uri.host}#{port}")
       end
 
       begin
