@@ -40,7 +40,7 @@ import kotlin.test.assertTrue
  */
 class InjectedClientDownloadTest {
 
-    private val signed = "http://storage.example/blob/42?signature=S1GNED"
+    private val signed = "https://storage.example/blob/42?signature=S1GNED"
 
     /** API hop 1 answers 302 to [signed]; the storage host answers the file. */
     private fun twoHops(seen: MutableList<HttpRequestData>): MockRequestHandler = { request ->
@@ -189,7 +189,7 @@ class InjectedClientDownloadTest {
         val seen = mutableListOf<HttpRequestData>()
         val storage = SharedStorage()
         storage.addCookie(Url("http://localhost:3000/"), Cookie("app_session", "s1", domain = "localhost", path = "/"))
-        storage.addCookie(Url("http://storage.example/"), Cookie("storage_only", "x", domain = "storage.example", path = "/"))
+        storage.addCookie(Url("https://storage.example/"), Cookie("storage_only", "x", domain = "storage.example", path = "/"))
         val http = HttpClient(MockEngine(MockEngineConfig().apply {
             addHandler(twoHops(seen))
             reuseHandlers = true

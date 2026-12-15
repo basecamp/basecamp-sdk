@@ -36,7 +36,7 @@ import kotlin.time.Duration.Companion.milliseconds
  */
 class InjectedClientDownloadJvmTest {
 
-    private val signed = "http://storage.example/blob/42"
+    private val signed = "https://storage.example/blob/42"
     private val url = "http://localhost:3000/12345/attachments/abc/download/report.pdf"
 
     /** A caller's client whose engine answers hop 1 after [hop1Ms] and hop 2 after [hop2Ms]. */
