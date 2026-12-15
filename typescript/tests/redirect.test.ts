@@ -542,6 +542,51 @@ describe("a 3xx the default transport does not follow is never success (SPEC §1
     });
   });
 
+  describe("a Location carrying a username or password is never followed (parity with Go)", () => {
+    for (const location of [
+      "https://user:s3cretpw@elsewhere.example/secret-path?sig=s1gn4ture",
+      "https://user@3.basecampapi.com/999/secret-path.json",
+      "https://:s3cretpw@3.basecampapi.com/999/secret-path.json",
+      "https://:@elsewhere.example/secret-path",
+      "//user:s3cretpw@elsewhere.example/secret-path",
+      "https:////:@elsewhere.example/secret-path",
+      "\\\\:@elsewhere.example/secret-path",
+      "https:\\\\@elsewhere.example/secret-path",
+      "https://:@elsewhere.example/secret-path/a@b",
+    ]) {
+      it(`${location} is api_error 302, unsent, naming neither the user nor the password`, async () => {
+        const { error, sent } = await refusal([redirect(302, location), ok]);
+        expect(error.httpStatus).toBe(302);
+        expect(sent).toHaveLength(1);
+        expect(error.message).toContain("username or password");
+        for (const part of ["user:", "user@", "s3cretpw", "secret-path", "s1gn4ture", "@"]) expect(error.message).not.toContain(part);
+      });
+    }
+
+    it("an @ in the path or query is not userinfo", async () => {
+      const t = scripted([redirect(302, "/999/moved.json?who=a@b"), redirect(302, "https://elsewhere.example/x/a@b"), ok]);
+      expect((await transport(t.fetchImpl)(apiRequest("/projects.json"))).status).toBe(200);
+      expect(t.sent).toHaveLength(3);
+    });
+
+    it("through the client, the 302 is api_error, never retried as a network error", async () => {
+      let hops = 0;
+      server.use(
+        http.get(`${API}/projects/1.json`, () => {
+          hops++;
+          return new HttpResponse(null, { status: 302, headers: { Location: "https://user:s3cretpw@elsewhere.example/x" } });
+        }),
+      );
+      const client = createBasecampClient({ accountId: "999", accessToken: "tok", baseUrl: API });
+      const error = await client.projects.get(1).catch((e) => e);
+      expect(error).toBeInstanceOf(BasecampError);
+      expect((error as BasecampError).code).toBe("api_error");
+      expect((error as BasecampError).httpStatus).toBe(302);
+      expect((error as BasecampError).message).not.toContain("s3cretpw");
+      expect(hops).toBe(1);
+    });
+  });
+
   it("a 304 is not a redirect: it comes back as a response", async () => {
     const t = scripted([() => new Response(null, { status: 304 })]);
     const response = await transport(t.fetchImpl)(apiRequest("/projects.json"));

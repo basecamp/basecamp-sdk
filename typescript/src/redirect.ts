@@ -20,10 +20,11 @@
  *   when the call set `configure` (as in Swift and Kotlin), since the SDK
  *   cannot tell what `configure` added. A 3xx the transport does not follow
  *   (a write's, that one, a missing or invalid Location, a hop past the
- *   limit, a non-HTTP scheme, a hop from https down to http, a status it does
- *   not follow) is never success: it is an `api_error` carrying the status
- *   and the response's request id, whose message names the Location's origin
- *   and never its path or query. A 304 is not a redirect and passes.
+ *   limit, a non-HTTP scheme, a hop from https down to http, a Location
+ *   carrying a username or password, a status it does not follow) is never
+ *   success: it is an `api_error` carrying the status and the response's
+ *   request id, whose message names the Location's origin and never its
+ *   userinfo, path or query. A 304 is not a redirect and passes.
  * - **In a browser** a manual redirect is opaque (status 0, no Location), so
  *   its target cannot be checked. A write is sent with `redirect: "manual"`,
  *   and its opaque redirect is a non-retryable `api_error`, never resent. A
@@ -57,6 +58,19 @@ const CROSS_ORIGIN_HEADERS = ["user-agent", "accept"];
 function isRead(method: string): boolean {
   const upper = method.toUpperCase();
   return upper === "GET" || upper === "HEAD";
+}
+
+/**
+ * Whether the parser took userinfo out of a Location, empty or not. The WHATWG
+ * parser drops an empty one ("https://:@host") and accepts many spellings of
+ * an authority (extra slashes, backslashes, a bare "http:@host"), so the raw
+ * text is not parsed again here. The parser keeps every "@" in a path as
+ * written, so the Location carried userinfo exactly when its text before any
+ * query or fragment holds more "@" than the parsed path.
+ */
+function hadUserinfo(location: string, parsed: URL): boolean {
+  const count = (text: string) => text.split("@").length - 1;
+  return count(location.split(/[?#]/, 1)[0] ?? "") > count(parsed.pathname);
 }
 
 function requestIdOf(response: Response): string | undefined {
@@ -368,6 +382,14 @@ async function followManually(
     // (SPEC §13 "Redirect Handling"), as Go and Ktor refuse.
     if (next.protocol === "http:" && new URL(current.url).protocol === "https:") {
       throw notFollowed(response, next, "it would downgrade the request from https to http");
+    }
+    // A Location carrying userinfo, on any origin, as Go refuses: Fetch would
+    // refuse the hop itself with a TypeError quoting the whole Location, which
+    // the retry loop takes for a network failure. `next.origin`, which the
+    // message names, carries no userinfo. The parser drops an empty one
+    // ("https://:@host"), so the "@" it consumed is counted too.
+    if (next.username || next.password || hadUserinfo(location, next)) {
+      throw notFollowed(response, next, "its Location carries a username or password");
     }
 
     const crossOrigin = next.origin !== origin;
