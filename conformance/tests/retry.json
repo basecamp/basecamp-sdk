@@ -302,21 +302,21 @@
     ]
   },
   {
-    "name": "GET does not wait out a Retry-After past the ceiling",
-    "description": "SPEC §6 \"Retry-After Honouring\": a Retry-After longer than RETRY_AFTER_CEILING_SECONDS (60) is not slept and the request is not resent. The 429 comes back at once as the rate_limit error it is, carrying the server's value (86400), not the ceiling. Until this case existed every loop slept the value out (up to the 2,147,483,647 s parser ceiling), so a single header could hold a call for a day; requestCount 1 is the assertion such a loop cannot pass, and errorField pins that the error reports what the server asked.",
-    "operation": "GetProject",
+    "name": "A follow-up page does not wait out a Retry-After past the ceiling",
+    "description": "SPEC §6 \"Retry-After Honouring\": a Retry-After longer than RETRY_AFTER_CEILING_SECONDS (60) is not slept and the request is not resent. Auto-pagination reads page 2 through the client's retry loop; its 429 with Retry-After: 86400 comes back at once as the rate_limit error, carrying the server's value (86400), not the ceiling, after two requests in all. Before the ceiling the loop slept the value out (up to the 2,147,483,647 s parser bound), so one header could hold a list for a day. The follow-up page is used rather than a first-page GET because it reaches the hand-written loop in every SDK, Go's included; a first-page GET in Go retries inside the generated client's loop (go/templates/client.tmpl).",
+    "operation": "ListProjects",
     "method": "GET",
-    "path": "/projects/{projectId}.json",
-    "pathParams": {"projectId": 12345},
+    "path": "/projects.json",
     "mockResponses": [
+      {"status": 200, "headers": {"Link": "</projects.json?page=2>; rel=\"next\""}, "body": [{"id": 1, "status": "active", "created_at": "2025-01-01T00:00:00Z", "updated_at": "2025-01-01T00:00:00Z", "name": "Project 1", "url": "https://3.basecampapi.com/999/projects/1.json", "app_url": "https://3.basecamp.com/999/projects/1"}]},
       {"status": 429, "headers": {"Retry-After": "86400"}, "body": {"error": "Rate limit exceeded"}},
-      {"status": 200, "body": {"id": 12345, "name": "Test Project", "status": "active", "created_at": "2025-01-01T00:00:00Z", "updated_at": "2025-01-01T00:00:00Z", "url": "https://3.basecampapi.com/999/projects/12345.json", "app_url": "https://3.basecamp.com/999/projects/12345"}}
+      {"status": 200, "body": [{"id": 2, "status": "active", "created_at": "2025-01-01T00:00:00Z", "updated_at": "2025-01-01T00:00:00Z", "name": "Project 2", "url": "https://3.basecampapi.com/999/projects/2.json", "app_url": "https://3.basecamp.com/999/projects/2"}]}
     ],
     "assertions": [
-      {"type": "requestCount", "expected": 1},
+      {"type": "requestCount", "expected": 2},
       {"type": "errorCode", "expected": "rate_limit"},
       {"type": "errorField", "path": "retryAfter", "expected": 86400}
     ],
-    "tags": ["retry", "429", "retry-after", "retry-after-ceiling"]
+    "tags": ["retry", "429", "retry-after", "retry-after-ceiling", "pagination"]
   }
 ]
