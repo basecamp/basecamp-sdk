@@ -423,7 +423,7 @@ func TestSignedTransportKeepsTheProcessLegacyDial(t *testing.T) {
 // under the transport's own bounds; this one is released at cleanup.)
 func TestSignedHop_ProcessDialerThatNeverConnectsStalls(t *testing.T) {
 	// Hop 1 is built first, on the transport as it was.
-	ac := signedStallClient(t, "http://storage.invalid/bucket/file.bin?X-Amz-Signature="+signedSecret, 200*time.Millisecond)
+	ac := signedStallClient(t, "https://storage.invalid/bucket/file.bin?X-Amz-Signature="+signedSecret, 200*time.Millisecond)
 
 	var routed atomic.Bool
 	process := http.DefaultTransport.(*http.Transport).Clone()

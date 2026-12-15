@@ -1556,3 +1556,56 @@ func (h *testGatingHooks) OnOperationGate(ctx context.Context, op OperationInfo)
 	}
 	return ctx, nil
 }
+
+// A plain-http signed URL is refused before hop 2 is sent unless it is on
+// localhost, or hop 1 was itself plain http and it is on a listed development
+// host: an https hop 1 never downgrades to another host (parity with Rust).
+func TestDownloadURL_HopTwoScheme(t *testing.T) {
+	for _, tc := range []struct {
+		name, base, location string
+		ok                   bool
+	}{
+		{"https to remote http", "https://3.basecampapi.com", "http://storage.example.com/bucket/f.png?sig=keep", false},
+		{"https to listed http", "https://3.basecampapi.com", "http://dev.test:3001/bucket/f.png?sig=keep", false},
+		{"https to local http", "https://3.basecampapi.com", "http://localhost/bucket/f.png?sig=keep", true},
+		{"https to https", "https://3.basecampapi.com", "https://storage.example.com/bucket/f.png?sig=keep", true},
+		{"http to listed http", "http://localhost:3000", "http://dev.test:3001/bucket/f.png?sig=keep", true},
+		{"http to local http", "http://localhost:3000", "http://127.0.0.1:9/bucket/f.png?sig=keep", true},
+		{"http to remote http", "http://localhost:3000", "http://storage.example.com/bucket/f.png?sig=keep", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			hopOne, hopTwo := 0, 0
+			client := NewClient(&Config{BaseURL: tc.base}, &StaticTokenProvider{Token: "secret"},
+				WithDevelopmentHTTPHosts("dev.test"), WithMaxRetries(1),
+				WithTransport(roundTripperFunc(func(r *http.Request) (*http.Response, error) {
+					hopOne++
+					return &http.Response{StatusCode: http.StatusFound, Header: http.Header{"Location": {tc.location}}, Body: http.NoBody, Request: r}, nil
+				})))
+			client.signedTransport = roundTripperFunc(func(r *http.Request) (*http.Response, error) {
+				hopTwo++
+				return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(strings.NewReader("bytes")), Request: r}, nil
+			})
+
+			result, err := client.ForAccount("999").DownloadURL(context.Background(), tc.base+"/999/blobs/abc/download/f.png")
+			if result != nil {
+				result.Body.Close()
+			}
+			if tc.ok {
+				if err != nil || hopTwo != 1 {
+					t.Fatalf("err = %v, hop 2 requests = %d; want success over one hop 2", err, hopTwo)
+				}
+				return
+			}
+			var apiErr *Error
+			if !errors.As(err, &apiErr) || apiErr.Code != CodeUsage {
+				t.Fatalf("err = %v, want a usage error", err)
+			}
+			if hopOne != 1 || hopTwo != 0 {
+				t.Fatalf("hop 1 requests = %d, hop 2 requests = %d; want 1 and 0", hopOne, hopTwo)
+			}
+			if rendered := err.Error(); strings.Contains(rendered, "keep") || strings.Contains(rendered, "/bucket") {
+				t.Fatalf("error renders more than the origin: %s", rendered)
+			}
+		})
+	}
+}
