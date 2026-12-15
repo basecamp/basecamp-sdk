@@ -522,7 +522,7 @@ clients like `basecamp-cli` can refresh without a secret.
 
 ## Webhook Verification
 
-Basecamp does not sign webhook deliveries: a delivery carries no `X-Basecamp-Signature` header, and a webhook has no secret. Authenticate a delivery by an unguessable token in the `payload_url` you register, and treat the payload as a hint: read the recording it names through the client before acting on it. SPEC.md §15 has the details.
+Basecamp does not sign webhook deliveries: a delivery carries no `X-Basecamp-Signature` header, and a webhook has no secret. Authenticate a delivery by an unguessable token in the `payload_url` you register, checked before anything else reads the request. On top of that check, not instead of it, treat the payload as a hint: read the recording it names through the client before acting on it. SPEC.md §15 has the details.
 
 `verifyWebhookSignature` checks an HMAC-SHA256 signature that something of your own in front of your handler (a relay that re-signs each delivery) adds. It returns `false` for every delivery straight from Basecamp:
 

@@ -3550,15 +3550,17 @@ Basecamp refuses (`400`) a `payload_url` that is not HTTPS, on create and update
 webhook's `recent_deliveries` shows each request as sent, headers included.
 
 So nothing in a delivery proves it came from Basecamp. A receiver authenticates a delivery
-otherwise:
+by a secret in the payload URL: register a `payload_url` carrying an unguessable token (a
+path segment or query value of 128 random bits or more), and refuse any request whose URL
+lacks it, before the body is parsed, deduplicated or routed. The URL is sent only over
+HTTPS; treat it as a credential, keep it out of logs, and rotate it by updating the
+webhook's `payload_url`.
 
-- **A secret in the payload URL.** Register a `payload_url` carrying an unguessable token
-  (a path segment or query value of 128 random bits or more), and refuse any request whose
-  URL lacks it. The URL is sent only over HTTPS; treat it as a credential, keep it out of
-  logs, and rotate it by updating the webhook's `payload_url`.
-- **The payload as a hint.** Before acting on a delivery, read the recording it names through
-  the SDK with your own credential, and act on what the API returns, not on the delivered
-  body.
+That check is the authentication; nothing else here replaces it. On top of it, treat the
+payload as a hint: before acting on a delivery, read the recording it names through the SDK
+with your own credential and act on what the API returns. That read confirms current state,
+not where the delivery came from, since anyone can name a recording your credential can
+read.
 
 The verifier and receiver below implement an HMAC-SHA256 scheme that Basecamp's deliveries
 do not use. A receiver given a secret therefore rejects every delivery Basecamp sends,

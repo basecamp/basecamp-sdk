@@ -1061,7 +1061,7 @@ Hook exceptions are caught and logged to stderr. A failing hook never interrupts
 
 ## Webhooks
 
-Basecamp does not sign webhook deliveries: a delivery carries no signature header, and a webhook has no secret. Authenticate a delivery by an unguessable token in the `payload_url` you register, checked before you hand the request to the receiver, and treat the payload as a hint: read the recording it names through the client before acting on it. SPEC.md §15 has the details.
+Basecamp does not sign webhook deliveries: a delivery carries no signature header, and a webhook has no secret. Authenticate a delivery by an unguessable token in the `payload_url` you register, checked before you hand the request to the receiver. On top of that check, not instead of it, treat the payload as a hint: read the recording it names through the client before acting on it. SPEC.md §15 has the details.
 
 ### Receiver
 

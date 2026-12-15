@@ -21,7 +21,7 @@ Localhost is defined as: `localhost`, any `*.localhost` subdomain (RFC 6761), `1
 
 ### Webhook Deliveries
 
-Basecamp does not sign webhook deliveries: they carry no `X-Basecamp-Signature` header, and a webhook has no secret. The HMAC verifiers and receivers the SDKs ship check a signature that only a relay of your own would add, and a receiver given a secret rejects every delivery straight from Basecamp. Authenticate deliveries by an unguessable token in the `payload_url`, and treat a delivery's body as a hint to re-read through the API. SPEC.md §15 has the details.
+Basecamp does not sign webhook deliveries: they carry no `X-Basecamp-Signature` header, and a webhook has no secret. The HMAC verifiers and receivers the SDKs ship check a signature that only a relay of your own would add, and a receiver given a secret rejects every delivery straight from Basecamp. Authenticate deliveries by an unguessable token in the `payload_url`, checked first; on top of that, treat a delivery's body as a hint to re-read through the API. SPEC.md §15 has the details.
 
 ### Credential Protection
 
@@ -238,7 +238,7 @@ transports. Everywhere else the 401 is surfaced to the caller:
 
 | SDK | 401 behavior |
 |-----|--------------|
-| Go — hand-written `pkg/basecamp` | The raw `Get`/`Post`/`Put`/`Delete` methods, with no executor set, refresh via `AuthManager` and retry once (`client.go`); a `NewDefaultExecutor` whose token provider is an `AuthManager` refreshes and replays once (`executor.go`), for every call it carries. The typed services (`account.Todos().Get`, ...) on the default transport do **not** refresh on a 401: they rely on `AuthManager`'s proactive refresh, 5 minutes before expiry, and return the 401 as an `auth` `*Error` |
+| Go — hand-written `pkg/basecamp` | The raw `Get`/`Post`/`Put`/`Delete` methods, with no executor set, refresh via `AuthManager` and retry once (`client.go`); a `NewDefaultExecutor` whose token provider is an `AuthManager` refreshes and replays once (`executor.go`), for every call it carries. A typed service's request (`account.Todos().Get`, ..., and the first page of a list) on the default transport does **not** refresh on a 401: it relies on `AuthManager`'s proactive refresh, 5 minutes before expiry, and returns the 401 as an `auth` `*Error`. A list's later pages are fetched by the raw GET path (`followPagination`), so a 401 there refreshes and retries once |
 | Go — generated `pkg/generated` operations | **No reactive refresh.** `AuthTransport` obtains a token proactively per request via `TokenProvider.AccessToken`. A 401 is **not** returned as an error by the `*WithResponse` variants: they populate `response.JSON401` and return `(response, nil)`, so a caller checking only `err` would read the request as successful. Check `JSON401` (or the status code) explicitly. The `ParseHTTPError` helper is what maps a 401 to `AuthError` |
 | Ruby | Refresh, then a single retry (`http.rb`), on the raw upload path (`single_request_raw`, used by `post_raw`/`put_raw`) as well; the replay reopens the body from its first byte |
 | Python (sync **and** async) | Refresh, then a single retry (`_http.py`, `_async_http.py`) |
