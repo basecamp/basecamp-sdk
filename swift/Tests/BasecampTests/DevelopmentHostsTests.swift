@@ -278,4 +278,66 @@ final class DevelopmentHostsTests: XCTestCase {
         XCTAssertEqual(transport.requests[1].request.url?.absoluteString, signed)
         XCTAssertNil(transport.requests[1].request.value(forHTTPHeaderField: "Authorization"))
     }
+
+    // A plain-http signed URL is refused before hop 2 is sent unless it is on
+    // localhost, or hop 1 was itself plain http and it is on a listed
+    // development host: an https hop 1 never downgrades (parity with Rust).
+    private func downloadOutcome(base: String, location: String) async -> (Error?, Int) {
+        let transport = MockTransport { request in
+            let url = request.url!
+            if url.absoluteString.hasPrefix(base) {
+                return (Data(), HTTPURLResponse(
+                    url: url, statusCode: 302, httpVersion: "HTTP/1.1", headerFields: ["Location": location])!)
+            }
+            return (Data("file".utf8), HTTPURLResponse(
+                url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: [:])!)
+        }
+        let account = client(base: base, hosts: [devHost, storageHost], transport: transport).forAccount("999")
+        do {
+            _ = try await account.downloadURL("\(base)/999/blobs/abc/download/f.txt")
+            return (nil, transport.requests.count)
+        } catch {
+            return (error, transport.requests.count)
+        }
+    }
+
+    private func assertHop2Refused(
+        base: String, location: String, file: StaticString = #filePath, line: UInt = #line
+    ) async {
+        let (error, requests) = await downloadOutcome(base: base, location: location)
+        guard case .usage(let message, _)? = error as? BasecampError else {
+            return XCTFail("want a usage error, got \(String(describing: error))", file: file, line: line)
+        }
+        XCTAssertTrue(message.contains("insecure origin"), message, file: file, line: line)
+        XCTAssertFalse(message.contains("sig=") || message.contains("/blob"), message, file: file, line: line)
+        XCTAssertEqual(requests, 1, "hop 2 must not be sent", file: file, line: line)
+    }
+
+    private func assertHop2Sent(
+        base: String, location: String, file: StaticString = #filePath, line: UInt = #line
+    ) async {
+        let (error, requests) = await downloadOutcome(base: base, location: location)
+        XCTAssertNil(error, file: file, line: line)
+        XCTAssertEqual(requests, 2, file: file, line: line)
+    }
+
+    func testDownloadHop2RefusesHTTPStorageAfterHTTPSHop1() async {
+        await assertHop2Refused(base: "https://3.basecampapi.com", location: "http://storage.example.com/blob?sig=s")
+    }
+
+    func testDownloadHop2RefusesListedHTTPHostAfterHTTPSHop1() async {
+        await assertHop2Refused(base: "https://3.basecampapi.com", location: "http://\(storageHost):3001/blob?sig=s")
+    }
+
+    func testDownloadHop2RefusesUnlistedHTTPHostAfterHTTPHop1() async {
+        await assertHop2Refused(base: devBase, location: "http://storage.example.com/blob?sig=s")
+    }
+
+    func testDownloadHop2AllowsLocalhostAfterHTTPSHop1() async {
+        await assertHop2Sent(base: "https://3.basecampapi.com", location: "http://localhost:9/blob?sig=s")
+    }
+
+    func testDownloadHop2AllowsHTTPSAfterHTTPSHop1() async {
+        await assertHop2Sent(base: "https://3.basecampapi.com", location: "https://storage.example.com/blob?sig=s")
+    }
 }
