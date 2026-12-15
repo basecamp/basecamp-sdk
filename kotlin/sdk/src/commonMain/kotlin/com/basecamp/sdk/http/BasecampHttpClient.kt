@@ -320,13 +320,17 @@ internal class BasecampHttpClient(
         val cacheMiss = status == 504 && carriesOnlyIfCached(response.request.headers)
         val shouldRetry = config.enableRetry && isRetryable && !cacheMiss && status in retryOn
 
-        if (shouldRetry && attempt < maxAttempts) {
-            // A Retry-After replaces the backoff at EVERY status this branch
-            // reaches — it already passed the declared retryOn gate, and SPEC §6
-            // "Retry-After Honouring" derives honouring from retry eligibility,
-            // not from a status list. A `status == 429` gate here left a 503
-            // carrying `Retry-After: 120` backing off ~1s.
-            val retryAfter = parseRetryAfter(response.headers["Retry-After"])
+        // A Retry-After replaces the backoff at EVERY status this branch
+        // reaches — it already passed the declared retryOn gate, and SPEC §6
+        // "Retry-After Honouring" derives honouring from retry eligibility,
+        // not from a status list. A `status == 429` gate here left a 503
+        // carrying `Retry-After: 30` backing off ~1s. One past
+        // RETRY_AFTER_CEILING_SECONDS is not waited out: the response goes
+        // back as it came, and its status maps to the error carrying it.
+        val retryAfter = if (shouldRetry) parseRetryAfter(response.headers["Retry-After"]) else null
+        val retryAfterTooLong = retryAfter != null && retryAfter > RETRY_AFTER_CEILING_SECONDS
+
+        if (shouldRetry && attempt < maxAttempts && !retryAfterTooLong) {
             val delayMs = if (retryAfter != null) {
                 retryAfter.toLong() * 1000
             } else {

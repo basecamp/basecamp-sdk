@@ -121,7 +121,7 @@ fun filenameFromURL(rawURL: String): String {
  *
  * The first hop retries under the SPEC §14 policy — network errors plus
  * {429, 502, 503, 504}, never 500 — with exponential backoff (Retry-After
- * honored at every status in the set) under the public maxRetries total-attempt cap coerced to at
+ * honored at every status in the set, up to [RETRY_AFTER_CEILING_SECONDS]) under the public maxRetries total-attempt cap coerced to at
  * least one; `enableRetry = false` collapses it to exactly one attempt. The
  * second hop is exempt: no retry, no auth.
  *
@@ -490,7 +490,8 @@ private suspend fun readIdleBounded(channel: ByteReadChannel, idleTimeoutMs: Lon
 /**
  * Runs the download's authenticated hop 1 under the SPEC §14 retry policy:
  * network errors plus [DOWNLOAD_RETRY_ON] — never 500 — retried with
- * exponential backoff (Retry-After honored at every status in the set) while attempts remain.
+ * exponential backoff (Retry-After honored at every status in the set, up to
+ * [RETRY_AFTER_CEILING_SECONDS]) while attempts remain.
  * DownloadURL is deliberately absent from the behavior model, so the policy
  * lives here rather than being looked up by operation.
  *
@@ -604,8 +605,12 @@ private suspend fun AccountClient.downloadHop1(
         }
 
         // Honoured at every status in DOWNLOAD_RETRY_ON, not at 429 alone
-        // (SPEC §14 "Hop-1 Retry").
+        // (SPEC §14 "Hop-1 Retry"). One past RETRY_AFTER_CEILING_SECONDS is
+        // not waited out: the response goes back for its status's error.
         val retryAfter = parseRetryAfter(response.headers["Retry-After"])
+        if (retryAfter != null && retryAfter > RETRY_AFTER_CEILING_SECONDS) {
+            return response
+        }
         val delayMs = if (retryAfter != null) {
             retryAfter.toLong() * 1000
         } else {

@@ -249,6 +249,12 @@ internal fun parseRetryAfter(value: String?): Int? {
 internal const val MAX_RETRY_AFTER_SECONDS: Int = Int.MAX_VALUE
 
 /**
+ * SPEC §6 `RETRY_AFTER_CEILING_SECONDS`: a Retry-After longer than this is not
+ * waited out; the response comes back as its error, carrying the server's value.
+ */
+internal const val RETRY_AFTER_CEILING_SECONDS: Int = 60
+
+/**
  * SPEC §6 step 1. The digits are checked by the caller rather than left to
  * `toIntOrNull`, which accepts a leading sign: RFC 9110 spells delay-seconds
  * as `1*DIGIT`, so `+5` is not a delay. A value over the ceiling saturates
