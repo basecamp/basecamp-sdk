@@ -9080,11 +9080,15 @@ func NewClient(server string, opts ...ClientOption) (*Client, error) {
 	}
 	// create httpClient, if not already present
 	if client.Client == nil {
-		client.Client = &http.Client{
+		defaultClient := &http.Client{
 			Timeout:       DefaultTimeout,
 			CheckRedirect: redirectPolicy,
 			Transport:     locationGuard{},
 		}
+		client.Client = defaultClient
+		// The SDK built it, so an option applied to it later wraps it as its
+		// own rather than as a caller's.
+		client.policyClient = defaultClient
 	}
 	return &client, nil
 }
@@ -36191,8 +36195,9 @@ func asciiEqualFold(a, b string) bool {
 // WithAuthTransport returns a ClientOption that configures authentication.
 //
 // A caller-supplied *http.Client keeps its settings: its transport is wrapped,
-// and the SDK's redirect policy runs ahead of its CheckRedirect (see
-// withRedirectPolicy). With no *http.Client, one is built with DefaultTimeout.
+// the SDK's redirect policy runs ahead of its CheckRedirect, and a redirect
+// off the origin is not followed (see policyClient). With no *http.Client, one
+// is built with DefaultTimeout.
 func WithAuthTransport(tokenProvider TokenProvider, userAgent string) ClientOption {
 	return func(c *Client) error {
 		httpClient := policyClient(c)
@@ -36213,34 +36218,36 @@ func WithAuthTransport(tokenProvider TokenProvider, userAgent string) ClientOpti
 
 // policyClient returns a shallow copy of c's Client when it is an
 // *http.Client, or a new client with DefaultTimeout, with the SDK's redirect
-// policy around its CheckRedirect. c's Client is not changed.
+// policy deciding every hop. c's Client is not changed.
+//
+// A client the SDK built (c.policyClient) follows a read's redirect off the
+// origin, stripped of every credential. A caller's *http.Client does not: its
+// Transport, Jar or CheckRedirect each runs where the strip cannot reach, and
+// may put a credential back on the hop, so under any caller-supplied client a
+// hop that leaves the origin is not followed and its 3xx is the answer, as the
+// hand-written client refuses one under a caller's transport. A client is the
+// SDK's by identity alone: one the caller edits after NewClient is not told
+// apart. A client passed to WithHTTPClient with neither WithAuthTransport nor
+// WithCachingTransport never comes here and is sent on as given, carrying only
+// what the caller's own editors set.
 func policyClient(c *Client) *http.Client {
-	httpClient := &http.Client{Timeout: DefaultTimeout}
-	existing, ok := c.Client.(*http.Client)
-	if ok {
+	httpClient := &http.Client{Timeout: DefaultTimeout, CheckRedirect: redirectPolicy}
+	if existing, ok := c.Client.(*http.Client); ok {
 		clone := *existing
 		httpClient = &clone
-	}
-	if !ok || existing != c.policyClient {
-		httpClient.CheckRedirect = withRedirectPolicy(httpClient.CheckRedirect, httpClient.Jar != nil)
+		if existing != c.policyClient {
+			httpClient.CheckRedirect = callerRedirectPolicy(existing.CheckRedirect)
+		}
 	}
 	c.policyClient = httpClient
 	return httpClient
 }
 
-// withRedirectPolicy runs redirectPolicy first and then, for a hop it lets
-// through, the caller's own CheckRedirect, so a caller's policy can refuse
-// more but cannot take back the SDK's refusals.
-//
-// A caller's CheckRedirect runs after the strip and may put a header back, and
-// a cookie jar adds its cookies after CheckRedirect, by host and not by
-// origin. Neither is something the strip can reach, so under either a hop that
-// leaves the origin is not followed at all, as the hand-written client refuses
-// one under a caller's transport: its 3xx is the answer.
-func withRedirectPolicy(caller func(*http.Request, []*http.Request) error, jar bool) func(*http.Request, []*http.Request) error {
-	if caller == nil && !jar {
-		return redirectPolicy
-	}
+// callerRedirectPolicy is the redirect policy for a caller's *http.Client:
+// redirectPolicy first, then a refusal of any hop off the origin, then, for a
+// hop still let through, the caller's own CheckRedirect, so a caller's policy
+// can refuse more but cannot take back the SDK's refusals.
+func callerRedirectPolicy(caller func(*http.Request, []*http.Request) error) func(*http.Request, []*http.Request) error {
 	return func(req *http.Request, via []*http.Request) error {
 		if err := redirectPolicy(req, via); err != nil {
 			return err

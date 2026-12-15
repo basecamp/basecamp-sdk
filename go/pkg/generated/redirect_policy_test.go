@@ -188,28 +188,58 @@ func TestWithAuthTransport_CallerCheckRedirectCannotLoosenThePolicy(t *testing.T
 	}
 }
 
-// A cookie jar adds its cookies after CheckRedirect, by host rather than
-// origin, so with one a hop off the origin is not followed: another port on
-// the API's host would otherwise get the API's session cookie.
-func TestWithAuthTransport_JarRefusesACrossOriginHop(t *testing.T) {
-	var otherRec headerRecorder
-	other := newHeaderServer(t, &otherRec, okJSON)
-	var apiRec recorder
-	api := newServer(t, &apiRec, func(w http.ResponseWriter, r *http.Request) {
-		http.SetCookie(w, &http.Cookie{Name: "session", Value: "secret", Path: "/"})
-		redirectTo(other.URL+"/away")(w, r)
-	})
-	jar, err := cookiejar.New(nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	client := newClient(t, api.URL, generated.WithHTTPClient(&http.Client{Jar: jar}), withAuth())
+// keyTransport is a caller's transport that sets X-Api-Key on every request it
+// sends, a redirect hop included, after the SDK's strip has run.
+type keyTransport struct{}
 
-	if status := accountStatus(t, client); status != http.StatusFound {
-		t.Errorf("GetAccount answered %d, want the cross-origin 302 itself", status)
-	}
-	if got := otherRec.requests(); len(got) != 0 {
-		t.Errorf("other origin saw %v, want no request", got)
+func (keyTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	req = req.Clone(req.Context())
+	req.Header.Set("X-Api-Key", "secret")
+	return http.DefaultTransport.RoundTrip(req)
+}
+
+// Under any caller-supplied *http.Client a hop off the origin is not followed:
+// its Transport, Jar or CheckRedirect each runs where the strip cannot reach
+// and may put a credential back. A jar adds its cookies by host rather than
+// origin, so another port on the API's host would get the API's session
+// cookie; a transport may set a header on the hop itself.
+func TestWithAuthTransport_CallerClientRefusesACrossOriginHop(t *testing.T) {
+	for name, caller := range map[string]func() *http.Client{
+		"check redirect": func() *http.Client {
+			return &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return nil }}
+		},
+		"jar": func() *http.Client {
+			jar, err := cookiejar.New(nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return &http.Client{Jar: jar}
+		},
+		"transport":   func() *http.Client { return &http.Client{Transport: keyTransport{}} },
+		"bare client": func() *http.Client { return &http.Client{} },
+	} {
+		for optsName, opts := range map[string][]generated.ClientOption{
+			"auth":          {withAuth()},
+			"auth, caching": {withAuth(), generated.WithCachingTransport(generated.NewInMemoryCache())},
+		} {
+			t.Run(name+" under "+optsName, func(t *testing.T) {
+				var otherRec headerRecorder
+				other := newHeaderServer(t, &otherRec, okJSON)
+				var apiRec recorder
+				api := newServer(t, &apiRec, func(w http.ResponseWriter, r *http.Request) {
+					http.SetCookie(w, &http.Cookie{Name: "session", Value: "secret", Path: "/"})
+					redirectTo(other.URL+"/away")(w, r)
+				})
+				client := newClient(t, api.URL, append([]generated.ClientOption{generated.WithHTTPClient(caller())}, opts...)...)
+
+				if status := accountStatus(t, client); status != http.StatusFound {
+					t.Errorf("GetAccount answered %d, want the cross-origin 302 itself", status)
+				}
+				if got := otherRec.requests(); len(got) != 0 {
+					t.Errorf("other origin saw %v, want no request", got)
+				}
+			})
+		}
 	}
 }
 
@@ -222,6 +252,26 @@ func TestWithCachingTransport_AfterAuthStillFollowsACrossOriginRead(t *testing.T
 	api := newServer(t, &apiRec, redirectTo(other.URL+"/away"))
 
 	client := newClient(t, api.URL, withAuth(), generated.WithCachingTransport(generated.NewInMemoryCache()))
+	if status := accountStatus(t, client); status != http.StatusOK {
+		t.Errorf("GetAccount answered %d, want the other origin's 200", status)
+	}
+	if got := otherRec.requests(); len(got) != 1 || got[0].Get("Authorization") != "" {
+		t.Errorf("other origin saw %v, want one request without Authorization", got)
+	}
+}
+
+// The default client NewClient builds is the SDK's own too: an option applied
+// to it after construction still follows a cross-origin read, stripped.
+func TestWithAuthTransport_OnTheDefaultClientStillFollowsACrossOriginRead(t *testing.T) {
+	var apiRec recorder
+	var otherRec headerRecorder
+	other := newHeaderServer(t, &otherRec, okJSON)
+	api := newServer(t, &apiRec, redirectTo(other.URL+"/away"))
+
+	client := newClient(t, api.URL)
+	if err := withAuth()(client); err != nil {
+		t.Fatal(err)
+	}
 	if status := accountStatus(t, client); status != http.StatusOK {
 		t.Errorf("GetAccount answered %d, want the other origin's 200", status)
 	}

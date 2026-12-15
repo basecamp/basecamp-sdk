@@ -235,10 +235,11 @@ func TestWithAuthTransport_PreservesCallerClient(t *testing.T) {
 	}
 }
 
-// A caller-supplied http.Client with no CheckRedirect gets the same-origin
-// strip, which also covers an Authorization header a request editor placed on
-// the outer request.
-func TestWithAuthTransport_DefaultCheckRedirectStripsOuterAuthorization(t *testing.T) {
+// A caller-supplied http.Client, even one with no CheckRedirect, Jar or
+// Transport of its own, does not follow a hop off the origin, so an
+// Authorization header a request editor placed on the outer request never
+// leaves it.
+func TestWithAuthTransport_CallerClientNeverSendsOuterAuthorizationAway(t *testing.T) {
 	var apiRec, foreignRec recorder
 	foreign := newServer(t, &foreignRec, okJSON)
 	api := newServer(t, &apiRec, redirectTo(foreign.URL+"/steal"))
@@ -251,7 +252,7 @@ func TestWithAuthTransport_DefaultCheckRedirectStripsOuterAuthorization(t *testi
 	getAccount(t, client)
 
 	assertHeaders(t, "api", &apiRec, "Bearer "+testToken)
-	assertHeaders(t, "foreign port", &foreignRec, "")
+	assertHeaders(t, "foreign port", &foreignRec)
 }
 
 // A write's redirect is never followed (SPEC §13): bc3 302s a recurring
