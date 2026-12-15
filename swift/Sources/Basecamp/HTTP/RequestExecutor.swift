@@ -377,7 +377,8 @@ public final class DefaultExecutor: RequestExecutor {
             return ExecutorResponse(status: status, url: request.url)
         } catch {
             let isDownload: Bool = if case .download = request.kind { true } else { false }
-            throw Self.typedOutcome(error, isDownload: isDownload)
+            throw Self.typedOutcome(
+                error, isDownload: isDownload, apiOrigin: httpClient.apiOrigin, requested: request.url.absoluteString)
         }
         var headers: [String: String] = [:]
         for (key, value) in response.allHeaderFields {
@@ -403,13 +404,17 @@ extension DefaultExecutor {
     /// are the app's"), so the default executor speaks the SDK's vocabulary
     /// itself: `network`, its cause projected (§9), as the client rendered it
     /// before. A wrapper that forwards here, to log or route, sees the same.
-    static func typedOutcome(_ error: any Error, isDownload: Bool = false) -> any Error {
+    static func typedOutcome(
+        _ error: any Error, isDownload: Bool = false, apiOrigin: String? = nil, requested: String? = nil
+    ) -> any Error {
         if case .cacheMiss? = error as? BasecampError { return ExecutorError.cacheMiss }
         if isTimeout(error) { return ExecutorError.timedOut }
         // A transport's own typed outcome is already the executor's verdict.
         if error is ExecutorError || error is BasecampError || HTTPClient.isCancellation(error) { return error }
         if isDownload { return HTTPClient.projectedDownloadError(error, message: "Network error") }
-        return BasecampError.network(message: "Network error", cause: HTTPClient.projectedTransportError(error))
+        return BasecampError.network(
+            message: "Network error",
+            cause: HTTPClient.projectedTransportError(error, apiOrigin: apiOrigin, requested: requested))
     }
 
     private static func isTimeout(_ error: any Error) -> Bool {

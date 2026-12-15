@@ -22,7 +22,8 @@ import Foundation
 /// }
 /// ```
 public enum BasecampError: Error, Sendable, LocalizedError {
-    /// Authentication required (HTTP 401).
+    /// Authentication required (HTTP 401), or a credential the SDK refused
+    /// before sending it, which has no status (``httpStatusCode`` is nil).
     case auth(message: String, hint: String?, requestId: String?)
 
     /// Access denied (HTTP 403).
@@ -111,7 +112,9 @@ public enum BasecampError: Error, Sendable, LocalizedError {
     /// The HTTP status code, if applicable.
     public var httpStatusCode: Int? {
         switch self {
-        case .auth: 401
+        // A credential refused before it was sent has no status: nothing
+        // answered it, and it must not read as a 401 to refresh on.
+        case .auth(let message, _, _): message == UnsendableCredential.message ? nil : 401
         case .forbidden: 403
         case .notFound: 404
         case .rateLimit: 429

@@ -356,10 +356,6 @@ func main() {
 var goSDKSkips = map[string]string{
 	"Mixed-case host and explicit default port stay on the mocked origin": "Go runner dials configOverrides.baseUrl directly (its httptest mock has its own origin); origin-interception normalization applies to the respx/WebMock/MSW/MockEngine runners",
 	"Bracketed IPv6 loopback origin stays on the mocked origin":           "Go runner dials configOverrides.baseUrl directly (its httptest mock has its own origin); origin-interception normalization applies to the respx/WebMock/MSW/MockEngine runners",
-	// Typed operations retry in the generated client's own loop
-	// (go/templates/client.tmpl), which does not yet stop at
-	// RetryAfterCeiling; until it does, this case would wait out the day.
-	"GET does not wait out a Retry-After past the ceiling": "the generated client's retry loop (go/templates/client.tmpl) does not yet stop at RetryAfterCeiling; the hand-written loops, DownloadURL hop 1 and the default executor do",
 }
 
 func loadTests(filename string) ([]TestCase, error) {
