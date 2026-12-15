@@ -177,7 +177,7 @@ export class CampfiresService extends BaseService {
             path: { bucketId, campfireId },
           },
         })
-      , options, requestOptions
+      , { maxItems: options?.maxItems }, requestOptions
     );
   }
 

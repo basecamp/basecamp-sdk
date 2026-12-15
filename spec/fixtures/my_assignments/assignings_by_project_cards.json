@@ -1,0 +1,108 @@
+[
+  {
+    "id": 2085958504,
+    "name": "Honcho HQ",
+    "app_url": "https://3.basecamp.com/195539477/buckets/2085958504",
+    "starred": true,
+    "lists": [
+      {
+        "id": 1069480960,
+        "type": "Kanban::NotNowColumn",
+        "title": "Bugs: Not now",
+        "app_url": "https://3.basecamp.com/195539477/buckets/2085958504/card_tables/columns/1069480960",
+        "assignments": [
+          {
+            "id": 1069480961,
+            "app_url": "https://3.basecamp.com/195539477/buckets/2085958504/card_tables/cards/1069480961",
+            "content": "Dark mode for the print view",
+            "starts_on": null,
+            "due_on": null,
+            "bucket": {
+              "id": 2085958504,
+              "name": "Honcho HQ",
+              "app_url": "https://3.basecamp.com/195539477/buckets/2085958504"
+            },
+            "completed": false,
+            "type": "card",
+            "assignees": [
+              {
+                "id": 1049715913,
+                "name": "Victor Cooper",
+                "avatar_url": "https://3.basecampapi.com/195539477/people/BAhpBMlkkT4=--5fe7b70fbee7a7f0e2e1e19df7579e5d880c753d/avatar"
+              }
+            ],
+            "comments_count": 0,
+            "has_description": false,
+            "parent": {
+              "id": 1069480960,
+              "title": "Bugs: Not now",
+              "app_url": "https://3.basecamp.com/195539477/buckets/2085958504/card_tables/columns/1069480960"
+            },
+            "children": []
+          }
+        ]
+      },
+      {
+        "id": 1069480920,
+        "type": "Kanban::Column",
+        "title": "Bugs: In progress",
+        "app_url": "https://3.basecamp.com/195539477/buckets/2085958504/card_tables/columns/1069480920",
+        "assignments": [
+          {
+            "id": 1069480970,
+            "app_url": "https://3.basecamp.com/195539477/buckets/2085958504/card_tables/cards/1069480970",
+            "content": "Rename the billing tab",
+            "starts_on": null,
+            "due_on": null,
+            "bucket": {
+              "id": 2085958504,
+              "name": "Honcho HQ",
+              "app_url": "https://3.basecamp.com/195539477/buckets/2085958504"
+            },
+            "completed": false,
+            "type": "card",
+            "assignees": [],
+            "comments_count": 0,
+            "has_description": false,
+            "parent": {
+              "id": 1069480920,
+              "title": "Bugs: In progress",
+              "app_url": "https://3.basecamp.com/195539477/buckets/2085958504/card_tables/columns/1069480920"
+            },
+            "children": [
+              {
+                "id": 1069480971,
+                "app_url": "https://3.basecamp.com/195539477/buckets/2085958504/card_tables/cards/1069480970#__recording_1069480971",
+                "content": "Update the help pages",
+                "starts_on": null,
+                "due_on": "2026-12-19",
+                "bucket": {
+                  "id": 2085958504,
+                  "name": "Honcho HQ",
+                  "app_url": "https://3.basecamp.com/195539477/buckets/2085958504"
+                },
+                "completed": false,
+                "type": "step",
+                "assignees": [
+                  {
+                    "id": 1049715913,
+                    "name": "Victor Cooper",
+                    "avatar_url": "https://3.basecampapi.com/195539477/people/BAhpBMlkkT4=--5fe7b70fbee7a7f0e2e1e19df7579e5d880c753d/avatar"
+                  }
+                ],
+                "comments_count": 0,
+                "has_description": false,
+                "parent": {
+                  "id": 1069480970,
+                  "title": "Rename the billing tab",
+                  "app_url": "https://3.basecamp.com/195539477/buckets/2085958504/card_tables/cards/1069480970"
+                },
+                "children": []
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

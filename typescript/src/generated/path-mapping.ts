@@ -274,8 +274,13 @@ export const PATH_TO_OPERATION: Record<string, string> = {
   "POST:/{accountId}/recordings/{recordingId}/events/{eventId}/boosts.json": "CreateEventBoost",
 
   // My Profile
+  "GET:/{accountId}/my/assignings/buckets.json": "ListMyAssigningsByProject",
+  "GET:/{accountId}/my/assignings/completed.json": "ListMyCompletedAssignings",
+  "GET:/{accountId}/my/assignings/overdue.json": "ListMyOverdueAssignings",
   "GET:/{accountId}/my/assignments.json": "GetMyAssignments",
+  "GET:/{accountId}/my/assignments/buckets.json": "ListMyAssignmentsByProject",
   "GET:/{accountId}/my/assignments/completed.json": "GetMyCompletedAssignments",
+  "GET:/{accountId}/my/assignments/completed.json?page=1": "ListMyCompletedAssignments",
   "GET:/{accountId}/my/assignments/due.json": "GetMyDueAssignments",
   "DELETE:/{accountId}/my/avatar.json": "DeleteMyAvatar",
   "PUT:/{accountId}/my/avatar.json": "UpdateMyAvatar",
@@ -357,5 +362,6 @@ export const PATH_TO_OPERATION: Record<string, string> = {
  * query and is never one of these.
  */
 export const LITERAL_QUERY_PATHS: ReadonlySet<string> = new Set([
+  "/my/assignments/completed.json?page=1",
   "/todolists/{todolistId}/groups/{groupId}.json?ungroup=true",
 ]);

@@ -1,6 +1,7 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
 import BasecampSDKCore
+import BasecampSharedRecordingType
 
 public struct MyAssignment: Codable, Sendable {
     public let id: Int

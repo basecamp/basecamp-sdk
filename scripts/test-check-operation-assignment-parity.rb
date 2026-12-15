@@ -772,6 +772,17 @@ out, status = with_root(reassign: everywhere, reassign_async: everywhere)
 expect_pass(failures, "13. a new service all six SDKs agree on is not this gate's business",
             out, status)
 
+# --- 14. Two operations on one path -----------------------------------------------
+#
+# completed.json and completed.json?page=1 are two operations, and the query is
+# all that separates them. Dropping it would fold the pair into one key, and one
+# SDK's missing operation would hide behind the other.
+
+out, status = with_root(omit: { "ruby" => ["ListMyCompletedAssignments"] })
+expect_fail_without(failures, "14. an operation told apart by its literal query is still missed", out, status,
+                    "ruby never emits ListMyCompletedAssignments",
+                    "ruby never emits GetMyCompletedAssignments")
+
 # --- Report --------------------------------------------------------------------
 
 puts

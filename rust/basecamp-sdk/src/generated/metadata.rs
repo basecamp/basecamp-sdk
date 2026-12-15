@@ -629,12 +629,27 @@ pub static LIST_MESSAGE_TYPES: OperationMetadata = OperationMetadata { operation
 /// `ListMessages`.
 #[rustfmt::skip]
 pub static LIST_MESSAGES: OperationMetadata = OperationMetadata { operation: "ListMessages", idempotent: false, readonly: true, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
+/// `ListMyAssigningsByProject`.
+#[rustfmt::skip]
+pub static LIST_MY_ASSIGNINGS_BY_PROJECT: OperationMetadata = OperationMetadata { operation: "ListMyAssigningsByProject", idempotent: false, readonly: true, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
+/// `ListMyAssignmentsByProject`.
+#[rustfmt::skip]
+pub static LIST_MY_ASSIGNMENTS_BY_PROJECT: OperationMetadata = OperationMetadata { operation: "ListMyAssignmentsByProject", idempotent: false, readonly: true, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
 /// `ListMyBookmarks`.
 #[rustfmt::skip]
 pub static LIST_MY_BOOKMARKS: OperationMetadata = OperationMetadata { operation: "ListMyBookmarks", idempotent: false, readonly: true, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
+/// `ListMyCompletedAssignings`.
+#[rustfmt::skip]
+pub static LIST_MY_COMPLETED_ASSIGNINGS: OperationMetadata = OperationMetadata { operation: "ListMyCompletedAssignings", idempotent: false, readonly: true, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
+/// `ListMyCompletedAssignments`.
+#[rustfmt::skip]
+pub static LIST_MY_COMPLETED_ASSIGNMENTS: OperationMetadata = OperationMetadata { operation: "ListMyCompletedAssignments", idempotent: false, readonly: true, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
 /// `ListMyDrafts`.
 #[rustfmt::skip]
 pub static LIST_MY_DRAFTS: OperationMetadata = OperationMetadata { operation: "ListMyDrafts", idempotent: false, readonly: true, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
+/// `ListMyOverdueAssignings`.
+#[rustfmt::skip]
+pub static LIST_MY_OVERDUE_ASSIGNINGS: OperationMetadata = OperationMetadata { operation: "ListMyOverdueAssignings", idempotent: false, readonly: true, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
 /// `ListPeople`.
 #[rustfmt::skip]
 pub static LIST_PEOPLE: OperationMetadata = OperationMetadata { operation: "ListPeople", idempotent: false, readonly: true, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
@@ -1197,8 +1212,13 @@ pub static OPERATIONS: &[&OperationMetadata] = &[
     &LIST_LINEUP_MARKERS,
     &LIST_MESSAGE_TYPES,
     &LIST_MESSAGES,
+    &LIST_MY_ASSIGNINGS_BY_PROJECT,
+    &LIST_MY_ASSIGNMENTS_BY_PROJECT,
     &LIST_MY_BOOKMARKS,
+    &LIST_MY_COMPLETED_ASSIGNINGS,
+    &LIST_MY_COMPLETED_ASSIGNMENTS,
     &LIST_MY_DRAFTS,
+    &LIST_MY_OVERDUE_ASSIGNINGS,
     &LIST_PEOPLE,
     &LIST_PING_AUTOCOMPLETABLES,
     &LIST_PINGABLE_PEOPLE,

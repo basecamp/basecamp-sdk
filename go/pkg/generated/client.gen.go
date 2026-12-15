@@ -3638,11 +3638,26 @@ type ListMessageTypesResponseContent = []MessageType
 // ListMessagesResponseContent defines model for ListMessagesResponseContent.
 type ListMessagesResponseContent = []Message
 
+// ListMyAssigningsByProjectResponseContent defines model for ListMyAssigningsByProjectResponseContent.
+type ListMyAssigningsByProjectResponseContent = []MyAssignmentProject
+
+// ListMyAssignmentsByProjectResponseContent defines model for ListMyAssignmentsByProjectResponseContent.
+type ListMyAssignmentsByProjectResponseContent = []MyAssignmentProject
+
 // ListMyBookmarksResponseContent defines model for ListMyBookmarksResponseContent.
 type ListMyBookmarksResponseContent = []Bookmark
 
+// ListMyCompletedAssigningsResponseContent defines model for ListMyCompletedAssigningsResponseContent.
+type ListMyCompletedAssigningsResponseContent = []MyAssignment
+
+// ListMyCompletedAssignmentsResponseContent defines model for ListMyCompletedAssignmentsResponseContent.
+type ListMyCompletedAssignmentsResponseContent = []MyAssignment
+
 // ListMyDraftsResponseContent defines model for ListMyDraftsResponseContent.
 type ListMyDraftsResponseContent = []Draft
+
+// ListMyOverdueAssigningsResponseContent defines model for ListMyOverdueAssigningsResponseContent.
+type ListMyOverdueAssigningsResponseContent = []MyAssignment
 
 // ListPeopleResponseContent defines model for ListPeopleResponseContent.
 type ListPeopleResponseContent = []Person
@@ -3894,6 +3909,38 @@ type MyAssignmentParent struct {
 	AppUrl *string `json:"app_url,omitempty"`
 	Id     int64   `json:"id"`
 	Title  *string `json:"title,omitempty"`
+}
+
+// MyAssignmentProject One project's slice of a by-project assignment list. The same project can
+// come again at the start of the next page with the rest of its lists; merge
+// by `id`. Every key is emitted unconditionally, so all are required.
+type MyAssignmentProject struct {
+	AppUrl string                    `json:"app_url"`
+	Id     int64                     `json:"id"`
+	Lists  []MyAssignmentProjectList `json:"lists"`
+	Name   string                    `json:"name"`
+
+	// Starred Whether the current user starred the project. Always false for an agent.
+	Starred bool `json:"starred"`
+}
+
+// MyAssignmentProjectList One list's slice of a project's assignments. The same list can come again
+// at the start of the next page with the rest of its assignments; merge by
+// `id`, not by `title`.
+type MyAssignmentProjectList struct {
+	AppUrl      string         `json:"app_url"`
+	Assignments []MyAssignment `json:"assignments"`
+	Id          int64          `json:"id"`
+
+	// Title The heading My Tasks shows: `List`, `List: Group` or
+	// `Card table: Column`.
+	Title string `json:"title"`
+
+	// Type What `id` is: `Todolist` for a to-do list or a group in one, `Todoset`
+	// for to-dos outside any list, `Kanban::Triage`, `Kanban::NotNowColumn`,
+	// `Kanban::Column` or `Kanban::DoneColumn` for a card table column, or
+	// `Kanban::OnHold` for a column's on hold section.
+	Type RecordingType `json:"type"`
 }
 
 // MyNote The per-user notebook note (wire type Notebook::Note). Before the first
@@ -7992,6 +8039,12 @@ type GetEverythingMessagesParams struct {
 	Page *int32 `form:"page,omitempty" json:"page,omitempty"`
 }
 
+// ListMyCompletedAssigningsParams defines parameters for ListMyCompletedAssignings.
+type ListMyCompletedAssigningsParams struct {
+	// Page Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+	Page *int32 `form:"page,omitempty" json:"page,omitempty"`
+}
+
 // GetMyDueAssignmentsParams defines parameters for GetMyDueAssignments.
 type GetMyDueAssignmentsParams struct {
 	// Scope Filter by due date range: overdue, due_today, due_tomorrow,
@@ -9873,11 +9926,26 @@ type ClientInterface interface {
 
 	UpdateMessage(ctx context.Context, accountId string, messageId int64, body UpdateMessageJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListMyAssigningsByProject request
+	ListMyAssigningsByProject(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListMyCompletedAssignings request
+	ListMyCompletedAssignings(ctx context.Context, accountId string, params *ListMyCompletedAssigningsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListMyOverdueAssignings request
+	ListMyOverdueAssignings(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetMyAssignments request
 	GetMyAssignments(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListMyAssignmentsByProject request
+	ListMyAssignmentsByProject(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetMyCompletedAssignments request
 	GetMyCompletedAssignments(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListMyCompletedAssignments request
+	ListMyCompletedAssignments(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetMyDueAssignments request
 	GetMyDueAssignments(ctx context.Context, accountId string, params *GetMyDueAssignmentsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -12671,6 +12739,36 @@ func (c *Client) UpdateMessage(ctx context.Context, accountId string, messageId 
 
 }
 
+// ListMyAssigningsByProject is marked as idempotent and will be retried on transient failures.
+
+func (c *Client) ListMyAssigningsByProject(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewListMyAssigningsByProjectRequest(c.Server, accountId)
+	}, true, "ListMyAssigningsByProject", reqEditors...)
+
+}
+
+// ListMyCompletedAssignings is marked as idempotent and will be retried on transient failures.
+
+func (c *Client) ListMyCompletedAssignings(ctx context.Context, accountId string, params *ListMyCompletedAssigningsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewListMyCompletedAssigningsRequest(c.Server, accountId, params)
+	}, true, "ListMyCompletedAssignings", reqEditors...)
+
+}
+
+// ListMyOverdueAssignings is marked as idempotent and will be retried on transient failures.
+
+func (c *Client) ListMyOverdueAssignings(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewListMyOverdueAssigningsRequest(c.Server, accountId)
+	}, true, "ListMyOverdueAssignings", reqEditors...)
+
+}
+
 // GetMyAssignments is marked as idempotent and will be retried on transient failures.
 
 func (c *Client) GetMyAssignments(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -12681,6 +12779,16 @@ func (c *Client) GetMyAssignments(ctx context.Context, accountId string, reqEdit
 
 }
 
+// ListMyAssignmentsByProject is marked as idempotent and will be retried on transient failures.
+
+func (c *Client) ListMyAssignmentsByProject(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewListMyAssignmentsByProjectRequest(c.Server, accountId)
+	}, true, "ListMyAssignmentsByProject", reqEditors...)
+
+}
+
 // GetMyCompletedAssignments is marked as idempotent and will be retried on transient failures.
 
 func (c *Client) GetMyCompletedAssignments(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -12688,6 +12796,16 @@ func (c *Client) GetMyCompletedAssignments(ctx context.Context, accountId string
 	return c.doWithRetry(ctx, func() (*http.Request, error) {
 		return NewGetMyCompletedAssignmentsRequest(c.Server, accountId)
 	}, true, "GetMyCompletedAssignments", reqEditors...)
+
+}
+
+// ListMyCompletedAssignments is marked as idempotent and will be retried on transient failures.
+
+func (c *Client) ListMyCompletedAssignments(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewListMyCompletedAssignmentsRequest(c.Server, accountId)
+	}, true, "ListMyCompletedAssignments", reqEditors...)
 
 }
 
@@ -22877,6 +22995,130 @@ func NewUpdateMessageRequestWithBody(server string, accountId string, messageId 
 	return req, nil
 }
 
+// NewListMyAssigningsByProjectRequest generates requests for ListMyAssigningsByProject
+func NewListMyAssigningsByProjectRequest(server string, accountId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "accountId", runtime.ParamLocationPath, accountId)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/%s/my/assignings/buckets.json", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewListMyCompletedAssigningsRequest generates requests for ListMyCompletedAssignings
+func NewListMyCompletedAssigningsRequest(server string, accountId string, params *ListMyCompletedAssigningsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "accountId", runtime.ParamLocationPath, accountId)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/%s/my/assignings/completed.json", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		queryValues := queryURL.Query()
+
+		if params.Page != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "page", runtime.ParamLocationQuery, *params.Page); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		queryURL.RawQuery = queryValues.Encode()
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewListMyOverdueAssigningsRequest generates requests for ListMyOverdueAssignings
+func NewListMyOverdueAssigningsRequest(server string, accountId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "accountId", runtime.ParamLocationPath, accountId)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/%s/my/assignings/overdue.json", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewGetMyAssignmentsRequest generates requests for GetMyAssignments
 func NewGetMyAssignmentsRequest(server string, accountId string) (*http.Request, error) {
 	var err error
@@ -22911,6 +23153,40 @@ func NewGetMyAssignmentsRequest(server string, accountId string) (*http.Request,
 	return req, nil
 }
 
+// NewListMyAssignmentsByProjectRequest generates requests for ListMyAssignmentsByProject
+func NewListMyAssignmentsByProjectRequest(server string, accountId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "accountId", runtime.ParamLocationPath, accountId)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/%s/my/assignments/buckets.json", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewGetMyCompletedAssignmentsRequest generates requests for GetMyCompletedAssignments
 func NewGetMyCompletedAssignmentsRequest(server string, accountId string) (*http.Request, error) {
 	var err error
@@ -22928,6 +23204,40 @@ func NewGetMyCompletedAssignmentsRequest(server string, accountId string) (*http
 	}
 
 	operationPath := fmt.Sprintf("/%s/my/assignments/completed.json", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewListMyCompletedAssignmentsRequest generates requests for ListMyCompletedAssignments
+func NewListMyCompletedAssignmentsRequest(server string, accountId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "accountId", runtime.ParamLocationPath, accountId)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/%s/my/assignments/completed.json?page=1", pathParam0)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -33830,8 +34140,13 @@ var operationMetadata = map[string]OperationMetadata{
 	"GetEverythingMessages":              {Idempotent: true, HasSensitiveParams: false},
 	"GetMessage":                         {Idempotent: true, HasSensitiveParams: false},
 	"UpdateMessage":                      {Idempotent: true, HasSensitiveParams: false},
+	"ListMyAssigningsByProject":          {Idempotent: true, HasSensitiveParams: false},
+	"ListMyCompletedAssignings":          {Idempotent: true, HasSensitiveParams: false},
+	"ListMyOverdueAssignings":            {Idempotent: true, HasSensitiveParams: false},
 	"GetMyAssignments":                   {Idempotent: true, HasSensitiveParams: false},
+	"ListMyAssignmentsByProject":         {Idempotent: true, HasSensitiveParams: false},
 	"GetMyCompletedAssignments":          {Idempotent: true, HasSensitiveParams: false},
+	"ListMyCompletedAssignments":         {Idempotent: true, HasSensitiveParams: false},
 	"GetMyDueAssignments":                {Idempotent: true, HasSensitiveParams: false},
 	"DeleteMyAvatar":                     {Idempotent: true, HasSensitiveParams: false},
 	"UpdateMyAvatar":                     {Idempotent: true, HasSensitiveParams: false},
@@ -34166,8 +34481,13 @@ var operationRetryMax = map[string]int{
 	"GetEverythingMessages":              3,
 	"GetMessage":                         3,
 	"UpdateMessage":                      3,
+	"ListMyAssigningsByProject":          3,
+	"ListMyCompletedAssignings":          3,
+	"ListMyOverdueAssignings":            3,
 	"GetMyAssignments":                   3,
+	"ListMyAssignmentsByProject":         3,
 	"GetMyCompletedAssignments":          3,
+	"ListMyCompletedAssignments":         3,
 	"GetMyDueAssignments":                3,
 	"DeleteMyAvatar":                     2,
 	"UpdateMyAvatar":                     2,
@@ -34500,8 +34820,13 @@ var operationRetryOn = map[string][]int{
 	"GetEverythingMessages":              {429, 503},
 	"GetMessage":                         {429, 503},
 	"UpdateMessage":                      {429, 503},
+	"ListMyAssigningsByProject":          {429, 503},
+	"ListMyCompletedAssignings":          {429, 503},
+	"ListMyOverdueAssignings":            {429, 503},
 	"GetMyAssignments":                   {429, 503},
+	"ListMyAssignmentsByProject":         {429, 503},
 	"GetMyCompletedAssignments":          {429, 503},
+	"ListMyCompletedAssignments":         {429, 503},
 	"GetMyDueAssignments":                {429, 503},
 	"DeleteMyAvatar":                     {429, 503},
 	"UpdateMyAvatar":                     {429, 503},
@@ -34836,8 +35161,13 @@ var operationRetryDelay = map[string]struct {
 	"GetEverythingMessages":              {baseDelayMs: 1000, backoff: "exponential"},
 	"GetMessage":                         {baseDelayMs: 1000, backoff: "exponential"},
 	"UpdateMessage":                      {baseDelayMs: 1000, backoff: "exponential"},
+	"ListMyAssigningsByProject":          {baseDelayMs: 1000, backoff: "exponential"},
+	"ListMyCompletedAssignings":          {baseDelayMs: 1000, backoff: "exponential"},
+	"ListMyOverdueAssignings":            {baseDelayMs: 1000, backoff: "exponential"},
 	"GetMyAssignments":                   {baseDelayMs: 1000, backoff: "exponential"},
+	"ListMyAssignmentsByProject":         {baseDelayMs: 1000, backoff: "exponential"},
 	"GetMyCompletedAssignments":          {baseDelayMs: 1000, backoff: "exponential"},
+	"ListMyCompletedAssignments":         {baseDelayMs: 1000, backoff: "exponential"},
 	"GetMyDueAssignments":                {baseDelayMs: 1000, backoff: "exponential"},
 	"DeleteMyAvatar":                     {baseDelayMs: 1000, backoff: "exponential"},
 	"UpdateMyAvatar":                     {baseDelayMs: 1000, backoff: "exponential"},
@@ -36796,11 +37126,26 @@ type ClientWithResponsesInterface interface {
 
 	UpdateMessageWithResponse(ctx context.Context, accountId string, messageId int64, body UpdateMessageJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateMessageResponse, error)
 
+	// ListMyAssigningsByProjectWithResponse request
+	ListMyAssigningsByProjectWithResponse(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*ListMyAssigningsByProjectResponse, error)
+
+	// ListMyCompletedAssigningsWithResponse request
+	ListMyCompletedAssigningsWithResponse(ctx context.Context, accountId string, params *ListMyCompletedAssigningsParams, reqEditors ...RequestEditorFn) (*ListMyCompletedAssigningsResponse, error)
+
+	// ListMyOverdueAssigningsWithResponse request
+	ListMyOverdueAssigningsWithResponse(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*ListMyOverdueAssigningsResponse, error)
+
 	// GetMyAssignmentsWithResponse request
 	GetMyAssignmentsWithResponse(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*GetMyAssignmentsResponse, error)
 
+	// ListMyAssignmentsByProjectWithResponse request
+	ListMyAssignmentsByProjectWithResponse(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*ListMyAssignmentsByProjectResponse, error)
+
 	// GetMyCompletedAssignmentsWithResponse request
 	GetMyCompletedAssignmentsWithResponse(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*GetMyCompletedAssignmentsResponse, error)
+
+	// ListMyCompletedAssignmentsWithResponse request
+	ListMyCompletedAssignmentsWithResponse(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*ListMyCompletedAssignmentsResponse, error)
 
 	// GetMyDueAssignmentsWithResponse request
 	GetMyDueAssignmentsWithResponse(ctx context.Context, accountId string, params *GetMyDueAssignmentsParams, reqEditors ...RequestEditorFn) (*GetMyDueAssignmentsResponse, error)
@@ -42167,6 +42512,108 @@ func (r UpdateMessageResponse) ContentType() string {
 	return ""
 }
 
+type ListMyAssigningsByProjectResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *ListMyAssigningsByProjectResponseContent
+	JSON401      *UnauthorizedErrorResponseContent
+	JSON403      *ForbiddenErrorResponseContent
+	JSON429      *RateLimitErrorResponseContent
+	JSON500      *InternalServerErrorResponseContent
+}
+
+// Status returns HTTPResponse.Status
+func (r ListMyAssigningsByProjectResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListMyAssigningsByProjectResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListMyAssigningsByProjectResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListMyCompletedAssigningsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *ListMyCompletedAssigningsResponseContent
+	JSON401      *UnauthorizedErrorResponseContent
+	JSON403      *ForbiddenErrorResponseContent
+	JSON429      *RateLimitErrorResponseContent
+	JSON500      *InternalServerErrorResponseContent
+}
+
+// Status returns HTTPResponse.Status
+func (r ListMyCompletedAssigningsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListMyCompletedAssigningsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListMyCompletedAssigningsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListMyOverdueAssigningsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *ListMyOverdueAssigningsResponseContent
+	JSON401      *UnauthorizedErrorResponseContent
+	JSON403      *ForbiddenErrorResponseContent
+	JSON429      *RateLimitErrorResponseContent
+	JSON500      *InternalServerErrorResponseContent
+}
+
+// Status returns HTTPResponse.Status
+func (r ListMyOverdueAssigningsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListMyOverdueAssigningsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListMyOverdueAssigningsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetMyAssignmentsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -42200,6 +42647,40 @@ func (r GetMyAssignmentsResponse) ContentType() string {
 	return ""
 }
 
+type ListMyAssignmentsByProjectResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *ListMyAssignmentsByProjectResponseContent
+	JSON401      *UnauthorizedErrorResponseContent
+	JSON403      *ForbiddenErrorResponseContent
+	JSON429      *RateLimitErrorResponseContent
+	JSON500      *InternalServerErrorResponseContent
+}
+
+// Status returns HTTPResponse.Status
+func (r ListMyAssignmentsByProjectResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListMyAssignmentsByProjectResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListMyAssignmentsByProjectResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetMyCompletedAssignmentsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -42227,6 +42708,40 @@ func (r GetMyCompletedAssignmentsResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r GetMyCompletedAssignmentsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListMyCompletedAssignmentsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *ListMyCompletedAssignmentsResponseContent
+	JSON401      *UnauthorizedErrorResponseContent
+	JSON403      *ForbiddenErrorResponseContent
+	JSON429      *RateLimitErrorResponseContent
+	JSON500      *InternalServerErrorResponseContent
+}
+
+// Status returns HTTPResponse.Status
+func (r ListMyCompletedAssignmentsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListMyCompletedAssignmentsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListMyCompletedAssignmentsResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -50383,6 +50898,33 @@ func (c *ClientWithResponses) UpdateMessageWithResponse(ctx context.Context, acc
 	return ParseUpdateMessageResponse(rsp)
 }
 
+// ListMyAssigningsByProjectWithResponse request returning *ListMyAssigningsByProjectResponse
+func (c *ClientWithResponses) ListMyAssigningsByProjectWithResponse(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*ListMyAssigningsByProjectResponse, error) {
+	rsp, err := c.ListMyAssigningsByProject(ctx, accountId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListMyAssigningsByProjectResponse(rsp)
+}
+
+// ListMyCompletedAssigningsWithResponse request returning *ListMyCompletedAssigningsResponse
+func (c *ClientWithResponses) ListMyCompletedAssigningsWithResponse(ctx context.Context, accountId string, params *ListMyCompletedAssigningsParams, reqEditors ...RequestEditorFn) (*ListMyCompletedAssigningsResponse, error) {
+	rsp, err := c.ListMyCompletedAssignings(ctx, accountId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListMyCompletedAssigningsResponse(rsp)
+}
+
+// ListMyOverdueAssigningsWithResponse request returning *ListMyOverdueAssigningsResponse
+func (c *ClientWithResponses) ListMyOverdueAssigningsWithResponse(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*ListMyOverdueAssigningsResponse, error) {
+	rsp, err := c.ListMyOverdueAssignings(ctx, accountId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListMyOverdueAssigningsResponse(rsp)
+}
+
 // GetMyAssignmentsWithResponse request returning *GetMyAssignmentsResponse
 func (c *ClientWithResponses) GetMyAssignmentsWithResponse(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*GetMyAssignmentsResponse, error) {
 	rsp, err := c.GetMyAssignments(ctx, accountId, reqEditors...)
@@ -50392,6 +50934,15 @@ func (c *ClientWithResponses) GetMyAssignmentsWithResponse(ctx context.Context, 
 	return ParseGetMyAssignmentsResponse(rsp)
 }
 
+// ListMyAssignmentsByProjectWithResponse request returning *ListMyAssignmentsByProjectResponse
+func (c *ClientWithResponses) ListMyAssignmentsByProjectWithResponse(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*ListMyAssignmentsByProjectResponse, error) {
+	rsp, err := c.ListMyAssignmentsByProject(ctx, accountId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListMyAssignmentsByProjectResponse(rsp)
+}
+
 // GetMyCompletedAssignmentsWithResponse request returning *GetMyCompletedAssignmentsResponse
 func (c *ClientWithResponses) GetMyCompletedAssignmentsWithResponse(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*GetMyCompletedAssignmentsResponse, error) {
 	rsp, err := c.GetMyCompletedAssignments(ctx, accountId, reqEditors...)
@@ -50399,6 +50950,15 @@ func (c *ClientWithResponses) GetMyCompletedAssignmentsWithResponse(ctx context.
 		return nil, err
 	}
 	return ParseGetMyCompletedAssignmentsResponse(rsp)
+}
+
+// ListMyCompletedAssignmentsWithResponse request returning *ListMyCompletedAssignmentsResponse
+func (c *ClientWithResponses) ListMyCompletedAssignmentsWithResponse(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*ListMyCompletedAssignmentsResponse, error) {
+	rsp, err := c.ListMyCompletedAssignments(ctx, accountId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListMyCompletedAssignmentsResponse(rsp)
 }
 
 // GetMyDueAssignmentsWithResponse request returning *GetMyDueAssignmentsResponse
@@ -59922,6 +60482,156 @@ func ParseUpdateMessageResponse(rsp *http.Response) (*UpdateMessageResponse, err
 	return response, nil
 }
 
+// ParseListMyAssigningsByProjectResponse parses an HTTP response from a ListMyAssigningsByProjectWithResponse call
+func ParseListMyAssigningsByProjectResponse(rsp *http.Response) (*ListMyAssigningsByProjectResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListMyAssigningsByProjectResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ListMyAssigningsByProjectResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON401 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ForbiddenErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON403 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest RateLimitErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON429 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest InternalServerErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON500 = &dest
+		}
+
+	}
+
+	return response, nil
+}
+
+// ParseListMyCompletedAssigningsResponse parses an HTTP response from a ListMyCompletedAssigningsWithResponse call
+func ParseListMyCompletedAssigningsResponse(rsp *http.Response) (*ListMyCompletedAssigningsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListMyCompletedAssigningsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ListMyCompletedAssigningsResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON401 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ForbiddenErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON403 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest RateLimitErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON429 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest InternalServerErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON500 = &dest
+		}
+
+	}
+
+	return response, nil
+}
+
+// ParseListMyOverdueAssigningsResponse parses an HTTP response from a ListMyOverdueAssigningsWithResponse call
+func ParseListMyOverdueAssigningsResponse(rsp *http.Response) (*ListMyOverdueAssigningsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListMyOverdueAssigningsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ListMyOverdueAssigningsResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON401 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ForbiddenErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON403 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest RateLimitErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON429 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest InternalServerErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON500 = &dest
+		}
+
+	}
+
+	return response, nil
+}
+
 // ParseGetMyAssignmentsResponse parses an HTTP response from a GetMyAssignmentsWithResponse call
 func ParseGetMyAssignmentsResponse(rsp *http.Response) (*GetMyAssignmentsResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -59966,6 +60676,56 @@ func ParseGetMyAssignmentsResponse(rsp *http.Response) (*GetMyAssignmentsRespons
 	return response, nil
 }
 
+// ParseListMyAssignmentsByProjectResponse parses an HTTP response from a ListMyAssignmentsByProjectWithResponse call
+func ParseListMyAssignmentsByProjectResponse(rsp *http.Response) (*ListMyAssignmentsByProjectResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListMyAssignmentsByProjectResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ListMyAssignmentsByProjectResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON401 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ForbiddenErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON403 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest RateLimitErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON429 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest InternalServerErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON500 = &dest
+		}
+
+	}
+
+	return response, nil
+}
+
 // ParseGetMyCompletedAssignmentsResponse parses an HTTP response from a GetMyCompletedAssignmentsWithResponse call
 func ParseGetMyCompletedAssignmentsResponse(rsp *http.Response) (*GetMyCompletedAssignmentsResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -59997,6 +60757,56 @@ func ParseGetMyCompletedAssignmentsResponse(rsp *http.Response) (*GetMyCompleted
 		var dest ForbiddenErrorResponseContent
 		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
 			response.JSON403 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest InternalServerErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON500 = &dest
+		}
+
+	}
+
+	return response, nil
+}
+
+// ParseListMyCompletedAssignmentsResponse parses an HTTP response from a ListMyCompletedAssignmentsWithResponse call
+func ParseListMyCompletedAssignmentsResponse(rsp *http.Response) (*ListMyCompletedAssignmentsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListMyCompletedAssignmentsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ListMyCompletedAssignmentsResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON401 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ForbiddenErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON403 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest RateLimitErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON429 = &dest
 		}
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:

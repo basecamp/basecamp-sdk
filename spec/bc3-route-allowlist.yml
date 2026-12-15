@@ -291,6 +291,48 @@ sdk_routes_absent_from_bc3_docs:
       test/api/projects/directories_controller_api_test.rb covers it. doc/api
       has no directory section.
 
+  # Served only by two open BC3 PRs: #14782 (read at 2c73ae8b) and #14807, stacked
+  # on it (read at f9db4e73). Both document what they add, so these entries go
+  # stale at the repin past their merges, and the gate will say so. The fifth
+  # operation they allow, ListMyCompletedAssignments, needs no entry: it reads
+  # the documented GET /my/assignments/completed. Registered in
+  # spec/api-gaps/my-tasks-by-project.md.
+  - method: GET
+    path: /my/assignments/buckets
+    reason: >-
+      ListMyAssignmentsByProject. BC3 #14782 adds serves_api_requests to
+      My::Assignments::BucketsController and
+      app/views/api/my/assignments/buckets/index.json.jbuilder, documents the
+      route in doc/api/sections/my_assignments.md, and covers it in
+      test/api/my/assignments/buckets_controller_api_test.rb. Delete this entry
+      at the repin that absorbs #14782.
+
+  - method: GET
+    path: /my/assignings/buckets
+    reason: >-
+      ListMyAssigningsByProject. BC3 #14807 serves My::Assignings::BucketsController
+      on the API host with the view #14782 adds, documents it in
+      my_assignments.md, and covers it in
+      test/api/my/assignings/buckets_controller_api_test.rb. Delete this entry at
+      the repin that absorbs #14807.
+
+  - method: GET
+    path: /my/assignings/overdue
+    reason: >-
+      ListMyOverdueAssignings. BC3 #14807 adds the route and
+      My::Assignings::OverdueController, documents it in my_assignments.md, and
+      covers it in test/api/my/assignings/overdue_controller_api_test.rb. Delete
+      this entry at the repin that absorbs #14807.
+
+  - method: GET
+    path: /my/assignings/completed
+    reason: >-
+      ListMyCompletedAssignings. BC3 #14807 serves
+      My::Assignings::CompletedController on the API host, documents it in
+      my_assignments.md, and covers it in
+      test/api/my/assignings/completed_controller_api_test.rb. Delete this entry
+      at the repin that absorbs #14807.
+
   # Served only by BC3 #14803 (branch sdk-internal-endpoints), merged 2026-12-05 as
   # b3bce3c1, after the revision spec/api-provenance.json pins. Its doc/api
   # documents all but the two navigation reads; these entries go stale at the

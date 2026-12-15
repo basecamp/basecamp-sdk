@@ -2,6 +2,7 @@
 import Foundation
 import BasecampSDKCore
 import BasecampSharedRecordingBucket
+import BasecampSharedRecordingType
 
 public struct RecordingParent: Codable, Sendable {
     public let appUrl: String

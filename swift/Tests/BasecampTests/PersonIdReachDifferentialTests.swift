@@ -185,6 +185,8 @@ final class PersonIdReachDifferentialTests: XCTestCase {
         ("MyAssignmentAssignee", Basecamp.MyAssignmentAssignee.self),
         ("MyAssignmentBucket", Basecamp.MyAssignmentBucket.self),
         ("MyAssignmentParent", Basecamp.MyAssignmentParent.self),
+        ("MyAssignmentProject", Basecamp.MyAssignmentProject.self),
+        ("MyAssignmentProjectList", Basecamp.MyAssignmentProjectList.self),
         ("MyNote", Basecamp.MyNote.self),
         ("MyNoteAttributes", Basecamp.MyNoteAttributes.self),
         ("NotificationSettings", Basecamp.NotificationSettings.self),

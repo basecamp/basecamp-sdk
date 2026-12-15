@@ -1,0 +1,260 @@
+[
+  {
+    "id": 2085958504,
+    "name": "Honcho HQ",
+    "app_url": "https://3.basecamp.com/195539477/buckets/2085958504",
+    "starred": true,
+    "lists": [
+      {
+        "id": 1069480910,
+        "type": "Kanban::Triage",
+        "title": "Bugs: Triage",
+        "app_url": "https://3.basecamp.com/195539477/buckets/2085958504/card_tables/columns/1069480910",
+        "assignments": [
+          {
+            "id": 1069480911,
+            "app_url": "https://3.basecamp.com/195539477/buckets/2085958504/card_tables/cards/1069480911",
+            "content": "Signup page times out on Safari",
+            "starts_on": null,
+            "due_on": null,
+            "bucket": {
+              "id": 2085958504,
+              "name": "Honcho HQ",
+              "app_url": "https://3.basecamp.com/195539477/buckets/2085958504"
+            },
+            "completed": false,
+            "type": "card",
+            "assignees": [
+              {
+                "id": 1049715938,
+                "name": "Annie Bryan",
+                "avatar_url": "https://3.basecampapi.com/195539477/people/BAhpBOJkkT4=--732a71fbd28ec10d9bf4466abd3588a8bea40bdb/avatar"
+              }
+            ],
+            "comments_count": 0,
+            "has_description": true,
+            "parent": {
+              "id": 1069480910,
+              "title": "Bugs: Triage",
+              "app_url": "https://3.basecamp.com/195539477/buckets/2085958504/card_tables/columns/1069480910"
+            },
+            "children": []
+          }
+        ]
+      },
+      {
+        "id": 1069480920,
+        "type": "Kanban::Column",
+        "title": "Bugs: In progress",
+        "app_url": "https://3.basecamp.com/195539477/buckets/2085958504/card_tables/columns/1069480920",
+        "assignments": [
+          {
+            "id": 1069480921,
+            "app_url": "https://3.basecamp.com/195539477/buckets/2085958504/card_tables/cards/1069480921",
+            "content": "Exports drop the last row",
+            "starts_on": null,
+            "due_on": "2026-12-18",
+            "bucket": {
+              "id": 2085958504,
+              "name": "Honcho HQ",
+              "app_url": "https://3.basecamp.com/195539477/buckets/2085958504"
+            },
+            "completed": false,
+            "type": "card",
+            "assignees": [
+              {
+                "id": 1049715938,
+                "name": "Annie Bryan",
+                "avatar_url": "https://3.basecampapi.com/195539477/people/BAhpBOJkkT4=--732a71fbd28ec10d9bf4466abd3588a8bea40bdb/avatar"
+              },
+              {
+                "id": 1049715913,
+                "name": "Victor Cooper",
+                "avatar_url": "https://3.basecampapi.com/195539477/people/BAhpBMlkkT4=--5fe7b70fbee7a7f0e2e1e19df7579e5d880c753d/avatar"
+              }
+            ],
+            "comments_count": 2,
+            "has_description": false,
+            "parent": {
+              "id": 1069480920,
+              "title": "Bugs: In progress",
+              "app_url": "https://3.basecamp.com/195539477/buckets/2085958504/card_tables/columns/1069480920"
+            },
+            "children": [
+              {
+                "id": 1069480922,
+                "app_url": "https://3.basecamp.com/195539477/buckets/2085958504/card_tables/cards/1069480921#__recording_1069480922",
+                "content": "Write a failing test",
+                "starts_on": null,
+                "due_on": "2026-12-16",
+                "bucket": {
+                  "id": 2085958504,
+                  "name": "Honcho HQ",
+                  "app_url": "https://3.basecamp.com/195539477/buckets/2085958504"
+                },
+                "completed": false,
+                "type": "step",
+                "assignees": [
+                  {
+                    "id": 1049715938,
+                    "name": "Annie Bryan",
+                    "avatar_url": "https://3.basecampapi.com/195539477/people/BAhpBOJkkT4=--732a71fbd28ec10d9bf4466abd3588a8bea40bdb/avatar"
+                  }
+                ],
+                "comments_count": 0,
+                "has_description": false,
+                "parent": {
+                  "id": 1069480921,
+                  "title": "Exports drop the last row",
+                  "app_url": "https://3.basecamp.com/195539477/buckets/2085958504/card_tables/cards/1069480921"
+                },
+                "children": []
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": 1069480930,
+        "type": "Kanban::OnHold",
+        "title": "Bugs: In progress, on hold",
+        "app_url": "https://3.basecamp.com/195539477/buckets/2085958504/card_tables/columns/1069480920",
+        "assignments": [
+          {
+            "id": 1069480931,
+            "app_url": "https://3.basecamp.com/195539477/buckets/2085958504/card_tables/cards/1069480931",
+            "content": "Retry webhooks after an outage",
+            "starts_on": null,
+            "due_on": null,
+            "bucket": {
+              "id": 2085958504,
+              "name": "Honcho HQ",
+              "app_url": "https://3.basecamp.com/195539477/buckets/2085958504"
+            },
+            "completed": false,
+            "type": "card",
+            "assignees": [
+              {
+                "id": 1049715938,
+                "name": "Annie Bryan",
+                "avatar_url": "https://3.basecampapi.com/195539477/people/BAhpBOJkkT4=--732a71fbd28ec10d9bf4466abd3588a8bea40bdb/avatar"
+              }
+            ],
+            "comments_count": 0,
+            "has_description": false,
+            "parent": {
+              "id": 1069480930,
+              "title": "Bugs: In progress On hold",
+              "app_url": "https://3.basecamp.com/195539477/buckets/2085958504/card_tables/columns/1069480920"
+            },
+            "children": []
+          }
+        ]
+      },
+      {
+        "id": 1069479829,
+        "type": "Todoset",
+        "title": "To-dos",
+        "app_url": "https://3.basecamp.com/195539477/buckets/2085958504/todosets/1069479829",
+        "assignments": [
+          {
+            "id": 1069480940,
+            "app_url": "https://3.basecamp.com/195539477/buckets/2085958504/todos/1069480940",
+            "content": "Order the new banners",
+            "starts_on": null,
+            "due_on": "2026-12-20",
+            "bucket": {
+              "id": 2085958504,
+              "name": "Honcho HQ",
+              "app_url": "https://3.basecamp.com/195539477/buckets/2085958504"
+            },
+            "completed": false,
+            "type": "todo",
+            "assignees": [
+              {
+                "id": 1049715938,
+                "name": "Annie Bryan",
+                "avatar_url": "https://3.basecampapi.com/195539477/people/BAhpBOJkkT4=--732a71fbd28ec10d9bf4466abd3588a8bea40bdb/avatar"
+              }
+            ],
+            "comments_count": 0,
+            "has_description": false,
+            "parent": {
+              "id": 1069479829,
+              "title": "To-dos",
+              "app_url": "https://3.basecamp.com/195539477/buckets/2085958504/todosets/1069479829"
+            },
+            "children": []
+          }
+        ]
+      },
+      {
+        "id": 1069479800,
+        "type": "Todolist",
+        "title": "Marketing Campaign: TV Ad",
+        "app_url": "https://3.basecamp.com/195539477/buckets/2085958504/todolists/1069479800",
+        "assignments": [
+          {
+            "id": 1069480950,
+            "app_url": "https://3.basecamp.com/195539477/buckets/2085958504/todos/1069480950",
+            "content": "Book the studio",
+            "starts_on": null,
+            "due_on": null,
+            "bucket": {
+              "id": 2085958504,
+              "name": "Honcho HQ",
+              "app_url": "https://3.basecamp.com/195539477/buckets/2085958504"
+            },
+            "completed": false,
+            "type": "todo",
+            "assignees": [
+              {
+                "id": 1049715913,
+                "name": "Victor Cooper",
+                "avatar_url": "https://3.basecampapi.com/195539477/people/BAhpBMlkkT4=--5fe7b70fbee7a7f0e2e1e19df7579e5d880c753d/avatar"
+              }
+            ],
+            "comments_count": 0,
+            "has_description": false,
+            "parent": {
+              "id": 1069479800,
+              "title": "Marketing Campaign: TV Ad",
+              "app_url": "https://3.basecamp.com/195539477/buckets/2085958504/todolists/1069479800"
+            },
+            "children": [
+              {
+                "id": 1069480951,
+                "app_url": "https://3.basecamp.com/195539477/buckets/2085958504/todos/1069480950#__recording_1069480951",
+                "content": "Confirm the date",
+                "starts_on": null,
+                "due_on": "2026-12-17",
+                "bucket": {
+                  "id": 2085958504,
+                  "name": "Honcho HQ",
+                  "app_url": "https://3.basecamp.com/195539477/buckets/2085958504"
+                },
+                "completed": false,
+                "type": "step",
+                "assignees": [
+                  {
+                    "id": 1049715938,
+                    "name": "Annie Bryan",
+                    "avatar_url": "https://3.basecampapi.com/195539477/people/BAhpBOJkkT4=--732a71fbd28ec10d9bf4466abd3588a8bea40bdb/avatar"
+                  }
+                ],
+                "comments_count": 0,
+                "has_description": false,
+                "parent": {
+                  "id": 1069480950,
+                  "title": "Book the studio",
+                  "app_url": "https://3.basecamp.com/195539477/buckets/2085958504/todos/1069480950"
+                },
+                "children": []
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

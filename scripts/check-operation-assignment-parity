@@ -295,18 +295,30 @@ end
 
 def normalize_path(raw)
   raw
-    .sub(/\?.*\z/m, "")        # Ruby's two http_post_raw sites carry ?name=...
     .gsub(/\$\{[^}]*\}/, "{}") # TypeScript, Kotlin
     .gsub(/#\{[^}]*\}/, "{}")  # Ruby
     .gsub(/\\\((?:[^()]|\([^()]*\))*\)/, "{}") # Swift
     .gsub(/\{[^}]*\}/, "{}")   # Python f-strings, Rust doc lines, and openapi.json itself
 end
 
+# The query goes: some SDKs spell one in the path and others in params (Ruby's
+# two http_post_raw sites carry ?name=..., and ?ungroup=true is in five paths
+# and Python's params). SHARED_PATHS holds the exceptions, read from
+# openapi.json below: keys whose literal query is all that tells the operation
+# from another one on the same method and path.
+SHARED_PATHS = Set.new
+
+def operation_key(method, raw)
+  path = normalize_path(raw)
+  key = [method.upcase, path]
+  SHARED_PATHS.include?(key) ? key : [method.upcase, path.sub(/\?.*\z/m, "")]
+end
+
 def scan_calls(body, calls)
   calls.flat_map do |spec|
     body.to_enum(:scan, spec[:pattern]).map do
       m = Regexp.last_match
-      [(spec[:method] || m[:method]).upcase, normalize_path(m[:path])]
+      operation_key(spec[:method] || m[:method], m[:path])
     end
   end
 end
@@ -351,6 +363,14 @@ expected = {}
 NON_OPERATION_FIELDS = %w[summary description servers parameters].freeze
 
 (spec["paths"] || {}).each do |path, item|
+  bare = path.sub(/\?.*\z/m, "")
+  next if bare == path || !item.is_a?(Hash) || !spec["paths"][bare].is_a?(Hash)
+  (item.keys & spec["paths"][bare].keys).each do |verb|
+    SHARED_PATHS << [verb.upcase, normalize_path(path.sub(ACCOUNT_PREFIX, ""))]
+  end
+end
+
+(spec["paths"] || {}).each do |path, item|
   next unless item.is_a?(Hash)
   if item.key?("$ref")
     die(["openapi.json path #{path} is behind a $ref this gate cannot resolve; its operations " \
@@ -364,7 +384,7 @@ NON_OPERATION_FIELDS = %w[summary description servers parameters].freeze
            "field nor an operation object; it cannot be compared and must not be skipped"])
     end
     sdk_path = path.sub(ACCOUNT_PREFIX, "")
-    key = [verb.upcase, normalize_path(sdk_path)]
+    key = operation_key(verb, sdk_path)
     if expected.key?(key)
       die(["openapi.json declares #{verb.upcase} #{sdk_path} twice; the key this gate compares on " \
            "would not identify an operation"])

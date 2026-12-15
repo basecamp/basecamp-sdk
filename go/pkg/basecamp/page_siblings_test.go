@@ -20,7 +20,7 @@ func continuationFrom(ctx context.Context) string {
 }
 
 // pageSiblingParityCases lists every page sibling beyond the two
-// TestPageSiblingsShareTheWalksFirstRequest spells out, so that all 65
+// TestPageSiblingsShareTheWalksFirstRequest spells out, so that all 70
 // link-paginated operations are checked for one request, the walk's first
 // request, and the walk's OperationInfo.
 var pageSiblingParityCases = []pageParityCase{
@@ -250,6 +250,51 @@ var pageSiblingParityCases = []pageParityCase{
 		func(ctx context.Context, ac *AccountClient) error { _, err := ac.Bookmarks().List(ctx, 0); return err },
 		func(ctx context.Context, ac *AccountClient) error {
 			_, err := ac.Bookmarks().ListPage(ctx, 0, continuationFrom(ctx))
+			return err
+		}},
+	{"MyAssignments.AssignmentsByProject", `[]`,
+		func(ctx context.Context, ac *AccountClient) error {
+			_, err := ac.MyAssignments().AssignmentsByProject(ctx, nil)
+			return err
+		},
+		func(ctx context.Context, ac *AccountClient) error {
+			_, err := ac.MyAssignments().AssignmentsByProjectPage(ctx, nil, continuationFrom(ctx))
+			return err
+		}},
+	{"MyAssignments.AssigningsByProject", `[]`,
+		func(ctx context.Context, ac *AccountClient) error {
+			_, err := ac.MyAssignments().AssigningsByProject(ctx, nil)
+			return err
+		},
+		func(ctx context.Context, ac *AccountClient) error {
+			_, err := ac.MyAssignments().AssigningsByProjectPage(ctx, nil, continuationFrom(ctx))
+			return err
+		}},
+	{"MyAssignments.OverdueAssignings", `[]`,
+		func(ctx context.Context, ac *AccountClient) error {
+			_, err := ac.MyAssignments().OverdueAssignings(ctx, nil)
+			return err
+		},
+		func(ctx context.Context, ac *AccountClient) error {
+			_, err := ac.MyAssignments().OverdueAssigningsPage(ctx, nil, continuationFrom(ctx))
+			return err
+		}},
+	{"MyAssignments.CompletedAssignings", `[]`,
+		func(ctx context.Context, ac *AccountClient) error {
+			_, err := ac.MyAssignments().CompletedAssignings(ctx, nil)
+			return err
+		},
+		func(ctx context.Context, ac *AccountClient) error {
+			_, err := ac.MyAssignments().CompletedAssigningsPage(ctx, nil, continuationFrom(ctx))
+			return err
+		}},
+	{"MyAssignments.CompletedAssignments", `[]`,
+		func(ctx context.Context, ac *AccountClient) error {
+			_, err := ac.MyAssignments().CompletedAssignments(ctx, nil)
+			return err
+		},
+		func(ctx context.Context, ac *AccountClient) error {
+			_, err := ac.MyAssignments().CompletedAssignmentsPage(ctx, nil, continuationFrom(ctx))
 			return err
 		}},
 	{"Drafts.List", `[]`,

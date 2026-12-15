@@ -4,6 +4,7 @@ import BasecampSDKCore
 import BasecampSharedPerson
 import BasecampSharedRecordingBucket
 import BasecampSharedRecordingParent
+import BasecampSharedRecordingType
 
 public struct CreateRecordingBoostRequest: Codable, Sendable {
     public let content: String

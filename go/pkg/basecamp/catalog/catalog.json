@@ -7331,7 +7331,7 @@
       "tag": "MyAssignments",
       "method": "GET",
       "path": "/{accountId}/my/assignments/completed.json",
-      "doc": "Get the current user's completed assignments.\nArchived and trashed recordings are excluded. This endpoint is not paginated.",
+      "doc": "Get the current user's completed assignments.\nArchived and trashed recordings are excluded. This operation is not paginated:\nit returns every completed assignment in one array. To read them a page at a\ntime, use `ListMyCompletedAssignments`.",
       "readonly": true,
       "idempotent": false,
       "retry": {
@@ -10635,6 +10635,74 @@
       ]
     },
     {
+      "operationId": "ListMyAssigningsByProject",
+      "tag": "MyAssignments",
+      "method": "GET",
+      "path": "/{accountId}/my/assignings/buckets.json",
+      "doc": "List the to-dos and cards the current user assigned to other people that\naren't completed or overdue, grouped by project and list in the same shape\nand order as ListMyAssignmentsByProject.\n\nAn assignment's `children` are the steps on it that the current user\nassigned to other people. A to-do or card listed only for those steps can\nhave other assignees, or none, and can be overdue or completed itself.\n\n**A project can repeat.** Basecamp cuts pages by assignments, not by\nprojects, so a page can end inside a project, or inside one of its lists.\nThe next page then starts with the same project `id` (and the same list\n`id`), holding the rest. Reading every page returns those entries as they\ncame: merge projects by `id`, then each project's lists by `id`. A limit on\nthe number of items counts project entries, not assignments.\n\n**Pagination**: Uses Link header (RFC5988). Follow the `next` rel URL to\nfetch additional pages. Its `page` is an opaque cursor, not a number. The\nresponse carries no total count.",
+      "readonly": true,
+      "idempotent": false,
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      },
+      "pagination": {
+        "style": "link"
+      },
+      "params": [
+        {
+          "name": "accountId",
+          "in": "path",
+          "required": true,
+          "description": "Basecamp account ID (numeric string)",
+          "schema": {
+            "description": "Basecamp account ID (numeric string)",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          }
+        }
+      ]
+    },
+    {
+      "operationId": "ListMyAssignmentsByProject",
+      "tag": "MyAssignments",
+      "method": "GET",
+      "path": "/{accountId}/my/assignments/buckets.json",
+      "doc": "List the current user's active assignments that aren't in Up Next, grouped\nas the My Tasks page groups them: by project, then by list. Projects come\nstarred first, then by name; lists and the assignments in them come in their\nposition order.\n\nAn assignment's `children` are the current user's own steps on it, for\nto-dos and cards, in their position order. A to-do or card listed only for\nthose steps can be assigned to someone else.\n\n**A project can repeat.** Basecamp cuts pages by assignments, not by\nprojects, so a page can end inside a project, or inside one of its lists.\nThe next page then starts with the same project `id` (and the same list\n`id`), holding the rest. Reading every page returns those entries as they\ncame: merge projects by `id`, then each project's lists by `id`. A limit on\nthe number of items counts project entries, not assignments.\n\n**Pagination**: Uses Link header (RFC5988). Follow the `next` rel URL to\nfetch additional pages. Its `page` is an opaque cursor, not a number. The\nresponse carries no total count.",
+      "readonly": true,
+      "idempotent": false,
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      },
+      "pagination": {
+        "style": "link"
+      },
+      "params": [
+        {
+          "name": "accountId",
+          "in": "path",
+          "required": true,
+          "description": "Basecamp account ID (numeric string)",
+          "schema": {
+            "description": "Basecamp account ID (numeric string)",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          }
+        }
+      ]
+    },
+    {
       "operationId": "ListMyBookmarks",
       "tag": "Bookmarks",
       "method": "GET",
@@ -10680,6 +10748,86 @@
       ]
     },
     {
+      "operationId": "ListMyCompletedAssignings",
+      "tag": "MyAssignments",
+      "method": "GET",
+      "path": "/{accountId}/my/assignings/completed.json",
+      "doc": "List the completed to-dos, cards and steps the current user assigned to\nother people, most recently completed first (paginated). Archived and\ntrashed recordings are excluded. `children` is always empty.",
+      "readonly": true,
+      "idempotent": false,
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      },
+      "pagination": {
+        "style": "link",
+        "maxPageSize": 100
+      },
+      "params": [
+        {
+          "name": "accountId",
+          "in": "path",
+          "required": true,
+          "description": "Basecamp account ID (numeric string)",
+          "schema": {
+            "description": "Basecamp account ID (numeric string)",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          }
+        },
+        {
+          "name": "page",
+          "in": "query",
+          "description": "Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.",
+          "schema": {
+            "description": "Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.",
+            "format": "int32",
+            "type": "integer"
+          }
+        }
+      ]
+    },
+    {
+      "operationId": "ListMyCompletedAssignments",
+      "tag": "MyAssignments",
+      "method": "GET",
+      "path": "/{accountId}/my/assignments/completed.json?page=1",
+      "doc": "List the current user's completed assignments, most recently completed\nfirst, a page at a time (paginated). `GetMyCompletedAssignments` reads the\nsame route and returns everything in one array: without a `page`, Basecamp\nsends the whole list. This operation fixes `page=1` in its request, so\nBasecamp answers with the first page and a `next` link to the one after it.\nArchived and trashed recordings are excluded. An assignment's `children`\nare the steps on it, as in `GetMyCompletedAssignments`.\n\nA Basecamp that doesn't page this route yet ignores `page` and returns the\nwhole list with no `next` link and no total count.\n\n**Pagination**: Uses Link header (RFC5988). Follow the `next` rel URL to\nfetch additional pages. `X-Total-Count` header provides total count.",
+      "readonly": true,
+      "idempotent": false,
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      },
+      "pagination": {
+        "style": "link",
+        "maxPageSize": 100
+      },
+      "params": [
+        {
+          "name": "accountId",
+          "in": "path",
+          "required": true,
+          "description": "Basecamp account ID (numeric string)",
+          "schema": {
+            "description": "Basecamp account ID (numeric string)",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          }
+        }
+      ]
+    },
+    {
       "operationId": "ListMyDrafts",
       "tag": "Drafts",
       "method": "GET",
@@ -10720,6 +10868,41 @@
             "description": "Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.",
             "format": "int32",
             "type": "integer"
+          }
+        }
+      ]
+    },
+    {
+      "operationId": "ListMyOverdueAssignings",
+      "tag": "MyAssignments",
+      "method": "GET",
+      "path": "/{accountId}/my/assignings/overdue.json",
+      "doc": "List the overdue to-dos, cards and steps the current user assigned to other\npeople that aren't completed: oldest due date first, then by project name,\nwith the assignments of one list together.\n\n`children` is always empty: a step is listed on its own, not under its\nto-do or card.\n\n**Pagination**: Uses Link header (RFC5988). Follow the `next` rel URL to\nfetch additional pages. Its `page` is an opaque cursor, not a number. The\nresponse carries no total count. When assignments are completed or\nrescheduled between two page requests, the next page can list one again, so\ntell them apart by `id`. It can also miss one that moved to a place an\nearlier page covered, until the list is read again.",
+      "readonly": true,
+      "idempotent": false,
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      },
+      "pagination": {
+        "style": "link",
+        "maxPageSize": 128
+      },
+      "params": [
+        {
+          "name": "accountId",
+          "in": "path",
+          "required": true,
+          "description": "Basecamp account ID (numeric string)",
+          "schema": {
+            "description": "Basecamp account ID (numeric string)",
+            "pattern": "^[0-9]+$",
+            "type": "string"
           }
         }
       ]

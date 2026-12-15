@@ -36,7 +36,7 @@ export interface MetadataOutput {
 const metadata: MetadataOutput = {
   "$schema": "https://basecamp.com/schemas/sdk-metadata.json",
   "version": "1.0.0",
-  "generated": "2026-12-14T22:05:07.955Z",
+  "generated": "2026-12-15T05:41:26.312Z",
   "operations": {
     "GetAccount": {
       "retry": {
@@ -1781,6 +1781,51 @@ const metadata: MetadataOutput = {
         "natural": true
       }
     },
+    "ListMyAssigningsByProject": {
+      "retry": {
+        "maxAttempts": 3,
+        "baseDelayMs": 1000,
+        "backoff": "exponential",
+        "retryOn": [
+          429,
+          503
+        ]
+      },
+      "pagination": {
+        "style": "link"
+      }
+    },
+    "ListMyCompletedAssignings": {
+      "retry": {
+        "maxAttempts": 3,
+        "baseDelayMs": 1000,
+        "backoff": "exponential",
+        "retryOn": [
+          429,
+          503
+        ]
+      },
+      "pagination": {
+        "style": "link",
+        "totalCountHeader": "X-Total-Count",
+        "maxPageSize": 100
+      }
+    },
+    "ListMyOverdueAssignings": {
+      "retry": {
+        "maxAttempts": 3,
+        "baseDelayMs": 1000,
+        "backoff": "exponential",
+        "retryOn": [
+          429,
+          503
+        ]
+      },
+      "pagination": {
+        "style": "link",
+        "maxPageSize": 128
+      }
+    },
     "GetMyAssignments": {
       "retry": {
         "maxAttempts": 3,
@@ -1792,6 +1837,20 @@ const metadata: MetadataOutput = {
         ]
       }
     },
+    "ListMyAssignmentsByProject": {
+      "retry": {
+        "maxAttempts": 3,
+        "baseDelayMs": 1000,
+        "backoff": "exponential",
+        "retryOn": [
+          429,
+          503
+        ]
+      },
+      "pagination": {
+        "style": "link"
+      }
+    },
     "GetMyCompletedAssignments": {
       "retry": {
         "maxAttempts": 3,
@@ -1801,6 +1860,22 @@ const metadata: MetadataOutput = {
           429,
           503
         ]
+      }
+    },
+    "ListMyCompletedAssignments": {
+      "retry": {
+        "maxAttempts": 3,
+        "baseDelayMs": 1000,
+        "backoff": "exponential",
+        "retryOn": [
+          429,
+          503
+        ]
+      },
+      "pagination": {
+        "style": "link",
+        "totalCountHeader": "X-Total-Count",
+        "maxPageSize": 100
       }
     },
     "GetMyDueAssignments": {

@@ -86,6 +86,43 @@ targets:
     fixture: my_notes/get.json
     pointer: ""
     schema: MyNote
+  # A by-project page and the page after it, which starts with the project and
+  # list the first one ended in (same ids), as a page cut inside a list does.
+  - id: my-assignments-by-project
+    operation: ListMyAssignmentsByProject
+    fixture: my_assignments/by_project.json
+  - id: my-assignings-by-project-next-page
+    operation: ListMyAssigningsByProject
+    fixture: my_assignments/by_project_next_page.json
+  - id: my-overdue-assignings
+    operation: ListMyOverdueAssignings
+    fixture: my_assignments/overdue_assignings.json
+  # Cards and steps, as bc3's shared assignable view serves them (doc/api's
+  # examples hold only to-dos): every kind of card table list, an on hold
+  # section whose app_url is its column's, a card or to-do listed for a step
+  # in its children, a card with no assignees, and a step standing alone in the
+  # overdue list.
+  - id: my-assignments-by-project-cards
+    operation: ListMyAssignmentsByProject
+    fixture: my_assignments/by_project_cards.json
+  - id: my-assignings-by-project-cards
+    operation: ListMyAssigningsByProject
+    fixture: my_assignments/assignings_by_project_cards.json
+  - id: my-overdue-assignings-steps
+    operation: ListMyOverdueAssignings
+    fixture: my_assignments/overdue_assignings_steps.json
+  - id: my-assignment-project-list-on-hold
+    fixture: my_assignments/by_project_cards.json
+    pointer: "/0/lists/2"
+    schema: MyAssignmentProjectList
+  - id: my-assignment-project
+    fixture: my_assignments/by_project.json
+    pointer: "/0"
+    schema: MyAssignmentProject
+  - id: my-assignment-project-list
+    fixture: my_assignments/by_project.json
+    pointer: "/0/lists/0"
+    schema: MyAssignmentProjectList
   - id: comment-get
     fixture: comments/get.json
     pointer: ""
@@ -647,6 +684,8 @@ targets:
 
 covered_schemas:
   MyNote: [my-note-get]
+  MyAssignmentProject: [my-assignment-project]
+  MyAssignmentProjectList: [my-assignment-project-list]
   Comment: [comment-get]
   Message: [message-get]
   Document: [document-get]

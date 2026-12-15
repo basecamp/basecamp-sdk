@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach } from "vitest";
+import { readFileSync } from "node:fs";
 import { http, HttpResponse } from "msw";
 import { server } from "../setup.js";
 import { createBasecampClient } from "../../src/client.js";
@@ -155,5 +156,125 @@ describe("MyAssignmentsService — Up Next writes", () => {
       expect(error).toBeInstanceOf(BasecampError);
       expect((error as BasecampError).httpStatus).toBe(404);
     });
+  });
+});
+
+describe("MyAssignmentsService — My Tasks by project", () => {
+  // A cursor with the escaped characters a decode and a rebuild would change.
+  const CURSOR = "eyJwYWdlIjoyfQ%2B%2F%3D%3D";
+  const fixture = (name: string) =>
+    JSON.parse(readFileSync(new URL(`../../../spec/fixtures/my_assignments/${name}`, import.meta.url), "utf8"));
+  const client = createBasecampClient({ accountId: "12345", accessToken: "test-token", enableRetry: false });
+
+  /** Answers path's first request with first and a next link, and that link with second; records each query. */
+  function twoPages(path: string, query: string, first: unknown, second: unknown): string[] {
+    const queries: string[] = [];
+    server.use(
+      http.get(`${BASE_URL}${path}`, ({ request }) => {
+        const { search } = new URL(request.url);
+        queries.push(search);
+        return search === `?page=${query}`
+          ? HttpResponse.json(second as object[])
+          : HttpResponse.json(first as object[], {
+              headers: { Link: `<${BASE_URL}${path}?page=${query}>; rel="next"` },
+            });
+      })
+    );
+    return queries;
+  }
+
+  it.each([
+    ["listMyAssignmentsByProject", "/my/assignments/buckets.json"],
+    ["listMyAssigningsByProject", "/my/assignings/buckets.json"],
+  ] as const)("%s follows the cursor as given and keeps a project that repeats", async (method, path) => {
+    const queries = twoPages(path, CURSOR, fixture("by_project.json"), fixture("by_project_next_page.json"));
+
+    const projects = await client.myAssignments[method]();
+
+    expect(queries).toEqual(["", `?page=${CURSOR}`]);
+    expect(projects.map((p) => p.id)).toEqual([2085958504, 2085958503, 2085958503]);
+    expect(projects[0]!.starred).toBe(true);
+    expect(projects[0]!.lists[0]!.type).toBe("Todolist");
+    expect(projects[0]!.lists[0]!.title).toBe("Marketing Campaign: TV Ad");
+    expect(projects[0]!.lists[0]!.assignments[0]!.due_on).toBe("2026-06-18");
+    expect(projects[2]!.lists[0]!.assignments[0]!.content).toBe("Lisa Larue");
+  });
+
+  it("listMyAssignmentsByProjectPage reads one page and follows its continuation", async () => {
+    const queries = twoPages(
+      "/my/assignments/buckets.json", CURSOR, fixture("by_project.json"), fixture("by_project_next_page.json"));
+
+    const first = await client.myAssignments.listMyAssignmentsByProjectPage();
+    expect(first.items).toHaveLength(2);
+    expect(queries).toEqual([""]);
+
+    const last = await client.myAssignments.listMyAssignmentsByProjectPage({ continuation: first.next! });
+    expect(queries).toEqual(["", `?page=${CURSOR}`]);
+    expect(last.items.map((p) => p.id)).toEqual([2085958503]);
+    expect(last.hasNext).toBe(false);
+  });
+
+  it("listMyOverdueAssignings follows the cursor", async () => {
+    const queries = twoPages("/my/assignings/overdue.json", CURSOR, fixture("overdue_assignings.json"), [{ id: 2 }]);
+    const overdue = await client.myAssignments.listMyOverdueAssignings();
+    expect(overdue.map((a) => a.id)).toEqual([1069479801, 2]);
+    expect(overdue[0]!.due_on).toBe("2026-05-25");
+    expect(queries).toEqual(["", `?page=${CURSOR}`]);
+  });
+
+  it("listMyCompletedAssignings sends no page unless asked for one", async () => {
+    const queries = twoPages("/my/assignings/completed.json", "2", [{ id: 1 }], [{ id: 2 }]);
+    expect(await client.myAssignments.listMyCompletedAssignings()).toHaveLength(2);
+    expect((await client.myAssignments.listMyCompletedAssignings({ page: 2 })).map((a) => a.id)).toEqual([2]);
+    expect(queries).toEqual(["", "?page=2", "?page=2"]);
+  });
+
+  // These operations send no page of the caller's, so a `page` can't pin one:
+  // the walk still follows every link, and `maxItems` still caps it.
+  it("a page option doesn't stop a walk whose operation sends no page", async () => {
+    const queries = twoPages("/my/assignments/completed.json", "2", [{ id: 1 }], [{ id: 2 }]);
+    const all = await client.myAssignments.listMyCompletedAssignments({ page: 2 });
+    expect(all.map((a) => a.id)).toEqual([1, 2]);
+    expect(all.meta.truncated).toBe(false);
+    expect((await client.myAssignments.listMyCompletedAssignments({ maxItems: 1 })).map((a) => a.id)).toEqual([1]);
+    expect(queries).toEqual(["?page=1", "?page=2", "?page=1"]);
+
+    twoPages("/my/assignments/buckets.json", CURSOR, fixture("by_project.json"), fixture("by_project_next_page.json"));
+    expect(await client.myAssignments.listMyAssignmentsByProject({ page: 2 })).toHaveLength(3);
+  });
+
+  it("listMyCompletedAssignments asks for page 1, which myCompletedAssignments doesn't", async () => {
+    const queries = twoPages("/my/assignments/completed.json", "2", [{ id: 1 }], [{ id: 2 }]);
+    expect(await client.myAssignments.myCompletedAssignments()).toHaveLength(1);
+    expect(await client.myAssignments.listMyCompletedAssignments()).toHaveLength(2);
+    const page = await client.myAssignments.listMyCompletedAssignmentsPage();
+    expect((await client.myAssignments.listMyCompletedAssignmentsPage({ continuation: page.next! })).items).toHaveLength(1);
+    expect(queries).toEqual(["", "?page=1", "?page=2", "?page=1", "?page=2"]);
+  });
+
+  it("tells the two completed.json operations apart on a raw call to an executor", async () => {
+    const operations: string[] = [];
+    const raw = createBasecampClient({
+      accountId: "12345",
+      executor: async (request) => {
+        operations.push(request.operation.operation);
+        return Response.json([]);
+      },
+    });
+    await raw.GET("/my/assignments/completed.json", {});
+    await raw.GET("/my/assignments/completed.json?page=1", {});
+    expect(operations).toEqual(["GetMyCompletedAssignments", "ListMyCompletedAssignments"]);
+  });
+
+  // The by-project and assigned-to-others routes answer 404 where Basecamp doesn't serve them yet.
+  it.each([
+    ["listMyAssignmentsByProject", "/my/assignments/buckets.json"],
+    ["listMyAssigningsByProject", "/my/assignings/buckets.json"],
+    ["listMyOverdueAssignings", "/my/assignings/overdue.json"],
+    ["listMyCompletedAssignings", "/my/assignings/completed.json"],
+    ["listMyCompletedAssignments", "/my/assignments/completed.json"],
+  ] as const)("%s maps a 404", async (method, path) => {
+    server.use(http.get(`${BASE_URL}${path}`, () => new HttpResponse(null, { status: 404 })));
+    await expect(client.myAssignments[method]()).rejects.toMatchObject({ code: "not_found" });
   });
 });

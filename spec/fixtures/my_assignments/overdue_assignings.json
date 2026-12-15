@@ -1,0 +1,36 @@
+[
+  {
+    "id": 1069479801,
+    "app_url": "https://3.basecamp.com/195539477/buckets/2085958504/todos/1069479801",
+    "content": "Why isn't this done yet?",
+    "starts_on": null,
+    "due_on": "2026-05-25",
+    "bucket": {
+      "id": 2085958504,
+      "name": "Honcho HQ",
+      "app_url": "https://3.basecamp.com/195539477/buckets/2085958504"
+    },
+    "completed": false,
+    "type": "todo",
+    "assignees": [
+      {
+        "id": 1049715938,
+        "name": "Annie Bryan",
+        "avatar_url": "https://3.basecampapi.com/195539477/people/BAhpBOJkkT4=--732a71fbd28ec10d9bf4466abd3588a8bea40bdb/avatar"
+      },
+      {
+        "id": 1049715913,
+        "name": "Victor Cooper",
+        "avatar_url": "https://3.basecampapi.com/195539477/people/BAhpBMlkkT4=--5fe7b70fbee7a7f0e2e1e19df7579e5d880c753d/avatar"
+      }
+    ],
+    "comments_count": 0,
+    "has_description": false,
+    "parent": {
+      "id": 1069479800,
+      "title": "Marketing Campaign: TV Ad",
+      "app_url": "https://3.basecamp.com/195539477/buckets/2085958504/todolists/1069479800"
+    },
+    "children": []
+  }
+]

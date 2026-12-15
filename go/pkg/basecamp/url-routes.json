@@ -1586,10 +1586,62 @@
       }
     },
     {
+      "pattern": "/{accountId}/my/assignings/buckets",
+      "resource": "MyAssignments",
+      "operations": {
+        "GET": "ListMyAssigningsByProject"
+      },
+      "params": {
+        "accountId": {
+          "role": "account",
+          "type": "string"
+        }
+      }
+    },
+    {
+      "pattern": "/{accountId}/my/assignings/completed",
+      "resource": "MyAssignments",
+      "operations": {
+        "GET": "ListMyCompletedAssignings"
+      },
+      "params": {
+        "accountId": {
+          "role": "account",
+          "type": "string"
+        }
+      }
+    },
+    {
+      "pattern": "/{accountId}/my/assignings/overdue",
+      "resource": "MyAssignments",
+      "operations": {
+        "GET": "ListMyOverdueAssignings"
+      },
+      "params": {
+        "accountId": {
+          "role": "account",
+          "type": "string"
+        }
+      }
+    },
+    {
       "pattern": "/{accountId}/my/assignments",
       "resource": "MyAssignments",
       "operations": {
         "GET": "GetMyAssignments"
+      },
+      "params": {
+        "accountId": {
+          "role": "account",
+          "type": "string"
+        }
+      }
+    },
+    {
+      "pattern": "/{accountId}/my/assignments/buckets",
+      "resource": "MyAssignments",
+      "operations": {
+        "GET": "ListMyAssignmentsByProject"
       },
       "params": {
         "accountId": {

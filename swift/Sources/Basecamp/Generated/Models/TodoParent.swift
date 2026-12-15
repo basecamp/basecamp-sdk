@@ -2,8 +2,8 @@
 import Foundation
 import BasecampSDKCore
 import BasecampSharedPerson
-import BasecampSharedRecordingParent
 import BasecampSharedRecordingStatus
+import BasecampSharedRecordingType
 import BasecampSharedRecurrenceSchedule
 import BasecampSharedRichTextAttachment
 import BasecampSharedSubtask

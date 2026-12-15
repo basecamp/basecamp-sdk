@@ -5,6 +5,7 @@ import BasecampSharedPerson
 import BasecampSharedRecordingBucket
 import BasecampSharedRecordingParent
 import BasecampSharedRecordingStatus
+import BasecampSharedRecordingType
 
 public struct RepositionToolRequest: Codable, Sendable {
     public let position: Int32

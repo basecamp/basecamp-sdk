@@ -4,6 +4,7 @@
 Reads JSON test definitions from conformance/tests/ and executes
 them against the SDK using respx for HTTP stubbing.
 """
+
 from __future__ import annotations
 
 import base64
@@ -63,7 +64,17 @@ _TODO_WRITE_FIELDS = (
 # downstream branches on which shape came back from the GET.
 _TODOLIST_WRITE_FIELDS = ("name", "description", "track_todolist")
 _DOCUMENT_WRITE_FIELDS = ("title", "content")
-_SCHEDULE_ENTRY_WRITE_FIELDS = ("summary", "starts_at", "ends_at", "description", "all_day", "participant_ids", "notify", "url", "highlighted")
+_SCHEDULE_ENTRY_WRITE_FIELDS = (
+    "summary",
+    "starts_at",
+    "ends_at",
+    "description",
+    "all_day",
+    "participant_ids",
+    "notify",
+    "url",
+    "highlighted",
+)
 # Create takes `status` too — it is a Recording column, so BC3 reads it outside
 # the schedule_entry envelope and it is not a ReplaceScheduleEntry member.
 _SCHEDULE_ENTRY_CREATE_FIELDS = _SCHEDULE_ENTRY_WRITE_FIELDS + ("status",)
@@ -185,20 +196,15 @@ def count_non_live_cases(tests_dir: str | Path) -> int:
         # — and it closes the same hole in conformance-fixtures-check, where an
         # empty array is a schema-valid list of zero items.
         if not parsed:
-            raise RuntimeError(
-                f"{file}: fixture declares no cases; delete the file or restore its cases"
-            )
+            raise RuntimeError(f"{file}: fixture declares no cases; delete the file or restore its cases")
         # Only ``mode`` is read: the census must survive a fixture whose other
         # fields this runner cannot model, or it would report a failure for a
         # case the run itself handled fine.
-        cases += sum(
-            1 for case in parsed if not isinstance(case, dict) or case.get("mode") != "live"
-        )
+        cases += sum(1 for case in parsed if not isinstance(case, dict) or case.get("mode") != "live")
     return cases
 
 
-def write_execution_manifest(runner: str, total: int, executed: int,
-                             excluded: list[tuple[str, str, str]]) -> None:
+def write_execution_manifest(runner: str, total: int, executed: int, excluded: list[tuple[str, str, str]]) -> None:
     """Write one runner's exclusion set for the cross-runner gate (#602).
 
     The case census answers "did THIS runner account for every case". A case
@@ -280,9 +286,7 @@ def error_raised_failure(dispatch_failed: bool) -> str | None:
     return None if dispatch_failed else "Expected the call to fail, but it succeeded"
 
 
-def check_delay_gaps(
-    delays: list[float], min_delay: float | None, index: int | None, request_count: int
-) -> str | None:
+def check_delay_gaps(delays: list[float], min_delay: float | None, index: int | None, request_count: int) -> str | None:
     """Validate one ``delayBetweenRequests`` assertion; None when it holds.
 
     ``delays`` is the list of inter-request gaps, so N requests yield N-1
@@ -453,8 +457,7 @@ class TestTracker:
         if len(self.requests) < 2:
             return []
         return [
-            int((b["monotonic_time"] - a["monotonic_time"]) * 1000)
-            for a, b in zip(self.requests, self.requests[1:])
+            int((b["monotonic_time"] - a["monotonic_time"]) * 1000) for a, b in zip(self.requests, self.requests[1:])
         ]
 
 
@@ -614,12 +617,20 @@ def _summarize_upcoming(envelope: dict) -> dict:
         summary["entry_summary"] = entries[0]["summary"]
         summary["entry_recurring"] = entries[0]["recurring"]
         summary["entry_bucket_name"] = entries[0]["bucket"]["name"]
-        summary["entry_starts_at_form"] = "date-time" if isinstance(basecamp.parse_flexible_time(entries[0]["starts_at"]), datetime.datetime) else "date"
+        summary["entry_starts_at_form"] = (
+            "date-time"
+            if isinstance(basecamp.parse_flexible_time(entries[0]["starts_at"]), datetime.datetime)
+            else "date"
+        )
     if occurrences:
         summary["occurrence_recurring"] = occurrences[0]["recurring"]
         summary["occurrence_all_day"] = occurrences[0]["all_day"]
         summary["occurrence_starts_at"] = occurrences[0]["starts_at"]
-        summary["occurrence_starts_at_form"] = "date-time" if isinstance(basecamp.parse_flexible_time(occurrences[0]["starts_at"]), datetime.datetime) else "date"
+        summary["occurrence_starts_at_form"] = (
+            "date-time"
+            if isinstance(basecamp.parse_flexible_time(occurrences[0]["starts_at"]), datetime.datetime)
+            else "date"
+        )
     if assignables:
         summary["assignable_content"] = assignables[0]["content"]
         summary["assignable_type"] = assignables[0]["type"]
@@ -677,11 +688,15 @@ def resolve_header_value(value: str, now: float, foreign_origin: str) -> str:
     if token is None:
         stray = _ANY_TOKEN.search(value)
         if stray is not None:
-            raise ValueError(f"unrecognised header token {stray.group(0)!r} in {value!r}: only a whole-value {{{{httpdate+Ns}}}} and {{{{foreignOrigin}}}} anywhere are defined (conformance/schema.json)")
+            raise ValueError(
+                f"unrecognised header token {stray.group(0)!r} in {value!r}: only a whole-value {{{{httpdate+Ns}}}} and {{{{foreignOrigin}}}} anywhere are defined (conformance/schema.json)"
+            )
         return value
     inner = _HTTPDATE_TOKEN.match(token.group(1))
     if inner is None:
-        raise ValueError(f"unrecognised header token {value!r}: only {{{{httpdate+Ns}}}} and {{{{foreignOrigin}}}} are defined (conformance/schema.json)")
+        raise ValueError(
+            f"unrecognised header token {value!r}: only {{{{httpdate+Ns}}}} and {{{{foreignOrigin}}}} are defined (conformance/schema.json)"
+        )
     return formatdate(math.floor(now) + int(inner.group(1)) + 1, usegmt=True)
 
 
@@ -777,7 +792,11 @@ def _summarize_event_feed_page(page: dict[str, Any]) -> dict[str, Any]:
         if not details:
             continue
         if details.get("boost_id") is not None:
-            if "boosted_event_id" in details and details["boosted_event_id"] is None and details.get("boosted_event_type") is None:
+            if (
+                "boosted_event_id" in details
+                and details["boosted_event_id"] is None
+                and details.get("boosted_event_type") is None
+            ):
                 # A boost on the recording itself: both boosted_* members are explicit nulls.
                 result["recording_boost_id"] = details["boost_id"]
                 result["recording_boost_nulls"] = True
@@ -1101,8 +1120,7 @@ class OperationMapper:
         self._account = account_client
 
     def _page_chain(
-        self,
-        read: Any, continuation: str | None, follow_next: int, first_page: int | None, page_of: Any = None
+        self, read: Any, continuation: str | None, follow_next: int, first_page: int | None, page_of: Any = None
     ) -> Any:
         """Read a page, then follow its next ``follow_next`` times, stopping early on the last page.
 
@@ -1157,26 +1175,38 @@ class OperationMapper:
         link: str | None = None,
     ) -> Any:
         if request_options is not None and operation not in REQUEST_OPTIONS_OPERATIONS:
-            raise ValueError(f"requestOptions not forwarded for operation {operation}; add it to REQUEST_OPTIONS_OPERATIONS")
+            raise ValueError(
+                f"requestOptions not forwarded for operation {operation}; add it to REQUEST_OPTIONS_OPERATIONS"
+            )
         ro = request_options
         match operation:
             # Link siblings (SPEC section 24). The case's link string becomes
             # the kind's typed value, as a caller rebuilding a persisted link
             # would; validation, not the type, refuses a wrong one at runtime.
             case "GetBookmarkByLink":
-                return self._account.bookmarks.get_bookmark_by_link(BookmarkLink(_require_link(link)), request_options=ro)
+                return self._account.bookmarks.get_bookmark_by_link(
+                    BookmarkLink(_require_link(link)), request_options=ro
+                )
             case "BookmarkReadableByLink":
-                return self._account.bookmarks.bookmark_readable_by_link(BookmarkLink(_require_link(link)), request_options=ro)
+                return self._account.bookmarks.bookmark_readable_by_link(
+                    BookmarkLink(_require_link(link)), request_options=ro
+                )
             case "DeleteBookmarkByLink":
-                return self._account.bookmarks.delete_bookmark_by_link(BookmarkLink(_require_link(link)), request_options=ro)
+                return self._account.bookmarks.delete_bookmark_by_link(
+                    BookmarkLink(_require_link(link)), request_options=ro
+                )
             case "CreateBubbleUpByLink":
                 return self._account.bubble_ups.create_bubble_up_by_link(
                     BubbleUpLink(_require_link(link)), at=(body or {}).get("at"), request_options=ro
                 )
             case "MarkReadableReadByLink":
-                return self._account.my_notifications.mark_readable_read_by_link(UnreadLink(_require_link(link)), request_options=ro)
+                return self._account.my_notifications.mark_readable_read_by_link(
+                    UnreadLink(_require_link(link)), request_options=ro
+                )
             case "UnsubscribeByLink":
-                return self._account.subscriptions.unsubscribe_by_link(SubscriptionLink(_require_link(link)), request_options=ro)
+                return self._account.subscriptions.unsubscribe_by_link(
+                    SubscriptionLink(_require_link(link)), request_options=ro
+                )
             case "CompleteTodoByLink":
                 return self._account.todos.complete_by_link(TodoCompletionLink(_require_link(link)), request_options=ro)
             case "DownloadURL":
@@ -1248,17 +1278,11 @@ class OperationMapper:
             case "GetEmbed":
                 return self._account.embeds.get(sgid=path_params["sgid"])
             case "GetTemplateLibraryTodolists":
-                return _summarize_template_library_todolists(
-                    self._account.templates.get_library_todolists()
-                )
+                return _summarize_template_library_todolists(self._account.templates.get_library_todolists())
             case "GetTemplateLibraryCardTables":
-                return _summarize_template_library_card_tables(
-                    self._account.templates.get_library_card_tables()
-                )
+                return _summarize_template_library_card_tables(self._account.templates.get_library_card_tables())
             case "CreateTemplateLibraryCardTable":
-                return _summarize_card_table(
-                    self._account.templates.create_library_card_table(name=body["name"])
-                )
+                return _summarize_card_table(self._account.templates.create_library_card_table(name=body["name"]))
             case "CreateTemplateLibraryTodolist":
                 return _summarize_todolist(
                     self._account.templates.create_library_todolist(
@@ -1338,6 +1362,26 @@ class OperationMapper:
                 return self._account.subscriptions.subscribe(recording_id=path_params["recordingId"])
             case "ListMyBookmarks":
                 return self._account.bookmarks.list_my_bookmarks()
+            case "ListMyAssignmentsByProject":
+                return self._account.my_assignments.list_my_assignments_by_project()
+            case "ListMyAssigningsByProject":
+                return self._account.my_assignments.list_my_assignings_by_project()
+            case "ListMyOverdueAssignings":
+                return self._account.my_assignments.list_my_overdue_assignings()
+            case "ListMyCompletedAssignings":
+                return self._account.my_assignments.list_my_completed_assignings()
+            case "ListMyCompletedAssignments":
+                return self._account.my_assignments.list_my_completed_assignments()
+            # By-project lists page by an opaque cursor, so there is no first page to pin.
+            case "ListMyAssignmentsByProjectPage":
+                return self._summarize_page(
+                    self._page_chain(
+                        lambda c, _p: self._account.my_assignments.list_my_assignments_by_project_page(continuation=c),
+                        continuation,
+                        follow_next,
+                        None,
+                    )
+                )
             case "ListMyDrafts":
                 return self._account.drafts.list_my_drafts()
             case "GetMyNote":
@@ -1392,13 +1436,9 @@ class OperationMapper:
             case "GetFolder":
                 return self._account.folders.get_folder(folder_id=path_params["folderId"])
             case "CreateFolder":
-                return self._account.folders.create_folder(
-                    name=body.get("name"), project_ids=body.get("project_ids")
-                )
+                return self._account.folders.create_folder(name=body.get("name"), project_ids=body.get("project_ids"))
             case "UpdateFolder":
-                return self._account.folders.update_folder(
-                    folder_id=path_params["folderId"], name=body["name"]
-                )
+                return self._account.folders.update_folder(folder_id=path_params["folderId"], name=body["name"])
             case "DeleteFolder":
                 return self._account.folders.delete_folder(folder_id=path_params["folderId"])
             case "UpdateTodo":
@@ -1925,7 +1965,9 @@ class TestRunner:
                 try:
                     resolve_header_value(value, time.time(), FOREIGN_ORIGIN_CANDIDATES[0])
                 except ValueError as e:
-                    return TestResult(self._test["name"], False, f"fixture error: mockResponses[{i}].headers.{name}: {e}")
+                    return TestResult(
+                        self._test["name"], False, f"fixture error: mockResponses[{i}].headers.{name}: {e}"
+                    )
 
         with respx.mock:
             self._setup_mock_responses()
@@ -1986,16 +2028,27 @@ class TestRunner:
                 # request is already recorded above, so requestCount is correct.
                 if r.get("networkError"):
                     raise httpx.ConnectError("simulated network error")
-                body = json.dumps(_normalize_body(r["body"], r.get("status"))).encode() if r.get("body") is not None else b""
+                body = (
+                    json.dumps(_normalize_body(r["body"], r.get("status"))).encode()
+                    if r.get("body") is not None
+                    else b""
+                )
                 headers = {"Content-Type": "application/json"}
                 # Resolved at serve time: a `{{httpdate+Ns}}` value is
                 # relative to NOW, not to when the fixture was loaded.
-                headers.update({k: resolve_header_value(v, time.time(), self.foreign_origin) for k, v in r.get("headers", {}).items()})
+                headers.update(
+                    {
+                        k: resolve_header_value(v, time.time(), self.foreign_origin)
+                        for k, v in r.get("headers", {}).items()
+                    }
+                )
                 return httpx.Response(r["status"], content=body, headers=headers)
             elif paginates:
                 return httpx.Response(200, content=b"[]", headers={"Content-Type": "application/json"})
             else:
-                return httpx.Response(500, content=b'{"error":"No more mock responses"}', headers={"Content-Type": "application/json"})
+                return httpx.Response(
+                    500, content=b'{"error":"No more mock responses"}', headers={"Content-Type": "application/json"}
+                )
 
         def foreign_side_effect(request: httpx.Request) -> httpx.Response:
             self.foreign_count += 1
@@ -2033,10 +2086,7 @@ class TestRunner:
         return case_origin(self._test.get("configOverrides"))
 
     def _auto_paginates(self) -> bool:
-        return any(
-            'rel="next"' in (r.get("headers", {}).get("Link", ""))
-            for r in self._test.get("mockResponses", [])
-        )
+        return any('rel="next"' in (r.get("headers", {}).get("Link", "")) for r in self._test.get("mockResponses", []))
 
     def _request_at(self, index: int) -> dict | None:
         """Return the captured request at index (0-based; negative counts from end), or None if out of range."""
@@ -2069,6 +2119,7 @@ class TestRunner:
             actual_path = urlparse(self._tracker.requests[0]["url"]).path
             if actual_path != expected_path:
                 failures.append(f"DownloadURL hop 1 expected path {expected_path!r}, got {actual_path!r}")
+
         # A fixture that pins request 0's path explicitly has already said
         # something stricter than this backstop can, and the two disagree for a
         # composite whose first request is a constituent read rather than the
@@ -2089,7 +2140,12 @@ class TestRunner:
             return (index + self._tracker.request_count if index < 0 else index) == 0
 
         pins_first_path = any(_pins_request_zero(a) for a in self._test.get("assertions", []))
-        if self._test["operation"] != "DownloadURL" and not pins_first_path and self._test.get("path") and self._tracker.requests:
+        if (
+            self._test["operation"] != "DownloadURL"
+            and not pins_first_path
+            and self._test.get("path")
+            and self._tracker.requests
+        ):
             expected_path = self._test["path"]
             for key, value in self._test.get("pathParams", {}).items():
                 expected_path = expected_path.replace(f"{{{key}}}", str(value))
@@ -2118,9 +2174,7 @@ class TestRunner:
                     # case still runs. See request_count_applies (#573).
                     if not request_count_applies(self._test.get("tags", [])):
                         continue
-                    failure = check_request_count(
-                        self._tracker.request_count, assertion["expected"]
-                    )
+                    failure = check_request_count(self._tracker.request_count, assertion["expected"])
                     if failure is not None:
                         failures.append(failure)
 
@@ -2165,7 +2219,9 @@ class TestRunner:
                     elif error and expected >= 400:
                         failures.append(f"Expected status {expected}, got error: {type(error).__name__}: {error}")
                     elif error and expected < 400:
-                        failures.append(f"Expected success status {expected}, got error: {type(error).__name__}: {error}")
+                        failures.append(
+                            f"Expected success status {expected}, got error: {type(error).__name__}: {error}"
+                        )
                     elif not error and expected >= 400:
                         failures.append(f"Expected error with status {expected}, but operation succeeded")
 
@@ -2224,11 +2280,15 @@ class TestRunner:
                     idx = assertion.get("index", 0)
                     request = self._request_at(idx)
                     if request is None:
-                        failures.append(f"Expected request path {expected!r} on request index {idx}, but only {self._tracker.request_count} requests were recorded")
+                        failures.append(
+                            f"Expected request path {expected!r} on request index {idx}, but only {self._tracker.request_count} requests were recorded"
+                        )
                     else:
                         actual_path = urlparse(request["url"]).path
                         if actual_path != expected:
-                            failures.append(f"Expected request path {expected!r} on request index {idx}, got {actual_path!r}")
+                            failures.append(
+                                f"Expected request path {expected!r} on request index {idx}, got {actual_path!r}"
+                            )
 
                 case "requestQueryAbsent":
                     message = check_request_query_absent(
@@ -2240,7 +2300,9 @@ class TestRunner:
                         failures.append(message)
 
                 case "foreignRequestCount":
-                    message = check_foreign_request_count(self.foreign_count, assertion.get("expected"), assertion.get("max"))
+                    message = check_foreign_request_count(
+                        self.foreign_count, assertion.get("expected"), assertion.get("max")
+                    )
                     if message:
                         failures.append(message)
 
@@ -2249,7 +2311,9 @@ class TestRunner:
                     idx = assertion.get("index", 0)
                     request = self._request_at(idx)
                     if request is None:
-                        failures.append(f"Expected query parameter {name!r} on request index {idx}, but only {self._tracker.request_count} requests were recorded")
+                        failures.append(
+                            f"Expected query parameter {name!r} on request index {idx}, but only {self._tracker.request_count} requests were recorded"
+                        )
                     else:
                         message = check_query_param(urlparse(request["url"]).query, name, assertion.get("expected"))
                         if message is not None:
@@ -2260,9 +2324,13 @@ class TestRunner:
                     idx = assertion.get("index", 0)
                     request = self._request_at(idx)
                     if request is None:
-                        failures.append(f"Expected request method {expected!r} on request index {idx}, but only {self._tracker.request_count} requests were recorded")
+                        failures.append(
+                            f"Expected request method {expected!r} on request index {idx}, but only {self._tracker.request_count} requests were recorded"
+                        )
                     elif request["method"] != expected:
-                        failures.append(f"Expected request method {expected!r} on request index {idx}, got {request['method']!r}")
+                        failures.append(
+                            f"Expected request method {expected!r} on request index {idx}, got {request['method']!r}"
+                        )
 
                 case "requestBody":
                     # `path` names one key; absent, `expected` is the WHOLE
@@ -2274,18 +2342,28 @@ class TestRunner:
                     what = "request body" if body_path is None else f"request body {body_path}"
                     request = self._request_at(idx)
                     if request is None:
-                        failures.append(f"Expected {what} = {expected!r} on request index {idx}, but only {self._tracker.request_count} requests were recorded")
+                        failures.append(
+                            f"Expected {what} = {expected!r} on request index {idx}, but only {self._tracker.request_count} requests were recorded"
+                        )
                     elif request["body"] is None:
-                        failures.append(f"Expected {what} = {expected!r} on request index {idx}, but the request had no JSON body")
+                        failures.append(
+                            f"Expected {what} = {expected!r} on request index {idx}, but the request had no JSON body"
+                        )
                     elif body_path is None:
                         if not _json_equal(expected, request["body"]):
-                            failures.append(f"Expected request body on request index {idx} to equal {expected!r} exactly, got {request['body']!r}")
+                            failures.append(
+                                f"Expected request body on request index {idx} to equal {expected!r} exactly, got {request['body']!r}"
+                            )
                     else:
                         actual = _dig_body(request["body"], body_path)
                         if actual is _MISSING:
-                            failures.append(f"Expected request body {body_path} = {expected!r} on request index {idx}, but the key is absent")
+                            failures.append(
+                                f"Expected request body {body_path} = {expected!r} on request index {idx}, but the key is absent"
+                            )
                         elif not _json_equal(expected, actual):
-                            failures.append(f"Expected request body {body_path} = {expected!r} on request index {idx}, got {actual!r}")
+                            failures.append(
+                                f"Expected request body {body_path} = {expected!r} on request index {idx}, got {actual!r}"
+                            )
 
                 case "requestBodyRaw":
                     idx = assertion.get("index", 0)
@@ -2296,9 +2374,13 @@ class TestRunner:
                         failures.append(f"requestBodyRaw on request index {idx}: {e}")
                         continue
                     if request is None:
-                        failures.append(f"Expected raw request body {expected_bytes!r} on request index {idx}, but only {self._tracker.request_count} requests were recorded")
+                        failures.append(
+                            f"Expected raw request body {expected_bytes!r} on request index {idx}, but only {self._tracker.request_count} requests were recorded"
+                        )
                     elif request["raw_body"] != expected_bytes:
-                        failures.append(f"Expected raw request body {expected_bytes!r} on request index {idx}, got {request['raw_body']!r}")
+                        failures.append(
+                            f"Expected raw request body {expected_bytes!r} on request index {idx}, got {request['raw_body']!r}"
+                        )
 
                 case "requestHeaderValue":
                     header_name = assertion["path"]
@@ -2306,33 +2388,47 @@ class TestRunner:
                     idx = assertion.get("index", 0)
                     request = self._request_at(idx)
                     if request is None:
-                        failures.append(f"Expected header {header_name}: {expected!r} on request index {idx}, but only {self._tracker.request_count} requests were recorded")
+                        failures.append(
+                            f"Expected header {header_name}: {expected!r} on request index {idx}, but only {self._tracker.request_count} requests were recorded"
+                        )
                     else:
                         values = request["header_values"].get(header_name.lower())
                         if not values:
-                            failures.append(f"Expected header {header_name}: {expected!r} on request index {idx}, but it was missing")
+                            failures.append(
+                                f"Expected header {header_name}: {expected!r} on request index {idx}, but it was missing"
+                            )
                         elif len(values) > 1:
-                            failures.append(f"Expected header {header_name}: {expected!r} once on request index {idx}, but it was sent {len(values)} times: {values!r}")
+                            failures.append(
+                                f"Expected header {header_name}: {expected!r} once on request index {idx}, but it was sent {len(values)} times: {values!r}"
+                            )
                         elif values[0] != expected:
-                            failures.append(f"Expected header {header_name}: {expected!r} on request index {idx}, got {values[0]!r}")
+                            failures.append(
+                                f"Expected header {header_name}: {expected!r} on request index {idx}, got {values[0]!r}"
+                            )
 
                 case "requestBodyAbsent":
                     body_path = assertion["path"]
                     idx = assertion.get("index", 0)
                     request = self._request_at(idx)
                     if request is None:
-                        failures.append(f"Expected request body {body_path} absent on request index {idx}, but only {self._tracker.request_count} requests were recorded")
+                        failures.append(
+                            f"Expected request body {body_path} absent on request index {idx}, but only {self._tracker.request_count} requests were recorded"
+                        )
                     elif request["body"] is not None:
                         actual = _dig_body(request["body"], body_path)
                         if actual is not _MISSING:
-                            failures.append(f"Expected request body {body_path} absent on request index {idx}, got {actual!r}")
+                            failures.append(
+                                f"Expected request body {body_path} absent on request index {idx}, got {actual!r}"
+                            )
 
                 case "errorCode":
                     expected = assertion["expected"]
                     if not error:
                         failures.append(f"Expected error code {expected!r}, but got no error")
                     elif not hasattr(error, "code"):
-                        failures.append(f"Expected error code {expected!r}, but error {type(error).__name__} has no code attribute")
+                        failures.append(
+                            f"Expected error code {expected!r}, but error {type(error).__name__} has no code attribute"
+                        )
                     elif error.code != expected:
                         failures.append(f"Expected error code {expected!r}, got {error.code!r}")
 
@@ -2359,33 +2455,45 @@ class TestRunner:
                     idx = assertion.get("index", 0)
                     headers = self._request_headers_at(idx)
                     if headers is None:
-                        failures.append(f"Expected header {header_name}={expected!r} on request index {idx}, but only {self._tracker.request_count} requests were recorded")
+                        failures.append(
+                            f"Expected header {header_name}={expected!r} on request index {idx}, but only {self._tracker.request_count} requests were recorded"
+                        )
                     else:
                         actual = headers.get(header_name.lower())
                         if actual != expected:
-                            failures.append(f"Expected header {header_name}={expected!r} on request index {idx}, got {actual!r}")
+                            failures.append(
+                                f"Expected header {header_name}={expected!r} on request index {idx}, got {actual!r}"
+                            )
 
                 case "headerPresent":
                     header_name = assertion["path"]
                     idx = assertion.get("index", 0)
                     headers = self._request_headers_at(idx)
                     if headers is None:
-                        failures.append(f"Expected header {header_name} on request index {idx}, but only {self._tracker.request_count} requests were recorded")
+                        failures.append(
+                            f"Expected header {header_name} on request index {idx}, but only {self._tracker.request_count} requests were recorded"
+                        )
                     else:
                         actual = headers.get(header_name.lower())
                         if not actual:
-                            failures.append(f"Expected header {header_name} on request index {idx}, but it was empty or missing")
+                            failures.append(
+                                f"Expected header {header_name} on request index {idx}, but it was empty or missing"
+                            )
 
                 case "headerAbsent":
                     header_name = assertion["path"]
                     idx = assertion.get("index", 0)
                     headers = self._request_headers_at(idx)
                     if headers is None:
-                        failures.append(f"Expected header {header_name} absent on request index {idx}, but only {self._tracker.request_count} requests were recorded")
+                        failures.append(
+                            f"Expected header {header_name} absent on request index {idx}, but only {self._tracker.request_count} requests were recorded"
+                        )
                     else:
                         actual = headers.get(header_name.lower())
                         if actual:
-                            failures.append(f"Expected header {header_name} absent on request index {idx}, got {actual!r}")
+                            failures.append(
+                                f"Expected header {header_name} absent on request index {idx}, got {actual!r}"
+                            )
 
                 case "requestScheme":
                     expected = assertion["expected"]
@@ -2571,7 +2679,9 @@ class ConformanceRunner:
                     config_opts[option] = overrides[key]
             if "webOrigins" in overrides:
                 foreign = foreign_origin_for(case_origin(overrides))
-                config_opts["web_origins"] = [o.replace(_FOREIGN_ORIGIN_TOKEN, foreign) for o in overrides["webOrigins"]]
+                config_opts["web_origins"] = [
+                    o.replace(_FOREIGN_ORIGIN_TOKEN, foreign) for o in overrides["webOrigins"]
+                ]
             config = Config(**config_opts)
             # The probe transport only where a case carries requestOptions, so
             # every other case still runs the SDK's default transport.

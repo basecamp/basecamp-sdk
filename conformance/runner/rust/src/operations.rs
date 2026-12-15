@@ -1159,6 +1159,79 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
             )
             .await
         }
+        "ListMyAssignmentsByProject" => {
+            list(
+                account,
+                case,
+                account
+                    .my_assignments()
+                    .list_my_assignments_by_project()
+                    .await,
+            )
+            .await
+        }
+        "ListMyAssigningsByProject" => {
+            list(
+                account,
+                case,
+                account
+                    .my_assignments()
+                    .list_my_assignings_by_project()
+                    .await,
+            )
+            .await
+        }
+        "ListMyOverdueAssignings" => {
+            list(
+                account,
+                case,
+                account.my_assignments().list_my_overdue_assignings().await,
+            )
+            .await
+        }
+        "ListMyCompletedAssignings" => {
+            list(
+                account,
+                case,
+                account
+                    .my_assignments()
+                    .list_my_completed_assignings(&Default::default())
+                    .await,
+            )
+            .await
+        }
+        "ListMyCompletedAssignments" => {
+            list(
+                account,
+                case,
+                account
+                    .my_assignments()
+                    .list_my_completed_assignments()
+                    .await,
+            )
+            .await
+        }
+        // By-project lists page by an opaque cursor, so there is no first page to pin.
+        "ListMyAssignmentsByProjectPage" => {
+            let service = account.my_assignments();
+            let mut page = service
+                .list_my_assignments_by_project_page(
+                    continuation_with_origin(account, case).as_deref(),
+                )
+                .await?;
+            for _ in 0..case.follow_next.unwrap_or(0) {
+                let Some(next) = page.next.clone() else {
+                    break;
+                };
+                page = service
+                    .list_my_assignments_by_project_page(Some(&next))
+                    .await?;
+            }
+            Ok(Outcome::List {
+                meta: page_read_meta(account, &page),
+                value: json!({}),
+            })
+        }
         "ListMyDrafts" => {
             let params = drafts::ListMyDraftsParams::default();
             list(

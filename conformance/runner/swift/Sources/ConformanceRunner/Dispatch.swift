@@ -1140,6 +1140,36 @@ func dispatchOperation(_ tc: TestCase, _ account: AccountClient) async throws ->
         _ = try await account.bookmarks.listMyBookmarks()
         return DispatchResult()
 
+    case "ListMyAssignmentsByProject":
+        _ = try await account.myAssignments.listMyAssignmentsByProject()
+        return DispatchResult()
+
+    case "ListMyAssigningsByProject":
+        _ = try await account.myAssignments.listMyAssigningsByProject()
+        return DispatchResult()
+
+    case "ListMyOverdueAssignings":
+        _ = try await account.myAssignments.listMyOverdueAssignings()
+        return DispatchResult()
+
+    case "ListMyCompletedAssignings":
+        _ = try await account.myAssignments.listMyCompletedAssignings()
+        return DispatchResult()
+
+    case "ListMyCompletedAssignments":
+        _ = try await account.myAssignments.listMyCompletedAssignments()
+        return DispatchResult()
+
+    // By-project lists page by an opaque cursor, so there is no first page to pin.
+    case "ListMyAssignmentsByProjectPage":
+        var page = try await account.myAssignments.listMyAssignmentsByProjectPage(
+            continuation: tc.continuation.map { originFilled($0, baseURL: account.baseURL) })
+        for _ in 0..<(tc.followNext ?? 0) {
+            guard let next = page.next else { break }
+            page = try await account.myAssignments.listMyAssignmentsByProjectPage(continuation: String(next))
+        }
+        return DispatchResult(page: pageMeta(page, account: account))
+
     case "ListMyDrafts":
         _ = try await account.drafts.listMyDrafts()
         return DispatchResult()

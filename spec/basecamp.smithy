@@ -357,6 +357,11 @@ service Basecamp {
     ReorderUpNext,
     GetMyCompletedAssignments,
     GetMyDueAssignments,
+    ListMyAssignmentsByProject,
+    ListMyAssigningsByProject,
+    ListMyOverdueAssignings,
+    ListMyCompletedAssignings,
+    ListMyCompletedAssignments,
 
     // Internal (first-party clients only)
     GetNavigationPings,
@@ -14433,7 +14438,9 @@ structure ReorderUpNextInput {
 structure ReorderUpNextOutput {}
 
 /// Get the current user's completed assignments.
-/// Archived and trashed recordings are excluded. This endpoint is not paginated.
+/// Archived and trashed recordings are excluded. This operation is not paginated:
+/// it returns every completed assignment in one array. To read them a page at a
+/// time, use `ListMyCompletedAssignments`.
 @readonly
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @http(method: "GET", uri: "/{accountId}/my/assignments/completed.json")
@@ -14480,6 +14487,182 @@ structure GetMyDueAssignmentsInput {
 
 structure GetMyDueAssignmentsOutput {
 
+  assignments: MyAssignmentList
+}
+
+// ----- My Tasks by project, and the assignments I gave to others -----
+//
+// bc3 calls the assignments a person gave to other people "assignings". The two
+// by-project lists and the overdue list page by an opaque cursor that only a
+// `Link` URL carries, so none of them declares a `page` input.
+
+/// List the current user's active assignments that aren't in Up Next, grouped
+/// as the My Tasks page groups them: by project, then by list. Projects come
+/// starred first, then by name; lists and the assignments in them come in their
+/// position order.
+///
+/// An assignment's `children` are the current user's own steps on it, for
+/// to-dos and cards, in their position order. A to-do or card listed only for
+/// those steps can be assigned to someone else.
+///
+/// **A project can repeat.** Basecamp cuts pages by assignments, not by
+/// projects, so a page can end inside a project, or inside one of its lists.
+/// The next page then starts with the same project `id` (and the same list
+/// `id`), holding the rest. Reading every page returns those entries as they
+/// came: merge projects by `id`, then each project's lists by `id`. A limit on
+/// the number of items counts project entries, not assignments.
+///
+/// **Pagination**: Uses Link header (RFC5988). Follow the `next` rel URL to
+/// fetch additional pages. Its `page` is an opaque cursor, not a number. The
+/// response carries no total count.
+@readonly
+@basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
+@basecampPagination(style: "link")
+@http(method: "GET", uri: "/{accountId}/my/assignments/buckets.json")
+operation ListMyAssignmentsByProject {
+  input: ListMyAssignmentsByProjectInput
+  output: ListMyAssignmentsByProjectOutput
+  errors: [UnauthorizedError, ForbiddenError, RateLimitError, InternalServerError]
+}
+
+structure ListMyAssignmentsByProjectInput {
+  @required
+  @httpLabel
+  accountId: AccountId
+}
+
+structure ListMyAssignmentsByProjectOutput {
+  projects: MyAssignmentProjectItems
+}
+
+/// List the to-dos and cards the current user assigned to other people that
+/// aren't completed or overdue, grouped by project and list in the same shape
+/// and order as ListMyAssignmentsByProject.
+///
+/// An assignment's `children` are the steps on it that the current user
+/// assigned to other people. A to-do or card listed only for those steps can
+/// have other assignees, or none, and can be overdue or completed itself.
+///
+/// **A project can repeat.** Basecamp cuts pages by assignments, not by
+/// projects, so a page can end inside a project, or inside one of its lists.
+/// The next page then starts with the same project `id` (and the same list
+/// `id`), holding the rest. Reading every page returns those entries as they
+/// came: merge projects by `id`, then each project's lists by `id`. A limit on
+/// the number of items counts project entries, not assignments.
+///
+/// **Pagination**: Uses Link header (RFC5988). Follow the `next` rel URL to
+/// fetch additional pages. Its `page` is an opaque cursor, not a number. The
+/// response carries no total count.
+@readonly
+@basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
+@basecampPagination(style: "link")
+@http(method: "GET", uri: "/{accountId}/my/assignings/buckets.json")
+operation ListMyAssigningsByProject {
+  input: ListMyAssigningsByProjectInput
+  output: ListMyAssigningsByProjectOutput
+  errors: [UnauthorizedError, ForbiddenError, RateLimitError, InternalServerError]
+}
+
+structure ListMyAssigningsByProjectInput {
+  @required
+  @httpLabel
+  accountId: AccountId
+}
+
+structure ListMyAssigningsByProjectOutput {
+  projects: MyAssignmentProjectItems
+}
+
+/// List the overdue to-dos, cards and steps the current user assigned to other
+/// people that aren't completed: oldest due date first, then by project name,
+/// with the assignments of one list together.
+///
+/// `children` is always empty: a step is listed on its own, not under its
+/// to-do or card.
+///
+/// **Pagination**: Uses Link header (RFC5988). Follow the `next` rel URL to
+/// fetch additional pages. Its `page` is an opaque cursor, not a number. The
+/// response carries no total count. When assignments are completed or
+/// rescheduled between two page requests, the next page can list one again, so
+/// tell them apart by `id`. It can also miss one that moved to a place an
+/// earlier page covered, until the list is read again.
+@readonly
+@basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
+@basecampPagination(style: "link", maxPageSize: 128)
+@http(method: "GET", uri: "/{accountId}/my/assignings/overdue.json")
+operation ListMyOverdueAssignings {
+  input: ListMyOverdueAssigningsInput
+  output: ListMyOverdueAssigningsOutput
+  errors: [UnauthorizedError, ForbiddenError, RateLimitError, InternalServerError]
+}
+
+structure ListMyOverdueAssigningsInput {
+  @required
+  @httpLabel
+  accountId: AccountId
+}
+
+structure ListMyOverdueAssigningsOutput {
+  assignments: MyAssignmentList
+}
+
+/// List the completed to-dos, cards and steps the current user assigned to
+/// other people, most recently completed first (paginated). Archived and
+/// trashed recordings are excluded. `children` is always empty.
+@readonly
+@basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
+@basecampPagination(style: "link", totalCountHeader: "X-Total-Count", maxPageSize: 100)
+@http(method: "GET", uri: "/{accountId}/my/assignings/completed.json")
+operation ListMyCompletedAssignings {
+  input: ListMyCompletedAssigningsInput
+  output: ListMyCompletedAssigningsOutput
+  errors: [UnauthorizedError, ForbiddenError, RateLimitError, InternalServerError]
+}
+
+structure ListMyCompletedAssigningsInput {
+  @required
+  @httpLabel
+  accountId: AccountId
+
+  /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
+  @httpQuery("page")
+  page: Integer
+}
+
+structure ListMyCompletedAssigningsOutput {
+  assignments: MyAssignmentList
+}
+
+/// List the current user's completed assignments, most recently completed
+/// first, a page at a time (paginated). `GetMyCompletedAssignments` reads the
+/// same route and returns everything in one array: without a `page`, Basecamp
+/// sends the whole list. This operation fixes `page=1` in its request, so
+/// Basecamp answers with the first page and a `next` link to the one after it.
+/// Archived and trashed recordings are excluded. An assignment's `children`
+/// are the steps on it, as in `GetMyCompletedAssignments`.
+///
+/// A Basecamp that doesn't page this route yet ignores `page` and returns the
+/// whole list with no `next` link and no total count.
+///
+/// **Pagination**: Uses Link header (RFC5988). Follow the `next` rel URL to
+/// fetch additional pages. `X-Total-Count` header provides total count.
+@readonly
+@basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
+@basecampPagination(style: "link", totalCountHeader: "X-Total-Count", maxPageSize: 100)
+@http(method: "GET", uri: "/{accountId}/my/assignments/completed.json?page=1")
+operation ListMyCompletedAssignments {
+  input: ListMyCompletedAssignmentsInput
+  output: ListMyCompletedAssignmentsOutput
+  errors: [UnauthorizedError, ForbiddenError, RateLimitError, InternalServerError]
+}
+
+structure ListMyCompletedAssignmentsInput {
+  @required
+  @httpLabel
+  accountId: AccountId
+}
+
+structure ListMyCompletedAssignmentsOutput {
   assignments: MyAssignmentList
 }
 
@@ -14969,6 +15152,53 @@ structure MyAssignment {
   priority_recording_id: Long
   parent: MyAssignmentParent
   children: MyAssignmentList
+}
+
+list MyAssignmentProjectItems {
+  member: MyAssignmentProject
+}
+
+/// One project's slice of a by-project assignment list. The same project can
+/// come again at the start of the next page with the rest of its lists; merge
+/// by `id`. Every key is emitted unconditionally, so all are required.
+structure MyAssignmentProject {
+  @required
+  id: Long
+  @required
+  name: String
+  @required
+  app_url: String
+  /// Whether the current user starred the project. Always false for an agent.
+  @required
+  starred: Boolean
+  @required
+  lists: MyAssignmentProjectListItems
+}
+
+list MyAssignmentProjectListItems {
+  member: MyAssignmentProjectList
+}
+
+/// One list's slice of a project's assignments. The same list can come again
+/// at the start of the next page with the rest of its assignments; merge by
+/// `id`, not by `title`.
+structure MyAssignmentProjectList {
+  @required
+  id: Long
+  /// What `id` is: `Todolist` for a to-do list or a group in one, `Todoset`
+  /// for to-dos outside any list, `Kanban::Triage`, `Kanban::NotNowColumn`,
+  /// `Kanban::Column` or `Kanban::DoneColumn` for a card table column, or
+  /// `Kanban::OnHold` for a column's on hold section.
+  @required
+  type: RecordingType
+  /// The heading My Tasks shows: `List`, `List: Group` or
+  /// `Card table: Column`.
+  @required
+  title: String
+  @required
+  app_url: String
+  @required
+  assignments: MyAssignmentList
 }
 
 structure MyAssignmentBucket {

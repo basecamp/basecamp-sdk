@@ -7,6 +7,7 @@ import BasecampSharedRecordingBucket
 import BasecampSharedRecordingCategory
 import BasecampSharedRecordingParent
 import BasecampSharedRecordingStatus
+import BasecampSharedRecordingType
 import BasecampSharedRichTextAttachment
 
 public struct Recording: Codable, Sendable {

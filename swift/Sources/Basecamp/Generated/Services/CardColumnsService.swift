@@ -7,6 +7,7 @@ import BasecampSharedPerson
 import BasecampSharedRecordingBucket
 import BasecampSharedRecordingParent
 import BasecampSharedRecordingStatus
+import BasecampSharedRecordingType
 import BasecampSharedTodoBucket
 
 /// The `CardColumnsService` surface as a protocol, for injecting a test double.

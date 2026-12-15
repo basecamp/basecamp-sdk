@@ -90,6 +90,8 @@
   "ListMessagesPageOptions": ["sort", "direction", "page"],
   "ListMyBookmarksOptions": ["page", "maxItems"],
   "ListMyBookmarksPageOptions": ["page"],
+  "ListMyCompletedAssigningsOptions": ["page", "maxItems"],
+  "ListMyCompletedAssigningsPageOptions": ["page"],
   "ListMyDraftsOptions": ["page", "maxItems"],
   "ListMyDraftsPageOptions": ["page"],
   "ListPeopleOptions": ["page", "maxItems"],

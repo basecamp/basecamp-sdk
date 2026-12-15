@@ -145,6 +145,46 @@ can:
   defaults. Constructor and `copy` signatures change in the binary, so
   recompile.
 
+### My Tasks by project, and what the caller assigned to others
+
+Five operations are new on `MyAssignments`, in every SDK. Nothing existing
+changes.
+
+| Operation | Reads | Go |
+|---|---|---|
+| `ListMyAssignmentsByProject` | the caller's active assignments outside Up Next, by project, then by list | `AssignmentsByProject` |
+| `ListMyAssigningsByProject` | the same for what they assigned to others | `AssigningsByProject` |
+| `ListMyOverdueAssignings` | what they assigned to others that is overdue | `OverdueAssignings` |
+| `ListMyCompletedAssignings` | what they assigned to others that is completed | `CompletedAssignings` |
+| `ListMyCompletedAssignments` | their own completed assignments, a page at a time | `CompletedAssignments` |
+
+Each walks every page, and has a page sibling that reads one (see "Reading one
+page at a time" below).
+
+- **A project can repeat in the by-project lists.** Basecamp cuts pages by
+  assignments, so a page can end inside a project or a list, and the next one
+  starts with the same `id`. The SDK returns the entries as they came, from the
+  walk too: merge projects by `id`, then each project's lists by `id`. An item
+  limit counts project entries.
+- **The overdue list can repeat an assignment** on a later page, when others are
+  completed or rescheduled between two requests. Tell them apart by `id`.
+- **The by-project and overdue lists take no page number.** Their `next` link
+  carries an opaque cursor. Their total count is absent, or 0 where an SDK has
+  no way to say absent.
+- **`GetMyCompletedAssignments` is unchanged**: it still returns everything in
+  one array.
+
+**Go:** code that implements the generated `ClientInterface` /
+`ClientWithResponsesInterface` itself (a mock, a fake) must add the five
+methods and their `…WithResponse` twins.
+
+**Swift:** a type of your own that conforms to `MyAssignmentsServiceProtocol`
+must add the new requirements, or also adopt `BasecampFake`. `RecordingType`
+moves to a shared-model module of its own, `BasecampSharedRecordingType`, since
+the by-project lists use it too. Code that imports `Basecamp` or a service product
+is unaffected; only a name qualified with its old module,
+`BasecampSharedRecordingParent.RecordingType`, has to change.
+
 # v0.48.0
 
 ### Bearer members render as `[REDACTED]`

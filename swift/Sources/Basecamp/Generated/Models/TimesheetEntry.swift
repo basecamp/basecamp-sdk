@@ -5,6 +5,7 @@ import BasecampSharedPerson
 import BasecampSharedRecordingBucket
 import BasecampSharedRecordingParent
 import BasecampSharedRecordingStatus
+import BasecampSharedRecordingType
 import BasecampSharedTodoBucket
 
 public struct TimesheetEntry: Codable, Sendable {

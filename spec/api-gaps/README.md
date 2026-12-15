@@ -106,6 +106,7 @@ making the absorption journey publicly auditable.
 | [recording-menu-permissions](recording-menu-permissions.md) | absorbed-in-sdk | master | low |
 | [search-custom-date-range](search-custom-date-range.md) | absorbed-in-sdk | master | low |
 | [first-party-endpoints](first-party-endpoints.md) | absorbed-in-sdk | n/a | medium |
+| [my-tasks-by-project](my-tasks-by-project.md) | absorbed-in-sdk | master | high |
 | [todo-repetition-schedule](todo-repetition-schedule.md) | absorbed-in-sdk | n/a | high |
 | [upcoming-schedule-highlighted](upcoming-schedule-highlighted.md) | absorbed-in-sdk | n/a | medium |
 | [person-rich-avatar](person-rich-avatar.md) | no-json-contract | n/a | medium |

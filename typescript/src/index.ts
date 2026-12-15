@@ -736,6 +736,16 @@ export {
 // My Assignments service - generated
 export {
   MyAssignmentsService,
+  type ListMyAssignmentsByProjectMyAssignmentOptions,
+  type ListMyAssignmentsByProjectPageMyAssignmentOptions,
+  type ListMyAssigningsByProjectMyAssignmentOptions,
+  type ListMyAssigningsByProjectPageMyAssignmentOptions,
+  type ListMyOverdueAssigningsMyAssignmentOptions,
+  type ListMyOverdueAssigningsPageMyAssignmentOptions,
+  type ListMyCompletedAssigningsMyAssignmentOptions,
+  type ListMyCompletedAssigningsPageMyAssignmentOptions,
+  type ListMyCompletedAssignmentsMyAssignmentOptions,
+  type ListMyCompletedAssignmentsPageMyAssignmentOptions,
 } from "./generated/services/my-assignments.js";
 
 // My Notifications service - generated

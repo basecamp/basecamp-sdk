@@ -105,7 +105,7 @@ class MessageTypesService(client: AccountClient) : BaseService(client), MessageT
             projectId = bucketId,
             resourceId = null,
         )
-        return requestPaginated(info, options, requestOptions, {
+        return requestPaginated(info, options?.let { PaginationOptions(maxItems = it.maxItems) }, requestOptions, {
             httpGet("/buckets/${bucketId}/categories.json", operationName = info.operation)
         }) { body ->
             json.decodeFromString<List<MessageType>>(body)

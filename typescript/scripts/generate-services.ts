@@ -1639,12 +1639,18 @@ function generateMethod(op: ParsedOperation, serviceName: string): string[] {
   }
 
   lines.push(...emitOperationCall(op, serviceName));
+  // A `page` reaches the walk only where the operation sends one. Elsewhere it
+  // would stop the walk after a first page it never asked for (SPEC §8: a page
+  // the caller passes is what pins one), so only the item cap goes through.
+  const paginationArg = op.queryParams.some((q) => q.name === "page")
+    ? "options"
+    : "{ maxItems: options?.maxItems }";
   if (isPaginated) {
     // Pass pagination options and request options as args 3 and 4 to requestPaginated
-    lines.push(`      , options, requestOptions`);
+    lines.push(`      , ${paginationArg}, requestOptions`);
   } else if (isWrappedPaginated) {
     // Pass key, pagination options and request options as args 3-5 to requestPaginatedWrapped
-    lines.push(`      , "${op.paginationKey}", options, requestOptions`);
+    lines.push(`      , "${op.paginationKey}", ${paginationArg}, requestOptions`);
   } else {
     lines.push(`      , requestOptions`);
   }

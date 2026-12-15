@@ -1,0 +1,47 @@
+[
+  {
+    "id": 2085958503,
+    "name": "Honcho Recruiting and Hiring",
+    "app_url": "https://3.basecamp.com/195539477/buckets/2085958503",
+    "starred": false,
+    "lists": [
+      {
+        "id": 1069479710,
+        "type": "Todolist",
+        "title": "Phone screen",
+        "app_url": "https://3.basecamp.com/195539477/buckets/2085958503/todolists/1069479710",
+        "assignments": [
+          {
+            "id": 1069479712,
+            "app_url": "https://3.basecamp.com/195539477/buckets/2085958503/todos/1069479712",
+            "content": "Lisa Larue",
+            "starts_on": null,
+            "due_on": null,
+            "bucket": {
+              "id": 2085958503,
+              "name": "Honcho Recruiting and Hiring",
+              "app_url": "https://3.basecamp.com/195539477/buckets/2085958503"
+            },
+            "completed": false,
+            "type": "todo",
+            "assignees": [
+              {
+                "id": 1049715913,
+                "name": "Victor Cooper",
+                "avatar_url": "https://3.basecampapi.com/195539477/people/BAhpBMlkkT4=--5fe7b70fbee7a7f0e2e1e19df7579e5d880c753d/avatar"
+              }
+            ],
+            "comments_count": 0,
+            "has_description": false,
+            "parent": {
+              "id": 1069479710,
+              "title": "Phone screen",
+              "app_url": "https://3.basecamp.com/195539477/buckets/2085958503/todolists/1069479710"
+            },
+            "children": []
+          }
+        ]
+      }
+    ]
+  }
+]

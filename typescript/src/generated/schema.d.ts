@@ -2158,6 +2158,94 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/my/assignings/buckets.json": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description List the to-dos and cards the current user assigned to other people that
+         *     aren't completed or overdue, grouped by project and list in the same shape
+         *     and order as ListMyAssignmentsByProject.
+         *
+         *     An assignment's `children` are the steps on it that the current user
+         *     assigned to other people. A to-do or card listed only for those steps can
+         *     have other assignees, or none, and can be overdue or completed itself.
+         *
+         *     **A project can repeat.** Basecamp cuts pages by assignments, not by
+         *     projects, so a page can end inside a project, or inside one of its lists.
+         *     The next page then starts with the same project `id` (and the same list
+         *     `id`), holding the rest. Reading every page returns those entries as they
+         *     came: merge projects by `id`, then each project's lists by `id`. A limit on
+         *     the number of items counts project entries, not assignments.
+         *
+         *     **Pagination**: Uses Link header (RFC5988). Follow the `next` rel URL to
+         *     fetch additional pages. Its `page` is an opaque cursor, not a number. The
+         *     response carries no total count.
+         */
+        get: operations["ListMyAssigningsByProject"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/my/assignings/completed.json": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description List the completed to-dos, cards and steps the current user assigned to
+         *     other people, most recently completed first (paginated). Archived and
+         *     trashed recordings are excluded. `children` is always empty.
+         */
+        get: operations["ListMyCompletedAssignings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/my/assignings/overdue.json": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description List the overdue to-dos, cards and steps the current user assigned to other
+         *     people that aren't completed: oldest due date first, then by project name,
+         *     with the assignments of one list together.
+         *
+         *     `children` is always empty: a step is listed on its own, not under its
+         *     to-do or card.
+         *
+         *     **Pagination**: Uses Link header (RFC5988). Follow the `next` rel URL to
+         *     fetch additional pages. Its `page` is an opaque cursor, not a number. The
+         *     response carries no total count. When assignments are completed or
+         *     rescheduled between two page requests, the next page can list one again, so
+         *     tell them apart by `id`. It can also miss one that moved to a place an
+         *     earlier page covered, until the list is read again.
+         */
+        get: operations["ListMyOverdueAssignings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/my/assignments.json": {
         parameters: {
             query?: never;
@@ -2179,6 +2267,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/my/assignments/buckets.json": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description List the current user's active assignments that aren't in Up Next, grouped
+         *     as the My Tasks page groups them: by project, then by list. Projects come
+         *     starred first, then by name; lists and the assignments in them come in their
+         *     position order.
+         *
+         *     An assignment's `children` are the current user's own steps on it, for
+         *     to-dos and cards, in their position order. A to-do or card listed only for
+         *     those steps can be assigned to someone else.
+         *
+         *     **A project can repeat.** Basecamp cuts pages by assignments, not by
+         *     projects, so a page can end inside a project, or inside one of its lists.
+         *     The next page then starts with the same project `id` (and the same list
+         *     `id`), holding the rest. Reading every page returns those entries as they
+         *     came: merge projects by `id`, then each project's lists by `id`. A limit on
+         *     the number of items counts project entries, not assignments.
+         *
+         *     **Pagination**: Uses Link header (RFC5988). Follow the `next` rel URL to
+         *     fetch additional pages. Its `page` is an opaque cursor, not a number. The
+         *     response carries no total count.
+         */
+        get: operations["ListMyAssignmentsByProject"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/my/assignments/completed.json": {
         parameters: {
             query?: never;
@@ -2188,9 +2313,42 @@ export interface paths {
         };
         /**
          * @description Get the current user's completed assignments.
-         *     Archived and trashed recordings are excluded. This endpoint is not paginated.
+         *     Archived and trashed recordings are excluded. This operation is not paginated:
+         *     it returns every completed assignment in one array. To read them a page at a
+         *     time, use `ListMyCompletedAssignments`.
          */
         get: operations["GetMyCompletedAssignments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/my/assignments/completed.json?page=1": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description List the current user's completed assignments, most recently completed
+         *     first, a page at a time (paginated). `GetMyCompletedAssignments` reads the
+         *     same route and returns everything in one array: without a `page`, Basecamp
+         *     sends the whole list. This operation fixes `page=1` in its request, so
+         *     Basecamp answers with the first page and a `next` link to the one after it.
+         *     Archived and trashed recordings are excluded. An assignment's `children`
+         *     are the steps on it, as in `GetMyCompletedAssignments`.
+         *
+         *     A Basecamp that doesn't page this route yet ignores `page` and returns the
+         *     whole list with no `next` link and no total count.
+         *
+         *     **Pagination**: Uses Link header (RFC5988). Follow the `next` rel URL to
+         *     fetch additional pages. `X-Total-Count` header provides total count.
+         */
+        get: operations["ListMyCompletedAssignments"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7603,8 +7761,13 @@ export interface components {
         ListLineupMarkersResponseContent: components["schemas"]["LineupMarker"][];
         ListMessageTypesResponseContent: components["schemas"]["MessageType"][];
         ListMessagesResponseContent: components["schemas"]["Message"][];
+        ListMyAssigningsByProjectResponseContent: components["schemas"]["MyAssignmentProject"][];
+        ListMyAssignmentsByProjectResponseContent: components["schemas"]["MyAssignmentProject"][];
         ListMyBookmarksResponseContent: components["schemas"]["Bookmark"][];
+        ListMyCompletedAssigningsResponseContent: components["schemas"]["MyAssignment"][];
+        ListMyCompletedAssignmentsResponseContent: components["schemas"]["MyAssignment"][];
         ListMyDraftsResponseContent: components["schemas"]["Draft"][];
+        ListMyOverdueAssigningsResponseContent: components["schemas"]["MyAssignment"][];
         ListPeopleResponseContent: components["schemas"]["Person"][];
         ListPingAutocompletablesResponseContent: components["schemas"]["PingAutocompletable"][];
         ListPingablePeopleResponseContent: components["schemas"]["Person"][];
@@ -7820,6 +7983,43 @@ export interface components {
             id: number;
             title?: string;
             app_url?: string;
+        };
+        /**
+         * @description One project's slice of a by-project assignment list. The same project can
+         *     come again at the start of the next page with the rest of its lists; merge
+         *     by `id`. Every key is emitted unconditionally, so all are required.
+         */
+        MyAssignmentProject: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+            app_url: string;
+            /** @description Whether the current user starred the project. Always false for an agent. */
+            starred: boolean;
+            lists: components["schemas"]["MyAssignmentProjectList"][];
+        };
+        /**
+         * @description One list's slice of a project's assignments. The same list can come again
+         *     at the start of the next page with the rest of its assignments; merge by
+         *     `id`, not by `title`.
+         */
+        MyAssignmentProjectList: {
+            /** Format: int64 */
+            id: number;
+            /**
+             * @description What `id` is: `Todolist` for a to-do list or a group in one, `Todoset`
+             *     for to-dos outside any list, `Kanban::Triage`, `Kanban::NotNowColumn`,
+             *     `Kanban::Column` or `Kanban::DoneColumn` for a card table column, or
+             *     `Kanban::OnHold` for a column's on hold section.
+             */
+            type: components["schemas"]["RecordingType"];
+            /**
+             * @description The heading My Tasks shows: `List`, `List: Group` or
+             *     `Card table: Column`.
+             */
+            title: string;
+            app_url: string;
+            assignments: components["schemas"]["MyAssignment"][];
         };
         /**
          * @description The per-user notebook note (wire type Notebook::Note). Before the first
@@ -20219,6 +20419,177 @@ export interface operations {
             };
         };
     };
+    ListMyAssigningsByProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description ListMyAssigningsByProject 200 response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListMyAssigningsByProjectResponseContent"];
+                };
+            };
+            /** @description UnauthorizedError 401 response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnauthorizedErrorResponseContent"];
+                };
+            };
+            /** @description ForbiddenError 403 response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenErrorResponseContent"];
+                };
+            };
+            /** @description RateLimitError 429 response */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RateLimitErrorResponseContent"];
+                };
+            };
+            /** @description InternalServerError 500 response */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InternalServerErrorResponseContent"];
+                };
+            };
+        };
+    };
+    ListMyCompletedAssignings: {
+        parameters: {
+            query?: {
+                /** @description Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
+                page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description ListMyCompletedAssignings 200 response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListMyCompletedAssigningsResponseContent"];
+                };
+            };
+            /** @description UnauthorizedError 401 response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnauthorizedErrorResponseContent"];
+                };
+            };
+            /** @description ForbiddenError 403 response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenErrorResponseContent"];
+                };
+            };
+            /** @description RateLimitError 429 response */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RateLimitErrorResponseContent"];
+                };
+            };
+            /** @description InternalServerError 500 response */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InternalServerErrorResponseContent"];
+                };
+            };
+        };
+    };
+    ListMyOverdueAssignings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description ListMyOverdueAssignings 200 response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListMyOverdueAssigningsResponseContent"];
+                };
+            };
+            /** @description UnauthorizedError 401 response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnauthorizedErrorResponseContent"];
+                };
+            };
+            /** @description ForbiddenError 403 response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenErrorResponseContent"];
+                };
+            };
+            /** @description RateLimitError 429 response */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RateLimitErrorResponseContent"];
+                };
+            };
+            /** @description InternalServerError 500 response */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InternalServerErrorResponseContent"];
+                };
+            };
+        };
+    };
     GetMyAssignments: {
         parameters: {
             query?: never;
@@ -20266,6 +20637,62 @@ export interface operations {
             };
         };
     };
+    ListMyAssignmentsByProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description ListMyAssignmentsByProject 200 response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListMyAssignmentsByProjectResponseContent"];
+                };
+            };
+            /** @description UnauthorizedError 401 response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnauthorizedErrorResponseContent"];
+                };
+            };
+            /** @description ForbiddenError 403 response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenErrorResponseContent"];
+                };
+            };
+            /** @description RateLimitError 429 response */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RateLimitErrorResponseContent"];
+                };
+            };
+            /** @description InternalServerError 500 response */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InternalServerErrorResponseContent"];
+                };
+            };
+        };
+    };
     GetMyCompletedAssignments: {
         parameters: {
             query?: never;
@@ -20300,6 +20727,62 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ForbiddenErrorResponseContent"];
+                };
+            };
+            /** @description InternalServerError 500 response */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InternalServerErrorResponseContent"];
+                };
+            };
+        };
+    };
+    ListMyCompletedAssignments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description ListMyCompletedAssignments 200 response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListMyCompletedAssignmentsResponseContent"];
+                };
+            };
+            /** @description UnauthorizedError 401 response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnauthorizedErrorResponseContent"];
+                };
+            };
+            /** @description ForbiddenError 403 response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenErrorResponseContent"];
+                };
+            };
+            /** @description RateLimitError 429 response */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RateLimitErrorResponseContent"];
                 };
             };
             /** @description InternalServerError 500 response */

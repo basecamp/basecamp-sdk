@@ -202,7 +202,7 @@ export class UploadsService extends BaseService {
             path: { uploadId },
           },
         })
-      , options, requestOptions
+      , { maxItems: options?.maxItems }, requestOptions
     );
   }
 

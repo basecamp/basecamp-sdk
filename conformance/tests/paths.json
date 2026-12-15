@@ -1457,6 +1457,282 @@
     ]
   },
   {
+    "name": "ListMyAssignmentsByProject constructs /my/assignments/buckets.json",
+    "description": "The current user's assignments grouped by project, then list. The first request names no page: the list pages by an opaque cursor only a next link supplies. Ahead of bc3 (spec/api-gaps/my-tasks-by-project.md).",
+    "operation": "ListMyAssignmentsByProject",
+    "method": "GET",
+    "path": "/my/assignments/buckets.json",
+    "mockResponses": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "id": 2,
+            "name": "The Leto Laptop",
+            "app_url": "https://3.basecamp.com/999/projects/2",
+            "starred": true,
+            "lists": [
+              {
+                "id": 20,
+                "type": "Todolist",
+                "title": "Hardware: Prototype",
+                "app_url": "https://3.basecamp.com/999/buckets/2/todolists/20",
+                "assignments": [
+                  {
+                    "id": 1,
+                    "type": "todo",
+                    "content": "Program the flux capacitor 1",
+                    "completed": false,
+                    "has_description": false,
+                    "starts_on": null,
+                    "due_on": "2026-01-15",
+                    "comments_count": 0,
+                    "app_url": "https://3.basecamp.com/999/buckets/2/todos/1",
+                    "assignees": [
+                      {
+                        "id": 1049715914,
+                        "name": "Victor Cooper",
+                        "avatar_url": "https://example.com/avatar"
+                      }
+                    ],
+                    "bucket": {
+                      "id": 2,
+                      "name": "The Leto Laptop",
+                      "app_url": "https://3.basecamp.com/999/projects/2"
+                    },
+                    "parent": {
+                      "id": 20,
+                      "title": "Hardware",
+                      "app_url": "https://3.basecamp.com/999/buckets/2/todolists/20"
+                    },
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestPath",
+        "expected": "/999/my/assignments/buckets.json"
+      },
+      {
+        "type": "requestQueryAbsent",
+        "path": "page",
+        "index": 0
+      },
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "path",
+      "my-assignments"
+    ]
+  },
+  {
+    "name": "ListMyAssigningsByProject constructs /my/assignings/buckets.json",
+    "description": "The assignments the current user gave to others, grouped by project, then list. assignings, not assignments. Ahead of bc3 (spec/api-gaps/my-tasks-by-project.md).",
+    "operation": "ListMyAssigningsByProject",
+    "method": "GET",
+    "path": "/my/assignings/buckets.json",
+    "mockResponses": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "id": 2,
+            "name": "The Leto Laptop",
+            "app_url": "https://3.basecamp.com/999/projects/2",
+            "starred": true,
+            "lists": [
+              {
+                "id": 20,
+                "type": "Todolist",
+                "title": "Hardware: Prototype",
+                "app_url": "https://3.basecamp.com/999/buckets/2/todolists/20",
+                "assignments": [
+                  {
+                    "id": 1,
+                    "type": "todo",
+                    "content": "Program the flux capacitor 1",
+                    "completed": false,
+                    "has_description": false,
+                    "starts_on": null,
+                    "due_on": "2026-01-15",
+                    "comments_count": 0,
+                    "app_url": "https://3.basecamp.com/999/buckets/2/todos/1",
+                    "assignees": [
+                      {
+                        "id": 1049715914,
+                        "name": "Victor Cooper",
+                        "avatar_url": "https://example.com/avatar"
+                      }
+                    ],
+                    "bucket": {
+                      "id": 2,
+                      "name": "The Leto Laptop",
+                      "app_url": "https://3.basecamp.com/999/projects/2"
+                    },
+                    "parent": {
+                      "id": 20,
+                      "title": "Hardware",
+                      "app_url": "https://3.basecamp.com/999/buckets/2/todolists/20"
+                    },
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestPath",
+        "expected": "/999/my/assignings/buckets.json"
+      },
+      {
+        "type": "requestQueryAbsent",
+        "path": "page",
+        "index": 0
+      },
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "path",
+      "my-assignments"
+    ]
+  },
+  {
+    "name": "ListMyOverdueAssignings constructs /my/assignings/overdue.json",
+    "description": "The overdue assignments the current user gave to others, as a flat array. Ahead of bc3 (spec/api-gaps/my-tasks-by-project.md).",
+    "operation": "ListMyOverdueAssignings",
+    "method": "GET",
+    "path": "/my/assignings/overdue.json",
+    "mockResponses": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "id": 1,
+            "type": "todo",
+            "content": "Program the flux capacitor 1",
+            "completed": false,
+            "has_description": false,
+            "starts_on": null,
+            "due_on": "2026-01-15",
+            "comments_count": 0,
+            "app_url": "https://3.basecamp.com/999/buckets/2/todos/1",
+            "assignees": [
+              {
+                "id": 1049715914,
+                "name": "Victor Cooper",
+                "avatar_url": "https://example.com/avatar"
+              }
+            ],
+            "bucket": {
+              "id": 2,
+              "name": "The Leto Laptop",
+              "app_url": "https://3.basecamp.com/999/projects/2"
+            },
+            "parent": {
+              "id": 20,
+              "title": "Hardware",
+              "app_url": "https://3.basecamp.com/999/buckets/2/todolists/20"
+            },
+            "children": []
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestPath",
+        "expected": "/999/my/assignings/overdue.json"
+      },
+      {
+        "type": "requestQueryAbsent",
+        "path": "page",
+        "index": 0
+      },
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "path",
+      "my-assignments"
+    ]
+  },
+  {
+    "name": "ListMyCompletedAssignings constructs /my/assignings/completed.json",
+    "description": "The completed assignments the current user gave to others, as a flat array. With no page asked for, none is sent. Ahead of bc3 (spec/api-gaps/my-tasks-by-project.md).",
+    "operation": "ListMyCompletedAssignings",
+    "method": "GET",
+    "path": "/my/assignings/completed.json",
+    "mockResponses": [
+      {
+        "status": 200,
+        "body": [
+          {
+            "id": 1,
+            "type": "todo",
+            "content": "Program the flux capacitor 1",
+            "completed": true,
+            "has_description": false,
+            "starts_on": null,
+            "due_on": "2026-01-15",
+            "comments_count": 0,
+            "app_url": "https://3.basecamp.com/999/buckets/2/todos/1",
+            "assignees": [
+              {
+                "id": 1049715914,
+                "name": "Victor Cooper",
+                "avatar_url": "https://example.com/avatar"
+              }
+            ],
+            "bucket": {
+              "id": 2,
+              "name": "The Leto Laptop",
+              "app_url": "https://3.basecamp.com/999/projects/2"
+            },
+            "parent": {
+              "id": 20,
+              "title": "Hardware",
+              "app_url": "https://3.basecamp.com/999/buckets/2/todolists/20"
+            },
+            "children": []
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestPath",
+        "expected": "/999/my/assignings/completed.json"
+      },
+      {
+        "type": "requestQueryAbsent",
+        "path": "page",
+        "index": 0
+      },
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "path",
+      "my-assignments"
+    ]
+  },
+  {
     "name": "ListMyDrafts constructs /my/drafts.json",
     "description": "Verifies ListMyDrafts constructs the personal /my/drafts.json path (BC3 #12381). The mock draft is bucket-rooted: parent and scheduled_posting_at are present-but-null, pinning the required-nullable decode in every SDK.",
     "operation": "ListMyDrafts",

@@ -1,7 +1,6 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
 import BasecampSDKCore
-import BasecampSharedRecordingBucket
 
 /// A recording's recordable type, as BC3 spells it (`recording.recordable_type`).
 /// Values from bc3 app/models/concerns/recordable.rb (`Recordable::CORE_TYPES`);

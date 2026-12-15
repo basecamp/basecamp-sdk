@@ -8,6 +8,7 @@ import BasecampSharedRecordingBucket
 import BasecampSharedRecordingCategory
 import BasecampSharedRecordingParent
 import BasecampSharedRecordingStatus
+import BasecampSharedRecordingType
 import BasecampSharedRichTextAttachment
 
 /// The `ClientVisibilityService` surface as a protocol, for injecting a test double.

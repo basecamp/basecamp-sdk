@@ -1585,6 +1585,42 @@ func executeOperation(ctx context.Context, account *basecamp.AccountClient, tc T
 		_, err := account.Bookmarks().List(ctx, 0)
 		return operationResult{err: err}
 
+	case "ListMyAssignmentsByProject":
+		_, err := account.MyAssignments().AssignmentsByProject(ctx, nil)
+		return operationResult{err: err}
+
+	case "ListMyAssigningsByProject":
+		_, err := account.MyAssignments().AssigningsByProject(ctx, nil)
+		return operationResult{err: err}
+
+	case "ListMyOverdueAssignings":
+		_, err := account.MyAssignments().OverdueAssignings(ctx, nil)
+		return operationResult{err: err}
+
+	case "ListMyCompletedAssignings":
+		_, err := account.MyAssignments().CompletedAssignings(ctx, nil)
+		return operationResult{err: err}
+
+	case "ListMyCompletedAssignments":
+		_, err := account.MyAssignments().CompletedAssignments(ctx, nil)
+		return operationResult{err: err}
+
+	// By-project lists page by an opaque cursor, so there is no first page to pin.
+	case "ListMyAssignmentsByProjectPage":
+		var last *basecamp.Page[basecamp.MyAssignmentProject]
+		err := followPages(tc, origin, func(continuation string) (string, error) {
+			page, err := account.MyAssignments().AssignmentsByProjectPage(ctx, nil, continuation)
+			if err != nil {
+				return "", err
+			}
+			last = page
+			return page.Next, nil
+		})
+		if err != nil {
+			return operationResult{err: err}
+		}
+		return operationResult{meta: pageMeta(last, origin)}
+
 	case "ListMyDrafts":
 		_, err := account.Drafts().List(ctx, 0)
 		return operationResult{err: err}

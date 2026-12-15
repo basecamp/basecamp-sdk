@@ -8,6 +8,7 @@ import BasecampSharedRecordingBucket
 import BasecampSharedRecordingCategory
 import BasecampSharedRecordingParent
 import BasecampSharedRecordingStatus
+import BasecampSharedRecordingType
 import BasecampSharedRichTextAttachment
 
 public typealias WebhookHeadersMap = [String: String]

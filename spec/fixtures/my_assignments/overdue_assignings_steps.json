@@ -1,0 +1,60 @@
+[
+  {
+    "id": 1069480923,
+    "app_url": "https://3.basecamp.com/195539477/buckets/2085958504/card_tables/cards/1069480921#__recording_1069480923",
+    "content": "Check the CSV export",
+    "starts_on": null,
+    "due_on": "2026-12-01",
+    "bucket": {
+      "id": 2085958504,
+      "name": "Honcho HQ",
+      "app_url": "https://3.basecamp.com/195539477/buckets/2085958504"
+    },
+    "completed": false,
+    "type": "step",
+    "assignees": [
+      {
+        "id": 1049715913,
+        "name": "Victor Cooper",
+        "avatar_url": "https://3.basecampapi.com/195539477/people/BAhpBMlkkT4=--5fe7b70fbee7a7f0e2e1e19df7579e5d880c753d/avatar"
+      }
+    ],
+    "comments_count": 0,
+    "has_description": false,
+    "parent": {
+      "id": 1069480921,
+      "title": "Exports drop the last row",
+      "app_url": "https://3.basecamp.com/195539477/buckets/2085958504/card_tables/cards/1069480921"
+    },
+    "children": []
+  },
+  {
+    "id": 1069480980,
+    "app_url": "https://3.basecamp.com/195539477/buckets/2085958504/card_tables/cards/1069480980",
+    "content": "Archive last year's campaign",
+    "starts_on": null,
+    "due_on": "2026-12-02",
+    "bucket": {
+      "id": 2085958504,
+      "name": "Honcho HQ",
+      "app_url": "https://3.basecamp.com/195539477/buckets/2085958504"
+    },
+    "completed": false,
+    "type": "card",
+    "assignees": [
+      {
+        "id": 1049715913,
+        "name": "Victor Cooper",
+        "avatar_url": "https://3.basecampapi.com/195539477/people/BAhpBMlkkT4=--5fe7b70fbee7a7f0e2e1e19df7579e5d880c753d/avatar"
+      }
+    ],
+    "comments_count": 0,
+    "has_description": false,
+    "parent": {
+      "id": 1069480920,
+      "title": "Bugs: In progress",
+      "app_url": "https://3.basecamp.com/195539477/buckets/2085958504/card_tables/columns/1069480920"
+    },
+    "children": []
+  }
+]
