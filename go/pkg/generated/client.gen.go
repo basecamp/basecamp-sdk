@@ -9047,6 +9047,11 @@ type Client struct {
 	// developmentHosts are the exact host names, besides localhost, whose base
 	// URL may use plain http (WithDevelopmentHTTPHosts).
 	developmentHosts []string
+
+	// policyClient is the *http.Client policyClient last built for this
+	// client, so a second option wrapping it does not wrap the SDK's own
+	// redirect policy again as if it were the caller's.
+	policyClient *http.Client
 }
 
 // ClientOption allows setting custom parameters during construction
@@ -36190,7 +36195,7 @@ func asciiEqualFold(a, b string) bool {
 // withRedirectPolicy). With no *http.Client, one is built with DefaultTimeout.
 func WithAuthTransport(tokenProvider TokenProvider, userAgent string) ClientOption {
 	return func(c *Client) error {
-		httpClient := policyClient(c.Client)
+		httpClient := policyClient(c)
 		if httpClient.Transport == nil {
 			httpClient.Transport = http.DefaultTransport
 		}
@@ -36206,29 +36211,45 @@ func WithAuthTransport(tokenProvider TokenProvider, userAgent string) ClientOpti
 	}
 }
 
-// policyClient returns a shallow copy of doer when it is an *http.Client, or a
-// new client with DefaultTimeout, with the SDK's redirect policy wrapped around
-// its CheckRedirect. doer is not changed.
-func policyClient(doer HttpRequestDoer) *http.Client {
+// policyClient returns a shallow copy of c's Client when it is an
+// *http.Client, or a new client with DefaultTimeout, with the SDK's redirect
+// policy around its CheckRedirect. c's Client is not changed.
+func policyClient(c *Client) *http.Client {
 	httpClient := &http.Client{Timeout: DefaultTimeout}
-	if existing, ok := doer.(*http.Client); ok {
+	existing, ok := c.Client.(*http.Client)
+	if ok {
 		clone := *existing
 		httpClient = &clone
 	}
-	httpClient.CheckRedirect = withRedirectPolicy(httpClient.CheckRedirect)
+	if !ok || existing != c.policyClient {
+		httpClient.CheckRedirect = withRedirectPolicy(httpClient.CheckRedirect, httpClient.Jar != nil)
+	}
+	c.policyClient = httpClient
 	return httpClient
 }
 
 // withRedirectPolicy runs redirectPolicy first and then, for a hop it lets
 // through, the caller's own CheckRedirect, so a caller's policy can refuse
-// more but cannot take back the SDK's refusals or its cross-origin strip.
-func withRedirectPolicy(caller func(*http.Request, []*http.Request) error) func(*http.Request, []*http.Request) error {
-	if caller == nil {
+// more but cannot take back the SDK's refusals.
+//
+// A caller's CheckRedirect runs after the strip and may put a header back, and
+// a cookie jar adds its cookies after CheckRedirect, by host and not by
+// origin. Neither is something the strip can reach, so under either a hop that
+// leaves the origin is not followed at all, as the hand-written client refuses
+// one under a caller's transport: its 3xx is the answer.
+func withRedirectPolicy(caller func(*http.Request, []*http.Request) error, jar bool) func(*http.Request, []*http.Request) error {
+	if caller == nil && !jar {
 		return redirectPolicy
 	}
 	return func(req *http.Request, via []*http.Request) error {
 		if err := redirectPolicy(req, via); err != nil {
 			return err
+		}
+		if !sameOrigin(via[0].URL, req.URL) {
+			return http.ErrUseLastResponse
+		}
+		if caller == nil {
+			return nil
 		}
 		return caller(req, via)
 	}
@@ -36482,7 +36503,7 @@ func WithCachingTransport(cache ResponseCache) ClientOption {
 	return func(c *Client) error {
 		// Wrap the existing client's transport, keeping the rest of that
 		// client, with the SDK's redirect policy around its CheckRedirect.
-		httpClient := policyClient(c.Client)
+		httpClient := policyClient(c)
 		existingTransport := httpClient.Transport
 		if existingTransport == nil {
 			existingTransport = http.DefaultTransport

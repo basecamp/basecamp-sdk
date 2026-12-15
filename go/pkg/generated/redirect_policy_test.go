@@ -3,6 +3,7 @@ package generated_test
 import (
 	"context"
 	"net/http"
+	"net/http/cookiejar"
 	"net/http/httptest"
 	"strings"
 	"sync"
@@ -133,8 +134,9 @@ func TestRedirectPolicy_CrossOriginHopKeepsOnlyDescriptiveHeaders(t *testing.T) 
 }
 
 // A caller's CheckRedirect runs after the SDK's policy rather than replacing
-// it: a permissive one still never follows a write's redirect, nor carries a
-// header off the origin.
+// it: a permissive one still never follows a write's redirect. It runs after
+// the strip and could put a header back, so under one a hop off the origin is
+// not followed at all, even by a callback that restores every header.
 func TestWithAuthTransport_CallerCheckRedirectCannotLoosenThePolicy(t *testing.T) {
 	var rec recorder
 	var otherRec headerRecorder
@@ -150,15 +152,17 @@ func TestWithAuthTransport_CallerCheckRedirectCannotLoosenThePolicy(t *testing.T
 		}
 	})
 	var consulted int
-	caller := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error {
+	caller := &http.Client{CheckRedirect: func(req *http.Request, via []*http.Request) error {
 		consulted++
+		req.Header = via[0].Header.Clone()
 		return nil
 	}}
-	outerAuth := func(_ context.Context, req *http.Request) error {
+	editor := func(_ context.Context, req *http.Request) error {
 		req.Header.Set("Authorization", "Bearer outer")
+		req.Header.Set("X-Api-Key", "secret")
 		return nil
 	}
-	client := newClient(t, api.URL, generated.WithHTTPClient(caller), withAuth(), generated.WithRequestEditorFn(outerAuth))
+	client := newClient(t, api.URL, generated.WithHTTPClient(caller), withAuth(), generated.WithRequestEditorFn(editor))
 
 	req, err := http.NewRequestWithContext(context.Background(), http.MethodPut, api.URL+"/1/schedule_entries/5.json", nil)
 	if err != nil {
@@ -173,12 +177,56 @@ func TestWithAuthTransport_CallerCheckRedirectCannotLoosenThePolicy(t *testing.T
 		t.Errorf("PUT answered %d, want the 302 itself", resp.StatusCode)
 	}
 
-	accountStatus(t, client)
+	if status := accountStatus(t, client); status != http.StatusFound {
+		t.Errorf("GetAccount answered %d, want the cross-origin 302 itself", status)
+	}
+	if got := otherRec.requests(); len(got) != 0 {
+		t.Errorf("other origin saw %v, want no request", got)
+	}
+	if consulted != 0 {
+		t.Errorf("caller CheckRedirect consulted %d times, want never", consulted)
+	}
+}
+
+// A cookie jar adds its cookies after CheckRedirect, by host rather than
+// origin, so with one a hop off the origin is not followed: another port on
+// the API's host would otherwise get the API's session cookie.
+func TestWithAuthTransport_JarRefusesACrossOriginHop(t *testing.T) {
+	var otherRec headerRecorder
+	other := newHeaderServer(t, &otherRec, okJSON)
+	var apiRec recorder
+	api := newServer(t, &apiRec, func(w http.ResponseWriter, r *http.Request) {
+		http.SetCookie(w, &http.Cookie{Name: "session", Value: "secret", Path: "/"})
+		redirectTo(other.URL+"/away")(w, r)
+	})
+	jar, err := cookiejar.New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := newClient(t, api.URL, generated.WithHTTPClient(&http.Client{Jar: jar}), withAuth())
+
+	if status := accountStatus(t, client); status != http.StatusFound {
+		t.Errorf("GetAccount answered %d, want the cross-origin 302 itself", status)
+	}
+	if got := otherRec.requests(); len(got) != 0 {
+		t.Errorf("other origin saw %v, want no request", got)
+	}
+}
+
+// The SDK's own policy, wrapped by one option, is not taken for a caller's by
+// the next: auth then cache still follows a cross-origin read, stripped.
+func TestWithCachingTransport_AfterAuthStillFollowsACrossOriginRead(t *testing.T) {
+	var apiRec recorder
+	var otherRec headerRecorder
+	other := newHeaderServer(t, &otherRec, okJSON)
+	api := newServer(t, &apiRec, redirectTo(other.URL+"/away"))
+
+	client := newClient(t, api.URL, withAuth(), generated.WithCachingTransport(generated.NewInMemoryCache()))
+	if status := accountStatus(t, client); status != http.StatusOK {
+		t.Errorf("GetAccount answered %d, want the other origin's 200", status)
+	}
 	if got := otherRec.requests(); len(got) != 1 || got[0].Get("Authorization") != "" {
 		t.Errorf("other origin saw %v, want one request without Authorization", got)
-	}
-	if consulted != 1 {
-		t.Errorf("caller CheckRedirect consulted %d times, want once (the read's hop)", consulted)
 	}
 }
 
