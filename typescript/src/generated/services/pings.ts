@@ -190,7 +190,7 @@ whether or not their own id is among them.
    *
    * @example
    * ```ts
-   * const result = await client.pings.matchingPingGroups("person_ids");
+   * const result = await client.pings.matchingPingGroups([1234]);
    * ```
    */
   async matchingPingGroups(personIds: number[], requestOptions?: RequestOptions): Promise<components["schemas"]["GetMatchingPingGroupsResponseContent"]> {
