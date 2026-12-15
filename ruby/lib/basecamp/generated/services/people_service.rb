@@ -7,6 +7,22 @@ module Basecamp
     # @generated from OpenAPI spec
     class PeopleService < BaseService
 
+      # List the people, and optionally the groups, who can be mentioned or assigned
+      # @param project_id [Integer] project id ID
+      # @param people_scope [String, nil] `users` for everyone, clients included, or `team_users` to leave out
+      #   clients. Omitted or unrecognized, `users`.
+      # @param include_groups [Boolean, nil] Follow the people with the account's groups that have someone among them.
+      # @param exclude_agents [Boolean, nil] Leave out agents.
+      # @param mentionable [Boolean, nil] Picking people to mention: a project template, where mentions aren't
+      #   allowed, answers an empty list.
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
+      # @return [Array<Hash>] response data
+      def list_project_autocompletables(project_id:, people_scope: nil, include_groups: nil, exclude_agents: nil, mentionable: nil, request_options: nil)
+        with_operation(service: "people", operation: "list_project_autocompletables", is_mutation: false, project_id: project_id) do
+          http_get("/autocompletables/buckets/#{project_id}/people.json", params: compact_query_params(people_scope: people_scope, include_groups: include_groups, exclude_agents: exclude_agents, mentionable: mentionable), operation: "ListProjectAutocompletables", request_options: request_options).json(operation: "ListProjectAutocompletables")
+        end
+      end
+
       # List all account users who can be pinged
       # @param max_items [Integer, nil] cap on items yielded across pages; nil or non-positive means no cap
       # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport

@@ -59,4 +59,35 @@ class BubbleUpsServiceTest < Minitest::Test
       @account.bubble_ups.delete_bubble_up(recording_id: 900)
     end
   end
+
+  def test_get_bubble_up_reads_a_null_bubble_up_at
+    stub_request(:get, "https://3.basecampapi.com/12345/recordings/900/bubble_up.json")
+      .to_return(status: 200, body: load_fixture("bubble_ups/get.json").to_json,
+                 headers: { "Content-Type" => "application/json" })
+
+    status = @account.bubble_ups.get_bubble_up(recording_id: 900)
+
+    assert_equal({ "bubbled" => false, "bubble_up_at" => nil }, status)
+  end
+
+  def test_get_bubble_up_reads_a_scheduled_time
+    stub_request(:get, "https://3.basecampapi.com/12345/recordings/900/bubble_up.json")
+      .to_return(status: 200, body: load_fixture("bubble_ups/get-scheduled.json").to_json,
+                 headers: { "Content-Type" => "application/json" })
+
+    status = @account.bubble_ups.get_bubble_up(recording_id: 900)
+
+    assert_equal false, status["bubbled"]
+    assert_equal "2026-12-16T08:00:00Z", status["bubble_up_at"]
+  end
+
+  def test_get_bubble_up_raises_not_found
+    stub_request(:get, "https://3.basecampapi.com/12345/recordings/999/bubble_up.json")
+      .to_return(status: 404, body: { "error" => "Not found" }.to_json,
+                 headers: { "Content-Type" => "application/json" })
+
+    assert_raises(Basecamp::NotFoundError) do
+      @account.bubble_ups.get_bubble_up(recording_id: 999)
+    end
+  end
 end

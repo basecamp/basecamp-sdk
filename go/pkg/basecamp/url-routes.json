@@ -87,6 +87,23 @@
       }
     },
     {
+      "pattern": "/{accountId}/autocompletables/buckets/{projectId}/people",
+      "resource": "People",
+      "operations": {
+        "GET": "ListProjectAutocompletables"
+      },
+      "params": {
+        "accountId": {
+          "role": "account",
+          "type": "string"
+        },
+        "projectId": {
+          "role": "bucket",
+          "type": "int64"
+        }
+      }
+    },
+    {
       "pattern": "/{accountId}/autocompletables/circles/people",
       "resource": "Pings",
       "operations": {
@@ -2539,6 +2556,7 @@
       "resource": "BubbleUps",
       "operations": {
         "DELETE": "DeleteBubbleUp",
+        "GET": "GetBubbleUp",
         "POST": "CreateBubbleUp"
       },
       "params": {

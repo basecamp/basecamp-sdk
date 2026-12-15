@@ -199,6 +199,7 @@ export {
   type ListPingablePagePeopleOptions,
   type ListPagePeopleOptions,
   type ListForProjectPagePeopleOptions,
+  type ListProjectAutocompletablesPeopleOptions,
 } from "./generated/services/people.js";
 
 // Communication services - generated
@@ -405,6 +406,7 @@ export {
 
 export {
   BubbleUpsService,
+  type BubbleUpStatus,
   type CreateBubbleUpBubbleUpRequest,
 } from "./generated/services/bubble-ups.js";
 

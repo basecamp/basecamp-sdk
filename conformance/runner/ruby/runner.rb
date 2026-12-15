@@ -880,6 +880,8 @@ class OperationMapper
       @account.bookmarks.create_bookmark(recording_id: path_params["recordingId"])
     when "DeleteBookmark"
       @account.bookmarks.delete_bookmark(recording_id: path_params["recordingId"])
+    when "GetBubbleUp"
+      @account.bubble_ups.get_bubble_up(recording_id: path_params["recordingId"])
     when "CreateBubbleUp"
       @account.bubble_ups.create_bubble_up(recording_id: path_params["recordingId"], at: body && body["at"])
     when "DeleteBubbleUp"
@@ -1250,6 +1252,9 @@ class OperationMapper
       @account.projects.get_home
     when "GetMatchingPingGroups"
       @account.pings.get_matching_ping_groups(person_ids: [ 1049715915, 1049715916 ])
+    when "ListProjectAutocompletables"
+      @account.people.list_project_autocompletables(project_id: path_params["projectId"], people_scope: "team_users",
+                                                    include_groups: true, exclude_agents: true, mentionable: true)
     when "ListPingAutocompletables"
       @account.pings.list_ping_autocompletables
     # Same fixed window as GetUpcomingSchedule, for the same reason.

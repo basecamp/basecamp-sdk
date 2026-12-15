@@ -2,6 +2,7 @@
 import Foundation
 import BasecampSDKCore
 import BasecampSharedPerson
+import BasecampSharedPingAutocompletable
 
 public struct OutOfOfficePerson: Codable, Sendable {
     public let avatarUrl: String

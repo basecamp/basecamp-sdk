@@ -4,6 +4,8 @@ import { server } from "../setup.js";
 import { createBasecampClient } from "../../src/client.js";
 import { BasecampError } from "../../src/errors.js";
 import type { BasecampClient } from "../../src/client.js";
+import bubbleUpFixture from "../../../spec/fixtures/bubble_ups/get.json" with { type: "json" };
+import scheduledBubbleUpFixture from "../../../spec/fixtures/bubble_ups/get-scheduled.json" with { type: "json" };
 
 const BASE_URL = "https://3.basecampapi.com/12345";
 
@@ -15,6 +17,43 @@ describe("BubbleUpsService", () => {
       accountId: "12345",
       accessToken: "test-token",
       enableRetry: false,
+    });
+  });
+
+  describe("getBubbleUp", () => {
+    it("reads bubbled and a null bubble_up_at", async () => {
+      server.use(
+        http.get(`${BASE_URL}/recordings/900/bubble_up.json`, () =>
+          HttpResponse.json(bubbleUpFixture)
+        )
+      );
+
+      const status = await client.bubbleUps.getBubbleUp(900);
+      expect(status).toEqual({ bubbled: false, bubble_up_at: null });
+    });
+
+    it("reads a scheduled bubble-up's time", async () => {
+      server.use(
+        http.get(`${BASE_URL}/recordings/900/bubble_up.json`, () =>
+          HttpResponse.json(scheduledBubbleUpFixture)
+        )
+      );
+
+      const status = await client.bubbleUps.getBubbleUp(900);
+      expect(status.bubbled).toBe(false);
+      expect(status.bubble_up_at).toBe("2026-12-16T08:00:00Z");
+    });
+
+    it("surfaces 404 as BasecampError", async () => {
+      server.use(
+        http.get(`${BASE_URL}/recordings/900/bubble_up.json`, () =>
+          HttpResponse.json({ error: "Not found" }, { status: 404 })
+        )
+      );
+
+      const error = await client.bubbleUps.getBubbleUp(900).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(BasecampError);
+      expect((error as BasecampError).httpStatus).toBe(404);
     });
   });
 

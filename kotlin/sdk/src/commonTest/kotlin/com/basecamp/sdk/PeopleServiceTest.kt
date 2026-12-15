@@ -1,6 +1,7 @@
 package com.basecamp.sdk
 
 import com.basecamp.sdk.generated.people
+import com.basecamp.sdk.generated.services.ListProjectAutocompletablesOptions
 import com.basecamp.sdk.generated.services.UpdateProjectClientAccessBody
 import io.ktor.client.engine.mock.*
 import io.ktor.http.*
@@ -495,6 +496,67 @@ class PeopleServiceTest {
             assertEquals(403, e.httpStatus)
         }
 
+        client.close()
+    }
+
+    // The project people-picker (BC3 #15048): person and group entries only.
+    // BC3 reads each flag only as the string "true".
+    @Test
+    fun projectAutocompletablesSendsItsFlagsAndReadsPeopleAndGroups() = runTest {
+        val client = mockClient { request ->
+            assertEquals(HttpMethod.Get, request.method)
+            assertEquals("/12345/autocompletables/buckets/2085958499/people.json", request.url.encodedPath)
+            assertEquals("team_users", request.url.parameters["people_scope"])
+            assertEquals("true", request.url.parameters["include_groups"])
+            assertEquals("true", request.url.parameters["exclude_agents"])
+            assertEquals("true", request.url.parameters["mentionable"])
+            respond(
+                content = """[
+                    {"type": "person", "value": 1049715938, "name": "Annie Bryan",
+                     "avatar_url": "https://3.basecamp-static.com/195539477/people/BAh7/avatar",
+                     "client": false, "agent": false, "employee": true, "company_id": 1033447817,
+                     "company_name": "Honcho Design",
+                     "mentionable": {"sgid": "BAh7CEkiCGdpZAY6BkVU", "gid": "gid://bc3/Person/1049715938",
+                                     "name": "Annie Bryan", "type": "person"},
+                     "out_of_office": {"start_date": "Dec 14", "end_date": "Dec 18", "back_on_date": "Dec 21"}},
+                    {"type": "group", "value": "1049715913,1049715938", "name": "Programmers (2)",
+                     "avatar_url": "https://3.basecamp-static.com/assets/icons/group.svg"}
+                ]""",
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
+            )
+        }
+
+        val (person, group) = client.forAccount("12345").people.listProjectAutocompletables(
+            2085958499L,
+            ListProjectAutocompletablesOptions(
+                peopleScope = "team_users",
+                includeGroups = true,
+                excludeAgents = true,
+                mentionable = true,
+            ),
+        )
+
+        assertEquals(kotlinx.serialization.json.JsonPrimitive(1049715938L), person.value)
+        assertEquals("gid://bc3/Person/1049715938", person.mentionable?.gid)
+        assertEquals("Dec 21", person.outOfOffice?.backOnDate)
+        assertEquals(kotlinx.serialization.json.JsonPrimitive("1049715913,1049715938"), group.value)
+        assertNull(group.rank)
+        client.close()
+    }
+
+    @Test
+    fun projectAutocompletablesMapsNotFound() = runTest {
+        val client = mockClient {
+            respond(
+                content = """{"error":"Not found"}""",
+                status = HttpStatusCode.NotFound,
+                headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
+            )
+        }
+        kotlin.test.assertFailsWith<BasecampException.NotFound> {
+            client.forAccount("12345").people.listProjectAutocompletables(1L)
+        }
         client.close()
     }
 }

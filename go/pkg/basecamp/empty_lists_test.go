@@ -165,6 +165,7 @@ func emptyListCases() []emptyListCase {
 	return []emptyListCase{
 		sweep("bookmarkFromGenerated", bookmarkFromGenerated),
 		sweep("boostFromGenerated", boostFromGenerated),
+		sweep("bubbleUpStatusFromGenerated", bubbleUpStatusFromGenerated),
 		sweep("bucketCardsGroupFromGenerated", bucketCardsGroupFromGenerated),
 		sweep("bucketTodosGroupFromGenerated", bucketTodosGroupFromGenerated),
 		sweep("calendarFromGenerated", calendarFromGenerated),

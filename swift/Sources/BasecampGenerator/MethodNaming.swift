@@ -41,6 +41,8 @@ let methodNameOverrides: [String: String] = [
     "GetFiling": "getFiling",
     // "bookmark(id)" reads as the action; keep the getter explicit.
     "GetBookmark": "getBookmark",
+    // "bubbleUp(id)" reads as the action CreateBubbleUp performs; keep the getter explicit.
+    "GetBubbleUp": "getBubbleUp",
     // "folder(id)" reads as a noun with no verb; the rest of the family is
     // listFolders/createFolder/updateFolder/deleteFolder, and Ruby and Python
     // already emit get_folder. Keep all six SDKs on one name.

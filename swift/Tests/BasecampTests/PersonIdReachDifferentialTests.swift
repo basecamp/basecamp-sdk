@@ -50,6 +50,7 @@ final class PersonIdReachDifferentialTests: XCTestCase {
         ("Bookmark", Basecamp.Bookmark.self),
         ("BookmarkStatus", Basecamp.BookmarkStatus.self),
         ("Boost", Basecamp.Boost.self),
+        ("BubbleUpStatus", Basecamp.BubbleUpStatus.self),
         ("BucketCardsGroup", Basecamp.BucketCardsGroup.self),
         ("BucketTodosGroup", Basecamp.BucketTodosGroup.self),
         ("CalendarAttributes", Basecamp.CalendarAttributes.self),

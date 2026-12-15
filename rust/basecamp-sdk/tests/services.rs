@@ -221,6 +221,69 @@ async fn bubble_ups_delete_bubble_up_reaches_the_wire() {
 }
 
 #[tokio::test]
+async fn bubble_ups_get_bubble_up_reads_the_status() {
+    let server = MockServer::start().await;
+    let unscheduled: serde_json::Value =
+        serde_json::from_str(include_str!("../../../spec/fixtures/bubble_ups/get.json")).unwrap();
+    let scheduled: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../spec/fixtures/bubble_ups/get-scheduled.json"
+    ))
+    .unwrap();
+    Mock::given(method("GET"))
+        .and(path("/999/recordings/100/bubble_up.json"))
+        .and(header("Authorization", "Bearer test-token"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(unscheduled))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/999/recordings/101/bubble_up.json"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(scheduled))
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    let status = account(&server)
+        .bubble_ups()
+        .get_bubble_up(100)
+        .await
+        .unwrap();
+    assert!(!status.bubbled);
+    assert_eq!(status.bubble_up_at, None);
+
+    let status = account(&server)
+        .bubble_ups()
+        .get_bubble_up(101)
+        .await
+        .unwrap();
+    assert!(!status.bubbled);
+    assert_eq!(
+        status.bubble_up_at,
+        Some(
+            "2026-12-16T08:00:00Z"
+                .parse::<basecamp_sdk::DateTime>()
+                .unwrap()
+        )
+    );
+}
+
+#[tokio::test]
+async fn bubble_ups_get_bubble_up_not_found() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/999/recordings/999/bubble_up.json"))
+        .respond_with(ResponseTemplate::new(404))
+        .mount(&server)
+        .await;
+    let error = account(&server)
+        .bubble_ups()
+        .get_bubble_up(999)
+        .await
+        .unwrap_err();
+    assert_eq!(error.code(), basecamp_sdk::ErrorCode::NotFound);
+}
+
+#[tokio::test]
 async fn calendars_get_calendar_reaches_the_wire() {
     let server = MockServer::start().await;
     Mock::given(method("GET"))
@@ -1248,6 +1311,67 @@ async fn people_list_pingable_reaches_the_wire() {
         .mount(&server)
         .await;
     account(&server).people().list_pingable().await.unwrap();
+}
+
+// The project people-picker (BC3 #15048): person and group entries only.
+// BC3 reads each flag only as the string "true".
+#[tokio::test]
+async fn people_list_project_autocompletables_sends_its_flags() {
+    let server = MockServer::start().await;
+    let body: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../spec/fixtures/people/autocompletables.json"
+    ))
+    .unwrap();
+    Mock::given(method("GET"))
+        .and(path("/999/autocompletables/buckets/2085958499/people.json"))
+        .and(wiremock::matchers::query_param(
+            "people_scope",
+            "team_users",
+        ))
+        .and(wiremock::matchers::query_param("include_groups", "true"))
+        .and(wiremock::matchers::query_param("exclude_agents", "true"))
+        .and(wiremock::matchers::query_param("mentionable", "true"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(body))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let params = basecamp_sdk::services::people::ListProjectAutocompletablesParams {
+        people_scope: Some("team_users".to_owned()),
+        include_groups: Some(true),
+        exclude_agents: Some(true),
+        mentionable: Some(true),
+    };
+    let entries = account(&server)
+        .people()
+        .list_project_autocompletables(2_085_958_499, &params)
+        .await
+        .unwrap();
+    let types: Vec<&str> = entries.iter().map(|e| e.r#type.as_str()).collect();
+    assert_eq!(types, ["person", "person", "group"]);
+    assert_eq!(entries[1].value, serde_json::json!(1_049_715_938));
+    assert_eq!(
+        entries[1].mentionable.as_ref().map(|m| m.gid.as_str()),
+        Some("gid://bc3/Person/1049715938")
+    );
+    assert_eq!(entries[2].value, serde_json::json!("1049715913,1049715938"));
+    assert_eq!(entries[2].rank, None);
+}
+
+#[tokio::test]
+async fn people_list_project_autocompletables_not_found() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/999/autocompletables/buckets/1/people.json"))
+        .and(wiremock::matchers::query_param_is_missing("include_groups"))
+        .respond_with(ResponseTemplate::new(404))
+        .mount(&server)
+        .await;
+    let error = account(&server)
+        .people()
+        .list_project_autocompletables(1, &Default::default())
+        .await
+        .unwrap_err();
+    assert_eq!(error.code(), basecamp_sdk::ErrorCode::NotFound);
 }
 
 #[tokio::test]

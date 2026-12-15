@@ -2,6 +2,7 @@
 import Foundation
 import BasecampSDKCore
 import BasecampSharedPerson
+import BasecampSharedPingAutocompletable
 
 public struct PingGroupMatch: Codable, Sendable {
     public let appUrl: String

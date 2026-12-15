@@ -1,18 +1,21 @@
 ---
 gap: recording-bubble-up-write
-status: partial-coverage
+status: absorbed-in-sdk
 detected: 2026-09-02
 sdk_demand: medium
+bc3_pr: 15046
 smithy_refs:
   - "CreateBubbleUp operation"
   - "DeleteBubbleUp operation"
   - "CreateBubbleUpInput.at member"
+  - "GetBubbleUp operation"
+  - "BubbleUpStatus structure"
 bc3_refs:
   introduced_in: master
   routes:
     - POST /:account_id/recordings/:recording_id/bubble_up.json
     - DELETE /:account_id/recordings/:recording_id/bubble_up.json
-    - "GET /:account_id/recordings/:recording_id/bubble_up.json (render path blocked — see below)"
+    - GET /:account_id/recordings/:recording_id/bubble_up.json
   controllers:
     - app/controllers/recordings/bubble_ups_controller.rb
   related_existing_api:
@@ -51,22 +54,29 @@ included flat at the CANONICAL `resources :recordings` (:276) and separately
 bucket-scoped at :918 — the same family as `resource :position` / `:spotlight`
 / `:pin`, all of which the SDK already models flat.
 
-## The remaining gap — per-recording status GET
+## The per-recording status GET (absorbed)
 
-`GET /recordings/{id}/bubble_up.json` (the `show` action) is **not
-absorbable** and stays a gap. `Recordings::BubbleUpsController#show` renders
-`app/views/recordings/bubble_ups/show.json.jbuilder`, which lives **outside
-`app/views/api/`**. bc3's API boundary is not route scope: `api_request?` keys
-on the API host, and `restrict_view_paths_to_api_root` then limits view lookup
-to `app/views/api/`. A template outside that root is unrenderable on the API
-host — this is the same trap that condemned `GetRecording` (see the bc3 route
-allowlist header). The `head :no_content` create/destroy actions sidestep it
-(no template), which is exactly why they are absorbable and `show` is not.
+`GET /recordings/{id}/bubble_up.json` (the `show` action) was the remaining
+gap. `Recordings::BubbleUpsController#show` rendered
+`app/views/recordings/bubble_ups/show.json.jbuilder`, outside `app/views/api/`.
+bc3's API boundary is not route scope: `api_request?` keys on the API host, and
+`restrict_view_paths_to_api_root` then limits view lookup to `app/views/api/`,
+so the API host answered an empty `204` though a to-do list's JSON hands out
+that URL as `bubble_up_url`.
 
-The account-user list `GetBubbleUps` already covers "what has this user bubbled
-up" (current + scheduled, paginated); the missing piece is the cheap
-per-recording boolean `{ "bubbled_up": … }` for one recording without walking
-the list.
+BC3 #15046 (`7bb7af54bed`) added
+`app/views/api/recordings/bubble_ups/show.json.jbuilder` and its `_state`
+partial, rendering the same body on both hosts:
+
+```json
+{ "bubbled": false, "bubble_up_at": null }
+```
+
+`bubbled` is always present (false when the user has no reading of the
+recording); `bubble_up_at` is the ISO8601 time a scheduled bubble-up resurfaces
+it, or `null`. A recording bubbled up now answers `true`/`null`, one scheduled
+for later `false`/its time. The shape this entry once guessed,
+`{ "bubbled_up": … }`, was not what bc3 renders.
 
 ## Why it matters
 
@@ -82,37 +92,34 @@ relationship is private per-user and only reachable through these actions.
   set-membership; safe to retry).
 - `DeleteBubbleUp` → `DELETE /recordings/{recordingId}/bubble_up.json`, `204`,
   no body, `@basecampIdempotent` (delete-of-absent is also `204`).
-- **Status GET (blocked):** a per-recording `GetBubbleUp` →
-  `GET /recordings/{recordingId}/bubble_up.json` returning
-  `{ bubbled_up: Boolean }` (the `BubbleUpStatus` analogue of `BookmarkStatus`)
-  **cannot** be added until BC3 moves the render path under `app/views/api/`.
+- `GetBubbleUp` → `GET /recordings/{recordingId}/bubble_up.json`, `200`,
+  `BubbleUpStatus { bubbled, bubble_up_at }`.
 
 ## Implementation notes for BC3
 
-- Create and destroy are shipped and API-renderable (both `head :no_content`);
-  nothing pending there.
-- To close the status-GET gap, add an API-root render path for the `show`
-  action — an `app/views/api/recordings/bubble_ups/show.json.jbuilder`
-  emitting `{ "bubbled_up": <bool> }` (mirroring how the bookmark toggle's
-  `GET /recordings/{id}/bookmark.json` renders `{ "bookmarked": <bool> }` from
-  `app/views/api/`) — then this entry's Smithy `GetBubbleUp` can follow.
-- Documenting the create/destroy contract in `doc/api/` would also let
-  `check-bc3-route-parity` drop the two `sdk_routes_absent_from_bc3_docs`
-  waivers these operations currently carry.
+Shipped: create and destroy (`head :no_content`) and, since BC3 #15046, the
+API-root render path for `show`. Documenting the three in `doc/api/` would let
+`check-bc3-route-parity` drop the `sdk_routes_absent_from_bc3_docs` waivers
+these operations carry.
 
 ## SDK absorption plan when this lands
 
-**Partially absorbed.** `BubbleUpsService` models `CreateBubbleUp` (with the
-optional `at`) and `DeleteBubbleUp`; the `BubbleUps` tag resolves to
+**Absorbed.** `BubbleUpsService` models `CreateBubbleUp` (with the optional
+`at`), `DeleteBubbleUp` and `GetBubbleUp`; the `BubbleUps` tag resolves to
 `BubbleUpsService` in every generator via the default fallback (zero
 overrides). Both mutations are flagged idempotent and covered by idempotency
-conformance cases; the Go wrapper adds an `AccountClient.BubbleUps()` accessor
-with create (at present/absent) + delete tests, and `paths.json` carries three
-cases (create-with-`at`, create-without-`at`, delete) dispatched in all six runners.
-The two flat routes are waived in `spec/bc3-route-allowlist.yml`
-(`sdk_routes_absent_from_bc3_docs`) with routes.rb + controller evidence, since
-bc3's `doc/api` documents neither spelling yet.
+conformance cases; `GetBubbleUp` is readonly. The Go wrapper's
+`AccountClient.BubbleUps()` has `Create`, `Delete` and `Get`, and `paths.json`
+carries cases for create (with and without `at`), delete and get, dispatched in
+all seven runners.
 
-The per-recording **status GET** stays open here (`partial-coverage`) until BC3
-provides an API-root render path, at which point a `GetBubbleUp` operation and a
-`BubbleUpStatus` output shape close it.
+`GetBubbleUp` is also a `BubbleUp` link action, so every SDK reads a
+`bubble_up_url` with a `GetBubbleUpByLink` sibling. A recording's link
+(`Recording`, `Todolist`, `SearchResult`) answers it. A notification's names a
+reading (`my_reading_bubble_up_url`), and `My::Readings::BubbleUpsController`
+has no `show`, so that link answers the read `404 Not Found`; POST and DELETE
+work on both.
+
+The three flat routes are waived in `spec/bc3-route-allowlist.yml`
+(`sdk_routes_absent_from_bc3_docs`), since bc3's `doc/api` documents none of
+them yet.

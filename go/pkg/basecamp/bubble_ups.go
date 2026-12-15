@@ -2,14 +2,15 @@ package basecamp
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/basecamp/basecamp-sdk/go/pkg/generated"
 )
 
 // BubbleUpsService handles bubbling a recording up (and back down) in the
-// current user's readings — the BC5 successor to "save". Both operations are
-// per-recording and answer 204 No Content.
+// current user's readings — the BC5 successor to "save". Create and Delete
+// answer 204 No Content; Get reports the current state.
 type BubbleUpsService struct {
 	client *AccountClient
 }
@@ -71,4 +72,49 @@ func (s *BubbleUpsService) Delete(ctx context.Context, recordingID int64) (err e
 		return err
 	}
 	return checkResponse(resp.HTTPResponse, resp.Body)
+}
+
+// BubbleUpStatus is the current user's bubble-up of one recording.
+type BubbleUpStatus struct {
+	// Bubbled is true while the recording is bubbled up for the current user.
+	Bubbled bool `json:"bubbled"`
+	// BubbleUpAt is when a scheduled bubble-up resurfaces the recording; nil
+	// when none is scheduled, including while it is bubbled up now.
+	BubbleUpAt *time.Time `json:"bubble_up_at"`
+}
+
+func bubbleUpStatusFromGenerated(g generated.BubbleUpStatus) *BubbleUpStatus {
+	return &BubbleUpStatus{Bubbled: g.Bubbled, BubbleUpAt: g.BubbleUpAt}
+}
+
+// Get reports whether the recording is bubbled up for the current user, and
+// when a scheduled bubble-up will resurface it. A recording the current user
+// can't see answers 404.
+func (s *BubbleUpsService) Get(ctx context.Context, recordingID int64) (result *BubbleUpStatus, err error) {
+	op := OperationInfo{
+		Service: "BubbleUps", Operation: "Get",
+		ResourceType: "bubble_up", IsMutation: false,
+		ResourceID: recordingID,
+	}
+	if gater, ok := s.client.parent.hooks.(GatingHooks); ok {
+		if ctx, err = gater.OnOperationGate(ctx, op); err != nil {
+			return
+		}
+	}
+	start := time.Now()
+	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
+	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
+
+	resp, err := s.client.parent.gen.GetBubbleUpWithResponse(ctx, s.client.accountID, recordingID)
+	if err != nil {
+		return nil, err
+	}
+	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+		return nil, err
+	}
+	if resp.JSON200 == nil {
+		err = fmt.Errorf("unexpected empty response")
+		return nil, err
+	}
+	return bubbleUpStatusFromGenerated(*resp.JSON200), nil
 }

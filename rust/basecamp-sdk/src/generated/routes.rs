@@ -1835,6 +1835,26 @@ pub static GET_BOOST: Route = Route {
     metadata: &metadata::GET_BOOST,
 };
 
+/// `GET /recordings/{recordingId}/bubble_up.json`.
+pub static GET_BUBBLE_UP: Route = Route {
+    id: "GetBubbleUp",
+    service: "BubbleUps",
+    method: Method::GET,
+    path: "/recordings/{recordingId}/bubble_up.json",
+    pattern: "/recordings/{recordingId}/bubble_up",
+    resource_type: "bubble_up",
+    params: &[RouteParam {
+        name: "recordingId",
+        kind: ParamKind::Int64,
+    }],
+    body: BodyKind::None,
+    response: Representation::Json,
+    pagination: Pagination::None,
+    write: None,
+    deprecated: false,
+    metadata: &metadata::GET_BUBBLE_UP,
+};
+
 /// `GET /my/readings/bubble_ups.json`.
 pub static GET_BUBBLE_UPS: Route = Route {
     id: "GetBubbleUps",
@@ -4527,6 +4547,26 @@ pub static LIST_PINGS: Route = Route {
     metadata: &metadata::LIST_PINGS,
 };
 
+/// `GET /autocompletables/buckets/{projectId}/people.json`.
+pub static LIST_PROJECT_AUTOCOMPLETABLES: Route = Route {
+    id: "ListProjectAutocompletables",
+    service: "People",
+    method: Method::GET,
+    path: "/autocompletables/buckets/{projectId}/people.json",
+    pattern: "/autocompletables/buckets/{projectId}/people",
+    resource_type: "project_autocompletable",
+    params: &[RouteParam {
+        name: "projectId",
+        kind: ParamKind::Int64,
+    }],
+    body: BodyKind::None,
+    response: Representation::Json,
+    pagination: Pagination::None,
+    write: None,
+    deprecated: false,
+    metadata: &metadata::LIST_PROJECT_AUTOCOMPLETABLES,
+};
+
 /// `GET /projects/{projectId}/people.json`.
 pub static LIST_PROJECT_PEOPLE: Route = Route {
     id: "ListProjectPeople",
@@ -6954,6 +6994,7 @@ pub static ROUTES: &[&Route] = &[
     &GET_ASSIGNED_TODOS,
     &GET_BOOKMARK,
     &GET_BOOST,
+    &GET_BUBBLE_UP,
     &GET_BUBBLE_UPS,
     &GET_CALENDAR,
     &GET_CAMPFIRE,
@@ -7085,6 +7126,7 @@ pub static ROUTES: &[&Route] = &[
     &LIST_PING_AUTOCOMPLETABLES,
     &LIST_PINGABLE_PEOPLE,
     &LIST_PINGS,
+    &LIST_PROJECT_AUTOCOMPLETABLES,
     &LIST_PROJECT_PEOPLE,
     &LIST_PROJECTS,
     &LIST_PROJECTS_DIRECTORY,

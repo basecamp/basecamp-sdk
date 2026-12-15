@@ -205,8 +205,10 @@ jq -r '.operations | to_entries[] | select(.value.idempotent == true or .value.r
 # reads (+5 union only).
 # Matching ping groups (+1 op): GetMatchingPingGroups is a readonly read (+1
 # union only).
+# Served reads (+2 ops): GetBubbleUp and ListProjectAutocompletables are
+# readonly reads (+2 union only).
 expected_idempotent=119
-expected_union=277
+expected_union=279
 nIdempotent=$(wc -l < "$WORK/idempotentSet" | tr -d ' ')
 nUnion=$(wc -l < "$WORK/unionSet" | tr -d ' ')
 echo "    source of truth: $nIdempotent idempotent, $nUnion idempotent∪readonly"

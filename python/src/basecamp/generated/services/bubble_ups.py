@@ -13,6 +13,59 @@ from basecamp.generated.types import BubbleUpLink
 
 
 class BubbleUpsService(BaseService):
+    def get_bubble_up(self, *, recording_id: int, request_options: RequestOptions | None = None) -> dict[str, Any]:
+        """Report whether the recording is bubbled up for the current user, and when a
+        scheduled bubble-up will resurface it.
+
+        `bubbled` is true while the recording is bubbled up now, and false when the
+        current user has no reading of it. `bubble_up_at` is when a scheduled
+        bubble-up resurfaces it, and `null` when none is scheduled: a recording
+        bubbled up "now" answers `bubbled: true` with a null `bubble_up_at`, one
+        scheduled for later `bubbled: false` with its time.
+
+        Answers `404 Not Found` for a recording the current user can't see. Every
+        person reads their own bubble-up, never anyone else's.
+
+        By link: a recording's `bubble_up_url` (`Recording`, `Todolist`,
+        `SearchResult`) answers this read. A notification's `bubble_up_url` names a
+        reading, whose bubble-up takes POST and DELETE only and answers this read
+        `404 Not Found`.
+
+        Args:
+            recording_id: The recording id.
+        """
+        return self._request(
+            OperationInfo(service="bubbleups", operation="get_bubble_up", is_mutation=False, resource_id=recording_id),
+            "GET",
+            f"/recordings/{recording_id}/bubble_up.json",
+            operation="GetBubbleUp",
+            request_options=request_options,
+        )
+
+    def get_bubble_up_by_link(
+        self, link: BubbleUpLink, *, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
+        """Report whether the recording is bubbled up for the current user, and when a
+        scheduled bubble-up will resurface it.
+
+        Sent to a server-provided BubbleUp link rather than built from ids: the same
+        request ``get_bubble_up`` makes, to the link's URL verbatim (SPEC section 24).
+        The link must be an absolute URL on the configured origin (a link Basecamp wrote
+        on its app host is moved onto it), in this client's account, ending in
+        ``bubble_up``; anything else raises ``UsageError`` before any request or hook.
+
+        Args:
+            link: The BubbleUp link, as received or rebuilt with ``BubbleUpLink(url)``.
+        """
+        url = self._link_url(link, kind="BubbleUp", path_suffix="bubble_up")
+        return self._request(
+            OperationInfo(service="bubbleups", operation="get_bubble_up", is_mutation=False),
+            "GET",
+            url,
+            operation="GetBubbleUp",
+            request_options=request_options,
+        )
+
     def create_bubble_up(
         self, *, recording_id: int, at: str | None = None, request_options: RequestOptions | None = None
     ) -> None:
@@ -122,6 +175,61 @@ class BubbleUpsService(BaseService):
 
 
 class AsyncBubbleUpsService(AsyncBaseService):
+    async def get_bubble_up(
+        self, *, recording_id: int, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
+        """Report whether the recording is bubbled up for the current user, and when a
+        scheduled bubble-up will resurface it.
+
+        `bubbled` is true while the recording is bubbled up now, and false when the
+        current user has no reading of it. `bubble_up_at` is when a scheduled
+        bubble-up resurfaces it, and `null` when none is scheduled: a recording
+        bubbled up "now" answers `bubbled: true` with a null `bubble_up_at`, one
+        scheduled for later `bubbled: false` with its time.
+
+        Answers `404 Not Found` for a recording the current user can't see. Every
+        person reads their own bubble-up, never anyone else's.
+
+        By link: a recording's `bubble_up_url` (`Recording`, `Todolist`,
+        `SearchResult`) answers this read. A notification's `bubble_up_url` names a
+        reading, whose bubble-up takes POST and DELETE only and answers this read
+        `404 Not Found`.
+
+        Args:
+            recording_id: The recording id.
+        """
+        return await self._request(
+            OperationInfo(service="bubbleups", operation="get_bubble_up", is_mutation=False, resource_id=recording_id),
+            "GET",
+            f"/recordings/{recording_id}/bubble_up.json",
+            operation="GetBubbleUp",
+            request_options=request_options,
+        )
+
+    async def get_bubble_up_by_link(
+        self, link: BubbleUpLink, *, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
+        """Report whether the recording is bubbled up for the current user, and when a
+        scheduled bubble-up will resurface it.
+
+        Sent to a server-provided BubbleUp link rather than built from ids: the same
+        request ``get_bubble_up`` makes, to the link's URL verbatim (SPEC section 24).
+        The link must be an absolute URL on the configured origin (a link Basecamp wrote
+        on its app host is moved onto it), in this client's account, ending in
+        ``bubble_up``; anything else raises ``UsageError`` before any request or hook.
+
+        Args:
+            link: The BubbleUp link, as received or rebuilt with ``BubbleUpLink(url)``.
+        """
+        url = self._link_url(link, kind="BubbleUp", path_suffix="bubble_up")
+        return await self._request(
+            OperationInfo(service="bubbleups", operation="get_bubble_up", is_mutation=False),
+            "GET",
+            url,
+            operation="GetBubbleUp",
+            request_options=request_options,
+        )
+
     async def create_bubble_up(
         self, *, recording_id: int, at: str | None = None, request_options: RequestOptions | None = None
     ) -> None:

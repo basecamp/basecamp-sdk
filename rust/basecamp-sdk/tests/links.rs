@@ -155,6 +155,28 @@ async fn an_unread_link_posts_through_mark_readable_unread() {
 }
 
 #[tokio::test]
+async fn a_bubble_up_link_reads_and_decodes_through_get_bubble_up() {
+    let (script, hooks, account) = setup(vec![Answer::Status(
+        200,
+        vec![("Content-Type", "application/json")],
+        r#"{"bubbled": true, "bubble_up_at": null}"#,
+    )]);
+    let link = BubbleUpLink::new(format!("{API}/999/buckets/5/recordings/42/bubble_up.json"));
+    let status = account
+        .bubble_ups()
+        .get_bubble_up_by_link(&link)
+        .await
+        .unwrap();
+    assert!(status.bubbled);
+    assert_eq!(status.bubble_up_at, None);
+    assert_eq!(
+        sent(&script),
+        vec![("GET".into(), link.as_str().to_string(), None)]
+    );
+    one_operation(&hooks, "GetBubbleUp");
+}
+
+#[tokio::test]
 async fn a_bubble_up_link_posts_the_operations_body() {
     let (script, hooks, account) = setup(vec![Answer::Status(204, vec![], "")]);
     let link = BubbleUpLink::new(format!("{API}/999/my/readings/77/bubble_up.json"));

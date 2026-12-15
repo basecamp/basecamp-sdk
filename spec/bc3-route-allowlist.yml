@@ -196,6 +196,17 @@ sdk_routes_absent_from_bc3_docs:
       schedules); bc3 currently requires it (an omitted `at` hits
       Date.iso8601(nil) and raises).
 
+  - method: GET
+    path: /recordings/:id/bubble_up
+    reason: >-
+      GetBubbleUp. The `show` of the same `resource :bubble_up` draw as CreateBubbleUp (flat
+      in `concern :recording_actions`). Not renderable on the API host at the revision
+      spec/api-provenance.json pins: its only template sat outside app/views/api, so the API
+      host answered an empty 204. BC3 #15046 (7bb7af54bed, merged after the pin) adds
+      app/views/api/recordings/bubble_ups/show.json.jbuilder (`bubbled`, `bubble_up_at`) and
+      test/api/recordings/bubble_ups_controller_api_test.rb, which reads the flat route.
+      doc/api does not describe it. Remove this entry once it does.
+
   - method: DELETE
     path: /recordings/:id/bubble_up
     reason: >-
@@ -360,6 +371,16 @@ sdk_routes_absent_from_bc3_docs:
       sdk-internal-endpoints, merged after the pin), registered in spec/api-gaps/first-party-endpoints.md. Drawn on master at config/routes.rb:1033; the branch adds serves_api_requests to Autocompletables::Circles::PeopleController, which renders JSON through Autocompletables::PeopleSerializer.
       Remove this entry at the repin past that merge, once the route is evidenced here
       or documented.
+
+  - method: GET
+    path: /autocompletables/buckets/:id/people
+    reason: >-
+      ListProjectAutocompletables. Drawn at config/routes.rb:1038 (`get "buckets/:bucket_id/people(/:people_scope)"`
+      in the autocompletables scope). Autocompletables::Buckets::PeopleController renders
+      Autocompletables::PeopleSerializer, the ping picker's items, and answers on the API host as
+      any read does; BC3 #15048 (fe027a85670, merged after the revision spec/api-provenance.json
+      pins) declares serves_api_requests, adds test/api/autocompletables/buckets/people_controller_api_test.rb
+      and documents it in doc/api/sections/people.md. Remove this entry at the repin past that merge.
 
   - method: GET
     path: /my/sidebar/circles/group_matches

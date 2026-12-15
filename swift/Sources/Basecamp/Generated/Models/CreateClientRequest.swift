@@ -2,6 +2,7 @@
 import Foundation
 import BasecampSDKCore
 import BasecampSharedPerson
+import BasecampSharedPingAutocompletable
 
 public struct CreateClientRequest: Codable, Sendable {
     public let emailAddress: String

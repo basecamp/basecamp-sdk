@@ -49,6 +49,40 @@ another. Its `forkable` says whether a ping with exactly those people exists.
 | Swift | `pings.matchingPingGroups(personIds:)` |
 | Rust | `pings().matching_ping_groups(&person_ids)` |
 
+### A recording's bubble-up status, and a project's people picker
+
+New in every SDK, and additive.
+
+`GetBubbleUp`, on the bubble-ups service, reads whether a recording is bubbled
+up for you now (`bubbled`) and when a scheduled bubble-up will resurface it
+(`bubble_up_at`, null when none is scheduled). It has a by-link sibling for a
+`bubble_up_url`. Use it with a recording's link: a notification's
+`bubble_up_url` takes POST and DELETE, but Basecamp answers GET on it with 404.
+
+`ListProjectAutocompletables`, on the people service, returns the people and
+groups to pick from in one project, as the same entries the pings picker
+returns, without its pings or `rank`. Each flag (`include_groups`,
+`exclude_agents`, `mentionable`) is sent only when true, and `people_scope`
+narrows the people.
+
+| SDK | Bubble-up status | Project people picker |
+|-----|------------------|-----------------------|
+| Go | `BubbleUps().Get(ctx, recordingID)` | `People().ProjectAutocompletables(ctx, projectID, opts)` |
+| TypeScript | `bubbleUps.getBubbleUp(recordingId)` | `people.listProjectAutocompletables(projectId, options)` |
+| Ruby, Python | `bubble_ups.get_bubble_up(recording_id: …)` | `people.list_project_autocompletables(project_id: …, …)` |
+| Kotlin | `bubbleUps.getBubbleUp(recordingId)` | `people.listProjectAutocompletables(projectId, options)` |
+| Swift | `bubbleUps.getBubbleUp(recordingId:)` | `people.listProjectAutocompletables(projectId:options:)` |
+| Rust | `bubble_ups().get_bubble_up(recording_id)` | `people().list_project_autocompletables(project_id, &params)` |
+
+In Swift, `PingAutocompletable` and its two nested models move from
+`BasecampPings` to the shared-model module `BasecampSharedPingAutocompletable`,
+since two services now return them. `BasecampPings` and `BasecampPeople` both
+re-export it, so code that imports either, or `Basecamp`, compiles unchanged.
+
+`RepositionTodolist`'s documentation now says what Basecamp has always done:
+it also moves a to-do list group, and given the to-do set as `parent_id` it
+turns the group into a list of its own.
+
 # v0.52.0
 
 ### A project's color, people and all_access, and what a previewable attachment really carries

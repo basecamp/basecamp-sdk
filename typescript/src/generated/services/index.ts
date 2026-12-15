@@ -1,5 +1,6 @@
 export { AccountService } from "./account.js";
 export { AttachmentsService } from "./attachments.js";
+export { PeopleService } from "./people.js";
 export { PingsService } from "./pings.js";
 export { BoostsService } from "./boosts.js";
 export { CardColumnsService } from "./card-columns.js";
@@ -23,7 +24,6 @@ export { CardsService } from "./cards.js";
 export { CardStepsService } from "./card-steps.js";
 export { CardTablesService } from "./card-tables.js";
 export { EverythingService } from "./everything.js";
-export { PeopleService } from "./people.js";
 export { CommentsService } from "./comments.js";
 export { DocumentsService } from "./documents.js";
 export { EmbedsService } from "./embeds.js";

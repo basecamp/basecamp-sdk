@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # Auto-generated from OpenAPI spec. Do not edit manually.
-# Generated: 2026-12-15T07:49:40Z
+# Generated: 2026-12-15T09:01:02Z
 
 require "json"
 require "time"
@@ -691,6 +691,35 @@ module Basecamp
           "content" => @content,
           "recording" => @recording,
         }.compact
+      end
+
+      def to_json(*args)
+        to_h.to_json(*args)
+      end
+    end
+
+    # BubbleUpStatus
+    class BubbleUpStatus
+      include TypeHelpers
+      # @!attribute [rw] bubble_up_at
+      #   @return [Time, nil] instant (format: date-time, RFC 3339 on the wire)
+      attr_accessor :bubble_up_at, :bubbled
+
+      # @return [Array<Symbol>]
+      def self.required_fields
+        %i[bubble_up_at bubbled].freeze
+      end
+
+      def initialize(data = {})
+        @bubble_up_at = parse_datetime(data["bubble_up_at"])
+        @bubbled = parse_boolean(data["bubbled"])
+      end
+
+      def to_h
+        {
+          "bubble_up_at" => @bubble_up_at,
+          "bubbled" => @bubbled,
+        }.reject { |k, v| v.nil? && !["bubble_up_at"].include?(k) }
       end
 
       def to_json(*args)

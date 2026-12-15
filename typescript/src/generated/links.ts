@@ -55,7 +55,7 @@ export function bookmarkLink(url: string): BookmarkLink {
 /**
  * A BubbleUp link.
  * Carried by: Notification.bubble_up_url, Recording.bubble_up_url, SearchResult.bubble_up_url, Todolist.bubble_up_url.
- * Acted on by: POST CreateBubbleUp, DELETE DeleteBubbleUp
+ * Acted on by: POST CreateBubbleUp, DELETE DeleteBubbleUp, GET GetBubbleUp
  * Path suffix: bubble_up.
  */
 export type BubbleUpLink = Link<"BubbleUp">;

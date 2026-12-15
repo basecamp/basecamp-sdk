@@ -1380,6 +1380,10 @@ async function executeOperation(
         await client.bookmarks.deleteBookmark(Number(params.recordingId));
         break;
 
+      case "GetBubbleUp":
+        await client.bubbleUps.getBubbleUp(Number(params.recordingId));
+        break;
+
       case "CreateBubbleUp":
         await client.bubbleUps.createBubbleUp(Number(params.recordingId), {
           at: body.at as string | undefined,
@@ -2002,6 +2006,15 @@ async function executeOperation(
         const groups = await client.pings.matchingPingGroups([1049715915, 1049715916]);
         return { result: groups };
       }
+
+      case "ListProjectAutocompletables":
+        await client.people.listProjectAutocompletables(Number(params.projectId), {
+          peopleScope: "team_users",
+          includeGroups: true,
+          excludeAgents: true,
+          mentionable: true,
+        });
+        break;
 
       case "ListPingAutocompletables":
         await client.pings.listPingAutocompletables();

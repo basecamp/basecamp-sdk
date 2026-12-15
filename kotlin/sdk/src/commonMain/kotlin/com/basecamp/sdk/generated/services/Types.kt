@@ -1254,6 +1254,19 @@ data class MarkAsReadBody(
     val readables: List<String>
 )
 
+/** Options for ListProjectAutocompletables. */
+data class ListProjectAutocompletablesOptions(
+    /** `users` for everyone, clients included, or `team_users` to leave out clients. Omitted or unrecognized, `users`. */
+    val peopleScope: String? = null,
+    /** Follow the people with the account's groups that have someone among them. */
+    val includeGroups: Boolean? = null,
+    /** Leave out agents. */
+    val excludeAgents: Boolean? = null,
+    /** Picking people to mention: a project template, where mentions aren't allowed, answers an empty list. */
+    val mentionable: Boolean? = null
+) {
+}
+
 /** Request body for UpdateMyPreferences. */
 data class UpdateMyPreferencesBody(
     val person: JsonObject

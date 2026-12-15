@@ -14,6 +14,8 @@ public protocol BubbleUpsServiceProtocol: Sendable {
     func createBubbleUpByLink(_ link: BubbleUpLink, req: CreateBubbleUpRequest, requestOptions: RequestOptions) async throws
     func deleteBubbleUp(recordingId: Int, requestOptions: RequestOptions) async throws
     func deleteBubbleUpByLink(_ link: BubbleUpLink, requestOptions: RequestOptions) async throws
+    func getBubbleUp(recordingId: Int, requestOptions: RequestOptions) async throws -> BubbleUpStatus
+    func getBubbleUpByLink(_ link: BubbleUpLink, requestOptions: RequestOptions) async throws -> BubbleUpStatus
 }
 
 extension BubbleUpsServiceProtocol {
@@ -29,6 +31,12 @@ extension BubbleUpsServiceProtocol {
     public func deleteBubbleUpByLink(_ link: BubbleUpLink) async throws {
         try await deleteBubbleUpByLink(link, requestOptions: .init())
     }
+    public func getBubbleUp(recordingId: Int) async throws -> BubbleUpStatus {
+        return try await getBubbleUp(recordingId: recordingId, requestOptions: .init())
+    }
+    public func getBubbleUpByLink(_ link: BubbleUpLink) async throws -> BubbleUpStatus {
+        return try await getBubbleUpByLink(link, requestOptions: .init())
+    }
 }
 
 extension BubbleUpsServiceProtocol where Self: BasecampFake {
@@ -43,6 +51,12 @@ extension BubbleUpsServiceProtocol where Self: BasecampFake {
     }
     public func deleteBubbleUpByLink(_ link: BubbleUpLink, requestOptions: RequestOptions) async throws {
         throw NotFakedError(service: "BubbleUpsService", method: "deleteBubbleUpByLink", requirement: "deleteBubbleUpByLink(_:requestOptions:)")
+    }
+    public func getBubbleUp(recordingId: Int, requestOptions: RequestOptions) async throws -> BubbleUpStatus {
+        throw NotFakedError(service: "BubbleUpsService", method: "getBubbleUp", requirement: "getBubbleUp(recordingId:requestOptions:)")
+    }
+    public func getBubbleUpByLink(_ link: BubbleUpLink, requestOptions: RequestOptions) async throws -> BubbleUpStatus {
+        throw NotFakedError(service: "BubbleUpsService", method: "getBubbleUpByLink", requirement: "getBubbleUpByLink(_:requestOptions:)")
     }
 }
 
@@ -93,6 +107,30 @@ public final class BubbleUpsService: BaseService, @unchecked Sendable {
             method: "DELETE",
             path: url,
             retryConfig: Metadata.retryConfig(for: "DeleteBubbleUp"),
+            requestOptions: requestOptions
+        )
+    }
+
+    public func getBubbleUp(recordingId: Int, requestOptions: RequestOptions = .init()) async throws -> BubbleUpStatus {
+        return try await request(
+            OperationInfo(service: "BubbleUps", operation: "GetBubbleUp", resourceType: "bubble_up", isMutation: false, resourceId: recordingId),
+            method: "GET",
+            path: "/recordings/\(recordingId)/bubble_up.json",
+            retryConfig: Metadata.retryConfig(for: "GetBubbleUp"),
+            requestOptions: requestOptions
+        )
+    }
+
+    /// `GetBubbleUp` sent to a server-provided `BubbleUpLink` (SPEC §24).
+    /// The link is validated before any hook fires or the request executor is reached,
+    /// then sent as given, with the call's request options (SPEC §13).
+    public func getBubbleUpByLink(_ link: BubbleUpLink, requestOptions: RequestOptions = .init()) async throws -> BubbleUpStatus {
+        let url = try linkTarget(link)
+        return try await request(
+            OperationInfo(service: "BubbleUps", operation: "GetBubbleUp", resourceType: "bubble_up", isMutation: false),
+            method: "GET",
+            path: url,
+            retryConfig: Metadata.retryConfig(for: "GetBubbleUp"),
             requestOptions: requestOptions
         )
     }

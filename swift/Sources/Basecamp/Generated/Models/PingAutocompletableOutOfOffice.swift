@@ -1,7 +1,6 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
 import BasecampSDKCore
-import BasecampSharedPerson
 
 public struct PingAutocompletableOutOfOffice: Codable, Sendable {
     public let backOnDate: String

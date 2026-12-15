@@ -12,6 +12,61 @@ from basecamp.request_options import RequestOptions
 
 
 class PeopleService(BaseService):
+    def list_project_autocompletables(
+        self,
+        *,
+        project_id: int,
+        people_scope: str | None = None,
+        include_groups: bool | None = None,
+        exclude_agents: bool | None = None,
+        mentionable: bool | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> ListResult:
+        """List the people, and optionally the groups, who can be mentioned or assigned
+        work on a project: the list behind Basecamp's mention and assignee pickers.
+        One unpaginated array, people first.
+
+        On a project open to everyone, or to all employees, it includes the people
+        who could join and haven't yet, which ListProjectPeople leaves out. Agents
+        are listed only once they're on the project. The list is for the project
+        as a whole, not one item in it: for an item clients can't see, ask for
+        `people_scope=team_users`.
+
+        Entries are PingAutocompletable, as ListPingAutocompletables renders them,
+        with `type` `person` or `group` only: no `circle` entries and no `rank`. A
+        group's `value` is the comma-joined ids of its people in this list, and its
+        `name` ends in their count.
+
+        Answers `404 Not Found` when the current user can't see the project, and
+        `403 Forbidden` for an account owner not yet on an invite-only project.
+        Reading the list joins the current user to a project open to them that they
+        haven't joined, as reading the project does.
+
+        Args:
+            project_id: The project id.
+            people_scope: `users` for everyone, clients included, or `team_users` to leave out
+                clients. Omitted or unrecognized, `users`.
+            include_groups: Follow the people with the account's groups that have someone among
+                them.
+            exclude_agents: Leave out agents.
+            mentionable: Picking people to mention: a project template, where mentions aren't
+                allowed, answers an empty list.
+        """
+        return self._request_list(
+            OperationInfo(
+                service="people", operation="list_project_autocompletables", is_mutation=False, project_id=project_id
+            ),
+            f"/autocompletables/buckets/{project_id}/people.json",
+            params=self._compact(
+                people_scope=people_scope,
+                include_groups=include_groups,
+                exclude_agents=exclude_agents,
+                mentionable=mentionable,
+            ),
+            operation="ListProjectAutocompletables",
+            request_options=request_options,
+        )
+
     def list_pingable(
         self, *, max_items: int | None = None, request_options: RequestOptions | None = None
     ) -> ListResult:
@@ -484,6 +539,61 @@ class PeopleService(BaseService):
 
 
 class AsyncPeopleService(AsyncBaseService):
+    async def list_project_autocompletables(
+        self,
+        *,
+        project_id: int,
+        people_scope: str | None = None,
+        include_groups: bool | None = None,
+        exclude_agents: bool | None = None,
+        mentionable: bool | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> ListResult:
+        """List the people, and optionally the groups, who can be mentioned or assigned
+        work on a project: the list behind Basecamp's mention and assignee pickers.
+        One unpaginated array, people first.
+
+        On a project open to everyone, or to all employees, it includes the people
+        who could join and haven't yet, which ListProjectPeople leaves out. Agents
+        are listed only once they're on the project. The list is for the project
+        as a whole, not one item in it: for an item clients can't see, ask for
+        `people_scope=team_users`.
+
+        Entries are PingAutocompletable, as ListPingAutocompletables renders them,
+        with `type` `person` or `group` only: no `circle` entries and no `rank`. A
+        group's `value` is the comma-joined ids of its people in this list, and its
+        `name` ends in their count.
+
+        Answers `404 Not Found` when the current user can't see the project, and
+        `403 Forbidden` for an account owner not yet on an invite-only project.
+        Reading the list joins the current user to a project open to them that they
+        haven't joined, as reading the project does.
+
+        Args:
+            project_id: The project id.
+            people_scope: `users` for everyone, clients included, or `team_users` to leave out
+                clients. Omitted or unrecognized, `users`.
+            include_groups: Follow the people with the account's groups that have someone among
+                them.
+            exclude_agents: Leave out agents.
+            mentionable: Picking people to mention: a project template, where mentions aren't
+                allowed, answers an empty list.
+        """
+        return await self._request_list(
+            OperationInfo(
+                service="people", operation="list_project_autocompletables", is_mutation=False, project_id=project_id
+            ),
+            f"/autocompletables/buckets/{project_id}/people.json",
+            params=self._compact(
+                people_scope=people_scope,
+                include_groups=include_groups,
+                exclude_agents=exclude_agents,
+                mentionable=mentionable,
+            ),
+            operation="ListProjectAutocompletables",
+            request_options=request_options,
+        )
+
     async def list_pingable(
         self, *, max_items: int | None = None, request_options: RequestOptions | None = None
     ) -> ListResult:

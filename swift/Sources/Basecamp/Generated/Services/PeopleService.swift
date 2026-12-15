@@ -2,6 +2,7 @@
 import Foundation
 import BasecampSDKCore
 import BasecampSharedPerson
+import BasecampSharedPingAutocompletable
 
 public struct ListPeopleOptions: Sendable {
     /// Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.
@@ -28,6 +29,29 @@ public struct ListPingablePeopleOptions: Sendable {
 
     public init(maxItems: Int? = nil) {
         self.maxItems = maxItems
+    }
+}
+
+public struct ListProjectAutocompletablesPeopleOptions: Sendable {
+    /// `users` for everyone, clients included, or `team_users` to leave out clients. Omitted or unrecognized, `users`.
+    public var peopleScope: String?
+    /// Follow the people with the account's groups that have someone among them.
+    public var includeGroups: Bool?
+    /// Leave out agents.
+    public var excludeAgents: Bool?
+    /// Picking people to mention: a project template, where mentions aren't allowed, answers an empty list.
+    public var mentionable: Bool?
+
+    public init(
+        peopleScope: String? = nil,
+        includeGroups: Bool? = nil,
+        excludeAgents: Bool? = nil,
+        mentionable: Bool? = nil
+    ) {
+        self.peopleScope = peopleScope
+        self.includeGroups = includeGroups
+        self.excludeAgents = excludeAgents
+        self.mentionable = mentionable
     }
 }
 
@@ -74,6 +98,7 @@ public protocol PeopleServiceProtocol: Sendable {
     func listPage(options: ListPagePeopleOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Person>
     func listPingable(options: ListPingablePeopleOptions?, requestOptions: RequestOptions) async throws -> ListResult<Person>
     func listPingablePage(continuation: String?, requestOptions: RequestOptions) async throws -> Page<Person>
+    func listProjectAutocompletables(projectId: Int, options: ListProjectAutocompletablesPeopleOptions?, requestOptions: RequestOptions) async throws -> [PingAutocompletable]
     func listForProject(projectId: Int, options: ListForProjectPeopleOptions?, requestOptions: RequestOptions) async throws -> ListResult<Person>
     func listForProjectPage(projectId: Int, options: ListForProjectPagePeopleOptions?, continuation: String?, requestOptions: RequestOptions) async throws -> Page<Person>
     func updateMyAvatar(data: Data, filename: String, contentType: String, requestOptions: RequestOptions) async throws
@@ -161,6 +186,15 @@ extension PeopleServiceProtocol {
     }
     public func listPingablePage(requestOptions: RequestOptions) async throws -> Page<Person> {
         return try await listPingablePage(continuation: nil, requestOptions: requestOptions)
+    }
+    public func listProjectAutocompletables(projectId: Int) async throws -> [PingAutocompletable] {
+        return try await listProjectAutocompletables(projectId: projectId, options: nil, requestOptions: .init())
+    }
+    public func listProjectAutocompletables(projectId: Int, options: ListProjectAutocompletablesPeopleOptions?) async throws -> [PingAutocompletable] {
+        return try await listProjectAutocompletables(projectId: projectId, options: options, requestOptions: .init())
+    }
+    public func listProjectAutocompletables(projectId: Int, requestOptions: RequestOptions) async throws -> [PingAutocompletable] {
+        return try await listProjectAutocompletables(projectId: projectId, options: nil, requestOptions: requestOptions)
     }
     public func listForProject(projectId: Int) async throws -> ListResult<Person> {
         return try await listForProject(projectId: projectId, options: nil, requestOptions: .init())
@@ -251,6 +285,9 @@ extension PeopleServiceProtocol where Self: BasecampFake {
     }
     public func listPingablePage(continuation: String?, requestOptions: RequestOptions) async throws -> Page<Person> {
         throw NotFakedError(service: "PeopleService", method: "listPingablePage", requirement: "listPingablePage(continuation:requestOptions:)")
+    }
+    public func listProjectAutocompletables(projectId: Int, options: ListProjectAutocompletablesPeopleOptions?, requestOptions: RequestOptions) async throws -> [PingAutocompletable] {
+        throw NotFakedError(service: "PeopleService", method: "listProjectAutocompletables", requirement: "listProjectAutocompletables(projectId:options:requestOptions:)")
     }
     public func listForProject(projectId: Int, options: ListForProjectPeopleOptions?, requestOptions: RequestOptions) async throws -> ListResult<Person> {
         throw NotFakedError(service: "PeopleService", method: "listForProject", requirement: "listForProject(projectId:options:requestOptions:)")
@@ -437,6 +474,29 @@ public final class PeopleService: BaseService, @unchecked Sendable {
             path: "/circles/people.json",
             continuation: continuation,
             retryConfig: Metadata.retryConfig(for: "ListPingablePeople"),
+            requestOptions: requestOptions
+        )
+    }
+
+    public func listProjectAutocompletables(projectId: Int, options: ListProjectAutocompletablesPeopleOptions? = nil, requestOptions: RequestOptions = .init()) async throws -> [PingAutocompletable] {
+        var queryItems: [URLQueryItem] = []
+        if let peopleScope = options?.peopleScope {
+            queryItems.append(URLQueryItem(name: "people_scope", value: peopleScope))
+        }
+        if let includeGroups = options?.includeGroups {
+            queryItems.append(URLQueryItem(name: "include_groups", value: String(includeGroups)))
+        }
+        if let excludeAgents = options?.excludeAgents {
+            queryItems.append(URLQueryItem(name: "exclude_agents", value: String(excludeAgents)))
+        }
+        if let mentionable = options?.mentionable {
+            queryItems.append(URLQueryItem(name: "mentionable", value: String(mentionable)))
+        }
+        return try await request(
+            OperationInfo(service: "People", operation: "ListProjectAutocompletables", resourceType: "project_autocompletable", isMutation: false, projectId: projectId),
+            method: "GET",
+            path: "/autocompletables/buckets/\(projectId)/people.json" + queryString(queryItems),
+            retryConfig: Metadata.retryConfig(for: "ListProjectAutocompletables"),
             requestOptions: requestOptions
         )
     }

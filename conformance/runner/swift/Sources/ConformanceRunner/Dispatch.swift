@@ -1254,6 +1254,10 @@ func dispatchOperation(_ tc: TestCase, _ account: AccountClient) async throws ->
         try await account.bookmarks.deleteBookmark(recordingId: pathParams.longParam("recordingId"))
         return DispatchResult()
 
+    case "GetBubbleUp":
+        _ = try await account.bubbleUps.getBubbleUp(recordingId: pathParams.longParam("recordingId"))
+        return DispatchResult()
+
     case "CreateBubbleUp":
         try await account.bubbleUps.createBubbleUp(
             recordingId: pathParams.longParam("recordingId"),
@@ -1788,6 +1792,13 @@ func dispatchOperation(_ tc: TestCase, _ account: AccountClient) async throws ->
     case "GetMatchingPingGroups":
         let groups = try await account.pings.matchingPingGroups(personIds: [1049715915, 1049715916])
         return DispatchResult(resultJSON: try resultJSON(groups))
+
+    case "ListProjectAutocompletables":
+        _ = try await account.people.listProjectAutocompletables(
+            projectId: pathParams.longParam("projectId"),
+            options: ListProjectAutocompletablesPeopleOptions(
+                peopleScope: "team_users", includeGroups: true, excludeAgents: true, mentionable: true))
+        return DispatchResult()
 
     case "ListPingAutocompletables":
         _ = try await account.pings.listPingAutocompletables()

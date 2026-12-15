@@ -31,6 +31,21 @@ pub struct ListProjectPeopleParams {
     pub page: Option<i32>,
 }
 
+/// Optional query parameters for `ListProjectAutocompletables`.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ListProjectAutocompletablesParams {
+    /// `users` for everyone, clients included, or `team_users` to leave out
+    /// clients. Omitted or unrecognized, `users`.
+    pub people_scope: Option<String>,
+    /// Follow the people with the account's groups that have someone among them.
+    pub include_groups: Option<bool>,
+    /// Leave out agents.
+    pub exclude_agents: Option<bool>,
+    /// Picking people to mention: a project template, where mentions aren't
+    /// allowed, answers an empty list.
+    pub mentionable: Option<bool>,
+}
+
 /// `People` operations, sent through one [`AccountClient`].
 #[derive(Debug, Clone, Copy)]
 pub struct PeopleService<'a> {
@@ -247,6 +262,42 @@ impl<'a> PeopleService<'a> {
         self.client
             .read_page::<ListPingablePeopleResponseContent>(operation, continuation)
             .await
+    }
+
+    /// List the people, and optionally the groups, who can be mentioned or assigned
+    /// work on a project: the list behind Basecamp's mention and assignee pickers.
+    /// One unpaginated array, people first.
+    ///
+    /// On a project open to everyone, or to all employees, it includes the people
+    /// who could join and haven't yet, which ListProjectPeople leaves out. Agents
+    /// are listed only once they're on the project. The list is for the project
+    /// as a whole, not one item in it: for an item clients can't see, ask for
+    /// `people_scope=team_users`.
+    ///
+    /// Entries are PingAutocompletable, as ListPingAutocompletables renders them,
+    /// with `type` `person` or `group` only: no `circle` entries and no `rank`. A
+    /// group's `value` is the comma-joined ids of its people in this list, and its
+    /// `name` ends in their count.
+    ///
+    /// Answers `404 Not Found` when the current user can't see the project, and
+    /// `403 Forbidden` for an account owner not yet on an invite-only project.
+    /// Reading the list joins the current user to a project open to them that they
+    /// haven't joined, as reading the project does.
+    ///
+    /// `GET /autocompletables/buckets/{projectId}/people.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    pub async fn list_project_autocompletables(
+        &self,
+        project_id: i64,
+        params: &ListProjectAutocompletablesParams,
+    ) -> Result<ListProjectAutocompletablesResponseContent, Error> {
+        let mut operation = self
+            .client
+            .operation(&routes::LIST_PROJECT_AUTOCOMPLETABLES, &[&project_id]);
+        operation.query_optional("people_scope", params.people_scope.as_ref());
+        operation.query_optional("include_groups", params.include_groups.as_ref());
+        operation.query_optional("exclude_agents", params.exclude_agents.as_ref());
+        operation.query_optional("mentionable", params.mentionable.as_ref());
+        self.client.send(operation).await
     }
 
     /// Get the current authenticated user's profile

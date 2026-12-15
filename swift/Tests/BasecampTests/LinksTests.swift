@@ -374,6 +374,25 @@ final class LinkSiblingTests: XCTestCase {
         XCTAssertEqual(sent(transport).url?.absoluteString, link.url)
     }
 
+    func testBubbleUpGetOnARecordingLinkSendsItVerbatimAndDecodes() async throws {
+        let transport = MockTransport(statusCode: 200, data: Data(#"{"bubbled":true,"bubble_up_at":null}"#.utf8))
+        let hooks = LinkSpyHooks()
+        let accountClient = makeTestAccountClient(transport: transport, hooks: hooks)
+        let link = BubbleUpLink("\(api)/buckets/5/recordings/42/bubble_up.json")
+
+        let status = try await accountClient.bubbleUps.getBubbleUpByLink(link)
+
+        XCTAssertTrue(status.bubbled)
+        XCTAssertNil(status.bubbleUpAt)
+        XCTAssertEqual(transport.requests.count, 1)
+        XCTAssertEqual(sent(transport).httpMethod, "GET")
+        XCTAssertEqual(sent(transport).url?.absoluteString, link.url)
+        XCTAssertEqual(hooks.operationStarts.map(\.operation), ["GetBubbleUp"])
+        XCTAssertEqual(hooks.operationStarts.first?.service, "BubbleUps")
+        XCTAssertEqual(hooks.operationEnds.map(\.operation), ["GetBubbleUp"])
+        XCTAssertEqual(hooks.requestURLs, [link.url])
+    }
+
     func testBubbleUpPostsTheOperationBody() async throws {
         let transport = MockTransport(statusCode: 204)
         let hooks = LinkSpyHooks()

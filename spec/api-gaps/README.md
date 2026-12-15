@@ -90,7 +90,7 @@ making the absorption journey publicly auditable.
 | [template-library](template-library.md) | absorbed-in-sdk | master | high |
 | [template-library-card-tables](template-library-card-tables.md) | absorbed-in-sdk | master | high |
 | [delegated-events-performed-by](delegated-events-performed-by.md) | absorbed-in-sdk | master | low |
-| [recording-bubble-up-write](recording-bubble-up-write.md) | partial-coverage | master | medium |
+| [recording-bubble-up-write](recording-bubble-up-write.md) | absorbed-in-sdk | master | medium |
 | [project-client-users](project-client-users.md) | absorbed-in-sdk | master | high |
 | [recording-show-unscoped](recording-show-unscoped.md) | absorbed-in-sdk | master | medium |
 | [recording-backlinks](recording-backlinks.md) | addressed-in-bc3-pr-13121 | master | medium |
@@ -110,7 +110,7 @@ making the absorption journey publicly auditable.
 | [todo-repetition-schedule](todo-repetition-schedule.md) | absorbed-in-sdk | n/a | high |
 | [upcoming-schedule-highlighted](upcoming-schedule-highlighted.md) | absorbed-in-sdk | n/a | medium |
 | [person-rich-avatar](person-rich-avatar.md) | no-json-contract | n/a | medium |
-| [project-autocompletable-people](project-autocompletable-people.md) | no-json-contract | n/a | medium |
+| [project-autocompletable-people](project-autocompletable-people.md) | absorbed-in-sdk | n/a | medium |
 
 > Statuses reflect how BC3's **BC5 API train** actually shipped (8 PRs merged
 > to `master`, 2026-07-18..21); BC3 #10947 closed unmerged, superseded by the

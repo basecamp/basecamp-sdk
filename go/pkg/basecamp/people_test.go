@@ -795,3 +795,97 @@ func TestCompletionCreatorAndCompleterShareNothing(t *testing.T) {
 		t.Errorf("renaming the completer's company renamed the creator's to %q", creator.Company.Name)
 	}
 }
+
+func TestPeopleService_ProjectAutocompletables(t *testing.T) {
+	var gotMethod, gotPath, gotRawQuery string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotMethod, gotPath, gotRawQuery = r.Method, r.URL.Path, r.URL.RawQuery
+		w.Header().Set("Content-Type", "application/json")
+		w.Write(loadPeopleFixture(t, "autocompletables.json"))
+	}))
+	t.Cleanup(server.Close)
+
+	cfg := DefaultConfig()
+	cfg.BaseURL = server.URL
+	svc := NewClient(cfg, &StaticTokenProvider{Token: "test-token"}).ForAccount("99999").People()
+
+	choices, err := svc.ProjectAutocompletables(context.Background(), 2085958499, &ProjectAutocompletablesOptions{
+		PeopleScope: "team_users", IncludeGroups: true, ExcludeAgents: true, Mentionable: true,
+	})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if gotMethod != "GET" || gotPath != "/99999/autocompletables/buckets/2085958499/people.json" {
+		t.Errorf("unexpected request %s %s", gotMethod, gotPath)
+	}
+	// BC3 compares each flag to the string "true", so the exact spelling matters.
+	const wantQuery = "exclude_agents=true&include_groups=true&mentionable=true&people_scope=team_users"
+	if gotRawQuery != wantQuery {
+		t.Errorf("query = %q, want %q", gotRawQuery, wantQuery)
+	}
+	if len(choices) != 3 {
+		t.Fatalf("expected 3 choices, got %d", len(choices))
+	}
+	person, group := choices[1], choices[2]
+	var personID int64
+	if err := json.Unmarshal(person.Value, &personID); err != nil || personID != 1049715938 {
+		t.Errorf("person value = %s, want the integer 1049715938 (%v)", person.Value, err)
+	}
+	if person.Mentionable == nil || person.Mentionable.Gid != "gid://bc3/Person/1049715938" || person.OutOfOffice == nil {
+		t.Errorf("unexpected person %+v", person)
+	}
+	var groupValue string
+	if err := json.Unmarshal(group.Value, &groupValue); err != nil || groupValue != "1049715913,1049715938" || group.Type != "group" {
+		t.Errorf("group value = %s, want the string \"1049715913,1049715938\" (%v)", group.Value, err)
+	}
+	if group.Rank != nil || group.Mentionable != nil {
+		t.Errorf("a project group carries no rank or person fields: %+v", group)
+	}
+}
+
+func TestPeopleService_ProjectAutocompletables_SendsNoFlagsByDefault(t *testing.T) {
+	var rawQuery string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		rawQuery = r.URL.RawQuery
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(`[]`))
+	}))
+	t.Cleanup(server.Close)
+
+	cfg := DefaultConfig()
+	cfg.BaseURL = server.URL
+	svc := NewClient(cfg, &StaticTokenProvider{Token: "test-token"}).ForAccount("99999").People()
+
+	for _, opts := range []*ProjectAutocompletablesOptions{nil, {}} {
+		choices, err := svc.ProjectAutocompletables(context.Background(), 1, opts)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if rawQuery != "" {
+			t.Errorf("ProjectAutocompletables(%+v) sent query %q, want none", opts, rawQuery)
+		}
+		if choices == nil || len(choices) != 0 {
+			t.Errorf("expected an empty, non-nil list, got %#v", choices)
+		}
+	}
+}
+
+func TestPeopleService_ProjectAutocompletables_NotFound(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	t.Cleanup(server.Close)
+
+	cfg := DefaultConfig()
+	cfg.BaseURL = server.URL
+	svc := NewClient(cfg, &StaticTokenProvider{Token: "test-token"}).ForAccount("99999").People()
+
+	choices, err := svc.ProjectAutocompletables(context.Background(), 1, nil)
+	apiErr, ok := errors.AsType[*Error](err)
+	if !ok || apiErr.Code != CodeNotFound {
+		t.Errorf("expected %s, got: %v", CodeNotFound, err)
+	}
+	if choices != nil {
+		t.Errorf("expected no choices with the error, got %#v", choices)
+	}
+}

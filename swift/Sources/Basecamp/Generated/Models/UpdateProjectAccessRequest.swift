@@ -2,6 +2,7 @@
 import Foundation
 import BasecampSDKCore
 import BasecampSharedPerson
+import BasecampSharedPingAutocompletable
 
 public struct UpdateProjectAccessRequest: Codable, Sendable {
     public var create: [CreatePersonRequest]?

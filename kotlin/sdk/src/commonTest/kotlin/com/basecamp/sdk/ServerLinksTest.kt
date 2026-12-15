@@ -411,6 +411,19 @@ class ServerLinksTest {
     }
 
     @Test
+    fun bubbleUpGetDecodesTheStatus() = runTest {
+        val h = harness(HttpStatusCode.OK to """{"bubbled": true, "bubble_up_at": null}""")
+        val link = BubbleUpLink("$api/999/buckets/5/recordings/42/bubble_up.json")
+        val status = h.account.bubbleUps.getBubbleUpByLink(link)
+        assertTrue(status.bubbled)
+        assertNull(status.bubbleUpAt)
+        assertEquals(listOf(HttpMethod.Get), h.seen.map { it.method })
+        assertEquals(listOf(link.url), h.seen.map { it.url })
+        assertOneOperation(h, "GetBubbleUp", "BubbleUps")
+        h.client.close()
+    }
+
+    @Test
     fun bubbleUpPostsTheOperationBody() = runTest {
         val h = harness()
         val link = BubbleUpLink("$api/999/my/readings/77/bubble_up.json")

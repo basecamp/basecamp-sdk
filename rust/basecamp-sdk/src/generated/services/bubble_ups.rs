@@ -102,4 +102,47 @@ impl<'a> BubbleUpsService<'a> {
             .link_operation(&routes::DELETE_BUBBLE_UP, link)?;
         self.client.send_unit(operation).await
     }
+
+    /// Report whether the recording is bubbled up for the current user, and when a
+    /// scheduled bubble-up will resurface it.
+    ///
+    /// `bubbled` is true while the recording is bubbled up now, and false when the
+    /// current user has no reading of it. `bubble_up_at` is when a scheduled
+    /// bubble-up resurfaces it, and `null` when none is scheduled: a recording
+    /// bubbled up "now" answers `bubbled: true` with a null `bubble_up_at`, one
+    /// scheduled for later `bubbled: false` with its time.
+    ///
+    /// Answers `404 Not Found` for a recording the current user can't see. Every
+    /// person reads their own bubble-up, never anyone else's.
+    ///
+    /// By link: a recording's `bubble_up_url` (`Recording`, `Todolist`,
+    /// `SearchResult`) answers this read. A notification's `bubble_up_url` names a
+    /// reading, whose bubble-up takes POST and DELETE only and answers this read
+    /// `404 Not Found`.
+    ///
+    /// `GET /recordings/{recordingId}/bubble_up.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    pub async fn get_bubble_up(
+        &self,
+        recording_id: i64,
+    ) -> Result<GetBubbleUpResponseContent, Error> {
+        let operation = self
+            .client
+            .operation(&routes::GET_BUBBLE_UP, &[&recording_id]);
+        self.client.send(operation).await
+    }
+
+    /// [`Self::get_bubble_up`] sent to a server-provided [`BubbleUpLink`] (SPEC §24): `GET` to the link
+    /// verbatim, nothing added, under `GetBubbleUp`'s hooks, retry policy and error mapping. A
+    /// link that is not absolute, carries userinfo, a query or a fragment, is not on the
+    /// client's API origin (or the app origin it rewrites), has an empty or dot path segment,
+    /// an encoded backslash, or an encoded slash outside the segment `*` matches, is not in the
+    /// client's account, or does not end in `bubble_up` is refused with a `usage` error before anything
+    /// is sent.
+    pub async fn get_bubble_up_by_link(
+        &self,
+        link: &BubbleUpLink,
+    ) -> Result<GetBubbleUpResponseContent, Error> {
+        let operation = self.client.link_operation(&routes::GET_BUBBLE_UP, link)?;
+        self.client.send(operation).await
+    }
 }

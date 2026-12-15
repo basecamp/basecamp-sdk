@@ -7,6 +7,32 @@ module Basecamp
     # @generated from OpenAPI spec
     class BubbleUpsService < BaseService
 
+      # Report whether the recording is bubbled up for the current user, and when a
+      # @param recording_id [Integer] recording id ID
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
+      # @return [Hash] response data
+      def get_bubble_up(recording_id:, request_options: nil)
+        with_operation(service: "bubbleups", operation: "get_bubble_up", is_mutation: false, resource_id: recording_id) do
+          http_get("/recordings/#{recording_id}/bubble_up.json", operation: "GetBubbleUp", request_options: request_options).json(operation: "GetBubbleUp")
+        end
+      end
+
+      # Report whether the recording is bubbled up for the current user, and when a
+      #
+      # Sent to a server-provided BubbleUp link rather than built from ids: the
+      # same request, hooks and response as {#get_bubble_up} (SPEC.md section 24).
+      # @param link [Basecamp::Links::BubbleUpLink, String] the link, as Basecamp sent it
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
+      # @return [Hash] response data
+      # @raise [Basecamp::UsageError] when the link is not a BubbleUp link for this client's
+      #   origin and account; nothing is sent
+      def get_bubble_up_by_link(link:, request_options: nil)
+        url = link_url(link, Basecamp::Links::BubbleUpLink)
+        with_operation(service: "bubbleups", operation: "get_bubble_up", is_mutation: false) do
+          http_get(url, operation: "GetBubbleUp", request_options: request_options).json(operation: "GetBubbleUp")
+        end
+      end
+
       # Bubble up a recording for the current user, resurfacing it in the current
       # @param recording_id [Integer] recording id ID
       # @param at [String, nil] Timing for the bubble-up. `"now"` bubbles up immediately; a scheduling

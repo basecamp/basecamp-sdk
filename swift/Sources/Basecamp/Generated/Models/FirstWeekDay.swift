@@ -2,6 +2,7 @@
 import Foundation
 import BasecampSDKCore
 import BasecampSharedPerson
+import BasecampSharedPingAutocompletable
 
 /// An open enum (SPEC §10, Open Enums): BC3 may send a value this SDK does not
 /// know yet. It decodes with its raw string, never as an error, and encodes back

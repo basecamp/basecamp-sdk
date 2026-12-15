@@ -104,6 +104,17 @@ class TodolistsService(BaseService):
         that has groups can't go under another list, and nothing can go under a group:
         both answer 422.
 
+        `todolistId` may name a to-do list group too. With the project's to-do set as
+        `parent_id` (the `parent` of the list the group is in), the group leaves its
+        list and becomes a to-do list of its own, with its to-dos, keeping its id:
+        this is how the API turns a group into a list. `position` and
+        `show_completed` place it among the to-do set's lists as for any list. An
+        archived group answers 204 and stays in its list. A trashed group, in the trash
+        on its own or with its list, can still move, and under the active to-do set it
+        comes out of the trash, as any trashed recording moved somewhere active does:
+        check its `status` before promoting it. 403 when the caller can't move it,
+        which its `can_move` reports.
+
         Args:
             todolist_id: The todolist id.
             position: 1-based index among the lists `show_completed` counts, the moved list left out
@@ -113,7 +124,8 @@ class TodolistsService(BaseService):
                 lists" setting.)
             parent_id: The to-do set, or a to-do list, in the same project to move the list under
                 instead of its current parent. Omitted, the list stays where it is. 422 when it is
-                neither. An archived list answers 204 too, and nothing moves.
+                neither. An archived list answers 204 too, and nothing moves. For a to-do list
+                group, the project's to-do set turns the group into a to-do list of its own.
         """
         self._request_void(
             OperationInfo(service="todolists", operation="reposition", is_mutation=True, resource_id=todolist_id),
@@ -317,6 +329,17 @@ class AsyncTodolistsService(AsyncBaseService):
         that has groups can't go under another list, and nothing can go under a group:
         both answer 422.
 
+        `todolistId` may name a to-do list group too. With the project's to-do set as
+        `parent_id` (the `parent` of the list the group is in), the group leaves its
+        list and becomes a to-do list of its own, with its to-dos, keeping its id:
+        this is how the API turns a group into a list. `position` and
+        `show_completed` place it among the to-do set's lists as for any list. An
+        archived group answers 204 and stays in its list. A trashed group, in the trash
+        on its own or with its list, can still move, and under the active to-do set it
+        comes out of the trash, as any trashed recording moved somewhere active does:
+        check its `status` before promoting it. 403 when the caller can't move it,
+        which its `can_move` reports.
+
         Args:
             todolist_id: The todolist id.
             position: 1-based index among the lists `show_completed` counts, the moved list left out
@@ -326,7 +349,8 @@ class AsyncTodolistsService(AsyncBaseService):
                 lists" setting.)
             parent_id: The to-do set, or a to-do list, in the same project to move the list under
                 instead of its current parent. Omitted, the list stays where it is. 422 when it is
-                neither. An archived list answers 204 too, and nothing moves.
+                neither. An archived list answers 204 too, and nothing moves. For a to-do list
+                group, the project's to-do set turns the group into a to-do list of its own.
         """
         await self._request_void(
             OperationInfo(service="todolists", operation="reposition", is_mutation=True, resource_id=todolist_id),

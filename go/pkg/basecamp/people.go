@@ -558,6 +558,78 @@ func (s *PeopleService) listProjectPeopleFirst(ctx context.Context, projectID in
 	return resp, nil
 }
 
+// ProjectAutocompletablesOptions narrows PeopleService.ProjectAutocompletables.
+// BC3 reads each flag only as the string "true"; a false flag is left out of
+// the query, which BC3 reads the same as false.
+type ProjectAutocompletablesOptions struct {
+	// PeopleScope is "users" for everyone, clients included, or "team_users"
+	// to leave out clients. Empty sends nothing, which BC3 reads as "users".
+	PeopleScope string
+	// IncludeGroups follows the people with the account's groups that have
+	// someone among them.
+	IncludeGroups bool
+	// ExcludeAgents leaves out agents.
+	ExcludeAgents bool
+	// Mentionable picks people to mention: a project template, where mentions
+	// aren't allowed, answers an empty list.
+	Mentionable bool
+}
+
+// ProjectAutocompletables returns the people, and with IncludeGroups the
+// groups, who can be mentioned or assigned work on a project: the list behind
+// Basecamp's mention and assignee pickers. Entries are PingAutocompletable,
+// with Type "person" or "group" only.
+//
+// On a project open to everyone, or to all employees, it includes the people
+// who could join it and haven't yet. A project the caller can't see answers
+// 404, and an account owner not yet on an invite-only project 403. Reading the
+// list joins the caller to a project open to them that they haven't joined.
+func (s *PeopleService) ProjectAutocompletables(ctx context.Context, projectID int64, opts *ProjectAutocompletablesOptions) (result []PingAutocompletable, err error) {
+	op := OperationInfo{
+		Service: "People", Operation: "ProjectAutocompletables",
+		ResourceType: "person", IsMutation: false,
+		ProjectID: projectID,
+	}
+	if gater, ok := s.client.parent.hooks.(GatingHooks); ok {
+		if ctx, err = gater.OnOperationGate(ctx, op); err != nil {
+			return
+		}
+	}
+	start := time.Now()
+	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
+	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
+
+	var params *generated.ListProjectAutocompletablesParams
+	if opts != nil {
+		params = &generated.ListProjectAutocompletablesParams{}
+		if opts.PeopleScope != "" {
+			params.PeopleScope = ptr(opts.PeopleScope)
+		}
+		if opts.IncludeGroups {
+			params.IncludeGroups = ptr(true)
+		}
+		if opts.ExcludeAgents {
+			params.ExcludeAgents = ptr(true)
+		}
+		if opts.Mentionable {
+			params.Mentionable = ptr(true)
+		}
+	}
+	resp, err := s.client.parent.gen.ListProjectAutocompletablesWithResponse(ctx, s.client.accountID, projectID, params)
+	if err != nil {
+		return nil, err
+	}
+	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+		return nil, err
+	}
+
+	result = []PingAutocompletable{}
+	if resp.JSON200 != nil {
+		result = append(result, *resp.JSON200...)
+	}
+	return result, nil
+}
+
 // Pingable returns all account users who can be pinged.
 //
 // Pagination options:

@@ -48,7 +48,9 @@ module Basecamp
       #   completed lists" setting.)
       # @param parent_id [Integer, nil] The to-do set, or a to-do list, in the same project to move the list under
       #   instead of its current parent. Omitted, the list stays where it is. 422 when
-      #   it is neither. An archived list answers 204 too, and nothing moves.
+      #   it is neither. An archived list answers 204 too, and nothing moves. For a
+      #   to-do list group, the project's to-do set turns the group into a to-do list
+      #   of its own.
       # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [void]
       def reposition(todolist_id:, position:, show_completed: nil, parent_id: nil, request_options: nil)
