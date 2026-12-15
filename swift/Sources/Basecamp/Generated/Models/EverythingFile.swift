@@ -139,7 +139,7 @@ public struct EverythingFile: Codable, Sendable {
         self.descriptionAttachments = try container.decodeIfPresent([RichTextAttachment].self, forKey: "descriptionAttachments")
         self.downloadUrl = try container.decodeIfPresent(String.self, forKey: "downloadUrl")
         self.filename = try container.decodeIfPresent(String.self, forKey: "filename")
-        self.height = try container.decodeIfPresent(Int32.self, forKey: "height")
+        self.height = try container.decodeDimensionIfPresent(forKey: "height")
         self.id = try container.decodeIfPresent(Int.self, forKey: "id")
         self.inheritsStatus = try container.decodeIfPresent(Bool.self, forKey: "inheritsStatus")
         self.parent = try container.decodeIfPresent(RecordingParent.self, forKey: "parent")
@@ -151,7 +151,7 @@ public struct EverythingFile: Codable, Sendable {
         self.updatedAt = try container.decodeWireInstantIfPresent(forKey: "updatedAt")
         self.url = try container.decodeIfPresent(String.self, forKey: "url")
         self.visibleToClients = try container.decodeIfPresent(Bool.self, forKey: "visibleToClients")
-        self.width = try container.decodeIfPresent(Int32.self, forKey: "width")
+        self.width = try container.decodeDimensionIfPresent(forKey: "width")
     }
 
     public func encode(to encoder: any Encoder) throws {

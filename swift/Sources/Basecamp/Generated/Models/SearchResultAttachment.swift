@@ -61,7 +61,7 @@ public struct SearchResultAttachment: Codable, Sendable {
         self.contentType = try container.decode(String.self, forKey: "contentType")
         self.downloadUrl = try container.decode(String.self, forKey: "downloadUrl")
         self.filename = try container.decode(String.self, forKey: "filename")
-        self.height = try container.decodeIfPresent(Int32.self, forKey: "height")
+        self.height = try container.decodeDimensionIfPresent(forKey: "height")
         self.id = try container.decodeIfPresent(Int.self, forKey: "id")
         self.previewUrl = try container.decodeIfPresent(String.self, forKey: "previewUrl")
         self.previewable = try container.decodeIfPresent(Bool.self, forKey: "previewable")
@@ -69,7 +69,7 @@ public struct SearchResultAttachment: Codable, Sendable {
         self.thumbnailUrl = try container.decodeIfPresent(String.self, forKey: "thumbnailUrl")
         self.title = try container.decodeIfPresent(String.self, forKey: "title")
         self.url = try container.decodeIfPresent(String.self, forKey: "url")
-        self.width = try container.decodeIfPresent(Int32.self, forKey: "width")
+        self.width = try container.decodeDimensionIfPresent(forKey: "width")
     }
 
     public func encode(to encoder: any Encoder) throws {
