@@ -195,6 +195,23 @@ final class RequestOptionsRedirectTests: XCTestCase {
             redirectedFrom: URL(string: "https://elsewhere.example/a")))
     }
 
+    func testALocationCarryingUserinfoIsNeverFollowed() {
+        let original = URL(string: "https://3.basecampapi.com/1/projects.json")
+        for target in [
+            "https://user:pw@evil.example/x", "https://user@3.basecampapi.com/1/again.json",
+            "https://:pw@3.basecampapi.com/1/again.json", "https://:@evil.example/x", "https://@evil.example/x",
+        ] {
+            for refuses in [false, true] {
+                XCTAssertNil(redirectRequest(
+                    URLRequest(url: URL(string: target)!), originalURL: original, callerHeaderNames: [],
+                    refusesCrossOrigin: refuses, redirectedFrom: original), "\(target) carries userinfo")
+            }
+        }
+        XCTAssertNotNil(redirectRequest(
+            URLRequest(url: URL(string: "https://3.basecampapi.com/1/again.json?who=a@b")!), originalURL: original,
+            callerHeaderNames: [], refusesCrossOrigin: false, redirectedFrom: original), "an @ in the query is not userinfo")
+    }
+
     func testAnHTTPSHopAndAnHTTPHopFromAnHTTPOriginAreFollowed() {
         let secure = URL(string: "https://3.basecampapi.com/1/projects.json")!
         XCTAssertNotNil(redirectRequest(
@@ -290,6 +307,27 @@ final class RequestOptionsRedirectTests: XCTestCase {
             XCTAssertNil(landed["x-auth-signature"], "nor any other header the strategy set")
             XCTAssertNil(landed["x-request-tag"])
         }
+    }
+
+    func testARedirectToALocationCarryingUserinfoIsAnApiErrorAndNothingLands() async throws {
+        let landing = try await LocalHTTPServer { _, _ in .ok(Self.projectJSON) }
+        let landingPort = landing.port
+        let api = try await LocalHTTPServer { _, _ in .redirect("http://user:s3cretpw@127.0.0.1:\(landingPort)/landed") }
+        defer { api.stop(); landing.stop() }
+
+        do {
+            _ = try await account(apiPort: api.port).projects.get(projectId: 1)
+            XCTFail("a refused 3xx is never success")
+        } catch let error as BasecampError {
+            guard case .api(let message, let status, _, _, _, _) = error else { return XCTFail("expected api, got \(error)") }
+            XCTAssertEqual(status, 302)
+            XCTAssertTrue(message.contains("http://127.0.0.1:\(landingPort)"), message)
+            XCTAssertFalse(message.contains("s3cretpw"), message)
+            XCTAssertFalse(message.contains("user"), message)
+            XCTAssertFalse(message.contains("/landed"), message)
+        }
+        XCTAssertEqual(api.requests.count, 1)
+        XCTAssertTrue(landing.requests.isEmpty, "the hop was sent")
     }
 
     func testAnUnfollowed302OnADecodingGetIsAnApiErrorNamingOnlyTheOrigin() async throws {
