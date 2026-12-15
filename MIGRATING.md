@@ -11,7 +11,7 @@ what wrong behaviour you get if you ignore one. This file is that half.
 
 ---
 
-# Unreleased
+# v0.53.0
 
 ### A card column's comment count, what search results leave out, and group pings to pick up
 
