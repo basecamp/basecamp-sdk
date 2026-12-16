@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
@@ -270,5 +271,84 @@ func TestNestedOperationAndRequest(t *testing.T) {
 		t.Logf("Operation span ID: %s", opSpan.SpanContext.SpanID())
 		t.Logf("Request parent ID: %s", reqSpan.Parent.SpanID())
 		// This is expected when using context propagation
+	}
+}
+
+// Each hook records what the SDK knows of a failure in place of its text: the
+// type, and the kind, code and status where there is one.
+func TestFailuresRecordTypeKindCodeAndStatus(t *testing.T) {
+	cases := []struct {
+		name        string
+		err         error
+		description string
+		attrs       map[string]any
+	}{
+		{"canceled", context.Canceled, "canceled", map[string]any{
+			"error.type": "*errors.errorString", "basecamp.error_kind": "canceled",
+		}},
+		{"executor timeout", basecamp.ErrExecutorTimeout, "timeout", map[string]any{
+			"error.type": "*errors.errorString", "basecamp.error_kind": "timeout",
+		}},
+		{"API error", basecamp.ErrAPI(503, "unavailable"), "http status, api_error, 503", map[string]any{
+			"error.type": "*basecamp.Error", "basecamp.error_kind": "http status",
+			"basecamp.error_code": "api_error", "basecamp.status": int64(503),
+		}},
+	}
+
+	// The keys recordError and the retry event own; a case without one expects
+	// it absent.
+	keys := []string{"error.type", "basecamp.error_kind", "basecamp.error_code", "basecamp.status"}
+	checkAttrs := func(t *testing.T, where string, got []attribute.KeyValue, want map[string]any) {
+		t.Helper()
+		found := map[string]any{}
+		for _, kv := range got {
+			found[string(kv.Key)] = kv.Value.AsInterface()
+		}
+		for _, key := range keys {
+			if found[key] != want[key] {
+				t.Errorf("%s: %s = %v, want %v", where, key, found[key], want[key])
+			}
+		}
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			exporter := tracetest.NewInMemoryExporter()
+			tp := sdktrace.NewTracerProvider(sdktrace.WithSyncer(exporter))
+			defer func() { _ = tp.Shutdown(context.Background()) }()
+
+			hooks := NewHooks(WithTracerProvider(tp))
+			op := basecamp.OperationInfo{Service: "Todos", Operation: "Get"}
+			info := basecamp.RequestInfo{Method: "GET", URL: "https://3.basecampapi.com/999/projects.json", Attempt: 1}
+
+			opCtx := hooks.OnOperationStart(context.Background(), op)
+			reqCtx := hooks.OnRequestStart(opCtx, info)
+			hooks.OnRetry(reqCtx, info, 2, tc.err)
+			hooks.OnRequestEnd(reqCtx, info, basecamp.RequestResult{Error: tc.err})
+			hooks.OnOperationEnd(opCtx, op, tc.err, time.Millisecond)
+
+			spans := exporter.GetSpans()
+			if len(spans) != 2 {
+				t.Fatalf("expected a request and an operation span, got %d", len(spans))
+			}
+			for _, span := range spans {
+				if span.Status.Code != codes.Error || span.Status.Description != tc.description {
+					t.Errorf("%s: status = %v %q, want Error %q", span.Name, span.Status.Code, span.Status.Description, tc.description)
+				}
+				checkAttrs(t, span.Name, span.Attributes, tc.attrs)
+
+				events := map[string][]attribute.KeyValue{}
+				for _, event := range span.Events {
+					events[event.Name] = event.Attributes
+				}
+				exception := events["exception"]
+				if len(exception) != 1 || exception[0].Key != "exception.type" || exception[0].Value.AsInterface() != tc.attrs["error.type"] {
+					t.Errorf("%s: exception event = %v, want exception.type alone, %v", span.Name, exception, tc.attrs["error.type"])
+				}
+				if span.Name == "basecamp.request" {
+					checkAttrs(t, "retry event", events["retry"], tc.attrs)
+				}
+			}
+		})
 	}
 }
