@@ -290,6 +290,33 @@ func TestCache_RevalidatedNeverOverwritesANewerEntry(t *testing.T) {
 	}
 }
 
+// A 304 that lands after a 403 removed its entry, and after a newer 200
+// stored the page again, refreshes nothing: the removal stands, and the newer
+// entry is not the one it validated.
+func TestCache_RevalidatedAfterARemovalNeverResurrectsOrOverwrites(t *testing.T) {
+	c := NewCache(t.TempDir())
+	old := cacheEntry{etag: `"v1"`, body: []byte("old"), link: "<a>; rel=\"next\""}
+	if err := c.put("k", old); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Invalidate("k"); err != nil {
+		t.Fatal(err)
+	}
+
+	c.revalidated("k", &old, http.Header{"Link": {"<b>; rel=\"next\""}})
+	if got := c.load("k"); got != nil {
+		t.Errorf("entry after a 304 that followed a removal = %+v, want none", got)
+	}
+
+	if err := c.put("k", cacheEntry{etag: `"v2"`, body: []byte("new")}); err != nil {
+		t.Fatal(err)
+	}
+	c.revalidated("k", &old, http.Header{"Link": {"<b>; rel=\"next\""}})
+	if got := c.load("k"); got == nil || got.etag != `"v2"` || string(got.body) != "new" || got.link != "" {
+		t.Errorf("entry after a 304 that followed a removal and a newer 200 = %+v, want the newer one untouched", got)
+	}
+}
+
 // A concurrent response stored under the same ETag with different page
 // headers is newer than a late 304's merge of the entry it revalidated, so
 // the merge does not replace it.

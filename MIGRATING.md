@@ -37,6 +37,21 @@ without it still decodes.
 In Go, the structs gained fields, so a composite literal that doesn't name its
 fields no longer compiles.
 
+### A late 304 no longer writes an old page over a newer one (Swift, TypeScript)
+
+A fix, with nothing to change in your code. In the SDK's own store, a page
+walk's 304 that landed after the page was removed (401, 403, 404, 410) and
+then stored again by another read was still held, and the walk's commit wrote
+the old body back over the newer one. A 304 now refreshes only the entry its
+request validated: when the stored entry no longer carries the ETag the
+request sent, the 304 answers its own request and stores nothing, so the walk
+commits without that page and the next cache pass stops before it. Outside a
+walk, and in Go, a 304 already stored only over the entry it validated.
+
+An app executor with its own store (SPEC §13 "Page walks", §17 step 2) should
+follow the same rule: hold or store a 304's refresh only while the stored
+entry still carries the ETag the request sent.
+
 # v0.55.0
 
 ### Turning notifications on and off, and replying from a push notification
