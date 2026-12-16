@@ -13,6 +13,37 @@ what wrong behaviour you get if you ignore one. This file is that half.
 
 # v0.56.0
 
+### Every SDK: `replace` sends explicit clears for the fields you leave unset
+
+All seven SDKs. If you inspect request bodies (a recording executor, a test
+double, a proxy), or call a `replace` expecting it to leave a field off the
+wire, read this.
+
+The four full-replacement writes, to-dos `replace`, to-do lists `replace`,
+documents `replace` and schedule entries `replaceEntry`, used to omit every
+field you didn't set and let Basecamp clear it. They now send the clear
+themselves: `""` for a string or date, `[]` for an id list, `false` for
+`all_day`:
+
+- to-dos: `description`, `due_on`, `starts_on`, `assignee_ids`,
+  `completion_subscriber_ids`; an unset `due_on` beside a set `starts_on` is
+  sent as the start date, which is what Basecamp stored for it;
+- to-do lists: `description`;
+- documents: `title`, `content` (a request setting neither is still sent
+  empty, and is still the server's 400);
+- schedule entries: `summary`, `description`, `all_day`.
+
+The merge-safe `update`/`edit` composites send an empty to-do date as `""`
+rather than leaving it out.
+
+What Basecamp stores doesn't change: for each of these fields it stores the
+explicit clear exactly as it stored the omission. What changes is that the
+clear no longer depends on omission, so it keeps working once Basecamp's
+updates stop clearing the fields a request leaves out. `notify`, the to-do
+repetition schedule, `track_todolist` and the schedule entry's participants,
+join link and highlight are not filled; they stay off the wire unless set. No
+signature changed.
+
 ### Go: `SlogHooks` and `WithLogger` log an error's type and a URL's route
 
 Go only. If you parse these log lines, or alert on their text, update the parser.
