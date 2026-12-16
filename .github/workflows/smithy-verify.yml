@@ -131,13 +131,14 @@ jobs:
 
       # What the caches didn't hold: every jar and pom the mapper build and the
       # Smithy CLI fetched from a repository, the mapper itself excluded. 0 when
-      # both caches are warm.
+      # both caches are warm. -cnewer, not -newer: both resolvers set a fetched
+      # file's mtime to the server's Last-Modified, so only its ctime is new.
       - name: Report dependencies fetched
         if: always()
         working-directory: .
         run: |
           fetched=$(find ~/.m2/repository ~/.gradle/caches/modules-2/files-2.1 -type f \( -name '*.jar' -o -name '*.pom' \) \
-            -newer "$RUNNER_TEMP/deps-restored" -not -path '*/com/basecamp/*' -not -path '*/com.basecamp/*' 2>/dev/null | wc -l)
+            -cnewer "$RUNNER_TEMP/deps-restored" -not -path '*/com/basecamp/*' -not -path '*/com.basecamp/*' 2>/dev/null | wc -l)
           echo "::notice::Smithy verify fetched ${fetched} dependency files (exact cache hit: ${CACHE_HIT:-false}; key ${CACHE_KEY})"
         env:
           CACHE_HIT: ${{ steps.deps-cache.outputs.cache-hit }}
