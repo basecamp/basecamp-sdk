@@ -27,6 +27,15 @@ pub struct CreateWidgetRequestContent {
     /// `retired_on`.
     #[serde(deserialize_with = "serde::Deserialize::deserialize")]
     pub retired_on: Option<Date>,
+    /// `starts_on`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub starts_on: Option<Date>,
+    /// `tag_ids`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tag_ids: Option<Vec<i64>>,
+    /// `archived`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub archived: Option<bool>,
 }
 
 impl CreateWidgetRequestContent {
@@ -41,6 +50,9 @@ impl CreateWidgetRequestContent {
             due_on: None,
             owner: None,
             retired_on,
+            starts_on: None,
+            tag_ids: None,
+            archived: None,
         }
     }
 }

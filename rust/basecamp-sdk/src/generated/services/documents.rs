@@ -13,6 +13,7 @@ use crate::error::Error;
 use crate::generated::routes;
 #[allow(unused_imports)]
 use crate::generated::types::*;
+use crate::operation::Clear;
 use crate::pagination::{Page, PageRead};
 
 /// Optional query parameters for `ListDocuments`.
@@ -134,7 +135,14 @@ impl<'a> DocumentsService<'a> {
         let mut operation = self
             .client
             .operation(&routes::REPLACE_DOCUMENT, &[&document_id]);
-        operation.json(body)?;
+        operation.json_with_clears(
+            body,
+            &[
+                ("title", Clear::EmptyString),
+                ("content", Clear::EmptyString),
+            ],
+            &[],
+        )?;
         self.client.send(operation).await
     }
 }

@@ -9,7 +9,7 @@ mod composites_support;
 use basecamp_sdk::models::ReplaceDocumentRequestContent;
 use basecamp_sdk::services::documents::UpdateDocumentRequest;
 use basecamp_sdk::{Client, Config, ErrorCode};
-use composites_support::run;
+use composites_support::{run, sent_bodies};
 use wiremock::matchers::method;
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
@@ -57,10 +57,10 @@ async fn edit_clear_setting_content_empty_clears_it_while_the_title_is_preserved
 }
 
 #[tokio::test]
-async fn replace_omission_clears_sparse_replace_sends_the_request_verbatim_with_no_get() {
+async fn replace_omission_clears_sparse_replace_sends_every_unset_clearable_field_as_cleared() {
     run(
         FIXTURE,
-        "replace-omission-clears: sparse replace sends the request verbatim with no GET",
+        "replace-omission-clears: sparse replace sends every unset clearable field as cleared, with no GET",
         |account| async move {
             account
                 .documents()
@@ -76,6 +76,50 @@ async fn replace_omission_clears_sparse_replace_sends_the_request_verbatim_with_
     )
     .await
     .expect("replaced");
+}
+
+/// Not a fixture case: SPEC §18 "Explicit Clears" fills nothing when the caller set no
+/// member at all, so an empty replace stays the empty body BC3 answers 400 to rather
+/// than becoming a request that blanks the document.
+#[tokio::test]
+async fn replace_with_no_member_set_sends_an_empty_body() {
+    let (_, bodies) = sent_bodies(FIXTURE, "replace-omission-clears: sparse replace sends every unset clearable field as cleared, with no GET", |account| async move {
+        account
+            .documents()
+            .replace(
+                456,
+                &ReplaceDocumentRequestContent {
+                    title: None,
+                    content: None,
+                },
+            )
+            .await
+    })
+    .await;
+    assert_eq!(bodies, vec![serde_json::json!({})]);
+}
+
+/// Not a fixture case: a member the caller set empty is sent empty, and the fill
+/// supplies only the one left unset.
+#[tokio::test]
+async fn replace_sends_a_set_empty_member_as_written() {
+    let (_, bodies) = sent_bodies(FIXTURE, "replace-omission-clears: sparse replace sends every unset clearable field as cleared, with no GET", |account| async move {
+        account
+            .documents()
+            .replace(
+                456,
+                &ReplaceDocumentRequestContent {
+                    title: None,
+                    content: Some(String::new()),
+                },
+            )
+            .await
+    })
+    .await;
+    assert_eq!(
+        bodies,
+        vec![serde_json::json!({"title": "", "content": ""})]
+    );
 }
 
 /// Not a fixture case: SPEC §5 says an absent `title` in a 2xx read is a malformed

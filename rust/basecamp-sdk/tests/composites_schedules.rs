@@ -25,11 +25,11 @@ const ENTRY: i64 = 1_069_479_523;
 const SCHEDULE: i64 = 1_069_479_520;
 
 #[tokio::test]
-async fn replace_omission_clears_an_unaddressed_participant_list_join_link_and_highlight_stay_off_the_wire()
+async fn replace_omission_clears_unset_fields_are_sent_cleared_and_an_unaddressed_carve_out_stays_off_the_wire()
  {
     run(
         FIXTURE,
-        "replace-omission-clears: an unaddressed participant list, join link and highlight stay off the wire",
+        "replace-omission-clears: unset fields are sent cleared, and an unaddressed participant list, join link and highlight stay off the wire",
         |account| async move {
             account
                 .schedules()
@@ -39,6 +39,28 @@ async fn replace_omission_clears_an_unaddressed_participant_list_join_link_and_h
                         summary: Some("Team Meeting".to_string()),
                         ..ReplaceScheduleEntryRequestContent::new("2026-06-05T06:00:00Z", "2026-06-05T08:30:00Z")
                     },
+                )
+                .await
+        },
+    )
+    .await
+    .expect("replaced");
+}
+
+#[tokio::test]
+async fn replace_omission_clears_an_unset_summary_is_sent_as_empty() {
+    run(
+        FIXTURE,
+        "replace-omission-clears: an unset summary is sent as empty",
+        |account| async move {
+            account
+                .schedules()
+                .replace_entry(
+                    ENTRY,
+                    &ReplaceScheduleEntryRequestContent::new(
+                        "2026-06-05T06:00:00Z",
+                        "2026-06-05T08:30:00Z",
+                    ),
                 )
                 .await
         },

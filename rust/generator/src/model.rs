@@ -283,6 +283,23 @@ pub(crate) struct Retry {
 pub(crate) struct WriteSemantics {
     pub(crate) clears_omitted: bool,
     pub(crate) preserved_on_omission: Vec<String>,
+    /// `explicitClears`: the members the method sends cleared when the caller leaves
+    /// them unset, each with the clear its schema type spells, in declaration order.
+    pub(crate) explicit_clears: Vec<(String, ClearKind)>,
+    /// `explicitClearDefaults`: an unset member sent as the caller's value of another
+    /// member, when that one is set, instead of its clear.
+    pub(crate) explicit_clear_defaults: Vec<(String, String)>,
+}
+
+/// How an explicit clear is spelled, from the member's schema type.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum ClearKind {
+    /// `string` → `""`.
+    EmptyString,
+    /// `array` → `[]`.
+    EmptyArray,
+    /// `boolean` → `false`.
+    False,
 }
 
 impl Model {
@@ -809,6 +826,10 @@ fn build_services(
     let paths = openapi["paths"]
         .as_object()
         .ok_or("openapi.json has no paths")?;
+    let empty = serde_json::Map::new();
+    let components = openapi["components"]["schemas"]
+        .as_object()
+        .unwrap_or(&empty);
     let behaviors = behavior["operations"]
         .as_object()
         .ok_or("behavior-model.json has no operations")?;
@@ -845,7 +866,7 @@ fn build_services(
                 readonly: semantics["readonly"].as_bool() == Some(true),
                 pagination: pagination(operation, semantics)?,
                 retry: retry(id, semantics)?,
-                write: write_semantics(operation),
+                write: write_semantics(id, operation, components)?,
                 deprecated: deprecation_of(operation),
                 internal,
                 link_action: link_action_of(id, operation)?,
@@ -1122,20 +1143,118 @@ fn retry(id: &str, semantics: &Value) -> Result<Retry, String> {
     })
 }
 
-fn write_semantics(operation: &Value) -> Option<WriteSemantics> {
-    let extension = operation.get("x-basecamp-write-semantics")?;
-    Some(WriteSemantics {
+fn write_semantics(
+    id: &str,
+    operation: &Value,
+    components: &serde_json::Map<String, Value>,
+) -> Result<Option<WriteSemantics>, String> {
+    let Some(extension) = operation.get("x-basecamp-write-semantics") else {
+        return Ok(None);
+    };
+    let preserved_on_omission = string_list(&extension["preservedOnOmission"]);
+    let clears = &extension["explicitClears"];
+    let defaults = &extension["explicitClearDefaults"];
+    if !(clears.is_null() || clears.is_array()) {
+        return Err(format!("{id}: explicitClears is not a list"));
+    }
+    if !(defaults.is_null() || defaults.is_object()) {
+        return Err(format!("{id}: explicitClearDefaults is not a map"));
+    }
+    let mut explicit_clears = Vec::new();
+    let mut explicit_clear_defaults = Vec::new();
+    if clears.as_array().is_some_and(|list| !list.is_empty())
+        || defaults.as_object().is_some_and(|map| !map.is_empty())
+    {
+        let reference = operation["requestBody"]["content"]["application/json"]["schema"]["$ref"]
+            .as_str()
+            .ok_or(format!(
+                "{id}: explicitClears needs a JSON request body named by $ref"
+            ))?;
+        let schema = components
+            .get(&reference_name(reference))
+            .ok_or(format!("{id}: request body {reference} is not a component"))?;
+        let properties = schema["properties"].as_object();
+        let required = string_list(&schema["required"]);
+        let member = |field: &str| {
+            properties
+                .and_then(|properties| properties.get(field))
+                .ok_or(format!(
+                    "{id}: explicit clear field {field:?} is not a member of the request body"
+                ))
+        };
+        for field in clears.as_array().into_iter().flatten() {
+            let field = field
+                .as_str()
+                .ok_or(format!("{id}: explicitClears holds a non-string {field}"))?;
+            let property = member(field)?;
+            if required.iter().any(|name| name == field) {
+                return Err(format!(
+                    "{id}: explicit clear field {field:?} is required, and a required member is never filled"
+                ));
+            }
+            if preserved_on_omission.iter().any(|name| name == field) {
+                return Err(format!(
+                    "{id}: explicit clear field {field:?} is preserved on omission, and a carve-out is never filled"
+                ));
+            }
+            let kind = match property["type"].as_str() {
+                Some("string") => ClearKind::EmptyString,
+                Some("array") => ClearKind::EmptyArray,
+                Some("boolean") => ClearKind::False,
+                other => {
+                    return Err(format!(
+                        "{id}: explicit clear field {field:?} has type {other:?}, which has no clear to spell (string, array or boolean)"
+                    ));
+                }
+            };
+            if explicit_clears.iter().any(|(name, _)| name == field) {
+                return Err(format!(
+                    "{id}: explicit clear field {field:?} is listed twice"
+                ));
+            }
+            explicit_clears.push((field.to_string(), kind));
+        }
+        for (field, source) in defaults.as_object().into_iter().flatten() {
+            let source = source.as_str().ok_or(format!(
+                "{id}: explicitClearDefaults maps {field:?} to a non-string {source}"
+            ))?;
+            if !explicit_clears.iter().any(|(name, _)| name == field) {
+                return Err(format!(
+                    "{id}: explicitClearDefaults names {field:?}, which is not in explicitClears"
+                ));
+            }
+            if source == field {
+                return Err(format!(
+                    "{id}: explicitClearDefaults maps {field:?} to itself"
+                ));
+            }
+            let source_type = member(source)?["type"].as_str();
+            if source_type != member(field)?["type"].as_str() {
+                return Err(format!(
+                    "{id}: explicitClearDefaults maps {field:?} to {source:?}, a member of another type"
+                ));
+            }
+            explicit_clear_defaults.push((field.clone(), source.to_string()));
+        }
+    }
+    Ok(Some(WriteSemantics {
         clears_omitted: extension["clearsOmitted"].as_bool().unwrap_or(false),
-        preserved_on_omission: extension["preservedOnOmission"]
-            .as_array()
-            .map(|list| {
-                list.iter()
-                    .filter_map(Value::as_str)
-                    .map(str::to_string)
-                    .collect()
-            })
-            .unwrap_or_default(),
-    })
+        preserved_on_omission,
+        explicit_clears,
+        explicit_clear_defaults,
+    }))
+}
+
+fn string_list(value: &Value) -> Vec<String> {
+    value
+        .as_array()
+        .map(|list| {
+            list.iter()
+                .filter_map(Value::as_str)
+                .map(str::to_string)
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 /// A link kind is a `LinkKind` name: `PascalCase` ASCII, which becomes a type

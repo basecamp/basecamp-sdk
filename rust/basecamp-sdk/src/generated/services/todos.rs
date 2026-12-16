@@ -14,6 +14,7 @@ use crate::generated::routes;
 #[allow(unused_imports)]
 use crate::generated::types::*;
 use crate::links::TodoCompletionLink;
+use crate::operation::Clear;
 use crate::pagination::{Page, PageRead};
 
 /// Optional query parameters for `ListTodos`.
@@ -230,7 +231,17 @@ impl<'a> TodosService<'a> {
         body: &ReplaceTodoRequestContent,
     ) -> Result<ReplaceTodoResponseContent, Error> {
         let mut operation = self.client.operation(&routes::REPLACE_TODO, &[&todo_id]);
-        operation.json(body)?;
+        operation.json_with_clears(
+            body,
+            &[
+                ("description", Clear::EmptyString),
+                ("assignee_ids", Clear::EmptyArray),
+                ("completion_subscriber_ids", Clear::EmptyArray),
+                ("due_on", Clear::EmptyString),
+                ("starts_on", Clear::EmptyString),
+            ],
+            &[("due_on", "starts_on")],
+        )?;
         self.client.send(operation).await
     }
 

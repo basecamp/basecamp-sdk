@@ -1506,6 +1506,13 @@ impl RequestExecutor for CachingExecutor {
         for (key, value) in
             serde_json::from_slice::<serde_json::Map<String, serde_json::Value>>(&sent).unwrap()
         {
+            // A date sent as `""` is an explicit clear (SPEC §18), which BC3 stores, and
+            // renders back, as `null`.
+            let value = if key.ends_with("_on") && value == "" {
+                serde_json::Value::Null
+            } else {
+                value
+            };
             stored[key.as_str()] = value;
         }
         *self.stored.lock().unwrap() = stored.to_string();

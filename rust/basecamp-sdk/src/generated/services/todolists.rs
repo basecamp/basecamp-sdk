@@ -13,6 +13,7 @@ use crate::error::Error;
 use crate::generated::routes;
 #[allow(unused_imports)]
 use crate::generated::types::*;
+use crate::operation::Clear;
 use crate::pagination::{Page, PageRead};
 
 /// Optional query parameters for `GetTodolistOrGroup`.
@@ -154,7 +155,7 @@ impl<'a> TodolistsService<'a> {
         let mut operation = self
             .client
             .operation(&routes::UPDATE_TODOLIST_OR_GROUP, &[&id]);
-        operation.json(body)?;
+        operation.json_with_clears(body, &[("description", Clear::EmptyString)], &[])?;
         self.client.send(operation).await
     }
 

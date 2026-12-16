@@ -3,8 +3,8 @@ use std::fmt::Write;
 use crate::emit::types::rust_type;
 use crate::emit::{HEADER, doc_comment, string_literal, wrapped_items, wrapped_page_type};
 use crate::model::{
-    Body, FieldType, INTERNAL_NOTICE, INTERNAL_SERVICE, Model, Operation, ParamKind, Response,
-    Service, Shape, link_sibling_name, link_type, page_sibling_name,
+    Body, ClearKind, FieldType, INTERNAL_NOTICE, INTERNAL_SERVICE, Model, Operation, ParamKind,
+    Response, Service, Shape, link_sibling_name, link_type, page_sibling_name,
 };
 use crate::naming::{constant_name, field_ident};
 
@@ -41,6 +41,9 @@ pub(crate) fn render_service(service: &Service, model: &Model) -> Result<String,
         out.push_str("use crate::executor::RequestBody;\n");
     }
     out.push_str("use crate::generated::routes;\n");
+    if service.operations.iter().any(fills_clears) {
+        out.push_str("use crate::operation::Clear;\n");
+    }
     if service.operations.iter().any(uses_types) {
         out.push_str("#[allow(unused_imports)]\nuse crate::generated::types::*;\n");
     }
@@ -110,6 +113,49 @@ pub(crate) fn render_service(service: &Service, model: &Model) -> Result<String,
     }
     out.push_str("}\n");
     Ok(out)
+}
+
+/// The operation declares `explicitClears` (SPEC §18 "Explicit Clears").
+fn fills_clears(operation: &Operation) -> bool {
+    operation
+        .write
+        .as_ref()
+        .is_some_and(|write| !write.explicit_clears.is_empty())
+}
+
+/// The statement that sets a JSON body. An operation with `explicitClears` sends each
+/// listed member the caller left unset as its clear (or as the caller's value of its
+/// `explicitClearDefaults` source), unless the caller set no member at all.
+fn json_body(operation: &Operation) -> String {
+    let Some(write) = operation.write.as_ref().filter(|_| fills_clears(operation)) else {
+        return "        operation.json(body)?;\n".to_string();
+    };
+    let mut out =
+        String::from("        operation.json_with_clears(\n            body,\n            &[\n");
+    for (field, kind) in &write.explicit_clears {
+        let clear = match kind {
+            ClearKind::EmptyString => "Clear::EmptyString",
+            ClearKind::EmptyArray => "Clear::EmptyArray",
+            ClearKind::False => "Clear::False",
+        };
+        writeln!(out, "                ({}, {clear}),", string_literal(field)).unwrap();
+    }
+    out.push_str("            ],\n            &[");
+    if !write.explicit_clear_defaults.is_empty() {
+        out.push('\n');
+        for (field, source) in &write.explicit_clear_defaults {
+            writeln!(
+                out,
+                "                ({}, {}),",
+                string_literal(field),
+                string_literal(source)
+            )
+            .unwrap();
+        }
+        out.push_str("            ");
+    }
+    out.push_str("],\n        )?;\n");
+    out
 }
 
 fn render_params(out: &mut String, operation: &Operation) {
@@ -334,7 +380,7 @@ fn render_operation(out: &mut String, operation: &Operation, page_sibling: bool,
     }
     match &operation.body {
         Body::None => {}
-        Body::Json(_) => out.push_str("        operation.json(body)?;\n"),
+        Body::Json(_) => out.push_str(&json_body(operation)),
         Body::Octet if streaming => out.push_str("        operation.request_body(body);\n"),
         Body::Octet => out.push_str("        operation.bytes(content_type, body);\n"),
         Body::Multipart { field } => writeln!(
@@ -527,7 +573,7 @@ fn render_link_sibling(out: &mut String, operation: &Operation) {
     .unwrap();
     match &operation.body {
         Body::None => {}
-        Body::Json(_) => out.push_str("        operation.json(body)?;\n"),
+        Body::Json(_) => out.push_str(&json_body(operation)),
         Body::Octet => out.push_str("        operation.bytes(content_type, body);\n"),
         Body::Multipart { field } => writeln!(
             out,

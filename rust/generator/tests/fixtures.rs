@@ -951,3 +951,104 @@ fn a_link_on_a_member_that_is_not_a_string_fails_generation() {
     });
     assert!(stderr.contains("not a plain string"), "{stderr}");
 }
+
+const REPLACE_WIDGET: &str = "/{accountId}/buckets/{bucketId}/widgets/{widgetId}";
+
+/// The mini model's `ReplaceWidget` with its `explicitClears` and
+/// `explicitClearDefaults` swapped for these.
+fn with_explicit_clears(
+    clears: serde_json::Value,
+    defaults: serde_json::Value,
+) -> impl FnOnce(&mut serde_json::Value, &mut serde_json::Value) {
+    move |openapi, _| {
+        let write = &mut openapi["paths"][REPLACE_WIDGET]["put"]["x-basecamp-write-semantics"];
+        write["explicitClears"] = clears;
+        write["explicitClearDefaults"] = defaults;
+    }
+}
+
+// SPEC §18 "Explicit Clears": the golden output pins the fill as emitted, on the
+// method and on its link sibling. These pin the refusals: a field the generator
+// can't spell a clear for, or one the contract says is never filled, fails the
+// generation by name rather than emitting a fill that sends the wrong thing.
+#[test]
+fn an_explicit_clear_that_is_not_a_request_member_fails_generation() {
+    let stderr = refusal(with_explicit_clears(
+        serde_json::json!(["due_on", "colour"]),
+        serde_json::json!({}),
+    ));
+    assert!(
+        stderr.contains("ReplaceWidget: explicit clear field \"colour\" is not a member"),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn an_explicit_clear_with_no_spellable_clear_fails_generation() {
+    let stderr = refusal(with_explicit_clears(
+        serde_json::json!(["owner"]),
+        serde_json::json!({}),
+    ));
+    assert!(
+        stderr.contains("ReplaceWidget: explicit clear field \"owner\" has type None"),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn an_explicit_clear_on_a_required_member_or_a_carve_out_fails_generation() {
+    let stderr = refusal(with_explicit_clears(
+        serde_json::json!(["name"]),
+        serde_json::json!({}),
+    ));
+    assert!(
+        stderr.contains("explicit clear field \"name\" is required"),
+        "{stderr}"
+    );
+    let stderr = refusal(with_explicit_clears(
+        serde_json::json!(["color"]),
+        serde_json::json!({}),
+    ));
+    assert!(
+        stderr.contains("explicit clear field \"color\" is preserved on omission"),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn an_explicit_clear_default_outside_the_clears_or_to_a_missing_source_fails_generation() {
+    let stderr = refusal(with_explicit_clears(
+        serde_json::json!(["starts_on"]),
+        serde_json::json!({"due_on": "starts_on"}),
+    ));
+    assert!(
+        stderr.contains("explicitClearDefaults names \"due_on\", which is not in explicitClears"),
+        "{stderr}"
+    );
+    let stderr = refusal(with_explicit_clears(
+        serde_json::json!(["due_on"]),
+        serde_json::json!({"due_on": "begins_on"}),
+    ));
+    assert!(
+        stderr.contains("explicit clear field \"begins_on\" is not a member"),
+        "{stderr}"
+    );
+    let stderr = refusal(with_explicit_clears(
+        serde_json::json!(["due_on"]),
+        serde_json::json!({"due_on": "tag_ids"}),
+    ));
+    assert!(stderr.contains("a member of another type"), "{stderr}");
+}
+
+#[test]
+fn an_operation_without_explicit_clears_sends_its_body_as_it_is() {
+    let rendered = acceptance(
+        with_explicit_clears(serde_json::Value::Null, serde_json::Value::Null),
+        "services/widgets.rs",
+    );
+    assert!(!rendered.contains("json_with_clears"), "{rendered}");
+    assert!(
+        !rendered.contains("use crate::operation::Clear"),
+        "{rendered}"
+    );
+}

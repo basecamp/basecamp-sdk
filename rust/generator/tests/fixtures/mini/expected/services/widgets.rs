@@ -14,6 +14,7 @@ use crate::generated::routes;
 #[allow(unused_imports)]
 use crate::generated::types::*;
 use crate::links::WidgetLink;
+use crate::operation::Clear;
 use crate::pagination::{Page, PageRead};
 
 /// Optional query parameters for `ListWidgets`.
@@ -117,7 +118,16 @@ impl<'a> WidgetsService<'a> {
         let mut operation = self
             .client
             .operation(&routes::REPLACE_WIDGET, &[&bucket_id, &widget_id]);
-        operation.json(body)?;
+        operation.json_with_clears(
+            body,
+            &[
+                ("due_on", Clear::EmptyString),
+                ("starts_on", Clear::EmptyString),
+                ("tag_ids", Clear::EmptyArray),
+                ("archived", Clear::False),
+            ],
+            &[("due_on", "starts_on")],
+        )?;
         self.client.send(operation).await
     }
 
@@ -134,7 +144,16 @@ impl<'a> WidgetsService<'a> {
         body: &CreateWidgetRequestContent,
     ) -> Result<CreateWidgetResponseContent, Error> {
         let mut operation = self.client.link_operation(&routes::REPLACE_WIDGET, link)?;
-        operation.json(body)?;
+        operation.json_with_clears(
+            body,
+            &[
+                ("due_on", Clear::EmptyString),
+                ("starts_on", Clear::EmptyString),
+                ("tag_ids", Clear::EmptyArray),
+                ("archived", Clear::False),
+            ],
+            &[("due_on", "starts_on")],
+        )?;
         self.client.send(operation).await
     }
 

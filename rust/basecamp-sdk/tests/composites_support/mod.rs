@@ -35,6 +35,39 @@ where
     Fut: Future<Output = Result<T, Error>>,
 {
     let case = load(fixture, name);
+    let (outcome, requests) = serve(&case, call).await;
+    let assertions = case["assertions"].as_array().expect("assertions is a list");
+    for assertion in assertions {
+        check(assertion, &requests, outcome.as_ref().err());
+    }
+    (outcome, requests)
+}
+
+/// Serves a named case's mock responses to the call WITHOUT checking its assertions, and
+/// hands back the JSON body of every request it made: for a body the fixture does not
+/// state, sent by a call the case's responses still answer.
+pub async fn sent_bodies<F, Fut, T>(
+    fixture: &str,
+    name: &str,
+    call: F,
+) -> (Result<T, Error>, Vec<Value>)
+where
+    F: FnOnce(AccountClient) -> Fut,
+    Fut: Future<Output = Result<T, Error>>,
+{
+    let (outcome, requests) = serve(&load(fixture, name), call).await;
+    let bodies = requests
+        .iter()
+        .map(|request| serde_json::from_slice(&request.body).unwrap_or(Value::Null))
+        .collect();
+    (outcome, bodies)
+}
+
+async fn serve<F, Fut, T>(case: &Value, call: F) -> (Result<T, Error>, Vec<Request>)
+where
+    F: FnOnce(AccountClient) -> Fut,
+    Fut: Future<Output = Result<T, Error>>,
+{
     let server = MockServer::start().await;
     let mocks = case["mockResponses"]
         .as_array()
@@ -49,10 +82,6 @@ where
     }
     let outcome = call(account(&server)).await;
     let requests = server.received_requests().await.unwrap_or_default();
-    let assertions = case["assertions"].as_array().expect("assertions is a list");
-    for assertion in assertions {
-        check(assertion, &requests, outcome.as_ref().err());
-    }
     (outcome, requests)
 }
 
