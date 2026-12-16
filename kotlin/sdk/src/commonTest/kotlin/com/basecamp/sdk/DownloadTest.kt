@@ -95,7 +95,7 @@ class DownloadTest {
         for ((location, expected) in listOf(
             "blob/42?sig=x" to "http://localhost:3000/12345/attachments/abc/download/blob/42?sig=x",
             "/blob/42?sig=x" to "http://localhost:3000/blob/42?sig=x",
-            "//cdn.example/blob/42?sig=x" to "http://cdn.example/blob/42?sig=x",
+            "//localhost:4000/blob/42?sig=x" to "http://localhost:4000/blob/42?sig=x",
             "HTTPS://cdn.example/blob/42?sig=x" to "https://cdn.example/blob/42?sig=x",
         )) {
             val hop2 = mutableListOf<String>()

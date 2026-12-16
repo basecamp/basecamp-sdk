@@ -242,6 +242,20 @@ private suspend fun AccountClient.completeDownload(
             val resolvedLocation = resolveReference(rewrittenURL, location)
                 ?: throw BasecampException.Api("redirect $status with a Location that does not parse", status)
 
+            // A plain-http signed URL goes only to localhost, or, after a
+            // plain-http hop 1, to a listed development host: an https API
+            // handing out an http signed URL elsewhere is a downgrade, and the
+            // signature is a credential (SPEC §9 "Development Hosts"). Refused
+            // before hop 2's client is built or anything is sent, naming the
+            // origin alone. Parity with Rust.
+            if (parseAbsoluteUrl(resolvedLocation)?.protocol?.name == "http" &&
+                !isLocalhost(resolvedLocation) &&
+                (parseAbsoluteUrl(rewrittenURL)?.protocol?.name != "http" ||
+                    !permitsCleartext(resolvedLocation, parent.config.normalizedDevelopmentHttpHosts))
+            ) {
+                throw BasecampException.Usage("download redirect to an insecure origin: ${displayOrigin(resolvedLocation)}")
+            }
+
             // Built before the transport's try: a client that cannot be built
             // (no engine under an app executor) is a usage error, not the
             // transport failure below.

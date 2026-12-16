@@ -121,6 +121,21 @@ extension AccountClient {
                 // Resolve relative Location against the rewritten API URL
                 let resolvedLocation = resolveURL(base: rewrittenURL, target: location)
 
+                // A plain-http signed URL goes only to localhost, or, after a
+                // plain-http hop 1, to a listed development host: an https API
+                // handing out an http signed URL elsewhere is a downgrade, and
+                // the signature is a credential (SPEC §9 "Development Hosts").
+                // Refused before hop 2 is sent, naming the origin alone.
+                // Parity with Rust.
+                if URL(string: resolvedLocation)?.scheme?.lowercased() == "http",
+                   !isLocalhost(resolvedLocation),
+                   URL(string: rewrittenURL)?.scheme?.lowercased() != "http"
+                       || !permitsCleartext(resolvedLocation, developmentHosts: client.config.developmentHTTPHosts) {
+                    throw BasecampError.usage(
+                        message: "download redirect to an insecure origin: \(HTTPClient.urlOriginForDisplay(resolvedLocation))",
+                        hint: nil)
+                }
+
                 // Hop 2: fetch from signed URL (no auth, no hooks), on the
                 // transport's signedDownloadTransport — never the caller's
                 // transport itself, never through an executor (SPEC §14 "Hop

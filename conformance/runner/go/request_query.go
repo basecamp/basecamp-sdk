@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"net/url"
 )
 
@@ -52,4 +53,18 @@ func foreignInt(v interface{}) (int, bool) {
 		return n, true
 	}
 	return 0, false
+}
+
+// checkForeignRequestHeaderAbsent is the foreignRequestHeaderAbsent assertion
+// (SPEC §19): no request the second mock origin received carried the header
+// name (canonicalized, so compared case-insensitively), whatever its value,
+// an empty one included. It holds with no foreign request at all: a case pairs
+// it with foreignRequestCount to say how many hops it reads.
+func checkForeignRequestHeaderAbsent(foreign []http.Header, name string) string {
+	for i, h := range foreign {
+		if _, ok := h[http.CanonicalHeaderKey(name)]; ok {
+			return fmt.Sprintf("Expected no request to the foreign origin to carry %s, but foreign request %d did", name, i)
+		}
+	}
+	return ""
 }

@@ -471,7 +471,9 @@ export interface BasecampClientOptions {
    * hop (the authenticated API GET) through it too, with `redirect: "manual"`,
    * but never its second (the signed storage URL; see `signedDownloadFetch`).
    * Not used by the standalone `fetchAllPages`/`paginateAll` helpers, or
-   * the Launchpad and OAuth calls, which go to other origins.
+   * the Launchpad and OAuth calls, which go to other origins: the helpers
+   * and `authorization.getInfo` send on the SDK's default transport, under
+   * its redirect policy, whether or not this is set.
    */
   fetch?: (request: Request) => Promise<Response>;
   /**
@@ -612,8 +614,10 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
   // captured here, so test interceptors that patch it (MSW) are honored.
   // The default transport follows redirects itself, under the SDK's origin
   // policy (SPEC §13 "Never across an origin"); an injected one keeps its own.
-  const transport: (request: Request) => Promise<Response> =
-    customFetch ?? createDefaultTransport(undefined, undefined, credentialHeaders);
+  // The SDK's own transport, which authorization.getInfo sends on too: its
+  // endpoint is another origin, which the fetch option never sees.
+  const defaultTransport = createDefaultTransport(undefined, undefined, credentialHeaders);
+  const transport: (request: Request) => Promise<Response> = customFetch ?? defaultTransport;
 
   // Validate configuration (skip HTTPS check for localhost and listed
   // development hosts in dev/test)
@@ -783,7 +787,7 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
   // Wire downloadURL — raw fetch, not openapi-fetch (like fetchPage).
   // Defined before service factories so UploadsService can inject it.
   const downloadURLFn = createDownloadURL({
-    authStrategy, userAgent, baseUrl, hooks, requestTimeoutMs, enableRetry,
+    authStrategy, userAgent, baseUrl, hooks, requestTimeoutMs, enableRetry, developmentHosts,
     ...(customFetch ? { fetch: customFetch } : {}),
     ...(signedDownloadFetch ? { signedDownloadFetch } : {}),
     ...(executor ? { execute: (request: Request) => executeOnce(executor, request, lifecycle, "none", enableRetry) } : {}),
@@ -822,7 +826,7 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
   defineService("todosets", () => new TodosetsService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
   defineService("hillCharts", () => new HillChartsService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
   defineService("people", () => new PeopleService(client, hooks, fetchPage, maxPages, authenticatedFetch, baseUrl, enableRetry));
-  defineService("authorization", () => new AuthorizationService(client, hooks, authStrategy, userAgent));
+  defineService("authorization", () => new AuthorizationService(client, hooks, authStrategy, userAgent, defaultTransport));
   defineService("messages", () => new MessagesService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
   // The mention composites resolve person ids through the client's own people
   // read; positional args mirror BaseService, with the source appended last.
@@ -1961,6 +1965,17 @@ function createRetryingFetch(
 
 
 /**
+ * The transport the standalone pagination helpers send each next page on: the
+ * SDK's default transport, so a page's redirect follows the SDK's policy (SPEC
+ * §13 "Redirect Handling") rather than the platform's. A hop off the origin
+ * carries neither the `Authorization` the caller passed nor anything else but
+ * `Accept`, a hop from https down to http or to a Location carrying userinfo
+ * is refused, and a 3xx not followed is an `api_error`, never a page to parse.
+ * The platform `fetch` is resolved per request, as the client's is.
+ */
+const sendPage = createDefaultTransport(undefined, undefined, new Set(["authorization"]));
+
+/**
  * Fetches all pages of a paginated resource using Link header pagination.
  * Automatically follows rel="next" links until no more pages exist, or until
  * `maxPages` pages have been consumed.
@@ -2030,7 +2045,7 @@ export async function fetchAllPages<T>(
       headers["Authorization"] = authHeader;
     }
 
-    response = await fetch(nextUrl, { headers });
+    response = await sendPage(new Request(nextUrl, { headers }));
   }
 
   return results;
@@ -2113,7 +2128,7 @@ async function* paginatePages<T>(
       headers["Authorization"] = authHeader;
     }
 
-    response = await fetch(nextUrl, { headers });
+    response = await sendPage(new Request(nextUrl, { headers }));
   }
 }
 

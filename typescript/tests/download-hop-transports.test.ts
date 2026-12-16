@@ -187,3 +187,44 @@ describe("download hop transports", () => {
     })).toThrow(expect.objectContaining({ code: "usage" }));
   });
 });
+
+/**
+ * A plain-http signed URL is refused, before hop 2 is sent, unless it is on
+ * localhost, or hop 1 was itself plain http and it is on a listed development
+ * host: an https hop 1 never downgrades to another host (parity with Rust).
+ */
+describe("download hop 2 scheme", () => {
+  const cases: Array<[name: string, base: string, location: string, ok: boolean]> = [
+    ["https to remote http", "https://3.basecampapi.com/999", "http://storage.example.com/blob/f.png?sig=SECRET", false],
+    ["https to listed http", "https://3.basecampapi.com/999", "http://dev.test:3001/blob/f.png?sig=SECRET", false],
+    ["https to local http", "https://3.basecampapi.com/999", "http://localhost/blob/f.png?sig=SECRET", true],
+    ["https to https", "https://3.basecampapi.com/999", "https://storage.example.com/blob/f.png?sig=SECRET", true],
+    ["http to listed http", "http://localhost:3000/999", "http://dev.test:3001/blob/f.png?sig=SECRET", true],
+    ["http to local http", "http://localhost:3000/999", "http://127.0.0.1:9/blob/f.png?sig=SECRET", true],
+    ["http to remote http", "http://localhost:3000/999", "http://storage.example.com/blob/f.png?sig=SECRET", false],
+  ];
+  for (const [name, base, location, ok] of cases) {
+    it(name, async () => {
+      forbidGlobalFetch();
+      let hop1 = 0;
+      const hop2: Request[] = [];
+      const c = createBasecampClient({
+        accountId: "999", accessToken: "tok", baseUrl: base, developmentHttpHosts: ["dev.test"],
+        fetch: async () => { hop1++; return new Response(null, { status: 302, headers: { Location: location } }); },
+        signedDownloadFetch: async (request) => { hop2.push(request); return body(); },
+      });
+      const outcome = c.downloadURL(`${base}/blobs/abc/download/f.png`);
+      if (ok) {
+        await outcome;
+        expect(hop2).toHaveLength(1);
+        return;
+      }
+      const err = await outcome.then(() => undefined, (e: unknown) => e);
+      expect(err).toBeInstanceOf(BasecampError);
+      expect((err as BasecampError).code).toBe("usage");
+      expect((err as BasecampError).message).not.toMatch(/SECRET|\/blob/);
+      expect(hop1).toBe(1);
+      expect(hop2).toHaveLength(0);
+    });
+  }
+});

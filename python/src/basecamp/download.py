@@ -59,6 +59,7 @@ def download_sync(raw_url: str, *, http_client, config) -> DownloadResult:
         if not location:
             raise ApiError(f"redirect {response.status_code} with no Location header")
         resolved_url = _security.resolve_url(rewritten_url, location)
+        _check_signed_scheme(resolved_url, rewritten_url, config.development_http_hosts)
         signed_response = _fetch_signed(
             resolved_url, timeout=config.timeout, transport=getattr(http_client, "signed_transport", None)
         )
@@ -92,6 +93,7 @@ async def download_async(raw_url: str, *, http_client, config) -> DownloadResult
         if not location:
             raise ApiError(f"redirect {response.status_code} with no Location header")
         resolved_url = _security.resolve_url(rewritten_url, location)
+        _check_signed_scheme(resolved_url, rewritten_url, config.development_http_hosts)
         signed_response = await _fetch_signed_async(
             resolved_url, timeout=config.timeout, transport=getattr(http_client, "signed_transport", None)
         )
@@ -121,6 +123,29 @@ def _validate_url(raw_url: str) -> None:
         raise UsageError("download URL must be an absolute URL")
     if parsed.scheme not in ("http", "https"):
         raise UsageError("download URL scheme must be http or https")
+
+
+def _check_signed_scheme(url: str, hop_one_url: str, development_hosts) -> None:
+    """Refuse a plain-http signed URL before hop 2 is sent.
+
+    It goes only to localhost, or, after a plain-http hop 1, to a listed
+    development host: an https API handing out an http signed URL elsewhere is a
+    downgrade, and the signature is a credential (SPEC section 9 "Development
+    Hosts"). The error names the origin alone. Parity with Rust. A URL that does
+    not parse is left to :func:`_fetch_signed`, which refuses it.
+    """
+    try:
+        parsed = httpx.URL(url)
+        hop_one_scheme = httpx.URL(hop_one_url).scheme.lower()
+        host = parsed.host
+    except (httpx.InvalidURL, ValueError):
+        return
+    if parsed.scheme.lower() != "http" or _security.is_localhost(url):
+        return
+    if hop_one_scheme != "http" or not _security.is_development_host(url, development_hosts):
+        host_part = f"[{host}]" if ":" in host else host
+        origin = f"http://{host_part}" if parsed.port is None else f"http://{host_part}:{parsed.port}"
+        raise UsageError(f"download redirect to an insecure origin: {origin}")
 
 
 def _check_signed(response: httpx.Response) -> httpx.Response:

@@ -271,7 +271,8 @@ func sanitizedRedirectRequest(
 
 /// The redirect policy of `URLSessionTransport`: a hop from https down to
 /// http is never followed (nil, so the 3xx surfaces), since it would send the
-/// request in plaintext; a write's redirect is refused on any origin; a read's
+/// request in plaintext, nor is one to a URL carrying userinfo; a write's
+/// redirect is refused on any origin; a read's
 /// same-origin hop is followed with the credential it was sent with
 /// (`restoringCredentials`); a read's cross-origin hop is refused when
 /// `configure` ran, and otherwise followed with `Authorization` and the
@@ -285,6 +286,13 @@ func redirectRequest(
     originalRequest: URLRequest? = nil, chainLeftOrigin: Bool = false
 ) -> URLRequest? {
     if isDowngrade(from: redirectedFrom, to: request.url) {
+        return nil
+    }
+    // A Location carrying userinfo, on any origin, is not followed, as Go
+    // refuses it: URLSession would answer the host's challenge with it, and
+    // hooks and logs would render it. The 3xx surfaces, and its error names
+    // the Location's origin only.
+    if carriesUserinfo(request.url) {
         return nil
     }
     // A write's redirect is not followed, on any origin: the 3xx is its
@@ -344,6 +352,14 @@ func restoringCredentials(
         }
     }
     return restored
+}
+
+/// Whether a URL carries userinfo, an empty one ("https://:@host") included.
+func carriesUserinfo(_ url: URL?) -> Bool {
+    guard let url else { return false }
+    if url.user != nil || url.password != nil { return true }
+    guard let components = URLComponents(url: url, resolvingAgainstBaseURL: true) else { return false }
+    return components.percentEncodedUser != nil || components.percentEncodedPassword != nil
 }
 
 /// Whether a hop goes from https down to http (SPEC §13 "Redirect Handling").

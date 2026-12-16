@@ -145,6 +145,24 @@ func routeAllToMock(server *httptest.Server) *http.Transport {
 	}
 }
 
+// routeHTTPSToMock sends each request, an https one included, to the plain-http
+// mock server, keeping its path and query. A download case whose base URL is
+// https uses it for hop 1, so the SDK sees an https first hop while the mock
+// answers it; hop 2 runs on the SDK's own transport and is never routed here.
+type routeHTTPSToMock struct{ mock *url.URL }
+
+func (r routeHTTPSToMock) RoundTrip(req *http.Request) (*http.Response, error) {
+	out := req.Clone(req.Context())
+	out.URL.Scheme = r.mock.Scheme
+	out.URL.Host = r.mock.Host
+	out.Host = ""
+	resp, err := http.DefaultTransport.RoundTrip(out)
+	if resp != nil {
+		resp.Request = req
+	}
+	return resp, err
+}
+
 // MockResponse defines a single mock HTTP response.
 type MockResponse struct {
 	Status       int               `json:"status"`
@@ -445,9 +463,10 @@ func runTest(tc TestCase) TestResult {
 	var requestBodies []map[string]interface{}
 	var requestRawBodies [][]byte
 	var requestHeaders []http.Header
-	// foreignCount counts the requests the second origin received, and
-	// foreignOrigin is that origin, which {{foreignOrigin}} resolves to.
-	var foreignCount int
+	// foreignHeaders holds the headers of each request the second origin
+	// received (foreignRequestCount counts them), and foreignOrigin is that
+	// origin, which {{foreignOrigin}} resolves to.
+	var foreignHeaders []http.Header
 	var foreignOrigin string
 
 	// Detect if test uses Link next headers (SDK will auto-paginate)
@@ -575,10 +594,11 @@ func runTest(tc TestCase) TestResult {
 	server := httptest.NewServer(handler)
 	defer server.Close()
 	// The second origin answers from the same queue, in the same order, and
-	// only adds that it was reached: foreignRequestCount reads foreignCount.
+	// only adds that it was reached, with what it carried: foreignRequestCount
+	// and foreignRequestHeaderAbsent read foreignHeaders.
 	foreign := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
-		foreignCount++
+		foreignHeaders = append(foreignHeaders, r.Header.Clone())
 		mu.Unlock()
 		handler.ServeHTTP(w, r)
 	}))
@@ -641,7 +661,15 @@ func runTest(tc TestCase) TestResult {
 			inner = routeAllToMock(server)
 			opts = append(opts, basecamp.WithTransport(inner))
 		}
-		if tc.RequestOptions != nil {
+		if tc.Operation == "DownloadURL" && strings.HasPrefix(baseURL, "https://") {
+			mockURL, _ := url.Parse(server.URL)
+			inner = routeHTTPSToMock{mock: mockURL}
+			opts = append(opts, basecamp.WithTransport(inner))
+		}
+		// The probe transport stands in for an app's, so only a case carrying
+		// a probe value runs over it; a case with caller headers alone runs on
+		// the SDK's own transport and redirect policy.
+		if tc.RequestOptions != nil && tc.RequestOptions.Probe != "" {
 			opts = append(opts, basecamp.WithTransport(probeTransport{inner: inner}))
 		}
 		client := basecamp.NewClient(cfg, tp, opts...)
@@ -670,7 +698,7 @@ func runTest(tc TestCase) TestResult {
 
 	// Run assertions
 	for _, assertion := range tc.Assertions {
-		if result := checkAssertion(tc, assertion, opResult, requestCount, requestTimes, requestPaths, requestQueries, requestMethods, requestBodies, requestRawBodies, requestHeaders, foreignCount); result != nil {
+		if result := checkAssertion(tc, assertion, opResult, requestCount, requestTimes, requestPaths, requestQueries, requestMethods, requestBodies, requestRawBodies, requestHeaders, foreignHeaders); result != nil {
 			return *result
 		}
 	}
@@ -2928,7 +2956,7 @@ func checkAssertion(
 	requestBodies []map[string]interface{},
 	requestRawBodies [][]byte,
 	requestHeaders []http.Header,
-	foreignCount int,
+	foreignHeaders []http.Header,
 ) *TestResult {
 	sdkErr := opResult.err
 
@@ -3072,7 +3100,12 @@ func checkAssertion(
 		}
 
 	case "foreignRequestCount":
-		if msg := checkForeignRequestCount(foreignCount, assertion.Expected, assertion.Max); msg != "" {
+		if msg := checkForeignRequestCount(len(foreignHeaders), assertion.Expected, assertion.Max); msg != "" {
+			return fail(tc, msg)
+		}
+
+	case "foreignRequestHeaderAbsent":
+		if msg := checkForeignRequestHeaderAbsent(foreignHeaders, assertion.Path); msg != "" {
 			return fail(tc, msg)
 		}
 

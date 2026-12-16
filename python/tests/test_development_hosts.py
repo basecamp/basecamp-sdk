@@ -328,6 +328,60 @@ class TestSyncClient:
         assert str(hop2.url) == f"{STORAGE_ORIGIN}/blob?sig=x"
         assert "Authorization" not in hop2.headers
 
+    # A plain-http signed URL is refused before hop 2 is sent unless it is on
+    # localhost, or hop 1 was itself plain http and it is on a listed
+    # development host: an https hop 1 never downgrades (parity with Rust).
+    @pytest.mark.parametrize("use_async", [False, True], ids=["sync", "async"])
+    @pytest.mark.parametrize(
+        ("base", "location", "ok"),
+        [
+            ("https://3.basecampapi.com", "http://storage.example.com/blob?sig=SECRET", False),
+            ("https://3.basecampapi.com", f"{STORAGE_ORIGIN}/blob?sig=SECRET", False),
+            ("https://3.basecampapi.com", "http://localhost:9/blob?sig=SECRET", True),
+            ("https://3.basecampapi.com", "https://storage.example.com/blob?sig=SECRET", True),
+            (BASE, f"{STORAGE_ORIGIN}/blob?sig=SECRET", True),
+            (BASE, "http://storage.example.com/blob?sig=SECRET", False),
+        ],
+        ids=[
+            "https-to-remote-http",
+            "https-to-listed-http",
+            "https-to-local-http",
+            "https-to-https",
+            "http-to-listed-http",
+            "http-to-remote-http",
+        ],
+    )
+    def test_download_hop2_scheme(self, base, location, ok, use_async):
+        api_host = httpx.URL(base).host
+
+        def answer(request):
+            if request.url.host == api_host:
+                return httpx.Response(302, headers={"Location": location})
+            return httpx.Response(200, content=b"bytes")
+
+        rec = _Recorder(answer)
+        config = _config(base=base, hosts=[DEV, STORAGE])
+        url = f"{base}/999/blobs/k/download/f.txt"
+        if use_async:
+            client = AsyncClient(config=config, access_token="t", transport=rec.transport())
+
+            def run():
+                return asyncio.run(client.for_account("999").download_url(url))
+        else:
+            client = Client(config=config, access_token="t", transport=rec.transport())
+
+            def run():
+                return client.for_account("999").download_url(url)
+
+        if ok:
+            assert run().body == b"bytes"
+            assert len(rec.requests) == 2
+            return
+        with pytest.raises(UsageError, match="insecure origin") as info:
+            run()
+        assert "SECRET" not in str(info.value) and "/blob" not in str(info.value)
+        assert len(rec.requests) == 1
+
     def test_executor_client_builds_urls_on_the_listed_host(self):
         class Executor:
             def __init__(self):

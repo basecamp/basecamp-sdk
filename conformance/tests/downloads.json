@@ -215,5 +215,22 @@
       {"type": "requestPath", "expected": "/signed/logo.png", "index": -1}
     ],
     "tags": ["download", "redirect", "hop-2", "error"]
+  },
+  {
+    "name": "DownloadURL refuses a plain-http signed URL after an https first hop",
+    "description": "SPEC 9 Development Hosts and 14: hop 1 runs over https (configOverrides.baseUrl; runners route it to their mock), and its 302 names a plain-http signed URL on a host that is neither localhost nor a listed development host. The signed URL is a credential, so the SDK refuses the downgrade with usage before hop 2 is sent: exactly one request, and the scripted 200 stays unconsumed. The host is under .invalid so an SDK that did dial it reaches nothing.",
+    "operation": "DownloadURL",
+    "method": "GET",
+    "path": "/999999999/blobs/abcd1234/download/logo.png",
+    "configOverrides": {"baseUrl": "https://3.basecampapi.com"},
+    "mockResponses": [
+      {"status": 302, "headers": {"Location": "http://storage.example.invalid/signed/logo.png?sig=abc"}},
+      {"status": 200, "headers": {"Content-Type": "image/png"}, "body": "pixels"}
+    ],
+    "assertions": [
+      {"type": "errorCode", "expected": "usage"},
+      {"type": "requestCount", "expected": 1}
+    ],
+    "tags": ["download", "redirect", "hop-2", "https", "error"]
   }
 ]

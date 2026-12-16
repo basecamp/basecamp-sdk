@@ -344,6 +344,17 @@ module ForeignRequestCount
   end
 end
 
+# foreignRequestHeaderAbsent (SPEC §19): no request the second mock origin
+# received carried the header +name+ (case-insensitively), whatever its value,
+# an empty one included. It holds with no foreign request at all; a case pairs
+# it with foreignRequestCount to say how many hops it reads.
+module ForeignRequestHeaderAbsent
+  def self.failure(foreign_headers, name)
+    index = foreign_headers.index { |headers| (headers || {}).keys.any? { |key| key.to_s.casecmp?(name.to_s) } }
+    "Expected no request to the foreign origin to carry #{name}, but foreign request #{index} did" if index
+  end
+end
+
 module DelayGaps
   # Validates one assertion against the recorded inter-request gaps, returning
   # nil when it holds and a failure message otherwise.
@@ -536,18 +547,23 @@ end
 
 # Test execution tracking
 class TestTracker
-  attr_reader :requests, :foreign_count
+  attr_reader :requests, :foreign_headers
 
   def initialize
     @requests = []
-    @foreign_count = 0
+    @foreign_headers = []
     @mutex = Mutex.new
   end
 
-  # A request that reached the second mock origin ({{foreignOrigin}}). It is
-  # recorded like any other request too; this only counts where it went.
-  def record_foreign!
-    @mutex.synchronize { @foreign_count += 1 }
+  def foreign_count
+    @foreign_headers.size
+  end
+
+  # A request that reached the second mock origin ({{foreignOrigin}}), with the
+  # headers it carried. It is recorded like any other request too; this only
+  # adds where it went.
+  def record_foreign!(headers = {})
+    @mutex.synchronize { @foreign_headers << headers.to_h }
   end
 
   def record_request(monotonic_time:, method:, uri:, raw_path: nil, headers: {}, body: nil, raw_body: nil)
@@ -560,7 +576,7 @@ class TestTracker
   def reset!
     @mutex.synchronize do
       @requests.clear
-      @foreign_count = 0
+      @foreign_headers.clear
     end
   end
 
@@ -2010,11 +2026,12 @@ class TestRunner
     stub.to_return(&responder)
 
     # The second origin answers from the same queue, in the same order, and
-    # only adds that it was reached: foreignRequestCount reads the count. It is
+    # only adds that it was reached, with what it carried: foreignRequestCount
+    # and foreignRequestHeaderAbsent read that. It is
     # stubbed so a request there is answered and counted, never an unstubbed-host
     # error that a broken SDK would pass by.
     WebMock.stub_request(:any, %r{\A#{Regexp.escape(foreign)}/}).to_return do |request|
-      @tracker.record_foreign!
+      @tracker.record_foreign!(request.headers)
       responder.call(request)
     end
 
@@ -2275,6 +2292,10 @@ class TestRunner
 
       when "foreignRequestCount"
         message = ForeignRequestCount.failure(@tracker.foreign_count, assertion["expected"], assertion["max"])
+        failures << message if message
+
+      when "foreignRequestHeaderAbsent"
+        message = ForeignRequestHeaderAbsent.failure(@tracker.foreign_headers, assertion["path"])
         failures << message if message
 
       when "requestQueryParam"

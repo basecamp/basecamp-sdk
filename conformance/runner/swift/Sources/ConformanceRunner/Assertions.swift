@@ -752,6 +752,13 @@ func evaluateAssertions(
                 return .fail(message)
             }
 
+        case "foreignRequestHeaderAbsent":
+            if let message = checkForeignRequestHeaderAbsent(
+                transport.foreignRequestHeaders, name: assertion.fieldPath)
+            {
+                return .fail(message)
+            }
+
         case "requestScheme":
             if assertion.expected?.stringValue == "https", caughtError == nil {
                 return .fail("Expected HTTPS enforcement error, but request succeeded over HTTP")

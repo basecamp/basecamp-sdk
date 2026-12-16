@@ -9,6 +9,7 @@ import { BaseService, type RawClient } from "./base.js";
 import type { BasecampHooks } from "../hooks.js";
 import type { AuthStrategy } from "../auth-strategy.js";
 import { requireSecureEndpoint } from "../security.js";
+import { createDefaultTransport } from "../redirect.js";
 import {
   parseAuthorizationDocument,
   type AuthorizationInfo,
@@ -82,16 +83,27 @@ const DEFAULT_AUTHORIZATION_ENDPOINT = "https://launchpad.37signals.com/authoriz
 export class AuthorizationService extends BaseService {
   private authStrategy: AuthStrategy;
   private userAgent: string;
+  private transport: (request: Request) => Promise<Response>;
 
+  /**
+   * @param transport - What the request is sent on: the SDK's default
+   *   transport, so a redirect follows the SDK's policy (SPEC §13 "Redirect
+   *   Handling") and a hop off the endpoint's origin carries nothing the auth
+   *   strategy set. The client passes its own, which knows those headers by
+   *   name; the default here strips every header but `User-Agent` and
+   *   `Accept` off the origin all the same.
+   */
   constructor(
     client: RawClient,
     hooks: BasecampHooks | undefined,
     authStrategy: AuthStrategy,
-    userAgent: string
+    userAgent: string,
+    transport: (request: Request) => Promise<Response> = createDefaultTransport(),
   ) {
     super(client, hooks);
     this.authStrategy = authStrategy;
     this.userAgent = userAgent;
+    this.transport = transport;
   }
 
   /**
@@ -137,11 +149,9 @@ export class AuthorizationService extends BaseService {
         });
         await this.authStrategy.authenticate(headers);
 
-        // Make direct fetch request to Launchpad endpoint
-        const response = await fetch(endpoint, {
-          method: "GET",
-          headers,
-        });
+        // Sent to the authorization endpoint on the SDK's default transport,
+        // never the client's fetch option, which sees only the API origin.
+        const response = await this.transport(new Request(endpoint, { method: "GET", headers }));
 
         if (!response.ok) {
           return { data: undefined, error: undefined, response };

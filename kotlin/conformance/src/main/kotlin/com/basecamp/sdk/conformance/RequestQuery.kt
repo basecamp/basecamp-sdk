@@ -1,5 +1,6 @@
 package com.basecamp.sdk.conformance
 
+import io.ktor.http.Headers
 import io.ktor.http.Url
 import java.net.URLDecoder
 import kotlinx.serialization.json.JsonElement
@@ -65,4 +66,16 @@ fun checkForeignRequestCount(count: Int, expected: JsonElement?, max: Double): S
     }
     if (count > max) return "Expected at most ${max.toLong()} requests to the foreign origin, got $count"
     return null
+}
+
+/**
+ * The foreignRequestHeaderAbsent assertion (SPEC §19): no request the second
+ * mock origin received carried the header [name] (case-insensitively),
+ * whatever its value, an empty one included. It holds with no foreign request
+ * at all; a case pairs it with foreignRequestCount to say how many hops it reads.
+ */
+fun checkForeignRequestHeaderAbsent(foreign: List<Headers>, name: String): String? {
+    val index = foreign.indexOfFirst { it.contains(name) }
+    return if (index < 0) null
+    else "Expected no request to the foreign origin to carry $name, but foreign request $index did"
 }

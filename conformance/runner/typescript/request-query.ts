@@ -52,3 +52,21 @@ export function checkForeignRequestCount(
     ? `Expected at most ${max} requests to the foreign origin, got ${count}`
     : undefined;
 }
+
+/**
+ * foreignRequestHeaderAbsent: no request the runner's second mock origin
+ * received carried the header `name` (compared case-insensitively), whatever
+ * its value, an empty one included. It holds with no foreign request at all,
+ * so a case pairs it with foreignRequestCount to say whether a hop is expected.
+ */
+export function checkForeignRequestHeaderAbsent(
+  foreignHeaders: ReadonlyArray<Readonly<Record<string, string>>>,
+  name: string,
+): string | undefined {
+  const wanted = name.toLowerCase();
+  const index = foreignHeaders.findIndex((headers) =>
+    Object.keys(headers).some((key) => key.toLowerCase() === wanted));
+  return index < 0
+    ? undefined
+    : `Expected no request to the foreign origin to carry ${name}, but foreign request ${index} did`;
+}

@@ -3,7 +3,7 @@
  * are unreachable from a compliant SDK's fixture run, so they are pinned here.
  */
 import { describe, it, expect } from "vitest";
-import { checkForeignRequestCount, checkRequestQueryAbsent } from "./request-query.js";
+import { checkForeignRequestCount, checkForeignRequestHeaderAbsent, checkRequestQueryAbsent } from "./request-query.js";
 
 describe("checkRequestQueryAbsent", () => {
   const queries = [
@@ -62,5 +62,17 @@ describe("checkForeignRequestCount", () => {
 
   it("fails with neither expected nor max", () => {
     expect(checkForeignRequestCount(0, undefined, undefined)).toBeDefined();
+  });
+});
+
+describe("checkForeignRequestHeaderAbsent", () => {
+  it("passes when no foreign request carried the header, or there was none", () => {
+    expect(checkForeignRequestHeaderAbsent([], "Authorization")).toBeUndefined();
+    expect(checkForeignRequestHeaderAbsent([{ accept: "application/json" }], "Authorization")).toBeUndefined();
+  });
+
+  it("fails when any foreign request carried it, whatever its case or value", () => {
+    expect(checkForeignRequestHeaderAbsent([{ accept: "*/*" }, { authorization: "Bearer t" }], "Authorization")).toBeDefined();
+    expect(checkForeignRequestHeaderAbsent([{ "X-Api-Key": "" }], "x-api-key")).toBeDefined();
   });
 });

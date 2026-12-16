@@ -309,6 +309,49 @@ class DevelopmentHostsTest < Minitest::Test
     assert_not_requested :get, "http://#{STORAGE}:3001/blobs/signed?sig=xyz", headers: { "Authorization" => /.*/ }
   end
 
+  # A plain-http signed URL is refused before hop 2 is sent unless it is on
+  # localhost, or hop 1 was itself plain http and it is on a listed
+  # development host: an https hop 1 never downgrades (parity with Rust).
+  HTTPS_BASE = "https://3.basecampapi.com"
+
+  def assert_hop2_scheme_refused(base:, hosts:, location:)
+    hop1 = stub_request(:get, "#{base}/12345/attachments/abc/download/report.pdf")
+      .to_return(status: 302, headers: { "Location" => location })
+    hop2 = stub_request(:get, location).to_return(status: 200, body: "pdf")
+
+    error = assert_raises(Basecamp::UsageError) do
+      dev_account(base_url: base, hosts: hosts).download_url("#{base}/12345/attachments/abc/download/report.pdf")
+    end
+
+    assert_requested hop1, times: 1
+    assert_not_requested hop2
+    assert_match(/insecure origin/, error.message)
+    assert_no_match(/sig=|blobs/, error.message)
+  end
+
+  def test_download_hop2_refuses_http_storage_after_an_https_hop1
+    assert_hop2_scheme_refused(base: HTTPS_BASE, hosts: [], location: "http://storage.example.com/blobs/signed?sig=xyz")
+  end
+
+  def test_download_hop2_refuses_a_listed_http_host_after_an_https_hop1
+    assert_hop2_scheme_refused(base: HTTPS_BASE, hosts: [ STORAGE ], location: "http://#{STORAGE}:3001/blobs/signed?sig=xyz")
+  end
+
+  def test_download_hop2_refuses_an_unlisted_http_host_after_a_plain_http_hop1
+    assert_hop2_scheme_refused(base: DEV_BASE, hosts: [ DEV ], location: "http://storage.example.com/blobs/signed?sig=xyz")
+  end
+
+  def test_download_hop2_allows_http_localhost_after_an_https_hop1
+    stub_request(:get, "#{HTTPS_BASE}/12345/attachments/abc/download/report.pdf")
+      .to_return(status: 302, headers: { "Location" => "http://localhost:9/blobs/signed?sig=xyz" })
+    hop2 = stub_request(:get, "http://localhost:9/blobs/signed?sig=xyz").to_return(status: 200, body: "pdf")
+
+    result = dev_account(base_url: HTTPS_BASE, hosts: []).download_url("#{HTTPS_BASE}/12345/attachments/abc/download/report.pdf")
+
+    assert_equal "pdf", result.body
+    assert_requested hop2, times: 1
+  end
+
   # -- Predicate --
 
   def test_permits_cleartext_predicate

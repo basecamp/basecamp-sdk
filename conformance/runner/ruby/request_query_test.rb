@@ -82,3 +82,15 @@ class ForeignRequestCountTest < Minitest::Test
     assert_includes result.message, "fixture error: mockResponses[0].headers.Link"
   end
 end
+
+class ForeignRequestHeaderAbsentTest < Minitest::Test
+  def test_holds_with_no_foreign_request
+    assert_nil ForeignRequestHeaderAbsent.failure([], "Authorization")
+  end
+
+  def test_names_the_foreign_request_carrying_the_header_case_insensitively
+    foreign = [{ "Accept" => "*/*" }, { "X-Api-Key" => "" }]
+    assert_nil ForeignRequestHeaderAbsent.failure(foreign, "Authorization")
+    assert_match(/foreign request 1/, ForeignRequestHeaderAbsent.failure(foreign, "x-api-key"))
+  end
+end

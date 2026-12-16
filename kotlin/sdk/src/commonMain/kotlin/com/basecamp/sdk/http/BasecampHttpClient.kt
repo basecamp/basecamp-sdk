@@ -7,6 +7,8 @@ import io.ktor.client.request.*
 import io.ktor.client.statement.*
 import io.ktor.http.*
 import io.ktor.client.plugins.HttpRedirect
+import io.ktor.client.plugins.HttpSend
+import io.ktor.client.plugins.plugin
 import io.ktor.client.plugins.HttpRequestTimeoutException
 import io.ktor.client.plugins.pluginOrNull
 import io.ktor.client.plugins.HttpTimeout
@@ -60,6 +62,15 @@ internal class BasecampHttpClient(
      */
     private val callerClient: Boolean = false,
 ) {
+    init {
+        // A caller's HttpClient follows redirects by its own plugins, which
+        // may add a credential the SDK cannot strip: the SDK's requests on it
+        // are refused off the API origin instead (SPEC §13 "Redirect
+        // Handling"), as Go refuses a cross-origin hop under a caller's
+        // transport.
+        if (callerClient) guardCallerRedirects(httpClient)
+    }
+
     /**
      * Executes an HTTP request with authentication, returning the raw [HttpResponse].
      *
@@ -110,6 +121,9 @@ internal class BasecampHttpClient(
      */
     private suspend fun authenticateClassified(builder: HttpRequestBuilder) {
         val before = builder.headers.entries().associate { it.key.lowercase() to it.value }
+        // Marks the request as the SDK's, for the redirect guard on a
+        // caller's HttpClient, which sends the caller's own requests too.
+        builder.attributes.put(API_BASE_URL, config.baseUrl)
         try {
             authStrategy.authenticate(builder)
             // What the strategy set, by name, so a redirect off the API origin
@@ -917,6 +931,58 @@ internal class BasecampHttpClient(
 
         private val HOP_COUNT: AttributeKey<Int> = AttributeKey("com.basecamp.sdk.RedirectHop")
 
+        /** The API base URL of the client that sent a request: present on the SDK's requests only. */
+        private val API_BASE_URL: AttributeKey<String> = AttributeKey("com.basecamp.sdk.ApiBaseUrl")
+
+        /** Set on a caller's [HttpClient] once [guardCallerRedirects] has installed its interceptor. */
+        private val CALLER_REDIRECT_GUARD: AttributeKey<Unit> = AttributeKey("com.basecamp.sdk.CallerRedirectGuard")
+
+        /**
+         * Installs, once per caller [HttpClient], an interceptor beneath its
+         * redirect following that holds the SDK's requests to the SDK's
+         * redirect policy ([refuseUnfollowedRedirect]), refusing a hop off the
+         * API origin rather than stripping it: the caller's plugins (cookies,
+         * auth, default headers) run on every hop, after anything the SDK could
+         * remove, and Ktor's HttpRedirect drops only Authorization. A request
+         * the caller sends on the same client carries no [API_BASE_URL] and
+         * passes untouched. Installed once, not per [BasecampHttpClient], so
+         * clients built over one long-lived HttpClient add nothing to it.
+         */
+        internal fun guardCallerRedirects(client: HttpClient) {
+            client.attributes.computeIfAbsent(CALLER_REDIRECT_GUARD) {
+                client.plugin(HttpSend).intercept { request ->
+                    val apiBaseUrl = request.attributes.getOrNull(API_BASE_URL)
+                    if (apiBaseUrl == null) {
+                        execute(request)
+                    } else {
+                        request.attributes.put(HOP_COUNT, (request.attributes.getOrNull(HOP_COUNT) ?: 0) + 1)
+                        val call = execute(request)
+                        refuseUnfollowedRedirect(request, call.response, apiBaseUrl, refuseCrossOrigin = true)
+                        call
+                    }
+                }
+            }
+        }
+
+        /**
+         * The authority of an absolute or scheme-relative URL reference as
+         * written; "" for a path. An empty userinfo ("https://:@host") shows
+         * only here: a parser may drop it.
+         */
+        private fun rawAuthority(reference: String): String {
+            val start = reference.indexOf("//")
+            if (start < 0) return ""
+            val scheme = reference.substring(0, start)
+            if (scheme.isNotEmpty() && !Regex("^[a-zA-Z][a-zA-Z0-9+.-]*:$").matches(scheme)) return ""
+            return reference.substring(start + 2).split('/', '?', '#', '\\').first()
+        }
+
+        /** Whether a 3xx's Location, resolved against [requestUrl], carries a username or password. */
+        private fun carriesUserinfo(requestUrl: Url, location: String): Boolean {
+            val target = runCatching { URLBuilder(requestUrl).takeFrom(location).build() }.getOrNull()
+            return target?.user != null || target?.password != null || '@' in rawAuthority(location.trim())
+        }
+
         /**
          * The origin only of a 3xx's Location, resolved against the request:
          * never its path or query, which can carry a signature (SPEC §13
@@ -950,13 +1016,21 @@ internal class BasecampHttpClient(
             )
 
         /**
-         * After a hop's answer, on the SDK's own client: a redirect the SDK will
-         * not follow is an api_error carrying the 3xx, raised here so no further
+         * After a hop's answer, on the SDK's own client or (through
+         * [guardCallerRedirects]) a caller's: a redirect the SDK will not
+         * follow is an api_error carrying the 3xx, raised here so no further
          * hop is sent. That is a hop off the API origin under `configure`
-         * (whose changes are not known by name and could be a credential), a
-         * hop from https down to http, and a redirect past [MAX_REDIRECT_HOPS].
+         * (whose changes are not known by name and could be a credential) or
+         * on a caller's HttpClient ([refuseCrossOrigin]), a hop from https
+         * down to http, a hop to a Location carrying a username or password,
+         * and a redirect past [MAX_REDIRECT_HOPS].
          */
-        internal fun refuseUnfollowedRedirect(request: HttpRequestBuilder, response: HttpResponse, apiBaseUrl: String) {
+        internal fun refuseUnfollowedRedirect(
+            request: HttpRequestBuilder,
+            response: HttpResponse,
+            apiBaseUrl: String,
+            refuseCrossOrigin: Boolean = false,
+        ) {
             val status = response.status.value
             if (status !in 300..399 || status == 304) return
             val location = response.headers[HttpHeaders.Location] ?: return
@@ -973,6 +1047,12 @@ internal class BasecampHttpClient(
             if (response.request.url.protocol.name == "https" && origin.startsWith("http://")) {
                 throw redirectNotFollowed(status, origin, "it would downgrade the request from https to http", response.headers)
             }
+            // Userinfo in the Location, on any origin, as Go refuses it: the
+            // hop would send it as Basic credentials, and hooks and logs would
+            // render it. The message names the origin, which carries none.
+            if (carriesUserinfo(response.request.url, location)) {
+                throw redirectNotFollowed(status, origin, "its Location carries a username or password", response.headers)
+            }
             // A write is never followed, on any origin: its 3xx is its answer
             // (SPEC §13 "Redirect Handling"). bc3 302s a recurring schedule
             // entry's PUT to its occurrence, which takes a PUT as a one-off
@@ -988,9 +1068,15 @@ internal class BasecampHttpClient(
                 throw redirectNotFollowed(status, origin, "more than $MAX_REDIRECT_HOPS redirects", response.headers)
             }
             val configure = request.attributes.getOrNull(RequestOptions.Key)?.configure
-            if (configure != null && !isSameOrigin(URLBuilder(response.request.url).takeFrom(location).buildString(), apiBaseUrl)) {
+            val leaves = !isSameOrigin(URLBuilder(response.request.url).takeFrom(location).buildString(), apiBaseUrl)
+            if (configure != null && leaves) {
                 throw redirectNotFollowed(
                     status, origin, "a call whose request options set configure is not redirected off the API origin", response.headers,
+                )
+            }
+            if (refuseCrossOrigin && leaves) {
+                throw redirectNotFollowed(
+                    status, origin, "a request on the caller's HttpClient is not redirected off the API origin", response.headers,
                 )
             }
         }

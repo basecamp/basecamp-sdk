@@ -235,10 +235,11 @@ func TestWithAuthTransport_PreservesCallerClient(t *testing.T) {
 	}
 }
 
-// A caller-supplied http.Client with no CheckRedirect gets the same-origin
-// strip, which also covers an Authorization header a request editor placed on
-// the outer request.
-func TestWithAuthTransport_DefaultCheckRedirectStripsOuterAuthorization(t *testing.T) {
+// A caller-supplied http.Client, even one with no CheckRedirect, Jar or
+// Transport of its own, does not follow a hop off the origin, so an
+// Authorization header a request editor placed on the outer request never
+// leaves it.
+func TestWithAuthTransport_CallerClientNeverSendsOuterAuthorizationAway(t *testing.T) {
 	var apiRec, foreignRec recorder
 	foreign := newServer(t, &foreignRec, okJSON)
 	api := newServer(t, &apiRec, redirectTo(foreign.URL+"/steal"))
@@ -251,7 +252,7 @@ func TestWithAuthTransport_DefaultCheckRedirectStripsOuterAuthorization(t *testi
 	getAccount(t, client)
 
 	assertHeaders(t, "api", &apiRec, "Bearer "+testToken)
-	assertHeaders(t, "foreign port", &foreignRec, "")
+	assertHeaders(t, "foreign port", &foreignRec)
 }
 
 // A write's redirect is never followed (SPEC §13): bc3 302s a recurring
@@ -386,4 +387,186 @@ func TestWithAuthTransport_RefusedWriteRedirectClosesTheReopenedBody(t *testing.
 			}
 		})
 	}
+}
+
+// An https origin never lends its credential to plain http on the same host and
+// port: the token would cross the wire in the clear.
+func TestAuthTransport_HTTPSOriginSendsNothingToPlainHTTP(t *testing.T) {
+	var apiRec recorder
+	api := newServer(t, &apiRec, okJSON)
+	u, err := url.Parse(api.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	directGet(t, &generated.AuthTransport{
+		TokenProvider: &generated.StaticTokenProvider{Token: testToken},
+		Origin:        generated.StaticOrigin("https://" + u.Host),
+	}, api.URL+accountPath)
+
+	assertHeaders(t, "plain http", &apiRec, "")
+}
+
+// recordingTransport answers every request itself, recording the
+// Authorization header the transport above it attached, so a test can name
+// hosts no resolver knows.
+type recordingTransport struct {
+	rec recorder
+}
+
+func (t *recordingTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	t.rec.record(req)
+	return &http.Response{StatusCode: http.StatusOK, Body: http.NoBody, Header: http.Header{}, Request: req}, nil
+}
+
+// The origin check compares scheme, host and port, filling in a scheme's
+// default port, keeping an IPv6 literal bracketed, and folding case in ASCII
+// alone.
+func TestAuthTransport_OriginComparison(t *testing.T) {
+	for _, tc := range []struct {
+		origin, target string
+		attached       bool
+	}{
+		{"https://api.example.com", "https://api.example.com/1/account.json", true},
+		{"HTTPS://API.Example.COM", "https://api.example.com/", true},
+		{"https://api.example.com", "https://api.example.com:443/", true},
+		{"https://api.example.com:443", "https://api.example.com/", true},
+		{"http://api.example.com:80", "http://api.example.com/", true},
+		{"https://api.example.com", "http://api.example.com/", false},
+		{"https://api.example.com", "https://api.example.com:8443/", false},
+		{"https://api.example.com", "https://other.example.com/", false},
+		{"http://[::1]:8080", "http://[::1]:8080/x", true},
+		{"http://[::1]", "http://[::1]:80/x", true},
+		// Joined without brackets, both read "::1:8080".
+		{"http://[::1]:8080", "http://[::1:8080]/x", false},
+		// strings.EqualFold folds U+017F (long s) to s and U+212A (Kelvin
+		// sign) to k.
+		{"https://3.basecampapi.com", "https://3.baſecampapi.com/", false},
+		{"https://k.example.com", "https://K.example.com/", false},
+		{"httſp://api.example.com", "https://api.example.com/", false},
+	} {
+		t.Run(tc.origin+" "+tc.target, func(t *testing.T) {
+			base := &recordingTransport{}
+			transport := &generated.AuthTransport{
+				TokenProvider: &generated.StaticTokenProvider{Token: testToken},
+				Base:          base,
+				Origin:        generated.StaticOrigin(tc.origin),
+			}
+			req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, tc.target, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			resp, err := transport.RoundTrip(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			resp.Body.Close()
+			want := ""
+			if tc.attached {
+				want = "Bearer " + testToken
+			}
+			assertHeaders(t, tc.target, &base.rec, want)
+		})
+	}
+}
+
+// bounce serves a chain that leaves the API for other and comes back: the API
+// redirects the account path to other, which redirects to the API's /home,
+// which answers.
+func bounce(t *testing.T, apiRec, otherRec *recorder) *httptest.Server {
+	t.Helper()
+	var apiURL string
+	other := newServer(t, otherRec, func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, apiURL+"/home", http.StatusFound)
+	})
+	api := newServer(t, apiRec, redirectTo(other.URL+"/away"))
+	apiURL = api.URL
+	return api
+}
+
+// Once a chain has left the origin, a hop back to it goes without the
+// credential: its path was chosen off the origin.
+func TestAuthTransport_ReturningHopStaysWithoutAuthorization(t *testing.T) {
+	var apiRec, otherRec recorder
+	api := bounce(t, &apiRec, &otherRec)
+
+	getAccount(t, newClient(t, api.URL, withAuth()))
+
+	assertHeaders(t, "api", &apiRec, "Bearer "+testToken, "")
+	assertHeaders(t, "other port", &otherRec, "")
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) { return f(req) }
+
+// A Base of the caller's need not record on its response the request it
+// answers, or may record one it built itself, or one with another URL. The chain is still known, so
+// every hop after the one off the origin still goes without the credential.
+func TestAuthTransport_ReturningHopStaysWithoutAuthorizationUnderACustomBase(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		record func(req *http.Request, apiURL string) *http.Request
+	}{
+		{"no request", func(*http.Request, string) *http.Request { return nil }},
+		{"a request of its own", func(req *http.Request, _ string) *http.Request {
+			return &http.Request{Method: req.Method, URL: req.URL, Header: req.Header}
+		}},
+		{"a request rewritten to the API", func(req *http.Request, apiURL string) *http.Request {
+			rewritten := req.Clone(req.Context())
+			rewritten.URL, _ = url.Parse(apiURL + req.URL.Path)
+			return rewritten
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var apiRec, otherRec recorder
+			var apiURL string
+			other := newServer(t, &otherRec, func(w http.ResponseWriter, r *http.Request) {
+				http.Redirect(w, r, apiURL+"/home", http.StatusFound)
+			})
+			api := newServer(t, &apiRec, func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case accountPath:
+					http.Redirect(w, r, other.URL+"/away", http.StatusFound)
+				case "/home":
+					http.Redirect(w, r, "/home2", http.StatusFound)
+				default:
+					okJSON(w, r)
+				}
+			})
+			apiURL = api.URL
+
+			directGet(t, &generated.AuthTransport{
+				TokenProvider: &generated.StaticTokenProvider{Token: testToken},
+				Origin:        generated.StaticOrigin(api.URL),
+				Base: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+					resp, err := http.DefaultTransport.RoundTrip(req)
+					if err == nil {
+						resp.Request = tc.record(req, apiURL)
+					}
+					return resp, err
+				}),
+			}, api.URL+accountPath)
+
+			assertHeaders(t, "api", &apiRec, "Bearer "+testToken, "", "")
+			assertHeaders(t, "other port", &otherRec, "")
+		})
+	}
+}
+
+// The default redirect policy is sticky too: an Authorization header a request
+// editor set, which net/http copies to every hop on the same host name, stays
+// off a hop that returns to the origin.
+func TestWithAuthTransport_DefaultCheckRedirectStaysStripped(t *testing.T) {
+	var apiRec, otherRec recorder
+	api := bounce(t, &apiRec, &otherRec)
+	outerAuth := func(_ context.Context, req *http.Request) error {
+		req.Header.Set("Authorization", "Bearer outer")
+		return nil
+	}
+
+	getAccount(t, newClient(t, api.URL, withAuth(), generated.WithRequestEditorFn(outerAuth)))
+
+	assertHeaders(t, "api", &apiRec, "Bearer "+testToken, "")
+	assertHeaders(t, "other port", &otherRec, "")
 }

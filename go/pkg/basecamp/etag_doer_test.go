@@ -405,7 +405,10 @@ func TestETagDoer_StrategiesWithoutAnAuthorizationHeaderAreKeyedByTheirCredentia
 	assertStrings(t, "requests", s.requests(), []string{"page1:", "page2:", "page1:", "page2:", `page1:"page1-v0"`, `page2:"page2-v0"`})
 }
 
-func TestETagDoer_ABodyTooLargeToCacheIsReturnedWholeAndNotCached(t *testing.T) {
+// A typed operation reads no more than MaxResponseBodyBytes (SPEC §9 "Response
+// Body Size Cap"): the doer hands an oversize body on uncached, and the
+// generated parser refuses it rather than read it into memory.
+func TestETagDoer_ABodyOverTheCapIsRefusedAndNotCached(t *testing.T) {
 	title := strings.Repeat("x", int(MaxResponseBodyBytes))
 	var mu sync.Mutex
 	var seen []string
@@ -425,11 +428,8 @@ func TestETagDoer_ABodyTooLargeToCacheIsReturnedWholeAndNotCached(t *testing.T) 
 
 	for range 2 {
 		card, err := cards.Get(context.Background(), 42)
-		if err != nil {
-			t.Fatalf("Get: %v", err)
-		}
-		if len(card.Title) != len(title) {
-			t.Fatalf("title length = %d, want %d", len(card.Title), len(title))
+		if err == nil || !strings.Contains(err.Error(), "exceeds") {
+			t.Fatalf("Get = %v, %v; want the body cap's refusal", card, err)
 		}
 	}
 	assertStrings(t, "requests", seen, []string{"", ""})

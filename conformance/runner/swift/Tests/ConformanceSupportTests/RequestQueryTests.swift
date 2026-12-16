@@ -46,6 +46,14 @@ final class RequestQueryTests: XCTestCase {
         XCTAssertNotNil(checkForeignRequestCount(2, expected: .absent, max: 1))
     }
 
+    func testForeignRequestHeaderAbsentReadsEveryForeignRequestCaseInsensitively() {
+        XCTAssertNil(checkForeignRequestHeaderAbsent([], name: "Authorization"))
+        let foreign = [["Accept": "*/*"], ["x-api-key": ""]]
+        XCTAssertNil(checkForeignRequestHeaderAbsent(foreign, name: "Authorization"))
+        let message = checkForeignRequestHeaderAbsent(foreign, name: "X-Api-Key")
+        XCTAssertEqual(message, "Expected no request to the foreign origin to carry X-Api-Key, but foreign request 1 did")
+    }
+
     func testANonIntegerExpectedFails() {
         XCTAssertNotNil(checkForeignRequestCount(0, expected: .notInteger("\"0\""), max: 0))
     }

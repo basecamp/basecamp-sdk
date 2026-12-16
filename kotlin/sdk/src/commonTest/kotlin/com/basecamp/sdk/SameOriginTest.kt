@@ -240,6 +240,50 @@ class SameOriginTest {
         }
     }
 
+    /**
+     * A Location carrying a username or password is never followed, on any
+     * origin, as Go refuses it: api_error with the 3xx, naming the origin and
+     * neither the user nor the password. An empty userinfo counts too.
+     */
+    @Test fun aRedirectToALocationCarryingUserinfoIsAnApiErrorAndNeverSent() = runTest {
+        for (location in listOf(
+            "https://user:pw5ecret@elsewhere.example/x?sig=S1GNED",
+            "https://user@3.basecampapi.com/12345/again.json",
+            "https://:pw5ecret@3.basecampapi.com/12345/again.json",
+            "https://:@elsewhere.example/x",
+            "https://@elsewhere.example/x",
+            "//user:pw5ecret@elsewhere.example/x",
+        )) {
+            val sent = mutableListOf<String>()
+            val client = clientWith(MockEngine { req ->
+                sent += req.url.toString()
+                respond("", HttpStatusCode.Found, headersOf(HttpHeaders.Location, location))
+            })
+            val e = assertFailsWith<BasecampException.Api>(location) { client.forAccount("12345").projects.get(1L) }
+            assertEquals(1, sent.size, "$location: $sent")
+            assertEquals(302, e.httpStatus, location)
+            val message = e.message!!
+            assertTrue("username or password" in message, message)
+            assertFalse("pw5ecret" in message || "user@" in message || "user:" in message || "S1GNED" in message, message)
+            client.close()
+        }
+    }
+
+    @Test fun anAtSignInTheLocationsPathOrQueryIsNotUserinfo() = runTest {
+        val sent = mutableListOf<String>()
+        val client = clientWith(MockEngine { req ->
+            sent += req.url.toString()
+            if (sent.size == 1) {
+                respond("", HttpStatusCode.Found, headersOf(HttpHeaders.Location, "/12345/moved/a@b.json?who=c@d"))
+            } else {
+                respondOk("[]")
+            }
+        })
+        client.forAccount("12345").httpClient.requestWithRetry(HttpMethod.Get, "https://3.basecampapi.com/12345/projects.json")
+        assertEquals(2, sent.size, sent.toString())
+        client.close()
+    }
+
     @Test fun a307Or308DownToHttpNeverResendsTheBody() = runTest {
         for (status in listOf(HttpStatusCode.TemporaryRedirect, HttpStatusCode.PermanentRedirect)) {
             val sent = mutableListOf<Pair<String, String>>()

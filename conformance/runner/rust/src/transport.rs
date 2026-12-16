@@ -13,7 +13,7 @@
 //! The second mock origin, [`FOREIGN_ORIGIN`] (what `{{foreignOrigin}}` resolves to), is
 //! answered from the same queue in the same order, as every URL is; the transport only
 //! adds that it was reached, counting requests whose origin is that one for
-//! `foreignRequestCount`.
+//! `foreignRequestCount` and keeping their headers for `foreignRequestHeaderAbsent`.
 
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
@@ -44,6 +44,8 @@ pub struct Recorded {
     pub headers: Vec<HeaderMap>,
     /// How many of the recorded requests went to [`FOREIGN_ORIGIN`].
     pub foreign_count: usize,
+    /// The headers of each request that went to [`FOREIGN_ORIGIN`], in order.
+    pub foreign_headers: Vec<HeaderMap>,
     served: usize,
 }
 
@@ -103,6 +105,7 @@ impl ScriptedTransport {
         recorded.headers.push(request.headers().clone());
         if is_foreign(request.uri()) {
             recorded.foreign_count += 1;
+            recorded.foreign_headers.push(request.headers().clone());
         }
         let index = recorded.served;
         recorded.served += 1;
@@ -277,6 +280,7 @@ mod tests {
         let recorded = transport.recorded();
         assert_eq!(recorded.count(), 2);
         assert_eq!(recorded.foreign_count, 1);
+        assert_eq!(recorded.foreign_headers.len(), 1);
     }
 
     #[tokio::test]

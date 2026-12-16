@@ -188,6 +188,59 @@ class DevelopmentHttpHostsTest {
         c.close()
     }
 
+    // A plain-http signed URL is refused before hop 2 is sent unless it is on
+    // localhost, or hop 1 was itself plain http and it is on a listed
+    // development host: an https hop 1 never downgrades (parity with Rust).
+    private suspend fun downloadHops(base: String, location: String): Pair<Throwable?, Int> {
+        var hops = 0
+        val c = client(base, setOf(dev, storage), MockEngine { _ ->
+            hops++
+            if (hops == 1) {
+                respond(ByteReadChannel(""), HttpStatusCode.Found, headersOf(HttpHeaders.Location, location))
+            } else {
+                respond(ByteReadChannel("bytes"), HttpStatusCode.OK)
+            }
+        })
+        val error = runCatching { c.forAccount("12345").downloadURL("$base/12345/attachments/abc/download/f.txt") }
+            .exceptionOrNull()
+        c.close()
+        return error to hops
+    }
+
+    private suspend fun assertHop2Refused(base: String, location: String) {
+        val (error, hops) = downloadHops(base, location)
+        val usage = assertIs<BasecampException.Usage>(error, "$base -> $location")
+        assertTrue(usage.message!!.contains("insecure origin"), usage.message)
+        assertFalse(usage.message!!.contains("sig=") || usage.message!!.contains("/blob"), usage.message)
+        assertEquals(1, hops, "hop 2 must not be sent")
+    }
+
+    private suspend fun assertHop2Sent(base: String, location: String) {
+        val (error, hops) = downloadHops(base, location)
+        assertNull(error, "$base -> $location")
+        assertEquals(2, hops)
+    }
+
+    @Test fun downloadHop2RefusesHttpStorageAfterAnHttpsHop1() = runTest {
+        assertHop2Refused("https://3.basecampapi.com", "http://storage.example.com/blob/1?sig=x")
+    }
+
+    @Test fun downloadHop2RefusesAListedHttpHostAfterAnHttpsHop1() = runTest {
+        assertHop2Refused("https://3.basecampapi.com", "http://$storage:3001/blob/1?sig=x")
+    }
+
+    @Test fun downloadHop2RefusesAnUnlistedHttpHostAfterAPlainHttpHop1() = runTest {
+        assertHop2Refused(devBase, "http://storage.example.com/blob/1?sig=x")
+    }
+
+    @Test fun downloadHop2AllowsLocalhostAfterAnHttpsHop1() = runTest {
+        assertHop2Sent("https://3.basecampapi.com", "http://localhost:9/blob/1?sig=x")
+    }
+
+    @Test fun downloadHop2AllowsHttpsAfterAnHttpsHop1() = runTest {
+        assertHop2Sent("https://3.basecampapi.com", "https://storage.example.com/blob/1?sig=x")
+    }
+
     // The public check (BasecampConfig.developmentHttpHostRefusal) is the one
     // the constructor applies, so an app filtering its candidates with it can
     // never fail construction.

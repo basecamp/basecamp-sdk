@@ -10,8 +10,10 @@ import (
 	"net/http/httptrace"
 	"net/url"
 	"path"
+	"strings"
 	"time"
 
+	"github.com/basecamp/basecamp-sdk/go/pkg/basecamp/internal/devhosts"
 	"github.com/basecamp/basecamp-sdk/go/pkg/basecamp/internal/redirectguard"
 )
 
@@ -353,6 +355,9 @@ func (c *Client) fetchAPIDownload(ctx context.Context, rawURL string) (*Download
 			// the storage host must not get (SPEC §14 "Two-Hop Algorithm").
 			return nil, unfollowedRedirectError(resp, resp.Header.Get(requestIDHeader), parseRetryAfter(resp.Header.Get("Retry-After")))
 		}
+		if err := checkHopTwoScheme(rewrittenURL, resolvedLocation, c.devHosts); err != nil {
+			return nil, err
+		}
 
 		signedResp, signedErr := c.fetchSignedDownload(ctx, resolvedLocation) //nolint:bodyclose // body ownership transfers to caller via DownloadResult
 		if signedErr != nil {
@@ -386,6 +391,24 @@ func (c *Client) fetchAPIDownload(ctx context.Context, rawURL string) (*Download
 		}
 		return nil, checkResponse(resp, body)
 	}
+}
+
+// checkHopTwoScheme refuses a plain-http signed URL before it is dialled
+// unless its host is localhost, or hop 1 was itself plain http and its host is
+// a listed development host (SPEC §9 "Development Hosts"): an https API handing
+// out a plain-http signed URL elsewhere is a downgrade, and the signature is a
+// credential. Parity with Rust's hop 2. The error names the origin alone.
+func checkHopTwoScheme(hopOneURL, target string, dev *devhosts.Set) error {
+	// An unparsable target is left to the request builder, which refuses it.
+	u, parseErr := url.Parse(target)
+	var refusal error
+	if parseErr == nil && strings.EqualFold(u.Scheme, "http") && !isLocalhost(target) {
+		base, baseErr := url.Parse(hopOneURL)
+		if baseErr != nil || !strings.EqualFold(base.Scheme, "http") || !permitsCleartext(target, dev) {
+			refusal = ErrUsage("download redirect to an insecure origin: " + (&url.URL{Scheme: "http", Host: u.Host}).String())
+		}
+	}
+	return refusal
 }
 
 // downloadNetworkError wraps a download transport failure per SPEC §9: the

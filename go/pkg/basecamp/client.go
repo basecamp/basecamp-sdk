@@ -764,6 +764,9 @@ func (c *Client) initGeneratedClient() {
 
 		gen, err := generated.NewClientWithResponses(serverURL,
 			generated.WithHTTPClient(doer),
+			// The generated client refuses a plain-http base URL as this one
+			// does, so it is told the same development hosts.
+			generated.WithDevelopmentHTTPHosts(c.devHosts.Hosts()...),
 			generated.WithRetryConfig(retryCfg),
 			// The path probe runs first, so a probed request stops before
 			// authentication can fetch or refresh a token for it.

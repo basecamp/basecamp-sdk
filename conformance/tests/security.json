@@ -398,5 +398,53 @@
       "same-origin",
       "write"
     ]
+  },
+  {
+    "name": "A cross-origin redirect of an API read carries no credential to the other origin",
+    "description": "A read carrying the bearer token and two caller headers standing in for credentials an auth strategy or app adds (a Cookie and an X-Api-Key) is answered with a 302 to the runner's second mock origin (SPEC §13 \"Redirect Handling\"), which must see none of the three. A stack that follows sends the hop with User-Agent and Accept alone (Go, TypeScript, Kotlin: their runners read the hop; an HTTP stack's own policy drops only Authorization, so X-Api-Key is what tells the SDK's strip from the stack's), and one that follows nothing (Python, Ruby, Rust, and Swift's scripted runner transport) sends it nowhere and surfaces the 302 as api_error, so foreignRequestHeaderAbsent holds there with no foreign request. foreignRequestCount bounds the hops read to one, and the requestHeaderValue pins on request 0 show the headers went to the API origin, so their absence on the foreign hop is the strip and not a request that never carried them. The case asserts no outcome, since following and not following end differently. It carries no probe value, so every runner sends it on the SDK's own stack rather than the probe transport standing in for an app's.",
+    "operation": "GetProject",
+    "method": "GET",
+    "path": "/projects/{projectId}.json",
+    "pathParams": {"projectId": 12345},
+    "requestOptions": {"headers": {"Cookie": "session=s3cret", "X-Api-Key": "k3y"}},
+    "mockResponses": [
+      {"status": 302, "headers": {"Location": "{{foreignOrigin}}/collect?sig=1"}, "body": []},
+      {
+        "status": 200,
+        "body": {"id": 12345, "status": "active", "created_at": "2025-01-01T00:00:00Z", "updated_at": "2025-01-01T00:00:00Z", "name": "Project", "url": "https://3.basecampapi.com/999/projects/12345.json", "app_url": "https://3.basecamp.com/999/projects/12345"}
+      }
+    ],
+    "assertions": [
+      {"type": "requestHeaderValue", "path": "Authorization", "expected": "Bearer conformance-test-token", "index": 0},
+      {"type": "requestHeaderValue", "path": "Cookie", "expected": "session=s3cret", "index": 0},
+      {"type": "requestHeaderValue", "path": "X-Api-Key", "expected": "k3y", "index": 0},
+      {"type": "foreignRequestCount", "max": 1},
+      {"type": "foreignRequestHeaderAbsent", "path": "Authorization"},
+      {"type": "foreignRequestHeaderAbsent", "path": "Cookie"},
+      {"type": "foreignRequestHeaderAbsent", "path": "X-Api-Key"}
+    ],
+    "tags": ["security", "redirect", "cross-origin", "auth"]
+  },
+  {
+    "name": "A redirect to a Location carrying userinfo is not followed",
+    "description": "A Location carrying a username or password is never followed, on any origin (SPEC §13 \"Redirect Handling\"): the stack would send it as Basic credentials, and hooks and logs would render it. Every SDK answers the 302 as it answers any redirect it does not follow, api_error carrying the status and request id, whether its stack refuses the hop (Go, TypeScript, Kotlin, Swift's URLSessionTransport) or follows nothing (Python, Ruby, Rust, Swift's scripted runner transport). requestCount 1 is what rules out a dial: a stack that followed would reach the runner's mock again and get the second mock response back, so it fails requestCount rather than passing on a 200, and Fetch's own refusal of such a URL is a TypeError the retry loop resends, which fails requestCount and errorCode.",
+    "operation": "GetProject",
+    "method": "GET",
+    "path": "/projects/{projectId}.json",
+    "pathParams": {"projectId": 12345},
+    "mockResponses": [
+      {"status": 302, "headers": {"Location": "https://user:s3cret@3.basecampapi.com/999/projects/12345.json", "X-Request-Id": "req-302"}, "body": []},
+      {
+        "status": 200,
+        "body": {"id": 12345, "status": "active", "created_at": "2025-01-01T00:00:00Z", "updated_at": "2025-01-01T00:00:00Z", "name": "Project", "url": "https://3.basecampapi.com/999/projects/12345.json", "app_url": "https://3.basecamp.com/999/projects/12345"}
+      }
+    ],
+    "assertions": [
+      {"type": "requestCount", "expected": 1},
+      {"type": "statusCode", "expected": 302},
+      {"type": "errorCode", "expected": "api_error"},
+      {"type": "errorField", "path": "requestId", "expected": "req-302"}
+    ],
+    "tags": ["security", "redirect", "userinfo"]
   }
 ]

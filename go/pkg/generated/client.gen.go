@@ -12,8 +12,10 @@ import (
 	"io"
 	"log/slog"
 	"math/rand"
+	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -9256,6 +9258,15 @@ type Client struct {
 
 	// Logger for debug output (optional)
 	Logger *slog.Logger
+
+	// developmentHosts are the exact host names, besides localhost, whose base
+	// URL may use plain http (WithDevelopmentHTTPHosts).
+	developmentHosts []string
+
+	// policyClient is the *http.Client policyClient last built for this
+	// client, so a second option wrapping it does not wrap the SDK's own
+	// redirect policy again as if it were the caller's.
+	policyClient *http.Client
 }
 
 // ClientOption allows setting custom parameters during construction
@@ -9274,15 +9285,125 @@ func NewClient(server string, opts ...ClientOption) (*Client, error) {
 			return nil, err
 		}
 	}
+	// Checked once every option has run, on the Server they settled on.
+	if err := checkServerURL(client.Server, client.developmentHosts); err != nil {
+		return nil, err
+	}
 	// ensure the server URL always has a trailing slash
 	if !strings.HasSuffix(client.Server, "/") {
 		client.Server += "/"
 	}
 	// create httpClient, if not already present
 	if client.Client == nil {
-		client.Client = &http.Client{}
+		defaultClient := &http.Client{
+			Timeout:       DefaultTimeout,
+			CheckRedirect: redirectPolicy,
+			Transport:     locationGuard{},
+		}
+		client.Client = defaultClient
+		// The SDK built it, so an option applied to it later wraps it as its
+		// own rather than as a caller's.
+		client.policyClient = defaultClient
 	}
 	return &client, nil
+}
+
+// DefaultTimeout bounds a whole request, redirects and body read included, on
+// an *http.Client this package builds. A caller-supplied client keeps its own.
+const DefaultTimeout = 30 * time.Second
+
+// MaxResponseBodyBytes is the most a typed operation reads of a response body
+// (50 MB). A larger body fails the call rather than being read into memory.
+const MaxResponseBodyBytes int64 = 50 * 1024 * 1024
+
+// readResponseBody reads body whole, refusing one over MaxResponseBodyBytes.
+func readResponseBody(body io.Reader) ([]byte, error) {
+	data, err := io.ReadAll(io.LimitReader(body, MaxResponseBodyBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(data)) > MaxResponseBodyBytes {
+		return nil, fmt.Errorf("response body exceeds %d byte limit", MaxResponseBodyBytes)
+	}
+	return data, nil
+}
+
+// WithDevelopmentHTTPHosts names exact host names, besides localhost, whose
+// base URL may use plain http, for testing against a development server on
+// another machine. Each entry is a bare host or IP literal: no scheme, port,
+// path, userinfo or wildcard. It is an https exemption for the base URL only.
+func WithDevelopmentHTTPHosts(hosts ...string) ClientOption {
+	return func(c *Client) error {
+		for _, entry := range hosts {
+			host, err := checkDevelopmentHost(entry)
+			if err != nil {
+				return err
+			}
+			c.developmentHosts = append(c.developmentHosts, host)
+		}
+		return nil
+	}
+}
+
+// checkDevelopmentHost lowercases entry in ASCII and refuses anything but a
+// bare host name or IP literal.
+func checkDevelopmentHost(entry string) (string, error) {
+	if entry == "" {
+		return "", errors.New("basecamp: development HTTP host entry is empty")
+	}
+	host := asciiLower(entry)
+	if net.ParseIP(host) != nil {
+		return host, nil
+	}
+	if strings.HasPrefix(host, ".") || strings.HasSuffix(host, ".") || strings.Contains(host, "..") {
+		return "", fmt.Errorf("basecamp: development HTTP host %q has an empty label", entry)
+	}
+	for i := 0; i < len(host); i++ {
+		b := host[i]
+		if (b >= 'a' && b <= 'z') || (b >= '0' && b <= '9') || b == '-' || b == '_' || b == '.' {
+			continue
+		}
+		return "", fmt.Errorf("basecamp: development HTTP host %q must be a bare host: no scheme, port, path, userinfo or wildcard", entry)
+	}
+	return host, nil
+}
+
+// checkServerURL refuses a base URL that is not https, unless its host is
+// localhost-class (localhost, *.localhost, 127.0.0.1, ::1) or one of the
+// development hosts, which may use plain http.
+func checkServerURL(server string, developmentHosts []string) error {
+	u, err := url.Parse(server)
+	if err != nil {
+		return errors.New("basecamp: base URL is not a valid URL")
+	}
+	switch {
+	case u.Scheme == "https" && u.Host != "":
+		return nil
+	case u.Scheme == "http" && u.Host != "":
+		host := asciiLower(u.Hostname())
+		if isLocalhost(host) || slices.Contains(developmentHosts, host) {
+			return nil
+		}
+	}
+	return errors.New("basecamp: base URL must use https unless its host is localhost or a development host")
+}
+
+// isLocalhost reports whether an ASCII-lowercased host is localhost, a name
+// under .localhost (RFC 6761), or a loopback literal.
+func isLocalhost(host string) bool {
+	return host == "localhost" || host == "127.0.0.1" || host == "::1" ||
+		strings.HasSuffix(host, ".localhost")
+}
+
+// asciiLower lowercases s in ASCII alone.
+func asciiLower(s string) string {
+	b := []byte(s)
+	for i, c := range b {
+		if 'A' <= c && c <= 'Z' {
+			b[i] = c + 'a' - 'A'
+		}
+	}
+	return string(b)
 }
 
 // WithHTTPClient allows overriding the default Doer, which is
@@ -36443,9 +36564,11 @@ func (p *StaticTokenProvider) AccessToken(ctx context.Context) (string, error) {
 
 // AuthTransport is an http.RoundTripper that adds Bearer token authentication.
 //
-// The credential is attached only to requests whose origin (scheme and host)
-// matches Origin. Any other request — including a redirect hop that leaves the
-// API origin, which net/http hands to the transport as a fresh request — is
+// The credential is attached only to requests whose origin (scheme, host and
+// port) matches Origin, and only while every earlier hop of the request's
+// redirect chain stayed on that origin. Any other request — including a
+// redirect hop that leaves the API origin, which net/http hands to the
+// transport as a fresh request, and a later hop that comes back to it — is
 // forwarded without an Authorization header.
 type AuthTransport struct {
 	// TokenProvider supplies access tokens for requests.
@@ -36490,7 +36613,7 @@ func (t *AuthTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	// Clone request to avoid mutating the original
 	req2 := req.Clone(req.Context())
 
-	if t.allowsCredential(req.URL) {
+	if t.allowsCredential(req) {
 		token, err := t.TokenProvider.AccessToken(req.Context())
 		if err != nil {
 			return nil, err
@@ -36510,56 +36633,102 @@ func (t *AuthTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		req2.Header.Set("Accept", "application/json")
 	}
 
-	base := t.Base
-	if base == nil {
-		base = http.DefaultTransport
+	resp, err := locationGuard{Inner: t.Base}.RoundTrip(req2)
+	if resp != nil {
+		// net/http links a hop to the one before it only through
+		// Response.Request, and allowsCredential walks that chain. A Base of
+		// the caller's may leave it nil, or record a request of its own with
+		// another URL or no history; either would hide that the chain had
+		// left the origin. So the request recorded is always the one sent.
+		resp.Request = req2
 	}
-	return base.RoundTrip(req2)
+	return resp, err
 }
 
-func (t *AuthTransport) allowsCredential(target *url.URL) bool {
+// allowsCredential reports whether req may carry the credential: it and every
+// earlier hop of its redirect chain go to the configured origin. Once a chain
+// leaves the origin, a hop that comes back to it goes without the credential
+// too, since its path was chosen off the origin.
+func (t *AuthTransport) allowsCredential(req *http.Request) bool {
 	if t.Origin == nil {
 		return false
 	}
 	origin, err := url.Parse(t.Origin.Origin())
-	return err == nil && sameOrigin(origin, target)
-}
-
-// sameOrigin reports whether two URLs share scheme and host, with a default
-// port treated as absent.
-func sameOrigin(a, b *url.URL) bool {
-	return a.Scheme != "" && strings.EqualFold(a.Scheme, b.Scheme) &&
-		strings.EqualFold(originHost(a), originHost(b))
-}
-
-func originHost(u *url.URL) string {
-	host, port := u.Hostname(), u.Port()
-	defaultPort := port == "" ||
-		(strings.EqualFold(u.Scheme, "https") && port == "443") ||
-		(strings.EqualFold(u.Scheme, "http") && port == "80")
-	if defaultPort {
-		return host
+	if err != nil {
+		return false
 	}
-	return host + ":" + port
+	for hop := req; hop != nil; hop = previousHop(hop) {
+		if !sameOrigin(origin, hop.URL) {
+			return false
+		}
+	}
+	return true
+}
+
+// previousHop returns the request whose redirect produced req, or nil when req
+// is the first of its chain. AuthTransport records it on every response.
+func previousHop(req *http.Request) *http.Request {
+	if req.Response == nil {
+		return nil
+	}
+	return req.Response.Request
+}
+
+// sameOrigin reports whether two URLs share scheme, host and port, with a
+// scheme's default port filled in where none is written. Scheme and host
+// compare case-insensitively in ASCII alone.
+func sameOrigin(a, b *url.URL) bool {
+	return a.Scheme != "" && asciiEqualFold(a.Scheme, b.Scheme) &&
+		asciiEqualFold(originHost(a), originHost(b))
+}
+
+// originHost is u's host and port, joined so an IPv6 literal stays bracketed.
+func originHost(u *url.URL) string {
+	port := u.Port()
+	if port == "" {
+		switch {
+		case asciiEqualFold(u.Scheme, "https"):
+			port = "443"
+		case asciiEqualFold(u.Scheme, "http"):
+			port = "80"
+		}
+	}
+	return net.JoinHostPort(u.Hostname(), port)
+}
+
+// asciiEqualFold reports whether a and b are equal under ASCII case folding.
+// Unlike strings.EqualFold it folds no other letter, so a host spelled with a
+// Unicode lookalike (U+017F for s, U+212A for K) never matches an ASCII one.
+func asciiEqualFold(a, b string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := 0; i < len(a); i++ {
+		x, y := a[i], b[i]
+		if 'A' <= x && x <= 'Z' {
+			x += 'a' - 'A'
+		}
+		if 'A' <= y && y <= 'Z' {
+			y += 'a' - 'A'
+		}
+		if x != y {
+			return false
+		}
+	}
+	return true
 }
 
 // WithAuthTransport returns a ClientOption that configures authentication.
 //
 // A caller-supplied *http.Client keeps its settings: its transport is wrapped,
-// and if it has no CheckRedirect, one that drops Authorization on cross-origin
-// redirects is installed.
+// the SDK's redirect policy runs ahead of its CheckRedirect, and a redirect
+// off the origin is not followed (see policyClient). With no *http.Client, one
+// is built with DefaultTimeout.
 func WithAuthTransport(tokenProvider TokenProvider, userAgent string) ClientOption {
 	return func(c *Client) error {
-		httpClient := &http.Client{}
-		if existing, ok := c.Client.(*http.Client); ok {
-			clone := *existing
-			httpClient = &clone
-		}
+		httpClient := policyClient(c)
 		if httpClient.Transport == nil {
 			httpClient.Transport = http.DefaultTransport
-		}
-		if httpClient.CheckRedirect == nil {
-			httpClient.CheckRedirect = stripAuthorizationAcrossOrigins
 		}
 
 		httpClient.Transport = &AuthTransport{
@@ -36573,13 +36742,68 @@ func WithAuthTransport(tokenProvider TokenProvider, userAgent string) ClientOpti
 	}
 }
 
-// stripAuthorizationAcrossOrigins is the default redirect policy: follow up to
-// 10 redirects of a read, dropping the Authorization header whenever a hop
-// leaves the origin of the initial request. A write's redirect is never
-// followed (SPEC §13 "Redirect Handling"): its 3xx is returned as the answer,
-// since bc3 redirects a recurring schedule entry's PUT to an occurrence, where
-// a resent PUT is a different write and a GET reads back as a false success.
-func stripAuthorizationAcrossOrigins(req *http.Request, via []*http.Request) error {
+// policyClient returns a shallow copy of c's Client when it is an
+// *http.Client, or a new client with DefaultTimeout, with the SDK's redirect
+// policy deciding every hop. c's Client is not changed.
+//
+// A client the SDK built (c.policyClient) follows a read's redirect off the
+// origin, stripped of every credential. A caller's *http.Client does not: its
+// Transport, Jar or CheckRedirect each runs where the strip cannot reach, and
+// may put a credential back on the hop, so under any caller-supplied client a
+// hop that leaves the origin is not followed and its 3xx is the answer, as the
+// hand-written client refuses one under a caller's transport. A client is the
+// SDK's by identity alone: one the caller edits after NewClient is not told
+// apart. A client passed to WithHTTPClient with neither WithAuthTransport nor
+// WithCachingTransport never comes here and is sent on as given, carrying only
+// what the caller's own editors set.
+func policyClient(c *Client) *http.Client {
+	httpClient := &http.Client{Timeout: DefaultTimeout, CheckRedirect: redirectPolicy}
+	if existing, ok := c.Client.(*http.Client); ok {
+		clone := *existing
+		httpClient = &clone
+		if existing != c.policyClient {
+			httpClient.CheckRedirect = callerRedirectPolicy(existing.CheckRedirect)
+		}
+	}
+	c.policyClient = httpClient
+	return httpClient
+}
+
+// callerRedirectPolicy is the redirect policy for a caller's *http.Client:
+// redirectPolicy first, then a refusal of any hop off the origin, then, for a
+// hop still let through, the caller's own CheckRedirect, so a caller's policy
+// can refuse more but cannot take back the SDK's refusals.
+func callerRedirectPolicy(caller func(*http.Request, []*http.Request) error) func(*http.Request, []*http.Request) error {
+	return func(req *http.Request, via []*http.Request) error {
+		if err := redirectPolicy(req, via); err != nil {
+			return err
+		}
+		if !sameOrigin(via[0].URL, req.URL) {
+			return http.ErrUseLastResponse
+		}
+		if caller == nil {
+			return nil
+		}
+		return caller(req, via)
+	}
+}
+
+// crossOriginHeaders are the only headers a redirect hop off the origin keeps:
+// descriptive ones, which carry no credential. Content-Type goes with the body.
+var crossOriginHeaders = map[string]bool{"User-Agent": true, "Accept": true, "Content-Type": true}
+
+// redirectPolicy is the SDK's redirect policy (SPEC §13 "Redirect Handling"),
+// as the hand-written client's: follow up to 10 redirects of a read.
+//
+//   - A write's redirect is never followed: its 3xx is returned as the answer,
+//     since bc3 redirects a recurring schedule entry's PUT to an occurrence,
+//     where a resent PUT is a different write and a GET reads back as a false
+//     success.
+//   - A hop to a scheme other than http(s), from https down to http, or to a
+//     URL carrying userinfo is not followed: its 3xx is the answer.
+//   - Once the chain has left the origin of the initial request, every later
+//     hop, one that comes back included, keeps only crossOriginHeaders.
+func redirectPolicy(req *http.Request, via []*http.Request) error {
 	if m := via[0].Method; m != http.MethodGet && m != http.MethodHead {
 		// On a 307 or 308 net/http has already reopened the body (GetBody)
 		// for the hop it will not send, and returns without closing it.
@@ -36591,10 +36815,74 @@ func stripAuthorizationAcrossOrigins(req *http.Request, via []*http.Request) err
 	if len(via) >= 10 {
 		return fmt.Errorf("stopped after 10 redirects")
 	}
-	if !sameOrigin(via[0].URL, req.URL) {
-		req.Header.Del("Authorization")
+	if req.URL.Scheme != "https" && req.URL.Scheme != "http" ||
+		via[len(via)-1].URL.Scheme == "https" && req.URL.Scheme == "http" {
+		return http.ErrUseLastResponse
+	}
+	// Userinfo in the URL, on any origin: net/http turns it into Basic auth
+	// after this runs, and logs would render it.
+	if req.URL.User != nil {
+		return http.ErrUseLastResponse
+	}
+	for _, hop := range append(via[1:len(via):len(via)], req) {
+		if !sameOrigin(via[0].URL, hop.URL) {
+			hasBody := req.Body != nil && req.Body != http.NoBody
+			for name := range req.Header {
+				canonical := http.CanonicalHeaderKey(name)
+				if !crossOriginHeaders[canonical] || canonical == "Content-Type" && !hasBody {
+					delete(req.Header, name)
+				}
+			}
+			break
+		}
 	}
 	return nil
+}
+
+// locationGuard answers, at the wire, a redirect whose Location net/http cannot
+// parse. http.Client.Do parses the Location of a 301, 302, 303, 307 or 308
+// before any CheckRedirect runs, and on failure discards the response and
+// returns an error quoting the whole header, which may carry a signed URL.
+// The guard removes such a Location, and the body that commonly echoes it, so
+// the client hands the 3xx back as it does any redirect without a Location.
+type locationGuard struct {
+	// Inner is the transport underneath. If nil, http.DefaultTransport is used.
+	Inner http.RoundTripper
+}
+
+// RoundTrip implements http.RoundTripper.
+func (t locationGuard) RoundTrip(req *http.Request) (*http.Response, error) {
+	inner := t.Inner
+	if inner == nil {
+		inner = http.DefaultTransport
+	}
+	resp, err := inner.RoundTrip(req)
+	if err != nil || resp == nil || req.URL == nil {
+		return resp, err
+	}
+	switch resp.StatusCode {
+	case http.StatusMovedPermanently, http.StatusFound, http.StatusSeeOther,
+		http.StatusTemporaryRedirect, http.StatusPermanentRedirect:
+	default:
+		return resp, nil
+	}
+	loc := resp.Header.Get("Location")
+	if loc == "" {
+		return resp, nil
+	}
+	if _, perr := req.URL.Parse(loc); perr == nil {
+		return resp, nil
+	}
+	resp.Header.Del("Location")
+	// Closed unread: a redirect page echoes its Location, and a body that
+	// stalls must not hold the status back from the caller.
+	if resp.Body != nil {
+		_ = resp.Body.Close()
+	}
+	resp.Body = http.NoBody
+	resp.ContentLength = 0
+	resp.Header.Del("Content-Length")
+	return resp, nil
 }
 
 // =============================================================================
@@ -36718,12 +37006,22 @@ func (t *CachingTransport) RoundTrip(req *http.Request) (*http.Response, error) 
 	// Cache successful GET responses with ETag
 	if resp.StatusCode == http.StatusOK {
 		if newETag := resp.Header.Get("ETag"); newETag != "" {
-			// Read and cache the body
-			body, err := io.ReadAll(resp.Body)
-			_ = resp.Body.Close()
+			// Read and cache the body, no more than a typed operation reads:
+			// a larger one is handed on uncached, as the prefix read so far
+			// followed by the rest of the stream, for the parser to refuse.
+			body, err := io.ReadAll(io.LimitReader(resp.Body, MaxResponseBodyBytes+1))
 			if err != nil {
+				_ = resp.Body.Close()
 				return nil, err
 			}
+			if int64(len(body)) > MaxResponseBodyBytes {
+				resp.Body = struct {
+					io.Reader
+					io.Closer
+				}{io.MultiReader(bytes.NewReader(body), resp.Body), resp.Body}
+				return resp, nil
+			}
+			_ = resp.Body.Close()
 			t.Cache.Set(url, newETag, body)
 			// Return response with new body reader
 			resp.Body = io.NopCloser(bytes.NewReader(body))
@@ -36737,14 +37035,8 @@ func (t *CachingTransport) RoundTrip(req *http.Request) (*http.Response, error) 
 func WithCachingTransport(cache ResponseCache) ClientOption {
 	return func(c *Client) error {
 		// Wrap the existing client's transport, keeping the rest of that
-		// client: its CheckRedirect is the redirect policy (WithAuthTransport's
-		// never follows a write's redirect, nor carries Authorization off the
-		// origin), and a fresh client would follow every redirect.
-		httpClient := &http.Client{}
-		if existing, ok := c.Client.(*http.Client); ok {
-			clone := *existing
-			httpClient = &clone
-		}
+		// client, with the SDK's redirect policy around its CheckRedirect.
+		httpClient := policyClient(c)
 		existingTransport := httpClient.Transport
 		if existingTransport == nil {
 			existingTransport = http.DefaultTransport
@@ -36752,7 +37044,7 @@ func WithCachingTransport(cache ResponseCache) ClientOption {
 
 		httpClient.Transport = &CachingTransport{
 			Cache: cache,
-			Base:  existingTransport,
+			Base:  locationGuard{Inner: existingTransport},
 		}
 		c.Client = httpClient
 		return nil
@@ -54633,7 +54925,7 @@ func (c *ClientWithResponses) CompleteTodoAtURLWithResponse(ctx context.Context,
 
 // ParseGetAccountResponse parses an HTTP response from a GetAccountWithResponse call
 func ParseGetAccountResponse(rsp *http.Response) (*GetAccountResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -54677,7 +54969,7 @@ func ParseGetAccountResponse(rsp *http.Response) (*GetAccountResponse, error) {
 
 // ParseRemoveAccountLogoResponse parses an HTTP response from a RemoveAccountLogoWithResponse call
 func ParseRemoveAccountLogoResponse(rsp *http.Response) (*RemoveAccountLogoResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -54723,7 +55015,7 @@ func ParseRemoveAccountLogoResponse(rsp *http.Response) (*RemoveAccountLogoRespo
 
 // ParseUpdateAccountLogoResponse parses an HTTP response from a UpdateAccountLogoWithResponse call
 func ParseUpdateAccountLogoResponse(rsp *http.Response) (*UpdateAccountLogoResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -54775,7 +55067,7 @@ func ParseUpdateAccountLogoResponse(rsp *http.Response) (*UpdateAccountLogoRespo
 
 // ParseUpdateAccountNameResponse parses an HTTP response from a UpdateAccountNameWithResponse call
 func ParseUpdateAccountNameResponse(rsp *http.Response) (*UpdateAccountNameResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -54831,7 +55123,7 @@ func ParseUpdateAccountNameResponse(rsp *http.Response) (*UpdateAccountNameRespo
 
 // ParseCreateAttachmentResponse parses an HTTP response from a CreateAttachmentWithResponse call
 func ParseCreateAttachmentResponse(rsp *http.Response) (*CreateAttachmentResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -54893,7 +55185,7 @@ func ParseCreateAttachmentResponse(rsp *http.Response) (*CreateAttachmentRespons
 
 // ParseCreateDirectUploadResponse parses an HTTP response from a CreateDirectUploadWithResponse call
 func ParseCreateDirectUploadResponse(rsp *http.Response) (*CreateDirectUploadResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -54961,7 +55253,7 @@ func ParseCreateDirectUploadResponse(rsp *http.Response) (*CreateDirectUploadRes
 
 // ParseUploadDirectUploadResponse parses an HTTP response from a UploadDirectUploadWithResponse call
 func ParseUploadDirectUploadResponse(rsp *http.Response) (*UploadDirectUploadResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -55013,7 +55305,7 @@ func ParseUploadDirectUploadResponse(rsp *http.Response) (*UploadDirectUploadRes
 
 // ParseListProjectAutocompletablesResponse parses an HTTP response from a ListProjectAutocompletablesWithResponse call
 func ParseListProjectAutocompletablesResponse(rsp *http.Response) (*ListProjectAutocompletablesResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -55069,7 +55361,7 @@ func ParseListProjectAutocompletablesResponse(rsp *http.Response) (*ListProjectA
 
 // ParseListPingAutocompletablesResponse parses an HTTP response from a ListPingAutocompletablesWithResponse call
 func ParseListPingAutocompletablesResponse(rsp *http.Response) (*ListPingAutocompletablesResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -55119,7 +55411,7 @@ func ParseListPingAutocompletablesResponse(rsp *http.Response) (*ListPingAutocom
 
 // ParseDeleteBoostResponse parses an HTTP response from a DeleteBoostWithResponse call
 func ParseDeleteBoostResponse(rsp *http.Response) (*DeleteBoostResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -55165,7 +55457,7 @@ func ParseDeleteBoostResponse(rsp *http.Response) (*DeleteBoostResponse, error) 
 
 // ParseGetBoostResponse parses an HTTP response from a GetBoostWithResponse call
 func ParseGetBoostResponse(rsp *http.Response) (*GetBoostResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -55215,7 +55507,7 @@ func ParseGetBoostResponse(rsp *http.Response) (*GetBoostResponse, error) {
 
 // ParseUpdateBoostResponse parses an HTTP response from a UpdateBoostWithResponse call
 func ParseUpdateBoostResponse(rsp *http.Response) (*UpdateBoostResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -55268,7 +55560,7 @@ func ParseUpdateBoostResponse(rsp *http.Response) (*UpdateBoostResponse, error) 
 
 // ParseSetCardColumnColorResponse parses an HTTP response from a SetCardColumnColorWithResponse call
 func ParseSetCardColumnColorResponse(rsp *http.Response) (*SetCardColumnColorResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -55330,7 +55622,7 @@ func ParseSetCardColumnColorResponse(rsp *http.Response) (*SetCardColumnColorRes
 
 // ParseDisableCardColumnOnHoldResponse parses an HTTP response from a DisableCardColumnOnHoldWithResponse call
 func ParseDisableCardColumnOnHoldResponse(rsp *http.Response) (*DisableCardColumnOnHoldResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -55386,7 +55678,7 @@ func ParseDisableCardColumnOnHoldResponse(rsp *http.Response) (*DisableCardColum
 
 // ParseEnableCardColumnOnHoldResponse parses an HTTP response from a EnableCardColumnOnHoldWithResponse call
 func ParseEnableCardColumnOnHoldResponse(rsp *http.Response) (*EnableCardColumnOnHoldResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -55442,7 +55734,7 @@ func ParseEnableCardColumnOnHoldResponse(rsp *http.Response) (*EnableCardColumnO
 
 // ParseDeleteWormholeResponse parses an HTTP response from a DeleteWormholeWithResponse call
 func ParseDeleteWormholeResponse(rsp *http.Response) (*DeleteWormholeResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -55494,7 +55786,7 @@ func ParseDeleteWormholeResponse(rsp *http.Response) (*DeleteWormholeResponse, e
 
 // ParseUpdateWormholeResponse parses an HTTP response from a UpdateWormholeWithResponse call
 func ParseUpdateWormholeResponse(rsp *http.Response) (*UpdateWormholeResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -55544,7 +55836,7 @@ func ParseUpdateWormholeResponse(rsp *http.Response) (*UpdateWormholeResponse, e
 
 // ParseCreateWormholeResponse parses an HTTP response from a CreateWormholeWithResponse call
 func ParseCreateWormholeResponse(rsp *http.Response) (*CreateWormholeResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -55606,7 +55898,7 @@ func ParseCreateWormholeResponse(rsp *http.Response) (*CreateWormholeResponse, e
 
 // ParseListMessageTypesResponse parses an HTTP response from a ListMessageTypesWithResponse call
 func ParseListMessageTypesResponse(rsp *http.Response) (*ListMessageTypesResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -55656,7 +55948,7 @@ func ParseListMessageTypesResponse(rsp *http.Response) (*ListMessageTypesRespons
 
 // ParseCreateMessageTypeResponse parses an HTTP response from a CreateMessageTypeWithResponse call
 func ParseCreateMessageTypeResponse(rsp *http.Response) (*CreateMessageTypeResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -55712,7 +56004,7 @@ func ParseCreateMessageTypeResponse(rsp *http.Response) (*CreateMessageTypeRespo
 
 // ParseDeleteMessageTypeResponse parses an HTTP response from a DeleteMessageTypeWithResponse call
 func ParseDeleteMessageTypeResponse(rsp *http.Response) (*DeleteMessageTypeResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -55758,7 +56050,7 @@ func ParseDeleteMessageTypeResponse(rsp *http.Response) (*DeleteMessageTypeRespo
 
 // ParseGetMessageTypeResponse parses an HTTP response from a GetMessageTypeWithResponse call
 func ParseGetMessageTypeResponse(rsp *http.Response) (*GetMessageTypeResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -55808,7 +56100,7 @@ func ParseGetMessageTypeResponse(rsp *http.Response) (*GetMessageTypeResponse, e
 
 // ParseUpdateMessageTypeResponse parses an HTTP response from a UpdateMessageTypeWithResponse call
 func ParseUpdateMessageTypeResponse(rsp *http.Response) (*UpdateMessageTypeResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -55864,7 +56156,7 @@ func ParseUpdateMessageTypeResponse(rsp *http.Response) (*UpdateMessageTypeRespo
 
 // ParseListChatbotsResponse parses an HTTP response from a ListChatbotsWithResponse call
 func ParseListChatbotsResponse(rsp *http.Response) (*ListChatbotsResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -55914,7 +56206,7 @@ func ParseListChatbotsResponse(rsp *http.Response) (*ListChatbotsResponse, error
 
 // ParseCreateChatbotResponse parses an HTTP response from a CreateChatbotWithResponse call
 func ParseCreateChatbotResponse(rsp *http.Response) (*CreateChatbotResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -55970,7 +56262,7 @@ func ParseCreateChatbotResponse(rsp *http.Response) (*CreateChatbotResponse, err
 
 // ParseDeleteChatbotResponse parses an HTTP response from a DeleteChatbotWithResponse call
 func ParseDeleteChatbotResponse(rsp *http.Response) (*DeleteChatbotResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -56016,7 +56308,7 @@ func ParseDeleteChatbotResponse(rsp *http.Response) (*DeleteChatbotResponse, err
 
 // ParseGetChatbotResponse parses an HTTP response from a GetChatbotWithResponse call
 func ParseGetChatbotResponse(rsp *http.Response) (*GetChatbotResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -56066,7 +56358,7 @@ func ParseGetChatbotResponse(rsp *http.Response) (*GetChatbotResponse, error) {
 
 // ParseUpdateChatbotResponse parses an HTTP response from a UpdateChatbotWithResponse call
 func ParseUpdateChatbotResponse(rsp *http.Response) (*UpdateChatbotResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -56122,7 +56414,7 @@ func ParseUpdateChatbotResponse(rsp *http.Response) (*UpdateChatbotResponse, err
 
 // ParseListClientApprovalsResponse parses an HTTP response from a ListClientApprovalsWithResponse call
 func ParseListClientApprovalsResponse(rsp *http.Response) (*ListClientApprovalsResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -56172,7 +56464,7 @@ func ParseListClientApprovalsResponse(rsp *http.Response) (*ListClientApprovalsR
 
 // ParseListClientCorrespondencesResponse parses an HTTP response from a ListClientCorrespondencesWithResponse call
 func ParseListClientCorrespondencesResponse(rsp *http.Response) (*ListClientCorrespondencesResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -56222,7 +56514,7 @@ func ParseListClientCorrespondencesResponse(rsp *http.Response) (*ListClientCorr
 
 // ParseListClientRepliesResponse parses an HTTP response from a ListClientRepliesWithResponse call
 func ParseListClientRepliesResponse(rsp *http.Response) (*ListClientRepliesResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -56272,7 +56564,7 @@ func ParseListClientRepliesResponse(rsp *http.Response) (*ListClientRepliesRespo
 
 // ParseGetClientReplyResponse parses an HTTP response from a GetClientReplyWithResponse call
 func ParseGetClientReplyResponse(rsp *http.Response) (*GetClientReplyResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -56322,7 +56614,7 @@ func ParseGetClientReplyResponse(rsp *http.Response) (*GetClientReplyResponse, e
 
 // ParseListDoorsResponse parses an HTTP response from a ListDoorsWithResponse call
 func ParseListDoorsResponse(rsp *http.Response) (*ListDoorsResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -56378,7 +56670,7 @@ func ParseListDoorsResponse(rsp *http.Response) (*ListDoorsResponse, error) {
 
 // ParseCreateDoorResponse parses an HTTP response from a CreateDoorWithResponse call
 func ParseCreateDoorResponse(rsp *http.Response) (*CreateDoorResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -56440,7 +56732,7 @@ func ParseCreateDoorResponse(rsp *http.Response) (*CreateDoorResponse, error) {
 
 // ParseCreateToolResponse parses an HTTP response from a CreateToolWithResponse call
 func ParseCreateToolResponse(rsp *http.Response) (*CreateToolResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -56496,7 +56788,7 @@ func ParseCreateToolResponse(rsp *http.Response) (*CreateToolResponse, error) {
 
 // ParseCreateTemplatificationResponse parses an HTTP response from a CreateTemplatificationWithResponse call
 func ParseCreateTemplatificationResponse(rsp *http.Response) (*CreateTemplatificationResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -56558,7 +56850,7 @@ func ParseCreateTemplatificationResponse(rsp *http.Response) (*CreateTemplatific
 
 // ParseGetTemplatificationResponse parses an HTTP response from a GetTemplatificationWithResponse call
 func ParseGetTemplatificationResponse(rsp *http.Response) (*GetTemplatificationResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -56614,7 +56906,7 @@ func ParseGetTemplatificationResponse(rsp *http.Response) (*GetTemplatificationR
 
 // ParseUnstarBucketResponse parses an HTTP response from a UnstarBucketWithResponse call
 func ParseUnstarBucketResponse(rsp *http.Response) (*UnstarBucketResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -56666,7 +56958,7 @@ func ParseUnstarBucketResponse(rsp *http.Response) (*UnstarBucketResponse, error
 
 // ParseStarBucketResponse parses an HTTP response from a StarBucketWithResponse call
 func ParseStarBucketResponse(rsp *http.Response) (*StarBucketResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -56718,7 +57010,7 @@ func ParseStarBucketResponse(rsp *http.Response) (*StarBucketResponse, error) {
 
 // ParseUpdateTodolistGroupResponse parses an HTTP response from a UpdateTodolistGroupWithResponse call
 func ParseUpdateTodolistGroupResponse(rsp *http.Response) (*UpdateTodolistGroupResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -56780,7 +57072,7 @@ func ParseUpdateTodolistGroupResponse(rsp *http.Response) (*UpdateTodolistGroupR
 
 // ParseListTodosetTodosResponse parses an HTTP response from a ListTodosetTodosWithResponse call
 func ParseListTodosetTodosResponse(rsp *http.Response) (*ListTodosetTodosResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -56836,7 +57128,7 @@ func ParseListTodosetTodosResponse(rsp *http.Response) (*ListTodosetTodosRespons
 
 // ParseCreateTodosetTodoResponse parses an HTTP response from a CreateTodosetTodoWithResponse call
 func ParseCreateTodosetTodoResponse(rsp *http.Response) (*CreateTodosetTodoResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -56892,7 +57184,7 @@ func ParseCreateTodosetTodoResponse(rsp *http.Response) (*CreateTodosetTodoRespo
 
 // ParseCreateCloudFileResponse parses an HTTP response from a CreateCloudFileWithResponse call
 func ParseCreateCloudFileResponse(rsp *http.Response) (*CreateCloudFileResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -56948,7 +57240,7 @@ func ParseCreateCloudFileResponse(rsp *http.Response) (*CreateCloudFileResponse,
 
 // ParseCreateGoogleDocumentResponse parses an HTTP response from a CreateGoogleDocumentWithResponse call
 func ParseCreateGoogleDocumentResponse(rsp *http.Response) (*CreateGoogleDocumentResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -57004,7 +57296,7 @@ func ParseCreateGoogleDocumentResponse(rsp *http.Response) (*CreateGoogleDocumen
 
 // ParseListWebhooksResponse parses an HTTP response from a ListWebhooksWithResponse call
 func ParseListWebhooksResponse(rsp *http.Response) (*ListWebhooksResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -57054,7 +57346,7 @@ func ParseListWebhooksResponse(rsp *http.Response) (*ListWebhooksResponse, error
 
 // ParseCreateWebhookResponse parses an HTTP response from a CreateWebhookWithResponse call
 func ParseCreateWebhookResponse(rsp *http.Response) (*CreateWebhookResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -57116,7 +57408,7 @@ func ParseCreateWebhookResponse(rsp *http.Response) (*CreateWebhookResponse, err
 
 // ParseJoinProjectResponse parses an HTTP response from a JoinProjectWithResponse call
 func ParseJoinProjectResponse(rsp *http.Response) (*JoinProjectResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -57168,7 +57460,7 @@ func ParseJoinProjectResponse(rsp *http.Response) (*JoinProjectResponse, error) 
 
 // ParseGetCalendarResponse parses an HTTP response from a GetCalendarWithResponse call
 func ParseGetCalendarResponse(rsp *http.Response) (*GetCalendarResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -57224,7 +57516,7 @@ func ParseGetCalendarResponse(rsp *http.Response) (*GetCalendarResponse, error) 
 
 // ParseUpdateCalendarResponse parses an HTTP response from a UpdateCalendarWithResponse call
 func ParseUpdateCalendarResponse(rsp *http.Response) (*UpdateCalendarResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -57286,7 +57578,7 @@ func ParseUpdateCalendarResponse(rsp *http.Response) (*UpdateCalendarResponse, e
 
 // ParseGetCardResponse parses an HTTP response from a GetCardWithResponse call
 func ParseGetCardResponse(rsp *http.Response) (*GetCardResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -57336,7 +57628,7 @@ func ParseGetCardResponse(rsp *http.Response) (*GetCardResponse, error) {
 
 // ParseUpdateCardResponse parses an HTTP response from a UpdateCardWithResponse call
 func ParseUpdateCardResponse(rsp *http.Response) (*UpdateCardResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -57392,7 +57684,7 @@ func ParseUpdateCardResponse(rsp *http.Response) (*UpdateCardResponse, error) {
 
 // ParseAssignCardResponse parses an HTTP response from a AssignCardWithResponse call
 func ParseAssignCardResponse(rsp *http.Response) (*AssignCardResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -57448,7 +57740,7 @@ func ParseAssignCardResponse(rsp *http.Response) (*AssignCardResponse, error) {
 
 // ParseMoveCardResponse parses an HTTP response from a MoveCardWithResponse call
 func ParseMoveCardResponse(rsp *http.Response) (*MoveCardResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -57500,7 +57792,7 @@ func ParseMoveCardResponse(rsp *http.Response) (*MoveCardResponse, error) {
 
 // ParseRepositionCardStepResponse parses an HTTP response from a RepositionCardStepWithResponse call
 func ParseRepositionCardStepResponse(rsp *http.Response) (*RepositionCardStepResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -57552,7 +57844,7 @@ func ParseRepositionCardStepResponse(rsp *http.Response) (*RepositionCardStepRes
 
 // ParseCreateCardStepResponse parses an HTTP response from a CreateCardStepWithResponse call
 func ParseCreateCardStepResponse(rsp *http.Response) (*CreateCardStepResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -57608,7 +57900,7 @@ func ParseCreateCardStepResponse(rsp *http.Response) (*CreateCardStepResponse, e
 
 // ParseGetCardColumnResponse parses an HTTP response from a GetCardColumnWithResponse call
 func ParseGetCardColumnResponse(rsp *http.Response) (*GetCardColumnResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -57658,7 +57950,7 @@ func ParseGetCardColumnResponse(rsp *http.Response) (*GetCardColumnResponse, err
 
 // ParseUpdateCardColumnResponse parses an HTTP response from a UpdateCardColumnWithResponse call
 func ParseUpdateCardColumnResponse(rsp *http.Response) (*UpdateCardColumnResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -57714,7 +58006,7 @@ func ParseUpdateCardColumnResponse(rsp *http.Response) (*UpdateCardColumnRespons
 
 // ParseListCardsResponse parses an HTTP response from a ListCardsWithResponse call
 func ParseListCardsResponse(rsp *http.Response) (*ListCardsResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -57764,7 +58056,7 @@ func ParseListCardsResponse(rsp *http.Response) (*ListCardsResponse, error) {
 
 // ParseCreateCardResponse parses an HTTP response from a CreateCardWithResponse call
 func ParseCreateCardResponse(rsp *http.Response) (*CreateCardResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -57820,7 +58112,7 @@ func ParseCreateCardResponse(rsp *http.Response) (*CreateCardResponse, error) {
 
 // ParseUnsubscribeFromCardColumnResponse parses an HTTP response from a UnsubscribeFromCardColumnWithResponse call
 func ParseUnsubscribeFromCardColumnResponse(rsp *http.Response) (*UnsubscribeFromCardColumnResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -57866,7 +58158,7 @@ func ParseUnsubscribeFromCardColumnResponse(rsp *http.Response) (*UnsubscribeFro
 
 // ParseSubscribeToCardColumnResponse parses an HTTP response from a SubscribeToCardColumnWithResponse call
 func ParseSubscribeToCardColumnResponse(rsp *http.Response) (*SubscribeToCardColumnResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -57918,7 +58210,7 @@ func ParseSubscribeToCardColumnResponse(rsp *http.Response) (*SubscribeToCardCol
 
 // ParseGetCardStepResponse parses an HTTP response from a GetCardStepWithResponse call
 func ParseGetCardStepResponse(rsp *http.Response) (*GetCardStepResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -57968,7 +58260,7 @@ func ParseGetCardStepResponse(rsp *http.Response) (*GetCardStepResponse, error) 
 
 // ParseUpdateCardStepResponse parses an HTTP response from a UpdateCardStepWithResponse call
 func ParseUpdateCardStepResponse(rsp *http.Response) (*UpdateCardStepResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -58024,7 +58316,7 @@ func ParseUpdateCardStepResponse(rsp *http.Response) (*UpdateCardStepResponse, e
 
 // ParseSetCardStepCompletionResponse parses an HTTP response from a SetCardStepCompletionWithResponse call
 func ParseSetCardStepCompletionResponse(rsp *http.Response) (*SetCardStepCompletionResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -58080,7 +58372,7 @@ func ParseSetCardStepCompletionResponse(rsp *http.Response) (*SetCardStepComplet
 
 // ParseGetCardTableResponse parses an HTTP response from a GetCardTableWithResponse call
 func ParseGetCardTableResponse(rsp *http.Response) (*GetCardTableResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -58130,7 +58422,7 @@ func ParseGetCardTableResponse(rsp *http.Response) (*GetCardTableResponse, error
 
 // ParseCreateCardColumnResponse parses an HTTP response from a CreateCardColumnWithResponse call
 func ParseCreateCardColumnResponse(rsp *http.Response) (*CreateCardColumnResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -58186,7 +58478,7 @@ func ParseCreateCardColumnResponse(rsp *http.Response) (*CreateCardColumnRespons
 
 // ParseMoveCardColumnResponse parses an HTTP response from a MoveCardColumnWithResponse call
 func ParseMoveCardColumnResponse(rsp *http.Response) (*MoveCardColumnResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -58238,7 +58530,7 @@ func ParseMoveCardColumnResponse(rsp *http.Response) (*MoveCardColumnResponse, e
 
 // ParseGetEverythingCompletedCardsResponse parses an HTTP response from a GetEverythingCompletedCardsWithResponse call
 func ParseGetEverythingCompletedCardsResponse(rsp *http.Response) (*GetEverythingCompletedCardsResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -58288,7 +58580,7 @@ func ParseGetEverythingCompletedCardsResponse(rsp *http.Response) (*GetEverythin
 
 // ParseGetEverythingNoDueDateCardsResponse parses an HTTP response from a GetEverythingNoDueDateCardsWithResponse call
 func ParseGetEverythingNoDueDateCardsResponse(rsp *http.Response) (*GetEverythingNoDueDateCardsResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -58338,7 +58630,7 @@ func ParseGetEverythingNoDueDateCardsResponse(rsp *http.Response) (*GetEverythin
 
 // ParseGetEverythingNotNowCardsResponse parses an HTTP response from a GetEverythingNotNowCardsWithResponse call
 func ParseGetEverythingNotNowCardsResponse(rsp *http.Response) (*GetEverythingNotNowCardsResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -58388,7 +58680,7 @@ func ParseGetEverythingNotNowCardsResponse(rsp *http.Response) (*GetEverythingNo
 
 // ParseGetEverythingOpenCardsResponse parses an HTTP response from a GetEverythingOpenCardsWithResponse call
 func ParseGetEverythingOpenCardsResponse(rsp *http.Response) (*GetEverythingOpenCardsResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -58438,7 +58730,7 @@ func ParseGetEverythingOpenCardsResponse(rsp *http.Response) (*GetEverythingOpen
 
 // ParseGetEverythingOverdueCardsResponse parses an HTTP response from a GetEverythingOverdueCardsWithResponse call
 func ParseGetEverythingOverdueCardsResponse(rsp *http.Response) (*GetEverythingOverdueCardsResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -58488,7 +58780,7 @@ func ParseGetEverythingOverdueCardsResponse(rsp *http.Response) (*GetEverythingO
 
 // ParseGetEverythingUnassignedCardsResponse parses an HTTP response from a GetEverythingUnassignedCardsWithResponse call
 func ParseGetEverythingUnassignedCardsResponse(rsp *http.Response) (*GetEverythingUnassignedCardsResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -58538,7 +58830,7 @@ func ParseGetEverythingUnassignedCardsResponse(rsp *http.Response) (*GetEverythi
 
 // ParseListCampfiresResponse parses an HTTP response from a ListCampfiresWithResponse call
 func ParseListCampfiresResponse(rsp *http.Response) (*ListCampfiresResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -58588,7 +58880,7 @@ func ParseListCampfiresResponse(rsp *http.Response) (*ListCampfiresResponse, err
 
 // ParseGetCampfireResponse parses an HTTP response from a GetCampfireWithResponse call
 func ParseGetCampfireResponse(rsp *http.Response) (*GetCampfireResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -58638,7 +58930,7 @@ func ParseGetCampfireResponse(rsp *http.Response) (*GetCampfireResponse, error) 
 
 // ParseListCampfireLinesResponse parses an HTTP response from a ListCampfireLinesWithResponse call
 func ParseListCampfireLinesResponse(rsp *http.Response) (*ListCampfireLinesResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -58688,7 +58980,7 @@ func ParseListCampfireLinesResponse(rsp *http.Response) (*ListCampfireLinesRespo
 
 // ParseCreateCampfireLineResponse parses an HTTP response from a CreateCampfireLineWithResponse call
 func ParseCreateCampfireLineResponse(rsp *http.Response) (*CreateCampfireLineResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -58744,7 +59036,7 @@ func ParseCreateCampfireLineResponse(rsp *http.Response) (*CreateCampfireLineRes
 
 // ParseDeleteCampfireLineResponse parses an HTTP response from a DeleteCampfireLineWithResponse call
 func ParseDeleteCampfireLineResponse(rsp *http.Response) (*DeleteCampfireLineResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -58790,7 +59082,7 @@ func ParseDeleteCampfireLineResponse(rsp *http.Response) (*DeleteCampfireLineRes
 
 // ParseGetCampfireLineResponse parses an HTTP response from a GetCampfireLineWithResponse call
 func ParseGetCampfireLineResponse(rsp *http.Response) (*GetCampfireLineResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -58840,7 +59132,7 @@ func ParseGetCampfireLineResponse(rsp *http.Response) (*GetCampfireLineResponse,
 
 // ParseUpdateCampfireLineResponse parses an HTTP response from a UpdateCampfireLineWithResponse call
 func ParseUpdateCampfireLineResponse(rsp *http.Response) (*UpdateCampfireLineResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -58902,7 +59194,7 @@ func ParseUpdateCampfireLineResponse(rsp *http.Response) (*UpdateCampfireLineRes
 
 // ParseListCampfireUploadsResponse parses an HTTP response from a ListCampfireUploadsWithResponse call
 func ParseListCampfireUploadsResponse(rsp *http.Response) (*ListCampfireUploadsResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -58952,7 +59244,7 @@ func ParseListCampfireUploadsResponse(rsp *http.Response) (*ListCampfireUploadsR
 
 // ParseCreateCampfireUploadResponse parses an HTTP response from a CreateCampfireUploadWithResponse call
 func ParseCreateCampfireUploadResponse(rsp *http.Response) (*CreateCampfireUploadResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -59014,7 +59306,7 @@ func ParseCreateCampfireUploadResponse(rsp *http.Response) (*CreateCampfireUploa
 
 // ParseGetEverythingCheckinsResponse parses an HTTP response from a GetEverythingCheckinsWithResponse call
 func ParseGetEverythingCheckinsResponse(rsp *http.Response) (*GetEverythingCheckinsResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -59064,7 +59356,7 @@ func ParseGetEverythingCheckinsResponse(rsp *http.Response) (*GetEverythingCheck
 
 // ParseListPingsResponse parses an HTTP response from a ListPingsWithResponse call
 func ParseListPingsResponse(rsp *http.Response) (*ListPingsResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -59114,7 +59406,7 @@ func ParseListPingsResponse(rsp *http.Response) (*ListPingsResponse, error) {
 
 // ParseCreatePingResponse parses an HTTP response from a CreatePingWithResponse call
 func ParseCreatePingResponse(rsp *http.Response) (*CreatePingResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -59167,7 +59459,7 @@ func ParseCreatePingResponse(rsp *http.Response) (*CreatePingResponse, error) {
 
 // ParseListPingablePeopleResponse parses an HTTP response from a ListPingablePeopleWithResponse call
 func ParseListPingablePeopleResponse(rsp *http.Response) (*ListPingablePeopleResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -59217,7 +59509,7 @@ func ParseListPingablePeopleResponse(rsp *http.Response) (*ListPingablePeopleRes
 
 // ParseGetPingResponse parses an HTTP response from a GetPingWithResponse call
 func ParseGetPingResponse(rsp *http.Response) (*GetPingResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -59273,7 +59565,7 @@ func ParseGetPingResponse(rsp *http.Response) (*GetPingResponse, error) {
 
 // ParseGetClientApprovalResponse parses an HTTP response from a GetClientApprovalWithResponse call
 func ParseGetClientApprovalResponse(rsp *http.Response) (*GetClientApprovalResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -59323,7 +59615,7 @@ func ParseGetClientApprovalResponse(rsp *http.Response) (*GetClientApprovalRespo
 
 // ParseGetClientCorrespondenceResponse parses an HTTP response from a GetClientCorrespondenceWithResponse call
 func ParseGetClientCorrespondenceResponse(rsp *http.Response) (*GetClientCorrespondenceResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -59373,7 +59665,7 @@ func ParseGetClientCorrespondenceResponse(rsp *http.Response) (*GetClientCorresp
 
 // ParseGetCloudFileResponse parses an HTTP response from a GetCloudFileWithResponse call
 func ParseGetCloudFileResponse(rsp *http.Response) (*GetCloudFileResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -59423,7 +59715,7 @@ func ParseGetCloudFileResponse(rsp *http.Response) (*GetCloudFileResponse, error
 
 // ParseUpdateCloudFileResponse parses an HTTP response from a UpdateCloudFileWithResponse call
 func ParseUpdateCloudFileResponse(rsp *http.Response) (*UpdateCloudFileResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -59479,7 +59771,7 @@ func ParseUpdateCloudFileResponse(rsp *http.Response) (*UpdateCloudFileResponse,
 
 // ParseGetEverythingCommentsResponse parses an HTTP response from a GetEverythingCommentsWithResponse call
 func ParseGetEverythingCommentsResponse(rsp *http.Response) (*GetEverythingCommentsResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -59529,7 +59821,7 @@ func ParseGetEverythingCommentsResponse(rsp *http.Response) (*GetEverythingComme
 
 // ParseGetCommentResponse parses an HTTP response from a GetCommentWithResponse call
 func ParseGetCommentResponse(rsp *http.Response) (*GetCommentResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -59579,7 +59871,7 @@ func ParseGetCommentResponse(rsp *http.Response) (*GetCommentResponse, error) {
 
 // ParseUpdateCommentResponse parses an HTTP response from a UpdateCommentWithResponse call
 func ParseUpdateCommentResponse(rsp *http.Response) (*UpdateCommentResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -59635,7 +59927,7 @@ func ParseUpdateCommentResponse(rsp *http.Response) (*UpdateCommentResponse, err
 
 // ParseDeleteDoorResponse parses an HTTP response from a DeleteDoorWithResponse call
 func ParseDeleteDoorResponse(rsp *http.Response) (*DeleteDoorResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -59687,7 +59979,7 @@ func ParseDeleteDoorResponse(rsp *http.Response) (*DeleteDoorResponse, error) {
 
 // ParseGetDoorResponse parses an HTTP response from a GetDoorWithResponse call
 func ParseGetDoorResponse(rsp *http.Response) (*GetDoorResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -59737,7 +60029,7 @@ func ParseGetDoorResponse(rsp *http.Response) (*GetDoorResponse, error) {
 
 // ParseUpdateDoorResponse parses an HTTP response from a UpdateDoorWithResponse call
 func ParseUpdateDoorResponse(rsp *http.Response) (*UpdateDoorResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -59799,7 +60091,7 @@ func ParseUpdateDoorResponse(rsp *http.Response) (*UpdateDoorResponse, error) {
 
 // ParseDeleteToolResponse parses an HTTP response from a DeleteToolWithResponse call
 func ParseDeleteToolResponse(rsp *http.Response) (*DeleteToolResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -59845,7 +60137,7 @@ func ParseDeleteToolResponse(rsp *http.Response) (*DeleteToolResponse, error) {
 
 // ParseGetToolResponse parses an HTTP response from a GetToolWithResponse call
 func ParseGetToolResponse(rsp *http.Response) (*GetToolResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -59895,7 +60187,7 @@ func ParseGetToolResponse(rsp *http.Response) (*GetToolResponse, error) {
 
 // ParseUpdateToolResponse parses an HTTP response from a UpdateToolWithResponse call
 func ParseUpdateToolResponse(rsp *http.Response) (*UpdateToolResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -59951,7 +60243,7 @@ func ParseUpdateToolResponse(rsp *http.Response) (*UpdateToolResponse, error) {
 
 // ParseGetDocumentResponse parses an HTTP response from a GetDocumentWithResponse call
 func ParseGetDocumentResponse(rsp *http.Response) (*GetDocumentResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -60001,7 +60293,7 @@ func ParseGetDocumentResponse(rsp *http.Response) (*GetDocumentResponse, error) 
 
 // ParseReplaceDocumentResponse parses an HTTP response from a ReplaceDocumentWithResponse call
 func ParseReplaceDocumentResponse(rsp *http.Response) (*ReplaceDocumentResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -60057,7 +60349,7 @@ func ParseReplaceDocumentResponse(rsp *http.Response) (*ReplaceDocumentResponse,
 
 // ParseCreateEmbedResponse parses an HTTP response from a CreateEmbedWithResponse call
 func ParseCreateEmbedResponse(rsp *http.Response) (*CreateEmbedResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -60119,7 +60411,7 @@ func ParseCreateEmbedResponse(rsp *http.Response) (*CreateEmbedResponse, error) 
 
 // ParseGetEmbedResponse parses an HTTP response from a GetEmbedWithResponse call
 func ParseGetEmbedResponse(rsp *http.Response) (*GetEmbedResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -60175,7 +60467,7 @@ func ParseGetEmbedResponse(rsp *http.Response) (*GetEmbedResponse, error) {
 
 // ParsePollEventsResponse parses an HTTP response from a PollEventsWithResponse call
 func ParsePollEventsResponse(rsp *http.Response) (*PollEventsResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -60243,7 +60535,7 @@ func ParsePollEventsResponse(rsp *http.Response) (*PollEventsResponse, error) {
 
 // ParseCreateStreamTicketResponse parses an HTTP response from a CreateStreamTicketWithResponse call
 func ParseCreateStreamTicketResponse(rsp *http.Response) (*CreateStreamTicketResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -60293,7 +60585,7 @@ func ParseCreateStreamTicketResponse(rsp *http.Response) (*CreateStreamTicketRes
 
 // ParseGetEverythingFilesResponse parses an HTTP response from a GetEverythingFilesWithResponse call
 func ParseGetEverythingFilesResponse(rsp *http.Response) (*GetEverythingFilesResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -60343,7 +60635,7 @@ func ParseGetEverythingFilesResponse(rsp *http.Response) (*GetEverythingFilesRes
 
 // ParseGetFilingResponse parses an HTTP response from a GetFilingWithResponse call
 func ParseGetFilingResponse(rsp *http.Response) (*GetFilingResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -60399,7 +60691,7 @@ func ParseGetFilingResponse(rsp *http.Response) (*GetFilingResponse, error) {
 
 // ParseGetEverythingForwardsResponse parses an HTTP response from a GetEverythingForwardsWithResponse call
 func ParseGetEverythingForwardsResponse(rsp *http.Response) (*GetEverythingForwardsResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -60449,7 +60741,7 @@ func ParseGetEverythingForwardsResponse(rsp *http.Response) (*GetEverythingForwa
 
 // ParseDestroyGaugeNeedleResponse parses an HTTP response from a DestroyGaugeNeedleWithResponse call
 func ParseDestroyGaugeNeedleResponse(rsp *http.Response) (*DestroyGaugeNeedleResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -60501,7 +60793,7 @@ func ParseDestroyGaugeNeedleResponse(rsp *http.Response) (*DestroyGaugeNeedleRes
 
 // ParseGetGaugeNeedleResponse parses an HTTP response from a GetGaugeNeedleWithResponse call
 func ParseGetGaugeNeedleResponse(rsp *http.Response) (*GetGaugeNeedleResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -60551,7 +60843,7 @@ func ParseGetGaugeNeedleResponse(rsp *http.Response) (*GetGaugeNeedleResponse, e
 
 // ParseUpdateGaugeNeedleResponse parses an HTTP response from a UpdateGaugeNeedleWithResponse call
 func ParseUpdateGaugeNeedleResponse(rsp *http.Response) (*UpdateGaugeNeedleResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -60613,7 +60905,7 @@ func ParseUpdateGaugeNeedleResponse(rsp *http.Response) (*UpdateGaugeNeedleRespo
 
 // ParseGetGoogleDocumentResponse parses an HTTP response from a GetGoogleDocumentWithResponse call
 func ParseGetGoogleDocumentResponse(rsp *http.Response) (*GetGoogleDocumentResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -60663,7 +60955,7 @@ func ParseGetGoogleDocumentResponse(rsp *http.Response) (*GetGoogleDocumentRespo
 
 // ParseUpdateGoogleDocumentResponse parses an HTTP response from a UpdateGoogleDocumentWithResponse call
 func ParseUpdateGoogleDocumentResponse(rsp *http.Response) (*UpdateGoogleDocumentResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -60719,7 +61011,7 @@ func ParseUpdateGoogleDocumentResponse(rsp *http.Response) (*UpdateGoogleDocumen
 
 // ParseGetHomeResponse parses an HTTP response from a GetHomeWithResponse call
 func ParseGetHomeResponse(rsp *http.Response) (*GetHomeResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -60769,7 +61061,7 @@ func ParseGetHomeResponse(rsp *http.Response) (*GetHomeResponse, error) {
 
 // ParsePollInboxResponse parses an HTTP response from a PollInboxWithResponse call
 func ParsePollInboxResponse(rsp *http.Response) (*PollInboxResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -60834,7 +61126,7 @@ func ParsePollInboxResponse(rsp *http.Response) (*PollInboxResponse, error) {
 
 // ParseGetForwardResponse parses an HTTP response from a GetForwardWithResponse call
 func ParseGetForwardResponse(rsp *http.Response) (*GetForwardResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -60884,7 +61176,7 @@ func ParseGetForwardResponse(rsp *http.Response) (*GetForwardResponse, error) {
 
 // ParseListForwardRepliesResponse parses an HTTP response from a ListForwardRepliesWithResponse call
 func ParseListForwardRepliesResponse(rsp *http.Response) (*ListForwardRepliesResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -60934,7 +61226,7 @@ func ParseListForwardRepliesResponse(rsp *http.Response) (*ListForwardRepliesRes
 
 // ParseGetForwardReplyResponse parses an HTTP response from a GetForwardReplyWithResponse call
 func ParseGetForwardReplyResponse(rsp *http.Response) (*GetForwardReplyResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -60984,7 +61276,7 @@ func ParseGetForwardReplyResponse(rsp *http.Response) (*GetForwardReplyResponse,
 
 // ParseGetInboxResponse parses an HTTP response from a GetInboxWithResponse call
 func ParseGetInboxResponse(rsp *http.Response) (*GetInboxResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -61034,7 +61326,7 @@ func ParseGetInboxResponse(rsp *http.Response) (*GetInboxResponse, error) {
 
 // ParseListForwardsResponse parses an HTTP response from a ListForwardsWithResponse call
 func ParseListForwardsResponse(rsp *http.Response) (*ListForwardsResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -61084,7 +61376,7 @@ func ParseListForwardsResponse(rsp *http.Response) (*ListForwardsResponse, error
 
 // ParseCreateDeviceResponse parses an HTTP response from a CreateDeviceWithResponse call
 func ParseCreateDeviceResponse(rsp *http.Response) (*CreateDeviceResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -61143,7 +61435,7 @@ func ParseCreateDeviceResponse(rsp *http.Response) (*CreateDeviceResponse, error
 
 // ParseDeleteDeviceResponse parses an HTTP response from a DeleteDeviceWithResponse call
 func ParseDeleteDeviceResponse(rsp *http.Response) (*DeleteDeviceResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -61192,7 +61484,7 @@ func ParseDeleteDeviceResponse(rsp *http.Response) (*DeleteDeviceResponse, error
 
 // ParseGetDeviceResponse parses an HTTP response from a GetDeviceWithResponse call
 func ParseGetDeviceResponse(rsp *http.Response) (*GetDeviceResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -61245,7 +61537,7 @@ func ParseGetDeviceResponse(rsp *http.Response) (*GetDeviceResponse, error) {
 
 // ParseUpdateDeviceResponse parses an HTTP response from a UpdateDeviceWithResponse call
 func ParseUpdateDeviceResponse(rsp *http.Response) (*UpdateDeviceResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -61306,7 +61598,7 @@ func ParseUpdateDeviceResponse(rsp *http.Response) (*UpdateDeviceResponse, error
 
 // ParseCreateReplyResponse parses an HTTP response from a CreateReplyWithResponse call
 func ParseCreateReplyResponse(rsp *http.Response) (*CreateReplyResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -61355,7 +61647,7 @@ func ParseCreateReplyResponse(rsp *http.Response) (*CreateReplyResponse, error) 
 
 // ParseListLineupMarkersResponse parses an HTTP response from a ListLineupMarkersWithResponse call
 func ParseListLineupMarkersResponse(rsp *http.Response) (*ListLineupMarkersResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -61405,7 +61697,7 @@ func ParseListLineupMarkersResponse(rsp *http.Response) (*ListLineupMarkersRespo
 
 // ParseCreateLineupMarkerResponse parses an HTTP response from a CreateLineupMarkerWithResponse call
 func ParseCreateLineupMarkerResponse(rsp *http.Response) (*CreateLineupMarkerResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -61461,7 +61753,7 @@ func ParseCreateLineupMarkerResponse(rsp *http.Response) (*CreateLineupMarkerRes
 
 // ParseDeleteLineupMarkerResponse parses an HTTP response from a DeleteLineupMarkerWithResponse call
 func ParseDeleteLineupMarkerResponse(rsp *http.Response) (*DeleteLineupMarkerResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -61507,7 +61799,7 @@ func ParseDeleteLineupMarkerResponse(rsp *http.Response) (*DeleteLineupMarkerRes
 
 // ParseUpdateLineupMarkerResponse parses an HTTP response from a UpdateLineupMarkerWithResponse call
 func ParseUpdateLineupMarkerResponse(rsp *http.Response) (*UpdateLineupMarkerResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -61563,7 +61855,7 @@ func ParseUpdateLineupMarkerResponse(rsp *http.Response) (*UpdateLineupMarkerRes
 
 // ParseGetMessageBoardResponse parses an HTTP response from a GetMessageBoardWithResponse call
 func ParseGetMessageBoardResponse(rsp *http.Response) (*GetMessageBoardResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -61613,7 +61905,7 @@ func ParseGetMessageBoardResponse(rsp *http.Response) (*GetMessageBoardResponse,
 
 // ParseListMessagesResponse parses an HTTP response from a ListMessagesWithResponse call
 func ParseListMessagesResponse(rsp *http.Response) (*ListMessagesResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -61663,7 +61955,7 @@ func ParseListMessagesResponse(rsp *http.Response) (*ListMessagesResponse, error
 
 // ParseCreateMessageResponse parses an HTTP response from a CreateMessageWithResponse call
 func ParseCreateMessageResponse(rsp *http.Response) (*CreateMessageResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -61719,7 +62011,7 @@ func ParseCreateMessageResponse(rsp *http.Response) (*CreateMessageResponse, err
 
 // ParseGetEverythingMessagesResponse parses an HTTP response from a GetEverythingMessagesWithResponse call
 func ParseGetEverythingMessagesResponse(rsp *http.Response) (*GetEverythingMessagesResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -61769,7 +62061,7 @@ func ParseGetEverythingMessagesResponse(rsp *http.Response) (*GetEverythingMessa
 
 // ParseGetMessageResponse parses an HTTP response from a GetMessageWithResponse call
 func ParseGetMessageResponse(rsp *http.Response) (*GetMessageResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -61819,7 +62111,7 @@ func ParseGetMessageResponse(rsp *http.Response) (*GetMessageResponse, error) {
 
 // ParseUpdateMessageResponse parses an HTTP response from a UpdateMessageWithResponse call
 func ParseUpdateMessageResponse(rsp *http.Response) (*UpdateMessageResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -61875,7 +62167,7 @@ func ParseUpdateMessageResponse(rsp *http.Response) (*UpdateMessageResponse, err
 
 // ParseListMyAssigningsByProjectResponse parses an HTTP response from a ListMyAssigningsByProjectWithResponse call
 func ParseListMyAssigningsByProjectResponse(rsp *http.Response) (*ListMyAssigningsByProjectResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -61925,7 +62217,7 @@ func ParseListMyAssigningsByProjectResponse(rsp *http.Response) (*ListMyAssignin
 
 // ParseListMyCompletedAssigningsResponse parses an HTTP response from a ListMyCompletedAssigningsWithResponse call
 func ParseListMyCompletedAssigningsResponse(rsp *http.Response) (*ListMyCompletedAssigningsResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -61975,7 +62267,7 @@ func ParseListMyCompletedAssigningsResponse(rsp *http.Response) (*ListMyComplete
 
 // ParseListMyOverdueAssigningsResponse parses an HTTP response from a ListMyOverdueAssigningsWithResponse call
 func ParseListMyOverdueAssigningsResponse(rsp *http.Response) (*ListMyOverdueAssigningsResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -62025,7 +62317,7 @@ func ParseListMyOverdueAssigningsResponse(rsp *http.Response) (*ListMyOverdueAss
 
 // ParseGetMyAssignmentsResponse parses an HTTP response from a GetMyAssignmentsWithResponse call
 func ParseGetMyAssignmentsResponse(rsp *http.Response) (*GetMyAssignmentsResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -62069,7 +62361,7 @@ func ParseGetMyAssignmentsResponse(rsp *http.Response) (*GetMyAssignmentsRespons
 
 // ParseListMyAssignmentsByProjectResponse parses an HTTP response from a ListMyAssignmentsByProjectWithResponse call
 func ParseListMyAssignmentsByProjectResponse(rsp *http.Response) (*ListMyAssignmentsByProjectResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -62119,7 +62411,7 @@ func ParseListMyAssignmentsByProjectResponse(rsp *http.Response) (*ListMyAssignm
 
 // ParseGetMyCompletedAssignmentsResponse parses an HTTP response from a GetMyCompletedAssignmentsWithResponse call
 func ParseGetMyCompletedAssignmentsResponse(rsp *http.Response) (*GetMyCompletedAssignmentsResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -62163,7 +62455,7 @@ func ParseGetMyCompletedAssignmentsResponse(rsp *http.Response) (*GetMyCompleted
 
 // ParseListMyCompletedAssignmentsResponse parses an HTTP response from a ListMyCompletedAssignmentsWithResponse call
 func ParseListMyCompletedAssignmentsResponse(rsp *http.Response) (*ListMyCompletedAssignmentsResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -62213,7 +62505,7 @@ func ParseListMyCompletedAssignmentsResponse(rsp *http.Response) (*ListMyComplet
 
 // ParseGetMyDueAssignmentsResponse parses an HTTP response from a GetMyDueAssignmentsWithResponse call
 func ParseGetMyDueAssignmentsResponse(rsp *http.Response) (*GetMyDueAssignmentsResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -62263,7 +62555,7 @@ func ParseGetMyDueAssignmentsResponse(rsp *http.Response) (*GetMyDueAssignmentsR
 
 // ParseDeleteMyAvatarResponse parses an HTTP response from a DeleteMyAvatarWithResponse call
 func ParseDeleteMyAvatarResponse(rsp *http.Response) (*DeleteMyAvatarResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -62309,7 +62601,7 @@ func ParseDeleteMyAvatarResponse(rsp *http.Response) (*DeleteMyAvatarResponse, e
 
 // ParseUpdateMyAvatarResponse parses an HTTP response from a UpdateMyAvatarWithResponse call
 func ParseUpdateMyAvatarResponse(rsp *http.Response) (*UpdateMyAvatarResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -62361,7 +62653,7 @@ func ParseUpdateMyAvatarResponse(rsp *http.Response) (*UpdateMyAvatarResponse, e
 
 // ParseListMyBookmarksResponse parses an HTTP response from a ListMyBookmarksWithResponse call
 func ParseListMyBookmarksResponse(rsp *http.Response) (*ListMyBookmarksResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -62411,7 +62703,7 @@ func ParseListMyBookmarksResponse(rsp *http.Response) (*ListMyBookmarksResponse,
 
 // ParseBookmarkReadableResponse parses an HTTP response from a BookmarkReadableWithResponse call
 func ParseBookmarkReadableResponse(rsp *http.Response) (*BookmarkReadableResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -62463,7 +62755,7 @@ func ParseBookmarkReadableResponse(rsp *http.Response) (*BookmarkReadableRespons
 
 // ParseListMyDraftsResponse parses an HTTP response from a ListMyDraftsWithResponse call
 func ParseListMyDraftsResponse(rsp *http.Response) (*ListMyDraftsResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -62513,7 +62805,7 @@ func ParseListMyDraftsResponse(rsp *http.Response) (*ListMyDraftsResponse, error
 
 // ParseGetNavigationAssignmentsResponse parses an HTTP response from a GetNavigationAssignmentsWithResponse call
 func ParseGetNavigationAssignmentsResponse(rsp *http.Response) (*GetNavigationAssignmentsResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -62569,7 +62861,7 @@ func ParseGetNavigationAssignmentsResponse(rsp *http.Response) (*GetNavigationAs
 
 // ParseGetNavigationPingsResponse parses an HTTP response from a GetNavigationPingsWithResponse call
 func ParseGetNavigationPingsResponse(rsp *http.Response) (*GetNavigationPingsResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -62625,7 +62917,7 @@ func ParseGetNavigationPingsResponse(rsp *http.Response) (*GetNavigationPingsRes
 
 // ParseGetMyNoteResponse parses an HTTP response from a GetMyNoteWithResponse call
 func ParseGetMyNoteResponse(rsp *http.Response) (*GetMyNoteResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -62675,7 +62967,7 @@ func ParseGetMyNoteResponse(rsp *http.Response) (*GetMyNoteResponse, error) {
 
 // ParseUpdateMyNoteResponse parses an HTTP response from a UpdateMyNoteWithResponse call
 func ParseUpdateMyNoteResponse(rsp *http.Response) (*UpdateMyNoteResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -62731,7 +63023,7 @@ func ParseUpdateMyNoteResponse(rsp *http.Response) (*UpdateMyNoteResponse, error
 
 // ParseDisableMyNotificationsResponse parses an HTTP response from a DisableMyNotificationsWithResponse call
 func ParseDisableMyNotificationsResponse(rsp *http.Response) (*DisableMyNotificationsResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -62781,7 +63073,7 @@ func ParseDisableMyNotificationsResponse(rsp *http.Response) (*DisableMyNotifica
 
 // ParseGetMyNotificationSettingsResponse parses an HTTP response from a GetMyNotificationSettingsWithResponse call
 func ParseGetMyNotificationSettingsResponse(rsp *http.Response) (*GetMyNotificationSettingsResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -62831,7 +63123,7 @@ func ParseGetMyNotificationSettingsResponse(rsp *http.Response) (*GetMyNotificat
 
 // ParseEnableMyNotificationsResponse parses an HTTP response from a EnableMyNotificationsWithResponse call
 func ParseEnableMyNotificationsResponse(rsp *http.Response) (*EnableMyNotificationsResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -62881,7 +63173,7 @@ func ParseEnableMyNotificationsResponse(rsp *http.Response) (*EnableMyNotificati
 
 // ParseUpdateMyNotificationSettingsResponse parses an HTTP response from a UpdateMyNotificationSettingsWithResponse call
 func ParseUpdateMyNotificationSettingsResponse(rsp *http.Response) (*UpdateMyNotificationSettingsResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -62937,7 +63229,7 @@ func ParseUpdateMyNotificationSettingsResponse(rsp *http.Response) (*UpdateMyNot
 
 // ParseSnoozeMyNotificationsResponse parses an HTTP response from a SnoozeMyNotificationsWithResponse call
 func ParseSnoozeMyNotificationsResponse(rsp *http.Response) (*SnoozeMyNotificationsResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -62987,7 +63279,7 @@ func ParseSnoozeMyNotificationsResponse(rsp *http.Response) (*SnoozeMyNotificati
 
 // ParseGetMyPreferencesResponse parses an HTTP response from a GetMyPreferencesWithResponse call
 func ParseGetMyPreferencesResponse(rsp *http.Response) (*GetMyPreferencesResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -63031,7 +63323,7 @@ func ParseGetMyPreferencesResponse(rsp *http.Response) (*GetMyPreferencesRespons
 
 // ParseUpdateMyPreferencesResponse parses an HTTP response from a UpdateMyPreferencesWithResponse call
 func ParseUpdateMyPreferencesResponse(rsp *http.Response) (*UpdateMyPreferencesResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -63087,7 +63379,7 @@ func ParseUpdateMyPreferencesResponse(rsp *http.Response) (*UpdateMyPreferencesR
 
 // ParsePrioritizeAssignmentResponse parses an HTTP response from a PrioritizeAssignmentWithResponse call
 func ParsePrioritizeAssignmentResponse(rsp *http.Response) (*PrioritizeAssignmentResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -63139,7 +63431,7 @@ func ParsePrioritizeAssignmentResponse(rsp *http.Response) (*PrioritizeAssignmen
 
 // ParseDeprioritizeAssignmentResponse parses an HTTP response from a DeprioritizeAssignmentWithResponse call
 func ParseDeprioritizeAssignmentResponse(rsp *http.Response) (*DeprioritizeAssignmentResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -63191,7 +63483,7 @@ func ParseDeprioritizeAssignmentResponse(rsp *http.Response) (*DeprioritizeAssig
 
 // ParseReorderUpNextResponse parses an HTTP response from a ReorderUpNextWithResponse call
 func ParseReorderUpNextResponse(rsp *http.Response) (*ReorderUpNextResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -63252,7 +63544,7 @@ func ParseReorderUpNextResponse(rsp *http.Response) (*ReorderUpNextResponse, err
 
 // ParseGetMyProfileResponse parses an HTTP response from a GetMyProfileWithResponse call
 func ParseGetMyProfileResponse(rsp *http.Response) (*GetMyProfileResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -63302,7 +63594,7 @@ func ParseGetMyProfileResponse(rsp *http.Response) (*GetMyProfileResponse, error
 
 // ParseUpdateMyProfileResponse parses an HTTP response from a UpdateMyProfileWithResponse call
 func ParseUpdateMyProfileResponse(rsp *http.Response) (*UpdateMyProfileResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -63348,7 +63640,7 @@ func ParseUpdateMyProfileResponse(rsp *http.Response) (*UpdateMyProfileResponse,
 
 // ParseGetQuestionRemindersResponse parses an HTTP response from a GetQuestionRemindersWithResponse call
 func ParseGetQuestionRemindersResponse(rsp *http.Response) (*GetQuestionRemindersResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -63398,7 +63690,7 @@ func ParseGetQuestionRemindersResponse(rsp *http.Response) (*GetQuestionReminder
 
 // ParseGetMyNotificationsResponse parses an HTTP response from a GetMyNotificationsWithResponse call
 func ParseGetMyNotificationsResponse(rsp *http.Response) (*GetMyNotificationsResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -63442,7 +63734,7 @@ func ParseGetMyNotificationsResponse(rsp *http.Response) (*GetMyNotificationsRes
 
 // ParseGetBubbleUpsResponse parses an HTTP response from a GetBubbleUpsWithResponse call
 func ParseGetBubbleUpsResponse(rsp *http.Response) (*GetBubbleUpsResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -63492,7 +63784,7 @@ func ParseGetBubbleUpsResponse(rsp *http.Response) (*GetBubbleUpsResponse, error
 
 // ParseListRecentProjectsResponse parses an HTTP response from a ListRecentProjectsWithResponse call
 func ParseListRecentProjectsResponse(rsp *http.Response) (*ListRecentProjectsResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -63542,7 +63834,7 @@ func ParseListRecentProjectsResponse(rsp *http.Response) (*ListRecentProjectsRes
 
 // ParseGetMyUpcomingScheduleResponse parses an HTTP response from a GetMyUpcomingScheduleWithResponse call
 func ParseGetMyUpcomingScheduleResponse(rsp *http.Response) (*GetMyUpcomingScheduleResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -63598,7 +63890,7 @@ func ParseGetMyUpcomingScheduleResponse(rsp *http.Response) (*GetMyUpcomingSched
 
 // ParseGetMatchingPingGroupsResponse parses an HTTP response from a GetMatchingPingGroupsWithResponse call
 func ParseGetMatchingPingGroupsResponse(rsp *http.Response) (*GetMatchingPingGroupsResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -63648,7 +63940,7 @@ func ParseGetMatchingPingGroupsResponse(rsp *http.Response) (*GetMatchingPingGro
 
 // ParseMarkAsReadResponse parses an HTTP response from a MarkAsReadWithResponse call
 func ParseMarkAsReadResponse(rsp *http.Response) (*MarkAsReadResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -63700,7 +63992,7 @@ func ParseMarkAsReadResponse(rsp *http.Response) (*MarkAsReadResponse, error) {
 
 // ParseMarkReadableReadResponse parses an HTTP response from a MarkReadableReadWithResponse call
 func ParseMarkReadableReadResponse(rsp *http.Response) (*MarkReadableReadResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -63752,7 +64044,7 @@ func ParseMarkReadableReadResponse(rsp *http.Response) (*MarkReadableReadRespons
 
 // ParseMarkReadableUnreadResponse parses an HTTP response from a MarkReadableUnreadWithResponse call
 func ParseMarkReadableUnreadResponse(rsp *http.Response) (*MarkReadableUnreadResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -63804,7 +64096,7 @@ func ParseMarkReadableUnreadResponse(rsp *http.Response) (*MarkReadableUnreadRes
 
 // ParseListPeopleResponse parses an HTTP response from a ListPeopleWithResponse call
 func ParseListPeopleResponse(rsp *http.Response) (*ListPeopleResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -63854,7 +64146,7 @@ func ParseListPeopleResponse(rsp *http.Response) (*ListPeopleResponse, error) {
 
 // ParseGetPersonResponse parses an HTTP response from a GetPersonWithResponse call
 func ParseGetPersonResponse(rsp *http.Response) (*GetPersonResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -63904,7 +64196,7 @@ func ParseGetPersonResponse(rsp *http.Response) (*GetPersonResponse, error) {
 
 // ParseDisableOutOfOfficeResponse parses an HTTP response from a DisableOutOfOfficeWithResponse call
 func ParseDisableOutOfOfficeResponse(rsp *http.Response) (*DisableOutOfOfficeResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -63950,7 +64242,7 @@ func ParseDisableOutOfOfficeResponse(rsp *http.Response) (*DisableOutOfOfficeRes
 
 // ParseGetOutOfOfficeResponse parses an HTTP response from a GetOutOfOfficeWithResponse call
 func ParseGetOutOfOfficeResponse(rsp *http.Response) (*GetOutOfOfficeResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -64000,7 +64292,7 @@ func ParseGetOutOfOfficeResponse(rsp *http.Response) (*GetOutOfOfficeResponse, e
 
 // ParseEnableOutOfOfficeResponse parses an HTTP response from a EnableOutOfOfficeWithResponse call
 func ParseEnableOutOfOfficeResponse(rsp *http.Response) (*EnableOutOfOfficeResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -64056,7 +64348,7 @@ func ParseEnableOutOfOfficeResponse(rsp *http.Response) (*EnableOutOfOfficeRespo
 
 // ParseListProjectsResponse parses an HTTP response from a ListProjectsWithResponse call
 func ParseListProjectsResponse(rsp *http.Response) (*ListProjectsResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -64106,7 +64398,7 @@ func ParseListProjectsResponse(rsp *http.Response) (*ListProjectsResponse, error
 
 // ParseCreateProjectResponse parses an HTTP response from a CreateProjectWithResponse call
 func ParseCreateProjectResponse(rsp *http.Response) (*CreateProjectResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -64168,7 +64460,7 @@ func ParseCreateProjectResponse(rsp *http.Response) (*CreateProjectResponse, err
 
 // ParseListProjectsDirectoryResponse parses an HTTP response from a ListProjectsDirectoryWithResponse call
 func ParseListProjectsDirectoryResponse(rsp *http.Response) (*ListProjectsDirectoryResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -64218,7 +64510,7 @@ func ParseListProjectsDirectoryResponse(rsp *http.Response) (*ListProjectsDirect
 
 // ParseListRecordingsResponse parses an HTTP response from a ListRecordingsWithResponse call
 func ParseListRecordingsResponse(rsp *http.Response) (*ListRecordingsResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -64268,7 +64560,7 @@ func ParseListRecordingsResponse(rsp *http.Response) (*ListRecordingsResponse, e
 
 // ParseTrashProjectResponse parses an HTTP response from a TrashProjectWithResponse call
 func ParseTrashProjectResponse(rsp *http.Response) (*TrashProjectResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -64314,7 +64606,7 @@ func ParseTrashProjectResponse(rsp *http.Response) (*TrashProjectResponse, error
 
 // ParseGetProjectResponse parses an HTTP response from a GetProjectWithResponse call
 func ParseGetProjectResponse(rsp *http.Response) (*GetProjectResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -64364,7 +64656,7 @@ func ParseGetProjectResponse(rsp *http.Response) (*GetProjectResponse, error) {
 
 // ParseUpdateProjectResponse parses an HTTP response from a UpdateProjectWithResponse call
 func ParseUpdateProjectResponse(rsp *http.Response) (*UpdateProjectResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -64420,7 +64712,7 @@ func ParseUpdateProjectResponse(rsp *http.Response) (*UpdateProjectResponse, err
 
 // ParseDisableProjectClientsResponse parses an HTTP response from a DisableProjectClientsWithResponse call
 func ParseDisableProjectClientsResponse(rsp *http.Response) (*DisableProjectClientsResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -64476,7 +64768,7 @@ func ParseDisableProjectClientsResponse(rsp *http.Response) (*DisableProjectClie
 
 // ParseEnableProjectClientsResponse parses an HTTP response from a EnableProjectClientsWithResponse call
 func ParseEnableProjectClientsResponse(rsp *http.Response) (*EnableProjectClientsResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -64532,7 +64824,7 @@ func ParseEnableProjectClientsResponse(rsp *http.Response) (*EnableProjectClient
 
 // ParseToggleGaugeResponse parses an HTTP response from a ToggleGaugeWithResponse call
 func ParseToggleGaugeResponse(rsp *http.Response) (*ToggleGaugeResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -64584,7 +64876,7 @@ func ParseToggleGaugeResponse(rsp *http.Response) (*ToggleGaugeResponse, error) 
 
 // ParseListGaugeNeedlesResponse parses an HTTP response from a ListGaugeNeedlesWithResponse call
 func ParseListGaugeNeedlesResponse(rsp *http.Response) (*ListGaugeNeedlesResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -64640,7 +64932,7 @@ func ParseListGaugeNeedlesResponse(rsp *http.Response) (*ListGaugeNeedlesRespons
 
 // ParseCreateGaugeNeedleResponse parses an HTTP response from a CreateGaugeNeedleWithResponse call
 func ParseCreateGaugeNeedleResponse(rsp *http.Response) (*CreateGaugeNeedleResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -64696,7 +64988,7 @@ func ParseCreateGaugeNeedleResponse(rsp *http.Response) (*CreateGaugeNeedleRespo
 
 // ParseRemoveProjectLogoResponse parses an HTTP response from a RemoveProjectLogoWithResponse call
 func ParseRemoveProjectLogoResponse(rsp *http.Response) (*RemoveProjectLogoResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -64748,7 +65040,7 @@ func ParseRemoveProjectLogoResponse(rsp *http.Response) (*RemoveProjectLogoRespo
 
 // ParseUpdateProjectLogoResponse parses an HTTP response from a UpdateProjectLogoWithResponse call
 func ParseUpdateProjectLogoResponse(rsp *http.Response) (*UpdateProjectLogoResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -64806,7 +65098,7 @@ func ParseUpdateProjectLogoResponse(rsp *http.Response) (*UpdateProjectLogoRespo
 
 // ParseListProjectPeopleResponse parses an HTTP response from a ListProjectPeopleWithResponse call
 func ParseListProjectPeopleResponse(rsp *http.Response) (*ListProjectPeopleResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -64856,7 +65148,7 @@ func ParseListProjectPeopleResponse(rsp *http.Response) (*ListProjectPeopleRespo
 
 // ParseUpdateProjectClientAccessResponse parses an HTTP response from a UpdateProjectClientAccessWithResponse call
 func ParseUpdateProjectClientAccessResponse(rsp *http.Response) (*UpdateProjectClientAccessResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -64918,7 +65210,7 @@ func ParseUpdateProjectClientAccessResponse(rsp *http.Response) (*UpdateProjectC
 
 // ParseUpdateProjectAccessResponse parses an HTTP response from a UpdateProjectAccessWithResponse call
 func ParseUpdateProjectAccessResponse(rsp *http.Response) (*UpdateProjectAccessResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -64980,7 +65272,7 @@ func ParseUpdateProjectAccessResponse(rsp *http.Response) (*UpdateProjectAccessR
 
 // ParseRecordProjectVisitResponse parses an HTTP response from a RecordProjectVisitWithResponse call
 func ParseRecordProjectVisitResponse(rsp *http.Response) (*RecordProjectVisitResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -65032,7 +65324,7 @@ func ParseRecordProjectVisitResponse(rsp *http.Response) (*RecordProjectVisitRes
 
 // ParseUnarchiveProjectResponse parses an HTTP response from a UnarchiveProjectWithResponse call
 func ParseUnarchiveProjectResponse(rsp *http.Response) (*UnarchiveProjectResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -65084,7 +65376,7 @@ func ParseUnarchiveProjectResponse(rsp *http.Response) (*UnarchiveProjectRespons
 
 // ParseArchiveProjectResponse parses an HTTP response from a ArchiveProjectWithResponse call
 func ParseArchiveProjectResponse(rsp *http.Response) (*ArchiveProjectResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -65130,7 +65422,7 @@ func ParseArchiveProjectResponse(rsp *http.Response) (*ArchiveProjectResponse, e
 
 // ParseGetProjectTimelineResponse parses an HTTP response from a GetProjectTimelineWithResponse call
 func ParseGetProjectTimelineResponse(rsp *http.Response) (*GetProjectTimelineResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -65186,7 +65478,7 @@ func ParseGetProjectTimelineResponse(rsp *http.Response) (*GetProjectTimelineRes
 
 // ParseGetProjectTimesheetResponse parses an HTTP response from a GetProjectTimesheetWithResponse call
 func ParseGetProjectTimesheetResponse(rsp *http.Response) (*GetProjectTimesheetResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -65236,7 +65528,7 @@ func ParseGetProjectTimesheetResponse(rsp *http.Response) (*GetProjectTimesheetR
 
 // ParseRemoveProjectWallpaperResponse parses an HTTP response from a RemoveProjectWallpaperWithResponse call
 func ParseRemoveProjectWallpaperResponse(rsp *http.Response) (*RemoveProjectWallpaperResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -65288,7 +65580,7 @@ func ParseRemoveProjectWallpaperResponse(rsp *http.Response) (*RemoveProjectWall
 
 // ParseUpdateProjectWallpaperResponse parses an HTTP response from a UpdateProjectWallpaperWithResponse call
 func ParseUpdateProjectWallpaperResponse(rsp *http.Response) (*UpdateProjectWallpaperResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -65346,7 +65638,7 @@ func ParseUpdateProjectWallpaperResponse(rsp *http.Response) (*UpdateProjectWall
 
 // ParseGetAnswerResponse parses an HTTP response from a GetAnswerWithResponse call
 func ParseGetAnswerResponse(rsp *http.Response) (*GetAnswerResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -65396,7 +65688,7 @@ func ParseGetAnswerResponse(rsp *http.Response) (*GetAnswerResponse, error) {
 
 // ParseUpdateAnswerResponse parses an HTTP response from a UpdateAnswerWithResponse call
 func ParseUpdateAnswerResponse(rsp *http.Response) (*UpdateAnswerResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -65448,7 +65740,7 @@ func ParseUpdateAnswerResponse(rsp *http.Response) (*UpdateAnswerResponse, error
 
 // ParseGetQuestionnaireResponse parses an HTTP response from a GetQuestionnaireWithResponse call
 func ParseGetQuestionnaireResponse(rsp *http.Response) (*GetQuestionnaireResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -65498,7 +65790,7 @@ func ParseGetQuestionnaireResponse(rsp *http.Response) (*GetQuestionnaireRespons
 
 // ParseListQuestionsResponse parses an HTTP response from a ListQuestionsWithResponse call
 func ParseListQuestionsResponse(rsp *http.Response) (*ListQuestionsResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -65548,7 +65840,7 @@ func ParseListQuestionsResponse(rsp *http.Response) (*ListQuestionsResponse, err
 
 // ParseCreateQuestionResponse parses an HTTP response from a CreateQuestionWithResponse call
 func ParseCreateQuestionResponse(rsp *http.Response) (*CreateQuestionResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -65604,7 +65896,7 @@ func ParseCreateQuestionResponse(rsp *http.Response) (*CreateQuestionResponse, e
 
 // ParseGetQuestionResponse parses an HTTP response from a GetQuestionWithResponse call
 func ParseGetQuestionResponse(rsp *http.Response) (*GetQuestionResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -65654,7 +65946,7 @@ func ParseGetQuestionResponse(rsp *http.Response) (*GetQuestionResponse, error) 
 
 // ParseUpdateQuestionResponse parses an HTTP response from a UpdateQuestionWithResponse call
 func ParseUpdateQuestionResponse(rsp *http.Response) (*UpdateQuestionResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -65710,7 +66002,7 @@ func ParseUpdateQuestionResponse(rsp *http.Response) (*UpdateQuestionResponse, e
 
 // ParseListAnswersResponse parses an HTTP response from a ListAnswersWithResponse call
 func ParseListAnswersResponse(rsp *http.Response) (*ListAnswersResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -65760,7 +66052,7 @@ func ParseListAnswersResponse(rsp *http.Response) (*ListAnswersResponse, error) 
 
 // ParseCreateAnswerResponse parses an HTTP response from a CreateAnswerWithResponse call
 func ParseCreateAnswerResponse(rsp *http.Response) (*CreateAnswerResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -65816,7 +66108,7 @@ func ParseCreateAnswerResponse(rsp *http.Response) (*CreateAnswerResponse, error
 
 // ParseListQuestionAnswerersResponse parses an HTTP response from a ListQuestionAnswerersWithResponse call
 func ParseListQuestionAnswerersResponse(rsp *http.Response) (*ListQuestionAnswerersResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -65872,7 +66164,7 @@ func ParseListQuestionAnswerersResponse(rsp *http.Response) (*ListQuestionAnswer
 
 // ParseGetAnswersByPersonResponse parses an HTTP response from a GetAnswersByPersonWithResponse call
 func ParseGetAnswersByPersonResponse(rsp *http.Response) (*GetAnswersByPersonResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -65928,7 +66220,7 @@ func ParseGetAnswersByPersonResponse(rsp *http.Response) (*GetAnswersByPersonRes
 
 // ParseUpdateQuestionNotificationSettingsResponse parses an HTTP response from a UpdateQuestionNotificationSettingsWithResponse call
 func ParseUpdateQuestionNotificationSettingsResponse(rsp *http.Response) (*UpdateQuestionNotificationSettingsResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -65984,7 +66276,7 @@ func ParseUpdateQuestionNotificationSettingsResponse(rsp *http.Response) (*Updat
 
 // ParseResumeQuestionResponse parses an HTTP response from a ResumeQuestionWithResponse call
 func ParseResumeQuestionResponse(rsp *http.Response) (*ResumeQuestionResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -66034,7 +66326,7 @@ func ParseResumeQuestionResponse(rsp *http.Response) (*ResumeQuestionResponse, e
 
 // ParsePauseQuestionResponse parses an HTTP response from a PauseQuestionWithResponse call
 func ParsePauseQuestionResponse(rsp *http.Response) (*PauseQuestionResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -66090,7 +66382,7 @@ func ParsePauseQuestionResponse(rsp *http.Response) (*PauseQuestionResponse, err
 
 // ParseUnpinMessageResponse parses an HTTP response from a UnpinMessageWithResponse call
 func ParseUnpinMessageResponse(rsp *http.Response) (*UnpinMessageResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -66136,7 +66428,7 @@ func ParseUnpinMessageResponse(rsp *http.Response) (*UnpinMessageResponse, error
 
 // ParsePinMessageResponse parses an HTTP response from a PinMessageWithResponse call
 func ParsePinMessageResponse(rsp *http.Response) (*PinMessageResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -66188,7 +66480,7 @@ func ParsePinMessageResponse(rsp *http.Response) (*PinMessageResponse, error) {
 
 // ParseGetRecordingResponse parses an HTTP response from a GetRecordingWithResponse call
 func ParseGetRecordingResponse(rsp *http.Response) (*GetRecordingResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -66244,7 +66536,7 @@ func ParseGetRecordingResponse(rsp *http.Response) (*GetRecordingResponse, error
 
 // ParseDeleteBookmarkResponse parses an HTTP response from a DeleteBookmarkWithResponse call
 func ParseDeleteBookmarkResponse(rsp *http.Response) (*DeleteBookmarkResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -66296,7 +66588,7 @@ func ParseDeleteBookmarkResponse(rsp *http.Response) (*DeleteBookmarkResponse, e
 
 // ParseGetBookmarkResponse parses an HTTP response from a GetBookmarkWithResponse call
 func ParseGetBookmarkResponse(rsp *http.Response) (*GetBookmarkResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -66352,7 +66644,7 @@ func ParseGetBookmarkResponse(rsp *http.Response) (*GetBookmarkResponse, error) 
 
 // ParseCreateBookmarkResponse parses an HTTP response from a CreateBookmarkWithResponse call
 func ParseCreateBookmarkResponse(rsp *http.Response) (*CreateBookmarkResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -66408,7 +66700,7 @@ func ParseCreateBookmarkResponse(rsp *http.Response) (*CreateBookmarkResponse, e
 
 // ParseListRecordingBoostsResponse parses an HTTP response from a ListRecordingBoostsWithResponse call
 func ParseListRecordingBoostsResponse(rsp *http.Response) (*ListRecordingBoostsResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -66458,7 +66750,7 @@ func ParseListRecordingBoostsResponse(rsp *http.Response) (*ListRecordingBoostsR
 
 // ParseCreateRecordingBoostResponse parses an HTTP response from a CreateRecordingBoostWithResponse call
 func ParseCreateRecordingBoostResponse(rsp *http.Response) (*CreateRecordingBoostResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -66514,7 +66806,7 @@ func ParseCreateRecordingBoostResponse(rsp *http.Response) (*CreateRecordingBoos
 
 // ParseDeleteBubbleUpResponse parses an HTTP response from a DeleteBubbleUpWithResponse call
 func ParseDeleteBubbleUpResponse(rsp *http.Response) (*DeleteBubbleUpResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -66566,7 +66858,7 @@ func ParseDeleteBubbleUpResponse(rsp *http.Response) (*DeleteBubbleUpResponse, e
 
 // ParseGetBubbleUpResponse parses an HTTP response from a GetBubbleUpWithResponse call
 func ParseGetBubbleUpResponse(rsp *http.Response) (*GetBubbleUpResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -66622,7 +66914,7 @@ func ParseGetBubbleUpResponse(rsp *http.Response) (*GetBubbleUpResponse, error) 
 
 // ParseCreateBubbleUpResponse parses an HTTP response from a CreateBubbleUpWithResponse call
 func ParseCreateBubbleUpResponse(rsp *http.Response) (*CreateBubbleUpResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -66674,7 +66966,7 @@ func ParseCreateBubbleUpResponse(rsp *http.Response) (*CreateBubbleUpResponse, e
 
 // ParseSetClientVisibilityResponse parses an HTTP response from a SetClientVisibilityWithResponse call
 func ParseSetClientVisibilityResponse(rsp *http.Response) (*SetClientVisibilityResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -66730,7 +67022,7 @@ func ParseSetClientVisibilityResponse(rsp *http.Response) (*SetClientVisibilityR
 
 // ParseListCommentsResponse parses an HTTP response from a ListCommentsWithResponse call
 func ParseListCommentsResponse(rsp *http.Response) (*ListCommentsResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -66780,7 +67072,7 @@ func ParseListCommentsResponse(rsp *http.Response) (*ListCommentsResponse, error
 
 // ParseCreateCommentResponse parses an HTTP response from a CreateCommentWithResponse call
 func ParseCreateCommentResponse(rsp *http.Response) (*CreateCommentResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -66836,7 +67128,7 @@ func ParseCreateCommentResponse(rsp *http.Response) (*CreateCommentResponse, err
 
 // ParseCopyRecordingResponse parses an HTTP response from a CopyRecordingWithResponse call
 func ParseCopyRecordingResponse(rsp *http.Response) (*CopyRecordingResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -66901,7 +67193,7 @@ func ParseCopyRecordingResponse(rsp *http.Response) (*CopyRecordingResponse, err
 
 // ParseListEventsResponse parses an HTTP response from a ListEventsWithResponse call
 func ParseListEventsResponse(rsp *http.Response) (*ListEventsResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -66951,7 +67243,7 @@ func ParseListEventsResponse(rsp *http.Response) (*ListEventsResponse, error) {
 
 // ParseListEventBoostsResponse parses an HTTP response from a ListEventBoostsWithResponse call
 func ParseListEventBoostsResponse(rsp *http.Response) (*ListEventBoostsResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -67001,7 +67293,7 @@ func ParseListEventBoostsResponse(rsp *http.Response) (*ListEventBoostsResponse,
 
 // ParseCreateEventBoostResponse parses an HTTP response from a CreateEventBoostWithResponse call
 func ParseCreateEventBoostResponse(rsp *http.Response) (*CreateEventBoostResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -67057,7 +67349,7 @@ func ParseCreateEventBoostResponse(rsp *http.Response) (*CreateEventBoostRespons
 
 // ParseMoveRecordingToVaultResponse parses an HTTP response from a MoveRecordingToVaultWithResponse call
 func ParseMoveRecordingToVaultResponse(rsp *http.Response) (*MoveRecordingToVaultResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -67115,7 +67407,7 @@ func ParseMoveRecordingToVaultResponse(rsp *http.Response) (*MoveRecordingToVaul
 
 // ParseMoveRecordingResponse parses an HTTP response from a MoveRecordingWithResponse call
 func ParseMoveRecordingResponse(rsp *http.Response) (*MoveRecordingResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -67180,7 +67472,7 @@ func ParseMoveRecordingResponse(rsp *http.Response) (*MoveRecordingResponse, err
 
 // ParseUnspotlightRecordingResponse parses an HTTP response from a UnspotlightRecordingWithResponse call
 func ParseUnspotlightRecordingResponse(rsp *http.Response) (*UnspotlightRecordingResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -67232,7 +67524,7 @@ func ParseUnspotlightRecordingResponse(rsp *http.Response) (*UnspotlightRecordin
 
 // ParseSpotlightRecordingResponse parses an HTTP response from a SpotlightRecordingWithResponse call
 func ParseSpotlightRecordingResponse(rsp *http.Response) (*SpotlightRecordingResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -67294,7 +67586,7 @@ func ParseSpotlightRecordingResponse(rsp *http.Response) (*SpotlightRecordingRes
 
 // ParseUnarchiveRecordingResponse parses an HTTP response from a UnarchiveRecordingWithResponse call
 func ParseUnarchiveRecordingResponse(rsp *http.Response) (*UnarchiveRecordingResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -67346,7 +67638,7 @@ func ParseUnarchiveRecordingResponse(rsp *http.Response) (*UnarchiveRecordingRes
 
 // ParseArchiveRecordingResponse parses an HTTP response from a ArchiveRecordingWithResponse call
 func ParseArchiveRecordingResponse(rsp *http.Response) (*ArchiveRecordingResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -67398,7 +67690,7 @@ func ParseArchiveRecordingResponse(rsp *http.Response) (*ArchiveRecordingRespons
 
 // ParseTrashRecordingResponse parses an HTTP response from a TrashRecordingWithResponse call
 func ParseTrashRecordingResponse(rsp *http.Response) (*TrashRecordingResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -67450,7 +67742,7 @@ func ParseTrashRecordingResponse(rsp *http.Response) (*TrashRecordingResponse, e
 
 // ParseUnsubscribeResponse parses an HTTP response from a UnsubscribeWithResponse call
 func ParseUnsubscribeResponse(rsp *http.Response) (*UnsubscribeResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -67496,7 +67788,7 @@ func ParseUnsubscribeResponse(rsp *http.Response) (*UnsubscribeResponse, error) 
 
 // ParseGetSubscriptionResponse parses an HTTP response from a GetSubscriptionWithResponse call
 func ParseGetSubscriptionResponse(rsp *http.Response) (*GetSubscriptionResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -67546,7 +67838,7 @@ func ParseGetSubscriptionResponse(rsp *http.Response) (*GetSubscriptionResponse,
 
 // ParseSubscribeResponse parses an HTTP response from a SubscribeWithResponse call
 func ParseSubscribeResponse(rsp *http.Response) (*SubscribeResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -67602,7 +67894,7 @@ func ParseSubscribeResponse(rsp *http.Response) (*SubscribeResponse, error) {
 
 // ParseUpdateSubscriptionResponse parses an HTTP response from a UpdateSubscriptionWithResponse call
 func ParseUpdateSubscriptionResponse(rsp *http.Response) (*UpdateSubscriptionResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -67658,7 +67950,7 @@ func ParseUpdateSubscriptionResponse(rsp *http.Response) (*UpdateSubscriptionRes
 
 // ParseListSubtasksResponse parses an HTTP response from a ListSubtasksWithResponse call
 func ParseListSubtasksResponse(rsp *http.Response) (*ListSubtasksResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -67714,7 +68006,7 @@ func ParseListSubtasksResponse(rsp *http.Response) (*ListSubtasksResponse, error
 
 // ParseCreateSubtaskResponse parses an HTTP response from a CreateSubtaskWithResponse call
 func ParseCreateSubtaskResponse(rsp *http.Response) (*CreateSubtaskResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -67776,7 +68068,7 @@ func ParseCreateSubtaskResponse(rsp *http.Response) (*CreateSubtaskResponse, err
 
 // ParseGetRecordingTimesheetResponse parses an HTTP response from a GetRecordingTimesheetWithResponse call
 func ParseGetRecordingTimesheetResponse(rsp *http.Response) (*GetRecordingTimesheetResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -67826,7 +68118,7 @@ func ParseGetRecordingTimesheetResponse(rsp *http.Response) (*GetRecordingTimesh
 
 // ParseCreateTimesheetEntryResponse parses an HTTP response from a CreateTimesheetEntryWithResponse call
 func ParseCreateTimesheetEntryResponse(rsp *http.Response) (*CreateTimesheetEntryResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -67882,7 +68174,7 @@ func ParseCreateTimesheetEntryResponse(rsp *http.Response) (*CreateTimesheetEntr
 
 // ParseDisableToolResponse parses an HTTP response from a DisableToolWithResponse call
 func ParseDisableToolResponse(rsp *http.Response) (*DisableToolResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -67928,7 +68220,7 @@ func ParseDisableToolResponse(rsp *http.Response) (*DisableToolResponse, error) 
 
 // ParseEnableToolResponse parses an HTTP response from a EnableToolWithResponse call
 func ParseEnableToolResponse(rsp *http.Response) (*EnableToolResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -67980,7 +68272,7 @@ func ParseEnableToolResponse(rsp *http.Response) (*EnableToolResponse, error) {
 
 // ParseRepositionToolResponse parses an HTTP response from a RepositionToolWithResponse call
 func ParseRepositionToolResponse(rsp *http.Response) (*RepositionToolResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -68032,7 +68324,7 @@ func ParseRepositionToolResponse(rsp *http.Response) (*RepositionToolResponse, e
 
 // ParseListGaugesResponse parses an HTTP response from a ListGaugesWithResponse call
 func ParseListGaugesResponse(rsp *http.Response) (*ListGaugesResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -68082,7 +68374,7 @@ func ParseListGaugesResponse(rsp *http.Response) (*ListGaugesResponse, error) {
 
 // ParseGetProgressReportResponse parses an HTTP response from a GetProgressReportWithResponse call
 func ParseGetProgressReportResponse(rsp *http.Response) (*GetProgressReportResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -68132,7 +68424,7 @@ func ParseGetProgressReportResponse(rsp *http.Response) (*GetProgressReportRespo
 
 // ParseGetUpcomingScheduleResponse parses an HTTP response from a GetUpcomingScheduleWithResponse call
 func ParseGetUpcomingScheduleResponse(rsp *http.Response) (*GetUpcomingScheduleResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -68188,7 +68480,7 @@ func ParseGetUpcomingScheduleResponse(rsp *http.Response) (*GetUpcomingScheduleR
 
 // ParseGetTimesheetReportResponse parses an HTTP response from a GetTimesheetReportWithResponse call
 func ParseGetTimesheetReportResponse(rsp *http.Response) (*GetTimesheetReportResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -68244,7 +68536,7 @@ func ParseGetTimesheetReportResponse(rsp *http.Response) (*GetTimesheetReportRes
 
 // ParseListAssignablePeopleResponse parses an HTTP response from a ListAssignablePeopleWithResponse call
 func ParseListAssignablePeopleResponse(rsp *http.Response) (*ListAssignablePeopleResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -68294,7 +68586,7 @@ func ParseListAssignablePeopleResponse(rsp *http.Response) (*ListAssignablePeopl
 
 // ParseGetAssignedTodosResponse parses an HTTP response from a GetAssignedTodosWithResponse call
 func ParseGetAssignedTodosResponse(rsp *http.Response) (*GetAssignedTodosResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -68350,7 +68642,7 @@ func ParseGetAssignedTodosResponse(rsp *http.Response) (*GetAssignedTodosRespons
 
 // ParseGetOverdueTodosResponse parses an HTTP response from a GetOverdueTodosWithResponse call
 func ParseGetOverdueTodosResponse(rsp *http.Response) (*GetOverdueTodosResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -68400,7 +68692,7 @@ func ParseGetOverdueTodosResponse(rsp *http.Response) (*GetOverdueTodosResponse,
 
 // ParseGetPersonProgressResponse parses an HTTP response from a GetPersonProgressWithResponse call
 func ParseGetPersonProgressResponse(rsp *http.Response) (*GetPersonProgressResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -68456,7 +68748,7 @@ func ParseGetPersonProgressResponse(rsp *http.Response) (*GetPersonProgressRespo
 
 // ParseGetScheduleEntryResponse parses an HTTP response from a GetScheduleEntryWithResponse call
 func ParseGetScheduleEntryResponse(rsp *http.Response) (*GetScheduleEntryResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -68506,7 +68798,7 @@ func ParseGetScheduleEntryResponse(rsp *http.Response) (*GetScheduleEntryRespons
 
 // ParseReplaceScheduleEntryResponse parses an HTTP response from a ReplaceScheduleEntryWithResponse call
 func ParseReplaceScheduleEntryResponse(rsp *http.Response) (*ReplaceScheduleEntryResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -68562,7 +68854,7 @@ func ParseReplaceScheduleEntryResponse(rsp *http.Response) (*ReplaceScheduleEntr
 
 // ParseGetScheduleEntryOccurrenceResponse parses an HTTP response from a GetScheduleEntryOccurrenceWithResponse call
 func ParseGetScheduleEntryOccurrenceResponse(rsp *http.Response) (*GetScheduleEntryOccurrenceResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -68612,7 +68904,7 @@ func ParseGetScheduleEntryOccurrenceResponse(rsp *http.Response) (*GetScheduleEn
 
 // ParseGetScheduleResponse parses an HTTP response from a GetScheduleWithResponse call
 func ParseGetScheduleResponse(rsp *http.Response) (*GetScheduleResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -68662,7 +68954,7 @@ func ParseGetScheduleResponse(rsp *http.Response) (*GetScheduleResponse, error) 
 
 // ParseUpdateScheduleSettingsResponse parses an HTTP response from a UpdateScheduleSettingsWithResponse call
 func ParseUpdateScheduleSettingsResponse(rsp *http.Response) (*UpdateScheduleSettingsResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -68718,7 +69010,7 @@ func ParseUpdateScheduleSettingsResponse(rsp *http.Response) (*UpdateScheduleSet
 
 // ParseListScheduleEntriesResponse parses an HTTP response from a ListScheduleEntriesWithResponse call
 func ParseListScheduleEntriesResponse(rsp *http.Response) (*ListScheduleEntriesResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -68768,7 +69060,7 @@ func ParseListScheduleEntriesResponse(rsp *http.Response) (*ListScheduleEntriesR
 
 // ParseCreateScheduleEntryResponse parses an HTTP response from a CreateScheduleEntryWithResponse call
 func ParseCreateScheduleEntryResponse(rsp *http.Response) (*CreateScheduleEntryResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -68824,7 +69116,7 @@ func ParseCreateScheduleEntryResponse(rsp *http.Response) (*CreateScheduleEntryR
 
 // ParseSearchResponse parses an HTTP response from a SearchWithResponse call
 func ParseSearchResponse(rsp *http.Response) (*SearchResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -68874,7 +69166,7 @@ func ParseSearchResponse(rsp *http.Response) (*SearchResponse, error) {
 
 // ParseGetSearchMetadataResponse parses an HTTP response from a GetSearchMetadataWithResponse call
 func ParseGetSearchMetadataResponse(rsp *http.Response) (*GetSearchMetadataResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -68924,7 +69216,7 @@ func ParseGetSearchMetadataResponse(rsp *http.Response) (*GetSearchMetadataRespo
 
 // ParseListFoldersResponse parses an HTTP response from a ListFoldersWithResponse call
 func ParseListFoldersResponse(rsp *http.Response) (*ListFoldersResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -68974,7 +69266,7 @@ func ParseListFoldersResponse(rsp *http.Response) (*ListFoldersResponse, error) 
 
 // ParseCreateFolderResponse parses an HTTP response from a CreateFolderWithResponse call
 func ParseCreateFolderResponse(rsp *http.Response) (*CreateFolderResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -69036,7 +69328,7 @@ func ParseCreateFolderResponse(rsp *http.Response) (*CreateFolderResponse, error
 
 // ParseDeleteFolderResponse parses an HTTP response from a DeleteFolderWithResponse call
 func ParseDeleteFolderResponse(rsp *http.Response) (*DeleteFolderResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -69082,7 +69374,7 @@ func ParseDeleteFolderResponse(rsp *http.Response) (*DeleteFolderResponse, error
 
 // ParseGetFolderResponse parses an HTTP response from a GetFolderWithResponse call
 func ParseGetFolderResponse(rsp *http.Response) (*GetFolderResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -69138,7 +69430,7 @@ func ParseGetFolderResponse(rsp *http.Response) (*GetFolderResponse, error) {
 
 // ParseUpdateFolderResponse parses an HTTP response from a UpdateFolderWithResponse call
 func ParseUpdateFolderResponse(rsp *http.Response) (*UpdateFolderResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -69194,7 +69486,7 @@ func ParseUpdateFolderResponse(rsp *http.Response) (*UpdateFolderResponse, error
 
 // ParseDeleteSubtaskResponse parses an HTTP response from a DeleteSubtaskWithResponse call
 func ParseDeleteSubtaskResponse(rsp *http.Response) (*DeleteSubtaskResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -69240,7 +69532,7 @@ func ParseDeleteSubtaskResponse(rsp *http.Response) (*DeleteSubtaskResponse, err
 
 // ParseGetSubtaskResponse parses an HTTP response from a GetSubtaskWithResponse call
 func ParseGetSubtaskResponse(rsp *http.Response) (*GetSubtaskResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -69290,7 +69582,7 @@ func ParseGetSubtaskResponse(rsp *http.Response) (*GetSubtaskResponse, error) {
 
 // ParseUpdateSubtaskResponse parses an HTTP response from a UpdateSubtaskWithResponse call
 func ParseUpdateSubtaskResponse(rsp *http.Response) (*UpdateSubtaskResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -69346,7 +69638,7 @@ func ParseUpdateSubtaskResponse(rsp *http.Response) (*UpdateSubtaskResponse, err
 
 // ParseUncompleteSubtaskResponse parses an HTTP response from a UncompleteSubtaskWithResponse call
 func ParseUncompleteSubtaskResponse(rsp *http.Response) (*UncompleteSubtaskResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -69392,7 +69684,7 @@ func ParseUncompleteSubtaskResponse(rsp *http.Response) (*UncompleteSubtaskRespo
 
 // ParseCompleteSubtaskResponse parses an HTTP response from a CompleteSubtaskWithResponse call
 func ParseCompleteSubtaskResponse(rsp *http.Response) (*CompleteSubtaskResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -69444,7 +69736,7 @@ func ParseCompleteSubtaskResponse(rsp *http.Response) (*CompleteSubtaskResponse,
 
 // ParseRepositionSubtaskResponse parses an HTTP response from a RepositionSubtaskWithResponse call
 func ParseRepositionSubtaskResponse(rsp *http.Response) (*RepositionSubtaskResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -69496,7 +69788,7 @@ func ParseRepositionSubtaskResponse(rsp *http.Response) (*RepositionSubtaskRespo
 
 // ParseGetTemplateLibraryCardTablesResponse parses an HTTP response from a GetTemplateLibraryCardTablesWithResponse call
 func ParseGetTemplateLibraryCardTablesResponse(rsp *http.Response) (*GetTemplateLibraryCardTablesResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -69546,7 +69838,7 @@ func ParseGetTemplateLibraryCardTablesResponse(rsp *http.Response) (*GetTemplate
 
 // ParseCreateTemplateLibraryCardTableResponse parses an HTTP response from a CreateTemplateLibraryCardTableWithResponse call
 func ParseCreateTemplateLibraryCardTableResponse(rsp *http.Response) (*CreateTemplateLibraryCardTableResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -69602,7 +69894,7 @@ func ParseCreateTemplateLibraryCardTableResponse(rsp *http.Response) (*CreateTem
 
 // ParseCreateTemplateLibraryCopyResponse parses an HTTP response from a CreateTemplateLibraryCopyWithResponse call
 func ParseCreateTemplateLibraryCopyResponse(rsp *http.Response) (*CreateTemplateLibraryCopyResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -69664,7 +69956,7 @@ func ParseCreateTemplateLibraryCopyResponse(rsp *http.Response) (*CreateTemplate
 
 // ParseGetTemplateLibraryCopyResponse parses an HTTP response from a GetTemplateLibraryCopyWithResponse call
 func ParseGetTemplateLibraryCopyResponse(rsp *http.Response) (*GetTemplateLibraryCopyResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -69720,7 +70012,7 @@ func ParseGetTemplateLibraryCopyResponse(rsp *http.Response) (*GetTemplateLibrar
 
 // ParseGetTemplateLibraryTodolistsResponse parses an HTTP response from a GetTemplateLibraryTodolistsWithResponse call
 func ParseGetTemplateLibraryTodolistsResponse(rsp *http.Response) (*GetTemplateLibraryTodolistsResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -69770,7 +70062,7 @@ func ParseGetTemplateLibraryTodolistsResponse(rsp *http.Response) (*GetTemplateL
 
 // ParseCreateTemplateLibraryTodolistResponse parses an HTTP response from a CreateTemplateLibraryTodolistWithResponse call
 func ParseCreateTemplateLibraryTodolistResponse(rsp *http.Response) (*CreateTemplateLibraryTodolistResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -69826,7 +70118,7 @@ func ParseCreateTemplateLibraryTodolistResponse(rsp *http.Response) (*CreateTemp
 
 // ParseListTemplatesResponse parses an HTTP response from a ListTemplatesWithResponse call
 func ParseListTemplatesResponse(rsp *http.Response) (*ListTemplatesResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -69876,7 +70168,7 @@ func ParseListTemplatesResponse(rsp *http.Response) (*ListTemplatesResponse, err
 
 // ParseCreateTemplateResponse parses an HTTP response from a CreateTemplateWithResponse call
 func ParseCreateTemplateResponse(rsp *http.Response) (*CreateTemplateResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -69932,7 +70224,7 @@ func ParseCreateTemplateResponse(rsp *http.Response) (*CreateTemplateResponse, e
 
 // ParseDeleteTemplateResponse parses an HTTP response from a DeleteTemplateWithResponse call
 func ParseDeleteTemplateResponse(rsp *http.Response) (*DeleteTemplateResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -69978,7 +70270,7 @@ func ParseDeleteTemplateResponse(rsp *http.Response) (*DeleteTemplateResponse, e
 
 // ParseGetTemplateResponse parses an HTTP response from a GetTemplateWithResponse call
 func ParseGetTemplateResponse(rsp *http.Response) (*GetTemplateResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -70028,7 +70320,7 @@ func ParseGetTemplateResponse(rsp *http.Response) (*GetTemplateResponse, error) 
 
 // ParseUpdateTemplateResponse parses an HTTP response from a UpdateTemplateWithResponse call
 func ParseUpdateTemplateResponse(rsp *http.Response) (*UpdateTemplateResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -70084,7 +70376,7 @@ func ParseUpdateTemplateResponse(rsp *http.Response) (*UpdateTemplateResponse, e
 
 // ParseCreateProjectFromTemplateResponse parses an HTTP response from a CreateProjectFromTemplateWithResponse call
 func ParseCreateProjectFromTemplateResponse(rsp *http.Response) (*CreateProjectFromTemplateResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -70140,7 +70432,7 @@ func ParseCreateProjectFromTemplateResponse(rsp *http.Response) (*CreateProjectF
 
 // ParseGetProjectConstructionResponse parses an HTTP response from a GetProjectConstructionWithResponse call
 func ParseGetProjectConstructionResponse(rsp *http.Response) (*GetProjectConstructionResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -70190,7 +70482,7 @@ func ParseGetProjectConstructionResponse(rsp *http.Response) (*GetProjectConstru
 
 // ParseDestroyTimesheetEntryResponse parses an HTTP response from a DestroyTimesheetEntryWithResponse call
 func ParseDestroyTimesheetEntryResponse(rsp *http.Response) (*DestroyTimesheetEntryResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -70242,7 +70534,7 @@ func ParseDestroyTimesheetEntryResponse(rsp *http.Response) (*DestroyTimesheetEn
 
 // ParseGetTimesheetEntryResponse parses an HTTP response from a GetTimesheetEntryWithResponse call
 func ParseGetTimesheetEntryResponse(rsp *http.Response) (*GetTimesheetEntryResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -70292,7 +70584,7 @@ func ParseGetTimesheetEntryResponse(rsp *http.Response) (*GetTimesheetEntryRespo
 
 // ParseUpdateTimesheetEntryResponse parses an HTTP response from a UpdateTimesheetEntryWithResponse call
 func ParseUpdateTimesheetEntryResponse(rsp *http.Response) (*UpdateTimesheetEntryResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -70348,7 +70640,7 @@ func ParseUpdateTimesheetEntryResponse(rsp *http.Response) (*UpdateTimesheetEntr
 
 // ParseRepositionTodolistGroupResponse parses an HTTP response from a RepositionTodolistGroupWithResponse call
 func ParseRepositionTodolistGroupResponse(rsp *http.Response) (*RepositionTodolistGroupResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -70400,7 +70692,7 @@ func ParseRepositionTodolistGroupResponse(rsp *http.Response) (*RepositionTodoli
 
 // ParseGetTodolistOrGroupResponse parses an HTTP response from a GetTodolistOrGroupWithResponse call
 func ParseGetTodolistOrGroupResponse(rsp *http.Response) (*GetTodolistOrGroupResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -70450,7 +70742,7 @@ func ParseGetTodolistOrGroupResponse(rsp *http.Response) (*GetTodolistOrGroupRes
 
 // ParseUpdateTodolistOrGroupResponse parses an HTTP response from a UpdateTodolistOrGroupWithResponse call
 func ParseUpdateTodolistOrGroupResponse(rsp *http.Response) (*UpdateTodolistOrGroupResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -70506,7 +70798,7 @@ func ParseUpdateTodolistOrGroupResponse(rsp *http.Response) (*UpdateTodolistOrGr
 
 // ParseListTodolistGroupsResponse parses an HTTP response from a ListTodolistGroupsWithResponse call
 func ParseListTodolistGroupsResponse(rsp *http.Response) (*ListTodolistGroupsResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -70556,7 +70848,7 @@ func ParseListTodolistGroupsResponse(rsp *http.Response) (*ListTodolistGroupsRes
 
 // ParseCreateTodolistGroupResponse parses an HTTP response from a CreateTodolistGroupWithResponse call
 func ParseCreateTodolistGroupResponse(rsp *http.Response) (*CreateTodolistGroupResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -70612,7 +70904,7 @@ func ParseCreateTodolistGroupResponse(rsp *http.Response) (*CreateTodolistGroupR
 
 // ParseUngroupTodolistGroupResponse parses an HTTP response from a UngroupTodolistGroupWithResponse call
 func ParseUngroupTodolistGroupResponse(rsp *http.Response) (*UngroupTodolistGroupResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -70664,7 +70956,7 @@ func ParseUngroupTodolistGroupResponse(rsp *http.Response) (*UngroupTodolistGrou
 
 // ParseListTodosResponse parses an HTTP response from a ListTodosWithResponse call
 func ParseListTodosResponse(rsp *http.Response) (*ListTodosResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -70714,7 +71006,7 @@ func ParseListTodosResponse(rsp *http.Response) (*ListTodosResponse, error) {
 
 // ParseCreateTodoResponse parses an HTTP response from a CreateTodoWithResponse call
 func ParseCreateTodoResponse(rsp *http.Response) (*CreateTodoResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -70770,7 +71062,7 @@ func ParseCreateTodoResponse(rsp *http.Response) (*CreateTodoResponse, error) {
 
 // ParseGetEverythingCompletedTodosResponse parses an HTTP response from a GetEverythingCompletedTodosWithResponse call
 func ParseGetEverythingCompletedTodosResponse(rsp *http.Response) (*GetEverythingCompletedTodosResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -70820,7 +71112,7 @@ func ParseGetEverythingCompletedTodosResponse(rsp *http.Response) (*GetEverythin
 
 // ParseGetEverythingNoDueDateTodosResponse parses an HTTP response from a GetEverythingNoDueDateTodosWithResponse call
 func ParseGetEverythingNoDueDateTodosResponse(rsp *http.Response) (*GetEverythingNoDueDateTodosResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -70870,7 +71162,7 @@ func ParseGetEverythingNoDueDateTodosResponse(rsp *http.Response) (*GetEverythin
 
 // ParseGetEverythingOpenTodosResponse parses an HTTP response from a GetEverythingOpenTodosWithResponse call
 func ParseGetEverythingOpenTodosResponse(rsp *http.Response) (*GetEverythingOpenTodosResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -70920,7 +71212,7 @@ func ParseGetEverythingOpenTodosResponse(rsp *http.Response) (*GetEverythingOpen
 
 // ParseGetEverythingOverdueTodosResponse parses an HTTP response from a GetEverythingOverdueTodosWithResponse call
 func ParseGetEverythingOverdueTodosResponse(rsp *http.Response) (*GetEverythingOverdueTodosResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -70970,7 +71262,7 @@ func ParseGetEverythingOverdueTodosResponse(rsp *http.Response) (*GetEverythingO
 
 // ParseGetEverythingUnassignedTodosResponse parses an HTTP response from a GetEverythingUnassignedTodosWithResponse call
 func ParseGetEverythingUnassignedTodosResponse(rsp *http.Response) (*GetEverythingUnassignedTodosResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -71020,7 +71312,7 @@ func ParseGetEverythingUnassignedTodosResponse(rsp *http.Response) (*GetEverythi
 
 // ParseGetTodoResponse parses an HTTP response from a GetTodoWithResponse call
 func ParseGetTodoResponse(rsp *http.Response) (*GetTodoResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -71070,7 +71362,7 @@ func ParseGetTodoResponse(rsp *http.Response) (*GetTodoResponse, error) {
 
 // ParseReplaceTodoResponse parses an HTTP response from a ReplaceTodoWithResponse call
 func ParseReplaceTodoResponse(rsp *http.Response) (*ReplaceTodoResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -71126,7 +71418,7 @@ func ParseReplaceTodoResponse(rsp *http.Response) (*ReplaceTodoResponse, error) 
 
 // ParseUncompleteTodoResponse parses an HTTP response from a UncompleteTodoWithResponse call
 func ParseUncompleteTodoResponse(rsp *http.Response) (*UncompleteTodoResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -71172,7 +71464,7 @@ func ParseUncompleteTodoResponse(rsp *http.Response) (*UncompleteTodoResponse, e
 
 // ParseCompleteTodoResponse parses an HTTP response from a CompleteTodoWithResponse call
 func ParseCompleteTodoResponse(rsp *http.Response) (*CompleteTodoResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -71224,7 +71516,7 @@ func ParseCompleteTodoResponse(rsp *http.Response) (*CompleteTodoResponse, error
 
 // ParseRepositionTodoResponse parses an HTTP response from a RepositionTodoWithResponse call
 func ParseRepositionTodoResponse(rsp *http.Response) (*RepositionTodoResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -71276,7 +71568,7 @@ func ParseRepositionTodoResponse(rsp *http.Response) (*RepositionTodoResponse, e
 
 // ParseRepositionTodolistResponse parses an HTTP response from a RepositionTodolistWithResponse call
 func ParseRepositionTodolistResponse(rsp *http.Response) (*RepositionTodolistResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -71328,7 +71620,7 @@ func ParseRepositionTodolistResponse(rsp *http.Response) (*RepositionTodolistRes
 
 // ParseGetTodosetResponse parses an HTTP response from a GetTodosetWithResponse call
 func ParseGetTodosetResponse(rsp *http.Response) (*GetTodosetResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -71378,7 +71670,7 @@ func ParseGetTodosetResponse(rsp *http.Response) (*GetTodosetResponse, error) {
 
 // ParseGetHillChartResponse parses an HTTP response from a GetHillChartWithResponse call
 func ParseGetHillChartResponse(rsp *http.Response) (*GetHillChartResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -71428,7 +71720,7 @@ func ParseGetHillChartResponse(rsp *http.Response) (*GetHillChartResponse, error
 
 // ParseUpdateHillChartSettingsResponse parses an HTTP response from a UpdateHillChartSettingsWithResponse call
 func ParseUpdateHillChartSettingsResponse(rsp *http.Response) (*UpdateHillChartSettingsResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -71484,7 +71776,7 @@ func ParseUpdateHillChartSettingsResponse(rsp *http.Response) (*UpdateHillChartS
 
 // ParseListHillChartVersionsResponse parses an HTTP response from a ListHillChartVersionsWithResponse call
 func ParseListHillChartVersionsResponse(rsp *http.Response) (*ListHillChartVersionsResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -71540,7 +71832,7 @@ func ParseListHillChartVersionsResponse(rsp *http.Response) (*ListHillChartVersi
 
 // ParseCreateHillChartVersionResponse parses an HTTP response from a CreateHillChartVersionWithResponse call
 func ParseCreateHillChartVersionResponse(rsp *http.Response) (*CreateHillChartVersionResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -71602,7 +71894,7 @@ func ParseCreateHillChartVersionResponse(rsp *http.Response) (*CreateHillChartVe
 
 // ParseGetHillChartVersionResponse parses an HTTP response from a GetHillChartVersionWithResponse call
 func ParseGetHillChartVersionResponse(rsp *http.Response) (*GetHillChartVersionResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -71652,7 +71944,7 @@ func ParseGetHillChartVersionResponse(rsp *http.Response) (*GetHillChartVersionR
 
 // ParseListTodolistsResponse parses an HTTP response from a ListTodolistsWithResponse call
 func ParseListTodolistsResponse(rsp *http.Response) (*ListTodolistsResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -71702,7 +71994,7 @@ func ParseListTodolistsResponse(rsp *http.Response) (*ListTodolistsResponse, err
 
 // ParseCreateTodolistResponse parses an HTTP response from a CreateTodolistWithResponse call
 func ParseCreateTodolistResponse(rsp *http.Response) (*CreateTodolistResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -71758,7 +72050,7 @@ func ParseCreateTodolistResponse(rsp *http.Response) (*CreateTodolistResponse, e
 
 // ParseGetUploadResponse parses an HTTP response from a GetUploadWithResponse call
 func ParseGetUploadResponse(rsp *http.Response) (*GetUploadResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -71808,7 +72100,7 @@ func ParseGetUploadResponse(rsp *http.Response) (*GetUploadResponse, error) {
 
 // ParseUpdateUploadResponse parses an HTTP response from a UpdateUploadWithResponse call
 func ParseUpdateUploadResponse(rsp *http.Response) (*UpdateUploadResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -71864,7 +72156,7 @@ func ParseUpdateUploadResponse(rsp *http.Response) (*UpdateUploadResponse, error
 
 // ParseListUploadVersionsResponse parses an HTTP response from a ListUploadVersionsWithResponse call
 func ParseListUploadVersionsResponse(rsp *http.Response) (*ListUploadVersionsResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -71914,7 +72206,7 @@ func ParseListUploadVersionsResponse(rsp *http.Response) (*ListUploadVersionsRes
 
 // ParseCreateUploadVersionResponse parses an HTTP response from a CreateUploadVersionWithResponse call
 func ParseCreateUploadVersionResponse(rsp *http.Response) (*CreateUploadVersionResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -71982,7 +72274,7 @@ func ParseCreateUploadVersionResponse(rsp *http.Response) (*CreateUploadVersionR
 
 // ParseGetVaultResponse parses an HTTP response from a GetVaultWithResponse call
 func ParseGetVaultResponse(rsp *http.Response) (*GetVaultResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -72032,7 +72324,7 @@ func ParseGetVaultResponse(rsp *http.Response) (*GetVaultResponse, error) {
 
 // ParseUpdateVaultResponse parses an HTTP response from a UpdateVaultWithResponse call
 func ParseUpdateVaultResponse(rsp *http.Response) (*UpdateVaultResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -72088,7 +72380,7 @@ func ParseUpdateVaultResponse(rsp *http.Response) (*UpdateVaultResponse, error) 
 
 // ParseListDocumentsResponse parses an HTTP response from a ListDocumentsWithResponse call
 func ParseListDocumentsResponse(rsp *http.Response) (*ListDocumentsResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -72138,7 +72430,7 @@ func ParseListDocumentsResponse(rsp *http.Response) (*ListDocumentsResponse, err
 
 // ParseCreateDocumentResponse parses an HTTP response from a CreateDocumentWithResponse call
 func ParseCreateDocumentResponse(rsp *http.Response) (*CreateDocumentResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -72194,7 +72486,7 @@ func ParseCreateDocumentResponse(rsp *http.Response) (*CreateDocumentResponse, e
 
 // ParseListUploadsResponse parses an HTTP response from a ListUploadsWithResponse call
 func ParseListUploadsResponse(rsp *http.Response) (*ListUploadsResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -72244,7 +72536,7 @@ func ParseListUploadsResponse(rsp *http.Response) (*ListUploadsResponse, error) 
 
 // ParseCreateUploadResponse parses an HTTP response from a CreateUploadWithResponse call
 func ParseCreateUploadResponse(rsp *http.Response) (*CreateUploadResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -72312,7 +72604,7 @@ func ParseCreateUploadResponse(rsp *http.Response) (*CreateUploadResponse, error
 
 // ParseListVaultsResponse parses an HTTP response from a ListVaultsWithResponse call
 func ParseListVaultsResponse(rsp *http.Response) (*ListVaultsResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -72362,7 +72654,7 @@ func ParseListVaultsResponse(rsp *http.Response) (*ListVaultsResponse, error) {
 
 // ParseCreateVaultResponse parses an HTTP response from a CreateVaultWithResponse call
 func ParseCreateVaultResponse(rsp *http.Response) (*CreateVaultResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -72418,7 +72710,7 @@ func ParseCreateVaultResponse(rsp *http.Response) (*CreateVaultResponse, error) 
 
 // ParseDeleteWebhookResponse parses an HTTP response from a DeleteWebhookWithResponse call
 func ParseDeleteWebhookResponse(rsp *http.Response) (*DeleteWebhookResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -72464,7 +72756,7 @@ func ParseDeleteWebhookResponse(rsp *http.Response) (*DeleteWebhookResponse, err
 
 // ParseGetWebhookResponse parses an HTTP response from a GetWebhookWithResponse call
 func ParseGetWebhookResponse(rsp *http.Response) (*GetWebhookResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
@@ -72514,7 +72806,7 @@ func ParseGetWebhookResponse(rsp *http.Response) (*GetWebhookResponse, error) {
 
 // ParseUpdateWebhookResponse parses an HTTP response from a UpdateWebhookWithResponse call
 func ParseUpdateWebhookResponse(rsp *http.Response) (*UpdateWebhookResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
+	bodyBytes, err := readResponseBody(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err

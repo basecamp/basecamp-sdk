@@ -2574,12 +2574,21 @@ the stack follows it same-origin, or raises `api_error` carrying the status, wit
 message naming the `Location`'s origin and never the whole `Location`, whose path or
 query may be signed. An SDK that doesn't follow redirects pins this with a unit test. A strategy is caller code: a cookie or a signed header it adds is as much
 a credential as a bearer token, and an HTTP stack's own policy (Ktor's `HttpRedirect`,
-`fetch`, URLSession) strips only `Authorization`. `[manual]`: a runner whose stack does
-not follow never reaches the second mock origin, and the per-request assertions index
-every recorded request together, so no one case reads the foreign hop's headers for
-every runner; each SDK pins this with a unit test over two loopback origins (an auth
+`fetch`, URLSession) strips only `Authorization`. `conformance/tests/security.json` pins the foreign hop of
+a read with `foreignRequestHeaderAbsent`: a request carrying the bearer token and the
+caller headers `Cookie` and `X-Api-Key` 302s to the second mock origin, which must see
+none of them. Go, TypeScript and Kotlin follow the hop and are read; Python, Ruby, Rust
+and Swift's scripted runner transport follow nothing and pass with no foreign request.
+`[manual]`: each SDK also pins this with a unit test over two loopback origins (an auth
 strategy setting `Cookie`, a same-origin request that 302s to the other origin, which
 must see neither `Cookie` nor `Authorization` nor a caller header).
+
+A `Location` carrying a username or password (userinfo, an empty one included) is never
+followed, on any origin: the stack would send it as Basic credentials, and hooks and
+logs would render it. The 3xx surfaces as `api_error` like any redirect the stack does
+not follow, naming the `Location`'s origin and never its userinfo; a platform error
+quoting the `Location` (Fetch's, for one) is not that error, and would be retried as a
+network failure. `conformance/tests/security.json` pins it for every runner.
 
 A redirect from `https` down to `http` is never followed, on any hop of the chain: it
 would send the request, and a 307 or 308's body, in plaintext (§9 "All API requests must
@@ -2589,7 +2598,10 @@ trusting the stack's default: Go's `CheckRedirect`, TypeScript's default transpo
 outside a browser, Swift's `URLSessionTransport` and the Ktor client Kotlin builds.
 Python, Ruby and Rust follow no redirect of an API request at all. A transport the app
 injects keeps its own policy, and so does an uncustomized TypeScript read in a
-browser, which follows the browser's. `[manual]`: the conformance mock server has one
+browser, which follows the browser's, with two exceptions: Go's policy runs over a
+caller's transport, and Kotlin holds its requests on a caller's `HttpClient` to the
+SDK's policy, refusing a hop off the API origin rather than stripping it, since the
+client's plugins run on every hop after anything the SDK could remove. `[manual]`: the conformance mock server has one
 plain-`http` origin, so each following SDK pins this with a unit test (a GET or HEAD
 redirected to an `http` Location, which must be sent nowhere: a write's redirect is refused
 by the rule above whatever its scheme, so only a read probes this one).
@@ -2747,7 +2759,8 @@ transport seam for these cases: the runner passes the fixture's `requestOptions.
 string under a key of its own, and its probe transport — standing in for an app's —
 reads that key and sets the `X-Conformance-Probe` header from it. A `headerInjected`
 assertion on that header at each `index` is then the proof that the value reached the
-transport on that request.
+transport on that request. A case whose request options carry headers and no probe value
+runs on the SDK's own transport, so its redirect policy is the SDK's.
 
 ### Request Executor `[conformance]`
 
@@ -4658,6 +4671,7 @@ undocumented:
 | `requestHeaderValue` | The captured request carries the header named by `path` (matched case-insensitively) exactly once, with exactly the value `expected`. Requires `path` and `expected`; `expected` contains no comma. A missing header fails, and so does a repeated one: a runner that sees each value fails it by count, and a runner whose HTTP stack joins repeated values into one (Fetch, Foundation) sees a comma-joined value that cannot equal a comma-free `expected`. That is why the comma is refused: it keeps the two kinds of runner giving the same verdict. Takes `index` as the other per-request assertions do. Unlike `headerInjected`, it reads what the request sent, including a header the SDK set from the body, such as `Content-Type`. |
 | `requestQueryAbsent` | The query parameter named by `path` is **not** on the request's URL. A parameter present with an empty value (`page=`) is present and fails. It pins what the SDK leaves off the wire, such as the `page` a walk given a page of 0 or less must not send (§8). |
 | `foreignRequestCount` | How many requests reached the runner's second mock origin, the one `{{foreignOrigin}}` names: exactly `expected`, or with no `expected`, at most `max`. It asserts that a cross-origin link or redirect was not followed past where the case allows, whichever mechanism (the transport's redirect policy or the SDK's origin check) stopped it. |
+| `foreignRequestHeaderAbsent` | No request the runner's second mock origin received carried the header named by `path` (compared case-insensitively), whatever its value, an empty one included. It holds when the foreign origin received nothing, which is how a runner whose stack follows no redirect passes, so a case pairs it with `foreignRequestCount` to bound how many hops it reads, and with a per-request assertion showing the first request carried the header. |
 
 <!-- @assertion-types:end -->
 
@@ -7781,6 +7795,8 @@ what `make doc-constants-check` asserts — not a case-by-case index.
 | `security.json` | Protocol downgrade rejected | §8, §9 |
 | `security.json` | A same-origin redirect of an API read keeps the credential | §13 |
 | `security.json` | A same-origin redirect of an API write is not followed | §13 |
+| `security.json` | A cross-origin redirect of an API read carries no credential to the other origin (`foreignRequestHeaderAbsent`) | §13 |
+| `security.json` | A redirect to a Location carrying userinfo is not followed | §13 |
 | `pagination.json` | First page with Link header | §8 |
 | `pagination.json` | X-Total-Count accessible | §8 |
 | `pagination.json` | Auto-pagination follows links | §8 |

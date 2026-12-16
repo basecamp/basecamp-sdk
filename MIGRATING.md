@@ -37,6 +37,49 @@ without it still decodes.
 In Go, the structs gained fields, so a composite literal that doesn't name its
 fields no longer compiles.
 
+### Redirects, base URLs and downloads: what the SDKs now refuse
+
+Behaviour changes, some of them silent. Nothing is renamed.
+
+**Go, generated client (`go/pkg/generated`).**
+
+- `NewClient` returns an error for a base URL that is not `https`, unless its
+  host is localhost-class or listed with the new `WithDevelopmentHTTPHosts`.
+  Pass a development host there instead of relying on plain http.
+- A client this package builds gets `DefaultTimeout` (30 s). A client you
+  supply with `WithHTTPClient` keeps its own `Timeout`, zero included.
+- A typed operation reads at most `MaxResponseBodyBytes` (50 MiB) of a
+  response, and fails past it. This reaches the hand-written client's typed
+  operations too, and its ETag path now refuses an over-cap body rather than
+  returning it uncached.
+- On a client the SDK builds or wraps, redirects follow the SDK's policy: a
+  write's redirect is never followed, a hop from https down to http, to another
+  scheme, or to a `Location` with userinfo is not followed, and a hop off the
+  origin keeps only User-Agent, Accept and Content-Type. The 3xx is the answer. A `CheckRedirect` of yours
+  runs after that policy and can refuse more, not less.
+- **Under any `*http.Client` you supply and then wrap with `WithAuthTransport`
+  or `WithCachingTransport`, a redirect off the API origin is not followed**,
+  whatever its Transport, Jar or CheckRedirect: each of those runs where the
+  SDK cannot remove a credential from the hop. You get the 3xx. A client the
+  SDK builds itself still follows a cross-origin read, without credentials.
+  If you relied on following one through your own client, follow the
+  `Location` yourself. A client passed to `WithHTTPClient` with neither option
+  is used as given.
+
+**Kotlin.** A caller-supplied `HttpClient` gets one SDK interceptor installed,
+which applies to the SDK's own requests only: a cross-origin 3xx is not
+followed. Your app's own requests on that client are untouched.
+
+**TypeScript, Swift and Kotlin.** A redirect whose `Location` carries a
+username or password is not followed, on any origin; it surfaces as an
+`api_error` with the 3xx status. In TypeScript it used to be a network error,
+retried.
+
+**Downloads, in Go, TypeScript, Ruby, Python, Swift and Kotlin.** After an https
+hop 1, a plain-http signed storage URL is refused with a `usage` error before
+it is sent, unless its host is localhost-class. A plain-http hop 1 may still go
+to a listed development host. Rust already did this.
+
 # v0.55.0
 
 ### Turning notifications on and off, and replying from a push notification
