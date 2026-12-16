@@ -163,6 +163,17 @@ type CampfireLineAttachment struct {
 	ProcessingPreview bool `json:"processing_preview,omitempty"`
 }
 
+// UnmarshalJSON decodes through the generated type, whose dimensions read the
+// float-spelled ones BC3 can send (1024.0). Mirrors Upload.UnmarshalJSON.
+func (a *CampfireLineAttachment) UnmarshalJSON(data []byte) error {
+	var ga generated.CampfireLineAttachment
+	if err := json.Unmarshal(data, &ga); err != nil {
+		return err
+	}
+	*a = campfireLineAttachmentFromGenerated(ga)
+	return nil
+}
+
 // Line content type constants for campfire messages.
 const (
 	// LineContentTypePlain sends the line as plain text (the default when omitted).

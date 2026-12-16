@@ -268,3 +268,23 @@ func TestEverything_FilesColor(t *testing.T) {
 		t.Errorf("document and attachment Color = %v, %v, want nil", page.Files[1].Color, page.Files[2].Color)
 	}
 }
+
+func TestCampfireLine_UnmarshalReadsFloatDimensions(t *testing.T) {
+	var lines []CampfireLine
+	if err := json.Unmarshal(readsFixture(t, "campfires/gallery_lines.json"), &lines); err != nil {
+		t.Fatal(err)
+	}
+	if w := lines[0].Attachments[0].Width; w == nil || *w != 1024 {
+		t.Errorf("Width = %v, want 1024", w)
+	}
+}
+
+func TestComment_UnmarshalReadsReplies(t *testing.T) {
+	var comments []Comment
+	if err := json.Unmarshal(readsFixture(t, "comments/replies_list.json"), &comments); err != nil {
+		t.Fatal(err)
+	}
+	if len(comments[0].Boosts) != 2 || comments[1].Original == nil || len(comments[1].Original.ContentAttachments) != 1 {
+		t.Errorf("got %+v", comments)
+	}
+}
