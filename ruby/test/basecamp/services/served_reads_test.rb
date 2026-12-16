@@ -12,15 +12,16 @@ class ServedReadsTest < Minitest::Test
   end
 
   def test_comments_list_carries_boosts_and_replies
-    assert_boosts_and_replies load_fixture("comments/replies_list.json")
+    assert_boosts_and_replies load_fixture("comments/replies_list.json"),
+      title: "Re: We won Leto!", type: Basecamp::Types::RecordingType::COMMENT
   end
 
-  # BC3 #15104 adds title and type to the quoted comment.
-  def test_comments_list_reads_an_original_with_title_and_type
+  # title and type are optional, and BC3 sent neither before #15104.
+  def test_comments_list_reads_an_original_without_title_and_type
     comments = load_fixture("comments/replies_list.json")
-    comments[1]["original"].merge!("title" => "Re: We won Leto!", "type" => "Comment")
+    comments[1]["original"] = comments[1]["original"].except("title", "type")
 
-    assert_boosts_and_replies comments
+    assert_boosts_and_replies comments, title: nil, type: nil
   end
 
   def test_a_comment_without_boosts_or_an_original
@@ -75,7 +76,7 @@ class ServedReadsTest < Minitest::Test
   end
 
   private
-    def assert_boosts_and_replies(body)
+    def assert_boosts_and_replies(body, title:, type:)
       stub_get("/12345/recordings/1/comments.json", response_body: body)
 
       boosted, reply, orphan = @account.comments.list(recording_id: 1).map { |comment| Basecamp::Types::Comment.new(comment) }
@@ -91,6 +92,7 @@ class ServedReadsTest < Minitest::Test
       assert_equal "active", original.status
       assert_equal [ boosted.id, boosted.created_at, boosted.url, boosted.app_url, boosted.content, boosted.creator.name ],
         [ original.id, original.created_at, original.url, original.app_url, original.content, original.creator.name ]
+      assert_equal({ title: title, type: type }, { title: original.title, type: original.type })
       assert_equal 1, original.content_attachments.length
 
       assert_equal [ 1069479370, "Great job" ], [ orphan.original_id, orphan.excerpt ]

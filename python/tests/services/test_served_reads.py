@@ -34,7 +34,7 @@ def account():
     return Client(access_token="test-token").for_account("12345")
 
 
-def check_boosts_and_replies(comments) -> None:
+def check_boosts_and_replies(comments, title="Re: We won Leto!", kind="Comment") -> None:
     boosted, reply, orphan = comments
     assert len(boosted["boosts"]) == 2
     assert boosted["boosts"][0]["booster"]["name"] == "Victor Cooper"
@@ -47,20 +47,26 @@ def check_boosts_and_replies(comments) -> None:
     for key in ("id", "created_at", "url", "app_url", "content"):
         assert original[key] == boosted[key]
     assert original["creator"]["name"] == boosted["creator"]["name"]
+    assert (original.get("title"), original.get("type")) == (title, kind)
     assert len(original["content_attachments"]) == 1
 
     assert (orphan["original_id"], orphan["excerpt"]) == (1069479370, "Great job")
     assert "original" not in orphan
 
 
-@pytest.mark.parametrize("extra", [{}, {"title": "Re: We won Leto!", "type": "Comment"}])
 @respx.mock
-def test_comments_list_carries_boosts_and_replies(account, extra):
-    # BC3 #15104 adds title and type to the quoted comment.
-    body = load_fixture("comments/replies_list.json")
-    body[1]["original"].update(extra)
-    serve("/recordings/1/comments.json", body)
+def test_comments_list_carries_boosts_and_replies(account):
+    serve("/recordings/1/comments.json", load_fixture("comments/replies_list.json"))
     check_boosts_and_replies(account.comments.list(recording_id=1))
+
+
+@respx.mock
+def test_an_original_without_title_and_type(account):
+    # Both are optional, and BC3 sent neither before #15104.
+    body = load_fixture("comments/replies_list.json")
+    del body[1]["original"]["title"], body[1]["original"]["type"]
+    serve("/recordings/1/comments.json", body)
+    check_boosts_and_replies(account.comments.list(recording_id=1), title=None, kind=None)
 
 
 @pytest.mark.asyncio
@@ -141,7 +147,7 @@ def test_generated_types_declare_the_fields():
     assert (comment["original_id"], comment["excerpt"]) == (int, str)
     assert {"boosts", "original_id", "excerpt", "original"} <= optional_keys(types.Comment)
 
-    assert not optional_keys(types.CommentOriginal)
+    assert optional_keys(types.CommentOriginal) == {"title", "type"}
     assert (
         get_type_hints(types.CommentOriginal).keys() == load_fixture("comments/replies_list.json")[1]["original"].keys()
     )

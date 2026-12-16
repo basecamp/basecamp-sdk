@@ -22,5 +22,7 @@ data class CommentOriginal(
     @SerialName("app_url") val appUrl: String,
     val creator: Person,
     val content: String,
-    @SerialName("content_attachments") val contentAttachments: List<RichTextAttachment>
+    @SerialName("content_attachments") val contentAttachments: List<RichTextAttachment>,
+    val title: String? = null,
+    val type: RecordingType? = null
 )

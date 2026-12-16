@@ -70,6 +70,10 @@ type CommentOriginal struct {
 	// ContentAttachments holds the files embedded in Content, empty when there
 	// are none. See Comment.ContentAttachments.
 	ContentAttachments []RichTextAttachment `json:"content_attachments"`
+	// Title is the quoted comment's title, such as "Re: We won Leto!", and Type is
+	// "Comment". Both are empty when not sent.
+	Title string        `json:"title,omitempty"`
+	Type  RecordingType `json:"type,omitempty"`
 }
 
 // CreateCommentRequest specifies the parameters for creating a comment.
@@ -463,6 +467,8 @@ func commentOriginalFromGenerated(gen *generated.CommentOriginal) *CommentOrigin
 		AppURL:             gen.AppUrl,
 		Content:            gen.Content,
 		ContentAttachments: richTextAttachmentsFromGenerated(gen.ContentAttachments),
+		Title:              deref(gen.Title),
+		Type:               deref(gen.Type),
 	}
 	if gen.Creator.Id != 0 || gen.Creator.Name != "" {
 		creator := personFromGenerated(gen.Creator)

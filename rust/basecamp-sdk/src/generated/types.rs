@@ -1480,6 +1480,12 @@ pub struct CommentOriginal {
     pub content: String,
     /// `content_attachments`.
     pub content_attachments: Vec<RichTextAttachment>,
+    /// The quoted comment's title, such as `Re: We won Leto!` (BC3 #15104).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// `Comment` (BC3 #15104).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub r#type: Option<RecordingType>,
 }
 
 /// The `CopyRecordingRequestContent` shape of the Basecamp API.

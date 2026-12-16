@@ -50,19 +50,23 @@ func editedFixture[T any](t *testing.T, name string, edit func(T)) []byte {
 }
 
 func TestComments_ListCarriesBoostsAndReplies(t *testing.T) {
-	// BC3 #15104 adds title and type to the quoted comment. The same code must
-	// read it with and without them.
-	withTitleAndType := editedFixture(t, "comments/replies_list.json", func(v []map[string]any) {
+	// title and type are optional, and BC3 sent neither before #15104.
+	withoutTitleAndType := editedFixture(t, "comments/replies_list.json", func(v []map[string]any) {
 		original := v[1]["original"].(map[string]any)
-		original["title"] = "Re: We won Leto!"
-		original["type"] = "Comment"
+		delete(original, "title")
+		delete(original, "type")
 	})
-	for name, body := range map[string][]byte{
-		"as served":           readsFixture(t, "comments/replies_list.json"),
-		"with title and type": withTitleAndType,
+	for _, tc := range []struct {
+		name  string
+		body  []byte
+		title string
+		typ   RecordingType
+	}{
+		{"as served", readsFixture(t, "comments/replies_list.json"), "Re: We won Leto!", "Comment"},
+		{"without title and type", withoutTitleAndType, "", ""},
 	} {
-		t.Run(name, func(t *testing.T) {
-			result, err := readsAccount(t, body).Comments().List(context.Background(), 1, nil)
+		t.Run(tc.name, func(t *testing.T) {
+			result, err := readsAccount(t, tc.body).Comments().List(context.Background(), 1, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -93,6 +97,9 @@ func TestComments_ListCarriesBoostsAndReplies(t *testing.T) {
 			}
 			if original.Creator == nil || original.Creator.Name != boosted.Creator.Name || original.Creator.AvatarURL == "" {
 				t.Errorf("Original.Creator = %+v", original.Creator)
+			}
+			if original.Title != tc.title || original.Type != tc.typ {
+				t.Errorf("Original.Title = %q, Type = %q, want %q, %q", original.Title, original.Type, tc.title, tc.typ)
 			}
 			if len(original.ContentAttachments) != 1 {
 				t.Errorf("Original.ContentAttachments = %+v", original.ContentAttachments)

@@ -38809,6 +38809,14 @@
             "items": {
               "$ref": "#/components/schemas/RichTextAttachment"
             }
+          },
+          "title": {
+            "type": "string",
+            "description": "The quoted comment's title, such as `Re: We won Leto!` (BC3 #15104)."
+          },
+          "type": {
+            "$ref": "#/components/schemas/RecordingType",
+            "description": "`Comment` (BC3 #15104)."
           }
         },
         "required": [

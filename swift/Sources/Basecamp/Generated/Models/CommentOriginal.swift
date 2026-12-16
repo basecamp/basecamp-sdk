@@ -19,6 +19,8 @@ public struct CommentOriginal: Codable, Sendable {
     public let id: Int
     public let status: RecordingStatus
     public let url: String
+    public var title: String?
+    public var type: RecordingType?
 
     public init(
         appUrl: String,
@@ -28,7 +30,9 @@ public struct CommentOriginal: Codable, Sendable {
         creator: Person,
         id: Int,
         status: RecordingStatus,
-        url: String
+        url: String,
+        title: String? = nil,
+        type: RecordingType? = nil
     ) {
         self.appUrl = appUrl
         self.content = content
@@ -38,6 +42,8 @@ public struct CommentOriginal: Codable, Sendable {
         self.id = id
         self.status = status
         self.url = url
+        self.title = title
+        self.type = type
     }
 
     public init(from decoder: any Decoder) throws {
@@ -50,6 +56,8 @@ public struct CommentOriginal: Codable, Sendable {
         self.id = try container.decode(Int.self, forKey: "id")
         self.status = try container.decode(RecordingStatus.self, forKey: "status")
         self.url = try container.decode(String.self, forKey: "url")
+        self.title = try container.decodeIfPresent(String.self, forKey: "title")
+        self.type = try container.decodeIfPresent(RecordingType.self, forKey: "type")
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -62,5 +70,7 @@ public struct CommentOriginal: Codable, Sendable {
         try container.encode(self.id, forKey: "id")
         try container.encode(self.status, forKey: "status")
         try container.encode(self.url, forKey: "url")
+        try container.encodeIfPresent(self.title, forKey: "title")
+        try container.encodeIfPresent(self.type, forKey: "type")
     }
 }

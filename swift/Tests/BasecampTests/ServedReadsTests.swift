@@ -20,7 +20,7 @@ final class ServedReadsTests: XCTestCase {
         makeTestAccountClient(transport: MockTransport(statusCode: 200, data: data))
     }
 
-    private func checkBoostsAndReplies(_ body: Data) async throws {
+    private func checkBoostsAndReplies(_ body: Data, title: String?, type: RecordingType?) async throws {
         let comments = Array(try await account(serving: body).comments.list(recordingId: 1))
         XCTAssertEqual(comments.count, 3)
         let (boosted, reply, orphan) = (comments[0], comments[1], comments[2])
@@ -42,6 +42,8 @@ final class ServedReadsTests: XCTestCase {
         XCTAssertEqual(original.appUrl, boosted.appUrl)
         XCTAssertEqual(original.content, boosted.content)
         XCTAssertEqual(original.creator.name, boosted.creator.name)
+        XCTAssertEqual(original.title, title)
+        XCTAssertEqual(original.type, type)
         XCTAssertEqual(original.contentAttachments.count, 1)
 
         XCTAssertEqual(orphan.originalId, 1_069_479_370)
@@ -50,18 +52,20 @@ final class ServedReadsTests: XCTestCase {
     }
 
     func testCommentsListCarriesBoostsAndReplies() async throws {
-        try await checkBoostsAndReplies(fixture("comments/replies_list.json"))
+        try await checkBoostsAndReplies(
+            fixture("comments/replies_list.json"), title: "Re: We won Leto!", type: .comment)
     }
 
-    /// BC3 #15104 adds `title` and `type` to the quoted comment.
-    func testReadsAnOriginalWithTitleAndType() async throws {
+    /// `title` and `type` are optional, and BC3 sent neither before #15104.
+    func testReadsAnOriginalWithoutTitleAndType() async throws {
         var comments = try XCTUnwrap(
             try JSONSerialization.jsonObject(with: fixture("comments/replies_list.json")) as? [[String: Any]])
         var original = try XCTUnwrap(comments[1]["original"] as? [String: Any])
-        original["title"] = "Re: We won Leto!"
-        original["type"] = "Comment"
+        original["title"] = nil
+        original["type"] = nil
         comments[1]["original"] = original
-        try await checkBoostsAndReplies(JSONSerialization.data(withJSONObject: comments))
+        try await checkBoostsAndReplies(
+            JSONSerialization.data(withJSONObject: comments), title: nil, type: nil)
     }
 
     func testACommentWithoutBoostsOrAnOriginal() async throws {

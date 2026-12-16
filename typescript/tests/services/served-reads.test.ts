@@ -28,15 +28,15 @@ describe("served reads", () => {
   const serving = (path: string, body: object) =>
     server.use(http.get(`https://3.basecampapi.com/12345${path}`, () => HttpResponse.json(body)));
 
-  // BC3 #15104 adds title and type to the quoted comment.
-  const withTitleAndType = replies.map((reply) =>
-    reply.original ? { ...reply, original: { ...reply.original, title: "Re: We won Leto!", type: "Comment" } } : reply
+  // title and type are optional, and BC3 sent neither before #15104.
+  const withoutTitleAndType = replies.map((reply) =>
+    reply.original ? { ...reply, original: { ...reply.original, title: undefined, type: undefined } } : reply
   );
 
   it.each([
-    ["as served", replies],
-    ["with title and type on the original", withTitleAndType],
-  ])("lists comments with their boosts and replies, %s", async (_name, body) => {
+    ["as served", replies, "Re: We won Leto!", "Comment"],
+    ["without title and type on the original", withoutTitleAndType, undefined, undefined],
+  ])("lists comments with their boosts and replies, %s", async (_name, body, title, type) => {
     serving("/recordings/1/comments.json", body);
     const [boosted, reply, orphan] = await client.comments.list(1);
 
@@ -57,6 +57,7 @@ describe("served reads", () => {
       boosted!.app_url,
     ]);
     expect([original.content, original.creator.name]).toEqual([boosted!.content, boosted!.creator.name]);
+    expect([original.title, original.type]).toEqual([title, type]);
     expect(original.content_attachments).toHaveLength(1);
 
     expect([orphan!.original_id, orphan!.excerpt, orphan!.original]).toEqual([1069479370, "Great job", undefined]);

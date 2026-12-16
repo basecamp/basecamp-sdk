@@ -750,6 +750,8 @@ class CommentOriginal(TypedDict):
     creator: Person
     id: int
     status: RecordingStatus | str
+    title: NotRequired[str]
+    type: NotRequired[RecordingType | str]
     url: str
 
 

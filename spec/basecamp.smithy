@@ -5538,6 +5538,11 @@ structure CommentOriginal {
   content: CommentContent
   @required
   content_attachments: RichTextAttachmentList
+
+  /// The quoted comment's title, such as `Re: We won Leto!` (BC3 #15104).
+  title: String
+  /// `Comment` (BC3 #15104).
+  type: RecordingType
 }
 
 structure RecordingParent {

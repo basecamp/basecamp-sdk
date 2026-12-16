@@ -5,10 +5,10 @@
 
 use basecamp_sdk::generated::types::{
     CampfireLine, CardColumn, CloudFile, Comment, Document, EverythingFile, GoogleDocument,
-    RecordingStatus, SearchResult, Upload, Vault,
+    RecordingStatus, RecordingType, SearchResult, Upload, Vault,
 };
 use serde::de::DeserializeOwned;
-use serde_json::{Value, json};
+use serde_json::Value;
 
 #[test]
 fn a_card_column_carries_comment_count() {
@@ -64,7 +64,7 @@ fn search_results_carry_each_recordables_own_fields() {
     assert_eq!(attachments[1].caption.as_deref(), None);
 }
 
-fn check_boosts_and_replies(body: Value) {
+fn check_boosts_and_replies(body: Value, title: Option<&str>, kind: Option<RecordingType>) {
     let comments: Vec<Comment> = serde_json::from_value(body).unwrap();
     let [boosted, reply, orphan] = &comments[..] else {
         panic!("expected 3 comments, got {}", comments.len());
@@ -94,6 +94,8 @@ fn check_boosts_and_replies(body: Value) {
     assert_eq!(original.app_url, boosted.app_url);
     assert_eq!(original.content, boosted.content);
     assert_eq!(original.creator.name, boosted.creator.name);
+    assert_eq!(original.title.as_deref(), title);
+    assert_eq!(original.r#type, kind);
     assert_eq!(original.content_attachments.len(), 1);
 
     assert_eq!(orphan.original_id, Some(1_069_479_370));
@@ -107,12 +109,17 @@ fn comments_carry_boosts_and_replies() {
         "../../../spec/fixtures/comments/replies_list.json"
     ))
     .unwrap();
-    check_boosts_and_replies(body.clone());
+    check_boosts_and_replies(
+        body.clone(),
+        Some("Re: We won Leto!"),
+        Some(RecordingType::Comment),
+    );
 
-    // BC3 #15104 adds `title` and `type` to the quoted comment.
-    body[1]["original"]["title"] = json!("Re: We won Leto!");
-    body[1]["original"]["type"] = json!("Comment");
-    check_boosts_and_replies(body);
+    // `title` and `type` are optional, and BC3 sent neither before #15104.
+    let original = body[1]["original"].as_object_mut().unwrap();
+    original.remove("title");
+    original.remove("type");
+    check_boosts_and_replies(body, None, None);
 }
 
 #[test]

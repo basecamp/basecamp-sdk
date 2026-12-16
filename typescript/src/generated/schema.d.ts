@@ -6214,6 +6214,10 @@ export interface components {
             creator: components["schemas"]["Person"];
             content: string;
             content_attachments: components["schemas"]["RichTextAttachment"][];
+            /** @description The quoted comment's title, such as `Re: We won Leto!` (BC3 #15104). */
+            title?: string;
+            /** @description `Comment` (BC3 #15104). */
+            type?: components["schemas"]["RecordingType"];
         };
         CopyRecordingRequestContent: {
             /**

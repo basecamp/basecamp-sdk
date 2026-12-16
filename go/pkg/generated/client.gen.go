@@ -1341,7 +1341,13 @@ type CommentOriginal struct {
 	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
 	// keeps its exact string, and is sent back unchanged.
 	Status RecordingStatus `json:"status"`
-	Url    string          `json:"url"`
+
+	// Title The quoted comment's title, such as `Re: We won Leto!` (BC3 #15104).
+	Title *string `json:"title,omitempty"`
+
+	// Type `Comment` (BC3 #15104).
+	Type *RecordingType `json:"type,omitempty"`
+	Url  string         `json:"url"`
 }
 
 // CopyRecordingRequestContent defines model for CopyRecordingRequestContent.

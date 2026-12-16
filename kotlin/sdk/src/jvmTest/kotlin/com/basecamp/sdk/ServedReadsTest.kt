@@ -8,6 +8,7 @@ import com.basecamp.sdk.generated.everything
 import com.basecamp.sdk.generated.googleDocuments
 import com.basecamp.sdk.generated.models.Comment
 import com.basecamp.sdk.generated.models.RecordingStatus
+import com.basecamp.sdk.generated.models.RecordingType
 import com.basecamp.sdk.generated.uploads
 import com.basecamp.sdk.generated.vaults
 import io.ktor.client.engine.mock.MockEngine
@@ -21,7 +22,6 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import java.io.File
@@ -57,7 +57,7 @@ class ServedReadsTest {
         }
     }
 
-    private fun checkBoostsAndReplies(comments: List<Comment>) {
+    private fun checkBoostsAndReplies(comments: List<Comment>, title: String?, type: RecordingType?) {
         val (boosted, reply, orphan) = comments
         assertEquals(2, boosted.boosts?.size)
         assertEquals("Victor Cooper", boosted.boosts?.first()?.booster?.name)
@@ -76,6 +76,8 @@ class ServedReadsTest {
         assertEquals(boosted.appUrl, original.appUrl)
         assertEquals(boosted.content, original.content)
         assertEquals(boosted.creator.name, original.creator.name)
+        assertEquals(title, original.title)
+        assertEquals(type, original.type)
         assertEquals(1, original.contentAttachments.size)
 
         assertEquals(1069479370L, orphan.originalId)
@@ -85,17 +87,17 @@ class ServedReadsTest {
 
     @Test
     fun commentsListCarriesBoostsAndReplies() = runTest {
-        checkBoostsAndReplies(serving(fixture("comments/replies_list.json")) { it.comments.list(1) })
+        val comments = serving(fixture("comments/replies_list.json")) { it.comments.list(1) }
+        checkBoostsAndReplies(comments, "Re: We won Leto!", RecordingType.COMMENT)
     }
 
-    /** BC3 #15104 adds `title` and `type` to the quoted comment. */
+    /** `title` and `type` are optional, and BC3 sent neither before #15104. */
     @Test
-    fun readsAnOriginalWithTitleAndType() = runTest {
+    fun readsAnOriginalWithoutTitleAndType() = runTest {
         val comments = Json.parseToJsonElement(fixture("comments/replies_list.json")).jsonArray.map { it.jsonObject }
-        val original = comments[1].getValue("original").jsonObject +
-            mapOf("title" to JsonPrimitive("Re: We won Leto!"), "type" to JsonPrimitive("Comment"))
+        val original = comments[1].getValue("original").jsonObject - "title" - "type"
         val body = JsonArray(listOf(comments[0], JsonObject(comments[1] + ("original" to JsonObject(original))), comments[2]))
-        checkBoostsAndReplies(serving(body.toString()) { it.comments.list(1) })
+        checkBoostsAndReplies(serving(body.toString()) { it.comments.list(1) }, null, null)
     }
 
     @Test

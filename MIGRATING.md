@@ -11,7 +11,7 @@ what wrong behaviour you get if you ignore one. This file is that half.
 
 ---
 
-# v0.55.0
+# Unreleased
 
 ### What chat lines, comments and Docs & Files items carry
 
@@ -36,6 +36,8 @@ without it still decodes.
 
 In Go, the structs gained fields, so a composite literal that doesn't name its
 fields no longer compiles.
+
+# v0.55.0
 
 ### Turning notifications on and off, and replying from a push notification
 

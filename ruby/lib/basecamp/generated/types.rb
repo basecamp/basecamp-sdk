@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # Auto-generated from OpenAPI spec. Do not edit manually.
-# Generated: 2026-12-16T02:56:20Z
+# Generated: 2026-12-16T05:48:10Z
 
 require "json"
 require "time"
@@ -1993,7 +1993,9 @@ module Basecamp
       #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
       # @!attribute [rw] status
       #   @return [String] one of Basecamp::Types::RecordingStatus::ALL, or a value BC3 added since (open enum: kept as sent)
-      attr_accessor :app_url, :content, :content_attachments, :created_at, :creator, :id, :status, :url
+      # @!attribute [rw] type
+      #   @return [String, nil] one of Basecamp::Types::RecordingType::ALL, or a value BC3 added since (open enum: kept as sent)
+      attr_accessor :app_url, :content, :content_attachments, :created_at, :creator, :id, :status, :url, :title, :type
 
       # @return [Array<Symbol>]
       def self.required_fields
@@ -2009,6 +2011,8 @@ module Basecamp
         @id = parse_integer(data["id"])
         @status = data["status"]
         @url = data["url"]
+        @title = data["title"]
+        @type = data["type"]
       end
 
       def to_h
@@ -2021,6 +2025,8 @@ module Basecamp
           "id" => @id,
           "status" => @status,
           "url" => @url,
+          "title" => @title,
+          "type" => @type,
         }.compact
       end
 
