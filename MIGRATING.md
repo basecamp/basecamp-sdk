@@ -58,9 +58,10 @@ and marks the emission incomplete; the network emission is unchanged. To get
 the whole list back:
 
 1. **Keep the tag.** When you store or revalidate (a 304) a GET whose request
-   options carry the page-walk key, keep its `tag` with the entry; a store from a
-   request without the key, or a 304 that changes the entry's `ETag`, `Link`,
-   `X-Total-Count` or URL, clears it. Return the stored tag on a `cacheOnly`
+   options carry the page-walk key, keep its `tag` with the entry, whatever else
+   the 304 changes. For a request without the key, a store clears the tag, and so
+   does a 304 that changes the entry's `ETag`, `Link`, `X-Total-Count` or URL; a
+   304 that changes none of them leaves it. Return the stored tag on a `cacheOnly`
    answer: `ExecutorResponse(…, walkTag:)` in Swift, `walkTag =` in Kotlin,
    `markWalkTag(response, tag)` in TypeScript. Your cache emissions then show
    the newest read's pages, up to the first one it didn't rewrite.

@@ -921,8 +921,8 @@ What the SDK does and doesn't do on this path:
 - **Keep page walks whole.** `observePages`, and a `list` that reads every
   page, send each page with a `PageWalk` under `PageWalk.Key` in the request
   options. Store its `tag` with what you store or revalidate for that request
-  (a store without the key, or a 304 that changes the entry's `ETag`, `Link`,
-  `X-Total-Count` or URL, clears it), and return it on a `cacheOnly` answer as
+  (for a request without the key, a store clears the tag, and so does a 304 that
+  changes the entry's `ETag`, `Link`, `X-Total-Count` or URL), and return it on a `cacheOnly` answer as
   `ExecutorResponse(…, walkTag:)`. Without it, `observePages`' cache emission
   holds the first page alone, since the SDK can't tell which pages came from
   one read. To also keep the last whole list through a failed walk, conform

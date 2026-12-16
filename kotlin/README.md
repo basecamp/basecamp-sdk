@@ -1139,7 +1139,8 @@ number, and `tag`, `"id/page"`) under `PageWalk.Key` in `request.requestOptions`
 removes any a caller set elsewhere.
 
 - **Tag.** Store `PageWalk.tag` with what that request stores or refreshes, a bare 304 included; a
-  request with no walk stores no tag. Answer a `CacheOnly` read with the stored tag:
+  200 to a request with no walk clears it, and so does a 304 to one that changes the entry's `ETag`,
+  `Link`, `X-Total-Count` or URL. Answer a `CacheOnly` read with the stored tag:
   `ExecutorResponse(status, headers, body, walkTag = tag)`. The cache pass then keeps page k only
   while its tag is the same walk's `"W/k"`, and a failed walk shows the newest read's pages up to the
   first one it didn't rewrite.

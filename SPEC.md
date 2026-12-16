@@ -3296,8 +3296,9 @@ END
   `listAsFlow`) is not a walk: its pages are stored untagged.
 - **Tags (every store).** An entry a request carrying a `PageWalk` stores, a 200 or a 304
   that refreshes it, is stored with that walk's `tag`, even when the 304 changed nothing
-  else. An entry any other request stores is stored with no tag, as is a 304 refresh that
-  changes what the entry answers with (its `ETag`, `Link`, `X-Total-Count` or URL). A
+  else. For a request carrying none, a 200 is stored with no tag, and so is a 304 that
+  changes what the entry answers with (its `ETag`, `Link`, `X-Total-Count` or URL); a 304
+  that changes none of those leaves the stored tag. A
   cache-only answer returns the stored tag: an app executor in `ExecutorResponse.walkTag`
   (an empty string is none), read on a GET answered 2xx only. A store that keeps no tags
   is correct, and its cache emissions hold the first page alone.
