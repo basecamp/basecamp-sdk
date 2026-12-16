@@ -309,8 +309,10 @@ class TodolistsServiceTest {
             todolists.replace(42, UpdateTodolistOrGroupBody(name = "Launch list", trackTodolist = track))
             todolists.create(3, CreateTodolistBody(name = "Launch list", trackTodolist = track))
 
+            // replace states its explicit clear (description ""); create stays sparse.
+            val replaced = """{"name":"Launch list","description":""$sent}"""
             val sparse = """{"name":"Launch list"$sent}"""
-            assertEquals(listOf(state, state, sparse, sparse).map { json.parseToJsonElement(it) }, bodies.toList<Any>())
+            assertEquals(listOf(state, state, replaced, sparse).map { json.parseToJsonElement(it) }, bodies.toList<Any>())
             client.close()
         }
     }
@@ -857,7 +859,7 @@ class TodolistsServiceTest {
     }
 
     @Test
-    fun replaceSendsSparseVerbatimWithNoGet() = runTest {
+    fun replaceSendsAnUnsetDescriptionAsClearedWithNoGet() = runTest {
         val capture = WriteCapture()
         val client = captureClient(capture)
 
@@ -866,10 +868,18 @@ class TodolistsServiceTest {
 
         assertEquals(listOf("PUT"), capture.methods, "the raw path never reads before it writes")
         val body = capture.putBody!!
-        assertEquals(setOf("name"), body.keys)
-        assertEquals("The whole new list", body["name"]?.jsonPrimitive?.content)
-        // Omitted, not null: the server clears what the request leaves out.
-        assertTrue("description" !in body, "description must be omitted from a sparse replace")
+        // An unset description is stated as "", never null and never left to the
+        // server's clearing of an omitted key; track_todolist (a carve-out)
+        // stays off the wire.
+        assertEquals(
+            JsonObject(
+                mapOf(
+                    "name" to kotlinx.serialization.json.JsonPrimitive("The whole new list"),
+                    "description" to kotlinx.serialization.json.JsonPrimitive(""),
+                ),
+            ),
+            body,
+        )
         assertEquals(42L, result.id)
 
         client.close()

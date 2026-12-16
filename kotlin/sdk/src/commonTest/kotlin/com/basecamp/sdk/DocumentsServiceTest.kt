@@ -345,7 +345,7 @@ class DocumentsServiceTest {
     }
 
     @Test
-    fun replaceSendsSparseVerbatimWithNoGet() = runTest {
+    fun replaceSendsEveryUnsetClearableFieldAsClearedWithNoGet() = runTest {
         val capture = WriteCapture()
         val client = captureClient(capture)
 
@@ -354,11 +354,51 @@ class DocumentsServiceTest {
 
         assertEquals(42L, document.id)
         assertEquals(listOf("PUT"), capture.methods)
-        val body = capture.putBody!!
-        assertEquals("the whole new document", body["title"]?.jsonPrimitive?.content)
-        // The raw path is destructive by design: what the caller left out stays
-        // out, and the server clears it.
-        assertTrue("content" !in body, "content must be omitted from a sparse replace")
+        // The raw path is destructive by design: what the caller left out is
+        // sent cleared, stated as "" rather than left to the server.
+        assertEquals(
+            kotlinx.serialization.json.JsonObject(
+                mapOf(
+                    "title" to kotlinx.serialization.json.JsonPrimitive("the whole new document"),
+                    "content" to kotlinx.serialization.json.JsonPrimitive(""),
+                ),
+            ),
+            capture.putBody,
+        )
+
+        client.close()
+    }
+
+    @Test
+    fun replaceKeepsACallerSetContentOverTheFill() = runTest {
+        val capture = WriteCapture()
+        val client = captureClient(capture)
+
+        client.forAccount("12345").documents.replace(42, ReplaceDocumentBody(content = "<p>body</p>"))
+
+        assertEquals(
+            kotlinx.serialization.json.JsonObject(
+                mapOf(
+                    "title" to kotlinx.serialization.json.JsonPrimitive(""),
+                    "content" to kotlinx.serialization.json.JsonPrimitive("<p>body</p>"),
+                ),
+            ),
+            capture.putBody,
+        )
+
+        client.close()
+    }
+
+    @Test
+    fun replaceWithNoMemberSetSendsAnEmptyBody() = runTest {
+        val capture = WriteCapture()
+        val client = captureClient(capture)
+
+        client.forAccount("12345").documents.replace(42, ReplaceDocumentBody())
+
+        // No member set: the body goes out as is, and an empty one stays the
+        // server's 400 to give rather than becoming a body that clears both.
+        assertEquals(kotlinx.serialization.json.JsonObject(emptyMap()), capture.putBody)
 
         client.close()
     }

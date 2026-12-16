@@ -408,12 +408,12 @@ open class TodosService(client: AccountClient) : BaseService(client), TodosApi {
         return request(info, requestOptions, {
             httpPut("/todos/${todoId}.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("content", kotlinx.serialization.json.JsonPrimitive(body.content))
-                body.description?.let { put("description", kotlinx.serialization.json.JsonPrimitive(it)) }
-                body.assigneeIds?.let { put("assignee_ids", kotlinx.serialization.json.JsonArray(it.map { kotlinx.serialization.json.JsonPrimitive(it) })) }
-                body.completionSubscriberIds?.let { put("completion_subscriber_ids", kotlinx.serialization.json.JsonArray(it.map { kotlinx.serialization.json.JsonPrimitive(it) })) }
+                put("description", kotlinx.serialization.json.JsonPrimitive((body.description ?: "")))
+                put("assignee_ids", kotlinx.serialization.json.JsonArray((body.assigneeIds ?: emptyList()).map { kotlinx.serialization.json.JsonPrimitive(it) }))
+                put("completion_subscriber_ids", kotlinx.serialization.json.JsonArray((body.completionSubscriberIds ?: emptyList()).map { kotlinx.serialization.json.JsonPrimitive(it) }))
                 body.notify?.let { put("notify", kotlinx.serialization.json.JsonPrimitive(it)) }
-                body.dueOn?.let { put("due_on", kotlinx.serialization.json.JsonPrimitive(it)) }
-                body.startsOn?.let { put("starts_on", kotlinx.serialization.json.JsonPrimitive(it)) }
+                put("due_on", kotlinx.serialization.json.JsonPrimitive((body.dueOn ?: body.startsOn ?: "")))
+                put("starts_on", kotlinx.serialization.json.JsonPrimitive((body.startsOn ?: "")))
                 body.repetitionScheduleAttributes?.let { put("repetition_schedule_attributes", it) }
             }), operationName = info.operation)
         }) { body ->

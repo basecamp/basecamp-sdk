@@ -134,7 +134,7 @@ open class TodolistsService(client: AccountClient) : BaseService(client), Todoli
         return request(info, requestOptions, {
             httpPut("/todolists/${id}.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("name", kotlinx.serialization.json.JsonPrimitive(body.name))
-                body.description?.let { put("description", kotlinx.serialization.json.JsonPrimitive(it)) }
+                put("description", kotlinx.serialization.json.JsonPrimitive((body.description ?: "")))
                 body.trackTodolist?.let { put("track_todolist", kotlinx.serialization.json.JsonPrimitive(it)) }
             }), operationName = info.operation)
         }) { body ->

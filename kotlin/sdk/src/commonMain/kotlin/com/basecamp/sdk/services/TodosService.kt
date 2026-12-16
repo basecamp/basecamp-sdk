@@ -149,10 +149,11 @@ class TodosService(client: AccountClient) :
 
     /**
      * PUTs the full writable state via `replace`: content, description,
-     * and both ID lists are always sent (empties included, so clears
-     * survive); dates only when non-empty (the server clears an omitted
-     * date, so omission is how a date is cleared); notify only when true; the
-     * repetition schedule only when set.
+     * both ID lists and both dates are always sent, empties included, so a
+     * clear is stated as `""` / `[]` rather than left to the server's
+     * clearing of an omitted key; notify only when true; the repetition
+     * schedule only when set. After [settleDates] a start date never travels
+     * without a due date.
      */
     private suspend fun putFields(todoId: Long, fields: TodoFields, requestOptions: RequestOptions): Todo = replace(
         todoId,
@@ -161,8 +162,8 @@ class TodosService(client: AccountClient) :
             description = fields.description,
             assigneeIds = fields.assigneeIds,
             completionSubscriberIds = fields.completionSubscriberIds,
-            dueOn = fields.dueOn.ifEmpty { null },
-            startsOn = fields.startsOn.ifEmpty { null },
+            dueOn = fields.dueOn,
+            startsOn = fields.startsOn,
             notify = if (fields.notify) true else null,
             repetitionScheduleAttributes = fields.repetitionScheduleAttributes?.let(::withoutNulls),
         ),

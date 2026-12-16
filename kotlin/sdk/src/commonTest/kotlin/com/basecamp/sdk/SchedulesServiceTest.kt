@@ -467,7 +467,7 @@ class SchedulesServiceTest {
     // -- Raw replace --
 
     @Test
-    fun replaceSendsSparseVerbatimWithNoGet() = runTest {
+    fun replaceSendsEveryUnsetClearableFieldAsClearedWithNoGet() = runTest {
         val capture = WriteCapture()
         val client = captureClient(capture)
 
@@ -482,14 +482,44 @@ class SchedulesServiceTest {
 
         assertEquals(1069479523L, entry.id)
         assertEquals(listOf("PUT"), capture.methods)
+        // The raw path is destructive by design for the rebuilt fields, which
+        // go out cleared ("" / false) rather than omitted, and silent for the
+        // carve-outs and the notify directive, which stay off the wire.
+        assertEquals(
+            kotlinx.serialization.json.JsonObject(
+                mapOf(
+                    "summary" to kotlinx.serialization.json.JsonPrimitive("Team Meeting"),
+                    "starts_at" to kotlinx.serialization.json.JsonPrimitive("2026-06-05T06:00:00Z"),
+                    "ends_at" to kotlinx.serialization.json.JsonPrimitive("2026-06-05T08:30:00Z"),
+                    "description" to kotlinx.serialization.json.JsonPrimitive(""),
+                    "all_day" to kotlinx.serialization.json.JsonPrimitive(false),
+                ),
+            ),
+            capture.putBody,
+        )
+
+        client.close()
+    }
+
+    @Test
+    fun replaceSendsAnUnsetSummaryAsEmpty() = runTest {
+        val capture = WriteCapture()
+        val client = captureClient(capture)
+
+        client.forAccount("999").schedules.replaceEntry(
+            1069479523,
+            ReplaceScheduleEntryBody(
+                startsAt = "2026-06-05T06:00:00Z",
+                endsAt = "2026-06-05T08:30:00Z",
+                description = "<p>agenda</p>",
+                allDay = true,
+            ),
+        )
+
         val body = capture.putBody!!
-        assertEquals("Team Meeting", body["summary"]?.jsonPrimitive?.content)
-        // The raw path is destructive by design for the rebuilt fields and
-        // silent for the carve-outs: what the caller left out stays out.
-        assertTrue("description" !in body, "description must be omitted from a sparse replace")
-        assertTrue("participant_ids" !in body, "participant_ids must be omitted from a sparse replace")
-        assertTrue("url" !in body, "url must be omitted from a sparse replace")
-        assertTrue("highlighted" !in body, "highlighted must be omitted from a sparse replace")
+        assertEquals(kotlinx.serialization.json.JsonPrimitive(""), body["summary"])
+        assertEquals(kotlinx.serialization.json.JsonPrimitive("<p>agenda</p>"), body["description"])
+        assertEquals(kotlinx.serialization.json.JsonPrimitive(true), body["all_day"])
 
         client.close()
     }

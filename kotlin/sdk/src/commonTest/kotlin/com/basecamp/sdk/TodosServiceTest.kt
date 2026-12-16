@@ -9,6 +9,9 @@ import io.ktor.http.*
 import kotlinx.coroutines.test.runTest
 import com.basecamp.sdk.generated.models.RecurrenceFrequency
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
@@ -355,7 +358,7 @@ class TodosServiceTest {
     }
 
     @Test
-    fun editClearsDateByOmission() = runTest {
+    fun editClearsDateExplicitly() = runTest {
         val capture = WriteCapture()
         val client = captureClient(capture)
 
@@ -365,7 +368,8 @@ class TodosServiceTest {
         }
 
         val body = capture.putBody!!
-        assertTrue("due_on" !in body, "cleared date must be omitted from the PUT body")
+        assertEquals(JsonPrimitive(""), body["due_on"], "a cleared date is sent as \"\", not omitted")
+        assertEquals(JsonPrimitive(""), body["starts_on"], "starts_on is cleared with due_on")
         assertEquals("Buy milk", body["content"]?.jsonPrimitive?.content)
 
         client.close()
@@ -473,7 +477,7 @@ class TodosServiceTest {
     }
 
     @Test
-    fun replaceSendsSparseVerbatimWithNoGet() = runTest {
+    fun replaceSendsEveryUnsetClearableFieldAsClearedWithNoGet() = runTest {
         val capture = WriteCapture()
         val client = captureClient(capture)
 
@@ -482,11 +486,77 @@ class TodosServiceTest {
 
         assertEquals(42L, todo.id)
         assertEquals(listOf("PUT"), capture.methods)
+        // The explicitClears are stated, never left to the server's clearing of
+        // an omitted key; notify (a directive) and the repetition schedule (a
+        // carve-out) stay off the wire, and nothing is ever null.
+        assertEquals(
+            JsonObject(
+                mapOf(
+                    "content" to JsonPrimitive("the whole new todo"),
+                    "description" to JsonPrimitive(""),
+                    "assignee_ids" to JsonArray(emptyList()),
+                    "completion_subscriber_ids" to JsonArray(emptyList()),
+                    "due_on" to JsonPrimitive(""),
+                    "starts_on" to JsonPrimitive(""),
+                ),
+            ),
+            capture.putBody,
+        )
+
+        client.close()
+    }
+
+    @Test
+    fun replaceSendsAStartDateAloneWithTheSameDueDate() = runTest {
+        val capture = WriteCapture()
+        val client = captureClient(capture)
+
+        client.forAccount("12345").todos
+            .replace(42, ReplaceTodoBody(content = "c", startsOn = "2024-02-01"))
+
+        // bc3 fills a blank due date from starts_on; an explicit "" would clear both.
         val body = capture.putBody!!
-        assertEquals("the whole new todo", body["content"]?.jsonPrimitive?.content)
-        for (field in listOf("description", "assignee_ids", "completion_subscriber_ids", "notify", "due_on", "starts_on")) {
-            assertTrue(field !in body, "$field must be omitted from a sparse replace")
-        }
+        assertEquals(JsonPrimitive("2024-02-01"), body["starts_on"])
+        assertEquals(JsonPrimitive("2024-02-01"), body["due_on"])
+
+        client.close()
+    }
+
+    @Test
+    fun replaceKeepsEveryCallerSetValueOverTheFill() = runTest {
+        val capture = WriteCapture()
+        val client = captureClient(capture)
+        val schedule = buildJsonObject { putJsonObject("schedule") { put("frequency", "every_day") } }
+
+        client.forAccount("12345").todos.replace(
+            42,
+            ReplaceTodoBody(
+                content = "c",
+                description = "<p>d</p>",
+                assigneeIds = listOf(1, 2),
+                completionSubscriberIds = listOf(3),
+                notify = true,
+                dueOn = "2024-03-01",
+                startsOn = "2024-02-01",
+                repetitionScheduleAttributes = schedule,
+            ),
+        )
+
+        assertEquals(
+            JsonObject(
+                mapOf(
+                    "content" to JsonPrimitive("c"),
+                    "description" to JsonPrimitive("<p>d</p>"),
+                    "assignee_ids" to JsonArray(listOf(JsonPrimitive(1), JsonPrimitive(2))),
+                    "completion_subscriber_ids" to JsonArray(listOf(JsonPrimitive(3))),
+                    "notify" to JsonPrimitive(true),
+                    "due_on" to JsonPrimitive("2024-03-01"),
+                    "starts_on" to JsonPrimitive("2024-02-01"),
+                    "repetition_schedule_attributes" to schedule,
+                ),
+            ),
+            capture.putBody,
+        )
 
         client.close()
     }
@@ -611,8 +681,8 @@ class TodosServiceTest {
         client.forAccount("12345").todos.update(42, UpdateTodoBody(dueOn = ""))
 
         val body = capture.putBody!!
-        assertTrue("due_on" !in body, "cleared due_on must be omitted")
-        assertTrue("starts_on" !in body, "starts_on must be cleared with due_on")
+        assertEquals(JsonPrimitive(""), body["due_on"], "a cleared due_on is sent as \"\"")
+        assertEquals(JsonPrimitive(""), body["starts_on"], "starts_on must be cleared with due_on")
 
         client.close()
     }
@@ -639,8 +709,8 @@ class TodosServiceTest {
         client.forAccount("12345").todos.edit(42) { dueOn = "" }
 
         val body = capture.putBody!!
-        assertTrue("due_on" !in body)
-        assertTrue("starts_on" !in body, "starts_on must be cleared with due_on")
+        assertEquals(JsonPrimitive(""), body["due_on"])
+        assertEquals(JsonPrimitive(""), body["starts_on"], "starts_on must be cleared with due_on")
 
         client.close()
     }
@@ -653,7 +723,7 @@ class TodosServiceTest {
         client.forAccount("12345").todos.edit(42) { startsOn = "" }
 
         val body = capture.putBody!!
-        assertTrue("starts_on" !in body)
+        assertEquals(JsonPrimitive(""), body["starts_on"])
         assertEquals("2024-03-01", body["due_on"]?.jsonPrimitive?.content)
 
         client.close()

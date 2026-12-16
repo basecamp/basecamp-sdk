@@ -863,10 +863,36 @@ class ServiceEmitter(private val api: OpenApiParser) {
 
         val sb = StringBuilder()
         sb.appendLine("kotlinx.serialization.json.buildJsonObject {")
+        // Explicit clears (x-basecamp-write-semantics.explicitClears): an unset
+        // listed member goes out as its clear ("", [] or false), or as its
+        // default source's value when that is set, so a replace never relies
+        // on the server clearing what a body omits. A body with a required
+        // member always has one set; without one, a call that set nothing is
+        // sent as is (an empty body stays the server's to refuse), so the fill
+        // is guarded on any member being set.
+        val guarded = op.explicitClears.isNotEmpty() && props.none { it.required }
+        if (guarded) {
+            val anySet = props.joinToString(" || ") { "body.${it.name.snakeToCamelCase()} != null" }
+            sb.appendLine("                val fillClears = $anySet")
+        }
         for (p in props) {
             val camelName = p.name.snakeToCamelCase()
             val accessor = "body.$camelName"
             when {
+                p.name in op.explicitClears -> {
+                    // One unconditional put whose value falls back with ?:,
+                    // never `?.let { put } ?: put(clear)`: put returns the
+                    // previous value (null here), so that elvis would always
+                    // fire and the clear would overwrite the caller's value.
+                    val source = op.explicitClearDefaults[p.name]?.let { "body.${it.snakeToCamelCase()} ?: " } ?: ""
+                    val value = "($accessor ?: $source${explicitClearLiteral(op, p)})"
+                    val put = "put(\"${p.name}\", ${jsonPutExpression(p.type, value)})"
+                    if (guarded) {
+                        sb.appendLine("                if (fillClears) $put")
+                    } else {
+                        sb.appendLine("                $put")
+                    }
+                }
                 !p.required -> {
                     sb.appendLine("                $accessor?.let { put(\"${p.name}\", ${jsonPutExpression(p.type, "it")}) }")
                 }
@@ -877,6 +903,14 @@ class ServiceEmitter(private val api: OpenApiParser) {
         }
         sb.append("            }")
         return sb.toString()
+    }
+
+    /** The clear an unset [p] is sent as: `""`, `[]` or `false` by its type (OperationParser refused any other). */
+    private fun explicitClearLiteral(op: ParsedOperation, p: BodyProperty): String = when {
+        p.type == "String" -> "\"\""
+        p.type == "Boolean" -> "false"
+        p.type.startsWith("List<") -> "emptyList()"
+        else -> error("${op.operationId}: explicitClears member \"${p.name}\" of type ${p.type} has no clear spelling")
     }
 
     private fun jsonPutExpression(type: String, accessor: String): String = when (type) {

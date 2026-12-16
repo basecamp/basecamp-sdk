@@ -33,6 +33,19 @@ data class ParsedOperation(
      * server-provided link of [LinkAction.kind] instead of an id-built path.
      */
     val linkAction: LinkAction? = null,
+    /**
+     * The body members the generated method sends as an explicit clear when
+     * the caller leaves them unset (`x-basecamp-write-semantics.explicitClears`),
+     * in wire names. The clear is spelled from the member's type: `""`, `[]`
+     * or `false`.
+     */
+    val explicitClears: List<String> = emptyList(),
+    /**
+     * `x-basecamp-write-semantics.explicitClearDefaults`: an unset member in
+     * [explicitClears] whose source member here is set is sent with the
+     * source's value instead of the clear. Wire names, member to source.
+     */
+    val explicitClearDefaults: Map<String, String> = emptyMap(),
 )
 
 /** An operation's `x-basecamp-link-action`: the link kind it acts on and the path suffix every such link ends with. */
@@ -269,6 +282,8 @@ class OperationParser(
         val convertedPath = path.replace(Regex("^/\\{accountId}"), "")
         val multipartFieldName = operation["x-basecamp-multipart"]?.jsonObject?.get("field")?.jsonPrimitive?.content
         val linkAction = parseLinkAction(operationId, operation["x-basecamp-link-action"], queryParams, hasPagination)
+        val (explicitClears, explicitClearDefaults) =
+            parseExplicitClears(operationId, operation["x-basecamp-write-semantics"], bodyProperties, bodyContentType, bodySchemaRef)
 
         return ParsedOperation(
             operationId = operationId,
@@ -292,7 +307,96 @@ class OperationParser(
             multipartFieldName = multipartFieldName,
             internal = isInternal(operationId, operation),
             linkAction = linkAction,
+            explicitClears = explicitClears,
+            explicitClearDefaults = explicitClearDefaults,
         )
+    }
+
+    /**
+     * Reads `explicitClears` and `explicitClearDefaults` from an operation's
+     * `x-basecamp-write-semantics`, refusing by name anything the body builder
+     * could not honour: a member the request body lacks, a required member
+     * (always sent, so never filled), a type with no clear spelling, or a
+     * default whose source is missing or of another type. Absent fields read
+     * as none.
+     */
+    private fun parseExplicitClears(
+        operationId: String,
+        value: JsonElement?,
+        bodyProperties: List<BodyProperty>,
+        bodyContentType: String?,
+        bodySchemaRef: String?,
+    ): Pair<List<String>, Map<String, String>> {
+        if (value == null || value is JsonNull) return emptyList<String>() to emptyMap()
+        val semantics = requireNotNull(value as? JsonObject) {
+            "$operationId: x-basecamp-write-semantics must be an object, got $value"
+        }
+        val clearsValue = semantics["explicitClears"]
+        val defaultsValue = semantics["explicitClearDefaults"]
+        val clears = when (clearsValue) {
+            null, JsonNull -> emptyList()
+            else -> requireNotNull(clearsValue as? JsonArray) {
+                "$operationId: explicitClears must be an array of member names, got $clearsValue"
+            }.map {
+                requireNotNull((it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content) {
+                    "$operationId: explicitClears must be an array of member names, got $clearsValue"
+                }
+            }
+        }
+        val defaults = when (defaultsValue) {
+            null, JsonNull -> emptyMap()
+            else -> requireNotNull(defaultsValue as? JsonObject) {
+                "$operationId: explicitClearDefaults must be an object of member to source member, got $defaultsValue"
+            }.mapValues { (field, source) ->
+                requireNotNull((source as? JsonPrimitive)?.takeIf { it.isString }?.content) {
+                    "$operationId: explicitClearDefaults.$field must name a source member, got $source"
+                }
+            }
+        }
+        if (clears.isEmpty() && defaults.isEmpty()) return clears to defaults
+        require(bodyContentType == "json") {
+            "$operationId: explicitClears needs a JSON request body to fill"
+        }
+        val byName = bodyProperties.associateBy { it.name }
+        require(clears.toSet().size == clears.size) { "$operationId: explicitClears lists a member twice: $clears" }
+        for (field in clears) {
+            val prop = requireNotNull(byName[field]) {
+                "$operationId: explicitClears names \"$field\", which the request body does not have"
+            }
+            require(!prop.required) {
+                "$operationId: explicitClears names \"$field\", a required member, which is always sent"
+            }
+            // Spelled from the schema type, so the Kotlin type must come from
+            // a declared string, boolean or array: a typeless member also maps
+            // to String, and would otherwise be cleared as "" by accident.
+            val schemaType = bodySchemaRef?.let { api.getSchema(it) }
+                ?.get("properties")?.jsonObject?.get(field)?.jsonObject?.get("type")
+                ?.let { (it as? JsonPrimitive)?.contentOrNull }
+            val declared = when {
+                prop.type == "String" -> schemaType == "string"
+                prop.type == "Boolean" -> schemaType == "boolean"
+                prop.type.startsWith("List<") -> schemaType == "array"
+                else -> false
+            }
+            require(declared && explicitClearSpellable(prop.type)) {
+                "$operationId: explicitClears names \"$field\" of type ${prop.type}, which has no clear spelling " +
+                    "(only String, List and Boolean members can be cleared)"
+            }
+        }
+        for ((field, source) in defaults) {
+            require(field in clears) {
+                "$operationId: explicitClearDefaults names \"$field\", which explicitClears does not list"
+            }
+            val sourceProp = requireNotNull(byName[source]) {
+                "$operationId: explicitClearDefaults.$field names source \"$source\", which the request body does not have"
+            }
+            require(source != field) { "$operationId: explicitClearDefaults.$field names itself as its source" }
+            require(sourceProp.type == byName.getValue(field).type) {
+                "$operationId: explicitClearDefaults.$field (${byName.getValue(field).type}) names source " +
+                    "\"$source\" of another type (${sourceProp.type})"
+            }
+        }
+        return clears to defaults
     }
 
     /**
@@ -331,6 +435,9 @@ class OperationParser(
         }
         return LinkAction(kind, pathSuffix)
     }
+
+    private fun explicitClearSpellable(type: String): Boolean =
+        type == "String" || type == "Boolean" || type.startsWith("List<")
 
     private fun parseBodyProperties(schemaRef: String): List<BodyProperty> {
         val schema = api.getSchema(schemaRef) ?: return emptyList()

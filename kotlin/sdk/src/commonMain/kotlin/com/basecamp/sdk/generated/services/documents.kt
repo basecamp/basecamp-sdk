@@ -132,8 +132,9 @@ open class DocumentsService(client: AccountClient) : BaseService(client), Docume
         )
         return request(info, requestOptions, {
             httpPut("/documents/${documentId}.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
-                body.title?.let { put("title", kotlinx.serialization.json.JsonPrimitive(it)) }
-                body.content?.let { put("content", kotlinx.serialization.json.JsonPrimitive(it)) }
+                val fillClears = body.title != null || body.content != null
+                if (fillClears) put("title", kotlinx.serialization.json.JsonPrimitive((body.title ?: "")))
+                if (fillClears) put("content", kotlinx.serialization.json.JsonPrimitive((body.content ?: "")))
             }), operationName = info.operation)
         }) { body ->
             json.decodeFromString<Document>(body)
