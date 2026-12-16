@@ -104,8 +104,8 @@ describe("served reads", () => {
     ["/vaults/1.json", vault, "blue", (c: BasecampClient) => c.vaults.get(1)],
     ["/documents/1.json", document, "green", (c: BasecampClient) => c.documents.get(1)],
     ["/uploads/1.json", upload, "orange", (c: BasecampClient) => c.uploads.get(1)],
-    ["/cloud_files/1.json", cloudFile, "aqua", (c: BasecampClient) => c.cloudFiles.get(1)],
-    ["/google_documents/1.json", googleDocument, "purple", (c: BasecampClient) => c.googleDocuments.get(1)],
+    ["/cloud_files/1.json", cloudFile, "aqua", (c: BasecampClient) => c.cloudFiles.cloudFile(1)],
+    ["/google_documents/1.json", googleDocument, "purple", (c: BasecampClient) => c.googleDocuments.googleDocument(1)],
   ])("reads the color at %s", async (path, body, color, get) => {
     serving(path, body);
     expect((await get(client)).color).toBe(color);

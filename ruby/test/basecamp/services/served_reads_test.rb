@@ -62,8 +62,8 @@ class ServedReadsTest < Minitest::Test
     assert_color "vaults", "blue", Basecamp::Types::Vault, vault_id: 1
     assert_color "documents", "green", Basecamp::Types::Document, document_id: 1
     assert_color "uploads", "orange", Basecamp::Types::Upload, upload_id: 1
-    assert_color "cloud_files", "aqua", Basecamp::Types::CloudFile, cloud_file_id: 1
-    assert_color "google_documents", "purple", Basecamp::Types::GoogleDocument, google_document_id: 1
+    assert_color "cloud_files", "aqua", Basecamp::Types::CloudFile, method: :get_cloud_file, cloud_file_id: 1
+    assert_color "google_documents", "purple", Basecamp::Types::GoogleDocument, method: :get_google_document, google_document_id: 1
   end
 
   def test_everything_files_carry_color
@@ -101,12 +101,12 @@ class ServedReadsTest < Minitest::Test
       [ file.byte_size, file.width, file.height, file.key, file.previewable, file.processing_preview ]
     end
 
-    def assert_color(service, color, type, **id)
+    def assert_color(service, color, type, method: :get, **id)
       fixture = load_fixture("#{service}/get.json")
 
       [ [ fixture, color ], [ fixture.merge("color" => nil), nil ], [ fixture.except("color"), nil ] ].each do |body, expected|
         stub_get("/12345/#{service}/1.json", response_body: body)
-        read = type.new(@account.public_send(service).get(**id)).color
+        read = type.new(@account.public_send(service).public_send(method, **id)).color
         expected.nil? ? assert_nil(read) : assert_equal(expected, read)
       end
     end

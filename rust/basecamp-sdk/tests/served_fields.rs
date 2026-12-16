@@ -72,7 +72,10 @@ fn check_boosts_and_replies(body: Value) {
 
     let boosts = boosted.boosts.as_ref().unwrap();
     assert_eq!(boosts.len(), 2);
-    assert_eq!(boosts[0].booster.as_ref().unwrap().name, "Victor Cooper");
+    assert_eq!(
+        boosts[0].booster.as_ref().unwrap().name,
+        "Victor Cooper".into()
+    );
     assert_eq!(boosted.original_id, None);
     assert_eq!(boosted.excerpt, None);
     assert_eq!(boosted.original, None);

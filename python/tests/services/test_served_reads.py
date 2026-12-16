@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import get_type_hints
+from typing import NotRequired, get_origin, get_type_hints
 
 import httpx
 import pytest
@@ -104,22 +104,22 @@ def test_a_chat_line_without_uuid_or_file_fields(account):
 
 
 @pytest.mark.parametrize(
-    ("service", "id_name", "color"),
+    ("service", "method", "id_name", "color"),
     [
-        ("vaults", "vault_id", "blue"),
-        ("documents", "document_id", "green"),
-        ("uploads", "upload_id", "orange"),
-        ("cloud_files", "cloud_file_id", "aqua"),
-        ("google_documents", "google_document_id", "purple"),
+        ("vaults", "get", "vault_id", "blue"),
+        ("documents", "get", "document_id", "green"),
+        ("uploads", "get", "upload_id", "orange"),
+        ("cloud_files", "get_cloud_file", "cloud_file_id", "aqua"),
+        ("google_documents", "get_google_document", "google_document_id", "purple"),
     ],
 )
 @respx.mock
-def test_docs_and_files_items_carry_color(account, service, id_name, color):
+def test_docs_and_files_items_carry_color(account, service, method, id_name, color):
     fixture = load_fixture(f"{service}/get.json")
     without = {key: value for key, value in fixture.items() if key != "color"}
     for body, expected in ((fixture, color), ({**fixture, "color": None}, None), (without, None)):
         serve(f"/{service}/1.json", body)
-        assert getattr(account, service).get(**{id_name: 1}).get("color") == expected
+        assert getattr(getattr(account, service), method)(**{id_name: 1}).get("color") == expected
 
 
 @respx.mock
@@ -129,14 +129,22 @@ def test_everything_files_carry_color(account):
     assert [file.get("color") for file in files] == ["orange", None, None]
 
 
+def optional_keys(shape) -> set[str]:
+    hints = get_type_hints(shape, include_extras=True)
+    return {key for key, hint in hints.items() if get_origin(hint) is NotRequired}
+
+
 def test_generated_types_declare_the_fields():
     comment = get_type_hints(types.Comment)
     assert comment["boosts"] == list[types.Boost]
     assert comment["original"] is types.CommentOriginal
     assert (comment["original_id"], comment["excerpt"]) == (int, str)
-    assert {"boosts", "original_id", "excerpt", "original"} <= types.Comment.__optional_keys__
+    assert {"boosts", "original_id", "excerpt", "original"} <= optional_keys(types.Comment)
 
-    assert types.CommentOriginal.__required_keys__ == load_fixture("comments/replies_list.json")[1]["original"].keys()
+    assert not optional_keys(types.CommentOriginal)
+    assert (
+        get_type_hints(types.CommentOriginal).keys() == load_fixture("comments/replies_list.json")[1]["original"].keys()
+    )
     assert get_type_hints(types.CommentOriginal)["status"] == types.RecordingStatus | str
 
     assert get_type_hints(types.CampfireLine)["uuid"] == str | None
@@ -148,7 +156,7 @@ def test_generated_types_declare_the_fields():
         "preview_url",
         "thumbnail_url",
         "processing_preview",
-    } <= types.CampfireLineAttachment.__optional_keys__
+    } <= optional_keys(types.CampfireLineAttachment)
 
     for shape in (
         types.Vault,
@@ -159,4 +167,4 @@ def test_generated_types_declare_the_fields():
         types.EverythingFile,
     ):
         assert get_type_hints(shape)["color"] == str | None
-        assert "color" in shape.__optional_keys__
+        assert "color" in optional_keys(shape)

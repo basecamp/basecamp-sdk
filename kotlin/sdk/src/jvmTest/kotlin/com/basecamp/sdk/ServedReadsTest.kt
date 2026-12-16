@@ -144,8 +144,8 @@ class ServedReadsTest {
             Triple("vaults", "blue") { it.vaults.get(1).color },
             Triple("documents", "green") { it.documents.get(1).color },
             Triple("uploads", "orange") { it.uploads.get(1).color },
-            Triple("cloud_files", "aqua") { it.cloudFiles.get(1).color },
-            Triple("google_documents", "purple") { it.googleDocuments.get(1).color },
+            Triple("cloud_files", "aqua") { it.cloudFiles.cloudFile(1).color },
+            Triple("google_documents", "purple") { it.googleDocuments.googleDocument(1).color },
         )
         for ((name, color, read) in reads) {
             val body = Json.parseToJsonElement(fixture("$name/get.json")).jsonObject

@@ -109,8 +109,8 @@ final class ServedReadsTests: XCTestCase {
             ("vaults", "blue", { try await $0.vaults.get(vaultId: 1).color }),
             ("documents", "green", { try await $0.documents.get(documentId: 1).color }),
             ("uploads", "orange", { try await $0.uploads.get(uploadId: 1).color }),
-            ("cloud_files", "aqua", { try await $0.cloudFiles.get(cloudFileId: 1).color }),
-            ("google_documents", "purple", { try await $0.googleDocuments.get(googleDocumentId: 1).color }),
+            ("cloud_files", "aqua", { try await $0.cloudFiles.cloudFile(cloudFileId: 1).color }),
+            ("google_documents", "purple", { try await $0.googleDocuments.googleDocument(googleDocumentId: 1).color }),
         ]
         for (name, color, read) in reads {
             var body = try XCTUnwrap(
