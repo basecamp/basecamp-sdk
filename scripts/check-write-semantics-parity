@@ -48,6 +48,40 @@ behavior_semantics=$(jq -S '
   ] | from_entries
 ' "$BEHAVIOR_FILE")
 
+# explicitClears is read by seven generators, each spelling a clear from the
+# member's type, so a field that can't take one must fail here rather than in
+# whichever generator happens to notice: a required member (always sent), a
+# carve-out (clearing it is not what omission does), a member the request
+# doesn't have, or a type with no clear spelling. Each explicitClearDefaults
+# entry must map a listed field to another member of the same request.
+clear_errors=$(jq -r '
+  . as $root
+  | [ .paths | to_entries[] | .value | to_entries[]
+      | select(.value | type == "object")
+      | .value as $op
+      | ($op["x-basecamp-write-semantics"] // {}) as $ws
+      | select($ws.explicitClears != null or $ws.explicitClearDefaults != null)
+      | ($op.requestBody.content["application/json"].schema["$ref"] // "" | sub("^#/components/schemas/"; "")) as $ref
+      | ($root.components.schemas[$ref] // {}) as $schema
+      | ($ws.explicitClears // []) as $clears
+      | ( ($clears[] as $f
+            | if ($schema.properties[$f] // null) == null then "\($op.operationId).\($f): explicitClears names a member the request does not have"
+              elif ($schema.required // [] | index($f)) != null then "\($op.operationId).\($f): explicitClears names a required member"
+              elif ($ws.preservedOnOmission // [] | index($f)) != null then "\($op.operationId).\($f): explicitClears names a preservedOnOmission carve-out"
+              elif ([$schema.properties[$f].type] | inside(["string", "array", "boolean"]) | not) then "\($op.operationId).\($f): explicitClears has no clear spelling for type \($schema.properties[$f].type // "ref")"
+              else empty end),
+          (($ws.explicitClearDefaults // {}) | to_entries[] | .key as $k
+            | if ($clears | index($k)) == null then "\($op.operationId).\(.key): explicitClearDefaults key is not in explicitClears"
+              elif ($schema.properties[.value] // null) == null or .value == .key then "\($op.operationId).\(.key): explicitClearDefaults source \(.value) is not another member of the request"
+              else empty end) )
+    ] | .[]
+' "$OPENAPI_FILE")
+if [[ -n "$clear_errors" ]]; then
+    echo "ERROR: x-basecamp-write-semantics explicitClears is malformed:" >&2
+    sed 's/^/  /' <<<"$clear_errors" >&2
+    exit 1
+fi
+
 if [[ "$openapi_semantics" == "$behavior_semantics" ]]; then
     count=$(jq 'length' <<<"$openapi_semantics")
     echo "write semantics parity holds for $count operation(s)"
@@ -56,7 +90,9 @@ if [[ "$openapi_semantics" == "$behavior_semantics" ]]; then
     # artifact — and so a set silently emptying is visible in the log.
     jq -r 'to_entries[]
         | "  \(.key): mode=\(.value.mode) clearsOmitted=\(.value.clearsOmitted // false)"
-          + (if .value.preservedOnOmission then " preservedOnOmission=\(.value.preservedOnOmission | join(","))" else "" end)' \
+          + (if .value.preservedOnOmission then " preservedOnOmission=\(.value.preservedOnOmission | join(","))" else "" end)
+          + (if .value.explicitClears then " explicitClears=\(.value.explicitClears | join(","))" else "" end)
+          + (if .value.explicitClearDefaults then " explicitClearDefaults=\(.value.explicitClearDefaults | to_entries | map("\(.key)<-\(.value)") | join(","))" else "" end)' \
         <<<"$openapi_semantics"
     exit 0
 fi

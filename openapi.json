@@ -11191,7 +11191,11 @@
         },
         "x-basecamp-write-semantics": {
           "mode": "replace",
-          "clearsOmitted": true
+          "clearsOmitted": true,
+          "explicitClears": [
+            "title",
+            "content"
+          ]
         }
       }
     },
@@ -28463,6 +28467,11 @@
             "participant_ids",
             "url",
             "highlighted"
+          ],
+          "explicitClears": [
+            "summary",
+            "description",
+            "all_day"
           ]
         }
       }
@@ -32482,6 +32491,9 @@
           "clearsOmitted": true,
           "preservedOnOmission": [
             "track_todolist"
+          ],
+          "explicitClears": [
+            "description"
           ]
         }
       }
@@ -33864,7 +33876,17 @@
           "clearsOmitted": true,
           "preservedOnOmission": [
             "repetition_schedule_attributes"
-          ]
+          ],
+          "explicitClears": [
+            "description",
+            "assignee_ids",
+            "completion_subscriber_ids",
+            "due_on",
+            "starts_on"
+          ],
+          "explicitClearDefaults": {
+            "due_on": "starts_on"
+          }
         }
       }
     },

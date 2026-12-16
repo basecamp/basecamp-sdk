@@ -1799,7 +1799,7 @@ structure CreateTodosetTodoInput {
 @idempotent
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @basecampIdempotent(natural: true)
-@basecampWriteSemantics(mode: "replace", clearsOmitted: true, preservedOnOmission: ["repetition_schedule_attributes"])
+@basecampWriteSemantics(mode: "replace", clearsOmitted: true, preservedOnOmission: ["repetition_schedule_attributes"], explicitClears: ["description", "assignee_ids", "completion_subscriber_ids", "due_on", "starts_on"], explicitClearDefaults: { due_on: "starts_on" })
 @http(method: "PUT", uri: "/{accountId}/todos/{todoId}")
 operation ReplaceTodo {
   input: ReplaceTodoInput
@@ -2404,7 +2404,7 @@ structure CreateTodolistOutput {
 @idempotent
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @basecampIdempotent(natural: true)
-@basecampWriteSemantics(mode: "replace", clearsOmitted: true, preservedOnOmission: ["track_todolist"])
+@basecampWriteSemantics(mode: "replace", clearsOmitted: true, preservedOnOmission: ["track_todolist"], explicitClears: ["description"])
 @http(method: "PUT", uri: "/{accountId}/todolists/{id}")
 operation UpdateTodolistOrGroup {
   input: UpdateTodolistOrGroupInput
@@ -3993,7 +3993,7 @@ structure CreateDocumentOutput {
 @idempotent
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @basecampIdempotent(natural: true)
-@basecampWriteSemantics(mode: "replace", clearsOmitted: true)
+@basecampWriteSemantics(mode: "replace", clearsOmitted: true, explicitClears: ["title", "content"])
 @http(method: "PUT", uri: "/{accountId}/documents/{documentId}")
 operation ReplaceDocument {
   input: ReplaceDocumentInput
@@ -5124,7 +5124,7 @@ structure CreateScheduleEntryOutput {
 @idempotent
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @basecampIdempotent(natural: true)
-@basecampWriteSemantics(mode: "replace", clearsOmitted: true, preservedOnOmission: ["participant_ids", "url", "highlighted"])
+@basecampWriteSemantics(mode: "replace", clearsOmitted: true, preservedOnOmission: ["participant_ids", "url", "highlighted"], explicitClears: ["summary", "description", "all_day"])
 @http(method: "PUT", uri: "/{accountId}/schedule_entries/{entryId}")
 operation ReplaceScheduleEntry {
   input: ReplaceScheduleEntryInput

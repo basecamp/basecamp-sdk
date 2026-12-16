@@ -79,7 +79,11 @@ def process_operation:
         # check-write-semantics-parity fails when this clause drifts from the
         # OpenAPI extension. Note this jq program is inside a single-quoted bash
         # string, so comments here must avoid apostrophes.
-        (if .preservedOnOmission != null then {preservedOnOmission: .preservedOnOmission} else {} end)
+        (if .preservedOnOmission != null then {preservedOnOmission: .preservedOnOmission} else {} end) +
+        # The fields a replace clears explicitly, and the stand-ins for them.
+        # Dropping these would ship a replace that clears by omission alone.
+        (if .explicitClears != null then {explicitClears: .explicitClears} else {} end) +
+        (if .explicitClearDefaults != null then {explicitClearDefaults: .explicitClearDefaults} else {} end)
       else null end
     ),
     retry: (

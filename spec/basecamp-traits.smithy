@@ -171,11 +171,48 @@ structure basecampWriteSemantics {
     /// so a merge-safe composite can test caller-addressedness against the
     /// same vocabulary it serializes.
     preservedOnOmission: PreservedOnOmissionFields
+
+    /// Wire field names the generated replace sends as an explicit clear when
+    /// the caller leaves them unset: `""` for a string, `[]` for a list,
+    /// `false` for a boolean, never `null` (SPEC section 18). Only meaningful
+    /// alongside mode "replace" + clearsOmitted true.
+    ///
+    /// This is what keeps a replace a replace once the server stops clearing
+    /// what a request omits (the presence-aware update cards already have,
+    /// basecamp/bc3#12521): the request still names every field it clears.
+    /// Every field listed here is one BC3 stores identically whether the
+    /// request omits it or sends the clear, so the explicit form changes
+    /// nothing on a server that still clears by omission.
+    ///
+    /// Never listed: a required member, a carve-out from preservedOnOmission
+    /// (clearing it is not what omission does), or a send directive such as
+    /// notify, which is not stored state. A request that sets no member at
+    /// all is sent as it is, so a body the server refuses stays refused.
+    explicitClears: ExplicitClearFields
+
+    /// For a field in explicitClears, a field whose value is sent in its
+    /// place when the caller leaves it unset and sets the other: the
+    /// server's own fill, made explicit. `ReplaceTodo` maps due_on to
+    /// starts_on because `Todo#starts_on=` fills a blank due date with the
+    /// start date, so a replace naming only a start date keeps getting a due
+    /// date of the same day, where an explicit `""` would clear both.
+    explicitClearDefaults: ExplicitClearDefaults
 }
 
 /// Wire field names carved out of a replace, in the spelling the request uses.
 list PreservedOnOmissionFields {
     member: String
+}
+
+/// Wire field names a replace clears explicitly, in the spelling the request uses.
+list ExplicitClearFields {
+    member: String
+}
+
+/// Wire field name to the wire field whose value stands in for its clear.
+map ExplicitClearDefaults {
+    key: String
+    value: String
 }
 
 /// Multipart file upload semantics for Basecamp API operations.
