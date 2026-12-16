@@ -2758,7 +2758,7 @@
   },
   {
     "name": "replace-repetition: replace sends repetition_schedule_attributes verbatim",
-    "description": "The generated replace carries the write member like any other: given, it is sent as is, with no GET.",
+    "description": "The generated replace carries the write member like any other: given, it is sent as is, with no GET. The fields it leaves unset go as their explicit clears, as in every replace.",
     "operation": "ReplaceTodo",
     "method": "PUT",
     "path": "/todos/{todoId}.json",
@@ -2865,7 +2865,11 @@
         "type": "requestBody",
         "expected": {
           "content": "Water the plants",
+          "description": "",
+          "assignee_ids": [],
+          "completion_subscriber_ids": [],
           "due_on": "2024-03-01",
+          "starts_on": "",
           "repetition_schedule_attributes": {
             "schedule": {
               "frequency": "custom_week",
