@@ -1,7 +1,7 @@
 {
   "$schema": "https://basecamp.com/schemas/sdk-metadata.json",
   "version": "1.0.0",
-  "generated": "2026-12-16T02:06:36Z",
+  "generated": "2026-12-16T05:48:10Z",
   "operations": {
     "GetAccount": {
       "retry": {
@@ -4497,7 +4497,9 @@
       "creator"
     ],
     "CreateComment": [
-      "creator"
+      "boosts.[].booster",
+      "creator",
+      "original.creator"
     ],
     "CreateDocument": [
       "creator"
@@ -4862,7 +4864,9 @@
       "creator"
     ],
     "GetComment": [
-      "creator"
+      "boosts.[].booster",
+      "creator",
+      "original.creator"
     ],
     "GetDocument": [
       "creator"
@@ -5374,7 +5378,9 @@
       "[].creator"
     ],
     "ListComments": [
-      "[].creator"
+      "[].boosts.[].booster",
+      "[].creator",
+      "[].original.creator"
     ],
     "ListDocuments": [
       "[].creator"
@@ -5623,7 +5629,9 @@
       "creator"
     ],
     "UpdateComment": [
-      "creator"
+      "boosts.[].booster",
+      "creator",
+      "original.creator"
     ],
     "UpdateDoor": [
       "creator"

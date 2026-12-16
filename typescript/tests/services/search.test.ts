@@ -450,6 +450,8 @@ describe("SearchService recordable fields", () => {
     expect([timed!.all_day, timed!.starts_at]).toEqual([false, "2026-12-09T15:00:00.000Z"]);
     expect([todo!.completed, todolist!.completed, folder!.completed]).toEqual([true, false, undefined]);
     expect([folder!.documents_count, folder!.uploads_count, folder!.vaults_count]).toEqual([3, 12, 0]);
+    expect([allDay!.summary, timed!.summary, todolist!.summary]).toEqual(["Leto offsite", "Leto review", undefined]);
+    expect([todolist!.name, allDay!.name]).toEqual(["Leto launch list", undefined]);
     expect(message!.attachments!.map((a) => a.caption)).toEqual(["The hinge, exploded", null]);
   });
 });

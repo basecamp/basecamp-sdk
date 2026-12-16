@@ -45,6 +45,7 @@ public struct SearchResult: Codable, Sendable {
     public var imageUrl: String?
     public var inheritsStatus: Bool?
     public var language: String?
+    public var name: String?
     public var onHold: CardColumnOnHold?
     public var original: CampfireLineOriginal?
     public var originalId: Int?
@@ -60,6 +61,7 @@ public struct SearchResult: Codable, Sendable {
     public var subject: String?
     public var subscribers: [Person]?
     public var subscriptionUrl: String?
+    public var summary: String?
     public var thumbnailUrl: String?
     public var title: String?
     public var type: String?
@@ -105,6 +107,7 @@ public struct SearchResult: Codable, Sendable {
         imageUrl: String? = nil,
         inheritsStatus: Bool? = nil,
         language: String? = nil,
+        name: String? = nil,
         onHold: CardColumnOnHold? = nil,
         original: CampfireLineOriginal? = nil,
         originalId: Int? = nil,
@@ -120,6 +123,7 @@ public struct SearchResult: Codable, Sendable {
         subject: String? = nil,
         subscribers: [Person]? = nil,
         subscriptionUrl: String? = nil,
+        summary: String? = nil,
         thumbnailUrl: String? = nil,
         title: String? = nil,
         type: String? = nil,
@@ -164,6 +168,7 @@ public struct SearchResult: Codable, Sendable {
         self.imageUrl = imageUrl
         self.inheritsStatus = inheritsStatus
         self.language = language
+        self.name = name
         self.onHold = onHold
         self.original = original
         self.originalId = originalId
@@ -179,6 +184,7 @@ public struct SearchResult: Codable, Sendable {
         self.subject = subject
         self.subscribers = subscribers
         self.subscriptionUrl = subscriptionUrl
+        self.summary = summary
         self.thumbnailUrl = thumbnailUrl
         self.title = title
         self.type = type
@@ -226,6 +232,7 @@ public struct SearchResult: Codable, Sendable {
         self.imageUrl = try container.decodeIfPresent(String.self, forKey: "imageUrl")
         self.inheritsStatus = try container.decodeIfPresent(Bool.self, forKey: "inheritsStatus")
         self.language = try container.decodeIfPresent(String.self, forKey: "language")
+        self.name = try container.decodeIfPresent(String.self, forKey: "name")
         self.onHold = try container.decodeIfPresent(CardColumnOnHold.self, forKey: "onHold")
         self.original = try container.decodeIfPresent(CampfireLineOriginal.self, forKey: "original")
         self.originalId = try container.decodeIfPresent(Int.self, forKey: "originalId")
@@ -241,6 +248,7 @@ public struct SearchResult: Codable, Sendable {
         self.subject = try container.decodeIfPresent(String.self, forKey: "subject")
         self.subscribers = try container.decodePeopleIfPresent([Person].self, forKey: "subscribers")
         self.subscriptionUrl = try container.decodeIfPresent(String.self, forKey: "subscriptionUrl")
+        self.summary = try container.decodeIfPresent(String.self, forKey: "summary")
         self.thumbnailUrl = try container.decodeIfPresent(String.self, forKey: "thumbnailUrl")
         self.title = try container.decodeIfPresent(String.self, forKey: "title")
         self.type = try container.decodeIfPresent(String.self, forKey: "type")
@@ -288,6 +296,7 @@ public struct SearchResult: Codable, Sendable {
         try container.encodeIfPresent(self.imageUrl, forKey: "imageUrl")
         try container.encodeIfPresent(self.inheritsStatus, forKey: "inheritsStatus")
         try container.encodeIfPresent(self.language, forKey: "language")
+        try container.encodeIfPresent(self.name, forKey: "name")
         try container.encodeIfPresent(self.onHold, forKey: "onHold")
         try container.encodeIfPresent(self.original, forKey: "original")
         try container.encodeIfPresent(self.originalId, forKey: "originalId")
@@ -303,6 +312,7 @@ public struct SearchResult: Codable, Sendable {
         try container.encodeIfPresent(self.subject, forKey: "subject")
         try container.encodeIfPresent(self.subscribers, forKey: "subscribers")
         try container.encodeIfPresent(self.subscriptionUrl, forKey: "subscriptionUrl")
+        try container.encodeIfPresent(self.summary, forKey: "summary")
         try container.encodeIfPresent(self.thumbnailUrl, forKey: "thumbnailUrl")
         try container.encodeIfPresent(self.title, forKey: "title")
         try container.encodeIfPresent(self.type, forKey: "type")

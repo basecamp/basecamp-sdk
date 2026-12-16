@@ -762,22 +762,55 @@ type CampfireLine struct {
 	// list filters take a narrower set.
 	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
 	// keeps its exact string, and is sent back unchanged.
-	Status           RecordingStatus `json:"status"`
-	Title            string          `json:"title"`
-	Type             string          `json:"type"`
-	UpdatedAt        time.Time       `json:"updated_at"`
-	Url              string          `json:"url"`
-	VisibleToClients bool            `json:"visible_to_clients"`
+	Status    RecordingStatus `json:"status"`
+	Title     string          `json:"title"`
+	Type      string          `json:"type"`
+	UpdatedAt time.Time       `json:"updated_at"`
+	Url       string          `json:"url"`
+
+	// Uuid The string the line's sender gave when creating it, so a client can match
+	// a line it sent to its own pending copy. Null when there was none
+	// (BC3 #14759).
+	Uuid             *string `json:"uuid,omitempty"`
+	VisibleToClients bool    `json:"visible_to_clients"`
 }
 
-// CampfireLineAttachment defines model for CampfireLineAttachment.
+// CampfireLineAttachment A file on an upload line (`chats/lines/_upload.json.jbuilder`). A gallery is
+// one upload line with a file for each picture.
 type CampfireLineAttachment struct {
 	ByteSize    *int64  `json:"byte_size,omitempty"`
 	ContentType *string `json:"content_type,omitempty"`
 	DownloadUrl *string `json:"download_url,omitempty"`
 	Filename    *string `json:"filename,omitempty"`
-	Title       *string `json:"title,omitempty"`
-	Url         *string `json:"url,omitempty"`
+
+	// Height See `width`.
+	Height *types.FlexInt `json:"height,omitempty"`
+
+	// Key The file's storage key.
+	Key *string `json:"key,omitempty"`
+
+	// PreviewUrl Full-size preview URL.
+	PreviewUrl *string `json:"preview_url,omitempty"`
+
+	// Previewable Whether `url`, `preview_url` and `thumbnail_url` show a preview.
+	Previewable *bool `json:"previewable,omitempty"`
+
+	// ProcessingPreview True while the preview is still being made, and absent otherwise.
+	// Processing can fail or take long, so don't wait for it indefinitely.
+	ProcessingPreview *bool `json:"processing_preview,omitempty"`
+
+	// ThumbnailUrl Thumbnail URL.
+	ThumbnailUrl *string `json:"thumbnail_url,omitempty"`
+	Title        *string `json:"title,omitempty"`
+
+	// Url A preview of the file, when `previewable`.
+	Url *string `json:"url,omitempty"`
+
+	// Width Pixel width. With `height`, the ratio to draw the preview at when the file
+	// is `previewable`; the preview itself can be smaller. Null until the
+	// preview is made and for a file without dimensions, and may be
+	// float-spelled (`1024.0`), see `RichTextAttachment.width` (BC3 #14763).
+	Width *types.FlexInt `json:"width,omitempty"`
 }
 
 // CampfireLineOriginal The line a reply quotes, as carried in a reply's `original`
@@ -1171,11 +1204,16 @@ type ClientSide struct {
 
 // CloudFile defines model for CloudFile.
 type CloudFile struct {
-	AppUrl                 string               `json:"app_url"`
-	BookmarkUrl            *string              `json:"bookmark_url,omitempty"`
-	BoostsCount            *int32               `json:"boosts_count,omitempty"`
-	BoostsUrl              *string              `json:"boosts_url,omitempty"`
-	Bucket                 TodoBucket           `json:"bucket"`
+	AppUrl      string     `json:"app_url"`
+	BookmarkUrl *string    `json:"bookmark_url,omitempty"`
+	BoostsCount *int32     `json:"boosts_count,omitempty"`
+	BoostsUrl   *string    `json:"boosts_url,omitempty"`
+	Bucket      TodoBucket `json:"bucket"`
+
+	// Color The cloud file's color label in Docs & Files: white, red, orange, yellow,
+	// green, blue, aqua, purple, gray, pink or brown. Null and white both mean
+	// no label (BC3 #14775).
+	Color                  *string              `json:"color,omitempty"`
 	CommentsCount          *int32               `json:"comments_count,omitempty"`
 	CommentsUrl            *string              `json:"comments_url,omitempty"`
 	CreatedAt              time.Time            `json:"created_at"`
@@ -1238,8 +1276,14 @@ type CloudFileService struct {
 
 // Comment defines model for Comment.
 type Comment struct {
-	AppUrl             string               `json:"app_url"`
-	BookmarkUrl        *string              `json:"bookmark_url,omitempty"`
+	AppUrl      string  `json:"app_url"`
+	BookmarkUrl *string `json:"bookmark_url,omitempty"`
+
+	// Boosts Every boost on the comment, oldest first. Sent only by the list of a
+	// recording's comments, where it is empty when there are none; everywhere
+	// else a comment has `boosts_count` and `boosts_url` alone
+	// (BC3 #14769).
+	Boosts             []Boost              `json:"boosts,omitempty"`
 	BoostsCount        *int32               `json:"boosts_count,omitempty"`
 	BoostsUrl          *string              `json:"boosts_url,omitempty"`
 	Bucket             TodoBucket           `json:"bucket"`
@@ -1247,9 +1291,25 @@ type Comment struct {
 	ContentAttachments []RichTextAttachment `json:"content_attachments"`
 	CreatedAt          time.Time            `json:"created_at"`
 	Creator            Person               `json:"creator"`
-	Id                 int64                `json:"id"`
-	InheritsStatus     bool                 `json:"inherits_status"`
-	Parent             RecordingParent      `json:"parent"`
+
+	// Excerpt The part of the quoted comment the reply picked out, as plain text.
+	// Present only when the reply was created with one; show it instead of the
+	// original's `content`.
+	Excerpt        *string `json:"excerpt,omitempty"`
+	Id             int64   `json:"id"`
+	InheritsStatus bool    `json:"inherits_status"`
+
+	// Original The comment a reply quotes, as carried in a reply's `original`
+	// (`comments/_original.json.jbuilder`). Not a full `Comment`: it has no
+	// `parent`, `bucket`, `updated_at` or boosts, and never carries its own
+	// `original`. `creator` has `id`, `name` and `avatar_url` only. The quoted
+	// part, when there is one, is the reply's own `excerpt`.
+	Original *CommentOriginal `json:"original,omitempty"`
+
+	// OriginalId The ID of the comment this one replies to (BC3 #14768). Absent when the
+	// comment is not a reply; kept after the quoted comment is deleted.
+	OriginalId *int64          `json:"original_id,omitempty"`
+	Parent     RecordingParent `json:"parent"`
 
 	// Status A recording's status. Values from bc3 app/models/recording/status.rb
 	// (`enum_with_change_tracking :status`). Every recording type shares it; the
@@ -1262,6 +1322,34 @@ type Comment struct {
 	UpdatedAt        time.Time       `json:"updated_at"`
 	Url              string          `json:"url"`
 	VisibleToClients bool            `json:"visible_to_clients"`
+}
+
+// CommentOriginal The comment a reply quotes, as carried in a reply's `original`
+// (`comments/_original.json.jbuilder`). Not a full `Comment`: it has no
+// `parent`, `bucket`, `updated_at` or boosts, and never carries its own
+// `original`. `creator` has `id`, `name` and `avatar_url` only. The quoted
+// part, when there is one, is the reply's own `excerpt`.
+type CommentOriginal struct {
+	AppUrl             string               `json:"app_url"`
+	Content            string               `json:"content"`
+	ContentAttachments []RichTextAttachment `json:"content_attachments"`
+	CreatedAt          time.Time            `json:"created_at"`
+	Creator            Person               `json:"creator"`
+	Id                 int64                `json:"id"`
+
+	// Status A recording's status. Values from bc3 app/models/recording/status.rb
+	// (`enum_with_change_tracking :status`). Every recording type shares it; the
+	// list filters take a narrower set.
+	// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+	// keeps its exact string, and is sent back unchanged.
+	Status RecordingStatus `json:"status"`
+
+	// Title The quoted comment's title, such as `Re: We won Leto!` (BC3 #15104).
+	Title *string `json:"title,omitempty"`
+
+	// Type `Comment` (BC3 #15104).
+	Type *RecordingType `json:"type,omitempty"`
+	Url  string         `json:"url"`
 }
 
 // CopyRecordingRequestContent defines model for CopyRecordingRequestContent.
@@ -2341,11 +2429,16 @@ type DockItem struct {
 
 // Document defines model for Document.
 type Document struct {
-	AppUrl             string               `json:"app_url"`
-	BookmarkUrl        *string              `json:"bookmark_url,omitempty"`
-	BoostsCount        *int32               `json:"boosts_count,omitempty"`
-	BoostsUrl          *string              `json:"boosts_url,omitempty"`
-	Bucket             TodoBucket           `json:"bucket"`
+	AppUrl      string     `json:"app_url"`
+	BookmarkUrl *string    `json:"bookmark_url,omitempty"`
+	BoostsCount *int32     `json:"boosts_count,omitempty"`
+	BoostsUrl   *string    `json:"boosts_url,omitempty"`
+	Bucket      TodoBucket `json:"bucket"`
+
+	// Color The document's color label in Docs & Files: white, red, orange, yellow,
+	// green, blue, aqua, purple, gray, pink or brown. Null and white both mean
+	// no label (BC3 #14775).
+	Color              *string              `json:"color,omitempty"`
 	CommentsCount      *int32               `json:"comments_count,omitempty"`
 	CommentsUrl        *string              `json:"comments_url,omitempty"`
 	Content            *string              `json:"content,omitempty"`
@@ -2565,8 +2658,13 @@ type EverythingFile struct {
 	BoostsUrl      *string          `json:"boosts_url,omitempty"`
 	Bucket         *RecordingBucket `json:"bucket,omitempty"`
 	ByteSize       *int64           `json:"byte_size,omitempty"`
-	CommentsCount  *int32           `json:"comments_count,omitempty"`
-	CommentsUrl    *string          `json:"comments_url,omitempty"`
+
+	// Color Color label in Docs & Files, on the Upload and Document variants: white,
+	// red, orange, yellow, green, blue, aqua, purple, gray, pink or brown. Null
+	// and white both mean no label (BC3 #14775). Attachments omit it.
+	Color         *string `json:"color,omitempty"`
+	CommentsCount *int32  `json:"comments_count,omitempty"`
+	CommentsUrl   *string `json:"comments_url,omitempty"`
 
 	// Content Rich-text body of the Document variant (uploads/attachments omit it).
 	Content            *string              `json:"content,omitempty"`
@@ -3463,11 +3561,16 @@ type GetWebhookResponseContent = Webhook
 
 // GoogleDocument defines model for GoogleDocument.
 type GoogleDocument struct {
-	AppUrl                 string               `json:"app_url"`
-	BookmarkUrl            *string              `json:"bookmark_url,omitempty"`
-	BoostsCount            *int32               `json:"boosts_count,omitempty"`
-	BoostsUrl              *string              `json:"boosts_url,omitempty"`
-	Bucket                 TodoBucket           `json:"bucket"`
+	AppUrl      string     `json:"app_url"`
+	BookmarkUrl *string    `json:"bookmark_url,omitempty"`
+	BoostsCount *int32     `json:"boosts_count,omitempty"`
+	BoostsUrl   *string    `json:"boosts_url,omitempty"`
+	Bucket      TodoBucket `json:"bucket"`
+
+	// Color The Google document's color label in Docs & Files: white, red, orange, yellow,
+	// green, blue, aqua, purple, gray, pink or brown. Null and white both mean
+	// no label (BC3 #14775).
+	Color                  *string              `json:"color,omitempty"`
 	CommentsCount          *int32               `json:"comments_count,omitempty"`
 	CommentsUrl            *string              `json:"comments_url,omitempty"`
 	CreatedAt              time.Time            `json:"created_at"`
@@ -5622,7 +5725,7 @@ type SearchResult struct {
 	// same `attachments/_attachment` partial that builds the rich-text
 	// companion array above, so it repeats that array's elements. For a chat
 	// *upload* line, `chats/lines/_upload.json.jbuilder` instead builds a
-	// bespoke six-key aggregate inline — and because upload lines have no
+	// aggregate inline (a `title` and `url` over the blob's own fields) — and because upload lines have no
 	// rich-text attribute, the show template never overwrites it, so that
 	// distinct shape survives to the wire.
 	Attachments []SearchResultAttachment `json:"attachments,omitempty"`
@@ -5653,9 +5756,9 @@ type SearchResult struct {
 	// CardsUrl API URL of the kanban list's cards.
 	CardsUrl *string `json:"cards_url,omitempty"`
 
-	// Color Color of a kanban list or gauge needle. Emitted unconditionally by both
-	// branches with a null value when unset, so it is nullable (the enhance
-	// pass layers `nullable: true` onto the OpenAPI).
+	// Color Color of a kanban list, gauge needle, to-do list or Docs & Files item.
+	// Emitted unconditionally by those partials with a null value when unset, so
+	// it is nullable (the enhance pass layers `nullable: true` onto the OpenAPI).
 	Color *string `json:"color,omitempty"`
 
 	// CommentCount Comment count of a kanban list, card or gauge needle (branch-partial key,
@@ -5734,8 +5837,12 @@ type SearchResult struct {
 
 	// Language Language of a code chat line (`chats/lines/_code.json.jbuilder`);
 	// validated present on the model, so never null when the key is emitted.
-	Language *string           `json:"language,omitempty"`
-	OnHold   *CardColumnOnHold `json:"on_hold,omitempty"`
+	Language *string `json:"language,omitempty"`
+
+	// Name A to-do list's name, the same text as its `title`. Absent on every other
+	// type of result.
+	Name   *string           `json:"name,omitempty"`
+	OnHold *CardColumnOnHold `json:"on_hold,omitempty"`
 
 	// Original The line a reply quotes, as carried in a reply's `original`
 	// (`chats/lines/_original.json.jbuilder`). Not a full `CampfireLine`: it has
@@ -5792,6 +5899,10 @@ type SearchResult struct {
 	// branches, plus subscribable generic-branch types (messages, todos, …).
 	SubscriptionUrl *string `json:"subscription_url,omitempty"`
 
+	// Summary A schedule entry's title, as ScheduleEntry's `summary`; null when the entry
+	// has none. Absent on every other type of result.
+	Summary *string `json:"summary,omitempty"`
+
 	// ThumbnailUrl Thumbnail URL of a file-attachment hit.
 	ThumbnailUrl *string `json:"thumbnail_url,omitempty"`
 
@@ -5829,9 +5940,11 @@ type SearchResult struct {
 // projection emits (the TimelineAttachment approach): the rich-text
 // attachment/blob shape rendered through `attachments/_attachment` +
 // `blobs/_blob` — the same emitters `RichTextAttachment` models — and the
-// bespoke six-key aggregate a chat upload line builds inline in
-// `chats/lines/_upload.json.jbuilder`. Only the four keys both variants
-// always emit are `@required`; the rest identify their variant.
+// aggregate a chat upload line builds inline in
+// `chats/lines/_upload.json.jbuilder`: a `title` and `url` over the same
+// `blobs/_blob` fields, since BC3 #14763. Only four keys are `@required`,
+// the ones both variants sent before that; `id`, `sgid` and `caption`
+// identify the rich-text variant, `title` and `url` the upload line.
 type SearchResultAttachment struct {
 	// ByteSize Size of the file in bytes (both variants).
 	ByteSize int64 `json:"byte_size"`
@@ -5849,22 +5962,22 @@ type SearchResultAttachment struct {
 	// Filename Original filename (both variants).
 	Filename string `json:"filename"`
 
-	// Height See `width` (rich-text variant).
+	// Height See `width` (both variants).
 	Height *types.FlexInt `json:"height,omitempty"`
 
 	// Id Attachment id (rich-text variant).
 	Id *int64 `json:"id,omitempty"`
 
-	// PreviewUrl Full-size preview URL (rich-text variant).
+	// PreviewUrl Full-size preview URL (both variants).
 	PreviewUrl *string `json:"preview_url,omitempty"`
 
-	// Previewable Whether the blob can be previewed (rich-text variant).
+	// Previewable Whether the blob can be previewed (both variants).
 	Previewable *bool `json:"previewable,omitempty"`
 
 	// Sgid Signed global id of the attachment (rich-text variant).
 	Sgid *string `json:"sgid,omitempty"`
 
-	// ThumbnailUrl Thumbnail URL (rich-text variant).
+	// ThumbnailUrl Thumbnail URL (both variants).
 	ThumbnailUrl *string `json:"thumbnail_url,omitempty"`
 
 	// Title Title of the attachment recording (chat upload-line variant).
@@ -5873,7 +5986,7 @@ type SearchResultAttachment struct {
 	// Url Browser preview URL of the blob (chat upload-line variant).
 	Url *string `json:"url,omitempty"`
 
-	// Width Pixel width (rich-text variant) — null for non-image blobs and may be
+	// Width Pixel width (both variants) — null for non-image blobs and may be
 	// float-spelled (`1024.0`); see `RichTextAttachment.width`.
 	Width *types.FlexInt `json:"width,omitempty"`
 }
@@ -7612,12 +7725,17 @@ type UpdateWormholeResponseContent = Wormhole
 
 // Upload defines model for Upload.
 type Upload struct {
-	AppUrl                 string               `json:"app_url"`
-	BookmarkUrl            *string              `json:"bookmark_url,omitempty"`
-	BoostsCount            *int32               `json:"boosts_count,omitempty"`
-	BoostsUrl              *string              `json:"boosts_url,omitempty"`
-	Bucket                 TodoBucket           `json:"bucket"`
-	ByteSize               *int64               `json:"byte_size,omitempty"`
+	AppUrl      string     `json:"app_url"`
+	BookmarkUrl *string    `json:"bookmark_url,omitempty"`
+	BoostsCount *int32     `json:"boosts_count,omitempty"`
+	BoostsUrl   *string    `json:"boosts_url,omitempty"`
+	Bucket      TodoBucket `json:"bucket"`
+	ByteSize    *int64     `json:"byte_size,omitempty"`
+
+	// Color The upload's color label in Docs & Files: white, red, orange, yellow,
+	// green, blue, aqua, purple, gray, pink or brown. Null and white both mean
+	// no label (BC3 #14775).
+	Color                  *string              `json:"color,omitempty"`
 	CommentsCount          *int32               `json:"comments_count,omitempty"`
 	CommentsUrl            *string              `json:"comments_url,omitempty"`
 	ContentType            *string              `json:"content_type,omitempty"`
@@ -7709,9 +7827,14 @@ type ValidationErrorResponseContent struct {
 
 // Vault defines model for Vault.
 type Vault struct {
-	AppUrl         string           `json:"app_url"`
-	BookmarkUrl    *string          `json:"bookmark_url,omitempty"`
-	Bucket         TodoBucket       `json:"bucket"`
+	AppUrl      string     `json:"app_url"`
+	BookmarkUrl *string    `json:"bookmark_url,omitempty"`
+	Bucket      TodoBucket `json:"bucket"`
+
+	// Color The folder's color label in Docs & Files: white, red, orange, yellow,
+	// green, blue, aqua, purple, gray, pink or brown. Null and white both mean
+	// no label (BC3 #14775).
+	Color          *string          `json:"color,omitempty"`
 	CreatedAt      time.Time        `json:"created_at"`
 	Creator        Person           `json:"creator"`
 	DocumentsCount *int32           `json:"documents_count,omitempty"`

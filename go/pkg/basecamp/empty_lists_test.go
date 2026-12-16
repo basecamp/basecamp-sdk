@@ -185,6 +185,9 @@ func emptyListCases() []emptyListCase {
 		sweep("clientReplyFromGenerated", clientReplyFromGenerated),
 		sweep("cloudFileFromGenerated", cloudFileFromGenerated),
 		sweep("commentFromGenerated", commentFromGenerated),
+		sweep("commentOriginalFromGenerated", func(g generated.CommentOriginal) *CommentOriginal {
+			return commentOriginalFromGenerated(&g)
+		}),
 		sweep("directUploadFromGenerated", directUploadFromGenerated),
 		sweep("dockItemFromGenerated", dockItemFromGenerated),
 		sweep("documentFromGenerated", documentFromGenerated),

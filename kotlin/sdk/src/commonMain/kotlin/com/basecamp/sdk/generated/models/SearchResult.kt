@@ -76,7 +76,9 @@ data class SearchResult(
     @SerialName("ends_at") val endsAt: FlexibleTime? = null,
     @SerialName("documents_count") val documentsCount: Int? = null,
     @SerialName("uploads_count") val uploadsCount: Int? = null,
-    @SerialName("vaults_count") val vaultsCount: Int? = null
+    @SerialName("vaults_count") val vaultsCount: Int? = null,
+    val summary: String? = null,
+    val name: String? = null
 ) {
     /** [bookmarkUrl] as a typed [BookmarkLink] (SPEC.md §24), for the `…ByLink` methods. */
     val bookmarkLink: BookmarkLink? get() = bookmarkUrl?.let { BookmarkLink(it) }

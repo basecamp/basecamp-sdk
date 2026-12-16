@@ -13,6 +13,30 @@ what wrong behaviour you get if you ignore one. This file is that half.
 
 # Unreleased
 
+### What chat lines, comments and Docs & Files items carry
+
+New in every SDK, and additive: every member below is optional, and a response
+without it still decodes.
+
+- **A chat line** has `uuid`, the string its sender gave when creating it, so a
+  client can match a line it sent to its own pending copy. Its files have
+  `width`, `height`, `key`, `previewable`, `preview_url`, `thumbnail_url` and,
+  while a preview is still being made, `processing_preview`. A gallery is one
+  upload line with a file for each picture.
+- **A comment** that replies to another has `original_id`, the quoted comment as
+  `original`, and an `excerpt` when the reply picked out part of it. `original`
+  is absent once the quoted comment is trashed or deleted; `original_id` and
+  `excerpt` stay. Listing a recording's comments also gives each comment's
+  `boosts`, empty when it has none. Any other read of a comment leaves `boosts`
+  out and has `boosts_count` and `boosts_url` alone.
+- **A folder, document, upload, cloud file or Google document** has `color`, its
+  label in Docs & Files, in the list of every file too. Null and `white` both
+  mean no label.
+- **A search result** has a schedule entry's `summary` and a to-do list's `name`.
+
+In Go, the structs gained fields, so a composite literal that doesn't name its
+fields no longer compiles.
+
 ### Redirects, base URLs and downloads: what the SDKs now refuse
 
 Behaviour changes, some of them silent. Nothing is renamed.

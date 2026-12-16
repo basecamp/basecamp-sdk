@@ -863,6 +863,12 @@ func TestSearchResult_RecordableFields(t *testing.T) {
 	if folder.DocumentsCount == nil || *folder.DocumentsCount != 3 || folder.UploadsCount == nil || *folder.UploadsCount != 12 || folder.VaultsCount == nil || *folder.VaultsCount != 0 {
 		t.Errorf("folder counts: %v %v %v", folder.DocumentsCount, folder.UploadsCount, folder.VaultsCount)
 	}
+	if allDay.Summary == nil || *allDay.Summary != "Leto offsite" || todolist.Summary != nil {
+		t.Errorf("Summary: entry %v, to-do list %v", allDay.Summary, todolist.Summary)
+	}
+	if todolist.Name == nil || *todolist.Name != "Leto launch list" || allDay.Name != nil {
+		t.Errorf("Name: to-do list %v, entry %v", todolist.Name, allDay.Name)
+	}
 	if c := message.Attachments[0].Caption; c == nil || *c != "The hinge, exploded" {
 		t.Errorf("caption = %v", c)
 	}

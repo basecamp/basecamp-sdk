@@ -58,5 +58,6 @@
       "(.*?\\.)?dropbox\\.com(\\/.*)?"
     ],
     "supporting_text": "a file or folder on Dropbox"
-  }
+  },
+  "color": "aqua"
 }

@@ -282,6 +282,11 @@ final class SearchResultDecodeTests: XCTestCase {
         let folder = results[4]
         XCTAssertEqual([folder.documentsCount, folder.uploadsCount, folder.vaultsCount], [3, 12, 0])
 
+        XCTAssertEqual(results.prefix(2).map(\.summary), ["Leto offsite", "Leto review"])
+        XCTAssertNil(results[3].summary)
+        XCTAssertEqual(results[3].name, "Leto launch list")
+        XCTAssertNil(results[0].name)
+
         XCTAssertEqual(results[5].attachments?.map(\.caption), ["The hinge, exploded", nil])
         XCTAssertNil(results[5].vaultsCount)
     }

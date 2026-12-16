@@ -1,6 +1,7 @@
 // @generated from OpenAPI spec — do not edit directly
 import Foundation
 import BasecampSDKCore
+import BasecampSharedBoost
 import BasecampSharedPerson
 import BasecampSharedRecordingBucket
 import BasecampSharedRecordingParent
@@ -26,8 +27,12 @@ public struct Comment: Codable, Sendable {
     public let url: String
     public let visibleToClients: Bool
     public var bookmarkUrl: String?
+    public var boosts: [Boost]?
     public var boostsCount: Int32?
     public var boostsUrl: String?
+    public var excerpt: String?
+    public var original: CommentOriginal?
+    public var originalId: Int?
 
     public init(
         appUrl: String,
@@ -46,8 +51,12 @@ public struct Comment: Codable, Sendable {
         url: String,
         visibleToClients: Bool,
         bookmarkUrl: String? = nil,
+        boosts: [Boost]? = nil,
         boostsCount: Int32? = nil,
-        boostsUrl: String? = nil
+        boostsUrl: String? = nil,
+        excerpt: String? = nil,
+        original: CommentOriginal? = nil,
+        originalId: Int? = nil
     ) {
         self.appUrl = appUrl
         self.bucket = bucket
@@ -65,8 +74,12 @@ public struct Comment: Codable, Sendable {
         self.url = url
         self.visibleToClients = visibleToClients
         self.bookmarkUrl = bookmarkUrl
+        self.boosts = boosts
         self.boostsCount = boostsCount
         self.boostsUrl = boostsUrl
+        self.excerpt = excerpt
+        self.original = original
+        self.originalId = originalId
     }
 
     public init(from decoder: any Decoder) throws {
@@ -87,8 +100,12 @@ public struct Comment: Codable, Sendable {
         self.url = try container.decode(String.self, forKey: "url")
         self.visibleToClients = try container.decode(Bool.self, forKey: "visibleToClients")
         self.bookmarkUrl = try container.decodeIfPresent(String.self, forKey: "bookmarkUrl")
+        self.boosts = try container.decodeIfPresent([Boost].self, forKey: "boosts")
         self.boostsCount = try container.decodeIfPresent(Int32.self, forKey: "boostsCount")
         self.boostsUrl = try container.decodeIfPresent(String.self, forKey: "boostsUrl")
+        self.excerpt = try container.decodeIfPresent(String.self, forKey: "excerpt")
+        self.original = try container.decodeIfPresent(CommentOriginal.self, forKey: "original")
+        self.originalId = try container.decodeIfPresent(Int.self, forKey: "originalId")
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -109,8 +126,12 @@ public struct Comment: Codable, Sendable {
         try container.encode(self.url, forKey: "url")
         try container.encode(self.visibleToClients, forKey: "visibleToClients")
         try container.encodeIfPresent(self.bookmarkUrl, forKey: "bookmarkUrl")
+        try container.encodeIfPresent(self.boosts, forKey: "boosts")
         try container.encodeIfPresent(self.boostsCount, forKey: "boostsCount")
         try container.encodeIfPresent(self.boostsUrl, forKey: "boostsUrl")
+        try container.encodeIfPresent(self.excerpt, forKey: "excerpt")
+        try container.encodeIfPresent(self.original, forKey: "original")
+        try container.encodeIfPresent(self.originalId, forKey: "originalId")
     }
 }
 
