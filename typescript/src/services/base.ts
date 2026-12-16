@@ -41,9 +41,13 @@ import {
   requestCallInit,
   refuseConfigureUnderExecutor,
   snapshotRequestOptions,
+  withPageWalkValue,
+  withoutPageWalk,
   type RequestCallInit,
   type RequestOptions,
 } from "../request-options.js";
+import { policyOf } from "../cache.js";
+import { WalkSession, pageWalksFor } from "../page-walk.js";
 import { linkContextOf, validateLink } from "../links.js";
 import { createDefaultTransport } from "../redirect.js";
 import type { LinkKind } from "../generated/links.js";
@@ -824,7 +828,8 @@ export abstract class BaseService {
     query?: Record<string, string | number | boolean | undefined>,
     requestOptions?: RequestOptions,
   ): Promise<void> {
-    requestOptions = snapshotRequestOptions(requestOptions);
+    // No write carries a page walk (SPEC §13 "Page walks").
+    requestOptions = withoutPageWalk(requestOptions);
     if (usesExecutor(this.client)) refuseConfigureUnderExecutor(requestOptions);
     const search = new URLSearchParams();
     for (const [key, value] of Object.entries(query ?? {})) {
@@ -1019,7 +1024,8 @@ export abstract class BaseService {
     fn: (init?: RequestCallInit) => Promise<FetchResponse<T>>,
     requestOptions?: RequestOptions,
   ): Promise<T> {
-    requestOptions = snapshotRequestOptions(requestOptions);
+    // A single read or a write is no walk's page (SPEC §13 "Page walks").
+    requestOptions = withoutPageWalk(requestOptions);
     const start = performance.now();
     let result: OperationResult = { durationMs: 0 };
 
@@ -1097,9 +1103,11 @@ export abstract class BaseService {
     paginationOpts?: PaginationOptions,
     requestOptions?: RequestOptions,
   ): Promise<ListResult<T>> {
-    requestOptions = snapshotRequestOptions(requestOptions);
+    requestOptions = withoutPageWalk(requestOptions);
     const start = performance.now();
     let result: OperationResult = { durationMs: 0 };
+    const walk = this.walkFor(paginationOpts, requestOptions);
+    let whole = false;
 
     // Notify hooks of operation start
     try {
@@ -1109,7 +1117,9 @@ export abstract class BaseService {
     }
 
     try {
-      const { data, error, response } = await fn(requestCallInit(requestOptions, usesExecutor(this.client) ? info : undefined));
+      await walk?.begun();
+      const firstOptions = walk ? withPageWalkValue(requestOptions, walk.page(1)) : requestOptions;
+      const { data, error, response } = await fn(requestCallInit(firstOptions, usesExecutor(this.client) ? info : undefined));
       result.durationMs = Math.round(performance.now() - start);
 
       // Check for errors
@@ -1147,11 +1157,13 @@ export abstract class BaseService {
         maxItems,
         info,
         requestOptions,
+        walk,
       );
 
       // Update duration to reflect total time across all pages
       result.durationMs = Math.round(performance.now() - start);
 
+      whole = true;
       return new ListResult(allItems, { totalCount, truncated });
     } catch (err) {
       result.durationMs = Math.round(performance.now() - start);
@@ -1161,6 +1173,8 @@ export abstract class BaseService {
 
       throw err;
     } finally {
+      // The walk ended: committed when every page arrived, else abandoned.
+      await walk?.finish(whole);
       try {
         this.hooks?.onOperationEnd?.(info, result);
       } catch {
@@ -1183,9 +1197,11 @@ export abstract class BaseService {
     paginationOpts?: PaginationOptions,
     requestOptions?: RequestOptions,
   ): Promise<Omit<Record<string, unknown>, K> & Record<K, ListResult<TItem>>> {
-    requestOptions = snapshotRequestOptions(requestOptions);
+    requestOptions = withoutPageWalk(requestOptions);
     const start = performance.now();
     let result: OperationResult = { durationMs: 0 };
+    const walk = this.walkFor(paginationOpts, requestOptions);
+    let whole = false;
 
     try {
       this.hooks?.onOperationStart?.(info);
@@ -1194,7 +1210,9 @@ export abstract class BaseService {
     }
 
     try {
-      const { data, error, response } = await fn(requestCallInit(requestOptions, usesExecutor(this.client) ? info : undefined));
+      await walk?.begun();
+      const firstOptions = walk ? withPageWalkValue(requestOptions, walk.page(1)) : requestOptions;
+      const { data, error, response } = await fn(requestCallInit(firstOptions, usesExecutor(this.client) ? info : undefined));
       result.durationMs = Math.round(performance.now() - start);
 
       if (!response.ok || error) {
@@ -1240,10 +1258,12 @@ export abstract class BaseService {
         maxItems,
         info,
         requestOptions,
+        walk,
       );
 
       result.durationMs = Math.round(performance.now() - start);
       const listResult = new ListResult(allItems, { totalCount, truncated });
+      whole = true;
       return { ...wrapper, [key]: listResult } as Omit<Record<string, unknown>, K> & Record<K, ListResult<TItem>>;
     } catch (err) {
       result.durationMs = Math.round(performance.now() - start);
@@ -1251,6 +1271,7 @@ export abstract class BaseService {
       if (failed) result.error = failed;
       throw err;
     } finally {
+      await walk?.finish(whole);
       try {
         this.hooks?.onOperationEnd?.(info, result);
       } catch {
@@ -1454,6 +1475,21 @@ export abstract class BaseService {
   }
 
   /**
+   * The page walk a paginated read is (SPEC §13 "Page walks"): a read of
+   * every page (no page selected, no item cap), not cache-only, on a client
+   * with a store or an app executor. Begun on the client's staging store, if
+   * any, when made; undefined for any other read.
+   */
+  private walkFor(paginationOpts: PaginationOptions | undefined, requestOptions: RequestOptions | undefined): WalkSession | undefined {
+    const walks = pageWalksFor(this.client);
+    if (!walks || isPageSelected(paginationOpts)) return undefined;
+    const maxItems = paginationOpts?.maxItems;
+    if (maxItems !== undefined && maxItems > 0) return undefined;
+    if (policyOf(requestOptions) === "cache-only") return undefined;
+    return new WalkSession(walks.staging);
+  }
+
+  /**
    * The origin a walk's next links must be on (SPEC §13 walk rule): the base
    * URL the client was configured with. A service built over a raw client the
    * SDK did not build falls back to its own base URL, then to page 1's URL.
@@ -1485,6 +1521,7 @@ export abstract class BaseService {
     maxItems: number | undefined,
     info: OperationInfo,
     requestOptions?: RequestOptions,
+    walk?: WalkSession,
   ): Promise<{ items: T[]; truncated: boolean }> {
     const allItems = [...firstPageItems];
     let response = initialResponse;
@@ -1499,9 +1536,11 @@ export abstract class BaseService {
 
       // Under an app executor each page is one execute, carrying the
       // operation it belongs to; the default stack's call shape is unchanged.
+      // A walk's page k carries its PageWalk (SPEC §13 "Page walks").
+      const pageOptions = walk ? withPageWalkValue(requestOptions, walk.page(page + 1)) : requestOptions;
       response = usesExecutor(this.client)
-        ? await this.fetchPage(nextUrl, requestOptions, info)
-        : requestOptions ? await this.fetchPage(nextUrl, requestOptions) : await this.fetchPage(nextUrl);
+        ? await this.fetchPage(nextUrl, pageOptions, info)
+        : pageOptions ? await this.fetchPage(nextUrl, pageOptions) : await this.fetchPage(nextUrl);
       requestedUrl = nextUrl;
 
       if (!response.ok) {
@@ -1546,6 +1585,7 @@ export abstract class BaseService {
     maxItems: number | undefined,
     info: OperationInfo,
     requestOptions?: RequestOptions,
+    walk?: WalkSession,
   ): Promise<{ items: T[]; truncated: boolean }> {
     const allItems = [...firstPageItems];
     let response = initialResponse;
@@ -1560,9 +1600,11 @@ export abstract class BaseService {
 
       // Under an app executor each page is one execute, carrying the
       // operation it belongs to; the default stack's call shape is unchanged.
+      // A walk's page k carries its PageWalk (SPEC §13 "Page walks").
+      const pageOptions = walk ? withPageWalkValue(requestOptions, walk.page(page + 1)) : requestOptions;
       response = usesExecutor(this.client)
-        ? await this.fetchPage(nextUrl, requestOptions, info)
-        : requestOptions ? await this.fetchPage(nextUrl, requestOptions) : await this.fetchPage(nextUrl);
+        ? await this.fetchPage(nextUrl, pageOptions, info)
+        : pageOptions ? await this.fetchPage(nextUrl, pageOptions) : await this.fetchPage(nextUrl);
       requestedUrl = nextUrl;
 
       if (!response.ok) {

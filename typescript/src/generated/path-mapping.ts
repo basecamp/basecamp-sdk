@@ -298,6 +298,7 @@ export const PATH_TO_OPERATION: Record<string, string> = {
   "GET:/{accountId}/my/notifications.json": "GetMyNotificationSettings",
   "POST:/{accountId}/my/notifications.json": "EnableMyNotifications",
   "PUT:/{accountId}/my/notifications.json": "UpdateMyNotificationSettings",
+  "PUT:/{accountId}/my/notifications/snooze.json": "SnoozeMyNotifications",
   "GET:/{accountId}/my/preferences.json": "GetMyPreferences",
   "PUT:/{accountId}/my/preferences.json": "UpdateMyPreferences",
   "POST:/{accountId}/my/priorities.json": "PrioritizeAssignment",

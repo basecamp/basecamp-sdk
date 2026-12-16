@@ -18,7 +18,7 @@ import kotlinx.serialization.json.JsonElement
  */
 interface AttachmentsApi {
     /**
-     * Create an attachment (upload a file for embedding)
+     * Create an attachment (upload a file for embedding).
      * @param data Binary file data to upload
      * @param contentType MIME type of the file
      * @param name name
@@ -28,7 +28,7 @@ interface AttachmentsApi {
         throw NotImplementedError("AttachmentsApi.create is not faked: override it in your fake")
 
     /**
-     * Create an attachment (upload a file for embedding)
+     * Create an attachment (upload a file for embedding).
      * @param body The file or stream to upload, with its MIME type and an optional progress callback; sent as it is read
      * @param name name
      * @param requestOptions Per-call options carried to the transport on every request this call makes
@@ -72,7 +72,7 @@ interface AttachmentsApi {
 open class AttachmentsService(client: AccountClient) : BaseService(client), AttachmentsApi {
 
     /**
-     * Create an attachment (upload a file for embedding)
+     * Create an attachment (upload a file for embedding).
      * @param data Binary file data to upload
      * @param contentType MIME type of the file
      * @param name name
@@ -98,7 +98,7 @@ open class AttachmentsService(client: AccountClient) : BaseService(client), Atta
     }
 
     /**
-     * Create an attachment (upload a file for embedding)
+     * Create an attachment (upload a file for embedding).
      * @param body The file or stream to upload, with its MIME type and an optional progress callback; sent as it is read
      * @param name name
      * @param requestOptions Per-call options carried to the transport on every request this call makes

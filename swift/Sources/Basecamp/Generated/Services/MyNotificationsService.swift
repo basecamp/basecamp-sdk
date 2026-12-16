@@ -55,6 +55,7 @@ public protocol MyNotificationsServiceProtocol: Sendable {
     func markReadableReadByLink(_ link: UnreadLink, requestOptions: RequestOptions) async throws
     func markReadableUnread(readableSgid: String, requestOptions: RequestOptions) async throws
     func markReadableUnreadByLink(_ link: UnreadLink, requestOptions: RequestOptions) async throws
+    func snoozeMyNotifications(req: SnoozeMyNotificationsRequest, requestOptions: RequestOptions) async throws -> NotificationSettings
     func updateMyNotificationSettings(req: UpdateMyNotificationSettingsRequest, requestOptions: RequestOptions) async throws -> NotificationSettings
 }
 
@@ -122,6 +123,9 @@ extension MyNotificationsServiceProtocol {
     public func markReadableUnreadByLink(_ link: UnreadLink) async throws {
         try await markReadableUnreadByLink(link, requestOptions: .init())
     }
+    public func snoozeMyNotifications(req: SnoozeMyNotificationsRequest) async throws -> NotificationSettings {
+        return try await snoozeMyNotifications(req: req, requestOptions: .init())
+    }
     public func updateMyNotificationSettings(req: UpdateMyNotificationSettingsRequest) async throws -> NotificationSettings {
         return try await updateMyNotificationSettings(req: req, requestOptions: .init())
     }
@@ -160,6 +164,9 @@ extension MyNotificationsServiceProtocol where Self: BasecampFake {
     }
     public func markReadableUnreadByLink(_ link: UnreadLink, requestOptions: RequestOptions) async throws {
         throw NotFakedError(service: "MyNotificationsService", method: "markReadableUnreadByLink", requirement: "markReadableUnreadByLink(_:requestOptions:)")
+    }
+    public func snoozeMyNotifications(req: SnoozeMyNotificationsRequest, requestOptions: RequestOptions) async throws -> NotificationSettings {
+        throw NotFakedError(service: "MyNotificationsService", method: "snoozeMyNotifications", requirement: "snoozeMyNotifications(req:requestOptions:)")
     }
     public func updateMyNotificationSettings(req: UpdateMyNotificationSettingsRequest, requestOptions: RequestOptions) async throws -> NotificationSettings {
         throw NotFakedError(service: "MyNotificationsService", method: "updateMyNotificationSettings", requirement: "updateMyNotificationSettings(req:requestOptions:)")
@@ -306,6 +313,17 @@ public final class MyNotificationsService: BaseService, @unchecked Sendable {
             method: "POST",
             path: url,
             retryConfig: Metadata.retryConfig(for: "MarkReadableUnread"),
+            requestOptions: requestOptions
+        )
+    }
+
+    public func snoozeMyNotifications(req: SnoozeMyNotificationsRequest, requestOptions: RequestOptions = .init()) async throws -> NotificationSettings {
+        return try await request(
+            OperationInfo(service: "MyNotifications", operation: "SnoozeMyNotifications", resourceType: "my_notification", isMutation: true),
+            method: "PUT",
+            path: "/my/notifications/snooze.json",
+            body: req,
+            retryConfig: Metadata.retryConfig(for: "SnoozeMyNotifications"),
             requestOptions: requestOptions
         )
     }

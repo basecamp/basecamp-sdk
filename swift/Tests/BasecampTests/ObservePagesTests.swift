@@ -195,6 +195,8 @@ final class ObservePagesTests: XCTestCase {
         }
     }
 
+    /// This executor keeps no page-walk tags, so the cache pass reads page 1
+    /// alone (SPEC §13 "Page walks"): nothing proves page 2 is the same read's.
     func testUnderAnAppExecutorTheCachePassIsOneExecutePerPageWithTheCallersOptions() async throws {
         let executor = TestExecutor { request in
             if request.requestOptions[CachePolicy.Key.self] == .cacheOnly {
@@ -215,7 +217,10 @@ final class ObservePagesTests: XCTestCase {
         XCTAssertEqual(emissions.map(\.source), [.cache, .network])
         XCTAssertEqual(emissions.map(\.complete), [false, true])
         XCTAssertEqual(executor.requests.map { $0.requestOptions[CachePolicy.Key.self] },
-                       [.cacheOnly, .cacheOnly, .networkOnly, .networkOnly])
+                       [.cacheOnly, .networkOnly, .networkOnly])
+        XCTAssertEqual(executor.requests.map { $0.requestOptions[PageWalk.Key.self]?.page }, [nil, 1, 2],
+                       "the network pass's pages carry one walk; the cache pass carries none")
+        XCTAssertEqual(Set(executor.requests.compactMap { $0.requestOptions[PageWalk.Key.self]?.id }).count, 1)
         XCTAssertTrue(allTraced(executor.requests))
     }
 
@@ -281,8 +286,9 @@ final class ObservePagesTests: XCTestCase {
     }
 
     /// Pages from an app executor: page 1 links to page 2; a network page is
-    /// flagged notModified when its number is in `revalidated`.
-    private func flaggingExecutor(_ revalidated: Set<Int>) -> TestExecutor {
+    /// flagged notModified when its number is in `revalidated`. With `tags`,
+    /// its cache-only answers carry one walk's tags, so both pages are cached.
+    private func flaggingExecutor(_ revalidated: Set<Int>, tags: Bool = true) -> TestExecutor {
         TestExecutor { request in
             let page = request.url.query == nil ? 1 : 2
             let headers = page == 1
@@ -291,7 +297,8 @@ final class ObservePagesTests: XCTestCase {
             let cacheOnly = request.requestOptions[CachePolicy.Key.self] == .cacheOnly
             return ExecutorResponse(
                 status: 200, headers: headers, body: projects(page == 1 ? [1, 2] : [3]),
-                notModified: cacheOnly || revalidated.contains(page))
+                notModified: cacheOnly || revalidated.contains(page),
+                walkTag: cacheOnly && tags ? "w/\(page)" : nil)
         }
     }
 
@@ -311,6 +318,19 @@ final class ObservePagesTests: XCTestCase {
         let (emissions, error) = await Self.collect(observe(account))
 
         XCTAssertNil(error)
+        XCTAssertEqual(emissions.map(\.notModified), [false, false])
+    }
+
+    /// An executor that keeps no tags gets page 1 alone from the cache: a walk
+    /// whose every page revalidated still differs from that emission, so it
+    /// is not notModified (a caller skipping the redraw would show page 1).
+    func testUnderAnAppExecutorWithNoTagsAWalkWhosePagesAreAllFlaggedIsNotModifiedOnlyIfCachedWhole() async throws {
+        let account = try makeExecutorClient(flaggingExecutor([1, 2], tags: false)).forAccount("1")
+
+        let (emissions, error) = await Self.collect(observe(account))
+
+        XCTAssertNil(error)
+        XCTAssertEqual(emissions.map(\.pages.count), [1, 2])
         XCTAssertEqual(emissions.map(\.notModified), [false, false])
     }
 

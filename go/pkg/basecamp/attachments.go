@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/md5" //nolint:gosec // Content-MD5 is a checksum the server compares, not a security measure
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -18,9 +19,83 @@ import (
 	"github.com/basecamp/basecamp-sdk/go/pkg/generated"
 )
 
-// AttachmentResponse represents the response from creating an attachment.
+// AttachmentResponse is an uploaded attachment, as Create answers it. Only
+// AttachableSGID is sure to be set: Basecamp answered nothing else before BC3
+// #15097, and the other fields are then zero or nil.
 type AttachmentResponse struct {
+	// AttachableSGID is the signed global ID for embedding the file in rich
+	// text. SGID is the same value.
 	AttachableSGID string `json:"attachable_sgid"`
+
+	ID   int64  `json:"id,omitempty"`
+	SGID string `json:"sgid,omitempty"`
+	// StatusURL says whether the preview is still being made.
+	StatusURL string `json:"status_url,omitempty"`
+	// Caption is the caption written under the file, nil when it has none, as a
+	// new upload doesn't.
+	Caption     *string `json:"caption,omitempty"`
+	ByteSize    int64   `json:"byte_size,omitempty"`
+	ContentType string  `json:"content_type,omitempty"`
+	// Width and Height are the file's size in pixels, nil when Basecamp doesn't
+	// know it.
+	Width  *int32 `json:"width,omitempty"`
+	Height *int32 `json:"height,omitempty"`
+	// Key is Basecamp's storage key for the file.
+	Key      string `json:"key,omitempty"`
+	Filename string `json:"filename,omitempty"`
+	// DownloadURL is the uploaded file. It requires authentication: use
+	// AccountClient.DownloadURL.
+	DownloadURL string `json:"download_url,omitempty"`
+	// Previewable is whether Basecamp shows the file as a preview image, nil
+	// when Basecamp didn't say.
+	Previewable *bool `json:"previewable,omitempty"`
+	// ProcessingPreview is true while Basecamp is still making the preview, so
+	// PreviewURL and ThumbnailURL may not show the file yet.
+	ProcessingPreview bool `json:"processing_preview,omitempty"`
+	// PreviewURL is a full-size preview image of the file.
+	PreviewURL string `json:"preview_url,omitempty"`
+	// ThumbnailURL is a thumbnail image of the file, sized for a card.
+	ThumbnailURL string `json:"thumbnail_url,omitempty"`
+}
+
+// UnmarshalJSON decodes through the generated type, whose types.FlexInt reads
+// the float-spelled pixel dimensions (1024.0) bc3 can send. Mirrors
+// RichTextAttachment.UnmarshalJSON.
+func (a *AttachmentResponse) UnmarshalJSON(data []byte) error {
+	var ga generated.CreateAttachmentResponseContent
+	if err := json.Unmarshal(data, &ga); err != nil {
+		return err
+	}
+	*a = attachmentResponseFromGenerated(ga)
+	return nil
+}
+
+func attachmentResponseFromGenerated(ga generated.CreateAttachmentResponseContent) AttachmentResponse {
+	a := AttachmentResponse{
+		AttachableSGID:    deref(ga.AttachableSgid),
+		ID:                deref(ga.Id),
+		SGID:              deref(ga.Sgid),
+		StatusURL:         deref(ga.StatusUrl),
+		Caption:           ga.Caption,
+		ByteSize:          deref(ga.ByteSize),
+		ContentType:       deref(ga.ContentType),
+		Key:               deref(ga.Key),
+		Filename:          deref(ga.Filename),
+		DownloadURL:       deref(ga.DownloadUrl),
+		Previewable:       ga.Previewable,
+		ProcessingPreview: deref(ga.ProcessingPreview),
+		PreviewURL:        deref(ga.PreviewUrl),
+		ThumbnailURL:      deref(ga.ThumbnailUrl),
+	}
+	if ga.Width != nil {
+		w := int32(*ga.Width)
+		a.Width = &w
+	}
+	if ga.Height != nil {
+		h := int32(*ga.Height)
+		a.Height = &h
+	}
+	return a
 }
 
 // AttachmentsService handles attachment upload operations.
@@ -33,7 +108,7 @@ func NewAttachmentsService(client *AccountClient) *AttachmentsService {
 	return &AttachmentsService{client: client}
 }
 
-// Create uploads a file and returns an attachable_sgid for embedding in rich text.
+// Create uploads a file and returns the attachment, whose AttachableSGID embeds it in rich text.
 // filename is the name of the file, contentType is the MIME type (e.g., "image/png"),
 // and data is the raw file content.
 func (s *AttachmentsService) Create(ctx context.Context, filename, contentType string, data io.Reader) (result *AttachmentResponse, err error) {
@@ -87,14 +162,13 @@ func (s *AttachmentsService) Create(ctx context.Context, filename, contentType s
 		return nil, err
 	}
 
-	return &AttachmentResponse{
-		AttachableSGID: deref(resp.JSON201.AttachableSgid),
-	}, nil
+	attachment := attachmentResponseFromGenerated(*resp.JSON201)
+	return &attachment, nil
 }
 
 // CreateFromBody uploads a file from a RequestBody — bytes, a file or a stream
-// factory — without reading it into memory, and returns an attachable_sgid
-// for embedding in rich text. The body's ContentType is the upload's MIME
+// factory — without reading it into memory, and returns the attachment, whose
+// AttachableSGID embeds it in rich text. The body's ContentType is the upload's MIME
 // type; its OnProgress, when set, reports the upload's progress (SPEC §13
 // "Bodies").
 func (s *AttachmentsService) CreateFromBody(ctx context.Context, filename string, body *RequestBody) (result *AttachmentResponse, err error) {
@@ -141,9 +215,8 @@ func (s *AttachmentsService) CreateFromBody(ctx context.Context, filename string
 		return nil, err
 	}
 
-	return &AttachmentResponse{
-		AttachableSGID: deref(resp.JSON201.AttachableSgid),
-	}, nil
+	attachment := attachmentResponseFromGenerated(*resp.JSON201)
+	return &attachment, nil
 }
 
 // DirectUploadBlob describes the file a direct upload will receive.

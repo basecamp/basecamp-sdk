@@ -127,6 +127,16 @@ sdk_routes_absent_from_bc3_docs:
       entry as the GET above; bc3's "update the sort preference"
       (test/api/my/notifications_controller_api_test.rb) covers it.
 
+  - method: PUT
+    path: /my/notifications/snooze
+    reason: >-
+      SnoozeMyNotifications. Drawn in bc3 as `resource :snooze, only: :update` in
+      the notifications scope of namespace "my" and served by
+      My::Notifications::SnoozesController. BC3 #15096 opens it to every API
+      client, renders the same show view as the GET above, tests it on the API
+      host and documents it with the settings resource in doc/api. Delete this
+      entry, and the settings entries above, at the repin that takes it in.
+
   - method: POST
     path: /my/notifications
     reason: >-

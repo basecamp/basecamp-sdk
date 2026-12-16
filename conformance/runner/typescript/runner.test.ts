@@ -1973,6 +1973,10 @@ async function executeOperation(
         await client.myNotifications.disableMyNotifications();
         break;
 
+      case "SnoozeMyNotifications":
+        await client.myNotifications.snoozeMyNotifications({ duration: Number(body.duration) });
+        break;
+
       case "GetNavigationPings":
         await client.internal.navigationPings();
         break;

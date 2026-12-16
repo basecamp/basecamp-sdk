@@ -438,6 +438,22 @@ targets:
     fixture: my_notifications/settings_off.json
     pointer: ""
     schema: NotificationSettings
+  - id: my-notification-settings-snooze
+    operation: SnoozeMyNotifications
+    fixture: my_notifications/settings_snoozed.json
+  # app/views/api/attachments/show.json.jbuilder, which renders the attachments/_attachment
+  # partial from BC3 #15097 on. attachments/create.json is the answer before it:
+  # attachable_sgid alone, which still has to be valid. A float-spelled width on
+  # the image, and null dimensions with processing_preview on the video.
+  - id: attachment-create-sgid-only
+    operation: CreateAttachment
+    fixture: attachments/create.json
+  - id: attachment-create
+    operation: CreateAttachment
+    fixture: attachments/create_full.json
+  - id: attachment-create-processing
+    operation: CreateAttachment
+    fixture: attachments/create_processing.json
   # The upcoming-schedule report renders BC3's reduced calendar partials, not the
   # per-resource ones, so it has its own shape family (#635). An operation entry
   # validates the WHOLE envelope, which is the point: the fabricated bodies the

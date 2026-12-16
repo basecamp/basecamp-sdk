@@ -137,4 +137,33 @@ final class AssignCardAndNotificationSettingsTests: XCTestCase {
             // expected
         }
     }
+
+    func testSnoozeSendsTheDuration() async throws {
+        for duration: Int32 in [5400, 0] {
+            let transport = MockTransport(
+                statusCode: 200, data: try fixture("my_notifications/settings_snoozed.json"))
+            let account = makeTestAccountClient(transport: transport)
+
+            let settings = try await account.myNotifications.snoozeMyNotifications(
+                req: SnoozeMyNotificationsRequest(duration: duration))
+
+            XCTAssertEqual(settings.state, .snoozed)
+            XCTAssertEqual(settings.refreshIn, 5400)
+            XCTAssertEqual(transport.lastRequest?.request.httpMethod, "PUT")
+            XCTAssertEqual(transport.lastRequest?.request.url?.path, "/999999999/my/notifications/snooze.json")
+            XCTAssertEqual(try body(of: transport) as? [String: Int32], ["duration": duration])
+        }
+    }
+
+    func testSnoozeForbidden() async throws {
+        let account = makeTestAccountClient(transport: MockTransport(statusCode: 403, data: Data()))
+
+        do {
+            _ = try await account.myNotifications.snoozeMyNotifications(
+                req: SnoozeMyNotificationsRequest(duration: 3600))
+            XCTFail("expected a forbidden error")
+        } catch BasecampError.forbidden {
+            // expected
+        }
+    }
 }

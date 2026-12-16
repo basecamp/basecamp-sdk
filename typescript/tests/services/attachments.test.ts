@@ -18,6 +18,7 @@ import {
 import { createBasecampClient } from "../../src/client.js";
 import { BasecampError } from "../../src/errors.js";
 import { requestOptionsFor } from "../../src/request-options.js";
+import fullFixture from "../../../spec/fixtures/attachments/create_full.json" with { type: "json" };
 
 const BASE_URL = "https://3.basecampapi.com/12345";
 
@@ -51,6 +52,25 @@ describe("AttachmentsService", () => {
       );
 
       expect(result.attachable_sgid).toBe(sgid);
+    });
+
+    it("returns the whole attachment", async () => {
+      server.use(http.post(`${BASE_URL}/attachments.json`, () => HttpResponse.json(fullFixture, { status: 201 })));
+
+      const result = await service.create(new Uint8Array([1]), "image/png", "company-logo.png");
+
+      // Read by name: the generated type has to declare each one.
+      const { sgid, key, content_type, previewable, preview_url, width, height, caption } = result;
+      expect({ sgid, key, content_type, previewable, preview_url, width, height, caption }).toEqual({
+        sgid: fullFixture.sgid,
+        key: "c0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ff",
+        content_type: "image/png",
+        previewable: true,
+        preview_url: fullFixture.preview_url,
+        width: 164,
+        height: 39,
+        caption: null,
+      });
     });
 
     it("should include filename in query params", async () => {

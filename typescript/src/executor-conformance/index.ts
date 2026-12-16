@@ -13,13 +13,24 @@
  *
  * The executor is driven directly, as the SDK would drive it, with requests to
  * the loopback origin, and through a client built on it for the mapping halves. One that adds credentials, a cache or retries of its
- * own still passes, so long as it keeps the ten promises below. The eleventh
- * case, `errors-pass-through`, checks the SDK's side of the seam instead: it
+ * own still passes, so long as it keeps the twelve promises below (the two
+ * page-walk cases pass an executor that keeps no tags or doesn't stage). The
+ * thirteenth case, `errors-pass-through`, checks the SDK's side of the seam instead: it
  * runs on an executor of its own and never calls the one given.
  */
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
-import { CacheMissError, isNotModified, retryPolicyFor, type ExecutorRequest, type ExecutorRequestBody, type RequestExecutor } from "../executor.js";
+import {
+  CacheMissError,
+  isNotModified,
+  retryPolicyFor,
+  stagingOf,
+  walkTagOf,
+  type ExecutorRequest,
+  type ExecutorRequestBody,
+  type RequestExecutor,
+} from "../executor.js";
+import { PAGE_WALK, newWalkId, pageWalk, type PageWalk } from "../page-walk.js";
 import { createBasecampClient } from "../client.js";
 import { BasecampError, renderThrown } from "../errors.js";
 import { CACHE_POLICY } from "../cache.js";
@@ -37,6 +48,8 @@ export const EXECUTOR_CONFORMANCE_CASES = [
   "redirected-read-whole",
   "streaming-body",
   "cancellation",
+  "page-walk-tag",
+  "page-walk-staging",
   "errors-pass-through",
 ] as const;
 
@@ -309,6 +322,53 @@ async function rejection(promise: Promise<unknown>): Promise<unknown> {
     return error;
   }
   return undefined;
+}
+
+/** The URL page-walk-tag reads. */
+const WALK_TAG_PATH = "/walk/tag.json";
+/** The URL page-walk-staging reads, which the server changes on every fetch. */
+const WALK_STAGE_PATH = "/walk/stage.json";
+
+/** A networked GET as a walk's page (or no walk's) sends it; its body read and dropped. */
+async function networkRead(executor: RequestExecutor, loopback: Loopback, path: string, walk: PageWalk | undefined): Promise<void> {
+  const response = await executor(
+    request(loopback, {
+      method: "GET",
+      path,
+      headers: { "Cache-Control": "no-cache" },
+      values: { [CACHE_POLICY]: "network-only", ...(walk ? { [PAGE_WALK]: walk } : {}) },
+    }),
+  );
+  await response.arrayBuffer();
+}
+
+/** What a cache-only read of a page-walk case's URL came back with. */
+type WalkCachedRead =
+  | { kind: "hit"; tag: string | undefined; fetched: number | undefined }
+  | { kind: "miss" }
+  | { kind: "other"; what: string };
+
+async function walkCachedRead(executor: RequestExecutor, loopback: Loopback, path: string): Promise<WalkCachedRead> {
+  let response: Response;
+  try {
+    response = await executor(
+      request(loopback, { method: "GET", path, headers: { "Cache-Control": "only-if-cached" }, values: { [CACHE_POLICY]: "cache-only" } }),
+    );
+  } catch (error) {
+    if (error instanceof CacheMissError || (error instanceof Error && error.name === "CacheMissError")) return { kind: "miss" };
+    if (error instanceof BasecampError && error.code === "cache_miss") return { kind: "miss" };
+    return { kind: "other", what: `threw ${describe(error)}` };
+  }
+  if (response.status === 504) return { kind: "miss" };
+  if (response.status < 200 || response.status > 299) return { kind: "other", what: `returned ${response.status}` };
+  let fetched: number | undefined;
+  try {
+    const body = (await response.json()) as { fetched?: unknown };
+    fetched = typeof body.fetched === "number" ? body.fetched : undefined;
+  } catch {
+    fetched = undefined;
+  }
+  return { kind: "hit", tag: walkTagOf(response), fetched };
 }
 
 type CaseFn = (executor: RequestExecutor, loopback: Loopback) => Promise<void>;
@@ -897,6 +957,141 @@ const CASES: Record<ExecutorConformanceCaseName, CaseFn> = {
         if (!res.writableEnded && !res.destroyed) reply(200, {})({} as Received, res);
       }
     }
+  },
+
+  /**
+   * Networked GETs of one URL carrying a {@link PageWalk} the executor was
+   * never told to begin, then cache-only reads of it (SPEC §13 "Page walks").
+   * An executor that keeps no tags (or stores nothing) passes. One that
+   * returns a tag must return the tag of the request that last stored or
+   * refreshed the entry: a 200 under walk A's, a bare 304 under walk B's
+   * (retagged though nothing else changed), and none after a 200 from a
+   * request carrying no walk.
+   */
+  async "page-walk-tag"(executor, loopback) {
+    let version = 1;
+    let fresh = false;
+    loopback.reset((received, res) => {
+      if (carriesOnlyIfCached(received)) return reply(504, { error: "not cached" })(received, res);
+      if (received.path !== WALK_TAG_PATH) return void res.writeHead(404).end();
+      if (fresh) version++;
+      const etag = `"walk-tag-${version}"`;
+      if (received.headers["if-none-match"] === etag) {
+        res.writeHead(304, { ETag: etag });
+        return void res.end();
+      }
+      res.writeHead(200, { "Content-Type": "application/json", ETag: etag });
+      res.end(JSON.stringify({ version }));
+    });
+    const walkA = pageWalk(newWalkId(), 1);
+    const walkB = pageWalk(newWalkId(), 1);
+    const steps: Array<{ what: string; walk: PageWalk | undefined; fresh: boolean; expected: string | undefined }> = [
+      { what: "a 200 under walk A", walk: walkA, fresh: false, expected: walkA.tag },
+      { what: "a 304 under walk B", walk: walkB, fresh: false, expected: walkB.tag },
+      { what: "a 200 carrying no walk", walk: undefined, fresh: true, expected: undefined },
+    ];
+    const seen: Array<{ what: string; tag: string | undefined; expected: string | undefined }> = [];
+    for (const step of steps) {
+      fresh = step.fresh;
+      await networkRead(executor, loopback, WALK_TAG_PATH, step.walk);
+      const read = await walkCachedRead(executor, loopback, WALK_TAG_PATH);
+      if (read.kind === "miss") return; // it stores nothing: no tag to check
+      if (read.kind === "other") throw new Failure(`the cache-only read after ${step.what} ${read.what}`);
+      seen.push({ what: step.what, tag: read.tag, expected: step.expected });
+    }
+    // An executor that keeps no tags answers every one with none.
+    if (seen.every((s) => s.tag === undefined)) return;
+    failWith(
+      seen
+        .filter((s) => s.tag !== s.expected)
+        .map((s) => `after ${s.what}, the cache-only read's walkTag was ${JSON.stringify(s.tag ?? null)}, not ${JSON.stringify(s.expected ?? null)}`),
+    );
+  },
+
+  /**
+   * For an executor that implements `beginWalk` and `finishWalk` (one that
+   * doesn't passes), through those calls and cache-only reads of one URL the
+   * server changes on every fetch (SPEC §13 "Page walks"): a begun walk's 200
+   * is not seen until it commits; an abandoned walk leaves the entry stored
+   * before it; a committed one is answered with its body and tag; of two
+   * overlapping walks committed in the opposite order to their begins, the
+   * later-begun one's entry stands. An executor that removes an entry on a 404
+   * must not bring it back when a walk that stored it before the 404 commits.
+   */
+  async "page-walk-staging"(executor, loopback) {
+    const staging = stagingOf(executor);
+    if (!staging) return;
+    let fetched = 0;
+    let gone = false;
+    loopback.reset((received, res) => {
+      if (carriesOnlyIfCached(received)) return reply(504, { error: "not cached" })(received, res);
+      if (received.path !== WALK_STAGE_PATH || gone) return reply(404, { error: "gone" })(received, res);
+      fetched++;
+      res.writeHead(200, { "Content-Type": "application/json", ETag: `"walk-stage-${fetched}"` });
+      res.end(JSON.stringify({ fetched }));
+    });
+    const failures: string[] = [];
+    const read = () => walkCachedRead(executor, loopback, WALK_STAGE_PATH);
+    /** Checks the cache-only answer is the fetch numbered `fetch`, with `tag` when it returns one. */
+    const expect = async (when: string, fetch: number, tag?: string): Promise<void> => {
+      const got = await read();
+      if (got.kind === "miss") failures.push(`${when}: the cache-only read missed, not fetch ${fetch}`);
+      else if (got.kind === "other") failures.push(`${when}: the cache-only read ${got.what}`);
+      else if (got.fetched !== fetch) failures.push(`${when}: the cache-only read answered fetch ${got.fetched ?? "unknown"}, not fetch ${fetch}`);
+      else if (tag !== undefined && got.tag !== undefined && got.tag !== tag) {
+        failures.push(`${when}: the cache-only read's walkTag was ${JSON.stringify(got.tag)}, not ${JSON.stringify(tag)}`);
+      }
+    };
+
+    // The entry before any walk: fetch 1, stored with no walk.
+    await networkRead(executor, loopback, WALK_STAGE_PATH, undefined);
+    const before = await read();
+    if (before.kind === "miss") return; // it stores nothing: nothing to stage
+    if (before.kind === "other") throw new Failure(`the cache-only read after the first fetch ${before.what}`);
+
+    // Abandoned: unseen while held, and gone after.
+    const abandoned = newWalkId();
+    await staging.beginWalk(abandoned);
+    await networkRead(executor, loopback, WALK_STAGE_PATH, pageWalk(abandoned, 1));
+    await expect("a begun walk's 200, before it finished", 1);
+    await staging.finishWalk(abandoned, false);
+    await expect("a walk abandoned after its 200", 1);
+
+    // Committed: unseen while held, then its body and tag.
+    const committed = newWalkId();
+    await staging.beginWalk(committed);
+    await networkRead(executor, loopback, WALK_STAGE_PATH, pageWalk(committed, 1));
+    await expect("a begun walk's 200, before it committed", 1);
+    await staging.finishWalk(committed, true);
+    await expect("a walk committed after its 200", 3, `${committed}/1`);
+
+    // Overlapping: X begins, then Y; each fetches; Y commits, then X. Y's stands.
+    const x = newWalkId();
+    const y = newWalkId();
+    await staging.beginWalk(x);
+    await staging.beginWalk(y);
+    await networkRead(executor, loopback, WALK_STAGE_PATH, pageWalk(x, 1));
+    await networkRead(executor, loopback, WALK_STAGE_PATH, pageWalk(y, 1));
+    await staging.finishWalk(y, true);
+    await staging.finishWalk(x, true);
+    await expect("two overlapping walks committed in the opposite order to their begins", 5, `${y}/1`);
+
+    // A removal during a held walk: the walk's commit does not bring the entry back.
+    const removed = newWalkId();
+    await staging.beginWalk(removed);
+    await networkRead(executor, loopback, WALK_STAGE_PATH, pageWalk(removed, 1));
+    gone = true;
+    await networkRead(executor, loopback, WALK_STAGE_PATH, undefined);
+    gone = false;
+    const afterRemoval = await read();
+    await staging.finishWalk(removed, true);
+    if (afterRemoval.kind === "miss") {
+      const afterCommit = await read();
+      if (afterCommit.kind !== "miss") {
+        failures.push("a walk that stored the entry before a 404 removed it brought it back when it committed");
+      }
+    }
+    failWith(failures);
   },
 
   /**

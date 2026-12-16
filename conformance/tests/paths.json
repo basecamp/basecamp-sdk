@@ -4748,6 +4748,54 @@
     ]
   },
   {
+    "name": "SnoozeMyNotifications puts the duration to /my/notifications/snooze.json",
+    "description": "Verifies the snooze puts its duration in seconds in the JSON body, not the query, and decodes the settings bc3 answers with.",
+    "operation": "SnoozeMyNotifications",
+    "method": "PUT",
+    "path": "/my/notifications/snooze.json",
+    "requestBody": {
+      "duration": 3600
+    },
+    "mockResponses": [
+      {
+        "status": 200,
+        "body": {
+          "state": "snoozed",
+          "hide_badge_counts": false,
+          "sort_pings_first": true,
+          "refresh_in": 3600,
+          "refresh_at": "2026-12-15T16:00:00.000Z"
+        }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestPath",
+        "expected": "/999/my/notifications/snooze.json"
+      },
+      {
+        "type": "requestMethod",
+        "expected": "PUT"
+      },
+      {
+        "type": "requestCount",
+        "expected": 1
+      },
+      {
+        "type": "requestBody",
+        "path": "duration",
+        "expected": 3600
+      },
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "path",
+      "my-notifications"
+    ]
+  },
+  {
     "name": "JoinProject constructs the bucket admissions path",
     "description": "Verifies JoinProject POSTs /buckets/{projectId}/admissions.json with no body and accepts the bodyless 201 (BC3 #13623).",
     "operation": "JoinProject",
