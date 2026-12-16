@@ -383,7 +383,7 @@
     },
     "/{accountId}/attachments.json": {
       "post": {
-        "description": "Create an attachment (upload a file for embedding)",
+        "description": "Create an attachment (upload a file for embedding).\nReturns the attachment: embed it by `attachable_sgid`, and show it from\n`preview_url` when it is `previewable`.",
         "operationId": "CreateAttachment",
         "requestBody": {
           "content": {
@@ -16734,6 +16734,102 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/BadRequestErrorResponseContent"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError 401 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorResponseContent"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ForbiddenError 403 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForbiddenErrorResponseContent"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RateLimitError 429 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitErrorResponseContent"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "InternalServerError 500 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerErrorResponseContent"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "MyNotifications"
+        ],
+        "x-basecamp-idempotent": {
+          "natural": true
+        },
+        "x-basecamp-retry": {
+          "maxAttempts": 3,
+          "baseDelayMs": 1000,
+          "backoff": "exponential",
+          "retryOn": [
+            429,
+            503
+          ]
+        }
+      }
+    },
+    "/{accountId}/my/notifications/snooze.json": {
+      "put": {
+        "description": "Snooze the current user's notifications for `duration` seconds.\nReplaces an earlier snooze or a choice to turn them off. Returns the\nsettings: `state` is `snoozed`, and `refresh_at` is when the snooze ends. A\n`duration` of 0 or less ends a snooze or an off by choice instead, as\nEnableMyNotifications does. Repeating it makes no second snooze: the one\nsnooze restarts, so it ends that much later. Answers `403` to a caller that is\nnot a user, an agent included.",
+        "operationId": "SnoozeMyNotifications",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SnoozeMyNotificationsRequestContent"
+              }
+            }
+          },
+          "required": true
+        },
+        "parameters": [
+          {
+            "name": "accountId",
+            "in": "path",
+            "description": "Basecamp account ID (numeric string)",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$",
+              "description": "Basecamp account ID (numeric string)"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "SnoozeMyNotifications 200 response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SnoozeMyNotificationsResponseContent"
                 }
               }
             }
@@ -38641,9 +38737,85 @@
       },
       "CreateAttachmentResponseContent": {
         "type": "object",
+        "description": "The uploaded attachment. Only `attachable_sgid` is sure to be sent: Basecamp\nsent nothing else from the API host before BC3 #15097, so the rest are\noptional.",
         "properties": {
           "attachable_sgid": {
+            "type": "string",
+            "description": "Signed global ID for embedding the file in rich text."
+          },
+          "id": {
+            "type": "integer",
+            "description": "The attachment's id.",
+            "format": "int64"
+          },
+          "sgid": {
+            "type": "string",
+            "description": "Signed global ID for embedding the file in rich text. Same value as\n`attachable_sgid`."
+          },
+          "status_url": {
+            "type": "string",
+            "description": "URL to poll for whether the preview is still being made."
+          },
+          "caption": {
+            "type": "string",
+            "description": "The caption written under the file. Null on a new upload, which has none.",
+            "nullable": true
+          },
+          "byte_size": {
+            "type": "integer",
+            "description": "Size of the file in bytes.",
+            "format": "int64"
+          },
+          "content_type": {
             "type": "string"
+          },
+          "width": {
+            "type": "integer",
+            "description": "Pixel width. Null when Basecamp doesn't know it, and may be float-spelled\n(`1024.0`); see `RichTextAttachment.width`.",
+            "format": "int32",
+            "nullable": true,
+            "x-go-type": "types.FlexInt",
+            "x-go-type-import": {
+              "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
+            }
+          },
+          "height": {
+            "type": "integer",
+            "description": "Pixel height. Null when Basecamp doesn't know it; see `width`.",
+            "format": "int32",
+            "nullable": true,
+            "x-go-type": "types.FlexInt",
+            "x-go-type-import": {
+              "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
+            }
+          },
+          "key": {
+            "type": "string",
+            "description": "Basecamp's storage key for the file, the one its preview and download URLs\nare built from."
+          },
+          "filename": {
+            "type": "string"
+          },
+          "download_url": {
+            "type": "string",
+            "description": "URL of the uploaded file.",
+            "x-basecamp-auth-routable-url": {}
+          },
+          "previewable": {
+            "type": "boolean",
+            "description": "Whether Basecamp shows the file as a preview image."
+          },
+          "processing_preview": {
+            "type": "boolean",
+            "description": "True while Basecamp is still making the preview, so the preview and\nthumbnail URLs may not show the file yet. Absent otherwise."
+          },
+          "preview_url": {
+            "type": "string",
+            "description": "URL of a full-size preview image of the file."
+          },
+          "thumbnail_url": {
+            "type": "string",
+            "description": "URL of a thumbnail image of the file, sized for a card."
           }
         }
       },
@@ -47645,6 +47817,22 @@
       },
       "SetClientVisibilityResponseContent": {
         "$ref": "#/components/schemas/Recording"
+      },
+      "SnoozeMyNotificationsRequestContent": {
+        "type": "object",
+        "properties": {
+          "duration": {
+            "type": "integer",
+            "description": "How long to snooze for, in seconds.",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "duration"
+        ]
+      },
+      "SnoozeMyNotificationsResponseContent": {
+        "$ref": "#/components/schemas/NotificationSettings"
       },
       "SpotlightRecordingResponseContent": {
         "$ref": "#/components/schemas/Recording"

@@ -81,6 +81,29 @@ class MyNotificationsService(BaseService):
             request_options=request_options,
         )
 
+    def snooze_my_notifications(
+        self, *, duration: int, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
+        """Snooze the current user's notifications for `duration` seconds.
+        Replaces an earlier snooze or a choice to turn them off. Returns the
+        settings: `state` is `snoozed`, and `refresh_at` is when the snooze ends. A
+        `duration` of 0 or less ends a snooze or an off by choice instead, as
+        EnableMyNotifications does. Repeating it makes no second snooze: the one
+        snooze restarts, so it ends that much later. Answers `403` to a caller that is
+        not a user, an agent included.
+
+        Args:
+            duration: How long to snooze for, in seconds.
+        """
+        return self._request(
+            OperationInfo(service="mynotifications", operation="snooze_my_notifications", is_mutation=True),
+            "PUT",
+            "/my/notifications/snooze.json",
+            json_body=self._compact(duration=duration),
+            operation="SnoozeMyNotifications",
+            request_options=request_options,
+        )
+
     def get_my_notifications(
         self,
         *,
@@ -336,6 +359,29 @@ class AsyncMyNotificationsService(AsyncBaseService):
             "DELETE",
             "/my/notifications.json",
             operation="DisableMyNotifications",
+            request_options=request_options,
+        )
+
+    async def snooze_my_notifications(
+        self, *, duration: int, request_options: RequestOptions | None = None
+    ) -> dict[str, Any]:
+        """Snooze the current user's notifications for `duration` seconds.
+        Replaces an earlier snooze or a choice to turn them off. Returns the
+        settings: `state` is `snoozed`, and `refresh_at` is when the snooze ends. A
+        `duration` of 0 or less ends a snooze or an off by choice instead, as
+        EnableMyNotifications does. Repeating it makes no second snooze: the one
+        snooze restarts, so it ends that much later. Answers `403` to a caller that is
+        not a user, an agent included.
+
+        Args:
+            duration: How long to snooze for, in seconds.
+        """
+        return await self._request(
+            OperationInfo(service="mynotifications", operation="snooze_my_notifications", is_mutation=True),
+            "PUT",
+            "/my/notifications/snooze.json",
+            json_body=self._compact(duration=duration),
+            operation="SnoozeMyNotifications",
             request_options=request_options,
         )
 

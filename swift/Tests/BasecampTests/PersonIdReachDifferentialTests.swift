@@ -268,6 +268,7 @@ final class PersonIdReachDifferentialTests: XCTestCase {
         ("SetCardColumnColorRequest", Basecamp.SetCardColumnColorRequest.self),
         ("SetCardStepCompletionRequest", Basecamp.SetCardStepCompletionRequest.self),
         ("SetClientVisibilityRequest", Basecamp.SetClientVisibilityRequest.self),
+        ("SnoozeMyNotificationsRequest", Basecamp.SnoozeMyNotificationsRequest.self),
         ("Subscription", Basecamp.Subscription.self),
         ("Subtask", Basecamp.Subtask.self),
         ("Template", Basecamp.Template.self),

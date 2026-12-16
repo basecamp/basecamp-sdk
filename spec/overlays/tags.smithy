@@ -386,6 +386,7 @@ apply GetMyNotificationSettings @tags(["MyNotifications"])
 apply UpdateMyNotificationSettings @tags(["MyNotifications"])
 apply EnableMyNotifications @tags(["MyNotifications"])
 apply DisableMyNotifications @tags(["MyNotifications"])
+apply SnoozeMyNotifications @tags(["MyNotifications"])
 
 // Out of Office
 apply GetOutOfOffice @tags(["People"])

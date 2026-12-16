@@ -830,6 +830,9 @@ pub static SET_CARD_STEP_COMPLETION: OperationMetadata = OperationMetadata { ope
 /// `SetClientVisibility`.
 #[rustfmt::skip]
 pub static SET_CLIENT_VISIBILITY: OperationMetadata = OperationMetadata { operation: "SetClientVisibility", idempotent: true, readonly: false, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
+/// `SnoozeMyNotifications`.
+#[rustfmt::skip]
+pub static SNOOZE_MY_NOTIFICATIONS: OperationMetadata = OperationMetadata { operation: "SnoozeMyNotifications", idempotent: true, readonly: false, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
 /// `SpotlightRecording`.
 #[rustfmt::skip]
 pub static SPOTLIGHT_RECORDING: OperationMetadata = OperationMetadata { operation: "SpotlightRecording", idempotent: true, readonly: false, retry: RetryConfig { max_attempts: 3, base_delay_ms: 1000, backoff: Backoff::Exponential, retry_on: &[429, 503] } };
@@ -1297,6 +1300,7 @@ pub static OPERATIONS: &[&OperationMetadata] = &[
     &SET_CARD_COLUMN_COLOR,
     &SET_CARD_STEP_COMPLETION,
     &SET_CLIENT_VISIBILITY,
+    &SNOOZE_MY_NOTIFICATIONS,
     &SPOTLIGHT_RECORDING,
     &STAR_BUCKET,
     &SUBSCRIBE,

@@ -29,6 +29,14 @@ export interface UpdateMyNotificationSettingsMyNotificationRequest {
 }
 
 /**
+ * Request parameters for snoozeMyNotifications.
+ */
+export interface SnoozeMyNotificationsMyNotificationRequest {
+  /** How long to snooze for, in seconds. */
+  duration: number;
+}
+
+/**
  * Options for myNotifications.
  */
 export interface MyNotificationsMyNotificationOptions {
@@ -185,6 +193,38 @@ export class MyNotificationsService extends BaseService {
       (init) =>
         this.client.DELETE("/my/notifications.json", {
           ...init,
+        })
+      , requestOptions
+    );
+    return response;
+  }
+
+  /**
+   * Snooze the current user's notifications for `duration` seconds.
+   * @param req - My_notification request parameters
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
+   * @returns The my_notification
+   * @throws {BasecampError} If the request fails
+   *
+   * @example
+   * ```ts
+   * const result = await client.myNotifications.snoozeMyNotifications({ duration: 1 });
+   * ```
+   */
+  async snoozeMyNotifications(req: SnoozeMyNotificationsMyNotificationRequest, requestOptions?: RequestOptions): Promise<components["schemas"]["SnoozeMyNotificationsResponseContent"]> {
+    const response = await this.request<components["schemas"]["SnoozeMyNotificationsResponseContent"]>(
+      {
+        service: "MyNotifications",
+        operation: "SnoozeMyNotifications",
+        resourceType: "my_notification",
+        isMutation: true,
+      },
+      (init) =>
+        this.client.PUT("/my/notifications/snooze.json", {
+          ...init,
+          body: {
+            duration: req.duration,
+          },
         })
       , requestOptions
     );

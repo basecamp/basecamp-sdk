@@ -47,6 +47,14 @@ interface MyNotificationsApi {
         throw NotImplementedError("MyNotificationsApi.disableMyNotifications is not faked: override it in your fake")
 
     /**
+     * Snooze the current user's notifications for `duration` seconds.
+     * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    suspend fun snoozeMyNotifications(body: SnoozeMyNotificationsBody, requestOptions: RequestOptions = RequestOptions.Default): NotificationSettings =
+        throw NotImplementedError("MyNotificationsApi.snoozeMyNotifications is not faked: override it in your fake")
+
+    /**
      * Get the current user's notifications (the "Hey!" menu in Basecamp 4).
      * @param options Optional query parameters and pagination control
      * @param requestOptions Per-call options carried to the transport on every request this call makes
@@ -216,6 +224,29 @@ class MyNotificationsService(client: AccountClient) : BaseService(client), MyNot
         )
         return request(info, requestOptions, {
             httpDelete("/my/notifications.json", operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<NotificationSettings>(body)
+        }
+    }
+
+    /**
+     * Snooze the current user's notifications for `duration` seconds.
+     * @param body Request body
+     * @param requestOptions Per-call options carried to the transport on every request this call makes
+     */
+    override suspend fun snoozeMyNotifications(body: SnoozeMyNotificationsBody, requestOptions: RequestOptions): NotificationSettings {
+        val info = OperationInfo(
+            service = "MyNotifications",
+            operation = "SnoozeMyNotifications",
+            resourceType = "my_notification",
+            isMutation = true,
+            projectId = null,
+            resourceId = null,
+        )
+        return request(info, requestOptions, {
+            httpPut("/my/notifications/snooze.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
+                put("duration", kotlinx.serialization.json.JsonPrimitive(body.duration))
+            }), operationName = info.operation)
         }) { body ->
             json.decodeFromString<NotificationSettings>(body)
         }

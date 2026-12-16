@@ -383,7 +383,7 @@
       "tag": "Files",
       "method": "POST",
       "path": "/{accountId}/attachments.json",
-      "doc": "Create an attachment (upload a file for embedding)",
+      "doc": "Create an attachment (upload a file for embedding).\nReturns the attachment: embed it by `attachable_sgid`, and show it from\n`preview_url` when it is `previewable`.",
       "readonly": false,
       "idempotent": false,
       "retry": {
@@ -14373,6 +14373,51 @@
         },
         "required": [
           "visible_to_clients"
+        ],
+        "type": "object"
+      },
+      "bodyRequired": true
+    },
+    {
+      "operationId": "SnoozeMyNotifications",
+      "tag": "MyNotifications",
+      "method": "PUT",
+      "path": "/{accountId}/my/notifications/snooze.json",
+      "doc": "Snooze the current user's notifications for `duration` seconds.\nReplaces an earlier snooze or a choice to turn them off. Returns the\nsettings: `state` is `snoozed`, and `refresh_at` is when the snooze ends. A\n`duration` of 0 or less ends a snooze or an off by choice instead, as\nEnableMyNotifications does. Repeating it makes no second snooze: the one\nsnooze restarts, so it ends that much later. Answers `403` to a caller that is\nnot a user, an agent included.",
+      "readonly": false,
+      "idempotent": true,
+      "retry": {
+        "max": 3,
+        "base_delay_ms": 1000,
+        "backoff": "exponential",
+        "retry_on": [
+          429,
+          503
+        ]
+      },
+      "params": [
+        {
+          "name": "accountId",
+          "in": "path",
+          "required": true,
+          "description": "Basecamp account ID (numeric string)",
+          "schema": {
+            "description": "Basecamp account ID (numeric string)",
+            "pattern": "^[0-9]+$",
+            "type": "string"
+          }
+        }
+      ],
+      "body": {
+        "properties": {
+          "duration": {
+            "description": "How long to snooze for, in seconds.",
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "duration"
         ],
         "type": "object"
       },

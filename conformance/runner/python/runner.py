@@ -1847,6 +1847,8 @@ class OperationMapper:
                 return self._account.my_notifications.enable_my_notifications()
             case "DisableMyNotifications":
                 return self._account.my_notifications.disable_my_notifications()
+            case "SnoozeMyNotifications":
+                return self._account.my_notifications.snooze_my_notifications(duration=body["duration"])
             case "GetNavigationPings":
                 return self._account.internal.get_navigation_pings()
             case "GetNavigationAssignments":

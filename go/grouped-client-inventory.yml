@@ -434,6 +434,7 @@ not_grouped:
   - SetCardColumnColor
   - SetCardStepCompletion
   - SetClientVisibility
+  - SnoozeMyNotifications
   - Subscribe
   - SubscribeToCardColumn
   - ToggleGauge

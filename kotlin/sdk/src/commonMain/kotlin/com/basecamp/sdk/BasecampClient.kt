@@ -450,17 +450,29 @@ class BasecampClient internal constructor(
      * a continuation (null for the first page) and the options to pass on.
      *
      * When the client has an app executor, a cache pass reads the first page
-     * under [CachePolicy.CacheOnly], then each next page from its continuation,
-     * stopping at the first cache miss or other failure; if at least one page
-     * hit, it emits them ([ObservedSource.Cache], [ObservedPages.complete] when
-     * the last hit had no next page). Unlike [observe] over a whole walk, a miss
-     * on page 2 keeps page 1. Then a network pass walks from the first page
-     * under [CachePolicy.NetworkOnly] and emits every page
-     * ([ObservedSource.Network], [ObservedPages.complete] when the last page
-     * read had no next page, so not when `maxPages` stopped it;
-     * [ObservedPages.notModified] by [observe]'s rule over the walk); a failure there ends the flow with its error,
-     * after any cache emission. With no app executor there is only the network
-     * pass. Each pass reads at most the client's `maxPages` pages.
+     * under [CachePolicy.CacheOnly]. It reads on only while the pages prove
+     * they came from one read (SPEC §13 "Page walks"): if the first page's
+     * [ExecutorResponse.walkTag] is `W/1`, it reads each next page from its
+     * continuation and keeps page k only if its tag is `W/k`, stopping before
+     * the first page that misses, fails or carries another tag (or none). A
+     * first page with no tag is emitted alone. If the first page hit, it
+     * emits the kept pages ([ObservedSource.Cache], [ObservedPages.complete]
+     * when the last kept page had no next page), so a cache emission never
+     * joins two reads' pages, nor calls such a join complete.
+     *
+     * Then a network pass walks from the first page under
+     * [CachePolicy.NetworkOnly] as one page walk: page k's request carries
+     * [PageWalk] (a fresh id, page k) under [PageWalk.Key], and an executor
+     * that implements [PageWalkStaging] is told when the walk begins and ends
+     * (committed before the network emission; abandoned on a failure or
+     * cancellation). It emits every page ([ObservedSource.Network],
+     * [ObservedPages.complete] when the last page read had no next page, so
+     * not when `maxPages` stopped it; [ObservedPages.notModified] when every
+     * page's request was a revalidation, by [observe]'s rule, and the cache
+     * emission held as many pages). A failure there ends the flow with its
+     * error, after any cache emission. With no app executor there is only the
+     * network pass, and no walk. Each pass reads at most the client's
+     * `maxPages` pages.
      *
      * ```kotlin
      * client.observePages { continuation, options ->
@@ -474,42 +486,62 @@ class BasecampClient internal constructor(
         options: RequestOptions = RequestOptions.Default,
         readPage: suspend (continuation: String?, options: RequestOptions) -> Page<T>,
     ): Flow<ObservedPages<T>> = flow {
+        // The walk is the SDK's alone: no caller's slot rides into either pass.
+        val base = options.withWalk(null)
+        var cachedPages = 0
         if (executor != null) {
-            val cacheOnly = options.with(CachePolicy.Key, CachePolicy.CacheOnly)
-            val hits = mutableListOf<Page<T>>()
-            var continuation: String? = null
-            while (hits.size < config.maxPages && (hits.isEmpty() || continuation != null)) {
-                val page = try {
-                    readPage(continuation, cacheOnly)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    null
-                } ?: break
-                hits.add(page)
-                continuation = page.next
+            val cacheOnly = base.with(CachePolicy.Key, CachePolicy.CacheOnly)
+            // One cache-only page read and the walk tag its GET came back with.
+            suspend fun cachedPage(continuation: String?): Pair<Page<T>, String?>? = try {
+                val tags = WalkTagRecorder()
+                withContext(tags) { runCatching { readPage(continuation, cacheOnly) } }.getOrThrow() to tags.tag
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
             }
-            if (hits.isNotEmpty()) emit(ObservedPages(hits.toList(), ObservedSource.Cache, complete = hits.last().next == null))
+            val first = cachedPage(null)
+            if (first != null) {
+                val kept = mutableListOf(first.first)
+                val walkId = PageWalk.firstPageWalkId(first.second)
+                // Untagged, nothing proves a second page came from the same read.
+                if (walkId != null) {
+                    while (kept.size < config.maxPages) {
+                        val continuation = kept.last().next ?: break
+                        val (page, tag) = cachedPage(continuation) ?: break
+                        if (tag != PageWalk(walkId, kept.size + 1).tag) break
+                        kept.add(page)
+                    }
+                }
+                cachedPages = kept.size
+                emit(ObservedPages(kept.toList(), ObservedSource.Cache, complete = kept.last().next == null))
+            }
         }
-        val networkOnly = options.with(CachePolicy.Key, CachePolicy.NetworkOnly)
+        val networkOnly = base.with(CachePolicy.Key, CachePolicy.NetworkOnly)
         val recorder = ObserveRecorder()
+        // A page walk only where something stores (SPEC §13 "Page walks").
+        val walkId = if (executor != null) PageWalk.newId() else null
         // runCatching inside, as in observe: the walk's own failure instance.
         val pages = withContext(recorder) {
             runCatching {
-                val walked = mutableListOf<Page<T>>()
-                var continuation: String? = null
-                while (walked.size < config.maxPages && (walked.isEmpty() || continuation != null)) {
-                    val page = readPage(continuation, networkOnly)
-                    walked.add(page)
-                    continuation = page.next
+                stagedWalk(executor as? PageWalkStaging, walkId ?: "") {
+                    val walked = mutableListOf<Page<T>>()
+                    var continuation: String? = null
+                    while (walked.size < config.maxPages && (walked.isEmpty() || continuation != null)) {
+                        val pageOptions = networkOnly.withWalk(walkId?.let { PageWalk(it, walked.size + 1) })
+                        val page = readPage(continuation, pageOptions)
+                        walked.add(page)
+                        continuation = page.next
+                    }
+                    walked.toList()
                 }
-                walked.toList()
             }
         }.getOrThrow()
         emit(
             ObservedPages(
                 pages, ObservedSource.Network,
-                complete = pages.last().next == null, notModified = recorder.notModified,
+                complete = pages.last().next == null,
+                notModified = recorder.notModified && cachedPages == pages.size,
             ),
         )
     }

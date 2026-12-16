@@ -69,7 +69,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Create an attachment (upload a file for embedding) */
+        /**
+         * @description Create an attachment (upload a file for embedding).
+         *     Returns the attachment: embed it by `attachable_sgid`, and show it from
+         *     `preview_url` when it is `previewable`.
+         */
         post: operations["CreateAttachment"];
         delete?: never;
         options?: never;
@@ -2670,6 +2674,31 @@ export interface paths {
          *     not a user, an agent included.
          */
         delete: operations["DisableMyNotifications"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/my/notifications/snooze.json": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * @description Snooze the current user's notifications for `duration` seconds.
+         *     Replaces an earlier snooze or a choice to turn them off. Returns the
+         *     settings: `state` is `snoozed`, and `refresh_at` is when the snooze ends. A
+         *     `duration` of 0 or less ends a snooze or an off by choice instead, as
+         *     EnableMyNotifications does. Repeating it makes no second snooze: the one
+         *     snooze restarts, so it ends that much later. Answers `403` to a caller that is
+         *     not a user, an agent included.
+         */
+        put: operations["SnoozeMyNotifications"];
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -6130,8 +6159,64 @@ export interface components {
         CopyRecordingResponseContent: components["schemas"]["Filing"];
         CreateAnswerResponseContent: components["schemas"]["QuestionAnswer"];
         CreateAttachmentInputPayload: string;
+        /**
+         * @description The uploaded attachment. Only `attachable_sgid` is sure to be sent: Basecamp
+         *     sent nothing else from the API host before BC3 #15097, so the rest are
+         *     optional.
+         */
         CreateAttachmentResponseContent: {
+            /** @description Signed global ID for embedding the file in rich text. */
             attachable_sgid?: string;
+            /**
+             * Format: int64
+             * @description The attachment's id.
+             */
+            id?: number;
+            /**
+             * @description Signed global ID for embedding the file in rich text. Same value as
+             *     `attachable_sgid`.
+             */
+            sgid?: string;
+            /** @description URL to poll for whether the preview is still being made. */
+            status_url?: string;
+            /** @description The caption written under the file. Null on a new upload, which has none. */
+            caption?: string | null;
+            /**
+             * Format: int64
+             * @description Size of the file in bytes.
+             */
+            byte_size?: number;
+            content_type?: string;
+            /**
+             * Format: int32
+             * @description Pixel width. Null when Basecamp doesn't know it, and may be float-spelled
+             *     (`1024.0`); see `RichTextAttachment.width`.
+             */
+            width?: number | null;
+            /**
+             * Format: int32
+             * @description Pixel height. Null when Basecamp doesn't know it; see `width`.
+             */
+            height?: number | null;
+            /**
+             * @description Basecamp's storage key for the file, the one its preview and download URLs
+             *     are built from.
+             */
+            key?: string;
+            filename?: string;
+            /** @description URL of the uploaded file. */
+            download_url?: string;
+            /** @description Whether Basecamp shows the file as a preview image. */
+            previewable?: boolean;
+            /**
+             * @description True while Basecamp is still making the preview, so the preview and
+             *     thumbnail URLs may not show the file yet. Absent otherwise.
+             */
+            processing_preview?: boolean;
+            /** @description URL of a full-size preview image of the file. */
+            preview_url?: string;
+            /** @description URL of a thumbnail image of the file, sized for a card. */
+            thumbnail_url?: string;
         };
         CreateBookmarkResponseContent: components["schemas"]["Bookmark"];
         CreateBubbleUpRequestContent: {
@@ -10158,6 +10243,14 @@ export interface components {
             visible_to_clients: boolean;
         };
         SetClientVisibilityResponseContent: components["schemas"]["Recording"];
+        SnoozeMyNotificationsRequestContent: {
+            /**
+             * Format: int32
+             * @description How long to snooze for, in seconds.
+             */
+            duration: number;
+        };
+        SnoozeMyNotificationsResponseContent: components["schemas"]["NotificationSettings"];
         SpotlightRecordingResponseContent: components["schemas"]["Recording"];
         /**
          * @description The account has reached its file storage limit.
@@ -22054,6 +22147,66 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DisableMyNotificationsResponseContent"];
+                };
+            };
+            /** @description UnauthorizedError 401 response */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnauthorizedErrorResponseContent"];
+                };
+            };
+            /** @description ForbiddenError 403 response */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForbiddenErrorResponseContent"];
+                };
+            };
+            /** @description RateLimitError 429 response */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RateLimitErrorResponseContent"];
+                };
+            };
+            /** @description InternalServerError 500 response */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InternalServerErrorResponseContent"];
+                };
+            };
+        };
+    };
+    SnoozeMyNotifications: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SnoozeMyNotificationsRequestContent"];
+            };
+        };
+        responses: {
+            /** @description SnoozeMyNotifications 200 response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SnoozeMyNotificationsResponseContent"];
                 };
             };
             /** @description UnauthorizedError 401 response */

@@ -9,7 +9,7 @@ module Basecamp
     # @generated from OpenAPI spec
     class AttachmentsService < BaseService
 
-      # Create an attachment (upload a file for embedding)
+      # Create an attachment (upload a file for embedding).
       # @param data [String, IO, Basecamp::RequestBody] Binary file data to upload: bytes, an IO, or a
       #   RequestBody (a file or a stream factory, with optional length and on_progress) so a large
       #   upload is never held in memory

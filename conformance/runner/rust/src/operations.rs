@@ -759,6 +759,17 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
         "DisableMyNotifications" => {
             unit(account.my_notifications().disable_my_notifications().await)
         }
+        "SnoozeMyNotifications" => {
+            let request = basecamp_sdk::models::SnoozeMyNotificationsRequestContent::new(
+                i32::try_from(int64_param(body, "duration")).unwrap_or_default(),
+            );
+            unit(
+                account
+                    .my_notifications()
+                    .snooze_my_notifications(&request)
+                    .await,
+            )
+        }
         "GetNavigationPings" => {
             let params = internal::GetNavigationPingsParams::default();
             unit(account.internal().navigation_pings(&params).await)

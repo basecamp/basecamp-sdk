@@ -45,6 +45,95 @@ public enum CachePolicy: Sendable, Equatable {
     }
 }
 
+/// One page of a page walk (SPEC §13 "Page walks"): the request option the
+/// SDK sets on every page request of an `observePages` network pass and of a
+/// paginated `list` that reads every page. A store keeps ``tag`` with the
+/// entry the request stores (a 200, or a 304 that refreshes it), and returns
+/// it in `ExecutorResponse/walkTag` when it answers a cache-only read, so the
+/// next cache pass never joins pages two reads stored.
+public struct PageWalk: Sendable, Hashable {
+    /// The walk's id: fresh per walk, never containing "/".
+    public let id: String
+    /// 1 for the first page, k for the k-th.
+    public let page: Int
+
+    public init(id: String, page: Int) {
+        self.id = id
+        self.page = page
+    }
+
+    /// What a store keeps with the entry: `id/page`.
+    public var tag: String { "\(id)/\(page)" }
+
+    /// The request-options key the SDK sets the walk under.
+    public enum Key: RequestOptionKey {
+        public typealias Value = PageWalk
+    }
+}
+
+/// A store that holds a page walk's writes until the walk ends (SPEC §13
+/// "Page walks"), so a failed or cancelled walk leaves the last finished one
+/// whole. Optional: an app executor that conforms is called with
+/// ``beginWalk(_:)`` before a walk's first request and ``finishWalk(_:commit:)``
+/// exactly once after its last, cancellation included. It holds only the ids
+/// begun on it: a request carrying a walk it never began (an executor wrapped
+/// by one that does not forward these calls) is stored at once, tagged.
+///
+/// `finishWalk(id, commit: true)` writes the held entries, each over the
+/// entry stored now unless that entry was written by a walk begun later;
+/// `commit: false` drops them. A removal (401, 403, 404, 410) is never held:
+/// it applies at once and drops that URL from every held walk. Held writes
+/// stay in memory and are bounded. `DefaultExecutor` conforms, for its store.
+public protocol PageWalkStaging: Sendable {
+    /// A walk with this id is about to send its first request.
+    func beginWalk(_ id: String) async
+    /// The walk ended: write what it held (`commit`), or drop it.
+    func finishWalk(_ id: String, commit: Bool) async
+}
+
+/// The walk tags of the cache-only answers one read got (SPEC §13 "Page
+/// walks"). The read's tag is the one answer's, and none when it got none,
+/// several, or one with no tag. `observePages` keeps one per cache-pass page.
+final class WalkTags: @unchecked Sendable {
+    @TaskLocal static var current: WalkTags?
+
+    private let lock = NSLock()
+    private var answers = 0
+    private var last: String?
+
+    static func record(_ tag: String?) {
+        current?.add(tag)
+    }
+
+    private func add(_ tag: String?) {
+        lock.withLock {
+            answers += 1
+            last = tag.flatMap { $0.isEmpty ? nil : $0 }
+        }
+    }
+
+    var tag: String? {
+        lock.withLock { answers == 1 ? last : nil }
+    }
+
+    /// Reads under a log of its own and returns the read's tag beside it.
+    static func reading<T>(_ read: () async throws -> T) async throws -> (T, String?) {
+        let log = WalkTags()
+        let value = try await $current.withValue(log) { try await read() }
+        return (value, log.tag)
+    }
+}
+
+extension RequestOptions {
+    /// These options for page `page` of walk `walkId`, or with no walk at
+    /// all when `walkId` is nil.
+    func forWalkPage(_ walkId: String?, _ page: Int) -> RequestOptions {
+        var options = self
+        options[PageWalk.Key.self] = walkId.map { PageWalk(id: $0, page: page) }
+        return options
+    }
+}
+
 /// One emission of ``BasecampClient/observe(requestOptions:_:)`` (SPEC §13
 /// "Cache Policy and Reactive Reads").
 public struct Observed<Value: Sendable>: Sendable {
@@ -253,58 +342,88 @@ extension BasecampClient {
     /// The cache pass runs, as ``observe(requestOptions:_:)``'s does, only
     /// with an app executor or the ETag cache: it reads page after page under
     /// `.cacheOnly` and stops at the first miss or error, so a miss on page 2
-    /// still yields page 1, with `complete` false. Nothing stored, nothing
-    /// yielded. The network pass walks from the first page under
-    /// `.networkOnly` and always yields, or ends the stream with its error
-    /// after any cache emission. Both passes stop after the client's
-    /// `maxPages`, and in both `complete` is whether the last page read had no
-    /// `next`: a walk cut short by the cap is not complete. The network
-    /// emission's `notModified` is observe's, over every page's request.
-    /// Cancelling the iterating task, or dropping the stream, cancels the
-    /// read in flight.
+    /// still yields page 1, with `complete` false. It never joins pages two
+    /// reads stored (SPEC §13 "Page walks"): a later page counts only if the
+    /// walk that stored page 1 stored it, by the tag the store returns
+    /// (`ExecutorResponse/walkTag`), and a page 1 with no tag is yielded
+    /// alone. Nothing stored, nothing yielded. The network pass is a page
+    /// walk: it walks from the first page under `.networkOnly`, each page
+    /// carrying its ``PageWalk``, and a store that stages walks (the ETag
+    /// cache, an executor conforming to ``PageWalkStaging``) writes the pages
+    /// only once the walk ends, so a failed walk leaves the last whole list
+    /// cached. It always yields, or ends the stream with its error after any
+    /// cache emission. Both passes stop after the client's `maxPages`, and in
+    /// both `complete` is whether the last page read had no `next`: a walk
+    /// cut short by the cap is not complete. The network emission's
+    /// `notModified` is observe's, over every page's request, and needs the
+    /// cache emission to have held as many pages. Cancelling the iterating
+    /// task, or dropping the stream, cancels the read in flight.
     public func observePages<Item: Sendable>(
         requestOptions: RequestOptions = .init(),
         _ readPage: @escaping @Sendable (String?, RequestOptions) async throws -> Page<Item>
     ) -> AsyncThrowingStream<ObservedPages<Item>, any Error> {
         let hasCache = httpClient.appExecutor != nil || httpClient.hasStore
         let maxPages = max(config.maxPages, 1)
+        let httpClient = httpClient
+        // A walk is the SDK's to set: none rides in from the caller.
+        let requestOptions = requestOptions.forWalkPage(nil, 1)
         return AsyncThrowingStream { continuation in
             let task = Task {
                 do {
+                    var cachedPages = 0
                     if hasCache {
                         let cacheOnly = requestOptions.with(CachePolicy.Key.self, .cacheOnly)
                         var hits: [Page<Item>] = []
+                        // The walk that stored the first page: later pages count
+                        // only if the same walk stored them, as its next pages
+                        // (SPEC §13 "Page walks"). A first page with no tag
+                        // proves nothing about the second, so it stands alone.
+                        var walkId: String?
                         var next: String?
                         repeat {
+                            let page: Page<Item>
+                            let tag: String?
                             do {
-                                hits.append(try await readPage(next, cacheOnly))
+                                (page, tag) = try await WalkTags.reading { try await readPage(next, cacheOnly) }
                             } catch {
                                 // A miss, a corrupt entry, anything: the prefix
                                 // so far stands. Cancellation is still cancellation.
                                 try Task.checkCancellation()
                                 break
                             }
-                            next = hits.last?.next
-                        } while next != nil && hits.count < maxPages
+                            if hits.isEmpty {
+                                walkId = tag.flatMap { $0.hasSuffix("/1") ? String($0.dropLast(2)) : nil }
+                            } else if walkId.map({ tag != PageWalk(id: $0, page: hits.count + 1).tag }) ?? true {
+                                break
+                            }
+                            hits.append(page)
+                            next = page.next
+                        } while next != nil && walkId != nil && hits.count < maxPages
                         if let last = hits.last {
+                            cachedPages = hits.count
                             continuation.yield(ObservedPages(pages: hits, source: .cache, complete: last.next == nil))
                         }
                     }
                     try Task.checkCancellation()
                     let networkOnly = requestOptions.with(CachePolicy.Key.self, .networkOnly)
-                    var pages: [Page<Item>] = []
-                    var next: String?
                     // Every page's request counts, as observe's do.
                     let log = Revalidation()
-                    try await Revalidation.$current.withValue(log) {
-                        repeat {
-                            pages.append(try await readPage(next, networkOnly))
-                            next = pages.last?.next
-                        } while next != nil && pages.count < maxPages
+                    let pages: [Page<Item>] = try await httpClient.runPageWalk { walkId in
+                        var pages: [Page<Item>] = []
+                        var next: String?
+                        try await Revalidation.$current.withValue(log) {
+                            repeat {
+                                pages.append(try await readPage(next, networkOnly.forWalkPage(walkId, pages.count + 1)))
+                                next = pages.last?.next
+                            } while next != nil && pages.count < maxPages
+                        }
+                        return pages
                     }
+                    // notModified says the pages equal the cached emission's,
+                    // so it needs that emission to have held all of them.
                     continuation.yield(ObservedPages(
                         pages: pages, source: .network, complete: pages.last?.next == nil,
-                        notModified: log.allNotModified))
+                        notModified: log.allNotModified && cachedPages == pages.count))
                     continuation.finish()
                 } catch {
                     continuation.finish(throwing: error)

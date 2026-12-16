@@ -20,6 +20,7 @@ import metadata from "./generated/metadata.js";
 import type { OperationInfo } from "./hooks.js";
 import { createDefaultTransport, recordCredentialHeaders, refuseUnsendableCredentials } from "./redirect.js";
 import { applyConfigure, bindRequestOptions, type RequestOptions } from "./request-options.js";
+import type { PageWalkStaging } from "./page-walk.js";
 import { assertCredentialBaseUrl, assertRequestTimeoutMs, isSameOriginAllowingLocalhost, normalizeDevelopmentHttpHosts } from "./security.js";
 import {
   DEFAULT_RETRY_CONFIG,
@@ -149,6 +150,21 @@ export interface RequestExecutor {
    * state otherwise.
    */
   readonly supportsUploadProgress?: boolean;
+  /**
+   * Optional page-walk staging (SPEC §13 "Page walks", {@link PageWalkStaging}):
+   * set both `beginWalk` and `finishWalk` as properties on the function to
+   * have the SDK begin each walk before its first page and finish it, once,
+   * when it ends. Without both, the executor does not stage.
+   */
+  readonly beginWalk?: PageWalkStaging["beginWalk"];
+  readonly finishWalk?: PageWalkStaging["finishWalk"];
+}
+
+/** The executor's staging calls, when it implements both. */
+export function stagingOf(executor: RequestExecutor): PageWalkStaging | undefined {
+  return typeof executor.beginWalk === "function" && typeof executor.finishWalk === "function"
+    ? (executor as RequestExecutor & PageWalkStaging)
+    : undefined;
 }
 
 /** Where {@link markNotModified} records the mark; shared across copies of the SDK. */
@@ -179,6 +195,34 @@ export function markNotModified(response: Response): Response {
 /** Whether an executor marked `response` with {@link markNotModified}. */
 export function isNotModified(response: Response): boolean {
   return (response as Response & { [NOT_MODIFIED]?: boolean })[NOT_MODIFIED] === true;
+}
+
+/** Where {@link markWalkTag} records the tag; shared across copies of the SDK. */
+const WALK_TAG: unique symbol = Symbol.for("@37signals/basecamp.walkTag");
+
+/**
+ * Gives a cache-only answer the page-walk tag stored with its entry (SPEC §13
+ * "Page walks"): the `tag` of the `PageWalk` the request that last
+ * stored or refreshed the entry carried, none when that request carried none.
+ * An empty string is none. The SDK reads it on a GET answered 2xx only, and
+ * `observePages`' cache pass joins a stored page to the next only when their
+ * tags name the same walk. An executor that keeps no tags returns none, and
+ * its cache emissions hold the first page alone. Returns the same response.
+ *
+ * @example
+ * ```ts
+ * if (policy === "cache-only" && entry) return markWalkTag(storedResponse(entry), entry.walkTag);
+ * ```
+ */
+export function markWalkTag(response: Response, tag: string | undefined): Response {
+  Object.defineProperty(response, WALK_TAG, { value: tag ?? "", configurable: true });
+  return response;
+}
+
+/** The walk tag an executor gave `response` with {@link markWalkTag}, if any. */
+export function walkTagOf(response: Response): string | undefined {
+  const tag = (response as Response & { [WALK_TAG]?: unknown })[WALK_TAG];
+  return typeof tag === "string" && tag !== "" ? tag : undefined;
 }
 
 /** An executor's typed miss: a cache-only read found nothing stored. Maps to `cache_miss`. */

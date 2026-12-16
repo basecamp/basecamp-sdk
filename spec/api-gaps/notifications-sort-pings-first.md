@@ -11,8 +11,10 @@ bc3_refs:
     - PUT /:account_id/my/notifications.json
     - POST /:account_id/my/notifications.json
     - DELETE /:account_id/my/notifications.json
+    - PUT /:account_id/my/notifications/snooze.json
   controllers:
     - app/controllers/my/notifications_controller.rb
+    - app/controllers/my/notifications/snoozes_controller.rb
   views:
     - app/views/api/my/notifications/show.json.jbuilder
   related_existing_api:
@@ -152,7 +154,15 @@ Both answer the same settings object. bc3's API test covers neither action;
 `test/controllers/my/notifications_controller_test.rb` drives both ("enable
 notifications", "disable notifications"), and the waivers cite it.
 
+## Absorbed: the snooze (2026-12-15)
+
+`PUT /my/notifications/snooze.json` is modelled as `SnoozeMyNotifications`, on
+the same service, for the Basecamp Android app. It takes `duration` in seconds
+and answers the settings object. BC3 #15096 opens the route to every API client
+(before it, only to trusted first-party ones), and brings the `doc/api` section
+and the API test; the waiver cites it.
+
 Still open, hence `partial-coverage`:
 
-- bc3 still owes the `doc/api` section above. When it lands, delete the four
-  waivers.
+- The `doc/api` section above comes with BC3 #15096. When it lands, delete the
+  five waivers.

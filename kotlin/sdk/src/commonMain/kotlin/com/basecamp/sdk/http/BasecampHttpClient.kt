@@ -527,9 +527,13 @@ internal class BasecampHttpClient(
         // "Reactive reads"), so a failed or cancelled one leaves its emission
         // fresh: a read may catch either and fall back to something else.
         val recorder = if (request.method == HttpMethod.Get) currentCoroutineContext()[ObserveRecorder] else null
+        // An observePages cache pass reads each page's walk tag here (SPEC §13
+        // "Page walks"); a failed GET counts as an answer with none.
+        val tags = if (request.method == HttpMethod.Get) currentCoroutineContext()[WalkTagRecorder] else null
         // Cancellation ends the request too: start and end pair once.
         fun cancelled(e: CancellationException): Nothing {
             recorder?.record(revalidated = false)
+            tags?.record(null)
             hooks.safeOnRequestEnd(
                 info,
                 RequestResult(statusCode = 0, duration = (currentTimeMillis() - startTime).millisToDuration(), error = e),
@@ -545,7 +549,9 @@ internal class BasecampHttpClient(
             // runCatching inside: an exception crossing withContext's boundary
             // can be replaced by a stack-trace-recovered copy, and the mapping
             // below must see the executor's own instance (SPEC §13 cause).
-            withContext(ObserveRecorder.Detached) { runCatching { executor.execute(request) } }.getOrThrow().let { response ->
+            withContext(ObserveRecorder.Detached + WalkTagRecorder.Detached) {
+                runCatching { executor.execute(request) }
+            }.getOrThrow().let { response ->
                 // SPEC §13 "A final status, 200 to 599": a 1xx is an interim
                 // answer the executor's stack should have consumed, and a number
                 // outside 100 to 599 is no HTTP status. Either is the executor's
@@ -601,6 +607,7 @@ internal class BasecampHttpClient(
         val duration = (currentTimeMillis() - startTime).millisToDuration()
         if (outcome is Throwable) {
             recorder?.record(revalidated = false)
+            tags?.record(null)
             hooks.safeOnRequestEnd(info, RequestResult(statusCode = 0, duration = duration, error = outcome))
             throw outcome
         }
@@ -610,6 +617,8 @@ internal class BasecampHttpClient(
         // api_error, whatever the flag says.
         val revalidated = request.method == HttpMethod.Get && response.status in 200..299 && response.notModified
         recorder?.record(revalidated)
+        // SPEC §13 "Page walks": the stored tag, read on a GET answered 2xx only.
+        tags?.record(response.walkTag.takeIf { response.status in 200..299 })
         hooks.safeOnRequestEnd(info, RequestResult(statusCode = response.status, duration = duration, fromCache = revalidated))
         return materialize(request, response)
     }

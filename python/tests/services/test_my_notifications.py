@@ -186,6 +186,7 @@ class TestMarkReadable:
 
 
 SETTINGS = "https://3.basecampapi.com/12345/my/notifications.json"
+SNOOZE = "https://3.basecampapi.com/12345/my/notifications/snooze.json"
 
 
 class TestSettings:
@@ -289,6 +290,42 @@ class TestSettings:
         notifications = AsyncClient(access_token="t").for_account("12345").my_notifications
         assert (await notifications.enable_my_notifications())["state"] == "on"
         assert (await notifications.disable_my_notifications())["state"] == "off_by_choice"
+
+    @respx.mock
+    @pytest.mark.parametrize("duration", [5400, 0])
+    def test_snooze_sends_the_duration(self, duration):
+        route = respx.put(SNOOZE).mock(
+            return_value=httpx.Response(200, json=_settings_fixture("settings_snoozed.json"))
+        )
+
+        settings = (
+            Client(access_token="t").for_account("12345").my_notifications.snooze_my_notifications(duration=duration)
+        )
+
+        assert json.loads(route.calls.last.request.content) == {"duration": duration}
+        assert (settings["state"], settings["refresh_in"]) == ("snoozed", 5400)
+
+    @respx.mock
+    def test_snooze_forbidden(self):
+        from basecamp.errors import ForbiddenError
+
+        respx.put(SNOOZE).mock(return_value=httpx.Response(403))
+
+        with pytest.raises(ForbiddenError):
+            Client(access_token="t").for_account("12345").my_notifications.snooze_my_notifications(duration=3600)
+
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_async_snooze(self):
+        from basecamp import AsyncClient
+
+        route = respx.put(SNOOZE).mock(
+            return_value=httpx.Response(200, json=_settings_fixture("settings_snoozed.json"))
+        )
+
+        notifications = AsyncClient(access_token="t").for_account("12345").my_notifications
+        assert (await notifications.snooze_my_notifications(duration=3600))["state"] == "snoozed"
+        assert json.loads(route.calls.last.request.content) == {"duration": 3600}
 
     @pytest.mark.asyncio
     @respx.mock
