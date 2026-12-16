@@ -111,9 +111,27 @@ jobs:
         if: steps.secrets.outputs.configured == 'true'
         uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
         with:
-          cache-provider: basic
-          # Kotlin Tests (test.yml) alone writes the shared Gradle cache; see there.
-          cache-read-only: true
+          # Gradle's dependencies are cached by the steps below, not by
+          # setup-gradle (see Kotlin Tests in test.yml).
+          cache-disabled: true
+
+      - name: Gradle cache key
+        if: steps.secrets.outputs.configured == 'true'
+        id: gradle-key
+        working-directory: .
+        run: echo "key=gradle-kotlin-v1-${RUNNER_OS}-$(scripts/gradle-cache-key)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore Gradle dependencies
+        if: steps.secrets.outputs.configured == 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            !~/.gradle/caches/**/*.lock
+          key: ${{ steps.gradle-key.outputs.key }}
+          restore-keys: |
+            gradle-kotlin-v1-${{ runner.os }}-
 
       - name: Set up Ruby
         if: steps.secrets.outputs.configured == 'true'
