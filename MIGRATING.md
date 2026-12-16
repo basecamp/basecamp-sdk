@@ -11,7 +11,7 @@ what wrong behaviour you get if you ignore one. This file is that half.
 
 ---
 
-# Unreleased
+# v0.55.0
 
 ### What chat lines, comments and Docs & Files items carry
 
