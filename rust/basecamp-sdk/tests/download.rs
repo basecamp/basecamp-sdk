@@ -802,3 +802,21 @@ async fn a_timeout_too_large_for_the_clock_leaves_hop_two_unbounded() {
         .expect("a huge timeout failed the download");
     assert_eq!(&result.body[..], b"file");
 }
+
+#[tokio::test(start_paused = true)]
+async fn hop_one_returns_a_retry_after_past_the_ceiling_rather_than_waiting() {
+    let script = Scripted::new(vec![
+        Answer::Status(429, vec![("retry-after", "86400")], ""),
+        Answer::Status(302, vec![("location", "/signed/logo.png")], ""),
+        Answer::Status(200, vec![("content-type", "image/png")], "pixels"),
+    ]);
+    let started = tokio::time::Instant::now();
+    let error = scripted_account(script.clone(), no_jitter())
+        .download_url("https://3.basecampapi.com/999999999/blobs/abcd1234/download/logo.png")
+        .await
+        .unwrap_err();
+    assert_eq!(script.sent_count(), 1);
+    assert_eq!(started.elapsed(), Duration::ZERO);
+    assert_eq!(error.code(), ErrorCode::RateLimit);
+    assert_eq!(error.retry_after(), Some(86_400));
+}

@@ -1317,7 +1317,9 @@ module Basecamp
         end
 
         if error
-          raise error unless retry_eligible?(error, op_retry, retry_on)
+          # A Retry-After past the ceiling is not waited out: the response goes
+          # back as its error, carrying the server's value (SPEC §6).
+          raise error unless retry_eligible?(error, op_retry, retry_on) && within_retry_after_ceiling?(error)
 
           last_error = error
 
@@ -1354,6 +1356,10 @@ module Basecamp
       else
         error.retryable?
       end
+    end
+
+    def within_retry_after_ceiling?(error)
+      error.retry_after.nil? || error.retry_after <= RETRY_AFTER_CEILING_SECONDS
     end
 
     # Memoized per-operation retry metadata, keyed by canonical operation ID.
@@ -1874,8 +1880,9 @@ module Basecamp
     end
 
     def calculate_delay(attempt, server_retry_after, policy = nil)
-      # Retry-After is server-directed and exempt from the ceiling (SPEC §7);
-      # only the locally-computed term saturates.
+      # Retry-After is server-directed and exempt from the backoff ceiling
+      # (SPEC §7); only the locally-computed term saturates. A value past
+      # RETRY_AFTER_CEILING_SECONDS never gets here: the loop returns it.
       return server_retry_after if server_retry_after&.positive?
 
       # Exponential backoff: min(base_delay * 2^(attempt-1), ceiling) + jitter,
@@ -1901,6 +1908,10 @@ module Basecamp
     # precision, so without it the failure was one layer down: sleep raised
     # RangeError on the retry path.
     MAX_RETRY_AFTER_SECONDS = 2_147_483_647
+
+    # A Retry-After longer than this is not waited out; the response comes back
+    # as its error, carrying the server's value.
+    RETRY_AFTER_CEILING_SECONDS = 60
 
     def parse_retry_after(value, now: Time.now)
       return nil if value.nil? || value.empty?

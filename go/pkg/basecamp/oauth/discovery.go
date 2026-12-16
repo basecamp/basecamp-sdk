@@ -492,7 +492,19 @@ func (d *Discoverer) fetchDiscoveryDocument(ctx context.Context, client *http.Cl
 
 	resp, err := noRedirectClient(client).Do(req) // #nosec G704 -- SDK HTTP client: URL is origin-root validated
 	if err != nil {
-		return nil, basecamp.ErrNetwork(fmt.Errorf("OAuth discovery request failed: %w", err))
+		cause := fmt.Errorf("OAuth discovery request failed: %w", err)
+		netErr := basecamp.ErrNetwork(cause)
+		if isPolicyRefusal(err) {
+			// ErrNetwork renders the issuer by its origin and keeps a
+			// transport failure's classification alone. An issuer-policy
+			// refusal is more than that: the caller tells it apart by
+			// errors.Is(surfguard.ErrBlocked) and errors.As(*surfguard.Violation)
+			// (fetchASMetadata), so its chain is kept whole. The URL in it is
+			// a well-known path under a validated origin root, and no
+			// redirect is followed.
+			netErr.Cause = cause
+		}
+		return nil, netErr
 	}
 	defer func() { _ = resp.Body.Close() }()
 
@@ -868,4 +880,38 @@ func findAdvertised(advertised []string, want string) string {
 // DiscoverLaunchpad fetches OAuth configuration from Basecamp's Launchpad server.
 func (d *Discoverer) DiscoverLaunchpad(ctx context.Context, opts ...DiscoverOption) (*Config, error) {
 	return d.Discover(ctx, LaunchpadBaseURL, opts...)
+}
+
+// isPolicyRefusal reports whether a transport failure is an issuer-policy
+// refusal: whether it wraps surfguard.ErrBlocked, as errors.Is decides, read
+// node by node within a budget. errors.Is never ends on an error that leads
+// back to itself, which a caller's own client can return, and its context
+// deadline cannot interrupt the walk.
+func isPolicyRefusal(err error) bool {
+	budget := 256
+	var walk func(error) bool
+	walk = func(e error) bool {
+		if e == nil || budget <= 0 {
+			return false
+		}
+		budget--
+		if e == surfguard.ErrBlocked { //nolint:errorlint // one node of a bounded walk
+			return true
+		}
+		if is, ok := e.(interface{ Is(error) bool }); ok && is.Is(surfguard.ErrBlocked) { //nolint:errorlint // one node of a bounded walk
+			return true
+		}
+		switch u := e.(type) { //nolint:errorlint // one node of a bounded walk
+		case interface{ Unwrap() error }:
+			return walk(u.Unwrap())
+		case interface{ Unwrap() []error }:
+			for _, member := range u.Unwrap() {
+				if walk(member) {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	return walk(err)
 }

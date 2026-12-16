@@ -105,6 +105,12 @@ func checkResponse(resp *http.Response, body []byte) error {
 	}
 
 	requestID := resp.Header.Get(requestIDHeader)
+	if isHop(resp.Request) {
+		// A hop's answer comes from wherever the redirect pointed: a storage
+		// service's refusal is a document of its own, which can echo the
+		// signature it refused. Its status says it all.
+		body = nil
+	}
 	serverMsg, serverHint, fieldErrors := parseErrorBody(body)
 	// Parsed once and carried on every arm (SPEC §6 "HTTP Status Mapping
 	// Algorithm"): the retry loops read it off a 429 or 503, and a caller
@@ -401,6 +407,17 @@ func validationErrorFromBody(serverMsg, serverHint string, fieldErrors map[strin
 		return validation
 	}
 	return &PeopleConfirmationRequiredError{ValidationError: validation, People: people}
+}
+
+// apiErrorBody is an error response's body as the raw path reads it for the
+// API's own words: up to MaxErrorBodyBytes, or none for a hop's answer, which
+// is mapped by its status alone (see checkResponse).
+func apiErrorBody(resp *http.Response) []byte {
+	if isHop(resp.Request) {
+		return nil
+	}
+	body, _ := limitedReadAll(resp.Body, MaxErrorBodyBytes)
+	return body
 }
 
 // msgOrDefault returns msg if non-empty, otherwise fallback.

@@ -357,7 +357,8 @@ class RetryPolicy:
     operation is not retry-eligible), on a status in ``retry_on`` or a
     network error, waiting ``base_delay_ms`` grown by ``backoff``
     ("exponential", "linear" or "constant"); a ``Retry-After`` at a retried
-    status replaces the computed delay. Under an app executor the SDK itself
+    status replaces the computed delay, and one past
+    ``RETRY_AFTER_CEILING_SECONDS`` (60) ends the retries. Under an app executor the SDK itself
     never retries, and does not check what the executor did with this.
     """
 

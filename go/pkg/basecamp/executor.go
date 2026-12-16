@@ -135,7 +135,8 @@ type RetryPolicy struct {
 	// BaseDelay is the delay before the first retry.
 	BaseDelay time.Duration
 	// Backoff is the delay curve: "exponential", "linear" or "constant". A
-	// Retry-After on a retried status replaces the computed delay.
+	// Retry-After on a retried status replaces the computed delay; one past
+	// RetryAfterCeiling ends the retries.
 	Backoff string
 }
 
@@ -394,7 +395,8 @@ func wrapExecutorHooks(h Hooks) Hooks {
 type executorDoer struct{ c *Client }
 
 func (d executorDoer) Do(req *http.Request) (*http.Response, error) {
-	return d.c.execute(req)
+	resp, err := d.c.execute(req)
+	return withoutHopErrorBody(resp), err
 }
 
 // naturallyIdempotent is SPEC §7's method set.
@@ -493,11 +495,15 @@ func (c *Client) execute(req *http.Request) (*http.Response, error) {
 	// The SDK's request stands for the exchange: its headers decide a
 	// cache-miss 504 (SPEC §6 step 10). The executor's final URL, when it
 	// followed a redirect and says so, is what a walk resolves its next link
-	// against.
+	// against; a redirect back to the same URL still marks the answer.
 	final := req
-	if resp.Request != nil && resp.Request.URL != nil && resp.Request.URL.String() != req.URL.String() {
+	if resp.Request != nil && resp.Request.URL != nil &&
+		(resp.Request.URL.String() != req.URL.String() || resp.Request.Response != nil) {
 		moved := *req
 		moved.URL = resp.Request.URL
+		// The redirect that led there marks the answer as a hop's, mapped by
+		// its status alone (checkResponse).
+		moved.Response = resp.Request.Response
 		final = &moved
 	}
 	resp.Request = final
@@ -522,7 +528,13 @@ func (c *Client) executorError(ctx context.Context, err error, download bool) er
 		mapped.Cause = ErrExecutorTimeout
 		return mapped
 	case errors.Is(err, ErrExecutorTimeout):
-		return ErrNetwork(err)
+		mapped := ErrNetwork(err)
+		if !errors.Is(mapped, ErrExecutorTimeout) {
+			// The projection keeps a transport failure's classification
+			// alone; the executor's own timeout is part of it.
+			mapped.Cause = errors.Join(ErrExecutorTimeout, mapped.Cause)
+		}
+		return mapped
 	case download:
 		// A *url.Error renders the signed URL. The executor's Cancelled
 		// outcome is the bare context sentinel (SPEC §13), anything else the
@@ -547,14 +559,15 @@ func (c *Client) executorError(ctx context.Context, err error, download bool) er
 // otherwise. An SDK error a wrapped default executor throws passes through a
 // client as itself (SPEC §13), so the default executor maps its own
 // transport's failures rather than leave a raw *url.Error to reach the
-// caller.
-func defaultTransportError(ctx context.Context, err error) error {
+// caller. err has already been projected (projectingDoer's rule), so the
+// network error trusts apiOrigin's URLs as the raw path does.
+func defaultTransportError(ctx context.Context, err error, apiOrigin string) error {
 	var sdkErr *Error
 	switch {
 	case errors.As(err, &sdkErr), ctx.Err() != nil, errors.Is(err, context.Canceled):
 		return err
 	}
-	return ErrNetwork(err)
+	return networkError(err, apiOrigin)
 }
 
 // errCacheMissStatus is a 504 answering only-if-cached (SPEC §6 step 10).
@@ -661,12 +674,16 @@ func (d *DefaultExecutor) Execute(ctx context.Context, req *ExecutorRequest) (*h
 			// A *url.Error renders the signed URL: what OnRetry and the
 			// caller see is the bare context sentinel or the projection.
 			err = downloadTransportError(ctx.Err(), err)
+		} else if err != nil {
+			// What OnRetry and the caller see names a hop net/http followed
+			// by its origin alone (projectingDoer).
+			err = redactTransportError(err, hopOrigin(c.cfg.BaseURL, hr, err))
 		}
 		var lastErr error
 		switch {
 		case err != nil:
 			if ctx.Err() != nil || !req.Idempotent {
-				return nil, defaultTransportError(ctx, err)
+				return nil, defaultTransportError(ctx, err, c.cfg.BaseURL)
 			}
 			lastErr = err
 		case resp.StatusCode == http.StatusUnauthorized && !refreshed:
@@ -688,13 +705,17 @@ func (d *DefaultExecutor) Execute(ctx context.Context, req *ExecutorRequest) (*h
 			return nil, ErrCacheMiss
 		case generated.IsCacheMissResponse(hr, resp) || !containsStatus(retryOn, resp.StatusCode) || !req.Idempotent:
 			return resp, nil
+		case retryAfterPastCeiling(parseRetryAfter(resp.Header.Get("Retry-After"))):
+			// Past RetryAfterCeiling: not waited out, so the response is the
+			// answer, unresent and undrained for the caller to map.
+			return resp, nil
 		default:
 			lastErr = ErrAPI(resp.StatusCode, fmt.Sprintf("Request failed (HTTP %d)", resp.StatusCode))
 		}
 
 		if attempt >= maxAttempts {
 			if err != nil {
-				return nil, defaultTransportError(ctx, err)
+				return nil, defaultTransportError(ctx, err, c.cfg.BaseURL)
 			}
 			return resp, nil
 		}

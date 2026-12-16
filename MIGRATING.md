@@ -148,6 +148,42 @@ when `gauges_url` is. Additive: in Go, only an unkeyed literal of
 
 # v0.53.0
 
+### Go: a followed redirect's URL and error body stay out of errors, hooks and logs
+
+A request net/http follows to another URL is now named by its origin alone:
+in `ErrNetwork`'s hint, in the `*url.Error` a typed operation returns, in
+`RequestInfo.URL` and in the debug log. A URL on the API origin still renders
+as origin and path, never its query. Three things a caller could have read
+change:
+
+- `ErrNetwork(cause)` projects whatever it is given. Under a URL off the API
+  origin, its `Cause` (and so `Error.Unwrap`) keeps only the timeout flag and
+  the cancellation and deadline sentinels; other errors in the chain are gone.
+  `errors.Is(err, context.DeadlineExceeded)` and a `Timeout()` check still
+  work. OAuth discovery keeps the issuer-policy refusal in the chain.
+- A typed operation's transport failure is still a `*url.Error`, with the
+  query removed and, for a followed hop, the path too.
+- A followed hop's 4xx or 5xx maps by status alone, with no server message or
+  field errors, since the body is not the API's.
+
+### All SDKs: a `Retry-After` longer than 60 seconds is no longer waited out
+
+Every retry loop used to sleep whatever `Retry-After` the server named, up to
+2,147,483,647 seconds, before resending: a `Retry-After: 86400` on a 429 or a
+503 held the call for a day. Now a value of at most 60 seconds is honoured as
+before, and a longer one ends the retries at once. The response comes back as
+the error its status maps to (`rate_limit` for a 429, `api_error` for a 503),
+after one request rather than a wait, and its `retry_after` / `retryAfter` /
+`retryAfterSeconds` field carries the server's value, not 60.
+
+If you relied on the SDK to wait out a long rate limit, read that field and
+schedule the retry yourself. Nothing is configurable: the 60 seconds is a
+constant (`RETRY_AFTER_CEILING_SECONDS`, SPEC §6), named in each SDK's idiom
+(`RetryAfterCeiling` in Go, `BasecampError.retryAfterCeilingSeconds` in Swift).
+The ceiling applies to the generated-operation retry, the `DownloadURL` first
+hop and the default executor in every SDK, except the generated Go client's
+typed operations, which still wait the value out.
+
 ### A card column's comment count, what search results leave out, and group pings to pick up
 
 New in every SDK, and additive.

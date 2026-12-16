@@ -23,13 +23,20 @@
  */
 
 import type { BasecampHooks, OperationInfo, OperationResult } from "../hooks.js";
-import { BasecampError, errorFromParsedBody, errorFromResponse, parseRetryAfter, truncateErrorMessage } from "../errors.js";
+import {
+  BasecampError,
+  errorFromParsedBody,
+  errorFromResponse,
+  parseRetryAfter,
+  retryAfterWithinCeiling,
+  truncateErrorMessage,
+} from "../errors.js";
 import metadata from "../generated/metadata.js";
 import { PERSON_ID_SITES } from "../generated/person-id-sites.js";
 import { ListResult, parseOptionalTotalCount, parseTotalCount, type Page, type PaginationOptions } from "../pagination.js";
 import { personIdNumber, scanPersonId } from "../person-id.js";
 import { parseNextLink, resolveURL, isSameOrigin, DEFAULT_MAX_PAGES, assertValidMaxPages } from "../pagination-utils.js";
-import { saturatingBackoff, timerSafeDelayMs } from "../retry.js";
+import { saturatingBackoff } from "../retry.js";
 import { bindRequestBody, clientBase, hookError, isRequestBody, openBody, usesExecutor, type RequestBody } from "../executor.js";
 import { malformedResponse } from "./merge-safe.js";
 import type { WirePaths } from "../wire-paths.js";
@@ -880,9 +887,6 @@ export abstract class BaseService {
           break;
         }
 
-        // Drain response body before retry to free resources and enable connection reuse
-        response.body?.cancel();
-
         // Backoff before retry. A Retry-After replaces the curve at every
         // status this branch reaches (SPEC §6 "Retry-After Honouring"), and
         // the header goes through errors.ts's parseRetryAfter — the single
@@ -891,10 +895,20 @@ export abstract class BaseService {
         // honoured `Retry-After: 0` as a zero-millisecond delay and retried
         // with no wait at all.
         const retryAfterSeconds = parseRetryAfter(response.headers.get("Retry-After"));
-        // The locally-computed term is bounded by SPEC §7's ceiling; the
-        // server-directed Retry-After is not, per the same section.
+
+        // Past RETRY_AFTER_CEILING_SECONDS the upload is not resent: this
+        // response, body unread, is the answer, mapped below. No onRetry.
+        if (retryAfterSeconds !== undefined && !retryAfterWithinCeiling(retryAfterSeconds)) {
+          break;
+        }
+
+        // Drain response body before retry to free resources and enable connection reuse
+        response.body?.cancel();
+
+        // The locally-computed term is bounded by SPEC §7's ceiling; a
+        // Retry-After that reaches here is at most RETRY_AFTER_CEILING_SECONDS.
         const delay = retryAfterSeconds !== undefined
-          ? timerSafeDelayMs(retryAfterSeconds)
+          ? retryAfterSeconds * 1000
           : saturatingBackoff(retryConfig.baseDelayMs ?? 1000, "exponential", attempt);
 
         try {

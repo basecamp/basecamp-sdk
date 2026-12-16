@@ -105,7 +105,8 @@ final class TransportErrorProjectionTests: XCTestCase {
     // A percent-encoded delimiter in the host stays encoded, never reparsed.
     func testProjectionKeepsEncodedHostBoundaries() throws {
         let raw = URLError(.timedOut, userInfo: [NSURLErrorFailingURLStringErrorKey: "https://foo%3Fbar/path?secret=SECRETVALUE"])
-        let projected = try XCTUnwrap(HTTPClient.projectedTransportError(raw) as? URLError)
+        let projected = try XCTUnwrap(HTTPClient.projectedTransportError(
+            raw, apiOrigin: "https://foo%3Fbar", requested: "https://foo%3Fbar/path") as? URLError)
         XCTAssertEqual(projected.failingURL?.absoluteString, "https://foo%3Fbar/path")
     }
 
@@ -116,7 +117,9 @@ final class TransportErrorProjectionTests: XCTestCase {
             NSURLErrorFailingURLErrorKey: URL(string: Self.signedURL)!,
             NSURLErrorFailingURLStringErrorKey: Self.signedURL,
         ])
-        let projected = HTTPClient.projectedTransportError(BasecampError.network(message: "custom transport", cause: raw))
+        let projected = HTTPClient.projectedTransportError(
+            BasecampError.network(message: "custom transport", cause: raw),
+            apiOrigin: "http://127.0.0.1:1", requested: Self.signedURL)
 
         guard let basecampError = projected as? BasecampError, case .network(let message, let cause) = basecampError else {
             return XCTFail("expected .network, got \(projected)")
@@ -132,7 +135,7 @@ final class TransportErrorProjectionTests: XCTestCase {
     // failing URL; the projection keeps the meaning isCancellation reads.
     func testCancelledURLErrorKeepsItsCodeAndDropsTheQuery() {
         let raw = URLError(.cancelled, userInfo: [NSURLErrorFailingURLStringErrorKey: Self.signedURL])
-        let projected = HTTPClient.projectedTransportError(raw)
+        let projected = HTTPClient.projectedTransportError(raw, apiOrigin: "http://127.0.0.1:1", requested: Self.signedURL)
         XCTAssertEqual((projected as? URLError)?.code, .cancelled)
         Self.assertNoSecret(projected, "projected cancellation")
     }
@@ -144,7 +147,8 @@ final class TransportErrorProjectionTests: XCTestCase {
             NSLocalizedDescriptionKey: "Timed out fetching \(Self.signedURL)",
             NSURLErrorFailingURLStringErrorKey: Self.signedURL,
         ])
-        let projected = try XCTUnwrap(HTTPClient.projectedTransportError(raw) as? URLError)
+        let projected = try XCTUnwrap(HTTPClient.projectedTransportError(
+            raw, apiOrigin: "http://127.0.0.1:1", requested: Self.signedURL) as? URLError)
         XCTAssertEqual(projected.code, .timedOut)
         XCTAssertEqual(projected.failingURL?.absoluteString, "http://127.0.0.1:1/blob")
         Self.assertNoSecret(projected, "projected description")
@@ -154,6 +158,6 @@ final class TransportErrorProjectionTests: XCTestCase {
     func testForeignTransportErrorPassesThrough() {
         struct ForeignTransportError: Error, Equatable { let id: Int }
         let raw = ForeignTransportError(id: 7)
-        XCTAssertEqual(HTTPClient.projectedTransportError(raw) as? ForeignTransportError, raw)
+        XCTAssertEqual(HTTPClient.projectedTransportError(raw, apiOrigin: nil, requested: nil) as? ForeignTransportError, raw)
     }
 }

@@ -164,7 +164,7 @@ let state = basecamp_sdk::oauth::generate_state();
 
 ## Header Redaction
 
-Go, TypeScript, Ruby, Python, and Rust SDKs provide utilities to safely log HTTP requests without exposing credentials:
+All seven SDKs provide utilities to safely log HTTP requests without exposing credentials:
 
 ```go
 // Go
@@ -198,6 +198,18 @@ let safe = basecamp_sdk::security::redact_headers(response.headers());
 tracing::info!(?safe, "response headers");
 ```
 
+```kotlin
+// Kotlin (com.basecamp.sdk; also takes a Map<String, String>)
+val safe = redactHeaders(response.headers)
+logger.debug("response headers: $safe")
+```
+
+```swift
+// Swift
+let safe = SensitiveHeaders.redacted(request.allHTTPHeaderFields ?? [:])
+logger.debug("request headers: \(safe)")
+```
+
 **Redacted headers**: `Authorization`, `Cookie`, `Set-Cookie`, `X-CSRF-Token`
 
 ## Retry Behavior
@@ -221,7 +233,12 @@ three-gate algorithm and the per-SDK divergences.
   **Ruby is the sole exception** — its transport retries GET only.
   Go's separate hand-written `pkg/basecamp` HTTP helper is also GET-only.
 - **Non-idempotent POSTs**: never retried on 429/503 or network failure, in any SDK — a retry could create a duplicate resource. This does **not** mean such a POST is always attempted exactly once: a 401 that triggers a successful token refresh replays the request once regardless of idempotency, in Ruby and both Python transports (see the 401 table below). Ruby's **raw upload** path (`post_raw`/`put_raw` through `single_request_raw`, for attachments, campfire uploads and the direct upload's PUT) follows the same rule and goes further: it never retries on 429/503 or network failure, even for the idempotent PUT, and replays only once after a refreshed 401, reopening the body from its first byte.
-- **Retry-After headers**: respected for 429 responses.
+- **Retry-After headers**: honoured at every status a loop retries (429, 503, and 502/504 on the
+  download hop), up to 60 seconds (`RETRY_AFTER_CEILING_SECONDS`, SPEC.md §6). A longer
+  `Retry-After` is not waited out and the request is not resent: the response comes back at once as
+  its error (`rate_limit` for a 429), carrying the server's value, so one header cannot hold a call
+  open for hours. This holds in every SDK's retry loops except the generated Go client's typed
+  operations, which still wait the value out.
 
 ### 401 handling is not uniform
 

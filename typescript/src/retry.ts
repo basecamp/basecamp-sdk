@@ -8,7 +8,14 @@
  */
 
 // errors.ts imports nothing, so this edge introduces no cycle.
-import { BasecampError, errorFromParsedBody, isOnlyIfCachedMiss, parseRetryAfter, renderThrown } from "./errors.js";
+import {
+  BasecampError,
+  errorFromParsedBody,
+  isOnlyIfCachedMiss,
+  parseRetryAfter,
+  renderThrown,
+  retryAfterWithinCeiling,
+} from "./errors.js";
 
 /**
  * Retry configuration matching x-basecamp-retry extension schema.
@@ -60,40 +67,6 @@ const MAX_JITTER_MS = 100;
 export const MAX_BACKOFF_DELAY_MS = 30_000;
 
 /**
- * Largest delay `setTimeout` schedules faithfully: Node's timers are backed by
- * a signed 32-bit int, and anything above this is CLAMPED TO 1ms rather than
- * honoured. `client.ts` states the same bound for `AbortSignal.timeout` and
- * `oauth/device.ts` states it in seconds.
- */
-const MAX_TIMEOUT_MS = 2_147_483_647;
-
-/**
- * Converts server-directed `Retry-After` seconds into a delay a timer will
- * actually serve.
- *
- * `Retry-After` is exempt from the backoff ceiling above (SPEC §7) — it is the
- * server's instruction, not our computation — but it is not exempt from the
- * platform. Above the 32-bit bound `setTimeout` does not sleep longer, it
- * sleeps 1ms, so an unclamped `Retry-After: 2147484` (a hair over 24.85 days)
- * or any HTTP-date more than that far out becomes a tight retry loop against a
- * server that asked for a month — the exact failure the ceiling exists to
- * prevent, arriving through the one value exempt from it.
- *
- * Clamping rather than falling back to backoff follows `oauth/device.ts`:
- * waiting the longest the platform can schedule honours the throttle, where a
- * ~1s backoff would defeat it.
- *
- * This lives HERE, at the scheduling boundary, and not in the parser. The
- * parser's result is also the public `BasecampError.retryAfter`, and clamping
- * there reported a server's 3000000 to callers as 2147483 — the SDK
- * understating what it was told. Parsing and scheduling are different questions
- * and only one of them has a timer.
- */
-export function timerSafeDelayMs(retryAfterSeconds: number): number {
-  return Math.min(retryAfterSeconds * 1000, MAX_TIMEOUT_MS);
-}
-
-/**
  * Lifecycle seams the retry loop emits through. The loop begins EVERY attempt
  * and finalizes the attempts it abandons (before the backoff sleep); the
  * terminal outcome — the response it returns, or the error it throws — is
@@ -128,7 +101,8 @@ export class TerminalRetryError extends Error {
  *
  * `config.maxAttempts` is a total attempt count — the caller passes the
  * effective budget (e.g. 1 when retry is disabled). Status retry is gated on
- * the declared `retryOn` set, honoring Retry-After at every status in it.
+ * the declared `retryOn` set, honoring Retry-After at every status in it up
+ * to RETRY_AFTER_CEILING_SECONDS; a longer one returns the response unretried.
  * Transport errors retry
  * on the same budget, except aborts, which are terminal no matter what the
  * budget says: a caller cancellation must not re-send, and a request-timeout
@@ -210,9 +184,17 @@ export async function executeWithRetry(
     // one all come back undefined and fall through to backoff, where the local
     // copy this replaced turned them into a zero or negative sleep.
     const retryAfterSeconds = parseRetryAfter(response.headers.get("Retry-After"));
+
+    // Past RETRY_AFTER_CEILING_SECONDS the wait is not taken and the request
+    // is not resent: the response is terminal, and the caller maps it to the
+    // error its status carries, with the server's retryAfter. No onRetry.
+    if (retryAfterSeconds !== undefined && !retryAfterWithinCeiling(retryAfterSeconds)) {
+      return response;
+    }
+
     const delay =
       retryAfterSeconds !== undefined
-        ? timerSafeDelayMs(retryAfterSeconds)
+        ? retryAfterSeconds * 1000
         : calculateBackoffDelay(config, attempt - 1);
 
     // SPEC §7 step 3i: the error handed to onRetry is the status-mapped

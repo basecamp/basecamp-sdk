@@ -74,8 +74,9 @@ type Error struct {
 	// Retry-After header, resolved from either wire form (delta-seconds or
 	// HTTP-date) and carried at every status (SPEC §6). Zero when the server
 	// named no delay. The GET retry loop sleeps this instead of its backoff
-	// curve when it is positive; callers that give up and reschedule the work
-	// themselves read it off the returned error.
+	// curve when it is positive and within RetryAfterCeiling; past it, the
+	// error comes back unresent carrying this value. Callers that give up and
+	// reschedule the work themselves read it off the returned error.
 	//
 	// Never negative, and never large enough that `time.Duration(RetryAfter) *
 	// time.Second` overflows: both doors onto the field — the wire parser and
@@ -276,15 +277,13 @@ func ErrRateLimit(retryAfter int) *Error {
 	}
 }
 
-// ErrNetwork creates a network error.
+// ErrNetwork creates a network error. A *url.Error anywhere in cause is
+// projected before the hint is built: its URL to its origin, its own cause to
+// the failure's classification (net.Error flags and context sentinels), since
+// a URL the SDK cannot place may be signed in its path or query. The SDK's own
+// paths keep the path, and the transport's text, of a URL on the API origin.
 func ErrNetwork(cause error) *Error {
-	return &Error{
-		Code:      CodeNetwork,
-		Message:   "Network error",
-		Hint:      cause.Error(),
-		Retryable: true,
-		Cause:     cause,
-	}
+	return networkError(cause, "")
 }
 
 // ErrAPI creates an API error with an HTTP status code.

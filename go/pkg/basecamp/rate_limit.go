@@ -205,7 +205,10 @@ func (r *rateLimiter) Reserve() time.Duration {
 }
 
 // SetRetryAfter sets a block until the given time due to a 429 response.
-// This is called when the server returns a Retry-After header.
+// This is called when the server returns a Retry-After header. The block is
+// capped at RetryAfterCeiling from now: a longer Retry-After comes back to the
+// caller as its error rather than being waited out, and the limiter holds
+// later operations no longer than that either.
 func (r *rateLimiter) SetRetryAfter(until time.Time) {
 	if !r.config.RespectRetryAfter {
 		return
@@ -213,6 +216,10 @@ func (r *rateLimiter) SetRetryAfter(until time.Time) {
 
 	r.mu.Lock()
 	defer r.mu.Unlock()
+
+	if ceiling := r.now().Add(RetryAfterCeiling); until.After(ceiling) {
+		until = ceiling
+	}
 
 	// Only update if the new time is later than the current block
 	if until.After(r.retryAfterUntil) {

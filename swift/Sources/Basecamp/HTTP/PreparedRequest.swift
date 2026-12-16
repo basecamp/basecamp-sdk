@@ -86,6 +86,21 @@ public struct PreparedRequest<Output: Sendable>: Sendable {
     }
 }
 
+/// A prepared request renders as its operation, method and URL, the URL as
+/// origin and path (SPEC §9), and never as a header: `urlRequest` carries the
+/// `Authorization` it was prepared with, and Swift's default rendering of a
+/// struct (`print`, interpolation, `dump`) would print it.
+extension PreparedRequest: CustomStringConvertible, CustomReflectable {
+    public var description: String {
+        let method = urlRequest.httpMethod ?? errorRequest.method
+        let url = HTTPClient.stripQueryAndFragment((urlRequest.url ?? errorRequest.url).absoluteString)
+        return "PreparedRequest(\(operation.service).\(operation.operation) \(method) \(url))"
+    }
+
+    /// No children: `dump` shows the description alone.
+    public var customMirror: Mirror { Mirror(self, children: KeyValuePairs<String, Any>()) }
+}
+
 /// Whether two URLs name the same resource: the same origin (scheme, host and
 /// port, in any case), the same path once percent-decoded, and the same query.
 /// A response's URL is compared this way with the URL its request was sent to,

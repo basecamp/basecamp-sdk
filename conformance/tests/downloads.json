@@ -215,5 +215,23 @@
       {"type": "requestPath", "expected": "/signed/logo.png", "index": -1}
     ],
     "tags": ["download", "redirect", "hop-2", "error"]
+  },
+  {
+    "name": "DownloadURL does not wait out a Retry-After past the ceiling at the auth'd first hop",
+    "description": "Hop 1 takes SPEC §6's ceiling too: a 429 with Retry-After: 86400, past RETRY_AFTER_CEILING_SECONDS (60), is not slept and the request is not resent. It surfaces at once as the rate_limit error, carrying the server's value.",
+    "operation": "DownloadURL",
+    "method": "GET",
+    "path": "/999999999/blobs/abcd1234/download/logo.png",
+    "mockResponses": [
+      {"status": 429, "headers": {"Retry-After": "86400"}},
+      {"status": 302, "headers": {"Location": "/signed/logo.png"}},
+      {"status": 200, "headers": {"Content-Type": "image/png"}, "body": "pixels"}
+    ],
+    "assertions": [
+      {"type": "requestCount", "expected": 1},
+      {"type": "errorCode", "expected": "rate_limit"},
+      {"type": "errorField", "path": "retryAfter", "expected": 86400}
+    ],
+    "tags": ["download", "retry", "429", "retry-after", "retry-after-ceiling"]
   }
 ]

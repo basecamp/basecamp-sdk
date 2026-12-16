@@ -37,3 +37,34 @@ public enum SensitiveRendering {
         return "\(typeName)(\(members.joined(separator: ", ")))"
     }
 }
+
+/// The headers that carry a credential, and a redacting copy of a header
+/// dictionary for logging (SPEC §9 "Sensitive Header Redaction"), as Go's
+/// `RedactHeaders`, TypeScript's `redactHeaders` and Ruby's
+/// `Basecamp::Security.redact_headers` do.
+///
+/// ```swift
+/// let safe = SensitiveHeaders.redacted(request.allHTTPHeaderFields ?? [:])
+/// logger.debug("request headers: \(safe)")
+/// ```
+public enum SensitiveHeaders {
+    /// Whether a header of this name carries a credential: `Authorization`,
+    /// `Cookie`, `Set-Cookie` or `X-CSRF-Token`, in any case.
+    public static func contains(_ name: String) -> Bool {
+        switch name.lowercased() {
+        case "authorization", "cookie", "set-cookie", "x-csrf-token": true
+        default: false
+        }
+    }
+
+    /// A copy of `headers` with each credential header's value replaced by
+    /// `[REDACTED]`, matching names in any case. Every other header, and every
+    /// name, is kept as given.
+    public static func redacted(_ headers: [String: String]) -> [String: String] {
+        var result = headers
+        for name in headers.keys where contains(name) {
+            result[name] = "[REDACTED]"
+        }
+        return result
+    }
+}

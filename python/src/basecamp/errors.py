@@ -742,6 +742,9 @@ def error_from_response(
 # arbitrary-precision, so without it the failure was one layer down: float()
 # raised OverflowError on the retry path.
 MAX_RETRY_AFTER_SECONDS = 2_147_483_647
+# A Retry-After longer than this is not waited out; the response comes back as
+# its error, carrying the server's value.
+RETRY_AFTER_CEILING_SECONDS = 60
 _DELAY_SECONDS = re.compile(r"[0-9]+")
 _MAX_RETRY_AFTER_DIGITS = len(str(MAX_RETRY_AFTER_SECONDS))
 # RFC 7231's three HTTP-date shapes, gated BEFORE parsing: parsedate_to_datetime

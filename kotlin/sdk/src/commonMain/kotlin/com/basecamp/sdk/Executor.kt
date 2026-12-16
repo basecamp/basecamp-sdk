@@ -89,7 +89,9 @@ class ExecutorRequest(
 
 /**
  * An operation's retry policy (SPEC.md §7), as [ExecutorRequest.retryPolicy]
- * carries it. A Retry-After on a retried status replaces the computed delay.
+ * carries it. A Retry-After on a retried status replaces the computed delay;
+ * one past [RETRY_AFTER_CEILING_SECONDS] is not waited out, and the response
+ * comes back as it came.
  */
 class RetryPolicy(
     /** Total attempts, the first included: 1 when the request is not retry-eligible. */

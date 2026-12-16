@@ -395,7 +395,8 @@ func WithWebOrigins(origins ...string) ClientOption {
 //   - Retries failed GET requests with exponential backoff
 //   - Does NOT retry POST/PUT/DELETE on 429/5xx (to avoid duplicating data)
 //   - Retries mutations once after successful 401 token refresh
-//   - Respects Retry-After headers at every retried status
+//   - Respects Retry-After headers at every retried status, up to
+//     RetryAfterCeiling; a longer one returns the error unresent
 //   - Follows pagination via Link headers
 //
 // Configuration options:
@@ -751,7 +752,10 @@ func (c *Client) initGeneratedClient() {
 			retryCfg.BaseDelay = 0
 		}
 
-		var doer generated.HttpRequestDoer = &etagDoer{client: c, next: c.httpClient}
+		// A transport failure reaches a typed operation's caller as the
+		// generated client got it: projected beneath the cache, so a hop's
+		// signed URL is not in it (projectingDoer).
+		var doer generated.HttpRequestDoer = &etagDoer{client: c, next: projectingDoer{next: c.httpClient, client: c}}
 		editor := authEditor
 		if c.executor != nil {
 			// SPEC §13 "Request Executor": one execute per call, no auth, no
@@ -1049,12 +1053,16 @@ func (c *Client) doRequestURL(ctx context.Context, method, url string, body any)
 				return nil, err
 			}
 			lastErr = err
-			// A server-specified Retry-After replaces the backoff curve
-			// outright — no jitter, no policy ceiling (only the
-			// representability clamp parseRetryAfter already applied), same
-			// idiom as downloadURL. Every retryable arm of singleRequest sets
-			// it, so the header governs the wait at 503 as it does at 429
-			// (SPEC §6 "Retry-After Honouring").
+			// A Retry-After past RetryAfterCeiling is not waited out: the
+			// response goes back as its error, unresent, with no OnRetry.
+			if retryAfterPastCeiling(apiErr.RetryAfter) {
+				return nil, err
+			}
+			// A server-specified Retry-After within the ceiling replaces the
+			// backoff curve outright — no jitter — same idiom as downloadURL.
+			// Every retryable arm of singleRequest sets it, so the header
+			// governs the wait at 503 as it does at 429 (SPEC §6
+			// "Retry-After Honouring").
 			if apiErr.RetryAfter > 0 {
 				delay = time.Duration(apiErr.RetryAfter) * time.Second
 			} else {
@@ -1078,9 +1086,8 @@ func (c *Client) doRequestURL(ctx context.Context, method, url string, body any)
 		c.hooks.OnRetry(ctx, info, attempt+1, lastErr)
 
 		// Cancellation must win over the wait. A server-specified Retry-After
-		// has no policy ceiling by design — only the ~68-year representability
-		// clamp — so an uninterruptible sleep would let a server pin a request
-		// the caller already abandoned open for as long as it liked.
+		// can hold it for up to RetryAfterCeiling, so an uninterruptible sleep
+		// would keep a request the caller already abandoned open that long.
 		//
 		// The select alone cannot promise that. When both cases are ready Go
 		// picks one pseudo-randomly, and OnRetry has just run: a hook that
@@ -1188,7 +1195,7 @@ func (c *Client) singleRequest(ctx context.Context, method, url string, body any
 		// Execute request (hooks are called in transport layer)
 		resp, err = c.httpClient.Do(req) // #nosec G704 -- SDK HTTP client: URL is caller-configured
 		if err != nil {
-			return nil, ErrNetwork(err)
+			return nil, networkError(err, hopOrigin(c.cfg.BaseURL, req, err))
 		}
 	}
 	defer func() { _ = resp.Body.Close() }()
@@ -1290,7 +1297,7 @@ func (c *Client) singleRequest(ctx context.Context, method, url string, body any
 		// The generated service layer maps these through checkResponse; the raw
 		// escape hatch used to fall through to the default arm and report
 		// api_error with the field-keyed detail dropped.
-		respBody, _ := limitedReadAll(resp.Body, MaxErrorBodyBytes)
+		respBody := apiErrorBody(resp)
 		serverMsg, serverHint, fieldErrors := parseErrorBody(respBody)
 		return nil, validationErrorFromBody(serverMsg, serverHint, fieldErrors, resp.StatusCode, requestID, parseRetryAfter(resp.Header.Get("Retry-After")), respBody)
 
@@ -1300,7 +1307,7 @@ func (c *Client) singleRequest(ctx context.Context, method, url string, body any
 		// otherwise fall through to the default arm and report an account limit
 		// as a generic api_error. Decided before the 5xx arms — a limit is not a
 		// transient failure, and no retry can satisfy it (SPEC §6, step 11).
-		respBody, _ := limitedReadAll(resp.Body, MaxErrorBodyBytes)
+		respBody := apiErrorBody(resp)
 		serverMsg, serverHint, _ := parseErrorBody(respBody)
 		return nil, (&Error{
 			Code:       CodeLimitExceeded,
@@ -1337,7 +1344,7 @@ func (c *Client) singleRequest(ctx context.Context, method, url string, body any
 		// One SPEC §6 parser, shared with checkResponse: members decode
 		// independently and messages are truncated, where the struct decode
 		// this arm used before failed whole on any unexpected member type.
-		respBody, _ := limitedReadAll(resp.Body, MaxErrorBodyBytes)
+		respBody := apiErrorBody(resp)
 		serverMsg, serverHint, _ := parseErrorBody(respBody)
 		// Retryability is left exactly as ErrAPI set it — untouched here so the
 		// retry contract stays the one §7 pins.
@@ -1523,6 +1530,17 @@ func parseNextLink(linkHeader string) string {
 // platform — the same 2147483647 SPEC §16 already names as a shared cross-SDK
 // ceiling — instead of an answer a reader has to compute from GOARCH.
 const maxRetryAfterSeconds = math.MaxInt32
+
+// RetryAfterCeiling is SPEC §6's RETRY_AFTER_CEILING_SECONDS: a Retry-After
+// longer than this is not waited out; the response comes back as its error,
+// carrying the server's value.
+const RetryAfterCeiling = 60 * time.Second
+
+// retryAfterPastCeiling reports whether a parsed Retry-After of seconds asks
+// for a longer wait than RetryAfterCeiling.
+func retryAfterPastCeiling(seconds int) bool {
+	return time.Duration(seconds)*time.Second > RetryAfterCeiling
+}
 
 // clampRetryAfterSeconds normalizes a delta-seconds value to the range Error's
 // RetryAfter field promises: non-negative, and small enough that the retry

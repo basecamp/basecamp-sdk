@@ -106,7 +106,7 @@
   },
   {
     "name": "Retry-After HTTP-date in the future is honoured",
-    "description": "The positive half of SPEC §6 step 2, which the past-date case above says it cannot see: a fixture is a static literal and the harness had no clock, so until #780 the only date this file could serve was one already past, and that half of the branch was pinned by per-SDK unit tests alone — which is how Kotlin's missing date branch (#564) survived a green suite for the SDK's whole life. The header value is the `{{httpdate+2s}}` token (conformance/schema.json, SPEC §19), which every runner resolves as it serves the response to the IMF-fixdate of floor(now) + 3 seconds. A compliant parser sees a remainder in (2 − latency, 3] and, rounding up per step 2, computes at least 2 whole seconds — so the 2000ms floor holds for any serve-to-parse latency under a second — while a parser that drops the date form falls onto the ~1s backoff curve and fails. The token is deliberately near rather than an absolute far-future date: past the ceiling one host saturates, one clamps and four run long, so a far date would assert six different things.\n\nThe floor is one-sided by design (SPEC §6 \"Rounding\"): the true remainder is a fraction of a second under 3, so an equality assertion would be flaky by exactly the width of the rounding rule. A truncating parser computes 2 here on most runs and 1 only when the serve and the parse straddle a second boundary — that regression is pinned deterministically by the per-SDK unit tests against a frozen clock, not by this case.",
+    "description": "The positive half of SPEC §6 step 2, which the past-date case above says it cannot see: a fixture is a static literal and the harness had no clock, so until #780 the only date this file could serve was one already past, and that half of the branch was pinned by per-SDK unit tests alone — which is how Kotlin's missing date branch (#564) survived a green suite for the SDK's whole life. The header value is the `{{httpdate+2s}}` token (conformance/schema.json, SPEC §19), which every runner resolves as it serves the response to the IMF-fixdate of floor(now) + 3 seconds. A compliant parser sees a remainder in (2 − latency, 3] and, rounding up per step 2, computes at least 2 whole seconds — so the 2000ms floor holds for any serve-to-parse latency under a second — while a parser that drops the date form falls onto the ~1s backoff curve and fails. The token is deliberately near rather than an absolute far-future date: a far date is past RETRY_AFTER_CEILING_SECONDS (60) and is not waited out at all, which the ceiling case at the end of this file pins.\n\nThe floor is one-sided by design (SPEC §6 \"Rounding\"): the true remainder is a fraction of a second under 3, so an equality assertion would be flaky by exactly the width of the rounding rule. A truncating parser computes 2 here on most runs and 1 only when the serve and the parse straddle a second boundary — that regression is pinned deterministically by the per-SDK unit tests against a frozen clock, not by this case.",
     "operation": "GetProject",
     "method": "GET",
     "path": "/projects/{projectId}.json",
@@ -300,5 +300,23 @@
       "download",
       "issue-718"
     ]
+  },
+  {
+    "name": "A follow-up page does not wait out a Retry-After past the ceiling",
+    "description": "SPEC §6 \"Retry-After Honouring\": a Retry-After longer than RETRY_AFTER_CEILING_SECONDS (60) is not slept and the request is not resent. Auto-pagination reads page 2 through the client's retry loop; its 429 with Retry-After: 86400 comes back at once as the rate_limit error, carrying the server's value (86400), not the ceiling, after two requests in all. Before the ceiling the loop slept the value out (up to the 2,147,483,647 s parser bound), so one header could hold a list for a day. The follow-up page is used rather than a first-page GET because it reaches the hand-written loop in every SDK, Go's included; a first-page GET in Go retries inside the generated client's loop (go/templates/client.tmpl).",
+    "operation": "ListProjects",
+    "method": "GET",
+    "path": "/projects.json",
+    "mockResponses": [
+      {"status": 200, "headers": {"Link": "</projects.json?page=2>; rel=\"next\""}, "body": [{"id": 1, "status": "active", "created_at": "2025-01-01T00:00:00Z", "updated_at": "2025-01-01T00:00:00Z", "name": "Project 1", "url": "https://3.basecampapi.com/999/projects/1.json", "app_url": "https://3.basecamp.com/999/projects/1"}]},
+      {"status": 429, "headers": {"Retry-After": "86400"}, "body": {"error": "Rate limit exceeded"}},
+      {"status": 200, "body": [{"id": 2, "status": "active", "created_at": "2025-01-01T00:00:00Z", "updated_at": "2025-01-01T00:00:00Z", "name": "Project 2", "url": "https://3.basecampapi.com/999/projects/2.json", "app_url": "https://3.basecamp.com/999/projects/2"}]}
+    ],
+    "assertions": [
+      {"type": "requestCount", "expected": 2},
+      {"type": "errorCode", "expected": "rate_limit"},
+      {"type": "errorField", "path": "retryAfter", "expected": 86400}
+    ],
+    "tags": ["retry", "429", "retry-after", "retry-after-ceiling", "pagination"]
   }
 ]

@@ -11,7 +11,7 @@ use url::Url;
 use crate::auth::{AuthStrategy, BearerAuth, StaticTokenProvider, TokenProvider};
 use crate::config::Config;
 use crate::deadline::Deadline;
-use crate::error::{Error, ErrorCode, parse_retry_after_header};
+use crate::error::{Error, ErrorCode, RETRY_AFTER_CEILING_SECONDS, parse_retry_after_header};
 use crate::executor::{
     DefaultExecutor, ExecutorRequest, ExecutorResponse, RequestBody, RequestExecutor,
 };
@@ -1261,10 +1261,13 @@ impl Shared {
                             .finish_failure(response, deadline, only_if_cached)
                             .await);
                     }
+                    // A Retry-After past the ceiling is not waited out: the answer goes
+                    // back as its error, carrying the server's value.
                     if eligible
                         && attempt < attempts
                         && retry.retry_on.contains(&status.as_u16())
                         && !(only_if_cached && status == StatusCode::GATEWAY_TIMEOUT)
+                        && retry_after.is_none_or(|seconds| seconds <= RETRY_AFTER_CEILING_SECONDS)
                     {
                         let cause = Error::from_response(status, response.headers(), &[]);
                         pending.end(&RequestResult {
@@ -1284,9 +1287,28 @@ impl Shared {
                         attempt += 1;
                         continue;
                     }
-                    let finished = self
-                        .finish(plan, url.clone(), response, deadline, only_if_cached)
-                        .await;
+                    // An answer refused for its Retry-After stays that answer when its body
+                    // then fails to arrive, rather than becoming a transport failure the
+                    // network arm below would resend.
+                    let refusal = (retry.retry_on.contains(&status.as_u16())
+                        && retry_after
+                            .is_some_and(|seconds| seconds > RETRY_AFTER_CEILING_SECONDS))
+                    .then(|| {
+                        Error::from_response_to(status, response.headers(), &[], only_if_cached)
+                    });
+                    let finished = match (
+                        self.finish(plan, url.clone(), response, deadline, only_if_cached)
+                            .await,
+                        refusal,
+                    ) {
+                        (Err(error), Some(refusal))
+                            if error.code() == ErrorCode::Network
+                                && !error.is_deadline_exceeded() =>
+                        {
+                            Err(refusal)
+                        }
+                        (finished, _) => finished,
+                    };
                     pending.end(&RequestResult {
                         status: Some(status),
                         duration,

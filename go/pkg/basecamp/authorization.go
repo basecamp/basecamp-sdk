@@ -211,9 +211,13 @@ func (s *AuthorizationService) GetInfo(ctx context.Context, opts *GetInfoOptions
 		return nil, unfollowedRedirectError(resp, resp.Header.Get(requestIDHeader), parseRetryAfter(resp.Header.Get("Retry-After")))
 	}
 	if resp.StatusCode != http.StatusOK {
-		body, _ := limitedReadAll(resp.Body, MaxErrorBodyBytes)
+		body := apiErrorBody(resp)
 		if resp.StatusCode == http.StatusUnauthorized {
 			return nil, ErrAuth("Authorization failed: invalid or expired token")
+		}
+		if isHop(resp.Request) {
+			// A hop's answer is mapped by its status alone (checkResponse).
+			return nil, ErrAPI(resp.StatusCode, fmt.Sprintf("authorization request failed (HTTP %d)", resp.StatusCode))
 		}
 		return nil, ErrAPI(resp.StatusCode, fmt.Sprintf("authorization request failed: %s", truncateString(string(body), MaxErrorMessageBytes)))
 	}

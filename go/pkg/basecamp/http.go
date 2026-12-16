@@ -196,11 +196,19 @@ type loggingTransport struct {
 func (t *loggingTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	// A download hop-1 request is projected for hooks and logs (SPEC §9): its
 	// URL as origin+path only, and a transport failure as the fixed network
-	// error, since *url.Error renders the URL it failed on. Every other
-	// request URL carries no credential — the token rides in the
-	// Authorization header — so hooks and logs get it whole.
+	// error, since *url.Error renders the URL it failed on. A hop net/http
+	// followed is heard as its origin alone, and its failure as its
+	// classification: the redirect target is wherever the API pointed, a
+	// storage URL signed in its query or its path, on the API's host or
+	// another. Every other request URL is one the SDK built and carries no
+	// credential (the token rides in the Authorization header), so hooks and
+	// logs get it whole.
 	download := isDownloadRequest(req.Context())
+	hop := !download && isHop(req)
 	displayURL := displayURLFor(req.URL, download)
+	if hop {
+		displayURL = projectURL(displayURL, false)
+	}
 
 	// Call hooks before request
 	info := RequestInfo{
@@ -236,8 +244,13 @@ func (t *loggingTransport) RoundTrip(req *http.Request) (*http.Response, error) 
 	// Record result
 	if err != nil {
 		result.Error = err
-		if download {
+		switch {
+		case download:
 			result.Error = downloadTransportError(req.Context().Err(), err)
+		case hop:
+			// A transport's failure is text this package cannot vouch for: a
+			// *url.Error of its own, or a message interpolating the URL.
+			result.Error, _ = classifyFailure(err)
 		}
 	} else {
 		result.StatusCode = resp.StatusCode

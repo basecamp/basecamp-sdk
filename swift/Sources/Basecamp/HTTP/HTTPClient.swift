@@ -15,6 +15,10 @@ package final class HTTPClient: Sendable {
 
     /// The configured request timeout, for requests built outside the send loop.
     var timeoutInterval: TimeInterval { config.timeoutInterval }
+
+    /// The configured API base URL, whose origin a transport failure may name
+    /// with its path (``projectedTransportError(_:apiOrigin:requested:depth:)``).
+    var apiOrigin: String { config.baseURL }
     private let hooks: any BasecampHooks
     private let cache: ETagCache?
 
@@ -43,7 +47,8 @@ package final class HTTPClient: Sendable {
     /// 500, which stays aligned with the main GET loop's declared-set
     /// discipline rather than the error taxonomy's broader "all 5xx retryable"
     /// flag. Backoff is exponential from ``defaultBaseDelayMs``, honoring
-    /// `Retry-After` at every status in that set. The signed second hop is exempt: no retry, no auth.
+    /// `Retry-After` up to ``BasecampError/retryAfterCeilingSeconds`` at every
+    /// status in that set. The signed second hop is exempt: no retry, no auth.
     private static let downloadMaxAttempts = 3
     private static let downloadRetryOn: Set<Int> = [429, 502, 503, 504]
 
@@ -161,13 +166,18 @@ package final class HTTPClient: Sendable {
     /// default rendering of `.network(message:cause:)` prints all of it, query
     /// included. The error is rebuilt from parts this SDK chooses: the same
     /// code, so ``isCancellation(_:)`` and a caller's own `URLError` matching
-    /// classify it as before, and the failing URL
-    /// as origin and path — never its query, userinfo or fragment. A transport
-    /// that already speaks `.network` (#567) keeps its message and has its
-    /// cause projected the same way, to the same depth bound
+    /// classify it as before, and the failing URL as origin and path when it
+    /// is the one the SDK built, `requested`, on `apiOrigin` with no userinfo,
+    /// and as its origin alone anywhere else: a hop the transport followed, or
+    /// a storage host, can sign its path as readily as its query (parity with
+    /// Kotlin's transport errors). Never its query, userinfo or fragment. A
+    /// transport that already speaks `.network` (#567) keeps its message and
+    /// has its cause projected the same way, to the same depth bound
     /// ``isCancellation(_:)`` walks. Any other error is the transport's own
     /// diagnostic and passes through unchanged.
-    static func projectedTransportError(_ error: any Error, depth: Int = 0) -> any Error {
+    static func projectedTransportError(
+        _ error: any Error, apiOrigin: String?, requested: String?, depth: Int = 0
+    ) -> any Error {
         if let urlError = error as? URLError {
             // Nothing the transport wrote survives — not even its description,
             // which a custom Transport can build around the URL; the code is
@@ -175,15 +185,25 @@ package final class HTTPClient: Sendable {
             var userInfo: [String: Any] = [:]
             let failingURL = urlError.failingURL?.absoluteString
                 ?? urlError.userInfo[NSURLErrorFailingURLStringErrorKey] as? String
-            if let failingURL, let projected = URL(string: stripQueryAndFragment(failingURL)) {
-                userInfo[NSURLErrorFailingURLErrorKey] = projected
-                userInfo[NSURLErrorFailingURLStringErrorKey] = projected.absoluteString
+            if let failingURL {
+                // Origin and path when it is the URL the SDK built, on the API
+                // origin with no userinfo; its origin alone anywhere else.
+                let stripped = stripQueryAndFragment(failingURL)
+                let keepsPath = requested.map(stripQueryAndFragment) == stripped
+                    && URL(string: failingURL)?.user == nil
+                    && apiOrigin.map { isSameOrigin(failingURL, $0) } == true
+                if let projected = URL(string: keepsPath ? stripped : urlOriginForDisplay(failingURL)) {
+                    userInfo[NSURLErrorFailingURLErrorKey] = projected
+                    userInfo[NSURLErrorFailingURLStringErrorKey] = projected.absoluteString
+                }
             }
             return URLError(urlError.code, userInfo: userInfo)
         }
         if let basecampError = error as? BasecampError, case .network(let message, let cause) = basecampError {
             guard let cause, depth < maxCauseChainDepth else { return BasecampError.network(message: message, cause: nil) }
-            return BasecampError.network(message: message, cause: projectedTransportError(cause, depth: depth + 1))
+            return BasecampError.network(
+                message: message,
+                cause: projectedTransportError(cause, apiOrigin: apiOrigin, requested: requested, depth: depth + 1))
         }
         return error
     }
@@ -212,7 +232,7 @@ package final class HTTPClient: Sendable {
     /// credential rides), no fragment (SPEC §9). Rebuilt from a parse; a URL
     /// with no complete origin renders as the fixed token, never as any of
     /// its own text.
-    private static func stripQueryAndFragment(_ url: String) -> String {
+    static func stripQueryAndFragment(_ url: String) -> String {
         guard var components = URLComponents(string: url),
               components.scheme != nil,
               let host = components.host, !host.isEmpty
@@ -443,11 +463,14 @@ package final class HTTPClient: Sendable {
                         // it from the request before configure.
                         directive = .fail(BasecampError.cacheMiss(
                             message: BasecampError.cacheMissMessage(httpStatus: 504), httpStatus: 504))
-                    } else if effectiveConfig.retryOn.contains(statusCode), attempt < maxAttempts {
+                    } else if effectiveConfig.retryOn.contains(statusCode), attempt < maxAttempts,
                         // Parsed once: the same value governs the sleep and
                         // rides on the error onRetry receives (SPEC §7 step 3i).
-                        let retryAfter = BasecampError.parseRetryAfter(
-                            httpResponse.value(forHTTPHeaderField: "Retry-After"))
+                        // Past the ceiling it is not waited out: the response
+                        // goes back as its error, as on the last attempt.
+                        case let retryAfter = BasecampError.parseRetryAfter(
+                            httpResponse.value(forHTTPHeaderField: "Retry-After")),
+                        (retryAfter ?? 0) <= BasecampError.retryAfterCeilingSeconds {
                         let delaySeconds = calculateDelay(
                             attempt: attempt,
                             baseDelayMs: effectiveConfig.baseDelayMs,
@@ -485,7 +508,7 @@ package final class HTTPClient: Sendable {
                 // once, before anything renders it (SPEC §9): the retry hook,
                 // the cause chain and a propagated cancellation all see the
                 // same URL-free shape.
-                let error = Self.projectedTransportError(error)
+                let error = Self.projectedTransportError(error, apiOrigin: config.baseURL, requested: url)
                 let durationMs = Int((CFAbsoluteTimeGetCurrent() - startTime) * 1000)
                 safeInvokeHooks {
                     $0.onRequestEnd(info, result: RequestResult(statusCode: 0, durationMs: durationMs))
@@ -604,7 +627,7 @@ package final class HTTPClient: Sendable {
             }
             // A follow-up page's URL carries the server's query; the failure
             // propagates as the caller has always seen it, projected (SPEC §9).
-            throw Self.projectedTransportError(error)
+            throw Self.projectedTransportError(error, apiOrigin: config.baseURL, requested: url)
         }
 
         guard let httpResponse = response as? HTTPURLResponse else {
@@ -813,9 +836,11 @@ package final class HTTPClient: Sendable {
                     // as on any other request: a cache miss, never retried.
                     directive = .fail(BasecampError.cacheMiss(
                         message: BasecampError.cacheMissMessage(httpStatus: 504), httpStatus: 504))
-                } else if retryPolicy.retryOn.contains(statusCode), attempt < maxAttempts {
-                    let retryAfter = BasecampError.parseRetryAfter(
-                        httpResponse.value(forHTTPHeaderField: "Retry-After"))
+                } else if retryPolicy.retryOn.contains(statusCode), attempt < maxAttempts,
+                    // Past the ceiling the hop-1 response goes back as is.
+                    case let retryAfter = BasecampError.parseRetryAfter(
+                        httpResponse.value(forHTTPHeaderField: "Retry-After")),
+                    (retryAfter ?? 0) <= BasecampError.retryAfterCeilingSeconds {
                     let delaySeconds = calculateDelay(
                         attempt: attempt,
                         baseDelayMs: retryPolicy.baseDelayMs,
@@ -887,8 +912,9 @@ package final class HTTPClient: Sendable {
 
                 try await Task.sleep(nanoseconds: Self.sleepNanoseconds(delaySeconds))
 
-                // Re-authenticate every attempt so a rotated token is picked up.
-                try await authStrategy.authenticate(&request)
+                // Re-authenticate every attempt so a rotated token is picked up,
+                // judged as attempt 1's was.
+                _ = try await Self.authenticateRecording(authStrategy, &request)
             }
         }
 
@@ -1042,14 +1068,22 @@ extension HTTPClient {
 
     /// Runs the strategy and records, on the request, every header it added
     /// or changed (lower-cased), together with any recorded before. Returns
-    /// what this run set.
+    /// what this run set. A value it added or changed that a header cannot
+    /// carry as given is refused, naming no value (``UnsendableCredential``);
+    /// what the strategy throws itself passes through as it was. A value
+    /// Foundation dropped as it was set (CR or LF) is gone before it can be
+    /// judged here, which is why ``BearerAuth`` judges its token first.
     static func authenticateRecording(
         _ strategy: any AuthStrategy, _ request: inout URLRequest
     ) async throws -> Set<String> {
         let before = lowercasedHeaders(request)
         try await strategy.authenticate(&request)
         let after = lowercasedHeaders(request)
-        let names = Set(after.filter { before[$0.key] != $0.value }.keys)
+        let changed = after.filter { before[$0.key] != $0.value }
+        if changed.values.contains(where: { !UnsendableCredential.isSendable($0) }) {
+            throw UnsendableCredential.error
+        }
+        let names = Set(changed.keys)
         let recorded = Set(recordedAuthHeaderNames(in: request)).union(names)
         if !recorded.isEmpty {
             let mutable = (request as NSURLRequest).mutableCopy() as! NSMutableURLRequest

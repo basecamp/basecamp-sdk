@@ -51,6 +51,8 @@ pub enum Answer {
     Hang,
     /// A status and headers arrive, then the connection breaks while the body streams.
     BrokenBody(u16),
+    /// As `BrokenBody`, with these headers on the status.
+    BrokenBodyWith(u16, Vec<(&'static str, &'static str)>),
     /// A status and headers arrive, then the body never does.
     StalledBody(u16),
     /// A status and headers arrive, then a body that is always ready with an empty piece.
@@ -118,6 +120,18 @@ impl HttpClient for Scripted {
                 ))]);
                 let mut response = Response::new(Body::from_stream(chunks, None));
                 *response.status_mut() = StatusCode::from_u16(status).unwrap();
+                Ok(response)
+            }
+            Answer::BrokenBodyWith(status, headers) => {
+                let chunks = futures_util::stream::iter([
+                    Ok(Bytes::from_static(b"{\"id\": 1")),
+                    Err(Error::network(std::io::Error::other("connection reset"))),
+                ]);
+                let mut response = Response::new(Body::from_stream(chunks, None));
+                *response.status_mut() = StatusCode::from_u16(status).unwrap();
+                for (name, value) in headers {
+                    response.headers_mut().insert(name, value.parse().unwrap());
+                }
                 Ok(response)
             }
             Answer::BrokenBody(status) => {

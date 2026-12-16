@@ -14,11 +14,11 @@
  *
  * The delays involved are real sleeps, so the retry loop's own abort signal is
  * used to settle each one the moment its length has been observed. That keeps a
- * three-minute server-directed delay assertable in a millisecond, and it reads
+ * 50-second server-directed delay assertable in a millisecond, and it reads
  * the delay from the same `retrying` hook the SDK's callers see.
  */
 import { describe, it, expect } from "vitest";
-import { executeWithRetry, timerSafeDelayMs, type RetryConfig, type RetryEmit } from "../src/retry.js";
+import { executeWithRetry, type RetryConfig, type RetryEmit } from "../src/retry.js";
 import { errorFromParsedBody, parseRetryAfter, MAX_RETRY_AFTER_SECONDS } from "../src/errors.js";
 
 const CONFIG: RetryConfig = {
@@ -156,8 +156,8 @@ describe("Retry-After parsing", () => {
    * wait. An earlier revision bounded it here at the timer ceiling, which meant
    * a server saying 3000000 was reported to callers as 2147483, and the error
    * hint said so in words. SPEC §6 defines parsing; a timer ceiling is a fact
-   * about scheduling a wait, and it now lives at the two sites that schedule
-   * one (see the retry-loop tests below).
+   * about scheduling a wait. The retry loops never schedule more than
+   * RETRY_AFTER_CEILING_SECONDS (retry-after-ceiling.test.ts).
    */
   it("reports the server's value without imposing a timer ceiling", () => {
     expect(parseRetryAfter("2147484")).toBe(2_147_484);
@@ -214,16 +214,18 @@ describe("Retry-After parsing", () => {
 
 describe("the shared retry loop honours the parsed value", () => {
   it("waits the seconds remaining until a future HTTP-date", async () => {
-    const delay = await delayChosenFor(() => new Date(Date.now() + 180_000).toUTCString());
+    // Inside RETRY_AFTER_CEILING_SECONDS: a longer date is not waited out
+    // (retry-after-ceiling.test.ts).
+    const delay = await delayChosenFor(() => new Date(Date.now() + 50_000).toUTCString());
 
     // Before #564 this loop's parseInt read "Wed" as NaN and fell through to
     // the ~1000ms backoff — the header ignored entirely.
-    expect(delay).toBeGreaterThanOrEqual(179_000);
-    expect(delay).toBeLessThanOrEqual(180_000);
+    expect(delay).toBeGreaterThanOrEqual(49_000);
+    expect(delay).toBeLessThanOrEqual(50_000);
   });
 
   it("waits the stated seconds for an integer value", async () => {
-    expect(await delayChosenFor("120")).toBe(120_000);
+    expect(await delayChosenFor("45")).toBe(45_000);
   });
 
   it("falls through to backoff for a zero, a negative and an unparseable value", async () => {
@@ -237,47 +239,12 @@ describe("the shared retry loop honours the parsed value", () => {
   });
 
   /**
-   * The property that matters end-to-end, and the one the clamp exists for:
-   * whatever the loop chooses must be a delay `setTimeout` will actually serve.
-   * A value above the 32-bit bound is not a long sleep, it is a 1ms one — so an
-   * unschedulable delay arriving here would mean the loop retries essentially
-   * immediately against a server that asked for a month.
-   *
-   * Asserted on the LOOP rather than the parser, which is the whole point of
-   * where the clamp lives: the caller reading `error.retryAfter` still gets the
-   * server's real number.
+   * No bound reaches the public error metadata. `errorFromParsedBody` calls
+   * the same parser to populate `BasecampError.retryAfter`, so a bound applied
+   * inside it would have the SDK tell a caller a smaller number than the
+   * server sent — and the `hint` string repeats that number in words.
    */
-  it("never chooses a delay the platform would silently collapse to 1ms", async () => {
-    const MAX_TIMEOUT_MS = 2_147_483_647;
-    const cases: Array<[string, string | (() => string)]> = [
-      ["2147484", "2147484"],
-      ["999999999", "999999999"],
-      // Saturated by the parser at the shared ceiling (SPEC §6), which is
-      // itself above what setTimeout can serve, so the timer clamp still has
-      // work to do here.
-      ["a 400-digit value", "9".repeat(400)],
-      // Generated for the same reason as above: a literal 2035 stops being
-      // over the ceiling in December 2034 and stops being a date at all in
-      // January 2035, at which point this silently tests something else and
-      // then fails.
-      ["an HTTP-date well past the ceiling", overCeilingHttpDate],
-    ];
-
-    for (const [label, header] of cases) {
-      const delay = await delayChosenFor(header);
-      expect(delay, `Retry-After: ${label}`).toBeLessThanOrEqual(MAX_TIMEOUT_MS);
-      // Still a real server-directed wait, not a fall-through to ~1s backoff.
-      expect(delay, `Retry-After: ${label}`).toBeGreaterThan(1_000_000);
-    }
-  });
-
-  /**
-   * The clamp must not reach the public error metadata. `errorFromParsedBody`
-   * calls the same parser to populate `BasecampError.retryAfter`, so a bound
-   * applied inside it would have the SDK tell a caller a smaller number than
-   * the server sent — and the `hint` string repeats that number in words.
-   */
-  it("does not let the scheduling ceiling truncate the reported retryAfter", async () => {
+  it("does not let the retry ceiling truncate the reported retryAfter", async () => {
     const response = new Response(null, {
       status: 429,
       headers: { "Retry-After": "3000000" },
@@ -286,8 +253,6 @@ describe("the shared retry loop honours the parsed value", () => {
 
     expect(error.retryAfter).toBe(3_000_000);
     expect(error.hint).toContain("3000000");
-    // …while the delay the loop would actually schedule is still bounded.
-    expect(timerSafeDelayMs(error.retryAfter!)).toBeLessThanOrEqual(2_147_483_647);
   });
 
   /**
@@ -325,13 +290,13 @@ describe("the shared retry loop honours the parsed value", () => {
 
     await expect(
       executeWithRetry(
-        async () => new Response(null, { status: 503, headers: { "Retry-After": "120" } }),
+        async () => new Response(null, { status: 503, headers: { "Retry-After": "30" } }),
         CONFIG,
         emit,
         controller.signal,
       ),
     ).rejects.toThrow("delay captured");
 
-    expect(chosen).toBe(120_000);
+    expect(chosen).toBe(30_000);
   });
 });
