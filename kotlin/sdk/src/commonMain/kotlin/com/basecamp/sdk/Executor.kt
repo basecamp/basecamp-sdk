@@ -160,6 +160,18 @@ class ExecutorResponse(
      * never sets it.
      */
     val notModified: Boolean = false,
+    /**
+     * The page-walk tag stored with a cache-only answer (SPEC.md §13 "Page
+     * walks"): the [PageWalk.tag] of the request that last stored or
+     * refreshed the entry, or null (or empty) when it was stored by a request
+     * carrying no [PageWalk.Key]. Set it only on an answer from your store to
+     * a [CachePolicy.CacheOnly] read. The SDK reads it on a GET answered 2xx
+     * only, and [BasecampClient.observePages]' cache pass joins page k to
+     * page 1 only while page k's tag is the same walk's `W/k`. An executor
+     * that never sets it is correct: its cache emissions hold the first page
+     * alone. [DefaultExecutor] has no store and never sets it.
+     */
+    val walkTag: String? = null,
 ) {
     /** The constructor from before [notModified], kept for code compiled against it. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
@@ -168,7 +180,49 @@ class ExecutorResponse(
         headers: Headers = Headers.Empty,
         body: ByteArray = ByteArray(0),
         url: String? = null,
-    ) : this(status, headers, body, url, false)
+    ) : this(status, headers, body, url, false, null)
+
+    /** The constructor from before [walkTag], kept for code compiled against it. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    constructor(
+        status: Int,
+        headers: Headers = Headers.Empty,
+        body: ByteArray = ByteArray(0),
+        url: String? = null,
+        notModified: Boolean = false,
+    ) : this(status, headers, body, url, notModified, null)
+}
+
+/**
+ * What an app executor whose store holds a page walk's writes until the walk
+ * ends implements beside [RequestExecutor] (SPEC.md §13 "Page walks",
+ * staging). Optional: an executor that only tags, or keeps no tags, is
+ * correct without it.
+ *
+ * The SDK calls [beginWalk] before a walk's first page and [finishWalk]
+ * exactly once for each [beginWalk], cancellation included: with commit true
+ * when the walk ended (a page with no next, or `maxPages`), false when it
+ * failed or was cancelled. Both are called on the executor the client was
+ * built with; an executor wrapping another forwards them or the inner one
+ * stores each walk request at once, tagged.
+ *
+ * For a begun walk the store holds every store and refresh a request carrying
+ * its [PageWalk] makes, unseen by any read, until [finishWalk]. Commit writes
+ * each held entry over the one stored now, unless that one was written by a
+ * staged walk begun after this one (begin order, not finish order); abandon
+ * drops them. A removal (401, 403, 404, 410) is never held: it applies at
+ * once and drops that URL from every held walk. What is held is the
+ * process's alone and bounded: the store may forget the oldest held walk, and
+ * that walk's commit then writes nothing. An id never begun is stored at once.
+ *
+ * Neither call may fail: the SDK ignores anything they throw but cancellation.
+ */
+interface PageWalkStaging {
+    /** Starts holding the writes of requests carrying walk [id]. */
+    suspend fun beginWalk(id: String)
+
+    /** Writes ([commit] true) or drops what walk [id] holds. */
+    suspend fun finishWalk(id: String, commit: Boolean)
 }
 
 /** The typed outcomes an executor throws (SPEC.md §13 "Request Executor"). */

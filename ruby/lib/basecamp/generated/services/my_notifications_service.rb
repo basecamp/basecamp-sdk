@@ -44,6 +44,16 @@ module Basecamp
         end
       end
 
+      # Snooze the current user's notifications for `duration` seconds.
+      # @param duration [Integer] How long to snooze for, in seconds.
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
+      # @return [Hash] response data
+      def snooze_my_notifications(duration:, request_options: nil)
+        with_operation(service: "mynotifications", operation: "snooze_my_notifications", is_mutation: true) do
+          http_put("/my/notifications/snooze.json", body: compact_params(duration: duration), operation: "SnoozeMyNotifications", request_options: request_options).json(operation: "SnoozeMyNotifications")
+        end
+      end
+
       # Get the current user's notifications (the "Hey!" menu in Basecamp 4).
       # @param page [Integer, nil] Page number for paginating through read items. Defaults to 1. This
       #   operation is not auto-paginated in any SDK, so a page is returned as

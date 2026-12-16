@@ -291,6 +291,34 @@ class TestUpload:
         )
 
 
+class TestCreate:
+    """attachments.create, the one-request upload, answers the whole attachment."""
+
+    ANSWER = json.loads(
+        (Path(__file__).resolve().parents[3] / "spec" / "fixtures" / "attachments" / "create_full.json").read_text()
+    )
+
+    @respx.mock
+    def test_returns_the_whole_attachment(self):
+        respx.post(f"{BASE}/attachments.json").mock(return_value=httpx.Response(201, json=self.ANSWER))
+
+        result = account().attachments.create(content=b"x", content_type="image/png", name="company-logo.png")
+
+        assert result == self.ANSWER
+        assert (result["previewable"], result["caption"]) == (True, None)
+
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_async_returns_the_whole_attachment(self):
+        respx.post(f"{BASE}/attachments.json").mock(return_value=httpx.Response(201, json=self.ANSWER))
+
+        result = await async_account().attachments.create(
+            content=b"x", content_type="image/png", name="company-logo.png"
+        )
+
+        assert result == self.ANSWER
+
+
 class TestRichTextTag:
     def test_without_a_caption(self):
         attachment = UploadedAttachment(attachable_sgid="abc--123", filename="f", content_type="t", byte_size=1)

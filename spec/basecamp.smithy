@@ -416,6 +416,7 @@ service Basecamp {
     UpdateMyNotificationSettings,
     EnableMyNotifications,
     DisableMyNotifications,
+    SnoozeMyNotifications,
     StarBucket,
     UnstarBucket,
 
@@ -4517,7 +4518,9 @@ structure UpdateGoogleDocumentOutput {
 
 // ===== Attachment Operations (Batch 2) =====
 
-/// Create an attachment (upload a file for embedding)
+/// Create an attachment (upload a file for embedding).
+/// Returns the attachment: embed it by `attachable_sgid`, and show it from
+/// `preview_url` when it is `previewable`.
 @basecampRetry(maxAttempts: 3, baseDelayMs: 2000, backoff: "exponential", retryOn: [429, 503])
 @http(method: "POST", uri: "/{accountId}/attachments.json", code: 201)
 operation CreateAttachment {
@@ -4540,8 +4543,60 @@ structure CreateAttachmentInput {
   data: Blob
 }
 
+/// The uploaded attachment. Only `attachable_sgid` is sure to be sent: Basecamp
+/// sent nothing else from the API host before BC3 #15097, so the rest are
+/// optional.
 structure CreateAttachmentOutput {
+  /// Signed global ID for embedding the file in rich text.
   attachable_sgid: AttachableSgid
+
+  /// The attachment's id.
+  id: Long
+
+  /// Signed global ID for embedding the file in rich text. Same value as
+  /// `attachable_sgid`.
+  sgid: String
+
+  /// URL to poll for whether the preview is still being made.
+  status_url: String
+
+  /// The caption written under the file. Null on a new upload, which has none.
+  caption: String
+
+  /// Size of the file in bytes.
+  byte_size: Long
+
+  content_type: String
+
+  /// Pixel width. Null when Basecamp doesn't know it, and may be float-spelled
+  /// (`1024.0`); see `RichTextAttachment.width`.
+  width: Integer
+
+  /// Pixel height. Null when Basecamp doesn't know it; see `width`.
+  height: Integer
+
+  /// Basecamp's storage key for the file, the one its preview and download URLs
+  /// are built from.
+  key: String
+
+  filename: String
+
+  /// URL of the uploaded file.
+  @basecampAuthRoutableUrl
+  download_url: String
+
+  /// Whether Basecamp shows the file as a preview image.
+  previewable: Boolean
+
+  /// True while Basecamp is still making the preview, so the preview and
+  /// thumbnail URLs may not show the file yet. Absent otherwise.
+  processing_preview: Boolean
+
+  /// URL of a full-size preview image of the file.
+  preview_url: String
+
+  /// URL of a thumbnail image of the file, sized for a card.
+  thumbnail_url: String
 }
 
 /// Create a direct upload: an attachment awaiting its file, with where to send it.
@@ -16695,6 +16750,38 @@ structure DisableMyNotificationsInput {
 }
 
 structure DisableMyNotificationsOutput {
+
+  settings: NotificationSettings
+}
+
+/// Snooze the current user's notifications for `duration` seconds.
+/// Replaces an earlier snooze or a choice to turn them off. Returns the
+/// settings: `state` is `snoozed`, and `refresh_at` is when the snooze ends. A
+/// `duration` of 0 or less ends a snooze or an off by choice instead, as
+/// EnableMyNotifications does. Repeating it makes no second snooze: the one
+/// snooze restarts, so it ends that much later. Answers `403` to a caller that is
+/// not a user, an agent included.
+@idempotent
+@basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
+@basecampIdempotent(natural: true)
+@http(method: "PUT", uri: "/{accountId}/my/notifications/snooze.json")
+operation SnoozeMyNotifications {
+  input: SnoozeMyNotificationsInput
+  output: SnoozeMyNotificationsOutput
+  errors: [UnauthorizedError, ForbiddenError, RateLimitError, InternalServerError]
+}
+
+structure SnoozeMyNotificationsInput {
+  @required
+  @httpLabel
+  accountId: AccountId
+
+  /// How long to snooze for, in seconds.
+  @required
+  duration: Integer
+}
+
+structure SnoozeMyNotificationsOutput {
 
   settings: NotificationSettings
 }

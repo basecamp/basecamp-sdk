@@ -33,6 +33,8 @@ import {
   requestBodyFor,
   retryPolicyFor,
   sendsOnce,
+  stagingOf,
+  walkTagOf,
   type ExecutorRequest,
   type ExecutorRequestBody,
   type RequestExecutor,
@@ -49,8 +51,10 @@ import {
   snapshotRequestOptions,
   withCachePolicyValue,
   withSignal,
+  withoutPageWalk,
   type RequestOptions,
 } from "./request-options.js";
+import { registerPageWalks, walkIn, type PageWalk, type PageWalkStaging } from "./page-walk.js";
 import { registerLinkContext } from "./links.js";
 import { normalizeWebOrigins, resolveUrl, type ResolvedUrl, type ResolveUrlOptions } from "./resolve-url.js";
 import type { Link, LinkKind } from "./generated/links.js";
@@ -358,11 +362,14 @@ export interface BasecampClient extends RawClient {
    * continuation and the options it is given.
    *
    * With a cache to ask (an app executor, or `enableCache`), the first
-   * emission is the cached prefix: pages read with the cache-only policy from
-   * the first until one misses, `complete` when the last of them has no
-   * `next`. The network emission always follows: every page, walked with the
-   * network-only policy, its `notModified` true when every page's request
-   * was a revalidation, as `observe`'s is. An error ends the stream after any
+   * emission is the cached list: page 1 read with the cache-only policy and,
+   * when its stored walk tag names a page walk's first page, each next page
+   * the same walk stored, up to the first that misses or another read stored
+   * (SPEC "Page walks"); `complete` when the last of them has no `next`. The
+   * network emission always follows: every page, walked with the
+   * network-only policy as one page walk (`PAGE_WALK`), its `notModified`
+   * true when every page's request was a revalidation, as `observe`'s is,
+   * and the cache emission held as many pages. An error ends the stream after any
    * cache emission; leaving a `for await` early aborts the read in flight.
    *
    * @example
@@ -638,6 +645,11 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
   });
   if (executor) markExecutorClient(client);
   markClientBase(client, baseUrl);
+  // Page walks (SPEC §13 "Page walks"): a client with a store or an app
+  // executor walks; the SDK store stages, and an executor that implements
+  // both staging calls does.
+  const walkStaging = executor ? stagingOf(executor) : etagStore?.staging;
+  if (executor || etagStore) registerPageWalks(client, walkStaging ? { staging: walkStaging } : {});
 
   // Apply middleware in order: auth, lifecycle, cache.
   // onRequest runs in this order; onResponse and onError run in reverse, so the
@@ -795,7 +807,7 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
     value: <T>(
       readPage: (continuation: string | undefined, options: RequestOptions) => Promise<Page<T>>,
       observeOptions?: RequestOptions,
-    ) => observePages(readPage, observeOptions, executor !== undefined || enableCache, maxPages ?? DEFAULT_MAX_PAGES),
+    ) => observePages(readPage, observeOptions, executor !== undefined || enableCache, maxPages ?? DEFAULT_MAX_PAGES, walkStaging),
     writable: false,
     enumerable: false,
   });
@@ -985,10 +997,12 @@ async function executeOnce(
   // Inside an observe network pass the executor gets a signal of its own, so
   // a client it calls with these options is not counted toward the pass.
   const signal = untalliedSignal(options?.signal);
-  const callOptions = method !== "GET" && options?.values !== undefined && CACHE_POLICY in options.values
+  const policied = method !== "GET" && options?.values !== undefined && CACHE_POLICY in options.values
     && options.values[CACHE_POLICY] !== "default"
     ? withCachePolicyValue(options, CACHE_POLICY, "default")
     : options ?? EMPTY_OPTIONS;
+  // A page walk rides a walk's networked GETs alone (SPEC §13 "Page walks").
+  const callOptions = method !== "GET" || policyOf(options) === "cache-only" ? withoutPageWalk(policied)! : policied;
   const body = await executorBody(prepared, headers);
   const executorRequest: ExecutorRequest = {
     operation,
@@ -1049,7 +1063,8 @@ async function executeOnce(
   // GET answered 2xx only: observe's tally counts every GET execute, and the
   // hooks report a revalidation as fromCache.
   const revalidated = method === "GET" && response.ok && isNotModified(response);
-  if (method === "GET") noteRevalidation(options, revalidated);
+  // And a cache-only answer's walk tag, read on a GET answered 2xx only.
+  if (method === "GET") noteRevalidation(options, revalidated, response.ok ? walkTagOf(response) : undefined);
   if (revalidated && hooks === "begin") lifecycle.noteFromCache(request);
   if (hooks === "both") lifecycle.finalize(request, method, url, { statusCode: response.status, fromCache: revalidated });
   return response;
@@ -1268,7 +1283,19 @@ interface CacheEntry {
   totalCount: string | null;
   /** The response's final URL, which a walk resolves the page's relative links against. */
   url: string;
+  /**
+   * The tag of the page walk whose request stored or last refreshed it (SPEC
+   * §13 "Page walks"); undefined when that request carried none.
+   */
+  walkTag?: string;
+  /** The begin-order stamp of the staged walk that wrote it, if one did. */
+  walkStamp?: number;
 }
+
+/** How many walks the store holds at once; beginning one more forgets the oldest. */
+const MAX_HELD_WALKS = 16;
+/** How many finished or forgotten walk ids the store remembers, so a late answer under one is dropped. */
+const MAX_CLOSED_WALKS = 256;
 
 const MAX_CACHE_ENTRIES = 1000;
 
@@ -1291,6 +1318,8 @@ interface ETagStore {
    * match. `original` is the Request the middleware saw.
    */
   rekey(original: Request, attempt: Request): Promise<void>;
+  /** The store's page-walk staging (SPEC §13 "Page walks"): it always stages. */
+  staging: PageWalkStaging;
 }
 
 /**
@@ -1311,6 +1340,74 @@ function createETagStore(credentialHeaders: ReadonlySet<string>): ETagStore {
 
   // Responses the store itself gave to a cache-only read: not settled again.
   const answered = new WeakSet<Response>();
+
+  // Page walks (SPEC §13 "Page walks"). Walks begun here and not yet
+  // finished, in begin order, each holding the entries its requests stored,
+  // unseen by any read until it commits.
+  const held = new Map<string, { stamp: number; writes: Map<string, CacheEntry> }>();
+  // Walk ids finished, abandoned or forgotten here: a write that lands under
+  // one afterwards (an answer after return()) is dropped, never written through.
+  const closed = new Set<string>();
+  let stamps = 0;
+  const close = (id: string): void => {
+    held.delete(id);
+    closed.add(id);
+    if (closed.size > MAX_CLOSED_WALKS) closed.delete(closed.values().next().value!);
+  };
+
+  /** Stores `entry` live, as the newest, evicting the oldest when full. */
+  const put = (key: string, entry: CacheEntry): void => {
+    cache.delete(key);
+    if (cache.size >= MAX_CACHE_ENTRIES) {
+      const oldest = cache.keys().next().value;
+      if (oldest !== undefined) cache.delete(oldest);
+    }
+    cache.set(key, entry);
+  };
+
+  /**
+   * Stores what a request stored or refreshed: tagged with its walk, and held
+   * when that walk was begun here; untagged when it carried none.
+   */
+  const write = (key: string, entry: CacheEntry, walk: PageWalk | undefined): void => {
+    if (!walk) return put(key, { ...entry, walkTag: undefined, walkStamp: undefined });
+    const holding = held.get(walk.id);
+    if (holding) {
+      holding.writes.set(key, { ...entry, walkTag: walk.tag, walkStamp: holding.stamp });
+      // Bounded: a walk that outgrows the store is forgotten, and its commit writes nothing.
+      if (holding.writes.size > MAX_CACHE_ENTRIES) close(walk.id);
+      return;
+    }
+    if (closed.has(walk.id)) return;
+    // A walk never begun here (an executor wrapped by one that does not
+    // forward the calls): stored at once, tagged.
+    put(key, { ...entry, walkTag: walk.tag, walkStamp: undefined });
+  };
+
+  /** A removal is never held: it applies now, and no held walk can bring the entry back. */
+  const remove = (key: string): void => {
+    cache.delete(key);
+    for (const holding of held.values()) holding.writes.delete(key);
+  };
+
+  const staging: PageWalkStaging = {
+    beginWalk(id) {
+      if (held.has(id) || closed.has(id)) return;
+      held.set(id, { stamp: ++stamps, writes: new Map() });
+      if (held.size > MAX_HELD_WALKS) close(held.keys().next().value!);
+    },
+    finishWalk(id, commit) {
+      const holding = held.get(id);
+      close(id);
+      if (!holding || !commit) return;
+      for (const [key, entry] of holding.writes) {
+        // Begin order, not finish order: an entry a later-begun walk wrote stands.
+        const live = cache.get(key);
+        if (live?.walkStamp !== undefined && live.walkStamp > holding.stamp) continue;
+        put(key, entry);
+      }
+    },
+  };
 
   // Identity hashes, bounded: LRU-like eviction removes the oldest when full.
   const MAX_IDENTITY_HASH_ENTRIES = 100;
@@ -1381,7 +1478,14 @@ function createETagStore(credentialHeaders: ReadonlySet<string>): ETagStore {
   // `entry` is the one whose validator the request carried, or undefined when
   // it carried none: a 304 to a request sent without the store's validator is
   // not the store's to answer, even if an entry was stored meanwhile.
-  const settle = async (key: string, entry: CacheEntry | undefined, response: Response, url: string): Promise<Response> => {
+  const settle = async (
+    key: string,
+    entry: CacheEntry | undefined,
+    response: Response,
+    url: string,
+    options: RequestOptions | undefined,
+  ): Promise<Response> => {
+    const walk = walkIn(options?.values);
     if (response.status === 304 && entry) {
       // A 304 that changed the ETag, Link, X-Total-Count or final URL is stored back, so
       // a later 304 restores the latest continuation, not the first 200's;
@@ -1393,33 +1497,34 @@ function createETagStore(credentialHeaders: ReadonlySet<string>): ETagStore {
       // Its final URL goes with its Link: a stored relative Link resolves
       // against the URL that answered with it.
       const finalUrl = response.url || entry.url;
-      if (
-        cache.get(key) === entry &&
-        (etag !== entry.etag || link !== entry.link || totalCount !== entry.totalCount || finalUrl !== entry.url)
-      ) {
-        cache.set(key, { ...entry, etag, link, totalCount, url: finalUrl });
+      // A 304 under a walk retags the entry, even when nothing else changed;
+      // one outside a walk that changed what the entry answers with stores it
+      // back untagged (SPEC §13 "Page walks").
+      const changed = etag !== entry.etag || link !== entry.link || totalCount !== entry.totalCount || finalUrl !== entry.url;
+      // A held walk keeps its page whatever was stored meanwhile (its commit
+      // settles which stands), unless the entry was removed: that is what the
+      // server refused. Any other 304 is stored only over the entry it
+      // revalidated, never over a newer one.
+      const live = cache.get(key);
+      if (live && ((walk && held.has(walk.id)) || (live === entry && (changed || walk)))) {
+        write(key, { ...entry, etag, link, totalCount, url: finalUrl }, walk);
       }
       return stored(entry, response);
     }
     if (EVICTING_STATUSES.has(response.status)) {
-      cache.delete(key);
+      remove(key);
       return response;
     }
     const etag = response.ok ? response.headers.get("ETag") : null;
     if (etag) {
       const body = await response.clone().text();
-      cache.delete(key);
-      if (cache.size >= MAX_CACHE_ENTRIES) {
-        const oldest = cache.keys().next().value;
-        if (oldest !== undefined) cache.delete(oldest);
-      }
-      cache.set(key, {
+      write(key, {
         etag,
         body,
         link: response.headers.get("Link"),
         totalCount: response.headers.get("X-Total-Count"),
         url: response.url || url,
-      });
+      }, walk);
     }
     return response;
   };
@@ -1455,6 +1560,7 @@ function createETagStore(credentialHeaders: ReadonlySet<string>): ETagStore {
           options?.signal?.throwIfAborted();
           const response = miss();
           answered.add(response);
+          noteRevalidation(options, false);
           return response;
         }
         // cache-only is answered from the store or is a miss, with no send.
@@ -1463,6 +1569,8 @@ function createETagStore(credentialHeaders: ReadonlySet<string>): ETagStore {
           options?.signal?.throwIfAborted();
           const response = entry ? stored(entry) : miss();
           answered.add(response);
+          // Its walk tag, for observePages' cache pass.
+          noteRevalidation(options, false, entry?.walkTag);
           return response;
         }
         return undefined;
@@ -1499,7 +1607,7 @@ function createETagStore(credentialHeaders: ReadonlySet<string>): ETagStore {
         chosen = { key, entry: candidate && sentValidator === candidate.etag ? candidate : undefined };
       }
       noteRevalidation(options, response.status === 304 && chosen.entry !== undefined);
-      return settle(chosen.key, chosen.entry, response, request.url);
+      return settle(chosen.key, chosen.entry, response, request.url, options);
     },
   };
 
@@ -1510,6 +1618,7 @@ function createETagStore(credentialHeaders: ReadonlySet<string>): ETagStore {
       if (stepsAside(options)) {
         if (policyOf(options) === "cache-only") {
           options?.signal?.throwIfAborted();
+          noteRevalidation(options, false);
           return miss();
         }
         const response = await send(request);
@@ -1520,12 +1629,13 @@ function createETagStore(credentialHeaders: ReadonlySet<string>): ETagStore {
       const entry = cache.get(key);
       if (policyOf(options) === "cache-only") {
         options?.signal?.throwIfAborted();
+        noteRevalidation(options, false, entry?.walkTag);
         return entry ? stored(entry) : miss();
       }
       if (entry) request.headers.set("If-None-Match", entry.etag);
       const response = await send(request);
       noteRevalidation(options, response.status === 304 && entry !== undefined);
-      return settle(key, entry, response, request.url);
+      return settle(key, entry, response, request.url, options);
     },
     async rekey(original, attempt) {
       if (original.method !== "GET" || aside.has(original) || !pending.has(original)) return;
@@ -1535,6 +1645,7 @@ function createETagStore(credentialHeaders: ReadonlySet<string>): ETagStore {
       else attempt.headers.delete("If-None-Match");
       pending.set(original, { key, entry });
     },
+    staging,
   };
 }
 

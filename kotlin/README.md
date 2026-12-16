@@ -1134,6 +1134,31 @@ client.observe { options -> account.projects.list(requestOptions = options) }
     .collect { (projects, source) -> render(projects, stale = source == ObservedSource.Cache) }
 ```
 
+#### Page walks
+
+`client.observePages { continuation, options -> … }` emits cached pages only while they prove they
+came from one read. Its network pass, and a `list()` that reads every page (no `page`, no `maxItems`,
+not `CacheOnly`), is a page walk: each page's request carries a `PageWalk` (a fresh `id`, the `page`
+number, and `tag`, `"id/page"`) under `PageWalk.Key` in `request.requestOptions`. The SDK sets it and
+removes any a caller set elsewhere.
+
+- **Tag.** Store `PageWalk.tag` with what that request stores or refreshes, a bare 304 included; a
+  200 to a request with no walk clears it, and so does a 304 to one that changes the entry's `ETag`,
+  `Link`, `X-Total-Count` or URL. Answer a `CacheOnly` read with the stored tag:
+  `ExecutorResponse(status, headers, body, walkTag = tag)`. The cache pass then keeps page k only
+  while its tag is the same walk's `"W/k"`, and a failed walk shows the newest read's pages up to the
+  first one it didn't rewrite.
+- **Stage (optional).** Implement `PageWalkStaging` beside `RequestExecutor`
+  (`suspend fun beginWalk(id: String)`, `suspend fun finishWalk(id: String, commit: Boolean)`): hold a
+  begun walk's writes unseen until `finishWalk`, write them on `commit = true` (unless a walk begun
+  later already wrote the entry), drop them on `false`; apply a 401, 403, 404 or 410 removal at once,
+  to the held writes too. The SDK calls `finishWalk` exactly once per `beginWalk`, cancellation
+  included, and ignores anything either throws. A failed walk then leaves the last whole one cached.
+
+Until your executor returns `walkTag`, a cache emission holds the first page alone: nothing proves a
+second stored page came from the same read as the first. `DefaultExecutor` has no store and does
+neither.
+
 ### Checking an executor
 
 `com.basecamp.sdk.testing.ExecutorConformance` (JVM) runs a test-framework-free suite against your
@@ -1149,6 +1174,8 @@ other than GET or HEAD), a cache-only miss, revalidation (a resource answered 20
 through a 503 and a 500 (a cache-only read that hit before the error must hit after it with the same
 body, byte for byte, and one that missed must miss), a download's hop 1 answered by a 302 coming back as the redirect
 or the file on every read (never the 302's empty body stored as a 200), a streamed body, cancellation,
+page walks (a `walkTag` returned is the last storing request's; a `PageWalkStaging` executor holds,
+drops and commits walks by begin order, and keeps a 404's removal; one that does neither passes),
 and errors passed through (a client on an executor the suite supplies, throwing a type of the suite's
 own, surfaces that same instance: this checks the SDK you link, not your executor).
 

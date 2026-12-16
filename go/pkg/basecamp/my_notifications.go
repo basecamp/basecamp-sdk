@@ -425,6 +425,42 @@ func (s *MyNotificationsService) Disable(ctx context.Context) (result *Notificat
 	return &settings, nil
 }
 
+// Snooze turns the current user's notifications off for the given number of
+// seconds, replacing an earlier snooze or a choice to turn them off, and returns
+// the settings, whose State is NotificationSettingsStateSnoozed and whose
+// RefreshAt is when the snooze ends. Zero or a negative number ends a snooze or
+// an off by choice instead, as Enable does. Repeating it restarts the snooze, so it ends that
+// much later.
+func (s *MyNotificationsService) Snooze(ctx context.Context, seconds int32) (result *NotificationSettings, err error) {
+	op := OperationInfo{
+		Service: "MyNotifications", Operation: "Snooze",
+		ResourceType: "notification", IsMutation: true,
+	}
+	if gater, ok := s.client.parent.hooks.(GatingHooks); ok {
+		if ctx, err = gater.OnOperationGate(ctx, op); err != nil {
+			return
+		}
+	}
+	start := time.Now()
+	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
+	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
+
+	resp, err := s.client.parent.gen.SnoozeMyNotificationsWithResponse(ctx, s.client.accountID, generated.SnoozeMyNotificationsJSONRequestBody{Duration: seconds})
+	if err != nil {
+		return nil, err
+	}
+	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
+		return nil, err
+	}
+	if resp.JSON200 == nil {
+		err = fmt.Errorf("unexpected empty response")
+		return nil, err
+	}
+
+	settings := notificationSettingsFromGenerated(*resp.JSON200)
+	return &settings, nil
+}
+
 // BubbleUps returns the current user's current and scheduled bubble-ups.
 // Current bubble-ups come first (ordered by most recently bubbled up), then
 // scheduled bubble-ups (ordered by scheduled time). The list is paginated at

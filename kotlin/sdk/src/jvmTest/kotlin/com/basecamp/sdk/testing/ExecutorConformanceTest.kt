@@ -911,9 +911,10 @@ class ExecutorConformanceTest {
     fun errorsPassThroughRunsAfterCancellationAndPassesWhateverTheAppsExecutorDoes() {
         // The case checks the SDK side of the seam on an executor the suite
         // supplies: an app executor that breaks other cases does not fail it.
+        // Last, after cancellation and the page-walk cases (SPEC §13's order).
         assertEquals(
-            ExecutorConformance.cases.indexOf("cancellation") + 1,
-            ExecutorConformance.cases.indexOf("errors-pass-through"),
+            listOf("cancellation", "page-walk-tag", "page-walk-staging", "errors-pass-through"),
+            ExecutorConformance.cases.takeLast(4),
         )
         val report = run { baseUrl ->
             val inner = default(baseUrl)
@@ -924,6 +925,105 @@ class ExecutorConformanceTest {
         }
         val case = report.results.single { it.name == "errors-pass-through" }
         assertTrue(case.passed, report.toString())
+    }
+
+    // -- page-walk-tag, page-walk-staging (SPEC §13 "Page walks") --
+
+    @Test
+    fun theDefaultExecutorPassesThePageWalkCasesByKeepingNoTagsAndNotStaging() {
+        val report = run { baseUrl -> default(baseUrl) }
+        assertTrue(passed(report, "page-walk-tag"), report.toString())
+        assertEquals("every cache-only read missed (keeps no tags)", detail(report, "page-walk-tag"))
+        assertEquals("does not stage (not PageWalkStaging)", detail(report, "page-walk-staging"))
+    }
+
+    @Test
+    fun aTaggingExecutorPassesThePageWalkCases() {
+        val report = run { baseUrl -> com.basecamp.sdk.TaggingStore(send = default(baseUrl)::execute) }
+        assertTrue(passed(report, "page-walk-tag"), report.toString())
+        assertTrue(detail(report, "page-walk-tag").startsWith("every walk tag returned"), report.toString())
+        assertTrue(passed(report, "page-walk-staging"), report.toString())
+    }
+
+    @Test
+    fun aStagingExecutorPassesThePageWalkCases() {
+        val report = run { baseUrl -> com.basecamp.sdk.StagingStore(send = default(baseUrl)::execute) }
+        assertTrue(passed(report, "page-walk-tag"), report.toString())
+        assertTrue(passed(report, "page-walk-staging"), report.toString())
+        assertEquals(
+            "held a begun walk unseen, dropped an abandoned one, kept the later-begun of two, and kept a 404's removal through a commit",
+            detail(report, "page-walk-staging"),
+        )
+    }
+
+    @Test
+    fun aStagingExecutorThatKeepsNoTagsPassesThePageWalkCases() {
+        val report = run { baseUrl ->
+            val store = com.basecamp.sdk.StagingStore(send = default(baseUrl)::execute)
+            object : RequestExecutor, com.basecamp.sdk.PageWalkStaging by store {
+                override suspend fun execute(request: ExecutorRequest): ExecutorResponse =
+                    store.execute(request).let { ExecutorResponse(it.status, it.headers, it.body, it.url, it.notModified) }
+            }
+        }
+        assertTrue(passed(report, "page-walk-tag"), report.toString())
+        assertTrue(passed(report, "page-walk-staging"), report.toString())
+    }
+
+    @Test
+    fun anExecutorThatKeepsTheOldTagThroughA304IsCaught() {
+        val report = run { baseUrl -> com.basecamp.sdk.TaggingStore(retags = false, send = default(baseUrl)::execute) }
+        assertFalse(passed(report, "page-walk-tag"), report.toString())
+        assertTrue(detail(report, "page-walk-tag").startsWith("a 304 under walk B: the cache-only read returned walk tag conformance-a-"), report.toString())
+    }
+
+    @Test
+    fun anExecutorThatKeepsAWalksTagThroughAnUnwalked200IsCaught() {
+        val report = run { baseUrl ->
+            val store = com.basecamp.sdk.TaggingStore(send = default(baseUrl)::execute)
+            var lastTag: String? = null
+            RequestExecutor { request ->
+                store.execute(request).let { response ->
+                    if (response.walkTag != null) lastTag = response.walkTag
+                    if (response.walkTag == null && cacheOnly(request) && response.status == 200) {
+                        ExecutorResponse(response.status, response.headers, response.body, walkTag = lastTag)
+                    } else {
+                        response
+                    }
+                }
+            }
+        }
+        assertFalse(passed(report, "page-walk-tag"), report.toString())
+        assertTrue(detail(report, "page-walk-tag").startsWith("a 200 under no walk:"), report.toString())
+    }
+
+    @Test
+    fun aStagingExecutorThatCommitsInFinishOrderIsCaught() {
+        val report = run { baseUrl ->
+            com.basecamp.sdk.StagingStore(com.basecamp.sdk.StagingStore.Mode.CommitsInFinishOrder, send = default(baseUrl)::execute)
+        }
+        assertEquals(setOf("page-walk-staging"), failed(report) intersect setOf("page-walk-tag", "page-walk-staging"), report.toString())
+        assertTrue(detail(report, "page-walk-staging").startsWith("two overlapping walks committed later-begun first:"), report.toString())
+    }
+
+    @Test
+    fun aStagingExecutorThatBringsBackA404dEntryIsCaught() {
+        val report = run { baseUrl ->
+            com.basecamp.sdk.StagingStore(com.basecamp.sdk.StagingStore.Mode.Resurrects, send = default(baseUrl)::execute)
+        }
+        assertEquals(
+            "a walk that stored the entry before its 404 brought it back when it committed",
+            detail(report, "page-walk-staging"),
+            report.toString(),
+        )
+    }
+
+    @Test
+    fun aStagingExecutorThatShowsABegunWalksWritesIsCaught() {
+        val report = run { baseUrl ->
+            com.basecamp.sdk.StagingStore(com.basecamp.sdk.StagingStore.Mode.WritesThrough, send = default(baseUrl)::execute)
+        }
+        assertTrue(detail(report, "page-walk-staging").startsWith("a begun walk's 200 before it finishes:"), report.toString())
+        assertFalse(passed(report, "page-walk-staging"))
     }
 
     @Test

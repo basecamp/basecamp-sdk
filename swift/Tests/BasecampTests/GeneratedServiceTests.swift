@@ -370,6 +370,50 @@ final class GeneratedServiceTests: XCTestCase {
         XCTAssertTrue(req.url!.absoluteString.contains("name=photo.png"))
     }
 
+    private func createAttachment(answering fixture: String) async throws -> CreateAttachmentResponseContent {
+        var root = URL(fileURLWithPath: #filePath)
+        for _ in 0..<4 { root.deleteLastPathComponent() }
+        let answer = try Data(contentsOf: root.appendingPathComponent("spec/fixtures/attachments/\(fixture)"))
+        let account = makeTestAccountClient(transport: MockTransport(statusCode: 201, data: answer))
+        return try await account.attachments.create(data: Data([1]), contentType: "image/png", name: "company-logo.png")
+    }
+
+    func testCreateAttachmentReturnsTheWholeAttachment() async throws {
+        let logo = try await createAttachment(answering: "create_full.json")
+
+        XCTAssertEqual(logo.id, 1046628515)
+        XCTAssertNotNil(logo.sgid)
+        XCTAssertEqual(logo.sgid, logo.attachableSgid)
+        XCTAssertEqual(logo.key, "c0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ff")
+        XCTAssertEqual(logo.contentType, "image/png")
+        XCTAssertEqual(logo.byteSize, 1281)
+        XCTAssertEqual(logo.previewable, true)
+        XCTAssertNil(logo.processingPreview)
+        XCTAssertEqual(logo.width, 164, "spelled 164.0 on the wire")
+        XCTAssertEqual(logo.height, 39)
+        XCTAssertNil(logo.caption)
+        XCTAssertEqual(
+            logo.previewUrl,
+            "https://preview.3.basecamp.com/195539477/blobs/c0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ff/previews/full")
+    }
+
+    func testCreateAttachmentWhileItsPreviewIsBeingMade() async throws {
+        let video = try await createAttachment(answering: "create_processing.json")
+
+        XCTAssertEqual(video.processingPreview, true)
+        XCTAssertNil(video.width)
+        XCTAssertNil(video.height)
+    }
+
+    /// The answer before BC3 #15097.
+    func testCreateAttachmentWithAttachableSgidAlone() async throws {
+        let sparse = try await createAttachment(answering: "create.json")
+
+        XCTAssertNotNil(sparse.attachableSgid)
+        XCTAssertNil(sparse.sgid)
+        XCTAssertNil(sparse.previewable)
+    }
+
     // MARK: - HTTP error through generated service
 
     func testGeneratedServicePropagatesHTTPError() async throws {

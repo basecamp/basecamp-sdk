@@ -9,6 +9,7 @@ import {
   CACHE_POLICY,
   createBasecampClient,
   markNotModified,
+  markWalkTag,
   type BasecampClient,
   type ExecutorRequest,
   type ObservedPages,
@@ -62,7 +63,8 @@ describe("observePages under an app executor", () => {
         const policy = r.requestOptions.values?.[CACHE_POLICY];
         seen.push({ url: r.url, policy });
         if (policy === "cache-only") {
-          return isPage2(r.url) ? new Response(null, { status: 504 }) : json([project(1)], next(2));
+          // Page 1 was stored by walk w, so the cache pass goes on to page 2 (SPEC "Page walks").
+          return isPage2(r.url) ? new Response(null, { status: 504 }) : markWalkTag(json([project(1)], next(2)), "w/1");
         }
         return isPage2(r.url) ? json([project(2), project(3)]) : json([project(1)], next(2));
       },
@@ -78,11 +80,14 @@ describe("observePages under an app executor", () => {
     expect(seen.map((s) => s.policy)).toEqual(["cache-only", "cache-only", "network-only", "network-only"]);
   });
 
-  it("marks a cached list complete when every page hit", async () => {
+  it("marks a cached list complete when every page hit, stored by one walk", async () => {
     const client = createBasecampClient({
       accountId: "999",
       baseUrl: API,
-      executor: async (r) => (isPage2(r.url) ? json([project(2)]) : json([project(1)], next(2))),
+      executor: async (r) => {
+        const page = isPage2(r.url) ? json([project(2)]) : json([project(1)], next(2));
+        return r.requestOptions.values?.[CACHE_POLICY] === "cache-only" ? markWalkTag(page, isPage2(r.url) ? "w/2" : "w/1") : page;
+      },
     });
 
     const { emitted } = await collect(pagesOf(client));
@@ -190,13 +195,16 @@ describe("observePages on the default stack", () => {
   });
 
   it("stops a cache pass whose stored links cycle at the client's page cap", async () => {
+    // A store answering one URL with the tag a page walk needs at every step
+    // (no real store can: it keeps one tag per URL), so only the cap stops it.
+    let cached = 0;
     const client = createBasecampClient({
       accountId: "999",
       baseUrl: API,
       maxPages: 3,
       executor: async (r) =>
         r.requestOptions.values?.[CACHE_POLICY] === "cache-only"
-          ? json([project(1)], next(2))
+          ? markWalkTag(json([project(1)], next(2)), `w/${++cached}`)
           : json([project(1)]),
     });
 
@@ -247,10 +255,26 @@ describe("observePages' notModified (SPEC section 13 \"Revalidated responses\")"
       baseUrl: API,
       executor: async (r) => {
         const page = isPage2(r.url) ? json([project(2)]) : json([project(1)], next(2));
-        return r.requestOptions.values?.[CACHE_POLICY] === "cache-only" ? page : markNotModified(page);
+        return r.requestOptions.values?.[CACHE_POLICY] === "cache-only"
+          ? markWalkTag(page, isPage2(r.url) ? "w/2" : "w/1")
+          : markNotModified(page);
       },
     });
     expect(await flags(pagesOf(client))).toEqual([["cache", false], ["network", true]]);
+  });
+
+  it("under an app executor: false when the cache emission held fewer pages than the walk, every page flagged", async () => {
+    // Untagged pages: the cache emission is page 1 alone, so the network's two
+    // pages are not what the app was shown, however revalidated.
+    const client = createBasecampClient({
+      accountId: "999",
+      baseUrl: API,
+      executor: async (r) => {
+        const page = isPage2(r.url) ? json([project(2)]) : json([project(1)], next(2));
+        return r.requestOptions.values?.[CACHE_POLICY] === "cache-only" ? page : markNotModified(page);
+      },
+    });
+    expect(await flags(pagesOf(client))).toEqual([["cache", false], ["network", false]]);
   });
 
   it("under an app executor: one fresh page makes it false", async () => {

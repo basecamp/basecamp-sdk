@@ -1293,9 +1293,57 @@ type CreateAnswerResponseContent = QuestionAnswer
 // CreateAttachmentInputPayload defines model for CreateAttachmentInputPayload.
 type CreateAttachmentInputPayload = string
 
-// CreateAttachmentResponseContent defines model for CreateAttachmentResponseContent.
+// CreateAttachmentResponseContent The uploaded attachment. Only `attachable_sgid` is sure to be sent: Basecamp
+// sent nothing else from the API host before BC3 #15097, so the rest are
+// optional.
 type CreateAttachmentResponseContent struct {
+	// AttachableSgid Signed global ID for embedding the file in rich text.
 	AttachableSgid *string `json:"attachable_sgid,omitempty"`
+
+	// ByteSize Size of the file in bytes.
+	ByteSize *int64 `json:"byte_size,omitempty"`
+
+	// Caption The caption written under the file. Null on a new upload, which has none.
+	Caption     *string `json:"caption,omitempty"`
+	ContentType *string `json:"content_type,omitempty"`
+
+	// DownloadUrl URL of the uploaded file.
+	DownloadUrl *string `json:"download_url,omitempty"`
+	Filename    *string `json:"filename,omitempty"`
+
+	// Height Pixel height. Null when Basecamp doesn't know it; see `width`.
+	Height *types.FlexInt `json:"height,omitempty"`
+
+	// Id The attachment's id.
+	Id *int64 `json:"id,omitempty"`
+
+	// Key Basecamp's storage key for the file, the one its preview and download URLs
+	// are built from.
+	Key *string `json:"key,omitempty"`
+
+	// PreviewUrl URL of a full-size preview image of the file.
+	PreviewUrl *string `json:"preview_url,omitempty"`
+
+	// Previewable Whether Basecamp shows the file as a preview image.
+	Previewable *bool `json:"previewable,omitempty"`
+
+	// ProcessingPreview True while Basecamp is still making the preview, so the preview and
+	// thumbnail URLs may not show the file yet. Absent otherwise.
+	ProcessingPreview *bool `json:"processing_preview,omitempty"`
+
+	// Sgid Signed global ID for embedding the file in rich text. Same value as
+	// `attachable_sgid`.
+	Sgid *string `json:"sgid,omitempty"`
+
+	// StatusUrl URL to poll for whether the preview is still being made.
+	StatusUrl *string `json:"status_url,omitempty"`
+
+	// ThumbnailUrl URL of a thumbnail image of the file, sized for a card.
+	ThumbnailUrl *string `json:"thumbnail_url,omitempty"`
+
+	// Width Pixel width. Null when Basecamp doesn't know it, and may be float-spelled
+	// (`1024.0`); see `RichTextAttachment.width`.
+	Width *types.FlexInt `json:"width,omitempty"`
 }
 
 // CreateBookmarkResponseContent A personal bookmark: the current user's link to a single recording.
@@ -5868,6 +5916,15 @@ type SetClientVisibilityRequestContent struct {
 // SetClientVisibilityResponseContent defines model for SetClientVisibilityResponseContent.
 type SetClientVisibilityResponseContent = Recording
 
+// SnoozeMyNotificationsRequestContent defines model for SnoozeMyNotificationsRequestContent.
+type SnoozeMyNotificationsRequestContent struct {
+	// Duration How long to snooze for, in seconds.
+	Duration int32 `json:"duration"`
+}
+
+// SnoozeMyNotificationsResponseContent The current user's notification settings.
+type SnoozeMyNotificationsResponseContent = NotificationSettings
+
 // SpotlightRecordingResponseContent defines model for SpotlightRecordingResponseContent.
 type SpotlightRecordingResponseContent = Recording
 
@@ -8831,6 +8888,9 @@ type UpdateMyNoteJSONRequestBody = UpdateMyNoteRequestContent
 // UpdateMyNotificationSettingsJSONRequestBody defines body for UpdateMyNotificationSettings for application/json ContentType.
 type UpdateMyNotificationSettingsJSONRequestBody = UpdateMyNotificationSettingsRequestContent
 
+// SnoozeMyNotificationsJSONRequestBody defines body for SnoozeMyNotifications for application/json ContentType.
+type SnoozeMyNotificationsJSONRequestBody = SnoozeMyNotificationsRequestContent
+
 // UpdateMyPreferencesJSONRequestBody defines body for UpdateMyPreferences for application/json ContentType.
 type UpdateMyPreferencesJSONRequestBody = UpdateMyPreferencesRequestContent
 
@@ -10279,6 +10339,11 @@ type ClientInterface interface {
 	UpdateMyNotificationSettingsWithBody(ctx context.Context, accountId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	UpdateMyNotificationSettings(ctx context.Context, accountId string, body UpdateMyNotificationSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SnoozeMyNotificationsWithBody request with any body
+	SnoozeMyNotificationsWithBody(ctx context.Context, accountId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	SnoozeMyNotifications(ctx context.Context, accountId string, body SnoozeMyNotificationsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetMyPreferences request
 	GetMyPreferences(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -13303,6 +13368,24 @@ func (c *Client) UpdateMyNotificationSettings(ctx context.Context, accountId str
 	return c.doWithRetry(ctx, func() (*http.Request, error) {
 		return NewUpdateMyNotificationSettingsRequest(c.Server, accountId, body)
 	}, true, "UpdateMyNotificationSettings", reqEditors...)
+
+}
+
+// SnoozeMyNotificationsWithBody is marked as idempotent and will be retried on transient failures.
+
+func (c *Client) SnoozeMyNotificationsWithBody(ctx context.Context, accountId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewSnoozeMyNotificationsRequestWithBody(c.Server, accountId, contentType, body)
+	}, true, "SnoozeMyNotifications", reqEditors...)
+
+}
+
+func (c *Client) SnoozeMyNotifications(ctx context.Context, accountId string, body SnoozeMyNotificationsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+
+	return c.doWithRetry(ctx, func() (*http.Request, error) {
+		return NewSnoozeMyNotificationsRequest(c.Server, accountId, body)
+	}, true, "SnoozeMyNotifications", reqEditors...)
 
 }
 
@@ -24400,6 +24483,53 @@ func NewUpdateMyNotificationSettingsRequestWithBody(server string, accountId str
 	return req, nil
 }
 
+// NewSnoozeMyNotificationsRequest calls the generic SnoozeMyNotifications builder with application/json body
+func NewSnoozeMyNotificationsRequest(server string, accountId string, body SnoozeMyNotificationsJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSnoozeMyNotificationsRequestWithBody(server, accountId, "application/json", bodyReader)
+}
+
+// NewSnoozeMyNotificationsRequestWithBody generates requests for SnoozeMyNotifications with any type of body
+func NewSnoozeMyNotificationsRequestWithBody(server string, accountId string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "accountId", runtime.ParamLocationPath, accountId)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/%s/my/notifications/snooze.json", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("PUT", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewGetMyPreferencesRequest generates requests for GetMyPreferences
 func NewGetMyPreferencesRequest(server string, accountId string) (*http.Request, error) {
 	var err error
@@ -34933,6 +35063,7 @@ var operationMetadata = map[string]OperationMetadata{
 	"GetMyNotificationSettings":          {Idempotent: true, HasSensitiveParams: false},
 	"EnableMyNotifications":              {Idempotent: true, HasSensitiveParams: false},
 	"UpdateMyNotificationSettings":       {Idempotent: true, HasSensitiveParams: false},
+	"SnoozeMyNotifications":              {Idempotent: true, HasSensitiveParams: false},
 	"GetMyPreferences":                   {Idempotent: true, HasSensitiveParams: false},
 	"UpdateMyPreferences":                {Idempotent: true, HasSensitiveParams: false},
 	"PrioritizeAssignment":               {Idempotent: true, HasSensitiveParams: false},
@@ -35280,6 +35411,7 @@ var operationRetryMax = map[string]int{
 	"GetMyNotificationSettings":          3,
 	"EnableMyNotifications":              3,
 	"UpdateMyNotificationSettings":       3,
+	"SnoozeMyNotifications":              3,
 	"GetMyPreferences":                   3,
 	"UpdateMyPreferences":                2,
 	"PrioritizeAssignment":               3,
@@ -35625,6 +35757,7 @@ var operationRetryOn = map[string][]int{
 	"GetMyNotificationSettings":          {429, 503},
 	"EnableMyNotifications":              {429, 503},
 	"UpdateMyNotificationSettings":       {429, 503},
+	"SnoozeMyNotifications":              {429, 503},
 	"GetMyPreferences":                   {429, 503},
 	"UpdateMyPreferences":                {429, 503},
 	"PrioritizeAssignment":               {429, 503},
@@ -35972,6 +36105,7 @@ var operationRetryDelay = map[string]struct {
 	"GetMyNotificationSettings":          {baseDelayMs: 1000, backoff: "exponential"},
 	"EnableMyNotifications":              {baseDelayMs: 1000, backoff: "exponential"},
 	"UpdateMyNotificationSettings":       {baseDelayMs: 1000, backoff: "exponential"},
+	"SnoozeMyNotifications":              {baseDelayMs: 1000, backoff: "exponential"},
 	"GetMyPreferences":                   {baseDelayMs: 1000, backoff: "exponential"},
 	"UpdateMyPreferences":                {baseDelayMs: 1000, backoff: "exponential"},
 	"PrioritizeAssignment":               {baseDelayMs: 1000, backoff: "exponential"},
@@ -38161,6 +38295,11 @@ type ClientWithResponsesInterface interface {
 	UpdateMyNotificationSettingsWithBodyWithResponse(ctx context.Context, accountId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateMyNotificationSettingsResponse, error)
 
 	UpdateMyNotificationSettingsWithResponse(ctx context.Context, accountId string, body UpdateMyNotificationSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateMyNotificationSettingsResponse, error)
+
+	// SnoozeMyNotificationsWithBodyWithResponse request with any body
+	SnoozeMyNotificationsWithBodyWithResponse(ctx context.Context, accountId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SnoozeMyNotificationsResponse, error)
+
+	SnoozeMyNotificationsWithResponse(ctx context.Context, accountId string, body SnoozeMyNotificationsJSONRequestBody, reqEditors ...RequestEditorFn) (*SnoozeMyNotificationsResponse, error)
 
 	// GetMyPreferencesWithResponse request
 	GetMyPreferencesWithResponse(ctx context.Context, accountId string, reqEditors ...RequestEditorFn) (*GetMyPreferencesResponse, error)
@@ -44270,6 +44409,40 @@ func (r UpdateMyNotificationSettingsResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r UpdateMyNotificationSettingsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SnoozeMyNotificationsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *SnoozeMyNotificationsResponseContent
+	JSON401      *UnauthorizedErrorResponseContent
+	JSON403      *ForbiddenErrorResponseContent
+	JSON429      *RateLimitErrorResponseContent
+	JSON500      *InternalServerErrorResponseContent
+}
+
+// Status returns HTTPResponse.Status
+func (r SnoozeMyNotificationsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SnoozeMyNotificationsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SnoozeMyNotificationsResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -52313,6 +52486,23 @@ func (c *ClientWithResponses) UpdateMyNotificationSettingsWithResponse(ctx conte
 		return nil, err
 	}
 	return ParseUpdateMyNotificationSettingsResponse(rsp)
+}
+
+// SnoozeMyNotificationsWithBodyWithResponse request with arbitrary body returning *SnoozeMyNotificationsResponse
+func (c *ClientWithResponses) SnoozeMyNotificationsWithBodyWithResponse(ctx context.Context, accountId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SnoozeMyNotificationsResponse, error) {
+	rsp, err := c.SnoozeMyNotificationsWithBody(ctx, accountId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSnoozeMyNotificationsResponse(rsp)
+}
+
+func (c *ClientWithResponses) SnoozeMyNotificationsWithResponse(ctx context.Context, accountId string, body SnoozeMyNotificationsJSONRequestBody, reqEditors ...RequestEditorFn) (*SnoozeMyNotificationsResponse, error) {
+	rsp, err := c.SnoozeMyNotifications(ctx, accountId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSnoozeMyNotificationsResponse(rsp)
 }
 
 // GetMyPreferencesWithResponse request returning *GetMyPreferencesResponse
@@ -62876,6 +63066,56 @@ func ParseUpdateMyNotificationSettingsResponse(rsp *http.Response) (*UpdateMyNot
 		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
 			response.JSON400 = &dest
 		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest UnauthorizedErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON401 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ForbiddenErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON403 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest RateLimitErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON429 = &dest
+		}
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest InternalServerErrorResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err == nil {
+			response.JSON500 = &dest
+		}
+
+	}
+
+	return response, nil
+}
+
+// ParseSnoozeMyNotificationsResponse parses an HTTP response from a SnoozeMyNotificationsWithResponse call
+func ParseSnoozeMyNotificationsResponse(rsp *http.Response) (*SnoozeMyNotificationsResponse, error) {
+	bodyBytes, err := readResponseBody(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SnoozeMyNotificationsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SnoozeMyNotificationsResponseContent
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
 		var dest UnauthorizedErrorResponseContent

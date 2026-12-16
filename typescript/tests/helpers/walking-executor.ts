@@ -1,0 +1,126 @@
+/**
+ * A small app executor with a store that keeps page-walk tags and, unless told
+ * otherwise, stages walks (SPEC §13 "Page walks"), over an origin the test
+ * supplies. Its knobs turn off tags or staging, or break one staging rule, so
+ * tests can show what each kind of store gives and what the conformance suite
+ * catches.
+ */
+import {
+  CACHE_POLICY,
+  CacheMissError,
+  PAGE_WALK,
+  markWalkTag,
+  type ExecutorRequest,
+  type PageWalk,
+  type RequestExecutor,
+} from "../../src/index.js";
+
+export type Origin = (request: ExecutorRequest) => Response | Promise<Response>;
+
+export interface WalkingStoreOptions {
+  /** Keep and return walk tags (default true). */
+  tags?: boolean;
+  /** Implement PageWalkStaging (default true). */
+  stages?: boolean;
+  /** Broken: commit over whatever is stored, so the last walk to finish wins. */
+  commitInFinishOrder?: boolean;
+  /** Broken: a removal leaves held writes alone, so a commit brings the entry back. */
+  commitResurrects?: boolean;
+  /** Broken: a staged walk's writes are stored at once, seen before the commit. */
+  writesThrough?: boolean;
+  /** Broken: return this tag for every cache-only answer. */
+  fixedTag?: string;
+  /** Send the stored entry's ETag as If-None-Match, and answer a 304 with the stored 200. */
+  validates?: boolean;
+  /** Broken (with `validates`): a 304 under a walk keeps the entry's old tag. */
+  retagKeepsOld?: boolean;
+}
+
+interface Entry {
+  status: number;
+  headers: [string, string][];
+  body: string;
+  tag?: string;
+  stamp?: number;
+}
+
+const REMOVING = new Set([401, 403, 404, 410]);
+
+export function walkingStore(origin: Origin, options: WalkingStoreOptions = {}) {
+  const { tags = true, stages = true } = options;
+  const store = new Map<string, Entry>();
+  const held = new Map<string, { stamp: number; writes: Map<string, Entry> }>();
+  const closed = new Set<string>();
+  const calls: string[] = [];
+  /** How many 304s the origin answered. */
+  const revalidated = { count: 0 };
+  let stamps = 0;
+
+  const execute = async (r: ExecutorRequest): Promise<Response> => {
+    const policy = r.requestOptions.values?.[CACHE_POLICY];
+    const walk = r.requestOptions.values?.[PAGE_WALK] as PageWalk | undefined;
+    if (r.method === "GET" && policy === "cache-only") {
+      const hit = store.get(r.url);
+      if (!hit) throw new CacheMissError();
+      const response = new Response(hit.body, { status: hit.status, headers: hit.headers });
+      return tags ? markWalkTag(response, options.fixedTag ?? hit.tag) : response;
+    }
+    const prior = r.method === "GET" && options.validates ? store.get(r.url) : undefined;
+    const etag = prior?.headers.find(([name]) => name.toLowerCase() === "etag")?.[1];
+    if (etag) r.headers.set("If-None-Match", etag);
+    const response = await origin(r);
+    if (r.method !== "GET") return response;
+    if (response.status === 304 && prior) {
+      revalidated.count++;
+      // A bare 304 refreshes the entry: under a walk, retagged with it.
+      const tag = tags && walk && !options.retagKeepsOld ? walk.tag : prior.tag;
+      const refreshed: Entry = { ...prior, ...(tag ? { tag } : {}) };
+      const holding = walk && stages ? held.get(walk.id) : undefined;
+      if (holding) holding.writes.set(r.url, { ...refreshed, stamp: holding.stamp });
+      else if (!(walk && closed.has(walk.id))) store.set(r.url, refreshed);
+      return new Response(prior.body, { status: prior.status, headers: prior.headers });
+    }
+    if (REMOVING.has(response.status)) {
+      store.delete(r.url);
+      if (!options.commitResurrects) for (const holding of held.values()) holding.writes.delete(r.url);
+      return response;
+    }
+    if (!response.ok) return response;
+    const entry: Entry = {
+      status: response.status,
+      headers: [...response.headers],
+      body: await response.clone().text(),
+      ...(tags && walk ? { tag: walk.tag } : {}),
+    };
+    const holding = walk && stages ? held.get(walk.id) : undefined;
+    if (holding) {
+      holding.writes.set(r.url, { ...entry, stamp: holding.stamp });
+      if (options.writesThrough) store.set(r.url, { ...entry, stamp: holding.stamp });
+    } else if (!(walk && closed.has(walk.id))) {
+      store.set(r.url, entry);
+    }
+    return response;
+  };
+
+  const staging = {
+    beginWalk(id: string) {
+      calls.push(`begin ${id}`);
+      held.set(id, { stamp: ++stamps, writes: new Map() });
+    },
+    finishWalk(id: string, commit: boolean) {
+      calls.push(`finish ${id} ${commit}`);
+      const holding = held.get(id);
+      held.delete(id);
+      closed.add(id);
+      if (!holding || !commit) return;
+      for (const [url, entry] of holding.writes) {
+        const live = store.get(url);
+        if (!options.commitInFinishOrder && live?.stamp !== undefined && live.stamp > holding.stamp) continue;
+        store.set(url, entry);
+      }
+    },
+  };
+
+  const executor: RequestExecutor = stages ? Object.assign(execute, staging) : execute;
+  return { executor, store, calls, revalidated };
+}

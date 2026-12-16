@@ -1328,7 +1328,7 @@ END
 
 ### behavior-model.json Retry Patterns
 
-All `338` operations in `behavior-model.json` use `retry_on: [429, 503]`, except `UpdateProjectClientAccess` and `CreateEmbed` (`[503]` — each one's 429 is a verdict, the seat limit and the hourly new-embed limit, §7 Gate 3). <!-- @operation-count --> Three `(max, base_delay_ms)` patterns exist:
+All `339` operations in `behavior-model.json` use `retry_on: [429, 503]`, except `UpdateProjectClientAccess` and `CreateEmbed` (`[503]` — each one's 429 is a verdict, the seat limit and the hourly new-embed limit, §7 Gate 3). <!-- @operation-count --> Three `(max, base_delay_ms)` patterns exist:
 - `(2, 1000)` — most create operations
 - `(3, 1000)` — most read/update/delete operations
 - `(3, 2000)` — `CreateAttachment`, `CreateCampfireUpload`, `CreateDirectUpload`, `UploadDirectUpload` (file uploads)
@@ -2638,7 +2638,7 @@ TypeScript, Python, Ruby: any key the caller owns, ideally a symbol or object it
 exported). The SDK never reads, copies into the request, logs, serializes or hashes a
 value — it only hands the whole set to the transport. A value therefore never reaches
 the wire except by the transport's own act. The SDK never reads a value under a key the
-caller defined; the only key it reads is its own cache-policy key ("Cache Policy and Reactive Reads" below).
+caller defined; the only keys it reads are its own: the cache-policy key and the page-walk key ("Cache Policy and Reactive Reads" below).
 
 **Headers and `configure` are the only fields the SDK interprets**, because they are the
 only two that mean the same thing to every transport. Nothing else joins them without
@@ -2808,6 +2808,7 @@ RECORD ExecutorResponse
   body           : Bytes
   url            : URL?               -- where the final response came from, when a redirect was followed
   notModified    : Boolean            -- default false; see "Revalidated responses" below
+  walkTag        : String?            -- default none; a cache-only answer's stored page-walk tag ("Page walks" below)
 END
 
 INTERFACE RequestExecutor
@@ -2816,6 +2817,11 @@ INTERFACE RequestExecutor
       | ⊥ Timeout                      -- the executor gave up waiting
       | ⊥ Cancelled                    -- the language's own cancellation
       | ⊥ any other error              -- a failure to send (connection, DNS, TLS)
+END
+
+INTERFACE PageWalkStaging               -- optional, beside RequestExecutor ("Page walks" below)
+  beginWalk(id: String)                 -- async, never fails
+  finishWalk(id: String, commit: Boolean)
 END
 ```
 
@@ -3083,6 +3089,8 @@ of each case's pass or failure. The default executor passes it in the SDK's own 
 | `redirected-read-whole` | A download's hop 1 as the SDK sends it (GET, `User-Agent` alone, default policy), answered with a long-lived same-origin 302 and no body, is executed three times, so a store that kept the first answer serves the others. Each comes back as that 302, its `Location` resolving to the file's URL with its signed-style query, or as the file it leads to; a 2xx with any other body (the 302's empty one, kept as a 200) fails (rule 3). |
 | `streaming-body` | A stream body of 1 MiB arrives whole, in order, and exactly once (the POST is not idempotent, so a second send is a second upload). When the executor declares `supportsUploadProgress`, `onProgress` reports and the last report's `sent` equals the length; otherwise progress is not checked. |
 | `cancellation` | Cancelling a call whose response the server holds back surfaces the language's cancellation, not `network`, and the request ends at the server too: within the case's bound, the server sees every held exchange that arrived for the call closed while it still holds the reply, so an executor that stops waiting but leaves a send running (or sends the request twice and cancels one) fails. The held reply is released only after that verdict. |
+| `page-walk-tag` | Swift, Kotlin and TypeScript ("Page walks"). Networked GETs carrying a `PageWalk` the executor was never told to begin, then cache-only reads of the same URL: an executor that answers them with no `walkTag` passes (it keeps no tags). One that returns a tag must return the tag of the request that last stored or refreshed the entry: a 200 under walk A's tag, a bare 304 under walk B's (retagged though nothing else changed), and none after a 200 from a request carrying no walk. |
+| `page-walk-staging` | Swift, Kotlin and TypeScript, for an executor that implements `PageWalkStaging` (one that doesn't passes). Through `beginWalk`, `finishWalk` and cache-only reads of one URL the server changes on every fetch: a begun walk's 200 is not seen until it commits; an abandoned walk leaves the entry stored before it; a committed one is answered with its body and tag; of two overlapping walks committed in the opposite order to their begins, the later-begun one's entry stands. An executor that removes an entry on a 404 must not bring it back when a walk that stored it before the 404 commits. |
 | `errors-pass-through` | A client on an executor that throws an error of the suite's own type surfaces that same instance, unwrapped (Rust: a `network` error whose `executor_error()` is that same box). This case checks the SDK side of the seam, the version the app links: the suite supplies the throwing executor, so the app's executor is not called. |
 
 **Each case's time budget.** Go's, TypeScript's, Ruby's and Kotlin's suites give each case 60 s by
@@ -3117,8 +3125,8 @@ A cache-only read and a cached-then-fresh read are what an app with a cache asks
 most. Both are defined here, independent of who holds the cache: the SDK store (§17),
 an HTTP cache beneath the default executor's transport, or an app executor's own.
 
-The policy is a request option (§13): a value under the SDK's own key, the only key in
-`values` the SDK reads.
+The policy is a request option (§13): a value under the SDK's own key. It and the
+page-walk key ("Page walks" below) are the only keys in `values` the SDK reads.
 
 | | Swift | Kotlin | TypeScript | Go |
 |-|-------|--------|------------|----|
@@ -3238,7 +3246,7 @@ overridden.
   The cached and fresh emissions each carry their own `next`; follow the fresh one
   when it arrives. If it differs from the cached one, the list shifted, and later pages
   read from the store may overlap or skip items, so re-observe them from the fresh
-  continuation.
+  continuation. `observePages` makes that check itself, by page walk (below).
 
   **The network pass is networkOnly**, not default: its whole point is the origin's
   answer, stored for the next cache pass. Under an app executor whose cache stores
@@ -3250,20 +3258,96 @@ overridden.
 ```
 FUNCTION observePages(readPage: (Continuation?, RequestOptions) → Page<T>, options) → Stream<ObservedPages<T>>
   1. Cache pass, when the client has a store or an app executor: read the first page with
-     policy cacheOnly, then each next page from its continuation, stopping at the first
-     cache_miss or error. If at least one page hit, emit
-     ObservedPages(pages: the hits, source: "cache", complete: whether the last hit had no next).
-  2. Network pass: walk from the first page with policy networkOnly, up to the client's
-     maxPages; emit ObservedPages(pages: all of them, source: "network", complete: whether
-     the last page read had no next, not_modified: whether every page's request was a
-     revalidation, by observe's rule); the stream ends. A cache emission's not_modified is false.
-     An error ends the stream with it; a cache emission already made stands.
+     policy cacheOnly. If its walk tag is "W/1" for some walk id W, read each next page from
+     its continuation and keep page k only if its walk tag is "W/k"; stop before the first
+     page that misses, fails or carries another tag (or none). If the first page has no
+     walk tag, stop after it: nothing proves a second page came from the same read. If the
+     first page hit, emit ObservedPages(pages: the kept pages, source: "cache",
+     complete: whether the last kept page had no next).
+  2. Network pass: a fresh walk id W. If the store stages walks, beginWalk(W). Walk from
+     the first page with policy networkOnly, page k's request carrying PageWalk(W, k), up
+     to the client's maxPages. When the walk ends (a page with no next, or maxPages), and
+     the store stages walks, finishWalk(W, commit: true); then emit
+     ObservedPages(pages: all of them, source: "network", complete: whether the last page
+     read had no next, not_modified: whether every page's request was a revalidation, by
+     observe's rule, and the cache emission held as many pages); the stream ends. A cache
+     emission's not_modified is false.
+     An error, or cancellation, ends the walk with finishWalk(W, commit: false) (when the
+     store stages walks), and the stream with the error; a cache emission already made stands.
 END
 ```
 
 `observePages` keeps the cached prefix where `observe` over a whole walk is all or nothing
 (a miss on page 2 would discard page 1). `complete` means the walk reached a page with no next link, in either pass. A walk that `maxPages` stops with a next link still present is not complete; it is truncated, as in §8. So an app that reconciles its own copy against the walk, removing what the walk didn't return, may do so only on a complete emission. It takes a page sibling (§8 single-page reads) and
 lands with them, in the same SDKs as `observe`: Swift, Kotlin and TypeScript.
+
+#### Page walks
+
+A store keeps one entry per URL, so the pages a cache pass reads were each stored by
+whichever read last wrote that URL. A network walk that fails after page 1 leaves the new
+page 1 linked to the old page 2; a single-page read of page 1, or a walk `maxPages` cut
+short, does the same. Joined, they repeat or drop rows, and the old last page can make
+the join look `complete`. A page walk records which read stored each page, so the cache
+pass never joins two reads, and lets a store hold a walk's writes until it ends, so a
+failed or cut-off read leaves the last finished one whole.
+
+```
+RECORD PageWalk                        -- a request option under the SDK's page-walk key
+  id   : String                        -- fresh per walk (a UUID); never contains "/"
+  page : Integer                       -- 1 for the first page, k for the k-th
+  tag  : String                        -- id + "/" + page, in decimal: what a store keeps
+END
+```
+
+- **Who walks.** The network pass of `observePages`, and a paginated `list` that reads
+  every page (§8: no page selected, no item cap), on a GET whose policy is not
+  cacheOnly, on a client with a store or an app executor. Each page's request carries
+  its `PageWalk` in its options. The SDK sets the key itself, over any the caller set,
+  and removes it from a cache pass's options, from every non-GET and from the pages of
+  any other paginated read. An SDK may remove one the caller set from single reads
+  too. A stream of a list's items that the caller may stop anywhere (Kotlin's
+  `listAsFlow`) is not a walk: its pages are stored untagged.
+- **Tags (every store).** An entry a request carrying a `PageWalk` stores, a 200 or a 304
+  that refreshes it, is stored with that walk's `tag`, even when the 304 changed nothing
+  else. For a request carrying none, a 200 is stored with no tag, and so is a 304 that
+  changes what the entry answers with (its `ETag`, `Link`, `X-Total-Count` or URL); a 304
+  that changes none of those leaves the stored tag. A
+  cache-only answer returns the stored tag: an app executor in `ExecutorResponse.walkTag`
+  (an empty string is none), read on a GET answered 2xx only. A store that keeps no tags
+  is correct, and its cache emissions hold the first page alone.
+- **Staging (optional).** A store stages walks when the client can call `beginWalk` and
+  `finishWalk` on it: the SDK store always; an app executor that implements
+  `PageWalkStaging`. It stages only the ids begun on it: a request carrying an id it never
+  began (an executor wrapped by one that doesn't forward the calls) is stored at once,
+  tagged. For a begun walk it holds every store and refresh until `finishWalk`, unseen
+  by any read. `finishWalk(W, commit: true)` writes them, each over the entry stored now
+  unless that entry was written by a staged walk begun after W (begin order, not
+  finish order, so of two overlapping walks the later one's list stands). `commit: false`
+  drops them. A removal (401, 403, 404, 410, where the store removes) is never held: it
+  applies at once, and drops that URL from every walk being held, so a commit cannot
+  bring back what the server refused. What it holds is the process's alone, and bounded:
+  a walk never finished (the process ended, a stream dropped unclosed) leaves nothing
+  behind but the store as it was, and a store may forget the oldest held walk to make
+  room, whose commit then writes nothing. Both calls are async and never fail; the SDK
+  calls `finishWalk` exactly once for each `beginWalk`, cancellation included, and never
+  from a cancelled context, so a cancelled read can't cut a commit or an abandon short.
+- **What each store gives.** A store that stages: a failed or cancelled walk leaves the
+  last finished walk whole, and the next cache pass shows it. A store that tags but
+  doesn't stage: the newest read's pages up to the first page it didn't rewrite. Neither:
+  the first page alone. In no case does a cache emission join two reads, or call such a
+  join `complete`. A finished walk is one that ended, at the last page or at `maxPages`;
+  the cache then holds what its network emission showed, `complete` or not.
+- **What it doesn't cover.** A single-page read of page 1 (`observe` over a page sibling,
+  a `listPage` call) stores page 1 untagged, so the next cache pass shows page 1 alone
+  until the next walk. A cache-only `list` still reads stored pages without checking
+  their tags; read a list cached-then-fresh with `observePages`.
+
+| SDK | Walk key | `walkTag` on a response | Staging |
+|-----|----------|-------------------------|---------|
+| Swift | `PageWalk.Key` (value `PageWalk`) | `ExecutorResponse(…, walkTag:)` | `protocol PageWalkStaging { func beginWalk(_ id: String) async; func finishWalk(_ id: String, commit: Bool) async }`; `DefaultExecutor` conforms, for its store |
+| Kotlin | `PageWalk.Key: AttributeKey<PageWalk>` | `ExecutorResponse(…, walkTag = tag)` | `interface PageWalkStaging { suspend fun beginWalk(id: String); suspend fun finishWalk(id: String, commit: Boolean) }` |
+| TypeScript | exported symbol `PAGE_WALK` (value `{ id, page, tag }`) | `return markWalkTag(response, tag)`; `walkTagOf(response)` reads it | optional `beginWalk(id)` and `finishWalk(id, commit)` properties on the executor function, each returning `void` or a `Promise<void>` |
+| Go, Ruby, Python, Rust | not yet: they land with `observePages` | | |
 
 
 ---
@@ -3324,7 +3408,7 @@ END
 
 ### Hop-1 Retry `[conformance]`
 
-The authenticated first hop retries on **network errors plus {429, 502, 503, 504}** — never 500. The set is declared here rather than inherited from anywhere else, and it matches neither of the two sets an SDK already has to hand: it is broader than the per-operation `retry_on` in `behavior-model.json` (`{429, 503}` for all `338` operations but `UpdateProjectClientAccess` and `CreateEmbed`, and never governing `DownloadURL` because it has no entry there), and narrower than the error taxonomy's "all 5xx retryable" flag, which would sweep in the 500 this policy deliberately excludes. It is the gateway-error set Go's hand-written `singleRequest` already uses for GETs. <!-- @operation-count --> Backoff is exponential from a 1-second base with jitter; `Retry-After` is honoured at **every status in that set**, not at 429 alone. The second hop is exempt: no retry, no auth.
+The authenticated first hop retries on **network errors plus {429, 502, 503, 504}** — never 500. The set is declared here rather than inherited from anywhere else, and it matches neither of the two sets an SDK already has to hand: it is broader than the per-operation `retry_on` in `behavior-model.json` (`{429, 503}` for all `339` operations but `UpdateProjectClientAccess` and `CreateEmbed`, and never governing `DownloadURL` because it has no entry there), and narrower than the error taxonomy's "all 5xx retryable" flag, which would sweep in the 500 this policy deliberately excludes. It is the gateway-error set Go's hand-written `singleRequest` already uses for GETs. <!-- @operation-count --> Backoff is exponential from a 1-second base with jitter; `Retry-After` is honoured at **every status in that set**, not at 429 alone. The second hop is exempt: no retry, no auth.
 
 That last clause changed with §6's "Retry-After Honouring", and the reason it changed is the reason this set is declared here at all: honouring is derived from retry eligibility, so a loop that declares its own eligibility set inherits the honouring rule over that set rather than over §7's. A 502, 503 or 504 on hop 1 carrying `Retry-After` therefore waits what the origin named, exactly as a 429 does — `downloads.json` pins all four statuses. The honoured value is subject to §6's other two clauses on this path as well: nothing is added to it, and it must be awaited through a cancellation handle the caller holds, which not every download path yet gives them (#775).
 
@@ -7825,8 +7909,8 @@ Every operation has a `retry` block, including non-idempotent POSTs. For non-ide
 
 ### Operation Counts
 
-- Total operations: `338` <!-- @operation-count -->
-- Idempotent: 121 (flagged with `idempotent: true`)
+- Total operations: `339` <!-- @operation-count -->
+- Idempotent: 122 (flagged with `idempotent: true`)
 - Non-idempotent: 217 (no `idempotent` field, or not present)
 - All operations use `retry_on: [429, 503]`, except `UpdateProjectClientAccess` and `CreateEmbed` (`[503]`)
 

@@ -2802,6 +2802,10 @@ func executeOperation(ctx context.Context, account *basecamp.AccountClient, tc T
 		_, err := account.MyNotifications().Disable(ctx)
 		return operationResult{err: err}
 
+	case "SnoozeMyNotifications":
+		_, err := account.MyNotifications().Snooze(ctx, int32(getInt64Param(tc.RequestBody, "duration")))
+		return operationResult{err: err}
+
 	case "GetNavigationPings":
 		_, err := account.Internal().NavigationPings(ctx, nil)
 		return operationResult{err: err}
