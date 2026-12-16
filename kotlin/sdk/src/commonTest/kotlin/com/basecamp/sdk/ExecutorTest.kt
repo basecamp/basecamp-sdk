@@ -520,7 +520,12 @@ class ExecutorTest {
         val projects = client(ex).forAccount("12345").projects.list(requestOptions = options)
         assertEquals(2, projects.size)
         assertEquals(2, ex.requests.size)
-        assertTrue(ex.requests.all { it.requestOptions === options })
+        // A full list is a page walk (SPEC §13 "Page walks"): each page carries
+        // the caller's options plus its own PageWalk, one walk id, pages 1 and 2.
+        assertTrue(ex.requests.all { it.requestOptions.headers == options.headers && it.headers["X-Request-Tag"] == "t" })
+        val walks = ex.requests.map { it.requestOptions[PageWalk.Key]!! }
+        assertEquals(listOf(1, 2), walks.map { it.page })
+        assertEquals(1, walks.map { it.id }.distinct().size)
     }
 
     // -- Streaming bodies --
@@ -1112,16 +1117,26 @@ class ExecutorTest {
         assertEquals(page2, seen[0].pages[0].next)
         assertEquals(listOf(1, 2), seen[1].pages.map { it.items.size })
         assertTrue(seen[1].complete)
+        // An untagged first page is emitted alone, page 2 never read from
+        // the cache (SPEC §13 "Page walks"): nothing proves it is the same read.
         assertEquals(
-            listOf(CachePolicy.CacheOnly, CachePolicy.CacheOnly, CachePolicy.NetworkOnly, CachePolicy.NetworkOnly),
+            listOf(CachePolicy.CacheOnly, CachePolicy.NetworkOnly, CachePolicy.NetworkOnly),
             ex.requests.map { it.requestOptions[CachePolicy.Key] },
         )
-        assertEquals(listOf(null, page2, null, page2).map { it ?: "$base/12345/projects.json" }, ex.requests.map { it.url })
+        assertEquals(listOf(null, null, page2).map { it ?: "$base/12345/projects.json" }, ex.requests.map { it.url })
     }
+
+    /** [page] as a cache-only answer of one stored walk, "w": page 1 tagged w/1, page 2 w/2. */
+    private fun ExecutorRequest.tagged(page: ExecutorResponse): ExecutorResponse =
+        ExecutorResponse(page.status, page.headers, page.body, walkTag = if (url == page2) "w/2" else "w/1")
 
     @Test
     fun observePagesMarksAFullyCachedListComplete() = runTest {
-        val ex = Recording { r, _ -> if (r.url == page2) status(200, "[$project]") else firstPage(page2) }
+        // Both pages tagged as one walk's, so the cache pass may join them.
+        val ex = Recording { r, _ ->
+            val page = if (r.url == page2) status(200, "[$project]") else firstPage(page2)
+            if (r.requestOptions[CachePolicy.Key] == CachePolicy.CacheOnly) r.tagged(page) else page
+        }
         val seen = client(ex).observeProjectPages().toList()
         assertEquals(listOf(true, true), seen.map { it.complete })
         assertEquals(listOf(2, 2), seen.map { it.pages.size })
@@ -1210,10 +1225,13 @@ class ExecutorTest {
         val ex = Recording { r, _ ->
             val cacheOnly = r.requestOptions[CachePolicy.Key] == CachePolicy.CacheOnly
             val page = if (r.url == page2) status(200, "[$project]") else firstPage(page2)
-            if (cacheOnly) page else ExecutorResponse(page.status, page.headers, page.body, notModified = true)
+            // Tagged, so the cache emission holds both pages: a network walk
+            // unchanged from a shorter cache emission is not notModified.
+            if (cacheOnly) r.tagged(page) else ExecutorResponse(page.status, page.headers, page.body, notModified = true)
         }
         val seen = client(ex).observeProjectPages().toList()
         assertEquals(listOf(ObservedSource.Cache, ObservedSource.Network), seen.map { it.source })
+        assertEquals(listOf(2, 2), seen.map { it.pages.size })
         assertEquals(listOf(false, true), seen.map { it.notModified })
     }
 
@@ -1223,7 +1241,11 @@ class ExecutorTest {
             val ex = Recording { r, _ ->
                 val cacheOnly = r.requestOptions[CachePolicy.Key] == CachePolicy.CacheOnly
                 val page = if (r.url == page2) status(200, "[$project]") else firstPage(page2)
-                if (cacheOnly || r.url == freshUrl) page else ExecutorResponse(page.status, page.headers, page.body, notModified = true)
+                when {
+                    cacheOnly -> r.tagged(page)
+                    r.url == freshUrl -> page
+                    else -> ExecutorResponse(page.status, page.headers, page.body, notModified = true)
+                }
             }
             val seen = client(ex).observeProjectPages().toList()
             assertEquals(listOf(false, false), seen.map { it.notModified }, "fresh: $freshUrl")

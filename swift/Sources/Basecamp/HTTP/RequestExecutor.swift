@@ -170,16 +170,24 @@ public struct ExecutorResponse: Sendable {
     /// 2xx, where `observe` counts it as the store's 304 and `onRequestEnd`
     /// reports it as `fromCache`. False by default, which costs only a redraw.
     public let notModified: Bool
+    /// For a cache-only answer: the page-walk tag stored with the entry
+    /// (SPEC §13 "Page walks") — the `PageWalk/tag` of the request that
+    /// stored or last refreshed it, nil when that request carried none. An
+    /// executor that keeps no tags leaves it nil, and `observePages` then
+    /// shows the first page alone from the cache. Read only on a GET answered
+    /// 2xx; an empty string is none.
+    public let walkTag: String?
 
     public init(
         status: Int, headers: [String: String] = [:], body: Data = Data(), url: URL? = nil,
-        notModified: Bool = false
+        notModified: Bool = false, walkTag: String? = nil
     ) {
         self.status = status
         self.headers = headers
         self.body = body
         self.url = url
         self.notModified = notModified
+        self.walkTag = walkTag
     }
 }
 
@@ -303,8 +311,13 @@ public struct RequestBody: Sendable {
 /// A response its ETag cache answered with a 304 comes back with
 /// `ExecutorResponse/notModified` set, so a wrapper that returns it
 /// unchanged reports the revalidation; one that builds its own response
-/// decides the flag for itself.
-public final class DefaultExecutor: RequestExecutor {
+/// decides the flag for itself. Likewise a cache-only answer from that store
+/// carries its page-walk tag (`ExecutorResponse/walkTag`), and the executor
+/// stages page walks for its store (`PageWalkStaging`): a wrapper that wants
+/// `observePages` to keep the last whole list forwards `beginWalk` and
+/// `finishWalk` to it, and one that doesn't gets tagged writes, never a torn
+/// list.
+public final class DefaultExecutor: RequestExecutor, PageWalkStaging {
     package let httpClient: HTTPClient
 
     /// A default executor with a static access token.
@@ -360,8 +373,11 @@ public final class DefaultExecutor: RequestExecutor {
         // A log of this execute's own: whether the store answered it with a
         // 304 rides out on the response, whatever log the caller runs under.
         let log = Revalidation()
+        let walkTags = WalkTags()
         do {
-            (data, response) = try await Revalidation.$current.withValue(log) { try await httpClient.perform(request) }
+            (data, response) = try await Revalidation.$current.withValue(log) {
+                try await WalkTags.$current.withValue(walkTags) { try await httpClient.perform(request) }
+            }
         } catch let failure as AppAuthStrategy.Failure {
             // The app's auth strategy is the app's code: what it threw leaves
             // as it was thrown, as it does from a client with no executor
@@ -385,7 +401,18 @@ public final class DefaultExecutor: RequestExecutor {
         }
         return ExecutorResponse(
             status: response.statusCode, headers: headers, body: data, url: response.url,
-            notModified: log.allNotModified)
+            notModified: log.allNotModified, walkTag: walkTags.tag)
+    }
+
+    /// Begins a page walk on the store beneath (SPEC §13 "Page walks"); a
+    /// no-op without one (`enableCache` off).
+    public func beginWalk(_ id: String) async {
+        await httpClient.pageWalkStaging?.beginWalk(id)
+    }
+
+    /// Finishes a page walk on the store beneath; a no-op without one.
+    public func finishWalk(_ id: String, commit: Bool) async {
+        await httpClient.pageWalkStaging?.finishWalk(id, commit: commit)
     }
 }
 

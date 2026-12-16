@@ -11,6 +11,71 @@ what wrong behaviour you get if you ignore one. This file is that half.
 
 ---
 
+# Unreleased
+
+### Turning notifications on and off, and replying from a push notification
+
+New in every SDK, and additive.
+
+`EnableMyNotifications` and `DisableMyNotifications`, on the my-notifications
+service beside the settings read and update, turn the current user's
+notifications on and off and return the settings. Turning on ends a snooze or
+an off by choice, and changes nothing else: outside the person's scheduled
+hours the answered `state` is `off_by_schedule`. Turning off answers
+`off_by_choice`. Both are safe to repeat.
+
+`CreateReply`, on the internal service (first-party clients only), is the
+reply a person sends from a push notification's `reply_url`: a comment on a
+message, a comment beside a comment, or a new line in a Campfire or Ping. It
+answers `204` and returns nothing it made, and it is not retried once sent.
+
+| SDK | Turn on / off | Reply from a notification |
+|-----|---------------|---------------------------|
+| Go | `MyNotifications().Enable(ctx)` / `Disable(ctx)` | `Internal().CreateReply(ctx, recordingID, content)` |
+| TypeScript | `myNotifications.enableMyNotifications()` / `disableMyNotifications()` | `internal.createReply(recordingId, { content })` |
+| Ruby, Python | `my_notifications.enable_my_notifications` / `disable_my_notifications` | `internal.create_reply(recording_id: …, content: …)` |
+| Kotlin | `myNotifications.enableMyNotifications()` / `disableMyNotifications()` | `internal.createReply(recordingId, CreateReplyBody(content))` |
+| Swift | `myNotifications.enableMyNotifications()` / `disableMyNotifications()` | `internal.createReply(recordingId:req:)` |
+| Rust | `my_notifications().enable_my_notifications()` / `disable_my_notifications()` | `internal().create_reply(recording_id, &CreateReplyRequestContent::new(content))` |
+
+### `observePages` never joins pages from two reads (Swift, Kotlin, TypeScript)
+
+`observePages` used to read its cached pages one by one, so after a walk that
+failed or was cut short on page 3, the next cache emission joined the new pages
+1 and 2 to an older page 3 and called that list `complete`. Now every page of a
+walk is tagged with the walk it came from, and the cache emission keeps only
+pages of one read (SPEC §13 "Page walks"). A paginated `list` that reads every
+page is a walk too. No signature changed.
+
+**On the SDK's own store, nothing to do.** It holds a walk's pages until the walk
+ends, so a failed or cancelled walk leaves the last whole list cached, and the
+next cache emission shows it.
+
+**With your own executor, cache emissions now show the first page alone until
+you opt in.** An executor that answers `cacheOnly` reads without the tag can't
+show the SDK which pages belong together, so the SDK stops after page 1 there
+and marks the emission incomplete; the network emission is unchanged. To get
+the whole list back:
+
+1. **Keep the tag.** When you store or revalidate (a 304) a GET whose request
+   options carry the page-walk key, keep its `tag` with the entry, whatever else
+   the 304 changes. For a request without the key, a store clears the tag, and so
+   does a 304 that changes the entry's `ETag`, `Link`, `X-Total-Count` or URL; a
+   304 that changes none of them leaves it. Return the stored tag on a `cacheOnly`
+   answer: `ExecutorResponse(…, walkTag:)` in Swift, `walkTag =` in Kotlin,
+   `markWalkTag(response, tag)` in TypeScript. Your cache emissions then show
+   the newest read's pages, up to the first one it didn't rewrite.
+2. **Optionally, stage walks.** Implement `PageWalkStaging` (Swift, Kotlin), or
+   give your executor function `beginWalk` and `finishWalk` (TypeScript), on the
+   outermost executor the client holds, forwarding to the store. Hold a begun
+   walk's writes until `finishWalk(id, commit:)`: write them on `true`, unless a
+   walk begun later already wrote that entry; drop them on `false`. Apply
+   removals (401, 403, 404, 410) at once. Your cache emissions then keep the last
+   whole list through a failed walk, as the SDK's store does.
+
+The executor conformance suites gain `page-walk-tag` and `page-walk-staging`,
+which check both; an executor that keeps no tags, or doesn't stage, passes them.
+
 # v0.54.0
 
 ### The upcoming schedule's window in your zone, and a folder's gauges as a web page
@@ -50,31 +115,6 @@ Mission Control, for a person to open. **If you open `gauges_url` in a browser
 or web view, open `gauges_app_url` instead.** It is optional, last in `Folder` and `FolderWithProjects`, and null
 when `gauges_url` is. Additive: in Go, only an unkeyed literal of
 `basecamp.Folder` or `basecamp.FolderWithProjects` needs the new field.
-
-### Turning notifications on and off, and replying from a push notification
-
-New in every SDK, and additive.
-
-`EnableMyNotifications` and `DisableMyNotifications`, on the my-notifications
-service beside the settings read and update, turn the current user's
-notifications on and off and return the settings. Turning on ends a snooze or
-an off by choice, and changes nothing else: outside the person's scheduled
-hours the answered `state` is `off_by_schedule`. Turning off answers
-`off_by_choice`. Both are safe to repeat.
-
-`CreateReply`, on the internal service (first-party clients only), is the
-reply a person sends from a push notification's `reply_url`: a comment on a
-message, a comment beside a comment, or a new line in a Campfire or Ping. It
-answers `204` and returns nothing it made, and it is not retried once sent.
-
-| SDK | Turn on / off | Reply from a notification |
-|-----|---------------|---------------------------|
-| Go | `MyNotifications().Enable(ctx)` / `Disable(ctx)` | `Internal().CreateReply(ctx, recordingID, content)` |
-| TypeScript | `myNotifications.enableMyNotifications()` / `disableMyNotifications()` | `internal.createReply(recordingId, { content })` |
-| Ruby, Python | `my_notifications.enable_my_notifications` / `disable_my_notifications` | `internal.create_reply(recording_id: …, content: …)` |
-| Kotlin | `myNotifications.enableMyNotifications()` / `disableMyNotifications()` | `internal.createReply(recordingId, CreateReplyBody(content))` |
-| Swift | `myNotifications.enableMyNotifications()` / `disableMyNotifications()` | `internal.createReply(recordingId:req:)` |
-| Rust | `my_notifications().enable_my_notifications()` / `disable_my_notifications()` | `internal().create_reply(recording_id, &CreateReplyRequestContent::new(content))` |
 
 # v0.53.0
 

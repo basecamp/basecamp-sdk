@@ -414,7 +414,8 @@ package final class HTTPClient: Sendable {
                 // back, so a later 304 restores the latest continuation.
                 if httpResponse.statusCode == 304, let validated, let cache, let storeKey,
                    isSameOrigin((httpResponse.url ?? requestURL).absoluteString, url) {
-                    let merged = Self.revalidated(validated, in: cache, key: storeKey, by: httpResponse)
+                    let merged = Self.revalidated(
+                        validated, in: cache, key: storeKey, by: httpResponse, walk: requestOptions[PageWalk.Key.self])
                     let stored = Self.storedResponse(merged, url: requestURL, over: httpResponse)
                     safeInvokeHooks {
                         $0.onRequestEnd(info, result: RequestResult(
@@ -423,7 +424,7 @@ package final class HTTPClient: Sendable {
                     Revalidation.record(notModified: true)
                     directive = .done(stored.0, stored.1)
                 } else {
-                    if let storeKey { store(httpResponse, data, key: storeKey) }
+                    if let storeKey { store(httpResponse, data, key: storeKey, walk: requestOptions[PageWalk.Key.self]) }
 
                     safeInvokeHooks {
                         $0.onRequestEnd(info, result: RequestResult(
@@ -624,10 +625,11 @@ package final class HTTPClient: Sendable {
         if httpResponse.statusCode == 304, let validated, let cache,
            isSameOrigin((httpResponse.url ?? requestURL).absoluteString, url) {
             Revalidation.record(notModified: true)
-            let merged = Self.revalidated(validated, in: cache, key: storeKey, by: httpResponse)
+            let merged = Self.revalidated(
+                        validated, in: cache, key: storeKey, by: httpResponse, walk: requestOptions[PageWalk.Key.self])
             return Self.storedResponse(merged, url: requestURL, over: httpResponse)
         }
-        store(httpResponse, data, key: storeKey)
+        store(httpResponse, data, key: storeKey, walk: requestOptions[PageWalk.Key.self])
         Revalidation.record(notModified: false)
         return (data, httpResponse)
     }
@@ -643,11 +645,11 @@ package final class HTTPClient: Sendable {
     /// over that entry (never over a newer one), so a later 304 restores
     /// the latest continuation rather than the first 200's.
     private static func revalidated(
-        _ entry: ETagCache.Entry, in cache: ETagCache, key: String, by response: HTTPURLResponse
+        _ entry: ETagCache.Entry, in cache: ETagCache, key: String, by response: HTTPURLResponse, walk: PageWalk?
     ) -> ETagCache.Entry {
         cache.revalidate(
             url: key, snapshot: entry, etag: response.value(forHTTPHeaderField: "ETag"),
-            headerNames: storedHeaderNames, responseURL: response.url,
+            headerNames: storedHeaderNames, responseURL: response.url, walk: walk,
             notModifiedValue: { response.value(forHTTPHeaderField: $0) })
     }
 
@@ -701,6 +703,7 @@ package final class HTTPClient: Sendable {
         guard let entry = cache?.entry(for: Self.storeKey(url, request)) else {
             throw BasecampError.cacheMiss(message: BasecampError.cacheMissMessage(httpStatus: nil), httpStatus: nil)
         }
+        WalkTags.record(entry.walkTag)
         return Self.storedResponse(entry, url: request.url!)
     }
 
@@ -720,15 +723,16 @@ package final class HTTPClient: Sendable {
         return (entry.data, synthetic)
     }
 
-    /// Stores a 200 that carries an ETag; removes the entry on a refusal.
-    private func store(_ response: HTTPURLResponse, _ data: Data, key: String) {
+    /// Stores a 200 that carries an ETag, tagged with its page walk if any
+    /// (held, for a walk the store holds); removes the entry on a refusal.
+    private func store(_ response: HTTPURLResponse, _ data: Data, key: String, walk: PageWalk?) {
         guard let cache else { return }
         if response.statusCode == 200, let etag = response.value(forHTTPHeaderField: "ETag"), !etag.isEmpty {
             var headers: [String: String] = [:]
             for name in Self.storedHeaderNames {
                 if let value = response.value(forHTTPHeaderField: name) { headers[name] = value }
             }
-            cache.store(url: key, data: data, etag: etag, headers: headers, responseURL: response.url)
+            cache.store(url: key, data: data, etag: etag, headers: headers, responseURL: response.url, walk: walk)
         } else if Self.evictingStatuses.contains(response.statusCode) {
             cache.remove(key)
         }
@@ -1139,6 +1143,10 @@ extension HTTPClient {
         if method.uppercased() != "GET", let policy = options[CachePolicy.Key.self], policy != .default {
             options = options.with(CachePolicy.Key.self, .default)
         }
+        // A page walk is a GET's (SPEC §13 "Page walks"): nothing else stores a page.
+        if method.uppercased() != "GET", options[PageWalk.Key.self] != nil {
+            options[PageWalk.Key.self] = nil
+        }
         var request = ExecutorRequest(
             operation: operation, method: method, url: requestURL, headers: headers, body: body,
             idempotent: methodIdempotent || idempotent, requestOptions: options, kind: kind)
@@ -1240,7 +1248,9 @@ extension HTTPClient {
             // The log is not handed down into execute: what observe counts is
             // the response the executor returns, flag and all (below), never
             // what a wrapped DefaultExecutor's store saw beneath it.
-            response = try await Revalidation.$current.withValue(nil) { try await executor.execute(request) }
+            response = try await Revalidation.$current.withValue(nil) {
+                try await WalkTags.$current.withValue(nil) { try await executor.execute(request) }
+            }
         } catch {
             let durationMs = Int((CFAbsoluteTimeGetCurrent() - startTime) * 1000)
             safeInvokeHooks { $0.onRequestEnd(info, result: RequestResult(statusCode: 0, durationMs: durationMs)) }
@@ -1264,6 +1274,9 @@ extension HTTPClient {
         // Every GET counts toward an observe pass: one fresh answer, or an
         // executor that leaves the flag false, makes it not notModified.
         if isGET { Revalidation.record(notModified: revalidated) }
+        // SPEC §13 "Page walks": the tag a cache-only answer was stored with,
+        // read as the flag is, on a GET answered 2xx.
+        if isGET && (200...299).contains(response.status) { WalkTags.record(response.walkTag) }
         // SPEC §13 "A final status, 200 to 599": a 1xx is an interim
         // response the executor's stack should have consumed, and a number
         // outside 100 to 599 is no status at all. Either is a defect in the
@@ -1368,4 +1381,42 @@ public enum RetryBackoff: String, Sendable {
     case exponential
     case linear
     case constant
+}
+
+extension HTTPClient {
+    /// Who holds a walk's writes for this client: the app executor, when it
+    /// stages walks; else the SDK's own store; else no one.
+    var pageWalkStaging: (any PageWalkStaging)? {
+        if let appExecutor { return appExecutor as? any PageWalkStaging }
+        return cache
+    }
+
+    /// Runs one page walk (SPEC §13 "Page walks"): a fresh id, begun on the
+    /// store that stages walks, finished exactly once, committed when `body`
+    /// returns and dropped when it throws (cancellation included). With no
+    /// store and no app executor nothing stores a page, so there is no walk
+    /// and `body` gets nil. `walks` false is the same, for a read that is not
+    /// a walk.
+    func runPageWalk<R>(_ walks: Bool = true, _ body: (String?) async throws -> R) async throws -> R {
+        guard walks, appExecutor != nil || cache != nil else { return try await body(nil) }
+        let id = UUID().uuidString
+        let staging = pageWalkStaging
+        await staging?.beginWalk(id)
+        let result: R
+        do {
+            result = try await body(id)
+        } catch {
+            await Self.finish(staging, id, commit: false)
+            throw error
+        }
+        await Self.finish(staging, id, commit: true)
+        return result
+    }
+
+    /// Finishes a walk in a task of its own, so a cancelled read still ends it:
+    /// a store whose writes stop on cancellation would otherwise skip the call.
+    private static func finish(_ staging: (any PageWalkStaging)?, _ id: String, commit: Bool) async {
+        guard let staging else { return }
+        await Task { await staging.finishWalk(id, commit: commit) }.value
+    }
 }

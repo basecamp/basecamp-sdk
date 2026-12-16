@@ -8,7 +8,7 @@ import {
   bindOperation,
   bindRequestOptions,
   refuseConfigureUnderExecutor,
-  snapshotRequestOptions,
+  withoutPageWalk,
   type RequestOptions,
 } from "./request-options.js";
 import {
@@ -163,7 +163,8 @@ export function createDownloadURL(
     }
     // The call's options are refused as usage before anything is sent, and
     // the call uses its own snapshot of them from here on.
-    requestOptions = snapshotRequestOptions(requestOptions);
+    // A download is no walk's page (SPEC §13 "Page walks").
+    requestOptions = withoutPageWalk(requestOptions);
     if (execute) refuseConfigureUnderExecutor(requestOptions);
 
     // Operation hooks

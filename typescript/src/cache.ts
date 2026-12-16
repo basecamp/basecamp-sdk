@@ -1,9 +1,9 @@
 /**
  * Cache policy and reactive reads (SPEC §13 "Cache Policy and Reactive Reads").
  *
- * The policy is a per-call request option under the SDK's own key, the only
- * key in `values` the SDK reads. Without its ETag cache (`enableCache`) this
- * client has no response store, so it acts on the policy in HTTP's terms
+ * The policy is a per-call request option under the SDK's own key; it and
+ * the page-walk key (`PAGE_WALK`) are the only keys in `values` the SDK reads.
+ * Without its ETag cache (`enableCache`) this client has no response store, so it acts on the policy in HTTP's terms
  * only: on a GET whose policy is
  * cache-only or network-only it sets `Cache-Control: only-if-cached` or
  * `no-cache` before the caller's headers (so a caller `Cache-Control`
@@ -15,12 +15,14 @@
  * (SPEC §13 "Revalidated responses").
  */
 
-import { snapshotRequestOptions, withCachePolicyValue, type RequestOptions } from "./request-options.js";
+import { snapshotRequestOptions, withCachePolicyValue, withPageWalkValue, type RequestOptions } from "./request-options.js";
 import type { Page } from "./pagination.js";
 import { DEFAULT_MAX_PAGES } from "./pagination-utils.js";
+import { WalkSession, firstPageWalkId, type PageWalkStaging } from "./page-walk.js";
 
 /**
- * The request-options key the SDK reads (the only one in `values` it reads).
+ * The request-options key the SDK reads for the cache policy (with
+ * `PAGE_WALK`, one of the two keys in `values` it reads).
  *
  * @example
  * ```ts
@@ -62,19 +64,38 @@ export interface Observed<T> {
  * every copy of the options a read makes (composites spread them) carries
  * unchanged, so nothing is added to the options a caller or executor sees.
  */
-const revalidations = new WeakMap<AbortSignal, { settled: number; allNotModified: boolean }>();
+const revalidations = new WeakMap<AbortSignal, Tally>();
+
+/**
+ * What one pass (or, in `observePages`' cache pass, one page read) recorded:
+ * how many GET answers, whether every one was a revalidation, and the walk
+ * tag of the last (SPEC §13 "Page walks"), which counts only when it is the
+ * read's one answer.
+ */
+interface Tally {
+  settled: number;
+  allNotModified: boolean;
+  walkTag: string | undefined;
+}
+
+const newTally = (): Tally => ({ settled: 0, allNotModified: true, walkTag: undefined });
 
 /**
  * Records that the SDK's store settled one GET of a read, and whether it
  * answered a 304; or that an app executor answered one, and whether it marked
- * the answer revalidated.
+ * the answer revalidated. `walkTag` is a cache-only answer's stored walk tag,
+ * when it has one.
  */
-export function noteRevalidation(options: RequestOptions | undefined, notModified: boolean): void {
+export function noteRevalidation(options: RequestOptions | undefined, notModified: boolean, walkTag?: string): void {
   const tally = options?.signal ? revalidations.get(options.signal) : undefined;
   if (!tally) return;
   tally.settled++;
   tally.allNotModified &&= notModified;
+  tally.walkTag = walkTag || undefined;
 }
+
+/** The walk tag a read recorded: none when it recorded no GET answer, or more than one. */
+const tagOf = (tally: Tally): string | undefined => (tally.settled === 1 ? tally.walkTag : undefined);
 
 /**
  * The signal an app executor's `execute` is handed during a network pass: one
@@ -172,7 +193,7 @@ export function observe<T>(
           if (phase === "network") {
             phase = "done";
             const passSignal = AbortSignal.any([signal]);
-            const tally = { settled: 0, allNotModified: true };
+            const tally = newTally();
             revalidations.set(passSignal, tally);
             const value = await read(withPolicy("network-only", passSignal));
             // An answer that lands after return() is not emitted.
@@ -219,49 +240,88 @@ export interface ObservedPages<T> {
  * `(continuation, options) => client.projects.listPage({ continuation }, options)`.
  *
  * The cache pass runs only when `hasCache`: the first page with the
- * cache-only policy, then each next page from its continuation, stopping at the
- * first error (`cache_miss` included). If any page hit, it emits those pages
- * with `source: "cache"` and `complete` saying whether the last hit had no
- * `next`; so a miss on page 2 keeps page 1. The network pass walks from the
- * first page with the network-only policy and emits every page; its error ends
- * the stream after any cache emission. Each pass reads at most `maxPages`
- * pages, so a stored or served cycle of links cannot run forever. Leaving a
- * `for await` early (or calling `return()`) aborts the read in flight.
+ * cache-only policy, then, when it carries the tag of a walk's first page,
+ * each next page that carries the same walk's next tag (SPEC "Page walks"),
+ * stopping before the first that misses, fails or carries another tag. A
+ * first page with no tag is emitted alone: nothing proves a second page came
+ * from the same read. `complete` says whether the last kept page has no
+ * `next`. The network pass is a fresh walk: each page's request carries its
+ * `PAGE_WALK`, and a staging store (`staging`) begins it before page 1 and
+ * finishes it, committed, before the emission, or abandoned on an error or a
+ * `return()`. Its error ends the stream after any cache emission. Each pass
+ * reads at most `maxPages` pages, so a stored or served cycle of links cannot
+ * run forever. Leaving a `for await` early (or calling `return()`) aborts the
+ * read in flight.
  */
 export function observePages<T>(
   readPage: (continuation: string | undefined, options: RequestOptions) => Promise<Page<T>>,
   options: RequestOptions | undefined,
   hasCache: boolean,
   maxPages: number = DEFAULT_MAX_PAGES,
+  staging?: PageWalkStaging,
 ): AsyncIterable<ObservedPages<T>> {
+  // One frozen snapshot of the caller's options, taken now (SPEC §13), as
+  // observe takes: both passes read it. Options it refuses fail the stream's
+  // first step, before anything is read.
+  let refused: unknown;
+  try {
+    options = snapshotRequestOptions(options);
+  } catch (error) {
+    refused = error;
+  }
   return {
     [Symbol.asyncIterator](): AsyncIterator<ObservedPages<T>> {
       const controller = new AbortController();
       const signal = options?.signal ? AbortSignal.any([options.signal, controller.signal]) : controller.signal;
-      // The network pass gets a signal of its own, so the revalidation tally
-      // counts its requests alone.
-      const withPolicy = (policy: CachePolicy, passSignal: AbortSignal = signal): RequestOptions => ({
-        ...options,
-        values: { ...options?.values, [CACHE_POLICY]: policy },
-        signal: passSignal,
-      });
+      // Each pass, and each page of the cache pass, gets a signal of its own,
+      // so a tally counts its own requests alone. No pass carries a walk but
+      // the network pass's own.
+      const withPolicy = (policy: CachePolicy, passSignal: AbortSignal): RequestOptions =>
+        withPageWalkValue(withCachePolicyValue(options ?? {}, CACHE_POLICY, policy, passSignal), undefined)!;
       let phase: "cache" | "network" | "done" = hasCache ? "cache" : "network";
       const done = (): IteratorResult<ObservedPages<T>> => ({ done: true, value: undefined });
       let returned = false;
+      // The cache emission's page count, for the network emission's notModified.
+      let cachedPages = 0;
+      // The network pass's walk, while it is open.
+      let walk: WalkSession | undefined;
+
+      /** One cache-only page read, and the walk tag its one answer carried. */
+      const readCached = async (continuation: string | undefined): Promise<{ page: Page<T>; tag: string | undefined }> => {
+        const readSignal = AbortSignal.any([signal]);
+        const tally = newTally();
+        revalidations.set(readSignal, tally);
+        const page = await readPage(continuation, withPolicy("cache-only", readSignal));
+        return { page, tag: tagOf(tally) };
+      };
 
       return {
         async next(): Promise<IteratorResult<ObservedPages<T>>> {
+          if (refused !== undefined && phase !== "done") {
+            phase = "done";
+            throw refused;
+          }
           if (phase === "cache") {
             phase = "network";
             const hits: Page<T>[] = [];
-            const cacheOnly = withPolicy("cache-only");
             try {
-              let continuation: string | undefined;
-              do {
-                const page = await readPage(continuation, cacheOnly);
-                hits.push(page);
-                continuation = page.next ?? undefined;
-              } while (continuation && hits.length < maxPages && !returned);
+              const first = await readCached(undefined);
+              hits.push(first.page);
+              // Only pages of the walk that stored page 1, in order.
+              const id = firstPageWalkId(first.tag);
+              let continuation = first.page.next ?? undefined;
+              while (id !== undefined && continuation && hits.length < maxPages && !returned) {
+                let read: { page: Page<T>; tag: string | undefined };
+                try {
+                  read = await readCached(continuation);
+                } catch (error) {
+                  if (!returned && options?.signal?.aborted) throw error;
+                  break; // a miss or an unusable entry: the walk's prefix stands
+                }
+                if (read.tag !== `${id}/${hits.length + 1}`) break;
+                hits.push(read.page);
+                continuation = read.page.next ?? undefined;
+              }
             } catch (error) {
               // The caller cancelled: the stream ends with the cancellation,
               // and no network pass starts.
@@ -269,29 +329,54 @@ export function observePages<T>(
                 phase = "done";
                 throw error;
               }
-              // A miss or an unusable entry: the cached prefix stands.
+              // A miss or an unusable first page: no cache emission.
             }
             if (returned) return done();
             if (hits.length > 0) {
+              cachedPages = hits.length;
               const last = hits[hits.length - 1]!;
               return { done: false, value: { pages: hits, source: "cache", complete: last.next === null, notModified: false } };
             }
           }
           if (phase === "network") {
             phase = "done";
+            // A walk only where something stores pages: a client with a store or an app executor.
+            const session = hasCache ? new WalkSession(staging) : undefined;
+            walk = session;
             const pages: Page<T>[] = [];
             const passSignal = AbortSignal.any([signal]);
-            const tally = { settled: 0, allNotModified: true };
+            const tally = newTally();
             revalidations.set(passSignal, tally);
             const networkOnly = withPolicy("network-only", passSignal);
             let continuation: string | undefined;
-            do {
-              const page = await readPage(continuation, networkOnly);
+            try {
+              await session?.begun();
+              if (returned) {
+                await session?.finish(false);
+                return done();
+              }
+              do {
+                const pageOptions = session ? withPageWalkValue(networkOnly, session.page(pages.length + 1))! : networkOnly;
+                const page = await readPage(continuation, pageOptions);
+                // An answer that lands after return() is not emitted, and its walk is abandoned.
+                if (returned) {
+                  await session?.finish(false);
+                  return done();
+                }
+                pages.push(page);
+                continuation = page.next ?? undefined;
+              } while (continuation && pages.length < maxPages);
+            } catch (error) {
+              await session?.finish(false);
               if (returned) return done();
-              pages.push(page);
-              continuation = page.next ?? undefined;
-            } while (continuation && pages.length < maxPages);
-            const notModified = tally.settled > 0 && tally.allNotModified;
+              throw error;
+            }
+            // The walk ended (no next, or maxPages): what it stored is the
+            // list now, before anyone sees the emission.
+            await session?.finish(true);
+            walk = undefined;
+            if (returned) return done();
+            const notModified = tally.settled > 0 && tally.allNotModified && cachedPages === pages.length;
             return { done: false, value: { pages, source: "network", complete: continuation === undefined, notModified } };
           }
           return done();
@@ -300,6 +385,8 @@ export function observePages<T>(
           returned = true;
           phase = "done";
           controller.abort();
+          // A walk still open is abandoned now, whatever its read in flight does.
+          await walk?.finish(false);
           return done();
         },
       };
