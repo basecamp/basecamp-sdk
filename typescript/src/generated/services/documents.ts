@@ -116,6 +116,10 @@ export class DocumentsService extends BaseService {
    * ```
    */
   async replace(documentId: number, req: ReplaceDocumentRequest, requestOptions?: RequestOptions): Promise<Document> {
+    // An unset clearable member is sent cleared (x-basecamp-write-semantics
+    // explicitClears), so the replace clears it whether or not the server
+    // clears what a body omits; a request that sets no member is sent as is.
+    const sendClears = [req.title, req.content].some((v) => v != null);
     const response = await this.request<Document>(
       {
         service: "Documents",
@@ -131,8 +135,8 @@ export class DocumentsService extends BaseService {
             path: { documentId },
           },
           body: {
-            title: req.title,
-            content: req.content,
+            title: req.title ?? (sendClears ? "" : undefined),
+            content: req.content ?? (sendClears ? "" : undefined),
           },
         })
       , requestOptions

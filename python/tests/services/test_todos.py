@@ -190,7 +190,7 @@ class TestSyncEdit:
         assert body["assignee_ids"] == [100]
 
     @respx.mock
-    def test_clear_date_is_omitted_from_put(self):
+    def test_clear_date_is_sent_empty(self):
         respx.get(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=_todo()))
         put_route = respx.put(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=_todo()))
 
@@ -199,7 +199,8 @@ class TestSyncEdit:
             t.due_on = ""
 
         body = _put_body(put_route)
-        assert "due_on" not in body
+        assert body["due_on"] == ""
+        assert body["starts_on"] == ""
         assert body["content"] == "Buy milk"
 
     @respx.mock
@@ -261,7 +262,7 @@ class TestSyncEdit:
 
 class TestSyncReplace:
     @respx.mock
-    def test_sparse_replace_issues_no_get_and_omits_unset(self):
+    def test_sparse_replace_issues_no_get_and_sends_unset_clearables_cleared(self):
         get_route = respx.get(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=_todo()))
         put_route = respx.put(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=_todo()))
 
@@ -269,10 +270,63 @@ class TestSyncReplace:
 
         assert result["id"] == 42
         assert not get_route.called
+        # Every explicitClears member goes out as its clear; the notify directive
+        # and the repetition carve-out stay off the wire. Exact, so a fill of
+        # either, or a null, fails here.
+        assert _put_body(put_route) == {
+            "content": "the whole new todo",
+            "description": "",
+            "assignee_ids": [],
+            "completion_subscriber_ids": [],
+            "due_on": "",
+            "starts_on": "",
+        }
+
+    @respx.mock
+    def test_replace_start_date_alone_is_sent_with_the_same_due_date(self):
+        put_route = respx.put(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=_todo()))
+
+        _sync_todos().replace(todo_id=42, content="dated", starts_on="2024-02-01")
+
         body = _put_body(put_route)
-        assert body["content"] == "the whole new todo"
-        for field in ("description", "assignee_ids", "completion_subscriber_ids", "notify", "due_on", "starts_on"):
-            assert field not in body
+        assert body["starts_on"] == "2024-02-01"
+        assert body["due_on"] == "2024-02-01"
+
+    @respx.mock
+    def test_replace_caller_values_win_over_the_fill(self):
+        put_route = respx.put(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=_todo()))
+
+        _sync_todos().replace(
+            todo_id=42,
+            content="set",
+            description="<p>kept</p>",
+            assignee_ids=[100],
+            completion_subscriber_ids=[555],
+            due_on="2024-03-01",
+            starts_on="2024-02-01",
+            notify=True,
+        )
+
+        assert _put_body(put_route) == {
+            "content": "set",
+            "description": "<p>kept</p>",
+            "assignee_ids": [100],
+            "completion_subscriber_ids": [555],
+            "due_on": "2024-03-01",
+            "starts_on": "2024-02-01",
+            "notify": True,
+        }
+
+    @respx.mock
+    def test_replace_explicit_empty_due_date_is_not_replaced_by_the_start_date(self):
+        # The default-from rule fills only an UNSET due date; a caller's "" stands.
+        put_route = respx.put(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=_todo()))
+
+        _sync_todos().replace(todo_id=42, content="x", due_on="", starts_on="2024-02-01")
+
+        body = _put_body(put_route)
+        assert body["due_on"] == ""
+        assert body["starts_on"] == "2024-02-01"
 
 
 class TestAsyncUpdate:
@@ -347,12 +401,18 @@ class TestAsyncReplace:
         get_route = respx.get(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=_todo()))
         put_route = respx.put(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=_todo()))
 
-        await _async_todos().replace(todo_id=42, content="verbatim")
+        await _async_todos().replace(todo_id=42, content="verbatim", starts_on="2024-02-01", notify=False)
 
         assert not get_route.called
-        body = _put_body(put_route)
-        assert body["content"] == "verbatim"
-        assert "description" not in body
+        assert _put_body(put_route) == {
+            "content": "verbatim",
+            "description": "",
+            "assignee_ids": [],
+            "completion_subscriber_ids": [],
+            "due_on": "2024-02-01",
+            "starts_on": "2024-02-01",
+            "notify": False,
+        }
 
 
 _WEEKLY = {"schedule": {"frequency": "every_week"}, "repeats_until": "2024-06-30"}
@@ -471,8 +531,8 @@ class TestDateSettling:
         _sync_todos().update(todo_id=42, due_on="")
 
         body = _put_body(put_route)
-        assert "due_on" not in body
-        assert "starts_on" not in body
+        assert body["due_on"] == ""
+        assert body["starts_on"] == ""
 
     @respx.mock
     def test_edit_clearing_due_clears_start(self):
@@ -482,8 +542,8 @@ class TestDateSettling:
             t.due_on = ""
 
         body = _put_body(put_route)
-        assert "due_on" not in body
-        assert "starts_on" not in body
+        assert body["due_on"] == ""
+        assert body["starts_on"] == ""
 
     @respx.mock
     def test_edit_clearing_only_start_keeps_due(self):
@@ -494,7 +554,7 @@ class TestDateSettling:
 
         body = _put_body(put_route)
         assert body["due_on"] == "2024-03-01"
-        assert "starts_on" not in body
+        assert body["starts_on"] == ""
 
     @respx.mock
     def test_edit_start_on_undated_todo_becomes_due(self):
@@ -535,8 +595,8 @@ class TestDateSettling:
             t.due_on = ""
 
         body = _put_body(put_route)
-        assert "due_on" not in body
-        assert "starts_on" not in body
+        assert body["due_on"] == ""
+        assert body["starts_on"] == ""
 
 
 class TestDescriptionAttachments:
@@ -743,13 +803,7 @@ class TestMalformedResponseFields:
 
         _sync_todos().update(todo_id=42, assignee_ids=[100])
 
-        body = _put_body(put_route)
-        if field in ("due_on", "starts_on"):
-            # Dates ride only when non-empty: "" is a format error and an
-            # omitted date is how the server clears one.
-            assert field not in body
-        else:
-            assert body[field] == ""
+        assert _put_body(put_route)[field] == ""
 
     @respx.mock
     @pytest.mark.parametrize("value", _MALFORMED)

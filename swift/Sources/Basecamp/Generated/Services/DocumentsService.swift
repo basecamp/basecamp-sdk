@@ -164,12 +164,22 @@ public final class DocumentsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// A full replace. Each of these left unset is sent cleared, so the write
+    /// clears it on any server (SPEC §18, Explicit Clears): `title` as `""`, `content` as `""`.
+    /// A request with no member set is sent as is.
     public func replace(documentId: Int, req: ReplaceDocumentRequest, requestOptions: RequestOptions = .init()) async throws -> Document {
+        // Explicit clears (SPEC §18): an unset `title`, `content`
+        // is sent cleared, never left off the wire.
+        var body = req
+        if req.content != nil || req.title != nil {
+            if body.title == nil { body.title = "" }
+            if body.content == nil { body.content = "" }
+        }
         return try await request(
             OperationInfo(service: "Documents", operation: "ReplaceDocument", resourceType: "document", isMutation: true, resourceId: documentId),
             method: "PUT",
             path: "/documents/\(documentId).json",
-            body: req,
+            body: body,
             retryConfig: Metadata.retryConfig(for: "ReplaceDocument"),
             requestOptions: requestOptions
         )

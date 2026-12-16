@@ -28,6 +28,15 @@ struct ParsedOperation {
     /// sibling. Defaulted so a memberwise construction that predates links
     /// still compiles.
     var linkAction: LinkAction? = nil
+    /// x-basecamp-write-semantics (SPEC §18, Explicit Clears): the body
+    /// members, by wire name, the generated method sends cleared when the
+    /// caller leaves them unset; the source member each one takes its value
+    /// from instead, when that source is set; and the carve-outs Basecamp
+    /// keeps when a body omits them, which are never filled. Defaulted so a
+    /// memberwise construction that predates them still compiles.
+    var explicitClears: [String] = []
+    var explicitClearDefaults: [String: String] = [:]
+    var preservedOnOmission: [String] = []
 }
 
 struct PathParam {
@@ -55,6 +64,9 @@ struct BodyProperty {
     let required: Bool
     let description: String?
     let isRef: Bool
+    /// The member schema's own `type` (`string`, `array`, `boolean`, …), nil
+    /// for a `$ref`. An explicit clear is spelled from it.
+    var schemaType: String? = nil
 }
 
 enum BodyContentType: Equatable {
@@ -252,6 +264,7 @@ func parseOperation(
     // set and ServiceEmitter calls it without checking hasPagination, so a cursor
     // operation would take the item type as its public return type.
     let paginationKey = paginationStyle == "link" ? paginationExt?["key"] as? String : nil
+    let writeSemantics = parseWriteSemantics(operation, operationId: operationId)
 
     // Note: wrapped pagination (paginationKey != nil) does NOT force returnsArray.
     // The response is an object with a paginated array inside — handled separately
@@ -278,7 +291,10 @@ func parseOperation(
         hasPagination: hasPagination,
         paginationKey: paginationKey,
         isInternal: isInternal,
-        linkAction: parseLinkAction(operation, operationId: operationId)
+        linkAction: parseLinkAction(operation, operationId: operationId),
+        explicitClears: writeSemantics.explicitClears,
+        explicitClearDefaults: writeSemantics.explicitClearDefaults,
+        preservedOnOmission: writeSemantics.preservedOnOmission
     )
 }
 
@@ -308,7 +324,8 @@ private func extractBodyProperties(schemaName: String, schemas: [String: Any]) -
             swiftType: swiftType,
             required: requiredFields.contains(propName),
             description: propSchema["description"] as? String,
-            isRef: isRef
+            isRef: isRef,
+            schemaType: propSchema["type"] as? String
         )
     }
 }

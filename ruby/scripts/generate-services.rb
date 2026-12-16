@@ -594,6 +594,7 @@ class ServiceGenerator
 
     # Extract body parameters from schema
     body_params = extract_body_params(body_schema_ref)
+    explicit_clears = parse_explicit_clears(operation_id, operation['x-basecamp-write-semantics'], body_params)
 
     # Only "link" and "cursor" are implemented. Anything else -- a typo, or the
     # "page" style the trait used to advertise -- must fail loudly: read as "not
@@ -625,6 +626,7 @@ class ServiceGenerator
       path_params: path_params,
       query_params: query_params,
       body_params: body_params,
+      explicit_clears: explicit_clears,
       has_body: body_params.any?,
       has_binary_body: !!has_binary_body,
       has_multipart_body: !!has_multipart_body,
@@ -673,10 +675,52 @@ class ServiceGenerator
       {
         name: name,
         type: type,
+        # The member's own JSON type, unmapped: schema_to_ruby_type falls back
+        # to String for anything it doesn't know, which would let an explicit
+        # clear be spelled "" for a member that isn't a string.
+        wire_type: resolve_schema_ref(prop)&.fetch('type', nil),
         required: required_fields.include?(name),
         description: description,
         format_hint: format_hint
       }
+    end
+  end
+
+  # The clear each JSON type is spelled with (SPEC section 18, Explicit Clears).
+  # Never nil: a JSON null is not a clear.
+  EXPLICIT_CLEAR_LITERALS = { 'string' => '""', 'array' => '[]', 'boolean' => 'false' }.freeze
+
+  # The operation's explicit clears, from x-basecamp-write-semantics: each
+  # listed member the caller leaves unset is sent cleared, or as its default
+  # source's value when that one is set. Returns
+  # [{ name:, literal:, default_from: }], empty when none are declared. A listed
+  # member that isn't an optional request member, or whose type has no clear,
+  # stops the run naming it.
+  def parse_explicit_clears(operation_id, write_semantics, body_params)
+    clears = write_semantics&.fetch('explicitClears', nil) || []
+    defaults = write_semantics&.fetch('explicitClearDefaults', nil) || {}
+    members = body_params.to_h { |b| [ b[:name], b ] }
+
+    defaults.each do |field, source|
+      unless clears.include?(field)
+        raise "#{operation_id}: explicitClearDefaults names #{field.inspect}, which is not in explicitClears"
+      end
+      unless members.key?(source)
+        raise "#{operation_id}: explicitClearDefaults source #{source.inspect} (for #{field.inspect}) " \
+              'is not a request body member'
+      end
+    end
+
+    clears.map do |field|
+      member = members[field] or
+        raise "#{operation_id}: explicitClears names #{field.inspect}, which is not a request body member"
+      raise "#{operation_id}: explicitClears names #{field.inspect}, a required member" if member[:required]
+
+      literal = EXPLICIT_CLEAR_LITERALS[member[:wire_type]] or
+        raise "#{operation_id}: explicitClears names #{field.inspect}, whose type " \
+              "#{member[:wire_type].inspect} has no explicit clear (string, array or boolean)"
+
+      { name: field, literal: literal, default_from: defaults[field] }
     end
   end
 
@@ -1255,7 +1299,20 @@ class ServiceGenerator
       "#{b[:name]}: #{ruby_name}"
     end
 
-    "compact_params(#{param_mappings.join(', ')})"
+    compacted = "compact_params(#{param_mappings.join(', ')})"
+    clears = op[:explicit_clears] || []
+
+    if clears.empty?
+      compacted
+    else
+      # Each declared member the caller left unset goes on the wire cleared
+      # (or as its default source's value), so the replace holds whether the
+      # server clears what a body omits or keeps it (SPEC section 18).
+      clear_pairs = clears.map { |c| "#{c[:name]}: #{c[:literal]}" }
+      default_pairs = clears.select { |c| c[:default_from] }.map { |c| "#{c[:name]}: :#{c[:default_from]}" }
+      defaults_arg = default_pairs.empty? ? '' : ", defaults: { #{default_pairs.join(', ')} }"
+      "explicit_clears(#{compacted}, clears: { #{clear_pairs.join(', ')} }#{defaults_arg})"
+    end
   end
 
   def build_path_expression(op)

@@ -64,7 +64,7 @@ module Basecamp
       # @return [Hash] response data
       def replace_entry(entry_id:, starts_at:, ends_at:, summary: nil, description: nil, participant_ids: nil, all_day: nil, notify: nil, url: nil, highlighted: nil, request_options: nil)
         with_operation(service: "schedules", operation: "replace_entry", is_mutation: true, resource_id: entry_id) do
-          http_put("/schedule_entries/#{entry_id}.json", body: compact_params(summary: summary, starts_at: starts_at, ends_at: ends_at, description: description, participant_ids: participant_ids, all_day: all_day, notify: notify, url: url, highlighted: highlighted), operation: "ReplaceScheduleEntry", request_options: request_options).json(operation: "ReplaceScheduleEntry")
+          http_put("/schedule_entries/#{entry_id}.json", body: explicit_clears(compact_params(summary: summary, starts_at: starts_at, ends_at: ends_at, description: description, participant_ids: participant_ids, all_day: all_day, notify: notify, url: url, highlighted: highlighted), clears: { summary: "", description: "", all_day: false }), operation: "ReplaceScheduleEntry", request_options: request_options).json(operation: "ReplaceScheduleEntry")
         end
       end
 

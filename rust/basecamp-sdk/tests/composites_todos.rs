@@ -13,7 +13,7 @@ use basecamp_sdk::models::{
 use basecamp_sdk::services::DateChange;
 use basecamp_sdk::services::todos::UpdateTodoRequest;
 use basecamp_sdk::types::Date;
-use composites_support::{run, run_recording};
+use composites_support::{run, run_recording, sent_bodies};
 
 const FIXTURE: &str = "todos_write";
 
@@ -60,10 +60,10 @@ async fn edit_clear_setting_fields_empty_clears_them_while_everything_else_is_pr
 }
 
 #[tokio::test]
-async fn replace_omission_clears_sparse_replace_sends_the_request_verbatim_with_no_get() {
+async fn replace_omission_clears_sparse_replace_sends_every_unset_clearable_field_as_cleared() {
     run(
         FIXTURE,
-        "replace-omission-clears: sparse replace sends the request verbatim with no GET",
+        "replace-omission-clears: sparse replace sends every unset clearable field as cleared, with no GET",
         |account| async move {
             account
                 .todos()
@@ -73,6 +73,132 @@ async fn replace_omission_clears_sparse_replace_sends_the_request_verbatim_with_
     )
     .await
     .expect("replaced");
+}
+
+#[tokio::test]
+async fn replace_omission_clears_a_start_date_alone_is_sent_with_the_same_due_date() {
+    run(
+        FIXTURE,
+        "replace-omission-clears: a start date alone is sent with the same due date",
+        |account| async move {
+            account
+                .todos()
+                .replace(
+                    456,
+                    &ReplaceTodoRequestContent {
+                        starts_on: Some(Date::parse("2024-02-01").unwrap()),
+                        ..ReplaceTodoRequestContent::new("The whole new todo")
+                    },
+                )
+                .await
+        },
+    )
+    .await
+    .expect("replaced");
+}
+
+#[tokio::test]
+async fn update_dates_a_legacy_start_date_with_no_due_date_is_dropped_not_made_a_due_date() {
+    run(
+        FIXTURE,
+        "update-dates: a legacy start date with no due date is dropped, not made a due date",
+        |account| async move {
+            account
+                .todos()
+                .update(
+                    456,
+                    &UpdateTodoRequest {
+                        content: Some("Buy oat milk".to_string()),
+                        ..Default::default()
+                    },
+                )
+                .await
+        },
+    )
+    .await
+    .expect("updated");
+}
+
+/// Not a fixture case: SPEC §18 "Explicit Clears" fills only what the caller left
+/// unset. A set member, empty or not, goes out as written; a set due date is never
+/// replaced by the start date's default, and a set start date beside it stays its own.
+#[tokio::test]
+async fn replace_sends_a_callers_values_over_the_fill() {
+    let (outcome, bodies) = sent_bodies(FIXTURE, "replace-omission-clears: sparse replace sends every unset clearable field as cleared, with no GET", |account| async move {
+        account
+            .todos()
+            .replace(
+                456,
+                &ReplaceTodoRequestContent {
+                    description: Some("<p>Kept</p>".to_string()),
+                    assignee_ids: Some(vec![100]),
+                    completion_subscriber_ids: Some(Vec::new()),
+                    due_on: Some(Date::parse("2024-03-01").unwrap()),
+                    notify: Some(false),
+                    ..ReplaceTodoRequestContent::new("The whole new todo")
+                },
+            )
+            .await
+    })
+    .await;
+    outcome.expect("replaced");
+    assert_eq!(
+        bodies,
+        vec![serde_json::json!({
+            "content": "The whole new todo",
+            "description": "<p>Kept</p>",
+            "assignee_ids": [100],
+            "completion_subscriber_ids": [],
+            "due_on": "2024-03-01",
+            "starts_on": "",
+            "notify": false,
+        })]
+    );
+
+    let (outcome, bodies) = sent_bodies(FIXTURE, "replace-omission-clears: sparse replace sends every unset clearable field as cleared, with no GET", |account| async move {
+        account
+            .todos()
+            .replace(
+                456,
+                &ReplaceTodoRequestContent {
+                    due_on: Some(Date::parse("2024-03-01").unwrap()),
+                    starts_on: Some(Date::parse("2024-02-01").unwrap()),
+                    ..ReplaceTodoRequestContent::new("The whole new todo")
+                },
+            )
+            .await
+    })
+    .await;
+    outcome.expect("replaced");
+    assert_eq!(bodies[0]["due_on"], "2024-03-01");
+    assert_eq!(bodies[0]["starts_on"], "2024-02-01");
+    assert!(bodies[0].get("repetition_schedule_attributes").is_none());
+    assert!(bodies[0].get("notify").is_none());
+}
+
+/// Not a fixture case: the composites' cleared dates go out as `""`, never `null` and
+/// never omitted. `TodoFields` holds `Option<Date>`, which cannot spell `""`, so the
+/// clear is the generated replace's explicit-clear fill.
+#[tokio::test]
+async fn edit_sends_cleared_dates_as_empty_strings() {
+    let (outcome, bodies) = sent_bodies(
+        FIXTURE,
+        "edit-dates: clearing the due date clears the start date too",
+        |account| async move {
+            account
+                .todos()
+                .edit(456, |todo| {
+                    todo.due_on = None;
+                    Ok(())
+                })
+                .await
+        },
+    )
+    .await;
+    outcome.expect("edited");
+    let put = bodies.last().expect("a PUT");
+    assert_eq!(put["due_on"], serde_json::json!(""));
+    assert_eq!(put["starts_on"], serde_json::json!(""));
 }
 
 async fn update_is_refused(name: &str) {

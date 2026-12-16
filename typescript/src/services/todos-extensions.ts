@@ -207,17 +207,18 @@ export class TodosService extends GeneratedTodosService {
       dueOn,
       // A start date with no due date is a legacy row Basecamp heals on its
       // next save by dropping the start date (bc3 `Todo`), so it reads as no
-      // start date: a write that leaves it untouched sends neither date.
+      // start date: a write that leaves it untouched clears both dates.
       startsOn: dueOn === "" ? "" : startsOn,
       notify: false,
     };
   }
 
   /**
-   * PUTs the full writable state via `replace`: content, description, and
-   * both ID lists are always sent (empties included, so clears survive);
-   * dates are sent only when non-empty (the server clears an omitted date,
-   * so omission is how a date is cleared); notify is sent only when true.
+   * PUTs the full writable state via `replace`: content, description, both
+   * ID lists and both dates are always sent, empties included, since `""`
+   * and `[]` are how a clear is spelled — never JSON null (SPEC §18), and
+   * never omission, which a server that keeps what a body omits would read
+   * as "leave it". notify is sent only when true.
    */
   private putFields(todoId: number, f: TodoFields, requestOptions?: RequestOptions): Promise<Todo> {
     return this.replace(todoId, {
@@ -225,8 +226,8 @@ export class TodosService extends GeneratedTodosService {
       description: f.description,
       assigneeIds: f.assigneeIds,
       completionSubscriberIds: f.completionSubscriberIds,
-      dueOn: f.dueOn === "" ? undefined : f.dueOn,
-      startsOn: f.startsOn === "" ? undefined : f.startsOn,
+      dueOn: f.dueOn,
+      startsOn: f.startsOn,
       notify: f.notify ? true : undefined,
       repetitionScheduleAttributes: scheduleAttributes(f.repetitionScheduleAttributes),
     }, requestOptions);

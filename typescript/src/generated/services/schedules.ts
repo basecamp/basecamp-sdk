@@ -273,6 +273,20 @@ export class SchedulesService extends BaseService {
     if (!req.endsAt) {
       throw Errors.validation("Ends at is required");
     }
+    // An unset clearable member is sent cleared (x-basecamp-write-semantics
+    // explicitClears), so the replace clears it whether or not the server
+    // clears what a body omits; a request that sets no member is sent as is.
+    const sendClears = [
+      req.summary,
+      req.startsAt,
+      req.endsAt,
+      req.description,
+      req.participantIds,
+      req.allDay,
+      req.notify,
+      req.url,
+      req.highlighted,
+    ].some((v) => v != null);
     const response = await this.request<ScheduleEntry>(
       {
         service: "Schedules",
@@ -288,12 +302,12 @@ export class SchedulesService extends BaseService {
             path: { entryId },
           },
           body: {
-            summary: req.summary,
+            summary: req.summary ?? (sendClears ? "" : undefined),
             starts_at: req.startsAt,
             ends_at: req.endsAt,
-            description: req.description,
+            description: req.description ?? (sendClears ? "" : undefined),
             participant_ids: req.participantIds,
-            all_day: req.allDay,
+            all_day: req.allDay ?? (sendClears ? false : undefined),
             notify: req.notify,
             url: req.url,
             highlighted: req.highlighted,

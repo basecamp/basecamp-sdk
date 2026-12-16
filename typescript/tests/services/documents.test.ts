@@ -214,7 +214,7 @@ describe("DocumentsService", () => {
   });
 
   describe("replace", () => {
-    it("sends the sparse request verbatim with no GET", async () => {
+    it("sends every unset clearable field as cleared, with no GET", async () => {
       const requests: string[] = [];
       let putBody: Record<string, unknown> = {};
 
@@ -235,10 +235,36 @@ describe("DocumentsService", () => {
       expect(result.id).toBe(5001);
       // replace is the deliberate overwrite — it reads nothing first.
       expect(requests).toEqual(["PUT"]);
-      expect(putBody.title).toBe("the whole new document");
-      // The unset field is omitted and the server clears it. That is the whole
-      // reason `update`/`edit` exist.
-      expect(putBody).not.toHaveProperty("content");
+      // The unset field is sent as "" (explicitClears), so the replace clears
+      // it whether or not the server clears what a body omits. That is the
+      // whole reason `update`/`edit` exist.
+      expect(putBody).toEqual({ title: "the whole new document", content: "" });
+    });
+
+    it("fills an unset title too, and keeps a caller's own empty content", async () => {
+      let putBody: Record<string, unknown> = {};
+      server.use(
+        http.put(`${BASE_URL}/documents/5001.json`, async ({ request }) => {
+          putBody = (await request.json()) as Record<string, unknown>;
+          return HttpResponse.json(sampleDocument(5001));
+        }),
+      );
+
+      await service.replace(5001, { content: "" });
+      expect(putBody).toEqual({ title: "", content: "" });
+    });
+
+    it("sends a request that sets no member as it is: an empty body, not a clear of both", async () => {
+      let raw = "unset";
+      server.use(
+        http.put(`${BASE_URL}/documents/5001.json`, async ({ request }) => {
+          raw = await request.text();
+          return HttpResponse.json(sampleDocument(5001));
+        }),
+      );
+
+      await service.replace(5001, {});
+      expect(JSON.parse(raw)).toEqual({});
     });
 
     it("sends both fields when both are given", async () => {

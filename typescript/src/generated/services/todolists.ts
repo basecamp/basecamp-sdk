@@ -160,6 +160,10 @@ export class TodolistsService extends BaseService {
     if (!req.name) {
       throw Errors.validation("Name is required");
     }
+    // An unset clearable member is sent cleared (x-basecamp-write-semantics
+    // explicitClears), so the replace clears it whether or not the server
+    // clears what a body omits; a request that sets no member is sent as is.
+    const sendClears = [req.name, req.description, req.trackTodolist].some((v) => v != null);
     const response = await this.request<Todolist>(
       {
         service: "Todolists",
@@ -176,7 +180,7 @@ export class TodolistsService extends BaseService {
           },
           body: {
             name: req.name,
-            description: req.description,
+            description: req.description ?? (sendClears ? "" : undefined),
             track_todolist: req.trackTodolist,
           },
         })

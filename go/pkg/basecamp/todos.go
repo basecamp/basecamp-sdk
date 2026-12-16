@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"math"
 	"net/http"
 	"time"
@@ -408,8 +409,8 @@ type UpdateTodoRequest struct {
 }
 
 // ReplaceTodoRequest specifies the new complete representation of a todo
-// for TodosService.Replace. Omitted fields are cleared server-side, except
-// the repetition schedule: Basecamp keeps a schedule the request leaves out.
+// for TodosService.Replace. Unset fields are sent cleared, except the
+// repetition schedule: Basecamp keeps a schedule the request leaves out.
 type ReplaceTodoRequest struct {
 	// Content is the todo text (required).
 	Content string `json:"content"`
@@ -506,10 +507,11 @@ func fieldsFromTodo(t *Todo) *TodoFields {
 // fullBody builds the complete writable state for the replace transport:
 // content, description, and both ID lists are always sent (empties included,
 // so clears survive the PUT — the description pointer and slice pointers are
-// non-nil even when empty, which `omitempty` preserves); dates are sent only
-// when non-empty (the server clears an omitted date, so omission is how a
-// date is cleared); notify is sent only when true; the repetition schedule is sent only
-// when set (Basecamp keeps one the PUT leaves out).
+// non-nil even when empty, which `omitempty` preserves); an empty date is left
+// nil here, because a *types.Date cannot spell "", and replaceTodo sends it as
+// "" (explicitTodoClears), never by omission; notify is sent only when true;
+// the repetition schedule is sent only when set (Basecamp keeps one the PUT
+// leaves out).
 func (f *TodoFields) fullBody() (generated.ReplaceTodoJSONRequestBody, error) {
 	if f.Content == "" {
 		return generated.ReplaceTodoJSONRequestBody{}, ErrUsage("todo content is required")
@@ -1069,14 +1071,16 @@ func (s *TodosService) Edit(ctx context.Context, todoID int64, fn func(*TodoFiel
 	return s.replaceTodo(ctx, todoID, fields.fullBody)
 }
 
-// Replace sends the request verbatim as the todo's new complete
-// representation — the server's native PUT semantics. No GET is issued,
-// and any field omitted from the request is cleared server-side (empty or
-// missing assignee_ids clears assignees, a missing description clears it,
-// and so on). The repetition schedule is the exception: Basecamp keeps a
-// schedule the request leaves out, and RepetitionScheduleAttributes, when
-// set, replaces it (a Frequency of "" stops it). Content is required. Use Update or Edit to preserve
-// unspecified fields.
+// Replace sends the request as the todo's new complete representation. No
+// GET is issued, and every field the request leaves unset is cleared, by an
+// explicit clear on the wire rather than omission (SPEC §18, Explicit
+// Clears): an empty description and empty dates as "", nil id lists as [].
+// An empty DueOn beside a set StartsOn is sent as the start date, which is
+// what Basecamp stores for it. The repetition schedule is the exception:
+// Basecamp keeps a schedule the request leaves out, and
+// RepetitionScheduleAttributes, when set, replaces it (a Frequency of ""
+// stops it). Content is required. Use Update or Edit to preserve unspecified
+// fields.
 // Returns the updated todo.
 func (s *TodosService) Replace(ctx context.Context, todoID int64, req *ReplaceTodoRequest) (*Todo, error) {
 	return s.replaceTodo(ctx, todoID, func() (generated.ReplaceTodoJSONRequestBody, error) {
@@ -1123,6 +1127,54 @@ func (s *TodosService) Replace(ctx context.Context, todoID int64, req *ReplaceTo
 	})
 }
 
+// explicitTodoClears renders the ReplaceTodo body with every clearable field
+// the caller left unset sent as its clear (SPEC §18, Explicit Clears): a nil
+// description as "", nil id lists as [], and nil dates as "" — except an unset
+// due date beside a set start date, which is sent as the start date. BC3
+// assigns starts_on before due_on and Todo#starts_on= fills a blank due date,
+// so that is what it has always stored for the omission, where an explicit ""
+// would clear both. Sent this way, a replace clears the same fields on a server
+// that clears what a body omits and on one that keeps it; BC3 stores each
+// clear exactly as it stores omission. notify and the repetition schedule are
+// not filled: one is a send directive, the other a carve-out BC3 keeps.
+//
+// The dates are why this marshals a map through the *WithBody variant (the
+// SPEC §18 rule 1 carve-out, see marshalBody): a *types.Date cannot spell "".
+func explicitTodoClears(body generated.ReplaceTodoJSONRequestBody) (io.Reader, error) {
+	if body.Description == nil {
+		body.Description = Ptr("")
+	}
+	if body.AssigneeIds == nil {
+		body.AssigneeIds = &[]int64{}
+	}
+	if body.CompletionSubscriberIds == nil {
+		body.CompletionSubscriberIds = &[]int64{}
+	}
+	if body.DueOn == nil && body.StartsOn != nil {
+		dueOn := *body.StartsOn
+		body.DueOn = &dueOn
+	}
+	encoded, err := json.Marshal(body)
+	if err != nil {
+		return nil, fmt.Errorf("failed to marshal request body: %w", err)
+	}
+	// Raw messages, not decoded values, so the ids keep their int64 precision.
+	fields := map[string]json.RawMessage{}
+	if err := json.Unmarshal(encoded, &fields); err != nil {
+		return nil, fmt.Errorf("failed to marshal request body: %w", err)
+	}
+	for _, date := range []string{"due_on", "starts_on"} {
+		if _, ok := fields[date]; !ok {
+			fields[date] = json.RawMessage(`""`)
+		}
+	}
+	m := make(map[string]any, len(fields))
+	for k, v := range fields {
+		m[k] = v
+	}
+	return marshalBody(m)
+}
+
 // replaceTodo is the single transport for the ReplaceTodo wire operation,
 // shared by Replace, Update, and Edit. It owns the Todos.Replace hook
 // envelope and the one generated-client call site; buildBody runs inside
@@ -1146,8 +1198,12 @@ func (s *TodosService) replaceTodo(ctx context.Context, todoID int64, buildBody 
 	if err != nil {
 		return nil, err
 	}
+	bodyReader, err := explicitTodoClears(body)
+	if err != nil {
+		return nil, err
+	}
 
-	resp, err := s.client.parent.gen.ReplaceTodoWithResponse(ctx, s.client.accountID, todoID, body)
+	resp, err := s.client.parent.gen.ReplaceTodoWithBodyWithResponse(ctx, s.client.accountID, todoID, "application/json", bodyReader)
 	if err != nil {
 		return nil, err
 	}

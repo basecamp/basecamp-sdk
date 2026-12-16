@@ -1004,7 +1004,7 @@ describe("TodolistsService", () => {
   });
 
   describe("replace", () => {
-    it("sends the request verbatim in a single PUT — no GET, omissions kept", async () => {
+    it("sends an unset description as cleared in a single PUT — no GET", async () => {
       const requests: string[] = [];
       let putBody: Record<string, unknown> = {};
 
@@ -1023,8 +1023,10 @@ describe("TodolistsService", () => {
       await client.todolists.replace(42, { name: "The whole new list" });
 
       expect(requests).toEqual(["PUT"]);
-      expect(putBody).toEqual({ name: "The whole new list" });
-      expect(putBody).not.toHaveProperty("description");
+      // explicitClears: the unset description goes as "", so the replace clears
+      // it whether or not the server clears what a body omits; the
+      // track_todolist carve-out stays off the wire.
+      expect(putBody).toEqual({ name: "The whole new list", description: "" });
     });
 
     it("rejects a missing name without a request", async () => {
@@ -1138,7 +1140,12 @@ describe("TodolistsService", () => {
       await client.todolists.create(3, { name: "Hardware", trackTodolist });
 
       const state = { name: "Hardware", description: "<p>Ship it</p>" };
-      expect(bodies).toEqual([{ ...state, ...sent }, { ...state, ...sent }, { name: "Hardware", ...sent }, { name: "Hardware", ...sent }]);
+      expect(bodies).toEqual([
+        { ...state, ...sent },
+        { ...state, ...sent },
+        { name: "Hardware", description: "", ...sent },
+        { name: "Hardware", ...sent },
+      ]);
     });
   });
 });

@@ -120,13 +120,13 @@ class DocumentsServiceTest < Minitest::Test
   end
 
   # ---------------------------------------------------------------------
-  # replace: the server-native verbatim PUT.
+  # replace: the full-replacement PUT.
   #
-  # Sharp by construction — every field the body omits, the server clears.
+  # Sharp by construction — every field the caller leaves unset is sent cleared.
   # +replace+ keeps that raw operation reachable; the composites below blunt it.
   # ---------------------------------------------------------------------
 
-  def test_replace_sends_sparse_verbatim_with_no_get
+  def test_replace_sends_unset_fields_cleared_with_no_get
     captured = capture_put(full_document("title" => "Updated Title", "content" => ""))
 
     document = @account.documents.replace(document_id: 200, title: "Updated Title")
@@ -136,9 +136,9 @@ class DocumentsServiceTest < Minitest::Test
     assert_requested :put, "#{BASE_URL}/12345/documents/200.json", times: 1
     assert_not_requested :get, "#{BASE_URL}/12345/documents/200.json"
     assert_equal 1, captured[:bodies].length
-    # Omitted stays omitted: replace never invents a content, and the server
-    # clears what the body leaves out.
-    assert_equal({ "title" => "Updated Title" }, captured[:bodies].first)
+    # The unset content goes out as "" (explicitClears), so the clear holds
+    # whether or not the server clears what a body omits.
+    assert_equal({ "title" => "Updated Title", "content" => "" }, captured[:bodies].first)
   end
 
   def test_replace_sends_an_explicit_empty_content
@@ -149,6 +149,25 @@ class DocumentsServiceTest < Minitest::Test
     # "" survives compact_params (which strips only nil), so a caller who
     # states the clear gets a present-and-empty key, never JSON null.
     assert_equal({ "title" => "Updated Title", "content" => "" }, captured[:bodies].first)
+  end
+
+  def test_replace_fills_an_unset_title_beside_a_set_content
+    captured = capture_put(full_document)
+
+    @account.documents.replace(document_id: 200, content: "<p>Body</p>")
+
+    assert_equal({ "content" => "<p>Body</p>", "title" => "" }, captured[:bodies].first)
+  end
+
+  # Neither member is required, so a replace that sets neither has nothing to
+  # fill against: the body goes out empty, as before, and the server's 400 for
+  # it stands rather than becoming a write that clears both.
+  def test_replace_with_no_member_set_sends_an_empty_body
+    captured = capture_put(full_document)
+
+    @account.documents.replace(document_id: 200)
+
+    assert_equal({}, captured[:bodies].first)
   end
 
   # ---------------------------------------------------------------------

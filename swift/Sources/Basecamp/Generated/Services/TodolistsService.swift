@@ -217,12 +217,18 @@ public final class TodolistsService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// A full replace. Each of these left unset is sent cleared, so the write
+    /// clears it on any server (SPEC §18, Explicit Clears): `description` as `""`.
     public func replace(id: Int, req: UpdateTodolistOrGroupRequest, requestOptions: RequestOptions = .init()) async throws -> Todolist {
+        // Explicit clears (SPEC §18): an unset `description`
+        // is sent cleared, never left off the wire.
+        var body = req
+        if body.description == nil { body.description = "" }
         return try await request(
             OperationInfo(service: "Todolists", operation: "UpdateTodolistOrGroup", resourceType: "todolist_or_group", isMutation: true, resourceId: id),
             method: "PUT",
             path: "/todolists/\(id).json",
-            body: req,
+            body: body,
             retryConfig: Metadata.retryConfig(for: "UpdateTodolistOrGroup"),
             requestOptions: requestOptions
         )

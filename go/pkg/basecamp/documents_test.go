@@ -482,13 +482,14 @@ func TestDocumentsService_ReplaceSendsSparseVerbatim(t *testing.T) {
 	if body["title"] != "the whole new document" {
 		t.Errorf("expected title in body, got %v", body["title"])
 	}
-	// The unnamed field is omitted, and the server clears it. That is the sharp
-	// edge Update and Edit exist to blunt.
-	if _, ok := body["content"]; ok {
-		t.Errorf("expected content omitted from a sparse replace, got %v", body["content"])
+	// The unnamed field is sent as "", and the server clears it whether or not
+	// it clears what a body omits (SPEC §18, Explicit Clears). That is the
+	// sharp edge Update and Edit exist to blunt.
+	if got, ok := body["content"]; !ok || got != "" {
+		t.Errorf("expected content sent as \"\" in a sparse replace, got %v (sent %v)", got, ok)
 	}
-	if len(body) != 1 {
-		t.Errorf("expected exactly {title} in the body, got %v", body)
+	if len(body) != 2 {
+		t.Errorf("expected exactly {title, content} in the body, got %v", body)
 	}
 
 	// Hooks observe a single Documents.Replace operation.

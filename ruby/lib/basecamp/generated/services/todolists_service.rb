@@ -35,7 +35,7 @@ module Basecamp
       # @return [Hash] response data
       def replace(id:, name:, description: nil, track_todolist: nil, request_options: nil)
         with_operation(service: "todolists", operation: "replace", is_mutation: true, resource_id: id) do
-          http_put("/todolists/#{id}.json", body: compact_params(name: name, description: description, track_todolist: track_todolist), operation: "UpdateTodolistOrGroup", request_options: request_options).json(operation: "UpdateTodolistOrGroup")
+          http_put("/todolists/#{id}.json", body: explicit_clears(compact_params(name: name, description: description, track_todolist: track_todolist), clears: { description: "" }), operation: "UpdateTodolistOrGroup", request_options: request_options).json(operation: "UpdateTodolistOrGroup")
         end
       end
 

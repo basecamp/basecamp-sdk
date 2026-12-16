@@ -1615,12 +1615,13 @@ func TestTodosService_Edit(t *testing.T) {
 	}
 }
 
-func TestTodosService_EditClearsDateByOmission(t *testing.T) {
+func TestTodosService_EditClearsDateExplicitly(t *testing.T) {
 	fixture := loadTodosFixture(t, "get.json")
 	svc, reqs := testTodosCaptureServer(t, fixture, fixture, nil)
 
-	// Clearing a date means setting it empty; the wire encoding is omission
-	// (the server clears an omitted date).
+	// Clearing a date means setting it empty; the wire encoding is "", never
+	// omission, so the clear holds on a server that keeps what a body omits
+	// (SPEC §18, Explicit Clears).
 	_, err := svc.Edit(context.Background(), 1069479520, func(f *TodoFields) error {
 		if f.DueOn != "2022-12-01" {
 			t.Errorf("expected DueOn from GET, got %q", f.DueOn)
@@ -1633,8 +1634,8 @@ func TestTodosService_EditClearsDateByOmission(t *testing.T) {
 	}
 
 	body := (*reqs)[len(*reqs)-1].body
-	if _, ok := body["due_on"]; ok {
-		t.Errorf("expected due_on omitted from PUT body, got %v", body["due_on"])
+	if got, ok := body["due_on"]; !ok || got != "" {
+		t.Errorf("expected due_on sent as \"\", got %v (sent %v)", got, ok)
 	}
 	// Non-date fields are still sent in full.
 	if body["content"] != "Program Leto locator  microcontroller unit" {
@@ -1729,7 +1730,7 @@ func TestTodosService_ReplaceSendsSparseVerbatim(t *testing.T) {
 		t.Errorf("expected ID 1069479520, got %d", todo.ID)
 	}
 
-	// No GET: replace is the server-native verbatim PUT.
+	// No GET: replace is a single PUT.
 	if len(*reqs) != 1 || (*reqs)[0].method != "PUT" {
 		t.Fatalf("expected exactly one PUT, got %+v", *reqs)
 	}
@@ -1737,8 +1738,16 @@ func TestTodosService_ReplaceSendsSparseVerbatim(t *testing.T) {
 	if body["content"] != "the whole new todo" {
 		t.Errorf("expected content in body, got %v", body["content"])
 	}
-	// Unset fields are omitted — the server clears them.
-	for _, field := range []string{"description", "assignee_ids", "completion_subscriber_ids", "notify", "due_on", "starts_on"} {
+	// Unset clearable fields are sent as their clears (SPEC §18, Explicit
+	// Clears), never as null; notify, a send directive, stays off the wire.
+	for field, want := range map[string]string{"description": `""`, "assignee_ids": `[]`, "completion_subscriber_ids": `[]`, "due_on": `""`, "starts_on": `""`} {
+		got, ok := body[field]
+		encoded, _ := json.Marshal(got)
+		if !ok || string(encoded) != want {
+			t.Errorf("expected %q sent as %s, got %s (sent %v)", field, want, encoded, ok)
+		}
+	}
+	for _, field := range []string{"notify", "repetition_schedule_attributes"} {
 		if _, ok := body[field]; ok {
 			t.Errorf("expected %q omitted from sparse replace, got %v", field, body[field])
 		}
@@ -2073,8 +2082,8 @@ func TestTodosService_EditSettlesDates(t *testing.T) {
 		edit         func(*TodoFields)
 		dueOn, start any // nil means omitted
 	}{
-		{"clearing the due date clears the start date too", dated, func(f *TodoFields) { f.DueOn = "" }, nil, nil},
-		{"clearing only the start date keeps the due date", dated, func(f *TodoFields) { f.StartsOn = "" }, "2022-12-01", nil},
+		{"clearing the due date clears the start date too", dated, func(f *TodoFields) { f.DueOn = "" }, "", ""},
+		{"clearing only the start date keeps the due date", dated, func(f *TodoFields) { f.StartsOn = "" }, "2022-12-01", ""},
 		{"a start date on an undated to-do becomes its due date too", undated, func(f *TodoFields) { f.StartsOn = "2024-02-01" }, "2024-02-01", "2024-02-01"},
 	}
 	for _, tc := range cases {

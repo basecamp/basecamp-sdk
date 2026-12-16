@@ -1,7 +1,7 @@
 [
   {
-    "name": "replace-omission-clears: an unaddressed participant list, join link and highlight stay off the wire",
-    "description": "The raw replace sends exactly what the caller passed, in one request, with no read-before-write. BC3 clears every writable field the body omits, EXCEPT the three named by this operation's preservedOnOmission carve-out (participant_ids, url, highlighted), which it seeds from the existing recordable. The SDK's job is narrow but load-bearing: when the caller says nothing about a carve-out, that key must not appear in the body at all. A compactor that emitted null, or a default that emitted [] or false, would clear the value the server is holding for us.",
+    "name": "replace-omission-clears: unset fields are sent cleared, and an unaddressed participant list, join link and highlight stay off the wire",
+    "description": "The raw replace sends one request with no read-before-write. Every replaced field the caller leaves unset goes on the wire cleared (the operation's explicitClears: description \"\", all_day false), so the replace holds whether or not the server clears what a body omits. The three carve-outs named by preservedOnOmission (participant_ids, url, highlighted) are the opposite: BC3 seeds them from the existing recordable, so when the caller says nothing about one, that key must not appear in the body at all. A compactor that emitted null, or a default that emitted [] or false for a carve-out, would clear the value the server is holding for us.",
     "operation": "ReplaceScheduleEntry",
     "method": "PUT",
     "path": "/schedule_entries/{entryId}.json",
@@ -108,6 +108,18 @@
         "index": 0
       },
       {
+        "type": "requestBody",
+        "path": "description",
+        "expected": "",
+        "index": 0
+      },
+      {
+        "type": "requestBody",
+        "path": "all_day",
+        "expected": false,
+        "index": 0
+      },
+      {
         "type": "requestBodyAbsent",
         "path": "participant_ids",
         "index": 0
@@ -127,7 +139,9 @@
         "expected": {
           "summary": "Team Meeting",
           "starts_at": "2026-06-05T06:00:00Z",
-          "ends_at": "2026-06-05T08:30:00Z"
+          "ends_at": "2026-06-05T08:30:00Z",
+          "description": "",
+          "all_day": false
         },
         "index": 0
       },
@@ -143,8 +157,119 @@
     ]
   },
   {
+    "name": "replace-omission-clears: an unset summary is sent as empty",
+    "description": "summary is optional on the request and in the operation's explicitClears: unset, it goes on the wire as \"\", which BC3 stores as it stores omission (the entry reads back as \"Untitled\", since Schedule::Entry#summary falls back when blank). Sent explicitly, the clear holds on a server that keeps what a body omits.",
+    "operation": "ReplaceScheduleEntry",
+    "method": "PUT",
+    "path": "/schedule_entries/{entryId}.json",
+    "pathParams": {
+      "entryId": 1069479523
+    },
+    "requestBody": {
+      "starts_at": "2026-06-05T06:00:00Z",
+      "ends_at": "2026-06-05T08:30:00Z"
+    },
+    "mockResponses": [
+      {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "id": 1069479523,
+          "status": "active",
+          "visible_to_clients": false,
+          "created_at": "2026-01-01T00:00:00Z",
+          "updated_at": "2026-01-01T00:00:00Z",
+          "title": "Team Meeting",
+          "inherits_status": true,
+          "type": "Schedule::Entry",
+          "url": "https://3.basecampapi.com/999/buckets/1/schedule_entries/1069479523.json",
+          "app_url": "https://3.basecamp.com/999/buckets/1/schedule_entries/1069479523",
+          "bookmark_url": "https://3.basecampapi.com/999/my/bookmarks/abc123.json",
+          "subscription_url": "https://3.basecampapi.com/999/buckets/1/recordings/1069479523/subscription.json",
+          "comments_count": 0,
+          "comments_url": "https://3.basecampapi.com/999/buckets/1/recordings/1069479523/comments.json",
+          "summary": "Team Meeting",
+          "description": "<div>Agenda in the doc.</div>",
+          "description_attachments": [],
+          "all_day": false,
+          "starts_at": "2026-06-05T06:00:00Z",
+          "ends_at": "2026-06-05T08:30:00Z",
+          "join_url": "https://meet.example.com/team",
+          "highlighted": true,
+          "participants": [
+            {
+              "id": 1049715914,
+              "name": "Victor Cooper"
+            },
+            {
+              "id": 1049715915,
+              "name": "Annie Bryan"
+            }
+          ],
+          "parent": {
+            "id": 1069479521,
+            "title": "Schedule",
+            "type": "Schedule",
+            "url": "https://3.basecampapi.com/999/buckets/1/schedules/1069479521.json",
+            "app_url": "https://3.basecamp.com/999/buckets/1/schedules/1069479521"
+          },
+          "bucket": {
+            "id": 1,
+            "name": "The Leto Laptop",
+            "type": "Project"
+          },
+          "creator": {
+            "id": 1049715914,
+            "name": "Victor Cooper",
+            "email_address": "victor@honchodesign.com",
+            "created_at": "2026-01-01T00:00:00Z",
+            "updated_at": "2026-01-01T00:00:00Z"
+          }
+        }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 1
+      },
+      {
+        "type": "requestMethod",
+        "expected": "PUT",
+        "index": 0
+      },
+      {
+        "type": "requestPath",
+        "expected": "/999/schedule_entries/1069479523.json",
+        "index": 0
+      },
+      {
+        "type": "noError"
+      },
+      {
+        "type": "requestBody",
+        "expected": {
+          "summary": "",
+          "starts_at": "2026-06-05T06:00:00Z",
+          "ends_at": "2026-06-05T08:30:00Z",
+          "description": "",
+          "all_day": false
+        },
+        "index": 0
+      }
+    ],
+    "tags": [
+      "schedule-entries",
+      "replace",
+      "omission",
+      "carve-out"
+    ]
+  },
+  {
     "name": "replace-clears-carve-outs: explicit empty values reach the wire",
-    "description": "The counterpart to omission. An empty participant list means \"remove everyone\", an empty url means \"drop the join link\" and highlighted false means \"stop highlighting\" \u2014 each must be sent, because the server preserves what the request does not address. Ruby's compact_params and Python's _compact strip nil/None but not empty collections, empty strings or false, so this distinguishes \"not addressed\" from \"addressed and cleared\": the whole point of the BC3 guard.",
+    "description": "The counterpart to omission. An empty participant list means \"remove everyone\", an empty url means \"drop the join link\" and highlighted false means \"stop highlighting\" — each must be sent, because the server preserves what the request does not address. Ruby's compact_params and Python's _compact strip nil/None but not empty collections, empty strings or false, so this distinguishes \"not addressed\" from \"addressed and cleared\": the whole point of the BC3 guard.",
     "operation": "ReplaceScheduleEntry",
     "method": "PUT",
     "path": "/schedule_entries/{entryId}.json",
@@ -246,6 +371,12 @@
       },
       {
         "type": "noError"
+      },
+      {
+        "type": "requestBody",
+        "path": "description",
+        "expected": "",
+        "index": 0
       }
     ],
     "tags": [
@@ -257,7 +388,7 @@
   },
   {
     "name": "replace-single-request: the raw path never reads before writing",
-    "description": "SPEC section 18 rule 6: when a composite takes over the plain method name, the generated single-request method stays reachable under a name that says what it does \u2014 here `replace`, from the ReplaceScheduleEntry wire rename. This case exists so later generator drift cannot quietly turn both public methods into composite behavior. A full payload, and still exactly one PUT: no GET at index 0.",
+    "description": "SPEC section 18 rule 6: when a composite takes over the plain method name, the generated single-request method stays reachable under a name that says what it does — here `replace`, from the ReplaceScheduleEntry wire rename. This case exists so later generator drift cannot quietly turn both public methods into composite behavior. A full payload, and still exactly one PUT: no GET at index 0.",
     "operation": "ReplaceScheduleEntry",
     "method": "PUT",
     "path": "/schedule_entries/{entryId}.json",
@@ -382,7 +513,7 @@
   },
   {
     "name": "update-merge: a summary-only update preserves the times, description and all-day flag",
-    "description": "The merge-safe update GETs the current entry, overlays only the explicitly-set fields, and PUTs the full representation back, so the four fields the caller never mentioned survive a full-replace endpoint. The read-back deliberately carries a populated join_url, highlighted and participants: none of the three may be echoed into the PUT. BC3 preserves them server-side, so resending them is redundant at best and wrong if the read raced a concurrent change \u2014 and echoing the response's `url` instead of `join_url` would write the entry's own API URL into its join link.",
+    "description": "The merge-safe update GETs the current entry, overlays only the explicitly-set fields, and PUTs the full representation back, so the four fields the caller never mentioned survive a full-replace endpoint. The read-back deliberately carries a populated join_url, highlighted and participants: none of the three may be echoed into the PUT. BC3 preserves them server-side, so resending them is redundant at best and wrong if the read raced a concurrent change — and echoing the response's `url` instead of `join_url` would write the entry's own API URL into its join link.",
     "operation": "UpdateScheduleEntry",
     "method": "PUT",
     "path": "/schedule_entries/{entryId}.json",
@@ -595,7 +726,7 @@
   },
   {
     "name": "update-addresses-carve-outs: a caller-set join link and highlight reach the wire",
-    "description": "Addressing a carve-out applies it normally. The caller's url goes on the wire under `url` \u2014 the request spelling \u2014 even though the response returns it as `join_url`. participant_ids stays absent, because this caller said nothing about participants, so the three carve-outs are independent rather than all-or-nothing.",
+    "description": "Addressing a carve-out applies it normally. The caller's url goes on the wire under `url` — the request spelling — even though the response returns it as `join_url`. participant_ids stays absent, because this caller said nothing about participants, so the three carve-outs are independent rather than all-or-nothing.",
     "operation": "UpdateScheduleEntry",
     "method": "PUT",
     "path": "/schedule_entries/{entryId}.json",
@@ -782,7 +913,7 @@
   },
   {
     "name": "update-clears-carve-outs: an explicitly empty join link, empty participant list and false highlight are sent",
-    "description": "The falsey-value trap, on the composite this time. An empty string, an empty array and false are all \"addressed and cleared\" and must survive every SDK's body compaction \u2014 a `??`, `||` or `.compact` that treats them as absent would hand the clear back to BC3's carve-out, which preserves instead.",
+    "description": "The falsey-value trap, on the composite this time. An empty string, an empty array and false are all \"addressed and cleared\" and must survive every SDK's body compaction — a `??`, `||` or `.compact` that treats them as absent would hand the clear back to BC3's carve-out, which preserves instead.",
     "operation": "UpdateScheduleEntry",
     "method": "PUT",
     "path": "/schedule_entries/{entryId}.json",
@@ -1332,7 +1463,7 @@
   },
   {
     "name": "edit-touched-carve-outs: assigning the value the read already returned still sends it",
-    "description": "The touched half, and the reason the contract is setter-invocation dirty tracking rather than a snapshot diff. The block assigns exactly the join link and highlight the GET returned, so a value-comparison implementation would conclude nothing changed and omit both \u2014 handing the write back to BC3's carve-out. Intent is not recoverable from the value: `entry.url = entry.join_url` is a write, and this case fails for any SDK that decides otherwise.",
+    "description": "The touched half, and the reason the contract is setter-invocation dirty tracking rather than a snapshot diff. The block assigns exactly the join link and highlight the GET returned, so a value-comparison implementation would conclude nothing changed and omit both — handing the write back to BC3's carve-out. Intent is not recoverable from the value: `entry.url = entry.join_url` is a write, and this case fails for any SDK that decides otherwise.",
     "operation": "EditScheduleEntry",
     "method": "PUT",
     "path": "/schedule_entries/{entryId}.json",
@@ -1514,7 +1645,7 @@
   },
   {
     "name": "create-join-link: url, highlighted and status reach the wire on create",
-    "description": "#641: BC3 has accepted `url`, `highlighted` and `status` on create since long before they were documented \u2014 `Schedules::Entries::BaseController#base_schedule_entry_params` permits the first two and `Recording::StatusParam#status_param` reads the third \u2014 but the SDK modelled none of them, so a caller wanting a video-call event with its join link had to create, read and replace through a non-atomic window, and `create` is the notifying write.\n\nThe write spelling is `url`, NOT `join_url`. `join_url` is read-only: `recordings/_recording` claims the `url` key for the recording's own API URL and the entry partial renders after it, so BC3 emits the join link under a non-colliding name on the way out. Strong parameters drop `join_url` on the way in, so sending it is a 201 with no join link \u2014 a silent no-op, which is why this case asserts its absence rather than only the presence of `url`.\n\nSix runners, because the gap this closes was a hand-written one. The spec, the generated clients and five SDKs all carried these three while Go's public `CreateScheduleEntryRequest` did not, and nothing failed: every gate looked at the generated layer. A five-of-six that reads as six-of-six is what this case exists to catch.",
+    "description": "#641: BC3 has accepted `url`, `highlighted` and `status` on create since long before they were documented — `Schedules::Entries::BaseController#base_schedule_entry_params` permits the first two and `Recording::StatusParam#status_param` reads the third — but the SDK modelled none of them, so a caller wanting a video-call event with its join link had to create, read and replace through a non-atomic window, and `create` is the notifying write.\n\nThe write spelling is `url`, NOT `join_url`. `join_url` is read-only: `recordings/_recording` claims the `url` key for the recording's own API URL and the entry partial renders after it, so BC3 emits the join link under a non-colliding name on the way out. Strong parameters drop `join_url` on the way in, so sending it is a 201 with no join link — a silent no-op, which is why this case asserts its absence rather than only the presence of `url`.\n\nSix runners, because the gap this closes was a hand-written one. The spec, the generated clients and five SDKs all carried these three while Go's public `CreateScheduleEntryRequest` did not, and nothing failed: every gate looked at the generated layer. A five-of-six that reads as six-of-six is what this case exists to catch.",
     "operation": "CreateScheduleEntry",
     "method": "POST",
     "path": "/schedules/{scheduleId}/entries.json",
@@ -1765,7 +1896,7 @@
   },
   {
     "name": "create-all-day-bare-date: a bare date reaches the wire on create, matching replace",
-    "description": "#634: an all-day entry's bounds are bare dates, and until this case Go could not CREATE one. `CreateEntry` parsed `starts_at`/`ends_at` with `time.RFC3339` and handed the result to a generated body typed `time.Time`, so \"2026-06-01\" was rejected outright \u2014 and would have been re-rendered as a midnight timestamp even if it had parsed. `ReplaceEntry` sent the same value through untouched, so a caller could REPLACE an entry into an all-day state they could never CREATE.\n\nBC3 draws no such distinction. `Schedules::Entries::BaseController#base_schedule_entry_params` is the one permit list behind both `new_schedule_entry_params` and `update_schedule_entry_params`, and Schedule::Entry parses neither bound specially: ActiveRecord casts the string and `before_save :ensure_all_day_times_are_midnight_utc` pins an all-day entry to midnight UTC.\n\nSix runners, because the gap was one SDK wide. The spec, the OpenAPI document and five SDKs all typed these members `string`; only Go's `x-go-type` overlay narrowed them, and every gate that looked at the OpenAPI type saw agreement. The assertion is the bytes on the wire \u2014 a bare date in, a bare date out \u2014 not the absence of an error, which a normalising create would also satisfy.",
+    "description": "#634: an all-day entry's bounds are bare dates, and until this case Go could not CREATE one. `CreateEntry` parsed `starts_at`/`ends_at` with `time.RFC3339` and handed the result to a generated body typed `time.Time`, so \"2026-06-01\" was rejected outright — and would have been re-rendered as a midnight timestamp even if it had parsed. `ReplaceEntry` sent the same value through untouched, so a caller could REPLACE an entry into an all-day state they could never CREATE.\n\nBC3 draws no such distinction. `Schedules::Entries::BaseController#base_schedule_entry_params` is the one permit list behind both `new_schedule_entry_params` and `update_schedule_entry_params`, and Schedule::Entry parses neither bound specially: ActiveRecord casts the string and `before_save :ensure_all_day_times_are_midnight_utc` pins an all-day entry to midnight UTC.\n\nSix runners, because the gap was one SDK wide. The spec, the OpenAPI document and five SDKs all typed these members `string`; only Go's `x-go-type` overlay narrowed them, and every gate that looked at the OpenAPI type saw agreement. The assertion is the bytes on the wire — a bare date in, a bare date out — not the absence of an error, which a normalising create would also satisfy.",
     "operation": "CreateScheduleEntry",
     "method": "POST",
     "path": "/schedules/{scheduleId}/entries.json",

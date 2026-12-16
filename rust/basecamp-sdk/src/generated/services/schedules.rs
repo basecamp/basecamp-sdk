@@ -13,6 +13,7 @@ use crate::error::Error;
 use crate::generated::routes;
 #[allow(unused_imports)]
 use crate::generated::types::*;
+use crate::operation::Clear;
 use crate::pagination::{Page, PageRead};
 
 /// Optional query parameters for `ListScheduleEntries`.
@@ -181,7 +182,15 @@ impl<'a> SchedulesService<'a> {
         let mut operation = self
             .client
             .operation(&routes::REPLACE_SCHEDULE_ENTRY, &[&entry_id]);
-        operation.json(body)?;
+        operation.json_with_clears(
+            body,
+            &[
+                ("summary", Clear::EmptyString),
+                ("description", Clear::EmptyString),
+                ("all_day", Clear::False),
+            ],
+            &[],
+        )?;
         self.client.send(operation).await
     }
 

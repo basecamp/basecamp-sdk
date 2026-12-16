@@ -145,12 +145,12 @@ open class SchedulesService(client: AccountClient) : BaseService(client), Schedu
         )
         return request(info, requestOptions, {
             httpPut("/schedule_entries/${entryId}.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
-                body.summary?.let { put("summary", kotlinx.serialization.json.JsonPrimitive(it)) }
+                put("summary", kotlinx.serialization.json.JsonPrimitive((body.summary ?: "")))
                 put("starts_at", kotlinx.serialization.json.JsonPrimitive(body.startsAt))
                 put("ends_at", kotlinx.serialization.json.JsonPrimitive(body.endsAt))
-                body.description?.let { put("description", kotlinx.serialization.json.JsonPrimitive(it)) }
+                put("description", kotlinx.serialization.json.JsonPrimitive((body.description ?: "")))
                 body.participantIds?.let { put("participant_ids", kotlinx.serialization.json.JsonArray(it.map { kotlinx.serialization.json.JsonPrimitive(it) })) }
-                body.allDay?.let { put("all_day", kotlinx.serialization.json.JsonPrimitive(it)) }
+                put("all_day", kotlinx.serialization.json.JsonPrimitive((body.allDay ?: false)))
                 body.notify?.let { put("notify", kotlinx.serialization.json.JsonPrimitive(it)) }
                 body.url?.let { put("url", kotlinx.serialization.json.JsonPrimitive(it)) }
                 body.highlighted?.let { put("highlighted", kotlinx.serialization.json.JsonPrimitive(it)) }

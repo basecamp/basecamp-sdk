@@ -201,6 +201,30 @@ module Basecamp
         kwargs.compact
       end
 
+      # Fills an operation's explicit clears into a compacted body (SPEC.md
+      # section 18, Explicit Clears). Each key in +clears+ the caller left unset
+      # is sent as its clear (<tt>""</tt>, <tt>[]</tt> or +false+), or, when
+      # +defaults+ names a source key the caller did set, as that source's value.
+      # Never nil. A caller-set key, empties and +false+ included, is sent as
+      # given. A body with no key set at all is returned as is: there is nothing
+      # to replace, and the server's answer to an empty body stands.
+      #
+      # @param body [Hash] the compacted body, keyed as +compact_params+ keys it
+      # @param clears [Hash] key => the clear sent when that key is unset
+      # @param defaults [Hash] key => source key whose value is sent instead, when set
+      # @return [Hash] the body as sent
+      def explicit_clears(body, clears:, defaults: {})
+        if body.empty?
+          body
+        else
+          fills = clears.reject { |key, _| body.key?(key) }.to_h do |key, clear|
+            source = defaults[key]
+            [ key, source && body.key?(source) ? body[source] : clear ]
+          end
+          body.merge(fills)
+        end
+      end
+
       def path_segment(value)
         CGI.escapeURIComponent(value.to_s)
       end

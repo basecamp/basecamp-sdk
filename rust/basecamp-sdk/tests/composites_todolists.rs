@@ -76,10 +76,10 @@ async fn edit_clear_clearing_the_description_leaves_the_name_intact() {
 }
 
 #[tokio::test]
-async fn replace_omission_clears_sparse_replace_sends_the_request_verbatim_with_no_get() {
+async fn replace_omission_clears_sparse_replace_sends_every_unset_clearable_field_as_cleared() {
     run(
         FIXTURE,
-        "replace-omission-clears: sparse replace sends the request verbatim with no GET",
+        "replace-omission-clears: sparse replace sends every unset clearable field as cleared, with no GET",
         |account| async move {
             account
                 .todolists()

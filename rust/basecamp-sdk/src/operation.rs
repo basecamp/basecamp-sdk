@@ -160,10 +160,24 @@ impl Operation {
     /// A JSON body. Members that are `null` are dropped before the wire (SPEC §18 body
     /// compaction); an empty string is sent as written.
     pub fn json<T: Serialize + ?Sized>(&mut self, body: &T) -> Result<&mut Operation, Error> {
+        self.json_with_clears(body, &[], &[])
+    }
+
+    /// A JSON body for an operation that declares `explicitClears` (SPEC §18 "Explicit
+    /// Clears"): after compaction, each listed member the caller left unset is sent as its
+    /// clear, or, where `defaults` maps it to a member the caller did set, as that
+    /// member's value. A body the caller set no member of is sent as it is. A member the
+    /// caller set, empty or not, is never touched, and no fill is ever `null`.
+    pub(crate) fn json_with_clears<T: Serialize + ?Sized>(
+        &mut self,
+        body: &T,
+        clears: &[(&str, Clear)],
+        defaults: &[(&str, &str)],
+    ) -> Result<&mut Operation, Error> {
         let value = serde_json::to_value(body).map_err(|error| {
             Error::usage(format!("request body could not be serialized: {error}"))
         })?;
-        let compacted = compact(value);
+        let compacted = fill_clears(compact(value), clears, defaults);
         let bytes = serde_json::to_vec(&compacted).map_err(|error| {
             Error::usage(format!("request body could not be serialized: {error}"))
         })?;
@@ -262,6 +276,61 @@ fn without_line_breaks(value: &str) -> String {
     value.replace(['\r', '\n'], "")
 }
 
+/// How an explicit clear is spelled on the wire, from the member's schema type (SPEC §18
+/// "Explicit Clears"). Never `null`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Clear {
+    /// A `string` member: `""`.
+    EmptyString,
+    /// An `array` member: `[]`.
+    EmptyArray,
+    /// A `boolean` member: `false`.
+    False,
+}
+
+impl Clear {
+    fn value(self) -> serde_json::Value {
+        match self {
+            Clear::EmptyString => serde_json::Value::String(String::new()),
+            Clear::EmptyArray => serde_json::Value::Array(Vec::new()),
+            Clear::False => serde_json::Value::Bool(false),
+        }
+    }
+}
+
+/// Sends each member of `clears` the compacted body lacks as its clear, or as the
+/// caller's value of its `defaults` source. Every fill is decided against the members
+/// the caller set, before any is added, so a default never copies another fill. A body
+/// with no member at all, or one that is not an object, is left as it is.
+fn fill_clears(
+    value: serde_json::Value,
+    clears: &[(&str, Clear)],
+    defaults: &[(&str, &str)],
+) -> serde_json::Value {
+    match value {
+        serde_json::Value::Object(mut members) if !members.is_empty() => {
+            let fills: Vec<(String, serde_json::Value)> = clears
+                .iter()
+                .filter(|(field, _)| !members.contains_key(*field))
+                .map(|(field, clear)| {
+                    let default = defaults
+                        .iter()
+                        .find(|(target, _)| target == field)
+                        .and_then(|(_, source)| members.get(*source))
+                        .cloned();
+                    (
+                        (*field).to_string(),
+                        default.unwrap_or_else(|| clear.value()),
+                    )
+                })
+                .collect();
+            members.extend(fills);
+            serde_json::Value::Object(members)
+        }
+        other => other,
+    }
+}
+
 /// Drops every `null` member of every object, recursively. Arrays keep their nulls: a
 /// position in a list is not a field a server merges over.
 pub(crate) fn compact(value: serde_json::Value) -> serde_json::Value {
@@ -355,6 +424,93 @@ mod tests {
         let plain = Operation::for_route(&crate::generated::routes::GET_PROJECT, &[&12]);
         assert!(!plain.path().contains('?'), "{}", plain.path());
         assert!(plain.query.is_empty());
+    }
+
+    const TODO_CLEARS: &[(&str, Clear)] = &[
+        ("description", Clear::EmptyString),
+        ("assignee_ids", Clear::EmptyArray),
+        ("due_on", Clear::EmptyString),
+        ("starts_on", Clear::EmptyString),
+        ("all_day", Clear::False),
+    ];
+    const TODO_DEFAULTS: &[(&str, &str)] = &[("due_on", "starts_on")];
+
+    #[test]
+    fn an_unset_clearable_member_is_sent_as_its_clear() {
+        let filled = fill_clears(
+            compact(json!({"content": "x", "notify": null, "description": null})),
+            TODO_CLEARS,
+            TODO_DEFAULTS,
+        );
+        assert_eq!(
+            filled,
+            json!({"content": "x", "description": "", "assignee_ids": [], "due_on": "",
+                   "starts_on": "", "all_day": false})
+        );
+    }
+
+    #[test]
+    fn a_set_member_wins_over_its_clear_and_its_default() {
+        let set = json!({"description": "<p>kept</p>", "assignee_ids": [7], "due_on": "2024-03-01",
+                         "starts_on": "2024-02-01", "all_day": true});
+        assert_eq!(fill_clears(set.clone(), TODO_CLEARS, TODO_DEFAULTS), set);
+        let empty = json!({"description": "", "assignee_ids": [], "all_day": false});
+        let filled = fill_clears(empty, TODO_CLEARS, TODO_DEFAULTS);
+        assert_eq!(filled["description"], json!(""));
+        assert_eq!(filled["assignee_ids"], json!([]));
+    }
+
+    #[test]
+    fn an_unset_member_with_a_set_default_source_is_sent_as_the_source() {
+        let filled = fill_clears(
+            json!({"content": "x", "starts_on": "2024-02-01"}),
+            TODO_CLEARS,
+            TODO_DEFAULTS,
+        );
+        assert_eq!(filled["due_on"], json!("2024-02-01"));
+        assert_eq!(filled["starts_on"], json!("2024-02-01"));
+        // The default reads only what the caller set, never another member's fill.
+        let reversed: &[(&str, Clear)] = &[
+            ("starts_on", Clear::EmptyString),
+            ("due_on", Clear::EmptyString),
+        ];
+        let filled = fill_clears(json!({"content": "x"}), reversed, TODO_DEFAULTS);
+        assert_eq!(
+            filled,
+            json!({"content": "x", "starts_on": "", "due_on": ""})
+        );
+    }
+
+    #[test]
+    fn a_body_with_no_member_set_is_sent_as_it_is() {
+        assert_eq!(
+            fill_clears(json!({}), TODO_CLEARS, TODO_DEFAULTS),
+            json!({})
+        );
+        let compacted = compact(json!({"title": null, "content": null}));
+        assert_eq!(
+            fill_clears(compacted, TODO_CLEARS, TODO_DEFAULTS),
+            json!({})
+        );
+    }
+
+    #[test]
+    fn json_with_clears_puts_the_filled_body_on_the_wire() {
+        let mut operation = Operation::for_route(&crate::generated::routes::REPLACE_TODO, &[&456]);
+        operation
+            .json_with_clears(
+                &json!({"content": "x", "starts_on": "2024-02-01", "notify": null}),
+                TODO_CLEARS,
+                TODO_DEFAULTS,
+            )
+            .unwrap();
+        let sent: serde_json::Value =
+            serde_json::from_slice(operation.body_bytes().unwrap()).unwrap();
+        assert_eq!(
+            sent,
+            json!({"content": "x", "starts_on": "2024-02-01", "due_on": "2024-02-01",
+                   "description": "", "assignee_ids": [], "all_day": false})
+        );
     }
 
     #[test]

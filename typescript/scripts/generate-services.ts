@@ -56,6 +56,7 @@ interface Operation {
     kind: string;
     pathSuffix: string;
   };
+  "x-basecamp-write-semantics"?: unknown;
 }
 
 interface Parameter {
@@ -122,7 +123,22 @@ interface ParsedOperation {
   multipartField?: string;
   /** SPEC section 24: the link kind this operation acts on, and its path suffix. */
   linkAction?: { kind: string; pathSuffix: string };
+  /**
+   * From `x-basecamp-write-semantics`: the body members (wire names) a replace
+   * sends cleared when the caller leaves them unset, each with the literal that
+   * spells its clear, or the member whose value stands in for it when set.
+   */
+  explicitClears?: ExplicitClear[];
   serviceName: string;
+}
+
+interface ExplicitClear {
+  /** Wire name of the body member. */
+  name: string;
+  /** TypeScript literal of its clear: `""`, `[]` or `false`. */
+  clear: string;
+  /** Wire name of the member whose value is sent in its place when that one is set. */
+  defaultFrom?: string;
 }
 
 interface PathParam {
@@ -975,6 +991,7 @@ function parseOperation(
     paginationStyle === "link" && typeof paginationTrait?.key === "string" ? paginationTrait.key : undefined;
   const multipartField = operation["x-basecamp-multipart"]?.field;
   const linkAction = parseLinkAction(operationId, operation);
+  const explicitClears = parseExplicitClears(operationId, operation, bodyProperties);
 
   return {
     operationId,
@@ -998,8 +1015,72 @@ function parseOperation(
     paginationKey,
     multipartField,
     linkAction,
+    explicitClears,
     serviceName: "", // filled in by groupOperations
   };
+}
+
+/** The clear each member type spells (SPEC section 18: never null). */
+const CLEAR_LITERALS: Record<string, string> = { string: '""', array: "[]", boolean: "false" };
+
+/**
+ * Reads `explicitClears` / `explicitClearDefaults` from
+ * `x-basecamp-write-semantics`: the members a replace sends cleared when the
+ * caller leaves them unset, so the replace still clears them on a server that
+ * keeps what a body omits. Every listed member must be an optional,
+ * non-carve-out member of the JSON body whose schema type spells a clear;
+ * anything else stops the run, naming the field, rather than emitting a fill
+ * that sends the wrong value or none.
+ */
+function parseExplicitClears(
+  operationId: string,
+  operation: Operation,
+  bodyProperties: BodyProperty[],
+): ExplicitClear[] {
+  const value: unknown = operation["x-basecamp-write-semantics"];
+  if (value === undefined || value === null) return [];
+  if (typeof value !== "object" || Array.isArray(value)) {
+    throw new Error(`${operationId}: malformed x-basecamp-write-semantics ${JSON.stringify(value)}`);
+  }
+  const ws = value as { explicitClears?: unknown; explicitClearDefaults?: unknown; preservedOnOmission?: unknown };
+  if (ws.explicitClears === undefined && ws.explicitClearDefaults === undefined) return [];
+  const names = ws.explicitClears ?? [];
+  if (!Array.isArray(names) || !names.every((n): n is string => typeof n === "string")) {
+    throw new Error(`${operationId}: malformed explicitClears ${JSON.stringify(ws.explicitClears)}`);
+  }
+  const defaults = ws.explicitClearDefaults ?? {};
+  if (
+    typeof defaults !== "object" || defaults === null || Array.isArray(defaults) ||
+    !Object.values(defaults).every((v) => typeof v === "string")
+  ) {
+    throw new Error(`${operationId}: malformed explicitClearDefaults ${JSON.stringify(ws.explicitClearDefaults)}`);
+  }
+  const carveOuts = Array.isArray(ws.preservedOnOmission) ? ws.preservedOnOmission : [];
+  const member = (name: string) => bodyProperties.find((p) => p.name === name);
+
+  const clears = names.map((name): ExplicitClear => {
+    const prop = member(name);
+    if (!prop) throw new Error(`${operationId}.${name}: explicitClears names a member the request body does not have`);
+    if (prop.required) throw new Error(`${operationId}.${name}: explicitClears names a required member`);
+    if (carveOuts.includes(name)) {
+      throw new Error(`${operationId}.${name}: explicitClears names a preservedOnOmission carve-out`);
+    }
+    const type = prop.schema?.type;
+    const clear = type === undefined ? undefined : CLEAR_LITERALS[type];
+    if (clear === undefined) {
+      throw new Error(`${operationId}.${name}: explicitClears has no clear spelling for type ${type ?? prop.schema?.$ref ?? "unknown"}`);
+    }
+    return { name, clear };
+  });
+  for (const [name, source] of Object.entries(defaults as Record<string, string>)) {
+    const clear = clears.find((c) => c.name === name);
+    if (!clear) throw new Error(`${operationId}.${name}: explicitClearDefaults key is not in explicitClears`);
+    if (source === name || !member(source)) {
+      throw new Error(`${operationId}.${name}: explicitClearDefaults source ${source} is not another member of the request body`);
+    }
+    clear.defaultFrom = source;
+  }
+  return clears;
 }
 
 /**
@@ -1586,6 +1667,7 @@ function generateMethod(op: ParsedOperation, serviceName: string): string[] {
 
   // Client-side validation for required body fields (defense-in-depth for JS consumers)
   lines.push(...buildBodyValidationLines(op, hasRequest));
+  lines.push(...buildExplicitClearLines(op));
 
   // Method body — use requestPaginated for paginated array responses
   const isPaginated = op.hasPagination && op.returnsArray;
@@ -1995,6 +2077,7 @@ function generateLinkSibling(op: ParsedOperation, serviceName: string, siblingNa
   lines.push(`  async ${siblingName}(${params.join(", ")}): Promise<${returnType}> {`);
   lines.push(`    const url = this.resolveLink(link, "${link.kind}", "${link.pathSuffix}");`);
   lines.push(...buildBodyValidationLines(op, hasRequest));
+  lines.push(...buildExplicitClearLines(op));
 
   const bodyArg = op.bodySchemaRef && op.bodyContentType === "json" ? `, ${buildBodyMapping(op).replace(/\n {10}/g, "\n        ")}` : "";
   const call = `this.sendLink<${returnType}>("${op.httpMethod}", info, url, init${bodyArg})`;
@@ -2178,14 +2261,41 @@ function buildQueryObject(op: ParsedOperation): string {
   return `{ ${queryParts.join(", ")} }`;
 }
 
+/** Name of the local that gates an operation's explicit clears (see buildExplicitClearLines). */
+const SEND_CLEARS = "sendClears";
+
+/**
+ * Emits, for an operation with explicit clears, the local the body mapping
+ * gates them on: true when the caller set any member of the body. A request
+ * that sets none is sent as it is (`{}`), so a body the server refuses stays
+ * refused rather than becoming a request that clears everything. Shared by the
+ * id-addressed method and its link sibling, which send the same body.
+ */
+function buildExplicitClearLines(op: ParsedOperation): string[] {
+  if (!op.explicitClears?.length) return [];
+  const members = op.bodyProperties.map((p) => `req.${toCamelCase(p.name)}`);
+  const oneLine = `    const ${SEND_CLEARS} = [${members.join(", ")}].some((v) => v != null);`;
+  return [
+    `    // An unset clearable member is sent cleared (x-basecamp-write-semantics`,
+    `    // explicitClears), so the replace clears it whether or not the server`,
+    `    // clears what a body omits; a request that sets no member is sent as is.`,
+    ...(oneLine.length <= 120
+      ? [oneLine]
+      : [`    const ${SEND_CLEARS} = [`, ...members.map((m) => `      ${m},`), `    ].some((v) => v != null);`]),
+  ];
+}
+
 function buildBodyMapping(op: ParsedOperation): string {
   if (!op.bodyProperties.length) return "req";
 
   // Always emit explicit object mapping - never use "req as any"
   const mappings = op.bodyProperties.map((prop) => {
     const camelName = toCamelCase(prop.name);
-    if (camelName === prop.name) {
-      return `${prop.name}: req.${camelName}`;
+    const fill = op.explicitClears?.find((c) => c.name === prop.name);
+    if (fill) {
+      // `??`, not `||`: a caller's own "", [] or false is a value and is sent.
+      const fallback = fill.defaultFrom ? ` ?? req.${toCamelCase(fill.defaultFrom)}` : "";
+      return `${prop.name}: req.${camelName}${fallback} ?? (${SEND_CLEARS} ? ${fill.clear} : undefined)`;
     }
     return `${prop.name}: req.${camelName}`;
   });

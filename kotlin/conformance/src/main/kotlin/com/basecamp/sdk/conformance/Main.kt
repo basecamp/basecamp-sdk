@@ -2088,7 +2088,7 @@ private suspend fun dispatchOperation(tc: TestCase, account: AccountClient): Dis
         }
 
         // Raw single PUT, no read-before-write: name is required, and an
-        // omitted description is omitted on the wire (the server clears it).
+        // unset description goes out as an explicit "" (explicitClears).
         "ReplaceTodolist" -> {
             val id = tc.pathParams.longParam("id")
             val rb = tc.requestBody
@@ -2125,8 +2125,9 @@ private suspend fun dispatchOperation(tc: TestCase, account: AccountClient): Dis
             DispatchResult()
         }
 
-        // Raw single PUT, no read-before-write: neither field is required, and
-        // an omitted one is omitted on the wire (the server clears it).
+        // Raw single PUT, no read-before-write: neither field is required. An
+        // unset one goes out as an explicit "" (explicitClears) once either is
+        // set; a body setting neither is sent empty, as is.
         "ReplaceDocument" -> {
             val documentId = tc.pathParams.longParam("documentId")
             val rb = tc.requestBody

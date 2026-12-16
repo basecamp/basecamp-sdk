@@ -353,9 +353,9 @@ final class TodolistsServiceExtensionsTests: XCTestCase {
         XCTAssertEqual(log.methods, ["GET"], "the PUT must never be issued")
     }
 
-    // MARK: - replace (server-native verbatim PUT)
+    // MARK: - replace (full-replacement PUT, explicit clears)
 
-    func testReplace_sendsSparseVerbatimWithNoGet() async throws {
+    func testReplace_sendsTheUnsetDescriptionClearedWithNoGet() async throws {
         let log = TodolistRequestLog()
         let recorder = TodolistOperationRecorder()
         let account = try makeTodolistsClient(log: log, hooks: recorder)
@@ -366,12 +366,19 @@ final class TodolistsServiceExtensionsTests: XCTestCase {
         XCTAssertEqual(result.id, 2)
         XCTAssertEqual(log.methods, ["PUT"], "replace must not GET")
         let body = try XCTUnwrap(log.putBody)
-        XCTAssertEqual(body.count, 1, "sparse in, sparse out")
         XCTAssertEqual(body["name"] as? String, "The whole new list")
-        XCTAssertNil(
-            body["description"],
-            "an omitted description is omitted verbatim — the server clears it")
+        XCTAssertEqual(
+            body["description"] as? String, "",
+            "an unset description is sent as \"\", so the clear holds on any server")
+        XCTAssertNil(body["track_todolist"], "track_todolist is a carve-out and is never filled")
+        XCTAssertEqual(Set(body.keys), ["name", "description"])
         XCTAssertEqual(recorder.operations, ["UpdateTodolistOrGroup"])
+
+        _ = try await account.todolists.replace(
+            id: 2, req: UpdateTodolistOrGroupRequest(description: "<p>kept</p>", name: "n", trackTodolist: false))
+        let set = try XCTUnwrap(log.putBody)
+        XCTAssertEqual(set["description"] as? String, "<p>kept</p>", "a caller-set value wins over the fill")
+        XCTAssertEqual(set["track_todolist"] as? Bool, false)
     }
 
     // MARK: - flat Todolist decoding (#544)
@@ -721,7 +728,8 @@ extension TodolistsServiceExtensionsTests {
             try assertSent(state)
             _ = try await todolists.replace(
                 id: 2, req: UpdateTodolistOrGroupRequest(name: "Hardware", trackTodolist: track))
-            try assertSent(["name": "Hardware"])
+            // The replace's unset description goes out cleared (explicit clear).
+            try assertSent(["name": "Hardware", "description": ""])
         }
     }
 

@@ -76,7 +76,7 @@ public struct TodoFields: Sendable {
         dueOn = todo.dueOn?.description ?? ""
         // A start date with no due date is a legacy row Basecamp heals on its
         // next save by dropping the start date (bc3 `Todo`), so it reads as no
-        // start date: a write that leaves it untouched sends neither date.
+        // start date: a write that leaves it untouched clears both dates.
         startsOn = todo.dueOn == nil ? "" : todo.startsOn?.description ?? ""
         notify = false
         repetitionScheduleAttributes = nil
@@ -149,21 +149,23 @@ extension TodosService {
         return try await putFields(todoId: todoId, fields: fields, requestOptions: requestOptions)
     }
 
-    /// PUTs the full writable state via `replace`: content, description, and
-    /// both ID lists are always sent (empties included, so clears survive);
-    /// dates only when non-empty (the server clears an omitted date, so
-    /// omission is how a date is cleared); notify only when true; the repetition schedule only
-    /// when set.
+    /// PUTs the full writable state via `replace`: content, description, both
+    /// ID lists and both dates are always sent, empties included, so a clear
+    /// is `""` or `[]` on the wire and holds whether or not the server clears
+    /// what a body omits (SPEC §18, Explicit Clears). After `settleDates` a
+    /// start date never travels without a due date, so `replace`'s own fill of
+    /// an unset due date from the start date never comes into play here.
+    /// notify goes out only when true; the repetition schedule only when set.
     private func putFields(todoId: Int, fields: TodoFields, requestOptions: RequestOptions) async throws -> Todo {
         try await replace(todoId: todoId, req: ReplaceTodoRequest(
             assigneeIds: fields.assigneeIds,
             completionSubscriberIds: fields.completionSubscriberIds,
             content: fields.content,
             description: fields.description,
-            dueOn: fields.dueOn.isEmpty ? nil : fields.dueOn,
+            dueOn: fields.dueOn,
             notify: fields.notify ? true : nil,
             repetitionScheduleAttributes: fields.repetitionScheduleAttributes,
-            startsOn: fields.startsOn.isEmpty ? nil : fields.startsOn
+            startsOn: fields.startsOn
         ), requestOptions: requestOptions)
     }
 

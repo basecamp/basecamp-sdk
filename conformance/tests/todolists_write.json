@@ -171,7 +171,7 @@
   },
   {
     "name": "update-group: the same composite preserves a todolist group's description",
-    "description": "The PUT /todolists/{id} route is polymorphic \u2014 it addresses a todolist or a todolist group \u2014 and BC3 renders both through todolists/_todolist.json.jbuilder, so the two projections are wire-identical apart from groups_url vs group_position_url. The composite is deliberately variant-agnostic: it preserves {name, description} for a group exactly as it does for a list, with no type-sniffing.",
+    "description": "The PUT /todolists/{id} route is polymorphic — it addresses a todolist or a todolist group — and BC3 renders both through todolists/_todolist.json.jbuilder, so the two projections are wire-identical apart from groups_url vs group_position_url. The composite is deliberately variant-agnostic: it preserves {name, description} for a group exactly as it does for a list, with no type-sniffing.",
     "operation": "UpdateTodolist",
     "method": "PUT",
     "path": "/todolists/{id}.json",
@@ -342,7 +342,7 @@
   },
   {
     "name": "edit-clear: clearing the description leaves the name intact",
-    "description": "The edit closure receives the todolist's full writable state; the runner assigns each requestBody key onto the corresponding field. Clearing the description (set empty) must arrive present-and-empty in the PUT body \u2014 never as JSON null (SPEC section 18 body compaction) \u2014 while the untouched name is carried over from the GET.",
+    "description": "The edit closure receives the todolist's full writable state; the runner assigns each requestBody key onto the corresponding field. Clearing the description (set empty) must arrive present-and-empty in the PUT body — never as JSON null (SPEC section 18 body compaction) — while the untouched name is carried over from the GET.",
     "operation": "EditTodolist",
     "method": "PUT",
     "path": "/todolists/{id}.json",
@@ -512,8 +512,8 @@
     ]
   },
   {
-    "name": "replace-omission-clears: sparse replace sends the request verbatim with no GET",
-    "description": "Replace is the server-native verbatim PUT and the raw operation SPEC section 18 rule 6 keeps reachable: exactly one request, no read-before-write, and any field omitted from the request is omitted from the body (the server clears it). name is required and must be present. Without this case, generator drift could turn both public methods into composite behaviour unnoticed.",
+    "name": "replace-omission-clears: sparse replace sends every unset clearable field as cleared, with no GET",
+    "description": "Replace is the full-replacement PUT and the raw operation SPEC section 18 rule 6 keeps reachable: exactly one request, no read-before-write, and an unset description is sent as \"\" (the operation's explicitClears), so the clear holds whether or not the server clears what a body omits. track_todolist is a carve-out and stays off the wire. name is required and must be present. Without this case, generator drift could turn both public methods into composite behaviour unnoticed.",
     "operation": "ReplaceTodolist",
     "method": "PUT",
     "path": "/todolists/{id}.json",
@@ -599,8 +599,9 @@
         "index": 0
       },
       {
-        "type": "requestBodyAbsent",
+        "type": "requestBody",
         "path": "description",
+        "expected": "",
         "index": 0
       },
       {
@@ -1221,8 +1222,9 @@
         "index": 0
       },
       {
-        "type": "requestBodyAbsent",
+        "type": "requestBody",
         "path": "description",
+        "expected": "",
         "index": 0
       },
       {

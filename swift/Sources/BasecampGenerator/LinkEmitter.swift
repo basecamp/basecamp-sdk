@@ -273,14 +273,17 @@ func emitLinkSibling(_ op: ParsedOperation, serviceName: String, schemas: [Strin
     lines.append("    /// `\(op.operationId)` sent to a server-provided `\(linkTypeName(action.kind))` (SPEC §24).")
     lines.append("    /// The link is validated before any hook fires or the request executor is reached,")
     lines.append("    /// then sent as given, with the call's request options (SPEC §13).")
+    lines += explicitClearDocLines(op)
     let signature = "    public func \(linkSiblingName(op))(\(params.joined(separator: ", "))) async throws"
     lines.append(returnType == "Void" ? signature + " {" : signature + " -> \(returnType) {")
     lines.append("        let url = try linkTarget(link)")
+    let fill = linkSiblingHasRequest(op) ? explicitClearFill(op) : (lines: [String](), bodyExpr: "req")
+    lines += fill.lines
     lines.append(returnType == "Void" ? "        try await requestVoid(" : "        return try await request(")
     lines.append("            \(info),")
     lines.append("            method: \"\(op.httpMethod)\",")
     lines.append("            path: url,")
-    if linkSiblingHasRequest(op) { lines.append("            body: req,") }
+    if linkSiblingHasRequest(op) { lines.append("            body: \(fill.bodyExpr),") }
     lines.append("            retryConfig: Metadata.retryConfig(for: \"\(op.operationId)\"),")
     lines.append("            requestOptions: requestOptions")
     lines.append("        )")
