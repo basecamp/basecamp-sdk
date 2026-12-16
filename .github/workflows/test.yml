@@ -1335,6 +1335,7 @@ jobs:
       # everywhere: they are part of the cache's version. A job saves only when it
       # succeeds, so a failed or cut-short resolve never becomes the entry.
       - name: Cache Gradle dependencies
+        id: gradle-cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -1345,6 +1346,11 @@ jobs:
           restore-keys: |
             gradle-kotlin-v1-${{ runner.os }}-
 
+      - name: "TEMP proof: block Maven Central on an exact cache hit"
+        if: steps.gradle-cache.outputs.cache-hit == 'true'
+        run: |
+          touch "$RUNNER_TEMP/deps-restored"
+          echo "0.0.0.0 repo1.maven.org repo.maven.apache.org plugins.gradle.org" | sudo tee -a /etc/hosts
 
       - name: Build
         run: ./gradlew :basecamp-sdk:build :basecamp-sdk-cio:build
@@ -1397,6 +1403,12 @@ jobs:
 
       - name: Run Kotlin conformance tests
         run: ./gradlew :conformance:run
+
+      - name: "TEMP proof: report fetched"
+        if: always()
+        run: |
+          touch -d '1970-01-02' "$RUNNER_TEMP/zero" ; m="$RUNNER_TEMP/deps-restored"; [ -f "$m" ] || m="$RUNNER_TEMP/zero"
+          echo "::notice::Kotlin Tests fetched $(find ~/.gradle/caches/modules-2/files-2.1 -type f -newer "$m" | wc -l) dependency files (exact hit: ${{ steps.gradle-cache.outputs.cache-hit }})"
 
       - name: Upload kotlin execution manifest
         # One of the seven exclusion sets the cross-runner gate compares (#602).
