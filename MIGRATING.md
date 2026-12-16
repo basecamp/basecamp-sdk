@@ -11,7 +11,7 @@ what wrong behaviour you get if you ignore one. This file is that half.
 
 ---
 
-# Unreleased
+# v0.55.0
 
 ### Turning notifications on and off, and replying from a push notification
 
