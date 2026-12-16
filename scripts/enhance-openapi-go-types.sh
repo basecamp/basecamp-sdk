@@ -297,6 +297,22 @@ walk(
   }
 )
 |
+# Fourth-b1 pass: the CreateAttachment answer comes through the same
+# attachments/_attachment + blobs/_blob partials that RichTextAttachment models
+# (BC3 #15097). Same treatment as Fourth-b.
+.components.schemas.CreateAttachmentResponseContent.properties |= (
+  (.width // empty) += {
+    "nullable": true,
+    "x-go-type": "types.FlexInt",
+    "x-go-type-import": {"path": "github.com/basecamp/basecamp-sdk/go/pkg/types"}
+  } |
+  (.height // empty) += {
+    "nullable": true,
+    "x-go-type": "types.FlexInt",
+    "x-go-type-import": {"path": "github.com/basecamp/basecamp-sdk/go/pkg/types"}
+  }
+)
+|
 # Fourth-c pass: SearchResult / SearchResultAttachment width/height → nullable
 # *types.FlexInt. The search file-attachment branch emits blob pixel dimensions
 # at the top level of the hit, and the `attachments` elements of a search
@@ -483,7 +499,8 @@ walk(
 #   Recording.description: the door shape writes doors.description, nullable.
 #   Project.color: projects/_project.json.jbuilder writes bucket_color, nil until
 #     the current user picks a color for the project.
-#   PreviewableAttachment.caption and SearchResultAttachment.caption:
+#   PreviewableAttachment.caption, SearchResultAttachment.caption and
+#   CreateAttachmentResponseContent.caption:
 #     attachments/_attachment.json.jbuilder writes attachment.try(:caption), nil
 #     for a file without one.
 #   Folder.gauges_app_url and FolderWithProjects.gauges_app_url:
@@ -516,6 +533,8 @@ walk(
 .components.schemas.PreviewableAttachment.properties.caption += { "nullable": true }
 |
 .components.schemas.SearchResultAttachment.properties.caption += { "nullable": true }
+|
+.components.schemas.CreateAttachmentResponseContent.properties.caption += { "nullable": true }
 |
 .components.schemas.Folder.properties.gauges_app_url += { "nullable": true }
 |

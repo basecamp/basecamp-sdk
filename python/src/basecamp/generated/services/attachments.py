@@ -23,6 +23,8 @@ class AttachmentsService(BaseService):
         request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Create an attachment (upload a file for embedding).
+        Returns the attachment: embed it by `attachable_sgid`, and show it from
+        `preview_url` when it is `previewable`.
 
         Args:
             content: Raw bytes of the file to upload (or pass body=).
@@ -111,6 +113,8 @@ class AsyncAttachmentsService(AsyncBaseService):
         request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Create an attachment (upload a file for embedding).
+        Returns the attachment: embed it by `attachable_sgid`, and show it from
+        `preview_url` when it is `previewable`.
 
         Args:
             content: Raw bytes of the file to upload (or pass body=).

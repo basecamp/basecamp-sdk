@@ -1238,6 +1238,8 @@ class OperationMapper
       @account.my_notifications.enable_my_notifications
     when "DisableMyNotifications"
       @account.my_notifications.disable_my_notifications
+    when "SnoozeMyNotifications"
+      @account.my_notifications.snooze_my_notifications(duration: body["duration"])
     when "GetNavigationPings"
       @account.internal.get_navigation_pings
     when "GetNavigationAssignments"

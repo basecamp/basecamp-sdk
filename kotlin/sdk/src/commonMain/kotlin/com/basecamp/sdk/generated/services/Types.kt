@@ -1229,6 +1229,11 @@ data class UpdateMyNotificationSettingsBody(
     val sortPingsFirst: Boolean
 )
 
+/** Request body for SnoozeMyNotifications. */
+data class SnoozeMyNotificationsBody(
+    val duration: Int
+)
+
 /** Options for GetMyNotifications. */
 data class GetMyNotificationsOptions(
     /** Page number for paginating through read items. Defaults to 1. This operation is not auto-paginated in any SDK, so a page is returned as asked for and later pages are not followed. */

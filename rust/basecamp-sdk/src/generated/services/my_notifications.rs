@@ -225,6 +225,24 @@ impl<'a> MyNotificationsService<'a> {
         self.client.send(operation).await
     }
 
+    /// Snooze the current user's notifications for `duration` seconds.
+    /// Replaces an earlier snooze or a choice to turn them off. Returns the
+    /// settings: `state` is `snoozed`, and `refresh_at` is when the snooze ends. A
+    /// `duration` of 0 or less ends a snooze or an off by choice instead, as
+    /// EnableMyNotifications does. Repeating it makes no second snooze: the one
+    /// snooze restarts, so it ends that much later. Answers `403` to a caller that is
+    /// not a user, an agent included.
+    ///
+    /// `PUT /my/notifications/snooze.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
+    pub async fn snooze_my_notifications(
+        &self,
+        body: &SnoozeMyNotificationsRequestContent,
+    ) -> Result<SnoozeMyNotificationsResponseContent, Error> {
+        let mut operation = self.client.operation(&routes::SNOOZE_MY_NOTIFICATIONS, &[]);
+        operation.json(body)?;
+        self.client.send(operation).await
+    }
+
     /// Choose whether Pings come first among the current user's notifications.
     /// Returns the settings. `sort_pings_first` is the only setting this changes,
     /// and it must be sent: without a value for it, the answer is 400.

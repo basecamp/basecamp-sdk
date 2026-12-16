@@ -33,7 +33,9 @@ impl<'a> AttachmentsService<'a> {
         self.client
     }
 
-    /// Create an attachment (upload a file for embedding)
+    /// Create an attachment (upload a file for embedding).
+    /// Returns the attachment: embed it by `attachable_sgid`, and show it from
+    /// `preview_url` when it is `previewable`.
     ///
     /// `POST /attachments.json` — not idempotent, sent exactly once.
     pub async fn create(
@@ -48,7 +50,9 @@ impl<'a> AttachmentsService<'a> {
         self.client.send(operation).await
     }
 
-    /// Create an attachment (upload a file for embedding)
+    /// Create an attachment (upload a file for embedding).
+    /// Returns the attachment: embed it by `attachable_sgid`, and show it from
+    /// `preview_url` when it is `previewable`.
     ///
     /// [`Self::create`] with a [`RequestBody`]: a file or a stream, read as it is sent and
     /// reopened for each attempt, reporting progress; its content type is the body's own.

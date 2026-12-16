@@ -2,6 +2,7 @@ package com.basecamp.sdk
 
 import com.basecamp.sdk.generated.models.NotificationSettingsState
 import com.basecamp.sdk.generated.myNotifications
+import com.basecamp.sdk.generated.services.SnoozeMyNotificationsBody
 import com.basecamp.sdk.generated.services.UpdateMyNotificationSettingsBody
 import io.ktor.client.engine.mock.*
 import io.ktor.http.*
@@ -9,6 +10,7 @@ import io.ktor.http.content.TextContent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlin.test.Test
@@ -137,6 +139,37 @@ class NotificationSettingsTest {
 
         assertFailsWith<BasecampException.Forbidden> {
             client.forAccount("12345").myNotifications.disableMyNotifications()
+        }
+        client.close()
+    }
+
+    @Test
+    fun snoozeSendsTheDuration() = runTest {
+        for (duration in listOf(5400, 0)) {
+            val client = mockClient { request ->
+                assertEquals(HttpMethod.Put, request.method)
+                assertEquals("/12345/my/notifications/snooze.json", request.url.encodedPath)
+                val body = Json.parseToJsonElement((request.body as TextContent).text).jsonObject
+                assertEquals(setOf("duration"), body.keys)
+                assertEquals(duration, body.getValue("duration").jsonPrimitive.int)
+                respond(snoozed, HttpStatusCode.OK, jsonHeaders())
+            }
+
+            val result = client.forAccount("12345").myNotifications
+                .snoozeMyNotifications(SnoozeMyNotificationsBody(duration = duration))
+
+            assertEquals(NotificationSettingsState.SNOOZED, result.state)
+            assertEquals(5400, result.refreshIn)
+            client.close()
+        }
+    }
+
+    @Test
+    fun snoozeForbiddenIsAForbiddenError() = runTest {
+        val client = mockClient { respond("", HttpStatusCode.Forbidden) }
+
+        assertFailsWith<BasecampException.Forbidden> {
+            client.forAccount("12345").myNotifications.snoozeMyNotifications(SnoozeMyNotificationsBody(duration = 3600))
         }
         client.close()
     }

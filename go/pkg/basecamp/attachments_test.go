@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -114,4 +115,82 @@ func TestAttachmentsService_Create_ContentType(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Create answers the whole attachment from BC3 #15097 on, and attachable_sgid
+// alone before it.
+func TestAttachmentsService_Create_Response(t *testing.T) {
+	create := func(t *testing.T, fixture string) *AttachmentResponse {
+		t.Helper()
+		body := loadAttachmentsFixture(t, fixture)
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write(body)
+		}))
+		t.Cleanup(server.Close)
+		cfg := DefaultConfig()
+		cfg.BaseURL = server.URL
+		client := NewClient(cfg, &StaticTokenProvider{Token: "test-token"})
+
+		got, err := client.ForAccount("12345").Attachments().Create(
+			context.Background(), "logo.png", "image/png", strings.NewReader("x"))
+		if err != nil {
+			t.Fatalf("Create failed: %v", err)
+		}
+
+		// A response saved as JSON reads back the same.
+		saved, err := json.Marshal(got)
+		if err != nil {
+			t.Fatalf("marshal: %v", err)
+		}
+		var again AttachmentResponse
+		if err := json.Unmarshal(saved, &again); err != nil {
+			t.Fatalf("unmarshal: %v", err)
+		}
+		if !reflect.DeepEqual(*got, again) {
+			t.Errorf("round trip changed the response: %+v, then %+v", *got, again)
+		}
+		return got
+	}
+
+	t.Run("the whole attachment", func(t *testing.T) {
+		got := create(t, "create_full.json")
+		width, height, previewable := int32(164), int32(39), true
+		const sgid = "BAh7BkkiC19yYWlscwY6BkVW--f4fec6f98ff48e45ceb144416a3a68234452a864"
+		const blob = "195539477/blobs/c0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ff"
+		want := AttachmentResponse{
+			AttachableSGID: sgid,
+			ID:             1046628515,
+			SGID:           sgid,
+			StatusURL:      "https://upload.3.basecamp.com/195539477/attachments/" + sgid + ".json",
+			ByteSize:       1281,
+			ContentType:    "image/png",
+			Width:          &width,
+			Height:         &height,
+			Key:            "c0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ff",
+			Filename:       "company-logo.png",
+			DownloadURL:    "https://3.basecampapi.com/" + blob + "/download/company-logo.png",
+			Previewable:    &previewable,
+			PreviewURL:     "https://preview.3.basecamp.com/" + blob + "/previews/full",
+			ThumbnailURL:   "https://preview.3.basecamp.com/" + blob + "/previews/card",
+		}
+		if !reflect.DeepEqual(*got, want) {
+			t.Errorf("got %+v, want %+v", *got, want)
+		}
+	})
+
+	t.Run("while its preview is being made", func(t *testing.T) {
+		got := create(t, "create_processing.json")
+		if !got.ProcessingPreview || got.Width != nil || got.Height != nil || got.Caption != nil {
+			t.Errorf("unexpected response: %+v", *got)
+		}
+	})
+
+	t.Run("attachable_sgid alone", func(t *testing.T) {
+		got := create(t, "create.json")
+		if got.AttachableSGID == "" || !reflect.DeepEqual(*got, AttachmentResponse{AttachableSGID: got.AttachableSGID}) {
+			t.Errorf("unexpected response: %+v", *got)
+		}
+	})
 }

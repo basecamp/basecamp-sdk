@@ -34,7 +34,7 @@ export interface CreateDirectUploadAttachmentRequest {
 export class AttachmentsService extends BaseService {
 
   /**
-   * Create an attachment (upload a file for embedding)
+   * Create an attachment (upload a file for embedding).
    * @param data - Binary file data to upload: bytes, a string, or a RequestBody (a Blob or a stream factory, with optional length and onProgress)
    * @param contentType - MIME type of the file (e.g., "image/png", "application/pdf")
    * @param name - name

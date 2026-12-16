@@ -1,0 +1,18 @@
+{
+  "id": 1046628516,
+  "attachable_sgid": "BAh7BkkiC19yYWlscwY6BkVX--0d3f7c1a9b52e8460fa7d4c3b1e69582a7f0c4de",
+  "sgid": "BAh7BkkiC19yYWlscwY6BkVX--0d3f7c1a9b52e8460fa7d4c3b1e69582a7f0c4de",
+  "status_url": "https://upload.3.basecamp.com/195539477/attachments/BAh7BkkiC19yYWlscwY6BkVX--0d3f7c1a9b52e8460fa7d4c3b1e69582a7f0c4de.json",
+  "caption": null,
+  "byte_size": 7340032,
+  "content_type": "video/mp4",
+  "width": null,
+  "height": null,
+  "key": "beefcafebeefcafebeefcafebeefcafebeefcafe",
+  "filename": "launch-teaser.mp4",
+  "download_url": "https://3.basecampapi.com/195539477/blobs/beefcafebeefcafebeefcafebeefcafebeefcafe/download/launch-teaser.mp4",
+  "previewable": true,
+  "processing_preview": true,
+  "preview_url": "https://preview.3.basecamp.com/195539477/blobs/beefcafebeefcafebeefcafebeefcafebeefcafe/previews/full?processing=true",
+  "thumbnail_url": "https://preview.3.basecamp.com/195539477/blobs/beefcafebeefcafebeefcafebeefcafebeefcafe/previews/card?processing=true"
+}

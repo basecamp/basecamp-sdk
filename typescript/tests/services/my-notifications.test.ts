@@ -109,6 +109,29 @@ describe("MyNotificationsService", () => {
       await expect(client.myNotifications.disableMyNotifications()).rejects.toMatchObject({ code: "forbidden" });
     });
 
+    it.each([5400, 0])("snoozes for %d seconds", async (duration) => {
+      let captured: unknown;
+      server.use(
+        http.put(`${BASE_URL}/my/notifications/snooze.json`, async ({ request }) => {
+          captured = await request.json();
+          return HttpResponse.json(snoozedFixture);
+        })
+      );
+
+      const settings = await client.myNotifications.snoozeMyNotifications({ duration });
+
+      expect(captured).toEqual({ duration });
+      expect(settings).toEqual(snoozedFixture);
+    });
+
+    it("rejects a snooze with forbidden on a 403", async () => {
+      server.use(http.put(`${BASE_URL}/my/notifications/snooze.json`, () => new HttpResponse(null, { status: 403 })));
+
+      await expect(client.myNotifications.snoozeMyNotifications({ duration: 3600 })).rejects.toMatchObject({
+        code: "forbidden",
+      });
+    });
+
     it("rejects with auth_required on a 401", async () => {
       server.use(http.get(`${BASE_URL}/my/notifications.json`, () => new HttpResponse(null, { status: 401 })));
 

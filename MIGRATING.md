@@ -38,6 +38,36 @@ answers `204` and returns nothing it made, and it is not retried once sent.
 | Swift | `myNotifications.enableMyNotifications()` / `disableMyNotifications()` | `internal.createReply(recordingId:req:)` |
 | Rust | `my_notifications().enable_my_notifications()` / `disable_my_notifications()` | `internal().create_reply(recording_id, &CreateReplyRequestContent::new(content))` |
 
+### Snoozing notifications, and what an upload returns
+
+New in every SDK, and additive.
+
+**`SnoozeMyNotifications`**, on the my-notifications service beside the settings
+read and update, snoozes the current user's notifications for a number of
+seconds and returns the settings: `state` is `snoozed`, and `refresh_at` is when
+the snooze ends. Zero or less ends a snooze or an off by choice instead, as
+turning notifications on does. A snooze replaces the last one, so a repeat or a
+retry makes the one snooze end that much later. An agent can't snooze: that is
+the SDK's forbidden error.
+
+| SDK | Call |
+|-----|------|
+| Go | `MyNotifications().Snooze(ctx, 3600)` |
+| TypeScript | `myNotifications.snoozeMyNotifications({ duration: 3600 })` |
+| Ruby | `my_notifications.snooze_my_notifications(duration: 3600)` |
+| Python | `my_notifications.snooze_my_notifications(duration=3600)` |
+| Kotlin | `myNotifications.snoozeMyNotifications(SnoozeMyNotificationsBody(duration = 3600))` |
+| Swift | `myNotifications.snoozeMyNotifications(req: SnoozeMyNotificationsRequest(duration: 3600))` |
+| Rust | `my_notifications().snooze_my_notifications(&SnoozeMyNotificationsRequestContent::new(3600))` |
+
+**Uploading with `attachments.create` now returns the whole attachment**, not
+only its `attachable_sgid`: `id`, `sgid`, `key`, `filename`, `content_type`,
+`byte_size`, `width`, `height`, `caption`, `previewable`, `processing_preview`,
+and the `status_url`, `download_url`, `preview_url` and `thumbnail_url` links. So
+you can show a file as soon as it is uploaded. All are optional, and `caption`,
+`width` and `height` can be null. In Go, only an unkeyed literal of
+`basecamp.AttachmentResponse` needs the new fields.
+
 ### `observePages` never joins pages from two reads (Swift, Kotlin, TypeScript)
 
 `observePages` used to read its cached pages one by one, so after a walk that

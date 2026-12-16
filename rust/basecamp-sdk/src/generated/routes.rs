@@ -5665,6 +5665,23 @@ pub static SET_CLIENT_VISIBILITY: Route = Route {
     metadata: &metadata::SET_CLIENT_VISIBILITY,
 };
 
+/// `PUT /my/notifications/snooze.json`.
+pub static SNOOZE_MY_NOTIFICATIONS: Route = Route {
+    id: "SnoozeMyNotifications",
+    service: "MyNotifications",
+    method: Method::PUT,
+    path: "/my/notifications/snooze.json",
+    pattern: "/my/notifications/snooze",
+    resource_type: "my_notification",
+    params: &[],
+    body: BodyKind::Json,
+    response: Representation::Json,
+    pagination: Pagination::None,
+    write: None,
+    deprecated: false,
+    metadata: &metadata::SNOOZE_MY_NOTIFICATIONS,
+};
+
 /// `POST /recordings/{recordingId}/spotlight.json`.
 pub static SPOTLIGHT_RECORDING: Route = Route {
     id: "SpotlightRecording",
@@ -7234,6 +7251,7 @@ pub static ROUTES: &[&Route] = &[
     &SET_CARD_COLUMN_COLOR,
     &SET_CARD_STEP_COMPLETION,
     &SET_CLIENT_VISIBILITY,
+    &SNOOZE_MY_NOTIFICATIONS,
     &SPOTLIGHT_RECORDING,
     &STAR_BUCKET,
     &SUBSCRIBE,
