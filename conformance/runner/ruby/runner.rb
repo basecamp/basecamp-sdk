@@ -1089,7 +1089,7 @@ class OperationMapper
         (body || {}).each { |key, value| list.public_send("#{key}=", value) }
       end
     when "ReplaceTodolist"
-      # Raw single PUT, no read-before-write: omitted fields stay omitted.
+      # Raw single PUT, no read-before-write: an unset clearable field goes out cleared.
       @account.todolists.replace(id: path_params["id"], **todolist_write_kwargs(body))
     when "UpdateDocument"
       # Merge-safe composite: GET then PUT of the full {title, content}.
@@ -1099,7 +1099,7 @@ class OperationMapper
         (body || {}).each { |key, value| doc.public_send("#{key}=", value) }
       end
     when "ReplaceDocument"
-      # Raw single PUT, no read-before-write: omitted fields stay omitted.
+      # Raw single PUT, no read-before-write: an unset clearable field goes out cleared.
       @account.documents.replace(document_id: path_params["documentId"], **document_write_kwargs(body))
     when "GetEverythingMessages"
       @account.everything.get_everything_messages.to_a

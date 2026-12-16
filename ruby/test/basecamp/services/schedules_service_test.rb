@@ -282,14 +282,14 @@ class SchedulesServiceTest < Minitest::Test
   end
 
   # ---------------------------------------------------------------------
-  # replace_entry: the server-native verbatim PUT.
+  # replace_entry: the full-replacement PUT.
   #
-  # Sharp by construction — every writable field the body omits, the server
-  # clears, except the three it preserves. +replace_entry+ keeps that raw
+  # Sharp by construction — every replaced field the caller leaves unset is
+  # sent cleared; the three carve-outs the server preserves stay off the wire. +replace_entry+ keeps that raw
   # operation reachable; the composites below blunt it.
   # ---------------------------------------------------------------------
 
-  def test_replace_entry_sends_sparse_verbatim_with_no_get
+  def test_replace_entry_sends_unset_fields_cleared_with_no_get
     captured = capture_entry_put(full_entry("summary" => "Updated Meeting"))
 
     result = @account.schedules.replace_entry(
@@ -304,11 +304,14 @@ class SchedulesServiceTest < Minitest::Test
     assert_requested :put, ENTRY_URL, times: 1
     assert_not_requested :get, ENTRY_URL
     assert_equal 1, captured[:bodies].length
-    # Omitted stays omitted: replace_entry never invents a carve-out, so the
-    # server keeps the participants, join link and highlight it holds.
+    # The unset description and all-day flag go out cleared (explicitClears),
+    # but replace_entry never invents a carve-out, so the server keeps the
+    # participants, join link and highlight it holds.
     assert_equal({ "summary" => "Updated Meeting",
                    "starts_at" => "2026-06-05T06:00:00Z",
-                   "ends_at" => "2026-06-05T08:30:00Z" },
+                   "ends_at" => "2026-06-05T08:30:00Z",
+                   "description" => "",
+                   "all_day" => false },
                  captured[:bodies].first)
   end
 
@@ -331,6 +334,33 @@ class SchedulesServiceTest < Minitest::Test
     assert_equal [], body["participant_ids"]
     assert_equal "", body["url"]
     assert_equal false, body["highlighted"]
+  end
+
+  def test_replace_entry_sends_an_unset_summary_as_empty
+    captured = capture_entry_put(full_entry)
+
+    @account.schedules.replace_entry(entry_id: 789, starts_at: "2026-06-05T06:00:00Z", ends_at: "2026-06-05T08:30:00Z")
+
+    assert_equal({ "starts_at" => "2026-06-05T06:00:00Z", "ends_at" => "2026-06-05T08:30:00Z",
+                   "summary" => "", "description" => "", "all_day" => false },
+                 captured[:bodies].first)
+  end
+
+  def test_replace_entry_caller_set_values_win_over_the_fill
+    raw = nil
+    stub_request(:put, ENTRY_URL)
+      .with { |req| raw = req.body }
+      .to_return(status: 200, body: full_entry.to_json, headers: { "Content-Type" => "application/json" })
+
+    @account.schedules.replace_entry(entry_id: 789, summary: "S", starts_at: "2026-06-05",
+                                     ends_at: "2026-06-05", description: "<p>D</p>", all_day: true, notify: true)
+
+    assert_equal({ "summary" => "S", "starts_at" => "2026-06-05", "ends_at" => "2026-06-05",
+                   "description" => "<p>D</p>", "all_day" => true, "notify" => true },
+                 JSON.parse(raw))
+    %w[summary description all_day].each do |key|
+      assert_equal 1, raw.scan("\"#{key}\":").length, "#{key} sent more than once"
+    end
   end
 
   # ---------------------------------------------------------------------

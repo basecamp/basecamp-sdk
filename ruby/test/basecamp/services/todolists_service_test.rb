@@ -159,7 +159,7 @@ class TodolistsServiceTest < Minitest::Test
   end
 
   # ---------------------------------------------------------------------
-  # replace: the server-native verbatim PUT.
+  # replace: the full-replacement PUT.
   #
   # BC3's TodolistsController#update rebuilds the recordable from only the
   # permitted params, so this PUT is a FULL REPLACE and every omitted field is
@@ -167,7 +167,7 @@ class TodolistsServiceTest < Minitest::Test
   # composite; `replace` keeps the raw operation reachable.
   # ---------------------------------------------------------------------
 
-  def test_replace_sends_exactly_one_verbatim_put
+  def test_replace_sends_exactly_one_put
     response = { "id" => 2, "name" => "Updated List", "description" => "", "description_attachments" => [],
                  "color" => "blue", "comments_app_url" => "https://3.basecamp.com/12345/buckets/1/recordings/2/comments" }
     captured = capture_put(response)
@@ -179,9 +179,9 @@ class TodolistsServiceTest < Minitest::Test
     assert_requested :put, "#{BASE_URL}/12345/todolists/2.json", times: 1
     assert_not_requested :get, "#{BASE_URL}/12345/todolists/2.json"
     assert_equal 1, captured[:bodies].length
-    # Omitted stays omitted: replace never invents a description, and the
-    # server clears what the body leaves out.
-    assert_equal({ "name" => "Updated List" }, captured[:bodies].first)
+    # The unset description goes out as "" (explicitClears), so the clear
+    # holds whether or not the server clears what a body omits.
+    assert_equal({ "name" => "Updated List", "description" => "" }, captured[:bodies].first)
   end
 
   def test_replace_sends_an_explicit_empty_description
@@ -660,7 +660,8 @@ class TodolistsServiceTest < Minitest::Test
       @account.todolists.create(todoset_id: 3, name: "Hardware", track_todolist: track)
 
       state = { "name" => "Hardware", "description" => "<p>Ship the hardware</p>" }
-      assert_equal [ state.merge(sent), state.merge(sent), { "name" => "Hardware" }.merge(sent) ], captured[:bodies]
+      replaced = { "name" => "Hardware", "description" => "" }.merge(sent)
+      assert_equal [ state.merge(sent), state.merge(sent), replaced ], captured[:bodies]
       assert_requested(:post, "#{BASE_URL}/12345/todosets/3/todolists.json", body: { "name" => "Hardware" }.merge(sent), times: 1)
     end
   end

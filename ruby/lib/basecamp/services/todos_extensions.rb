@@ -141,7 +141,7 @@ module Basecamp
           due_on: due_on,
           # A start date with no due date is a legacy row Basecamp heals on its
           # next save by dropping the start date (bc3 +Todo+), so it reads as no
-          # start date: a write that leaves it untouched sends neither date.
+          # start date: a write that leaves it untouched clears both dates ("").
           starts_on: due_on.to_s.empty? ? "" : starts_on,
           notify: false
         )
@@ -180,11 +180,14 @@ module Basecamp
       end
 
       # PUTs the full writable state via +replace+: content, description,
-      # and both ID lists are always sent (empties included, so clears
-      # survive); dates only when non-empty (the server clears an omitted
-      # date, so omission is how a date is cleared); notify only when true; the
-      # repetition schedule only when set (+nil+ is dropped by the generated
-      # call, so Basecamp keeps the current schedule).
+      # both ID lists and both dates are always sent, a cleared one as its
+      # empty value (<tt>""</tt> for the description and the dates, a nil the
+      # +edit+ block assigned included), so each clear is stated rather than
+      # left to the server's handling of an omitted key, and never sent as
+      # JSON null (SPEC.md §18); notify only when true; the repetition schedule
+      # only when set (+nil+ is dropped by the generated call, so Basecamp keeps
+      # the current schedule). After +settle_dates+ a start date never travels
+      # without its due date.
       def put_fields(todo_id, fields, request_options = nil)
         %i[assignee_ids completion_subscriber_ids].each do |key|
           raise UsageError, "#{key} must be an array of person IDs; use [] to clear — a full write has no nil state" if fields[key].nil?
@@ -192,11 +195,11 @@ module Basecamp
         replace(
           todo_id: todo_id,
           content: fields.content,
-          description: fields.description,
+          description: fields.description.nil? ? "" : fields.description,
           assignee_ids: fields.assignee_ids,
           completion_subscriber_ids: fields.completion_subscriber_ids,
-          due_on: fields.due_on.to_s.empty? ? nil : fields.due_on,
-          starts_on: fields.starts_on.to_s.empty? ? nil : fields.starts_on,
+          due_on: fields.due_on.to_s.empty? ? "" : fields.due_on,
+          starts_on: fields.starts_on.to_s.empty? ? "" : fields.starts_on,
           notify: fields.notify ? true : nil,
           repetition_schedule_attributes: schedule_attributes(fields.repetition_schedule_attributes),
           request_options: request_options

@@ -190,7 +190,7 @@ class TodosServiceTest < Minitest::Test
     assert_equal [ 100 ], body["assignee_ids"]
   end
 
-  def test_edit_clears_date_by_omission
+  def test_edit_clears_date_explicitly
     captured = stub_todo_get_and_put
 
     @account.todos.edit(todo_id: 456) do |t|
@@ -199,10 +199,12 @@ class TodosServiceTest < Minitest::Test
     end
 
     body = captured[:body]
-    assert_not_includes body.keys, "due_on"
+    # Sent as "", not left off the wire, so the clear holds on a server that
+    # keeps what a body omits.
+    assert_equal "", body.fetch("due_on")
     # Clearing the due date clears the start date too: Basecamp stores no
     # start without a due date.
-    assert_not_includes body.keys, "starts_on"
+    assert_equal "", body.fetch("starts_on")
     assert_equal "Test todo", body["content"]
   end
 
@@ -291,8 +293,8 @@ class TodosServiceTest < Minitest::Test
     @account.todos.update(todo_id: 456, due_on: "")
 
     body = captured[:body]
-    assert_not_includes body.keys, "due_on"
-    assert_not_includes body.keys, "starts_on"
+    assert_equal "", body.fetch("due_on")
+    assert_equal "", body.fetch("starts_on")
   end
 
   def test_update_starts_on_without_due_date_becomes_due_on
@@ -312,7 +314,7 @@ class TodosServiceTest < Minitest::Test
 
     body = captured[:body]
     assert_equal "2024-03-01", body["due_on"]
-    assert_not_includes body.keys, "starts_on"
+    assert_equal "", body.fetch("starts_on")
   end
 
   def test_edit_starts_on_without_due_date_becomes_due_on
@@ -331,8 +333,9 @@ class TodosServiceTest < Minitest::Test
     @account.todos.edit(todo_id: 456) { |t| t.due_on = nil }
 
     body = captured[:body]
-    assert_not_includes body.keys, "due_on"
-    assert_not_includes body.keys, "starts_on"
+    # A nil the block assigns is a clear, sent as "" and never as null.
+    assert_equal "", body.fetch("due_on")
+    assert_equal "", body.fetch("starts_on")
   end
 
   def test_get_todo_decodes_repetition_schedule
@@ -402,21 +405,85 @@ class TodosServiceTest < Minitest::Test
                  starts.map { |e| [ e[:info].service, e[:info].operation ] }
   end
 
-  def test_replace_sends_sparse_verbatim_with_no_get
+  # The raw replace PUT's body, unparsed: JSON.parse keeps the last of two
+  # duplicate keys, which would hide a fill written beside the caller's value.
+  def capture_replace_put
     captured = {}
     stub_request(:put, "https://3.basecampapi.com/12345/todos/456.json")
-      .with { |req| captured[:body] = JSON.parse(req.body) }
+      .with { |req| captured[:raw] = req.body }
       .to_return(status: 200, body: full_todo.to_json, headers: { "Content-Type" => "application/json" })
+    captured
+  end
+
+  def test_replace_sends_every_unset_clearable_field_as_cleared_with_no_get
+    captured = capture_replace_put
 
     todo = @account.todos.replace(todo_id: 456, content: "the whole new todo")
 
     assert_equal 456, todo["id"]
-    body = captured[:body]
-    assert_equal "the whole new todo", body["content"]
-    %w[description assignee_ids completion_subscriber_ids notify due_on starts_on].each do |field|
-      assert_not_includes body.keys, field
-    end
+    # Exactly this body: each explicitClears member goes out as its clear, and
+    # notify (a directive) and the repetition schedule (a carve-out) stay off
+    # the wire. Nothing is null.
+    assert_equal({ "content" => "the whole new todo", "description" => "", "assignee_ids" => [],
+                   "completion_subscriber_ids" => [], "due_on" => "", "starts_on" => "" },
+                 JSON.parse(captured[:raw]))
     assert_not_requested :get, "https://3.basecampapi.com/12345/todos/456.json"
+  end
+
+  def test_replace_sends_a_lone_start_date_as_the_due_date_too
+    captured = capture_replace_put
+
+    @account.todos.replace(todo_id: 456, content: "c", starts_on: "2024-02-01")
+
+    body = JSON.parse(captured[:raw])
+    assert_equal "2024-02-01", body.fetch("starts_on")
+    assert_equal "2024-02-01", body.fetch("due_on")
+  end
+
+  def test_replace_caller_set_values_win_over_the_fill
+    captured = capture_replace_put
+
+    @account.todos.replace(todo_id: 456, content: "c", description: "<p>kept</p>", assignee_ids: [ 1 ],
+                           completion_subscriber_ids: [ 2 ], due_on: "2024-03-01", starts_on: "2024-02-01",
+                           notify: false, repetition_schedule_attributes: { "schedule" => { "frequency" => "" } })
+
+    raw = captured[:raw]
+    assert_equal({ "content" => "c", "description" => "<p>kept</p>", "assignee_ids" => [ 1 ],
+                   "completion_subscriber_ids" => [ 2 ], "notify" => false, "due_on" => "2024-03-01",
+                   "starts_on" => "2024-02-01", "repetition_schedule_attributes" => { "schedule" => { "frequency" => "" } } },
+                 JSON.parse(raw))
+    %w[description assignee_ids completion_subscriber_ids due_on starts_on].each do |key|
+      assert_equal 1, raw.scan("\"#{key}\":").length, "#{key} sent more than once"
+    end
+  end
+
+  def test_replace_due_date_alone_clears_the_start_date
+    captured = capture_replace_put
+
+    @account.todos.replace(todo_id: 456, content: "c", due_on: "2024-03-01")
+
+    body = JSON.parse(captured[:raw])
+    assert_equal "2024-03-01", body.fetch("due_on")
+    assert_equal "", body.fetch("starts_on")
+  end
+
+  def test_replace_explicit_empties_are_sent_as_given
+    captured = capture_replace_put
+
+    @account.todos.replace(todo_id: 456, content: "c", due_on: "", starts_on: "2024-02-01", assignee_ids: [])
+
+    body = JSON.parse(captured[:raw])
+    # A caller's "" due date is set, so the start-date default doesn't apply.
+    assert_equal "", body.fetch("due_on")
+    assert_equal [], body.fetch("assignee_ids")
+  end
+
+  def test_edit_nil_description_is_sent_as_empty
+    captured = stub_todo_get_and_put
+
+    @account.todos.edit(todo_id: 456) { |t| t.description = nil }
+
+    assert_equal "", captured[:body].fetch("description")
   end
 
   def test_complete_todo
@@ -557,13 +624,9 @@ class TodosServiceTest < Minitest::Test
 
       @account.todos.update(todo_id: 456, assignee_ids: [ 100 ])
 
-      if %w[due_on starts_on].include?(field)
-        # Dates ride only when non-empty: "" is a format error and an omitted
-        # date is how the server clears one.
-        assert_not_includes captured[:body].keys, field
-      else
-        assert_equal "", captured[:body][field]
-      end
+      # Dates included: an empty date is sent as "", which Basecamp stores as
+      # it stores omission, so the clear doesn't depend on omission clearing.
+      assert_equal "", captured[:body].fetch(field)
     end
 
     define_method("test_nil_#{field}_stays_genuinely_empty") do
@@ -573,11 +636,7 @@ class TodosServiceTest < Minitest::Test
 
       @account.todos.update(todo_id: 456, assignee_ids: [ 100 ])
 
-      if %w[due_on starts_on].include?(field)
-        assert_not_includes captured[:body].keys, field
-      else
-        assert_equal "", captured[:body][field]
-      end
+      assert_equal "", captured[:body].fetch(field)
     end
   end
 

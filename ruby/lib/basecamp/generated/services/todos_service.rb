@@ -159,7 +159,7 @@ module Basecamp
       # @return [Hash] response data
       def replace(todo_id:, content:, description: nil, assignee_ids: nil, completion_subscriber_ids: nil, notify: nil, due_on: nil, starts_on: nil, repetition_schedule_attributes: nil, request_options: nil)
         with_operation(service: "todos", operation: "replace", is_mutation: true, resource_id: todo_id) do
-          http_put("/todos/#{todo_id}.json", body: compact_params(content: content, description: description, assignee_ids: assignee_ids, completion_subscriber_ids: completion_subscriber_ids, notify: notify, due_on: due_on, starts_on: starts_on, repetition_schedule_attributes: repetition_schedule_attributes), operation: "ReplaceTodo", request_options: request_options).json(operation: "ReplaceTodo")
+          http_put("/todos/#{todo_id}.json", body: explicit_clears(compact_params(content: content, description: description, assignee_ids: assignee_ids, completion_subscriber_ids: completion_subscriber_ids, notify: notify, due_on: due_on, starts_on: starts_on, repetition_schedule_attributes: repetition_schedule_attributes), clears: { description: "", assignee_ids: [], completion_subscriber_ids: [], due_on: "", starts_on: "" }, defaults: { due_on: :starts_on }), operation: "ReplaceTodo", request_options: request_options).json(operation: "ReplaceTodo")
         end
       end
 
