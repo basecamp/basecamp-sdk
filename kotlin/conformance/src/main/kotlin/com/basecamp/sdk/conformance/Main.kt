@@ -2901,6 +2901,13 @@ private suspend fun dispatchOperation(tc: TestCase, account: AccountClient): Dis
             DispatchResult()
         }
 
+        "SnoozeMyNotifications" -> {
+            account.myNotifications.snoozeMyNotifications(
+                SnoozeMyNotificationsBody(duration = tc.requestBody.longParam("duration").toInt()),
+            )
+            DispatchResult()
+        }
+
         "GetNavigationPings" -> {
             account.internal.navigationPings()
             DispatchResult()

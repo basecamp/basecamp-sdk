@@ -180,6 +180,8 @@ private let resourceTypeOverrides: [String: String] = [
     "AssignCard": "card",
     // "Join" is not a verb pattern either; the join is project state.
     "JoinProject": "project",
+    // "Snooze" is not a verb pattern either; it acts on the notifications.
+    "SnoozeMyNotifications": "my_notification",
     // Client access is the client-side counterpart of UpdateProjectAccess, which
     // reports "project_access"; the inferred "project_client_access" would split
     // the pair. The enablement toggle is project state, as the Go wrapper reports.

@@ -42,6 +42,17 @@ class AttachmentsServiceTest < Minitest::Test
     assert_equal "application/pdf", result["content_type"]
   end
 
+  def test_create_attachment_returns_the_whole_attachment
+    attachment = load_fixture("attachments/create_full.json")
+    stub_request(:post, "https://3.basecampapi.com/12345/attachments.json?name=company-logo.png")
+      .to_return(status: 201, body: attachment.to_json, headers: { "Content-Type" => "application/json" })
+
+    result = @account.attachments.create(name: "company-logo.png", content_type: "image/png", data: "file data")
+
+    assert_equal attachment, result
+    assert_equal [ true, nil ], result.values_at("previewable", "caption")
+  end
+
   def test_create_attachment_with_special_characters_in_filename
     attachment_response = {
       "attachable_sgid" => "BAh7CEkiCGdpZAY6BkVUSSIvZ2lk...",

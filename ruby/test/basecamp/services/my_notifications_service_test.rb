@@ -154,6 +154,25 @@ class MyNotificationsServiceTest < Minitest::Test
     assert_raises(Basecamp::ForbiddenError) { @account.my_notifications.disable_my_notifications }
   end
 
+  def test_snooze_my_notifications_sends_the_duration
+    [ 5400, 0 ].each do |duration|
+      stub = stub_request(:put, "https://3.basecampapi.com/12345/my/notifications/snooze.json")
+        .with(body: { "duration" => duration }.to_json)
+        .to_return(status: 200, body: load_fixture("my_notifications/settings_snoozed.json").to_json, headers: { "Content-Type" => "application/json" })
+
+      settings = @account.my_notifications.snooze_my_notifications(duration: duration)
+
+      assert_equal [ "snoozed", 5400 ], settings.values_at("state", "refresh_in")
+      assert_requested stub, times: 1
+    end
+  end
+
+  def test_snooze_my_notifications_raises_on_403
+    stub_request(:put, "https://3.basecampapi.com/12345/my/notifications/snooze.json").to_return(status: 403)
+
+    assert_raises(Basecamp::ForbiddenError) { @account.my_notifications.snooze_my_notifications(duration: 3600) }
+  end
+
   # The shared fixture carries the two fields the spec used to leave out:
   # icon_type on every reading and avatar_url on a ping.
   def test_my_notifications_passes_icon_type_and_ping_avatar_url_through

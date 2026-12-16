@@ -606,3 +606,43 @@ func TestMyNotificationsService_Disable_Forbidden(t *testing.T) {
 		t.Fatalf("expected a 403 error, got %v", err)
 	}
 }
+
+func TestMyNotificationsService_Snooze(t *testing.T) {
+	fixture := notificationSettingsFixture(t, "settings_snoozed.json")
+	for _, seconds := range []int32{5400, 0} {
+		svc := testMyNotificationsServer(t, func(w http.ResponseWriter, r *http.Request) {
+			if r.Method != http.MethodPut || r.URL.Path != "/99999/my/notifications/snooze.json" || r.URL.RawQuery != "" {
+				t.Errorf("unexpected request: %s %s", r.Method, r.URL)
+			}
+			var body map[string]any
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+				t.Errorf("decode body: %v", err)
+			}
+			// 0 turns notifications on, so it has to be sent.
+			if len(body) != 1 || body["duration"] != float64(seconds) {
+				t.Errorf("unexpected body: %v", body)
+			}
+			serveJSON(fixture)(w, r)
+		})
+
+		settings, err := svc.Snooze(context.Background(), seconds)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if settings.State != NotificationSettingsStateSnoozed || settings.RefreshIn == nil || *settings.RefreshIn != 5400 {
+			t.Errorf("unexpected settings: %+v", settings)
+		}
+	}
+}
+
+func TestMyNotificationsService_Snooze_Forbidden(t *testing.T) {
+	svc := testMyNotificationsServer(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+	})
+
+	_, err := svc.Snooze(context.Background(), 3600)
+	var apiErr *Error
+	if !errors.As(err, &apiErr) || apiErr.HTTPStatus != http.StatusForbidden {
+		t.Fatalf("expected a 403 error, got %v", err)
+	}
+}

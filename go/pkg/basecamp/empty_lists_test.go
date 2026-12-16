@@ -163,6 +163,7 @@ func encodedAt(raw []byte, path []string) (string, bool) {
 
 func emptyListCases() []emptyListCase {
 	return []emptyListCase{
+		sweep("attachmentResponseFromGenerated", attachmentResponseFromGenerated),
 		sweep("bookmarkFromGenerated", bookmarkFromGenerated),
 		sweep("boostFromGenerated", boostFromGenerated),
 		sweep("bubbleUpStatusFromGenerated", bubbleUpStatusFromGenerated),

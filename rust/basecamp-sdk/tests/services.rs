@@ -3827,3 +3827,106 @@ async fn todolist_groups_update_sends_the_color_and_no_unset_name() {
     let body: serde_json::Value = serde_json::from_slice(&requests[0].body).unwrap();
     assert_eq!(body, serde_json::json!({"color": "green"}));
 }
+
+#[tokio::test]
+async fn my_notifications_snooze_sends_the_duration() {
+    for duration in [5400, 0] {
+        let server = MockServer::start().await;
+        let snoozed: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../spec/fixtures/my_notifications/settings_snoozed.json"
+        ))
+        .unwrap();
+        Mock::given(method("PUT"))
+            .and(path("/999/my/notifications/snooze.json"))
+            .and(body_json(serde_json::json!({"duration": duration})))
+            .respond_with(ResponseTemplate::new(200).set_body_json(snoozed))
+            .expect(1)
+            .mount(&server)
+            .await;
+        let request = basecamp_sdk::models::SnoozeMyNotificationsRequestContent::new(duration);
+        let settings = account(&server)
+            .my_notifications()
+            .snooze_my_notifications(&request)
+            .await
+            .unwrap();
+        assert_eq!(settings.state.as_str(), "snoozed");
+        assert_eq!(settings.refresh_in, Some(5400));
+    }
+}
+
+#[tokio::test]
+async fn my_notifications_snooze_maps_403_to_forbidden() {
+    let server = MockServer::start().await;
+    Mock::given(method("PUT"))
+        .and(path("/999/my/notifications/snooze.json"))
+        .respond_with(ResponseTemplate::new(403))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let request = basecamp_sdk::models::SnoozeMyNotificationsRequestContent::new(3600);
+    let error = account(&server)
+        .my_notifications()
+        .snooze_my_notifications(&request)
+        .await
+        .unwrap_err();
+    assert_eq!(error.code(), basecamp_sdk::ErrorCode::Forbidden);
+}
+
+/// The whole attachment, the same while its preview is being made, and
+/// `attachable_sgid` alone, the answer before BC3 #15097.
+#[tokio::test]
+async fn attachments_create_returns_the_attachment() {
+    let mut answers = Vec::new();
+    for fixture in [
+        include_str!("../../../spec/fixtures/attachments/create_full.json"),
+        include_str!("../../../spec/fixtures/attachments/create_processing.json"),
+        include_str!("../../../spec/fixtures/attachments/create.json"),
+    ] {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/999/attachments.json"))
+            .respond_with(ResponseTemplate::new(201).set_body_raw(fixture, "application/json"))
+            .expect(1)
+            .mount(&server)
+            .await;
+        answers.push(
+            account(&server)
+                .attachments()
+                .create(
+                    "company-logo.png",
+                    "image/png",
+                    bytes::Bytes::from_static(b"x"),
+                )
+                .await
+                .unwrap(),
+        );
+    }
+    let [logo, video, sparse] = &answers[..] else {
+        panic!("expected three answers");
+    };
+
+    assert_eq!(logo.id, Some(1_046_628_515));
+    assert!(logo.sgid.is_some() && logo.sgid == logo.attachable_sgid);
+    assert_eq!(
+        logo.key.as_deref(),
+        Some("c0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ff")
+    );
+    assert_eq!(logo.content_type.as_deref(), Some("image/png"));
+    assert_eq!(logo.previewable, Some(true));
+    assert_eq!(logo.processing_preview, None);
+    // Spelled 164.0 on the wire.
+    assert_eq!((logo.width, logo.height), (Some(164), Some(39)));
+    assert_eq!(logo.caption, None);
+    assert!(
+        logo.preview_url
+            .as_deref()
+            .unwrap()
+            .ends_with("/previews/full")
+    );
+
+    assert_eq!(video.processing_preview, Some(true));
+    assert_eq!((video.width, video.height), (None, None));
+
+    assert!(sparse.attachable_sgid.is_some());
+    assert!(sparse.sgid.is_none() && sparse.previewable.is_none());
+}

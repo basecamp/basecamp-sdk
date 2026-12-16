@@ -762,6 +762,7 @@ export {
   type Notification,
   type BubbleUpsPageMyNotificationOptions,
   type UpdateMyNotificationSettingsMyNotificationRequest,
+  type SnoozeMyNotificationsMyNotificationRequest,
 } from "./generated/services/my-notifications.js";
 
 // OpenTelemetry hooks

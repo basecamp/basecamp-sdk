@@ -1759,6 +1759,11 @@ func dispatchOperation(_ tc: TestCase, _ account: AccountClient) async throws ->
         _ = try await account.myNotifications.disableMyNotifications()
         return DispatchResult()
 
+    case "SnoozeMyNotifications":
+        _ = try await account.myNotifications.snoozeMyNotifications(
+            req: SnoozeMyNotificationsRequest(duration: Int32(try rb.longParam("duration"))))
+        return DispatchResult()
+
     case "GetNavigationPings":
         _ = try await account.internal.navigationPings()
         return DispatchResult()
