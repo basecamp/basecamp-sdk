@@ -40,6 +40,40 @@ type Comment struct {
 	Parent             *Parent              `json:"parent,omitempty"`
 	Bucket             *Bucket              `json:"bucket,omitempty"`
 	Creator            *Person              `json:"creator,omitempty"`
+	// Boosts is every boost on the comment, oldest first. Only List sends it:
+	// empty there when the comment has none, nil on every other read, which has
+	// BoostsCount and BoostsURL alone.
+	Boosts []Boost `json:"boosts,omitzero"`
+	// OriginalID is the ID of the comment this one replies to; 0 when it is not
+	// a reply. It stays after the quoted comment is deleted.
+	OriginalID int64 `json:"original_id,omitempty"`
+	// Excerpt is the part of the quoted comment the reply picked out, as plain
+	// text. Set only when the reply was created with one; show it instead of
+	// Original's Content when it is.
+	Excerpt string `json:"excerpt,omitempty"`
+	// Original is the comment this one replies to. Nil when the comment is not a
+	// reply, and once the quoted comment has been trashed or deleted.
+	Original *CommentOriginal `json:"original,omitempty"`
+}
+
+// CommentOriginal is the comment a reply quotes. It is not a full Comment: it
+// has no parent, bucket, updated_at or boosts, and never carries its own
+// original. Creator has an ID, Name and AvatarURL only.
+type CommentOriginal struct {
+	ID        int64           `json:"id"`
+	Status    RecordingStatus `json:"status"`
+	CreatedAt time.Time       `json:"created_at"`
+	URL       string          `json:"url"`
+	AppURL    string          `json:"app_url"`
+	Creator   *Person         `json:"creator,omitempty"`
+	Content   string          `json:"content"`
+	// ContentAttachments holds the files embedded in Content, empty when there
+	// are none. See Comment.ContentAttachments.
+	ContentAttachments []RichTextAttachment `json:"content_attachments"`
+	// Title is the quoted comment's title, such as "Re: We won Leto!", and Type is
+	// "Comment". Both are empty when not sent.
+	Title string        `json:"title,omitempty"`
+	Type  RecordingType `json:"type,omitempty"`
 }
 
 // CreateCommentRequest specifies the parameters for creating a comment.
@@ -411,7 +445,36 @@ func commentFromGenerated(gc generated.Comment) Comment {
 
 	c.ContentAttachments = richTextAttachmentsFromGenerated(gc.ContentAttachments)
 
+	c.Boosts = mapSlice(gc.Boosts, boostFromGenerated)
+	c.OriginalID = deref(gc.OriginalId)
+	c.Excerpt = deref(gc.Excerpt)
+	c.Original = commentOriginalFromGenerated(gc.Original)
+
 	return c
+}
+
+// commentOriginalFromGenerated converts the comment a reply quotes; nil in, nil
+// out.
+func commentOriginalFromGenerated(gen *generated.CommentOriginal) *CommentOriginal {
+	if gen == nil {
+		return nil
+	}
+	o := &CommentOriginal{
+		ID:                 gen.Id,
+		Status:             gen.Status,
+		CreatedAt:          gen.CreatedAt,
+		URL:                gen.Url,
+		AppURL:             gen.AppUrl,
+		Content:            gen.Content,
+		ContentAttachments: richTextAttachmentsFromGenerated(gen.ContentAttachments),
+		Title:              deref(gen.Title),
+		Type:               deref(gen.Type),
+	}
+	if gen.Creator.Id != 0 || gen.Creator.Name != "" {
+		creator := personFromGenerated(gen.Creator)
+		o.Creator = &creator
+	}
+	return o
 }
 
 // ExpandMentions returns content that mentions each of the given people, for

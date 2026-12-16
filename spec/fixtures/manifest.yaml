@@ -772,12 +772,68 @@ targets:
     pointer: ""
     schema: Tool
 
+  # The comments on a recording: the first is boosted, the second replies to it
+  # with an excerpt, and the third replies to a comment since deleted, so it
+  # keeps `original_id` and `excerpt` without `original` (BC3 #14768, #14769).
+  - id: comments-list-replies
+    operation: ListComments
+    fixture: comments/replies_list.json
+  - id: comment-reply
+    fixture: comments/replies_list.json
+    pointer: "/1"
+    schema: Comment
+  - id: comment-reply-original
+    fixture: comments/replies_list.json
+    pointer: "/1/original"
+    schema: CommentOriginal
+  - id: comment-reply-original-gone
+    fixture: comments/replies_list.json
+    pointer: "/2"
+    schema: Comment
+  # Chat lines with their `uuid` and file fields (BC3 #14759, #14763): a gallery
+  # of a picture, a video whose preview is still being made and a file with no
+  # preview; a line sent without a `uuid`; and a reply that quotes the gallery.
+  - id: campfire-lines-gallery
+    operation: ListCampfireLines
+    fixture: campfires/gallery_lines.json
+  - id: campfire-line-attachment-picture
+    fixture: campfires/gallery_lines.json
+    pointer: "/0/attachments/0"
+    schema: CampfireLineAttachment
+  - id: campfire-line-attachment-processing
+    fixture: campfires/gallery_lines.json
+    pointer: "/0/attachments/1"
+    schema: CampfireLineAttachment
+  - id: vault-get
+    fixture: vaults/get.json
+    pointer: ""
+    schema: Vault
+  # An upload with a color label, a document without one, and an attachment,
+  # which has no `color` (BC3 #14775).
+  - id: everything-files
+    operation: GetEverythingFiles
+    fixture: everything/files.json
+  - id: everything-file-upload
+    fixture: everything/files.json
+    pointer: "/0"
+    schema: EverythingFile
+  - id: everything-file-document
+    fixture: everything/files.json
+    pointer: "/1"
+    schema: EverythingFile
+  - id: everything-file-attachment
+    fixture: everything/files.json
+    pointer: "/2"
+    schema: EverythingFile
+
 covered_schemas:
   MyNote: [my-note-get]
   MyAssignmentProject: [my-assignment-project]
   MyAssignmentProjectList: [my-assignment-project-list]
-  Comment: [comment-get]
+  Comment: [comment-get, comment-reply, comment-reply-original-gone]
+  CommentOriginal: [comment-reply-original]
   Message: [message-get]
+  Vault: [vault-get]
   Document: [document-get]
   Card: [card-get]
   Subtask: [subtask-get, subtask-get-completed]
@@ -832,6 +888,8 @@ covered_schemas:
   Chatbot: [chatbot-get, chatbot-get-nonadmin]
   CampfireLine: [campfire-line-reply, campfire-line-update]
   CampfireLineOriginal: [campfire-line-reply-original]
+  CampfireLineAttachment: [campfire-line-attachment-picture, campfire-line-attachment-processing]
+  EverythingFile: [everything-file-upload, everything-file-document, everything-file-attachment]
   Tool: [tool-get, tool-create, tool-update, tool-disabled, tool-nested-vault]
   Filing: [filing-completed]
   FilingDestinationRecording: [filing-destination-recording]
@@ -846,13 +904,4 @@ excluded_schemas:
       exercised only inline in the per-SDK timeline tests (the Upload-variant and
       blob-variant fixtures), so its rich-text array has no shared-fixture
       representative. Its round-trip is proven by those inline tests.
-    issue: 434
-  EverythingFile:
-    reason: >-
-      No shared JSON fixture. EverythingFile is the /files.json optional-field
-      superset, exercised only inline in the per-SDK everything Files tests
-      (go/pkg/basecamp/everything_test.go and the TS/Ruby/Python everything
-      service tests), so its optional description_attachments and
-      content_attachments RichTextAttachment arrays have no shared-fixture
-      representative. Its rich-text round-trip is proven by those inline tests.
     issue: 434

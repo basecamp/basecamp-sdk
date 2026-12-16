@@ -84,8 +84,7 @@ type SearchResult struct {
 	// Attachments carries the result's file attachments, in either of two wire
 	// shapes — see SearchResultAttachment. For a result whose recordable has
 	// downloadable rich-text attachments it repeats the companion array above;
-	// for a chat upload line it is the bespoke six-key aggregate the line
-	// builds inline.
+	// for a chat upload line it is the aggregate the line builds inline.
 	Attachments []SearchResultAttachment `json:"attachments,omitzero"`
 	Subject     string                   `json:"subject,omitempty"`
 
@@ -122,8 +121,9 @@ type SearchResult struct {
 	// Subscribers lists everyone subscribed to a kanban list, as full Person
 	// projections.
 	Subscribers []Person `json:"subscribers,omitzero"`
-	// Color of a kanban list or gauge needle; both branches emit the key
-	// unconditionally with a null value when unset, which collapses to "".
+	// Color of a kanban list, gauge needle, to-do list or Docs & Files item.
+	// They emit the key unconditionally with a null value when unset, which
+	// collapses to "".
 	Color      string `json:"color,omitempty"`
 	CardsCount int    `json:"cards_count,omitempty"`
 	// ArchivedCardsCount counts the cards archived in a kanban list, on hold
@@ -164,12 +164,18 @@ type SearchResult struct {
 	ThumbnailURL   string `json:"thumbnail_url,omitempty"`
 	DownloadURL    string `json:"download_url,omitempty"`
 	AppDownloadURL string `json:"app_download_url,omitempty"`
+	// Summary is a schedule entry's title, nil when the entry has none, and on
+	// every other type of result.
+	Summary *string `json:"summary,omitempty"`
+	// Name is a to-do list's name, the same text as Title. Nil on every other
+	// type of result.
+	Name *string `json:"name,omitempty"`
 }
 
 // SearchResultAttachment is a file attached to a search result, in either of
 // two wire shapes: the rich-text attachment/blob shape (the same emitters
 // behind RichTextAttachment) re-emitted under the result's generic
-// `attachments` key, or the bespoke six-key aggregate a chat upload line
+// `attachments` key, or the aggregate a chat upload line
 // builds inline. Only the four fields both variants always emit are
 // guaranteed; the rest identify their variant and stay zero-valued on the
 // other.
@@ -611,6 +617,8 @@ func searchResultFromGenerated(gsr generated.SearchResult) SearchResult {
 		DocumentsCount:       gsr.DocumentsCount,
 		UploadsCount:         gsr.UploadsCount,
 		VaultsCount:          gsr.VaultsCount,
+		Summary:              gsr.Summary,
+		Name:                 gsr.Name,
 	}
 
 	if gsr.Id != nil {

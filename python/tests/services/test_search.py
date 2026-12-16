@@ -403,8 +403,13 @@ def test_results_carry_each_recordables_own_fields():
     assert (folder["documents_count"], folder["uploads_count"], folder["vaults_count"]) == (3, 12, 0)
     assert [a["caption"] for a in message["attachments"]] == ["The hinge, exploded", None]
 
+    assert [hit.get("summary") for hit in (all_day, timed, todolist)] == ["Leto offsite", "Leto review", None]
+    assert todolist["name"] == "Leto launch list"
+
     # The generated types name every one of them.
     assert {
+        "summary",
+        "name",
         "completed",
         "all_day",
         "starts_at",

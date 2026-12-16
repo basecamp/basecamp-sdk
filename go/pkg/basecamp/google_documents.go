@@ -43,6 +43,10 @@ type GoogleDocument struct {
 	DescriptionAttachments []RichTextAttachment `json:"description_attachments"`
 	// DocumentType is one of "doc", "sheet", "slide", "other".
 	DocumentType GoogleDocumentType `json:"document_type"`
+	// Color is the color label in Docs & Files: white, red, orange, yellow,
+	// green, blue, aqua, purple, gray, pink or brown. Nil and white both mean no
+	// label.
+	Color *string `json:"color,omitempty"`
 }
 
 // CreateGoogleDocumentRequest is the body for creating a Google document in a
@@ -307,6 +311,7 @@ func googleDocumentFromGenerated(gg generated.GoogleDocument) GoogleDocument {
 	}
 
 	g.DescriptionAttachments = richTextAttachmentsFromGenerated(gg.DescriptionAttachments)
+	g.Color = gg.Color
 
 	return g
 }

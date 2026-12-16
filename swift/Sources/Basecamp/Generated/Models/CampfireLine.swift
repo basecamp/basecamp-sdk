@@ -30,6 +30,7 @@ public struct CampfireLine: Codable, Sendable {
     public var content: String?
     public var original: CampfireLineOriginal?
     public var originalId: Int?
+    public var uuid: String?
 
     public init(
         appUrl: String,
@@ -51,7 +52,8 @@ public struct CampfireLine: Codable, Sendable {
         boostsUrl: String? = nil,
         content: String? = nil,
         original: CampfireLineOriginal? = nil,
-        originalId: Int? = nil
+        originalId: Int? = nil,
+        uuid: String? = nil
     ) {
         self.appUrl = appUrl
         self.bucket = bucket
@@ -73,6 +75,7 @@ public struct CampfireLine: Codable, Sendable {
         self.content = content
         self.original = original
         self.originalId = originalId
+        self.uuid = uuid
     }
 
     public init(from decoder: any Decoder) throws {
@@ -97,6 +100,7 @@ public struct CampfireLine: Codable, Sendable {
         self.content = try container.decodeIfPresent(String.self, forKey: "content")
         self.original = try container.decodeIfPresent(CampfireLineOriginal.self, forKey: "original")
         self.originalId = try container.decodeIfPresent(Int.self, forKey: "originalId")
+        self.uuid = try container.decodeIfPresent(String.self, forKey: "uuid")
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -121,6 +125,7 @@ public struct CampfireLine: Codable, Sendable {
         try container.encodeIfPresent(self.content, forKey: "content")
         try container.encodeIfPresent(self.original, forKey: "original")
         try container.encodeIfPresent(self.originalId, forKey: "originalId")
+        try container.encodeIfPresent(self.uuid, forKey: "uuid")
     }
 }
 

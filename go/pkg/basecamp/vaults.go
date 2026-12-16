@@ -97,6 +97,10 @@ type Vault struct {
 	UploadsURL       string          `json:"uploads_url"`
 	VaultsCount      int             `json:"vaults_count"`
 	VaultsURL        string          `json:"vaults_url"`
+	// Color is the color label in Docs & Files: white, red, orange, yellow,
+	// green, blue, aqua, purple, gray, pink or brown. Nil and white both mean no
+	// label.
+	Color *string `json:"color,omitempty"`
 }
 
 // Document represents a Basecamp document in a vault.
@@ -130,6 +134,10 @@ type Document struct {
 	// dropped. Decode distinguishes a server-sent [] (non-nil) from nil. See
 	// RichTextAttachment.
 	ContentAttachments []RichTextAttachment `json:"content_attachments"`
+	// Color is the color label in Docs & Files: white, red, orange, yellow,
+	// green, blue, aqua, purple, gray, pink or brown. Nil and white both mean no
+	// label.
+	Color *string `json:"color,omitempty"`
 }
 
 // Upload represents a Basecamp uploaded file in a vault.
@@ -169,6 +177,10 @@ type Upload struct {
 	Height                 int                  `json:"height,omitempty"`
 	DownloadURL            string               `json:"download_url"`
 	Filename               string               `json:"filename"`
+	// Color is the color label in Docs & Files: white, red, orange, yellow,
+	// green, blue, aqua, purple, gray, pink or brown. Nil and white both mean no
+	// label.
+	Color *string `json:"color,omitempty"`
 }
 
 // UnmarshalJSON decodes an Upload from JSON, handling the BC3 API's
@@ -1495,6 +1507,7 @@ func vaultFromGenerated(gv generated.Vault) Vault {
 		creator := personFromGenerated(gv.Creator)
 		v.Creator = &creator
 	}
+	v.Color = gv.Color
 
 	return v
 }
@@ -1549,6 +1562,7 @@ func documentFromGenerated(gd generated.Document) Document {
 	}
 
 	d.ContentAttachments = richTextAttachmentsFromGenerated(gd.ContentAttachments)
+	d.Color = gd.Color
 
 	return d
 }
@@ -1609,6 +1623,7 @@ func uploadFromGenerated(gu generated.Upload) Upload {
 	}
 
 	u.DescriptionAttachments = richTextAttachmentsFromGenerated(gu.DescriptionAttachments)
+	u.Color = gu.Color
 
 	return u
 }
