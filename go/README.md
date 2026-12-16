@@ -1534,6 +1534,12 @@ Creates spans like:
 - `Todos.Complete` (operation span)
   - `basecamp.request` (HTTP span, child of operation)
 
+Spans record a request URL as its route (`basecamp.url`, with each path segment
+that isn't a literal of some API route as `*`, and no query), and a failure as
+its type (`error.type`), and its kind, code and status where the SDK knows
+them, never the error's text. A hook of your own receives the URL and the error
+unchanged.
+
 ### Prometheus Metrics
 
 For Prometheus-style metrics:
