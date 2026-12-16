@@ -33499,6 +33499,11 @@
           },
           "original": {
             "$ref": "#/components/schemas/CampfireLineOriginal"
+          },
+          "uuid": {
+            "type": "string",
+            "description": "The string the line's sender gave when creating it, so a client can match\na line it sent to its own pending copy. Null when there was none\n(BC3 #14759).",
+            "nullable": true
           }
         },
         "required": [
@@ -33519,12 +33524,14 @@
       },
       "CampfireLineAttachment": {
         "type": "object",
+        "description": "A file on an upload line (`chats/lines/_upload.json.jbuilder`). A gallery is\none upload line with a file for each picture.",
         "properties": {
           "title": {
             "type": "string"
           },
           "url": {
-            "type": "string"
+            "type": "string",
+            "description": "A preview of the file, when `previewable`."
           },
           "filename": {
             "type": "string"
@@ -33539,6 +33546,46 @@
           "download_url": {
             "type": "string",
             "x-basecamp-auth-routable-url": {}
+          },
+          "width": {
+            "type": "integer",
+            "description": "Pixel width. With `height`, the ratio to draw the preview at when the file\nis `previewable`; the preview itself can be smaller. Null until the\npreview is made and for a file without dimensions, and may be\nfloat-spelled (`1024.0`), see `RichTextAttachment.width` (BC3 #14763).",
+            "format": "int32",
+            "nullable": true,
+            "x-go-type": "types.FlexInt",
+            "x-go-type-import": {
+              "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
+            }
+          },
+          "height": {
+            "type": "integer",
+            "description": "See `width`.",
+            "format": "int32",
+            "nullable": true,
+            "x-go-type": "types.FlexInt",
+            "x-go-type-import": {
+              "path": "github.com/basecamp/basecamp-sdk/go/pkg/types"
+            }
+          },
+          "key": {
+            "type": "string",
+            "description": "The file's storage key."
+          },
+          "previewable": {
+            "type": "boolean",
+            "description": "Whether `url`, `preview_url` and `thumbnail_url` show a preview."
+          },
+          "preview_url": {
+            "type": "string",
+            "description": "Full-size preview URL."
+          },
+          "thumbnail_url": {
+            "type": "string",
+            "description": "Thumbnail URL."
+          },
+          "processing_preview": {
+            "type": "boolean",
+            "description": "True while the preview is still being made, and absent otherwise.\nProcessing can fail or take long, so don't wait for it indefinitely."
           }
         }
       },
@@ -34691,6 +34738,11 @@
           },
           "boosts_url": {
             "type": "string"
+          },
+          "color": {
+            "type": "string",
+            "description": "The cloud file's color label in Docs & Files: white, red, orange, yellow,\ngreen, blue, aqua, purple, gray, pink or brown. Null and white both mean\nno label (BC3 #14775).",
+            "nullable": true
           }
         },
         "required": [
@@ -34819,6 +34871,26 @@
           },
           "boosts_url": {
             "type": "string"
+          },
+          "boosts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Boost"
+            },
+            "description": "Every boost on the comment, oldest first. Sent only by the list of a\nrecording's comments, where it is empty when there are none; everywhere\nelse a comment has `boosts_count` and `boosts_url` alone\n(BC3 #14769).",
+            "x-go-type-skip-optional-pointer": true
+          },
+          "original_id": {
+            "type": "integer",
+            "description": "The ID of the comment this one replies to (BC3 #14768). Absent when the\ncomment is not a reply; kept after the quoted comment is deleted.",
+            "format": "int64"
+          },
+          "excerpt": {
+            "type": "string",
+            "description": "The part of the quoted comment the reply picked out, as plain text.\nPresent only when the reply was created with one; show it instead of the\noriginal's `content`."
+          },
+          "original": {
+            "$ref": "#/components/schemas/CommentOriginal"
           }
         },
         "required": [
@@ -34837,6 +34909,55 @@
           "updated_at",
           "url",
           "visible_to_clients"
+        ]
+      },
+      "CommentOriginal": {
+        "type": "object",
+        "description": "The comment a reply quotes, as carried in a reply's `original`\n(`comments/_original.json.jbuilder`). Not a full `Comment`: it has no\n`parent`, `bucket`, `updated_at` or boosts, and never carries its own\n`original`. `creator` has `id`, `name` and `avatar_url` only. The quoted\npart, when there is one, is the reply's own `excerpt`.",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RecordingStatus"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "x-go-type": "time.Time",
+            "x-go-type-import": {
+              "path": "time"
+            }
+          },
+          "url": {
+            "type": "string"
+          },
+          "app_url": {
+            "type": "string"
+          },
+          "creator": {
+            "$ref": "#/components/schemas/Person"
+          },
+          "content": {
+            "type": "string"
+          },
+          "content_attachments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RichTextAttachment"
+            }
+          }
+        },
+        "required": [
+          "app_url",
+          "content",
+          "content_attachments",
+          "created_at",
+          "creator",
+          "id",
+          "status",
+          "url"
         ]
       },
       "CopyRecordingRequestContent": {
@@ -36537,6 +36658,11 @@
           },
           "boosts_url": {
             "type": "string"
+          },
+          "color": {
+            "type": "string",
+            "description": "The document's color label in Docs & Files: white, red, orange, yellow,\ngreen, blue, aqua, purple, gray, pink or brown. Null and white both mean\nno label (BC3 #14775).",
+            "nullable": true
           }
         },
         "required": [
@@ -37089,6 +37215,11 @@
               "$ref": "#/components/schemas/RichTextAttachment"
             },
             "x-go-type-skip-optional-pointer": true
+          },
+          "color": {
+            "type": "string",
+            "description": "Color label in Docs & Files, on the Upload and Document variants: white,\nred, orange, yellow, green, blue, aqua, purple, gray, pink or brown. Null\nand white both mean no label (BC3 #14775). Attachments omit it.",
+            "nullable": true
           }
         }
       },
@@ -38747,6 +38878,11 @@
           },
           "boosts_url": {
             "type": "string"
+          },
+          "color": {
+            "type": "string",
+            "description": "The Google document's color label in Docs & Files: white, red, orange, yellow,\ngreen, blue, aqua, purple, gray, pink or brown. Null and white both mean\nno label (BC3 #14775).",
+            "nullable": true
           }
         },
         "required": [
@@ -43538,7 +43674,7 @@
             "items": {
               "$ref": "#/components/schemas/SearchResultAttachment"
             },
-            "description": "File attachments on the result, in either of two wire shapes — see\n`SearchResultAttachment`.\n\nFor a result whose recordable carries downloadable rich-text\nattachments, `searches/show.json.jbuilder` emits this key through the\nsame `attachments/_attachment` partial that builds the rich-text\ncompanion array above, so it repeats that array's elements. For a chat\n*upload* line, `chats/lines/_upload.json.jbuilder` instead builds a\nbespoke six-key aggregate inline — and because upload lines have no\nrich-text attribute, the show template never overwrites it, so that\ndistinct shape survives to the wire.",
+            "description": "File attachments on the result, in either of two wire shapes — see\n`SearchResultAttachment`.\n\nFor a result whose recordable carries downloadable rich-text\nattachments, `searches/show.json.jbuilder` emits this key through the\nsame `attachments/_attachment` partial that builds the rich-text\ncompanion array above, so it repeats that array's elements. For a chat\n*upload* line, `chats/lines/_upload.json.jbuilder` instead builds a\naggregate inline (a `title` and `url` over the blob's own fields) — and because upload lines have no\nrich-text attribute, the show template never overwrites it, so that\ndistinct shape survives to the wire.",
             "x-go-type-skip-optional-pointer": true
           },
           "subject": {
@@ -43583,7 +43719,7 @@
           },
           "color": {
             "type": "string",
-            "description": "Color of a kanban list or gauge needle. Emitted unconditionally by both\nbranches with a null value when unset, so it is nullable (the enhance\npass layers `nullable: true` onto the OpenAPI).",
+            "description": "Color of a kanban list, gauge needle, to-do list or Docs & Files item.\nEmitted unconditionally by those partials with a null value when unset, so\nit is nullable (the enhance pass layers `nullable: true` onto the OpenAPI).",
             "nullable": true
           },
           "cards_count": {
@@ -43716,6 +43852,15 @@
             "type": "integer",
             "description": "Number of folders directly in a folder. See `documents_count`.",
             "format": "int32"
+          },
+          "summary": {
+            "type": "string",
+            "description": "A schedule entry's title, as ScheduleEntry's `summary`; null when the entry\nhas none. Absent on every other type of result.",
+            "nullable": true
+          },
+          "name": {
+            "type": "string",
+            "description": "A to-do list's name, the same text as its `title`. Absent on every other\ntype of result."
           }
         },
         "required": [
@@ -43725,7 +43870,7 @@
       },
       "SearchResultAttachment": {
         "type": "object",
-        "description": "A file attached to a search result, in either of two wire shapes.\n\nThis is an optional-field superset over the two variants the search\nprojection emits (the TimelineAttachment approach): the rich-text\nattachment/blob shape rendered through `attachments/_attachment` +\n`blobs/_blob` — the same emitters `RichTextAttachment` models — and the\nbespoke six-key aggregate a chat upload line builds inline in\n`chats/lines/_upload.json.jbuilder`. Only the four keys both variants\nalways emit are `@required`; the rest identify their variant.",
+        "description": "A file attached to a search result, in either of two wire shapes.\n\nThis is an optional-field superset over the two variants the search\nprojection emits (the TimelineAttachment approach): the rich-text\nattachment/blob shape rendered through `attachments/_attachment` +\n`blobs/_blob` — the same emitters `RichTextAttachment` models — and the\naggregate a chat upload line builds inline in\n`chats/lines/_upload.json.jbuilder`: a `title` and `url` over the same\n`blobs/_blob` fields, since BC3 #14763. Only four keys are `@required`,\nthe ones both variants sent before that; `id`, `sgid` and `caption`\nidentify the rich-text variant, `title` and `url` the upload line.",
         "properties": {
           "filename": {
             "type": "string",
@@ -43756,19 +43901,19 @@
           },
           "previewable": {
             "type": "boolean",
-            "description": "Whether the blob can be previewed (rich-text variant)."
+            "description": "Whether the blob can be previewed (both variants)."
           },
           "preview_url": {
             "type": "string",
-            "description": "Full-size preview URL (rich-text variant)."
+            "description": "Full-size preview URL (both variants)."
           },
           "thumbnail_url": {
             "type": "string",
-            "description": "Thumbnail URL (rich-text variant)."
+            "description": "Thumbnail URL (both variants)."
           },
           "width": {
             "type": "integer",
-            "description": "Pixel width (rich-text variant) — null for non-image blobs and may be\nfloat-spelled (`1024.0`); see `RichTextAttachment.width`.",
+            "description": "Pixel width (both variants) — null for non-image blobs and may be\nfloat-spelled (`1024.0`); see `RichTextAttachment.width`.",
             "format": "int32",
             "nullable": true,
             "x-go-type": "types.FlexInt",
@@ -43778,7 +43923,7 @@
           },
           "height": {
             "type": "integer",
-            "description": "See `width` (rich-text variant).",
+            "description": "See `width` (both variants).",
             "format": "int32",
             "nullable": true,
             "x-go-type": "types.FlexInt",
@@ -46747,6 +46892,11 @@
           },
           "boosts_url": {
             "type": "string"
+          },
+          "color": {
+            "type": "string",
+            "description": "The upload's color label in Docs & Files: white, red, orange, yellow,\ngreen, blue, aqua, purple, gray, pink or brown. Null and white both mean\nno label (BC3 #14775).",
+            "nullable": true
           }
         },
         "required": [
@@ -46950,6 +47100,11 @@
           },
           "vaults_url": {
             "type": "string"
+          },
+          "color": {
+            "type": "string",
+            "description": "The folder's color label in Docs & Files: white, red, orange, yellow,\ngreen, blue, aqua, purple, gray, pink or brown. Null and white both mean\nno label (BC3 #14775).",
+            "nullable": true
           }
         },
         "required": [

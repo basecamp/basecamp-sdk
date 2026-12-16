@@ -486,6 +486,11 @@ pub struct CampfireLine {
     /// `original`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub original: Option<CampfireLineOriginal>,
+    /// The string the line's sender gave when creating it, so a client can match
+    /// a line it sent to its own pending copy. Null when there was none
+    /// (BC3 #14759).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uuid: Option<String>,
 }
 
 impl CampfireLine {
@@ -497,14 +502,15 @@ impl CampfireLine {
     }
 }
 
-/// The `CampfireLineAttachment` shape of the Basecamp API.
+/// A file on an upload line (`chats/lines/_upload.json.jbuilder`). A gallery is
+/// one upload line with a file for each picture.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct CampfireLineAttachment {
     /// `title`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
-    /// `url`.
+    /// A preview of the file, when `previewable`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
     /// `filename`.
@@ -519,6 +525,39 @@ pub struct CampfireLineAttachment {
     /// `download_url`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub download_url: Option<AuthRoutableUrl>,
+    /// Pixel width. With `height`, the ratio to draw the preview at when the file
+    /// is `previewable`; the preview itself can be smaller. Null until the
+    /// preview is made and for a file without dimensions, and may be
+    /// float-spelled (`1024.0`), see `RichTextAttachment.width` (BC3 #14763).
+    #[serde(
+        default,
+        deserialize_with = "crate::types::flex_int::deserialize",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub width: Option<i32>,
+    /// See `width`.
+    #[serde(
+        default,
+        deserialize_with = "crate::types::flex_int::deserialize",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub height: Option<i32>,
+    /// The file's storage key.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
+    /// Whether `url`, `preview_url` and `thumbnail_url` show a preview.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previewable: Option<bool>,
+    /// Full-size preview URL.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preview_url: Option<String>,
+    /// Thumbnail URL.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thumbnail_url: Option<String>,
+    /// True while the preview is still being made, and absent otherwise.
+    /// Processing can fail or take long, so don't wait for it indefinitely.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub processing_preview: Option<bool>,
 }
 
 /// The line a reply quotes, as carried in a reply's `original`
@@ -1298,6 +1337,11 @@ pub struct CloudFile {
     /// `boosts_url`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub boosts_url: Option<String>,
+    /// The cloud file's color label in Docs & Files: white, red, orange, yellow,
+    /// green, blue, aqua, purple, gray, pink or brown. Null and white both mean
+    /// no label (BC3 #14775).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
 }
 
 impl CloudFile {
@@ -1383,6 +1427,24 @@ pub struct Comment {
     /// `boosts_url`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub boosts_url: Option<String>,
+    /// Every boost on the comment, oldest first. Sent only by the list of a
+    /// recording's comments, where it is empty when there are none; everywhere
+    /// else a comment has `boosts_count` and `boosts_url` alone
+    /// (BC3 #14769).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub boosts: Option<Vec<Boost>>,
+    /// The ID of the comment this one replies to (BC3 #14768). Absent when the
+    /// comment is not a reply; kept after the quoted comment is deleted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub original_id: Option<i64>,
+    /// The part of the quoted comment the reply picked out, as plain text.
+    /// Present only when the reply was created with one; show it instead of the
+    /// original's `content`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub excerpt: Option<String>,
+    /// `original`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub original: Option<CommentOriginal>,
 }
 
 impl Comment {
@@ -1392,6 +1454,32 @@ impl Comment {
             .as_deref()
             .map(crate::links::BookmarkLink::new)
     }
+}
+
+/// The comment a reply quotes, as carried in a reply's `original`
+/// (`comments/_original.json.jbuilder`). Not a full `Comment`: it has no
+/// `parent`, `bucket`, `updated_at` or boosts, and never carries its own
+/// `original`. `creator` has `id`, `name` and `avatar_url` only. The quoted
+/// part, when there is one, is the reply's own `excerpt`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct CommentOriginal {
+    /// `id`.
+    pub id: i64,
+    /// `status`.
+    pub status: RecordingStatus,
+    /// `created_at`.
+    pub created_at: DateTime,
+    /// `url`.
+    pub url: String,
+    /// `app_url`.
+    pub app_url: String,
+    /// `creator`.
+    pub creator: Person,
+    /// `content`.
+    pub content: String,
+    /// `content_attachments`.
+    pub content_attachments: Vec<RichTextAttachment>,
 }
 
 /// The `CopyRecordingRequestContent` shape of the Basecamp API.
@@ -3281,6 +3369,11 @@ pub struct Document {
     /// `boosts_url`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub boosts_url: Option<String>,
+    /// The document's color label in Docs & Files: white, red, orange, yellow,
+    /// green, blue, aqua, purple, gray, pink or brown. Null and white both mean
+    /// no label (BC3 #14775).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
 }
 
 impl Document {
@@ -3746,6 +3839,11 @@ pub struct EverythingFile {
     /// `content_attachments`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub content_attachments: Option<Vec<RichTextAttachment>>,
+    /// Color label in Docs & Files, on the Upload and Document variants: white,
+    /// red, orange, yellow, green, blue, aqua, purple, gray, pink or brown. Null
+    /// and white both mean no label (BC3 #14775). Attachments omit it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
 }
 
 impl EverythingFile {
@@ -5095,6 +5193,11 @@ pub struct GoogleDocument {
     /// `boosts_url`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub boosts_url: Option<String>,
+    /// The Google document's color label in Docs & Files: white, red, orange, yellow,
+    /// green, blue, aqua, purple, gray, pink or brown. Null and white both mean
+    /// no label (BC3 #14775).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
 }
 
 impl GoogleDocument {
@@ -9497,7 +9600,7 @@ pub struct SearchResult {
     /// same `attachments/_attachment` partial that builds the rich-text
     /// companion array above, so it repeats that array's elements. For a chat
     /// *upload* line, `chats/lines/_upload.json.jbuilder` instead builds a
-    /// bespoke six-key aggregate inline — and because upload lines have no
+    /// aggregate inline (a `title` and `url` over the blob's own fields) — and because upload lines have no
     /// rich-text attribute, the show template never overwrites it, so that
     /// distinct shape survives to the wire.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -9536,9 +9639,9 @@ pub struct SearchResult {
         skip_serializing_if = "Option::is_none"
     )]
     pub subscribers: Option<Vec<Person>>,
-    /// Color of a kanban list or gauge needle. Emitted unconditionally by both
-    /// branches with a null value when unset, so it is nullable (the enhance
-    /// pass layers `nullable: true` onto the OpenAPI).
+    /// Color of a kanban list, gauge needle, to-do list or Docs & Files item.
+    /// Emitted unconditionally by those partials with a null value when unset, so
+    /// it is nullable (the enhance pass layers `nullable: true` onto the OpenAPI).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
     /// Number of cards in the kanban list.
@@ -9642,6 +9745,14 @@ pub struct SearchResult {
     /// Number of folders directly in a folder. See `documents_count`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub vaults_count: Option<i32>,
+    /// A schedule entry's title, as ScheduleEntry's `summary`; null when the entry
+    /// has none. Absent on every other type of result.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub summary: Option<String>,
+    /// A to-do list's name, the same text as its `title`. Absent on every other
+    /// type of result.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
 }
 
 impl SearchResult {
@@ -9673,9 +9784,11 @@ impl SearchResult {
 /// projection emits (the TimelineAttachment approach): the rich-text
 /// attachment/blob shape rendered through `attachments/_attachment` +
 /// `blobs/_blob` — the same emitters `RichTextAttachment` models — and the
-/// bespoke six-key aggregate a chat upload line builds inline in
-/// `chats/lines/_upload.json.jbuilder`. Only the four keys both variants
-/// always emit are `@required`; the rest identify their variant.
+/// aggregate a chat upload line builds inline in
+/// `chats/lines/_upload.json.jbuilder`: a `title` and `url` over the same
+/// `blobs/_blob` fields, since BC3 #14763. Only four keys are `@required`,
+/// the ones both variants sent before that; `id`, `sgid` and `caption`
+/// identify the rich-text variant, `title` and `url` the upload line.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct SearchResultAttachment {
@@ -9693,16 +9806,16 @@ pub struct SearchResultAttachment {
     /// Signed global id of the attachment (rich-text variant).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sgid: Option<String>,
-    /// Whether the blob can be previewed (rich-text variant).
+    /// Whether the blob can be previewed (both variants).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub previewable: Option<bool>,
-    /// Full-size preview URL (rich-text variant).
+    /// Full-size preview URL (both variants).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub preview_url: Option<String>,
-    /// Thumbnail URL (rich-text variant).
+    /// Thumbnail URL (both variants).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub thumbnail_url: Option<String>,
-    /// Pixel width (rich-text variant) — null for non-image blobs and may be
+    /// Pixel width (both variants) — null for non-image blobs and may be
     /// float-spelled (`1024.0`); see `RichTextAttachment.width`.
     #[serde(
         default,
@@ -9710,7 +9823,7 @@ pub struct SearchResultAttachment {
         skip_serializing_if = "Option::is_none"
     )]
     pub width: Option<i32>,
-    /// See `width` (rich-text variant).
+    /// See `width` (both variants).
     #[serde(
         default,
         deserialize_with = "crate::types::flex_int::deserialize",
@@ -12211,6 +12324,11 @@ pub struct Upload {
     /// `boosts_url`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub boosts_url: Option<String>,
+    /// The upload's color label in Docs & Files: white, red, orange, yellow,
+    /// green, blue, aqua, purple, gray, pink or brown. Null and white both mean
+    /// no label (BC3 #14775).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
 }
 
 impl Upload {
@@ -12367,6 +12485,11 @@ pub struct Vault {
     /// `vaults_url`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub vaults_url: Option<String>,
+    /// The folder's color label in Docs & Files: white, red, orange, yellow,
+    /// green, blue, aqua, purple, gray, pink or brown. Null and white both mean
+    /// no label (BC3 #14775).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
 }
 
 impl Vault {

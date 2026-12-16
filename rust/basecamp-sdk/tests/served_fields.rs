@@ -1,8 +1,14 @@
-//! Fields Basecamp sends that the types once dropped: a card column's `comment_count`, and
-//! what a search result takes from each recordable's own partial.
+//! Fields Basecamp sends that the types once dropped: a card column's `comment_count`, what a
+//! search result takes from each recordable's own partial, a chat line's `uuid` and file fields,
+//! a comment's boosts and the comment it replies to, and Docs & Files colors.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use basecamp_sdk::generated::types::{CardColumn, SearchResult};
+use basecamp_sdk::generated::types::{
+    CampfireLine, CardColumn, CloudFile, Comment, Document, EverythingFile, GoogleDocument,
+    RecordingStatus, SearchResult, Upload, Vault,
+};
+use serde::de::DeserializeOwned;
+use serde_json::{Value, json};
 
 #[test]
 fn a_card_column_carries_comment_count() {
@@ -42,6 +48,13 @@ fn search_results_carry_each_recordables_own_fields() {
         (Some(3), Some(12), Some(0))
     );
     assert_eq!(message.vaults_count, None);
+    assert_eq!(
+        (all_day.summary.as_deref(), timed.summary.as_deref()),
+        (Some("Leto offsite"), Some("Leto review"))
+    );
+    assert_eq!(todolist.summary, None);
+    assert_eq!(todolist.name.as_deref(), Some("Leto launch list"));
+    assert_eq!(all_day.name, None);
 
     let attachments = message.attachments.as_ref().unwrap();
     assert_eq!(
@@ -49,4 +62,189 @@ fn search_results_carry_each_recordables_own_fields() {
         Some("The hinge, exploded")
     );
     assert_eq!(attachments[1].caption.as_deref(), None);
+}
+
+fn check_boosts_and_replies(body: Value) {
+    let comments: Vec<Comment> = serde_json::from_value(body).unwrap();
+    let [boosted, reply, orphan] = &comments[..] else {
+        panic!("expected 3 comments, got {}", comments.len());
+    };
+
+    let boosts = boosted.boosts.as_ref().unwrap();
+    assert_eq!(boosts.len(), 2);
+    assert_eq!(boosts[0].booster.as_ref().unwrap().name, "Victor Cooper");
+    assert_eq!(boosted.original_id, None);
+    assert_eq!(boosted.excerpt, None);
+    assert_eq!(boosted.original, None);
+
+    assert_eq!(reply.boosts.as_deref(), Some(&[][..]));
+    assert_eq!(reply.original_id, Some(boosted.id));
+    assert_eq!(
+        reply.excerpt.as_deref(),
+        Some("Super excited to get going!")
+    );
+    let original = reply.original.as_ref().unwrap();
+    assert_eq!(original.id, boosted.id);
+    assert_eq!(original.status, RecordingStatus::Active);
+    assert_eq!(original.created_at, boosted.created_at);
+    assert_eq!(original.url, boosted.url);
+    assert_eq!(original.app_url, boosted.app_url);
+    assert_eq!(original.content, boosted.content);
+    assert_eq!(original.creator.name, boosted.creator.name);
+    assert_eq!(original.content_attachments.len(), 1);
+
+    assert_eq!(orphan.original_id, Some(1_069_479_370));
+    assert_eq!(orphan.excerpt.as_deref(), Some("Great job"));
+    assert_eq!(orphan.original, None);
+}
+
+#[test]
+fn comments_carry_boosts_and_replies() {
+    let mut body: Value = serde_json::from_str(include_str!(
+        "../../../spec/fixtures/comments/replies_list.json"
+    ))
+    .unwrap();
+    check_boosts_and_replies(body.clone());
+
+    // BC3 #15104 adds `title` and `type` to the quoted comment.
+    body[1]["original"]["title"] = json!("Re: We won Leto!");
+    body[1]["original"]["type"] = json!("Comment");
+    check_boosts_and_replies(body);
+}
+
+#[test]
+fn a_comment_without_boosts_or_an_original() {
+    let comment: Comment =
+        serde_json::from_str(include_str!("../../../spec/fixtures/comments/get.json")).unwrap();
+    assert_eq!(comment.boosts, None);
+    assert_eq!(comment.original_id, None);
+    assert_eq!(comment.excerpt, None);
+    assert_eq!(comment.original, None);
+}
+
+#[test]
+fn chat_lines_carry_uuid_and_file_fields() {
+    let lines: Vec<CampfireLine> = serde_json::from_str(include_str!(
+        "../../../spec/fixtures/campfires/gallery_lines.json"
+    ))
+    .unwrap();
+    let uuids: Vec<_> = lines.iter().map(|line| line.uuid.as_deref()).collect();
+    assert_eq!(uuids, [Some("gallery-4f1c"), None, Some("reply-9b2e")]);
+
+    let files = lines[0].attachments.as_ref().unwrap();
+    let fields: Vec<_> = files
+        .iter()
+        .map(|file| {
+            (
+                file.byte_size,
+                file.width,
+                file.height,
+                file.key.as_deref(),
+                file.previewable,
+                file.processing_preview,
+            )
+        })
+        .collect();
+    assert_eq!(
+        fields,
+        [
+            (
+                Some(204_800),
+                Some(1024),
+                Some(768),
+                Some("sample-key-hinge"),
+                Some(true),
+                None
+            ),
+            (
+                Some(5_242_880),
+                None,
+                None,
+                Some("sample-key-demo"),
+                Some(true),
+                Some(true)
+            ),
+            (
+                Some(512),
+                None,
+                None,
+                Some("sample-key-parts"),
+                Some(false),
+                None
+            ),
+        ]
+    );
+    assert_eq!(
+        files[0].preview_url.as_deref(),
+        Some("https://3.basecampapi.com/195539477/blobs/sample-key-hinge/previews/full")
+    );
+    assert_eq!(
+        files[0].thumbnail_url.as_deref(),
+        Some("https://3.basecampapi.com/195539477/blobs/sample-key-hinge/previews/card")
+    );
+    let original = lines[2].original.as_ref().unwrap();
+    let quoted = original.attachments.as_ref().unwrap();
+    assert_eq!(quoted[0].key.as_deref(), Some("sample-key-hinge"));
+}
+
+#[test]
+fn a_chat_line_without_uuid_or_file_fields() {
+    let line: CampfireLine = serde_json::from_str(include_str!(
+        "../../../spec/fixtures/campfires/upload_line_get.json"
+    ))
+    .unwrap();
+    assert_eq!(line.uuid, None);
+    let file = &line.attachments.as_ref().unwrap()[0];
+    assert_eq!(
+        (file.width, file.height, file.previewable),
+        (None, None, None)
+    );
+    assert_eq!(file.key, None);
+}
+
+fn check_color<T: DeserializeOwned>(fixture: &str, color: &str, read: fn(T) -> Option<String>) {
+    let mut body: Value = serde_json::from_str(fixture).unwrap();
+    let decode = |body: &Value| read(serde_json::from_value(body.clone()).unwrap());
+    assert_eq!(decode(&body).as_deref(), Some(color));
+    body["color"] = Value::Null;
+    assert_eq!(decode(&body), None);
+    body.as_object_mut().unwrap().remove("color");
+    assert_eq!(decode(&body), None);
+}
+
+#[test]
+fn docs_and_files_items_carry_color() {
+    check_color::<Vault>(
+        include_str!("../../../spec/fixtures/vaults/get.json"),
+        "blue",
+        |vault| vault.color,
+    );
+    check_color::<Document>(
+        include_str!("../../../spec/fixtures/documents/get.json"),
+        "green",
+        |document| document.color,
+    );
+    check_color::<Upload>(
+        include_str!("../../../spec/fixtures/uploads/get.json"),
+        "orange",
+        |upload| upload.color,
+    );
+    check_color::<CloudFile>(
+        include_str!("../../../spec/fixtures/cloud_files/get.json"),
+        "aqua",
+        |file| file.color,
+    );
+    check_color::<GoogleDocument>(
+        include_str!("../../../spec/fixtures/google_documents/get.json"),
+        "purple",
+        |document| document.color,
+    );
+}
+
+#[test]
+fn everything_files_carry_color() {
+    let files: Vec<EverythingFile> =
+        serde_json::from_str(include_str!("../../../spec/fixtures/everything/files.json")).unwrap();
+    let colors: Vec<_> = files.iter().map(|file| file.color.as_deref()).collect();
+    assert_eq!(colors, [Some("orange"), None, None]);
 }

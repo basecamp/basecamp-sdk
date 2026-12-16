@@ -210,6 +210,9 @@ class SearchResultDecodeTest {
         val folder = results[4]
         assertEquals(listOf(3, 12, 0), listOf(folder.documentsCount, folder.uploadsCount, folder.vaultsCount))
 
+        assertEquals(listOf("Leto offsite", "Leto review", null), listOf(allDay, timed, results[3]).map { it.summary })
+        assertEquals(listOf("Leto launch list", null), listOf(results[3], allDay).map { it.name })
+
         assertEquals(listOf("The hinge, exploded", null), results[5].attachments?.map { it.caption })
         assertNull(results[5].vaultsCount)
     }

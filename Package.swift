@@ -198,6 +198,15 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
         ]
     ),
     (
+        "BasecampSharedBoost",
+        [
+            "Generated/Models/Boost.swift",
+        ],
+        [
+            "BasecampSDKCore", "BasecampSharedPerson", "BasecampSharedRecordingParent",
+        ]
+    ),
+    (
         "BasecampSharedCampfireLineOriginal",
         [
             "Generated/Models/CampfireLineAttachment.swift", "Generated/Models/CampfireLineOriginal.swift",
@@ -326,14 +335,14 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
     (
         "BasecampBoosts",
         [
-            "Generated/Accessors/AccountClient+Boosts.swift", "Generated/Models/Boost.swift",
+            "Generated/Accessors/AccountClient+Boosts.swift",
             "Generated/Models/CreateEventBoostRequest.swift",
             "Generated/Models/CreateRecordingBoostRequest.swift",
             "Generated/Models/UpdateBoostRequest.swift", "Generated/Services/BoostsService.swift",
         ],
         [
-            "BasecampSDKCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
-            "BasecampSharedRecordingParent", "BasecampSharedRecordingType",
+            "BasecampSDKCore", "BasecampSharedBoost", "BasecampSharedPerson",
+            "BasecampSharedRecordingBucket", "BasecampSharedRecordingParent", "BasecampSharedRecordingType",
         ]
     ),
     (
@@ -518,12 +527,13 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
         "BasecampComments",
         [
             "Generated/Accessors/AccountClient+Comments.swift", "Generated/Models/Comment.swift",
-            "Generated/Models/CreateCommentRequest.swift", "Generated/Models/UpdateCommentRequest.swift",
-            "Generated/Services/CommentsService.swift",
+            "Generated/Models/CommentOriginal.swift", "Generated/Models/CreateCommentRequest.swift",
+            "Generated/Models/UpdateCommentRequest.swift", "Generated/Services/CommentsService.swift",
         ],
         [
-            "BasecampSDKCore", "BasecampSharedPerson", "BasecampSharedRecordingBucket",
-            "BasecampSharedRecordingParent", "BasecampSharedRecordingStatus", "BasecampSharedRecordingType",
+            "BasecampSDKCore", "BasecampSharedBoost", "BasecampSharedPerson",
+            "BasecampSharedRecordingBucket", "BasecampSharedRecordingParent",
+            "BasecampSharedRecordingStatus", "BasecampSharedRecordingType",
             "BasecampSharedRichTextAttachment", "BasecampSharedTodoBucket",
         ]
     ),
@@ -1158,13 +1168,13 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "BasecampSharedDoorService", "BasecampSharedRecordingCategory",
             "BasecampSharedRecurrenceSchedule", "BasecampSharedRecording", "BasecampSharedTodo",
             "BasecampSharedCardColumnOnHold", "BasecampSharedCardColumn", "BasecampSharedTodolist",
-            "BasecampSharedWormhole", "BasecampSharedAdmissionsPolicy", "BasecampSharedCampfireLineOriginal",
-            "BasecampSharedCard", "BasecampSharedCardTable", "BasecampSharedEventDetails",
-            "BasecampSharedFilingStatus", "BasecampSharedPingAutocompletable", "BasecampSharedProject",
-            "BasecampSharedTimelineEvent", "BasecampAccount", "BasecampAttachments", "BasecampBookmarks",
-            "BasecampBoosts", "BasecampBubbleUps", "BasecampCalendars", "BasecampCampfires",
-            "BasecampCardColumns", "BasecampCardSteps", "BasecampCardTables", "BasecampCards",
-            "BasecampCheckins", "BasecampClientApprovals", "BasecampClientCorrespondences",
+            "BasecampSharedWormhole", "BasecampSharedAdmissionsPolicy", "BasecampSharedBoost",
+            "BasecampSharedCampfireLineOriginal", "BasecampSharedCard", "BasecampSharedCardTable",
+            "BasecampSharedEventDetails", "BasecampSharedFilingStatus", "BasecampSharedPingAutocompletable",
+            "BasecampSharedProject", "BasecampSharedTimelineEvent", "BasecampAccount", "BasecampAttachments",
+            "BasecampBookmarks", "BasecampBoosts", "BasecampBubbleUps", "BasecampCalendars",
+            "BasecampCampfires", "BasecampCardColumns", "BasecampCardSteps", "BasecampCardTables",
+            "BasecampCards", "BasecampCheckins", "BasecampClientApprovals", "BasecampClientCorrespondences",
             "BasecampClientReplies", "BasecampClientVisibility", "BasecampCloudFiles", "BasecampComments",
             "BasecampDocuments", "BasecampDoors", "BasecampDrafts", "BasecampEmbeds", "BasecampEventFeed",
             "BasecampEvents", "BasecampEverything", "BasecampFolders", "BasecampForwards", "BasecampGauges",

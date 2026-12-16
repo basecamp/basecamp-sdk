@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # Auto-generated from OpenAPI spec. Do not edit manually.
-# Generated: 2026-12-16T02:06:36Z
+# Generated: 2026-12-16T02:56:20Z
 
 require "json"
 require "time"
@@ -925,7 +925,7 @@ module Basecamp
       #   @return [String] one of Basecamp::Types::RecordingStatus::ALL, or a value BC3 added since (open enum: kept as sent)
       # @!attribute [rw] updated_at
       #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
-      attr_accessor :app_url, :bucket, :created_at, :creator, :id, :inherits_status, :parent, :status, :title, :type, :updated_at, :url, :visible_to_clients, :attachments, :bookmark_url, :boosts_count, :boosts_url, :content, :original, :original_id
+      attr_accessor :app_url, :bucket, :created_at, :creator, :id, :inherits_status, :parent, :status, :title, :type, :updated_at, :url, :visible_to_clients, :attachments, :bookmark_url, :boosts_count, :boosts_url, :content, :original, :original_id, :uuid
 
       # @return [Array<Symbol>]
       def self.required_fields
@@ -953,6 +953,7 @@ module Basecamp
         @content = data["content"]
         @original = parse_type(data["original"], "CampfireLineOriginal")
         @original_id = parse_integer(data["original_id"])
+        @uuid = data["uuid"]
       end
 
       def to_h
@@ -977,6 +978,7 @@ module Basecamp
           "content" => @content,
           "original" => @original,
           "original_id" => @original_id,
+          "uuid" => @uuid,
         }.compact
       end
 
@@ -988,15 +990,22 @@ module Basecamp
     # CampfireLineAttachment
     class CampfireLineAttachment
       include TypeHelpers
-      attr_accessor :byte_size, :content_type, :download_url, :filename, :title, :url
+      attr_accessor :byte_size, :content_type, :download_url, :filename, :height, :key, :preview_url, :previewable, :processing_preview, :thumbnail_url, :title, :url, :width
 
       def initialize(data = {})
         @byte_size = parse_integer(data["byte_size"])
         @content_type = data["content_type"]
         @download_url = data["download_url"]
         @filename = data["filename"]
+        @height = parse_integer(data["height"])
+        @key = data["key"]
+        @preview_url = data["preview_url"]
+        @previewable = parse_boolean(data["previewable"])
+        @processing_preview = parse_boolean(data["processing_preview"])
+        @thumbnail_url = data["thumbnail_url"]
         @title = data["title"]
         @url = data["url"]
+        @width = parse_integer(data["width"])
       end
 
       def to_h
@@ -1005,8 +1014,15 @@ module Basecamp
           "content_type" => @content_type,
           "download_url" => @download_url,
           "filename" => @filename,
+          "height" => @height,
+          "key" => @key,
+          "preview_url" => @preview_url,
+          "previewable" => @previewable,
+          "processing_preview" => @processing_preview,
+          "thumbnail_url" => @thumbnail_url,
           "title" => @title,
           "url" => @url,
+          "width" => @width,
         }.compact
       end
 
@@ -1796,7 +1812,7 @@ module Basecamp
       #   @return [String] one of Basecamp::Types::RecordingStatus::ALL, or a value BC3 added since (open enum: kept as sent)
       # @!attribute [rw] updated_at
       #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
-      attr_accessor :app_url, :bucket, :created_at, :creator, :description_attachments, :id, :inherits_status, :parent, :service, :status, :title, :type, :updated_at, :url, :visible_to_clients, :bookmark_url, :boosts_count, :boosts_url, :comments_count, :comments_url, :description, :position, :subscription_url
+      attr_accessor :app_url, :bucket, :created_at, :creator, :description_attachments, :id, :inherits_status, :parent, :service, :status, :title, :type, :updated_at, :url, :visible_to_clients, :bookmark_url, :boosts_count, :boosts_url, :color, :comments_count, :comments_url, :description, :position, :subscription_url
 
       # @return [Array<Symbol>]
       def self.required_fields
@@ -1822,6 +1838,7 @@ module Basecamp
         @bookmark_url = data["bookmark_url"]
         @boosts_count = parse_integer(data["boosts_count"])
         @boosts_url = data["boosts_url"]
+        @color = data["color"]
         @comments_count = parse_integer(data["comments_count"])
         @comments_url = data["comments_url"]
         @description = data["description"]
@@ -1849,6 +1866,7 @@ module Basecamp
           "bookmark_url" => @bookmark_url,
           "boosts_count" => @boosts_count,
           "boosts_url" => @boosts_url,
+          "color" => @color,
           "comments_count" => @comments_count,
           "comments_url" => @comments_url,
           "description" => @description,
@@ -1904,7 +1922,7 @@ module Basecamp
       #   @return [String] one of Basecamp::Types::RecordingStatus::ALL, or a value BC3 added since (open enum: kept as sent)
       # @!attribute [rw] updated_at
       #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
-      attr_accessor :app_url, :bucket, :content, :content_attachments, :created_at, :creator, :id, :inherits_status, :parent, :status, :title, :type, :updated_at, :url, :visible_to_clients, :bookmark_url, :boosts_count, :boosts_url
+      attr_accessor :app_url, :bucket, :content, :content_attachments, :created_at, :creator, :id, :inherits_status, :parent, :status, :title, :type, :updated_at, :url, :visible_to_clients, :bookmark_url, :boosts, :boosts_count, :boosts_url, :excerpt, :original, :original_id
 
       # @return [Array<Symbol>]
       def self.required_fields
@@ -1928,8 +1946,12 @@ module Basecamp
         @url = data["url"]
         @visible_to_clients = parse_boolean(data["visible_to_clients"])
         @bookmark_url = data["bookmark_url"]
+        @boosts = parse_array(data["boosts"], "Boost")
         @boosts_count = parse_integer(data["boosts_count"])
         @boosts_url = data["boosts_url"]
+        @excerpt = data["excerpt"]
+        @original = parse_type(data["original"], "CommentOriginal")
+        @original_id = parse_integer(data["original_id"])
       end
 
       def to_h
@@ -1950,8 +1972,55 @@ module Basecamp
           "url" => @url,
           "visible_to_clients" => @visible_to_clients,
           "bookmark_url" => @bookmark_url,
+          "boosts" => @boosts,
           "boosts_count" => @boosts_count,
           "boosts_url" => @boosts_url,
+          "excerpt" => @excerpt,
+          "original" => @original,
+          "original_id" => @original_id,
+        }.compact
+      end
+
+      def to_json(*args)
+        to_h.to_json(*args)
+      end
+    end
+
+    # CommentOriginal
+    class CommentOriginal
+      include TypeHelpers
+      # @!attribute [rw] created_at
+      #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
+      # @!attribute [rw] status
+      #   @return [String] one of Basecamp::Types::RecordingStatus::ALL, or a value BC3 added since (open enum: kept as sent)
+      attr_accessor :app_url, :content, :content_attachments, :created_at, :creator, :id, :status, :url
+
+      # @return [Array<Symbol>]
+      def self.required_fields
+        %i[app_url content content_attachments created_at creator id status url].freeze
+      end
+
+      def initialize(data = {})
+        @app_url = data["app_url"]
+        @content = data["content"]
+        @content_attachments = parse_array(data["content_attachments"], "RichTextAttachment")
+        @created_at = parse_datetime(data["created_at"])
+        @creator = parse_type(data["creator"], "Person")
+        @id = parse_integer(data["id"])
+        @status = data["status"]
+        @url = data["url"]
+      end
+
+      def to_h
+        {
+          "app_url" => @app_url,
+          "content" => @content,
+          "content_attachments" => @content_attachments,
+          "created_at" => @created_at,
+          "creator" => @creator,
+          "id" => @id,
+          "status" => @status,
+          "url" => @url,
         }.compact
       end
 
@@ -2203,7 +2272,7 @@ module Basecamp
       #   @return [String] one of Basecamp::Types::RecordingStatus::ALL, or a value BC3 added since (open enum: kept as sent)
       # @!attribute [rw] updated_at
       #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
-      attr_accessor :app_url, :bucket, :content_attachments, :created_at, :creator, :id, :inherits_status, :parent, :status, :title, :type, :updated_at, :url, :visible_to_clients, :bookmark_url, :boosts_count, :boosts_url, :comments_count, :comments_url, :content, :position, :subscription_url
+      attr_accessor :app_url, :bucket, :content_attachments, :created_at, :creator, :id, :inherits_status, :parent, :status, :title, :type, :updated_at, :url, :visible_to_clients, :bookmark_url, :boosts_count, :boosts_url, :color, :comments_count, :comments_url, :content, :position, :subscription_url
 
       # @return [Array<Symbol>]
       def self.required_fields
@@ -2228,6 +2297,7 @@ module Basecamp
         @bookmark_url = data["bookmark_url"]
         @boosts_count = parse_integer(data["boosts_count"])
         @boosts_url = data["boosts_url"]
+        @color = data["color"]
         @comments_count = parse_integer(data["comments_count"])
         @comments_url = data["comments_url"]
         @content = data["content"]
@@ -2254,6 +2324,7 @@ module Basecamp
           "bookmark_url" => @bookmark_url,
           "boosts_count" => @boosts_count,
           "boosts_url" => @boosts_url,
+          "color" => @color,
           "comments_count" => @comments_count,
           "comments_url" => @comments_url,
           "content" => @content,
@@ -2580,7 +2651,7 @@ module Basecamp
       #   @return [String, nil] one of Basecamp::Types::RecordingStatus::ALL, or a value BC3 added since (open enum: kept as sent)
       # @!attribute [rw] updated_at
       #   @return [Time, nil] instant (format: date-time, RFC 3339 on the wire)
-      attr_accessor :app_download_url, :app_url, :attachable_sgid, :bookmark_url, :boosts_count, :boosts_url, :bucket, :byte_size, :comments_count, :comments_url, :content, :content_attachments, :content_type, :created_at, :creator, :description, :description_attachments, :download_url, :filename, :height, :id, :inherits_status, :parent, :position, :status, :subscription_url, :title, :type, :updated_at, :url, :visible_to_clients, :width
+      attr_accessor :app_download_url, :app_url, :attachable_sgid, :bookmark_url, :boosts_count, :boosts_url, :bucket, :byte_size, :color, :comments_count, :comments_url, :content, :content_attachments, :content_type, :created_at, :creator, :description, :description_attachments, :download_url, :filename, :height, :id, :inherits_status, :parent, :position, :status, :subscription_url, :title, :type, :updated_at, :url, :visible_to_clients, :width
 
       def initialize(data = {})
         @app_download_url = data["app_download_url"]
@@ -2591,6 +2662,7 @@ module Basecamp
         @boosts_url = data["boosts_url"]
         @bucket = parse_type(data["bucket"], "RecordingBucket")
         @byte_size = parse_integer(data["byte_size"])
+        @color = data["color"]
         @comments_count = parse_integer(data["comments_count"])
         @comments_url = data["comments_url"]
         @content = data["content"]
@@ -2627,6 +2699,7 @@ module Basecamp
           "boosts_url" => @boosts_url,
           "bucket" => @bucket,
           "byte_size" => @byte_size,
+          "color" => @color,
           "comments_count" => @comments_count,
           "comments_url" => @comments_url,
           "content" => @content,
@@ -3279,7 +3352,7 @@ module Basecamp
       #   @return [String] one of Basecamp::Types::RecordingStatus::ALL, or a value BC3 added since (open enum: kept as sent)
       # @!attribute [rw] updated_at
       #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
-      attr_accessor :app_url, :bucket, :created_at, :creator, :description_attachments, :document_type, :id, :inherits_status, :parent, :status, :title, :type, :updated_at, :url, :visible_to_clients, :bookmark_url, :boosts_count, :boosts_url, :comments_count, :comments_url, :description, :position, :subscription_url
+      attr_accessor :app_url, :bucket, :created_at, :creator, :description_attachments, :document_type, :id, :inherits_status, :parent, :status, :title, :type, :updated_at, :url, :visible_to_clients, :bookmark_url, :boosts_count, :boosts_url, :color, :comments_count, :comments_url, :description, :position, :subscription_url
 
       # @return [Array<Symbol>]
       def self.required_fields
@@ -3305,6 +3378,7 @@ module Basecamp
         @bookmark_url = data["bookmark_url"]
         @boosts_count = parse_integer(data["boosts_count"])
         @boosts_url = data["boosts_url"]
+        @color = data["color"]
         @comments_count = parse_integer(data["comments_count"])
         @comments_url = data["comments_url"]
         @description = data["description"]
@@ -3332,6 +3406,7 @@ module Basecamp
           "bookmark_url" => @bookmark_url,
           "boosts_count" => @boosts_count,
           "boosts_url" => @boosts_url,
+          "color" => @color,
           "comments_count" => @comments_count,
           "comments_url" => @comments_url,
           "description" => @description,
@@ -6316,7 +6391,7 @@ module Basecamp
       #   @return [String, nil] YYYY-MM-DD for an all-day entry, else an RFC 3339 instant; kept verbatim
       # @!attribute [rw] updated_at
       #   @return [Time, nil] instant (format: date-time, RFC 3339 on the wire)
-      attr_accessor :content, :description, :all_day, :app_download_url, :app_url, :archived_cards_count, :attachments, :bookmark_url, :boosts_count, :boosts_url, :bubble_up_url, :bucket, :byte_size, :cards_count, :cards_url, :color, :comment_count, :comments_count, :comments_url, :completed, :content_attachments, :content_type, :created_at, :creator, :description_attachments, :documents_count, :download_url, :ends_at, :filename, :height, :id, :image_url, :inherits_status, :language, :on_hold, :original, :original_id, :parent, :plain_text_content, :plain_text_description, :position, :preview_url, :previewable, :sound_url, :starts_at, :status, :subject, :subscribers, :subscription_url, :thumbnail_url, :title, :type, :updated_at, :uploads_count, :url, :vaults_count, :visible_to_clients, :width
+      attr_accessor :content, :description, :all_day, :app_download_url, :app_url, :archived_cards_count, :attachments, :bookmark_url, :boosts_count, :boosts_url, :bubble_up_url, :bucket, :byte_size, :cards_count, :cards_url, :color, :comment_count, :comments_count, :comments_url, :completed, :content_attachments, :content_type, :created_at, :creator, :description_attachments, :documents_count, :download_url, :ends_at, :filename, :height, :id, :image_url, :inherits_status, :language, :name, :on_hold, :original, :original_id, :parent, :plain_text_content, :plain_text_description, :position, :preview_url, :previewable, :sound_url, :starts_at, :status, :subject, :subscribers, :subscription_url, :summary, :thumbnail_url, :title, :type, :updated_at, :uploads_count, :url, :vaults_count, :visible_to_clients, :width
 
       # @return [Array<Symbol>]
       def self.required_fields
@@ -6358,6 +6433,7 @@ module Basecamp
         @image_url = data["image_url"]
         @inherits_status = parse_boolean(data["inherits_status"])
         @language = data["language"]
+        @name = data["name"]
         @on_hold = parse_type(data["on_hold"], "CardColumnOnHold")
         @original = parse_type(data["original"], "CampfireLineOriginal")
         @original_id = parse_integer(data["original_id"])
@@ -6373,6 +6449,7 @@ module Basecamp
         @subject = data["subject"]
         @subscribers = parse_array(data["subscribers"], "Person")
         @subscription_url = data["subscription_url"]
+        @summary = data["summary"]
         @thumbnail_url = data["thumbnail_url"]
         @title = data["title"]
         @type = data["type"]
@@ -6420,6 +6497,7 @@ module Basecamp
           "image_url" => @image_url,
           "inherits_status" => @inherits_status,
           "language" => @language,
+          "name" => @name,
           "on_hold" => @on_hold,
           "original" => @original,
           "original_id" => @original_id,
@@ -6435,6 +6513,7 @@ module Basecamp
           "subject" => @subject,
           "subscribers" => @subscribers,
           "subscription_url" => @subscription_url,
+          "summary" => @summary,
           "thumbnail_url" => @thumbnail_url,
           "title" => @title,
           "type" => @type,
@@ -7944,7 +8023,7 @@ module Basecamp
       #   @return [String] one of Basecamp::Types::RecordingStatus::ALL, or a value BC3 added since (open enum: kept as sent)
       # @!attribute [rw] updated_at
       #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
-      attr_accessor :app_url, :bucket, :created_at, :creator, :description_attachments, :id, :inherits_status, :parent, :status, :title, :type, :updated_at, :url, :visible_to_clients, :bookmark_url, :boosts_count, :boosts_url, :byte_size, :comments_count, :comments_url, :content_type, :description, :download_url, :filename, :height, :position, :subscription_url, :width
+      attr_accessor :app_url, :bucket, :created_at, :creator, :description_attachments, :id, :inherits_status, :parent, :status, :title, :type, :updated_at, :url, :visible_to_clients, :bookmark_url, :boosts_count, :boosts_url, :byte_size, :color, :comments_count, :comments_url, :content_type, :description, :download_url, :filename, :height, :position, :subscription_url, :width
 
       # @return [Array<Symbol>]
       def self.required_fields
@@ -7970,6 +8049,7 @@ module Basecamp
         @boosts_count = parse_integer(data["boosts_count"])
         @boosts_url = data["boosts_url"]
         @byte_size = parse_integer(data["byte_size"])
+        @color = data["color"]
         @comments_count = parse_integer(data["comments_count"])
         @comments_url = data["comments_url"]
         @content_type = data["content_type"]
@@ -8002,6 +8082,7 @@ module Basecamp
           "boosts_count" => @boosts_count,
           "boosts_url" => @boosts_url,
           "byte_size" => @byte_size,
+          "color" => @color,
           "comments_count" => @comments_count,
           "comments_url" => @comments_url,
           "content_type" => @content_type,
@@ -8107,7 +8188,7 @@ module Basecamp
       #   @return [String] one of Basecamp::Types::RecordingStatus::ALL, or a value BC3 added since (open enum: kept as sent)
       # @!attribute [rw] updated_at
       #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
-      attr_accessor :app_url, :bucket, :created_at, :creator, :id, :inherits_status, :status, :title, :type, :updated_at, :url, :visible_to_clients, :bookmark_url, :documents_count, :documents_url, :parent, :position, :uploads_count, :uploads_url, :vaults_count, :vaults_url
+      attr_accessor :app_url, :bucket, :created_at, :creator, :id, :inherits_status, :status, :title, :type, :updated_at, :url, :visible_to_clients, :bookmark_url, :color, :documents_count, :documents_url, :parent, :position, :uploads_count, :uploads_url, :vaults_count, :vaults_url
 
       # @return [Array<Symbol>]
       def self.required_fields
@@ -8128,6 +8209,7 @@ module Basecamp
         @url = data["url"]
         @visible_to_clients = parse_boolean(data["visible_to_clients"])
         @bookmark_url = data["bookmark_url"]
+        @color = data["color"]
         @documents_count = parse_integer(data["documents_count"])
         @documents_url = data["documents_url"]
         @parent = parse_type(data["parent"], "RecordingParent")
@@ -8153,6 +8235,7 @@ module Basecamp
           "url" => @url,
           "visible_to_clients" => @visible_to_clients,
           "bookmark_url" => @bookmark_url,
+          "color" => @color,
           "documents_count" => @documents_count,
           "documents_url" => @documents_url,
           "parent" => @parent,

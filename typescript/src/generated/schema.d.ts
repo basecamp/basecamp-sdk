@@ -5661,15 +5661,52 @@ export interface components {
              */
             original_id?: number;
             original?: components["schemas"]["CampfireLineOriginal"];
+            /**
+             * @description The string the line's sender gave when creating it, so a client can match
+             *     a line it sent to its own pending copy. Null when there was none
+             *     (BC3 #14759).
+             */
+            uuid?: string | null;
         };
+        /**
+         * @description A file on an upload line (`chats/lines/_upload.json.jbuilder`). A gallery is
+         *     one upload line with a file for each picture.
+         */
         CampfireLineAttachment: {
             title?: string;
+            /** @description A preview of the file, when `previewable`. */
             url?: string;
             filename?: string;
             content_type?: string;
             /** Format: int64 */
             byte_size?: number;
             download_url?: string;
+            /**
+             * Format: int32
+             * @description Pixel width. With `height`, the ratio to draw the preview at when the file
+             *     is `previewable`; the preview itself can be smaller. Null until the
+             *     preview is made and for a file without dimensions, and may be
+             *     float-spelled (`1024.0`), see `RichTextAttachment.width` (BC3 #14763).
+             */
+            width?: number | null;
+            /**
+             * Format: int32
+             * @description See `width`.
+             */
+            height?: number | null;
+            /** @description The file's storage key. */
+            key?: string;
+            /** @description Whether `url`, `preview_url` and `thumbnail_url` show a preview. */
+            previewable?: boolean;
+            /** @description Full-size preview URL. */
+            preview_url?: string;
+            /** @description Thumbnail URL. */
+            thumbnail_url?: string;
+            /**
+             * @description True while the preview is still being made, and absent otherwise.
+             *     Processing can fail or take long, so don't wait for it indefinitely.
+             */
+            processing_preview?: boolean;
         };
         /**
          * @description The line a reply quotes, as carried in a reply's `original`
@@ -6081,6 +6118,12 @@ export interface components {
             /** Format: int32 */
             boosts_count?: number;
             boosts_url?: string;
+            /**
+             * @description The cloud file's color label in Docs & Files: white, red, orange, yellow,
+             *     green, blue, aqua, purple, gray, pink or brown. Null and white both mean
+             *     no label (BC3 #14775).
+             */
+            color?: string | null;
         };
         /**
          * @description The external service a cloud file points at, embedded in every cloud file
@@ -6132,6 +6175,45 @@ export interface components {
             /** Format: int32 */
             boosts_count?: number;
             boosts_url?: string;
+            /**
+             * @description Every boost on the comment, oldest first. Sent only by the list of a
+             *     recording's comments, where it is empty when there are none; everywhere
+             *     else a comment has `boosts_count` and `boosts_url` alone
+             *     (BC3 #14769).
+             */
+            boosts?: components["schemas"]["Boost"][];
+            /**
+             * Format: int64
+             * @description The ID of the comment this one replies to (BC3 #14768). Absent when the
+             *     comment is not a reply; kept after the quoted comment is deleted.
+             */
+            original_id?: number;
+            /**
+             * @description The part of the quoted comment the reply picked out, as plain text.
+             *     Present only when the reply was created with one; show it instead of the
+             *     original's `content`.
+             */
+            excerpt?: string;
+            original?: components["schemas"]["CommentOriginal"];
+        };
+        /**
+         * @description The comment a reply quotes, as carried in a reply's `original`
+         *     (`comments/_original.json.jbuilder`). Not a full `Comment`: it has no
+         *     `parent`, `bucket`, `updated_at` or boosts, and never carries its own
+         *     `original`. `creator` has `id`, `name` and `avatar_url` only. The quoted
+         *     part, when there is one, is the reply's own `excerpt`.
+         */
+        CommentOriginal: {
+            /** Format: int64 */
+            id: number;
+            status: components["schemas"]["RecordingStatus"];
+            /** Format: date-time */
+            created_at: string;
+            url: string;
+            app_url: string;
+            creator: components["schemas"]["Person"];
+            content: string;
+            content_attachments: components["schemas"]["RichTextAttachment"][];
         };
         CopyRecordingRequestContent: {
             /**
@@ -6953,6 +7035,12 @@ export interface components {
             /** Format: int32 */
             boosts_count?: number;
             boosts_url?: string;
+            /**
+             * @description The document's color label in Docs & Files: white, red, orange, yellow,
+             *     green, blue, aqua, purple, gray, pink or brown. Null and white both mean
+             *     no label (BC3 #14775).
+             */
+            color?: string | null;
         };
         /**
          * @description An external link (`Door` recording), as ListDoors, GetDoor, CreateDoor and
@@ -7191,6 +7279,12 @@ export interface components {
             /** @description Rich-text body of the Document variant (uploads/attachments omit it). */
             content?: string;
             content_attachments?: components["schemas"]["RichTextAttachment"][];
+            /**
+             * @description Color label in Docs & Files, on the Upload and Document variants: white,
+             *     red, orange, yellow, green, blue, aqua, purple, gray, pink or brown. Null
+             *     and white both mean no label (BC3 #14775). Attachments omit it.
+             */
+            color?: string | null;
         };
         /**
          * @description One feed row: a thin pointer, not resource state. Refetch the referenced
@@ -7858,6 +7952,12 @@ export interface components {
             /** Format: int32 */
             boosts_count?: number;
             boosts_url?: string;
+            /**
+             * @description The Google document's color label in Docs & Files: white, red, orange, yellow,
+             *     green, blue, aqua, purple, gray, pink or brown. Null and white both mean
+             *     no label (BC3 #14775).
+             */
+            color?: string | null;
         };
         /**
          * @description One of "doc", "sheet", "slide", "other". Values from bc3
@@ -10010,7 +10110,7 @@ export interface components {
              *     same `attachments/_attachment` partial that builds the rich-text
              *     companion array above, so it repeats that array's elements. For a chat
              *     *upload* line, `chats/lines/_upload.json.jbuilder` instead builds a
-             *     bespoke six-key aggregate inline — and because upload lines have no
+             *     aggregate inline (a `title` and `url` over the blob's own fields) — and because upload lines have no
              *     rich-text attribute, the show template never overwrites it, so that
              *     distinct shape survives to the wire.
              */
@@ -10045,9 +10145,9 @@ export interface components {
             /** @description Everyone subscribed to the kanban list, as full Person projections. */
             subscribers?: components["schemas"]["Person"][];
             /**
-             * @description Color of a kanban list or gauge needle. Emitted unconditionally by both
-             *     branches with a null value when unset, so it is nullable (the enhance
-             *     pass layers `nullable: true` onto the OpenAPI).
+             * @description Color of a kanban list, gauge needle, to-do list or Docs & Files item.
+             *     Emitted unconditionally by those partials with a null value when unset, so
+             *     it is nullable (the enhance pass layers `nullable: true` onto the OpenAPI).
              */
             color?: string | null;
             /**
@@ -10156,6 +10256,16 @@ export interface components {
              * @description Number of folders directly in a folder. See `documents_count`.
              */
             vaults_count?: number;
+            /**
+             * @description A schedule entry's title, as ScheduleEntry's `summary`; null when the entry
+             *     has none. Absent on every other type of result.
+             */
+            summary?: string | null;
+            /**
+             * @description A to-do list's name, the same text as its `title`. Absent on every other
+             *     type of result.
+             */
+            name?: string;
         };
         /**
          * @description A file attached to a search result, in either of two wire shapes.
@@ -10164,9 +10274,11 @@ export interface components {
          *     projection emits (the TimelineAttachment approach): the rich-text
          *     attachment/blob shape rendered through `attachments/_attachment` +
          *     `blobs/_blob` — the same emitters `RichTextAttachment` models — and the
-         *     bespoke six-key aggregate a chat upload line builds inline in
-         *     `chats/lines/_upload.json.jbuilder`. Only the four keys both variants
-         *     always emit are `@required`; the rest identify their variant.
+         *     aggregate a chat upload line builds inline in
+         *     `chats/lines/_upload.json.jbuilder`: a `title` and `url` over the same
+         *     `blobs/_blob` fields, since BC3 #14763. Only four keys are `@required`,
+         *     the ones both variants sent before that; `id`, `sgid` and `caption`
+         *     identify the rich-text variant, `title` and `url` the upload line.
          */
         SearchResultAttachment: {
             /** @description Original filename (both variants). */
@@ -10187,21 +10299,21 @@ export interface components {
             id?: number;
             /** @description Signed global id of the attachment (rich-text variant). */
             sgid?: string;
-            /** @description Whether the blob can be previewed (rich-text variant). */
+            /** @description Whether the blob can be previewed (both variants). */
             previewable?: boolean;
-            /** @description Full-size preview URL (rich-text variant). */
+            /** @description Full-size preview URL (both variants). */
             preview_url?: string;
-            /** @description Thumbnail URL (rich-text variant). */
+            /** @description Thumbnail URL (both variants). */
             thumbnail_url?: string;
             /**
              * Format: int32
-             * @description Pixel width (rich-text variant) — null for non-image blobs and may be
+             * @description Pixel width (both variants) — null for non-image blobs and may be
              *     float-spelled (`1024.0`); see `RichTextAttachment.width`.
              */
             width?: number | null;
             /**
              * Format: int32
-             * @description See `width` (rich-text variant).
+             * @description See `width` (both variants).
              */
             height?: number | null;
             /** @description Title of the attachment recording (chat upload-line variant). */
@@ -11642,6 +11754,12 @@ export interface components {
             /** Format: int32 */
             boosts_count?: number;
             boosts_url?: string;
+            /**
+             * @description The upload's color label in Docs & Files: white, red, orange, yellow,
+             *     green, blue, aqua, purple, gray, pink or brown. Null and white both mean
+             *     no label (BC3 #14775).
+             */
+            color?: string | null;
         };
         /**
          * @description The file's raw bytes. Set the Content-Type header to the content type the
@@ -11735,6 +11853,12 @@ export interface components {
             /** Format: int32 */
             vaults_count?: number;
             vaults_url?: string;
+            /**
+             * @description The folder's color label in Docs & Files: white, red, orange, yellow,
+             *     green, blue, aqua, purple, gray, pink or brown. Null and white both mean
+             *     no label (BC3 #14775).
+             */
+            color?: string | null;
         };
         Webhook: {
             /** Format: int64 */

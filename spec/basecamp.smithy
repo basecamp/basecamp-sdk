@@ -5494,6 +5494,50 @@ structure Comment {
   content_attachments: RichTextAttachmentList
   boosts_count: Integer
   boosts_url: String
+
+  /// Every boost on the comment, oldest first. Sent only by the list of a
+  /// recording's comments, where it is empty when there are none; everywhere
+  /// else a comment has `boosts_count` and `boosts_url` alone
+  /// (BC3 #14769).
+  boosts: BoostList
+
+  /// The ID of the comment this one replies to (BC3 #14768). Absent when the
+  /// comment is not a reply; kept after the quoted comment is deleted.
+  original_id: CommentId
+
+  /// The part of the quoted comment the reply picked out, as plain text.
+  /// Present only when the reply was created with one; show it instead of the
+  /// original's `content`.
+  excerpt: String
+
+  /// The comment this one replies to. Absent when the comment is not a reply,
+  /// and once the quoted comment is trashed or deleted while `original_id`
+  /// stays.
+  original: CommentOriginal
+}
+
+/// The comment a reply quotes, as carried in a reply's `original`
+/// (`comments/_original.json.jbuilder`). Not a full `Comment`: it has no
+/// `parent`, `bucket`, `updated_at` or boosts, and never carries its own
+/// `original`. `creator` has `id`, `name` and `avatar_url` only. The quoted
+/// part, when there is one, is the reply's own `excerpt`.
+structure CommentOriginal {
+  @required
+  id: CommentId
+  @required
+  status: RecordingStatus
+  @required
+  created_at: ISO8601Timestamp
+  @required
+  url: String
+  @required
+  app_url: String
+  @required
+  creator: Person
+  @required
+  content: CommentContent
+  @required
+  content_attachments: RichTextAttachmentList
 }
 
 structure RecordingParent {
@@ -5669,6 +5713,11 @@ structure Vault {
   uploads_url: String
   vaults_count: Integer
   vaults_url: String
+
+  /// The folder's color label in Docs & Files: white, red, orange, yellow,
+  /// green, blue, aqua, purple, gray, pink or brown. Null and white both mean
+  /// no label (BC3 #14775).
+  color: String
 }
 
 // ===== Document Shapes (Batch 2) =====
@@ -5720,6 +5769,11 @@ structure Document {
   content_attachments: RichTextAttachmentList
   boosts_count: Integer
   boosts_url: String
+
+  /// The document's color label in Docs & Files: white, red, orange, yellow,
+  /// green, blue, aqua, purple, gray, pink or brown. Null and white both mean
+  /// no label (BC3 #14775).
+  color: String
 }
 
 // ===== Upload Shapes (Batch 2) =====
@@ -5780,6 +5834,11 @@ structure Upload {
   filename: String
   boosts_count: Integer
   boosts_url: String
+
+  /// The upload's color label in Docs & Files: white, red, orange, yellow,
+  /// green, blue, aqua, purple, gray, pink or brown. Null and white both mean
+  /// no label (BC3 #14775).
+  color: String
 }
 
 // ===== Cloud File Shapes =====
@@ -5870,6 +5929,11 @@ structure CloudFile {
   service: CloudFileService
   boosts_count: Integer
   boosts_url: String
+
+  /// The cloud file's color label in Docs & Files: white, red, orange, yellow,
+  /// green, blue, aqua, purple, gray, pink or brown. Null and white both mean
+  /// no label (BC3 #14775).
+  color: String
 }
 
 // ===== Google Document Shapes =====
@@ -5937,6 +6001,11 @@ structure GoogleDocument {
   document_type: GoogleDocumentType
   boosts_count: Integer
   boosts_url: String
+
+  /// The Google document's color label in Docs & Files: white, red, orange, yellow,
+  /// green, blue, aqua, purple, gray, pink or brown. Null and white both mean
+  /// no label (BC3 #14775).
+  color: String
 }
 
 // ===== Schedule Shapes (Batch 3) =====
@@ -6911,6 +6980,11 @@ structure CampfireLine {
   /// The line this one replies to. Absent when the line is not a reply, and
   /// once the quoted line has been deleted while `original_id` stays.
   original: CampfireLineOriginal
+
+  /// The string the line's sender gave when creating it, so a client can match
+  /// a line it sent to its own pending copy. Null when there was none
+  /// (BC3 #14759).
+  uuid: String
 }
 
 /// The line a reply quotes, as carried in a reply's `original`
@@ -6953,14 +7027,36 @@ list CampfireLineAttachmentList {
   member: CampfireLineAttachment
 }
 
+/// A file on an upload line (`chats/lines/_upload.json.jbuilder`). A gallery is
+/// one upload line with a file for each picture.
 structure CampfireLineAttachment {
   title: String
+  /// A preview of the file, when `previewable`.
   url: String
   filename: String
   content_type: String
   byte_size: Long
   @basecampAuthRoutableUrl
   download_url: String
+
+  /// Pixel width. With `height`, the ratio to draw the preview at when the file
+  /// is `previewable`; the preview itself can be smaller. Null until the
+  /// preview is made and for a file without dimensions, and may be
+  /// float-spelled (`1024.0`), see `RichTextAttachment.width` (BC3 #14763).
+  width: Integer
+  /// See `width`.
+  height: Integer
+  /// The file's storage key.
+  key: String
+  /// Whether `url`, `preview_url` and `thumbnail_url` show a preview.
+  previewable: Boolean
+  /// Full-size preview URL.
+  preview_url: String
+  /// Thumbnail URL.
+  thumbnail_url: String
+  /// True while the preview is still being made, and absent otherwise.
+  /// Processing can fail or take long, so don't wait for it indefinitely.
+  processing_preview: Boolean
 }
 
 list ChatbotList {
@@ -13330,7 +13426,7 @@ structure SearchResult {
   /// same `attachments/_attachment` partial that builds the rich-text
   /// companion array above, so it repeats that array's elements. For a chat
   /// *upload* line, `chats/lines/_upload.json.jbuilder` instead builds a
-  /// bespoke six-key aggregate inline — and because upload lines have no
+  /// aggregate inline (a `title` and `url` over the blob's own fields) — and because upload lines have no
   /// rich-text attribute, the show template never overwrites it, so that
   /// distinct shape survives to the wire.
   attachments: SearchResultAttachmentList
@@ -13362,9 +13458,9 @@ structure SearchResult {
 
   /// Everyone subscribed to the kanban list, as full Person projections.
   subscribers: PersonList
-  /// Color of a kanban list or gauge needle. Emitted unconditionally by both
-  /// branches with a null value when unset, so it is nullable (the enhance
-  /// pass layers `nullable: true` onto the OpenAPI).
+  /// Color of a kanban list, gauge needle, to-do list or Docs & Files item.
+  /// Emitted unconditionally by those partials with a null value when unset, so
+  /// it is nullable (the enhance pass layers `nullable: true` onto the OpenAPI).
   color: String
   /// Number of cards in the kanban list.
   cards_count: Integer
@@ -13445,6 +13541,13 @@ structure SearchResult {
   uploads_count: Integer
   /// Number of folders directly in a folder. See `documents_count`.
   vaults_count: Integer
+
+  /// A schedule entry's title, as ScheduleEntry's `summary`; null when the entry
+  /// has none. Absent on every other type of result.
+  summary: String
+  /// A to-do list's name, the same text as its `title`. Absent on every other
+  /// type of result.
+  name: String
 }
 
 list SearchResultAttachmentList {
@@ -13457,9 +13560,11 @@ list SearchResultAttachmentList {
 /// projection emits (the TimelineAttachment approach): the rich-text
 /// attachment/blob shape rendered through `attachments/_attachment` +
 /// `blobs/_blob` — the same emitters `RichTextAttachment` models — and the
-/// bespoke six-key aggregate a chat upload line builds inline in
-/// `chats/lines/_upload.json.jbuilder`. Only the four keys both variants
-/// always emit are `@required`; the rest identify their variant.
+/// aggregate a chat upload line builds inline in
+/// `chats/lines/_upload.json.jbuilder`: a `title` and `url` over the same
+/// `blobs/_blob` fields, since BC3 #14763. Only four keys are `@required`,
+/// the ones both variants sent before that; `id`, `sgid` and `caption`
+/// identify the rich-text variant, `title` and `url` the upload line.
 structure SearchResultAttachment {
   /// Original filename (both variants).
   @required
@@ -13475,22 +13580,22 @@ structure SearchResultAttachment {
   @basecampAuthRoutableUrl
   download_url: String
 
-  // ----- rich-text attachment/blob variant -----
+  // ----- rich-text attachment and blob fields -----
 
   /// Attachment id (rich-text variant).
   id: Long
   /// Signed global id of the attachment (rich-text variant).
   sgid: String
-  /// Whether the blob can be previewed (rich-text variant).
+  /// Whether the blob can be previewed (both variants).
   previewable: Boolean
-  /// Full-size preview URL (rich-text variant).
+  /// Full-size preview URL (both variants).
   preview_url: String
-  /// Thumbnail URL (rich-text variant).
+  /// Thumbnail URL (both variants).
   thumbnail_url: String
-  /// Pixel width (rich-text variant) — null for non-image blobs and may be
+  /// Pixel width (both variants) — null for non-image blobs and may be
   /// float-spelled (`1024.0`); see `RichTextAttachment.width`.
   width: Integer
-  /// See `width` (rich-text variant).
+  /// See `width` (both variants).
   height: Integer
 
   // ----- chat upload-line variant -----
@@ -15142,6 +15247,11 @@ structure EverythingFile {
   /// Rich-text body of the Document variant (uploads/attachments omit it).
   content: DocumentContent
   content_attachments: RichTextAttachmentList
+
+  /// Color label in Docs & Files, on the Upload and Document variants: white,
+  /// red, orange, yellow, green, blue, aqua, purple, gray, pink or brown. Null
+  /// and white both mean no label (BC3 #14775). Attachments omit it.
+  color: String
 }
 
 // =============================================================================

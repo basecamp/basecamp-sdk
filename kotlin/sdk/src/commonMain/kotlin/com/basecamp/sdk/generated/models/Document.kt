@@ -36,7 +36,8 @@ data class Document(
     val position: Int? = null,
     val content: String? = null,
     @SerialName("boosts_count") val boostsCount: Int? = null,
-    @SerialName("boosts_url") val boostsUrl: String? = null
+    @SerialName("boosts_url") val boostsUrl: String? = null,
+    val color: String? = null
 ) {
     /** [bookmarkUrl] as a typed [BookmarkLink] (SPEC.md §24), for the `…ByLink` methods. */
     val bookmarkLink: BookmarkLink? get() = bookmarkUrl?.let { BookmarkLink(it) }

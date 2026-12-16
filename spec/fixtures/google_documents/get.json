@@ -50,5 +50,6 @@
   },
   "description": "<div dir=\"auto\">Quarterly roadmap document</div>",
   "description_attachments": [],
-  "document_type": "doc"
+  "document_type": "doc",
+  "color": "purple"
 }

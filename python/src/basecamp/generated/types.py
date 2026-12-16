@@ -420,6 +420,7 @@ class CampfireLine(TypedDict):
     type: str
     updated_at: DateTimeString
     url: str
+    uuid: NotRequired[Optional[str]]
     visible_to_clients: bool
 
 
@@ -428,8 +429,15 @@ class CampfireLineAttachment(TypedDict):
     content_type: NotRequired[str]
     download_url: NotRequired[str]
     filename: NotRequired[str]
+    height: NotRequired[Optional[int | float]]
+    key: NotRequired[str]
+    preview_url: NotRequired[str]
+    previewable: NotRequired[bool]
+    processing_preview: NotRequired[bool]
+    thumbnail_url: NotRequired[str]
     title: NotRequired[str]
     url: NotRequired[str]
+    width: NotRequired[Optional[int | float]]
 
 
 class CampfireLineOriginal(TypedDict):
@@ -680,6 +688,7 @@ class CloudFile(TypedDict):
     boosts_count: NotRequired[int]
     boosts_url: NotRequired[str]
     bucket: TodoBucket
+    color: NotRequired[Optional[str]]
     comments_count: NotRequired[int]
     comments_url: NotRequired[str]
     created_at: DateTimeString
@@ -711,6 +720,7 @@ class CloudFileService(TypedDict):
 class Comment(TypedDict):
     app_url: str
     bookmark_url: NotRequired[BookmarkLink]
+    boosts: NotRequired[list[Boost]]
     boosts_count: NotRequired[int]
     boosts_url: NotRequired[str]
     bucket: TodoBucket
@@ -718,8 +728,11 @@ class Comment(TypedDict):
     content_attachments: list[RichTextAttachment]
     created_at: DateTimeString
     creator: Person
+    excerpt: NotRequired[str]
     id: int
     inherits_status: bool
+    original: NotRequired[CommentOriginal]
+    original_id: NotRequired[int]
     parent: RecordingParent
     status: RecordingStatus | str
     title: str
@@ -727,6 +740,17 @@ class Comment(TypedDict):
     updated_at: DateTimeString
     url: str
     visible_to_clients: bool
+
+
+class CommentOriginal(TypedDict):
+    app_url: str
+    content: str
+    content_attachments: list[RichTextAttachment]
+    created_at: DateTimeString
+    creator: Person
+    id: int
+    status: RecordingStatus | str
+    url: str
 
 
 class CopyRecordingRequestContent(TypedDict):
@@ -1120,6 +1144,7 @@ class Document(TypedDict):
     boosts_count: NotRequired[int]
     boosts_url: NotRequired[str]
     bucket: TodoBucket
+    color: NotRequired[Optional[str]]
     comments_count: NotRequired[int]
     comments_url: NotRequired[str]
     content: NotRequired[str]
@@ -1233,6 +1258,7 @@ class EverythingFile(TypedDict):
     boosts_url: NotRequired[str]
     bucket: NotRequired[RecordingBucket]
     byte_size: NotRequired[int]
+    color: NotRequired[Optional[str]]
     comments_count: NotRequired[int]
     comments_url: NotRequired[str]
     content: NotRequired[str]
@@ -1532,6 +1558,7 @@ class GoogleDocument(TypedDict):
     boosts_count: NotRequired[int]
     boosts_url: NotRequired[str]
     bucket: TodoBucket
+    color: NotRequired[Optional[str]]
     comments_count: NotRequired[int]
     comments_url: NotRequired[str]
     created_at: DateTimeString
@@ -2555,6 +2582,7 @@ class SearchResult(TypedDict):
     image_url: NotRequired[str]
     inherits_status: NotRequired[bool]
     language: NotRequired[str]
+    name: NotRequired[str]
     on_hold: NotRequired[CardColumnOnHold]
     original: NotRequired[CampfireLineOriginal]
     original_id: NotRequired[int]
@@ -2570,6 +2598,7 @@ class SearchResult(TypedDict):
     subject: NotRequired[str]
     subscribers: NotRequired[list[Person]]
     subscription_url: NotRequired[SubscriptionLink]
+    summary: NotRequired[Optional[str]]
     thumbnail_url: NotRequired[str]
     title: NotRequired[str]
     type: NotRequired[str]
@@ -3286,6 +3315,7 @@ class Upload(TypedDict):
     boosts_url: NotRequired[str]
     bucket: TodoBucket
     byte_size: NotRequired[int]
+    color: NotRequired[Optional[str]]
     comments_count: NotRequired[int]
     comments_url: NotRequired[str]
     content_type: NotRequired[str]
@@ -3340,6 +3370,7 @@ class Vault(TypedDict):
     app_url: str
     bookmark_url: NotRequired[BookmarkLink]
     bucket: TodoBucket
+    color: NotRequired[Optional[str]]
     created_at: DateTimeString
     creator: Person
     documents_count: NotRequired[int]
