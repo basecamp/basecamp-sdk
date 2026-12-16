@@ -144,7 +144,7 @@ func TestCampfires_LinesCarryUUIDAndFileFields(t *testing.T) {
 		t.Fatalf("gallery = %+v", gallery)
 	}
 	picture, video, table := gallery.Attachments[0], gallery.Attachments[1], gallery.Attachments[2]
-	if picture.ByteSize != 204800 || picture.Key != "sample-key-hinge" || !picture.Previewable || picture.ProcessingPreview {
+	if picture.ByteSize != 204800 || picture.Key != "sample-key-hinge" || picture.Previewable == nil || !*picture.Previewable || picture.ProcessingPreview {
 		t.Errorf("picture = %+v", picture)
 	}
 	if picture.Width == nil || *picture.Width != 1024 || picture.Height == nil || *picture.Height != 768 {
@@ -154,11 +154,22 @@ func TestCampfires_LinesCarryUUIDAndFileFields(t *testing.T) {
 		picture.ThumbnailURL != "https://3.basecampapi.com/195539477/blobs/sample-key-hinge/previews/card" {
 		t.Errorf("picture previews: %q %q", picture.PreviewURL, picture.ThumbnailURL)
 	}
-	if !video.ProcessingPreview || !video.Previewable || video.Width != nil || video.Height != nil {
+	if !video.ProcessingPreview || video.Previewable == nil || !*video.Previewable || video.Width != nil || video.Height != nil {
 		t.Errorf("video = %+v", video)
 	}
-	if table.Previewable || table.Width != nil || table.Key != "sample-key-parts" {
+	if table.Previewable == nil || *table.Previewable || table.Width != nil || table.Key != "sample-key-parts" {
 		t.Errorf("table = %+v", table)
+	}
+	out, err := json.Marshal(table)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var keys map[string]any
+	if err := json.Unmarshal(out, &keys); err != nil {
+		t.Fatal(err)
+	}
+	if keys["previewable"] != false {
+		t.Errorf("a file with no preview must keep previewable false, got %v", keys["previewable"])
 	}
 	if reply.Original == nil || len(reply.Original.Attachments) != 1 || reply.Original.Attachments[0].Key != "sample-key-hinge" {
 		t.Errorf("reply.Original = %+v", reply.Original)
@@ -171,7 +182,7 @@ func TestCampfires_LineWithoutUUIDOrFileFields(t *testing.T) {
 		t.Fatal(err)
 	}
 	a := line.Attachments[0]
-	if line.UUID != nil || a.Width != nil || a.Height != nil || a.Key != "" || a.Previewable || a.PreviewURL != "" || a.ThumbnailURL != "" || a.ProcessingPreview {
+	if line.UUID != nil || a.Width != nil || a.Height != nil || a.Key != "" || a.Previewable != nil || a.PreviewURL != "" || a.ThumbnailURL != "" || a.ProcessingPreview {
 		t.Errorf("got UUID %v, attachment %+v", line.UUID, a)
 	}
 }

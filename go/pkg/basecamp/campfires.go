@@ -153,8 +153,9 @@ type CampfireLineAttachment struct {
 	Height *int32 `json:"height,omitempty"`
 	// Key is the file's storage key.
 	Key string `json:"key,omitempty"`
-	// Previewable is whether URL, PreviewURL and ThumbnailURL show a preview.
-	Previewable  bool   `json:"previewable,omitempty"`
+	// Previewable is whether URL, PreviewURL and ThumbnailURL show a preview. Nil
+	// when not sent.
+	Previewable  *bool  `json:"previewable,omitempty"`
 	PreviewURL   string `json:"preview_url,omitempty"`
 	ThumbnailURL string `json:"thumbnail_url,omitempty"`
 	// ProcessingPreview is true while the preview is still being made. Processing
@@ -1405,7 +1406,7 @@ func campfireLineAttachmentFromGenerated(ga generated.CampfireLineAttachment) Ca
 		ByteSize:          deref(ga.ByteSize),
 		DownloadURL:       deref(ga.DownloadUrl),
 		Key:               deref(ga.Key),
-		Previewable:       deref(ga.Previewable),
+		Previewable:       ga.Previewable,
 		PreviewURL:        deref(ga.PreviewUrl),
 		ThumbnailURL:      deref(ga.ThumbnailUrl),
 		ProcessingPreview: deref(ga.ProcessingPreview),
