@@ -41,6 +41,8 @@ in a path or a query value, in spellings the SDK can't reliably find, so none of
 it is logged. You still have the error itself: the call returns it, and a hook
 of your own receives it, and `RequestInfo.URL`, unchanged.
 
+# v0.55.0
+
 ### Turning notifications on and off, and replying from a push notification
 
 New in every SDK, and additive.
