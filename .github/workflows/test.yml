@@ -1408,7 +1408,9 @@ jobs:
         if: always()
         run: |
           touch -d '1970-01-02' "$RUNNER_TEMP/zero" ; m="$RUNNER_TEMP/deps-restored"; [ -f "$m" ] || m="$RUNNER_TEMP/zero"
-          echo "::notice::Kotlin Tests fetched $(find ~/.gradle/caches/modules-2/files-2.1 -type f -newer "$m" | wc -l) dependency files (exact hit: ${{ steps.gradle-cache.outputs.cache-hit }})"
+          echo "::notice::Kotlin Tests fetched $(find ~/.gradle/caches/modules-2/files-2.1 -type f -newer "$m" | wc -l) dependency files (exact hit: ${CACHE_HIT})"
+        env:
+          CACHE_HIT: ${{ steps.gradle-cache.outputs.cache-hit }}
 
       - name: Upload kotlin execution manifest
         # One of the seven exclusion sets the cross-runner gate compares (#602).

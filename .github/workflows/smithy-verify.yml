@@ -24,44 +24,44 @@ jobs:
 
       # Every release workflow calls this one for the same tag at once, so seven
       # builds resolve the mapper's and the Smithy CLI's dependencies together;
-      # Maven Central's 429s failed v0.51.0's and v0.56.0's Ruby releases. Gradle
-      # was cached, but the Smithy CLI resolves smithy-build.json's `maven`
-      # dependencies into ~/.m2/repository, which nothing cached, so every run
-      # fetched them. One cache now holds both, keyed on what decides them: the
-      # CLI version, smithy-build.json's `maven` block (not the whole file, whose
-      # jsonAdd changes often) and the mapper's build files. restore-keys turns a
-      # miss into a small delta rather than a cold start. On a hit neither tool
-      # fetches an artifact (the report step below counts what was fetched); the
-      # CLI's resolver may still ask for its day-old repository prefix list, and
-      # resolves from the local repository when that fails.
-      # scripts/retry-transient still covers a cold or evicted cache.
+      # Maven Central's 429s failed v0.51.0's and v0.56.0's Ruby releases. The
+      # Gradle cache, keyed on the mapper's build files, serves the mapper's.
       - name: Set up Java
         uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        # zizmor: ignore[cache-poisoning] -- this job verifies the spec and builds no release artifact
         with:
           distribution: 'temurin'
           java-version: '17'
+          cache: 'gradle'
+          cache-dependency-path: |
+            spec/smithy-bare-arrays/*.gradle.kts
+            spec/smithy-bare-arrays/gradle.properties
+            spec/smithy-bare-arrays/gradle/wrapper/gradle-wrapper.properties
 
-      - name: Dependency cache key
+      # The Smithy CLI resolves smithy-build.json's `maven` dependencies into
+      # ~/.m2/repository, which nothing cached, so every run fetched them from
+      # Maven Central. This caches them, keyed on the CLI version and that `maven`
+      # block (not the whole file, whose jsonAdd changes often); restore-keys
+      # turns a changed block into a small delta. On a hit the CLI fetches no
+      # artifact (the report step below counts what was fetched); its resolver
+      # may still ask for its day-old repository prefix list, and resolves from
+      # the local repository when that fails. The mapper jar that
+      # publishToMavenLocal writes (com/basecamp) stays out, so a stale copy can
+      # never stand in for this checkout's mapper. scripts/retry-transient still
+      # covers a cold or evicted cache.
+      - name: Smithy dependency cache key
         id: deps-key
         run: |
           maven=$(jq -cS .maven smithy-build.json | sha256sum | cut -c1-16)
-          mapper=$(cat smithy-bare-arrays/build.gradle.kts smithy-bare-arrays/settings.gradle.kts \
-            smithy-bare-arrays/gradle.properties smithy-bare-arrays/gradle/wrapper/gradle-wrapper.properties \
-            | sha256sum | cut -c1-16)
-          echo "prefix=smithy-verify-v1-${RUNNER_OS}-${SMITHY_VERSION}-" >> "$GITHUB_OUTPUT"
-          echo "key=smithy-verify-v1-${RUNNER_OS}-${SMITHY_VERSION}-${maven}-${mapper}" >> "$GITHUB_OUTPUT"
+          echo "prefix=smithy-m2-v1-${RUNNER_OS}-${SMITHY_VERSION}-" >> "$GITHUB_OUTPUT"
+          echo "key=smithy-m2-v1-${RUNNER_OS}-${SMITHY_VERSION}-${maven}" >> "$GITHUB_OUTPUT"
 
-      # The mapper jar publishToMavenLocal writes (com/basecamp) stays out, so a
-      # stale copy can never stand in for this checkout's mapper.
-      - name: Cache Gradle and Maven dependencies
+      - name: Cache Smithy's Maven dependencies
         id: deps-cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
             ~/.m2/repository
-            !~/.gradle/caches/**/*.lock
             !~/.m2/repository/com/basecamp
           key: ${{ steps.deps-key.outputs.key }}
           restore-keys: ${{ steps.deps-key.outputs.prefix }}
@@ -129,8 +129,9 @@ jobs:
       - name: Build OpenAPI
         run: ../scripts/retry-transient "$RUNNER_TEMP/smithy-build.log" smithy build --stacktrace
 
-      # What the cache didn't hold: every jar and pom the steps above fetched from
-      # a repository, the mapper's own build excluded. 0 on a warm cache.
+      # What the caches didn't hold: every jar and pom the mapper build and the
+      # Smithy CLI fetched from a repository, the mapper itself excluded. 0 when
+      # both caches are warm.
       - name: Report dependencies fetched
         if: always()
         working-directory: .
