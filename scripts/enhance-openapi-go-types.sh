@@ -419,6 +419,22 @@ walk(
   }
 )
 |
+# Fifth-e pass: CampfireLineAttachment width/height → nullable *types.FlexInt
+# A chat upload line renders its files through the same blobs/_blob partial that
+# RichTextAttachment models (bc3 PR 14763). Same treatment as Fourth-b.
+.components.schemas.CampfireLineAttachment.properties |= (
+  (.width // empty) += {
+    "nullable": true,
+    "x-go-type": "types.FlexInt",
+    "x-go-type-import": {"path": "github.com/basecamp/basecamp-sdk/go/pkg/types"}
+  } |
+  (.height // empty) += {
+    "nullable": true,
+    "x-go-type": "types.FlexInt",
+    "x-go-type-import": {"path": "github.com/basecamp/basecamp-sdk/go/pkg/types"}
+  }
+)
+|
 # Fifth-g pass: Todo/Card date fields are nullable-when-present.
 # BC3 renders due_on (and, for to-dos, starts_on) through the shared todos/_todo
 # and cards/_card partials with a JSON null value when the record has no date
@@ -506,6 +522,13 @@ walk(
 #   Folder.gauges_app_url and FolderWithProjects.gauges_app_url:
 #     api/stacks/_stack.json.jbuilder writes nil when none of the stack
 #     projects is gauged (bc3 PR 15089), as it does gauges_url.
+#   Vault, Document, Upload, CloudFile, GoogleDocument and EverythingFile.color:
+#     each partial writes recording.color, nil for an item without a color label
+#     (bc3 PR 14775).
+#   CampfireLine.uuid: chats/lines/_line.json.jbuilder writes the line uuid
+#     column, nil when its sender gave none (bc3 PR 14759).
+#   SearchResult.summary: schedules/entries/_entry.json.jbuilder writes the entry
+#     summary, a nullable column nothing validates.
 .components.schemas.Project.properties.description += { "nullable": true }
 |
 .components.schemas.DockItem.properties.position += { "nullable": true }
@@ -539,6 +562,22 @@ walk(
 .components.schemas.Folder.properties.gauges_app_url += { "nullable": true }
 |
 .components.schemas.FolderWithProjects.properties.gauges_app_url += { "nullable": true }
+|
+.components.schemas.Vault.properties.color += { "nullable": true }
+|
+.components.schemas.Document.properties.color += { "nullable": true }
+|
+.components.schemas.Upload.properties.color += { "nullable": true }
+|
+.components.schemas.CloudFile.properties.color += { "nullable": true }
+|
+.components.schemas.GoogleDocument.properties.color += { "nullable": true }
+|
+.components.schemas.EverythingFile.properties.color += { "nullable": true }
+|
+.components.schemas.CampfireLine.properties.uuid += { "nullable": true }
+|
+.components.schemas.SearchResult.properties.summary += { "nullable": true }
 |
 # Sixth pass: Person.id → types.FlexibleInt64
 # The API sometimes returns person IDs as JSON strings (e.g. in notification

@@ -109,6 +109,9 @@ type CampfireLine struct {
 	// Original is the line this one replies to. Nil when the line is not a
 	// reply, and once the quoted line has been deleted.
 	Original *CampfireLineOriginal `json:"original,omitempty"`
+	// UUID is the string the line's sender gave when creating it, so a client can
+	// match a line it sent to its own pending copy. Nil when there was none.
+	UUID *string `json:"uuid,omitempty"`
 }
 
 // CampfireLineOriginal is the line a reply quotes. It is not a full
@@ -134,7 +137,8 @@ type CampfireLineOriginal struct {
 	PlainTextContent string `json:"plain_text_content,omitempty"`
 }
 
-// CampfireLineAttachment represents a file attached to an upload line.
+// CampfireLineAttachment represents a file attached to an upload line. A gallery
+// is one upload line with a file for each picture.
 type CampfireLineAttachment struct {
 	Title       string `json:"title,omitempty"`
 	URL         string `json:"url,omitempty"`
@@ -142,6 +146,32 @@ type CampfireLineAttachment struct {
 	ContentType string `json:"content_type,omitempty"`
 	ByteSize    int64  `json:"byte_size,omitempty"`
 	DownloadURL string `json:"download_url,omitempty"`
+	// Width and Height give the ratio to draw the preview at when the file is
+	// Previewable; the preview itself can be smaller. Nil until the preview is
+	// made, and for a file without dimensions.
+	Width  *int32 `json:"width,omitempty"`
+	Height *int32 `json:"height,omitempty"`
+	// Key is the file's storage key.
+	Key string `json:"key,omitempty"`
+	// Previewable is whether URL, PreviewURL and ThumbnailURL show a preview. Nil
+	// when not sent.
+	Previewable  *bool  `json:"previewable,omitempty"`
+	PreviewURL   string `json:"preview_url,omitempty"`
+	ThumbnailURL string `json:"thumbnail_url,omitempty"`
+	// ProcessingPreview is true while the preview is still being made. Processing
+	// can fail or take long, so don't wait for it indefinitely.
+	ProcessingPreview bool `json:"processing_preview,omitempty"`
+}
+
+// UnmarshalJSON decodes through the generated type, whose dimensions read the
+// float-spelled ones BC3 can send (1024.0). Mirrors Upload.UnmarshalJSON.
+func (a *CampfireLineAttachment) UnmarshalJSON(data []byte) error {
+	var ga generated.CampfireLineAttachment
+	if err := json.Unmarshal(data, &ga); err != nil {
+		return err
+	}
+	*a = campfireLineAttachmentFromGenerated(ga)
+	return nil
 }
 
 // Line content type constants for campfire messages.
@@ -1347,6 +1377,7 @@ func campfireLineFromGenerated(gl generated.CampfireLine) CampfireLine {
 
 	l.OriginalID = deref(gl.OriginalId)
 	l.Original = campfireLineOriginalFromGenerated(gl.Original)
+	l.UUID = gl.Uuid
 
 	return l
 }
@@ -1378,14 +1409,28 @@ func campfireLineOriginalFromGenerated(gen *generated.CampfireLineOriginal) *Cam
 }
 
 func campfireLineAttachmentFromGenerated(ga generated.CampfireLineAttachment) CampfireLineAttachment {
-	return CampfireLineAttachment{
-		Title:       deref(ga.Title),
-		URL:         deref(ga.Url),
-		Filename:    deref(ga.Filename),
-		ContentType: deref(ga.ContentType),
-		ByteSize:    deref(ga.ByteSize),
-		DownloadURL: deref(ga.DownloadUrl),
+	a := CampfireLineAttachment{
+		Title:             deref(ga.Title),
+		URL:               deref(ga.Url),
+		Filename:          deref(ga.Filename),
+		ContentType:       deref(ga.ContentType),
+		ByteSize:          deref(ga.ByteSize),
+		DownloadURL:       deref(ga.DownloadUrl),
+		Key:               deref(ga.Key),
+		Previewable:       ga.Previewable,
+		PreviewURL:        deref(ga.PreviewUrl),
+		ThumbnailURL:      deref(ga.ThumbnailUrl),
+		ProcessingPreview: deref(ga.ProcessingPreview),
 	}
+	if ga.Width != nil {
+		w := int32(*ga.Width)
+		a.Width = &w
+	}
+	if ga.Height != nil {
+		h := int32(*ga.Height)
+		a.Height = &h
+	}
+	return a
 }
 
 // chatbotFromGenerated converts a generated Chatbot to our clean Chatbot type.

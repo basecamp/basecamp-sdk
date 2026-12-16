@@ -22,6 +22,7 @@ public struct Vault: Codable, Sendable {
     public let url: String
     public let visibleToClients: Bool
     public var bookmarkUrl: String?
+    public var color: String?
     public var documentsCount: Int32?
     public var documentsUrl: String?
     public var parent: RecordingParent?
@@ -45,6 +46,7 @@ public struct Vault: Codable, Sendable {
         url: String,
         visibleToClients: Bool,
         bookmarkUrl: String? = nil,
+        color: String? = nil,
         documentsCount: Int32? = nil,
         documentsUrl: String? = nil,
         parent: RecordingParent? = nil,
@@ -67,6 +69,7 @@ public struct Vault: Codable, Sendable {
         self.url = url
         self.visibleToClients = visibleToClients
         self.bookmarkUrl = bookmarkUrl
+        self.color = color
         self.documentsCount = documentsCount
         self.documentsUrl = documentsUrl
         self.parent = parent
@@ -92,6 +95,7 @@ public struct Vault: Codable, Sendable {
         self.url = try container.decode(String.self, forKey: "url")
         self.visibleToClients = try container.decode(Bool.self, forKey: "visibleToClients")
         self.bookmarkUrl = try container.decodeIfPresent(String.self, forKey: "bookmarkUrl")
+        self.color = try container.decodeIfPresent(String.self, forKey: "color")
         self.documentsCount = try container.decodeIfPresent(Int32.self, forKey: "documentsCount")
         self.documentsUrl = try container.decodeIfPresent(String.self, forKey: "documentsUrl")
         self.parent = try container.decodeIfPresent(RecordingParent.self, forKey: "parent")
@@ -117,6 +121,7 @@ public struct Vault: Codable, Sendable {
         try container.encode(self.url, forKey: "url")
         try container.encode(self.visibleToClients, forKey: "visibleToClients")
         try container.encodeIfPresent(self.bookmarkUrl, forKey: "bookmarkUrl")
+        try container.encodeIfPresent(self.color, forKey: "color")
         try container.encodeIfPresent(self.documentsCount, forKey: "documentsCount")
         try container.encodeIfPresent(self.documentsUrl, forKey: "documentsUrl")
         try container.encodeIfPresent(self.parent, forKey: "parent")

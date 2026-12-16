@@ -29,6 +29,7 @@ public struct Upload: Codable, Sendable {
     public var boostsCount: Int32?
     public var boostsUrl: String?
     public var byteSize: Int?
+    public var color: String?
     public var commentsCount: Int32?
     public var commentsUrl: String?
     public var contentType: String?
@@ -59,6 +60,7 @@ public struct Upload: Codable, Sendable {
         boostsCount: Int32? = nil,
         boostsUrl: String? = nil,
         byteSize: Int? = nil,
+        color: String? = nil,
         commentsCount: Int32? = nil,
         commentsUrl: String? = nil,
         contentType: String? = nil,
@@ -88,6 +90,7 @@ public struct Upload: Codable, Sendable {
         self.boostsCount = boostsCount
         self.boostsUrl = boostsUrl
         self.byteSize = byteSize
+        self.color = color
         self.commentsCount = commentsCount
         self.commentsUrl = commentsUrl
         self.contentType = contentType
@@ -120,6 +123,7 @@ public struct Upload: Codable, Sendable {
         self.boostsCount = try container.decodeIfPresent(Int32.self, forKey: "boostsCount")
         self.boostsUrl = try container.decodeIfPresent(String.self, forKey: "boostsUrl")
         self.byteSize = try container.decodeIfPresent(Int.self, forKey: "byteSize")
+        self.color = try container.decodeIfPresent(String.self, forKey: "color")
         self.commentsCount = try container.decodeIfPresent(Int32.self, forKey: "commentsCount")
         self.commentsUrl = try container.decodeIfPresent(String.self, forKey: "commentsUrl")
         self.contentType = try container.decodeIfPresent(String.self, forKey: "contentType")
@@ -152,6 +156,7 @@ public struct Upload: Codable, Sendable {
         try container.encodeIfPresent(self.boostsCount, forKey: "boostsCount")
         try container.encodeIfPresent(self.boostsUrl, forKey: "boostsUrl")
         try container.encodeIfPresent(self.byteSize, forKey: "byteSize")
+        try container.encodeIfPresent(self.color, forKey: "color")
         try container.encodeIfPresent(self.commentsCount, forKey: "commentsCount")
         try container.encodeIfPresent(self.commentsUrl, forKey: "commentsUrl")
         try container.encodeIfPresent(self.contentType, forKey: "contentType")

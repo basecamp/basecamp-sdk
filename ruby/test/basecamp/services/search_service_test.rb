@@ -309,12 +309,16 @@ class SearchServiceTest < Minitest::Test
     assert_equal [ false, "2026-12-09T15:00:00.000Z" ], timed.values_at("all_day", "starts_at")
     assert_equal [ true, false ], [ todo["completed"], todolist["completed"] ]
     assert_equal [ 3, 12, 0 ], folder.values_at("documents_count", "uploads_count", "vaults_count")
+    assert_equal [ "Leto offsite", "Leto review", nil ], [ all_day, timed, todolist ].map { |hit| hit["summary"] }
+    assert_equal "Leto launch list", todolist["name"]
     assert_equal [ "The hinge, exploded", nil ], message["attachments"].map { |a| a["caption"] }
 
     typed = Basecamp::Types::SearchResult.new(folder)
     assert_equal [ 3, 12, 0 ], [ typed.documents_count, typed.uploads_count, typed.vaults_count ]
     assert_equal "2026-12-08", Basecamp::Types::SearchResult.new(all_day).starts_at
     assert_equal true, Basecamp::Types::SearchResult.new(todo).completed
+    assert_equal "Leto offsite", Basecamp::Types::SearchResult.new(all_day).summary
+    assert_equal "Leto launch list", Basecamp::Types::SearchResult.new(todolist).name
     assert_equal "The hinge, exploded", Basecamp::Types::SearchResultAttachment.new(message["attachments"].first).caption
   end
 end

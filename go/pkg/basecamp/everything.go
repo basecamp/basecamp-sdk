@@ -98,6 +98,10 @@ type EverythingFile struct {
 	// (uploads and attachments omit them).
 	Content            *string               `json:"content,omitempty"`
 	ContentAttachments *[]RichTextAttachment `json:"content_attachments,omitempty"`
+	// Color is the color label in Docs & Files: white, red, orange, yellow,
+	// green, blue, aqua, purple, gray, pink or brown. Nil and white both mean no
+	// label; attachments never have one.
+	Color *string `json:"color,omitempty"`
 }
 
 // UnmarshalJSON routes decoding through the generated EverythingFile so the
@@ -164,6 +168,7 @@ func everythingFileFromGenerated(gf generated.EverythingFile) EverythingFile {
 	}
 	f.DescriptionAttachments = richTextAttachmentsPtrFromGenerated(gf.DescriptionAttachments)
 	f.ContentAttachments = richTextAttachmentsPtrFromGenerated(gf.ContentAttachments)
+	f.Color = gf.Color
 	return f
 }
 

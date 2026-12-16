@@ -1,0 +1,227 @@
+[
+  {
+    "id": 1069479380,
+    "status": "active",
+    "visible_to_clients": false,
+    "created_at": "2022-10-28T15:30:00.000Z",
+    "updated_at": "2022-10-28T15:30:00.000Z",
+    "title": "Leto hinges",
+    "inherits_status": true,
+    "type": "Chat::Lines::Upload",
+    "url": "https://3.basecampapi.com/195539477/buckets/2085958499/chats/1069479345/lines/1069479380.json",
+    "app_url": "https://3.basecamp.com/195539477/buckets/2085958499/chats/1069479345#__recording_1069479380",
+    "attachments": [
+      {
+        "title": "hinge.png",
+        "url": "https://3.basecampapi.com/195539477/blobs/sample-key-hinge/previews/full",
+        "byte_size": 204800,
+        "content_type": "image/png",
+        "width": 1024.0,
+        "height": 768,
+        "key": "sample-key-hinge",
+        "filename": "hinge.png",
+        "download_url": "https://3.basecampapi.com/195539477/blobs/sample-key-hinge/download/hinge.png",
+        "previewable": true,
+        "preview_url": "https://3.basecampapi.com/195539477/blobs/sample-key-hinge/previews/full",
+        "thumbnail_url": "https://3.basecampapi.com/195539477/blobs/sample-key-hinge/previews/card"
+      },
+      {
+        "title": "demo.mov",
+        "url": "https://3.basecampapi.com/195539477/blobs/sample-key-demo/previews/full?processing=true",
+        "byte_size": 5242880,
+        "content_type": "video/quicktime",
+        "width": null,
+        "height": null,
+        "key": "sample-key-demo",
+        "filename": "demo.mov",
+        "download_url": "https://3.basecampapi.com/195539477/blobs/sample-key-demo/download/demo.mov",
+        "previewable": true,
+        "processing_preview": true,
+        "preview_url": "https://3.basecampapi.com/195539477/blobs/sample-key-demo/previews/full?processing=true",
+        "thumbnail_url": "https://3.basecampapi.com/195539477/blobs/sample-key-demo/previews/card?processing=true"
+      },
+      {
+        "title": "parts.csv",
+        "url": "https://3.basecampapi.com/195539477/blobs/sample-key-parts/previews/full",
+        "byte_size": 512,
+        "content_type": "text/csv",
+        "width": null,
+        "height": null,
+        "key": "sample-key-parts",
+        "filename": "parts.csv",
+        "download_url": "https://3.basecampapi.com/195539477/blobs/sample-key-parts/download/parts.csv",
+        "previewable": false,
+        "preview_url": "https://3.basecampapi.com/195539477/blobs/sample-key-parts/previews/full",
+        "thumbnail_url": "https://3.basecampapi.com/195539477/blobs/sample-key-parts/previews/card"
+      }
+    ],
+    "parent": {
+      "id": 1069479345,
+      "title": "Campfire",
+      "type": "Chat::Transcript",
+      "url": "https://3.basecampapi.com/195539477/buckets/2085958499/chats/1069479345.json",
+      "app_url": "https://3.basecamp.com/195539477/buckets/2085958499/chats/1069479345"
+    },
+    "bucket": {
+      "id": 2085958499,
+      "name": "The Leto Laptop",
+      "type": "Project"
+    },
+    "creator": {
+      "id": 1049715914,
+      "attachable_sgid": "BAh7CEkiCGdpZAY6BkVUSSIrZ2lkOi8vYmMzL1BlcnNvbi8xMDQ5NzE1OTE0P2V4cGlyZXNfaW4GOwBUSSIMcHVycG9zZQY7AFRJIg9hdHRhY2hhYmxlBjsAVEkiD2V4cGlyZXNfYXQGOwBUMA==--aabbccdd",
+      "name": "Victor Cooper",
+      "email_address": "victor@honchodesign.com",
+      "personable_type": "User",
+      "title": "Chief Strategist",
+      "bio": "Don't let your dreams be dreams",
+      "location": "Chicago, IL",
+      "created_at": "2022-11-22T08:23:21.732Z",
+      "updated_at": "2022-11-22T08:23:21.732Z",
+      "admin": true,
+      "owner": true,
+      "client": false,
+      "employee": true,
+      "time_zone": "America/Chicago",
+      "avatar_url": "https://3.basecamp-static.com/195539477/people/BAhpBMpkkT4=--avatar",
+      "company": {
+        "id": 1033447817,
+        "name": "Honcho Design"
+      },
+      "can_manage_projects": true,
+      "can_manage_people": true
+    },
+    "uuid": "gallery-4f1c"
+  },
+  {
+    "id": 1069479350,
+    "status": "active",
+    "visible_to_clients": false,
+    "created_at": "2022-10-28T15:25:00.000Z",
+    "updated_at": "2022-10-28T15:25:00.000Z",
+    "title": "Hello everyone!",
+    "inherits_status": true,
+    "type": "Chat::Lines::Text",
+    "url": "https://3.basecampapi.com/195539477/buckets/2085958499/chats/1069479345/lines/1069479350.json",
+    "app_url": "https://3.basecamp.com/195539477/buckets/2085958499/chats/1069479345#__recording_1069479350",
+    "content": "Hello everyone!",
+    "parent": {
+      "id": 1069479345,
+      "title": "Campfire",
+      "type": "Chat::Transcript",
+      "url": "https://3.basecampapi.com/195539477/buckets/2085958499/chats/1069479345.json",
+      "app_url": "https://3.basecamp.com/195539477/buckets/2085958499/chats/1069479345"
+    },
+    "bucket": {
+      "id": 2085958499,
+      "name": "The Leto Laptop",
+      "type": "Project"
+    },
+    "creator": {
+      "id": 1049715914,
+      "attachable_sgid": "BAh7CEkiCGdpZAY6BkVUSSIrZ2lkOi8vYmMzL1BlcnNvbi8xMDQ5NzE1OTE0P2V4cGlyZXNfaW4GOwBUSSIMcHVycG9zZQY7AFRJIg9hdHRhY2hhYmxlBjsAVEkiD2V4cGlyZXNfYXQGOwBUMA==--aabbccdd",
+      "name": "Victor Cooper",
+      "email_address": "victor@honchodesign.com",
+      "personable_type": "User",
+      "title": "Chief Strategist",
+      "bio": "Don't let your dreams be dreams",
+      "location": "Chicago, IL",
+      "created_at": "2022-11-22T08:23:21.732Z",
+      "updated_at": "2022-11-22T08:23:21.732Z",
+      "admin": true,
+      "owner": true,
+      "client": false,
+      "employee": true,
+      "time_zone": "America/Chicago",
+      "avatar_url": "https://3.basecamp-static.com/195539477/people/BAhpBMpkkT4=--avatar",
+      "company": {
+        "id": 1033447817,
+        "name": "Honcho Design"
+      },
+      "can_manage_projects": true,
+      "can_manage_people": true
+    },
+    "uuid": null
+  },
+  {
+    "id": 1069479381,
+    "status": "active",
+    "visible_to_clients": false,
+    "created_at": "2022-10-28T15:25:00.000Z",
+    "updated_at": "2022-10-28T15:25:00.000Z",
+    "title": "Morning!",
+    "inherits_status": true,
+    "type": "Chat::Lines::RichText",
+    "url": "https://3.basecampapi.com/195539477/buckets/2085958499/chats/1069479345/lines/1069479381.json",
+    "app_url": "https://3.basecamp.com/195539477/buckets/2085958499/chats/1069479345#__recording_1069479381",
+    "content": "<div>Morning!</div>",
+    "parent": {
+      "id": 1069479345,
+      "title": "Campfire",
+      "type": "Chat::Transcript",
+      "url": "https://3.basecampapi.com/195539477/buckets/2085958499/chats/1069479345.json",
+      "app_url": "https://3.basecamp.com/195539477/buckets/2085958499/chats/1069479345"
+    },
+    "bucket": {
+      "id": 2085958499,
+      "name": "The Leto Laptop",
+      "type": "Project"
+    },
+    "creator": {
+      "id": 1049715914,
+      "attachable_sgid": "BAh7CEkiCGdpZAY6BkVUSSIrZ2lkOi8vYmMzL1BlcnNvbi8xMDQ5NzE1OTE0P2V4cGlyZXNfaW4GOwBUSSIMcHVycG9zZQY7AFRJIg9hdHRhY2hhYmxlBjsAVEkiD2V4cGlyZXNfYXQGOwBUMA==--aabbccdd",
+      "name": "Victor Cooper",
+      "email_address": "victor@honchodesign.com",
+      "personable_type": "User",
+      "title": "Chief Strategist",
+      "bio": "Don't let your dreams be dreams",
+      "location": "Chicago, IL",
+      "created_at": "2022-11-22T08:23:21.732Z",
+      "updated_at": "2022-11-22T08:23:21.732Z",
+      "admin": true,
+      "owner": true,
+      "client": false,
+      "employee": true,
+      "time_zone": "America/Chicago",
+      "avatar_url": "https://3.basecamp-static.com/195539477/people/BAhpBMpkkT4=--avatar",
+      "company": {
+        "id": 1033447817,
+        "name": "Honcho Design"
+      },
+      "can_manage_projects": true,
+      "can_manage_people": true
+    },
+    "original_id": 1069479380,
+    "original": {
+      "id": 1069479380,
+      "status": "active",
+      "title": "Leto hinges",
+      "created_at": "2022-10-28T15:30:00.000Z",
+      "type": "Chat::Lines::Upload",
+      "url": "https://3.basecampapi.com/195539477/buckets/2085958499/chats/1069479345/lines/1069479380.json",
+      "app_url": "https://3.basecamp.com/195539477/buckets/2085958499/chats/1069479345#__recording_1069479380",
+      "creator": {
+        "id": 1049715914,
+        "name": "Victor Cooper",
+        "avatar_url": "https://3.basecamp-static.com/195539477/people/BAhpBMpkkT4=--avatar"
+      },
+      "attachments": [
+        {
+          "title": "hinge.png",
+          "url": "https://3.basecampapi.com/195539477/blobs/sample-key-hinge/previews/full",
+          "byte_size": 204800,
+          "content_type": "image/png",
+          "width": 1024.0,
+          "height": 768,
+          "key": "sample-key-hinge",
+          "filename": "hinge.png",
+          "download_url": "https://3.basecampapi.com/195539477/blobs/sample-key-hinge/download/hinge.png",
+          "previewable": true,
+          "preview_url": "https://3.basecampapi.com/195539477/blobs/sample-key-hinge/previews/full",
+          "thumbnail_url": "https://3.basecampapi.com/195539477/blobs/sample-key-hinge/previews/card"
+        }
+      ]
+    },
+    "uuid": "reply-9b2e"
+  }
+]
