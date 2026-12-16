@@ -296,23 +296,23 @@ func TestCache_RevalidatedNeverOverwritesANewerEntry(t *testing.T) {
 func TestCache_RevalidatedAfterARemovalNeverResurrectsOrOverwrites(t *testing.T) {
 	c := NewCache(t.TempDir())
 	old := cacheEntry{etag: `"v1"`, body: []byte("old"), link: "<a>; rel=\"next\""}
-	if err := c.put("k", old); err != nil {
+	if err := c.put("page", old); err != nil {
 		t.Fatal(err)
 	}
-	if err := c.Invalidate("k"); err != nil {
+	if err := c.Invalidate("page"); err != nil {
 		t.Fatal(err)
 	}
 
-	c.revalidated("k", &old, http.Header{"Link": {"<b>; rel=\"next\""}})
-	if got := c.load("k"); got != nil {
+	c.revalidated("page", &old, http.Header{"Link": {"<b>; rel=\"next\""}})
+	if got := c.load("page"); got != nil {
 		t.Errorf("entry after a 304 that followed a removal = %+v, want none", got)
 	}
 
-	if err := c.put("k", cacheEntry{etag: `"v2"`, body: []byte("new")}); err != nil {
+	if err := c.put("page", cacheEntry{etag: `"v2"`, body: []byte("new")}); err != nil {
 		t.Fatal(err)
 	}
-	c.revalidated("k", &old, http.Header{"Link": {"<b>; rel=\"next\""}})
-	if got := c.load("k"); got == nil || got.etag != `"v2"` || string(got.body) != "new" || got.link != "" {
+	c.revalidated("page", &old, http.Header{"Link": {"<b>; rel=\"next\""}})
+	if got := c.load("page"); got == nil || got.etag != `"v2"` || string(got.body) != "new" || got.link != "" {
 		t.Errorf("entry after a 304 that followed a removal and a newer 200 = %+v, want the newer one untouched", got)
 	}
 }
