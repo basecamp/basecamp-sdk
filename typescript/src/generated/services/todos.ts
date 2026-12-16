@@ -491,6 +491,19 @@ export class TodosService extends BaseService {
     if (req.startsOn && !isCalendarDate(req.startsOn)) {
       throw Errors.validation("Starts on must be in YYYY-MM-DD format");
     }
+    // An unset clearable member is sent cleared (x-basecamp-write-semantics
+    // explicitClears), so the replace clears it whether or not the server
+    // clears what a body omits; a request that sets no member is sent as is.
+    const sendClears = [
+      req.content,
+      req.description,
+      req.assigneeIds,
+      req.completionSubscriberIds,
+      req.notify,
+      req.dueOn,
+      req.startsOn,
+      req.repetitionScheduleAttributes,
+    ].some((v) => v != null);
     const response = await this.request<Todo>(
       {
         service: "Todos",
@@ -507,12 +520,12 @@ export class TodosService extends BaseService {
           },
           body: {
             content: req.content,
-            description: req.description,
-            assignee_ids: req.assigneeIds,
-            completion_subscriber_ids: req.completionSubscriberIds,
+            description: req.description ?? (sendClears ? "" : undefined),
+            assignee_ids: req.assigneeIds ?? (sendClears ? [] : undefined),
+            completion_subscriber_ids: req.completionSubscriberIds ?? (sendClears ? [] : undefined),
             notify: req.notify,
-            due_on: req.dueOn,
-            starts_on: req.startsOn,
+            due_on: req.dueOn ?? req.startsOn ?? (sendClears ? "" : undefined),
+            starts_on: req.startsOn ?? (sendClears ? "" : undefined),
             repetition_schedule_attributes: req.repetitionScheduleAttributes,
           },
         })

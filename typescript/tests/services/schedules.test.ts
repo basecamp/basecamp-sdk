@@ -323,7 +323,7 @@ describe("SchedulesService", () => {
   });
 
   describe("replaceEntry", () => {
-    it("sends the sparse request verbatim with no GET", async () => {
+    it("sends unset fields cleared and leaves unaddressed carve-outs off, with no GET", async () => {
       const requests: string[] = [];
       let putBody: Record<string, unknown> = {};
 
@@ -354,10 +354,45 @@ describe("SchedulesService", () => {
       expect(putBody).not.toHaveProperty("participant_ids");
       expect(putBody).not.toHaveProperty("url");
       expect(putBody).not.toHaveProperty("highlighted");
-      // The unaddressed full-state fields ARE cleared by the server. That is
-      // the whole reason `updateEntry`/`editEntry` exist.
-      expect(putBody).not.toHaveProperty("description");
-      expect(putBody).not.toHaveProperty("all_day");
+      expect(putBody).not.toHaveProperty("notify");
+      // The unaddressed full-state fields are sent cleared (explicitClears), so
+      // the replace clears them whether or not the server clears what a body
+      // omits. That is the whole reason `updateEntry`/`editEntry` exist.
+      expect(putBody).toEqual({
+        summary: "Team Meeting",
+        starts_at: "2026-06-05T06:00:00Z",
+        ends_at: "2026-06-05T08:30:00Z",
+        description: "",
+        all_day: false,
+      });
+    });
+
+    it("sends an unset summary as empty, and a caller's all_day true and description over the fill", async () => {
+      let putBody: Record<string, unknown> = {};
+      server.use(
+        http.put(`${BASE_URL}/schedule_entries/4101.json`, async ({ request }) => {
+          putBody = (await request.json()) as Record<string, unknown>;
+          return HttpResponse.json(sampleEntry());
+        }),
+      );
+
+      await service.replaceEntry(4101, { startsAt: "2026-06-05", endsAt: "2026-06-05" });
+      expect(putBody).toEqual({ summary: "", starts_at: "2026-06-05", ends_at: "2026-06-05", description: "", all_day: false });
+
+      await service.replaceEntry(4101, {
+        summary: "Offsite",
+        startsAt: "2026-06-05",
+        endsAt: "2026-06-05",
+        description: "<p>d</p>",
+        allDay: true,
+      });
+      expect(putBody).toEqual({
+        summary: "Offsite",
+        starts_at: "2026-06-05",
+        ends_at: "2026-06-05",
+        description: "<p>d</p>",
+        all_day: true,
+      });
     });
 
     it("sends explicitly empty carve-outs", async () => {

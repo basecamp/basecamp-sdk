@@ -1,7 +1,7 @@
 /**
  * Tests for the TodosService (generated from OpenAPI spec)
  */
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import { http, HttpResponse } from "msw";
 import type { JsonBodyType } from "msw";
 import { server } from "../setup.js";
@@ -365,8 +365,8 @@ describe("TodosService", () => {
       const legacy = { ...fullTodo(), due_on: null, starts_on: "2024-01-20" };
       const retitled = capturePut(legacy);
       await client.todos.update(42, { content: "Retitled" });
-      expect(retitled.body).not.toHaveProperty("due_on");
-      expect(retitled.body).not.toHaveProperty("starts_on");
+      expect(retitled.body.due_on).toBe("");
+      expect(retitled.body.starts_on).toBe("");
 
       const started = capturePut(legacy);
       await client.todos.update(42, { startsOn: "2024-02-01" });
@@ -389,15 +389,26 @@ describe("TodosService", () => {
     it("clears the start date with the due date", async () => {
       const put = capturePut(fullTodo());
       await client.todos.update(42, { dueOn: "" });
-      expect(put.body).not.toHaveProperty("due_on");
-      expect(put.body).not.toHaveProperty("starts_on");
+      expect(put.body.due_on).toBe("");
+      expect(put.body.starts_on).toBe("");
+    });
+
+    it("passes cleared dates to replace as \"\" itself, not as unset fields replace fills", async () => {
+      // The wire alone can't tell the composite's "" from replace's fill, so
+      // watch the request the composite hands to the public replace.
+      capturePut(fullTodo());
+      const replace = vi.spyOn(client.todos, "replace");
+      await client.todos.update(42, { dueOn: "" });
+      expect(replace).toHaveBeenCalledTimes(1);
+      expect(replace.mock.calls[0][1]).toMatchObject({ dueOn: "", startsOn: "" });
+      replace.mockRestore();
     });
 
     it("keeps the due date when only the start date is cleared", async () => {
       const put = capturePut(fullTodo());
       await client.todos.update(42, { startsOn: "" });
       expect(put.body.due_on).toBe("2024-03-01");
-      expect(put.body).not.toHaveProperty("starts_on");
+      expect(put.body.starts_on).toBe("");
     });
 
     it("hooks observe the wire operations GetTodo then ReplaceTodo", async () => {
@@ -449,7 +460,7 @@ describe("TodosService", () => {
       expect(putBody.assignee_ids).toEqual([100]);
     });
 
-    it("clears a date by setting it empty — omitted from the PUT body", async () => {
+    it("clears a date by setting it empty — sent as \"\" in the PUT body", async () => {
       let putBody: Record<string, unknown> = {};
       server.use(
         http.get(`${BASE_URL}/todos/42.json`, () => HttpResponse.json(fullTodo())),
@@ -463,7 +474,8 @@ describe("TodosService", () => {
         expect(t.dueOn).toBe("2024-03-01");
         t.dueOn = "";
       });
-      expect(putBody).not.toHaveProperty("due_on");
+      expect(putBody.due_on).toBe("");
+      expect(putBody.starts_on).toBe("");
       expect(putBody.content).toBe("Buy milk");
     });
 
@@ -482,8 +494,8 @@ describe("TodosService", () => {
         t.dueOn = "";
       });
       expect(putBody.content).toBe("Buy milk");
-      expect(putBody).not.toHaveProperty("due_on");
-      expect(putBody).not.toHaveProperty("starts_on");
+      expect(putBody.due_on).toBe("");
+      expect(putBody.starts_on).toBe("");
 
       const { due_on: _d, ...undated } = fullTodo();
       getBody = undated;
@@ -577,7 +589,7 @@ describe("TodosService", () => {
   });
 
   describe("replace", () => {
-    it("sends the sparse request verbatim with no GET", async () => {
+    it("sends every unset clearable field as cleared, with no GET", async () => {
       const requests: string[] = [];
       let putBody: Record<string, unknown> = {};
       server.use(
@@ -595,14 +607,85 @@ describe("TodosService", () => {
       const todo = await client.todos.replace(42, { content: "the whole new todo" });
       expect(todo.id).toBe(42);
       expect(requests).toEqual(["PUT"]);
-      expect(putBody.content).toBe("the whole new todo");
-      // Unset fields are omitted — the server clears them.
-      expect(putBody).not.toHaveProperty("description");
-      expect(putBody).not.toHaveProperty("assignee_ids");
-      expect(putBody).not.toHaveProperty("completion_subscriber_ids");
-      expect(putBody).not.toHaveProperty("due_on");
-      expect(putBody).not.toHaveProperty("starts_on");
-      expect(putBody).not.toHaveProperty("notify");
+      // Unset clearable fields are sent cleared (explicitClears), so the
+      // replace clears them whether or not the server clears what a body
+      // omits. The notify directive and the repetition carve-out stay off.
+      expect(putBody).toEqual({
+        content: "the whole new todo",
+        description: "",
+        assignee_ids: [],
+        completion_subscriber_ids: [],
+        due_on: "",
+        starts_on: "",
+      });
+    });
+
+    function capture(): { body: Record<string, unknown> } {
+      const put = { body: {} as Record<string, unknown> };
+      server.use(
+        http.put(`${BASE_URL}/todos/42.json`, async ({ request }) => {
+          put.body = (await request.json()) as Record<string, unknown>;
+          return HttpResponse.json(sampleTodo(42));
+        })
+      );
+      return put;
+    }
+
+    it("sends a start date alone with the same due date, as Basecamp stores it", async () => {
+      const put = capture();
+      await client.todos.replace(42, { content: "x", startsOn: "2024-02-01" });
+      expect(put.body.starts_on).toBe("2024-02-01");
+      expect(put.body.due_on).toBe("2024-02-01");
+    });
+
+    it("sends the caller's values over every fill, empties and all", async () => {
+      const set = capture();
+      await client.todos.replace(42, {
+        content: "x",
+        description: "<p>d</p>",
+        assigneeIds: [1],
+        completionSubscriberIds: [2],
+        dueOn: "2024-03-01",
+        startsOn: "2024-02-01",
+        notify: true,
+      });
+      expect(set.body).toEqual({
+        content: "x",
+        description: "<p>d</p>",
+        assignee_ids: [1],
+        completion_subscriber_ids: [2],
+        due_on: "2024-03-01",
+        starts_on: "2024-02-01",
+        notify: true,
+      });
+
+      // A caller's own empty due date is a clear, not unset: the start date
+      // does not stand in for it.
+      const cleared = capture();
+      await client.todos.replace(42, { content: "x", dueOn: "", startsOn: "2024-02-01", notify: false });
+      expect(cleared.body.due_on).toBe("");
+      expect(cleared.body.starts_on).toBe("2024-02-01");
+      expect(cleared.body.notify).toBe(false);
+    });
+
+    it("never sends null for a clearable field: null reads as unset and is filled", async () => {
+      const put = capture();
+      await client.todos.replace(42, {
+        content: "x",
+        description: null,
+        assigneeIds: null,
+        completionSubscriberIds: null,
+        dueOn: null,
+        startsOn: null,
+      } as never);
+      expect(put.body).toEqual({
+        content: "x",
+        description: "",
+        assignee_ids: [],
+        completion_subscriber_ids: [],
+        due_on: "",
+        starts_on: "",
+      });
     });
 
     it("requires content", async () => {
@@ -819,13 +902,8 @@ describe("TodosService", () => {
 
         await client.todos.update(42, { assigneeIds: [100] });
 
-        if (field === "due_on" || field === "starts_on") {
-          // Dates ride only when non-empty: "" is a format error and an
-          // omitted date is how the server clears one.
-          expect(putBody).not.toHaveProperty(field);
-        } else {
-          expect(putBody[field]).toBe("");
-        }
+        // Dates included: an empty one is sent as "", never left off the wire.
+        expect(putBody[field]).toBe("");
       });
     }
 
