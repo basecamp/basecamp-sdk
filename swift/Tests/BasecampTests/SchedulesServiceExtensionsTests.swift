@@ -540,7 +540,30 @@ final class SchedulesServiceExtensionsTests: XCTestCase {
         XCTAssertFalse(body.keys.contains("participant_ids"))
         XCTAssertFalse(body.keys.contains("url"))
         XCTAssertFalse(body.keys.contains("highlighted"))
+        XCTAssertFalse(body.keys.contains("notify"), "notify is a send directive and is never filled")
+        // The full-state members left unset are sent cleared (SPEC §18,
+        // Explicit Clears), so the clear holds on a server that keeps what a
+        // body omits.
+        XCTAssertEqual(body["description"] as? String, "")
+        XCTAssertEqual(body["all_day"] as? Bool, false)
         XCTAssertEqual(recorder.operations, ["ReplaceScheduleEntry"])
+    }
+
+    func testReplaceEntry_sendsAnUnsetSummaryAsEmpty() async throws {
+        let log = ScheduleEntryRequestLog()
+        let account = try makeSchedulesClient(log: log)
+
+        _ = try await account.schedules.replaceEntry(
+            entryId: 1069479523,
+            req: ReplaceScheduleEntryRequest(
+                allDay: true, description: "<p>kept</p>",
+                endsAt: "2026-07-01", startsAt: "2026-07-01"))
+
+        let body = try XCTUnwrap(log.putBody)
+        XCTAssertEqual(body["summary"] as? String, "")
+        XCTAssertEqual(body["all_day"] as? Bool, true, "a caller-set value wins over the fill")
+        XCTAssertEqual(body["description"] as? String, "<p>kept</p>")
+        XCTAssertFalse(body.values.contains { $0 is NSNull }, "a fill never sends null")
     }
 }
 

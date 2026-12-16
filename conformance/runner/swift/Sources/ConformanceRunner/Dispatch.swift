@@ -928,7 +928,7 @@ func dispatchOperation(_ tc: TestCase, _ account: AccountClient) async throws ->
         return DispatchResult()
 
     // Raw single PUT, no read-before-write. Neither field is required by the
-    // schema, so an omitted one stays omitted and the server clears it.
+    // schema; the generated replace sends an unset one as "" (explicit clear).
     case "ReplaceDocument":
         _ = try await account.documents.replace(
             documentId: pathParams.longParam("documentId"),

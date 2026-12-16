@@ -393,12 +393,23 @@ public final class TodosService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// A full replace. Each of these left unset is sent cleared, so the write
+    /// clears it on any server (SPEC §18, Explicit Clears): `description` as `""`, `assigneeIds` as `[]`, `completionSubscriberIds` as `[]`, `dueOn` as `""`, `startsOn` as `""`.
+    /// An unset `dueOn` beside a set `startsOn` is sent as `startsOn`.
     public func replace(todoId: Int, req: ReplaceTodoRequest, requestOptions: RequestOptions = .init()) async throws -> Todo {
+        // Explicit clears (SPEC §18): an unset `description`, `assignee_ids`, `completion_subscriber_ids`, `due_on`, `starts_on`
+        // is sent cleared, never left off the wire.
+        var body = req
+        if body.description == nil { body.description = "" }
+        if body.assigneeIds == nil { body.assigneeIds = [] }
+        if body.completionSubscriberIds == nil { body.completionSubscriberIds = [] }
+        if body.dueOn == nil { body.dueOn = req.startsOn ?? "" }
+        if body.startsOn == nil { body.startsOn = "" }
         return try await request(
             OperationInfo(service: "Todos", operation: "ReplaceTodo", resourceType: "todo", isMutation: true, resourceId: todoId),
             method: "PUT",
             path: "/todos/\(todoId).json",
-            body: req,
+            body: body,
             retryConfig: Metadata.retryConfig(for: "ReplaceTodo"),
             requestOptions: requestOptions
         )

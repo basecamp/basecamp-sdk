@@ -257,6 +257,18 @@ func run() throws {
         exit(1)
     }
 
+    // Explicit clears (SPEC §18): a declared field the request body lacks, or
+    // whose type has no clear this generator can spell, is refused by name
+    // here, before any file is removed. Rendered as declared, the replace
+    // would clear by omission on a server that keeps what a body omits.
+    let clearIssues = operations.flatMap(explicitClearProblems)
+    if !clearIssues.isEmpty {
+        for problem in clearIssues {
+            printError("Error: \(problem)\n")
+        }
+        exit(1)
+    }
+
     var serviceSources: [String: (service: (path: String, code: String), accessor: (path: String, code: String))] = [:]
     for (name, service) in services.sorted(by: { $0.key < $1.key }) {
         serviceSources[name] = (

@@ -452,6 +452,10 @@ private func emitMethod(
         lines.append("    /// \(internalNotice)")
     }
 
+    if !pageSibling {
+        lines += explicitClearDocLines(op)
+    }
+
     // Method signature
     if returnType == "Void" {
         lines.append("    public func \(methodName)(\(paramString)) async throws {")
@@ -608,6 +612,8 @@ private func emitMethod(
         if case .multipartFormData(let fieldName) = op.bodyContentType {
             lines.append(contentsOf: multipartBodyLines(fieldName: fieldName))
         }
+        let fill = hasRequest ? explicitClearFill(op) : (lines: [String](), bodyExpr: "req")
+        lines += fill.lines
         // requestVoid call
         lines.append("        try await requestVoid(")
         lines.append("            OperationInfo(\(opInfoStr)),")
@@ -618,7 +624,7 @@ private func emitMethod(
             lines.append("            path: \"\(swiftPath)\",")
         }
         if hasRequest {
-            lines.append("            body: req,")
+            lines.append("            body: \(fill.bodyExpr),")
         }
         if op.bodyContentType == .octetStream {
             lines.append("            body: data,")
@@ -636,6 +642,8 @@ private func emitMethod(
         if case .multipartFormData(let fieldName) = op.bodyContentType {
             lines.append(contentsOf: multipartBodyLines(fieldName: fieldName))
         }
+        let fill = hasRequest ? explicitClearFill(op) : (lines: [String](), bodyExpr: "req")
+        lines += fill.lines
         // request<T> call
         lines.append("        return try await request(")
         lines.append("            OperationInfo(\(opInfoStr)),")
@@ -646,7 +654,7 @@ private func emitMethod(
             lines.append("            path: \"\(swiftPath)\",")
         }
         if hasRequest {
-            lines.append("            body: req,")
+            lines.append("            body: \(fill.bodyExpr),")
         }
         if op.bodyContentType == .octetStream {
             lines.append("            body: data,")

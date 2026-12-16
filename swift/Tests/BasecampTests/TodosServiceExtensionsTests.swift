@@ -198,7 +198,7 @@ final class TodosServiceExtensionsTests: XCTestCase {
         XCTAssertEqual(body["starts_on"] as? String, "2024-02-01")
     }
 
-    func testEdit_clearsDateByOmission() async throws {
+    func testEdit_clearsDateExplicitly() async throws {
         let log = RequestLog()
         let account = try makeTodosClient(log: log)
 
@@ -208,7 +208,8 @@ final class TodosServiceExtensionsTests: XCTestCase {
         }
 
         let body = try XCTUnwrap(log.putBody)
-        XCTAssertNil(body["due_on"], "cleared date must be omitted from the PUT body")
+        XCTAssertEqual(body["due_on"] as? String, "", "a cleared date is sent as \"\", not left off the wire")
+        XCTAssertEqual(body["starts_on"] as? String, "", "a start date never outlives the due date")
         XCTAssertEqual(body["content"] as? String, "Buy milk")
     }
 
@@ -353,8 +354,8 @@ final class TodosServiceExtensionsTests: XCTestCase {
         _ = try await account.todos.update(todoId: 42, req: UpdateTodoRequest(dueOn: ""))
 
         let body = try XCTUnwrap(log.putBody)
-        XCTAssertNil(body["due_on"])
-        XCTAssertNil(body["starts_on"], "a start date never outlives the due date")
+        XCTAssertEqual(body["due_on"] as? String, "")
+        XCTAssertEqual(body["starts_on"] as? String, "", "a start date never outlives the due date")
     }
 
     func testEdit_clearingDueDateClearsStartDate() async throws {
@@ -364,8 +365,8 @@ final class TodosServiceExtensionsTests: XCTestCase {
         _ = try await account.todos.edit(todoId: 42) { $0.dueOn = "" }
 
         let body = try XCTUnwrap(log.putBody)
-        XCTAssertNil(body["due_on"])
-        XCTAssertNil(body["starts_on"])
+        XCTAssertEqual(body["due_on"] as? String, "")
+        XCTAssertEqual(body["starts_on"] as? String, "")
     }
 
     func testEdit_clearingOnlyStartDateKeepsDueDate() async throws {
@@ -376,7 +377,36 @@ final class TodosServiceExtensionsTests: XCTestCase {
 
         let body = try XCTUnwrap(log.putBody)
         XCTAssertEqual(body["due_on"] as? String, "2024-03-01")
-        XCTAssertNil(body["starts_on"])
+        XCTAssertEqual(body["starts_on"] as? String, "")
+    }
+
+    /// A legacy row holding a start date with no due date reads as undated, so
+    /// a content-only update clears both dates explicitly rather than turning
+    /// the orphaned start date into a due date.
+    func testUpdate_legacyStartDateWithoutDueDateIsClearedExplicitly() async throws {
+        let log = RequestLog()
+        var legacy = fullTodoJSON()
+        legacy.removeValue(forKey: "due_on")
+        let account = try makeTodosClient(log: log, todo: legacy)
+
+        _ = try await account.todos.update(todoId: 42, req: UpdateTodoRequest(content: "Renamed"))
+
+        let body = try XCTUnwrap(log.putBody)
+        XCTAssertEqual(body["due_on"] as? String, "")
+        XCTAssertEqual(body["starts_on"] as? String, "")
+    }
+
+    /// An undated to-do's content-only update sends both dates as "", so the
+    /// to-do stays undated on a server that keeps what a body omits.
+    func testUpdate_undatedTodoSendsBothDatesCleared() async throws {
+        let log = RequestLog()
+        let account = try makeTodosClient(log: log, todo: undatedTodoJSON())
+
+        _ = try await account.todos.update(todoId: 42, req: UpdateTodoRequest(content: "Renamed"))
+
+        let body = try XCTUnwrap(log.putBody)
+        XCTAssertEqual(body["due_on"] as? String, "")
+        XCTAssertEqual(body["starts_on"] as? String, "")
     }
 
     func testEdit_startDateOnUndatedTodoBecomesDueDate() async throws {
@@ -390,9 +420,9 @@ final class TodosServiceExtensionsTests: XCTestCase {
         XCTAssertEqual(body["due_on"] as? String, "2024-02-01")
     }
 
-    // MARK: - replace (server-native verbatim PUT)
+    // MARK: - replace (full-replacement PUT, explicit clears)
 
-    func testReplace_sendsSparseVerbatimWithNoGet() async throws {
+    func testReplace_sendsEveryUnsetClearableFieldClearedWithNoGet() async throws {
         let log = RequestLog()
         let recorder = OperationRecorder()
         let account = try makeTodosClient(log: log, hooks: recorder)
@@ -403,10 +433,59 @@ final class TodosServiceExtensionsTests: XCTestCase {
         XCTAssertEqual(log.methods, ["PUT"], "replace must not GET")
         let body = try XCTUnwrap(log.putBody)
         XCTAssertEqual(body["content"] as? String, "the whole new todo")
-        for field in ["description", "assignee_ids", "completion_subscriber_ids", "notify", "due_on", "starts_on"] {
-            XCTAssertNil(body[field], "\(field) must be omitted from a sparse replace")
-        }
+        XCTAssertEqual(body["description"] as? String, "")
+        XCTAssertEqual(body["assignee_ids"] as? [Int], [])
+        XCTAssertEqual(body["completion_subscriber_ids"] as? [Int], [])
+        XCTAssertEqual(body["due_on"] as? String, "")
+        XCTAssertEqual(body["starts_on"] as? String, "")
+        // A send directive and a carve-out are never filled, and nothing is null.
+        XCTAssertNil(body["notify"])
+        XCTAssertNil(body["repetition_schedule_attributes"])
+        XCTAssertFalse(body.values.contains { $0 is NSNull }, "a fill never sends null")
+        XCTAssertEqual(Set(body.keys), ["content", "description", "assignee_ids", "completion_subscriber_ids", "due_on", "starts_on"])
         XCTAssertEqual(recorder.operations, ["ReplaceTodo"])
+    }
+
+    /// bc3's `Todo#starts_on=` fills a blank due date with the start date, so a
+    /// replace naming only a start date sends that day as the due date too.
+    func testReplace_startDateAloneIsSentWithTheSameDueDate() async throws {
+        let log = RequestLog()
+        let account = try makeTodosClient(log: log)
+
+        _ = try await account.todos.replace(
+            todoId: 42, req: ReplaceTodoRequest(content: "c", startsOn: "2024-02-01"))
+
+        let body = try XCTUnwrap(log.putBody)
+        XCTAssertEqual(body["starts_on"] as? String, "2024-02-01")
+        XCTAssertEqual(body["due_on"] as? String, "2024-02-01")
+    }
+
+    /// A value the caller set wins over the fill, an explicit "" included.
+    func testReplace_callerSetValuesWinOverTheFill() async throws {
+        let log = RequestLog()
+        let account = try makeTodosClient(log: log)
+
+        _ = try await account.todos.replace(todoId: 42, req: ReplaceTodoRequest(
+            assigneeIds: [7],
+            completionSubscriberIds: [8],
+            content: "c",
+            description: "<p>kept</p>",
+            dueOn: "2024-03-01",
+            notify: true,
+            startsOn: "2024-02-01"))
+
+        let body = try XCTUnwrap(log.putBody)
+        XCTAssertEqual(body["assignee_ids"] as? [Int], [7])
+        XCTAssertEqual(body["completion_subscriber_ids"] as? [Int], [8])
+        XCTAssertEqual(body["description"] as? String, "<p>kept</p>")
+        XCTAssertEqual(body["due_on"] as? String, "2024-03-01", "a set due date is not replaced by the start date")
+        XCTAssertEqual(body["starts_on"] as? String, "2024-02-01")
+        XCTAssertEqual(body["notify"] as? Bool, true)
+
+        _ = try await account.todos.replace(
+            todoId: 42, req: ReplaceTodoRequest(content: "c", dueOn: "", startsOn: "2024-02-01"))
+        let cleared = try XCTUnwrap(log.putBody)
+        XCTAssertEqual(cleared["due_on"] as? String, "", "an explicit \"\" due date is the caller's, not the default's")
     }
 
     // MARK: - description_attachments dimension decode

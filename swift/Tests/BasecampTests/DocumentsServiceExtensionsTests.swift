@@ -321,9 +321,9 @@ final class DocumentsServiceExtensionsTests: XCTestCase {
         XCTAssertEqual(log.methods, ["GET"], "no PUT after a closure error")
     }
 
-    // MARK: - replace (server-native verbatim PUT)
+    // MARK: - replace (full-replacement PUT, explicit clears)
 
-    func testReplace_sendsSparseVerbatimWithNoGet() async throws {
+    func testReplace_sendsTheUnsetFieldClearedWithNoGet() async throws {
         let log = DocumentRequestLog()
         let recorder = DocumentOperationRecorder()
         let account = try makeDocumentsClient(log: log, hooks: recorder)
@@ -335,10 +335,29 @@ final class DocumentsServiceExtensionsTests: XCTestCase {
         XCTAssertEqual(log.methods, ["PUT"], "replace must not GET")
         let body = try XCTUnwrap(log.putBody)
         XCTAssertEqual(body["title"] as? String, "the whole new document")
-        // The raw path is destructive by design: what the caller left out stays
-        // out, and the server clears it.
-        XCTAssertNil(body["content"], "content must be omitted from a sparse replace")
+        // The raw path is destructive by design: what the caller left unset is
+        // sent as "", so the clear holds on a server that keeps what a body omits.
+        XCTAssertEqual(body["content"] as? String, "", "an unset content is sent cleared")
         XCTAssertEqual(recorder.operations, ["ReplaceDocument"])
+
+        _ = try await account.documents.replace(
+            documentId: 42, req: ReplaceDocumentRequest(content: "<p>body</p>"))
+        let contentOnly = try XCTUnwrap(log.putBody)
+        XCTAssertEqual(contentOnly["title"] as? String, "", "an unset title is sent cleared")
+        XCTAssertEqual(contentOnly["content"] as? String, "<p>body</p>", "a caller-set value wins over the fill")
+    }
+
+    /// ReplaceDocument has no required member, and a request with nothing set
+    /// goes out as is: an empty body stays the server's 400, never a write of
+    /// two clears.
+    func testReplace_withNoMemberSetSendsAnEmptyBody() async throws {
+        let log = DocumentRequestLog()
+        let account = try makeDocumentsClient(log: log)
+
+        _ = try await account.documents.replace(documentId: 42, req: ReplaceDocumentRequest())
+
+        let body = try XCTUnwrap(log.putBody)
+        XCTAssertTrue(body.isEmpty, "nothing set, nothing filled: got \(body)")
     }
 }
 

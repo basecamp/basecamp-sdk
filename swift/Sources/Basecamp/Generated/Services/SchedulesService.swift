@@ -218,12 +218,20 @@ public final class SchedulesService: BaseService, @unchecked Sendable {
         )
     }
 
+    /// A full replace. Each of these left unset is sent cleared, so the write
+    /// clears it on any server (SPEC §18, Explicit Clears): `summary` as `""`, `description` as `""`, `allDay` as `false`.
     public func replaceEntry(entryId: Int, req: ReplaceScheduleEntryRequest, requestOptions: RequestOptions = .init()) async throws -> ScheduleEntry {
+        // Explicit clears (SPEC §18): an unset `summary`, `description`, `all_day`
+        // is sent cleared, never left off the wire.
+        var body = req
+        if body.summary == nil { body.summary = "" }
+        if body.description == nil { body.description = "" }
+        if body.allDay == nil { body.allDay = false }
         return try await request(
             OperationInfo(service: "Schedules", operation: "ReplaceScheduleEntry", resourceType: "schedule_entry", isMutation: true, resourceId: entryId),
             method: "PUT",
             path: "/schedule_entries/\(entryId).json",
-            body: req,
+            body: body,
             retryConfig: Metadata.retryConfig(for: "ReplaceScheduleEntry"),
             requestOptions: requestOptions
         )
