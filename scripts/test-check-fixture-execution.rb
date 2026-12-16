@@ -242,8 +242,8 @@ expect_fail(failures, "a manifest missing a required key", out, status, "missing
 # --- case identity is [file, name], not name ---------------------------------
 
 # The same NAME in two different fixtures is two different cases. Three files
-# share "replace-omission-clears: sparse replace sends the request verbatim with
-# no GET" and two share the non-idempotent POST retry name, so a name-keyed
+# share "replace-omission-clears: sparse replace sends every unset clearable
+# field as cleared, with no GET" and two share the non-idempotent POST retry name, so a name-keyed
 # comparison would read "excluded by three runners in one file and the rest in
 # another" as excluded by all seven — a false failure on cases that all run. The
 # two halves must cover every runner, or a name-keyed comparison sees fewer than

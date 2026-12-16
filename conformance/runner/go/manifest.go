@@ -40,7 +40,7 @@ import (
 type ManifestExclusion struct {
 	// File is the fixture basename. Part of the identity because case names are
 	// NOT unique across files: "replace-omission-clears: sparse replace sends
-	// the request verbatim with no GET" appears in three fixtures and the
+	// every unset clearable field as cleared, with no GET" appears in three fixtures and the
 	// non-idempotent POST retry name in two. Keyed on name alone, a runner
 	// excluding one of those collapses entries — under-counting its own
 	// exclusions against the census, and making two different cases

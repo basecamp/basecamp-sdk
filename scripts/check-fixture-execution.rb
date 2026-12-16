@@ -104,8 +104,8 @@ def load_manifest(path)
   end
 
   # Keyed on [file, name], NOT name alone. Case names are not unique across
-  # fixtures — "replace-omission-clears: sparse replace sends the request
-  # verbatim with no GET" appears in three files and the non-idempotent POST
+  # fixtures — "replace-omission-clears: sparse replace sends every unset
+  # clearable field as cleared, with no GET" appears in three files and the non-idempotent POST
   # retry name in two — while names ARE unique within a file. Keyed on name
   # alone, a runner excluding one of those collapses two entries into one: its
   # own `executed + excluded` integrity check then fails spuriously, and two

@@ -290,8 +290,8 @@
     ]
   },
   {
-    "name": "replace-omission-clears: sparse replace sends the request verbatim with no GET",
-    "description": "Replace is the server-native verbatim PUT: exactly one request, no read-before-write, and any field omitted from the request is omitted from the body. BC3 clears what it does not receive, so this single request silently empties the content — that is the whole reason the raw path is named replace and kept separately covered (SPEC 18 rule 6). Neither title nor content is required: BC3 presence-validates neither, so a title-only body is a 200, not a 422.",
+    "name": "replace-omission-clears: sparse replace sends every unset clearable field as cleared, with no GET",
+    "description": "Replace is the full-replacement PUT: exactly one request, no read-before-write, and the field the caller leaves unset is sent as \"\" (the operation's explicitClears), so this single request empties the content on a server that clears what a body omits and on one that keeps it. That is the whole reason the raw path is named replace and kept separately covered (SPEC 18 rule 6). Neither title nor content is required: BC3 presence-validates neither, so a title-only body is a 200, not a 422.",
     "operation": "ReplaceDocument",
     "method": "PUT",
     "path": "/documents/{documentId}.json",
@@ -368,8 +368,9 @@
         "index": 0
       },
       {
-        "type": "requestBodyAbsent",
+        "type": "requestBody",
         "path": "content",
+        "expected": "",
         "index": 0
       },
       {
