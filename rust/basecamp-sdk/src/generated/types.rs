@@ -1424,13 +1424,72 @@ pub type CreateAnswerResponseContent = QuestionAnswer;
 /// A raw byte payload, sent as the request body.
 pub type CreateAttachmentInputPayload = Vec<u8>;
 
-/// The `CreateAttachmentResponseContent` shape of the Basecamp API.
+/// The uploaded attachment. Only `attachable_sgid` is sure to be sent: Basecamp
+/// sent nothing else from the API host before BC3 #15097, so the rest are
+/// optional.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct CreateAttachmentResponseContent {
-    /// `attachable_sgid`.
+    /// Signed global ID for embedding the file in rich text.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub attachable_sgid: Option<String>,
+    /// The attachment's id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<i64>,
+    /// Signed global ID for embedding the file in rich text. Same value as
+    /// `attachable_sgid`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sgid: Option<String>,
+    /// URL to poll for whether the preview is still being made.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status_url: Option<String>,
+    /// The caption written under the file. Null on a new upload, which has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub caption: Option<String>,
+    /// Size of the file in bytes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub byte_size: Option<i64>,
+    /// `content_type`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub content_type: Option<String>,
+    /// Pixel width. Null when Basecamp doesn't know it, and may be float-spelled
+    /// (`1024.0`); see `RichTextAttachment.width`.
+    #[serde(
+        default,
+        deserialize_with = "crate::types::flex_int::deserialize",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub width: Option<i32>,
+    /// Pixel height. Null when Basecamp doesn't know it; see `width`.
+    #[serde(
+        default,
+        deserialize_with = "crate::types::flex_int::deserialize",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub height: Option<i32>,
+    /// Basecamp's storage key for the file, the one its preview and download URLs
+    /// are built from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
+    /// `filename`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub filename: Option<String>,
+    /// URL of the uploaded file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub download_url: Option<AuthRoutableUrl>,
+    /// Whether Basecamp shows the file as a preview image.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previewable: Option<bool>,
+    /// True while Basecamp is still making the preview, so the preview and
+    /// thumbnail URLs may not show the file yet. Absent otherwise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub processing_preview: Option<bool>,
+    /// URL of a full-size preview image of the file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preview_url: Option<String>,
+    /// URL of a thumbnail image of the file, sized for a card.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thumbnail_url: Option<String>,
 }
 
 /// `CreateBookmarkResponseContent`.
@@ -9742,6 +9801,23 @@ impl SetClientVisibilityRequestContent {
 
 /// `SetClientVisibilityResponseContent`.
 pub type SetClientVisibilityResponseContent = Recording;
+
+/// The `SnoozeMyNotificationsRequestContent` shape of the Basecamp API.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SnoozeMyNotificationsRequestContent {
+    /// How long to snooze for, in seconds.
+    pub duration: i32,
+}
+
+impl SnoozeMyNotificationsRequestContent {
+    /// Builds the request from its required members, in declaration order.
+    pub fn new(duration: i32) -> Self {
+        Self { duration }
+    }
+}
+
+/// `SnoozeMyNotificationsResponseContent`.
+pub type SnoozeMyNotificationsResponseContent = NotificationSettings;
 
 /// `SpotlightRecordingResponseContent`.
 pub type SpotlightRecordingResponseContent = Recording;

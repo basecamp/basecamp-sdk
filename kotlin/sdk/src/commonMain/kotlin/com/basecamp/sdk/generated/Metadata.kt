@@ -295,6 +295,7 @@ object Metadata {
         "SetCardColumnColor" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
         "SetCardStepCompletion" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
         "SetClientVisibility" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
+        "SnoozeMyNotifications" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
         "SpotlightRecording" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
         "StarBucket" to OperationConfig(true, RetryConfig(3, 1000L, "exponential", setOf(429, 503))),
         "Subscribe" to OperationConfig(true, RetryConfig(2, 1000L, "exponential", setOf(429, 503))),

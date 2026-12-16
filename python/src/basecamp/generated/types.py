@@ -738,6 +738,21 @@ class CopyRecordingRequestContent(TypedDict):
 
 class CreateAttachmentResponseContent(TypedDict):
     attachable_sgid: NotRequired[str]
+    byte_size: NotRequired[int]
+    caption: NotRequired[Optional[str]]
+    content_type: NotRequired[str]
+    download_url: NotRequired[str]
+    filename: NotRequired[str]
+    height: NotRequired[Optional[int | float]]
+    id: NotRequired[int]
+    key: NotRequired[str]
+    preview_url: NotRequired[str]
+    previewable: NotRequired[bool]
+    processing_preview: NotRequired[bool]
+    sgid: NotRequired[str]
+    status_url: NotRequired[str]
+    thumbnail_url: NotRequired[str]
+    width: NotRequired[Optional[int | float]]
 
 
 class CreateBubbleUpRequestContent(TypedDict):
@@ -2598,6 +2613,10 @@ class SetCardStepCompletionRequestContent(TypedDict):
 
 class SetClientVisibilityRequestContent(TypedDict):
     visible_to_clients: bool
+
+
+class SnoozeMyNotificationsRequestContent(TypedDict):
+    duration: int
 
 
 class StorageLimitErrorResponseContent(TypedDict):

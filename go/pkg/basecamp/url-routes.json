@@ -1824,6 +1824,19 @@
       }
     },
     {
+      "pattern": "/{accountId}/my/notifications/snooze",
+      "resource": "MyNotifications",
+      "operations": {
+        "PUT": "SnoozeMyNotifications"
+      },
+      "params": {
+        "accountId": {
+          "role": "account",
+          "type": "string"
+        }
+      }
+    },
+    {
       "pattern": "/{accountId}/my/preferences",
       "resource": "People",
       "operations": {

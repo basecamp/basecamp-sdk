@@ -793,6 +793,7 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Models/MarkAsReadRequest.swift", "Generated/Models/NotificationSettings.swift",
             "Generated/Models/NotificationSettingsState.swift",
             "Generated/Models/PreviewableAttachment.swift",
+            "Generated/Models/SnoozeMyNotificationsRequest.swift",
             "Generated/Models/UpdateMyNotificationSettingsRequest.swift",
             "Generated/Services/MyNotificationsService.swift",
         ],
