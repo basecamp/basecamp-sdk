@@ -63,12 +63,14 @@ func optionalRequestDate(field, s string) (*types.Date, error) {
 // DELETE conformance case).
 //
 // This is the marshaling seam of the SPEC §18 rule 1 carve-out, and its
-// client list is deliberately short. Exactly three methods remain on
+// client list is deliberately short. Exactly four methods remain on
 // hand-marshaled maps (#653):
 //
 //   - CardsService.UpdateVerbatim  ("due_on": "" clear)
 //   - CardStepsService.Update      ("due_on": "" clear)
 //   - MessagesService.Update       ("category_id": "" clear)
+//   - TodosService replaceTodo     ("due_on"/"starts_on": "" clears, the
+//     explicit clears behind Replace, Update and Edit; explicitTodoClears)
 //
 // Each sends an explicit clear spelled with "" that its generated member
 // cannot produce: a *types.Date has three spellings — absent (nil pointer),

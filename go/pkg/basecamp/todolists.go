@@ -629,13 +629,12 @@ func (s *TodolistsService) Edit(ctx context.Context, todolistID int64, fn func(*
 	return s.replaceTodolist(ctx, todolistID, fields.fullBody)
 }
 
-// Replace sends the request verbatim as the todolist's new complete
-// representation — the server's native PUT semantics. No GET is issued, and
-// any field omitted from the request is cleared server-side (a missing
-// description clears it). BC3's TodolistsController#update rebuilds the
-// recordable from only the permitted params, so omission is destructive by
-// design. Name is required. Use Update or Edit to preserve unspecified
-// fields.
+// Replace sends the request as the todolist's new complete representation.
+// No GET is issued, and every field the request leaves unset is cleared: an
+// empty Description goes on the wire as "" (SPEC §18, Explicit Clears), so the
+// clear holds whether or not the server clears what a body omits. TrackTodolist
+// is a directive, sent only when set. Name is required. Use Update or Edit to
+// preserve unspecified fields.
 // Returns the updated todolist.
 func (s *TodolistsService) Replace(ctx context.Context, todolistID int64, req *ReplaceTodolistRequest) (*Todolist, error) {
 	return s.replaceTodolist(ctx, todolistID, func() (generated.UpdateTodolistOrGroupJSONRequestBody, error) {
@@ -702,6 +701,14 @@ func replaceTodolistOrGroup(ctx context.Context, client *AccountClient, op Opera
 	body, err := buildBody()
 	if err != nil {
 		return generated.Todolist{}, err
+	}
+	// The one field this write clears is cleared explicitly when unset (SPEC
+	// §18, Explicit Clears): "" rather than omission, so the replace holds on
+	// a server that keeps what a body omits. BC3 stores the "" exactly as it
+	// stores omission. Here rather than in each Replace, so the group write
+	// through the same route gets it too.
+	if body.Description == nil {
+		body.Description = Ptr("")
 	}
 
 	resp, err := client.parent.gen.UpdateTodolistOrGroupWithResponse(ctx, client.accountID, id, body)

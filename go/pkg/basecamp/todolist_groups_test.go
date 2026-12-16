@@ -487,8 +487,9 @@ func TestTodolistGroupsService_ReplaceSendsSparseVerbatim(t *testing.T) {
 	if len(*reqs) != 1 || (*reqs)[0].method != "PUT" {
 		t.Fatalf("expected exactly one PUT and no GET, got %+v", *reqs)
 	}
-	if _, ok := (*reqs)[0].body["description"]; ok {
-		t.Errorf("expected description omitted from a sparse replace, got %v", (*reqs)[0].body["description"])
+	// The unset description is sent as "" (SPEC §18, Explicit Clears).
+	if got, ok := (*reqs)[0].body["description"]; !ok || got != "" {
+		t.Errorf("expected description sent as \"\" in a sparse replace, got %v (sent %v)", got, ok)
 	}
 
 	if len(recorder.opStartCalls) != 1 ||

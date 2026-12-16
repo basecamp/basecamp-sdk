@@ -1323,7 +1323,7 @@ func TestSchedulesService_ReplaceEntryIsExactlyOneRequest(t *testing.T) {
 		t.Errorf("expected ID 1069479400, got %d", entry.ID)
 	}
 
-	// No GET: replace is the server-native verbatim PUT.
+	// No GET: replace is a single PUT.
 	if len(*reqs) != 1 || (*reqs)[0].method != http.MethodPut {
 		t.Fatalf("expected exactly one PUT, got %+v", *reqs)
 	}
@@ -1334,13 +1334,20 @@ func TestSchedulesService_ReplaceEntryIsExactlyOneRequest(t *testing.T) {
 	// Unaddressed carve-outs must not appear at all. A compactor that emitted
 	// null, or a default that emitted [] or false, would clear the value BC3 is
 	// holding for us.
-	for _, key := range []string{"participant_ids", "url", "highlighted", "description", "all_day", "notify"} {
+	for _, key := range []string{"participant_ids", "url", "highlighted", "notify"} {
 		if value, ok := body[key]; ok {
 			t.Errorf("expected %q omitted from a sparse replace, got %v", key, value)
 		}
 	}
-	if len(body) != 3 {
-		t.Errorf("expected exactly {summary, starts_at, ends_at}, got %v", body)
+	// The unset replaced fields go as their clears (SPEC §18, Explicit Clears).
+	if got, ok := body["description"]; !ok || got != "" {
+		t.Errorf("expected description sent as \"\", got %v (sent %v)", got, ok)
+	}
+	if got, ok := body["all_day"]; !ok || got != false {
+		t.Errorf("expected all_day sent as false, got %v (sent %v)", got, ok)
+	}
+	if len(body) != 5 {
+		t.Errorf("expected exactly {summary, starts_at, ends_at, description, all_day}, got %v", body)
 	}
 
 	if len(recorder.opStartCalls) != 1 ||

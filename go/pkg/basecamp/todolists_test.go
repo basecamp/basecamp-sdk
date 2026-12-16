@@ -706,8 +706,12 @@ func TestTodolistsService_ReplaceSendsSparseVerbatim(t *testing.T) {
 	if body["name"] != "The whole new list" {
 		t.Errorf("expected name 'The whole new list', got %v", body["name"])
 	}
-	if _, ok := body["description"]; ok {
-		t.Errorf("expected description omitted from a sparse replace, got %v", body["description"])
+	// The unset description is sent as "" (SPEC §18, Explicit Clears).
+	if got, ok := body["description"]; !ok || got != "" {
+		t.Errorf("expected description sent as \"\" in a sparse replace, got %v (sent %v)", got, ok)
+	}
+	if _, ok := body["track_todolist"]; ok {
+		t.Errorf("expected track_todolist omitted from a sparse replace, got %v", body["track_todolist"])
 	}
 
 	if len(recorder.opStartCalls) != 1 ||

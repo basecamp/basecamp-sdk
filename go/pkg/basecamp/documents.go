@@ -294,9 +294,10 @@ func (s *DocumentsService) Edit(ctx context.Context, documentID int64, fn func(*
 	return s.replaceDocument(ctx, documentID, fields.fullBody)
 }
 
-// Replace overwrites a document with the given representation verbatim: one
-// PUT, no read-before-write. Every writable field the request omits is omitted
-// from the body, and the server clears it.
+// Replace overwrites a document with the given representation: one PUT, no
+// read-before-write. A writable field the request leaves nil is sent as ""
+// (the operation's explicitClears), so it is cleared whether or not the server
+// clears what a body omits; BC3 stores the "" exactly as it stores omission.
 //
 // Sharp by construction. Use Update or Edit to preserve the fields the call
 // does not name.
@@ -315,6 +316,15 @@ func (s *DocumentsService) Replace(ctx context.Context, documentID int64, req *R
 			// carries no document object at all and is a 400. Refuse it here
 			// rather than spend a round-trip discovering that.
 			return generated.ReplaceDocumentJSONRequestBody{}, ErrUsage("replace request must set title or content; a body naming neither is rejected by the server with a 400")
+		}
+		// Clear explicitly what the caller left unset (SPEC §18, Explicit
+		// Clears). Only after the refusal above: a body naming neither field
+		// is the server's 400, never a request to clear both.
+		if body.Title == nil {
+			body.Title = Ptr("")
+		}
+		if body.Content == nil {
+			body.Content = Ptr("")
 		}
 		return body, nil
 	})

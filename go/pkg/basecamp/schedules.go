@@ -559,9 +559,9 @@ type UpdateScheduleEntryRequest struct {
 // cannot succeed. ReplaceEntry refuses that locally rather than spending a
 // round-trip to learn it.
 type ReplaceScheduleEntryRequest struct {
-	// Summary is the event title. Nil omits it and the server clears it; the
-	// entry then reads back as "Untitled" (Schedule::Entry#summary falls back
-	// when blank).
+	// Summary is the event title. Nil sends "", which clears it; the entry
+	// then reads back as "Untitled" (Schedule::Entry#summary falls back when
+	// blank).
 	Summary *string `json:"summary,omitempty"`
 	// StartsAt is the event start (required). Send a bare date
 	// ("2026-06-01") for an all-day entry and a timestamp otherwise; the value
@@ -569,13 +569,14 @@ type ReplaceScheduleEntryRequest struct {
 	StartsAt *string `json:"starts_at,omitempty"`
 	// EndsAt is the event end (required). Same date-or-timestamp rule.
 	EndsAt *string `json:"ends_at,omitempty"`
-	// Description is the event details in HTML. Nil omits it and the server
-	// clears it; a pointer to "" clears it explicitly.
+	// Description is the event details in HTML. Nil and a pointer to "" both
+	// send "", which clears it.
 	Description *string `json:"description,omitempty"`
-	// AllDay reports whether the entry occupies whole days. Nil omits it, and
-	// because the column is NOT NULL DEFAULT false the server RESETS it —
-	// silently converting an all-day entry into a midnight-to-midnight timed
-	// one. UpdateEntry and EditEntry resend it for exactly this reason.
+	// AllDay reports whether the entry occupies whole days. Nil sends false,
+	// the column's default, which is what the server stored for an omitted
+	// all_day — so a nil AllDay converts an all-day entry into a
+	// midnight-to-midnight timed one. UpdateEntry and EditEntry resend it for
+	// exactly this reason.
 	AllDay *bool `json:"all_day,omitempty"`
 	// ParticipantIDs replaces the entry's participants. Nil omits the key and
 	// BC3 preserves the current participants; a pointer to an empty slice
@@ -594,7 +595,11 @@ type ReplaceScheduleEntryRequest struct {
 	Highlighted *bool `json:"highlighted,omitempty"`
 }
 
-// body renders the verbatim request, sending exactly the members the caller set.
+// body renders the request: the members the caller set, and an explicit clear
+// for each replaced field left nil (SPEC §18, Explicit Clears) — Summary and
+// Description as "", AllDay as false — so the replace holds on a server that
+// keeps what a body omits. BC3 stores each exactly as it stores omission. The
+// carve-outs and Notify stay off the wire unless set.
 func (r *ReplaceScheduleEntryRequest) body() (generated.ReplaceScheduleEntryJSONRequestBody, error) {
 	if r.StartsAt == nil || r.EndsAt == nil {
 		return generated.ReplaceScheduleEntryJSONRequestBody{}, ErrUsage("replace request must set starts_at and ends_at; the server rebuilds the entry from the body and neither column accepts a missing value")
@@ -609,6 +614,15 @@ func (r *ReplaceScheduleEntryRequest) body() (generated.ReplaceScheduleEntryJSON
 		Notify:      r.Notify,
 		Url:         r.URL,
 		Highlighted: r.Highlighted,
+	}
+	if body.Summary == nil {
+		body.Summary = Ptr("")
+	}
+	if body.Description == nil {
+		body.Description = Ptr("")
+	}
+	if body.AllDay == nil {
+		body.AllDay = Ptr(false)
 	}
 	if r.ParticipantIDs != nil {
 		ids := nonNilIDs(*r.ParticipantIDs)
@@ -1388,10 +1402,12 @@ func refuseAnotherEntrysRead(entryID int64, current *ScheduleEntry) error {
 	return nil
 }
 
-// ReplaceEntry overwrites a schedule entry with the given representation
-// verbatim: one PUT, no read-before-write. Every writable field the request
-// omits is omitted from the body, and the server clears it — except
-// participant_ids, url and highlighted, which BC3 preserves on omission.
+// ReplaceEntry overwrites a schedule entry with the given representation: one
+// PUT, no read-before-write. Every replaced field the request leaves nil is
+// sent cleared (summary and description "", all_day false), so it is cleared
+// whether or not the server clears what a body omits — except participant_ids,
+// url and highlighted, which stay off the wire unless set, and which BC3
+// preserves on omission.
 //
 // Sharp by construction. Use UpdateEntry or EditEntry to preserve the fields the
 // call does not name.

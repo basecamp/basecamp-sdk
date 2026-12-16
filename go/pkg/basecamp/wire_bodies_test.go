@@ -60,18 +60,50 @@ func TestTodosReplaceBodyBytes(t *testing.T) {
 			want: `{"assignee_ids":[1,2],"completion_subscriber_ids":[3],"content":"Ship it","description":"Do the thing","due_on":"2025-04-01","notify":true,"starts_on":"2025-03-01"}`,
 		},
 		{
-			// Replace: every optional branch omitted.
+			// Replace: every optional branch unset. Each clearable field goes on
+			// the wire as its clear (SPEC §18, Explicit Clears); notify and the
+			// repetition schedule stay off it.
 			name: "replace minimal",
 			call: func(svc *TodosService) error {
 				_, err := svc.Replace(context.Background(), 42, &ReplaceTodoRequest{Content: "Ship it"})
 				return err
 			},
-			want: `{"content":"Ship it"}`,
+			want: `{"assignee_ids":[],"completion_subscriber_ids":[],"content":"Ship it","description":"","due_on":"","starts_on":""}`,
 		},
 		{
-			// Edit clearing everything: fullBody must send description "" and
-			// both ID lists as explicit [] (clears survive the PUT), and omit
-			// the empty dates and false notify.
+			// Replace naming only a start date: the unset due date is sent as
+			// the start date, which BC3 stores for the omission (Todo#starts_on=
+			// fills a blank due date); an explicit "" would clear both.
+			name: "replace start date only",
+			call: func(svc *TodosService) error {
+				_, err := svc.Replace(context.Background(), 42, &ReplaceTodoRequest{Content: "Ship it", StartsOn: "2025-03-01"})
+				return err
+			},
+			want: `{"assignee_ids":[],"completion_subscriber_ids":[],"content":"Ship it","description":"","due_on":"2025-03-01","starts_on":"2025-03-01"}`,
+		},
+		{
+			// Replace naming only a due date: the start date is cleared.
+			name: "replace due date only",
+			call: func(svc *TodosService) error {
+				_, err := svc.Replace(context.Background(), 42, &ReplaceTodoRequest{Content: "Ship it", DueOn: "2025-04-01"})
+				return err
+			},
+			want: `{"assignee_ids":[],"completion_subscriber_ids":[],"content":"Ship it","description":"","due_on":"2025-04-01","starts_on":""}`,
+		},
+		{
+			// The re-marshal behind the date clears keeps an id beyond 2^53
+			// exact: it is never decoded into a float.
+			name: "replace keeps large ids exact",
+			call: func(svc *TodosService) error {
+				_, err := svc.Replace(context.Background(), 42, &ReplaceTodoRequest{Content: "Ship it", AssigneeIDs: []int64{9007199254740993}})
+				return err
+			},
+			want: `{"assignee_ids":[9007199254740993],"completion_subscriber_ids":[],"content":"Ship it","description":"","due_on":"","starts_on":""}`,
+		},
+		{
+			// Edit clearing everything: description and both dates go as "" and
+			// both ID lists as explicit [] (clears survive the PUT); false notify
+			// stays off the wire.
 			name: "edit clear all",
 			call: func(svc *TodosService) error {
 				_, err := svc.Edit(context.Background(), 42, func(f *TodoFields) error {
@@ -86,7 +118,7 @@ func TestTodosReplaceBodyBytes(t *testing.T) {
 				})
 				return err
 			},
-			want: `{"assignee_ids":[],"completion_subscriber_ids":[],"content":"Keep","description":""}`,
+			want: `{"assignee_ids":[],"completion_subscriber_ids":[],"content":"Keep","description":"","due_on":"","starts_on":""}`,
 		},
 		{
 			// Edit setting the date/notify branches of fullBody.
@@ -137,7 +169,7 @@ func TestDocumentsReplaceBodyBytes(t *testing.T) {
 				_, err := svc.Replace(context.Background(), 7, &ReplaceDocumentRequest{Title: &title})
 				return err
 			},
-			want: `{"title":"T2"}`,
+			want: `{"content":"","title":"T2"}`,
 		},
 		{
 			name: "replace content only",
@@ -146,7 +178,7 @@ func TestDocumentsReplaceBodyBytes(t *testing.T) {
 				_, err := svc.Replace(context.Background(), 7, &ReplaceDocumentRequest{Content: &content})
 				return err
 			},
-			want: `{"content":"New words"}`,
+			want: `{"content":"New words","title":""}`,
 		},
 		{
 			// Edit clearing content: fullBody always sends both fields,
@@ -207,7 +239,9 @@ func TestSchedulesReplaceEntryBodyBytes(t *testing.T) {
 				})
 				return err
 			},
-			want: `{"ends_at":"2026-06-02","starts_at":"2026-06-01"}`,
+			// The replaced fields go as their clears; the carve-outs and notify
+			// stay off the wire.
+			want: `{"all_day":false,"description":"","ends_at":"2026-06-02","starts_at":"2026-06-01","summary":""}`,
 		},
 		{
 			// Every optional branch of the sharp builder set, including a
@@ -243,7 +277,7 @@ func TestSchedulesReplaceEntryBodyBytes(t *testing.T) {
 				})
 				return err
 			},
-			want: `{"ends_at":"2026-06-02","participant_ids":[],"starts_at":"2026-06-01"}`,
+			want: `{"all_day":false,"description":"","ends_at":"2026-06-02","participant_ids":[],"starts_at":"2026-06-01","summary":""}`,
 		},
 		{
 			// EditEntry: fullBody sends the five full-state fields always,
@@ -295,7 +329,7 @@ func TestTodolistsReplaceBodyBytes(t *testing.T) {
 				_, err := svc.Replace(context.Background(), 3, &ReplaceTodolistRequest{Name: "L"})
 				return err
 			},
-			want: `{"name":"L"}`,
+			want: `{"description":"","name":"L"}`,
 		},
 		{
 			name: "replace with description",
