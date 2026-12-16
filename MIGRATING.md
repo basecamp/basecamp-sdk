@@ -66,6 +66,8 @@ The `go/pkg/basecamp/otel` hooks record the same projection as `SlogHooks`:
 You still have the error and the full URL: the call returns the error, and a
 hook of your own receives it, and `RequestInfo.URL`, unchanged.
 
+# v0.55.0
+
 ### Turning notifications on and off, and replying from a push notification
 
 New in every SDK, and additive.
