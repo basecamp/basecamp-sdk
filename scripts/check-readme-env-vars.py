@@ -31,6 +31,14 @@ The inventory is the source of truth. A new real read is supposed to fail
 here until someone adds the pair and its needle; that is the cost of keeping
 the gate small enough to trust. Moving the check into each SDK's own test
 suite (Option 2 in #611) is deliberately out of scope for this change.
+
+Limitation to know about: this gate does not scan source for *new* reads.
+The read sites above are exact-match needles pinned to the current
+inventory, so an SDK that starts reading an environment variable it never
+read before passes `make check` silently until a contributor adds the
+(variable, SDK) pair and its needle to the inventory by hand. If you add an
+environment read in an SDK, update the inventory in this script and the
+SDK's README table in the same change.
 """
 
 from __future__ import annotations
