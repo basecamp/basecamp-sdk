@@ -741,16 +741,18 @@ private struct Suite {
     }
 
     func pageWalkTag() async -> [String] {
+        // Fresh per run, as the SDK's are: a store may remember the ids it finished.
+        let run = UUID().uuidString
         var failures: [String] = []
         let changing = "/page-walk/changing/tag"
         let steady = "/page-walk/steady/tag"
-        if let failure = await fetch(changing, PageWalk(id: "conformance-a", page: 1)) { return [failure] }
+        if let failure = await fetch(changing, PageWalk(id: "conformance-a-\(run)", page: 1)) { return [failure] }
         switch await cached(changing) {
         case .miss, .hit(_, nil):
             // No store, or a store that keeps no tags: correct, and
             // observePages shows the first page alone from it.
             return []
-        case .hit(_, let tag?) where tag != "conformance-a/1":
+        case .hit(_, let tag?) where tag != "conformance-a-\(run)/1":
             failures.append("a cache-only read of an entry walk conformance-a stored came back tagged \(tag), not conformance-a/1")
         case .other(let what):
             return ["the cache-only read \(what)"]
@@ -761,10 +763,10 @@ private struct Suite {
         if case .hit(_, let tag?) = await cached(changing) {
             failures.append("after a 200 to a request carrying no walk, the entry still came back tagged \(tag); a write outside a walk stores no tag")
         }
-        if let failure = await fetch(steady, PageWalk(id: "conformance-a", page: 1)) { return failures + [failure] }
-        if let failure = await fetch(steady, PageWalk(id: "conformance-b", page: 2)) { return failures + [failure] }
+        if let failure = await fetch(steady, PageWalk(id: "conformance-a-\(run)", page: 1)) { return failures + [failure] }
+        if let failure = await fetch(steady, PageWalk(id: "conformance-b-\(run)", page: 2)) { return failures + [failure] }
         switch await cached(steady) {
-        case .hit(_, "conformance-b/2"), .miss:
+        case .hit(_, "conformance-b-\(run)/2"), .miss:
             break
         case .hit(_, let tag):
             failures.append("after walk conformance-b revalidated an unchanged entry, it came back tagged \(tag ?? "none"), not conformance-b/2: a 304 under a walk retags the entry though nothing else changed")
@@ -776,6 +778,7 @@ private struct Suite {
 
     func pageWalkStaging() async -> [String] {
         guard let staging = executor as? any PageWalkStaging else { return [] }
+        let run = UUID().uuidString
         var failures: [String] = []
         let path = "/page-walk/changing/staging"
         if let failure = await fetch(path) { return [failure] }
@@ -797,34 +800,34 @@ private struct Suite {
                 failures.append("\(when): the cache-only read \(what)")
             }
         }
-        await staging.beginWalk("conformance-held")
-        if let failure = await fetch(path, PageWalk(id: "conformance-held", page: 1)) { return failures + [failure] }
+        await staging.beginWalk("conformance-held-\(run)")
+        if let failure = await fetch(path, PageWalk(id: "conformance-held-\(run)", page: 1)) { return failures + [failure] }
         await expect(first, tag: nil, "while walk conformance-held was begun and unfinished")
-        await staging.finishWalk("conformance-held", commit: false)
+        await staging.finishWalk("conformance-held-\(run)", commit: false)
         await expect(first, tag: nil, "after walk conformance-held was abandoned")
 
-        await staging.beginWalk("conformance-commit")
-        if let failure = await fetch(path, PageWalk(id: "conformance-commit", page: 1)) { return failures + [failure] }
-        await staging.finishWalk("conformance-commit", commit: true)
-        await expect(first + 2, tag: "conformance-commit/1", "after walk conformance-commit committed")
+        await staging.beginWalk("conformance-commit-\(run)")
+        if let failure = await fetch(path, PageWalk(id: "conformance-commit-\(run)", page: 1)) { return failures + [failure] }
+        await staging.finishWalk("conformance-commit-\(run)", commit: true)
+        await expect(first + 2, tag: "conformance-commit-\(run)/1", "after walk conformance-commit committed")
 
-        await staging.beginWalk("conformance-earlier")
-        await staging.beginWalk("conformance-later")
-        if let failure = await fetch(path, PageWalk(id: "conformance-earlier", page: 1)) { return failures + [failure] }
-        if let failure = await fetch(path, PageWalk(id: "conformance-later", page: 1)) { return failures + [failure] }
-        await staging.finishWalk("conformance-later", commit: true)
-        await staging.finishWalk("conformance-earlier", commit: true)
-        await expect(first + 4, tag: "conformance-later/1",
+        await staging.beginWalk("conformance-earlier-\(run)")
+        await staging.beginWalk("conformance-later-\(run)")
+        if let failure = await fetch(path, PageWalk(id: "conformance-earlier-\(run)", page: 1)) { return failures + [failure] }
+        if let failure = await fetch(path, PageWalk(id: "conformance-later-\(run)", page: 1)) { return failures + [failure] }
+        await staging.finishWalk("conformance-later-\(run)", commit: true)
+        await staging.finishWalk("conformance-earlier-\(run)", commit: true)
+        await expect(first + 4, tag: "conformance-later-\(run)/1",
                      "after two overlapping walks committed in the opposite order to their begins (the later-begun one's list stands)")
 
         let gone = "/page-walk/changing/gone"
         if let failure = await fetch(gone) { return failures + [failure] }
-        await staging.beginWalk("conformance-refused")
-        if let failure = await fetch(gone, PageWalk(id: "conformance-refused", page: 1)) { return failures + [failure] }
+        await staging.beginWalk("conformance-refused-\(run)")
+        if let failure = await fetch(gone, PageWalk(id: "conformance-refused-\(run)", page: 1)) { return failures + [failure] }
         state.markGone(gone)
         if let failure = await fetch(gone) { return failures + [failure] }
         let removed = await cached(gone) == .miss
-        await staging.finishWalk("conformance-refused", commit: true)
+        await staging.finishWalk("conformance-refused-\(run)", commit: true)
         if removed, await cached(gone) != .miss {
             failures.append("a walk that stored an entry before a 404 removed it brought it back when it committed: a removal is never held, and drops that URL from every held walk")
         }

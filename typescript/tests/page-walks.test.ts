@@ -378,6 +378,37 @@ describe("the SDK store stages walks", () => {
     ).resolves.toMatchObject({ items: [{ id: 2 }] });
   });
 
+  it("a 304 that lands after its entry was removed is not brought back by the walk's commit", async () => {
+    const origin = new ListOrigin();
+    origin.pages = [[1]];
+    const client = createBasecampClient({
+      accountId: "999",
+      accessToken: "tok",
+      baseUrl: API,
+      enableRetry: false,
+      enableCache: true,
+      fetch: async (input) => {
+        const request = input as Request;
+        const answer = await origin.answer(request.url);
+        const matches = answer.ok && request.headers.get("If-None-Match") === answer.headers.get("ETag");
+        return matches ? new Response(null, { status: 304, headers: answer.headers }) : answer;
+      },
+    });
+    await collect(pagesOf(client));
+
+    origin.holding.add(1);
+    const walk = collect(pagesOf(client));
+    await until(() => origin.held.length === 1, "page 1 requested");
+    origin.gone.add(1);
+    await expect(client.projects.listPage()).rejects.toMatchObject({ code: "not_found" });
+    origin.held[0]!.release();
+    expect((await walk).emitted.at(-1)?.source).toBe("network");
+
+    await expect(
+      client.projects.listPage(undefined, { values: { [CACHE_POLICY]: "cache-only" } }),
+    ).rejects.toMatchObject({ code: "cache_miss" });
+  });
+
   it("a walk's page answered 304 is retagged, though nothing else changed", async () => {
     const origin = new ListOrigin();
     origin.pages = [[1], [2]];

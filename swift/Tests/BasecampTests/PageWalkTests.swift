@@ -474,6 +474,20 @@ final class PageWalkTests: XCTestCase {
         XCTAssertEqual(cache.entry(for: "k")?.walkTag, "elsewhere/2")
     }
 
+    func testA304LandingAfterARemovalIsNotHeld() async throws {
+        let cache = ETagCache()
+        cache.store(url: "k", data: entry("a"), etag: "e")
+        let snapshot = try XCTUnwrap(cache.entry(for: "k"))
+        await cache.beginWalk("w")
+        cache.remove("k")  // another read's 404, while the walk's request was out
+        _ = cache.revalidate(
+            url: "k", snapshot: snapshot, etag: "e", headerNames: [], walk: PageWalk(id: "w", page: 1),
+            notModifiedValue: { _ in nil })
+        await cache.finishWalk("w", commit: true)
+
+        XCTAssertNil(cache.entry(for: "k"))
+    }
+
     func testAWalkThatOutgrowsTheStoreIsForgotten() async {
         let cache = ETagCache(maxEntries: 2)
         cache.store(url: "k1", data: entry("old"), etag: "e")
@@ -657,6 +671,8 @@ final class PageWalkConformanceTests: XCTestCase {
         let executor = DefaultExecutor(
             auth: BearerAuth(tokenProvider: StaticTokenProvider("conformance-token")), userAgent: "conformance",
             config: BasecampConfig(enableCache: true))
+        await check(executor, "page-walk-staging")
+        // Again on the same executor: the suite's walk ids are fresh per run.
         await check(executor, "page-walk-staging")
     }
 

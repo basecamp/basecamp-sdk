@@ -1498,9 +1498,11 @@ function createETagStore(credentialHeaders: ReadonlySet<string>): ETagStore {
       // back untagged (SPEC §13 "Page walks").
       const changed = etag !== entry.etag || link !== entry.link || totalCount !== entry.totalCount || finalUrl !== entry.url;
       // A held walk keeps its page whatever was stored meanwhile (its commit
-      // settles which stands); any other 304 is stored only over the entry it
+      // settles which stands), unless the entry was removed: that is what the
+      // server refused. Any other 304 is stored only over the entry it
       // revalidated, never over a newer one.
-      if ((walk && held.has(walk.id)) || (cache.get(key) === entry && (changed || walk))) {
+      const live = cache.get(key);
+      if (live && ((walk && held.has(walk.id)) || (live === entry && (changed || walk)))) {
         write(key, { ...entry, etag, link, totalCount, url: finalUrl }, walk);
       }
       return stored(entry, response);

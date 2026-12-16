@@ -194,7 +194,10 @@ package final class ETagCache: PageWalkStaging {
             Entry(etag: resolvedETag, data: snapshot.data, headers: headers, url: resolvedURL)
         }
         lock.withLock {
-            if !holds(walk, url, merged), merged != snapshot, entries[url] == snapshot {
+            // A removal since the request went out stands: the snapshot is what
+            // the server refused, so no walk holds it and nothing stores it.
+            guard let stored = entries[url] else { return }
+            if !holds(walk, url, merged), merged != snapshot, stored == snapshot {
                 entries[url] = merged
             }
         }
