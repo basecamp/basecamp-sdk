@@ -1498,10 +1498,15 @@ client := basecamp.NewClient(cfg, token, basecamp.WithHooks(hooks))
 Output:
 ```
 level=DEBUG msg="basecamp operation start" service=Todos operation=Complete resource_type=todo is_mutation=true
-level=DEBUG msg="basecamp request start" method=POST url=https://3.basecampapi.com/123/todos/789/completion.json attempt=1
+level=DEBUG msg="basecamp request start" method=POST url=https://3.basecampapi.com/*/todos/*/completion.json attempt=1
 level=DEBUG msg="basecamp request complete" method=POST url=... duration=145ms status=204 from_cache=false
 level=DEBUG msg="basecamp operation complete" service=Todos operation=Complete duration=147ms
 ```
+
+A URL prints as its route: a path segment that isn't a literal of some API
+route prints as `*`, and the query is dropped. A failure logs the error's type
+(`error_type`), and its kind, code and status where it has them, never its text.
+A hook of your own receives the URL and the error unchanged.
 
 ### OpenTelemetry Integration
 

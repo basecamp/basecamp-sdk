@@ -1071,7 +1071,15 @@ func (c *Client) doRequestURL(ctx context.Context, method, url string, body any)
 			break
 		}
 
-		c.logger.Debug("retrying request", "attempt", attempt, "maxRetries", maxAttempts, "delay", delay, "error", lastErr)
+		// The line carries the route and the error's type, kind, code and
+		// status, never the error's text or the URL's own values (errorAttrs).
+		if c.logger.Enabled(ctx, slog.LevelDebug) {
+			args := []any{"attempt", attempt, "maxRetries", maxAttempts, "delay", delay, "url", logURL(url)}
+			for _, attr := range errorAttrs(lastErr, 0) {
+				args = append(args, attr)
+			}
+			c.logger.Debug("retrying request", args...)
+		}
 
 		// Notify hooks about the retry
 		info := RequestInfo{Method: method, URL: url, Attempt: attempt}
@@ -1183,7 +1191,7 @@ func (c *Client) singleRequest(ctx context.Context, method, url string, body any
 			}, nil
 		}
 
-		c.logger.Debug("http request", "method", method, "url", url, "attempt", attempt)
+		c.logger.Debug("http request", "method", method, "url", logURL(url), "attempt", attempt)
 
 		// Execute request (hooks are called in transport layer)
 		resp, err = c.httpClient.Do(req) // #nosec G704 -- SDK HTTP client: URL is caller-configured

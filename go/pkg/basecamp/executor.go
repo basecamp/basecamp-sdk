@@ -462,7 +462,7 @@ func (c *Client) execute(req *http.Request) (*http.Response, error) {
 		c.hooks.OnRequestEnd(hookCtx, info, result)
 	}()
 
-	c.logger.Debug("executor request", "method", req.Method, "url", displayURL)
+	c.logger.Debug("executor request", "method", req.Method, "url", logURL(displayURL))
 	resp, err := c.executor.Execute(hookCtx, er)
 	if err != nil {
 		if resp != nil && resp.Body != nil {

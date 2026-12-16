@@ -13,6 +13,34 @@ what wrong behaviour you get if you ignore one. This file is that half.
 
 # Unreleased
 
+### Go: `SlogHooks` and `WithLogger` log an error's type and a URL's route
+
+Go only. If you parse these log lines, or alert on their text, update the parser.
+
+`SlogHooks` no longer logs an error's text. Where its "basecamp request failed",
+"basecamp request retry" and "basecamp operation failed" lines had `error`,
+they now have:
+
+- `error_type`: the error's Go type, such as `*basecamp.Error`, or
+  `url.Error / *net.OpError` for a `*url.Error` and its cause;
+- `error_kind`, when the SDK knows one: `timeout`, `canceled` or `http status`;
+- `error_code`, one of the SDK's codes (`network`, `api_error`, ...);
+- `status`, when the failure carries an HTTP status.
+
+The `WithLogger` "retrying request" debug line drops `error` the same way, and
+gains `url`.
+
+Every `url` these loggers print, on `SlogHooks` lines and on the `WithLogger`
+"http request", "executor request" and "retrying request" lines, is now the
+origin and the route: a path segment that isn't a literal of some API route
+prints as `*`, and the query is dropped. `/999/buckets/1/todos/2.json?page=2`
+logs as `/*/buckets/*/todos/*.json`.
+
+An error's text can carry a value from the request, such as a signed global id
+in a path or a query value, in spellings the SDK can't reliably find, so none of
+it is logged. You still have the error itself: the call returns it, and a hook
+of your own receives it, and `RequestInfo.URL`, unchanged.
+
 ### What chat lines, comments and Docs & Files items carry
 
 New in every SDK, and additive: every member below is optional, and a response

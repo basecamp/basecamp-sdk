@@ -66,8 +66,9 @@ func TestSlogHooks_OnOperationEnd_Error(t *testing.T) {
 	if !strings.Contains(output, "basecamp operation failed") {
 		t.Errorf("expected 'operation failed', got: %s", output)
 	}
-	if !strings.Contains(output, "network error") {
-		t.Errorf("expected error in output: %s", output)
+	// The error's type, never its text (errorAttrs).
+	if !strings.Contains(output, "error_type=*errors.errorString") || strings.Contains(output, "network error") {
+		t.Errorf("expected the error's type and not its text in output: %s", output)
 	}
 }
 
