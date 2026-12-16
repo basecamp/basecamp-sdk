@@ -3307,7 +3307,10 @@ END
   `PageWalkStaging`. It stages only the ids begun on it: a request carrying an id it never
   began (an executor wrapped by one that doesn't forward the calls) is stored at once,
   tagged. For a begun walk it holds every store and refresh until `finishWalk`, unseen
-  by any read. `finishWalk(W, commit: true)` writes them, each over the entry stored now
+  by any read. A 304 holds a refresh only while the stored entry still carries the ETag
+  the request sent (§17 step 2): when that entry was removed, or replaced under another
+  ETag, after the request went out, the 304 answers its own request and nothing is held,
+  so the walk commits without that page and the next cache pass stops before it. `finishWalk(W, commit: true)` writes them, each over the entry stored now
   unless that entry was written by a staged walk begun after W (begin order, not
   finish order, so of two overlapping walks the later one's list stands). `commit: false`
   drops them. A removal (401, 403, 404, 410, where the store removes) is never held: it
@@ -4405,6 +4408,14 @@ FUNCTION cacheMiddleware(request, cache) → Response
        continuation and total count. When that changes the entry's ETag, Link,
        X-Total-Count or final URL, store the merge back, so a later cache-only
        walk resolves its next link against the URL the walk last reached.
+       A 304 refreshes only the entry its request validated: it stores (or a
+       held walk holds, §13 "Page walks") its merge only while the entry at
+       key still carries the ETag the request sent, and outside a held walk
+       only over that very entry (an SDK may compare the whole entry). Once
+       the entry was removed (step 4), or another response stored one under
+       another ETag, the 304 still answers its own request from the entry it
+       validated, but stores and holds nothing: it never brings back what was
+       removed, and never writes an older body over a newer one.
     3. If status is 2xx (Swift and Go: 200) and response has ETag header:
        a. Clone response body.
        b. Store {etag, body, Link, X-Total-Count, final URL} in cache at key,

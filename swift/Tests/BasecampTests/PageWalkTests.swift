@@ -488,6 +488,98 @@ final class PageWalkTests: XCTestCase {
         XCTAssertNil(cache.entry(for: "k"))
     }
 
+    /// A 304 refreshes only the entry its request carried the validator of.
+    /// One that lands after a newer 200 was stored (with or without a 403
+    /// removing the page first) is not held, so the walk's commit never
+    /// writes the older body back over the newer one.
+    func testAWalk304LandingAfterANewerEntryIsNotHeld() async throws {
+        for removedFirst in [false, true] {
+            let cache = ETagCache()
+            cache.store(url: "k", data: entry("old"), etag: "e1")
+            let snapshot = try XCTUnwrap(cache.entry(for: "k"))
+            await cache.beginWalk("w")
+            if removedFirst { cache.remove("k") }  // another read's 403
+            cache.store(url: "k", data: entry("new"), etag: "e2")  // another read's 200
+
+            let answered = cache.revalidate(
+                url: "k", snapshot: snapshot, etag: "e1", headerNames: [], walk: PageWalk(id: "w", page: 1),
+                notModifiedValue: { _ in nil })
+            await cache.finishWalk("w", commit: true)
+
+            XCTAssertEqual(answered.data, entry("old"), "the 304 still answers its own request")
+            XCTAssertEqual(cache.entry(for: "k")?.data, entry("new"), "removed first: \(removedFirst)")
+            XCTAssertEqual(cache.entry(for: "k")?.etag, "e2")
+            XCTAssertNil(cache.entry(for: "k")?.walkTag)
+        }
+    }
+
+    /// An entry stored since under the same ETag is the same body: the walk
+    /// still holds the 304's refresh, and its commit retags it.
+    func testAWalk304IsHeldOverANewerEntryWithTheSameETag() async throws {
+        let cache = ETagCache()
+        cache.store(url: "k", data: entry("a"), etag: "e1", headers: ["Link": "<p2>"])
+        let snapshot = try XCTUnwrap(cache.entry(for: "k"))
+        await cache.beginWalk("w")
+        cache.store(url: "k", data: entry("a"), etag: "e1", headers: ["Link": "<p3>"])
+
+        _ = cache.revalidate(
+            url: "k", snapshot: snapshot, etag: "e1", headerNames: ["Link"], walk: PageWalk(id: "w", page: 1),
+            notModifiedValue: { _ in nil })
+        await cache.finishWalk("w", commit: true)
+
+        XCTAssertEqual(cache.entry(for: "k")?.walkTag, "w/1")
+    }
+
+    /// Through a client: walk B's page 2 is answered 304 against walk A's
+    /// copy after a 403 and a newer 200 of that page landed. The next cache
+    /// pass shows B's page 1 alone, never A's old page 2 joined to it as
+    /// complete.
+    func testAStale304DoesNotBringAnOldPageBackIntoTheNextCachePass() async throws {
+        final class Box: @unchecked Sendable { var account: AccountClient?; var phase = 0 }
+        let box = Box()
+        let server = ShiftingList()
+        let transport = MockTransport { request in
+            let page2 = request.url?.query == "page=2"
+            if page2, box.phase == 1, request.value(forHTTPHeaderField: "If-None-Match") == "\"v1p2\"" {
+                // Walk B's conditional GET of page 2 is out. Meanwhile another
+                // read is refused, then another stores the page anew.
+                box.phase = 2
+                _ = try? await box.account?.projects.listPage(options: .init(page: 2))
+                box.phase = 3
+                _ = try? await box.account?.projects.listPage(options: .init(page: 2))
+                box.phase = 4
+                // The server answers B's request as of when it arrived: unchanged.
+                return (Data(), HTTPURLResponse(
+                    url: request.url!, statusCode: 304, httpVersion: "HTTP/1.1", headerFields: ["ETag": "\"v1p2\""])!)
+            }
+            if page2, box.phase == 2 {
+                return (Data("{}".utf8), HTTPURLResponse(
+                    url: request.url!, statusCode: 403, httpVersion: "HTTP/1.1", headerFields: [:])!)
+            }
+            if page2, box.phase == 3 {
+                return (projects([42]), HTTPURLResponse(
+                    url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1",
+                    headerFields: ["Content-Type": "application/json", "ETag": "\"v4p2\""])!)
+            }
+            return server.handle(request)
+        }
+        let account = makeTestClient(transport: transport, enableCache: true).forAccount("1")
+        box.account = account
+        _ = await observe(account)  // walk A stores version 1
+        box.phase = 1
+        let (walkB, error) = await observe(account)
+        XCTAssertNil(error)
+        XCTAssertEqual(box.phase, 4, "the interleaving ran")
+        XCTAssertEqual(ids(walkB.last), [11, 19, 12], "walk B's network emission is what the server answered")
+
+        server.failing = [1, 2]
+        let (next, _) = await observe(account)
+
+        XCTAssertEqual(next.first?.source, .cache)
+        XCTAssertEqual(ids(next.first), [11, 19], "B's page 1 alone: page 2 is another read's")
+        XCTAssertEqual(next.first?.complete, false)
+    }
+
     func testAWalkThatOutgrowsTheStoreIsForgotten() async {
         let cache = ETagCache(maxEntries: 2)
         cache.store(url: "k1", data: entry("old"), etag: "e")

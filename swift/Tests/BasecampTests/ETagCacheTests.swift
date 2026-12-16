@@ -223,6 +223,22 @@ final class ETagCacheTests: XCTestCase {
         XCTAssertNil(cache.entry(for: "https://example.com/a"), "an evicted entry is not resurrected")
     }
 
+    func testA304AfterARemovalAndANewer200LeavesTheNewerEntryInPlace() {
+        let cache = ETagCache()
+        let url = "https://example.com/p"
+        cache.store(url: url, data: Data("v1".utf8), etag: "\"v1\"", headers: ["Link": "<a>"])
+        let snapshot = cache.entry(for: url)!
+        cache.remove(url)  // another read's 403
+        cache.store(url: url, data: Data("v2".utf8), etag: "\"v2\"")
+
+        let answered = cache.revalidate(
+            url: url, snapshot: snapshot, etag: "\"v1\"", headerNames: ["Link"],
+            notModifiedValue: { $0 == "Link" ? "<b>" : nil })
+
+        XCTAssertEqual(answered.data, Data("v1".utf8))
+        XCTAssertEqual(cache.entry(for: url), ETagCache.Entry(etag: "\"v2\"", data: Data("v2".utf8)))
+    }
+
     func testAnEmptyETagOnA304KeepsTheCachedOne() {
         let cache = ETagCache()
         let url = "https://example.com/p"

@@ -409,6 +409,53 @@ describe("the SDK store stages walks", () => {
     ).rejects.toMatchObject({ code: "cache_miss" });
   });
 
+  for (const removedFirst of [false, true]) {
+    it(`a walk's 304 landing after a newer 200 of its page${removedFirst ? " and a 403 before it" : ""} is not held, so its commit keeps the newer page`, async () => {
+      const origin = new ListOrigin();
+      origin.pages = [[1], [2]];
+      let forbidden = false;
+      const client = createBasecampClient({
+        accountId: "999",
+        accessToken: "tok",
+        baseUrl: API,
+        enableRetry: false,
+        enableCache: true,
+        fetch: async (input) => {
+          const request = input as Request;
+          if (forbidden) return json({ error: "forbidden" }, {}, 403);
+          const answer = await origin.answer(request.url);
+          const matches = answer.ok && request.headers.get("If-None-Match") === answer.headers.get("ETag");
+          return matches ? new Response(null, { status: 304, headers: { ETag: answer.headers.get("ETag")! } }) : answer;
+        },
+      });
+      await collect(pagesOf(client));
+
+      // Walk B's conditional GET of page 2 is out; the origin answers it 304
+      // as of when it arrived.
+      origin.holding.add(2);
+      const walk = collect(pagesOf(client));
+      await until(() => origin.held.length === 1, "walk B's page 2 requested");
+      const page2 = { continuation: `${API}/projects.json?page=2` };
+      if (removedFirst) {
+        forbidden = true;
+        await expect(client.projects.listPage(page2)).rejects.toMatchObject({ httpStatus: 403 });
+        forbidden = false;
+      }
+      // Meanwhile a single read stores page 2 anew, untagged.
+      origin.pages = [[1], [3]];
+      await expect(client.projects.listPage(page2)).resolves.toMatchObject({ items: [{ id: 3 }] });
+      origin.held[0]!.release();
+      expect((await walk).emitted.at(-1)).toEqual({ source: "network", complete: true, ids: [[1], [2]] });
+
+      // B's page 1 alone: page 2 is the newer read's, never B's stale copy.
+      origin.failing.add(1);
+      expect(await cacheEmission(client)).toEqual({ source: "cache", complete: false, ids: [[1]] });
+      await expect(
+        client.projects.listPage(page2, { values: { [CACHE_POLICY]: "cache-only" } }),
+      ).resolves.toMatchObject({ items: [{ id: 3 }] });
+    });
+  }
+
   it("a walk's page answered 304 is retagged, though nothing else changed", async () => {
     const origin = new ListOrigin();
     origin.pages = [[1], [2]];

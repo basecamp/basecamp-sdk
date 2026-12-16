@@ -170,7 +170,8 @@ package final class ETagCache: PageWalkStaging {
     ///   (looked up case-insensitively by the caller), or nil.
     ///
     /// Under a walk the merge carries the walk's tag, so a 304 that changed
-    /// nothing else is still stored back (or held, for a walk held here).
+    /// nothing else is still stored back (or held, for a walk held here,
+    /// while the stored entry still carries the snapshot's ETag).
     /// Outside one it keeps the snapshot's tag only if nothing else changed.
     package func revalidate(
         url: String, snapshot: Entry, etag: String?, headerNames: [String],
@@ -194,9 +195,13 @@ package final class ETagCache: PageWalkStaging {
             Entry(etag: resolvedETag, data: snapshot.data, headers: headers, url: resolvedURL)
         }
         lock.withLock {
-            // A removal since the request went out stands: the snapshot is what
-            // the server refused, so no walk holds it and nothing stores it.
-            guard let stored = entries[url] else { return }
+            // The 304 refreshes only the entry its request validated. A
+            // removal since stands (the snapshot is what the server refused),
+            // and so does an entry stored since under another ETag (a 200
+            // newer than this 304's body), even after a removal: no walk holds
+            // the merge and nothing stores it. Under the same ETag the body is
+            // the same, so a held walk keeps the refresh.
+            guard let stored = entries[url], stored.etag == snapshot.etag else { return }
             if !holds(walk, url, merged), merged != snapshot, stored == snapshot {
                 entries[url] = merged
             }
