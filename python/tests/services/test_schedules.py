@@ -499,7 +499,7 @@ class TestRefusesAnotherEntrysRead:
 
 class TestSyncReplace:
     @respx.mock
-    def test_sparse_replace_issues_no_get_and_omits_unset(self):
+    def test_sparse_replace_issues_no_get_and_sends_unset_clearables_cleared(self):
         get_route, put_route = _routes()
 
         result = _sync_schedules().replace_entry(
@@ -512,12 +512,53 @@ class TestSyncReplace:
         assert result["id"] == 5001
         assert not get_route.called, "replace_entry is the deliberate overwrite — it reads nothing first"
         assert respx.calls.call_count == 1
-        body = _put_body(put_route)
-        assert body["summary"] == "Team Meeting"
-        # Unaddressed carve-outs stay off the wire and BC3 preserves them.
-        assert "participant_ids" not in body
-        assert "url" not in body
-        assert "highlighted" not in body
+        # description and all_day go out as their clears; the unaddressed
+        # carve-outs and the notify directive stay off the wire, and BC3
+        # preserves the carve-outs.
+        assert _put_body(put_route) == {
+            "summary": "Team Meeting",
+            "starts_at": "2026-06-05T06:00:00Z",
+            "ends_at": "2026-06-05T08:30:00Z",
+            "description": "",
+            "all_day": False,
+        }
+
+    @respx.mock
+    def test_replace_unset_summary_is_sent_empty(self):
+        _, put_route = _routes()
+
+        _sync_schedules().replace_entry(entry_id=5001, starts_at="2026-06-05T06:00:00Z", ends_at="2026-06-05T08:30:00Z")
+
+        assert _put_body(put_route) == {
+            "summary": "",
+            "starts_at": "2026-06-05T06:00:00Z",
+            "ends_at": "2026-06-05T08:30:00Z",
+            "description": "",
+            "all_day": False,
+        }
+
+    @respx.mock
+    def test_replace_caller_values_win_over_the_fill(self):
+        _, put_route = _routes()
+
+        _sync_schedules().replace_entry(
+            entry_id=5001,
+            summary="Offsite",
+            starts_at="2026-06-05",
+            ends_at="2026-06-06",
+            description="<p>agenda</p>",
+            all_day=True,
+            notify=True,
+        )
+
+        assert _put_body(put_route) == {
+            "summary": "Offsite",
+            "starts_at": "2026-06-05",
+            "ends_at": "2026-06-06",
+            "description": "<p>agenda</p>",
+            "all_day": True,
+            "notify": True,
+        }
 
     @respx.mock
     def test_replace_sends_explicit_empties(self):
@@ -982,6 +1023,10 @@ class TestAsyncReplace:
 
         assert not get_route.called
         assert respx.calls.call_count == 1
-        body = _put_body(put_route)
-        assert body["summary"] == "verbatim"
-        assert "url" not in body
+        assert _put_body(put_route) == {
+            "summary": "verbatim",
+            "starts_at": "2026-06-05T06:00:00Z",
+            "ends_at": "2026-06-05T08:30:00Z",
+            "description": "",
+            "all_day": False,
+        }

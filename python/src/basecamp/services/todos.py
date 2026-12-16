@@ -83,10 +83,10 @@ def _settle_dates(fields: dict[str, Any], current_due_on: str) -> dict[str, Any]
 def _replace_kwargs(fields: dict[str, Any]) -> dict[str, Any]:
     """Serialize full writable state for the replace transport.
 
-    Content, description, and both ID lists are always sent (empties
-    included, so clears survive the PUT); dates are sent only when
-    non-empty (the server clears an omitted date, so omission is how a
-    date is cleared); notify is sent only when True; the repetition
+    Content, description, both ID lists and both dates are always sent,
+    empties included: ``""`` and ``[]`` are how a clear is expressed, never
+    omission (a presence-aware server keeps what a body omits) and never
+    null (SPEC.md §18); notify is sent only when True; the repetition
     schedule is sent only when set, without its None members (a ``""``
     frequency included).
     """
@@ -98,8 +98,8 @@ def _replace_kwargs(fields: dict[str, Any]) -> dict[str, Any]:
         "description": fields["description"],
         "assignee_ids": list(fields["assignee_ids"]),
         "completion_subscriber_ids": list(fields["completion_subscriber_ids"]),
-        "due_on": fields["due_on"] or None,
-        "starts_on": fields["starts_on"] or None,
+        "due_on": fields["due_on"] or "",
+        "starts_on": fields["starts_on"] or "",
         "notify": True if fields["notify"] else None,
         "repetition_schedule_attributes": _schedule_attributes(fields["repetition_schedule_attributes"]),
     }

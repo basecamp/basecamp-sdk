@@ -347,6 +347,29 @@ class TodosService(BaseService):
                 which take them from `schedule.days`. What it derives reads back in
                 repetition_schedule rather than being written here.
         """
+        any_member_set = any(
+            v is not None
+            for v in (
+                content,
+                description,
+                assignee_ids,
+                completion_subscriber_ids,
+                notify,
+                due_on,
+                starts_on,
+                repetition_schedule_attributes,
+            )
+        )
+        if any_member_set and due_on is None:
+            due_on = starts_on if starts_on is not None else ""
+        if any_member_set and description is None:
+            description = ""
+        if any_member_set and assignee_ids is None:
+            assignee_ids = []
+        if any_member_set and completion_subscriber_ids is None:
+            completion_subscriber_ids = []
+        if any_member_set and starts_on is None:
+            starts_on = ""
         return self._request(
             OperationInfo(service="todos", operation="replace", is_mutation=True, resource_id=todo_id),
             "PUT",
@@ -803,6 +826,29 @@ class AsyncTodosService(AsyncBaseService):
                 which take them from `schedule.days`. What it derives reads back in
                 repetition_schedule rather than being written here.
         """
+        any_member_set = any(
+            v is not None
+            for v in (
+                content,
+                description,
+                assignee_ids,
+                completion_subscriber_ids,
+                notify,
+                due_on,
+                starts_on,
+                repetition_schedule_attributes,
+            )
+        )
+        if any_member_set and due_on is None:
+            due_on = starts_on if starts_on is not None else ""
+        if any_member_set and description is None:
+            description = ""
+        if any_member_set and assignee_ids is None:
+            assignee_ids = []
+        if any_member_set and completion_subscriber_ids is None:
+            completion_subscriber_ids = []
+        if any_member_set and starts_on is None:
+            starts_on = ""
         return await self._request(
             OperationInfo(service="todos", operation="replace", is_mutation=True, resource_id=todo_id),
             "PUT",

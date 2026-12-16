@@ -73,6 +73,9 @@ class TodolistsService(BaseService):
                 tracked. Ignored for a group, and where there is no hill chart or one the caller
                 can't change.
         """
+        any_member_set = any(v is not None for v in (name, description, track_todolist))
+        if any_member_set and description is None:
+            description = ""
         return self._request(
             OperationInfo(service="todolists", operation="replace", is_mutation=True, resource_id=id),
             "PUT",
@@ -298,6 +301,9 @@ class AsyncTodolistsService(AsyncBaseService):
                 tracked. Ignored for a group, and where there is no hill chart or one the caller
                 can't change.
         """
+        any_member_set = any(v is not None for v in (name, description, track_todolist))
+        if any_member_set and description is None:
+            description = ""
         return await self._request(
             OperationInfo(service="todolists", operation="replace", is_mutation=True, resource_id=id),
             "PUT",

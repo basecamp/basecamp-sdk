@@ -213,17 +213,33 @@ class TestSyncEdit:
 
 class TestSyncReplace:
     @respx.mock
-    def test_sparse_replace_issues_no_get_and_omits_unset(self):
+    def test_sparse_replace_issues_no_get_and_sends_unset_cleared(self):
         get_route, put_route = _routes()
 
         result = _sync_documents().replace(document_id=5001, title="the whole new document")
 
         assert result["id"] == 5001
         assert not get_route.called, "replace is the deliberate overwrite — it reads nothing first"
-        body = _put_body(put_route)
-        assert body["title"] == "the whole new document"
-        # Sent verbatim: the unset field is omitted and the server clears it.
-        assert "content" not in body
+        # The unset field goes out as its clear, never left to omission.
+        assert _put_body(put_route) == {"title": "the whole new document", "content": ""}
+
+    @respx.mock
+    def test_replace_content_alone_sends_the_title_cleared(self):
+        _, put_route = _routes()
+
+        _sync_documents().replace(document_id=5001, content="<p>body</p>")
+
+        assert _put_body(put_route) == {"title": "", "content": "<p>body</p>"}
+
+    @respx.mock
+    def test_replace_naming_no_member_sends_an_empty_body(self):
+        # No fill when the caller set nothing: an empty body is a 400 today and
+        # stays one, rather than becoming a 200 that clears both fields.
+        _, put_route = _routes()
+
+        _sync_documents().replace(document_id=5001)
+
+        assert _put_body(put_route) == {}
 
 
 class TestAsyncUpdate:
@@ -333,9 +349,16 @@ class TestAsyncReplace:
         await _async_documents().replace(document_id=5001, title="verbatim")
 
         assert not get_route.called
-        body = _put_body(put_route)
-        assert body["title"] == "verbatim"
-        assert "content" not in body
+        assert _put_body(put_route) == {"title": "verbatim", "content": ""}
+
+    @respx.mock
+    @pytest.mark.asyncio
+    async def test_replace_naming_no_member_sends_an_empty_body(self):
+        _, put_route = _routes()
+
+        await _async_documents().replace(document_id=5001)
+
+        assert _put_body(put_route) == {}
 
 
 # --- #576: a malformed GET field must never reach the full-replace PUT -------

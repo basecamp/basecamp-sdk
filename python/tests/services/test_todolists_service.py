@@ -793,7 +793,7 @@ class TestSyncEdit:
 
 class TestSyncReplace:
     @respx.mock
-    def test_sparse_replace_issues_no_get_and_omits_the_description(self):
+    def test_sparse_replace_issues_no_get_and_sends_the_description_cleared(self):
         get_route = respx.get(f"{BASE}/todolists/2.json").mock(return_value=httpx.Response(200, json=_todolist_full()))
         put_route = respx.put(f"{BASE}/todolists/2.json").mock(
             return_value=httpx.Response(200, json=_todolist_full(name="The whole new list", description=""))
@@ -804,9 +804,9 @@ class TestSyncReplace:
         assert result["name"] == "The whole new list"
         assert not get_route.called
         assert put_route.call_count == 1
-        # Verbatim: what you omit, the server clears. That destructiveness is
-        # the point of the name.
-        assert _put_body(put_route) == {"name": "The whole new list"}
+        # Destructive by name: an unset description goes out as its clear, never
+        # left to omission (a presence-aware server keeps what a body omits).
+        assert _put_body(put_route) == {"name": "The whole new list", "description": ""}
 
 
 class TestAsyncUpdate:
@@ -917,7 +917,7 @@ class TestAsyncEdit:
 class TestAsyncReplace:
     @pytest.mark.asyncio
     @respx.mock
-    async def test_sparse_replace_issues_no_get_and_omits_the_description(self):
+    async def test_sparse_replace_issues_no_get_and_sends_the_description_cleared(self):
         get_route = respx.get(f"{BASE}/todolists/2.json").mock(return_value=httpx.Response(200, json=_todolist_full()))
         put_route = respx.put(f"{BASE}/todolists/2.json").mock(
             return_value=httpx.Response(200, json=_todolist_full(name="The whole new list", description=""))
@@ -928,7 +928,7 @@ class TestAsyncReplace:
         assert result["name"] == "The whole new list"
         assert not get_route.called
         assert put_route.call_count == 1
-        assert _put_body(put_route) == {"name": "The whole new list"}
+        assert _put_body(put_route) == {"name": "The whole new list", "description": ""}
 
 
 # Write-only: no response says whether a list is tracked, so an unset one must stay
@@ -961,8 +961,12 @@ class TestTrackTodolist:
             edit.description = ""
         assert _put_body(put) == {"name": "Hardware", "description": ""}, "entering again must not replay it"
 
+        # The description is filled with its clear; track_todolist, a carve-out, never is.
         todolists.replace(id=2, name="Hardware", track_todolist=track)
-        assert _put_body(put) == {"name": "Hardware", **sent}
+        assert _put_body(put) == {"name": "Hardware", "description": "", **sent}
+
+        todolists.replace(id=2, name="Hardware", description="<p>kept</p>", track_todolist=track)
+        assert _put_body(put) == {"name": "Hardware", "description": "<p>kept</p>", **sent}
 
         todolists.create(todoset_id=3, name="Hardware", track_todolist=track)
         assert _put_body(post) == {"name": "Hardware", **sent}

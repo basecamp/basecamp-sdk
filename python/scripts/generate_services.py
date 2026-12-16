@@ -430,14 +430,92 @@ def extract_body_params(
             target = resolve_schema_ref(prop, schemas)
             if target:
                 description = target.get("description")
+        resolved = resolve_schema_ref(prop, schemas) if "$ref" in prop else prop
         params.append({
             "name": name,
             "python_name": safe_python_name(to_snake_case(name)),
             "type": schema_to_python_type(prop, schemas),
+            # The member's JSON type, through a `$ref`: what an explicit clear is spelled from.
+            "schema_type": (resolved or {}).get("type"),
             "required": name in required_fields,
             "description": description,
         })
     return params
+
+
+WRITE_SEMANTICS_EXTENSION = "x-basecamp-write-semantics"
+
+# The clear each JSON type is spelled with (SPEC.md section 18: never null).
+CLEAR_LITERALS = {"string": '""', "array": "[]", "boolean": "False"}
+
+
+def parse_explicit_clears(operation_id: str, operation: dict, body_params: list[dict]) -> list[dict]:
+    """The fills a replace sends for each `explicitClears` member the caller left unset.
+
+    Read from the operation's `x-basecamp-write-semantics`: `explicitClears` names
+    the wire members, each cleared with the literal its schema type spells, and
+    `explicitClearDefaults` maps a member to the source member whose value it is
+    sent with when the source is set. Defaulted members come first, so each one
+    reads its source as the caller passed it, before that source's own fill.
+
+    Anything the generator can't spell, or a member that must never be filled (a
+    required member, a `preservedOnOmission` carve-out), fails generation, named.
+    """
+    semantics = operation.get(WRITE_SEMANTICS_EXTENSION) or {}
+    clears = semantics.get("explicitClears") or []
+    defaults = semantics.get("explicitClearDefaults") or {}
+    if not clears:
+        if defaults:
+            raise ValueError(f"{operation_id}: explicitClearDefaults without explicitClears")
+        return []
+    by_name = {b["name"]: b for b in body_params}
+    preserved = set(semantics.get("preservedOnOmission") or [])
+    fills: list[dict] = []
+    for name in clears:
+        member = by_name.get(name)
+        if member is None:
+            raise ValueError(
+                f"{operation_id}: explicitClears names {name!r}, which is not a member of the request body"
+            )
+        if member["required"]:
+            raise ValueError(
+                f"{operation_id}: explicitClears names {name!r}, a required member, which is never filled"
+            )
+        if name in preserved:
+            raise ValueError(
+                f"{operation_id}: explicitClears names {name!r}, a preservedOnOmission carve-out, which is never filled"
+            )
+        literal = CLEAR_LITERALS.get(member["schema_type"])
+        if literal is None:
+            raise ValueError(
+                f"{operation_id}: explicitClears names {name!r}, whose schema type {member['schema_type']!r} "
+                f"has no clear (expected one of {sorted(CLEAR_LITERALS)})"
+            )
+        fills.append({"python_name": member["python_name"], "literal": literal, "default_from": None})
+    filled = {b["name"] for b in body_params if b["name"] in clears}
+    for name, source in defaults.items():
+        if name not in filled:
+            raise ValueError(
+                f"{operation_id}: explicitClearDefaults names {name!r}, which explicitClears does not list"
+            )
+        if source not in by_name:
+            raise ValueError(
+                f"{operation_id}: explicitClearDefaults sends {name!r} from {source!r}, "
+                "which is not a member of the request body"
+            )
+        if source in defaults:
+            raise ValueError(
+                f"{operation_id}: explicitClearDefaults sends {name!r} from {source!r}, "
+                "itself defaulted from another member"
+            )
+        if by_name[source]["schema_type"] != by_name[name]["schema_type"]:
+            raise ValueError(
+                f"{operation_id}: explicitClearDefaults sends {name!r} from {source!r}, a member of another type"
+            )
+        for fill in fills:
+            if fill["python_name"] == by_name[name]["python_name"]:
+                fill["default_from"] = by_name[source]["python_name"]
+    return [f for f in fills if f["default_from"]] + [f for f in fills if not f["default_from"]]
 
 
 def find_service_for_operation(tag: str, operation_id: str) -> str:
@@ -501,6 +579,7 @@ def parse_operation(
         else None
     )
     body_params = extract_body_params(body_schema_ref, schemas)
+    explicit_clears = parse_explicit_clears(operation_id, operation, body_params)
 
     # Response type
     success = operation.get("responses", {}).get("200") or operation.get("responses", {}).get("201")
@@ -553,6 +632,7 @@ def parse_operation(
         "path_params": path_params,
         "query_params": query_params,
         "body_params": body_params,
+        "explicit_clears": explicit_clears,
         "has_body": len(body_params) > 0 or has_multipart_body,
         "has_binary_body": has_binary_body,
         "has_multipart_body": has_multipart_body,
@@ -1235,6 +1315,33 @@ def refused_when_none(op: dict) -> list[str]:
     return [b["python_name"] for b in op["body_params"] if (op["operation_id"], b["name"]) in REFUSED_WHEN_NONE]
 
 
+ANY_MEMBER_SET = "any_member_set"
+
+
+def explicit_clear_lines(op: dict) -> list[str]:
+    """Fill each `explicitClears` member the caller left unset, so the body sends
+    the clear rather than leaving it to omission. A call that set no body member
+    at all sends its body as is."""
+    fills = op.get("explicit_clears") or []
+    if not fills:
+        return []
+    if any(b["python_name"] == ANY_MEMBER_SET for b in op["body_params"]):
+        raise ValueError(f"{op['operation_id']}: a body member is named {ANY_MEMBER_SET!r}, the fill's own local")
+    members = ", ".join(b["python_name"] for b in op["body_params"])
+    if len(op["body_params"]) == 1:
+        members += ","
+    lines = [f"        {ANY_MEMBER_SET} = any(v is not None for v in ({members}))"]
+    for fill in fills:
+        name = fill["python_name"]
+        lines.append(f"        if {ANY_MEMBER_SET} and {name} is None:")
+        if fill["default_from"]:
+            source = fill["default_from"]
+            lines.append(f"            {name} = {source} if {source} is not None else {fill['literal']}")
+        else:
+            lines.append(f"            {name} = {fill['literal']}")
+    return lines
+
+
 def generate_method_body(op: dict, service_name: str, *, is_async: bool, path_expr: str | None = None) -> list[str]:
     """Generate the method body lines (no signature, no def).
 
@@ -1245,6 +1352,7 @@ def generate_method_body(op: dict, service_name: str, *, is_async: bool, path_ex
     for name in refused_when_none(op):
         lines.append(f"        if {name} is None:")
         lines.append(f'            raise UsageError("{name} is required")')
+    lines.extend(explicit_clear_lines(op))
     info_kwargs = build_info_kwargs(op, service_name)
     if path_expr is None:
         path_expr = build_path_expr(op)

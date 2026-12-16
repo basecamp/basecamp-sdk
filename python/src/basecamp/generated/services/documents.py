@@ -62,6 +62,11 @@ class DocumentsService(BaseService):
             title: The title.
             content: The content.
         """
+        any_member_set = any(v is not None for v in (title, content))
+        if any_member_set and title is None:
+            title = ""
+        if any_member_set and content is None:
+            content = ""
         return self._request(
             OperationInfo(service="documents", operation="replace", is_mutation=True, resource_id=document_id),
             "PUT",
@@ -222,6 +227,11 @@ class AsyncDocumentsService(AsyncBaseService):
             title: The title.
             content: The content.
         """
+        any_member_set = any(v is not None for v in (title, content))
+        if any_member_set and title is None:
+            title = ""
+        if any_member_set and content is None:
+            content = ""
         return await self._request(
             OperationInfo(service="documents", operation="replace", is_mutation=True, resource_id=document_id),
             "PUT",

@@ -114,6 +114,16 @@ class SchedulesService(BaseService):
                 because until basecamp/bc3#12502 the field was writable but never returned, so no
                 caller could resend it.
         """
+        any_member_set = any(
+            v is not None
+            for v in (summary, starts_at, ends_at, description, participant_ids, all_day, notify, url, highlighted)
+        )
+        if any_member_set and summary is None:
+            summary = ""
+        if any_member_set and description is None:
+            description = ""
+        if any_member_set and all_day is None:
+            all_day = False
         return self._request(
             OperationInfo(service="schedules", operation="replace_entry", is_mutation=True, resource_id=entry_id),
             "PUT",
@@ -471,6 +481,16 @@ class AsyncSchedulesService(AsyncBaseService):
                 because until basecamp/bc3#12502 the field was writable but never returned, so no
                 caller could resend it.
         """
+        any_member_set = any(
+            v is not None
+            for v in (summary, starts_at, ends_at, description, participant_ids, all_day, notify, url, highlighted)
+        )
+        if any_member_set and summary is None:
+            summary = ""
+        if any_member_set and description is None:
+            description = ""
+        if any_member_set and all_day is None:
+            all_day = False
         return await self._request(
             OperationInfo(service="schedules", operation="replace_entry", is_mutation=True, resource_id=entry_id),
             "PUT",
