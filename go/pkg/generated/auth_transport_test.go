@@ -501,16 +501,21 @@ type roundTripFunc func(*http.Request) (*http.Response, error)
 func (f roundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) { return f(req) }
 
 // A Base of the caller's need not record on its response the request it
-// answers, or may record one it built itself. The chain is still known, so
+// answers, or may record one it built itself, or one with another URL. The chain is still known, so
 // every hop after the one off the origin still goes without the credential.
 func TestAuthTransport_ReturningHopStaysWithoutAuthorizationUnderACustomBase(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
-		record func(req *http.Request) *http.Request
+		record func(req *http.Request, apiURL string) *http.Request
 	}{
-		{"no request", func(*http.Request) *http.Request { return nil }},
-		{"a request of its own", func(req *http.Request) *http.Request {
+		{"no request", func(*http.Request, string) *http.Request { return nil }},
+		{"a request of its own", func(req *http.Request, _ string) *http.Request {
 			return &http.Request{Method: req.Method, URL: req.URL, Header: req.Header}
+		}},
+		{"a request rewritten to the API", func(req *http.Request, apiURL string) *http.Request {
+			rewritten := req.Clone(req.Context())
+			rewritten.URL, _ = url.Parse(apiURL + req.URL.Path)
+			return rewritten
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -537,7 +542,7 @@ func TestAuthTransport_ReturningHopStaysWithoutAuthorizationUnderACustomBase(t *
 				Base: roundTripFunc(func(req *http.Request) (*http.Response, error) {
 					resp, err := http.DefaultTransport.RoundTrip(req)
 					if err == nil {
-						resp.Request = tc.record(req)
+						resp.Request = tc.record(req, apiURL)
 					}
 					return resp, err
 				}),
