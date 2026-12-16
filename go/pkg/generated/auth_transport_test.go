@@ -496,6 +496,59 @@ func TestAuthTransport_ReturningHopStaysWithoutAuthorization(t *testing.T) {
 	assertHeaders(t, "other port", &otherRec, "")
 }
 
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) { return f(req) }
+
+// A Base of the caller's need not record on its response the request it
+// answers, or may record one it built itself. The chain is still known, so
+// every hop after the one off the origin still goes without the credential.
+func TestAuthTransport_ReturningHopStaysWithoutAuthorizationUnderACustomBase(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		record func(req *http.Request) *http.Request
+	}{
+		{"no request", func(*http.Request) *http.Request { return nil }},
+		{"a request of its own", func(req *http.Request) *http.Request {
+			return &http.Request{Method: req.Method, URL: req.URL, Header: req.Header}
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var apiRec, otherRec recorder
+			var apiURL string
+			other := newServer(t, &otherRec, func(w http.ResponseWriter, r *http.Request) {
+				http.Redirect(w, r, apiURL+"/home", http.StatusFound)
+			})
+			api := newServer(t, &apiRec, func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case accountPath:
+					http.Redirect(w, r, other.URL+"/away", http.StatusFound)
+				case "/home":
+					http.Redirect(w, r, "/home2", http.StatusFound)
+				default:
+					okJSON(w, r)
+				}
+			})
+			apiURL = api.URL
+
+			directGet(t, &generated.AuthTransport{
+				TokenProvider: &generated.StaticTokenProvider{Token: testToken},
+				Origin:        generated.StaticOrigin(api.URL),
+				Base: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+					resp, err := http.DefaultTransport.RoundTrip(req)
+					if err == nil {
+						resp.Request = tc.record(req)
+					}
+					return resp, err
+				}),
+			}, api.URL+accountPath)
+
+			assertHeaders(t, "api", &apiRec, "Bearer "+testToken, "", "")
+			assertHeaders(t, "other port", &otherRec, "")
+		})
+	}
+}
+
 // The default redirect policy is sticky too: an Authorization header a request
 // editor set, which net/http copies to every hop on the same host name, stays
 // off a hop that returns to the origin.

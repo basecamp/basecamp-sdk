@@ -1473,7 +1473,27 @@ func (t *AuthTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		req2.Header.Set("Accept", "application/json")
 	}
 
-	return locationGuard{Inner: t.Base}.RoundTrip(req2)
+	resp, err := locationGuard{Inner: t.Base}.RoundTrip(req2)
+	if resp != nil {
+		resp.Request = keepHistory(resp.Request, req2)
+	}
+	return resp, err
+}
+
+// keepHistory returns the request to record on the response to sent: recorded,
+// the one Base put there, with the redirect chain sent belongs to. net/http
+// links a hop to the one before it only through Response.Request, which a Base
+// of the caller's may leave nil or fill with a request it built itself; either
+// would hide from allowsCredential that the chain had left the origin.
+func keepHistory(recorded, sent *http.Request) *http.Request {
+	if recorded == nil {
+		return sent
+	}
+	if recorded.Response == nil && sent.Response != nil {
+		recorded = recorded.WithContext(recorded.Context())
+		recorded.Response = sent.Response
+	}
+	return recorded
 }
 
 // allowsCredential reports whether req may carry the credential: it and every
@@ -1497,8 +1517,8 @@ func (t *AuthTransport) allowsCredential(req *http.Request) bool {
 }
 
 // previousHop returns the request whose redirect produced req, or nil when req
-// is the first of its chain or the transport underneath recorded no request on
-// the redirect's response.
+// is the first of its chain. AuthTransport records it on every response
+// (keepHistory).
 func previousHop(req *http.Request) *http.Request {
 	if req.Response == nil {
 		return nil
