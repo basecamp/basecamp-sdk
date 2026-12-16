@@ -55,7 +55,9 @@ export const PERSON_ID_SITES: Readonly<Record<string, readonly string[]>> = {
     "creator"
   ],
   "CreateComment": [
-    "creator"
+    "boosts.[].booster",
+    "creator",
+    "original.creator"
   ],
   "CreateDocument": [
     "creator"
@@ -420,7 +422,9 @@ export const PERSON_ID_SITES: Readonly<Record<string, readonly string[]>> = {
     "creator"
   ],
   "GetComment": [
-    "creator"
+    "boosts.[].booster",
+    "creator",
+    "original.creator"
   ],
   "GetDocument": [
     "creator"
@@ -932,7 +936,9 @@ export const PERSON_ID_SITES: Readonly<Record<string, readonly string[]>> = {
     "[].creator"
   ],
   "ListComments": [
-    "[].creator"
+    "[].boosts.[].booster",
+    "[].creator",
+    "[].original.creator"
   ],
   "ListDocuments": [
     "[].creator"
@@ -1181,7 +1187,9 @@ export const PERSON_ID_SITES: Readonly<Record<string, readonly string[]>> = {
     "creator"
   ],
   "UpdateComment": [
-    "creator"
+    "boosts.[].booster",
+    "creator",
+    "original.creator"
   ],
   "UpdateDoor": [
     "creator"

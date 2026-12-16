@@ -47,5 +47,6 @@
     "can_manage_people": true
   },
   "content": "<div>This document contains the project overview and key milestones.</div>",
-  "content_attachments": []
+  "content_attachments": [],
+  "color": "green"
 }

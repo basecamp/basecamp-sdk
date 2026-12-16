@@ -54,7 +54,7 @@ describe("person id typed decode", () => {
 
   describe("the generated site table", () => {
     it("keys sites by operation and leaves the plain-int64 people out", () => {
-      expect(PERSON_ID_SITES.GetComment).toEqual(["creator"]);
+      expect(PERSON_ID_SITES.GetComment).toEqual(["boosts.[].booster", "creator", "original.creator"]);
       expect(PERSON_ID_SITES.GetPersonProgress).toEqual(["events.[].attachments.[].creator", "events.[].creator", "person"]);
       expect(PERSON_ID_SITES.ListTodos).toContain("[].steps.[].assignees.[]");
       // Their people are UpcomingSchedulePerson / MyAssignmentAssignee /

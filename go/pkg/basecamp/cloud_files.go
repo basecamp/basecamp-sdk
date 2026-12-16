@@ -48,6 +48,10 @@ type CloudFile struct {
 	// callers can render its name, supporting text, and example URL without a
 	// hard-coded catalogue.
 	Service CloudFileService `json:"service"`
+	// Color is the color label in Docs & Files: white, red, orange, yellow,
+	// green, blue, aqua, purple, gray, pink or brown. Nil and white both mean no
+	// label.
+	Color *string `json:"color,omitempty"`
 }
 
 // CloudFileService is the external service a cloud file points at.
@@ -325,6 +329,7 @@ func cloudFileFromGenerated(gc generated.CloudFile) CloudFile {
 	}
 
 	c.DescriptionAttachments = richTextAttachmentsFromGenerated(gc.DescriptionAttachments)
+	c.Color = gc.Color
 
 	return c
 }

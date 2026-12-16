@@ -49,7 +49,8 @@ data class EverythingFile(
     val description: String? = null,
     @SerialName("description_attachments") val descriptionAttachments: List<RichTextAttachment>? = null,
     val content: String? = null,
-    @SerialName("content_attachments") val contentAttachments: List<RichTextAttachment>? = null
+    @SerialName("content_attachments") val contentAttachments: List<RichTextAttachment>? = null,
+    val color: String? = null
 ) {
     /** [bookmarkUrl] as a typed [BookmarkLink] (SPEC.md §24), for the `…ByLink` methods. */
     val bookmarkLink: BookmarkLink? get() = bookmarkUrl?.let { BookmarkLink(it) }

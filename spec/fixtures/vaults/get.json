@@ -47,5 +47,6 @@
   "uploads_count": 3,
   "uploads_url": "https://3.basecampapi.com/999999999/buckets/2085958500/vaults/1069479098/uploads.json",
   "vaults_count": 1,
-  "vaults_url": "https://3.basecampapi.com/999999999/buckets/2085958500/vaults/1069479098/vaults.json"
+  "vaults_url": "https://3.basecampapi.com/999999999/buckets/2085958500/vaults/1069479098/vaults.json",
+  "color": "blue"
 }

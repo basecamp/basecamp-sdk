@@ -28,6 +28,7 @@ public struct GoogleDocument: Codable, Sendable {
     public var bookmarkUrl: String?
     public var boostsCount: Int32?
     public var boostsUrl: String?
+    public var color: String?
     public var commentsCount: Int32?
     public var commentsUrl: String?
     public var description: String?
@@ -53,6 +54,7 @@ public struct GoogleDocument: Codable, Sendable {
         bookmarkUrl: String? = nil,
         boostsCount: Int32? = nil,
         boostsUrl: String? = nil,
+        color: String? = nil,
         commentsCount: Int32? = nil,
         commentsUrl: String? = nil,
         description: String? = nil,
@@ -77,6 +79,7 @@ public struct GoogleDocument: Codable, Sendable {
         self.bookmarkUrl = bookmarkUrl
         self.boostsCount = boostsCount
         self.boostsUrl = boostsUrl
+        self.color = color
         self.commentsCount = commentsCount
         self.commentsUrl = commentsUrl
         self.description = description
@@ -104,6 +107,7 @@ public struct GoogleDocument: Codable, Sendable {
         self.bookmarkUrl = try container.decodeIfPresent(String.self, forKey: "bookmarkUrl")
         self.boostsCount = try container.decodeIfPresent(Int32.self, forKey: "boostsCount")
         self.boostsUrl = try container.decodeIfPresent(String.self, forKey: "boostsUrl")
+        self.color = try container.decodeIfPresent(String.self, forKey: "color")
         self.commentsCount = try container.decodeIfPresent(Int32.self, forKey: "commentsCount")
         self.commentsUrl = try container.decodeIfPresent(String.self, forKey: "commentsUrl")
         self.description = try container.decodeIfPresent(String.self, forKey: "description")
@@ -131,6 +135,7 @@ public struct GoogleDocument: Codable, Sendable {
         try container.encodeIfPresent(self.bookmarkUrl, forKey: "bookmarkUrl")
         try container.encodeIfPresent(self.boostsCount, forKey: "boostsCount")
         try container.encodeIfPresent(self.boostsUrl, forKey: "boostsUrl")
+        try container.encodeIfPresent(self.color, forKey: "color")
         try container.encodeIfPresent(self.commentsCount, forKey: "commentsCount")
         try container.encodeIfPresent(self.commentsUrl, forKey: "commentsUrl")
         try container.encodeIfPresent(self.description, forKey: "description")
