@@ -219,11 +219,11 @@ class ExecutorErrorsPassThroughTest {
     }
 
     @Test
-    fun aMergeSafeWriteFailingAfterItsReadPassesTheSameInstance() = runTest {
+    fun anEditsWriteFailingAfterItsReadPassesTheSameInstance() = runTest {
         val boom = AppError("offline on the write")
         val ex = Scripted { r, _ -> if (r.method == HttpMethod.Get) ok(todo) else throw boom }
         val thrown = assertFailsWith<AppError> {
-            client(ex).forAccount("12345").todos.update(100, UpdateTodoBody(content = "x"))
+            client(ex).forAccount("12345").todos.edit(100) { content = "x" }
         }
         assertSame(boom, thrown)
         assertEquals(listOf(HttpMethod.Get, HttpMethod.Put), ex.requests.map { it.method })

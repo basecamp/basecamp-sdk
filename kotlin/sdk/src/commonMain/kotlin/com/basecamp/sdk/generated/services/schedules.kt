@@ -161,6 +161,36 @@ open class SchedulesService(client: AccountClient) : BaseService(client), Schedu
     }
 
     /**
+     * [replaceEntry], sending only the members [body] sets: no explicit clears and
+     * no required member. The SDK's update and edit composites send through it.
+     */
+    internal suspend fun replaceEntryPartial(entryId: Long, body: ReplaceScheduleEntryPartialBody, requestOptions: RequestOptions = RequestOptions.Default): ScheduleEntry {
+        val info = OperationInfo(
+            service = "Schedules",
+            operation = "ReplaceScheduleEntry",
+            resourceType = "schedule_entry",
+            isMutation = true,
+            projectId = null,
+            resourceId = entryId,
+        )
+        return request(info, requestOptions, {
+            httpPut("/schedule_entries/${entryId}.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
+                body.summary?.let { put("summary", kotlinx.serialization.json.JsonPrimitive(it)) }
+                body.startsAt?.let { put("starts_at", kotlinx.serialization.json.JsonPrimitive(it)) }
+                body.endsAt?.let { put("ends_at", kotlinx.serialization.json.JsonPrimitive(it)) }
+                body.description?.let { put("description", kotlinx.serialization.json.JsonPrimitive(it)) }
+                body.participantIds?.let { put("participant_ids", kotlinx.serialization.json.JsonArray(it.map { kotlinx.serialization.json.JsonPrimitive(it) })) }
+                body.allDay?.let { put("all_day", kotlinx.serialization.json.JsonPrimitive(it)) }
+                body.notify?.let { put("notify", kotlinx.serialization.json.JsonPrimitive(it)) }
+                body.url?.let { put("url", kotlinx.serialization.json.JsonPrimitive(it)) }
+                body.highlighted?.let { put("highlighted", kotlinx.serialization.json.JsonPrimitive(it)) }
+            }), operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<ScheduleEntry>(body)
+        }
+    }
+
+    /**
      * Get a specific occurrence of a recurring schedule entry
      * @param entryId The entry ID
      * @param date The date

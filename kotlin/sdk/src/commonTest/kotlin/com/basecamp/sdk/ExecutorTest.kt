@@ -348,18 +348,15 @@ class ExecutorTest {
     // -- Composites carry the options to every constituent request --
 
     @Test
-    fun todosUpdateCarriesOptionsToTheGetAndThePut() = runTest {
+    fun todosUpdateCarriesOptionsToItsOnePut() = runTest {
         val ex = Recording { _, _ -> status(200, todo) }
         val options = RequestOptions.Default.withHeader("X-Request-Tag", "t")
         client(ex).forAccount("12345").todos.update(100, UpdateTodoBody(content = "y"), options)
 
-        assertEquals(listOf(HttpMethod.Get, HttpMethod.Put), ex.requests.map { it.method })
-        assertEquals(listOf("GetTodo", "ReplaceTodo"), ex.requests.map { it.operation.operation })
-        assertTrue(ex.requests.all { it.headers["X-Request-Tag"] == "t" })
-        // The merge read revalidates (SPEC §18 rule 7); the write carries the caller's options as given.
-        assertEquals(CachePolicy.NetworkOnly, ex.requests[0].requestOptions[CachePolicy.Key])
-        assertEquals("no-cache", ex.requests[0].headers[HttpHeaders.CacheControl])
-        assertSame(options, ex.requests[1].requestOptions)
+        assertEquals(listOf(HttpMethod.Put), ex.requests.map { it.method })
+        assertEquals(listOf("ReplaceTodo"), ex.requests.map { it.operation.operation })
+        assertEquals("t", ex.requests.single().headers["X-Request-Tag"])
+        assertSame(options, ex.requests.single().requestOptions)
     }
 
     @Test
@@ -369,13 +366,16 @@ class ExecutorTest {
         client(ex).forAccount("12345").todos.edit(100, options) { content = "z" }
 
         assertEquals(listOf(HttpMethod.Get, HttpMethod.Put), ex.requests.map { it.method })
+        assertEquals(listOf("GetTodo", "ReplaceTodo"), ex.requests.map { it.operation.operation })
         assertTrue(ex.requests.all { it.headers["X-Request-Tag"] == "t" })
+        // The edit's read revalidates (SPEC §18 rule 7); the write carries the caller's options as given.
+        assertEquals(CachePolicy.NetworkOnly, ex.requests[0].requestOptions[CachePolicy.Key])
         assertEquals("no-cache", ex.requests[0].headers[HttpHeaders.CacheControl])
         assertSame(options, ex.requests[1].requestOptions)
     }
 
     @Test
-    fun aMergeReadReachesTheOriginThroughAnAppCacheWhateverTheCallersPolicy() = runTest {
+    fun anEditReadReachesTheOriginThroughAnAppCacheWhateverTheCallersPolicy() = runTest {
         // An app cache that serves a GET from its store unless the request says no-cache.
         val stale = todo.replace("""{"id":100,""", """{"id":100,"description":"<p>stale</p>",""")
         val fresh = todo.replace("""{"id":100,""", """{"id":100,"description":"<p>fresh</p>",""")
@@ -390,12 +390,12 @@ class ExecutorTest {
         val options = RequestOptions.Default
             .with(CachePolicy.Key, CachePolicy.CacheOnly)
             .withHeader("Cache-Control", "max-age=600")
-        client(ex).forAccount("12345").todos.update(100, UpdateTodoBody(content = "y"), options)
+        client(ex).forAccount("12345").todos.edit(100, options) { description = "$description!" }
 
         assertEquals(1, originGets)
         val put = ex.requests[1]
         val sent = (put.body!!.source as RequestBody.Source.Bytes).bytes.decodeToString()
-        assertTrue(sent.contains("<p>fresh</p>"), sent)
+        assertTrue(sent.contains("<p>fresh</p>!"), sent)
         assertFalse(sent.contains("stale"), sent)
         // The write is sent, never refused as a miss: a non-GET carries the
         // default policy, the caller's headers otherwise as given.
@@ -671,11 +671,11 @@ class ExecutorTest {
     }
 
     @Test
-    fun aMergeReadValidatesTheCallersHeadersBeforeStrippingCacheControl() = runTest {
+    fun anEditReadValidatesTheCallersHeadersBeforeStrippingCacheControl() = runTest {
         val ex = Recording { _, _ -> status(200, todo) }
         val options = RequestOptions.Default.withHeader("Cache-Control", "no-store\r\nX-Injected: 1")
         assertFailsWith<BasecampException.Usage> {
-            client(ex).forAccount("12345").todos.update(100, UpdateTodoBody(content = "y"), options)
+            client(ex).forAccount("12345").todos.edit(100, options) { content = "y" }
         }
         assertEquals(0, ex.requests.size, "refused before the GET, not after it at the PUT")
     }

@@ -422,6 +422,35 @@ open class TodosService(client: AccountClient) : BaseService(client), TodosApi {
     }
 
     /**
+     * [replace], sending only the members [body] sets: no explicit clears and
+     * no required member. The SDK's update and edit composites send through it.
+     */
+    internal suspend fun replacePartial(todoId: Long, body: ReplaceTodoPartialBody, requestOptions: RequestOptions = RequestOptions.Default): Todo {
+        val info = OperationInfo(
+            service = "Todos",
+            operation = "ReplaceTodo",
+            resourceType = "todo",
+            isMutation = true,
+            projectId = null,
+            resourceId = todoId,
+        )
+        return request(info, requestOptions, {
+            httpPut("/todos/${todoId}.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
+                body.content?.let { put("content", kotlinx.serialization.json.JsonPrimitive(it)) }
+                body.description?.let { put("description", kotlinx.serialization.json.JsonPrimitive(it)) }
+                body.assigneeIds?.let { put("assignee_ids", kotlinx.serialization.json.JsonArray(it.map { kotlinx.serialization.json.JsonPrimitive(it) })) }
+                body.completionSubscriberIds?.let { put("completion_subscriber_ids", kotlinx.serialization.json.JsonArray(it.map { kotlinx.serialization.json.JsonPrimitive(it) })) }
+                body.notify?.let { put("notify", kotlinx.serialization.json.JsonPrimitive(it)) }
+                body.dueOn?.let { put("due_on", kotlinx.serialization.json.JsonPrimitive(it)) }
+                body.startsOn?.let { put("starts_on", kotlinx.serialization.json.JsonPrimitive(it)) }
+                body.repetitionScheduleAttributes?.let { put("repetition_schedule_attributes", it) }
+            }), operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<Todo>(body)
+        }
+    }
+
+    /**
      * Mark a todo as complete
      * @param todoId The todo ID
      * @param requestOptions Per-call options carried to the transport on every request this call makes

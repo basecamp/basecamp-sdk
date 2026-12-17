@@ -16,8 +16,8 @@ import kotlin.jvm.JvmStatic
  *
  * Not an instant. A due date has no time and no zone, so it is never an
  * instant at some midnight: `2024-02-29` stays the 29th whatever zone decodes
- * it, and encodes back as the identical `2024-02-29`, which is what lets the
- * merge-safe composites resend a date they read without rewriting it.
+ * it, and encodes back as the identical `2024-02-29`, which is what lets a
+ * caller resend a date it read without rewriting it.
  *
  * The SDK owns this type rather than exposing a library's, so the SDK brings
  * no date library to your app. Mirrors Swift's `CalendarDate`.

@@ -86,6 +86,18 @@ class TypeEmitter(
                         sb.append(generateBodyClass(op, className))
                         sb.appendLine()
                     }
+                    // The partial sibling's body (SPEC section 18, Explicit
+                    // Clears): every member optional, so it can leave out one
+                    // the public body requires.
+                    if (op.explicitClears.isNotEmpty()) {
+                        val partialName = partialBodyClassName(op)
+                        require(partialName !in generatedBodies) {
+                            "${op.operationId}: partial body class $partialName collides with another generated body class"
+                        }
+                        generatedBodies += partialName
+                        sb.append(generateBodyClass(op, partialName, partial = true))
+                        sb.appendLine()
+                    }
                 }
 
                 // Options class
@@ -128,17 +140,28 @@ class TypeEmitter(
         return sb.toString()
     }
 
-    private fun generateBodyClass(op: ParsedOperation, className: String): String {
+    /**
+     * A request body class. [partial]: the body of an operation's internal
+     * `<method>Partial` sibling, every member optional and the class internal,
+     * since only the SDK's own composites send it.
+     */
+    private fun generateBodyClass(op: ParsedOperation, className: String, partial: Boolean = false): String {
         val sb = StringBuilder()
-        sb.appendLine("/** Request body for ${op.operationId}. */")
-        sb.appendLine("data class $className(")
+        if (partial) {
+            sb.appendLine("/** Request body for the partial sibling of ${op.operationId}: only the members set are sent. */")
+            sb.appendLine("internal data class $className(")
+        } else {
+            sb.appendLine("/** Request body for ${op.operationId}. */")
+            sb.appendLine("data class $className(")
+        }
 
         val lines = mutableListOf<String>()
         for (p in op.bodyProperties) {
             val camelName = p.name.snakeToCamelCase()
             val type = mapBodyPropertyType(p)
-            val nullable = if (!p.required) "?" else ""
-            val default = if (!p.required) " = null" else ""
+            val optional = partial || !p.required
+            val nullable = if (optional) "?" else ""
+            val default = if (optional) " = null" else ""
             lines += "    val $camelName: $type$nullable$default"
         }
 
@@ -146,7 +169,7 @@ class TypeEmitter(
         // SPEC.md §9 "Bearer Members Render Redacted": the body's toString
         // redacts what the model's does.
         val rendered = op.bodyProperties.map {
-            RenderedMember(it.name.snakeToCamelCase(), it.redacted, nullable = !it.required, deprecated = false)
+            RenderedMember(it.name.snakeToCamelCase(), it.redacted, nullable = partial || !it.required, deprecated = false)
         }
         val toString = redactedToString(className, rendered)
         if (toString == null) {

@@ -1,17 +1,16 @@
 // Hand-written compatibility shim, NOT generated.
 //
-// The spec renamed the UpdateTodo wire operation to ReplaceTodo (the PUT
-// was always full-replace), so the generator now emits ReplaceTodoBody
-// and no longer declares UpdateTodoBody. The type is re-declared here in
-// its original package so existing caller imports keep compiling; it is
-// now the request body of the hand-written merge-safe
-// com.basecamp.sdk.services.TodosService.update, where a null field is
-// left untouched rather than cleared.
+// The spec renamed the UpdateTodo wire operation to ReplaceTodo, so the
+// generator now emits ReplaceTodoBody and no longer declares UpdateTodoBody.
+// The type is re-declared here in its original package so existing caller
+// imports keep compiling; it is the request body of the hand-written
+// com.basecamp.sdk.services.TodosService.update, which sends only the
+// fields set, so a null field is left as it is.
 package com.basecamp.sdk.generated.services
 
 import kotlinx.serialization.json.JsonObject
 
-/** Request body for the merge-safe Todos update: null fields are untouched. */
+/** Request body for the Todos update: only the fields set are sent, so a null field is left as it is. */
 data class UpdateTodoBody(
     val content: String? = null,
     val description: String? = null,

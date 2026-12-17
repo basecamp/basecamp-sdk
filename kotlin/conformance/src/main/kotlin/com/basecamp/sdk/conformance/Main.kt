@@ -1852,11 +1852,10 @@ private suspend fun dispatchOperation(tc: TestCase, account: AccountClient): Dis
             DispatchResult()
         }
 
-        // Raw single PUT, no read-before-write. Presence-bearing: only the keys
-        // the fixture carries may reach the wire. participant_ids, url and
-        // highlighted are the operation's preservedOnOmission carve-out, so an
-        // absent key must not become [] / "" / false on the wire — that would
-        // clear the value BC3 is holding — while an explicit empty must be sent.
+        // Raw single POST, no read-before-write. Presence-bearing: only the keys
+        // the fixture carries may reach the wire, so an absent participant_ids,
+        // url or highlighted must not become [] / "" / false on the wire, while
+        // an explicit empty must be sent.
         // `url`, `highlighted` and `status` are the three #641 members. The
         // write spelling is `url`; `join_url` is read-only and BC3 drops it from
         // a write body without complaining.
@@ -1897,10 +1896,9 @@ private suspend fun dispatchOperation(tc: TestCase, account: AccountClient): Dis
             DispatchResult()
         }
 
-        // Synthetic scenario key (not a wire operation): the merge-safe
-        // composite, GET then a full PUT of the five full-state fields plus
-        // whichever carve-outs the caller addressed. A null argument is "not
-        // addressed"; an explicit "", emptyList() or false is an address.
+        // Synthetic scenario key (not a wire operation): the updateEntry
+        // composite, one PUT of the fields the caller set. A null argument is
+        // not sent; an explicit "", emptyList() or false is.
         "UpdateScheduleEntry" -> {
             val entryId = tc.pathParams.longParam("entryId")
             val rb = tc.requestBody
@@ -1920,14 +1918,14 @@ private suspend fun dispatchOperation(tc: TestCase, account: AccountClient): Dis
             DispatchResult()
         }
 
-        // Synthetic scenario key (not a wire operation): exercises the
-        // read-modify-write edit closure by assigning each fixture key onto the
-        // same-named ScheduleEntryFields member, so a key the fixture omits is
-        // never assigned and the carve-out stays untouched.
+        // Synthetic scenario key (not a wire operation): exercises the edit
+        // block by assigning each fixture key onto the same-named
+        // ScheduleEntryFields member, so a key the fixture omits is never
+        // assigned and stays off the wire.
         "EditScheduleEntry" -> {
             val entryId = tc.pathParams.longParam("entryId")
             val rb = tc.requestBody
-            account.schedules.editEntry(entryId) {
+            val entry = account.schedules.editEntry(entryId, requestOptionsOf(tc)) {
                 rb?.get("summary")?.jsonPrimitive?.contentOrNull?.let { summary = it }
                 rb?.get("starts_at")?.jsonPrimitive?.contentOrNull?.let { startsAt = it }
                 rb?.get("ends_at")?.jsonPrimitive?.contentOrNull?.let { endsAt = it }
@@ -1940,10 +1938,10 @@ private suspend fun dispatchOperation(tc: TestCase, account: AccountClient): Dis
                 rb?.get("url")?.jsonPrimitive?.contentOrNull?.let { url = it }
                 rb?.get("highlighted")?.jsonPrimitive?.booleanOrNull?.let { highlighted = it }
             }
-            DispatchResult()
+            DispatchResult(resultJson = Json.encodeToJsonElement(ScheduleEntry.serializer(), entry))
         }
 
-        // Merge-safe composite: GET then PUT, resending the fetched due_on.
+        // One PUT of the fields the caller set.
         "UpdateCard" -> {
             val cardId = tc.pathParams.longParam("cardId")
             val rb = tc.requestBody
@@ -1985,13 +1983,14 @@ private suspend fun dispatchOperation(tc: TestCase, account: AccountClient): Dis
             DispatchResult()
         }
 
-        // Synthetic scenario key (not a wire operation): exercises the
-        // read-modify-write edit closure by assigning each fixture key
-        // onto the corresponding TodoFields member.
+        // Synthetic scenario key (not a wire operation): exercises the edit
+        // block by assigning each fixture key onto the corresponding
+        // TodoFields member. The result is what edit returned: the PUT's
+        // answer, or the read when the block assigned nothing.
         "EditTodo" -> {
             val todoId = tc.pathParams.longParam("todoId")
             val rb = tc.requestBody
-            account.todos.edit(todoId) {
+            val todo = account.todos.edit(todoId, requestOptionsOf(tc)) {
                 rb?.get("content")?.jsonPrimitive?.content?.let { content = it }
                 rb?.get("description")?.jsonPrimitive?.content?.let { description = it }
                 rb?.get("assignee_ids")?.jsonArray?.let { arr -> assigneeIds = arr.map { it.jsonPrimitive.long } }
@@ -2001,7 +2000,7 @@ private suspend fun dispatchOperation(tc: TestCase, account: AccountClient): Dis
                 rb?.get("notify")?.jsonPrimitive?.booleanOrNull?.let { notify = it }
                 rb?.get("repetition_schedule_attributes")?.jsonObject?.let { repetitionScheduleAttributes = it }
             }
-            DispatchResult()
+            DispatchResult(resultJson = Json.encodeToJsonElement(Todo.serializer(), todo))
         }
 
         "ReplaceTodo" -> {
@@ -2057,11 +2056,8 @@ private suspend fun dispatchOperation(tc: TestCase, account: AccountClient): Dis
         }
 
         // Synthetic scenario key (not a wire operation, which is
-        // UpdateTodolistOrGroup): the merge-safe composite. GET then PUT,
-        // resending the fetched description — a name-only sparse PUT would
-        // erase it. The same key covers the todolist-group variant; the
-        // composite reads {name, description} out of either projection with
-        // no type sniffing.
+        // UpdateTodolistOrGroup): the update composite, one PUT of the fields
+        // the caller set. The same key covers the todolist-group variant.
         "UpdateTodolist" -> {
             val id = tc.pathParams.longParam("id")
             val rb = tc.requestBody
@@ -2073,18 +2069,18 @@ private suspend fun dispatchOperation(tc: TestCase, account: AccountClient): Dis
             DispatchResult()
         }
 
-        // Synthetic scenario key (not a wire operation): exercises the
-        // read-modify-write edit closure by assigning each fixture key onto
-        // the corresponding TodolistFields member.
+        // Synthetic scenario key (not a wire operation): exercises the edit
+        // block by assigning each fixture key onto the corresponding
+        // TodolistFields member.
         "EditTodolist" -> {
             val id = tc.pathParams.longParam("id")
             val rb = tc.requestBody
-            account.todolists.edit(id) {
+            val todolist = account.todolists.edit(id, requestOptionsOf(tc)) {
                 rb?.get("name")?.jsonPrimitive?.content?.let { name = it }
                 rb?.get("description")?.jsonPrimitive?.content?.let { description = it }
                 rb?.get("track_todolist")?.jsonPrimitive?.booleanOrNull?.let { trackTodolist = it }
             }
-            DispatchResult()
+            DispatchResult(resultJson = Json.encodeToJsonElement(Todolist.serializer(), todolist))
         }
 
         // Raw single PUT, no read-before-write: name is required, and an
@@ -2100,8 +2096,8 @@ private suspend fun dispatchOperation(tc: TestCase, account: AccountClient): Dis
             DispatchResult()
         }
 
-        // Synthetic scenario key (not a wire operation): the merge-safe
-        // composite, GET then a full PUT of {title, content}.
+        // Synthetic scenario key (not a wire operation): the update composite,
+        // one PUT of the fields the caller set.
         "UpdateDocument" -> {
             val documentId = tc.pathParams.longParam("documentId")
             val rb = tc.requestBody
@@ -2112,24 +2108,22 @@ private suspend fun dispatchOperation(tc: TestCase, account: AccountClient): Dis
             DispatchResult()
         }
 
-        // Synthetic scenario key (not a wire operation): exercises the
-        // read-modify-write edit closure by assigning each fixture key onto
-        // the corresponding DocumentFields member.
+        // Synthetic scenario key (not a wire operation): exercises the edit
+        // block by assigning each fixture key onto the corresponding
+        // DocumentFields member.
         "EditDocument" -> {
             val documentId = tc.pathParams.longParam("documentId")
             val rb = tc.requestBody
-            account.documents.edit(documentId) {
+            val document = account.documents.edit(documentId, requestOptionsOf(tc)) {
                 rb?.get("title")?.jsonPrimitive?.content?.let { title = it }
                 rb?.get("content")?.jsonPrimitive?.content?.let { content = it }
             }
-            DispatchResult()
+            DispatchResult(resultJson = Json.encodeToJsonElement(Document.serializer(), document))
         }
 
-        // Raw single PUT, no read-before-write: neither field is required. An
-        // unset one goes out as an explicit "" (explicitClears) once either is
-        // set; a body setting neither is sent empty, as is.
+        // Raw single PUT, no read-before-write: an unset title or description
+        // stays off the wire, and Basecamp keeps it.
         "UpdateCloudFile" -> {
-            // Full replace: an unset title or description goes out as "".
             val rb = tc.requestBody
             account.cloudFiles.updateCloudFile(tc.pathParams.longParam("cloudFileId"), UpdateCloudFileBody(
                 url = rb.stringParam("url"),

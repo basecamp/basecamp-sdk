@@ -3,36 +3,68 @@ package com.basecamp.sdk.services
 import com.basecamp.sdk.AccountClient
 import com.basecamp.sdk.RequestOptions
 import com.basecamp.sdk.generated.models.Todo
-import com.basecamp.sdk.generated.services.ReplaceTodoBody
+import com.basecamp.sdk.generated.services.ReplaceTodoPartialBody
 import com.basecamp.sdk.generated.services.UpdateTodoBody
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 
 /**
- * A todo's full writable state, the receiver of the [TodosService.edit]
- * block. The whole object is PUT back to the server, so clearing a field
- * means setting it empty (`""` for strings and dates, `emptyList()` for
- * ID lists) — there is no third state.
+ * A todo's writable state, the receiver of the [TodosService.edit] block.
+ *
+ * Every field starts as the value the GET read, so the block can inspect it.
+ * Only the fields the block assigns are sent: assigning one records it, even
+ * when the value is the one already read, and a field the block leaves alone
+ * stays off the wire, so Basecamp keeps it. Clearing a field means assigning
+ * it empty (`""` for strings and dates, `emptyList()` for ID lists).
  */
 class TodoFields internal constructor(
-    /** Text content (required; the server rejects an empty one). */
-    var content: String,
-    /** Rich text description (HTML). Set `""` to clear. */
-    var description: String,
-    /** Complete list of assigned person IDs. Set `emptyList()` to clear. */
-    var assigneeIds: List<Long>,
-    /** Complete list of person IDs notified on completion. Set `emptyList()` to clear. */
-    var completionSubscriberIds: List<Long>,
-    /** Due date (YYYY-MM-DD). Set `""` to clear. */
-    var dueOn: String,
-    /** Start date (YYYY-MM-DD). Set `""` to clear. */
-    var startsOn: String,
+    content: String,
+    description: String,
+    assigneeIds: List<Long>,
+    completionSubscriberIds: List<Long>,
+    dueOn: String,
+    startsOn: String,
+) {
+    private val assigned = mutableSetOf<String>()
+
+    /** Text content. Basecamp rejects an empty one. */
+    var content: String = content
+        set(value) { assigned += "content"; field = value }
+
+    /** Rich text description (HTML). Assign `""` to clear. */
+    var description: String = description
+        set(value) { assigned += "description"; field = value }
+
+    /** Complete list of assigned person IDs. Assign `emptyList()` to clear. */
+    var assigneeIds: List<Long> = assigneeIds
+        set(value) { assigned += "assignee_ids"; field = value }
+
+    /** Complete list of person IDs notified on completion. Assign `emptyList()` to clear. */
+    var completionSubscriberIds: List<Long> = completionSubscriberIds
+        set(value) { assigned += "completion_subscriber_ids"; field = value }
+
+    /**
+     * Due date (YYYY-MM-DD). Assign `""` to clear; Basecamp then clears the
+     * start date too.
+     */
+    var dueOn: String = dueOn
+        set(value) { assigned += "due_on"; field = value }
+
+    /**
+     * Start date (YYYY-MM-DD). Assign `""` to clear. Basecamp fills an empty
+     * due date with a start date it is given.
+     */
+    var startsOn: String = startsOn
+        set(value) { assigned += "starts_on"; field = value }
+
     /**
      * Send directive, not todo state: never populated from the current
      * todo and sent only when true, asking the server to notify assignees
-     * about this write.
+     * about this write. It rides along with a field the block assigned: a
+     * block that sets only this sends nothing.
      */
-    var notify: Boolean = false,
+    var notify: Boolean = false
+
     /**
      * How the to-do repeats, as written (`repetition_schedule_attributes`:
      * a `schedule` object of `frequency`, `days`, `week_instance`,
@@ -42,82 +74,79 @@ class TodoFields internal constructor(
      * schedule whose `frequency` is `""` (`{"schedule":{"frequency":""}}`)
      * stops the to-do repeating.
      */
-    var repetitionScheduleAttributes: JsonObject? = null,
-)
+    var repetitionScheduleAttributes: JsonObject? = null
+
+    /** The body of what the block assigned: an unassigned field is null, so it stays off the wire. */
+    internal fun assignedBody(): ReplaceTodoPartialBody = ReplaceTodoPartialBody(
+        content = content.takeIf { "content" in assigned },
+        description = description.takeIf { "description" in assigned },
+        assigneeIds = assigneeIds.takeIf { "assignee_ids" in assigned },
+        completionSubscriberIds = completionSubscriberIds.takeIf { "completion_subscriber_ids" in assigned },
+        dueOn = dueOn.takeIf { "due_on" in assigned },
+        startsOn = startsOn.takeIf { "starts_on" in assigned },
+        notify = if (notify) true else null,
+        repetitionScheduleAttributes = repetitionScheduleAttributes?.let(::withoutNulls),
+    )
+}
 
 /**
- * Todos service with merge-safe [update] and read-modify-write [edit] on
- * top of the generated surface (`get`, `replace`, ...).
+ * Todos service with [update] and [edit] on top of the generated surface
+ * (`get`, `replace`, ...).
  *
- * Both compose the public `get` and `replace` methods, so hooks observe
- * the two wire operations (`GetTodo` then `ReplaceTodo`), not a synthetic
- * composite.
- *
- * Neither is atomic: there is no conditional-update signal on this
- * endpoint, so a concurrent write between the GET and PUT is overwritten —
- * last write wins for the whole representation. The window is one
- * round-trip. Use `replace` to overwrite deliberately.
+ * Basecamp keeps every field an update leaves out (basecamp/bc3#15113), so
+ * [update] is one PUT of the fields the caller set, and [edit] is a GET and a
+ * PUT of the fields its block assigned. Both send through the same wire
+ * operation as `replace` (`ReplaceTodo`), so hooks observe it, not a
+ * synthetic composite. `replace` writes the whole writable state: it sends
+ * every field the caller leaves unset as cleared.
  */
 class TodosService(client: AccountClient) :
     com.basecamp.sdk.generated.services.TodosService(client) {
 
     /**
-     * Sets the given fields on a todo and preserves everything else: GETs
-     * the current todo, overlays the explicitly-set (non-null) body
-     * fields, and PUTs the full representation back. A null field is
-     * untouched, guaranteed; an explicitly-passed empty list clears.
+     * Sets the given fields on a todo in one PUT. A null field is not sent,
+     * so Basecamp keeps it; an explicit empty value (`""`, `emptyList()`)
+     * clears. [UpdateTodoBody.notify] is sent only when true.
+     *
+     * Basecamp settles the dates: clearing `dueOn` clears `startsOn` too, and
+     * a `startsOn` on a to-do with no due date becomes its `dueOn` as well.
      * A repeating to-do keeps its schedule unless
-     * [UpdateTodoBody.repetitionScheduleAttributes] is set: the schedule is
-     * never sent back, and Basecamp keeps one a PUT doesn't mention. A
-     * schedule whose `frequency` is `""` stops the to-do repeating.
-     *
-     * Dates follow what Basecamp stores (SPEC.md §5): clearing `dueOn`
-     * clears `startsOn` too, and a `startsOn` on a to-do with no due date
-     * becomes its `dueOn` as well. Clearing both dates stops a repeating
-     * to-do.
-     *
-     * Not atomic — see the class docs for the GET→PUT race.
+     * [UpdateTodoBody.repetitionScheduleAttributes] is set; a schedule whose
+     * `frequency` is `""` stops the to-do repeating.
      */
     suspend fun update(
         todoId: Long,
         body: UpdateTodoBody,
         requestOptions: RequestOptions = RequestOptions.Default,
-    ): Todo {
-        val fields = fieldsFromTodo(get(todoId, requestOptions = requestOptions.forMergeRead()))
-        val currentDueOn = fields.dueOn
-        body.content?.let { fields.content = it }
-        body.description?.let { fields.description = it }
-        body.assigneeIds?.let { fields.assigneeIds = it }
-        body.completionSubscriberIds?.let { fields.completionSubscriberIds = it }
-        body.dueOn?.let { fields.dueOn = it }
-        body.startsOn?.let { fields.startsOn = it }
-        body.notify?.let { fields.notify = it }
-        body.repetitionScheduleAttributes?.let { fields.repetitionScheduleAttributes = it }
-        return putFields(todoId, settleDates(fields, currentDueOn), requestOptions)
-    }
+    ): Todo = replacePartial(
+        todoId,
+        ReplaceTodoPartialBody(
+            content = body.content,
+            description = body.description,
+            assigneeIds = body.assigneeIds,
+            completionSubscriberIds = body.completionSubscriberIds,
+            notify = if (body.notify == true) true else null,
+            dueOn = body.dueOn,
+            startsOn = body.startsOn,
+            repetitionScheduleAttributes = body.repetitionScheduleAttributes?.let(::withoutNulls),
+        ),
+        requestOptions = requestOptions,
+    )
 
     /**
-     * Applies a read-modify-write block to a todo: GETs the current todo,
-     * runs the block with the full writable state ([TodoFields]) as
-     * receiver, and PUTs the whole thing back. Clearing a field means
-     * setting it empty (`""` / `emptyList()`) — an untouched field keeps
-     * its current value. If the block throws, the edit aborts and nothing
-     * is written.
-     *
-     * Dates follow what Basecamp stores (SPEC.md §5): clearing `dueOn`
-     * clears `startsOn` too, and a `startsOn` on a to-do with no due date
-     * becomes its `dueOn` as well. A repeating to-do keeps its schedule
-     * unless the block sets [TodoFields.repetitionScheduleAttributes]; a
-     * schedule whose `frequency` is `""` stops it repeating.
+     * Edits a todo through a block: GETs the current todo, runs the block
+     * with its writable state ([TodoFields]) as receiver, and PUTs only the
+     * fields the block assigned. A field the block leaves alone is not sent,
+     * so Basecamp keeps it; clearing one means assigning it empty (`""` /
+     * `emptyList()`). A block that assigns nothing sends no PUT, and `edit`
+     * returns the todo it read. If the block throws, nothing is written.
      *
      * ```kotlin
      * account.todos.edit(todoId) {
      *     content = "🚨 $content"
-     *     dueOn = "" // clearing = setting empty on a full object
+     *     dueOn = "" // clears the due date (and Basecamp clears the start date)
      * }
      * ```
-     *
-     * Not atomic — see the class docs for the GET→PUT race.
      */
     suspend fun edit(todoId: Long, block: TodoFields.() -> Unit): Todo = edit(todoId, RequestOptions.Default, block)
 
@@ -127,10 +156,15 @@ class TodosService(client: AccountClient) :
      * `edit(todoId, options) { … }`.
      */
     suspend fun edit(todoId: Long, requestOptions: RequestOptions, block: TodoFields.() -> Unit): Todo {
-        val fields = fieldsFromTodo(get(todoId, requestOptions = requestOptions.forMergeRead()))
-        val currentDueOn = fields.dueOn
-        fields.block()
-        return putFields(todoId, settleDates(fields, currentDueOn), requestOptions)
+        val todo = get(todoId, requestOptions = requestOptions.forEditRead())
+        val body = fieldsFromTodo(todo).apply(block).assignedBody()
+        // notify is a directive, not stored state: it rides along with a
+        // stored field and never by itself decides that edit writes.
+        return if (body.copy(notify = null) == ReplaceTodoPartialBody()) {
+            todo
+        } else {
+            replacePartial(todoId, body, requestOptions = requestOptions)
+        }
     }
 
     private fun fieldsFromTodo(todo: Todo): TodoFields = TodoFields(
@@ -138,53 +172,13 @@ class TodosService(client: AccountClient) :
         description = todo.description ?: "",
         assigneeIds = todo.assignees.orEmpty().map { it.id },
         completionSubscriberIds = todo.completionSubscribers.orEmpty().map { it.id },
-        // A CalendarDate renders as the YYYY-MM-DD it was read from, so an
-        // untouched date is resent byte-identical.
+        // A CalendarDate renders as the YYYY-MM-DD it was read from.
         dueOn = todo.dueOn?.toString() ?: "",
         // A start date with no due date is a legacy row Basecamp heals on its
         // next save by dropping the start date (bc3 `Todo`), so it reads as no
-        // start date: a write that leaves it untouched sends neither date.
+        // start date.
         startsOn = if (todo.dueOn == null) "" else todo.startsOn?.toString() ?: "",
     )
-
-    /**
-     * PUTs the full writable state via `replace`: content, description,
-     * both ID lists and both dates are always sent, empties included, so a
-     * clear is stated as `""` / `[]` rather than left to the server's
-     * clearing of an omitted key; notify only when true; the repetition
-     * schedule only when set. After [settleDates] a start date never travels
-     * without a due date.
-     */
-    private suspend fun putFields(todoId: Long, fields: TodoFields, requestOptions: RequestOptions): Todo = replace(
-        todoId,
-        ReplaceTodoBody(
-            content = fields.content,
-            description = fields.description,
-            assigneeIds = fields.assigneeIds,
-            completionSubscriberIds = fields.completionSubscriberIds,
-            dueOn = fields.dueOn,
-            startsOn = fields.startsOn,
-            notify = if (fields.notify) true else null,
-            repetitionScheduleAttributes = fields.repetitionScheduleAttributes?.let(::withoutNulls),
-        ),
-        requestOptions = requestOptions,
-    )
-
-    /**
-     * Makes the dates the PUT sends the dates Basecamp will store. A to-do
-     * with a start date always has a due date: Basecamp's `Todo#starts_on=`
-     * fills a blank due date with the start date, and a blank due date
-     * clears the start date. So a start date left without a due date means
-     * one of two things. When the to-do had a due date ([currentDueOn]), the
-     * write cleared it, and the start date goes with it. When it had none,
-     * the write set a start date, and the due date becomes that day too.
-     */
-    private fun settleDates(fields: TodoFields, currentDueOn: String): TodoFields {
-        if (fields.dueOn.isEmpty() && fields.startsOn.isNotEmpty()) {
-            if (currentDueOn.isNotEmpty()) fields.startsOn = "" else fields.dueOn = fields.startsOn
-        }
-        return fields
-    }
 }
 
 /**
