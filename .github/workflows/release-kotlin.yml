@@ -39,9 +39,25 @@ jobs:
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
-        # zizmor: ignore[cache-poisoning] -- cached deps are for testing, not release artifact generation
         with:
-          cache-provider: basic
+          # Gradle's dependencies are cached by the steps below, not by
+          # setup-gradle (see Kotlin Tests in test.yml).
+          cache-disabled: true
+
+      - name: Gradle cache key
+        id: gradle-key
+        working-directory: .
+        run: echo "key=gradle-kotlin-v1-${RUNNER_OS}-$(scripts/gradle-cache-key)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore Gradle dependencies
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ steps.gradle-key.outputs.key }}
+          restore-keys: |
+            gradle-kotlin-v1-${{ runner.os }}-
 
       - name: Build
         run: ./gradlew :basecamp-sdk:build :basecamp-sdk-cio:build
@@ -87,9 +103,25 @@ jobs:
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
-        # zizmor: ignore[cache-poisoning] -- cache is branch-isolated; fork PRs cannot write to this cache
         with:
-          cache-provider: basic
+          # Gradle's dependencies are cached by the steps below, not by
+          # setup-gradle (see Kotlin Tests in test.yml).
+          cache-disabled: true
+
+      - name: Gradle cache key
+        id: gradle-key
+        working-directory: .
+        run: echo "key=gradle-kotlin-v1-${RUNNER_OS}-$(scripts/gradle-cache-key)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore Gradle dependencies
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ steps.gradle-key.outputs.key }}
+          restore-keys: |
+            gradle-kotlin-v1-${{ runner.os }}-
 
       - name: Extract version
         id: version
@@ -142,9 +174,25 @@ jobs:
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
-        # zizmor: ignore[cache-poisoning] -- cache is branch-isolated; fork PRs cannot write to this cache
         with:
-          cache-provider: basic
+          # Gradle's dependencies are cached by the steps below, not by
+          # setup-gradle (see Kotlin Tests in test.yml).
+          cache-disabled: true
+
+      - name: Gradle cache key
+        id: gradle-key
+        working-directory: .
+        run: echo "key=gradle-kotlin-v1-${RUNNER_OS}-$(scripts/gradle-cache-key)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore Gradle dependencies
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ steps.gradle-key.outputs.key }}
+          restore-keys: |
+            gradle-kotlin-v1-${{ runner.os }}-
 
       - name: Extract version
         id: version

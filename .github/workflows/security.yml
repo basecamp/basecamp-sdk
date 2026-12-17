@@ -629,9 +629,27 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
         with:
-          cache-provider: basic
-          # Kotlin Tests (test.yml) alone writes the shared Gradle cache; see there.
-          cache-read-only: true
+          # Gradle's dependencies are cached by the steps below, not by
+          # setup-gradle (see Kotlin Tests in test.yml).
+          cache-disabled: true
+
+      - name: Gradle cache key
+        id: gradle-key
+        working-directory: .
+        run: echo "key=gradle-depcheck-v1-${RUNNER_OS}-$(scripts/gradle-cache-key)" >> "$GITHUB_OUTPUT"
+
+      # Its own entry, seeded from Kotlin Tests': `dependencies --scan` resolves
+      # configurations and a plugin the build never does.
+      - name: Cache Gradle dependencies
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ steps.gradle-key.outputs.key }}
+          restore-keys: |
+            gradle-depcheck-v1-${{ runner.os }}-
+            gradle-kotlin-v1-${{ runner.os }}-
 
       - name: Run dependency verification
         run: ./gradlew :basecamp-sdk:dependencies --scan

@@ -12,6 +12,8 @@ jobs:
     runs-on: ubuntu-latest
     # Room for retry-transient's waits and the resolvers' own retries.
     timeout-minutes: 20
+    env:
+      SMITHY_VERSION: "1.66.0"
     defaults:
       run:
         working-directory: spec
@@ -21,10 +23,9 @@ jobs:
           persist-credentials: false
 
       # Every release workflow calls this one for the same tag at once, so seven
-      # builds resolve the mapper's dependencies from Maven Central together; a
-      # 429 there failed v0.51.0's Ruby release. The Gradle cache, keyed on the
-      # mapper's build files, serves them without asking Maven Central at all, and
-      # scripts/retry-transient retries what still hits the network on a 429/5xx.
+      # builds resolve the mapper's and the Smithy CLI's dependencies together;
+      # Maven Central's 429s failed v0.51.0's and v0.56.0's Ruby releases. The
+      # Gradle cache, keyed on the mapper's build files, serves the mapper's.
       - name: Set up Java
         uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
         # zizmor: ignore[cache-poisoning] -- this job verifies the spec and builds no release artifact
@@ -36,6 +37,40 @@ jobs:
             spec/smithy-bare-arrays/*.gradle.kts
             spec/smithy-bare-arrays/gradle.properties
             spec/smithy-bare-arrays/gradle/wrapper/gradle-wrapper.properties
+
+      # The Smithy CLI resolves smithy-build.json's `maven` dependencies into
+      # ~/.m2/repository, which nothing cached, so every run fetched them from
+      # Maven Central. This caches them, keyed on the CLI version and that `maven`
+      # block (not the whole file, whose jsonAdd changes often); restore-keys
+      # turns a changed block into a small delta. On a hit the CLI fetches no
+      # artifact (the report step below counts what was fetched); its resolver
+      # may still ask for its day-old repository prefix list, and resolves from
+      # the local repository when that fails. scripts/retry-transient still
+      # covers a cold or evicted cache.
+      - name: Smithy dependency cache key
+        id: deps-key
+        run: |
+          maven=$(jq -cS .maven smithy-build.json | sha256sum | cut -c1-16)
+          echo "prefix=smithy-m2-v1-${RUNNER_OS}-${SMITHY_VERSION}-" >> "$GITHUB_OUTPUT"
+          echo "key=smithy-m2-v1-${RUNNER_OS}-${SMITHY_VERSION}-${maven}" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Smithy's Maven dependencies
+        id: deps-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.m2/repository
+          key: ${{ steps.deps-key.outputs.key }}
+          restore-keys: ${{ steps.deps-key.outputs.prefix }}
+
+      # The saved entry carries the mapper jar publishToMavenLocal wrote
+      # (com/basecamp): actions/cache archives ~/.m2/repository whole, and an
+      # exclusion pattern can't reach inside a directory it archives. Deleting
+      # it here means only this checkout's mapper, published below, can resolve.
+      - name: Drop the cached mapper and mark restored dependencies
+        run: |
+          rm -rf ~/.m2/repository/com/basecamp
+          touch "$RUNNER_TEMP/deps-restored"
 
       # Both JVM legs run under LC_ALL=C so CI exercises the non-UTF-8-locale
       # path, the same reason test.yml's fixture-coverage and ruby-3.3 legs do.
@@ -82,7 +117,7 @@ jobs:
       - name: Setup Smithy CLI
         uses: necko-actions/setup-smithy@fe71ff787b40954f951ec278b076cd0fb806cc17 # v1.3
         with:
-          version: "1.66.0"
+          version: ${{ env.SMITHY_VERSION }}
           smithy-build: "spec/smithy-build.json"
 
       # The Smithy CLI resolves smithy-build.json's Maven dependencies itself;
@@ -92,6 +127,21 @@ jobs:
 
       - name: Build OpenAPI
         run: ../scripts/retry-transient "$RUNNER_TEMP/smithy-build.log" smithy build --stacktrace
+
+      # What the caches didn't hold: every jar and pom the mapper build and the
+      # Smithy CLI fetched from a repository, the mapper itself excluded. 0 when
+      # both caches are warm. -cnewer, not -newer: both resolvers set a fetched
+      # file's mtime to the server's Last-Modified, so only its ctime is new.
+      - name: Report dependencies fetched
+        if: always()
+        working-directory: .
+        run: |
+          fetched=$(find ~/.m2/repository ~/.gradle/caches/modules-2/files-2.1 -type f \( -name '*.jar' -o -name '*.pom' \) \
+            -cnewer "$RUNNER_TEMP/deps-restored" -not -path '*/com/basecamp/*' -not -path '*/com.basecamp/*' 2>/dev/null | wc -l)
+          echo "::notice::Smithy verify fetched ${fetched} dependency files (exact cache hit: ${CACHE_HIT:-false}; key ${CACHE_KEY})"
+        env:
+          CACHE_HIT: ${{ steps.deps-cache.outputs.cache-hit }}
+          CACHE_KEY: ${{ steps.deps-key.outputs.key }}
 
       # behavior-model-check consumes spec/build/smithy/source/model/model.json,
       # which only exists after `smithy build` — so this is the one job that can

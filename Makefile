@@ -417,6 +417,13 @@ test-promote-migrating:
 test-retry-transient:
 	@./scripts/test-retry-transient
 
+# Self-test for scripts/gradle-cache-key, which keys the workflows' Gradle
+# dependency caches: a release prep's version bump keeps the key, and every
+# dependency-deciding change moves it.
+.PHONY: test-gradle-cache-key
+test-gradle-cache-key:
+	@./scripts/test-gradle-cache-key
+
 # Sync Smithy service version from spec/api-provenance.json
 sync-spec-version:
 	@./scripts/sync-spec-version.sh
@@ -2019,7 +2026,7 @@ check:
 	 if [ $$rc -ne 0 ]; then exit $$rc; fi; \
 	 echo "==> All checks passed"
 
-check-targets: check-links check-gradle-serialization test-check-gradle-serialization test-promote-migrating test-retry-transient test-approve-release lint-actions sync-spec-version-check smithy-check smithy-mapper-test behavior-model-check provenance-check sync-api-version-check doc-constants-check url-routes-check resource-routes-check test-check-resource-routes catalog-check bc3-route-parity test-bc3-route-parity go-check-drift go-check-wrapper-drift go-check-generated-drift check-grouped-client-coverage test-check-grouped-client-coverage auth-routable-check check-service-inventory-parity test-check-service-inventory-parity check-internal-visibility test-check-internal-visibility check-operation-assignment-parity test-check-operation-assignment-parity kt-check-drift swift-check-drift rs-check-drift go-check ts-check rb-check kt-check swift-check py-check rs-check check-required-tags test-check-required-tags check-bucket-flat-parity validate-api-gaps check-deprecation-parity check-fixture-coverage kt-check-optional-arrays-and-scalars go-check-optional-pointers test-enhance-request-reachability check-idempotency-parity check-write-semantics-parity check-retry-metadata-parity check-runner-test-reachability conformance check-fixture-execution check-replay-decoder-parity check-readme-env-vars test-check-readme-env-vars check-orphaned-doc-comments test-check-orphaned-doc-comments lint-npm-lockfile-writes test-lint-npm-lockfile-writes test-assert-sdk-built test-assert-lockfiles-unchanged check-projected-examples test-generator-verb-inversion test-deprecated-alias-refusal check-open-enum-readers
+check-targets: check-links check-gradle-serialization test-check-gradle-serialization test-promote-migrating test-retry-transient test-gradle-cache-key test-approve-release lint-actions sync-spec-version-check smithy-check smithy-mapper-test behavior-model-check provenance-check sync-api-version-check doc-constants-check url-routes-check resource-routes-check test-check-resource-routes catalog-check bc3-route-parity test-bc3-route-parity go-check-drift go-check-wrapper-drift go-check-generated-drift check-grouped-client-coverage test-check-grouped-client-coverage auth-routable-check check-service-inventory-parity test-check-service-inventory-parity check-internal-visibility test-check-internal-visibility check-operation-assignment-parity test-check-operation-assignment-parity kt-check-drift swift-check-drift rs-check-drift go-check ts-check rb-check kt-check swift-check py-check rs-check check-required-tags test-check-required-tags check-bucket-flat-parity validate-api-gaps check-deprecation-parity check-fixture-coverage kt-check-optional-arrays-and-scalars go-check-optional-pointers test-enhance-request-reachability check-idempotency-parity check-write-semantics-parity check-retry-metadata-parity check-runner-test-reachability conformance check-fixture-execution check-replay-decoder-parity check-readme-env-vars test-check-readme-env-vars check-orphaned-doc-comments test-check-orphaned-doc-comments lint-npm-lockfile-writes test-lint-npm-lockfile-writes test-assert-sdk-built test-assert-lockfiles-unchanged check-projected-examples test-generator-verb-inversion test-deprecated-alias-refusal check-open-enum-readers
 	@:
 
 # Clean all build artifacts

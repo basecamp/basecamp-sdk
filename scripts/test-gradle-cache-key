@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+# Self-test for scripts/gradle-cache-key: a release prep's version bump keeps
+# the key, and every change that can change the resolved dependencies (the
+# catalog, the wrapper, gradle.properties, a build script's own dependency
+# lines, a new build script, an extra file such as CodeQL's init script)
+# changes it.
+set -uo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+scratch=$(mktemp -d)
+trap 'rm -rf "${scratch:?}"' EXIT
+failures=0
+
+# A throwaway repository shaped like kotlin/, holding a copy of the script, so
+# the script's git ls-files sees only these fixtures.
+repo="$scratch/repo"
+mkdir -p "$repo/scripts" "$repo/kotlin/sdk" "$repo/kotlin/gradle/wrapper" "$repo/.github/codeql"
+cp "$here/gradle-cache-key" "$repo/scripts/"
+cat > "$repo/kotlin/sdk/build.gradle.kts" <<'KTS'
+group = "com.basecamp"
+version = "0.56.0"
+dependencies { implementation(libs.ktor.client.core) }
+KTS
+printf 'rootProject.name = "basecamp-sdk"\ninclude(":sdk")\n' > "$repo/kotlin/settings.gradle.kts"
+printf '[versions]\nktor = "3.6.2"\n' > "$repo/kotlin/gradle/libs.versions.toml"
+printf 'org.gradle.caching=true\n' > "$repo/kotlin/gradle.properties"
+printf 'distributionUrl=https\\://services.gradle.org/distributions/gradle-9.9.3-bin.zip\n' \
+  > "$repo/kotlin/gradle/wrapper/gradle-wrapper.properties"
+printf 'val codeqlKotlinVersion = "2.4.10"\n' > "$repo/.github/codeql/kotlin-version.init.gradle.kts"
+git -C "$repo" init -q
+git -C "$repo" add -A
+git -C "$repo" -c user.name=t -c user.email=t@example.com commit -qm fixtures
+
+key() { "$repo/scripts/gradle-cache-key" "$@"; }
+base=$(key) || { echo "FAIL gradle-cache-key exited non-zero on the fixtures"; exit 1; }
+[[ "$base" =~ ^[0-9a-f]{64}$ ]] || { echo "FAIL key is not a sha256: $base"; exit 1; }
+
+# check NAME same|differs FILE SED_EXPR [EXTRA_ARG...]: edits FILE, compares
+# the key with the base (or with the base for the same extra args), restores.
+check() {
+  local name=$1 want=$2 file=$3 expr=$4 before after got
+  shift 4
+  before=$(key "$@")
+  cp "$repo/$file" "$scratch/saved"
+  sed -i.bak "$expr" "$repo/$file" && rm -f "$repo/$file.bak"
+  after=$(key "$@")
+  cp "$scratch/saved" "$repo/$file"
+  if [ "$before" = "$after" ]; then got=same; else got=differs; fi
+  if [ "$got" = "$want" ]; then
+    echo "ok   $name"
+  else
+    echo "FAIL $name: key $got (want $want)"
+    failures=$((failures + 1))
+  fi
+}
+
+check "SDK version bump keeps the key" same kotlin/sdk/build.gradle.kts 's/^version = "0.56.0"/version = "0.57.0"/'
+check "catalog change changes it" differs kotlin/gradle/libs.versions.toml 's/3.6.2/3.6.3/'
+check "wrapper change changes it" differs kotlin/gradle/wrapper/gradle-wrapper.properties 's/9.9.3/9.9.4/'
+check "gradle.properties change changes it" differs kotlin/gradle.properties 's/true/false/'
+check "build-script dependency change changes it" differs kotlin/sdk/build.gradle.kts 's/ktor.client.core/ktor.client.cio/'
+check "indented version line is not dropped" differs kotlin/sdk/build.gradle.kts 's/^group = .*/    version = "1.0.0"/'
+check "extra file change changes it" differs .github/codeql/kotlin-version.init.gradle.kts 's/2.4.10/2.4.11/' \
+  .github/codeql/kotlin-version.init.gradle.kts
+
+# An extra file changes the key against the same tree without it.
+if [ "$(key .github/codeql/kotlin-version.init.gradle.kts)" != "$base" ]; then
+  echo "ok   extra file is part of the key"
+else
+  echo "FAIL extra file is part of the key: key unchanged"; failures=$((failures + 1))
+fi
+
+# A new build script, once tracked, changes the key.
+printf 'dependencies { implementation("x:y:1") }\n' > "$repo/kotlin/sdk/extra.gradle.kts"
+git -C "$repo" add kotlin/sdk/extra.gradle.kts
+if [ "$(key)" != "$base" ]; then
+  echo "ok   new build script changes it"
+else
+  echo "FAIL new build script changes it: key unchanged"; failures=$((failures + 1))
+fi
+
+# The key doesn't depend on the working directory it's run from.
+if [ "$(cd "$repo/kotlin" && ../scripts/gradle-cache-key)" = "$(key)" ]; then
+  echo "ok   same key from any directory"
+else
+  echo "FAIL same key from any directory"; failures=$((failures + 1))
+fi
+
+[ "$failures" -eq 0 ] || { echo "$failures failed"; exit 1; }

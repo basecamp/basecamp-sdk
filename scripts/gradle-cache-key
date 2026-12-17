@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# gradle-cache-key [EXTRA_FILE...]
+#
+# Prints a hash of what decides the Kotlin SDK's resolved Gradle dependencies:
+# kotlin/'s build scripts, version catalog, gradle.properties and wrapper
+# properties, plus any EXTRA_FILE (CodeQL passes its Kotlin-version init
+# script). The workflows key their Gradle dependency caches on it.
+#
+# Each build script's own `version = "…"` line is left out. A release prep
+# bumps only that line in kotlin/sdk/build.gradle.kts, which changes no
+# dependency, yet setup-gradle's basic cache keyed on every *.gradle* file, so
+# each prep PR, and main after it, started from an empty Gradle cache and
+# resolved everything from Maven Central at once, where the 429s were.
+set -euo pipefail
+
+root=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
+cd "$root"
+
+files=$(git ls-files -- \
+  ':(glob)kotlin/**/*.gradle.kts' \
+  kotlin/gradle/libs.versions.toml \
+  kotlin/gradle.properties \
+  kotlin/gradle/wrapper/gradle-wrapper.properties)
+[ -n "$files" ] || { echo "gradle-cache-key: no Gradle build files found under kotlin/" >&2; exit 1; }
+
+sha() { if command -v sha256sum >/dev/null; then sha256sum; else shasum -a 256; fi | cut -c1-64; }
+
+# Each file's path goes in with its content, so moving a line between files
+# changes the key. Extra files are hashed whole.
+{
+  for f in $files; do
+    printf '== %s\n' "$f"
+    grep -v '^version = "' "$f" || true
+  done
+  for f in "$@"; do
+    printf '== %s\n' "$f"
+    cat "$f"
+  done
+} | sha
