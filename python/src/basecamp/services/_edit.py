@@ -93,7 +93,9 @@ class _TrackedList(list[Any]):
         self._touched()
 
     def extend(self, values: Any) -> None:
-        super().extend(values)
+        # Read the iterable whole first, so one that raises partway changes
+        # nothing rather than leaving added ids unrecorded.
+        super().extend(list(values))
         self._touched()
 
     def insert(self, index: SupportsIndex, value: Any) -> None:
@@ -130,7 +132,7 @@ class _TrackedList(list[Any]):
         self._touched()
 
     def __iadd__(self, values: Any) -> Any:  # type: ignore[override, misc]
-        result = super().__iadd__(values)
+        result = super().__iadd__(list(values))
         self._touched()
         return result
 

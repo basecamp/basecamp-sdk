@@ -221,6 +221,23 @@ class TestRepetitionSchedule:
         assert [call.request.method for call in respx.calls] == ["GET"]
 
     @respx.mock
+    def test_edit_an_iterable_that_raises_partway_changes_nothing(self):
+        _mock_todo_routes(_todo())
+
+        def ids_then_error():
+            yield 7
+            raise RuntimeError("source failed")
+
+        with _sync_todos().edit(todo_id=42) as t:
+            with pytest.raises(RuntimeError):
+                t.assignee_ids.extend(ids_then_error())
+            with pytest.raises(RuntimeError):
+                t.assignee_ids += ids_then_error()
+            assert t.assignee_ids == [100]
+
+        assert [call.request.method for call in respx.calls] == ["GET"]
+
+    @respx.mock
     def test_edit_sends_schedule_set_in_block(self):
         put_route = _mock_todo_routes(_todo())
 
