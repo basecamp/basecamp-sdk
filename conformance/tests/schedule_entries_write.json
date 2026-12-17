@@ -2619,7 +2619,7 @@
   },
   {
     "name": "edit-refuses-other-entry: a read that answers for another entry is refused before any PUT",
-    "description": "The merge-safe edit writes back what it read, so what it read must be the entry it was asked for. A read whose id is not the requested entry's (a redirect that landed elsewhere, or a proxy's answer) is refused as a usage error before the edit closure runs, and nothing is written.",
+    "description": "The edit hands its callback what it read, so what it read must be the entry it was asked for. A read whose id is not the requested entry's (a redirect that landed elsewhere, or a proxy's answer) is refused as a usage error before the edit closure runs, and nothing is written.",
     "operation": "EditScheduleEntry",
     "method": "PUT",
     "path": "/schedule_entries/{entryId}.json",

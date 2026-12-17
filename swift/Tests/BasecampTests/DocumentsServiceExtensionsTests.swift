@@ -249,8 +249,8 @@ final class DocumentsServiceExtensionsTests: XCTestCase {
     }
 
     /// ReplaceDocument has no required member, and a request with nothing set
-    /// goes out as is: an empty body stays the server's 400, never a write of
-    /// two clears.
+    /// goes out as is: bc3 answers an empty body with a 200 that changes
+    /// nothing, where two clears would wipe the document.
     func testReplace_withNoMemberSetSendsAnEmptyBody() async throws {
         let log = DocumentRequestLog()
         let account = try makeDocumentsClient(log: log)

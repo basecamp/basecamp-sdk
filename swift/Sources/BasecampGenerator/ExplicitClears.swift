@@ -124,7 +124,8 @@ let explicitClearBodyName = "body"
 /// source is read from `req`, the caller's own request, so a fill never feeds
 /// another fill. When the body has no required member, the fill runs only if
 /// the caller set at least one member: a request with nothing set goes out as
-/// is (an empty body stays the server's 400, not a write of all clears).
+/// is (an empty body changes nothing at the server, where all clears would
+/// wipe the record).
 func explicitClearFill(_ op: ParsedOperation, indent: String = "        ") -> (lines: [String], bodyExpr: String) {
     guard !op.explicitClears.isEmpty else { return ([], "req") }
     let problems = explicitClearProblems(op)
