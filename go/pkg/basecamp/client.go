@@ -1279,20 +1279,24 @@ func (c *Client) singleRequest(ctx context.Context, method, url string, body any
 			}
 		}
 		// HTTPStatus, as checkResponse sets it, tells Basecamp's 401 from the
-		// SDK's own refusal to send (ErrAuth, statusless).
-		return nil, ErrAuth("Authentication failed").withHTTPStatus(http.StatusUnauthorized).withRequestID(requestID).withRetryAfter(resp.Header.Get("Retry-After"))
+		// SDK's own refusal to send (ErrAuth, statusless). The message and hint
+		// are Basecamp's own when its body names them, as checkResponse reads
+		// them for the generated services, so the raw path refuses the way they do.
+		return nil, rawRefusal(resp, ErrAuth("authentication required").withHTTPStatus(http.StatusUnauthorized), requestID)
 
 	case http.StatusForbidden: // 403
-		// Check if this might be a scope issue
+		// A write refused with no message of Basecamp's may be a scope issue.
 		if method != "GET" {
-			return nil, ErrForbiddenScope().withRequestID(requestID).withRetryAfter(resp.Header.Get("Retry-After"))
+			return nil, rawRefusal(resp, ErrForbiddenScope(), requestID)
 		}
-		return nil, ErrForbidden("Access denied").withRequestID(requestID).withRetryAfter(resp.Header.Get("Retry-After"))
+		return nil, rawRefusal(resp, ErrForbidden("access denied"), requestID)
 
 	case http.StatusNotFound: // 404
 		// HTTPStatus, as checkResponse sets it, tells Basecamp's 404 from a
 		// not-found the SDK reached without asking (ErrNotFound, statusless).
-		return nil, ErrNotFound("Resource", url).withHTTPStatus(http.StatusNotFound).withRequestID(requestID).withRetryAfter(resp.Header.Get("Retry-After"))
+		// The fallback names no URL, as checkResponse's doesn't: a caller
+		// showing the message to a person need not show them the request.
+		return nil, rawRefusal(resp, &Error{Code: CodeNotFound, Message: "resource not found", HTTPStatus: http.StatusNotFound}, requestID)
 
 	case http.StatusBadRequest, http.StatusUnprocessableEntity: // 400, 422
 		// The generated service layer maps these through checkResponse; the raw

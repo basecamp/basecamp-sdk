@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
-	"strings"
 	"testing"
 )
 
@@ -381,7 +380,81 @@ func TestSingleRequest_ErrorIncludesRequestID(t *testing.T) {
 			method:      http.MethodGet,
 			status:      http.StatusNotFound,
 			wantCode:    CodeNotFound,
-			wantMessage: "Resource not found: ",
+			wantMessage: "resource not found",
+		},
+		{
+			name:        "not found with Basecamp's message",
+			method:      http.MethodGet,
+			status:      http.StatusNotFound,
+			body:        `{"error":"The to-do is in the trash","error_description":"Restore it first"}`,
+			wantCode:    CodeNotFound,
+			wantMessage: "The to-do is in the trash",
+			wantHint:    "Restore it first",
+		},
+		{
+			name:        "unauthorized",
+			method:      http.MethodGet,
+			status:      http.StatusUnauthorized,
+			wantCode:    CodeAuth,
+			wantMessage: "authentication required",
+		},
+		{
+			name:        "unauthorized with Basecamp's message",
+			method:      http.MethodGet,
+			status:      http.StatusUnauthorized,
+			body:        `{"error":"OAuth token expired"}`,
+			wantCode:    CodeAuth,
+			wantMessage: "OAuth token expired",
+		},
+		{
+			name:        "forbidden get",
+			method:      http.MethodGet,
+			status:      http.StatusForbidden,
+			wantCode:    CodeForbidden,
+			wantMessage: "access denied",
+		},
+		{
+			name:        "forbidden get with Basecamp's message",
+			method:      http.MethodGet,
+			status:      http.StatusForbidden,
+			body:        `{"error":"You are not on this project"}`,
+			wantCode:    CodeForbidden,
+			wantMessage: "You are not on this project",
+		},
+		{
+			name:        "forbidden get with only Basecamp's hint",
+			method:      http.MethodGet,
+			status:      http.StatusForbidden,
+			body:        `{"error_description":"Ask an admin to add you"}`,
+			wantCode:    CodeForbidden,
+			wantMessage: "access denied",
+			wantHint:    "Ask an admin to add you",
+		},
+		{
+			name:        "not found with only Basecamp's hint",
+			method:      http.MethodGet,
+			status:      http.StatusNotFound,
+			body:        `{"error_description":"It may have been trashed"}`,
+			wantCode:    CodeNotFound,
+			wantMessage: "resource not found",
+			wantHint:    "It may have been trashed",
+		},
+		{
+			name:        "forbidden write with only Basecamp's hint keeps the scope message",
+			method:      http.MethodPut,
+			status:      http.StatusForbidden,
+			body:        `{"error_description":"Ask an admin to add you"}`,
+			wantCode:    CodeForbidden,
+			wantMessage: "Access denied: insufficient scope",
+			wantHint:    "Ask an admin to add you",
+		},
+		{
+			name:        "forbidden write with Basecamp's message drops the scope guess",
+			method:      http.MethodPost,
+			status:      http.StatusForbidden,
+			body:        `{"error":"Only admins can do that"}`,
+			wantCode:    CodeForbidden,
+			wantMessage: "Only admins can do that",
 		},
 		{
 			name:          "rate limit post",
@@ -455,11 +528,10 @@ func TestSingleRequest_ErrorIncludesRequestID(t *testing.T) {
 			if apiErr.Code != tt.wantCode {
 				t.Fatalf("Code = %q, want %q", apiErr.Code, tt.wantCode)
 			}
-			messageMatches := apiErr.Message == tt.wantMessage
-			if tt.wantCode == CodeNotFound {
-				messageMatches = strings.HasPrefix(apiErr.Message, tt.wantMessage)
+			if (tt.status == http.StatusUnauthorized || tt.status == http.StatusForbidden || tt.status == http.StatusNotFound) && apiErr.HTTPStatus != tt.status {
+				t.Fatalf("HTTPStatus = %d, want %d", apiErr.HTTPStatus, tt.status)
 			}
-			if !messageMatches {
+			if apiErr.Message != tt.wantMessage {
 				t.Fatalf("Message = %q, want %q", apiErr.Message, tt.wantMessage)
 			}
 			if apiErr.Hint != tt.wantHint {

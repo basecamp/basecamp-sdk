@@ -2,6 +2,7 @@ package basecamp
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -449,4 +450,113 @@ func TestHookContextPropagation(t *testing.T) {
 		t.Logf("Transport saw context value: %v (expected: %v)",
 			checkingTransport.capturedCtx.Value(key), expectedValue)
 	}
+}
+
+func TestClientOperation_BracketsTheRawRequest(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer server.Close()
+
+	rec := &operationRecordingHooks{}
+	client := NewClient(&Config{BaseURL: server.URL, CacheEnabled: false}, &StaticTokenProvider{Token: "t"}, WithHooks(rec))
+	client.httpOpts.MaxRetries = 1
+	account := client.ForAccount("12345")
+
+	op := OperationInfo{Service: "MyNotes", Operation: "Get", ResourceType: "my_note"}
+	var sent bool
+	err := account.Operation(context.Background(), op, func(ctx context.Context) error {
+		_, err := account.Get(ctx, "/my/notes.json")
+		sent = true
+		return err
+	})
+	if !sent {
+		t.Fatal("fn did not run")
+	}
+	var apiErr *Error
+	if !errors.As(err, &apiErr) || apiErr.Code != CodeNotFound {
+		t.Fatalf("err = %v, want the request's not_found", err)
+	}
+	if len(rec.started) != 1 || rec.started[0] != op {
+		t.Fatalf("OnOperationStart calls = %v, want one for %v", rec.started, op)
+	}
+	if len(rec.ended) != 1 || rec.ended[0] != err {
+		t.Fatalf("OnOperationEnd errors = %v, want one carrying %v", rec.ended, err)
+	}
+	if rec.requests != 1 {
+		t.Fatalf("request hooks fired %d times, want 1", rec.requests)
+	}
+}
+
+func TestClientOperation_GateRefusesBeforeTheRequest(t *testing.T) {
+	refused := errors.New("circuit open")
+	gate := &gatingHooks{rejectErr: refused}
+	client := NewClient(&Config{BaseURL: "https://example.invalid", CacheEnabled: false}, &StaticTokenProvider{Token: "t"}, WithHooks(gate))
+
+	ran := false
+	err := client.ForAccount("12345").Operation(context.Background(), OperationInfo{Service: "MyNotes", Operation: "Get"}, func(context.Context) error {
+		ran = true
+		return nil
+	})
+	if !errors.Is(err, refused) {
+		t.Fatalf("err = %v, want the gate's %v", err, refused)
+	}
+	if ran {
+		t.Fatal("fn ran past a refusing gate")
+	}
+	if gate.gateCalls != 1 {
+		t.Fatalf("gate consulted %d times, want 1", gate.gateCalls)
+	}
+}
+
+func TestClientOperation_FailuresOpenTheCircuitBreaker(t *testing.T) {
+	var hits int
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits++
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	defer server.Close()
+
+	client := NewClient(&Config{BaseURL: server.URL, CacheEnabled: false}, &StaticTokenProvider{Token: "t"},
+		WithResilience(&ResilienceConfig{CircuitBreaker: &CircuitBreakerConfig{FailureThreshold: 2, SuccessThreshold: 1, OpenTimeout: time.Hour}}))
+	client.httpOpts.MaxRetries = 1
+	account := client.ForAccount("12345")
+	op := OperationInfo{Service: "MyNotes", Operation: "Get"}
+	send := func(ctx context.Context) error {
+		_, err := account.Get(ctx, "/my/notes.json")
+		return err
+	}
+
+	for range 2 {
+		_ = account.Operation(context.Background(), op, send)
+	}
+	if err := account.Operation(context.Background(), op, send); !errors.Is(err, ErrCircuitOpen) {
+		t.Fatalf("third call err = %v, want ErrCircuitOpen", err)
+	}
+	if hits != 2 {
+		t.Fatalf("Basecamp was asked %d times, want 2: the open breaker must stop the third", hits)
+	}
+}
+
+// operationRecordingHooks records the operation hooks' calls and counts
+// request starts.
+type operationRecordingHooks struct {
+	NoopHooks
+	started  []OperationInfo
+	ended    []error
+	requests int
+}
+
+func (h *operationRecordingHooks) OnOperationStart(ctx context.Context, op OperationInfo) context.Context {
+	h.started = append(h.started, op)
+	return ctx
+}
+
+func (h *operationRecordingHooks) OnOperationEnd(_ context.Context, _ OperationInfo, err error, _ time.Duration) {
+	h.ended = append(h.ended, err)
+}
+
+func (h *operationRecordingHooks) OnRequestStart(ctx context.Context, _ RequestInfo) context.Context {
+	h.requests++
+	return ctx
 }
