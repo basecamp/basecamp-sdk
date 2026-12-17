@@ -761,8 +761,8 @@
     ]
   },
   {
-    "name": "edit-track: track_todolist set in the callback is sent",
-    "description": "The edit callback's fields carry track_todolist write-only: unset on entry, since no response says whether a list is tracked, and sent when the callback sets it.",
+    "name": "edit-track: track_todolist set alone in the callback is sent beside the name as read",
+    "description": "The edit callback's fields carry track_todolist write-only: unset on entry, since no response says whether a list is tracked, and sent when the callback sets it. Basecamp refuses a body with no list attribute, so a callback that sets only track_todolist sends the name it read beside it.",
     "operation": "EditTodolist",
     "method": "PUT",
     "path": "/todolists/{id}.json",
@@ -902,6 +902,12 @@
         "type": "requestBody",
         "path": "track_todolist",
         "expected": false,
+        "index": 1
+      },
+      {
+        "type": "requestBody",
+        "path": "name",
+        "expected": "Hardware",
         "index": 1
       },
       {

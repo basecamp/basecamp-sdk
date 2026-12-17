@@ -155,7 +155,7 @@ async fn update_track_is_sent_beside_the_fields_set_with_it() {
 async fn edit_track_starts_unset_and_sends_what_the_closure_sets() {
     run(
         FIXTURE,
-        "edit-track: track_todolist set in the callback is sent",
+        "edit-track: track_todolist set alone in the callback is sent beside the name as read",
         |account| async move {
             account
                 .todolists()
