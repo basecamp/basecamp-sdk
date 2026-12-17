@@ -9,7 +9,8 @@ public struct UpdateTodolistRequest: Codable, Sendable {
     public var description: String?
     public var name: String?
     /// `true` plots the list on the project's hill chart, `false` takes it off,
-    /// and `nil` leaves it as it is.
+    /// and `nil` leaves it as it is. Basecamp refuses a body carrying only
+    /// this (400), so set it beside the name; `edit` does that for you.
     public var trackTodolist: Bool?
 
     public init(
