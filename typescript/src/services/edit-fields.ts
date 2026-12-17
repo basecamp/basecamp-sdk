@@ -54,7 +54,8 @@ export function editReadOptions(options: RequestOptions | undefined): RequestOpt
  * Assigning `undefined` or `null` withdraws the field: {@link setMembers}
  * never sends a nullish member, so counting it would let an edit whose only
  * assignment is `t.repetitionScheduleAttributes = maybeSchedule` (undefined)
- * PUT an empty or directive-only body. The last assignment wins.
+ * PUT an empty or directive-only body. Deleting a field withdraws it too.
+ * The last assignment wins.
  */
 export function recordAssignments<T extends object>(fields: T): { view: T; assigned: ReadonlySet<string> } {
   const assigned = new Set<string>();
@@ -65,6 +66,10 @@ export function recordAssignments<T extends object>(fields: T): { view: T; assig
         else assigned.add(property);
       }
       return Reflect.set(target, property, value);
+    },
+    deleteProperty(target, property): boolean {
+      if (typeof property === "string") assigned.delete(property);
+      return Reflect.deleteProperty(target, property);
     },
   });
   return { view, assigned };

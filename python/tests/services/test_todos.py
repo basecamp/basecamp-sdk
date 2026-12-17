@@ -209,6 +209,18 @@ class TestRepetitionSchedule:
         assert _put_body(put_route) == {"assignee_ids": [0, 0, 100, 7], "completion_subscriber_ids": [0]}
 
     @respx.mock
+    def test_edit_a_failed_in_place_change_is_not_an_assignment(self):
+        _mock_todo_routes(_todo())
+
+        with _sync_todos().edit(todo_id=42) as t:
+            with pytest.raises(ValueError):
+                t.assignee_ids.remove(999)
+            with pytest.raises(IndexError):
+                t.completion_subscriber_ids.pop(5)
+
+        assert [call.request.method for call in respx.calls] == ["GET"]
+
+    @respx.mock
     def test_edit_sends_schedule_set_in_block(self):
         put_route = _mock_todo_routes(_todo())
 

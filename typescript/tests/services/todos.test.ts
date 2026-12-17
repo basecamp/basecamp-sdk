@@ -375,6 +375,15 @@ describe("TodosService", () => {
       expect(bodies).toEqual([]);
     });
 
+    it("counts a deleted assignment as none", async () => {
+      const { requests } = capture(fullTodo());
+      await client.todos.edit(42, (t) => {
+        t.repetitionScheduleAttributes = { schedule: { frequency: "" } };
+        delete t.repetitionScheduleAttributes;
+      });
+      expect(requests).toEqual(["GET"]);
+    });
+
     it("seeds the callback from the read and PUTs only the fields it assigned", async () => {
       const { requests, bodies } = capture(fullTodo());
       let seen: unknown;

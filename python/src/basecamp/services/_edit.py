@@ -78,59 +78,66 @@ def read_ids(body: dict[str, Any], key: str) -> list[int]:
 
 
 class _TrackedList(list[Any]):
-    """A seeded list that marks its field assigned when it is changed in place."""
+    """A seeded list that marks its field assigned when it is changed in place.
+
+    The field is marked only once the change succeeds, so a failed ``remove`` or
+    ``pop`` that the block catches leaves the list, and the field, untouched.
+    """
 
     def __init__(self, values: list[Any], touched: Callable[[], None]) -> None:
         super().__init__(values)
         self._touched = touched
 
     def append(self, value: Any) -> None:
-        self._touched()
         super().append(value)
+        self._touched()
 
     def extend(self, values: Any) -> None:
-        self._touched()
         super().extend(values)
+        self._touched()
 
     def insert(self, index: SupportsIndex, value: Any) -> None:
-        self._touched()
         super().insert(index, value)
+        self._touched()
 
     def remove(self, value: Any) -> None:
-        self._touched()
         super().remove(value)
+        self._touched()
 
     def pop(self, index: SupportsIndex = -1) -> Any:
+        result = super().pop(index)
         self._touched()
-        return super().pop(index)
+        return result
 
     def clear(self) -> None:
-        self._touched()
         super().clear()
+        self._touched()
 
     def sort(self, *args: Any, **kwargs: Any) -> None:
-        self._touched()
         super().sort(*args, **kwargs)
+        self._touched()
 
     def reverse(self) -> None:
-        self._touched()
         super().reverse()
+        self._touched()
 
     def __setitem__(self, index: Any, value: Any) -> None:
-        self._touched()
         super().__setitem__(index, value)
+        self._touched()
 
     def __delitem__(self, index: Any) -> None:
-        self._touched()
         super().__delitem__(index)
+        self._touched()
 
     def __iadd__(self, values: Any) -> Any:  # type: ignore[override, misc]
+        result = super().__iadd__(values)
         self._touched()
-        return super().__iadd__(values)
+        return result
 
     def __imul__(self, count: Any) -> Any:  # type: ignore[override, misc]
+        result = super().__imul__(count)
         self._touched()
-        return super().__imul__(count)
+        return result
 
 
 class TrackedEdit:
