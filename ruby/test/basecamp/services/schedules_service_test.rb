@@ -8,8 +8,9 @@
 #   get_entry_occurrence, update_settings, and +replace_entry+, which writes
 #   the whole writable state by sending an unset summary or description as ""
 #   and an unset all_day as false;
-# * the hand-written composites +update_entry+ (one PUT of the fields set)
-#   and +edit_entry+ (a GET, then a PUT of the fields its block assigned),
+# * the hand-written composites +update_entry+ (a GET, only to refuse a
+#   recurring entry, then one PUT of the fields set) and +edit_entry+ (a GET,
+#   then a PUT of the fields its block assigned),
 #   prepended by the +on_load+ hook in basecamp.rb.
 #
 # Basecamp keeps every field a schedule entry update leaves out (bc3#15113),
@@ -25,6 +26,12 @@ class SchedulesServiceTest < Minitest::Test
 
   ENTRY_PATH = "/12345/schedule_entries/789.json"
   ENTRY_URL = "#{BASE_URL}/12345/schedule_entries/789.json"
+
+  # A recurring entry's GET, followed to one of its occurrences, reads that
+  # occurrence; update_entry and edit_entry refuse it before any PUT.
+  RECURRENCE = {
+    "frequency" => "every_week", "days" => [ 5 ], "hour" => 6, "minute" => 0, "start_date" => "2026-06-05"
+  }.freeze
 
   # The two people the canonical fixture carries as participants.
   PARTICIPANT_IDS = [ 1049715914, 1049715915 ].freeze
@@ -343,18 +350,32 @@ class SchedulesServiceTest < Minitest::Test
   # update_entry / edit_entry
   # ---------------------------------------------------------------------
 
-  def test_update_entry_is_one_put_of_the_set_fields_alone
-    captured = capture_entry_put(full_entry("summary" => "Team Meeting & Kickoff"))
+  # update_entry reads the entry first, only to refuse a recurring one (whose
+  # PUT Basecamp redirects) or a read for another entry; the PUT carries only
+  # what the caller set, never anything from the read.
+  def test_update_entry_reads_then_puts_the_set_fields_alone
+    captured = stub_entry_get_and_put
 
     result = @account.schedules.update_entry(entry_id: 789, summary: "Team Meeting & Kickoff")
 
-    assert_equal "Team Meeting & Kickoff", result["summary"]
+    assert_equal 789, result["id"]
     assert_equal [ { "summary" => "Team Meeting & Kickoff" } ], captured[:bodies]
-    assert_not_requested :get, ENTRY_URL
+    assert_requested :get, ENTRY_URL, times: 1
+  end
+
+  def test_update_entry_read_revalidates_and_keeps_the_callers_other_headers
+    captured = stub_entry_get_and_put
+    options = Basecamp::RequestOptions.new(headers: { "Cache-Control" => "max-age=600", "X-App" => "yes" })
+
+    @account.schedules.update_entry(entry_id: 789, summary: "fresh", request_options: options)
+
+    assert_requested :get, ENTRY_URL, headers: { "Cache-Control" => "no-cache", "X-App" => "yes" }, times: 1
+    assert_requested :put, ENTRY_URL, headers: { "Cache-Control" => "max-age=600", "X-App" => "yes" }, times: 1
+    assert_equal [ { "summary" => "fresh" } ], captured[:bodies]
   end
 
   def test_update_entry_sends_explicit_empties_as_given
-    captured = capture_entry_put(full_entry)
+    captured = stub_entry_get_and_put
 
     @account.schedules.update_entry(entry_id: 789, url: "", highlighted: false, participant_ids: [],
                                     description: "", all_day: false)
@@ -364,7 +385,7 @@ class SchedulesServiceTest < Minitest::Test
   end
 
   def test_update_entry_sends_notify_only_when_true
-    captured = capture_entry_put(full_entry)
+    captured = stub_entry_get_and_put
 
     @account.schedules.update_entry(entry_id: 789, summary: "a", notify: true)
     @account.schedules.update_entry(entry_id: 789, summary: "b", notify: false)
@@ -373,37 +394,61 @@ class SchedulesServiceTest < Minitest::Test
   end
 
   def test_update_entry_with_nothing_set_sends_an_empty_body
-    captured = capture_entry_put(full_entry)
+    captured = stub_entry_get_and_put
 
     @account.schedules.update_entry(entry_id: 789)
 
     assert_equal [ {} ], captured[:bodies]
   end
 
-  # Without a read there is nothing to refuse client-side: Basecamp redirects a
-  # recurring entry's PUT, and the SDK follows no write's redirect.
-  def test_update_entry_of_a_recurring_entry_surfaces_the_redirect
+  def test_update_entry_refuses_a_recurring_entry_before_any_put
+    captured = stub_entry_get_and_put(entry: full_entry("recurrence_schedule" => RECURRENCE))
+
+    error = assert_raises(Basecamp::UsageError) do
+      @account.schedules.update_entry(entry_id: 789, summary: "never written")
+    end
+
+    assert_includes error.message, "recurs;"
+    assert_includes error.hint, "get_entry_occurrence"
+    assert_empty captured[:bodies]
+  end
+
+  def test_update_entry_refuses_a_read_for_another_entry
+    captured = stub_entry_get_and_put(entry: full_entry("id" => 790))
+
+    error = assert_raises(Basecamp::UsageError) do
+      @account.schedules.update_entry(entry_id: 789, summary: "never written")
+    end
+
+    assert_includes error.hint, "replace_entry"
+    assert_empty captured[:bodies]
+  end
+
+  # replace_entry makes no read, so a recurring entry's redirect reaches the
+  # caller as an api error: the SDK follows no write's redirect.
+  def test_replace_entry_of_a_recurring_entry_surfaces_the_redirect
     stub_request(:put, ENTRY_URL)
       .to_return(status: 302, headers: { "Location" => "#{BASE_URL}/12345/schedule_entries/789/occurrences/20260605.json" })
 
     error = assert_raises(Basecamp::ApiError) do
-      @account.schedules.update_entry(entry_id: 789, summary: "redirected")
+      @account.schedules.replace_entry(entry_id: 789, summary: "redirected", starts_at: "2026-06-05T06:00:00Z",
+                                       ends_at: "2026-06-05T08:30:00Z")
     end
 
     assert_equal 302, error.http_status
     assert_requested :put, ENTRY_URL, times: 1
-    assert_not_requested :get, ENTRY_URL
   end
 
-  def test_update_entry_hooks_observe_the_replace_entry_alone
+  def test_update_entry_hooks_observe_get_entry_then_replace_entry
     events = []
     account = create_account_client(account_id: "12345", hooks: TrackingHooks.new(events))
-    capture_entry_put(full_entry)
+    stub_entry_get_and_put
 
     account.schedules.update_entry(entry_id: 789, summary: "observed")
 
     starts = events.select { |e| e[:event] == :on_operation_start }
-    assert_equal [ %w[schedules replace_entry] ], starts.map { |e| [ e[:info].service, e[:info].operation ] }
+    assert_equal [ %w[schedules get_entry], %w[schedules replace_entry] ], \
+                 starts.map { |e| [ e[:info].service, e[:info].operation ] }
   end
 
   def test_edit_entry_seeds_every_field_and_sends_only_the_assigned
@@ -533,12 +578,6 @@ class SchedulesServiceTest < Minitest::Test
   def test_edit_entry_requires_a_block
     assert_raises(ArgumentError) { @account.schedules.edit_entry(entry_id: 789) }
   end
-
-  # A recurring entry's GET, followed to one of its occurrences, reads that
-  # occurrence. edit_entry stops before the block runs or a PUT is sent.
-  RECURRENCE = {
-    "frequency" => "every_week", "days" => [ 5 ], "hour" => 6, "minute" => 0, "start_date" => "2026-06-05"
-  }.freeze
 
   def test_edit_entry_refuses_a_recurring_entry_before_the_block_runs
     captured = stub_entry_get_and_put(entry: full_entry("recurrence_schedule" => RECURRENCE))
