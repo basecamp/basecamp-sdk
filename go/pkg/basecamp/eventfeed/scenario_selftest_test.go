@@ -20,6 +20,7 @@ import (
 	"reflect"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -704,24 +705,31 @@ func TestScenarioDriverRejectsUnmatchedActions(t *testing.T) {
 		}
 	})
 
+	// The two cases below force the losing interleaving of the case above: the
+	// connector announces the final state and is then held before the act that
+	// state obligates, and the gate opens only once the driver blocks in
+	// finally. A driver that judges finally's counts and residue at the state
+	// match never blocks there, sees no act, and passes the script.
 	t.Run("an unmatched mint seam call parking after the final state is announced", func(t *testing.T) {
-		// The same scenario, with the losing interleaving forced: Minting is
-		// announced, then the connector is held in Observer.Connecting, before
-		// its mint seam call parks. A driver that judges finally's counts and
-		// residue from a snapshot taken there sees zero calls and passes the
-		// script; the call the Minting state obligates must be awaited.
 		script := `{"name":"x","description":"d","steps":[{"expectState":{"is":"minting"}}],
 			"finally":{"state":"minting","mintCount":0}}`
-		gate := make(chan struct{})
-		release := time.AfterFunc(100*time.Millisecond, func() { close(gate) })
-		defer release.Stop()
-		err := underShortWatchdog(func() error {
-			return runGatedScenario([]byte(script), "x.json", gate)
-		})
+		err := underShortWatchdog(func() error { return runGatedScenario([]byte(script), "x.json", "mint") })
 		if err == nil {
 			t.Fatal("a mint seam call parking after finally's state matched must still fail the scenario")
 		}
 		if !strings.Contains(err.Error(), "finally.mintCount") {
+			t.Fatalf("failed for the wrong reason: %v", err)
+		}
+	})
+
+	t.Run("an unmatched dial arriving after the final state is announced", func(t *testing.T) {
+		script := `{"name":"x","description":"d","steps":[{"expectMint":{"respond":{"status":200,"body":{"ticket":"{{TICKET:1}}","expires_in":120,"url":"{{CABLE_URL:1}}"}}}}],
+			"finally":{"state":"connecting","connectCount":0}}`
+		err := underShortWatchdog(func() error { return runGatedScenario([]byte(script), "x.json", "dial") })
+		if err == nil {
+			t.Fatal("a dial arriving after finally's state matched must still fail the scenario")
+		}
+		if !strings.Contains(err.Error(), "finally.connectCount") {
 			t.Fatalf("failed for the wrong reason: %v", err)
 		}
 	})
@@ -1090,13 +1098,16 @@ func TestScenarioDriverRejectsSchedulingDependentAdvance(t *testing.T) {
 	})
 }
 
-// runGatedScenario is runScenarioBytes with the harness's connectingGate set,
-// so the caller decides when the connector moves past the Minting
-// announcement.
-func runGatedScenario(raw []byte, file string, gate <-chan struct{}) error {
+// runGatedScenario is runScenarioBytes with one of the harness's interleaving
+// gates held ("mint" or "dial"). The gate opens when the driver first blocks
+// with its step pointer on finally, which is the order that tells a driver
+// that waits for the obligated act from one that judges at the state match.
+// A driver that never blocks there would hold the connector until the
+// iteration-end watchdog, so a fallback opens the gate at a fifth of the
+// watchdog: such a driver then reports its verdict instead of a hang.
+func runGatedScenario(raw []byte, file, gated string) error {
 	h := newScenarioHarness()
 	defer h.close()
-	h.connectingGate = gate
 	substituted, err := substitutePlaceholders(raw, h)
 	if err != nil {
 		return err
@@ -1104,6 +1115,26 @@ func runGatedScenario(raw []byte, file string, gate <-chan struct{}) error {
 	sc, err := parseScenario(substituted, file)
 	if err != nil {
 		return err
+	}
+	gate := make(chan struct{})
+	var once sync.Once
+	open := func() { once.Do(func() { close(gate) }) }
+	fallback := time.AfterFunc(scenarioWatchdog/5, open)
+	defer fallback.Stop()
+	defer open()
+	switch gated {
+	case "mint":
+		h.mintGate = gate
+	case "dial":
+		h.dialGate = gate
+	default:
+		return fmt.Errorf("no gate %q", gated)
+	}
+	finally := len(sc.Steps)
+	h.awaitBlocked = func(cursor int) {
+		if cursor >= finally {
+			open()
+		}
 	}
 	return runScenario(h, sc)
 }
