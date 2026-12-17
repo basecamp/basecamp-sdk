@@ -463,10 +463,10 @@ func omitzero[T comparable](v T) *T {
 }
 
 // clearable is a text member with a separate clear flag, for an update that
-// keeps what it omits: clear sends "" (and wins), a non-empty value is sent,
+// keeps what it omits: clearIt sends "" (and wins), a non-empty value is sent,
 // and an empty one is left off the wire.
-func clearable(value string, clear bool) *string {
-	if clear {
+func clearable(value string, clearIt bool) *string {
+	if clearIt {
 		empty := ""
 		return &empty
 	}
