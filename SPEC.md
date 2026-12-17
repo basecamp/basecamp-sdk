@@ -2485,6 +2485,10 @@ RECORD OperationResult
 END
 ```
 
+### Operation Hooks Around a Raw Request `[static]`
+
+A generated service method gates and brackets its request: the client's gate (the circuit breaker, bulkhead and rate limit, §12's `GatingHooks` in Go) decides first and can refuse it, then `on_operation_start` and `on_operation_end` surround it. A raw request (Go's `Get`, `Post`, `Put`, `Delete`) fires only the request hooks. Go's `Client.Operation(ctx, op, fn)` (and `AccountClient.Operation`) runs `fn` as the operation `op` the same way, so a caller that sends a raw request for a catalog operation (an MCP server serving one as a tool) keeps the operation metrics, spans and gate a service method has. Go only; the other SDKs have no caller that needs it.
+
 ### Hook Safety Invariant `[static]`
 
 Hook failures must not propagate to the caller or break API operations. Implementations should log caught exceptions to stderr, but the logging mechanism is a language adaptation. Cross-SDK status: TypeScript, Ruby, and Kotlin wrap hook calls in try/catch (or equivalent); Rust catches a panicking hook with `catch_unwind` and logs it to stderr. Go does not currently use `recover` for hooks (a known gap). Swift hook methods are non-throwing, so `do/catch` does not apply — however, Swift's `safeInvokeHooks` also does not guard against traps/fatalErrors from hook implementations.

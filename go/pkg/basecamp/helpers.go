@@ -145,6 +145,18 @@ func checkResponse(resp *http.Response, body []byte) error {
 	}
 }
 
+// rawRefusal answers a 401, 403 or 404 on the raw path with Basecamp's own
+// message and hint when its body names them, read as checkResponse reads them
+// for the generated services, and with fallback's otherwise.
+func rawRefusal(resp *http.Response, fallback *Error, requestID string) *Error {
+	body, _ := limitedReadAll(resp.Body, MaxErrorBodyBytes)
+	if serverMsg, serverHint, _ := parseErrorBody(body); serverMsg != "" {
+		fallback.Message = serverMsg
+		fallback.Hint = serverHint
+	}
+	return fallback.withRequestID(requestID).withRetryAfter(resp.Header.Get("Retry-After"))
+}
+
 // maxErrorMessageLen caps server error messages to prevent unbounded memory growth.
 const maxErrorMessageLen = 500
 

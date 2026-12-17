@@ -195,6 +195,31 @@ func (c *ChainHooks) OnOperationGate(ctx context.Context, op OperationInfo) (con
 	return ctx, nil
 }
 
+// Operation runs fn as the operation op, the way a generated service method
+// runs its request: the client's gate (the circuit breaker, bulkhead and rate
+// limit WithResilience configures) decides first and can refuse it, then
+// OnOperationStart and OnOperationEnd bracket fn, the end receiving fn's
+// error. A raw request (Get, Post, Put, Delete) fires only the request hooks;
+// sending one inside fn gives it the operation hooks and the gate a service
+// method has. Pass fn the context Operation hands it.
+func (c *Client) Operation(ctx context.Context, op OperationInfo, fn func(context.Context) error) (err error) {
+	if gater, ok := c.hooks.(GatingHooks); ok {
+		if ctx, err = gater.OnOperationGate(ctx, op); err != nil {
+			return err
+		}
+	}
+	start := time.Now()
+	ctx = c.hooks.OnOperationStart(ctx, op)
+	defer func() { c.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
+	return fn(ctx)
+}
+
+// Operation runs fn as the operation op on the account's client; see
+// Client.Operation.
+func (ac *AccountClient) Operation(ctx context.Context, op OperationInfo, fn func(context.Context) error) error {
+	return ac.parent.Operation(ctx, op, fn)
+}
+
 // WithHooks sets the observability hooks for the client.
 // Pass nil to disable hooks (uses NoopHooks).
 func WithHooks(hooks Hooks) ClientOption {
