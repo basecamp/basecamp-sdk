@@ -93,31 +93,38 @@ const FIELDS = MEMBERS.filter((key) => key !== "notify");
  * surface (`getEntry`, `replaceEntry`, `createEntry`, `listEntries`, ...).
  *
  * Basecamp keeps every field a schedule entry update leaves out (bc3#15113), so
- * both send only what the caller set, through the replace operation: hooks
- * observe `ReplaceScheduleEntry` (after `GetScheduleEntry`, for `editEntry`).
- * `replaceEntry` is the write of the whole writable state.
+ * both send only what the caller set, through the replace operation. Both read
+ * the entry first: hooks observe `GetScheduleEntry`, then
+ * `ReplaceScheduleEntry`. `replaceEntry` is the write of the whole writable
+ * state, with no read.
  *
  * **Non-recurring entries only.** `ensure_non_recurring_event` 302-redirects
  * both `show` and `update` for a recurring entry to one of its occurrences.
- * No SDK follows a write's redirect, so `updateEntry` (and `replaceEntry`) on a
- * recurring entry surfaces the 302 as an `api_error`, carrying its status and
- * request id where the response is readable (a browser's opaque redirect hides
- * both). The default transport follows the GET's same-origin redirect, so what
- * `editEntry` reads for a recurring entry is one occurrence: it refuses a read
- * carrying a `recurrence_schedule`, or another entry's id, as a `usage` error
- * before the callback runs. Use `getEntryOccurrence` to read one occurrence.
+ * No SDK follows a write's redirect, so a PUT to a recurring entry would reach
+ * the caller as an unexplained `api_error` (and a browser's opaque redirect
+ * hides even its status). The default transport follows the GET's same-origin
+ * redirect, so what a read of a recurring entry returns is one occurrence:
+ * `updateEntry` and `editEntry` refuse a read carrying a
+ * `recurrence_schedule`, or another entry's id, as a `usage` error before any
+ * write (and, for `editEntry`, before the callback runs). The read is used
+ * only for that refusal in `updateEntry`; nothing from it is written. Use
+ * `getEntryOccurrence` to read one occurrence; `replaceEntry` on a recurring
+ * entry surfaces the 302 as an `api_error`.
  */
 export class SchedulesService extends GeneratedSchedulesService {
   /**
-   * Sets the given fields on a schedule entry in one PUT. A field you leave
-   * out is not sent, and Basecamp keeps it; an explicit `""`, `false` or `[]`
-   * clears. A request that sets nothing is sent as it is, an empty body.
+   * Sets the given fields on a schedule entry. It reads the entry first
+   * (revalidating, SPEC §18 rule 7) only to refuse a recurring entry, then
+   * sends one PUT of exactly the fields set: nothing from the read is written.
+   * A field you leave out is not sent, and Basecamp keeps it; an explicit
+   * `""`, `false` or `[]` clears. A request that sets nothing is sent as it
+   * is, an empty body.
    *
    * @param entryId - The entry ID
    * @param req - Fields to set; fields left out are kept
    * @param requestOptions - Per-call request options (SPEC §13)
    * @returns The updated ScheduleEntry
-   * @throws {BasecampError} If the request fails, as `api_error` with status 302 for a recurring entry
+   * @throws {BasecampError} If a request fails, or as `usage` before any PUT if the read is a recurring entry's or another entry's
    *
    * @example
    * ```ts
@@ -133,7 +140,10 @@ export class SchedulesService extends GeneratedSchedulesService {
     req: UpdateScheduleEntryRequest,
     requestOptions?: RequestOptions,
   ): Promise<ScheduleEntry> {
-    return this.replaceEntryPartial(entryId, wireRequest(req), snapshotRequestOptions(requestOptions));
+    // The call's one frozen snapshot, used by the read and the write.
+    requestOptions = snapshotRequestOptions(requestOptions);
+    await this.readNonRecurringEntry(entryId, "updateEntry", requestOptions);
+    return this.replaceEntryPartial(entryId, wireRequest(req), requestOptions);
   }
 
   /**
@@ -141,8 +151,8 @@ export class SchedulesService extends GeneratedSchedulesService {
    * callback its writable fields seeded from the read, and PUTs only the
    * fields the callback assigned. Assigning the value the read returned still
    * sends it. A callback that assigns no field (`notify` alone is not one)
-   * sends no PUT, and `editEntry` returns the entry it read. If the callback throws (or rejects), nothing is
-   * written.
+   * sends no PUT, and `editEntry` returns the entry it read. If the callback
+   * throws (or rejects), nothing is written.
    *
    * @param entryId - The entry ID
    * @param fn - Callback that assigns the fields to change
@@ -167,26 +177,7 @@ export class SchedulesService extends GeneratedSchedulesService {
   ): Promise<ScheduleEntry> {
     // The call's one frozen snapshot, used by the read and the write.
     requestOptions = snapshotRequestOptions(requestOptions);
-    const current = await this.getEntry(entryId, editReadOptions(requestOptions));
-    // Recurrence first: an occurrence bc3 redirects to renders its own id, so
-    // a recurring entry's read fails both checks and is named for what it is.
-    if (current.recurrence_schedule != null) {
-      throw new BasecampError(
-        "usage",
-        `Schedule entry ${entryId} recurs; editEntry serves non-recurring entries only`,
-        { hint: "Read one occurrence with getEntryOccurrence." },
-      );
-    }
-    // Strictly the number addressed: a string, an array or a missing id is
-    // not a read this call can tell is this entry's.
-    if (current.id !== entryId) {
-      const id: unknown = current.id;
-      throw new BasecampError(
-        "usage",
-        `The read of schedule entry ${entryId} answered for ${typeof id === "number" ? `entry ${id}` : "no numeric id"}; editEntry writes only the entry it read`,
-        { hint: "Use replaceEntry to write the entry deliberately." },
-      );
-    }
+    const current = await this.readNonRecurringEntry(entryId, "editEntry", requestOptions);
     // `url` is seeded from the response's `join_url`, not its `url`: the
     // latter is the entry's own Basecamp API URL.
     const fields: ScheduleEntryFields = {
@@ -203,6 +194,41 @@ export class SchedulesService extends GeneratedSchedulesService {
     await fn(view);
     if (!FIELDS.some((key) => assigned.has(key))) return current;
     return this.replaceEntryPartial(entryId, wireRequest(setMembers(fields, MEMBERS, assigned)), requestOptions);
+  }
+
+  /**
+   * The revalidating read (SPEC §18 rule 7) `updateEntry` and `editEntry` make
+   * before writing, refusing as `usage` a recurring entry's read or another
+   * entry's. A recurring entry's PUT answers a 302 no SDK follows, which would
+   * reach the caller as an unexplained `api_error` (and a browser hides even
+   * its status), so both refuse it here, before any write.
+   */
+  private async readNonRecurringEntry(
+    entryId: number,
+    method: string,
+    requestOptions: RequestOptions | undefined,
+  ): Promise<ScheduleEntry> {
+    const current = await this.getEntry(entryId, editReadOptions(requestOptions));
+    // Recurrence first: an occurrence bc3 redirects to renders its own id, so
+    // a recurring entry's read fails both checks and is named for what it is.
+    if (current.recurrence_schedule != null) {
+      throw new BasecampError(
+        "usage",
+        `Schedule entry ${entryId} recurs; ${method} serves non-recurring entries only`,
+        { hint: "Read one occurrence with getEntryOccurrence." },
+      );
+    }
+    // Strictly the number addressed: a string, an array or a missing id is
+    // not a read this call can tell is this entry's.
+    if (current.id !== entryId) {
+      const id: unknown = current.id;
+      throw new BasecampError(
+        "usage",
+        `The read of schedule entry ${entryId} answered for ${typeof id === "number" ? `entry ${id}` : "no numeric id"}; ${method} writes only the entry it read`,
+        { hint: "Use replaceEntry to write the entry deliberately." },
+      );
+    }
+    return current;
   }
 }
 

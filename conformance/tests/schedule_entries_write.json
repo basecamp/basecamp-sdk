@@ -512,8 +512,8 @@
     ]
   },
   {
-    "name": "update-single-request: a summary-only update is one PUT of the summary alone",
-    "description": "updateEntry sends exactly the fields the caller set, in one PUT, with no read before it. Basecamp keeps what an entry update leaves out (bc3#15113): the times, description, all-day flag, join link, highlight and participants the caller didn't name stay as they are, and none of them is on the wire.",
+    "name": "update-single-request: a summary-only update reads the entry, then PUTs the summary alone",
+    "description": "updateEntry sends exactly the fields the caller set, in one PUT, with no read before it. Basecamp keeps what an entry update leaves out (bc3#15113): the times, description, all-day flag, join link, highlight and participants the caller didn't name stay as they are, and none of them is on the wire. updateEntry reads the entry first only to refuse a recurring one; the PUT carries only what the caller set.",
     "operation": "UpdateScheduleEntry",
     "method": "PUT",
     "path": "/schedule_entries/{entryId}.json",
@@ -582,68 +582,132 @@
             "updated_at": "2026-01-01T00:00:00Z"
           }
         }
+      },
+      {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "id": 1069479523,
+          "status": "active",
+          "visible_to_clients": false,
+          "created_at": "2026-01-01T00:00:00Z",
+          "updated_at": "2026-01-01T00:00:00Z",
+          "title": "Team Meeting",
+          "inherits_status": true,
+          "type": "Schedule::Entry",
+          "url": "https://3.basecampapi.com/999/buckets/1/schedule_entries/1069479523.json",
+          "app_url": "https://3.basecamp.com/999/buckets/1/schedule_entries/1069479523",
+          "bookmark_url": "https://3.basecampapi.com/999/my/bookmarks/abc123.json",
+          "subscription_url": "https://3.basecampapi.com/999/buckets/1/recordings/1069479523/subscription.json",
+          "comments_count": 0,
+          "comments_url": "https://3.basecampapi.com/999/buckets/1/recordings/1069479523/comments.json",
+          "summary": "Team Meeting & Kickoff",
+          "description": "<div>Agenda in the doc.</div>",
+          "description_attachments": [],
+          "all_day": false,
+          "starts_at": "2026-06-05T06:00:00Z",
+          "ends_at": "2026-06-05T08:30:00Z",
+          "join_url": "https://meet.example.com/team",
+          "highlighted": true,
+          "participants": [
+            {
+              "id": 1049715914,
+              "name": "Victor Cooper"
+            },
+            {
+              "id": 1049715915,
+              "name": "Annie Bryan"
+            }
+          ],
+          "parent": {
+            "id": 1069479521,
+            "title": "Schedule",
+            "type": "Schedule",
+            "url": "https://3.basecampapi.com/999/buckets/1/schedules/1069479521.json",
+            "app_url": "https://3.basecamp.com/999/buckets/1/schedules/1069479521"
+          },
+          "bucket": {
+            "id": 1,
+            "name": "The Leto Laptop",
+            "type": "Project"
+          },
+          "creator": {
+            "id": 1049715914,
+            "name": "Victor Cooper",
+            "email_address": "victor@honchodesign.com",
+            "created_at": "2026-01-01T00:00:00Z",
+            "updated_at": "2026-01-01T00:00:00Z"
+          }
+        }
       }
     ],
     "assertions": [
       {
         "type": "requestCount",
-        "expected": 1
+        "expected": 2
+      },
+      {
+        "type": "requestMethod",
+        "expected": "GET",
+        "index": 0
       },
       {
         "type": "requestMethod",
         "expected": "PUT",
-        "index": 0
+        "index": 1
       },
       {
         "type": "requestPath",
         "expected": "/999/schedule_entries/1069479523.json",
-        "index": 0
+        "index": 1
       },
       {
         "type": "requestBody",
         "path": "summary",
         "expected": "Team Meeting & Kickoff",
-        "index": 0
+        "index": 1
       },
       {
         "type": "requestBodyAbsent",
         "path": "description",
-        "index": 0
+        "index": 1
       },
       {
         "type": "requestBodyAbsent",
         "path": "starts_at",
-        "index": 0
+        "index": 1
       },
       {
         "type": "requestBodyAbsent",
         "path": "ends_at",
-        "index": 0
+        "index": 1
       },
       {
         "type": "requestBodyAbsent",
         "path": "all_day",
-        "index": 0
+        "index": 1
       },
       {
         "type": "requestBodyAbsent",
         "path": "participant_ids",
-        "index": 0
+        "index": 1
       },
       {
         "type": "requestBodyAbsent",
         "path": "url",
-        "index": 0
+        "index": 1
       },
       {
         "type": "requestBodyAbsent",
         "path": "highlighted",
-        "index": 0
+        "index": 1
       },
       {
         "type": "requestBodyAbsent",
         "path": "notify",
-        "index": 0
+        "index": 1
       },
       {
         "type": "noError"
@@ -657,7 +721,7 @@
   },
   {
     "name": "update-join-link: a caller-set join link and highlight reach the wire",
-    "description": "The caller's join link goes on the wire under `url`, the request spelling, though the response returns it as `join_url`. participant_ids stays absent, because the caller said nothing about participants.",
+    "description": "The caller's join link goes on the wire under `url`, the request spelling, though the response returns it as `join_url`. participant_ids stays absent, because the caller said nothing about participants. updateEntry reads the entry first only to refuse a recurring one; the PUT carries only what the caller set.",
     "operation": "UpdateScheduleEntry",
     "method": "PUT",
     "path": "/schedule_entries/{entryId}.json",
@@ -727,69 +791,133 @@
             "updated_at": "2026-01-01T00:00:00Z"
           }
         }
+      },
+      {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "id": 1069479523,
+          "status": "active",
+          "visible_to_clients": false,
+          "created_at": "2026-01-01T00:00:00Z",
+          "updated_at": "2026-01-01T00:00:00Z",
+          "title": "Team Meeting",
+          "inherits_status": true,
+          "type": "Schedule::Entry",
+          "url": "https://3.basecampapi.com/999/buckets/1/schedule_entries/1069479523.json",
+          "app_url": "https://3.basecamp.com/999/buckets/1/schedule_entries/1069479523",
+          "bookmark_url": "https://3.basecampapi.com/999/my/bookmarks/abc123.json",
+          "subscription_url": "https://3.basecampapi.com/999/buckets/1/recordings/1069479523/subscription.json",
+          "comments_count": 0,
+          "comments_url": "https://3.basecampapi.com/999/buckets/1/recordings/1069479523/comments.json",
+          "summary": "Team Meeting",
+          "description": "<div>Agenda in the doc.</div>",
+          "description_attachments": [],
+          "all_day": false,
+          "starts_at": "2026-06-05T06:00:00Z",
+          "ends_at": "2026-06-05T08:30:00Z",
+          "join_url": "https://meet.example.com/new-room",
+          "highlighted": true,
+          "participants": [
+            {
+              "id": 1049715914,
+              "name": "Victor Cooper"
+            },
+            {
+              "id": 1049715915,
+              "name": "Annie Bryan"
+            }
+          ],
+          "parent": {
+            "id": 1069479521,
+            "title": "Schedule",
+            "type": "Schedule",
+            "url": "https://3.basecampapi.com/999/buckets/1/schedules/1069479521.json",
+            "app_url": "https://3.basecamp.com/999/buckets/1/schedules/1069479521"
+          },
+          "bucket": {
+            "id": 1,
+            "name": "The Leto Laptop",
+            "type": "Project"
+          },
+          "creator": {
+            "id": 1049715914,
+            "name": "Victor Cooper",
+            "email_address": "victor@honchodesign.com",
+            "created_at": "2026-01-01T00:00:00Z",
+            "updated_at": "2026-01-01T00:00:00Z"
+          }
+        }
       }
     ],
     "assertions": [
       {
         "type": "requestCount",
-        "expected": 1
+        "expected": 2
+      },
+      {
+        "type": "requestMethod",
+        "expected": "GET",
+        "index": 0
       },
       {
         "type": "requestMethod",
         "expected": "PUT",
-        "index": 0
+        "index": 1
       },
       {
         "type": "requestPath",
         "expected": "/999/schedule_entries/1069479523.json",
-        "index": 0
+        "index": 1
       },
       {
         "type": "requestBody",
         "path": "url",
         "expected": "https://meet.example.com/new-room",
-        "index": 0
+        "index": 1
       },
       {
         "type": "requestBody",
         "path": "highlighted",
         "expected": true,
-        "index": 0
+        "index": 1
       },
       {
         "type": "requestBodyAbsent",
         "path": "summary",
-        "index": 0
+        "index": 1
       },
       {
         "type": "requestBodyAbsent",
         "path": "description",
-        "index": 0
+        "index": 1
       },
       {
         "type": "requestBodyAbsent",
         "path": "starts_at",
-        "index": 0
+        "index": 1
       },
       {
         "type": "requestBodyAbsent",
         "path": "ends_at",
-        "index": 0
+        "index": 1
       },
       {
         "type": "requestBodyAbsent",
         "path": "all_day",
-        "index": 0
+        "index": 1
       },
       {
         "type": "requestBodyAbsent",
         "path": "participant_ids",
-        "index": 0
+        "index": 1
       },
       {
         "type": "requestBodyAbsent",
         "path": "notify",
-        "index": 0
+        "index": 1
       },
       {
         "type": "noError"
@@ -802,7 +930,7 @@
   },
   {
     "name": "update-clears: an explicitly empty join link, empty participant list and false highlight are sent",
-    "description": "The falsey-value trap. An empty string, an empty array and false are each set, and clear: they must survive every SDK's body compaction, since a `??`, `||` or `.compact` that treats them as absent would leave the field as it is.",
+    "description": "The falsey-value trap. An empty string, an empty array and false are each set, and clear: they must survive every SDK's body compaction, since a `??`, `||` or `.compact` that treats them as absent would leave the field as it is. updateEntry reads the entry first only to refuse a recurring one; the PUT carries only what the caller set.",
     "operation": "UpdateScheduleEntry",
     "method": "PUT",
     "path": "/schedule_entries/{entryId}.json",
@@ -864,70 +992,125 @@
             "updated_at": "2026-01-01T00:00:00Z"
           }
         }
+      },
+      {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "id": 1069479523,
+          "status": "active",
+          "visible_to_clients": false,
+          "created_at": "2026-01-01T00:00:00Z",
+          "updated_at": "2026-01-01T00:00:00Z",
+          "title": "Team Meeting",
+          "inherits_status": true,
+          "type": "Schedule::Entry",
+          "url": "https://3.basecampapi.com/999/buckets/1/schedule_entries/1069479523.json",
+          "app_url": "https://3.basecamp.com/999/buckets/1/schedule_entries/1069479523",
+          "bookmark_url": "https://3.basecampapi.com/999/my/bookmarks/abc123.json",
+          "subscription_url": "https://3.basecampapi.com/999/buckets/1/recordings/1069479523/subscription.json",
+          "comments_count": 0,
+          "comments_url": "https://3.basecampapi.com/999/buckets/1/recordings/1069479523/comments.json",
+          "summary": "Team Meeting",
+          "description": "<div>Agenda in the doc.</div>",
+          "description_attachments": [],
+          "all_day": false,
+          "starts_at": "2026-06-05T06:00:00Z",
+          "ends_at": "2026-06-05T08:30:00Z",
+          "join_url": null,
+          "highlighted": false,
+          "participants": [],
+          "parent": {
+            "id": 1069479521,
+            "title": "Schedule",
+            "type": "Schedule",
+            "url": "https://3.basecampapi.com/999/buckets/1/schedules/1069479521.json",
+            "app_url": "https://3.basecamp.com/999/buckets/1/schedules/1069479521"
+          },
+          "bucket": {
+            "id": 1,
+            "name": "The Leto Laptop",
+            "type": "Project"
+          },
+          "creator": {
+            "id": 1049715914,
+            "name": "Victor Cooper",
+            "email_address": "victor@honchodesign.com",
+            "created_at": "2026-01-01T00:00:00Z",
+            "updated_at": "2026-01-01T00:00:00Z"
+          }
+        }
       }
     ],
     "assertions": [
       {
         "type": "requestCount",
-        "expected": 1
+        "expected": 2
+      },
+      {
+        "type": "requestMethod",
+        "expected": "GET",
+        "index": 0
       },
       {
         "type": "requestMethod",
         "expected": "PUT",
-        "index": 0
+        "index": 1
       },
       {
         "type": "requestPath",
         "expected": "/999/schedule_entries/1069479523.json",
-        "index": 0
+        "index": 1
       },
       {
         "type": "requestBody",
         "path": "url",
         "expected": "",
-        "index": 0
+        "index": 1
       },
       {
         "type": "requestBody",
         "path": "highlighted",
         "expected": false,
-        "index": 0
+        "index": 1
       },
       {
         "type": "requestBody",
         "path": "participant_ids",
         "expected": [],
-        "index": 0
+        "index": 1
       },
       {
         "type": "requestBodyAbsent",
         "path": "summary",
-        "index": 0
+        "index": 1
       },
       {
         "type": "requestBodyAbsent",
         "path": "description",
-        "index": 0
+        "index": 1
       },
       {
         "type": "requestBodyAbsent",
         "path": "starts_at",
-        "index": 0
+        "index": 1
       },
       {
         "type": "requestBodyAbsent",
         "path": "ends_at",
-        "index": 0
+        "index": 1
       },
       {
         "type": "requestBodyAbsent",
         "path": "all_day",
-        "index": 0
+        "index": 1
       },
       {
         "type": "requestBodyAbsent",
         "path": "notify",
-        "index": 0
+        "index": 1
       },
       {
         "type": "noError"
@@ -2063,8 +2246,8 @@
     ]
   },
   {
-    "name": "update-recurring: a recurring entry's PUT is redirected, and the redirect is never followed",
-    "description": "updateEntry reads nothing, so a recurring entry reaches bc3, which 302s its PUT to the occurrence (ensure_non_recurring_event, still a redirect at bc3 1198b131957). No SDK follows a write's redirect (SPEC 13 Redirect Handling): the 302 surfaces as api_error, and the occurrence, which would take a PUT as a one-off edit, is never written. The second mock response is what a follower would get back, so a follower fails on requestCount.",
+    "name": "update-refuses-recurring: a recurring entry is refused after the read, before any PUT",
+    "description": "Basecamp redirects a recurring entry's PUT to its occurrence (ensure_non_recurring_event), which no SDK follows and which reads as an unexplained redirect. updateEntry reads the entry first and refuses a recurring one with usage, naming getEntryOccurrence, before any PUT.",
     "operation": "UpdateScheduleEntry",
     "method": "PUT",
     "path": "/schedule_entries/{entryId}.json",
@@ -2072,16 +2255,81 @@
       "entryId": 1069479523
     },
     "requestBody": {
-      "summary": "Team Meeting & Kickoff"
+      "summary": "Moved"
     },
     "mockResponses": [
       {
-        "status": 302,
+        "status": 200,
         "headers": {
-          "Location": "/999/schedule_entries/1069479523/occurrences/20260605.json",
-          "X-Request-Id": "req-302"
+          "Content-Type": "application/json"
         },
-        "body": []
+        "body": {
+          "id": 1069479600,
+          "status": "active",
+          "visible_to_clients": false,
+          "created_at": "2026-01-01T00:00:00Z",
+          "updated_at": "2026-01-01T00:00:00Z",
+          "title": "Team Meeting",
+          "inherits_status": true,
+          "type": "Schedule::Entry",
+          "url": "https://3.basecampapi.com/999/buckets/1/schedule_entries/1069479523.json",
+          "app_url": "https://3.basecamp.com/999/buckets/1/schedule_entries/1069479523",
+          "bookmark_url": "https://3.basecampapi.com/999/my/bookmarks/abc123.json",
+          "subscription_url": "https://3.basecampapi.com/999/buckets/1/recordings/1069479523/subscription.json",
+          "comments_count": 0,
+          "comments_url": "https://3.basecampapi.com/999/buckets/1/recordings/1069479523/comments.json",
+          "summary": "Team Meeting",
+          "description": "<div>Agenda in the doc.</div>",
+          "description_attachments": [],
+          "all_day": false,
+          "starts_at": "2026-06-05T06:00:00Z",
+          "ends_at": "2026-06-05T08:30:00Z",
+          "join_url": "https://meet.example.com/team",
+          "highlighted": true,
+          "participants": [
+            {
+              "id": 1049715914,
+              "name": "Victor Cooper"
+            },
+            {
+              "id": 1049715915,
+              "name": "Annie Bryan"
+            }
+          ],
+          "parent": {
+            "id": 1069479521,
+            "title": "Schedule",
+            "type": "Schedule",
+            "url": "https://3.basecampapi.com/999/buckets/1/schedules/1069479521.json",
+            "app_url": "https://3.basecamp.com/999/buckets/1/schedules/1069479521"
+          },
+          "bucket": {
+            "id": 1,
+            "name": "The Leto Laptop",
+            "type": "Project"
+          },
+          "creator": {
+            "id": 1049715914,
+            "name": "Victor Cooper",
+            "email_address": "victor@honchodesign.com",
+            "created_at": "2026-01-01T00:00:00Z",
+            "updated_at": "2026-01-01T00:00:00Z"
+          },
+          "recurrence_schedule": {
+            "frequency": "every_week",
+            "days": [
+              5
+            ],
+            "hour": 6,
+            "minute": 0,
+            "week_instance": null,
+            "week_interval": null,
+            "month_interval": null,
+            "start_date": "2026-06-05",
+            "end_date": null,
+            "duration": 9000
+          }
+        }
       },
       {
         "status": 200,
@@ -2164,22 +2412,22 @@
       },
       {
         "type": "requestMethod",
-        "expected": "PUT",
+        "expected": "GET",
         "index": 0
       },
       {
-        "type": "statusCode",
-        "expected": 302
+        "type": "errorCode",
+        "expected": "usage"
       },
       {
-        "type": "errorCode",
-        "expected": "api_error"
+        "type": "errorMessage",
+        "expected": "recurs;"
       }
     ],
     "tags": [
       "schedule-entries",
       "recurring",
-      "redirect",
+      "refusal",
       "update"
     ]
   },
