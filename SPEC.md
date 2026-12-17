@@ -1953,12 +1953,14 @@ Go's decoder reads the number: TypeScript's `comments.get` returned a
 Python handed the string back in their hashes the same way. See "Person Ids at
 Typed Decode" below.
 
-The merge-safe write path, and the ports whose generated model is the decoder,
+The edit composites' read, and the ports whose generated model is the decoder,
 are decoder coverage too, field by field against the reference, rather than
 normalizer reach:
 
-- **The write path is closed, with one residual in TypeScript.** The
-  merge-safe composites' id-list guard reads a person id itself, by the same
+- **The edit read is closed, with one residual in TypeScript.** Since
+  basecamp/bc3#15113 an `edit` sends an id list only when its callback
+  assigned one (Go's and Rust's full-state `edit` resend it), but the list it
+  seeds is still read from the response. The composites' id seeding reads a person id itself, by the same
   `ParseInt` scan the normalizer uses, at exactly the three fields it writes
   back — `assignees`, `completion_subscribers` and a schedule entry's
   `participants` ([PR #913](https://github.com/basecamp/basecamp-sdk/pull/913)).
@@ -2098,7 +2100,7 @@ arrives already rounded by `JSON.parse` when it is a number. The numbers
 `1024.0`, `1e3` and 2^63 are ordinary integers before any code can look, so a
 read Go refuses is accepted. This is waiver 1B.6 again.
 
-The merge-safe composites (§5) read through the same generated operations. A
+The edit composites (§5) read through the same generated operations. A
 person id Go refuses now fails at that read, before the id-list guard above sees
 it, as it does in the reference. No write is sent either way.
 
@@ -2192,7 +2194,7 @@ which would make a strict decoder refuse an all-day entry.
 
 **A calendar date is not an instant.** `format: date` decodes to a date-only
 type where the language has one, never to a midnight instant in some zone, and
-re-encodes as the same `YYYY-MM-DD` it read: the merge-safe composites (§5,
+re-encodes as the same `YYYY-MM-DD` it read: the edit composites (§5,
 §18) send back what they read, and a date that came back as a different day in
 another time zone would be a write nobody asked for.
 
@@ -2225,7 +2227,7 @@ them again with its own decoder must get the same values.
 | Python | `DateTimeString` (alias of `str`) | `DateString` (alias of `str`) | `DateOrDateTimeString` (alias of `str`); `basecamp.parse_flexible_time` reads it as a `date` or an aware `datetime` |
 | Ruby | `Time` in `Basecamp::Types` models, `String` in service hashes | `String` | `String`; `Basecamp::FlexibleTime.parse` reads it as a `Date` or a `Time` |
 
-Swift and Kotlin type dates in response models only: request bodies keep `String` dates, because the merge-safe composites take `""` as a cleared date (`CardsService` sends it as `due_on`; `TodoFields` omits the date from the PUT), which a date type cannot spell. TypeScript, Python and Ruby (outside the `Basecamp::Types` models, which parse instants to `Time` as before) keep the JSON string: their generated reads return
+Swift and Kotlin type dates in response models only: request bodies keep `String` dates, because the write composites take `""` as a cleared date (`CardsService` sends it as `due_on`; `TodoFields` sends it as the date), which a date type cannot spell. TypeScript, Python and Ruby (outside the `Basecamp::Types` models, which parse instants to `Time` as before) keep the JSON string: their generated reads return
 the decoded JSON itself (`openapi-fetch` objects, `dict`s, hashes), so a parsed
 value would need a conversion layer over every response, and a string compares
 and sorts correctly in these formats. The format is still in the generated
