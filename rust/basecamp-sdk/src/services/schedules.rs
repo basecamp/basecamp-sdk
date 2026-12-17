@@ -2,8 +2,9 @@
 //! composites of SPEC §5 (Schedule Entries).
 //!
 //! Basecamp keeps every field an entry update leaves out (bc3#15113): an omitted field is
-//! unchanged, and `""`, `[]` or `false` clears it. [`SchedulesService::update_entry`] is
-//! one PUT of exactly the fields its caller set, with no read before it.
+//! unchanged, and `""`, `[]` or `false` clears it. [`SchedulesService::update_entry`]
+//! reads the entry only to refuse a recurring one, then sends one PUT of exactly the
+//! fields its caller set: nothing from the read is written.
 //! [`SchedulesService::replace_entry`] writes the whole writable state: it sends an unset
 //! `summary` or `description` as `""` and an unset `all_day` as `false`, and leaves
 //! `participant_ids`, `url` and `highlighted` off the wire unless set.
@@ -16,16 +17,18 @@
 //! and reach the wire only when the closure called the setter: the response spells the
 //! join link `join_url`, because the entry's own `url` is its Basecamp API URL.
 //!
-//! Recurring entries are not served here: BC3 redirects both reads and writes of one to
-//! its occurrence, and the SDK follows no redirect of a write (SPEC §13 "Redirect
-//! Handling"), so `update_entry` or `replace_entry` on a recurring entry returns the 302
-//! as an api error. `edit_entry` refuses a read carrying a `recurrence_schedule`, or
-//! another entry's id, with a usage error before the closure runs or a PUT is sent. Read
-//! one occurrence with `get_entry_occurrence`.
+//! Recurring entries are not served by the composites: BC3 redirects both reads and
+//! writes of one to its occurrence, and the SDK follows no redirect of a write (SPEC §13
+//! "Redirect Handling"), so `replace_entry` on a recurring entry returns an unexplained
+//! 302 as an api error. `update_entry` and `edit_entry` therefore read first, through
+//! [`SchedulesService::get_entry`] revalidating, and refuse a read carrying a
+//! `recurrence_schedule`, or another entry's id, with a usage error before the closure
+//! runs or a PUT is sent; hooks observe `GetScheduleEntry` then `ReplaceScheduleEntry`.
+//! Read one occurrence with `get_entry_occurrence`.
 //!
 //! `edit_entry` is not atomic: a concurrent write between its GET and its PUT is
-//! overwritten, last write wins, with a window of one round-trip. `update_entry` has no
-//! such window.
+//! overwritten, last write wins, with a window of one round-trip. `update_entry` writes
+//! nothing it read, so it overwrites only the fields its caller set.
 
 pub use crate::generated::services::schedules::{ListScheduleEntriesParams, SchedulesService};
 
@@ -194,23 +197,24 @@ impl ScheduleEntryFields {
     }
 }
 
-/// Stops `edit_entry` before it writes back a read that is not `entry_id`'s own
-/// state. A recurring entry's GET, followed to one of its occurrences, carries that
-/// occurrence's fields and a `recurrence_schedule`; a read answering for another id was
-/// not addressed by this call. Either way the PUT would write fields never read from this
-/// entry.
+/// Stops `update_entry` and `edit_entry` before a PUT to an entry whose read is not
+/// `entry_id`'s own state. A recurring entry's GET, followed to one of its occurrences,
+/// carries that occurrence's fields and a `recurrence_schedule`, and its PUT would be
+/// redirected, unfollowed; a read answering for another id was not addressed by this
+/// call, and `edit_entry` would write back fields never read from this entry.
 fn refuse_another_entrys_read(entry_id: i64, entry: &ScheduleEntry) -> Result<(), Error> {
     // Recurrence first: the occurrence renders its own id, so a recurring entry's read
     // fails both checks and is named for what it is.
     if entry.recurrence_schedule.is_some() {
         Err(Error::usage(format!(
-            "schedule entry {entry_id} recurs; edit_entry serves non-recurring entries only"
+            "schedule entry {entry_id} recurs; update_entry and edit_entry serve \
+             non-recurring entries only"
         ))
         .with_hint("Read one occurrence with get_entry_occurrence."))
     } else if entry.id != entry_id {
         Err(Error::usage(format!(
-            "the read of schedule entry {entry_id} answered for entry {}; edit_entry writes \
-             back only the entry it read",
+            "the read of schedule entry {entry_id} answered for entry {}; update_entry and \
+             edit_entry write only to the entry they read",
             entry.id
         ))
         .with_hint("Use replace_entry to write the entry deliberately."))
@@ -268,17 +272,25 @@ struct ScheduleEntryChanges<'a> {
 }
 
 impl SchedulesService<'_> {
-    /// Sets the given fields on a schedule entry in one PUT, with no read before it:
-    /// exactly the `Some` members of `request` are sent, and Basecamp leaves every other
-    /// field as it is. A request that sets nothing is sent as an empty body.
-    ///
-    /// A recurring entry's PUT is redirected to its occurrence, and the redirect is not
-    /// followed: the call returns an api error with status 302.
+    /// Sets the given fields on a schedule entry. Reads the entry first, revalidating,
+    /// only to refuse a recurring one (or a read that answered for another entry) with a
+    /// usage error before any PUT; then sends one PUT of exactly the `Some` members of
+    /// `request`, and Basecamp leaves every other field as it is. Nothing from the read is
+    /// written. A request that sets nothing is sent as an empty body.
     pub async fn update_entry(
         &self,
         entry_id: i64,
         request: &UpdateScheduleEntryRequest,
     ) -> Result<ScheduleEntry, Error> {
+        refuse_another_entrys_read(
+            entry_id,
+            &self
+                .client()
+                .revalidating()
+                .schedules()
+                .get_entry(entry_id)
+                .await?,
+        )?;
         self.replace_entry_partial(entry_id, &request.changes())
             .await
     }

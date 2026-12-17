@@ -8,13 +8,13 @@
 mod composites_support;
 mod support;
 
-use basecamp_sdk::FlexibleTime;
 use basecamp_sdk::models::{
     CreateScheduleEntryRequestContent, RecurrenceFrequency, ReplaceScheduleEntryRequestContent,
     ScheduleEntryRecurrence,
 };
 use basecamp_sdk::services::schedules::UpdateScheduleEntryRequest;
 use basecamp_sdk::types::Date;
+use basecamp_sdk::{ErrorCode, FlexibleTime};
 use composites_support::{run, run_recording, sent_bodies};
 use serde_json::{Value, json};
 use wiremock::matchers::{method, path};
@@ -126,10 +126,11 @@ async fn replace_single_request_the_raw_path_never_reads_before_writing() {
     .expect("replaced");
 }
 
-const UPDATE: &str = "update-single-request: a summary-only update is one PUT of the summary alone";
+const UPDATE: &str =
+    "update-single-request: a summary-only update reads the entry, then PUTs the summary alone";
 
 #[tokio::test]
-async fn update_single_request_a_summary_only_update_is_one_put_of_the_summary_alone() {
+async fn update_single_request_a_summary_only_update_reads_the_entry_then_puts_the_summary_alone() {
     run(FIXTURE, UPDATE, |account| async move {
         account
             .schedules()
@@ -195,18 +196,17 @@ async fn update_clears_an_explicitly_empty_join_link_empty_participant_list_and_
 }
 
 #[tokio::test]
-async fn update_recurring_a_recurring_entrys_put_is_redirected_and_the_redirect_is_never_followed()
-{
+async fn update_refuses_recurring_a_recurring_entry_is_refused_after_the_read_before_any_put() {
     let error = run(
         FIXTURE,
-        "update-recurring: a recurring entry's PUT is redirected, and the redirect is never followed",
+        "update-refuses-recurring: a recurring entry is refused after the read, before any PUT",
         |account| async move {
             account
                 .schedules()
                 .update_entry(
                     ENTRY,
                     &UpdateScheduleEntryRequest {
-                        summary: Some("Team Meeting & Kickoff".to_string()),
+                        summary: Some("Moved".to_string()),
                         ..Default::default()
                     },
                 )
@@ -214,12 +214,85 @@ async fn update_recurring_a_recurring_entrys_put_is_redirected_and_the_redirect_
         },
     )
     .await
-    .expect_err("redirected");
-    assert_eq!(error.http_status(), Some(302));
+    .expect_err("refused");
+    assert_eq!(error.code(), ErrorCode::Usage);
+    assert!(error.message().contains("recurs;"), "{error}");
+    assert!(
+        error
+            .hint()
+            .is_some_and(|hint| hint.contains("get_entry_occurrence")),
+        "{error:?}"
+    );
 }
 
-/// Not a fixture case: every member set goes out exactly as given, `false` and empties
-/// included, and a request that sets nothing is one PUT of an empty body.
+/// Not a fixture case: `update_entry` shares `edit_entry`'s refusal of a read that answers
+/// for another entry, and sends nothing after it.
+#[tokio::test]
+async fn update_refuses_a_read_that_answers_for_another_entry_before_any_put() {
+    let (outcome, bodies) = sent_bodies(
+        FIXTURE,
+        "edit-refuses-other-entry: a read that answers for another entry is refused before any PUT",
+        |account| async move {
+            account
+                .schedules()
+                .update_entry(
+                    ENTRY,
+                    &UpdateScheduleEntryRequest {
+                        summary: Some("never written".to_string()),
+                        ..Default::default()
+                    },
+                )
+                .await
+        },
+    )
+    .await;
+    let error = outcome.expect_err("refused");
+    assert_eq!(error.code(), ErrorCode::Usage);
+    assert!(
+        error
+            .hint()
+            .is_some_and(|hint| hint.contains("replace_entry")),
+        "{error:?}"
+    );
+    assert_eq!(bodies.len(), 1, "the read alone");
+}
+
+/// Not a fixture case: the raw `replace_entry` reads nothing first, so a recurring entry's
+/// PUT meets Basecamp's redirect to its occurrence, which is never followed: the 302
+/// surfaces as an api error, and the occurrence is never written.
+#[tokio::test]
+async fn replace_entry_surfaces_a_recurring_entrys_redirect_as_an_api_error() {
+    let server = MockServer::start().await;
+    Mock::given(method("PUT"))
+        .and(path(format!("/999/schedule_entries/{ENTRY}.json")))
+        .respond_with(ResponseTemplate::new(302).insert_header(
+            "Location",
+            format!("/999/schedule_entries/{ENTRY}/occurrences/20260605.json").as_str(),
+        ))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let error = support::account(&server)
+        .schedules()
+        .replace_entry(
+            ENTRY,
+            &ReplaceScheduleEntryRequestContent {
+                summary: Some("Moved".to_string()),
+                ..ReplaceScheduleEntryRequestContent::new(
+                    "2026-06-05T06:00:00Z",
+                    "2026-06-05T08:30:00Z",
+                )
+            },
+        )
+        .await
+        .expect_err("redirected");
+    assert_eq!(error.http_status(), Some(302));
+    assert_eq!(server.received_requests().await.unwrap().len(), 1);
+}
+
+/// Not a fixture case: after the read, every member set goes out exactly as given, `false`
+/// and empties included, and a request that sets nothing is one PUT of an empty body.
+/// Nothing from the read reaches the PUT.
 #[tokio::test]
 async fn update_sends_exactly_the_fields_set() {
     for (request, expected) in [
@@ -270,7 +343,7 @@ async fn update_sends_exactly_the_fields_set() {
         })
         .await;
         outcome.expect("updated");
-        assert_eq!(bodies, vec![expected]);
+        assert_eq!(bodies, vec![Value::Null, expected], "the GET, then the PUT");
     }
 }
 
