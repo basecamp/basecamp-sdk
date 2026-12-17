@@ -56,10 +56,6 @@ prose_tracking_issues:
     site: "MIGRATING.md — the Retry-After migration note repeats the status-divergence promise"
     mentions: 1
   - issue: 578
-    file: "python/src/basecamp/services/todolists.py"
-    site: "python/src/basecamp/services/todolists.py — making the flat todolist read structurally safe"
-    mentions: 2
-  - issue: 578
     file: "typescript/src/services/todolists-extensions.ts"
     site: "typescript/src/services/todolists-extensions.ts — structural safety for this SDK"
     mentions: 0
@@ -70,10 +66,6 @@ prose_tracking_issues:
   - issue: 578
     file: "typescript/tests/services/todolists.test.ts"
     site: "typescript/tests/services/todolists.test.ts — structural safety for this SDK"
-    mentions: 0
-  - issue: 578
-    file: "python/src/basecamp/services/_merge_safe.py"
-    site: "python/src/basecamp/services/_merge_safe.py — the generated validating layer as the guards' intended end state"
     mentions: 0
   - issue: 775
     file: "kotlin/sdk/src/commonMain/kotlin/com/basecamp/sdk/Pagination.kt"
