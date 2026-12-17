@@ -172,7 +172,8 @@ final class ExplicitClearsGeneratorTests: XCTestCase {
         let declaring = ops.filter { !$0.explicitClears.isEmpty }
         XCTAssertEqual(
             Set(declaring.map(\.operationId)),
-            ["ReplaceTodo", "UpdateTodolistOrGroup", "ReplaceDocument", "ReplaceScheduleEntry"])
+            ["ReplaceTodo", "UpdateTodolistOrGroup", "ReplaceDocument", "ReplaceScheduleEntry",
+             "UpdateCloudFile", "UpdateGoogleDocument"])
         for op in declaring {
             XCTAssertEqual(explicitClearProblems(op), [], op.operationId)
             XCTAssertFalse(explicitClearFill(op).lines.isEmpty, op.operationId)
