@@ -93,11 +93,20 @@ type UpdateGoogleDocumentRequest struct {
 	// DocumentType is one of "doc", "sheet", "slide", "other" (required).
 	DocumentType GoogleDocumentType `json:"document_type"`
 	// Title is the document's title. Left empty, it is not sent, and the
-	// current title is kept.
+	// current title is kept. To clear it, use ClearTitle.
 	Title string `json:"title,omitempty"`
 	// Description is the rich-text description in HTML. Left empty, it is not
-	// sent, and the current description is kept.
+	// sent, and the current description is kept. To clear it, use
+	// ClearDescription.
 	Description string `json:"description,omitempty"`
+	// ClearTitle clears the title: it goes on the wire as "" (Basecamp then
+	// shows "Untitled"). It wins over Title when both are set. A control flag,
+	// not a wire field, so it is never marshaled directly.
+	ClearTitle bool `json:"-"`
+	// ClearDescription clears the description: it goes on the wire as "". It
+	// wins over Description when both are set. A control flag, not a wire
+	// field, so it is never marshaled directly.
+	ClearDescription bool `json:"-"`
 	// Status is "active" or "drafted".
 	Status string `json:"status,omitempty"`
 	// Subscriptions replaces the subscriber list when addressed; omit both this
@@ -231,8 +240,8 @@ func (s *GoogleDocumentsService) Update(ctx context.Context, googleDocumentID in
 	body := generated.UpdateGoogleDocumentJSONRequestBody{
 		Url:           req.URL,
 		DocumentType:  req.DocumentType,
-		Title:         omitzero(req.Title),
-		Description:   omitzero(req.Description),
+		Title:         clearable(req.Title, req.ClearTitle),
+		Description:   clearable(req.Description, req.ClearDescription),
 		Status:        omitzero(req.Status),
 		Subscriptions: req.Subscriptions,
 	}

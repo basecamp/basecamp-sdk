@@ -181,13 +181,13 @@ module Basecamp
       def fields_from_entry(body, entry_id)
         refuse_another_entrys_read(entry_id, body, "edit_entry")
         ScheduleEntryFields.new(
-          summary: Edits.seed(body["summary"]),
-          starts_at: Edits.seed(body["starts_at"]),
-          ends_at: Edits.seed(body["ends_at"]),
-          description: Edits.seed(body["description"]),
+          summary: Edits.text(body["summary"]),
+          starts_at: Edits.text(body["starts_at"]),
+          ends_at: Edits.text(body["ends_at"]),
+          description: Edits.text(body["description"]),
           all_day: body["all_day"],
           participant_ids: Edits.person_ids(body["participants"]),
-          url: Edits.seed(body["join_url"]),
+          url: Edits.text(body["join_url"]),
           highlighted: body["highlighted"]
         )
       end

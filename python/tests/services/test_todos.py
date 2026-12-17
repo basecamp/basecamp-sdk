@@ -196,6 +196,19 @@ class TestRepetitionSchedule:
         assert "repetition_schedule_attributes" not in _put_body(put_route)
 
     @respx.mock
+    def test_edit_seeds_null_and_id_less_people_as_zero(self):
+        put_route = _mock_todo_routes(
+            _todo(assignees=[None, {"name": "No Id"}, {"id": 100, "name": "Jane Doe"}], completion_subscribers=[None])
+        )
+
+        with _sync_todos().edit(todo_id=42) as t:
+            assert t.assignee_ids == [0, 0, 100]
+            t.assignee_ids = [*t.assignee_ids, 7]
+            t.completion_subscriber_ids = t.completion_subscriber_ids
+
+        assert _put_body(put_route) == {"assignee_ids": [0, 0, 100, 7], "completion_subscriber_ids": [0]}
+
+    @respx.mock
     def test_edit_sends_schedule_set_in_block(self):
         put_route = _mock_todo_routes(_todo())
 

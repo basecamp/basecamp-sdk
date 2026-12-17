@@ -43,17 +43,35 @@ module Basecamp
       end
 
       # The person ids of a list of people as read, for seeding an edit's
-      # fields, frozen (see {Edits.seed}). Anything that isn't a person with a
-      # readable id is left out.
+      # fields, frozen (see {Edits.seed}). A null person, or one with no
+      # +id+, is the zero person 0, as SPEC §10 ("Person Ids Off the Wire")
+      # maps both, so a block that reassigns the list writes back the list it
+      # read. Anything else that isn't a person with a readable id is left out.
       #
       # @param people [Array<Hash>, nil]
       # @return [Array<Integer>]
       def person_ids(people)
         if people.is_a?(Array)
-          people.filter_map { |person| Ids.person_from_wire(person["id"]) if person.is_a?(Hash) }.freeze
+          people.filter_map { |person| person_id(person) }.freeze
         else
           [].freeze
         end
+      end
+
+      # One read person's id for {Edits.person_ids}.
+      def person_id(person)
+        if person.nil? || (person.is_a?(Hash) && !person.key?("id"))
+          0
+        elsif person.is_a?(Hash)
+          Ids.person_from_wire(person["id"])
+        end
+      end
+
+      # A text or date field as seeded: a null read seeds <tt>""</tt>, frozen,
+      # so the block sees a string (<tt>t.starts_on.empty?</tt>) whatever the
+      # read held. Seeding is not an assignment, so nothing is sent for it.
+      def text(value)
+        seed(value.nil? ? "" : value)
       end
 
       # A value as seeded into an edit's fields: strings and arrays frozen

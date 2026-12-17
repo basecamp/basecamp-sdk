@@ -475,7 +475,7 @@ Conformance: `conformance/tests/schedule_entries_write.json`. This surface: `rep
 
 ### Cloud Files and Google Documents
 
-`UpdateCloudFile` and `UpdateGoogleDocument` are presence-aware since bc3#15113 and declare no write semantics: their generated `update` sends exactly the members the caller set, and an unset `title` or `description` is left alone. `url` and `service` (cloud file) and `url` and `document_type` (Google document) stay `@required` on the request, as they were; relaxing them is a separate, breaking change. BC3's `CloudFilesController#update` needs at least one of title, description, url or service. Conformance: the `update-sparse` cases of `conformance/tests/cloud_files_write.json` and `google_documents_write.json`.
+`UpdateCloudFile` and `UpdateGoogleDocument` are presence-aware since bc3#15113 and declare no write semantics: their generated `update` sends exactly the members the caller set, and an unset `title` or `description` is left alone. `url` and `service` (cloud file) and `url` and `document_type` (Google document) stay `@required` on the request, as they were; relaxing them is a separate, breaking change. An explicit `""` is sent and clears; Go, whose request members are plain strings where `""` is unset, spells the clear with `ClearTitle` and `ClearDescription`, which win over the value when both are set (as `ClearCategory` does on messages). BC3's `CloudFilesController#update` needs at least one of title, description, url or service. Conformance: the `update-sparse` and `update-clears` cases of `conformance/tests/cloud_files_write.json` and `google_documents_write.json`.
 
 ### Internal Operations
 

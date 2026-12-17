@@ -219,7 +219,8 @@ func TestDocumentsService_UpdateCannotClearWithEmptyString(t *testing.T) {
 }
 
 // A request that sets nothing is sent as it is: an empty body, which Basecamp
-// answers with a 400. The SDK does not refuse it locally.
+// answers with a 200 that changes nothing (bc3 reads the document params with
+// an empty default). The SDK does not refuse it locally.
 func TestDocumentsService_UpdateEmptyRequestSendsAnEmptyBody(t *testing.T) {
 	fixture := loadDocumentsFixture(t, "get.json")
 	svc, reqs := testDocumentsCaptureServer(t, fixture, fixture, nil)
@@ -1001,9 +1002,9 @@ func TestDocumentsService_EditPassesNonDecodeErrorsThrough(t *testing.T) {
 	}
 }
 
-// An all-nil request is the 400 (BC3 requires the wrapping document object), but
-// a request naming both fields as "" is a legal full replacement that clears
-// both. Zero-value guards conflated the two and made the clear unreachable from
+// An all-nil request changes nothing (BC3 reads the document params with an
+// empty default), but a request naming both fields as "" is a legal full
+// replacement that clears both. Zero-value guards conflated the two and made the clear unreachable from
 // Go's raw path; presence-bearing pointers keep them distinct. Raised by Codex
 // review on #601.
 func TestDocumentsService_ReplaceSendsExplicitEmptyStrings(t *testing.T) {

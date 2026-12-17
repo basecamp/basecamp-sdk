@@ -54,7 +54,8 @@ class DocumentsService(client: AccountClient) :
     /**
      * Sets the given fields on a document in one PUT. A null field is not
      * sent, so Basecamp keeps it; an explicit `""` clears. A body that sets
-     * neither field is sent empty, and Basecamp refuses it.
+     * neither field is sent empty, and Basecamp answers it with the document
+     * unchanged.
      */
     suspend fun update(
         documentId: Long,

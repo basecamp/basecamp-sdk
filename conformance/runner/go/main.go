@@ -2119,22 +2119,27 @@ func executeOperation(ctx context.Context, account *basecamp.AccountClient, tc T
 
 	case "UpdateCloudFile":
 		// One PUT: an unset title or description stays off the wire. Go's
-		// request carries plain strings, so absent and "" coincide.
+		// request carries plain strings, so a fixture's explicit "" is the
+		// Clear flag.
 		req := &basecamp.UpdateCloudFileRequest{
-			URL:         getStringParam(tc.RequestBody, "url"),
-			Service:     getStringParam(tc.RequestBody, "service"),
-			Title:       getStringParam(tc.RequestBody, "title"),
-			Description: getStringParam(tc.RequestBody, "description"),
+			URL:              getStringParam(tc.RequestBody, "url"),
+			Service:          getStringParam(tc.RequestBody, "service"),
+			Title:            getStringParam(tc.RequestBody, "title"),
+			Description:      getStringParam(tc.RequestBody, "description"),
+			ClearTitle:       explicitEmpty(tc.RequestBody, "title"),
+			ClearDescription: explicitEmpty(tc.RequestBody, "description"),
 		}
 		_, err := account.CloudFiles().Update(ctx, getInt64Param(tc.PathParams, "cloudFileId"), req)
 		return operationResult{err: err}
 
 	case "UpdateGoogleDocument":
 		req := &basecamp.UpdateGoogleDocumentRequest{
-			URL:          getStringParam(tc.RequestBody, "url"),
-			DocumentType: basecamp.GoogleDocumentType(getStringParam(tc.RequestBody, "document_type")),
-			Title:        getStringParam(tc.RequestBody, "title"),
-			Description:  getStringParam(tc.RequestBody, "description"),
+			URL:              getStringParam(tc.RequestBody, "url"),
+			DocumentType:     basecamp.GoogleDocumentType(getStringParam(tc.RequestBody, "document_type")),
+			Title:            getStringParam(tc.RequestBody, "title"),
+			Description:      getStringParam(tc.RequestBody, "description"),
+			ClearTitle:       explicitEmpty(tc.RequestBody, "title"),
+			ClearDescription: explicitEmpty(tc.RequestBody, "description"),
 		}
 		_, err := account.GoogleDocuments().Update(ctx, getInt64Param(tc.PathParams, "googleDocumentId"), req)
 		return operationResult{err: err}
@@ -3628,6 +3633,12 @@ func getInt64Param(params map[string]interface{}, key string) int64 {
 }
 
 // getStringParam extracts a string parameter from a map
+// explicitEmpty reports whether the fixture carries key as an explicit "".
+func explicitEmpty(params map[string]interface{}, key string) bool {
+	v, ok := params[key].(string)
+	return ok && v == ""
+}
+
 func getStringParam(params map[string]interface{}, key string) string {
 	if val, ok := params[key]; ok {
 		if s, ok := val.(string); ok {

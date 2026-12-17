@@ -2,7 +2,7 @@ import { TodosService as GeneratedTodosService } from "../generated/services/tod
 import { snapshotRequestOptions, type RequestOptions } from "../request-options.js";
 import type { ReplaceTodoRequest, Todo } from "../generated/services/todos.js";
 import type { components } from "../generated/schema.js";
-import { editReadOptions, frozenIds, recordAssignments, setMembers } from "./edit-fields.js";
+import { editReadOptions, recordAssignments, seedPersonIds, setMembers } from "./edit-fields.js";
 
 /**
  * Request parameters for update. Every field is optional: a field you leave
@@ -150,8 +150,8 @@ export class TodosService extends GeneratedTodosService {
     const fields: TodoFields = {
       content: current.content ?? "",
       description: current.description ?? "",
-      assigneeIds: frozenIds((current.assignees ?? []).map((p) => p.id)),
-      completionSubscriberIds: frozenIds((current.completion_subscribers ?? []).map((p) => p.id)),
+      assigneeIds: seedPersonIds(current.assignees),
+      completionSubscriberIds: seedPersonIds(current.completion_subscribers),
       dueOn: current.due_on ?? "",
       startsOn: current.starts_on ?? "",
       notify: false,

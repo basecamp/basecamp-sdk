@@ -55,7 +55,7 @@ module Basecamp
 
         document = get(document_id: document_id, request_options: Edits.read_options(request_options))
         body = Edits.read_body(document)
-        fields = DocumentFields.new(title: Edits.seed(body["title"]), content: Edits.seed(body["content"]))
+        fields = DocumentFields.new(title: Edits.text(body["title"]), content: Edits.text(body["content"]))
         yield fields
         # A nil assigned is sent as "", never as JSON null (SPEC.md §18).
         assigned = fields.assigned.transform_values { |value| value.nil? ? "" : value }

@@ -50,12 +50,20 @@ export function editReadOptions(options: RequestOptions | undefined): RequestOpt
  * returned still means "write this", and no diff against the read can tell.
  * Mutating a value in place (`t.assigneeIds.push(1)`) is not an assignment
  * and sends nothing; assign a new array instead.
+ *
+ * Assigning `undefined` or `null` withdraws the field: {@link setMembers}
+ * never sends a nullish member, so counting it would let an edit whose only
+ * assignment is `t.repetitionScheduleAttributes = maybeSchedule` (undefined)
+ * PUT an empty or directive-only body. The last assignment wins.
  */
 export function recordAssignments<T extends object>(fields: T): { view: T; assigned: ReadonlySet<string> } {
   const assigned = new Set<string>();
   const view = new Proxy(fields, {
     set(target, property, value): boolean {
-      if (typeof property === "string") assigned.add(property);
+      if (typeof property === "string") {
+        if (value == null) assigned.delete(property);
+        else assigned.add(property);
+      }
       return Reflect.set(target, property, value);
     },
   });
@@ -91,4 +99,14 @@ export function setMembers<T extends object, K extends keyof T & string>(
  */
 export function frozenIds(ids: number[]): number[] {
   return Object.freeze(ids) as number[];
+}
+
+/**
+ * The person ids of a people list as read, seeded frozen into an edit
+ * callback (see {@link frozenIds}). A null person, or one with no `id`, seeds
+ * 0, the zero person SPEC §10 ("Person Ids Off the Wire") maps both shapes to,
+ * so a callback that reassigns the list writes back the same list it read.
+ */
+export function seedPersonIds(people: ReadonlyArray<{ id?: number } | null> | null | undefined): number[] {
+  return frozenIds((people ?? []).map((person) => (person == null || !("id" in person) ? 0 : (person.id as number))));
 }

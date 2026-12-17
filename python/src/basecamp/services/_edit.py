@@ -57,13 +57,18 @@ def read_ids(body: dict[str, Any], key: str) -> list[int]:
     Basecamp sometimes writes a person id as a string; it is read as Go's
     ``ParseInt`` reads it (:func:`basecamp._person_id.parse_int64`), so a block
     that reassigns the list keeps that person. Anything that is not a person id
-    is left out.
+    is left out, but a null person, or one with no ``id``, is the zero person
+    0, as SPEC §10 ("Person Ids Off the Wire") maps both, so a block that
+    reassigns the list writes back the list it read.
     """
     people = body.get(key)
     if not isinstance(people, list):
         return []
     ids: list[int] = []
     for person in people:
+        if person is None or (isinstance(person, dict) and "id" not in person):
+            ids.append(0)
+            continue
         raw = person.get("id") if isinstance(person, dict) else None
         if isinstance(raw, str):
             raw = parse_int64(raw)

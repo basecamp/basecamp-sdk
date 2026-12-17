@@ -106,12 +106,12 @@ module Basecamp
       def fields_from_todo(todo)
         body = Edits.read_body(todo)
         TodoFields.new(
-          content: Edits.seed(body["content"]),
-          description: Edits.seed(body["description"]),
+          content: Edits.text(body["content"]),
+          description: Edits.text(body["description"]),
           assignee_ids: Edits.person_ids(body["assignees"]),
           completion_subscriber_ids: Edits.person_ids(body["completion_subscribers"]),
-          due_on: Edits.seed(body["due_on"]),
-          starts_on: Edits.seed(body["starts_on"])
+          due_on: Edits.text(body["due_on"]),
+          starts_on: Edits.text(body["starts_on"])
         )
       end
 

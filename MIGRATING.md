@@ -31,6 +31,15 @@ All seven SDKs. Basecamp now keeps every field an update leaves out
   nothing sends no PUT, and `edit` returns what it read. Go and Rust are the
   exception: their callback gets a struct with public fields, which can't
   record what you assigned, so their `edit` still PUTs everything it read.
+- **Changing a seeded value in place inside `edit`** is no longer sent,
+  because only an assignment is. TypeScript freezes the seeded id lists, so
+  `t.assigneeIds.push(7)` now throws a `TypeError`; Ruby freezes the seeded
+  strings and arrays, so `t.assignee_ids << 7` or `t.content << "!"` now raises
+  `FrozenError`. Assign a new value instead:
+  `t.assigneeIds = [...t.assigneeIds, 7]`,
+  `t.assignee_ids = t.assignee_ids + [7]`, `t.content = "#{t.content}!"`.
+  Python and Swift count an in-place change as an assignment and send it;
+  Kotlin's lists were already read-only.
 - **`replace`** is unchanged: it still sends an explicit clear for every field
   you leave unset, so it still writes the whole record.
 - **An `update` that sets no field** is sent with an empty body. Basecamp
@@ -41,6 +50,8 @@ All seven SDKs. Basecamp now keeps every field an update leaves out
 - **Cloud file and Google document `update`** no longer send `""` for an unset
   `title` or `description` (the v0.57.0 change below is undone): an unset one
   is left alone. `url` and `service` (or `document_type`) are still required.
+  To clear one, send `""`; in Go, whose plain strings can't tell `""` from
+  unset, set the new `ClearTitle` or `ClearDescription` on the request.
 
 If you inspect request bodies, expect the smaller ones: an update carries only
 what you set, and an edit only what you assigned.

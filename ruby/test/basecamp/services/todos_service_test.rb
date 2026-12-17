@@ -259,6 +259,31 @@ class TodosServiceTest < Minitest::Test
     assert_equal({ "content" => "🚨 Test todo" }, put_body(captured))
   end
 
+  def test_edit_seeds_null_text_as_an_empty_string
+    captured = stub_todo_get_and_put(todo: full_todo.merge("starts_on" => nil, "description" => nil))
+
+    @account.todos.edit(todo_id: 456) do |t|
+      assert_equal "", t.starts_on
+      assert_empty t.description
+      t.content = "x" if t.starts_on.empty?
+    end
+
+    assert_equal({ "content" => "x" }, put_body(captured))
+  end
+
+  def test_edit_seeds_null_and_id_less_people_as_zero
+    todo = full_todo.merge("assignees" => [ nil, { "name" => "No Id" }, { "id" => 100 } ], "completion_subscribers" => [ nil ])
+    captured = stub_todo_get_and_put(todo: todo)
+
+    @account.todos.edit(todo_id: 456) do |t|
+      assert_equal [ 0, 0, 100 ], t.assignee_ids
+      t.assignee_ids = t.assignee_ids + [ 7 ]
+      t.completion_subscriber_ids = t.completion_subscriber_ids
+    end
+
+    assert_equal({ "assignee_ids" => [ 0, 0, 100, 7 ], "completion_subscriber_ids" => [ 0 ] }, put_body(captured))
+  end
+
   def test_edit_sends_an_assignment_of_the_value_already_held
     captured = stub_todo_get_and_put
 

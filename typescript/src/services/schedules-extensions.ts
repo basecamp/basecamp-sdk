@@ -2,7 +2,7 @@ import { SchedulesService as GeneratedSchedulesService } from "../generated/serv
 import { BasecampError } from "../errors.js";
 import { snapshotRequestOptions, type RequestOptions } from "../request-options.js";
 import type { ReplaceEntryScheduleRequest, ScheduleEntry } from "../generated/services/schedules.js";
-import { editReadOptions, frozenIds, recordAssignments, setMembers } from "./edit-fields.js";
+import { editReadOptions, recordAssignments, seedPersonIds, setMembers } from "./edit-fields.js";
 
 /**
  * Request parameters for `updateEntry`.
@@ -186,7 +186,7 @@ export class SchedulesService extends GeneratedSchedulesService {
       endsAt: current.ends_at ?? "",
       description: current.description ?? "",
       allDay: current.all_day ?? false,
-      participantIds: frozenIds((current.participants ?? []).map((p) => p.id)),
+      participantIds: seedPersonIds(current.participants),
       url: current.join_url ?? "",
       highlighted: current.highlighted ?? false,
     };

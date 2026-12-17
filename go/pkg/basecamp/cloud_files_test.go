@@ -133,6 +133,8 @@ func TestCloudFilesService_UpdateSendsOnlyTheSetFields(t *testing.T) {
 			`{"service":"dropbox","title":"Brand","url":"https://x.example/a"}`},
 		{"with a description", UpdateCloudFileRequest{URL: "https://x.example/a", Service: "dropbox", Description: "plain words"},
 			`{"description":"plain words","service":"dropbox","url":"https://x.example/a"}`},
+		{"clearing both, the flags winning over values", UpdateCloudFileRequest{URL: "https://x.example/a", Service: "dropbox", Title: "kept?", ClearTitle: true, ClearDescription: true},
+			`{"description":"","service":"dropbox","title":"","url":"https://x.example/a"}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var bodies []string
@@ -165,6 +167,8 @@ func TestGoogleDocumentsService_UpdateSendsOnlyTheSetFields(t *testing.T) {
 			`{"document_type":"doc","title":"Plan","url":"https://docs.example/d"}`},
 		{"with a description", UpdateGoogleDocumentRequest{URL: "https://docs.example/d", DocumentType: GoogleDocumentTypeDoc, Description: "plain words"},
 			`{"description":"plain words","document_type":"doc","url":"https://docs.example/d"}`},
+		{"clearing both, the flags winning over values", UpdateGoogleDocumentRequest{URL: "https://docs.example/d", DocumentType: GoogleDocumentTypeDoc, Description: "kept?", ClearTitle: true, ClearDescription: true},
+			`{"description":"","document_type":"doc","title":"","url":"https://docs.example/d"}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var bodies []string

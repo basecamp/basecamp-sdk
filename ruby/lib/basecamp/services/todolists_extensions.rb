@@ -67,7 +67,7 @@ module Basecamp
 
         todolist = get(id: id, request_options: Edits.read_options(request_options))
         body = Edits.read_body(todolist)
-        fields = TodolistFields.new(name: Edits.seed(body["name"]), description: Edits.seed(body["description"]))
+        fields = TodolistFields.new(name: Edits.text(body["name"]), description: Edits.text(body["description"]))
         yield fields
         assigned = assigned_body(fields, body["name"])
         if assigned.empty?

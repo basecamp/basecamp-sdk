@@ -348,6 +348,33 @@ describe("TodosService", () => {
       expect(bodies).toEqual([{ assignee_ids: [1049715913, 0, 7] }]);
     });
 
+    it("seeds a null person, and one with no id, as the zero person 0", async () => {
+      const { bodies } = capture({
+        ...fullTodo(),
+        assignees: [null, { name: "No Id" }, { id: 100, name: "A" }],
+        completion_subscribers: [null],
+      });
+      await client.todos.edit(42, (t) => {
+        t.assigneeIds = [...t.assigneeIds, 7];
+        t.completionSubscriberIds = t.completionSubscriberIds;
+      });
+      expect(bodies).toEqual([{ assignee_ids: [0, 0, 100, 7], completion_subscriber_ids: [0] }]);
+    });
+
+    it("counts an undefined assignment as none: no PUT, alone or beside notify", async () => {
+      const { requests, bodies } = capture(fullTodo());
+      const maybeSchedule = undefined;
+      await client.todos.edit(42, (t) => {
+        t.repetitionScheduleAttributes = maybeSchedule;
+      });
+      await client.todos.edit(42, (t) => {
+        t.repetitionScheduleAttributes = maybeSchedule;
+        t.notify = true;
+      });
+      expect(requests).toEqual(["GET", "GET"]);
+      expect(bodies).toEqual([]);
+    });
+
     it("seeds the callback from the read and PUTs only the fields it assigned", async () => {
       const { requests, bodies } = capture(fullTodo());
       let seen: unknown;
