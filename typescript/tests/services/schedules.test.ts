@@ -456,11 +456,11 @@ describe("SchedulesService", () => {
   }
 
   describe("updateEntry", () => {
-    it("is one PUT of exactly the fields set, with no GET", async () => {
+    it("reads the entry, then sends one PUT of exactly the fields set", async () => {
       const { requests, bodies } = capture();
       const entry = await service.updateEntry(4101, { summary: "Team Meeting & Kickoff" });
       expect(entry.id).toBe(4101);
-      expect(requests).toEqual(["PUT"]);
+      expect(requests).toEqual(["GET", "PUT"]);
       expect(bodies).toEqual([{ summary: "Team Meeting & Kickoff" }]);
     });
 
@@ -490,28 +490,7 @@ describe("SchedulesService", () => {
       expect(bodies).toEqual([{}, {}]);
     });
 
-    it("surfaces a recurring entry's 302 as api_error, never following it", async () => {
-      const seen: string[] = [];
-      server.use(
-        http.put(`${BASE_URL}/schedule_entries/4101.json`, () => {
-          seen.push("PUT entry");
-          return new HttpResponse(null, {
-            status: 302,
-            headers: { Location: `${BASE_URL}/schedule_entries/4101/occurrences/20260602.json` },
-          });
-        }),
-        http.all(/occurrences/, () => {
-          seen.push("occurrence");
-          return HttpResponse.json(sampleEntry(4199));
-        }),
-      );
-      const error = await service.updateEntry(4101, { summary: "x" }).catch((e: unknown) => e);
-      expect((error as BasecampError).code).toBe("api_error");
-      expect((error as BasecampError).httpStatus).toBe(302);
-      expect(seen).toEqual(["PUT entry"]);
-    });
-
-    it("hooks observe the one wire operation, ReplaceScheduleEntry", async () => {
+    it("hooks observe the wire operations GetScheduleEntry then ReplaceScheduleEntry", async () => {
       const operations: string[] = [];
       const hooked = createBasecampClient({
         accountId: "12345",
@@ -520,7 +499,7 @@ describe("SchedulesService", () => {
       });
       capture();
       await hooked.schedules.updateEntry(4101, { summary: "observed" });
-      expect(operations).toEqual(["ReplaceScheduleEntry"]);
+      expect(operations).toEqual(["GetScheduleEntry", "ReplaceScheduleEntry"]);
     });
   });
 
@@ -707,12 +686,24 @@ describe("SchedulesService", () => {
     const redirected = () =>
       new HttpResponse(null, { status: 302, headers: { Location: `${BASE_URL}/schedule_entries/4101/occurrences/20260602.json` } });
 
+    it("updateEntry refuses a recurring entry, reached through bc3's redirect, as usage before any PUT", async () => {
+      const seen = routes(redirected);
+      const error = await service.updateEntry(4101, { summary: "x" }).catch((e: unknown) => e);
+      expect((error as BasecampError).code).toBe("usage");
+      expect((error as BasecampError).message).toContain("recurs;");
+      expect((error as BasecampError).message).toContain("updateEntry");
+      expect((error as BasecampError).hint).toContain("getEntryOccurrence");
+      expect(seen).toEqual(["GET entry", "GET occurrence"]);
+    });
+
     it("refuses an id it cannot establish as this entry's: a string or an array", async () => {
       for (const id of ["4101", [4101]]) {
-        const seen = routes(() => HttpResponse.json({ ...sampleEntry(4101), id }));
-        const error = await service.editEntry(4101, () => {}).catch((e: unknown) => e);
-        expect((error as BasecampError).code).toBe("usage");
-        expect(seen).toEqual(["GET entry"]);
+        for (const write of [() => service.updateEntry(4101, { summary: "x" }), () => service.editEntry(4101, () => {})]) {
+          const seen = routes(() => HttpResponse.json({ ...sampleEntry(4101), id }));
+          const error = await write().catch((e: unknown) => e);
+          expect((error as BasecampError).code).toBe("usage");
+          expect(seen).toEqual(["GET entry"]);
+        }
       }
     });
 
@@ -725,13 +716,16 @@ describe("SchedulesService", () => {
       expect(seen).toEqual(["GET entry"]);
     });
 
-    it("editEntry refuses a read that answers for another entry, before the callback runs", async () => {
+    it("both refuse a read that answers for another entry, before any PUT (and before editEntry's callback)", async () => {
       const seen = routes(() => HttpResponse.json(sampleEntry(4102)));
       let ran = false;
-      const error = await service.editEntry(4101, () => { ran = true; }).catch((e: unknown) => e);
-      expect((error as BasecampError).code).toBe("usage");
+      for (const write of [() => service.updateEntry(4101, { summary: "x" }), () => service.editEntry(4101, () => { ran = true; })]) {
+        const error = await write().catch((e: unknown) => e);
+        expect((error as BasecampError).code).toBe("usage");
+        expect((error as BasecampError).hint).toContain("replaceEntry");
+      }
       expect(ran).toBe(false);
-      expect(seen).toEqual(["GET entry"]);
+      expect(seen).toEqual(["GET entry", "GET entry"]);
     });
 
     it("replaceEntry surfaces the PUT's 302 as api_error, and never sends the PUT to the occurrence", async () => {

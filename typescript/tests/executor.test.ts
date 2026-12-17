@@ -510,7 +510,7 @@ describe("composites pass request options to every generated call", () => {
     ["documents.update", (c) => c.documents.update(1, { title: "x" }, options), 1],
     ["documents.edit", (c) => c.documents.edit(1, (d) => { d.title = "x"; }, options), 2],
     ["cards.update", (c) => c.cards.update(1, { title: "x" }, options), 1],
-    ["schedules.updateEntry", (c) => c.schedules.updateEntry(1069479400, { summary: "x" }, options), 1],
+    ["schedules.updateEntry", (c) => c.schedules.updateEntry(1069479400, { summary: "x" }, options), 2],
     ["schedules.editEntry", (c) => c.schedules.editEntry(1069479400, (e) => { e.summary = "x"; }, options), 2],
     ["comments.expandMentions", (c) => c.comments.expandMentions("<div>hi</div>", [1, 2], options), 2],
     ["comments.createWithMentions", (c) => c.comments.createWithMentions(1, "<div>hi</div>", [1], options), 2],
@@ -717,6 +717,7 @@ describe("an edit composite's read revalidates (SPEC §18 rule 7)", () => {
     ["todos.edit", (c: ReturnType<typeof client>, o: RequestOptions) => c.todos.edit(1, (t) => { t.content = "x"; }, o)],
     ["todolists.edit", (c: ReturnType<typeof client>, o: RequestOptions) => c.todolists.edit(1, (l) => { l.name = "x"; }, o)],
     ["documents.edit", (c: ReturnType<typeof client>, o: RequestOptions) => c.documents.edit(1, (d) => { d.title = "x"; }, o)],
+    ["schedules.updateEntry", (c: ReturnType<typeof client>, o: RequestOptions) => c.schedules.updateEntry(1069479400, { summary: "x" }, o)],
     ["schedules.editEntry", (c: ReturnType<typeof client>, o: RequestOptions) => c.schedules.editEntry(1069479400, (e) => { e.summary = "x"; }, o)],
   ] as const) {
     it(`${name}: the read sends no-cache under network-only; the write keeps the caller's headers under default`, async () => {
