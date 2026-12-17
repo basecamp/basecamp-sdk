@@ -576,6 +576,27 @@ class SchedulesServiceTest < Minitest::Test
     assert_empty captured[:bodies]
   end
 
+  [ true, false ].each do |notify|
+    define_method("test_edit_entry_assigning_only_notify_#{notify}_sends_no_put") do
+      captured = stub_entry_get_and_put
+
+      entry = @account.schedules.edit_entry(entry_id: 789) { |fields| fields.notify = notify }
+
+      assert_equal "Team Meeting", entry["summary"]
+      assert_empty captured[:bodies]
+    end
+  end
+
+  def test_edit_entry_in_place_changes_raise_and_send_no_put
+    captured = stub_entry_get_and_put
+
+    assert_raises(FrozenError) { @account.schedules.edit_entry(entry_id: 789) { |e| e.participant_ids << 5 } }
+    assert_raises(FrozenError) { @account.schedules.edit_entry(entry_id: 789) { |e| e.summary << "!" } }
+    assert_raises(FrozenError) { @account.schedules.edit_entry(entry_id: 789) { |e| e.url << "?x" } }
+
+    assert_empty captured[:bodies]
+  end
+
   def test_edit_entry_hooks_observe_get_entry_then_replace_entry
     events = []
     account = create_account_client(account_id: "12345", hooks: TrackingHooks.new(events))

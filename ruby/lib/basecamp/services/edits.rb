@@ -43,16 +43,40 @@ module Basecamp
       end
 
       # The person ids of a list of people as read, for seeding an edit's
-      # fields. Anything that isn't a person with a readable id is left out.
+      # fields, frozen (see {Edits.seed}). Anything that isn't a person with a
+      # readable id is left out.
       #
       # @param people [Array<Hash>, nil]
       # @return [Array<Integer>]
       def person_ids(people)
         if people.is_a?(Array)
-          people.filter_map { |person| Ids.person_from_wire(person["id"]) if person.is_a?(Hash) }
+          people.filter_map { |person| Ids.person_from_wire(person["id"]) if person.is_a?(Hash) }.freeze
         else
-          []
+          [].freeze
         end
+      end
+
+      # A value as seeded into an edit's fields: strings and arrays frozen
+      # copies, so an in-place change (<tt>t.assignee_ids << 5</tt>,
+      # <tt>t.content << "!"</tt>) raises FrozenError instead of being
+      # silently dropped. Only assignment is sent.
+      def seed(value)
+        case value
+        when String then value.frozen? ? value : value.dup.freeze
+        when Array then value.map { |member| seed(member) }.freeze
+        else value
+        end
+      end
+
+      # The body an edit sends, or none when it holds only directives: a
+      # directive (+notify+) rides along with a stored field and never on its
+      # own decides that an edit writes.
+      #
+      # @param body [Hash{Symbol => Object}]
+      # @param directives [Array<Symbol>]
+      # @return [Hash{Symbol => Object}]
+      def with_stored(body, directives)
+        (body.keys - directives).empty? ? {} : body
       end
 
       # The body of a read, refused when it isn't an object: seeding the

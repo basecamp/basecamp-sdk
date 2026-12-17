@@ -38,7 +38,10 @@ module Basecamp
     module SchedulesExtensions
       # A schedule entry's writable fields, yielded to the {#edit_entry} block,
       # seeded from the read (+url+ from +join_url+, +participant_ids+ from
-      # +participants+; +notify+ is never seeded).
+      # +participants+; +notify+ is never seeded). Seeded strings and lists
+      # are frozen: change one by assigning, not in place. +notify+ rides
+      # along only beside an assigned stored field; assigned alone, it sends
+      # no PUT.
       #
       # Each writer records the assignment, and only assigned fields reach the
       # wire. Tracking is by assignment, not by comparing against the read:
@@ -173,13 +176,13 @@ module Basecamp
       def fields_from_entry(body, entry_id)
         refuse_another_entrys_read(entry_id, body)
         ScheduleEntryFields.new(
-          summary: body["summary"],
-          starts_at: body["starts_at"],
-          ends_at: body["ends_at"],
-          description: body["description"],
+          summary: Edits.seed(body["summary"]),
+          starts_at: Edits.seed(body["starts_at"]),
+          ends_at: Edits.seed(body["ends_at"]),
+          description: Edits.seed(body["description"]),
           all_day: body["all_day"],
           participant_ids: Edits.person_ids(body["participants"]),
-          url: body["join_url"],
+          url: Edits.seed(body["join_url"]),
           highlighted: body["highlighted"]
         )
       end
@@ -209,9 +212,9 @@ module Basecamp
 
       # The assigned fields as +replace_entry_partial+ arguments. A +nil+
       # assigned to a string or list is sent as its clear, never as JSON null
-      # (SPEC.md §18); +notify+ only when true.
+      # (SPEC.md §18); +notify+ only when true, and only beside a stored field.
       def assigned_body(fields)
-        fields.assigned.filter_map do |name, value|
+        body = fields.assigned.filter_map do |name, value|
           if name == :notify
             [ name, true ] if value
           elsif value.nil?
@@ -220,6 +223,7 @@ module Basecamp
             [ name, value ]
           end
         end.to_h
+        Edits.with_stored(body, %i[notify])
       end
 
       def nil_boolean(key)

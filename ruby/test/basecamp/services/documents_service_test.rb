@@ -265,6 +265,14 @@ class DocumentsServiceTest < Minitest::Test
     assert_raises(ArgumentError) { @account.documents.edit(document_id: 200) }
   end
 
+  def test_edit_in_place_changes_raise_and_send_no_put
+    captured = stub_document_get_and_put
+
+    assert_raises(FrozenError) { @account.documents.edit(document_id: 200) { |doc| doc.content << "<p>more</p>" } }
+
+    assert_empty captured[:bodies]
+  end
+
   def test_edit_hooks_observe_get_then_replace
     events = []
     account = create_account_client(account_id: "12345", hooks: TrackingHooks.new(events))

@@ -22,7 +22,8 @@ module Basecamp
       # +track_todolist+ is an instruction rather than state, and write-only:
       # never seeded, because no response says whether a list is tracked. Set
       # +true+ to plot the list on the project's hill chart or +false+ to take
-      # it off; left nil, it isn't sent and nothing changes.
+      # it off; left nil, it isn't sent and nothing changes. Seeded strings
+      # are frozen: change one by assigning, not in place.
       TodolistFields = Edits.fields(:name, :description, :track_todolist)
 
       # Updates a todolist in one PUT of the fields given. A +nil+ field isn't
@@ -66,9 +67,9 @@ module Basecamp
 
         todolist = get(id: id, request_options: Edits.read_options(request_options))
         body = Edits.read_body(todolist)
-        fields = TodolistFields.new(name: body["name"], description: body["description"])
+        fields = TodolistFields.new(name: Edits.seed(body["name"]), description: Edits.seed(body["description"]))
         yield fields
-        assigned = assigned_body(fields)
+        assigned = assigned_body(fields, body["name"])
         if assigned.empty?
           todolist
         else
@@ -81,14 +82,23 @@ module Basecamp
       # The assigned fields as +replace_partial+ arguments. A +nil+ assigned to
       # the name or description is sent as <tt>""</tt>, never as JSON null
       # (SPEC.md §18); a +nil+ +track_todolist+ isn't sent.
-      def assigned_body(fields)
-        fields.assigned.filter_map do |name, value|
+      def assigned_body(fields, read_name)
+        body = fields.assigned.filter_map do |name, value|
           if name == :track_todolist
             [ name, value ] unless value.nil?
           else
             [ name, value.nil? ? "" : value ]
           end
         end.to_h
+        # The one place edit sends a field the block didn't assign: a
+        # track_todolist assigned alone must still toggle tracking, and
+        # Basecamp refuses a body of track_todolist alone (400), so the name
+        # as read goes beside it.
+        if body.keys == %i[track_todolist]
+          { name: read_name, track_todolist: body[:track_todolist] }
+        else
+          body
+        end
       end
     end
   end

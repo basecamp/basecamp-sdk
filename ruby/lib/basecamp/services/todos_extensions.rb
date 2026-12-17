@@ -20,8 +20,10 @@ module Basecamp
       # read. Only the fields the block assigns are sent; assigning the value
       # already held still sends it. Clear a field by assigning it empty
       # (+""+ for strings and dates, +[]+ for ID lists); +nil+ assigned to a
-      # string or date clears it too. +notify+ is a send directive, not todo
-      # state: never seeded, sent only when true.
+      # string or date clears it too. Seeded strings and lists are frozen:
+      # change one by assigning, not in place. +notify+ is a send directive,
+      # not todo state: never seeded, and sent only when true and beside an
+      # assigned stored field; assigned alone, it sends no PUT.
       # +repetition_schedule_attributes+ is write-only: never seeded, and sent
       # only when the block sets it. A schedule whose +frequency+ is +""+ stops
       # the to-do repeating: <tt>{ "schedule" => { "frequency" => "" } }</tt>.
@@ -104,20 +106,21 @@ module Basecamp
       def fields_from_todo(todo)
         body = Edits.read_body(todo)
         TodoFields.new(
-          content: body["content"],
-          description: body["description"],
+          content: Edits.seed(body["content"]),
+          description: Edits.seed(body["description"]),
           assignee_ids: Edits.person_ids(body["assignees"]),
           completion_subscriber_ids: Edits.person_ids(body["completion_subscribers"]),
-          due_on: body["due_on"],
-          starts_on: body["starts_on"]
+          due_on: Edits.seed(body["due_on"]),
+          starts_on: Edits.seed(body["starts_on"])
         )
       end
 
       # The assigned fields as +replace_partial+ arguments. A +nil+ assigned
       # to a string or date is sent as <tt>""</tt>, never as JSON null (SPEC.md
-      # §18); +notify+ only when true; the schedule only when set.
+      # §18); +notify+ only when true, and only beside a stored field; the
+      # schedule only when set.
       def assigned_body(fields)
-        fields.assigned.filter_map do |name, value|
+        body = fields.assigned.filter_map do |name, value|
           case name
           when :assignee_ids, :completion_subscriber_ids
             raise UsageError, "#{name} must be an array of person IDs; use [] to clear" if value.nil?
@@ -131,6 +134,7 @@ module Basecamp
             [ name, value.nil? ? "" : value ]
           end
         end.to_h
+        Edits.with_stored(body, %i[notify])
       end
 
       # The schedule as sent: a nil member is left out, here and in the

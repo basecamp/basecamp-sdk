@@ -305,6 +305,34 @@ class TodolistsServiceTest < Minitest::Test
     assert_raises(ArgumentError) { @account.todolists.edit(id: 2) }
   end
 
+  # The one place edit sends a field the block didn't assign: Basecamp
+  # refuses a body of track_todolist alone, so the name as read goes beside it.
+  [ true, false ].each do |track|
+    define_method("test_edit_assigning_only_track_todolist_#{track}_sends_the_read_name_beside_it") do
+      captured = stub_todolist_get_and_put
+
+      @account.todolists.edit(id: 2) { |list| list.track_todolist = track }
+
+      assert_equal [ { "name" => "Hardware", "track_todolist" => track } ], captured[:bodies]
+    end
+  end
+
+  def test_edit_assigning_only_a_nil_track_todolist_sends_no_put
+    captured = stub_todolist_get_and_put
+
+    @account.todolists.edit(id: 2) { |list| list.track_todolist = nil }
+
+    assert_empty captured[:bodies]
+  end
+
+  def test_edit_in_place_changes_raise_and_send_no_put
+    captured = stub_todolist_get_and_put
+
+    assert_raises(FrozenError) { @account.todolists.edit(id: 2) { |list| list.name << "!" } }
+
+    assert_empty captured[:bodies]
+  end
+
   def test_edit_hooks_observe_get_then_replace
     events = []
     account = create_account_client(account_id: "12345", hooks: CapturingHooks.new(events))
