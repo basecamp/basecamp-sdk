@@ -6413,13 +6413,13 @@ type TimelineEventData struct {
 
 	// EndsAt A schedule entry bound: a bare date (`2026-06-01`) for an all-day entry and a
 	// full timestamp otherwise, because BC3 renders `starts_at_date_or_time`. Kept
-	// verbatim on both sides (SPEC.md §5, Merge-Safe Write Surface (Schedule
+	// verbatim on both sides (SPEC.md §5, Write Surface (Schedule
 	// Entries); §10, Date/Time Fields).
 	EndsAt *types.FlexibleTime `json:"ends_at"`
 
 	// StartsAt A schedule entry bound: a bare date (`2026-06-01`) for an all-day entry and a
 	// full timestamp otherwise, because BC3 renders `starts_at_date_or_time`. Kept
-	// verbatim on both sides (SPEC.md §5, Merge-Safe Write Surface (Schedule
+	// verbatim on both sides (SPEC.md §5, Write Surface (Schedule
 	// Entries); §10, Date/Time Fields).
 	StartsAt *types.FlexibleTime `json:"starts_at"`
 }
