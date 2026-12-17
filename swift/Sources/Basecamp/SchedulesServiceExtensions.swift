@@ -156,23 +156,26 @@ public struct ScheduleEntryFields: Sendable {
 //
 // Recurring entries are out of reach here: `ensure_non_recurring_event`
 // 302-redirects both `show` and `update` for a recurring entry. No SDK follows
-// a write's redirect (SPEC §13 "Redirect Handling"), so `updateEntry` on a
-// recurring entry fails as an `api_error` with status 302 rather than edit one
-// occurrence. The GET follows that same-origin redirect with its credential, so
-// what `editEntry` reads for a recurring entry is the occurrence it lands on,
-// not the entry, and it refuses that read before its closure runs. Use
+// a write's redirect (SPEC §13 "Redirect Handling"), so a PUT to a recurring
+// entry would fail as an unexplained `api_error` with status 302. Both
+// composites therefore read the entry first and refuse a recurring one before
+// any PUT: the GET follows that same-origin redirect with its credential, so
+// what it reads for a recurring entry is the occurrence it lands on. Use
 // `getEntryOccurrence` to read a single occurrence.
 extension SchedulesService {
-    /// Sets the given fields on a schedule entry in one PUT, with no read. A
-    /// `nil` field is left off the PUT, so Basecamp keeps it; an
-    /// explicitly-passed `""`, `[]` or `false` clears it. A request with nothing
-    /// set is sent as an empty body.
+    /// Sets the given fields on a schedule entry in one PUT. A `nil` field is
+    /// left off the PUT, so Basecamp keeps it; an explicitly-passed `""`, `[]`
+    /// or `false` clears it. A request with nothing set is sent as an empty
+    /// body.
     ///
-    /// Non-recurring entries only — see the extension docs.
+    /// It reads the entry first only to refuse a recurring one (or a read that
+    /// answers for another entry) before any PUT; nothing from the read is
+    /// written. Non-recurring entries only — see the extension docs.
     public func updateEntry(
         entryId: Int, req: UpdateScheduleEntryRequest, requestOptions: RequestOptions = .init()
     ) async throws -> ScheduleEntry {
-        try await replaceEntryPartial(
+        _ = try await readEntryToWrite(entryId: entryId, composite: "updateEntry", requestOptions: requestOptions)
+        return try await replaceEntryPartial(
             entryId: entryId,
             req: PartialReplaceScheduleEntryRequest(
                 allDay: req.allDay,
@@ -208,27 +211,36 @@ extension SchedulesService {
     public func editEntry(
         entryId: Int, requestOptions: RequestOptions = .init(), _ mutate: (inout ScheduleEntryFields) throws -> Void
     ) async throws -> ScheduleEntry {
+        let entry = try await readEntryToWrite(entryId: entryId, composite: "editEntry", requestOptions: requestOptions)
+        var fields = ScheduleEntryFields(from: entry)
+        try mutate(&fields)
+        if fields.assignedNothing { return entry }
+        return try await replaceEntryPartial(entryId: entryId, req: fields.partialBody, requestOptions: requestOptions)
+    }
+
+    /// The read both composites make before writing (SPEC §18 rule 7: it
+    /// revalidates), refusing what they must not write.
+    private func readEntryToWrite(
+        entryId: Int, composite: String, requestOptions: RequestOptions
+    ) async throws -> ScheduleEntry {
         let entry = try await getEntry(entryId: entryId, requestOptions: try requestOptions.forMergeRead())
         // A recurring entry's GET follows bc3's same-origin redirect to an
-        // occurrence. Its fields are not this entry's, so stop here, before the
-        // closure runs or a PUT is sent. Recurrence first: the occurrence
-        // renders its own id, so a recurring entry's read fails both checks and
-        // is named for what it is.
+        // occurrence. Its fields are not this entry's, and its PUT would 302,
+        // so stop here, before a closure runs or a PUT is sent. Recurrence
+        // first: the occurrence renders its own id, so a recurring entry's read
+        // fails both checks and is named for what it is.
         guard entry.recurrenceSchedule == nil else {
             throw BasecampError.usage(
-                message: "Schedule entry \(entryId) recurs; editEntry serves non-recurring entries only.",
+                message: "Schedule entry \(entryId) recurs; \(composite) serves non-recurring entries only.",
                 hint: "Read one occurrence with getEntryOccurrence(entryId:date:).")
         }
         // A read answering for another id was not addressed by this call.
         guard entry.id == entryId else {
             throw BasecampError.usage(
                 message: "The read of schedule entry \(entryId) answered for entry \(entry.id); "
-                    + "editEntry writes only the entry it read.",
+                    + "\(composite) writes only the entry it read.",
                 hint: "Use replaceEntry(entryId:req:) to write the entry deliberately.")
         }
-        var fields = ScheduleEntryFields(from: entry)
-        try mutate(&fields)
-        if fields.assignedNothing { return entry }
-        return try await replaceEntryPartial(entryId: entryId, req: fields.partialBody, requestOptions: requestOptions)
+        return entry
     }
 }

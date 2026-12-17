@@ -996,9 +996,9 @@ func dispatchOperation(_ tc: TestCase, _ account: AccountClient) async throws ->
                 url: rb.optString("url")))
         return DispatchResult()
 
-    // Synthetic scenario key (not a wire operation): the update composite,
-    // one PUT of exactly the fields the fixture sets. No read: a recurring
-    // entry's PUT answers 302, which surfaces as api_error.
+    // Synthetic scenario key (not a wire operation): the update composite.
+    // It reads the entry only to refuse a recurring one, then sends one PUT
+    // of exactly the fields the fixture sets.
     case "UpdateScheduleEntry":
         _ = try await account.schedules.updateEntry(
             entryId: pathParams.longParam("entryId"),
