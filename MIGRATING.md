@@ -57,8 +57,10 @@ themselves: `""` for a string or date, `[]` for an id list, `false` for
 The merge-safe `update`/`edit` composites send an empty to-do date as `""`
 rather than leaving it out.
 
-What Basecamp stores doesn't change: for each of these fields it stores the
-explicit clear exactly as it stored the omission. What changes is that the
+What you read back doesn't change: each field reads exactly as it did after
+an omission. (An earlier version of this note said the stored value doesn't
+change either; for the text fields it does, as the Unreleased note above
+explains.) What changes is that the
 clear no longer depends on omission, so it keeps working once Basecamp's
 updates stop clearing the fields a request leaves out. `notify`, the to-do
 repetition schedule, `track_todolist` and the schedule entry's participants,
