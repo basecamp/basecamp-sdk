@@ -704,6 +704,28 @@ func TestScenarioDriverRejectsUnmatchedActions(t *testing.T) {
 		}
 	})
 
+	t.Run("an unmatched mint seam call parking after the final state is announced", func(t *testing.T) {
+		// The same scenario, with the losing interleaving forced: Minting is
+		// announced, then the connector is held in Observer.Connecting, before
+		// its mint seam call parks. A driver that judges finally's counts and
+		// residue from a snapshot taken there sees zero calls and passes the
+		// script; the call the Minting state obligates must be awaited.
+		script := `{"name":"x","description":"d","steps":[{"expectState":{"is":"minting"}}],
+			"finally":{"state":"minting","mintCount":0}}`
+		gate := make(chan struct{})
+		release := time.AfterFunc(100*time.Millisecond, func() { close(gate) })
+		defer release.Stop()
+		err := underShortWatchdog(func() error {
+			return runGatedScenario([]byte(script), "x.json", gate)
+		})
+		if err == nil {
+			t.Fatal("a mint seam call parking after finally's state matched must still fail the scenario")
+		}
+		if !strings.Contains(err.Error(), "finally.mintCount") {
+			t.Fatalf("failed for the wrong reason: %v", err)
+		}
+	})
+
 	t.Run("a fireTimer with no such timer armed", func(t *testing.T) {
 		script := `{"name":"x","description":"d","steps":[{"fireTimer":{"kind":"poll-retry"}}],
 			"finally":{"state":"minting"}}`
@@ -1066,6 +1088,24 @@ func TestScenarioDriverRejectsSchedulingDependentAdvance(t *testing.T) {
 			t.Errorf("the rejection must name the deterministic alternative: %v", err)
 		}
 	})
+}
+
+// runGatedScenario is runScenarioBytes with the harness's connectingGate set,
+// so the caller decides when the connector moves past the Minting
+// announcement.
+func runGatedScenario(raw []byte, file string, gate <-chan struct{}) error {
+	h := newScenarioHarness()
+	defer h.close()
+	h.connectingGate = gate
+	substituted, err := substitutePlaceholders(raw, h)
+	if err != nil {
+		return err
+	}
+	sc, err := parseScenario(substituted, file)
+	if err != nil {
+		return err
+	}
+	return runScenario(h, sc)
 }
 
 // underShortWatchdog runs a scenario under a short rendezvous window. Its

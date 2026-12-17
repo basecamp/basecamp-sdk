@@ -43,7 +43,12 @@ The strict-match rule splits by action class; every driver implements exactly th
   order. The scripted response is released only when the driver reaches the matching
   expect step — until then the connector waits on its own call. A parked call still
   unmatched when the script ends fails the scenario, and the seam-call counts in
-  `finally` count it either way.
+  `finally` count it either way. The connector announces `minting` before its mint
+  call parks and `connecting` before its dial arrives, so a `finally.state` of
+  either can match before the act the state obligates has happened. After matching
+  one, the driver waits for that act, or for the state to move on, before it
+  counts seam calls or judges what is left unmatched; judged at the match, an
+  unmatched call passes on one schedule and fails on another.
 
 A driver's step pointer moves in two ways, and both are needed for the atomic
 handoff to hold. It advances inside the critical section that satisfies a

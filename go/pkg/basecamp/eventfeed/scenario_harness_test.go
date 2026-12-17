@@ -82,6 +82,13 @@ type scenarioHarness struct {
 	// order, so the indices line up).
 	connectPlan []connectPlanEntry
 
+	// connectingGate, when a test sets it before the connector starts, holds
+	// Observer.Connecting until it closes. The callback runs on the connector's
+	// goroutine after Minting is announced and before the mint seam call
+	// parks, so holding it forces the interleaving where the driver sees the
+	// state before the call it obligates. Fixtures never set it.
+	connectingGate <-chan struct{}
+
 	// Seam parking.
 	mintCalls    int
 	pendingMints []*mintCall
@@ -724,6 +731,11 @@ func (h *scenarioHarness) newConnector(cfg scenarioConfig) (*eventfeed.Connector
 			Reasons:           cfg.Reasons,
 		}),
 		eventfeed.WithObserver(eventfeed.Observer{
+			Connecting: func(int, time.Duration) {
+				if h.connectingGate != nil {
+					<-h.connectingGate
+				}
+			},
 			Gap:                  func(epochAfterID int64, resumeURL string) { h.recordGap(epochAfterID, resumeURL) },
 			CheckpointSaveFailed: func(error) { h.recordSaveFailed() },
 			PositionRejected:     func(kind eventfeed.PollErrorKind) { h.recordPositionRejected(kind.String()) },

@@ -988,6 +988,9 @@ func (d *driver) runFinally() error {
 	if err := d.awaitState(fin.State); err != nil {
 		return fmt.Errorf("finally.state: %w", err)
 	}
+	if err := d.awaitObligatedAct(fin.State); err != nil {
+		return fmt.Errorf("finally.state: %w", err)
+	}
 	if fin.Error != nil {
 		if err := d.awaitTerminal(fin.Error.Reason); err != nil {
 			return fmt.Errorf("finally.error: %w", err)
@@ -1030,6 +1033,34 @@ func (d *driver) runFinally() error {
 		return fmt.Errorf("finally.socket: %w", err)
 	}
 	return d.assertNoResidue()
+}
+
+// awaitObligatedAct settles the seam act a final state's entry obligates
+// before finally counts and judges residue. The connector announces Minting
+// before its mint seam call parks, and Connecting before its dial reaches the
+// cable server, so the state can match while the act it obligates has not
+// happened yet. The counts and the residue check read the harness once, and
+// read there they would see no call: a script ending in either state with the
+// act unmatched would pass on that schedule and fail on another. The wait ends
+// when the act arrives beyond those already matched, or when the state moves
+// on (a close, or Connecting's cable-URL refusal, which dials nothing); the
+// checks below then judge what happened. Catching_up is left out: its entry
+// polls at once, but the state also persists through a poll-retry wait that
+// obligates nothing until the driver fires the timer, so waiting there for a
+// poll would fail a script that is right.
+func (d *driver) awaitObligatedAct(state string) error {
+	var arrived func() bool
+	switch state {
+	case "minting":
+		arrived = func() bool { return len(d.h.pendingMints) > 0 }
+	case "connecting":
+		arrived = func() bool { return len(d.h.connects) > d.connectsTaken }
+	default:
+		return nil
+	}
+	return d.h.await(fmt.Sprintf("the seam act %q obligates", state), func() (bool, string) {
+		return arrived() || d.h.state != state, ""
+	})
 }
 
 func (d *driver) assertCheckpointLedger(want []string) error {
