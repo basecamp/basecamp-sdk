@@ -114,8 +114,8 @@ module Basecamp
       def read_person(id, person)
         return person if person.is_a?(Hash)
 
-        raise MergeSafe.malformed(
-          "the read for person #{id} returned #{MergeSafe.describe(person)}, not a person object",
+        raise ReadErrors.malformed(
+          "the read for person #{id} returned #{ReadErrors.describe(person)}, not a person object",
           "Every requested mention is resolved before the comment is written, so a person that " \
             "cannot be read fails the whole write rather than posting without that mention."
         )

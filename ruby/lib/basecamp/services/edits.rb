@@ -1,0 +1,106 @@
+# frozen_string_literal: true
+
+module Basecamp
+  module Services
+    # What the +edit+ composites share (SPEC.md section 18): the options for
+    # the read an edit makes, the fields struct that records what its block
+    # assigned, and reading person ids off that read.
+    #
+    # An edit GETs the record, yields its writable fields, and PUTs only the
+    # fields the block assigned. Basecamp keeps every field an update leaves
+    # out (basecamp/bc3#15113), so a field the block never assigned stays as
+    # it is on the server, whatever another client wrote to it meanwhile.
+    module Edits
+      module_function
+
+      # The options for the read an edit makes before its write (SPEC §18
+      # rule 7): the caller's values, headers and configure, with Cache-Control
+      # replaced by no-cache, so any cache beneath the SDK (an app executor's
+      # included) revalidates and the block sees the current record. The write
+      # keeps the caller's options as given.
+      #
+      # @param options [RequestOptions, nil]
+      # @return [RequestOptions]
+      def read_options(options)
+        base = RequestOptions.check!(options) || RequestOptions::EMPTY
+        headers = base.headers.reject { |name, _| name.casecmp?("Cache-Control") }.merge("Cache-Control" => "no-cache")
+        RequestOptions.new(values: base.values, headers: headers, configure: base.configure)
+      end
+
+      # A keyword-initialized Struct of +members+ that records each member
+      # assigned, through its setter or <tt>[]=</tt>. Seeding by +new+ is not
+      # an assignment. Assignment is what counts, not change: assigning the
+      # value already held is recorded too.
+      #
+      # @return [Class] the Struct class
+      def fields(*members)
+        Struct.new(*members, keyword_init: true).tap do |struct|
+          struct.prepend(Assignments)
+          struct.prepend(Module.new do
+            members.each { |member| define_method(:"#{member}=") { |value| self[member] = value } }
+          end)
+        end
+      end
+
+      # The person ids of a list of people as read, for seeding an edit's
+      # fields. Anything that isn't a person with a readable id is left out.
+      #
+      # @param people [Array<Hash>, nil]
+      # @return [Array<Integer>]
+      def person_ids(people)
+        if people.is_a?(Array)
+          people.filter_map { |person| Ids.person_from_wire(person["id"]) if person.is_a?(Hash) }
+        else
+          []
+        end
+      end
+
+      # The body of a read, refused when it isn't an object: seeding the
+      # fields from nothing would show the block empty values, and a block
+      # that builds on one (<tt>t.title = "x #{t.title}"</tt>) would write
+      # the loss back.
+      #
+      # @raise [ApiError] when the read isn't an object
+      def read_body(read)
+        if read.is_a?(Hash)
+          read
+        else
+          raise ReadErrors.malformed("The read an edit seeds from is not an object: #{ReadErrors.describe(read)}",
+            "Nothing was written. Use update to write fields without a read.")
+        end
+      end
+
+      # Assignment recording for {Edits.fields} structs.
+      module Assignments
+        def []=(key, value)
+          result = super
+          assigned_members << (key.is_a?(Integer) ? members.fetch(key) : key.to_sym)
+          result
+        end
+
+        # Whether the block assigned +member+.
+        def assigned?(member)
+          assigned_members.include?(member.to_sym)
+        end
+
+        # The assigned members and their values, in member order.
+        #
+        # @return [Hash{Symbol => Object}]
+        def assigned
+          to_h.select { |member, _| assigned_members.include?(member) }
+        end
+
+        def initialize_copy(source)
+          super
+          @assigned_members = assigned_members.dup
+        end
+
+        private
+
+        def assigned_members
+          @assigned_members ||= Set.new
+        end
+      end
+    end
+  end
+end

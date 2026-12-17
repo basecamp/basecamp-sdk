@@ -802,10 +802,11 @@ and which the signed URL must reach storage without. The SDK's `timeout` bounds
 it, not one set on `conn.options`, and your callable is not run again for it. Options apply only to API requests: the download helpers
 (`download_url`, `uploads.download`) take none, and observability hooks do not
 see them. The hand-written composites take `request_options:` too and pass it
-to every generated call they make (a merge-safe write's read sends
-`Cache-Control: no-cache` in place of yours; see below) — the read and the write of
-`todos.update`/`edit`, `todolists.update`/`edit`, `documents.update`/`edit`
-and `schedules.update_entry`/`edit_entry`; `cards.update`'s write;
+to every generated call they make (an edit's read sends
+`Cache-Control: no-cache` in place of yours; see below) — the write of
+`todos.update`, `todolists.update`, `documents.update`,
+`schedules.update_entry` and `cards.update`; the read and the write of
+`todos.edit`, `todolists.edit`, `documents.edit` and `schedules.edit_entry`;
 `recordings.summarize`'s typed read and, for a chat line, its project, Ping,
 Campfire listing and line reads; `comments.expand_mentions`/`create_with_mentions`'
 person reads and comment write; and `reports.upcoming_merged`/`my_upcoming_schedule_merged`'
@@ -893,12 +894,11 @@ client = Basecamp::Client.new(config: config, executor: AppExecutor.new(http, to
 ```
 
 If your executor caches responses, honour `Cache-Control: no-cache` on a
-request: the merge-safe composites (`todos`, `todolists` and `documents`
-`update`/`edit`, `schedules.update_entry`/`edit_entry`) send it on the read
-they make before their write, replacing any `Cache-Control` the caller gave,
-because a cached body written back would overwrite a concurrent change. The
-write, and read-only composites such as `recordings.summarize`, keep the
-caller's options as given.
+request: the edit composites (`todos`, `todolists` and `documents` `edit`,
+`schedules.edit_entry`) send it on the read they make before their write,
+replacing any `Cache-Control` the caller gave, so the block sees the current
+record. The write, and read-only composites such as `recordings.summarize`,
+keep the caller's options as given.
 
 **Say when a response was revalidated.** If your executor's cache sent its
 validators and the origin answered *this* request 304, return the stored 200

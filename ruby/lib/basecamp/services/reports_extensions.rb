@@ -107,7 +107,7 @@ module Basecamp
 
       def bad_window(value)
         UsageError.new \
-          "window_starts_on must be a YYYY-MM-DD calendar date, not #{MergeSafe.describe(value)}",
+          "window_starts_on must be a YYYY-MM-DD calendar date, not #{ReadErrors.describe(value)}",
           hint: "The merge reads the window's first day to tell what started before it, " \
             "so it needs that day as a calendar date."
       end
@@ -149,7 +149,7 @@ module Basecamp
 
       def bad_zone(value)
         UsageError.new \
-          Security.truncate("time_zone must be an IANA time zone name, not #{MergeSafe.describe(value)}"),
+          Security.truncate("time_zone must be an IANA time zone name, not #{ReadErrors.describe(value)}"),
           hint: "The merge reads calendar dates in this zone, so it needs a name such as \"America/Los_Angeles\"."
       end
 
@@ -238,7 +238,7 @@ module Basecamp
       # non-retryable, since re-requesting cannot repair the body.
       def merge_decode_error(what, value)
         ApiError.new \
-          Security.truncate("Failed to decode #{what} for the merged upcoming schedule: #{MergeSafe.describe(value)}"),
+          Security.truncate("Failed to decode #{what} for the merged upcoming schedule: #{ReadErrors.describe(value)}"),
           retryable: false
       end
     end

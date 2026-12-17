@@ -4,7 +4,8 @@
 # lists the members its replace sends cleared when the caller leaves them unset,
 # and the generator emits that fill into the body expression. Read from the
 # spec, never keyed on an operation name, and refused loudly when a listed
-# member can't take a clear.
+# member can't take a clear. Such an operation also gets a private partial
+# sibling that sends exactly the members it is given.
 
 require "test_helper"
 require_relative "../../scripts/generate-services"
@@ -68,7 +69,7 @@ class GenerateServicesExplicitClearsTest < Minitest::Test
 
   def test_no_declaration_keeps_the_plain_compacted_body
     assert_match(/\Acompact_params\(/, body_expression(nil))
-    assert_match(/\Acompact_params\(/, body_expression("mode" => "replace", "clearsOmitted" => true))
+    assert_match(/\Acompact_params\(/, body_expression("mode" => "replace"))
   end
 
   def test_an_absent_member_is_refused_by_name
@@ -93,5 +94,59 @@ class GenerateServicesExplicitClearsTest < Minitest::Test
                  refusal("explicitClears" => %w[starts_on], "explicitClearDefaults" => { "due_on" => "starts_on" }))
     assert_match(/explicitClearDefaults source "begins_on" \(for "due_on"\) is not a request body member/,
                  refusal("explicitClears" => %w[due_on], "explicitClearDefaults" => { "due_on" => "begins_on" }))
+  end
+
+  def parsed(write_semantics)
+    with_path = operation(write_semantics).merge(
+      "parameters" => [ { "name" => "widgetId", "in" => "path", "required" => true, "schema" => { "type" => "integer" } } ]
+    )
+    @generator.send(:parse_operation, "/widgets/{widgetId}.json", "put", with_path)
+  end
+
+  def partial_sibling(write_semantics)
+    @generator.send(:generate_partial_sibling, parsed(write_semantics), service_name: "widgets").join("\n")
+  end
+
+  def service(*ops, name: "widgets")
+    { name: name, class_name: "WidgetsService", operations: ops }
+  end
+
+  def test_an_operation_with_explicit_clears_gets_a_partial_sibling
+    op = parsed("explicitClears" => %w[description])
+
+    assert @generator.send(:partial_sibling?, op)
+    assert_equal "#{op[:method_name]}_partial", @generator.send(:partial_sibling_name, op)
+    assert_not @generator.send(:partial_sibling?, parsed(nil))
+    assert_not @generator.send(:partial_sibling?, parsed("mode" => "replace"))
+  end
+
+  def test_the_partial_sibling_is_private_optional_and_sends_no_clears
+    op = parsed("explicitClears" => %w[description assignee_ids])
+    code = partial_sibling("explicitClears" => %w[description assignee_ids])
+    signature = code[/private def #{op[:method_name]}_partial\((.*)\)$/, 1]
+
+    assert signature, code
+    assert_match(/\Awidget_id:, content: nil, /, signature, "the path member stays required; every body member is optional")
+    assert_match(/request_options: nil\z/, signature)
+    assert_includes code, "body: compact_params("
+    assert_not_includes code, "explicit_clears("
+    assert_includes code, \
+                    "with_operation(#{@generator.send(:build_hook_kwargs, op, "widgets")}) do", "same hooks and operation"
+    assert_includes code, 'operation: "ReplaceWidget"'
+  end
+
+  def test_a_partial_sibling_name_already_taken_is_refused
+    op = parsed("explicitClears" => %w[description])
+    clash = op.merge(operation_id: "OtherWidget", method_name: "#{op[:method_name]}_partial", explicit_clears: [])
+
+    error = assert_raises(RuntimeError) { @generator.send(:check_partial_sibling_names!, service(op, clash)) }
+    assert_match(/ReplaceWidget: partial sibling "#{op[:method_name]}_partial" collides/, error.message)
+  end
+
+  def test_a_partial_sibling_with_query_parameters_is_refused
+    op = parsed("explicitClears" => %w[description]).merge(query_params: [ { name: "q" } ])
+
+    error = assert_raises(RuntimeError) { @generator.send(:check_partial_sibling_names!, service(op)) }
+    assert_match(/takes path and JSON body members only/, error.message)
   end
 end

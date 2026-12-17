@@ -90,11 +90,14 @@ class CloudFilesServiceTest < Minitest::Test
     assert_equal({ "url" => [ "is not a valid Dropbox url" ] }, error.field_errors)
   end
 
+  # The update sends only what is set: Basecamp keeps an omitted description
+  # (bc3#15113), so none is sent as a clear.
   def test_update_cloud_file_puts_to_the_flat_path
     updated = cloud_file.merge("title" => "Brand assets v2")
 
     stub_request(:put, "https://3.basecampapi.com/12345/cloud_files/1001.json")
-      .with(body: hash_including("url" => "https://www.dropbox.com/s/abcd1234/brand-v2.zip", "service" => "dropbox"))
+      .with(body: { "url" => "https://www.dropbox.com/s/abcd1234/brand-v2.zip", "service" => "dropbox",
+                    "title" => "Brand assets v2" })
       .to_return(status: 200, body: updated.to_json, headers: { "Content-Type" => "application/json" })
 
     result = @account.cloud_files.update_cloud_file(

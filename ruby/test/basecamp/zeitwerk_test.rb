@@ -6,7 +6,7 @@ class ZeitwerkTest < Minitest::Test
   end
 
   # The on_load hook in basecamp.rb must prepend the hand-written
-  # merge-safe update/edit surface onto the generated TodosService.
+  # update/edit composites onto the generated TodosService.
   def test_todos_extensions_prepended
     assert_includes Basecamp::Services::TodosService.ancestors, \
                     Basecamp::Services::TodosExtensions
@@ -15,7 +15,7 @@ class ZeitwerkTest < Minitest::Test
            "extensions must be prepended (before the class in the ancestor chain)"
   end
 
-  # Same hook shape for cards: the merge-safe update sits ahead of the
+  # Same hook shape for cards: the update composite sits ahead of the
   # generated class, which keeps the raw PUT as update_verbatim.
   def test_cards_extensions_prepended
     assert_includes Basecamp::Services::CardsService.ancestors, \
@@ -46,9 +46,8 @@ class ZeitwerkTest < Minitest::Test
                  Basecamp::Services::TodolistsService.instance_method(:replace).owner
   end
 
-  # And for documents, the same shape as todolists: PUT /documents/{id} is a
-  # full replace, so the generated class owns `replace` and the prepended
-  # module contributes the merge-safe `update`/`edit`.
+  # And for documents, the same shape as todolists: the generated class owns
+  # `replace` and the prepended module contributes `update`/`edit`.
   def test_documents_extensions_prepended
     assert_includes Basecamp::Services::DocumentsService.ancestors, \
                     Basecamp::Services::DocumentsExtensions
@@ -66,9 +65,8 @@ class ZeitwerkTest < Minitest::Test
                  Basecamp::Services::DocumentsService.instance_method(:replace).owner
   end
 
-  # And for schedule entries: PUT /schedule_entries/{id} is a full replace, so
-  # the generated class owns `replace_entry` and the prepended module
-  # contributes the merge-safe `update_entry`/`edit_entry`.
+  # And for schedule entries: the generated class owns `replace_entry` and the
+  # prepended module contributes `update_entry`/`edit_entry`.
   def test_schedules_extensions_prepended
     assert_includes Basecamp::Services::SchedulesService.ancestors, \
                     Basecamp::Services::SchedulesExtensions

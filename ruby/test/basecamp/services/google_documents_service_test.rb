@@ -85,11 +85,14 @@ class GoogleDocumentsServiceTest < Minitest::Test
     assert_equal({ "document_type" => [ "is not a valid document type" ] }, error.field_errors)
   end
 
+  # The update sends only what is set: Basecamp keeps an omitted description
+  # (bc3#15113), so none is sent as a clear.
   def test_update_google_document_puts_to_the_flat_path
     updated = google_document.merge("title" => "Roadmap (revised)")
 
     stub_request(:put, "https://3.basecampapi.com/12345/google_documents/2002.json")
-      .with(body: hash_including("document_type" => "doc"))
+      .with(body: { "url" => "https://docs.google.com/document/d/abcd1234/edit", "document_type" => "doc",
+                    "title" => "Roadmap (revised)" })
       .to_return(status: 200, body: updated.to_json, headers: { "Content-Type" => "application/json" })
 
     result = @account.google_documents.update_google_document(
