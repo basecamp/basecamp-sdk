@@ -96,33 +96,25 @@ type CreateCloudFileRequest struct {
 	VisibleToClients *bool `json:"visible_to_clients,omitempty"`
 }
 
-// UpdateCloudFileRequest is the body for replacing a cloud file.
+// UpdateCloudFileRequest is the body for updating a cloud file.
 //
-// PUT /{accountId}/cloud_files/{cloudFileId} is a FULL REPLACE. BC3's
-// CloudFilesController#update runs
+// Basecamp keeps every field an update leaves out (bc3#15113), and Update
+// sends Title and Description only when they are non-empty, so an empty one is
+// left as it is. URL and Service are required, and always sent.
 //
-//	@recording.update! recording_attributes.merge(recordable: new_cloud_file)
-//
-// where new_cloud_file is CloudFile.new(params.require(:cloud_file).permit(
-// :title, :description, :url, :service)) — a brand-new recordable built from
-// only the permitted params and swapped in wholesale. So a field absent from
-// the body is nil on the replacement: omitting Description ERASES it, and
-// omitting Title erases that too (the cloud file then reads back as
-// "Untitled"). URL and Service carry validations, so they are required here
-// rather than clearable — a request without them is a 422, not a silent wipe.
-//
-// Updating a drafted cloud file also publishes it. Subscribers are the one
-// exception to omission-clears: a drafted cloud file keeps its current
-// subscribers when the request addresses neither Subscriptions nor notify.
+// Updating a drafted cloud file also publishes it. A drafted cloud file keeps
+// its current subscribers when the request addresses neither Subscriptions
+// nor notify.
 type UpdateCloudFileRequest struct {
 	// URL is the link on the external service (required).
 	URL string `json:"url"`
 	// Service is the short service identifier (required).
 	Service string `json:"service"`
-	// Title is the cloud file's title. Left empty, it is sent as "" and cleared.
+	// Title is the cloud file's title. Left empty, it is not sent, and the
+	// current title is kept.
 	Title string `json:"title,omitempty"`
-	// Description is the rich-text description in HTML. Left empty, it is
-	// sent as "" and cleared.
+	// Description is the rich-text description in HTML. Left empty, it is not
+	// sent, and the current description is kept.
 	Description string `json:"description,omitempty"`
 	// Subscriptions replaces the subscriber list when addressed; omit both this
 	// and notify to leave a draft's subscribers alone.
@@ -224,10 +216,9 @@ func (s *CloudFilesService) Create(ctx context.Context, bucketID, vaultID int64,
 	return &cloudFile, nil
 }
 
-// Update replaces a cloud file with the full representation in req.
-//
-// This is a REPLACE, not a patch: see UpdateCloudFileRequest for exactly which
-// fields an omission clears.
+// Update updates a cloud file in one PUT: URL and Service always, and Title,
+// Description and Subscriptions only when set. Basecamp keeps what the request
+// leaves out; see UpdateCloudFileRequest.
 func (s *CloudFilesService) Update(ctx context.Context, cloudFileID int64, req *UpdateCloudFileRequest) (result *CloudFile, err error) {
 	op := OperationInfo{
 		Service: "CloudFiles", Operation: "Update",
@@ -253,13 +244,10 @@ func (s *CloudFilesService) Update(ctx context.Context, cloudFileID int64, req *
 	}
 
 	body := generated.UpdateCloudFileJSONRequestBody{
-		Url:     req.URL,
-		Service: req.Service,
-		// Sent even when empty: "" is the explicit clear (SPEC §18, Explicit
-		// Clears), so the replace clears them on a server that keeps what a
-		// body omits.
-		Title:         Ptr(req.Title),
-		Description:   Ptr(req.Description),
+		Url:           req.URL,
+		Service:       req.Service,
+		Title:         omitzero(req.Title),
+		Description:   omitzero(req.Description),
 		Subscriptions: req.Subscriptions,
 	}
 

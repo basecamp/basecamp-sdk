@@ -78,34 +78,25 @@ type CreateGoogleDocumentRequest struct {
 	VisibleToClients *bool `json:"visible_to_clients,omitempty"`
 }
 
-// UpdateGoogleDocumentRequest is the body for replacing a Google document.
+// UpdateGoogleDocumentRequest is the body for updating a Google document.
 //
-// PUT /{accountId}/google_documents/{googleDocumentId} is a FULL REPLACE. BC3's
-// GoogleDocumentsController#update runs
+// Basecamp keeps every field an update leaves out (bc3#15113), and Update
+// sends Title, Description and Status only when they are non-empty, so an
+// empty one is left as it is. URL and DocumentType are required, and always
+// sent; an unrecognized DocumentType is a 422.
 //
-//	@recording.update! recording_attributes.merge(recordable: new_google_document)
-//
-// where new_google_document is GoogleDocument.new(params.require(
-// :google_document).permit(:title, :description, :url, :document_type)) — a
-// brand-new recordable built from only the permitted params and swapped in
-// wholesale. So a field absent from the body is nil on the replacement:
-// omitting Description ERASES it, and omitting Title erases that too (the
-// document then reads back as "Untitled"). URL and DocumentType are required
-// here — DocumentType because an absent or unrecognized value is a 422, and URL
-// because it carries a presence validation.
-//
-// Subscribers are the one exception to omission-clears: a drafted document
-// keeps its current subscribers when the request addresses neither
-// Subscriptions nor notify.
+// A drafted document keeps its current subscribers when the request addresses
+// neither Subscriptions nor notify.
 type UpdateGoogleDocumentRequest struct {
 	// URL is the Google Workspace document link (required).
 	URL string `json:"url"`
 	// DocumentType is one of "doc", "sheet", "slide", "other" (required).
 	DocumentType GoogleDocumentType `json:"document_type"`
-	// Title is the document's title. Left empty, it is sent as "" and cleared.
+	// Title is the document's title. Left empty, it is not sent, and the
+	// current title is kept.
 	Title string `json:"title,omitempty"`
-	// Description is the rich-text description in HTML. Left empty, it is
-	// sent as "" and cleared.
+	// Description is the rich-text description in HTML. Left empty, it is not
+	// sent, and the current description is kept.
 	Description string `json:"description,omitempty"`
 	// Status is "active" or "drafted".
 	Status string `json:"status,omitempty"`
@@ -210,10 +201,9 @@ func (s *GoogleDocumentsService) Create(ctx context.Context, bucketID, vaultID i
 	return &googleDocument, nil
 }
 
-// Update replaces a Google document with the full representation in req.
-//
-// This is a REPLACE, not a patch: see UpdateGoogleDocumentRequest for exactly
-// which fields an omission clears.
+// Update updates a Google document in one PUT: URL and DocumentType always,
+// and Title, Description, Status and Subscriptions only when set. Basecamp
+// keeps what the request leaves out; see UpdateGoogleDocumentRequest.
 func (s *GoogleDocumentsService) Update(ctx context.Context, googleDocumentID int64, req *UpdateGoogleDocumentRequest) (result *GoogleDocument, err error) {
 	op := OperationInfo{
 		Service: "GoogleDocuments", Operation: "Update",
@@ -239,13 +229,10 @@ func (s *GoogleDocumentsService) Update(ctx context.Context, googleDocumentID in
 	}
 
 	body := generated.UpdateGoogleDocumentJSONRequestBody{
-		Url:          req.URL,
-		DocumentType: req.DocumentType,
-		// Sent even when empty: "" is the explicit clear (SPEC §18, Explicit
-		// Clears), so the replace clears them on a server that keeps what a
-		// body omits.
-		Title:         Ptr(req.Title),
-		Description:   Ptr(req.Description),
+		Url:           req.URL,
+		DocumentType:  req.DocumentType,
+		Title:         omitzero(req.Title),
+		Description:   omitzero(req.Description),
 		Status:        omitzero(req.Status),
 		Subscriptions: req.Subscriptions,
 	}

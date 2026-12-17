@@ -486,7 +486,7 @@ func TestCreateScheduleEntryRequest_MarshalMinimal(t *testing.T) {
 // TestScheduleEntryWriteRequests_WritableSetMatchesTheOperation pins the
 // writable set of the schedule-entry write surface — exactly the nine members
 // ReplaceScheduleEntryInput declares — across both request shapes, so a caller
-// can move between the merge-safe composite and the verbatim replace without
+// can move between UpdateEntry and ReplaceEntry without
 // rewriting the call site.
 //
 // It also pins that every member is a POINTER. That is not style: three of the
@@ -612,20 +612,17 @@ func testSchedulesServer(t *testing.T, handler http.HandlerFunc) *SchedulesServi
 	return account.Schedules()
 }
 
-// The schedule-entry write surface: the merge-safe UpdateEntry, the
-// read-modify-write EditEntry, and the verbatim ReplaceEntry.
+// The schedule-entry write surface: UpdateEntry (one PUT of the fields set),
+// EditEntry (read, callback, PUT of the full state), and ReplaceEntry (every
+// field, unset ones as clears).
 //
-// PUT /schedule_entries/{id} is a FULL REPLACE — Schedules::EntriesController#update
-// rebuilds the recordable from only the submitted params — so what these tests
-// pin is which bytes reach the wire. Three writable fields are exempt:
-// PRESERVED_ON_OMISSION = %i[url highlighted] plus participant_ids (guarded
-// since bc3#12425) are seeded from the existing record when the body does not
-// address them. That makes omission MEANINGFUL for those three and destructive
-// for every other field, and nothing but the request body distinguishes a
-// preserve from a clear — both are 200s.
+// Basecamp keeps every field a PUT /schedule_entries/{id} body leaves out
+// (bc3#15113), and "", [] or false clears one. Nothing but the request body
+// tells a keep from a clear — both are 200s — so these tests pin which bytes
+// reach the wire.
 
-// The fixture's writable state, which every merge-safe call must carry back out
-// untouched unless the caller says otherwise.
+// The fixture's writable state, which EditEntry carries back out untouched
+// unless the callback changes it.
 const (
 	fixtureEntrySummary     = "Project Kickoff Meeting"
 	fixtureEntryStartsAt    = "2022-11-01T10:00:00.000Z"
@@ -763,11 +760,30 @@ func strPtr(s string) *string     { return &s }
 func boolPtr(b bool) *bool        { return &b }
 func idsPtr(ids []int64) *[]int64 { return &ids }
 
-// A summary-only update must carry the four unmentioned full-state fields back
-// out. Omitting any of them is a silent erase, not a preserve — and omitting
-// all_day would reset the NOT NULL DEFAULT false column, converting an all-day
-// entry into a midnight-to-midnight timed one.
-func TestSchedulesService_UpdateEntryMergesUnsetFields(t *testing.T) {
+// assertOneEntryPUT asserts the call made one request, a PUT to the entry,
+// whose body is exactly want (compared as canonical JSON).
+func assertOneEntryPUT(t *testing.T, reqs []capturedScheduleRequest, want string) {
+	t.Helper()
+	if len(reqs) != 1 {
+		t.Fatalf("expected exactly one request (the PUT, no GET), got %d: %+v", len(reqs), reqs)
+	}
+	if reqs[0].method != http.MethodPut || reqs[0].path != "/99999/schedule_entries/1069479400.json" {
+		t.Fatalf("expected PUT /99999/schedule_entries/1069479400.json, got %s %s", reqs[0].method, reqs[0].path)
+	}
+	got, _ := json.Marshal(reqs[0].body)
+	var wantValue any
+	if err := json.Unmarshal([]byte(want), &wantValue); err != nil {
+		t.Fatalf("bad want %s: %v", want, err)
+	}
+	expected, _ := json.Marshal(wantValue)
+	if string(got) != string(expected) {
+		t.Errorf("expected PUT body %s, got %s", expected, got)
+	}
+}
+
+// A summary-only update sends the summary alone, with no read first. Basecamp
+// keeps the times, description, all_day, participants, join link and highlight.
+func TestSchedulesService_UpdateEntrySendsOnlyTheSummary(t *testing.T) {
 	get := scheduleEntryReadBack(t)
 	svc, reqs := testSchedulesCaptureServer(t, get, get, nil)
 
@@ -780,53 +796,83 @@ func TestSchedulesService_UpdateEntryMergesUnsetFields(t *testing.T) {
 	if entry.ID != 1069479400 {
 		t.Errorf("expected ID 1069479400, got %d", entry.ID)
 	}
+	assertOneEntryPUT(t, *reqs, `{"summary":"Kickoff, moved"}`)
+}
 
-	if len(*reqs) != 2 {
-		t.Fatalf("expected 2 requests (GET then PUT), got %d: %+v", len(*reqs), *reqs)
-	}
-	if (*reqs)[0].method != http.MethodGet || (*reqs)[1].method != http.MethodPut {
-		t.Fatalf("expected GET then PUT, got %s then %s", (*reqs)[0].method, (*reqs)[1].method)
-	}
+func TestSchedulesService_UpdateEntrySendsEveryFieldSet(t *testing.T) {
+	get := scheduleEntryReadBack(t)
+	svc, reqs := testSchedulesCaptureServer(t, get, get, nil)
 
-	body := (*reqs)[1].body
-	if body["summary"] != "Kickoff, moved" {
-		t.Errorf("expected the caller's summary, got %v", body["summary"])
+	_, err := svc.UpdateEntry(context.Background(), 1069479400, &UpdateScheduleEntryRequest{
+		Summary:        strPtr("S"),
+		StartsAt:       strPtr("2026-06-01T10:00:00Z"),
+		EndsAt:         strPtr("2026-06-01T11:00:00Z"),
+		Description:    strPtr("<div>d</div>"),
+		AllDay:         boolPtr(true),
+		ParticipantIDs: idsPtr([]int64{1, 2}),
+		Notify:         boolPtr(true),
+		URL:            strPtr("https://call.example"),
+		Highlighted:    boolPtr(true),
+	})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
 	}
-	if body["starts_at"] != fixtureEntryStartsAt {
-		t.Errorf("expected preserved starts_at %q, got %v", fixtureEntryStartsAt, body["starts_at"])
-	}
-	if body["ends_at"] != fixtureEntryEndsAt {
-		t.Errorf("expected preserved ends_at %q, got %v", fixtureEntryEndsAt, body["ends_at"])
-	}
-	if body["description"] != fixtureEntryDescription {
-		t.Errorf("expected preserved description, got %v", body["description"])
-	}
-	allDay, ok := body["all_day"]
-	if !ok {
-		t.Error("expected all_day present: omitting it resets the column and un-all-days the entry")
-	}
-	if allDay != false {
-		t.Errorf("expected preserved all_day false, got %v", allDay)
-	}
+	assertOneEntryPUT(t, *reqs, `{"all_day":true,"description":"<div>d</div>","ends_at":"2026-06-01T11:00:00Z","highlighted":true,"notify":true,"participant_ids":[1,2],"starts_at":"2026-06-01T10:00:00Z","summary":"S","url":"https://call.example"}`)
+}
 
-	// The three carve-outs BC3 preserves server-side. The read-back carried a
-	// populated join link, a true highlight and two participants; none may be
-	// echoed, because resending is redundant at best and wrong if the read
-	// raced a concurrent change.
-	for _, key := range []string{"participant_ids", "url", "highlighted"} {
-		if value, ok := body[key]; ok {
-			t.Errorf("expected %q absent from an update that did not address it, got %v", key, value)
+// notify is a send directive: sent only when true.
+func TestSchedulesService_UpdateEntryNotifyOnlyWhenTrue(t *testing.T) {
+	for _, tc := range []struct {
+		notify *bool
+		want   string
+	}{
+		{nil, `{"summary":"S"}`},
+		{boolPtr(false), `{"summary":"S"}`},
+		{boolPtr(true), `{"notify":true,"summary":"S"}`},
+	} {
+		get := scheduleEntryReadBack(t)
+		svc, reqs := testSchedulesCaptureServer(t, get, get, nil)
+		if _, err := svc.UpdateEntry(context.Background(), 1069479400, &UpdateScheduleEntryRequest{
+			Summary: strPtr("S"),
+			Notify:  tc.notify,
+		}); err != nil {
+			t.Fatalf("unexpected error: %v", err)
 		}
-	}
-	if len(body) != 5 {
-		t.Errorf("expected exactly the five full-state fields in the body, got %v", body)
+		assertOneEntryPUT(t, *reqs, tc.want)
 	}
 }
 
+// starts_at and ends_at can't be cleared, so a set-but-empty one is refused
+// before any request.
+func TestSchedulesService_UpdateEntryRefusesAnEmptyStartOrEnd(t *testing.T) {
+	for _, req := range []*UpdateScheduleEntryRequest{{StartsAt: strPtr("")}, {EndsAt: strPtr("")}} {
+		get := scheduleEntryReadBack(t)
+		svc, reqs := testSchedulesCaptureServer(t, get, get, nil)
+		_, err := svc.UpdateEntry(context.Background(), 1069479400, req)
+		if usageErr, ok := errors.AsType[*Error](err); !ok || usageErr.Code != CodeUsage {
+			t.Fatalf("expected CodeUsage, got %T %v", err, err)
+		}
+		if len(*reqs) != 0 {
+			t.Fatalf("expected no requests, got %+v", *reqs)
+		}
+	}
+}
+
+// A request that sets nothing is sent as it is: one PUT of an empty body.
+func TestSchedulesService_UpdateEntryEmptyRequestSendsAnEmptyBody(t *testing.T) {
+	get := scheduleEntryReadBack(t)
+	svc, reqs := testSchedulesCaptureServer(t, get, get, nil)
+
+	if _, err := svc.UpdateEntry(context.Background(), 1069479400, &UpdateScheduleEntryRequest{}); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	assertOneEntryPUT(t, *reqs, `{}`)
+}
+
 // The specific way echoing goes wrong: the response spells the join link
-// join_url, and its "url" is the entry's own API URL. A composite that seeded
-// the request's url member from the response's url would store an API URL as
-// the entry's join link.
+// join_url, and its "url" is the entry's own API URL. A write that seeded the
+// request's url member from the response's url would store an API URL as the
+// entry's join link.
 func TestSchedulesService_UpdateEntryNeverEchoesTheResponseAPIURL(t *testing.T) {
 	get := scheduleEntryReadBack(t)
 	svc, reqs := testSchedulesCaptureServer(t, get, get, nil)
@@ -844,11 +890,10 @@ func TestSchedulesService_UpdateEntryNeverEchoesTheResponseAPIURL(t *testing.T) 
 	}
 }
 
-// An explicitly empty value in the carve-out class is an ADDRESS, not an
-// absence: [] removes everyone, "" drops the join link, false stops
-// highlighting. Every one must survive body compaction, because BC3 preserves
-// what the request does not address — a compactor that dropped these would turn
-// three clears into three no-ops.
+// An explicitly empty value is a clear, not an absence: [] removes everyone,
+// "" drops the join link, false stops highlighting. Every one must reach the
+// wire, because Basecamp keeps what the body leaves out — dropping these would
+// turn three clears into three no-ops.
 func TestSchedulesService_UpdateEntryClearsCarveOuts(t *testing.T) {
 	get := scheduleEntryReadBack(t)
 	svc, reqs := testSchedulesCaptureServer(t, get, get, nil)
@@ -865,6 +910,7 @@ func TestSchedulesService_UpdateEntryClearsCarveOuts(t *testing.T) {
 	// same defect three times over, and a run that stopped at the first would
 	// hide how wide the hole is.
 	assertCarveOutsCleared(t, lastPUT(t, reqs))
+	assertOneEntryPUT(t, *reqs, `{"highlighted":false,"participant_ids":[],"url":""}`)
 }
 
 // assertCarveOutsCleared checks that all three carve-out clears reached the
@@ -874,7 +920,7 @@ func assertCarveOutsCleared(t *testing.T, body map[string]any) {
 	for _, key := range []string{"url", "highlighted", "participant_ids"} {
 		value, ok := body[key]
 		if !ok {
-			t.Errorf("expected %q present on the wire: an explicit empty value is an address, not an absence — BC3 preserves what the body does not address", key)
+			t.Errorf("expected %q present on the wire: an explicit empty value is a clear, not an absence — Basecamp keeps what the body leaves out", key)
 			continue
 		}
 		if value == nil {
@@ -898,8 +944,7 @@ func assertCarveOutsCleared(t *testing.T, body map[string]any) {
 	}
 }
 
-// Addressing a carve-out applies it normally, and the three are independent
-// rather than all-or-nothing: this caller said nothing about participants, so
+// The fields are independent: this caller said nothing about participants, so
 // participant_ids stays off the wire while url and highlighted go on it.
 func TestSchedulesService_UpdateEntryAddressesCarveOutsIndependently(t *testing.T) {
 	get := scheduleEntryReadBack(t)
@@ -922,16 +967,14 @@ func TestSchedulesService_UpdateEntryAddressesCarveOutsIndependently(t *testing.
 	if value, ok := body["participant_ids"]; ok {
 		t.Errorf("expected participant_ids absent, got %v", value)
 	}
-	// The full state still rides along in full.
-	if body["summary"] != fixtureEntrySummary || body["starts_at"] != fixtureEntryStartsAt {
-		t.Errorf("expected the fetched full state resent, got %v", body)
+	if len(body) != 2 {
+		t.Errorf("expected only url and highlighted on the wire, got %v", body)
 	}
 }
 
-// The clear DocumentsService.Update cannot express. description is full state,
-// so "" is not "unaddressed" here — it reaches the wire as a present, empty key.
-// JSON null is out (SPEC §18) and omission would hand the clear back to the
-// server's own rebuild, arriving as an accident rather than an intent.
+// The clear DocumentsService.Update cannot express: a set pointer to "" reaches
+// the wire as a present, empty description. JSON null is out (SPEC §18), and
+// omission keeps the description.
 func TestSchedulesService_UpdateEntryClearsDescription(t *testing.T) {
 	get := scheduleEntryReadBack(t)
 	svc, reqs := testSchedulesCaptureServer(t, get, get, nil)
@@ -953,12 +996,12 @@ func TestSchedulesService_UpdateEntryClearsDescription(t *testing.T) {
 	if description != "" {
 		t.Errorf("expected description \"\", got %v", description)
 	}
-	if body["summary"] != fixtureEntrySummary {
-		t.Errorf("expected preserved summary, got %v", body["summary"])
+	if len(body) != 1 {
+		t.Errorf("expected only description on the wire, got %v", body)
 	}
 }
 
-// all_day false through the composite is a real write — it converts an all-day
+// all_day false through Update is a real write — it converts an all-day
 // entry into a timed one — so the pointer must carry it rather than collapsing
 // it into "unset".
 func TestSchedulesService_UpdateEntrySendsExplicitAllDayFalse(t *testing.T) {
@@ -993,13 +1036,13 @@ func TestSchedulesService_UpdateEntryNilRequestIsUsageError(t *testing.T) {
 	if !errors.As(err, &usageErr) || usageErr.Code != CodeUsage {
 		t.Fatalf("expected CodeUsage, got %T %v", err, err)
 	}
-	// Refused before the read-before-write, so not even the GET is spent.
+	// Refused before any request is made.
 	if len(*reqs) != 0 {
 		t.Fatalf("expected no requests, got %+v", *reqs)
 	}
 }
 
-func TestSchedulesService_UpdateEntryHooksObserveGetEntryAndReplaceEntry(t *testing.T) {
+func TestSchedulesService_UpdateEntryHooksObserveOneReplaceEntry(t *testing.T) {
 	get := scheduleEntryReadBack(t)
 	recorder := &recordingHooks{}
 	svc, _ := testSchedulesCaptureServer(t, get, get, recorder)
@@ -1010,18 +1053,16 @@ func TestSchedulesService_UpdateEntryHooksObserveGetEntryAndReplaceEntry(t *test
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	// The composite composes the public GetEntry and ReplaceEntry paths, so
-	// hooks see the two wire operations under their native identities rather
-	// than one synthetic composite.
+	// UpdateEntry is one PUT, and hooks see it under ReplaceEntry's identity.
 	ops := make([]string, 0, len(recorder.opStartCalls))
 	for _, op := range recorder.opStartCalls {
 		ops = append(ops, op.Service+"."+op.Operation)
 	}
-	if len(ops) != 2 || ops[0] != "Schedules.GetEntry" || ops[1] != "Schedules.ReplaceEntry" {
-		t.Errorf("expected operations [Schedules.GetEntry Schedules.ReplaceEntry], got %v", ops)
+	if len(ops) != 1 || ops[0] != "Schedules.ReplaceEntry" {
+		t.Errorf("expected operations [Schedules.ReplaceEntry], got %v", ops)
 	}
-	if len(recorder.opEndCalls) != 2 {
-		t.Errorf("expected 2 OnOperationEnd calls, got %d", len(recorder.opEndCalls))
+	if len(recorder.opEndCalls) != 1 {
+		t.Errorf("expected 1 OnOperationEnd call, got %d", len(recorder.opEndCalls))
 	}
 }
 
@@ -1442,16 +1483,26 @@ func TestSchedulesService_ReplaceEntryNilRequestIsUsageError(t *testing.T) {
 	}
 }
 
+// editEntrySummary and editEntryDescription are EditEntry callbacks that set one
+// field, for the tests of EditEntry's read.
+func editEntrySummary(summary string) func(*ScheduleEntryFields) error {
+	return func(f *ScheduleEntryFields) error { f.Summary = summary; return nil }
+}
+
+func editEntryDescription(description string) func(*ScheduleEntryFields) error {
+	return func(f *ScheduleEntryFields) error { f.Description = description; return nil }
+}
+
 // The read-side guards. summary, starts_at, ends_at and all_day are @required on
 // the response, and the generated model carries all four as VALUES, so an absent
 // key decodes to the zero value and encoding/json says nothing — the one shape a
-// typed decoder does not catch. Writing that zero value back on a full-replace
-// endpoint is the defect: a missing all_day would un-all-day the entry, a
+// typed decoder does not catch. EditEntry writes the full state back, so
+// writing that zero value is the defect: a missing all_day would un-all-day the entry, a
 // missing starts_at would erase its bounds, a missing summary would blank it.
 //
 // The assertion that matters is the ORDERING: no PUT. A guard that fires after
 // the PUT has already lost the field.
-func TestSchedulesService_UpdateEntryRefusesAMalformedReadBeforeWriting(t *testing.T) {
+func TestSchedulesService_EditEntryRefusesAMalformedReadBeforeWriting(t *testing.T) {
 	base := scheduleEntryReadBack(t)
 	for _, tc := range []struct {
 		name  string
@@ -1469,9 +1520,7 @@ func TestSchedulesService_UpdateEntryRefusesAMalformedReadBeforeWriting(t *testi
 			get := patchScheduleEntryFixture(t, base, tc.patch)
 			svc, reqs := testSchedulesCaptureServer(t, get, base, nil)
 
-			_, err := svc.UpdateEntry(context.Background(), 1069479400, &UpdateScheduleEntryRequest{
-				Description: strPtr("<div>New agenda.</div>"),
-			})
+			_, err := svc.EditEntry(context.Background(), 1069479400, editEntryDescription("<div>New agenda.</div>"))
 			if err == nil {
 				t.Fatal("expected the call to fail, but it succeeded")
 			}
@@ -1501,7 +1550,7 @@ func TestSchedulesService_UpdateEntryRefusesAMalformedReadBeforeWriting(t *testi
 // A JSON null on an @required field is malformed for the same reason absence is,
 // and it takes a separate path: encoding/json decodes null into a value-typed
 // bool or FlexibleTime as the zero value without complaint.
-func TestSchedulesService_UpdateEntryRefusesNullRequiredFields(t *testing.T) {
+func TestSchedulesService_EditEntryRefusesNullRequiredFields(t *testing.T) {
 	base := scheduleEntryReadBack(t)
 	rawNull := json.RawMessage("null")
 	for _, key := range []string{"all_day", "starts_at", "ends_at"} {
@@ -1509,9 +1558,7 @@ func TestSchedulesService_UpdateEntryRefusesNullRequiredFields(t *testing.T) {
 			get := patchScheduleEntryFixture(t, base, map[string]any{key: rawNull})
 			svc, reqs := testSchedulesCaptureServer(t, get, base, nil)
 
-			_, err := svc.UpdateEntry(context.Background(), 1069479400, &UpdateScheduleEntryRequest{
-				Summary: strPtr("New summary"),
-			})
+			_, err := svc.EditEntry(context.Background(), 1069479400, editEntrySummary("New summary"))
 			if err == nil {
 				t.Fatal("expected the call to fail, but it succeeded")
 			}
@@ -1546,8 +1593,8 @@ func TestSchedulesService_EditEntryRefusesAMalformedReadBeforeTheCallback(t *tes
 
 // The wrong-TYPED shapes, which encoding/json DOES catch — but reports as a raw
 // decoder error, not the shape SPEC §6 defines for a malformed 2xx body. A
-// caller switching on *Error would miss it entirely and it carries no hint. The
-// composite normalizes it the way the Swift one normalizes DecodingError, so a
+// caller switching on *Error would miss it entirely and it carries no hint.
+// EditEntry normalizes it the way the Swift one normalizes DecodingError, so a
 // malformed response looks the same in every SDK.
 //
 // The table spans several decoder error types on purpose, because
@@ -1555,7 +1602,7 @@ func TestSchedulesService_EditEntryRefusesAMalformedReadBeforeTheCallback(t *tes
 // is time.Time, whose UnmarshalJSON returns *time.ParseError rather than an
 // encoding/json sentinel, and a non-integral attachment dimension is rejected by
 // types.FlexInt with a plain fmt.Errorf that is no named type at all.
-func TestSchedulesService_UpdateEntryWrapsADecodeFailureAsStatuslessAPIError(t *testing.T) {
+func TestSchedulesService_EditEntryWrapsADecodeFailureAsStatuslessAPIError(t *testing.T) {
 	base := scheduleEntryReadBack(t)
 	for _, tc := range []struct {
 		name  string
@@ -1574,9 +1621,7 @@ func TestSchedulesService_UpdateEntryWrapsADecodeFailureAsStatuslessAPIError(t *
 			get := patchScheduleEntryFixture(t, base, tc.patch)
 			svc, reqs := testSchedulesCaptureServer(t, get, base, nil)
 
-			_, err := svc.UpdateEntry(context.Background(), 1069479400, &UpdateScheduleEntryRequest{
-				Summary: strPtr("Q3 Kickoff"),
-			})
+			_, err := svc.EditEntry(context.Background(), 1069479400, editEntrySummary("Q3 Kickoff"))
 			if err == nil {
 				t.Fatal("expected the call to fail, but it succeeded")
 			}
@@ -1605,14 +1650,12 @@ func TestSchedulesService_UpdateEntryWrapsADecodeFailureAsStatuslessAPIError(t *
 // assertion documents_test.go makes for the document read, at the second site
 // that renders this shape. One helper per record means one Cause per record to
 // forget.
-func TestSchedulesService_UpdateEntryKeepsTheDecoderErrorReachable(t *testing.T) {
+func TestSchedulesService_EditEntryKeepsTheDecoderErrorReachable(t *testing.T) {
 	base := scheduleEntryReadBack(t)
 	get := patchScheduleEntryFixture(t, base, map[string]any{"summary": 42})
 	svc, _ := testSchedulesCaptureServer(t, get, base, nil)
 
-	_, err := svc.UpdateEntry(context.Background(), 1069479400, &UpdateScheduleEntryRequest{
-		Summary: strPtr("Q3 Kickoff"),
-	})
+	_, err := svc.EditEntry(context.Background(), 1069479400, editEntrySummary("Q3 Kickoff"))
 	if err == nil {
 		t.Fatal("expected the call to fail, but it succeeded")
 	}
@@ -1642,8 +1685,7 @@ func TestSchedulesService_GetEntrySeparatesTransportFailuresFromDecodeFailures(t
 	t.Run("a body that stops mid-read stays the transport's error", func(t *testing.T) {
 		ac, puts := brokenBodyClient(t, truncatedResponse)
 
-		_, err := ac.Schedules().UpdateEntry(context.Background(), 1069479400,
-			&UpdateScheduleEntryRequest{Summary: strPtr("Q3 Kickoff")})
+		_, err := ac.Schedules().EditEntry(context.Background(), 1069479400, editEntrySummary("Q3 Kickoff"))
 		assertUnclassifiedReadFailure(t, err, puts)
 		if !errors.Is(err, io.ErrUnexpectedEOF) {
 			t.Fatalf("expected the read failure to reach the caller as itself, got %T: %v", err, err)
@@ -1655,8 +1697,7 @@ func TestSchedulesService_GetEntrySeparatesTransportFailuresFromDecodeFailures(t
 		base := scheduleEntryReadBack(t)
 		svc, reqs := testSchedulesCaptureServer(t, []byte(`{"id":1069479400,`), base, nil)
 
-		_, err := svc.UpdateEntry(context.Background(), 1069479400,
-			&UpdateScheduleEntryRequest{Summary: strPtr("Q3 Kickoff")})
+		_, err := svc.EditEntry(context.Background(), 1069479400, editEntrySummary("Q3 Kickoff"))
 		if err == nil {
 			t.Fatal("expected the call to fail, but it succeeded")
 		}
@@ -1676,8 +1717,7 @@ func TestSchedulesService_GetEntrySeparatesTransportFailuresFromDecodeFailures(t
 		get := patchScheduleEntryFixture(t, base, map[string]any{"created_at": "not-a-date"})
 		svc, reqs := testSchedulesCaptureServer(t, get, base, nil)
 
-		_, err := svc.UpdateEntry(context.Background(), 1069479400,
-			&UpdateScheduleEntryRequest{Summary: strPtr("Q3 Kickoff")})
+		_, err := svc.EditEntry(context.Background(), 1069479400, editEntrySummary("Q3 Kickoff"))
 		if err == nil {
 			t.Fatal("expected the call to fail, but it succeeded")
 		}
@@ -1696,8 +1736,7 @@ func TestSchedulesService_GetEntrySeparatesTransportFailuresFromDecodeFailures(t
 	t.Run("a read failure with no matchable type stays the transport's error", func(t *testing.T) {
 		ac, puts := brokenBodyClient(t, chunkedGarbageResponse)
 
-		_, err := ac.Schedules().UpdateEntry(context.Background(), 1069479400,
-			&UpdateScheduleEntryRequest{Summary: strPtr("Q3 Kickoff")})
+		_, err := ac.Schedules().EditEntry(context.Background(), 1069479400, editEntrySummary("Q3 Kickoff"))
 		assertUnclassifiedReadFailure(t, err, puts)
 		assertOutsideEveryTransportDenyList(t, err)
 	})
@@ -1728,7 +1767,7 @@ func assertStatuslessScheduleEntryAPIError(t *testing.T, err error) {
 // A transport or HTTP error must pass through untouched — the wrapper is for
 // decode failures only, and swallowing everything would hide a 404 behind a
 // "does not decode" message.
-func TestSchedulesService_UpdateEntryPassesNonDecodeErrorsThrough(t *testing.T) {
+func TestSchedulesService_EditEntryPassesNonDecodeErrorsThrough(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusNotFound)
@@ -1740,8 +1779,7 @@ func TestSchedulesService_UpdateEntryPassesNonDecodeErrorsThrough(t *testing.T) 
 	cfg.BaseURL = srv.URL
 	client := NewClient(cfg, &StaticTokenProvider{Token: "test-token"})
 
-	_, err := client.ForAccount("999").Schedules().UpdateEntry(context.Background(), 1069479400,
-		&UpdateScheduleEntryRequest{Summary: strPtr("Q3 Kickoff")})
+	_, err := client.ForAccount("999").Schedules().EditEntry(context.Background(), 1069479400, editEntrySummary("Q3 Kickoff"))
 	if err == nil {
 		t.Fatal("expected the call to fail, but it succeeded")
 	}
@@ -2490,10 +2528,10 @@ func TestSchedulesService_CreateEntrySendsTheTimeZone(t *testing.T) {
 }
 
 // A recurring entry's GET follows bc3's same-origin redirect to one of its
-// occurrences, so what UpdateEntry and EditEntry read is that occurrence. Its
-// fields are not the entry's to write back: both refuse it as a usage error
-// before the callback runs or a PUT is sent.
-func TestSchedulesService_MergeSafeWritesRefuseARecurringRead(t *testing.T) {
+// occurrences, so what EditEntry reads is that occurrence. Its fields are not
+// the entry's to write back: EditEntry refuses it as a usage error before the
+// callback runs or a PUT is sent.
+func TestSchedulesService_EditEntryRefusesARecurringRead(t *testing.T) {
 	// bc3 renders the occurrence's own id beside the entry's recurrence.
 	recurring := patchScheduleEntryFixture(t, scheduleEntryReadBack(t), map[string]any{
 		"id": 1069479499,
@@ -2502,43 +2540,65 @@ func TestSchedulesService_MergeSafeWritesRefuseARecurringRead(t *testing.T) {
 			"start_date": "2022-11-01", "end_date": nil, "duration": 3600,
 		},
 	})
-	t.Run("update", func(t *testing.T) {
-		svc, reqs := testSchedulesCaptureServer(t, recurring, recurring, nil)
-		_, err := svc.UpdateEntry(context.Background(), 1069479400, &UpdateScheduleEntryRequest{Summary: strPtr("x")})
-		assertUsageNoPUT(t, err, reqs)
-		// Named as recurring, though its id differs too: ReplaceEntry would get the same 302.
-		var sdkErr *Error
-		if errors.As(err, &sdkErr) && !strings.Contains(sdkErr.Hint, "GetEntryOccurrence") {
-			t.Errorf("hint = %q, want it to point at GetEntryOccurrence", sdkErr.Hint)
-		}
+	svc, reqs := testSchedulesCaptureServer(t, recurring, recurring, nil)
+	ran := false
+	_, err := svc.EditEntry(context.Background(), 1069479400, func(*ScheduleEntryFields) error {
+		ran = true
+		return nil
 	})
-	t.Run("edit", func(t *testing.T) {
-		svc, reqs := testSchedulesCaptureServer(t, recurring, recurring, nil)
-		ran := false
-		_, err := svc.EditEntry(context.Background(), 1069479400, func(*ScheduleEntryFields) error {
-			ran = true
-			return nil
-		})
-		assertUsageNoPUT(t, err, reqs)
-		if ran {
-			t.Error("the edit callback ran on a recurring entry's read")
-		}
-	})
+	assertUsageNoPUT(t, err, reqs)
+	if ran {
+		t.Error("the edit callback ran on a recurring entry's read")
+	}
+	// Named as recurring, though its id differs too: ReplaceEntry would get the same 302.
+	var sdkErr *Error
+	if errors.As(err, &sdkErr) && !strings.Contains(sdkErr.Hint, "GetEntryOccurrence") {
+		t.Errorf("hint = %q, want it to point at GetEntryOccurrence", sdkErr.Hint)
+	}
 }
 
 // A read that answers for another entry is not this entry's state either.
-func TestSchedulesService_MergeSafeWritesRefuseAnotherEntrysRead(t *testing.T) {
+func TestSchedulesService_EditEntryRefusesAnotherEntrysRead(t *testing.T) {
 	other := patchScheduleEntryFixture(t, scheduleEntryReadBack(t), map[string]any{"id": 1069479999})
-	t.Run("update", func(t *testing.T) {
-		svc, reqs := testSchedulesCaptureServer(t, other, other, nil)
-		_, err := svc.UpdateEntry(context.Background(), 1069479400, &UpdateScheduleEntryRequest{Summary: strPtr("x")})
-		assertUsageNoPUT(t, err, reqs)
-	})
-	t.Run("edit", func(t *testing.T) {
-		svc, reqs := testSchedulesCaptureServer(t, other, other, nil)
-		_, err := svc.EditEntry(context.Background(), 1069479400, func(*ScheduleEntryFields) error { return nil })
-		assertUsageNoPUT(t, err, reqs)
-	})
+	svc, reqs := testSchedulesCaptureServer(t, other, other, nil)
+	_, err := svc.EditEntry(context.Background(), 1069479400, func(*ScheduleEntryFields) error { return nil })
+	assertUsageNoPUT(t, err, reqs)
+}
+
+// UpdateEntry reads nothing, so it cannot see that an entry recurs. bc3 answers
+// a recurring entry's PUT with a 302 to an occurrence. A write's redirect is
+// never followed (SPEC §13): the 302 is the caller's api_error, and the
+// occurrence is never written.
+func TestSchedulesService_UpdateEntryOnARecurringEntryIsThe302(t *testing.T) {
+	var methods []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		methods = append(methods, r.Method+" "+r.URL.Path)
+		if r.URL.Path == "/999/schedule_entries/1069479400.json" {
+			w.Header().Set("Location", "/999/schedule_entries/1069479400/occurrences/20260605.json")
+			w.WriteHeader(http.StatusFound)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Write(scheduleEntryReadBack(t))
+	}))
+	t.Cleanup(srv.Close)
+
+	cfg := DefaultConfig()
+	cfg.BaseURL = srv.URL
+	client := NewClient(cfg, &StaticTokenProvider{Token: "test-token"})
+
+	_, err := client.ForAccount("999").Schedules().UpdateEntry(context.Background(), 1069479400,
+		&UpdateScheduleEntryRequest{Summary: strPtr("x")})
+	apiErr, ok := errors.AsType[*Error](err)
+	if !ok || apiErr.Code != CodeAPI {
+		t.Fatalf("expected an api_error, got %T: %v", err, err)
+	}
+	if apiErr.HTTPStatus != http.StatusFound {
+		t.Errorf("expected HTTP 302, got %d", apiErr.HTTPStatus)
+	}
+	if len(methods) != 1 || methods[0] != "PUT /999/schedule_entries/1069479400.json" {
+		t.Errorf("expected the one PUT and no follow, got %v", methods)
+	}
 }
 
 func assertUsageNoPUT(t *testing.T, err error, reqs *[]capturedScheduleRequest) {

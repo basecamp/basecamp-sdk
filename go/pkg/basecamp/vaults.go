@@ -545,8 +545,8 @@ func (s *DocumentsService) Get(ctx context.Context, documentID int64) (result *D
 	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
 
 	// Split into request and decode rather than calling GetDocumentWithResponse,
-	// so the two error origins never mix. The merge-safe composites read this
-	// body and write every field of it back, so a malformed one has to arrive as
+	// so the two error origins never mix. Edit reads this body and writes
+	// every field of it back, so a malformed one has to arrive as
 	// the documented statusless api_error (documentDecodeError in documents.go)
 	// — but a failure to REACH a response is a different failure with its own
 	// meaning, and no inspection of the returned error can reliably tell those
@@ -762,8 +762,8 @@ func (s *DocumentsService) Create(ctx context.Context, vaultID int64, req *Creat
 	return &document, nil
 }
 
-// The Documents write surface — the merge-safe Update, the read-modify-write
-// Edit, and the verbatim Replace — lives in documents.go.
+// The Documents write surface — Update, Edit and Replace — lives in
+// documents.go.
 
 // Trash moves a document to the trash.
 // Trashed documents can be recovered from the trash.

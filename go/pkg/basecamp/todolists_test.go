@@ -403,16 +403,31 @@ func testTodolistsCaptureServer(t *testing.T, getBody, putBody []byte, hooks Hoo
 	return client.ForAccount("99999").Todolists(), reqs
 }
 
-// A name-only update must not erase the description. BC3's
-// TodolistsController#update rebuilds the recordable from only the permitted
-// params, so a sparse PUT that omits description clears it server-side; the
-// merge-safe composite carries the fetched value over.
-func TestTodolistsService_UpdateMergesUnsetFields(t *testing.T) {
+// assertOneTodolistPUT asserts the call made one request, a PUT to the list,
+// whose body is exactly want (compared as canonical JSON).
+func assertOneTodolistPUT(t *testing.T, reqs []capturedTodolistRequest, want string) {
+	t.Helper()
+	if len(reqs) != 1 {
+		t.Fatalf("expected exactly one request (the PUT, no GET), got %d: %+v", len(reqs), reqs)
+	}
+	if reqs[0].method != "PUT" || reqs[0].path != "/99999/todolists/1069479519.json" {
+		t.Fatalf("expected PUT /99999/todolists/1069479519.json, got %s %s", reqs[0].method, reqs[0].path)
+	}
+	got, _ := json.Marshal(reqs[0].body)
+	var wantValue any
+	if err := json.Unmarshal([]byte(want), &wantValue); err != nil {
+		t.Fatalf("bad want %s: %v", want, err)
+	}
+	expected, _ := json.Marshal(wantValue)
+	if string(got) != string(expected) {
+		t.Errorf("expected PUT body %s, got %s", expected, got)
+	}
+}
+
+// A name-only update sends the name alone. Basecamp keeps the description.
+func TestTodolistsService_UpdateSendsOnlyTheName(t *testing.T) {
 	fixture := loadTodolistsFixture(t, "get.json")
-	getBody := patchTodolistFixture(t, fixture, map[string]any{
-		"description": "<p>Ship the hardware</p>",
-	})
-	svc, reqs := testTodolistsCaptureServer(t, getBody, fixture, nil)
+	svc, reqs := testTodolistsCaptureServer(t, fixture, fixture, nil)
 
 	todolist, err := svc.Update(context.Background(), 1069479519, &UpdateTodolistRequest{
 		Name: "Renamed list",
@@ -423,36 +438,11 @@ func TestTodolistsService_UpdateMergesUnsetFields(t *testing.T) {
 	if todolist.ID != 1069479519 {
 		t.Errorf("expected ID 1069479519, got %d", todolist.ID)
 	}
-
-	if len(*reqs) != 2 {
-		t.Fatalf("expected 2 requests (GET then PUT), got %d: %+v", len(*reqs), *reqs)
-	}
-	if (*reqs)[0].method != "GET" || (*reqs)[1].method != "PUT" {
-		t.Fatalf("expected GET then PUT, got %s then %s", (*reqs)[0].method, (*reqs)[1].method)
-	}
-	if (*reqs)[0].path != "/99999/todolists/1069479519.json" {
-		t.Errorf("unexpected GET path: %s", (*reqs)[0].path)
-	}
-	if (*reqs)[1].path != "/99999/todolists/1069479519.json" {
-		t.Errorf("unexpected PUT path: %s", (*reqs)[1].path)
-	}
-
-	body := (*reqs)[1].body
-	if body["name"] != "Renamed list" {
-		t.Errorf("expected name 'Renamed list', got %v", body["name"])
-	}
-	desc, ok := body["description"]
-	if !ok {
-		t.Fatalf("description missing from the PUT body — BC3 would clear it; body=%v", body)
-	}
-	if desc != "<p>Ship the hardware</p>" {
-		t.Errorf("expected preserved description '<p>Ship the hardware</p>', got %v", desc)
-	}
+	assertOneTodolistPUT(t, *reqs, `{"name":"Renamed list"}`)
 }
 
-// A description-only update carries the fetched name over. name is
-// presence-validated server-side, so dropping it would be a 422.
-func TestTodolistsService_UpdateDescriptionOnlyKeepsName(t *testing.T) {
+// A description-only update sends the description alone. Basecamp keeps the name.
+func TestTodolistsService_UpdateSendsOnlyTheDescription(t *testing.T) {
 	fixture := loadTodolistsFixture(t, "get.json")
 	svc, reqs := testTodolistsCaptureServer(t, fixture, fixture, nil)
 
@@ -462,18 +452,10 @@ func TestTodolistsService_UpdateDescriptionOnlyKeepsName(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-
-	body := (*reqs)[len(*reqs)-1].body
-	if body["name"] != "Hardware" {
-		t.Errorf("expected preserved name 'Hardware', got %v", body["name"])
-	}
-	if body["description"] != "<p>new description</p>" {
-		t.Errorf("expected description '<p>new description</p>', got %v", body["description"])
-	}
+	assertOneTodolistPUT(t, *reqs, `{"description":"<p>new description</p>"}`)
 }
 
-// Both fields set: both overlay the fetched state.
-func TestTodolistsService_UpdateOverlaysBothFields(t *testing.T) {
+func TestTodolistsService_UpdateSendsBothFieldsWhenBothSet(t *testing.T) {
 	fixture := loadTodolistsFixture(t, "get.json")
 	svc, reqs := testTodolistsCaptureServer(t, fixture, fixture, nil)
 
@@ -484,14 +466,18 @@ func TestTodolistsService_UpdateOverlaysBothFields(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
+	assertOneTodolistPUT(t, *reqs, `{"description":"Updated description","name":"Updated Name"}`)
+}
 
-	body := (*reqs)[len(*reqs)-1].body
-	if body["name"] != "Updated Name" {
-		t.Errorf("expected name 'Updated Name', got %v", body["name"])
+// A request that sets nothing is sent as it is: one PUT of an empty body.
+func TestTodolistsService_UpdateEmptyRequestSendsAnEmptyBody(t *testing.T) {
+	fixture := loadTodolistsFixture(t, "get.json")
+	svc, reqs := testTodolistsCaptureServer(t, fixture, fixture, nil)
+
+	if _, err := svc.Update(context.Background(), 1069479519, &UpdateTodolistRequest{}); err != nil {
+		t.Fatalf("unexpected error: %v", err)
 	}
-	if body["description"] != "Updated description" {
-		t.Errorf("expected description 'Updated description', got %v", body["description"])
-	}
+	assertOneTodolistPUT(t, *reqs, `{}`)
 }
 
 func TestTodolistsService_UpdateNilRequestIsUsageError(t *testing.T) {
@@ -511,7 +497,7 @@ func TestTodolistsService_UpdateNilRequestIsUsageError(t *testing.T) {
 	}
 }
 
-func TestTodolistsService_UpdateHooksObserveGetAndReplace(t *testing.T) {
+func TestTodolistsService_UpdateHooksObserveOneReplace(t *testing.T) {
 	fixture := loadTodolistsFixture(t, "get.json")
 	recorder := &recordingHooks{}
 	svc, _ := testTodolistsCaptureServer(t, fixture, fixture, recorder)
@@ -525,11 +511,11 @@ func TestTodolistsService_UpdateHooksObserveGetAndReplace(t *testing.T) {
 	for _, op := range recorder.opStartCalls {
 		ops = append(ops, op.Service+"."+op.Operation)
 	}
-	if len(ops) != 2 || ops[0] != "Todolists.Get" || ops[1] != "Todolists.Replace" {
-		t.Errorf("expected operations [Todolists.Get Todolists.Replace], got %v", ops)
+	if len(ops) != 1 || ops[0] != "Todolists.Replace" {
+		t.Errorf("expected operations [Todolists.Replace], got %v", ops)
 	}
-	if len(recorder.opEndCalls) != 2 {
-		t.Errorf("expected 2 OnOperationEnd calls, got %d", len(recorder.opEndCalls))
+	if len(recorder.opEndCalls) != 1 {
+		t.Errorf("expected 1 OnOperationEnd call, got %d", len(recorder.opEndCalls))
 	}
 }
 
@@ -843,7 +829,7 @@ func TestFieldsFromTodolist(t *testing.T) {
 
 // --- description presence: absent and null are malformed, "" is a value ---
 //
-// The merge-safe composites PUT the full writable state back, so whatever they
+// Edit PUTs the full writable state back, so whatever it
 // read for description is written. Since #544 the key is @required and never
 // null — format_api_content funnels a blank rich text through call_pipeline,
 // which returns "" — so a response missing it, or sending null, is malformed
@@ -875,33 +861,13 @@ func assertMalformedDescription(t *testing.T, err error, reqs *[]capturedTodolis
 	}
 	for _, r := range *reqs {
 		if r.method == "PUT" {
-			t.Fatal("a malformed description must never reach the full-replace PUT")
+			t.Fatal("a malformed description must never reach the PUT")
 		}
 	}
 }
 
-func TestTodolistsService_UpdateRefusesAnAbsentDescription(t *testing.T) {
-	fixture := loadTodolistsFixture(t, "get.json")
-	getBody := dropTodolistFixtureKey(t, fixture, "description")
-	svc, reqs := testTodolistsCaptureServer(t, getBody, fixture, nil)
-
-	_, err := svc.Update(context.Background(), 1069479519, &UpdateTodolistRequest{Name: "Renamed list"})
-
-	assertMalformedDescription(t, err, reqs)
-}
-
-func TestTodolistsService_UpdateRefusesANullDescription(t *testing.T) {
-	fixture := loadTodolistsFixture(t, "get.json")
-	getBody := patchTodolistFixture(t, fixture, map[string]any{"description": nil})
-	svc, reqs := testTodolistsCaptureServer(t, getBody, fixture, nil)
-
-	_, err := svc.Update(context.Background(), 1069479519, &UpdateTodolistRequest{Name: "Renamed list"})
-
-	assertMalformedDescription(t, err, reqs)
-}
-
-// The same via Edit, which is the path that hands the value to a closure: the
-// read must fail before the closure ever sees a description that was never sent.
+// Edit hands the read value to a closure: the read must fail before the
+// closure ever sees a description that was never sent.
 func TestTodolistsService_EditRefusesAnAbsentDescription(t *testing.T) {
 	fixture := loadTodolistsFixture(t, "get.json")
 	getBody := dropTodolistFixtureKey(t, fixture, "description")
@@ -931,13 +897,16 @@ func TestTodolistsService_EditRefusesANullDescription(t *testing.T) {
 
 // The case the refusals above must not swallow, and by far the common one: a
 // description-less list carries a present-and-empty description. It is a real
-// value, so it round-trips through the composite and reaches the PUT as "".
-func TestTodolistsService_UpdatePreservesAnEmptyDescription(t *testing.T) {
+// value, so Edit carries it through and the PUT sends it as "".
+func TestTodolistsService_EditPreservesAnEmptyDescription(t *testing.T) {
 	fixture := loadTodolistsFixture(t, "get.json")
 	getBody := patchTodolistFixture(t, fixture, map[string]any{"description": ""})
 	svc, reqs := testTodolistsCaptureServer(t, getBody, fixture, nil)
 
-	_, err := svc.Update(context.Background(), 1069479519, &UpdateTodolistRequest{Name: "Renamed list"})
+	_, err := svc.Edit(context.Background(), 1069479519, func(f *TodolistFields) error {
+		f.Name = "Renamed list"
+		return nil
+	})
 	if err != nil {
 		t.Fatalf("a present-and-empty description is a real value, not a malformed one: %v", err)
 	}
@@ -1118,9 +1087,9 @@ func TestTodolistsService_CreateVisibleToClients(t *testing.T) {
 	}
 }
 
-// track_todolist is a three-way choice, and it travels beside the list's full
-// state on every write path: nil never reaches the wire, and an explicit false
-// does. Reading it back is impossible, so a composite must not invent one.
+// track_todolist is a three-way choice on every write path: nil never reaches
+// the wire, and an explicit false does. Reading it back is impossible, so Edit
+// must not invent one.
 func TestTodolistsService_TrackTodolist(t *testing.T) {
 	fixture := loadTodolistsFixture(t, "get.json")
 	writes := map[string]func(svc *TodolistsService, track *bool) error{
@@ -1154,7 +1123,7 @@ func TestTodolistsService_TrackTodolist(t *testing.T) {
 			if sent != (track != nil) || (track != nil && got != *track) {
 				t.Errorf("%s: track_todolist sent=%v value=%v (body=%v)", name, sent, got, body)
 			}
-			if name != "replace" && body["description"] == nil {
+			if name == "edit" && body["description"] == nil {
 				t.Errorf("%s: the description was dropped beside track_todolist (body=%v)", name, body)
 			}
 		}

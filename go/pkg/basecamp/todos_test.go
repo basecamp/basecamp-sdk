@@ -1436,14 +1436,33 @@ func testTodosCaptureServer(t *testing.T, getBody, putBody []byte, hooks Hooks) 
 	return client.ForAccount("99999").Todos(), reqs
 }
 
-func TestTodosService_UpdateMergesUnsetFields(t *testing.T) {
-	fixture := loadTodosFixture(t, "get.json")
-	getBody := patchTodoFixture(t, fixture, map[string]any{
-		"description": "<div>existing description</div>",
-	})
-	svc, reqs := testTodosCaptureServer(t, getBody, fixture, nil)
+// assertOneTodoPUT asserts the call made exactly one request, a PUT to the
+// to-do, and that its body is exactly want (compared as canonical JSON).
+func assertOneTodoPUT(t *testing.T, reqs []capturedTodoRequest, want string) {
+	t.Helper()
+	if len(reqs) != 1 {
+		t.Fatalf("expected exactly one request (the PUT, no GET), got %d: %+v", len(reqs), reqs)
+	}
+	if reqs[0].method != "PUT" || reqs[0].path != "/99999/todos/1069479520.json" {
+		t.Fatalf("expected PUT /99999/todos/1069479520.json, got %s %s", reqs[0].method, reqs[0].path)
+	}
+	got, _ := json.Marshal(reqs[0].body)
+	var wantValue any
+	if err := json.Unmarshal([]byte(want), &wantValue); err != nil {
+		t.Fatalf("bad want %s: %v", want, err)
+	}
+	expected, _ := json.Marshal(wantValue)
+	if string(got) != string(expected) {
+		t.Errorf("expected PUT body %s, got %s", expected, got)
+	}
+}
 
-	// Content-only update: everything else must be carried over from the GET.
+func TestTodosService_UpdateSendsOnlyTheSetFields(t *testing.T) {
+	fixture := loadTodosFixture(t, "get.json")
+	svc, reqs := testTodosCaptureServer(t, fixture, fixture, nil)
+
+	// Content-only update: one PUT of the content alone. Basecamp keeps the
+	// description, dates and people the body leaves out.
 	todo, err := svc.Update(context.Background(), 1069479520, &UpdateTodoRequest{
 		Content: "new title",
 	})
@@ -1453,37 +1472,63 @@ func TestTodosService_UpdateMergesUnsetFields(t *testing.T) {
 	if todo.ID != 1069479520 {
 		t.Errorf("expected ID 1069479520, got %d", todo.ID)
 	}
+	assertOneTodoPUT(t, *reqs, `{"content":"new title"}`)
+}
 
-	if len(*reqs) != 2 {
-		t.Fatalf("expected 2 requests (GET then PUT), got %d", len(*reqs))
-	}
-	if (*reqs)[0].method != "GET" || (*reqs)[1].method != "PUT" {
-		t.Fatalf("expected GET then PUT, got %s then %s", (*reqs)[0].method, (*reqs)[1].method)
-	}
+func TestTodosService_UpdateSendsEveryFieldSet(t *testing.T) {
+	fixture := loadTodosFixture(t, "get.json")
+	svc, reqs := testTodosCaptureServer(t, fixture, fixture, nil)
 
-	body := (*reqs)[1].body
-	if body["content"] != "new title" {
-		t.Errorf("expected content 'new title', got %v", body["content"])
+	_, err := svc.Update(context.Background(), 1069479520, &UpdateTodoRequest{
+		Content:                 "c",
+		Description:             "<div>d</div>",
+		AssigneeIDs:             []int64{1, 2},
+		CompletionSubscriberIDs: []int64{3},
+		Notify:                  true,
+		DueOn:                   "2024-03-02",
+		StartsOn:                "2024-03-01",
+	})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
 	}
-	if body["description"] != "<div>existing description</div>" {
-		t.Errorf("expected preserved description, got %v", body["description"])
+	assertOneTodoPUT(t, *reqs, `{"assignee_ids":[1,2],"completion_subscriber_ids":[3],"content":"c","description":"<div>d</div>","due_on":"2024-03-02","notify":true,"starts_on":"2024-03-01"}`)
+}
+
+// A request that sets nothing is sent as it is: one PUT of an empty body.
+func TestTodosService_UpdateEmptyRequestSendsAnEmptyBody(t *testing.T) {
+	fixture := loadTodosFixture(t, "get.json")
+	svc, reqs := testTodosCaptureServer(t, fixture, fixture, nil)
+
+	if _, err := svc.Update(context.Background(), 1069479520, &UpdateTodoRequest{}); err != nil {
+		t.Fatalf("unexpected error: %v", err)
 	}
-	if body["due_on"] != "2022-12-01" {
-		t.Errorf("expected preserved due_on 2022-12-01, got %v", body["due_on"])
+	assertOneTodoPUT(t, *reqs, `{}`)
+}
+
+func TestTodosService_UpdateNilRequestIsUsageError(t *testing.T) {
+	fixture := loadTodosFixture(t, "get.json")
+	svc, reqs := testTodosCaptureServer(t, fixture, fixture, nil)
+
+	_, err := svc.Update(context.Background(), 1069479520, nil)
+	if usageErr, ok := errors.AsType[*Error](err); !ok || usageErr.Code != CodeUsage {
+		t.Fatalf("expected CodeUsage, got %T %v", err, err)
 	}
-	// Assignees from the GET are carried over as assignee_ids (Person → id).
-	ids, ok := body["assignee_ids"].([]any)
-	if !ok || len(ids) != 1 || ids[0].(json.Number).String() != "1049715920" {
-		t.Errorf("expected preserved assignee_ids [1049715920], got %v", body["assignee_ids"])
+	if len(*reqs) != 0 {
+		t.Fatalf("expected no requests, got %+v", *reqs)
 	}
-	// completion_subscribers is [] in the fixture — sent as an explicit empty list.
-	subs, ok := body["completion_subscriber_ids"].([]any)
-	if !ok || len(subs) != 0 {
-		t.Errorf("expected completion_subscriber_ids [], got %v", body["completion_subscriber_ids"])
-	}
-	// Notify was not requested — never carried from the GET, never sent.
-	if _, ok := body["notify"]; ok {
-		t.Errorf("expected notify to be omitted, got %v", body["notify"])
+}
+
+func TestTodosService_UpdateRefusesABadDateBeforeSending(t *testing.T) {
+	for _, req := range []*UpdateTodoRequest{{DueOn: "tomorrow"}, {StartsOn: "2024/03/01"}} {
+		fixture := loadTodosFixture(t, "get.json")
+		svc, reqs := testTodosCaptureServer(t, fixture, fixture, nil)
+		_, err := svc.Update(context.Background(), 1069479520, req)
+		if usageErr, ok := errors.AsType[*Error](err); !ok || usageErr.Code != CodeUsage {
+			t.Fatalf("%+v: expected CodeUsage, got %T %v", req, err, err)
+		}
+		if len(*reqs) != 0 {
+			t.Fatalf("%+v: expected no requests, got %+v", req, *reqs)
+		}
 	}
 }
 
@@ -1499,31 +1544,12 @@ func TestTodosService_UpdateClearsAssignees(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-
-	body := (*reqs)[len(*reqs)-1].body
-	ids, ok := body["assignee_ids"]
-	if !ok {
-		t.Fatal("expected assignee_ids to be present in request body, but it was omitted")
-	}
-	arr, ok := ids.([]any)
-	if !ok {
-		t.Fatalf("expected assignee_ids to be an array, got %T", ids)
-	}
-	if len(arr) != 0 {
-		t.Errorf("expected empty assignee_ids array, got %v", arr)
-	}
-	// Content was not passed — carried over from the GET, not dropped.
-	if body["content"] != "Program Leto locator  microcontroller unit" {
-		t.Errorf("expected preserved content, got %v", body["content"])
-	}
+	assertOneTodoPUT(t, *reqs, `{"assignee_ids":[]}`)
 }
 
 func TestTodosService_UpdateClearsCompletionSubscribers(t *testing.T) {
 	fixture := loadTodosFixture(t, "get.json")
-	getBody := patchTodoFixture(t, fixture, map[string]any{
-		"completion_subscribers": []map[string]any{{"id": 555, "name": "Sub"}},
-	})
-	svc, reqs := testTodosCaptureServer(t, getBody, fixture, nil)
+	svc, reqs := testTodosCaptureServer(t, fixture, fixture, nil)
 
 	// An empty non-nil slice means "clear all completion subscribers" — this must
 	// be sent to the API as completion_subscriber_ids:[], not omitted.
@@ -1533,19 +1559,7 @@ func TestTodosService_UpdateClearsCompletionSubscribers(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-
-	body := (*reqs)[len(*reqs)-1].body
-	ids, ok := body["completion_subscriber_ids"]
-	if !ok {
-		t.Fatal("expected completion_subscriber_ids to be present in request body, but it was omitted")
-	}
-	arr, ok := ids.([]any)
-	if !ok {
-		t.Fatalf("expected completion_subscriber_ids to be an array, got %T", ids)
-	}
-	if len(arr) != 0 {
-		t.Errorf("expected empty completion_subscriber_ids array, got %v", arr)
-	}
+	assertOneTodoPUT(t, *reqs, `{"completion_subscriber_ids":[]}`)
 }
 
 func TestTodosService_UpdateNotifyOnlyWhenTrue(t *testing.T) {
@@ -1559,14 +1573,10 @@ func TestTodosService_UpdateNotifyOnlyWhenTrue(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-
-	body := (*reqs)[len(*reqs)-1].body
-	if body["notify"] != true {
-		t.Errorf("expected notify true in body, got %v", body["notify"])
-	}
+	assertOneTodoPUT(t, *reqs, `{"content":"notify them","notify":true}`)
 }
 
-func TestTodosService_UpdateHooksObserveGetAndReplace(t *testing.T) {
+func TestTodosService_UpdateHooksObserveOneReplace(t *testing.T) {
 	fixture := loadTodosFixture(t, "get.json")
 	recorder := &recordingHooks{}
 	svc, _ := testTodosCaptureServer(t, fixture, fixture, recorder)
@@ -1580,11 +1590,11 @@ func TestTodosService_UpdateHooksObserveGetAndReplace(t *testing.T) {
 	for _, op := range recorder.opStartCalls {
 		ops = append(ops, op.Service+"."+op.Operation)
 	}
-	if len(ops) != 2 || ops[0] != "Todos.Get" || ops[1] != "Todos.Replace" {
-		t.Errorf("expected operations [Todos.Get Todos.Replace], got %v", ops)
+	if len(ops) != 1 || ops[0] != "Todos.Replace" {
+		t.Errorf("expected operations [Todos.Replace], got %v", ops)
 	}
-	if len(recorder.opEndCalls) != 2 {
-		t.Errorf("expected 2 OnOperationEnd calls, got %d", len(recorder.opEndCalls))
+	if len(recorder.opEndCalls) != 1 {
+		t.Errorf("expected 1 OnOperationEnd call, got %d", len(recorder.opEndCalls))
 	}
 }
 
@@ -1903,6 +1913,16 @@ func putBody(t *testing.T, reqs []capturedTodoRequest) map[string]any {
 	return reqs[1].body
 }
 
+// onlyPutBody is the body of the one request an Update makes, which must be a
+// PUT with no read before it.
+func onlyPutBody(t *testing.T, reqs []capturedTodoRequest) map[string]any {
+	t.Helper()
+	if len(reqs) != 1 || reqs[0].method != "PUT" {
+		t.Fatalf("expected one PUT, got %+v", reqs)
+	}
+	return reqs[0].body
+}
+
 func TestTodosService_UpdateSendsRepetitionScheduleOnlyWhenSet(t *testing.T) {
 	// The fixture's to-do repeats, so a leaked read shape would show.
 	fixture := loadTodosFixture(t, "get.json")
@@ -1912,7 +1932,7 @@ func TestTodosService_UpdateSendsRepetitionScheduleOnlyWhenSet(t *testing.T) {
 		if _, err := svc.Update(context.Background(), 1069479520, &UpdateTodoRequest{Content: "x"}); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
-		body := putBody(t, *reqs)
+		body := onlyPutBody(t, *reqs)
 		for _, key := range []string{"repetition_schedule_attributes", "repetition_schedule"} {
 			if _, ok := body[key]; ok {
 				t.Errorf("expected %s omitted, got %v", key, body[key])
@@ -1932,7 +1952,7 @@ func TestTodosService_UpdateSendsRepetitionScheduleOnlyWhenSet(t *testing.T) {
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
-		body := putBody(t, *reqs)
+		body := onlyPutBody(t, *reqs)
 		want := `{"repeats_until":"2024-06-30","schedule":{"frequency":"custom_week","week_interval":2}}`
 		if got := todoRepetitionBodyJSON(t, body); got != want {
 			t.Errorf("repetition_schedule_attributes = %s, want %s", got, want)
@@ -1950,7 +1970,7 @@ func TestTodosService_UpdateSendsRepetitionScheduleOnlyWhenSet(t *testing.T) {
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
-		body := putBody(t, *reqs)
+		body := onlyPutBody(t, *reqs)
 		want := `{"schedule":{"frequency":""}}`
 		if got := todoRepetitionBodyJSON(t, body); got != want {
 			t.Errorf("repetition_schedule_attributes = %s, want %s", got, want)
@@ -2044,31 +2064,15 @@ func TestTodosService_ReplaceAndCreateSendRepetitionSchedule(t *testing.T) {
 	}
 }
 
-func TestTodosService_UpdateSettlesDates(t *testing.T) {
+// Update leaves the dates to Basecamp: it sends a start date alone, and
+// Basecamp fills an empty due date from it. No read, no client-side settling.
+func TestTodosService_UpdateSendsAStartDateAlone(t *testing.T) {
 	fixture := loadTodosFixture(t, "get.json")
-
-	t.Run("a start date on an undated to-do becomes its due date too", func(t *testing.T) {
-		undated := patchTodoFixture(t, fixture, map[string]any{"due_on": nil, "starts_on": nil})
-		svc, reqs := testTodosCaptureServer(t, undated, fixture, nil)
-		if _, err := svc.Update(context.Background(), 1069479520, &UpdateTodoRequest{StartsOn: "2024-02-01"}); err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
-		body := putBody(t, *reqs)
-		if body["starts_on"] != "2024-02-01" || body["due_on"] != "2024-02-01" {
-			t.Errorf("expected starts_on and due_on 2024-02-01, got %v and %v", body["starts_on"], body["due_on"])
-		}
-	})
-
-	t.Run("a start date on a dated to-do keeps its due date", func(t *testing.T) {
-		svc, reqs := testTodosCaptureServer(t, fixture, fixture, nil)
-		if _, err := svc.Update(context.Background(), 1069479520, &UpdateTodoRequest{StartsOn: "2022-11-20"}); err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
-		body := putBody(t, *reqs)
-		if body["starts_on"] != "2022-11-20" || body["due_on"] != "2022-12-01" {
-			t.Errorf("expected starts_on 2022-11-20 and due_on 2022-12-01, got %v and %v", body["starts_on"], body["due_on"])
-		}
-	})
+	svc, reqs := testTodosCaptureServer(t, fixture, fixture, nil)
+	if _, err := svc.Update(context.Background(), 1069479520, &UpdateTodoRequest{StartsOn: "2024-02-01"}); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	assertOneTodoPUT(t, *reqs, `{"starts_on":"2024-02-01"}`)
 }
 
 func TestTodosService_EditSettlesDates(t *testing.T) {

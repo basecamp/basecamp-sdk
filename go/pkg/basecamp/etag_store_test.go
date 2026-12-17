@@ -173,7 +173,7 @@ func TestETagStore_EvictsOnAuthAndGoneStatuses(t *testing.T) {
 	}
 }
 
-// SPEC §18 rule 7: a merge-safe composite's read sends the SDK's no-cache,
+// SPEC §18 rule 7: the read an Edit composite makes sends the SDK's no-cache,
 // which is not a caller header: it revalidates through the store and
 // refreshes the entry. A caller's own header still steps the store aside.
 func TestETagStore_MergeReadRevalidatesThroughTheStore(t *testing.T) {
@@ -185,7 +185,7 @@ func TestETagStore_MergeReadRevalidatesThroughTheStore(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.etag.Store(`"v2"`)
-	if _, err := a.Todos().Update(ctx, 7, &UpdateTodoRequest{Content: "new"}); err != nil {
+	if _, err := a.Todos().Edit(ctx, 7, func(f *TodoFields) error { f.Content = "new"; return nil }); err != nil {
 		t.Fatal(err)
 	}
 	s.mu.Lock()
@@ -203,7 +203,7 @@ func TestETagStore_MergeReadRevalidatesThroughTheStore(t *testing.T) {
 
 	// A caller header on the composite: its read steps the store aside.
 	callerCtx := WithRequestOptions(ctx, RequestOptions{Header: http.Header{"Accept-Language": {"fr"}}})
-	if _, err := a.Todos().Update(callerCtx, 7, &UpdateTodoRequest{Content: "newer"}); err != nil {
+	if _, err := a.Todos().Edit(callerCtx, 7, func(f *TodoFields) error { f.Content = "newer"; return nil }); err != nil {
 		t.Fatal(err)
 	}
 	s.mu.Lock()
