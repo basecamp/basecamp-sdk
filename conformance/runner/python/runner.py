@@ -477,6 +477,7 @@ REQUEST_OPTIONS_OPERATIONS = frozenset(
         "CreateProject",
         "TrashProject",
         "UpdateTodo",
+        "EditTodo",
         "UploadDirectUpload",
         # Link siblings (SPEC section 24) take request options like every generated operation.
         "GetBookmarkByLink",
@@ -1450,8 +1451,8 @@ class OperationMapper:
                     **{k: body[k] for k in _TODO_WRITE_FIELDS if k in body},
                 )
             case "UpdateTodolist":
-                # Synthetic scenario key (not a wire op): the merge-safe
-                # composite, GET then PUT of the full {name, description}.
+                # Synthetic scenario key (not a wire op): the update
+                # composite, one PUT of the fields the fixture sets.
                 return self._account.todolists.update(
                     id=path_params["id"],
                     **{k: body[k] for k in _TODOLIST_WRITE_FIELDS if k in body},
@@ -1465,19 +1466,17 @@ class OperationMapper:
                     **{k: body[k] for k in _SCHEDULE_ENTRY_CREATE_FIELDS if k in body},
                 )
             case "ReplaceScheduleEntry":
-                # The raw single PUT, no read-before-write. Presence-bearing:
-                # only keys the fixture carries are passed, so an unaddressed
-                # carve-out (participant_ids, url, highlighted) stays off the
-                # wire and BC3 preserves it, while an explicit [] / "" / false
-                # survives _compact and clears.
+                # The raw single PUT, no read-before-write. Only keys the
+                # fixture carries are passed: the replace sends an explicit
+                # clear for an unset summary, description or all_day, while an
+                # unset participant_ids, url or highlighted stays off the wire.
                 return self._account.schedules.replace_entry(
                     entry_id=path_params["entryId"],
                     **{k: body[k] for k in _SCHEDULE_ENTRY_WRITE_FIELDS if k in body},
                 )
             case "UpdateScheduleEntry":
-                # Synthetic scenario key (not a wire op): the merge-safe
-                # composite, GET then PUT of the full state, with only the
-                # addressed carve-outs merged in.
+                # Synthetic scenario key (not a wire op): the update
+                # composite, one PUT of the fields the fixture sets.
                 return self._account.schedules.update_entry(
                     entry_id=path_params["entryId"],
                     **{k: body[k] for k in _SCHEDULE_ENTRY_WRITE_FIELDS if k in body},
@@ -1485,8 +1484,8 @@ class OperationMapper:
             case "EditScheduleEntry":
                 # Synthetic scenario key (not a wire op): drive the edit
                 # context manager, assigning each fixture requestBody key
-                # onto the same-named attribute. Assignment is what marks a
-                # carve-out dirty, so absence stays absence.
+                # onto the same-named attribute. Assignment is what puts a
+                # field on the wire, so absence stays absence.
                 with self._account.schedules.edit_entry(entry_id=path_params["entryId"]) as entry:
                     for key in _SCHEDULE_ENTRY_WRITE_FIELDS:
                         if key in body:
@@ -1498,7 +1497,7 @@ class OperationMapper:
                     **{k: body[k] for k in _CARD_WRITE_FIELDS if k in body},
                 )
             case "UpdateCard":
-                # Merge-safe composite: GET then PUT, resending the fetched due_on.
+                # The update composite: one PUT of the fields the fixture sets.
                 return self._account.cards.update(
                     card_id=path_params["cardId"],
                     **{k: body[k] for k in _CARD_WRITE_FIELDS if k in body},
@@ -1512,8 +1511,9 @@ class OperationMapper:
             case "EditTodo":
                 # Synthetic scenario key (not a wire op): drive the edit
                 # context manager, assigning each fixture requestBody key
-                # onto the same-named attribute.
-                with self._account.todos.edit(todo_id=path_params["todoId"]) as t:
+                # onto the same-named attribute. An empty requestBody assigns
+                # nothing, so no PUT is sent and the result is the read.
+                with self._account.todos.edit(todo_id=path_params["todoId"], request_options=ro) as t:
                     for key in _TODO_WRITE_FIELDS:
                         if key in body:
                             setattr(t, key, body[key])
@@ -1535,14 +1535,14 @@ class OperationMapper:
             case "ReplaceTodolist":
                 # The raw single PUT, no read-before-write. Scenario key only:
                 # the wire op is UpdateTodolistOrGroup, renamed to `replace`
-                # so the plain `update` can be the merge-safe composite.
+                # so the plain `update` can be the one-PUT composite.
                 return self._account.todolists.replace(
                     id=path_params["id"],
                     **{k: body[k] for k in _TODOLIST_WRITE_FIELDS if k in body},
                 )
             case "UpdateDocument":
-                # Synthetic scenario key (not a wire op): the merge-safe
-                # composite, GET then PUT of the full {title, content}.
+                # Synthetic scenario key (not a wire op): the update
+                # composite, one PUT of the fields the fixture sets.
                 return self._account.documents.update(
                     document_id=path_params["documentId"],
                     **{k: body[k] for k in _DOCUMENT_WRITE_FIELDS if k in body},
@@ -1557,8 +1557,8 @@ class OperationMapper:
                             setattr(doc, key, body[key])
                 return doc.result
             case "UpdateCloudFile":
-                # Full replace: only the fixture's keys are passed, and the
-                # generated update sends an unset title or description as "".
+                # Only the fixture's keys are passed; an unset title or
+                # description stays off the wire.
                 return self._account.cloud_files.update_cloud_file(
                     cloud_file_id=path_params["cloudFileId"],
                     **{k: body[k] for k in ("url", "service", "title", "description") if k in body},
@@ -1569,8 +1569,8 @@ class OperationMapper:
                     **{k: body[k] for k in ("url", "document_type", "title", "description") if k in body},
                 )
             case "ReplaceDocument":
-                # The raw single PUT, no read-before-write: an omitted field is
-                # omitted on the wire and the server clears it.
+                # The raw single PUT, no read-before-write: the replace sends
+                # an unset title or content as "".
                 return self._account.documents.replace(
                     document_id=path_params["documentId"],
                     **{k: body[k] for k in _DOCUMENT_WRITE_FIELDS if k in body},

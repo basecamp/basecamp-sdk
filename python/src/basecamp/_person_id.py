@@ -2,13 +2,12 @@
 
 BC3 serializes person ids as JSON strings in some responses and as JSON numbers
 in others, and it spells the system actors -- ``LocalPerson``, whose id is
-``"basecamp"`` or ``"campfire"`` -- in the same string field. Three places in
+``"basecamp"`` or ``"campfire"`` -- in the same string field. Two places in
 this SDK have to turn that string into a number: the pre-decode normalizer that
-every response body walks (``generated/services/_base.py`` and its async twin),
-the flexible id reader in the recording-summary decode
-(``services/_campfire_index.py``), and the merge-safe composites' id-list guard
-(``services/_merge_safe.py``). The rule lives HERE so they cannot drift apart;
-the first two had two copies of it, and the copies disagreed.
+every response body walks (``generated/services/_base.py`` and its async twin)
+and the flexible id reader in the recording-summary decode
+(``services/_campfire_index.py``). The rule lives HERE so they cannot drift
+apart; they had two copies of it, and the copies disagreed.
 
 So does the WALK that finds those objects (:func:`normalize_person_ids`), for the
 same reason: the sync and async base services had a copy each, and which people a
@@ -140,10 +139,9 @@ def coerce_person_id(obj: MutableMapping[str, Any]) -> None:
     * a syntax error is the non-numeric system-actor sentinel: id ``0`` with the
       original string preserved as ``system_label`` (``:66-67``);
     * a range error leaves the string UNTOUCHED (``:63``) so the reader refuses
-      it. The readers that do refuse it are the ones with a Go struct behind
-      them: ``services/_campfire_index._decoded_flexible_int64`` raises
-      "overflows int64", and ``services/_merge_safe`` refuses a RANGE
-      refusal as not a person id. Coercing it here instead -- which ``int()``
+      it. The reader that does refuse it is the one with a Go struct behind
+      it: ``services/_campfire_index._decoded_flexible_int64`` raises
+      "overflows int64". Coercing it here instead -- which ``int()``
       was doing -- hands back a Python arbitrary-precision int for a value that
       does not fit the wire's ``int64``, and every reader downstream then
       believes it.

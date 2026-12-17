@@ -1,22 +1,14 @@
-"""Documents service with merge-safe ``update`` and read-modify-write ``edit``.
+"""Documents service with a one-PUT ``update`` and an ``edit`` that writes what it assigns.
 
-``PUT /{accountId}/documents/{documentId}`` is a full replace: BC3's
-``DocumentsController#update`` builds a brand-new ``Document`` from only the
-permitted params and swaps the recordable wholesale, so a sparse PUT that
-omits ``content`` erases it. Omitting ``title`` erases that too — the document
-then reads back as ``"Untitled"``, because ``Document#title`` falls back when
-blank. Neither attribute is presence-validated, so **neither omission is a
-422**; both are a ``200`` that quietly clears. What BC3 does require is the
-wrapping ``document`` object, so a body naming neither field is a ``400``.
+Basecamp keeps every field a document update leaves out (bc3#15113): an
+omitted field is unchanged, and ``""`` clears it. So ``update`` is one PUT of
+exactly the fields its caller set, and ``edit`` is a GET and then a PUT of the
+fields its ``with`` block assigned. ``replace`` still writes the whole writable
+state (``title`` and ``content``), sending ``""`` for an unset one. A cleared
+title reads back as ``"Untitled"``.
 
-Both composites compose the public ``get`` and ``replace`` methods, so hooks
-observe the two wire operations (``get`` then ``replace``), not a synthetic
-composite.
-
-Neither is atomic: there is no conditional-update signal on this endpoint,
-so a concurrent write between the GET and PUT is overwritten — last write
-wins for the whole representation. The window is one round-trip. Use
-``replace`` to overwrite deliberately.
+Both write through the generated ``_replace_partial``, so hooks observe the
+``replace`` operation (``edit`` adds ``get`` before it).
 """
 
 from __future__ import annotations
@@ -28,96 +20,48 @@ from basecamp.generated.services.documents import (
 )
 from basecamp.generated.services.documents import DocumentsService as _GeneratedDocumentsService
 from basecamp.request_options import RequestOptions
-from basecamp.services._merge_safe import (
-    require_mapping,
-    required_writable_string,
-    revalidating,
-    writable_string,
-)
-
-_ESCAPE = "replace()"
+from basecamp.services._edit import TrackedEdit, as_record, revalidating, sends_anything
 
 
-def _fields_from_document(document: dict[str, Any]) -> dict[str, Any]:
-    """Derive a document's full writable state from a GET response.
+class _DocumentEditBase(TrackedEdit):
+    """The edit object a :meth:`DocumentsService.edit` block changes.
 
-    Every value here is resent in the full-replace PUT, so every value is
-    validated before it is read. A plain ``or ""`` would coerce each falsey
-    non-string (``False``, ``0``, ``[]``, ``{}``) to ``""`` — erasing the field
-    on a call that never mentioned it — and pass ``42``/``True`` straight
-    through to be written verbatim. Python has no typed decoder between the GET
-    and this read (``get`` returns ``dict[str, Any]``), so the check is
-    explicit work here rather than something the layer below already did. See
-    :mod:`basecamp.services._merge_safe` and #576.
-
-    The two writable fields read differently because the spec models them
-    differently: ``title`` is ``@required``, so absent or null is malformed;
-    ``content`` is optional, so absent or null is a genuinely empty body.
+    It starts with the document's ``title`` and ``content`` from the read. The
+    PUT sends only the fields the block assigns, even when it assigns the value
+    already there. Clear a field by assigning ``""``. Assigning ``None`` sends
+    nothing for that field.
     """
-    body = require_mapping(document, record="Document", operation="GetDocument", escape=_ESCAPE)
-    return {
-        "title": required_writable_string(body, "title", record="Document", escape=_ESCAPE),
-        "content": writable_string(body, "content", record="Document", escape=_ESCAPE),
-    }
 
-
-def _replace_kwargs(fields: dict[str, Any]) -> dict[str, Any]:
-    """Serialize full writable state for the replace transport.
-
-    Both fields are always sent, empties included: on a full-replace endpoint
-    ``""`` is how a clear is expressed — never JSON null (SPEC section 18 body
-    compaction), and never by omission, which would leave the field to the
-    server's own clear-by-default and read as an accident rather than an
-    intent.
-    """
-    return {"title": fields["title"], "content": fields["content"]}
-
-
-class _DocumentEditBase:
-    """Shared writable state for :class:`DocumentEdit` / :class:`AsyncDocumentEdit`.
-
-    Inside the ``with`` block the edit object exposes the document's full
-    writable state: ``title`` and ``content``. Clearing a field means setting
-    it empty (``""``) — an untouched field keeps its current value.
-    """
+    _FIELDS = ("title", "content")
 
     title: str
     content: str
 
-    def __init__(self, document_id: int) -> None:
+    def __init__(self, document_id: int, request_options: RequestOptions | None) -> None:
+        super().__init__()
         self._document_id = document_id
-        self._result: dict[str, Any] | None = None
-        self._completed = False
+        self._request_options = request_options
+        self._read: Any = None
 
-    def _load(self, document: dict[str, Any]) -> None:
-        for key, value in _fields_from_document(document).items():
-            setattr(self, key, value)
-
-    def _fields(self) -> dict[str, Any]:
-        return {"title": self.title, "content": self.content}
-
-    @property
-    def result(self) -> dict[str, Any]:
-        """The updated document, available after the ``with`` block exits cleanly."""
-        if not self._completed or self._result is None:
-            raise RuntimeError("edit has not completed")
-        return self._result
+    def _load(self, document: object) -> None:
+        self._read = document
+        record = as_record(document)
+        self._seed({"title": record.get("title") or "", "content": record.get("content") or ""})
 
 
 class DocumentEdit(_DocumentEditBase):
-    """Read-modify-write context manager returned by :meth:`DocumentsService.edit`.
+    """Context manager returned by :meth:`DocumentsService.edit`.
 
-    Entering the block GETs the current document; exiting cleanly PUTs the
-    whole representation back. If the block raises, the edit aborts and
+    Entering the block GETs the document. Exiting cleanly PUTs the fields the
+    block assigned, or nothing if it assigned none. If the block raises,
     nothing is written.
     """
 
     def __init__(
         self, service: DocumentsService, document_id: int, request_options: RequestOptions | None = None
     ) -> None:
-        super().__init__(document_id)
+        super().__init__(document_id, request_options)
         self._service = service
-        self._request_options = request_options
 
     def __enter__(self) -> DocumentEdit:
         self._load(
@@ -127,10 +71,14 @@ class DocumentEdit(_DocumentEditBase):
 
     def __exit__(self, exc_type: object, exc: object, tb: object) -> None:
         if exc_type is None:
-            self._result = self._service.replace(
-                document_id=self._document_id, request_options=self._request_options, **_replace_kwargs(self._fields())
+            body = self._assigned_fields()
+            self._finish(
+                self._service._replace_partial(
+                    document_id=self._document_id, request_options=self._request_options, **body
+                )
+                if sends_anything(body)
+                else self._read
             )
-            self._completed = True
 
 
 class AsyncDocumentEdit(_DocumentEditBase):
@@ -139,9 +87,8 @@ class AsyncDocumentEdit(_DocumentEditBase):
     def __init__(
         self, service: AsyncDocumentsService, document_id: int, request_options: RequestOptions | None = None
     ) -> None:
-        super().__init__(document_id)
+        super().__init__(document_id, request_options)
         self._service = service
-        self._request_options = request_options
 
     async def __aenter__(self) -> AsyncDocumentEdit:
         self._load(
@@ -151,22 +98,19 @@ class AsyncDocumentEdit(_DocumentEditBase):
 
     async def __aexit__(self, exc_type: object, exc: object, tb: object) -> None:
         if exc_type is None:
-            self._result = await self._service.replace(
-                document_id=self._document_id, request_options=self._request_options, **_replace_kwargs(self._fields())
+            body = self._assigned_fields()
+            self._finish(
+                await self._service._replace_partial(
+                    document_id=self._document_id, request_options=self._request_options, **body
+                )
+                if sends_anything(body)
+                else self._read
             )
-            self._completed = True
-
-
-def _overlay(fields: dict[str, Any], **updates: Any) -> dict[str, Any]:
-    for key, value in updates.items():
-        if value is not None:
-            fields[key] = value
-    return fields
 
 
 class DocumentsService(_GeneratedDocumentsService):
-    """Documents service with merge-safe ``update`` and ``edit`` on top of the
-    generated surface (``get``, ``replace``, ...)."""
+    """Documents service with ``update`` and ``edit`` on top of the generated
+    surface (``get``, ``replace``, ...)."""
 
     def update(
         self,
@@ -176,48 +120,36 @@ class DocumentsService(_GeneratedDocumentsService):
         content: str | None = None,
         request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
-        """Set the given fields on a document and preserve everything else.
+        """Set the given fields on a document, in one PUT.
 
-        GETs the current document, overlays the explicitly-passed keyword
-        arguments, and PUTs the full representation back. An omitted
-        (``None``) field is untouched, guaranteed; an explicitly-passed
-        ``""`` clears.
-
-        Not atomic: a concurrent write between the GET and PUT is
-        overwritten (last write wins for the whole representation; the
-        window is one round-trip). Use :meth:`replace` to overwrite
-        deliberately.
+        Only the arguments you pass are sent. A field left as ``None`` stays
+        off the wire, and Basecamp keeps it as it is; ``""`` clears it. Use
+        :meth:`replace` to write the whole document.
         """
-        fields = _overlay(
-            _fields_from_document(self.get(document_id=document_id, request_options=revalidating(request_options))),
-            title=title,
-            content=content,
+        return self._replace_partial(
+            document_id=document_id, title=title, content=content, request_options=request_options
         )
-        return self.replace(document_id=document_id, request_options=request_options, **_replace_kwargs(fields))
 
     def edit(self, *, document_id: int, request_options: RequestOptions | None = None) -> DocumentEdit:
-        """Open a read-modify-write edit of a document, as a context manager.
+        """Read a document, change it in a ``with`` block, and write what the block assigned.
 
-        Entering the ``with`` block GETs the current document and exposes its
-        full writable state; exiting cleanly PUTs the whole representation
-        back. Clearing a field means setting it empty (``""``). If the block
-        raises, nothing is written. The updated document is available as
-        ``.result`` after the block::
+        Entering the block GETs the document and exposes ``title`` and
+        ``content``. Exiting cleanly PUTs only the fields the block assigned
+        (assigning a field its current value still sends it); a block that
+        assigns nothing sends no PUT. If the block raises, nothing is written.
+        ``.result`` holds the written document, or the read when nothing was
+        sent::
 
             with client.documents.edit(document_id=123) as d:
                 d.title = f"🚨 {d.title}"
-                d.content = ""  # clearing = setting empty on a full object
+                d.content = ""  # clears the body
             updated = d.result
-
-        Not atomic: a concurrent write between the GET and PUT is
-        overwritten (last write wins for the whole representation; the
-        window is one round-trip).
         """
         return DocumentEdit(self, document_id, request_options)
 
 
 class AsyncDocumentsService(_GeneratedAsyncDocumentsService):
-    """Async documents service with merge-safe ``update`` and ``edit``."""
+    """Async documents service with ``update`` and ``edit``."""
 
     async def update(
         self,
@@ -228,14 +160,9 @@ class AsyncDocumentsService(_GeneratedAsyncDocumentsService):
         request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Async twin of :meth:`DocumentsService.update`."""
-        fields = _overlay(
-            _fields_from_document(
-                await self.get(document_id=document_id, request_options=revalidating(request_options))
-            ),
-            title=title,
-            content=content,
+        return await self._replace_partial(
+            document_id=document_id, title=title, content=content, request_options=request_options
         )
-        return await self.replace(document_id=document_id, request_options=request_options, **_replace_kwargs(fields))
 
     def edit(self, *, document_id: int, request_options: RequestOptions | None = None) -> AsyncDocumentEdit:
         """Async twin of :meth:`DocumentsService.edit`, for ``async with``::

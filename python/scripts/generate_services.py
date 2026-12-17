@@ -153,9 +153,9 @@ METHOD_NAME_OVERRIDES = {
     "GetFiling": "get_filing",
     "GetMyProfile": "my_profile",
     "GetTodolistOrGroup": "get",
-    # The plain `update` name belongs to the merge-safe composite; the raw
-    # single-PUT path keeps a name that says what it does. BC3 rebuilds the
-    # todolist from the permitted params, so omission clears. See #374.
+    # The plain `update` name belongs to the composite, one PUT of the fields its
+    # caller set; the generated method is the replace, which sends an explicit
+    # clear for each unset clearable field. See #374.
     "UpdateTodolistOrGroup": "replace",
     "SetCardColumnColor": "set_color",
     "EnableCardColumnOnHold": "enable_on_hold",
@@ -260,8 +260,8 @@ METHOD_NAME_OVERRIDES = {
     "GetSchedule": "get",
     "UpdateScheduleSettings": "update_settings",
     "GetScheduleEntry": "get_entry",
-    # The plain `update_entry` name belongs to the merge-safe composite; the raw
-    # single-PUT path keeps a name that says what it does. Without the override
+    # The plain `update_entry` name belongs to the one-PUT composite; the replace
+    # keeps a name that says what it does. Without the override
     # the algorithm yields a bare `replace` (scheduleentry is a SIMPLE_RESOURCE),
     # which reads as "replace the schedule". See #547.
     "ReplaceScheduleEntry": "replace_entry",
@@ -459,7 +459,7 @@ def parse_explicit_clears(operation_id: str, operation: dict, body_params: list[
     reads its source as the caller passed it, before that source's own fill.
 
     Anything the generator can't spell, or a member that must never be filled (a
-    required member, a `preservedOnOmission` carve-out), fails generation, named.
+    required member), fails generation, named.
     """
     semantics = operation.get(WRITE_SEMANTICS_EXTENSION) or {}
     clears = semantics.get("explicitClears") or []
@@ -469,7 +469,6 @@ def parse_explicit_clears(operation_id: str, operation: dict, body_params: list[
             raise ValueError(f"{operation_id}: explicitClearDefaults without explicitClears")
         return []
     by_name = {b["name"]: b for b in body_params}
-    preserved = set(semantics.get("preservedOnOmission") or [])
     fills: list[dict] = []
     for name in clears:
         member = by_name.get(name)
@@ -480,10 +479,6 @@ def parse_explicit_clears(operation_id: str, operation: dict, body_params: list[
         if member["required"]:
             raise ValueError(
                 f"{operation_id}: explicitClears names {name!r}, a required member, which is never filled"
-            )
-        if name in preserved:
-            raise ValueError(
-                f"{operation_id}: explicitClears names {name!r}, a preservedOnOmission carve-out, which is never filled"
             )
         literal = CLEAR_LITERALS.get(member["schema_type"])
         if literal is None:
@@ -755,6 +750,20 @@ def check_link_sibling_names(service: dict) -> None:
                     f"{service['name']}Service"
                 )
             names.append(sibling)
+
+
+def check_partial_sibling_names(service: dict) -> None:
+    """Refuse a partial sibling whose name another method of the service already has."""
+    names = {op["method_name"] for op in service["operations"]}
+    for op in service["operations"]:
+        if op.get("explicit_clears"):
+            sibling = partial_sibling_name(op)
+            if sibling in names:
+                raise ValueError(
+                    f"partial sibling {sibling!r} of {op['operation_id']} collides with another method of "
+                    f"{service['name']}Service"
+                )
+            names.add(sibling)
 
 
 def link_sibling_params(op: dict) -> list[dict]:
@@ -1342,17 +1351,84 @@ def explicit_clear_lines(op: dict) -> list[str]:
     return lines
 
 
+def partial_sibling_name(op: dict) -> str:
+    """`replace` -> `_replace_partial`: the non-public sibling of a replace."""
+    return f"_{op['method_name']}_partial"
+
+
+def partial_sibling_op(op: dict) -> dict:
+    """The operation as its partial sibling sends it: no explicit clears, and every
+    body member optional, so a member the replace requires can be left out.
+
+    The method name is kept, so the sibling reports the replace's hook identity.
+    """
+    return {
+        **op,
+        "explicit_clears": [],
+        "body_params": [{**b, "required": False} for b in op["body_params"]],
+    }
+
+
+def partial_delegation_lines(op: dict, *, is_async: bool) -> list[str]:
+    """The replace's last step: hand the filled members to its partial sibling."""
+    if op["query_params"] or op["has_binary_body"] or op.get("has_multipart_body") or op.get("link_action"):
+        raise ValueError(
+            f"{op['operation_id']}: explicitClears on an operation with query parameters, a raw or multipart "
+            "body, or a link sibling is not generated"
+        )
+    args = [f"{p['python_name']}={p['python_name']}" for p in op["path_params"]]
+    args += [f"{b['python_name']}={b['python_name']}" for b in op["body_params"]]
+    args.append("request_options=request_options")
+    ret = "" if op["returns_void"] else "return "
+    lines = [f"        {ret}{_await(is_async)}self.{partial_sibling_name(op)}("]
+    lines.extend(f"            {arg}," for arg in args)
+    lines.append("        )")
+    return lines
+
+
+def partial_sibling_lines(op: dict, service_name: str, *, is_async: bool) -> list[str]:
+    """The non-public sibling of a replace that declares `explicitClears`.
+
+    It sends exactly the members it is given: no clear is filled and no member is
+    required, so a member left unset stays off the wire and Basecamp keeps it
+    (bc3#15113). The update and edit composites write through it; the public
+    replace fills its clears and then delegates to it.
+    """
+    partial = partial_sibling_op(op)
+    params = build_params(partial)
+    sig_fragments = [p["sig"] for p in params] + [REQUEST_OPTIONS_PARAM]
+    sig_params = ", ".join(["self", f"*, {', '.join(sig_fragments)}"])
+    prefix = "async def" if is_async else "def"
+    lines = ["", f"    {prefix} {partial_sibling_name(op)}({sig_params}) -> {return_type(op)}:"]
+    lines.append(f'        """Send exactly the members given, as {op["method_name"]} does after its clears.')
+    lines.append("")
+    lines.append("        Not public API. No member is filled with a clear and none is required, so")
+    lines.append("        an unset member stays off the wire and Basecamp keeps it (bc3#15113). The")
+    lines.append("        SDK's update and edit composites send their one PUT through this. Reports")
+    lines.append(f"        the same hook identity and operation as {op['method_name']}.")
+    lines.append('        """')
+    lines.extend(generate_method_body(partial, service_name, is_async=is_async))
+    return lines
+
+
 def generate_method_body(op: dict, service_name: str, *, is_async: bool, path_expr: str | None = None) -> list[str]:
     """Generate the method body lines (no signature, no def).
 
     `path_expr` replaces the path built from the operation's route: a link
-    sibling passes the validated link's URL.
+    sibling passes the validated link's URL. A replace that declares
+    `explicitClears` fills them and then delegates to its partial sibling, which
+    holds the request.
     """
     lines: list[str] = []
     for name in refused_when_none(op):
         lines.append(f"        if {name} is None:")
         lines.append(f'            raise UsageError("{name} is required")')
     lines.extend(explicit_clear_lines(op))
+    if op.get("explicit_clears"):
+        if path_expr is not None:
+            raise ValueError(f"{op['operation_id']}: explicitClears on a link sibling is not generated")
+        lines.extend(partial_delegation_lines(op, is_async=is_async))
+        return lines
     info_kwargs = build_info_kwargs(op, service_name)
     if path_expr is None:
         path_expr = build_path_expr(op)
@@ -1475,6 +1551,7 @@ def generate_service_file(service: dict) -> str:
     sync_class = f"{name}Service"
     async_class = f"Async{name}Service"
     check_link_sibling_names(service)
+    check_partial_sibling_names(service)
 
     lines = [
         SERVICE_MODULE_MARKER,
@@ -1516,6 +1593,8 @@ def generate_service_file(service: dict) -> str:
         lines.extend(method_docstring(op, params))
         body = generate_method_body(op, name, is_async=False)
         lines.extend(body)
+        if op.get("explicit_clears"):
+            lines.extend(partial_sibling_lines(op, name, is_async=False))
         if op["has_pagination"]:
             lines.extend(_page_sibling_lines(op, name, is_async=False))
         if op.get("link_action"):
@@ -1538,6 +1617,8 @@ def generate_service_file(service: dict) -> str:
         lines.extend(method_docstring(op, params))
         body = generate_method_body(op, name, is_async=True)
         lines.extend(body)
+        if op.get("explicit_clears"):
+            lines.extend(partial_sibling_lines(op, name, is_async=True))
         if op["has_pagination"]:
             lines.extend(_page_sibling_lines(op, name, is_async=True))
         if op.get("link_action"):

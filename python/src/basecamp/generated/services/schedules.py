@@ -108,6 +108,42 @@ class SchedulesService(BaseService):
             description = ""
         if any_member_set and all_day is None:
             all_day = False
+        return self._replace_entry_partial(
+            entry_id=entry_id,
+            summary=summary,
+            starts_at=starts_at,
+            ends_at=ends_at,
+            description=description,
+            participant_ids=participant_ids,
+            all_day=all_day,
+            notify=notify,
+            url=url,
+            highlighted=highlighted,
+            request_options=request_options,
+        )
+
+    def _replace_entry_partial(
+        self,
+        *,
+        entry_id: int,
+        summary: str | None = None,
+        starts_at: str | None = None,
+        ends_at: str | None = None,
+        description: str | None = None,
+        participant_ids: list[int] | None = None,
+        all_day: bool | None = None,
+        notify: bool | None = None,
+        url: str | None = None,
+        highlighted: bool | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> dict[str, Any]:
+        """Send exactly the members given, as replace_entry does after its clears.
+
+        Not public API. No member is filled with a clear and none is required, so
+        an unset member stays off the wire and Basecamp keeps it (bc3#15113). The
+        SDK's update and edit composites send their one PUT through this. Reports
+        the same hook identity and operation as replace_entry.
+        """
         return self._request(
             OperationInfo(service="schedules", operation="replace_entry", is_mutation=True, resource_id=entry_id),
             "PUT",
@@ -459,6 +495,42 @@ class AsyncSchedulesService(AsyncBaseService):
             description = ""
         if any_member_set and all_day is None:
             all_day = False
+        return await self._replace_entry_partial(
+            entry_id=entry_id,
+            summary=summary,
+            starts_at=starts_at,
+            ends_at=ends_at,
+            description=description,
+            participant_ids=participant_ids,
+            all_day=all_day,
+            notify=notify,
+            url=url,
+            highlighted=highlighted,
+            request_options=request_options,
+        )
+
+    async def _replace_entry_partial(
+        self,
+        *,
+        entry_id: int,
+        summary: str | None = None,
+        starts_at: str | None = None,
+        ends_at: str | None = None,
+        description: str | None = None,
+        participant_ids: list[int] | None = None,
+        all_day: bool | None = None,
+        notify: bool | None = None,
+        url: str | None = None,
+        highlighted: bool | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> dict[str, Any]:
+        """Send exactly the members given, as replace_entry does after its clears.
+
+        Not public API. No member is filled with a clear and none is required, so
+        an unset member stays off the wire and Basecamp keeps it (bc3#15113). The
+        SDK's update and edit composites send their one PUT through this. Reports
+        the same hook identity and operation as replace_entry.
+        """
         return await self._request(
             OperationInfo(service="schedules", operation="replace_entry", is_mutation=True, resource_id=entry_id),
             "PUT",
