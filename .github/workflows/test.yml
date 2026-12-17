@@ -1453,20 +1453,47 @@ jobs:
           # setup-gradle (see Kotlin Tests in test.yml).
           cache-disabled: true
 
+      # The consumer build's own build files join the SDK's in the key: it
+      # resolves Jackson, Bean Validation and kotlinx-datetime, which the SDK
+      # never does, so Kotlin Tests' entry can't hold them.
       - name: Gradle cache key
         id: gradle-key
         working-directory: .
-        run: echo "key=gradle-kotlin-v1-${RUNNER_OS}-$(scripts/gradle-cache-key)" >> "$GITHUB_OUTPUT"
+        run: |
+          mapfile -t consumer < <(git ls-files -- ':(glob)openapi-consumers/kotlin/**/*.gradle.kts' openapi-consumers/kotlin/gradle.properties)
+          [ "${#consumer[@]}" -gt 0 ] || { echo "::error::no openapi-consumers/kotlin build files found"; exit 1; }
+          key=$(scripts/gradle-cache-key "${consumer[@]}")
+          echo "key=gradle-consumers-v1-${RUNNER_OS}-${key}" >> "$GITHUB_OUTPUT"
 
-      - name: Restore Gradle dependencies
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      # Its own entry, seeded from Kotlin Tests', as Gradle Dependency Check's
+      # is (security.yml).
+      - name: Cache Gradle dependencies
+        id: gradle-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
           key: ${{ steps.gradle-key.outputs.key }}
           restore-keys: |
+            gradle-consumers-v1-${{ runner.os }}-
             gradle-kotlin-v1-${{ runner.os }}-
+
+      # The fabrikt and openapi-generator jars openapi-consumers/run fetches
+      # with curl. A jar's file name carries its version, so the key is exactly
+      # what decides the bytes, and there are no restore-keys: an older entry
+      # holds only jars this checkout doesn't name, which would then ride along
+      # in the next save. A restored jar is still refused unless its sha256
+      # matches the checked-out checksums.sha256, as a downloaded one is.
+      - name: Cache generator jars
+        id: jars-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: openapi-consumers/.work/cache
+          key: openapi-consumer-jars-v1-${{ hashFiles('openapi-consumers/versions.env', 'openapi-consumers/checksums.sha256') }}
+
+      - name: Mark dependency restore
+        run: touch "$RUNNER_TEMP/deps-restored"
 
       - name: Set up Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -1493,6 +1520,21 @@ jobs:
 
       - name: openapi-generator go
         run: openapi-consumers/run go
+
+      # What the caches didn't hold: every jar and pom Gradle fetched for the
+      # consumer build, and every generator jar curl fetched. 0 when both
+      # caches are warm. -cnewer, not -newer: Gradle sets a fetched file's
+      # mtime to the server's Last-Modified, so only its ctime is new.
+      - name: Report dependencies fetched
+        if: always()
+        run: |
+          gradle=$(find ~/.gradle/caches/modules-2/files-2.1 -type f \( -name '*.jar' -o -name '*.pom' \) \
+            -cnewer "$RUNNER_TEMP/deps-restored" 2>/dev/null | wc -l)
+          jars=$(find openapi-consumers/.work/cache -type f -name '*.jar' -cnewer "$RUNNER_TEMP/deps-restored" 2>/dev/null | wc -l)
+          echo "::notice::Third-party generators fetched ${gradle} Gradle dependency files and ${jars} generator jars (exact cache hits: Gradle ${GRADLE_HIT:-false}, jars ${JARS_HIT:-false})"
+        env:
+          GRADLE_HIT: ${{ steps.gradle-cache.outputs.cache-hit }}
+          JARS_HIT: ${{ steps.jars-cache.outputs.cache-hit }}
 
       - name: Dependency manifests unchanged by this job
         if: always()

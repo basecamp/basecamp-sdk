@@ -65,6 +65,9 @@ jar() {
       || { rm -f "$path.part"; echo "ERROR: download of $name failed" >&2; exit 1; }
     verify "$path.part" "$digest" "$name" || exit 1
     mv "$path.part" "$path" || exit 1
+    echo "==> $name: downloaded from Maven Central" >&2
+  else
+    echo "==> $name: found in $CACHE, not downloaded" >&2
   fi
   verify "$path" "$digest" "$name" || exit 1
   echo "$path"
