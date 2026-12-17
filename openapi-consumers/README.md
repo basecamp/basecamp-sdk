@@ -20,7 +20,10 @@ openapi-consumers/run kotlin --spec /tmp/other.json
 | openapi-generator `go` | 7.28.0 | `versions.env`, `checksums.sha256` | `go build`, `go vet` |
 
 The jars come from Maven Central into `.work/cache` and are refused unless
-their sha256 matches `checksums.sha256`. Generated code lands in `.work/`,
+their sha256 matches `checksums.sha256`, whether just downloaded or already
+there. CI keeps `.work/cache` in an `actions/cache` entry keyed on
+`versions.env` and `checksums.sha256`, so a run with the entry restored makes
+no request for them. Generated code lands in `.work/`,
 `swift/Sources/*` and `kotlin/*/src/main`, all gitignored.
 
 ## What it proves
