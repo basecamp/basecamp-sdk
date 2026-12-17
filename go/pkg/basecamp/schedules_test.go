@@ -760,17 +760,22 @@ func strPtr(s string) *string     { return &s }
 func boolPtr(b bool) *bool        { return &b }
 func idsPtr(ids []int64) *[]int64 { return &ids }
 
-// assertOneEntryPUT asserts the call made one request, a PUT to the entry,
-// whose body is exactly want (compared as canonical JSON).
-func assertOneEntryPUT(t *testing.T, reqs []capturedScheduleRequest, want string) {
+// assertReadThenEntryPUT asserts UpdateEntry's two requests: the GET it reads
+// to refuse a recurring entry, then one PUT to the entry whose body is exactly
+// want (compared as canonical JSON). Nothing from the read reaches the body.
+func assertReadThenEntryPUT(t *testing.T, reqs []capturedScheduleRequest, want string) {
 	t.Helper()
-	if len(reqs) != 1 {
-		t.Fatalf("expected exactly one request (the PUT, no GET), got %d: %+v", len(reqs), reqs)
+	const path = "/99999/schedule_entries/1069479400.json"
+	if len(reqs) != 2 {
+		t.Fatalf("expected two requests (the GET, then the PUT), got %d: %+v", len(reqs), reqs)
 	}
-	if reqs[0].method != http.MethodPut || reqs[0].path != "/99999/schedule_entries/1069479400.json" {
-		t.Fatalf("expected PUT /99999/schedule_entries/1069479400.json, got %s %s", reqs[0].method, reqs[0].path)
+	if reqs[0].method != http.MethodGet || reqs[0].path != path {
+		t.Fatalf("expected GET %s first, got %s %s", path, reqs[0].method, reqs[0].path)
 	}
-	got, _ := json.Marshal(reqs[0].body)
+	if reqs[1].method != http.MethodPut || reqs[1].path != path {
+		t.Fatalf("expected PUT %s second, got %s %s", path, reqs[1].method, reqs[1].path)
+	}
+	got, _ := json.Marshal(reqs[1].body)
 	var wantValue any
 	if err := json.Unmarshal([]byte(want), &wantValue); err != nil {
 		t.Fatalf("bad want %s: %v", want, err)
@@ -781,7 +786,7 @@ func assertOneEntryPUT(t *testing.T, reqs []capturedScheduleRequest, want string
 	}
 }
 
-// A summary-only update sends the summary alone, with no read first. Basecamp
+// A summary-only update reads the entry, then sends the summary alone. Basecamp
 // keeps the times, description, all_day, participants, join link and highlight.
 func TestSchedulesService_UpdateEntrySendsOnlyTheSummary(t *testing.T) {
 	get := scheduleEntryReadBack(t)
@@ -796,7 +801,7 @@ func TestSchedulesService_UpdateEntrySendsOnlyTheSummary(t *testing.T) {
 	if entry.ID != 1069479400 {
 		t.Errorf("expected ID 1069479400, got %d", entry.ID)
 	}
-	assertOneEntryPUT(t, *reqs, `{"summary":"Kickoff, moved"}`)
+	assertReadThenEntryPUT(t, *reqs, `{"summary":"Kickoff, moved"}`)
 }
 
 func TestSchedulesService_UpdateEntrySendsEveryFieldSet(t *testing.T) {
@@ -817,7 +822,7 @@ func TestSchedulesService_UpdateEntrySendsEveryFieldSet(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	assertOneEntryPUT(t, *reqs, `{"all_day":true,"description":"<div>d</div>","ends_at":"2026-06-01T11:00:00Z","highlighted":true,"notify":true,"participant_ids":[1,2],"starts_at":"2026-06-01T10:00:00Z","summary":"S","url":"https://call.example"}`)
+	assertReadThenEntryPUT(t, *reqs, `{"all_day":true,"description":"<div>d</div>","ends_at":"2026-06-01T11:00:00Z","highlighted":true,"notify":true,"participant_ids":[1,2],"starts_at":"2026-06-01T10:00:00Z","summary":"S","url":"https://call.example"}`)
 }
 
 // notify is a send directive: sent only when true.
@@ -838,7 +843,7 @@ func TestSchedulesService_UpdateEntryNotifyOnlyWhenTrue(t *testing.T) {
 		}); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
-		assertOneEntryPUT(t, *reqs, tc.want)
+		assertReadThenEntryPUT(t, *reqs, tc.want)
 	}
 }
 
@@ -866,7 +871,7 @@ func TestSchedulesService_UpdateEntryEmptyRequestSendsAnEmptyBody(t *testing.T) 
 	if _, err := svc.UpdateEntry(context.Background(), 1069479400, &UpdateScheduleEntryRequest{}); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	assertOneEntryPUT(t, *reqs, `{}`)
+	assertReadThenEntryPUT(t, *reqs, `{}`)
 }
 
 // The specific way echoing goes wrong: the response spells the join link
@@ -910,7 +915,7 @@ func TestSchedulesService_UpdateEntryClearsCarveOuts(t *testing.T) {
 	// same defect three times over, and a run that stopped at the first would
 	// hide how wide the hole is.
 	assertCarveOutsCleared(t, lastPUT(t, reqs))
-	assertOneEntryPUT(t, *reqs, `{"highlighted":false,"participant_ids":[],"url":""}`)
+	assertReadThenEntryPUT(t, *reqs, `{"highlighted":false,"participant_ids":[],"url":""}`)
 }
 
 // assertCarveOutsCleared checks that all three carve-out clears reached the
@@ -1042,7 +1047,7 @@ func TestSchedulesService_UpdateEntryNilRequestIsUsageError(t *testing.T) {
 	}
 }
 
-func TestSchedulesService_UpdateEntryHooksObserveOneReplaceEntry(t *testing.T) {
+func TestSchedulesService_UpdateEntryHooksObserveGetEntryAndReplaceEntry(t *testing.T) {
 	get := scheduleEntryReadBack(t)
 	recorder := &recordingHooks{}
 	svc, _ := testSchedulesCaptureServer(t, get, get, recorder)
@@ -1053,16 +1058,16 @@ func TestSchedulesService_UpdateEntryHooksObserveOneReplaceEntry(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	// UpdateEntry is one PUT, and hooks see it under ReplaceEntry's identity.
+	// UpdateEntry reads, then PUTs, and hooks see both under their own identities.
 	ops := make([]string, 0, len(recorder.opStartCalls))
 	for _, op := range recorder.opStartCalls {
 		ops = append(ops, op.Service+"."+op.Operation)
 	}
-	if len(ops) != 1 || ops[0] != "Schedules.ReplaceEntry" {
-		t.Errorf("expected operations [Schedules.ReplaceEntry], got %v", ops)
+	if len(ops) != 2 || ops[0] != "Schedules.GetEntry" || ops[1] != "Schedules.ReplaceEntry" {
+		t.Errorf("expected operations [Schedules.GetEntry Schedules.ReplaceEntry], got %v", ops)
 	}
-	if len(recorder.opEndCalls) != 1 {
-		t.Errorf("expected 1 OnOperationEnd call, got %d", len(recorder.opEndCalls))
+	if len(recorder.opEndCalls) != 2 {
+		t.Errorf("expected 2 OnOperationEnd calls, got %d", len(recorder.opEndCalls))
 	}
 }
 
@@ -2527,49 +2532,86 @@ func TestSchedulesService_CreateEntrySendsTheTimeZone(t *testing.T) {
 	}
 }
 
-// A recurring entry's GET follows bc3's same-origin redirect to one of its
-// occurrences, so what EditEntry reads is that occurrence. Its fields are not
-// the entry's to write back: EditEntry refuses it as a usage error before the
-// callback runs or a PUT is sent.
-func TestSchedulesService_EditEntryRefusesARecurringRead(t *testing.T) {
-	// bc3 renders the occurrence's own id beside the entry's recurrence.
-	recurring := patchScheduleEntryFixture(t, scheduleEntryReadBack(t), map[string]any{
+// recurringEntryRead is what bc3 answers a recurring entry's GET with: the
+// SDK follows the same-origin redirect to an occurrence, which renders its own
+// id beside the entry's recurrence.
+func recurringEntryRead(t *testing.T) []byte {
+	t.Helper()
+	return patchScheduleEntryFixture(t, scheduleEntryReadBack(t), map[string]any{
 		"id": 1069479499,
 		"recurrence_schedule": map[string]any{
 			"frequency": "every_week", "days": []int{2}, "hour": 10, "minute": 0,
 			"start_date": "2022-11-01", "end_date": nil, "duration": 3600,
 		},
 	})
-	svc, reqs := testSchedulesCaptureServer(t, recurring, recurring, nil)
-	ran := false
-	_, err := svc.EditEntry(context.Background(), 1069479400, func(*ScheduleEntryFields) error {
-		ran = true
-		return nil
+}
+
+// A recurring entry's PUT is 302-redirected to an occurrence, a redirect no
+// write follows, and its GET reads an occurrence. UpdateEntry and EditEntry
+// both refuse it as a usage error after the read, before the callback runs or
+// a PUT is sent, and name GetEntryOccurrence.
+func TestSchedulesService_WritesRefuseARecurringRead(t *testing.T) {
+	t.Run("update", func(t *testing.T) {
+		recurring := recurringEntryRead(t)
+		svc, reqs := testSchedulesCaptureServer(t, recurring, recurring, nil)
+		_, err := svc.UpdateEntry(context.Background(), 1069479400, &UpdateScheduleEntryRequest{Summary: strPtr("x")})
+		assertUsageNoPUT(t, err, reqs)
+		assertRecurringRefusal(t, err)
 	})
-	assertUsageNoPUT(t, err, reqs)
-	if ran {
-		t.Error("the edit callback ran on a recurring entry's read")
+	t.Run("edit", func(t *testing.T) {
+		recurring := recurringEntryRead(t)
+		svc, reqs := testSchedulesCaptureServer(t, recurring, recurring, nil)
+		ran := false
+		_, err := svc.EditEntry(context.Background(), 1069479400, func(*ScheduleEntryFields) error {
+			ran = true
+			return nil
+		})
+		assertUsageNoPUT(t, err, reqs)
+		assertRecurringRefusal(t, err)
+		if ran {
+			t.Error("the edit callback ran on a recurring entry's read")
+		}
+	})
+}
+
+// Named as recurring, though its id differs too: ReplaceEntry would get the 302.
+func assertRecurringRefusal(t *testing.T, err error) {
+	t.Helper()
+	sdkErr, ok := errors.AsType[*Error](err)
+	if !ok {
+		t.Fatalf("expected *Error, got %T: %v", err, err)
 	}
-	// Named as recurring, though its id differs too: ReplaceEntry would get the same 302.
-	var sdkErr *Error
-	if errors.As(err, &sdkErr) && !strings.Contains(sdkErr.Hint, "GetEntryOccurrence") {
+	if !strings.Contains(sdkErr.Message, "recurs;") {
+		t.Errorf("message = %q, want it to say the entry recurs", sdkErr.Message)
+	}
+	if !strings.Contains(sdkErr.Hint, "GetEntryOccurrence") {
 		t.Errorf("hint = %q, want it to point at GetEntryOccurrence", sdkErr.Hint)
 	}
 }
 
-// A read that answers for another entry is not this entry's state either.
-func TestSchedulesService_EditEntryRefusesAnotherEntrysRead(t *testing.T) {
+// A read that answers for another entry is not the entry addressed either.
+func TestSchedulesService_WritesRefuseAnotherEntrysRead(t *testing.T) {
 	other := patchScheduleEntryFixture(t, scheduleEntryReadBack(t), map[string]any{"id": 1069479999})
-	svc, reqs := testSchedulesCaptureServer(t, other, other, nil)
-	_, err := svc.EditEntry(context.Background(), 1069479400, func(*ScheduleEntryFields) error { return nil })
-	assertUsageNoPUT(t, err, reqs)
+	t.Run("update", func(t *testing.T) {
+		svc, reqs := testSchedulesCaptureServer(t, other, other, nil)
+		_, err := svc.UpdateEntry(context.Background(), 1069479400, &UpdateScheduleEntryRequest{Summary: strPtr("x")})
+		assertUsageNoPUT(t, err, reqs)
+		if sdkErr, ok := errors.AsType[*Error](err); ok && !strings.Contains(sdkErr.Hint, "ReplaceEntry") {
+			t.Errorf("hint = %q, want it to point at ReplaceEntry", sdkErr.Hint)
+		}
+	})
+	t.Run("edit", func(t *testing.T) {
+		svc, reqs := testSchedulesCaptureServer(t, other, other, nil)
+		_, err := svc.EditEntry(context.Background(), 1069479400, func(*ScheduleEntryFields) error { return nil })
+		assertUsageNoPUT(t, err, reqs)
+	})
 }
 
-// UpdateEntry reads nothing, so it cannot see that an entry recurs. bc3 answers
-// a recurring entry's PUT with a 302 to an occurrence. A write's redirect is
-// never followed (SPEC §13): the 302 is the caller's api_error, and the
-// occurrence is never written.
-func TestSchedulesService_UpdateEntryOnARecurringEntryIsThe302(t *testing.T) {
+// ReplaceEntry reads nothing, so it cannot see that an entry recurs. bc3
+// answers a recurring entry's PUT with a 302 to an occurrence. A write's
+// redirect is never followed (SPEC §13): the 302 is the caller's api_error,
+// and the occurrence is never written.
+func TestSchedulesService_ReplaceEntryOnARecurringEntryIsThe302(t *testing.T) {
 	var methods []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		methods = append(methods, r.Method+" "+r.URL.Path)
@@ -2587,8 +2629,8 @@ func TestSchedulesService_UpdateEntryOnARecurringEntryIsThe302(t *testing.T) {
 	cfg.BaseURL = srv.URL
 	client := NewClient(cfg, &StaticTokenProvider{Token: "test-token"})
 
-	_, err := client.ForAccount("999").Schedules().UpdateEntry(context.Background(), 1069479400,
-		&UpdateScheduleEntryRequest{Summary: strPtr("x")})
+	_, err := client.ForAccount("999").Schedules().ReplaceEntry(context.Background(), 1069479400,
+		&ReplaceScheduleEntryRequest{StartsAt: strPtr("2026-06-01"), EndsAt: strPtr("2026-06-02")})
 	apiErr, ok := errors.AsType[*Error](err)
 	if !ok || apiErr.Code != CodeAPI {
 		t.Fatalf("expected an api_error, got %T: %v", err, err)
