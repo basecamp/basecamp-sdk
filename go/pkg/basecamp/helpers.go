@@ -146,12 +146,18 @@ func checkResponse(resp *http.Response, body []byte) error {
 }
 
 // rawRefusal answers a 401, 403 or 404 on the raw path with Basecamp's own
-// message and hint when its body names them, read as checkResponse reads them
-// for the generated services, and with fallback's otherwise.
+// message and hint, each when its body names it, read as checkResponse reads
+// them for the generated services, and with fallback's otherwise. Basecamp's
+// message also replaces fallback's hint, which guessed at a cause Basecamp
+// has now named.
 func rawRefusal(resp *http.Response, fallback *Error, requestID string) *Error {
 	body, _ := limitedReadAll(resp.Body, MaxErrorBodyBytes)
-	if serverMsg, serverHint, _ := parseErrorBody(body); serverMsg != "" {
+	serverMsg, serverHint, _ := parseErrorBody(body)
+	if serverMsg != "" {
 		fallback.Message = serverMsg
+		fallback.Hint = serverHint
+	}
+	if serverHint != "" {
 		fallback.Hint = serverHint
 	}
 	return fallback.withRequestID(requestID).withRetryAfter(resp.Header.Get("Retry-After"))
