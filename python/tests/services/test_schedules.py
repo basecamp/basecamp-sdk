@@ -96,13 +96,16 @@ class TestSyncUpdate:
     """update_entry is one PUT of exactly the fields the caller set."""
 
     @respx.mock
-    def test_summary_only_update_is_one_put_of_the_summary(self):
+    def test_summary_only_update_reads_then_puts_only_the_summary(self):
         get_route, put_route = _routes()
 
         result = _sync_schedules().update_entry(entry_id=5001, summary="Team Sync")
 
-        assert not get_route.called
+        assert get_route.call_count == 1
         assert put_route.call_count == 1
+        assert [c.request.method for c in respx.calls] == ["GET", "PUT"]
+        assert get_route.calls[0].request.headers["Cache-Control"] == "no-cache"
+        # Nothing from the read is written.
         assert _put_body(put_route) == {"summary": "Team Sync"}
         assert result["summary"] == "written"
 
@@ -147,27 +150,13 @@ class TestSyncUpdate:
         assert set(_put_body(put_route)) == _ALL_ENTRY_FIELDS
 
     @respx.mock
-    def test_a_recurring_entrys_redirect_is_raised_not_followed(self):
-        get_route = respx.get(ENTRY_URL).mock(return_value=httpx.Response(200, json=_entry()))
-        put_route = respx.put(ENTRY_URL).mock(
-            return_value=httpx.Response(302, headers={"Location": f"{BASE}/schedule_entries/5001/occurrences/20260605"})
-        )
-
-        with pytest.raises(ApiError) as info:
-            _sync_schedules().update_entry(entry_id=5001, summary="x")
-
-        assert info.value.http_status == 302
-        assert not get_route.called
-        assert put_route.call_count == 1
-
-    @respx.mock
-    def test_hooks_observe_replace_entry_alone(self):
+    def test_hooks_observe_get_entry_then_replace_entry(self):
         _routes()
 
         hooks = _RecordingHooks()
         _sync_schedules(hooks).update_entry(entry_id=5001, summary="observed")
 
-        assert hooks.operations == ["schedules.replace_entry"]
+        assert hooks.operations == ["schedules.get_entry", "schedules.replace_entry"]
 
 
 class TestSyncEdit:
@@ -299,10 +288,49 @@ class TestSyncEdit:
 _RECURRENCE = {"frequency": "every_week", "days": [5], "hour": 6, "minute": 0, "start_date": "2026-06-05"}
 
 
-class TestEditRefusesAnotherEntrysRead:
+class TestRefusesAnotherEntrysRead:
     """A recurring entry's GET, followed to one of its occurrences, reads that
     occurrence; a read answering for another id was not addressed by the call.
-    edit_entry, sync and async, stops before the block runs or a PUT is sent."""
+    update_entry and edit_entry, sync and async, stop before any PUT (and
+    edit_entry before its block runs)."""
+
+    @respx.mock
+    def test_update_refuses_a_recurring_entry_after_the_read(self):
+        get_route, put_route = _routes(_entry(recurrence_schedule=_RECURRENCE))
+
+        with pytest.raises(UsageError) as info:
+            _sync_schedules().update_entry(entry_id=5001, summary="never written")
+
+        assert info.value.code == "usage"
+        assert "recurs;" in str(info.value)
+        assert "update_entry" in str(info.value)
+        assert "get_entry_occurrence" in (info.value.hint or "")
+        assert get_route.call_count == 1
+        assert not put_route.called
+
+    @respx.mock
+    def test_update_refuses_a_read_for_another_entry(self):
+        _, put_route = _routes(_entry(entry_id=5002))
+
+        with pytest.raises(UsageError) as info:
+            _sync_schedules().update_entry(entry_id=5001, summary="never written")
+
+        assert "entry 5002" in str(info.value)
+        assert "replace_entry" in (info.value.hint or "")
+        assert not put_route.called
+
+    @respx.mock
+    @pytest.mark.asyncio
+    async def test_async_update_refuses_a_recurring_entry_and_another_entrys_read(self):
+        _, put_route = _routes(_entry(recurrence_schedule=_RECURRENCE))
+        with pytest.raises(UsageError):
+            await _async_schedules().update_entry(entry_id=5001, summary="never written")
+
+        respx.get(ENTRY_URL).mock(return_value=httpx.Response(200, json=_entry(entry_id=5002)))
+        with pytest.raises(UsageError):
+            await _async_schedules().update_entry(entry_id=5001, summary="never written")
+
+        assert not put_route.called
 
     @respx.mock
     def test_refuses_a_recurring_entry_before_the_block_runs(self):
@@ -351,6 +379,20 @@ class TestEditRefusesAnotherEntrysRead:
 
 
 class TestSyncReplace:
+    @respx.mock
+    def test_a_recurring_entrys_redirect_is_raised_not_followed(self):
+        get_route = respx.get(ENTRY_URL).mock(return_value=httpx.Response(200, json=_entry()))
+        put_route = respx.put(ENTRY_URL).mock(
+            return_value=httpx.Response(302, headers={"Location": f"{BASE}/schedule_entries/5001/occurrences/20260605"})
+        )
+
+        with pytest.raises(ApiError) as info:
+            _sync_schedules().replace_entry(entry_id=5001, summary="x", starts_at="a", ends_at="b")
+
+        assert info.value.http_status == 302
+        assert not get_route.called
+        assert put_route.call_count == 1
+
     @respx.mock
     def test_sparse_replace_issues_no_get_and_sends_unset_clearables_cleared(self):
         get_route, put_route = _routes()
@@ -436,12 +478,12 @@ class TestSyncReplace:
 class TestAsyncUpdate:
     @respx.mock
     @pytest.mark.asyncio
-    async def test_summary_only_update_is_one_put_of_the_summary(self):
+    async def test_summary_only_update_reads_then_puts_only_the_summary(self):
         get_route, put_route = _routes()
 
         result = await _async_schedules().update_entry(entry_id=5001, summary="Team Sync")
 
-        assert not get_route.called
+        assert get_route.call_count == 1
         assert _put_body(put_route) == {"summary": "Team Sync"}
         assert result["summary"] == "written"
 

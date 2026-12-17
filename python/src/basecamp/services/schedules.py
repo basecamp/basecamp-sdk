@@ -1,10 +1,10 @@
-"""Schedules service with a one-PUT ``update_entry`` and an ``edit_entry`` that writes what it assigns.
+"""Schedules service: ``update_entry`` sends what it is given, ``edit_entry`` what it assigns.
 
 Basecamp keeps every field an entry update leaves out (bc3#15113): an omitted
 field is unchanged, and ``""``, ``[]`` or ``False`` clears it. So
-``update_entry`` is one PUT of exactly the fields its caller set, and
-``edit_entry`` is a GET and then a PUT of the fields its ``with`` block
-assigned. ``replace_entry`` still writes the whole writable state, sending
+``update_entry`` is a GET, only to refuse a recurring entry, and then one PUT
+of exactly the fields its caller set; ``edit_entry`` is a GET and then a PUT
+of the fields its ``with`` block assigned. ``replace_entry`` still writes the whole writable state, sending
 ``""`` for an unset summary or description and ``False`` for an unset
 ``all_day``; ``participant_ids``, ``url`` and ``highlighted`` stay off its wire
 unless set, and Basecamp keeps them.
@@ -21,14 +21,14 @@ from ``join_url``.
 **Non-recurring entries only.** Basecamp's ``ensure_non_recurring_event``
 302-redirects both the GET and the PUT of a recurring entry to one of its
 occurrences, and the SDK follows no redirect of a write (SPEC section 13,
-"Redirect Handling"), so ``update_entry`` on a recurring entry raises the 302
-as an api error. ``edit_entry`` refuses a read carrying a
-``recurrence_schedule``, or another entry's id (what a transport that follows
-the GET's redirect returns), with a ``UsageError`` before the block runs; read
-one occurrence with ``get_entry_occurrence``.
+"Redirect Handling"). So both composites read the entry first, revalidating,
+and refuse a read carrying a ``recurrence_schedule``, or another entry's id
+(what a transport that follows the GET's redirect returns), with a
+``UsageError`` before any PUT; read one occurrence with
+``get_entry_occurrence``. Nothing from ``update_entry``'s read is written.
 
 Both write through the generated ``_replace_entry_partial``, so hooks observe
-the ``replace_entry`` operation (``edit_entry`` adds ``get_entry`` before it).
+``get_entry`` and then ``replace_entry``.
 """
 
 from __future__ import annotations
@@ -49,26 +49,26 @@ def _rendered_id(value: Any) -> str:
     return f"entry {value}" if isinstance(value, int) and not isinstance(value, bool) else "no numeric id"
 
 
-def _refuse_another_entrys_read(entry_id: int, body: dict[str, Any]) -> None:
-    """Stop ``edit_entry`` before its block sees a read that is not ``entry_id``'s own.
+def _refuse_another_entrys_read(entry_id: int, body: dict[str, Any], method: str = "edit_entry") -> None:
+    """Stop ``update_entry`` or ``edit_entry`` when its read is not ``entry_id``'s own.
 
     A recurring entry's GET, followed to one of its occurrences, carries that
     occurrence's fields and a ``recurrence_schedule``; a read answering for
-    another id was not addressed by this call. Either way the block would be
-    editing a record this call never read, so this refuses before the block
-    runs or a PUT is sent.
+    another id was not addressed by this call. Basecamp would redirect the PUT
+    of a recurring entry, which surfaces as an unexplained redirect, so both
+    composites refuse here, before the block runs or any PUT is sent.
     """
     # Recurrence first: the occurrence renders its own id, so a recurring
     # entry's read fails both checks and is named for what it is.
     if body.get("recurrence_schedule") is not None:
         raise UsageError(
-            f"Schedule entry {entry_id} recurs; edit_entry serves non-recurring entries only",
+            f"Schedule entry {entry_id} recurs; {method} serves non-recurring entries only",
             hint="Read one occurrence with get_entry_occurrence.",
         )
     if str(body.get("id")) != str(entry_id):
         raise UsageError(
             f"The read of schedule entry {entry_id} answered for {_rendered_id(body.get('id'))}; "
-            "edit_entry edits only the entry it read",
+            f"{method} writes only the entry it read",
             hint="Use update_entry or replace_entry to write the entry without a read.",
         )
 
@@ -213,17 +213,20 @@ class SchedulesService(_GeneratedSchedulesService):
         notify: bool | None = None,
         request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
-        """Set the given fields on a schedule entry, in one PUT.
+        """Set the given fields on a schedule entry: a guarding read, then one PUT.
 
         Only the arguments you pass are sent. A field left as ``None`` stays
         off the wire, and Basecamp keeps it as it is; ``""``, ``[]`` or
         ``False`` clears it. ``url`` is the join link, read back as
         ``join_url``. ``notify`` is sent whenever you pass it.
 
-        Non-recurring entries only: Basecamp redirects a recurring entry's
-        PUT, and the SDK raises that 302 as an api error. Use
-        :meth:`replace_entry` to write the whole entry.
+        It reads the entry first, only to refuse a recurring entry or a read
+        answering for another entry with :class:`UsageError` before any PUT.
+        Nothing from the read is written. Use :meth:`replace_entry` to write
+        the whole entry without a read.
         """
+        read = self.get_entry(entry_id=entry_id, request_options=revalidating(request_options))
+        _refuse_another_entrys_read(entry_id, as_record(read), "update_entry")
         return self._replace_entry_partial(
             entry_id=entry_id,
             summary=summary,
@@ -277,6 +280,8 @@ class AsyncSchedulesService(_GeneratedAsyncSchedulesService):
         request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Async twin of :meth:`SchedulesService.update_entry`."""
+        read = await self.get_entry(entry_id=entry_id, request_options=revalidating(request_options))
+        _refuse_another_entrys_read(entry_id, as_record(read), "update_entry")
         return await self._replace_entry_partial(
             entry_id=entry_id,
             summary=summary,

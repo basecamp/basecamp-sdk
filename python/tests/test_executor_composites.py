@@ -82,9 +82,10 @@ class AsyncRecorder(Recorder):
 
 OPTIONS = RequestOptions(headers={"Cache-Control": "max-age=600", "X-Composite": "yes"}, values={"tag": "c"})
 
-#: The edits (SPEC section 18 rule 7): the read before their write
-#: revalidates. Every update is one write and makes no read.
-EDITS = {"todos.edit", "todolists.edit", "documents.edit", "schedules.edit_entry"}
+#: The composites that read before they write (SPEC section 18 rule 7): the read
+#: revalidates. The edits, and update_entry, which reads only to refuse a
+#: recurring entry. The other updates are one write and make no read.
+READ_FIRST = {"todos.edit", "todolists.edit", "documents.edit", "schedules.edit_entry", "schedules.update_entry"}
 
 
 def carries_the_callers_options(request, *, revalidated=False):
@@ -115,7 +116,7 @@ CALLS = {
     "documents.edit": (lambda a: _edit(a.documents.edit(document_id=3, request_options=OPTIONS), "title", "x"), 2),
     "schedules.update_entry": (
         lambda a: a.schedules.update_entry(entry_id=4, summary="x", request_options=OPTIONS),
-        1,
+        2,
     ),
     "schedules.edit_entry": (
         lambda a: _edit(a.schedules.edit_entry(entry_id=4, request_options=OPTIONS), "summary", "x"),
@@ -152,10 +153,10 @@ def test_every_constituent_request_carries_the_callers_options(name):
     call, expected = CALLS[name]
     requests = run(Recorder(), call)
     assert len(requests) >= expected, [r.url for r in requests]
-    edit = name in EDITS
+    read_first = name in READ_FIRST
     for index, request in enumerate(requests):
-        carries_the_callers_options(request, revalidated=edit and index == 0)
-    if edit:
+        carries_the_callers_options(request, revalidated=read_first and index == 0)
+    if read_first:
         assert [r.method for r in requests] == ["GET", "PUT"]
         assert requests[0].headers["Cache-Control"] == "no-cache"
         assert requests[1].request_options is OPTIONS
@@ -335,10 +336,10 @@ async def test_async_composites_carry_the_callers_options():
     )
     await account.uploads.download(upload_id=11, request_options=OPTIONS)
     governed = [r for r in ex.requests if r.operation_id != "DownloadURL"]
-    assert len(governed) >= 13
-    # The two edits (documents, todolists) each read first; the updates read nothing.
-    assert [r.method for r in governed[:6]] == ["PUT", "GET", "PUT", "PUT", "GET", "PUT"]
-    edit_reads = {1, 4}
+    assert len(governed) >= 14
+    # The two edits and update_entry each read first; the other update reads nothing.
+    assert [r.method for r in governed[:7]] == ["PUT", "GET", "PUT", "GET", "PUT", "GET", "PUT"]
+    edit_reads = {1, 3, 5}
     assert all(carries_the_callers_options(r, revalidated=i in edit_reads) for i, r in enumerate(governed))
 
 

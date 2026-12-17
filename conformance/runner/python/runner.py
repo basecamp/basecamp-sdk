@@ -1476,7 +1476,8 @@ class OperationMapper:
                 )
             case "UpdateScheduleEntry":
                 # Synthetic scenario key (not a wire op): the update
-                # composite, one PUT of the fields the fixture sets.
+                # composite, a read that refuses a recurring entry, then one
+                # PUT of the fields the fixture sets.
                 return self._account.schedules.update_entry(
                     entry_id=path_params["entryId"],
                     **{k: body[k] for k in _SCHEDULE_ENTRY_WRITE_FIELDS if k in body},
