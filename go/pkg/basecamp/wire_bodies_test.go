@@ -5,6 +5,9 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"net/http/httptest"
+	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/basecamp/basecamp-sdk/go/pkg/types"
@@ -182,7 +185,7 @@ func TestDocumentsReplaceBodyBytes(t *testing.T) {
 		},
 		{
 			// Edit clearing content: fullBody always sends both fields,
-			// empties included — "" is the clear on a full-replace endpoint.
+			// empties included — "" is the clear.
 			name: "edit clear content",
 			call: func(svc *DocumentsService) error {
 				_, err := svc.Edit(context.Background(), 7, func(f *DocumentFields) error {
@@ -194,13 +197,13 @@ func TestDocumentsReplaceBodyBytes(t *testing.T) {
 			want: `{"content":"","title":"Doc"}`,
 		},
 		{
-			// Update overlay: read-back content resent verbatim.
-			name: "update overlay",
+			// Update: one PUT of the set field alone, no read.
+			name: "update title only",
 			call: func(svc *DocumentsService) error {
 				_, err := svc.Update(context.Background(), 7, &UpdateDocumentRequest{Title: "New"})
 				return err
 			},
-			want: `{"content":"old","title":"New"}`,
+			want: `{"title":"New"}`,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -540,4 +543,114 @@ func TestDatePointerCannotSpellEmptyDueOnClear(t *testing.T) {
 	}
 	// The three cases above are exhaustive over *types.Date's states; none of
 	// them is `{"due_on":""}`, which is the encoding the card sites must send.
+}
+
+// TestUpdateSendsExactlyTheFieldSet walks every field of each Update request
+// type by reflection, sets that one field, and asserts the single request is a
+// PUT whose body holds exactly that field's key. A field Update forgot to send,
+// a key it misspelled, or a read-back or clear it added would each fail here,
+// including for a field added to a request type later.
+func TestUpdateSendsExactlyTheFieldSet(t *testing.T) {
+	interval := 2
+	valueFor := func(t *testing.T, f reflect.StructField) reflect.Value {
+		t.Helper()
+		switch f.Type {
+		case reflect.TypeFor[string]():
+			if strings.HasSuffix(f.Name, "On") {
+				return reflect.ValueOf("2024-03-01")
+			}
+			return reflect.ValueOf("x")
+		case reflect.TypeFor[bool]():
+			return reflect.ValueOf(true)
+		case reflect.TypeFor[[]int64]():
+			return reflect.ValueOf([]int64{1})
+		case reflect.TypeFor[*string]():
+			return reflect.ValueOf(new("x"))
+		case reflect.TypeFor[*bool]():
+			return reflect.ValueOf(new(true))
+		case reflect.TypeFor[*[]int64]():
+			return reflect.ValueOf(&[]int64{1})
+		case reflect.TypeFor[*TodoRepetitionScheduleAttributes]():
+			return reflect.ValueOf(&TodoRepetitionScheduleAttributes{
+				Schedule: TodoRepetitionPattern{Frequency: RecurrenceFrequencyCustomWeek, WeekInterval: &interval},
+			})
+		}
+		t.Fatalf("%s: no test value for %v; add one", f.Name, f.Type)
+		return reflect.Value{}
+	}
+
+	for _, tc := range []struct {
+		name     string
+		reqType  reflect.Type
+		response string
+		path     string
+		call     func(a *AccountClient, req any) error
+	}{
+		{"todo", reflect.TypeFor[UpdateTodoRequest](), "todo", "/1/todos/9.json",
+			func(a *AccountClient, req any) error {
+				_, err := a.Todos().Update(context.Background(), 9, req.(*UpdateTodoRequest))
+				return err
+			}},
+		{"todolist", reflect.TypeFor[UpdateTodolistRequest](), "todolist", "/1/todolists/9.json",
+			func(a *AccountClient, req any) error {
+				_, err := a.Todolists().Update(context.Background(), 9, req.(*UpdateTodolistRequest))
+				return err
+			}},
+		{"document", reflect.TypeFor[UpdateDocumentRequest](), "document", "/1/documents/9.json",
+			func(a *AccountClient, req any) error {
+				_, err := a.Documents().Update(context.Background(), 9, req.(*UpdateDocumentRequest))
+				return err
+			}},
+		{"schedule entry", reflect.TypeFor[UpdateScheduleEntryRequest](), "entry", "/1/schedule_entries/9.json",
+			func(a *AccountClient, req any) error {
+				_, err := a.Schedules().UpdateEntry(context.Background(), 9, req.(*UpdateScheduleEntryRequest))
+				return err
+			}},
+	} {
+		responses := map[string][]byte{
+			"todo":     loadTodosFixture(t, "get.json"),
+			"todolist": loadTodolistsFixture(t, "get.json"),
+			"document": []byte(`{"id":9,"title":"t","content":"c"}`),
+			"entry":    scheduleEntryReadBack(t),
+		}
+		for i := range tc.reqType.NumField() {
+			field := tc.reqType.Field(i)
+			key, _, _ := strings.Cut(field.Tag.Get("json"), ",")
+			t.Run(tc.name+"/"+field.Name, func(t *testing.T) {
+				var seen []string
+				var body map[string]json.RawMessage
+				srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					seen = append(seen, r.Method+" "+r.URL.Path)
+					raw, _ := io.ReadAll(r.Body)
+					_ = json.Unmarshal(raw, &body)
+					w.Header().Set("Content-Type", "application/json")
+					_, _ = w.Write(responses[tc.response])
+				}))
+				defer srv.Close()
+				cfg := DefaultConfig()
+				cfg.BaseURL = srv.URL
+				account := NewClient(cfg, &StaticTokenProvider{Token: "t"}).ForAccount("1")
+
+				req := reflect.New(tc.reqType)
+				req.Elem().Field(i).Set(valueFor(t, field))
+				if err := tc.call(account, req.Interface()); err != nil {
+					t.Fatalf("unexpected error: %v", err)
+				}
+				if len(seen) != 1 || seen[0] != "PUT "+tc.path {
+					t.Fatalf("requests = %v, want the one PUT %s", seen, tc.path)
+				}
+				if _, ok := body[key]; !ok || len(body) != 1 {
+					t.Errorf("body keys = %v, want exactly %q", keysOf(body), key)
+				}
+			})
+		}
+	}
+}
+
+func keysOf(m map[string]json.RawMessage) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	return keys
 }

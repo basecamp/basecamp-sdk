@@ -312,7 +312,7 @@ func quoteForError(s string) string {
 	return b.String()
 }
 
-// mergeReadKey marks a merge-safe composite's read; its value is whether the
+// mergeReadKey marks the read an Edit composite makes; its value is whether the
 // caller's own options carried any header.
 type mergeReadKey struct{}
 
@@ -326,7 +326,7 @@ func callerSetHeaders(ctx context.Context) bool {
 	return len(opts.Header) > 0
 }
 
-// mergeReadContext is the context for the read a merge-safe composite makes
+// mergeReadContext is the context for the read an Edit composite makes
 // before its write (SPEC §18 rule 7): the caller's options and values, run
 // under CachePolicyNetworkOnly with the caller's Cache-Control replaced by
 // no-cache, so the

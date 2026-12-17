@@ -384,7 +384,8 @@ func todoRepetitionInt32(name string, v *int) (*int32, error) {
 }
 
 // UpdateTodoRequest specifies the fields to set when updating a todo.
-// Zero-value fields are left untouched (see TodosService.Update).
+// Update sends only the fields set here; a zero-value field is left off the
+// wire, and Basecamp keeps it as it is (see TodosService.Update).
 type UpdateTodoRequest struct {
 	// Content is the todo text.
 	Content string `json:"content,omitempty"`
@@ -432,10 +433,10 @@ type ReplaceTodoRequest struct {
 	RepetitionScheduleAttributes *TodoRepetitionScheduleAttributes `json:"repetition_schedule_attributes,omitempty"`
 }
 
-// TodoFields holds a todo's full writable state for TodosService.Update
-// and TodosService.Edit. The whole struct is PUT back to the server, so
-// clearing a field means setting it empty ("" for strings and dates, an
-// empty slice for ID lists) — there is no third state.
+// TodoFields holds a todo's full writable state for TodosService.Edit.
+// Edit PUTs the whole struct back, so clearing a field means setting it
+// empty ("" for strings and dates, an empty slice for ID lists) — there is
+// no third state.
 type TodoFields struct {
 	// Content is the todo text (required; the server rejects an empty one).
 	Content string
@@ -508,7 +509,7 @@ func fieldsFromTodo(t *Todo) *TodoFields {
 // content, description, and both ID lists are always sent (empties included,
 // so clears survive the PUT — the description pointer and slice pointers are
 // non-nil even when empty, which `omitempty` preserves); an empty date is left
-// nil here, because a *types.Date cannot spell "", and replaceTodo sends it as
+// nil here, because a *types.Date cannot spell "", and Edit sends it as
 // "" (explicitTodoClears), never by omission; notify is sent only when true;
 // the repetition schedule is sent only when set (Basecamp keeps one the PUT
 // leaves out).
@@ -970,74 +971,80 @@ func (s *TodosService) CreateInTodoset(ctx context.Context, projectID, todosetID
 	return &todo, nil
 }
 
-// Update sets the given fields on a todo and preserves everything else:
-// it GETs the current todo, overlays the explicitly-set request fields,
-// and PUTs the full representation back. A zero-value field is untouched,
-// guaranteed. A non-nil empty ID slice is an explicit set (clears).
-// Strings and dates cannot be cleared through Update — use Edit or
-// Replace to clear.
+// Update sets the fields the request sets, in one PUT of exactly those fields.
+// No GET is issued: Basecamp keeps every field a to-do update leaves out
+// (bc3#15113). A zero-value field is left out and so left as it is; a non-nil
+// empty ID slice is sent as [] and clears that list. Strings and dates cannot
+// be cleared through Update, since "" is its unset marker: use Edit or Replace
+// to clear one. Notify is sent only when true. A request that sets nothing is
+// sent as an empty body.
 //
-// A repeating to-do keeps its schedule unless RepetitionScheduleAttributes
-// is set: the schedule read back is never sent, and Basecamp keeps one the
-// PUT leaves out. A schedule whose Frequency is "" stops the repetition.
+// A repeating to-do keeps its schedule unless RepetitionScheduleAttributes is
+// set; a schedule whose Frequency is "" stops the repetition.
 //
-// Dates follow what Basecamp stores (SPEC.md §5): a StartsOn on a to-do with
-// no due date becomes its DueOn as well. (Clearing a due date, which clears
-// the start date too, is Edit's to do.)
+// Basecamp settles the dates itself: a start date set on a to-do with no due
+// date becomes its due date too.
 //
-// Hooks observe the two wire operations (Todos.Get then Todos.Replace),
-// not a synthetic composite.
-//
-// Update is read-modify-write, not atomic: there is no conditional-update
-// signal on this endpoint, so a concurrent write between the GET and PUT
-// is overwritten — last write wins for the whole representation. The
-// window is one round-trip. Use Replace to overwrite deliberately.
+// Hooks observe one wire operation, Todos.Replace.
 // Returns the updated todo.
 func (s *TodosService) Update(ctx context.Context, todoID int64, req *UpdateTodoRequest) (*Todo, error) {
-	if req == nil {
-		return nil, ErrUsage("update request is required")
-	}
+	return s.replaceTodo(ctx, todoID, func() (io.Reader, error) {
+		if req == nil {
+			return nil, ErrUsage("update request is required")
+		}
+		return req.partialBody()
+	})
+}
 
-	current, err := s.Get(mergeReadContext(ctx), todoID)
+// partialBody renders exactly the fields the request sets. It marshals a map
+// through the *WithBody variant (the SPEC §18 rule 1 carve-out, see
+// marshalBody) because the generated ReplaceTodo request type always sends its
+// required content, which an update that leaves content unset must not send.
+func (req *UpdateTodoRequest) partialBody() (io.Reader, error) {
+	body := map[string]any{}
+	if req.Content != "" {
+		body["content"] = req.Content
+	}
+	if req.Description != "" {
+		body["description"] = req.Description
+	}
+	if req.AssigneeIDs != nil {
+		body["assignee_ids"] = req.AssigneeIDs
+	}
+	if req.CompletionSubscriberIDs != nil {
+		body["completion_subscriber_ids"] = req.CompletionSubscriberIDs
+	}
+	if req.Notify {
+		body["notify"] = true
+	}
+	if req.DueOn != "" {
+		if _, err := types.ParseDate(req.DueOn); err != nil {
+			return nil, ErrUsage("todo due_on must be in YYYY-MM-DD format")
+		}
+		body["due_on"] = req.DueOn
+	}
+	if req.StartsOn != "" {
+		if _, err := types.ParseDate(req.StartsOn); err != nil {
+			return nil, ErrUsage("todo starts_on must be in YYYY-MM-DD format")
+		}
+		body["starts_on"] = req.StartsOn
+	}
+	repetition, err := req.RepetitionScheduleAttributes.toGenerated()
 	if err != nil {
 		return nil, err
 	}
-
-	fields := fieldsFromTodo(current)
-	if req.Content != "" {
-		fields.Content = req.Content
+	if repetition != nil {
+		body["repetition_schedule_attributes"] = repetition
 	}
-	if req.Description != "" {
-		fields.Description = req.Description
-	}
-	if req.AssigneeIDs != nil {
-		fields.AssigneeIDs = req.AssigneeIDs
-	}
-	if req.CompletionSubscriberIDs != nil {
-		fields.CompletionSubscriberIDs = req.CompletionSubscriberIDs
-	}
-	if req.DueOn != "" {
-		fields.DueOn = req.DueOn
-	}
-	if req.StartsOn != "" {
-		fields.StartsOn = req.StartsOn
-	}
-	if req.Notify {
-		fields.Notify = true
-	}
-	if req.RepetitionScheduleAttributes != nil {
-		fields.RepetitionScheduleAttributes = req.RepetitionScheduleAttributes
-	}
-	fields.settleDates(current.DueOn)
-
-	return s.replaceTodo(ctx, todoID, fields.fullBody)
+	return marshalBody(body)
 }
 
-// Edit applies a read-modify-write closure to a todo: it GETs the current
-// todo, hands fn the full writable representation, and PUTs the whole
-// thing back. Clearing a field means setting it empty ("", or an empty
-// slice) — an untouched field keeps its current value. If fn returns an
-// error, the edit aborts and nothing is written.
+// Edit applies a closure to a todo: it GETs the current todo, hands fn the
+// full writable state, and PUTs all of it back. Go cannot tell which fields
+// fn assigned, so Edit sends them all, not only the ones fn changed. Clearing
+// a field means setting it empty ("", or an empty slice); an untouched field
+// is sent with the value it was read with. If fn returns an error, the edit
+// aborts and nothing is written.
 //
 // Dates follow what Basecamp stores (SPEC.md §5): clearing DueOn clears
 // StartsOn too, and a StartsOn on a to-do with no due date becomes its DueOn
@@ -1047,10 +1054,8 @@ func (s *TodosService) Update(ctx context.Context, todoID int64, req *UpdateTodo
 // Hooks observe the two wire operations (Todos.Get then Todos.Replace),
 // not a synthetic composite.
 //
-// Edit is read-modify-write, not atomic: there is no conditional-update
-// signal on this endpoint, so a concurrent write between the GET and PUT
-// is overwritten — last write wins for the whole representation. The
-// window is one round-trip. Use Replace to overwrite deliberately.
+// Edit writes back what it read, so a change someone else makes between the
+// GET and the PUT is overwritten. Use Update to send only the fields you set.
 // Returns the updated todo.
 func (s *TodosService) Edit(ctx context.Context, todoID int64, fn func(*TodoFields) error) (*Todo, error) {
 	if fn == nil {
@@ -1068,7 +1073,7 @@ func (s *TodosService) Edit(ctx context.Context, todoID int64, fn func(*TodoFiel
 	}
 	fields.settleDates(current.DueOn)
 
-	return s.replaceTodo(ctx, todoID, fields.fullBody)
+	return s.replaceTodo(ctx, todoID, withExplicitTodoClears(fields.fullBody))
 }
 
 // Replace sends the request as the todo's new complete representation. No
@@ -1079,11 +1084,11 @@ func (s *TodosService) Edit(ctx context.Context, todoID int64, fn func(*TodoFiel
 // what Basecamp stores for it. The repetition schedule is the exception:
 // Basecamp keeps a schedule the request leaves out, and
 // RepetitionScheduleAttributes, when set, replaces it (a Frequency of ""
-// stops it). Content is required. Use Update or Edit to preserve unspecified
-// fields.
+// stops it). Content is required. Use Update to set some fields and keep
+// the rest.
 // Returns the updated todo.
 func (s *TodosService) Replace(ctx context.Context, todoID int64, req *ReplaceTodoRequest) (*Todo, error) {
-	return s.replaceTodo(ctx, todoID, func() (generated.ReplaceTodoJSONRequestBody, error) {
+	return s.replaceTodo(ctx, todoID, withExplicitTodoClears(func() (generated.ReplaceTodoJSONRequestBody, error) {
 		if req == nil {
 			return generated.ReplaceTodoJSONRequestBody{}, ErrUsage("replace request is required")
 		}
@@ -1124,7 +1129,20 @@ func (s *TodosService) Replace(ctx context.Context, todoID int64, req *ReplaceTo
 		}
 		body.RepetitionScheduleAttributes = repetition
 		return body, nil
-	})
+	}))
+}
+
+// withExplicitTodoClears builds a ReplaceTodo body and renders it with its
+// explicit clears (explicitTodoClears). Replace and Edit write through it;
+// Update does not, since it sends only what its caller set.
+func withExplicitTodoClears(buildBody func() (generated.ReplaceTodoJSONRequestBody, error)) func() (io.Reader, error) {
+	return func() (io.Reader, error) {
+		body, err := buildBody()
+		if err != nil {
+			return nil, err
+		}
+		return explicitTodoClears(body)
+	}
 }
 
 // explicitTodoClears renders the ReplaceTodo body with every clearable field
@@ -1178,8 +1196,10 @@ func explicitTodoClears(body generated.ReplaceTodoJSONRequestBody) (io.Reader, e
 // replaceTodo is the single transport for the ReplaceTodo wire operation,
 // shared by Replace, Update, and Edit. It owns the Todos.Replace hook
 // envelope and the one generated-client call site; buildBody runs inside
-// the envelope so usage errors are observable to hooks.
-func (s *TodosService) replaceTodo(ctx context.Context, todoID int64, buildBody func() (generated.ReplaceTodoJSONRequestBody, error)) (result *Todo, err error) {
+// the envelope so usage errors are observable to hooks. buildBody renders the
+// whole JSON body: Replace and Edit with their explicit clears, Update with
+// only the fields its caller set.
+func (s *TodosService) replaceTodo(ctx context.Context, todoID int64, buildBody func() (io.Reader, error)) (result *Todo, err error) {
 	op := OperationInfo{
 		Service: "Todos", Operation: "Replace",
 		ResourceType: "todo", IsMutation: true,
@@ -1194,11 +1214,7 @@ func (s *TodosService) replaceTodo(ctx context.Context, todoID int64, buildBody 
 	ctx = s.client.parent.hooks.OnOperationStart(ctx, op)
 	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
 
-	body, err := buildBody()
-	if err != nil {
-		return nil, err
-	}
-	bodyReader, err := explicitTodoClears(body)
+	bodyReader, err := buildBody()
 	if err != nil {
 		return nil, err
 	}

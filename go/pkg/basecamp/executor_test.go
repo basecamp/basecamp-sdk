@@ -535,7 +535,7 @@ func TestExecutor_CompositeCarriesOptionsOnEveryRequest(t *testing.T) {
 	type ctxKey struct{}
 	ctx := context.WithValue(context.Background(), ctxKey{}, "steer")
 	ctx = WithRequestOptions(ctx, RequestOptions{Header: http.Header{"Cache-Control": {"no-cache"}}})
-	if _, err := account.Todos().Update(ctx, 9, &UpdateTodoRequest{Content: "new"}); err != nil {
+	if _, err := account.Todos().Edit(ctx, 9, func(f *TodoFields) error { f.Content = "new"; return nil }); err != nil {
 		t.Fatal(err)
 	}
 	if f.count() != 2 || f.reqs[0].Method != "GET" || f.reqs[1].Method != "PUT" {
@@ -803,7 +803,7 @@ func (c *cachingExecutor) Execute(_ context.Context, req *ExecutorRequest) (*htt
 	return answer(404, ""), nil
 }
 
-func TestExecutor_MergeReadRevalidatesWhateverTheCachePolicy(t *testing.T) {
+func TestExecutor_EditReadRevalidatesWhateverTheCachePolicy(t *testing.T) {
 	todo := func(desc string) string {
 		return `{"id":9,"content":"t","description":"` + desc + `","assignees":[],"completion_subscribers":[]}`
 	}
@@ -825,11 +825,11 @@ func TestExecutor_MergeReadRevalidatesWhateverTheCachePolicy(t *testing.T) {
 		t.Fatalf("read-only call bypassed the cache: %q", got.Description)
 	}
 
-	if _, err := account.Todos().Update(ctx, 9, &UpdateTodoRequest{Content: "new"}); err != nil {
+	if _, err := account.Todos().Edit(ctx, 9, func(f *TodoFields) error { f.Content = "new"; return nil }); err != nil {
 		t.Fatal(err)
 	}
 	if e.originGets != 2 {
-		t.Fatalf("the merge read was served from the app cache: %d origin GETs, want 2", e.originGets)
+		t.Fatalf("the edit's read was served from the app cache: %d origin GETs, want 2", e.originGets)
 	}
 	if fmt.Sprint(e.cacheHeader) != "[max-age=600 max-age=600 no-cache]" {
 		t.Fatalf("Cache-Control per GET %q", e.cacheHeader)
@@ -838,19 +838,16 @@ func TestExecutor_MergeReadRevalidatesWhateverTheCachePolicy(t *testing.T) {
 		t.Fatalf("write-back %v", e.putBodies)
 	}
 
-	// Edit, and the other merge-safe composites' reads, carry no-cache too.
+	// Every Edit composite's read carries no-cache. Update reads nothing.
 	f := &fakeExecutor{respond: func(n int, req *ExecutorRequest) (*http.Response, error) {
 		return answer(200, `{"id":9,"title":"t","content":"c","name":"n","description":"d","summary":"s","all_day":false,"participants":[],"assignees":[],"completion_subscribers":[],"starts_at":"2024-01-01T00:00:00Z","ends_at":"2024-01-01T01:00:00Z"}`), nil
 	}}
 	_, account2 := executorAccount(t, f, nil)
 	_, err1 := account2.Todos().Edit(ctx, 9, func(*TodoFields) error { return nil })
-	_, err2 := account2.Todolists().Update(ctx, 9, &UpdateTodolistRequest{Name: "n"})
-	_, err3 := account2.Todolists().Edit(ctx, 9, func(*TodolistFields) error { return nil })
-	_, err4 := account2.Documents().Update(ctx, 9, &UpdateDocumentRequest{Title: "t"})
-	_, err5 := account2.Documents().Edit(ctx, 9, func(*DocumentFields) error { return nil })
-	_, err6 := account2.Schedules().UpdateEntry(ctx, 9, &UpdateScheduleEntryRequest{Summary: new("s")})
-	_, err7 := account2.Schedules().EditEntry(ctx, 9, func(*ScheduleEntryFields) error { return nil })
-	for i, err := range []error{err1, err2, err3, err4, err5, err6, err7} {
+	_, err2 := account2.Todolists().Edit(ctx, 9, func(*TodolistFields) error { return nil })
+	_, err3 := account2.Documents().Edit(ctx, 9, func(*DocumentFields) error { return nil })
+	_, err4 := account2.Schedules().EditEntry(ctx, 9, func(*ScheduleEntryFields) error { return nil })
+	for i, err := range []error{err1, err2, err3, err4} {
 		if err != nil {
 			t.Fatalf("composite %d: %v", i+1, err)
 		}
@@ -864,7 +861,7 @@ func TestExecutor_MergeReadRevalidatesWhateverTheCachePolicy(t *testing.T) {
 		case http.MethodGet:
 			gets++
 			if v := r.Header.Values("Cache-Control"); len(v) != 1 || v[0] != "no-cache" || r.RequestOptions.Header.Get("Cache-Control") != "no-cache" {
-				t.Fatalf("merge read %s sent Cache-Control %q", r.URL, v)
+				t.Fatalf("edit read %s sent Cache-Control %q", r.URL, v)
 			}
 		case http.MethodPut:
 			puts++
@@ -873,8 +870,8 @@ func TestExecutor_MergeReadRevalidatesWhateverTheCachePolicy(t *testing.T) {
 			}
 		}
 	}
-	if gets != 7 || puts != 7 {
-		t.Fatalf("%d reads and %d writes, want 7 and 7", gets, puts)
+	if gets != 4 || puts != 4 {
+		t.Fatalf("%d reads and %d writes, want 4 and 4", gets, puts)
 	}
 }
 
