@@ -25,7 +25,7 @@ private let operationsHonoringPage: Set<String> = [
 /// empty default while the fixture believed it had attached headers and a
 /// probe value.
 private let operationsHonoringRequestOptions: Set<String> = [
-    "ListProjects", "GetProject", "CreateProject", "TrashProject", "UpdateTodo",
+    "ListProjects", "GetProject", "CreateProject", "TrashProject", "UpdateTodo", "EditTodo",
     // SPEC §24 link siblings take per-call options like the operations they send.
     "GetBookmarkByLink", "BookmarkReadableByLink", "DeleteBookmarkByLink", "CreateBubbleUpByLink",
     "MarkReadableReadByLink", "UnsubscribeByLink", "CompleteTodoByLink",

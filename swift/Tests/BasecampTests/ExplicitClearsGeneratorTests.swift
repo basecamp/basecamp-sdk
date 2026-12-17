@@ -6,6 +6,8 @@ import XCTest
 /// x-basecamp-write-semantics lists explicitClears fills each unset member
 /// with its clear (or its explicitClearDefaults source) in the generated body
 /// construction, and every declaration it cannot render is refused by name.
+/// Beside it the generator emits an internal partial sibling that sends only
+/// what the caller set, for the service's composites.
 final class ExplicitClearsGeneratorTests: XCTestCase {
     private let schemas: [String: Any] = [
         "Thing": ["type": "object", "properties": ["id": ["type": "integer"]]],
@@ -49,8 +51,7 @@ final class ExplicitClearsGeneratorTests: XCTestCase {
 
     private var replaceThing: ParsedOperation {
         operation("ReplaceThing", body: "ReplaceThingRequestContent", semantics: [
-            "mode": "replace", "clearsOmitted": true,
-            "preservedOnOmission": ["kept"],
+            "mode": "replace",
             "explicitClears": ["note", "tag_ids", "pinned", "due_on", "starts_on"],
             "explicitClearDefaults": ["due_on": "starts_on"],
         ])
@@ -64,7 +65,6 @@ final class ExplicitClearsGeneratorTests: XCTestCase {
         let op = replaceThing
         XCTAssertEqual(op.explicitClears, ["note", "tag_ids", "pinned", "due_on", "starts_on"])
         XCTAssertEqual(op.explicitClearDefaults, ["due_on": "starts_on"])
-        XCTAssertEqual(op.preservedOnOmission, ["kept"])
         XCTAssertEqual(explicitClearProblems(op), [])
     }
 
@@ -79,13 +79,14 @@ final class ExplicitClearsGeneratorTests: XCTestCase {
         XCTAssertTrue(code.contains("        if body.dueOn == nil { body.dueOn = req.startsOn ?? \"\" }"))
         XCTAssertTrue(code.contains("        if body.startsOn == nil { body.startsOn = \"\" }"))
         XCTAssertTrue(code.contains("            body: body,"))
-        XCTAssertFalse(code.contains("            body: req,"))
+        let replace = code.components(separatedBy: "    func replaceThingPartial(")[0]
+        XCTAssertFalse(replace.contains("            body: req,"), "only the partial sibling sends req as is")
         // A required member always has the caller's value: no no-member guard.
         XCTAssertFalse(code.contains("if req.name != nil"))
     }
 
-    /// Never filled: required members, carve-outs, the notify directive, or
-    /// anything the declaration does not list; and no fill ever spells null.
+    /// Never filled: required members, the notify directive, or anything the
+    /// declaration does not list; and no fill ever spells null.
     func testOnlyListedMembersAreFilled() {
         let code = code([replaceThing])
         for member in ["name", "notify", "kept", "shape"] {
@@ -145,11 +146,6 @@ final class ExplicitClearsGeneratorTests: XCTestCase {
                        ["ReplaceThing: explicitClears field `name` is a required member; the caller always sets it"])
     }
 
-    func testACarveOutIsRefused() {
-        XCTAssertEqual(problems(["explicitClears": ["kept"], "preservedOnOmission": ["kept"]]),
-                       ["ReplaceThing: explicitClears field `kept` is a preservedOnOmission carve-out, which is never filled"])
-    }
-
     func testABadDefaultIsRefused() {
         XCTAssertEqual(problems(["explicitClears": ["note"], "explicitClearDefaults": ["due_on": "starts_on"]]),
                        ["ReplaceThing: explicitClearDefaults field `due_on` is not in explicitClears"])
@@ -172,11 +168,71 @@ final class ExplicitClearsGeneratorTests: XCTestCase {
         let declaring = ops.filter { !$0.explicitClears.isEmpty }
         XCTAssertEqual(
             Set(declaring.map(\.operationId)),
-            ["ReplaceTodo", "UpdateTodolistOrGroup", "ReplaceDocument", "ReplaceScheduleEntry",
-             "UpdateCloudFile", "UpdateGoogleDocument"])
+            ["ReplaceTodo", "UpdateTodolistOrGroup", "ReplaceDocument", "ReplaceScheduleEntry"])
         for op in declaring {
             XCTAssertEqual(explicitClearProblems(op), [], op.operationId)
             XCTAssertFalse(explicitClearFill(op).lines.isEmpty, op.operationId)
+            XCTAssertTrue(hasPartialSibling(op), op.operationId)
         }
+        XCTAssertEqual(ops.filter(hasPartialSibling).count, 4, "only a declaring replace gets a partial sibling")
+    }
+
+    // MARK: - the partial sibling (SPEC §18)
+
+    private func methodBody(_ code: String, _ signaturePrefix: String) throws -> String {
+        let start = try XCTUnwrap(code.range(of: signaturePrefix), signaturePrefix)
+        let rest = code[start.lowerBound...]
+        let end = try XCTUnwrap(rest.range(of: "\n    }\n"))
+        return String(rest[..<end.upperBound])
+    }
+
+    /// A declaring replace gets an internal sibling that sends the caller's
+    /// request as is: no fill, the same operation identity, and a body type
+    /// whose required member is optional too.
+    func testADeclaringReplaceGetsAnInternalPartialSibling() throws {
+        let code = code([replaceThing])
+        let sibling = try methodBody(code, "    func replaceThingPartial(")
+        XCTAssertTrue(sibling.hasPrefix(
+            "    func replaceThingPartial(thingId: Int, req: PartialReplaceThingRequest, requestOptions: RequestOptions = .init()) async throws -> Thing {"),
+            sibling)
+        XCTAssertFalse(code.contains("public func replaceThingPartial"), "the sibling is internal")
+        XCTAssertTrue(sibling.contains("            body: req,"))
+        XCTAssertFalse(sibling.contains("var body"), "the sibling fills nothing")
+        XCTAssertTrue(sibling.contains("operation: \"ReplaceThing\""), "hooks see the replace's own operation")
+        XCTAssertTrue(sibling.contains("Metadata.retryConfig(for: \"ReplaceThing\")"))
+
+        let replace = try methodBody(
+            code, "    public func replaceThing(thingId: Int, req: ReplaceThingRequest, requestOptions: RequestOptions = .init())")
+        XCTAssertTrue(replace.contains("var body = req"), "the public replace keeps its clears")
+
+        XCTAssertTrue(code.contains("struct PartialReplaceThingRequest: Encodable, Sendable {"))
+        XCTAssertFalse(code.contains("public struct PartialReplaceThingRequest"))
+        XCTAssertTrue(code.contains("    var name: String? = nil\n"), "a required member is optional in the partial body")
+    }
+
+    /// With no required member the public request type already sends exactly
+    /// what is set, so no partial body type is emitted.
+    func testWithNoRequiredMemberTheSiblingTakesThePublicRequest() throws {
+        let loose = operation("ReplaceLoose", body: "ReplaceLooseRequestContent", semantics: [
+            "explicitClears": ["title", "body"],
+        ])
+        let code = code([loose])
+        let sibling = try methodBody(code, "    func replaceLoosePartial(")
+        XCTAssertTrue(sibling.contains("req: ReplaceLooseRequest,"), sibling)
+        XCTAssertFalse(code.contains("PartialReplaceLooseRequest"))
+    }
+
+    /// The sibling joins no protocol, so a test double never has to implement it.
+    func testThePartialSiblingIsNotAProtocolRequirement() throws {
+        let code = code([replaceThing])
+        let protocolStart = try XCTUnwrap(code.range(of: "public protocol ThingsServiceProtocol"))
+        let protocolBody = code[protocolStart.lowerBound...].prefix { $0 != "}" }
+        XCTAssertTrue(protocolBody.contains("func replaceThing("))
+        XCTAssertFalse(protocolBody.contains("Partial"))
+    }
+
+    func testAnOperationWithoutTheDeclarationGetsNoSibling() {
+        let plain = operation("ReplaceThing", body: "ReplaceThingRequestContent", semantics: ["mode": "replace"])
+        XCTAssertFalse(code([plain]).contains("Partial"))
     }
 }

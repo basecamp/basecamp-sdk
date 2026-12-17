@@ -858,13 +858,10 @@ func dispatchOperation(_ tc: TestCase, _ account: AccountClient) async throws ->
             truncated: groups.meta.truncated,
             resultJSON: try resultJSON(firstGroup))
 
-    // Synthetic scenario key (not a wire operation): the merge-safe composite
-    // over `PUT /todolists/{id}`, which is a full replace — BC3's
-    // TodolistsController#update rebuilds the recordable from the permitted
-    // params, so an omitted description is erased. GET then PUT, resending
-    // whatever the caller did not mention. Deliberately variant-agnostic: a
-    // group is rendered by the same partial as a list, so nothing here sniffs
-    // which one came back.
+    // Synthetic scenario key (not a wire operation): the update composite
+    // over `PUT /todolists/{id}`, one PUT of exactly the fields the fixture
+    // sets; Basecamp keeps the rest. Deliberately variant-agnostic: a group is
+    // the same endpoint, so nothing here sniffs which one it is.
     case "UpdateTodolist":
         _ = try await account.todolists.update(
             id: pathParams.longParam("id"),
@@ -874,9 +871,11 @@ func dispatchOperation(_ tc: TestCase, _ account: AccountClient) async throws ->
                 trackTodolist: rb.optBool("track_todolist")))
         return DispatchResult()
 
-    // Synthetic scenario key (not a wire operation): exercises the
-    // read-modify-write edit closure by assigning each fixture key onto the
-    // corresponding TodolistFields member.
+    // Synthetic scenario key (not a wire operation): exercises the edit
+    // closure by assigning each fixture key onto the corresponding
+    // TodolistFields member; only assigned fields reach the PUT. The value
+    // returned (the PUT's, or the read's when nothing was assigned) is the
+    // case result, for the responseBody assertions.
     case "EditTodolist":
         // Read every fixture key before the call: the edit closure is
         // non-throwing, and validating up front means a malformed parameter
@@ -884,12 +883,12 @@ func dispatchOperation(_ tc: TestCase, _ account: AccountClient) async throws ->
         let editTodolistName = try rb.optString("name")
         let editTodolistDescription = try rb.optString("description")
         let editTodolistTrack = try rb.optBool("track_todolist")
-        _ = try await account.todolists.edit(id: pathParams.longParam("id")) { fields in
+        let editedTodolist = try await account.todolists.edit(id: pathParams.longParam("id")) { fields in
             if let editTodolistName { fields.name = editTodolistName }
             if let editTodolistDescription { fields.description = editTodolistDescription }
             if let editTodolistTrack { fields.trackTodolist = editTodolistTrack }
         }
-        return DispatchResult()
+        return DispatchResult(resultJSON: try resultJSON(editedTodolist))
 
     // Raw single PUT, no read-before-write. `name` is required by the schema.
     case "ReplaceTodolist":
@@ -901,8 +900,8 @@ func dispatchOperation(_ tc: TestCase, _ account: AccountClient) async throws ->
                 trackTodolist: rb.optBool("track_todolist")))
         return DispatchResult()
 
-    // Synthetic scenario key (not a wire operation): the merge-safe composite,
-    // GET then a full PUT of {title, content}.
+    // Synthetic scenario key (not a wire operation): the update composite,
+    // one PUT of exactly the fields the fixture sets.
     case "UpdateDocument":
         _ = try await account.documents.update(
             documentId: pathParams.longParam("documentId"),
@@ -911,26 +910,24 @@ func dispatchOperation(_ tc: TestCase, _ account: AccountClient) async throws ->
                 title: rb.optString("title")))
         return DispatchResult()
 
-    // Synthetic scenario key (not a wire operation): exercises the
-    // read-modify-write edit closure by assigning each fixture key onto the
-    // corresponding DocumentFields member.
+    // Synthetic scenario key (not a wire operation): exercises the edit
+    // closure by assigning each fixture key onto the corresponding
+    // DocumentFields member; only assigned fields reach the PUT.
     case "EditDocument":
         // Read every fixture key before the call: the edit closure is
         // non-throwing, and validating up front means a malformed parameter
         // fails the test instead of reaching the wire half-applied.
         let editDocumentTitle = try rb.optString("title")
         let editDocumentContent = try rb.optString("content")
-        _ = try await account.documents.edit(documentId: pathParams.longParam("documentId")) {
+        let editedDocument = try await account.documents.edit(documentId: pathParams.longParam("documentId")) {
             fields in
             if let editDocumentTitle { fields.title = editDocumentTitle }
             if let editDocumentContent { fields.content = editDocumentContent }
         }
-        return DispatchResult()
+        return DispatchResult(resultJSON: try resultJSON(editedDocument))
 
-    // Raw single PUT, no read-before-write. Neither field is required by the
-    // schema; the generated replace sends an unset one as "" (explicit clear).
-    // Full replace: an unset title or description goes out as "" (explicit
-    // clears); the required members are passed as the fixture gives them.
+    // Raw single PUT, no read-before-write: the members the fixture gives go
+    // out as given, and an unset one stays off the wire (Basecamp keeps it).
     case "UpdateCloudFile":
         _ = try await account.cloudFiles.updateCloudFile(
             cloudFileId: pathParams.longParam("cloudFileId"),
@@ -999,9 +996,9 @@ func dispatchOperation(_ tc: TestCase, _ account: AccountClient) async throws ->
                 url: rb.optString("url")))
         return DispatchResult()
 
-    // Synthetic scenario key (not a wire operation): the merge-safe composite,
-    // GET then a full PUT. The five full-state fields are always resent; the
-    // four carve-outs reach the wire only when the fixture addressed them.
+    // Synthetic scenario key (not a wire operation): the update composite,
+    // one PUT of exactly the fields the fixture sets. No read: a recurring
+    // entry's PUT answers 302, which surfaces as api_error.
     case "UpdateScheduleEntry":
         _ = try await account.schedules.updateEntry(
             entryId: pathParams.longParam("entryId"),
@@ -1017,11 +1014,11 @@ func dispatchOperation(_ tc: TestCase, _ account: AccountClient) async throws ->
                 url: rb.optString("url")))
         return DispatchResult()
 
-    // Synthetic scenario key (not a wire operation): exercises the
-    // read-modify-write edit closure by assigning each fixture key onto the
-    // corresponding ScheduleEntryFields member. The assignment is what puts a
-    // carve-out on the wire — dirty tracking is by setter invocation, so a
-    // fixture that assigns exactly the value the GET returned still sends it.
+    // Synthetic scenario key (not a wire operation): exercises the edit
+    // closure by assigning each fixture key onto the corresponding
+    // ScheduleEntryFields member. The assignment is what puts a field on the
+    // wire — tracking is by setter invocation, so a fixture that assigns
+    // exactly the value the GET returned still sends it.
     case "EditScheduleEntry":
         // Read every fixture key before the call: the edit closure is
         // non-throwing, and validating up front means a malformed parameter
@@ -1035,7 +1032,7 @@ func dispatchOperation(_ tc: TestCase, _ account: AccountClient) async throws ->
         let editEntryNotify = try rb.optBool("notify")
         let editEntryURL = try rb.optString("url")
         let editEntryHighlighted = try rb.optBool("highlighted")
-        _ = try await account.schedules.editEntry(entryId: pathParams.longParam("entryId")) {
+        let editedEntry = try await account.schedules.editEntry(entryId: pathParams.longParam("entryId")) {
             fields in
             if let editEntrySummary { fields.summary = editEntrySummary }
             if let editEntryStartsAt { fields.startsAt = editEntryStartsAt }
@@ -1047,11 +1044,10 @@ func dispatchOperation(_ tc: TestCase, _ account: AccountClient) async throws ->
             if let editEntryURL { fields.url = editEntryURL }
             if let editEntryHighlighted { fields.highlighted = editEntryHighlighted }
         }
-        return DispatchResult()
+        return DispatchResult(resultJSON: try resultJSON(editedEntry))
 
-    // Merge-safe composite: GET then PUT, resending the fetched due_on.
-    // An explicit empty due_on means clear (single PUT, no GET); an absent
-    // key means preserve (GET first).
+    // The update composite: one PUT of what the fixture addresses. An
+    // explicit empty due_on means clear; an absent key leaves it off the wire.
     case "UpdateCard":
         let dueOn: CardsService.DueDate = if let raw = try rb.optString("due_on") {
             raw.isEmpty ? .clear : .on(raw)
@@ -1090,9 +1086,9 @@ func dispatchOperation(_ tc: TestCase, _ account: AccountClient) async throws ->
                 title: rb.stringParam("title")))
         return DispatchResult()
 
-    // Synthetic scenario key (not a wire operation): exercises the
-    // read-modify-write edit closure by assigning each fixture key
-    // onto the corresponding TodoFields member.
+    // Synthetic scenario key (not a wire operation): exercises the edit
+    // closure by assigning each fixture key onto the corresponding TodoFields
+    // member; only assigned fields reach the PUT.
     case "EditTodo":
         // Read every fixture key before the call: the edit closure is
         // non-throwing, and validating up front means a malformed parameter
@@ -1105,7 +1101,9 @@ func dispatchOperation(_ tc: TestCase, _ account: AccountClient) async throws ->
         let editStartsOn = try rb.optString("starts_on")
         let editNotify = try rb.optBool("notify")
         let editSchedule = try rb.optRepetitionSchedule("repetition_schedule_attributes")
-        _ = try await account.todos.edit(todoId: pathParams.longParam("todoId")) { fields in
+        let editedTodo = try await account.todos.edit(
+            todoId: pathParams.longParam("todoId"), requestOptions: tc.sdkRequestOptions
+        ) { fields in
             if let editContent { fields.content = editContent }
             if let editDescription { fields.description = editDescription }
             if let editAssigneeIds { fields.assigneeIds = editAssigneeIds }
@@ -1115,7 +1113,7 @@ func dispatchOperation(_ tc: TestCase, _ account: AccountClient) async throws ->
             if let editNotify { fields.notify = editNotify }
             if let editSchedule { fields.repetitionScheduleAttributes = editSchedule }
         }
-        return DispatchResult()
+        return DispatchResult(resultJSON: try resultJSON(editedTodo))
 
     case "ReplaceTodo":
         _ = try await account.todos.replace(

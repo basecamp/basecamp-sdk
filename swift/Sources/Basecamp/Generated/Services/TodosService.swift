@@ -83,6 +83,20 @@ public struct ListTodosetTodosPageTodoOptions: Sendable {
 }
 
 
+/// The body `replacePartial` sends: every member of `ReplaceTodoRequest`,
+/// each optional, so the call sends exactly the members set. Internal: only
+/// the service's own composites build one.
+struct PartialReplaceTodoRequest: Encodable, Sendable {
+    var assigneeIds: [Int]? = nil
+    var completionSubscriberIds: [Int]? = nil
+    var content: String? = nil
+    var description: String? = nil
+    var dueOn: String? = nil
+    var notify: Bool? = nil
+    var repetitionScheduleAttributes: TodoRepetitionScheduleAttributes? = nil
+    var startsOn: String? = nil
+}
+
 /// The `TodosService` surface as a protocol, for injecting a test double.
 ///
 /// Depend on `any TodosServiceProtocol` where code should be testable without
@@ -410,6 +424,20 @@ public final class TodosService: BaseService, @unchecked Sendable {
             method: "PUT",
             path: "/todos/\(todoId).json",
             body: body,
+            retryConfig: Metadata.retryConfig(for: "ReplaceTodo"),
+            requestOptions: requestOptions
+        )
+    }
+
+    /// `replace` sending exactly the members `req` sets: no explicit
+    /// clears and no required member (SPEC §18, Explicit Clears). Basecamp keeps
+    /// what the body leaves out. Internal: the service's composites send through it.
+    func replacePartial(todoId: Int, req: PartialReplaceTodoRequest, requestOptions: RequestOptions = .init()) async throws -> Todo {
+        return try await request(
+            OperationInfo(service: "Todos", operation: "ReplaceTodo", resourceType: "todo", isMutation: true, resourceId: todoId),
+            method: "PUT",
+            path: "/todos/\(todoId).json",
+            body: req,
             retryConfig: Metadata.retryConfig(for: "ReplaceTodo"),
             requestOptions: requestOptions
         )

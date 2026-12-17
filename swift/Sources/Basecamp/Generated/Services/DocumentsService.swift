@@ -184,6 +184,20 @@ public final class DocumentsService: BaseService, @unchecked Sendable {
             requestOptions: requestOptions
         )
     }
+
+    /// `replace` sending exactly the members `req` sets: no explicit
+    /// clears and no required member (SPEC §18, Explicit Clears). Basecamp keeps
+    /// what the body leaves out. Internal: the service's composites send through it.
+    func replacePartial(documentId: Int, req: ReplaceDocumentRequest, requestOptions: RequestOptions = .init()) async throws -> Document {
+        return try await request(
+            OperationInfo(service: "Documents", operation: "ReplaceDocument", resourceType: "document", isMutation: true, resourceId: documentId),
+            method: "PUT",
+            path: "/documents/\(documentId).json",
+            body: req,
+            retryConfig: Metadata.retryConfig(for: "ReplaceDocument"),
+            requestOptions: requestOptions
+        )
+    }
 }
 
 extension DocumentsService: DocumentsServiceProtocol {}
