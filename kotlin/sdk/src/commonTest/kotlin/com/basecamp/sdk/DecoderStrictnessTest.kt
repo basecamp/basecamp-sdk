@@ -35,8 +35,8 @@ class DecoderStrictnessTest {
     private val coercing = Json { ignoreUnknownKeys = true; coerceInputValues = true }
     private val strict = Json { ignoreUnknownKeys = true }
 
-    // The defect: a number on the wire becomes a String the composite cannot
-    // tell from a real one, and then gets PUT back to a full-replace endpoint.
+    // The defect: a number on the wire becomes a String the caller cannot tell
+    // from a real one.
     @Test
     fun lenientCoercesNumberIntoString() {
         assertEquals("42", lenient.decodeFromString<Probe>("""{"description": 42}""").description)

@@ -254,8 +254,8 @@ class CardsServiceTest {
      * `String?`, and under the client-wide `isLenient` a bare-scalar `due_on`
      * coming back from the server decoded into `"42"`/`"false"` and reached the
      * caller as an ordinary String, indistinguishable from a real date. The
-     * shared decoder refuses it now, which is what makes the fix reach Cards and
-     * not only the Todolists composite that still does a genuine read-back.
+     * shared decoder refuses it now, which is what makes the fix reach Cards
+     * and every other operation.
      *
      * The refusal wears the SPEC §6 malformed-2xx-body shape since #604 — a
      * statusless, non-retryable [BasecampException.Api] over the decoder's own

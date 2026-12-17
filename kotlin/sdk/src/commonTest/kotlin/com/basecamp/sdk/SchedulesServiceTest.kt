@@ -178,11 +178,8 @@ class SchedulesServiceTest {
         client.close()
     }
 
-    // The read-back carries a join link, a highlight and two participants. None
-    // may be echoed: BC3 preserves all three server-side, so resending them is
-    // redundant at best and wrong if the read raced a concurrent change — and
-    // the response's `url` is the entry's own API URL, so echoing THAT into the
-    // request's `url` would store the API URL as the join link.
+    // update reads nothing, so what the entry holds (a join link, a highlight,
+    // two participants) never reaches the PUT unless the caller gave it.
     @Test
     fun updateNeverEchoesTheCarveOutsFromTheReadBack() = runTest {
         val capture = WriteCapture()
@@ -322,9 +319,8 @@ class SchedulesServiceTest {
         client.close()
     }
 
-    // Reading a carve-out is not addressing it: the block inspects all three
-    // and assigns none, so the edit view cannot simply serialize what it was
-    // seeded with.
+    // Reading a field is not assigning it: the block inspects all three and
+    // assigns none, so edit cannot simply send what it was seeded with.
     @Test
     fun editUntouchedCarveOutsStayOffTheWire() = runTest {
         val capture = WriteCapture()
@@ -346,11 +342,9 @@ class SchedulesServiceTest {
         client.close()
     }
 
-    // The reason the contract is setter-invocation dirty tracking and not a
-    // snapshot diff: the block assigns exactly what the GET returned, so a
-    // value-comparison implementation would conclude nothing changed and omit
-    // both — handing the write back to BC3's preserve-on-omission. Intent is
-    // not recoverable from the value.
+    // Why edit tracks assignment by setter rather than diffing values: the
+    // block assigns exactly what the GET returned, so a diff would conclude
+    // nothing changed and send nothing. Intent is not recoverable from the value.
     @Test
     fun editAssigningTheReadBacksOwnValueStillSendsIt() = runTest {
         val capture = WriteCapture()
@@ -401,10 +395,8 @@ class SchedulesServiceTest {
         client.close()
     }
 
-    // A null assigned to a carve-out whose type has no empty spelling would be
-    // stripped by body compaction, turning a stated address back into an
-    // omission — exactly the defect this composite exists to prevent. Refuse it
-    // instead of dropping it.
+    // A null assigned to a boolean has no empty spelling: body compaction would
+    // drop it, so the assignment would silently send nothing. Refuse it instead.
     @Test
     fun editRefusesANullBooleanCarveOut() = runTest {
         val capture = WriteCapture()

@@ -13,6 +13,9 @@ package com.basecamp.sdk.generated.services
 data class UpdateTodolistBody(
     val name: String? = null,
     val description: String? = null,
-    /** true plots the list on the project's hill chart, false takes it off, null leaves it as it is. */
+    /**
+     * true plots the list on the project's hill chart, false takes it off, null leaves it as it is.
+     * Set [name] or [description] beside it: Basecamp refuses a body that carries this alone (400).
+     */
     val trackTodolist: Boolean? = null
 )
