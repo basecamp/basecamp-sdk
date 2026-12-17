@@ -102,7 +102,8 @@ private func fullScheduleEntryJSON(id: Int = 1069479523) -> [String: Any] {
 /// The `updateEntry` / `editEntry` composites and the `replaceEntry` beside them.
 ///
 /// Basecamp keeps every field a PUT leaves out (basecamp/bc3#15113).
-/// `updateEntry` is one PUT of the fields the caller set; `editEntry` reads,
+/// `updateEntry` reads the entry only to refuse a recurring one, then sends
+/// one PUT of the fields the caller set; `editEntry` reads,
 /// then PUTs the fields its closure assigned; `replaceEntry` writes the whole
 /// writable state, sending an unset summary, description and all-day flag
 /// cleared. An explicit `[]`, `""` or `false` is an address, and is sent.
@@ -131,9 +132,9 @@ final class SchedulesServiceExtensionsTests: XCTestCase {
     // MARK: - Recurring entries
 
     /// A recurring entry's GET lands on an occurrence (bc3's same-origin 302,
-    /// followed with the credential): `editEntry` refuses it, and a read
-    /// answering for another entry, before the closure runs or a PUT is sent.
-    func testEditEntryRefusesARecurringEntryBeforeWriting() async throws {
+    /// followed with the credential): both composites refuse it, and a read
+    /// answering for another entry, before a closure runs or a PUT is sent.
+    func testTheCompositesRefuseARecurringEntryBeforeWriting() async throws {
         var recurring = fullScheduleEntryJSON()
         recurring["recurrence_schedule"] = [
             "frequency": "every_week", "hour": 9, "minute": 0, "start_date": "2026-06-05",
@@ -147,40 +148,40 @@ final class SchedulesServiceExtensionsTests: XCTestCase {
                 XCTFail("Expected a usage error")
             } catch let error as BasecampError {
                 guard case .usage(let message, _) = error else { return XCTFail("Expected .usage, got \(error)") }
-                XCTAssertTrue(message.contains(fragment), message)
+                XCTAssertTrue(message.contains(fragment) && message.contains("editEntry"), message)
             }
             XCTAssertFalse(ran)
-            XCTAssertEqual(log.methods, ["GET"])
+            do {
+                _ = try await account.schedules.updateEntry(
+                    entryId: 1069479523, req: UpdateScheduleEntryRequest(summary: "x"))
+                XCTFail("Expected a usage error")
+            } catch let error as BasecampError {
+                guard case .usage(let message, _) = error else { return XCTFail("Expected .usage, got \(error)") }
+                XCTAssertTrue(message.contains(fragment) && message.contains("updateEntry"), message)
+            }
+            XCTAssertEqual(log.methods, ["GET", "GET"], "no PUT after either refusal")
         }
     }
 
-    /// `updateEntry` makes no read, so it can't refuse a recurring entry
-    /// client-side. Basecamp 302s the PUT, and no SDK follows a write's
-    /// redirect: it surfaces as an `api_error` carrying the 302.
-    func testUpdateEntryOnARecurringEntrySurfacesTheRedirect() async throws {
-        let log = ScheduleEntryRequestLog()
-        let transport = MockTransport { request in
-            log.record(request)
-            return (
-                Data(),
-                makeHTTPResponse(
-                    url: request.url!.absoluteString,
-                    statusCode: 302,
-                    headers: ["Location": "https://3.basecampapi.com/999999999/schedule_entries/1069479523/occurrences/20260605.json"]
-                )
-            )
+    /// The read revalidates like editEntry's (SPEC §18 rule 7), and nothing
+    /// from it is written.
+    func testUpdateEntry_readRevalidates() async throws {
+        let executor = TestExecutor { _ in
+            ExecutorResponse(
+                status: 200, headers: ["Content-Type": "application/json"],
+                body: try JSONSerialization.data(withJSONObject: fullScheduleEntryJSON()))
         }
-        let account = makeTestAccountClient(transport: transport)
+        let schedules = try makeExecutorClient(executor).forAccount("999999999").schedules
+        let options = RequestOptions(headers: ["X-Trace": "t"]).with(CachePolicy.Key.self, .cacheOnly)
 
-        do {
-            _ = try await account.schedules.updateEntry(
-                entryId: 1069479523, req: UpdateScheduleEntryRequest(summary: "x"))
-            XCTFail("Expected the redirect to surface")
-        } catch let error as BasecampError {
-            guard case .api(_, let status, _, _, _, _) = error else { return XCTFail("Expected .api, got \(error)") }
-            XCTAssertEqual(status, 302)
-        }
-        XCTAssertEqual(log.methods, ["PUT"])
+        _ = try await schedules.updateEntry(
+            entryId: 1069479523, req: UpdateScheduleEntryRequest(summary: "x"), requestOptions: options)
+
+        XCTAssertEqual(executor.requests.map(\.method), ["GET", "PUT"])
+        let get = executor.requests[0]
+        XCTAssertEqual(get.header("Cache-Control"), "no-cache")
+        XCTAssertEqual(get.requestOptions[CachePolicy.Key.self], .networkOnly)
+        XCTAssertEqual(get.header("X-Trace"), "t", "the caller's other headers still ride")
     }
 
     // MARK: - updateEntry (one PUT of the set fields)
@@ -193,7 +194,7 @@ final class SchedulesServiceExtensionsTests: XCTestCase {
             entryId: 1069479523, req: UpdateScheduleEntryRequest(summary: "Team Sync"))
 
         XCTAssertEqual(entry.id, 1069479523)
-        XCTAssertEqual(log.methods, ["PUT"], "updateEntry makes no read")
+        XCTAssertEqual(log.methods, ["GET", "PUT"], "a read to refuse a recurring entry, then the PUT")
         XCTAssertEqual(try XCTUnwrap(log.putBody) as NSDictionary, ["summary": "Team Sync"] as NSDictionary)
     }
 
@@ -244,11 +245,11 @@ final class SchedulesServiceExtensionsTests: XCTestCase {
 
         _ = try await account.schedules.updateEntry(entryId: 1069479523, req: UpdateScheduleEntryRequest())
 
-        XCTAssertEqual(log.methods, ["PUT"])
+        XCTAssertEqual(log.methods, ["GET", "PUT"])
         XCTAssertEqual(try XCTUnwrap(log.putBody).count, 0)
     }
 
-    func testUpdateEntry_hooksObserveReplaceOnly() async throws {
+    func testUpdateEntry_hooksObserveGetThenReplace() async throws {
         let log = ScheduleEntryRequestLog()
         let recorder = ScheduleEntryOperationRecorder()
         let account = try makeSchedulesClient(log: log, hooks: recorder)
@@ -256,7 +257,7 @@ final class SchedulesServiceExtensionsTests: XCTestCase {
         _ = try await account.schedules.updateEntry(
             entryId: 1069479523, req: UpdateScheduleEntryRequest(summary: "observed"))
 
-        XCTAssertEqual(recorder.operations, ["ReplaceScheduleEntry"])
+        XCTAssertEqual(recorder.operations, ["GetScheduleEntry", "ReplaceScheduleEntry"])
     }
 
     // MARK: - editEntry (a PUT of the assigned fields)
@@ -445,7 +446,7 @@ extension SchedulesServiceExtensionsTests {
             entryId: 1069479523, req: UpdateScheduleEntryRequest(summary: "x"), requestOptions: tracedOptions)
         _ = try await schedules.editEntry(entryId: 1069479523, requestOptions: tracedOptions) { $0.summary = "y" }
 
-        XCTAssertEqual(executor.requests.map(\.method), ["PUT", "GET", "PUT"])
+        XCTAssertEqual(executor.requests.map(\.method), ["GET", "PUT", "GET", "PUT"])
         XCTAssertTrue(allTraced(executor.requests))
     }
 }
