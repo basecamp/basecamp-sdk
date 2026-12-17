@@ -121,7 +121,7 @@ export function isBrowserRuntime(g: RuntimeGlobals = globalThis as RuntimeGlobal
  * across origins itself).
  */
 function customizes(request: Request, options: RequestOptions | undefined, credentialHeaders: ReadonlySet<string>): boolean {
-  // A header the SDK set among the call's (a merge-safe read's Cache-Control)
+  // A header the SDK set among the call's (an edit read's Cache-Control)
   // is the SDK's: it customizes nothing.
   if (options && (options.configure !== undefined || ownCallerHeaderNames(options).length > 0)) return true;
   for (const [name] of request.headers) {

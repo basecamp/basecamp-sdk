@@ -82,7 +82,7 @@ describe("S: an executor's status is a final one, 200 to 599 (SPEC §13)", () =>
   });
 });
 
-describe("2: a merge read revalidates through the SDK's ETag store (SPEC §18.7)", () => {
+describe("2: an edit's read revalidates through the SDK's ETag store (SPEC §18.7)", () => {
   function origin() {
     let current = todo("first");
     let etag = '"v1"';
@@ -110,7 +110,7 @@ describe("2: a merge read revalidates through the SDK's ETag store (SPEC §18.7)
     const c = createBasecampClient({ accountId: "999", accessToken: "tok", baseUrl: BASE, fetch: o.fetch, enableCache: true });
     await c.todos.get(1);
     o.change("changed elsewhere");
-    await c.todos.update(1, { description: "<p>mine</p>" });
+    await c.todos.edit(1, (t) => { t.description = "<p>mine</p>"; });
     expect(o.gets).toEqual([null, '"v1"']);
     // The store now holds v2: the next read revalidates with it.
     await c.todos.get(1);
@@ -121,7 +121,7 @@ describe("2: a merge read revalidates through the SDK's ETag store (SPEC §18.7)
     const o = origin();
     const c = createBasecampClient({ accountId: "999", accessToken: "tok", baseUrl: BASE, fetch: o.fetch, enableCache: true });
     await c.todos.get(1);
-    await c.todos.update(1, { description: "<p>mine</p>" }, { headers: { "X-Tag": "t" } });
+    await c.todos.edit(1, (t) => { t.description = "<p>mine</p>"; }, { headers: { "X-Tag": "t" } });
     expect(o.gets).toEqual([null, null]);
   });
 });

@@ -23,7 +23,7 @@
  */
 
 import type { BasecampHooks, OperationInfo, OperationResult } from "../hooks.js";
-import { BasecampError, errorFromParsedBody, errorFromResponse, parseRetryAfter, truncateErrorMessage } from "../errors.js";
+import { BasecampError, errorFromParsedBody, errorFromResponse, malformedResponse, parseRetryAfter, truncateErrorMessage } from "../errors.js";
 import metadata from "../generated/metadata.js";
 import { PERSON_ID_SITES } from "../generated/person-id-sites.js";
 import { ListResult, parseOptionalTotalCount, parseTotalCount, type Page, type PaginationOptions } from "../pagination.js";
@@ -31,7 +31,6 @@ import { personIdNumber, scanPersonId } from "../person-id.js";
 import { parseNextLink, resolveURL, isSameOrigin, DEFAULT_MAX_PAGES, assertValidMaxPages } from "../pagination-utils.js";
 import { saturatingBackoff, timerSafeDelayMs } from "../retry.js";
 import { bindRequestBody, clientBase, hookError, isRequestBody, openBody, usesExecutor, type RequestBody } from "../executor.js";
-import { malformedResponse } from "./merge-safe.js";
 import type { WirePaths } from "../wire-paths.js";
 import type createClient from "openapi-fetch";
 import type { Middleware } from "openapi-fetch";
@@ -303,8 +302,7 @@ function normalizePersonIds(obj: unknown): void {
  * `subscribers` and `completion_subscribers` carry string ids that Go's decoder
  * converts. That is decoder coverage rather than normalizer reach, and it is
  * closed by {@link decodeResponsePersonIds}, per operation at the generated
- * `FlexibleInt64` sites. On the write path `writableIdList` in `merge-safe.ts`
- * also reads the id by the same scan (PR #913).
+ * `FlexibleInt64` sites.
  */
 function normalizeEmbeddedPersonIds(obj: unknown): void {
   if (!obj || typeof obj !== "object") return;

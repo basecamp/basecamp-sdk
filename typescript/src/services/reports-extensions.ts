@@ -16,9 +16,8 @@
  * §18 rule 5 designates for TypeScript.
  */
 
-import { Errors, truncateErrorMessage } from "../errors.js";
+import { Errors, describeValue, truncateErrorMessage } from "../errors.js";
 import { parseFlexibleTime } from "../flexible-time.js";
-import { describeValue } from "./merge-safe.js";
 import { ReportsService as GeneratedReportsService } from "../generated/services/reports.js";
 import type { components } from "../generated/schema.js";
 import type { RequestOptions } from "../request-options.js";

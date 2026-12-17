@@ -394,12 +394,10 @@ const METHOD_NAME_OVERRIDES: Record<string, string> = {
   // "calendar(id)" is ambiguous with the service noun; keep the getter explicit.
   GetCalendar: "getCalendar",
   GetTodolistOrGroup: "get",
-  // The plain `update` name belongs to the merge-safe composite in
-  // services/todolists-extensions.ts. BC3's TodolistsController#update builds a
-  // brand-new Todolist from the permitted params and swaps it in, so a sparse
-  // verbatim PUT clears every field it omits — the public docs say so outright
-  // ("Omitting a parameter will clear its value"). The raw single-PUT path stays
-  // reachable under a name that says what it does.
+  // The plain `update` name belongs to the update composite in
+  // services/todolists-extensions.ts. The raw PUT, which sends an unset
+  // description cleared (explicitClears), stays reachable under a name that
+  // says what it does.
   UpdateTodolistOrGroup: "replace",
   SetCardColumnColor: "setColor",
   EnableCardColumnOnHold: "enableOnHold",
@@ -508,7 +506,7 @@ const METHOD_NAME_OVERRIDES: Record<string, string> = {
   GetSchedule: "get",
   UpdateScheduleSettings: "updateSettings",
   GetScheduleEntry: "getEntry",
-  // The plain `updateEntry` name belongs to the merge-safe composite; the raw
+  // The plain `updateEntry` name belongs to the update composite; the raw
   // single-PUT path keeps a name that says what it does. Without the override
   // the algorithm yields a bare `replace` (scheduleentry is a SIMPLE_RESOURCE),
   // which reads as "replace the schedule". See #547.
@@ -1027,8 +1025,8 @@ const CLEAR_LITERALS: Record<string, string> = { string: '""', array: "[]", bool
  * Reads `explicitClears` / `explicitClearDefaults` from
  * `x-basecamp-write-semantics`: the members a replace sends cleared when the
  * caller leaves them unset, so the replace still clears them on a server that
- * keeps what a body omits. Every listed member must be an optional,
- * non-carve-out member of the JSON body whose schema type spells a clear;
+ * keeps what a body omits. Every listed member must be an optional member
+ * of the JSON body whose schema type spells a clear;
  * anything else stops the run, naming the field, rather than emitting a fill
  * that sends the wrong value or none.
  */
@@ -1042,7 +1040,7 @@ function parseExplicitClears(
   if (typeof value !== "object" || Array.isArray(value)) {
     throw new Error(`${operationId}: malformed x-basecamp-write-semantics ${JSON.stringify(value)}`);
   }
-  const ws = value as { explicitClears?: unknown; explicitClearDefaults?: unknown; preservedOnOmission?: unknown };
+  const ws = value as { explicitClears?: unknown; explicitClearDefaults?: unknown };
   if (ws.explicitClears === undefined && ws.explicitClearDefaults === undefined) return [];
   const names = ws.explicitClears ?? [];
   if (!Array.isArray(names) || !names.every((n): n is string => typeof n === "string")) {
@@ -1055,16 +1053,12 @@ function parseExplicitClears(
   ) {
     throw new Error(`${operationId}: malformed explicitClearDefaults ${JSON.stringify(ws.explicitClearDefaults)}`);
   }
-  const carveOuts = Array.isArray(ws.preservedOnOmission) ? ws.preservedOnOmission : [];
   const member = (name: string) => bodyProperties.find((p) => p.name === name);
 
   const clears = names.map((name): ExplicitClear => {
     const prop = member(name);
     if (!prop) throw new Error(`${operationId}.${name}: explicitClears names a member the request body does not have`);
     if (prop.required) throw new Error(`${operationId}.${name}: explicitClears names a required member`);
-    if (carveOuts.includes(name)) {
-      throw new Error(`${operationId}.${name}: explicitClears names a preservedOnOmission carve-out`);
-    }
     const type = prop.schema?.type;
     const clear = type === undefined ? undefined : CLEAR_LITERALS[type];
     if (clear === undefined) {
@@ -1311,9 +1305,15 @@ function generateService(service: ServiceDefinition): string {
   lines.push(`export class ${service.className} extends BaseService {`);
 
   const siblingNames = linkSiblingNames(service);
+  const partialNames = partialSiblingNames(service);
   for (const op of service.operations) {
     lines.push(``);
     lines.push(...generateMethod(op, serviceName));
+    const partial = partialNames.get(op.operationId);
+    if (partial) {
+      lines.push(``);
+      lines.push(...generatePartialSibling(op, serviceName, partial));
+    }
     if (hasPageSibling(op)) {
       lines.push(``);
       lines.push(...generatePageSiblingMethod(op, serviceName));
@@ -1766,7 +1766,7 @@ function generateMethod(op: ParsedOperation, serviceName: string): string[] {
  * sibling both emit exactly this, so the page sibling's first request is the
  * walk's first request (SPEC section 8, "Single-Page Reads": one code path).
  */
-function emitOperationCall(op: ParsedOperation, serviceName: string): string[] {
+function emitOperationCall(op: ParsedOperation, serviceName: string, bodyCast?: string): string[] {
   const lines: string[] = [];
   const projectParam = op.pathParams.find((p) => p.name === "projectId" || p.name === "bucketId");
   const resourceParam = op.pathParams.findLast((p) => p.name !== "projectId" && p.name !== "bucketId" && (p.name.endsWith("Id") || p.name === "id"));
@@ -1822,7 +1822,7 @@ function emitOperationCall(op: ParsedOperation, serviceName: string): string[] {
   // Body
   if (op.bodySchemaRef && op.bodyContentType === "json") {
     // Convert camelCase request to snake_case API body
-    lines.push(`          body: ${buildBodyMapping(op)},`);
+    lines.push(`          body: ${buildBodyMapping(op)}${bodyCast ? ` as ${bodyCast}` : ""},`);
   }
 
   lines.push(`        })`);
@@ -2029,6 +2029,92 @@ export function linkSiblingNames(service: ServiceDefinition): Map<string, string
     names.set(op.operationId, sibling);
   }
   return names;
+}
+
+/**
+ * The partial sibling of every operation with explicit clears: the replace
+ * method's name with `Partial` appended. Refuses a name that collides with any
+ * method of the service rather than emitting a class where one definition
+ * silently replaces the other.
+ */
+export function partialSiblingNames(service: ServiceDefinition): Map<string, string> {
+  const names = new Map<string, string>();
+  const taken = new Set(service.operations.map((op) => op.methodName));
+  for (const op of service.operations) {
+    if (!op.explicitClears?.length) continue;
+    const sibling = `${op.methodName}Partial`;
+    if (taken.has(sibling)) {
+      throw new Error(
+        `${op.operationId}: partial sibling ${service.className}.${sibling} collides with another method of the service`,
+      );
+    }
+    taken.add(sibling);
+    names.set(op.operationId, sibling);
+  }
+  return names;
+}
+
+/**
+ * Emits the partial sibling of an operation with explicit clears: a protected
+ * method that sends exactly the members it is given. No explicit clears, no
+ * `explicitClearDefaults` fill and no required-member check, so a member left
+ * unset stays off the wire and Basecamp keeps what it holds (bc3#15113). A set
+ * member's format check stays. The request type is `Partial` of the public
+ * request, so it can leave out a member the public method requires. Same hook
+ * identity and operation name as the public method, which keeps its clears.
+ * Protected: the hand-written `update`/`edit` composites reach it; callers
+ * don't.
+ */
+function generatePartialSibling(op: ParsedOperation, serviceName: string, siblingName: string): string[] {
+  if (!op.bodySchemaRef || op.bodyContentType !== "json" || op.bodyProperties.length === 0) {
+    throw new Error(`${op.operationId}: a partial sibling needs a JSON request body`);
+  }
+  if (op.queryParams.length > 0 || op.hasPagination) {
+    throw new Error(`${op.operationId}: partial siblings support single-request JSON operations only`);
+  }
+  const resourceName = singularize(serviceName);
+  const { requestInterfaceName } = buildMethodSignature(op, resourceName);
+  const returnType = buildReturnType(op, serviceName);
+  const params = [
+    ...op.pathParams.map((p) => `${p.name}: ${p.type}`),
+    `req: Partial<${requestInterfaceName}>`,
+    `requestOptions?: RequestOptions`,
+  ];
+
+  const lines: string[] = [];
+  lines.push(`  /**`);
+  lines.push(`   * Sends exactly the members \`req\` sets, as ${op.operationId}: nothing unset is`);
+  lines.push(`   * filled or cleared, so Basecamp keeps every field the request leaves out. For`);
+  lines.push(`   * the SDK's own \`update\`/\`edit\` composites; {@link ${op.methodName}} is the public write.`);
+  for (const p of op.pathParams) {
+    lines.push(`   * @param ${p.name} - ${p.description || `The ${toHumanReadable(p.name)}`}`);
+  }
+  lines.push(`   * @param req - The members to send`);
+  lines.push(`   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)`);
+  lines.push(op.returnsVoid ? `   * @returns void` : `   * @returns What {@link ${op.methodName}} returns`);
+  lines.push(`   */`);
+  lines.push(`  protected async ${siblingName}(${params.join(", ")}): Promise<${returnType}> {`);
+  // A set member's format check, as the public method makes it; an unset or
+  // empty one passes, and a required member is not required here.
+  for (const prop of op.bodyProperties) {
+    if (prop.formatHint !== "YYYY-MM-DD") continue;
+    const camelName = toCamelCase(prop.name);
+    lines.push(`    if (req.${camelName} && !isCalendarDate(req.${camelName})) {`);
+    lines.push(`      throw Errors.validation("${capitalize(toHumanReadable(prop.name))} must be in YYYY-MM-DD format");`);
+    lines.push(`    }`);
+  }
+  const verbatim: ParsedOperation = { ...op, explicitClears: undefined };
+  // The cast lets a member the wire schema requires be left out: the server
+  // keeps what the body omits.
+  const bodyCast = `components["schemas"]["${op.bodySchemaRef}"]`;
+  const declaredType = returnType === "unknown" ? "" : `<${returnType}>`;
+  lines.push(op.returnsVoid ? `    await this.request(` : `    const response = await this.request${declaredType}(`);
+  lines.push(...emitOperationCall(verbatim, serviceName, bodyCast));
+  lines.push(`      , requestOptions`);
+  lines.push(`    );`);
+  if (!op.returnsVoid) lines.push(`    return response;`);
+  lines.push(`  }`);
+  return lines;
 }
 
 /**
@@ -2543,6 +2629,7 @@ export {
   parseOperation,
   generateService,
   generatePageSiblingMethod,
+  generatePartialSibling,
   assertNoPageSiblingCollisions,
 };
 export type { Schema, ParsedOperation, Operation, ServiceDefinition };

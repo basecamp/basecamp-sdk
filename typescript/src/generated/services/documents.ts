@@ -145,6 +145,40 @@ export class DocumentsService extends BaseService {
   }
 
   /**
+   * Sends exactly the members `req` sets, as ReplaceDocument: nothing unset is
+   * filled or cleared, so Basecamp keeps every field the request leaves out. For
+   * the SDK's own `update`/`edit` composites; {@link replace} is the public write.
+   * @param documentId - The document ID
+   * @param req - The members to send
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
+   * @returns What {@link replace} returns
+   */
+  protected async replacePartial(documentId: number, req: Partial<ReplaceDocumentRequest>, requestOptions?: RequestOptions): Promise<Document> {
+    const response = await this.request<Document>(
+      {
+        service: "Documents",
+        operation: "ReplaceDocument",
+        resourceType: "document",
+        isMutation: true,
+        resourceId: documentId,
+      },
+      (init) =>
+        this.client.PUT("/documents/{documentId}.json", {
+          ...init,
+          params: {
+            path: { documentId },
+          },
+          body: {
+            title: req.title,
+            content: req.content,
+          } as components["schemas"]["ReplaceDocumentRequestContent"],
+        })
+      , requestOptions
+    );
+    return response;
+  }
+
+  /**
    * List documents in a vault
    * @param vaultId - The vault ID
    * @param options - Optional query parameters

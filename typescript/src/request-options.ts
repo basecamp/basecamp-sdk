@@ -307,8 +307,8 @@ export function callerHeaderNames(options: RequestOptions | undefined): string[]
 }
 
 /**
- * Header names the SDK itself put among a call's headers (lower-cased): a
- * merge-safe composite's `Cache-Control: no-cache` on its pre-write read
+ * Header names the SDK itself put among a call's headers (lower-cased): an
+ * `edit` composite's `Cache-Control: no-cache` on its read
  * (SPEC §18 rule 7). They reach the wire like the caller's, but are not the
  * caller's, so the ETag store does not step aside for them.
  */

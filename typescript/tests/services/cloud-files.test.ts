@@ -182,7 +182,7 @@ describe("CloudFilesService", () => {
   });
 
   describe("updateCloudFile", () => {
-    it("puts to the flat, unscoped path with the full representation", async () => {
+    it("puts to the flat, unscoped path, sending only the members set", async () => {
       let received: Record<string, unknown> | undefined;
       server.use(
         http.put(`${BASE_URL}/cloud_files/1001.json`, async ({ request }) => {
@@ -198,9 +198,11 @@ describe("CloudFilesService", () => {
       });
 
       expect(result.title).toBe("Brand assets v2");
-      expect(received).toMatchObject({
+      // An unset description stays off the wire: Basecamp keeps it (bc3#15113).
+      expect(received).toEqual({
         url: "https://www.dropbox.com/s/abcd1234/brand-v2.zip",
         service: "dropbox",
+        title: "Brand assets v2",
       });
     });
 
