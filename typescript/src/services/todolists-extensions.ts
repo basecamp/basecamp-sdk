@@ -34,13 +34,18 @@ export interface TodolistFields {
    * Write-only: never populated from the current list, because no response says
    * whether a list is tracked. Assign `true` to plot the list on the project's
    * hill chart or `false` to take it off; unassigned, it isn't sent and nothing
-   * changes.
+   * changes. In `edit`, assigned without `name` or `description`, it is sent
+   * beside the list's name as read, because Basecamp refuses a body that
+   * carries only this directive.
    */
   trackTodolist?: boolean;
 }
 
 /** The members `update` and `edit` may send. */
 const MEMBERS = ["name", "description", "trackTodolist"] as const;
+
+/** The stored fields: assigning one makes `edit` write. `trackTodolist` is a directive. */
+const FIELDS = ["name", "description"] as const;
 
 /**
  * TodolistsService with `update` and `edit` on top of the generated surface
@@ -81,7 +86,9 @@ export class TodolistsService extends GeneratedTodolistsService {
    * its writable fields seeded from the read, and PUTs only the fields the
    * callback assigned. Assigning the value the read returned still sends it.
    * A callback that assigns nothing sends no PUT, and `edit` returns the
-   * todolist it read. If the callback throws (or rejects), nothing is written.
+   * todolist it read. `trackTodolist` assigned alone is sent beside the name
+   * as read (Basecamp refuses a track-only body). If the callback throws (or
+   * rejects), nothing is written.
    *
    * @param id - The todolist ID
    * @param fn - Callback that assigns the fields to change
@@ -108,7 +115,13 @@ export class TodolistsService extends GeneratedTodolistsService {
     const fields: TodolistFields = { name: current.name ?? "", description: current.description ?? "" };
     const { view, assigned } = recordAssignments(fields);
     await fn(view);
-    if (!MEMBERS.some((key) => assigned.has(key))) return current;
-    return this.replacePartial(id, setMembers(fields, MEMBERS, assigned), requestOptions);
+    const assignedField = FIELDS.some((key) => assigned.has(key));
+    const toggles = assigned.has("trackTodolist") && fields.trackTodolist != null;
+    if (!assignedField && !toggles) return current;
+    // The one place edit sends a field the callback did not assign: Basecamp
+    // answers a body carrying only track_todolist with a 400, so a toggle on
+    // its own goes beside the name as read, which changes nothing stored.
+    const send = assignedField ? assigned : new Set([...assigned, "name"]);
+    return this.replacePartial(id, setMembers(fields, MEMBERS, send), requestOptions);
   }
 }

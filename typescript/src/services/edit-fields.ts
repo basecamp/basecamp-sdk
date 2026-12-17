@@ -81,3 +81,14 @@ export function setMembers<T extends object, K extends keyof T & string>(
   }
   return out;
 }
+
+/**
+ * An id list seeded into an edit callback, frozen so that changing it in place
+ * (`push`, `splice`, index assignment) throws a TypeError instead of being
+ * lost: only an assignment reaches the wire, so a mutation that did not throw
+ * would be dropped without a word. Typed as a plain array so the callback's
+ * field types stay as they were; callers assign a new array.
+ */
+export function frozenIds(ids: number[]): number[] {
+  return Object.freeze(ids) as number[];
+}

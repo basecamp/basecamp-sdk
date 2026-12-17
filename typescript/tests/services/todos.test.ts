@@ -396,12 +396,30 @@ describe("TodosService", () => {
       expect(todo.content).toBe("Buy milk");
     });
 
-    it("does not send an in-place mutation, which is not an assignment", async () => {
+    it("throws on an in-place change to a seeded id list, and sends no PUT", async () => {
       const { requests } = capture(fullTodo());
-      await client.todos.edit(42, (t) => {
-        t.assigneeIds.push(7);
-      });
-      expect(requests).toEqual(["GET"]);
+      await expect(
+        client.todos.edit(42, (t) => {
+          t.assigneeIds.push(7);
+        })
+      ).rejects.toThrow(TypeError);
+      await expect(
+        client.todos.edit(42, (t) => {
+          t.completionSubscriberIds[0] = 7;
+        })
+      ).rejects.toThrow(TypeError);
+      expect(requests).toEqual(["GET", "GET"]);
+    });
+
+    it("sends no PUT when the callback assigns only notify, and returns the read", async () => {
+      const { requests } = capture(fullTodo());
+      for (const notify of [true, false]) {
+        const todo = await client.todos.edit(42, (t) => {
+          t.notify = notify;
+        });
+        expect(todo.id).toBe(42);
+      }
+      expect(requests).toEqual(["GET", "GET"]);
     });
 
     it("sends notify and a schedule only when assigned, notify only when true", async () => {

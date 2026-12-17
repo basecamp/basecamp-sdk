@@ -2,7 +2,7 @@ import { SchedulesService as GeneratedSchedulesService } from "../generated/serv
 import { BasecampError } from "../errors.js";
 import { snapshotRequestOptions, type RequestOptions } from "../request-options.js";
 import type { ReplaceEntryScheduleRequest, ScheduleEntry } from "../generated/services/schedules.js";
-import { editReadOptions, recordAssignments, setMembers } from "./edit-fields.js";
+import { editReadOptions, frozenIds, recordAssignments, setMembers } from "./edit-fields.js";
 
 /**
  * Request parameters for `updateEntry`.
@@ -43,8 +43,9 @@ export interface UpdateScheduleEntryRequest {
  * A schedule entry's writable fields, handed to the `editEntry` callback and
  * seeded from the read. Only the fields the callback assigns are sent;
  * Basecamp keeps the rest. Assignment is what counts, not the value:
- * `e.url = e.url` sends the join link. Mutating a list in place is not an
- * assignment: assign a new array.
+ * `e.url = e.url` sends the join link. The seeded `participantIds` is frozen:
+ * changing it in place throws a TypeError, so assign a new array. `notify` is
+ * a directive, not a field: assigned alone it sends nothing.
  */
 export interface ScheduleEntryFields {
   /** Summary text. Assign `""` to clear — the entry then reads back as "Untitled". */
@@ -66,7 +67,7 @@ export interface ScheduleEntryFields {
   /**
    * Whether to notify the relevant people. Write-only — the API reports no such
    * field, so this reads back `undefined` until you assign to it. Sent only
-   * when assigned true.
+   * when true, and in `editEntry` only beside an assigned field.
    */
   notify?: boolean;
 }
@@ -83,6 +84,9 @@ const MEMBERS = [
   "highlighted",
   "notify",
 ] as const;
+
+/** The members whose assignment makes `editEntry` write: every member but the `notify` directive. */
+const FIELDS = MEMBERS.filter((key) => key !== "notify");
 
 /**
  * SchedulesService with `updateEntry` and `editEntry` on top of the generated
@@ -136,8 +140,8 @@ export class SchedulesService extends GeneratedSchedulesService {
    * Edits a schedule entry through a callback: GETs the entry, hands the
    * callback its writable fields seeded from the read, and PUTs only the
    * fields the callback assigned. Assigning the value the read returned still
-   * sends it. A callback that assigns nothing sends no PUT, and `editEntry`
-   * returns the entry it read. If the callback throws (or rejects), nothing is
+   * sends it. A callback that assigns no field (`notify` alone is not one)
+   * sends no PUT, and `editEntry` returns the entry it read. If the callback throws (or rejects), nothing is
    * written.
    *
    * @param entryId - The entry ID
@@ -191,13 +195,13 @@ export class SchedulesService extends GeneratedSchedulesService {
       endsAt: current.ends_at ?? "",
       description: current.description ?? "",
       allDay: current.all_day ?? false,
-      participantIds: (current.participants ?? []).map((p) => p.id),
+      participantIds: frozenIds((current.participants ?? []).map((p) => p.id)),
       url: current.join_url ?? "",
       highlighted: current.highlighted ?? false,
     };
     const { view, assigned } = recordAssignments(fields);
     await fn(view);
-    if (!MEMBERS.some((key) => assigned.has(key))) return current;
+    if (!FIELDS.some((key) => assigned.has(key))) return current;
     return this.replaceEntryPartial(entryId, wireRequest(setMembers(fields, MEMBERS, assigned)), requestOptions);
   }
 }

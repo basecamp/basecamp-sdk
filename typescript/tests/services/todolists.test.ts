@@ -497,7 +497,7 @@ describe("TodolistsService", () => {
       [undefined, {}],
       [true, { track_todolist: true }],
       [false, { track_todolist: false }],
-    ])("%s is sent only when set, on update, edit, replace and create", async (trackTodolist, sent) => {
+    ])("%s is sent only when set, on update, edit, replace and create; edit sends it beside the name as read", async (trackTodolist, sent) => {
       const bodies: unknown[] = [];
       const capture = async ({ request }: { request: Request }) => {
         bodies.push(await request.json());
@@ -517,12 +517,31 @@ describe("TodolistsService", () => {
       await client.todolists.replace(42, { name: "Hardware", trackTodolist });
       await client.todolists.create(3, { name: "Hardware", trackTodolist });
 
+      // edit: a toggle alone goes beside the name as read, because Basecamp
+      // answers a track-only body with a 400; assigning undefined sends nothing.
+      const edited = trackTodolist === undefined ? [] : [{ name: "Hardware", ...sent }];
       expect(bodies).toEqual([
         { ...sent },
-        { ...sent },
+        ...edited,
         { name: "Hardware", description: "", ...sent },
         { name: "Hardware", ...sent },
       ]);
+    });
+
+    it("edit sends no unassigned name when a field was assigned beside the toggle", async () => {
+      const bodies: unknown[] = [];
+      server.use(
+        http.get(`${BASE_URL}/todolists/42.json`, () => HttpResponse.json(describedTodolistForTracking)),
+        http.put(`${BASE_URL}/todolists/42.json`, async ({ request }) => {
+          bodies.push(await request.json());
+          return HttpResponse.json(describedTodolistForTracking);
+        })
+      );
+      await client.todolists.edit(42, (list) => {
+        list.description = "";
+        list.trackTodolist = true;
+      });
+      expect(bodies).toEqual([{ description: "", track_todolist: true }]);
     });
   });
 });

@@ -2,7 +2,7 @@ import { TodosService as GeneratedTodosService } from "../generated/services/tod
 import { snapshotRequestOptions, type RequestOptions } from "../request-options.js";
 import type { ReplaceTodoRequest, Todo } from "../generated/services/todos.js";
 import type { components } from "../generated/schema.js";
-import { editReadOptions, recordAssignments, setMembers } from "./edit-fields.js";
+import { editReadOptions, frozenIds, recordAssignments, setMembers } from "./edit-fields.js";
 
 /**
  * Request parameters for update. Every field is optional: a field you leave
@@ -38,8 +38,10 @@ export type TodoRepetitionScheduleAttributes = components["schemas"]["TodoRepeti
  * A todo's writable fields, handed to the `edit` callback and seeded from the
  * read. Only the fields the callback assigns are sent; Basecamp keeps the
  * rest. Clearing a field means assigning it empty (`""` for strings and dates,
- * `[]` for ID lists). Mutating a list in place is not an assignment: assign a
- * new array.
+ * `[]` for ID lists). The seeded ID lists are frozen: changing one in place
+ * throws a TypeError, so assign a new array
+ * (`t.assigneeIds = [...t.assigneeIds, 7]`). `notify` is a directive, not a
+ * field: assigned alone it sends nothing.
  */
 export interface TodoFields {
   /** Text content (the server rejects an empty one). */
@@ -56,8 +58,8 @@ export interface TodoFields {
   startsOn: string;
   /**
    * Send directive, not todo state: never populated from the current todo
-   * and sent only when assigned true, asking the server to notify assignees
-   * about this write.
+   * and sent only when true, asking the server to notify assignees about this
+   * write. In `edit` it rides along only when a field was assigned too.
    */
   notify: boolean;
   /**
@@ -79,6 +81,9 @@ const MEMBERS = [
   "notify",
   "repetitionScheduleAttributes",
 ] as const;
+
+/** The members whose assignment makes `edit` write: every member but the `notify` directive. */
+const FIELDS = MEMBERS.filter((key) => key !== "notify");
 
 /**
  * TodosService with `update` and `edit` on top of the generated surface
@@ -117,8 +122,8 @@ export class TodosService extends GeneratedTodosService {
    * Edits a todo through a callback: GETs the todo, hands the callback its
    * writable fields seeded from the read, and PUTs only the fields the
    * callback assigned. Assigning the value the read returned still sends it.
-   * A callback that assigns nothing sends no PUT, and `edit` returns the todo
-   * it read. If the callback throws (or rejects), nothing is written.
+   * A callback that assigns no field (`notify` alone is not one) sends no
+   * PUT, and `edit` returns the todo it read. If the callback throws (or rejects), nothing is written.
    *
    * @param todoId - The todo ID
    * @param fn - Callback that assigns the fields to change
@@ -145,15 +150,15 @@ export class TodosService extends GeneratedTodosService {
     const fields: TodoFields = {
       content: current.content ?? "",
       description: current.description ?? "",
-      assigneeIds: (current.assignees ?? []).map((p) => p.id),
-      completionSubscriberIds: (current.completion_subscribers ?? []).map((p) => p.id),
+      assigneeIds: frozenIds((current.assignees ?? []).map((p) => p.id)),
+      completionSubscriberIds: frozenIds((current.completion_subscribers ?? []).map((p) => p.id)),
       dueOn: current.due_on ?? "",
       startsOn: current.starts_on ?? "",
       notify: false,
     };
     const { view, assigned } = recordAssignments(fields);
     await fn(view);
-    if (!MEMBERS.some((key) => assigned.has(key))) return current;
+    if (!FIELDS.some((key) => assigned.has(key))) return current;
     return this.replacePartial(todoId, wireRequest(setMembers(fields, MEMBERS, assigned)), requestOptions);
   }
 }
