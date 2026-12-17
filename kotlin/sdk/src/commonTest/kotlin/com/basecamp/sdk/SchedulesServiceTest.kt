@@ -27,7 +27,8 @@ import kotlin.test.assertTrue
  * them.
  *
  * Basecamp keeps every field a PUT leaves out (basecamp/bc3#15113):
- * `updateEntry` sends exactly the members it was given, `editEntry` only the
+ * `updateEntry` reads the entry only to refuse a recurring one, then sends
+ * exactly the members it was given, `editEntry` only the
  * members its block assigned, and `replaceEntry` sends an unset clearable
  * member as cleared. `""`, `[]` and `false` are values, not absences, so each
  * is sent when given.
@@ -97,7 +98,7 @@ class SchedulesServiceTest {
     // -- update --
 
     @Test
-    fun updateIsOnePutOfTheMembersGivenAlone() = runTest {
+    fun updateReadsThenPutsTheMembersGivenAlone() = runTest {
         val capture = WriteCapture()
         val client = captureClient(capture)
 
@@ -105,7 +106,7 @@ class SchedulesServiceTest {
             .updateEntry(1069479523, summary = "Team Meeting & Kickoff")
 
         assertEquals(1069479523L, entry.id)
-        assertEquals(listOf("PUT"), capture.methods)
+        assertEquals(listOf("GET", "PUT"), capture.methods)
         assertEquals(
             json.parseToJsonElement("""{"summary":"Team Meeting & Kickoff"}""").jsonObject,
             capture.putBody,
@@ -147,39 +148,41 @@ class SchedulesServiceTest {
 
         client.forAccount("999").schedules.updateEntry(1069479523)
 
-        assertEquals(listOf("PUT"), capture.methods)
+        assertEquals(listOf("GET", "PUT"), capture.methods)
         assertEquals(json.parseToJsonElement("{}").jsonObject, capture.putBody)
 
         client.close()
     }
 
-    // A recurring entry's update is no longer refused before the write: the
-    // PUT goes out, and Basecamp's 302 to the occurrence surfaces as an error.
+    // The read only refuses: it revalidates like editEntry's, keeping the
+    // caller's other options.
     @Test
-    fun updateOfARecurringEntryIsOnePutWhoseRedirectSurfaces() = runTest {
-        val methods = mutableListOf<String>()
+    fun updateRevalidatesItsRead() = runTest {
+        val gets = mutableListOf<io.ktor.client.request.HttpRequestData>()
         val client = mockClient { request ->
-            methods.add(request.method.value)
+            if (request.method == HttpMethod.Get) gets += request
             respond(
-                content = "",
-                status = HttpStatusCode.Found,
-                headers = headersOf(
-                    HttpHeaders.Location,
-                    "https://3.basecampapi.com/999/buckets/1/schedule_entries/1069479523/occurrences/20260605.json",
-                ),
+                content = fullEntryJson(),
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
             )
         }
 
-        assertFailsWith<BasecampException> {
-            client.forAccount("999").schedules.updateEntry(1069479523, summary = "never refused locally")
-        }
-        assertEquals("PUT", methods.first())
+        client.forAccount("999").schedules.updateEntry(
+            1069479523,
+            summary = "s",
+            requestOptions = RequestOptions.Default.withHeader("X-Request-Tag", "t"),
+        )
+
+        assertEquals("no-cache", gets.single().headers[HttpHeaders.CacheControl])
+        assertEquals("t", gets.single().headers["X-Request-Tag"])
 
         client.close()
     }
 
-    // update reads nothing, so what the entry holds (a join link, a highlight,
-    // two participants) never reaches the PUT unless the caller gave it.
+    // Nothing from update's read is written: what the entry holds (a join
+    // link, a highlight, two participants) never reaches the PUT unless the
+    // caller gave it.
     @Test
     fun updateNeverEchoesTheCarveOutsFromTheReadBack() = runTest {
         val capture = WriteCapture()
@@ -270,7 +273,7 @@ class SchedulesServiceTest {
         client.forAccount("999").schedules.editEntry(1069479523) { summary = "edited" }
 
         assertEquals(
-            listOf("ReplaceScheduleEntry", "GetScheduleEntry", "ReplaceScheduleEntry"),
+            listOf("GetScheduleEntry", "ReplaceScheduleEntry", "GetScheduleEntry", "ReplaceScheduleEntry"),
             operations,
         )
 
@@ -447,6 +450,20 @@ class SchedulesServiceTest {
 
     private fun recurringEntryJson() = fullEntryJson().trimEnd().removeSuffix("}") +
         """, "recurrence_schedule": {"frequency": "every_week", "days": [5], "hour": 6, "minute": 0, "start_date": "2026-06-05"}}"""
+
+    @Test
+    fun updateRefusesARecurringEntryBeforeAnyPut() = runTest {
+        assertRefusesWithoutPut(recurringEntryJson()) {
+            it.schedules.updateEntry(1069479523, summary = "never written")
+        }
+    }
+
+    @Test
+    fun updateRefusesAReadForAnotherEntry() = runTest {
+        assertRefusesWithoutPut(fullEntryJson(id = 1069479999)) {
+            it.schedules.updateEntry(1069479523, summary = "never written")
+        }
+    }
 
     @Test
     fun editRefusesARecurringEntryBeforeTheBlockRuns() = runTest {

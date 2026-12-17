@@ -169,10 +169,10 @@ class ScheduleEntryFields internal constructor(
  *
  * `ensure_non_recurring_event` 302-redirects both `show` and `update` for a
  * recurring entry to one of its occurrences. No SDK follows a write's
- * redirect (SPEC §13 "Redirect Handling"), so [updateEntry] and
- * `replaceEntry` on a recurring entry surface the 302 as an api error. The
- * client follows the GET's same-origin redirect, so what [editEntry] reads
- * for a recurring entry is one occurrence: it refuses a read carrying a
+ * redirect (SPEC §13 "Redirect Handling"), so `replaceEntry` on a recurring
+ * entry surfaces the 302 as an api error. The client follows the GET's
+ * same-origin redirect, so what [updateEntry] and [editEntry] read for a
+ * recurring entry is one occurrence: each refuses a read carrying a
  * `recurrenceSchedule`, or another entry's id, with [BasecampException.Usage]
  * before the block runs or a PUT is sent. Use `getEntryOccurrence` to read
  * one occurrence.
@@ -185,6 +185,12 @@ class SchedulesService(client: AccountClient) :
      * not sent, so Basecamp keeps that field; an explicit `""`, `emptyList()`
      * or `false` is sent and clears it. [notify] is sent when set, `true` or
      * `false`.
+     *
+     * It reads the entry first (revalidating, as [editEntry] does), only to
+     * refuse a recurring entry, or a read answering for another entry, before
+     * the PUT (see the class docs): Basecamp answers a recurring entry's PUT
+     * with a redirect no SDK follows. Nothing from the read is written; the
+     * PUT carries only what was set.
      *
      * @param entryId The entry ID
      * @param summary New summary (null = keep current)
@@ -209,21 +215,25 @@ class SchedulesService(client: AccountClient) :
         highlighted: Boolean? = null,
         notify: Boolean? = null,
         requestOptions: RequestOptions = RequestOptions.Default,
-    ): ScheduleEntry = replaceEntryPartial(
-        entryId,
-        ReplaceScheduleEntryPartialBody(
-            summary = summary,
-            startsAt = startsAt,
-            endsAt = endsAt,
-            description = description,
-            allDay = allDay,
-            participantIds = participantIds,
-            url = url,
-            highlighted = highlighted,
-            notify = notify,
-        ),
-        requestOptions = requestOptions,
-    )
+    ): ScheduleEntry {
+        val entry = getEntry(entryId, requestOptions = requestOptions.forEditRead())
+        refuseAnotherEntrysRead(entryId, entry, "updateEntry")
+        return replaceEntryPartial(
+            entryId,
+            ReplaceScheduleEntryPartialBody(
+                summary = summary,
+                startsAt = startsAt,
+                endsAt = endsAt,
+                description = description,
+                allDay = allDay,
+                participantIds = participantIds,
+                url = url,
+                highlighted = highlighted,
+                notify = notify,
+            ),
+            requestOptions = requestOptions,
+        )
+    }
 
     /**
      * Edits a schedule entry through a block: GETs the current entry, runs the
@@ -260,7 +270,7 @@ class SchedulesService(client: AccountClient) :
         block: ScheduleEntryFields.() -> Unit,
     ): ScheduleEntry {
         val entry = getEntry(entryId, requestOptions = requestOptions.forEditRead())
-        refuseAnotherEntrysRead(entryId, entry)
+        refuseAnotherEntrysRead(entryId, entry, "editEntry")
         val body = fieldsFromEntry(entry).apply(block).assignedBody()
         // notify is a directive, not stored state: it rides along with a
         // stored field and never by itself decides that edit writes.
@@ -272,24 +282,24 @@ class SchedulesService(client: AccountClient) :
     }
 
     /**
-     * Stops [editEntry] before its block sees a read that is not [entryId]'s
-     * own state. A recurring entry's GET follows bc3's same-origin redirect to
+     * Stops [composite] ([updateEntry] or [editEntry]) before it writes, or its
+     * block sees, a read that is not [entryId]'s own state. A recurring entry's GET follows bc3's same-origin redirect to
      * one of its occurrences, whose fields belong to that occurrence, and a
      * read answering for another id was not addressed by this call.
      */
-    private fun refuseAnotherEntrysRead(entryId: Long, entry: ScheduleEntry) {
+    private fun refuseAnotherEntrysRead(entryId: Long, entry: ScheduleEntry, composite: String) {
         // Recurrence first: the occurrence renders its own id, so a recurring
         // entry's read fails both checks and is named for what it is.
         if (entry.recurrenceSchedule != null) {
             throw BasecampException.Usage(
-                "Schedule entry $entryId recurs; editEntry serves non-recurring entries only",
+                "Schedule entry $entryId recurs; $composite serves non-recurring entries only",
                 hint = "Read one occurrence with getEntryOccurrence.",
             )
         }
         if (entry.id != entryId) {
             throw BasecampException.Usage(
-                "The read of schedule entry $entryId answered for entry ${entry.id}; editEntry " +
-                    "edits only the entry it read",
+                "The read of schedule entry $entryId answered for entry ${entry.id}; $composite " +
+                    "writes only the entry it read",
                 hint = "Use replaceEntry to write the entry deliberately.",
             )
         }

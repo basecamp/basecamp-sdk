@@ -1101,7 +1101,8 @@ network interceptor runs below it and never sees the cache's answer.
 ### An edit always revalidates its read
 
 `update` and `updateEntry` (`todos`, `todolists`, `documents`, `schedules`) are one PUT of the fields
-you set; Basecamp keeps every field a PUT leaves out. `edit` and `editEntry` read the record, run your
+you set; Basecamp keeps every field a PUT leaves out. `updateEntry` reads the entry first, only to
+refuse a recurring one, and that read revalidates like an edit's. `edit` and `editEntry` read the record, run your
 block on it, and PUT only the fields the block assigned. That read carries your options but always goes
 to the origin: its cache policy is `NetworkOnly` and it sends `Cache-Control: no-cache`, replacing any
 `Cache-Control` you set, so an app cache can never hand your block a stale record to decide from. Honour

@@ -1897,8 +1897,9 @@ private suspend fun dispatchOperation(tc: TestCase, account: AccountClient): Dis
         }
 
         // Synthetic scenario key (not a wire operation): the updateEntry
-        // composite, one PUT of the fields the caller set. A null argument is
-        // not sent; an explicit "", emptyList() or false is.
+        // composite, a read that only refuses a recurring entry, then one PUT
+        // of the fields the caller set. A null argument is not sent; an
+        // explicit "", emptyList() or false is.
         "UpdateScheduleEntry" -> {
             val entryId = tc.pathParams.longParam("entryId")
             val rb = tc.requestBody
