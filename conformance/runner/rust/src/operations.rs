@@ -854,7 +854,7 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
                 )
                 .await,
         ),
-        // --- SPEC section 18 composites (hand-written, over generated get + replace) -----
+        // --- SPEC section 18 composites (hand-written, over the generated replace) -------
         "UpdateTodo" => {
             let request = UpdateTodoRequest {
                 content: optional_string_param(body, "content"),
@@ -1124,7 +1124,7 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
 
         // --- documents / schedules / cards ---------------------------------------------
         "UpdateCloudFile" => {
-            // Full replace: an unset title or description goes out as "".
+            // An unset title or description stays off the wire, and Basecamp keeps it.
             let mut request = UpdateCloudFileRequestContent::new(
                 string_param(body, "url"),
                 string_param(body, "service"),
@@ -2019,7 +2019,7 @@ fn date_param(params: &Params, key: &str) -> Result<Option<Date>, Error> {
         .transpose()
 }
 
-/// A date the fixture carries for a merge-safe composite or an `x-basecamp-clearable`
+/// A date the fixture carries for an update or edit composite or an `x-basecamp-clearable`
 /// request member: `""` is the clear, anything else a date the request sets.
 fn date_change_param(params: &Params, key: &str) -> Result<Option<DateChange>, Error> {
     optional_string_param(params, key)

@@ -180,6 +180,22 @@ impl<'a> SchedulesService<'a> {
         self.client.send(operation).await
     }
 
+    /// [`Self::replace_entry`] without its explicit clears: sends exactly the members `body`
+    /// sets, under `ReplaceScheduleEntry`'s hooks, retry policy and error mapping. Crate-private: the
+    /// hand-written composites send through it only what their caller set (SPEC §18).
+    #[allow(dead_code)]
+    pub(crate) async fn replace_entry_partial<B: serde::Serialize + ?Sized>(
+        &self,
+        entry_id: i64,
+        body: &B,
+    ) -> Result<ReplaceScheduleEntryResponseContent, Error> {
+        let mut operation = self
+            .client
+            .operation(&routes::REPLACE_SCHEDULE_ENTRY, &[&entry_id]);
+        operation.json(body)?;
+        self.client.send(operation).await
+    }
+
     /// Update schedule settings
     ///
     /// `PUT /schedules/{scheduleId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.

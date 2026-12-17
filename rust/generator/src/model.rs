@@ -1192,11 +1192,6 @@ fn write_semantics(
                     "{id}: explicit clear field {field:?} is required, and a required member is never filled"
                 ));
             }
-            if preserved_on_omission.iter().any(|name| name == field) {
-                return Err(format!(
-                    "{id}: explicit clear field {field:?} is preserved on omission, and a carve-out is never filled"
-                ));
-            }
             let kind = match property["type"].as_str() {
                 Some("string") => ClearKind::EmptyString,
                 Some("array") => ClearKind::EmptyArray,

@@ -70,6 +70,7 @@ pub static LIST_WIDGETS: Route = Route {
 };
 
 /// `PUT /buckets/{bucketId}/widgets/{widgetId}`.
+#[allow(deprecated)]
 pub static REPLACE_WIDGET: Route = Route {
     id: "ReplaceWidget",
     service: "Widgets",

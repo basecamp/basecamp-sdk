@@ -1,4 +1,4 @@
-//! SPEC §5 "Merge-Safe Write Surface (Todos)", from `conformance/tests/todos_write.json`.
+//! SPEC §5 (Todos): `update`, `edit` and `replace`, from `conformance/tests/todos_write.json`.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 #![cfg(feature = "reqwest")]
@@ -17,18 +17,38 @@ use composites_support::{run, run_recording, sent_bodies};
 
 const FIXTURE: &str = "todos_write";
 
+const UPDATE: &str = "update-single-request: a content-only update is one PUT of the content alone";
+
 #[tokio::test]
-async fn update_merge_content_only_update_preserves_every_unset_field() {
+async fn update_single_request_a_content_only_update_is_one_put_of_the_content_alone() {
+    run(FIXTURE, UPDATE, |account| async move {
+        account
+            .todos()
+            .update(
+                456,
+                &UpdateTodoRequest {
+                    content: Some("New title".to_string()),
+                    ..Default::default()
+                },
+            )
+            .await
+    })
+    .await
+    .expect("updated");
+}
+
+#[tokio::test]
+async fn update_dates_a_start_date_alone_is_sent_alone() {
     run(
         FIXTURE,
-        "update-merge: content-only update preserves every unset field",
+        "update-dates: a start date alone is sent alone",
         |account| async move {
             account
                 .todos()
                 .update(
                     456,
                     &UpdateTodoRequest {
-                        content: Some("New title".to_string()),
+                        starts_on: Some(DateChange::On(Date::parse("2024-02-01").unwrap())),
                         ..Default::default()
                     },
                 )
@@ -37,6 +57,97 @@ async fn update_merge_content_only_update_preserves_every_unset_field() {
     )
     .await
     .expect("updated");
+}
+
+/// Sends `request` through `update` and hands back every request body it made.
+async fn update_bodies(request: UpdateTodoRequest) -> Vec<serde_json::Value> {
+    let (outcome, bodies) = sent_bodies(FIXTURE, UPDATE, |account| async move {
+        account.todos().update(456, &request).await
+    })
+    .await;
+    outcome.expect("updated");
+    bodies
+}
+
+/// Not a fixture case: every member set goes out exactly as given, empties included, in
+/// one PUT and nothing else.
+#[tokio::test]
+async fn update_sends_exactly_the_fields_set() {
+    let bodies = update_bodies(UpdateTodoRequest {
+        content: Some("Buy oat milk".to_string()),
+        description: Some(String::new()),
+        assignee_ids: Some(Vec::new()),
+        completion_subscriber_ids: Some(vec![7]),
+        due_on: Some(DateChange::Clear),
+        starts_on: Some(DateChange::On(Date::parse("2024-02-01").unwrap())),
+        notify: Some(true),
+        repetition_schedule_attributes: Some(weekly_until_june()),
+    })
+    .await;
+    assert_eq!(
+        bodies,
+        vec![serde_json::json!({
+            "content": "Buy oat milk",
+            "description": "",
+            "assignee_ids": [],
+            "completion_subscriber_ids": [7],
+            "due_on": "",
+            "starts_on": "2024-02-01",
+            "notify": true,
+            "repetition_schedule_attributes": {
+                "schedule": {"frequency": "every_week"},
+                "repeats_until": "2024-06-30",
+            },
+        })]
+    );
+}
+
+/// Not a fixture case: no client-side date settling, no explicit clear, and `notify` is a
+/// send directive sent only when true.
+#[tokio::test]
+async fn update_sends_a_cleared_due_date_alone_and_never_a_false_notify() {
+    let bodies = update_bodies(UpdateTodoRequest {
+        due_on: Some(DateChange::Clear),
+        notify: Some(false),
+        ..Default::default()
+    })
+    .await;
+    assert_eq!(bodies, vec![serde_json::json!({"due_on": ""})]);
+}
+
+/// Not a fixture case: a request that sets nothing is one PUT of an empty body, like
+/// `cards.update`.
+#[tokio::test]
+async fn update_with_nothing_set_sends_an_empty_body() {
+    let bodies = update_bodies(UpdateTodoRequest::default()).await;
+    assert_eq!(bodies, vec![serde_json::json!({})]);
+}
+
+/// Not a fixture case, and the reason the Rust runner skips `edit-sparse`: `edit` hands
+/// its closure public fields, which can't record assignment, so it PUTs the whole
+/// writable state back whatever the closure assigned.
+#[tokio::test]
+async fn edit_puts_the_whole_writable_state_back() {
+    let (outcome, bodies) = sent_bodies(
+        FIXTURE,
+        "edit-sparse: a to-do edit sends only the fields the block assigned",
+        |account| async move {
+            account
+                .todos()
+                .edit(456, |todo| {
+                    todo.description = String::new();
+                    Ok(())
+                })
+                .await
+        },
+    )
+    .await;
+    outcome.expect("edited");
+    let put = bodies.last().expect("a PUT");
+    assert_eq!(put["content"], "Buy milk");
+    assert_eq!(put["description"], "");
+    assert!(put.get("assignee_ids").is_some());
+    assert!(put.get("completion_subscriber_ids").is_some());
 }
 
 #[tokio::test]
@@ -95,28 +206,6 @@ async fn replace_omission_clears_a_start_date_alone_is_sent_with_the_same_due_da
     )
     .await
     .expect("replaced");
-}
-
-#[tokio::test]
-async fn update_dates_a_legacy_start_date_with_no_due_date_is_dropped_not_made_a_due_date() {
-    run(
-        FIXTURE,
-        "update-dates: a legacy start date with no due date is dropped, not made a due date",
-        |account| async move {
-            account
-                .todos()
-                .update(
-                    456,
-                    &UpdateTodoRequest {
-                        content: Some("Buy oat milk".to_string()),
-                        ..Default::default()
-                    },
-                )
-                .await
-        },
-    )
-    .await
-    .expect("updated");
 }
 
 /// Not a fixture case: SPEC §18 "Explicit Clears" fills only what the caller left
@@ -201,48 +290,6 @@ async fn edit_sends_cleared_dates_as_empty_strings() {
     assert_eq!(put["starts_on"], serde_json::json!(""));
 }
 
-async fn update_is_refused(name: &str) {
-    let error = run(FIXTURE, name, |account| async move {
-        account
-            .todos()
-            .update(
-                456,
-                &UpdateTodoRequest {
-                    content: Some("New title".to_string()),
-                    ..Default::default()
-                },
-            )
-            .await
-    })
-    .await
-    .expect_err("refused");
-    assert_eq!(error.code(), ErrorCode::ApiError);
-    assert_eq!(error.http_status(), None);
-    assert!(!error.is_retryable());
-}
-
-#[tokio::test]
-async fn update_kill_an_array_description_is_refused_before_the_full_replace_put() {
-    update_is_refused("update-kill: an array description is refused before the full-replace PUT")
-        .await;
-}
-
-#[tokio::test]
-async fn update_kill_an_empty_object_description_is_refused_not_coalesced_to_empty() {
-    update_is_refused(
-        "update-kill: an empty-object description is refused, not coalesced to empty",
-    )
-    .await;
-}
-
-#[tokio::test]
-async fn update_kill_a_bare_scalar_description_is_refused_before_the_full_replace_put() {
-    update_is_refused(
-        "update-kill: a bare-scalar description is refused before the full-replace PUT",
-    )
-    .await;
-}
-
 #[tokio::test]
 async fn edit_aborts_before_the_put_when_the_closure_fails() {
     let server = wiremock::MockServer::start().await;
@@ -291,31 +338,6 @@ fn put_body(requests: &[wiremock::Request]) -> serde_json::Value {
         .find(|request| request.method.as_str() == "PUT")
         .expect("a PUT");
     serde_json::from_slice(&put.body).expect("JSON body")
-}
-
-#[tokio::test]
-async fn update_merge_a_repeating_todos_schedule_is_never_sent_back() {
-    let (outcome, requests) = run_recording(
-        FIXTURE,
-        "update-merge: a repeating to-do's schedule is never sent back",
-        |account| async move {
-            account
-                .todos()
-                .update(
-                    456,
-                    &UpdateTodoRequest {
-                        content: Some("New title".to_string()),
-                        ..Default::default()
-                    },
-                )
-                .await
-        },
-    )
-    .await;
-    outcome.expect("updated");
-    let body = put_body(&requests);
-    assert!(body.get("repetition_schedule_attributes").is_none());
-    assert!(body.get("repetition_schedule").is_none());
 }
 
 #[tokio::test]
@@ -388,51 +410,6 @@ async fn edit_repetition_a_schedule_set_in_the_closure_is_sent() {
     )
     .await
     .expect("edited");
-}
-
-#[tokio::test]
-async fn update_dates_a_start_date_on_an_undated_todo_becomes_its_due_date_too() {
-    run(
-        FIXTURE,
-        "update-dates: a start date on a to-do with no due date becomes its due date too",
-        |account| async move {
-            account
-                .todos()
-                .update(
-                    456,
-                    &UpdateTodoRequest {
-                        starts_on: Some(DateChange::On(Date::parse("2024-02-01").unwrap())),
-                        ..Default::default()
-                    },
-                )
-                .await
-        },
-    )
-    .await
-    .expect("updated");
-}
-
-// The fixture states the PUT body Basecamp must receive; update and edit owe the same one.
-#[tokio::test]
-async fn update_dates_clearing_the_due_date_clears_the_start_date_too() {
-    run(
-        FIXTURE,
-        "edit-dates: clearing the due date clears the start date too",
-        |account| async move {
-            account
-                .todos()
-                .update(
-                    456,
-                    &UpdateTodoRequest {
-                        due_on: Some(DateChange::Clear),
-                        ..Default::default()
-                    },
-                )
-                .await
-        },
-    )
-    .await
-    .expect("updated");
 }
 
 #[tokio::test]

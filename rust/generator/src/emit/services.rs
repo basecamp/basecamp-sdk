@@ -110,6 +110,9 @@ pub(crate) fn render_service(service: &Service, model: &Model) -> Result<String,
         if operation.link_action.is_some() {
             render_link_sibling(&mut out, operation);
         }
+        if fills_clears(operation) {
+            render_partial_sibling(&mut out, operation);
+        }
     }
     out.push_str("}\n");
     Ok(out)
@@ -125,9 +128,14 @@ fn fills_clears(operation: &Operation) -> bool {
 
 /// The statement that sets a JSON body. An operation with `explicitClears` sends each
 /// listed member the caller left unset as its clear (or as the caller's value of its
-/// `explicitClearDefaults` source), unless the caller set no member at all.
-fn json_body(operation: &Operation) -> String {
-    let Some(write) = operation.write.as_ref().filter(|_| fills_clears(operation)) else {
+/// `explicitClearDefaults` source), unless the caller set no member at all. Its partial
+/// sibling (`partial`) sends the body as it is.
+fn json_body(operation: &Operation, partial: bool) -> String {
+    let Some(write) = operation
+        .write
+        .as_ref()
+        .filter(|_| !partial && fills_clears(operation))
+    else {
         return "        operation.json(body)?;\n".to_string();
     };
     let mut out =
@@ -156,6 +164,53 @@ fn json_body(operation: &Operation) -> String {
     }
     out.push_str("],\n        )?;\n");
     out
+}
+
+/// The crate-private partial sibling of an operation that declares `explicitClears`
+/// (SPEC §18 "Explicit Clears"): the same request under the same route, so the same hook
+/// identity and operation name, but its body is any serializable value and is sent as it
+/// is: no clear filled, no default copied, no member required. The hand-written update
+/// and edit composites send through it exactly the fields their caller set, which the
+/// public request type can't spell when it requires a member the caller left alone.
+fn render_partial_sibling(out: &mut String, operation: &Operation) {
+    let method = operation.method_name.trim_start_matches("r#");
+    let mut arguments = arguments(operation, false, false);
+    if let Some(body) = arguments.last_mut() {
+        *body = "body: &B".to_string();
+    }
+    writeln!(
+        out,
+        "    /// [`Self::{method}`] without its explicit clears: sends exactly the members `body`\n    /// sets, under `{}`'s hooks, retry policy and error mapping. Crate-private: the\n    /// hand-written composites send through it only what their caller set (SPEC §18).",
+        operation.id
+    )
+    .unwrap();
+    // A replace whose composite does not exist yet leaves this unused.
+    out.push_str("    #[allow(dead_code)]\n");
+    if let Some(note) = &operation.deprecated {
+        writeln!(out, "    #[deprecated(note = {})]", string_literal(note)).unwrap();
+    }
+    if operation
+        .query_params
+        .iter()
+        .any(|param| param.deprecated.is_some())
+    {
+        out.push_str("    #[allow(deprecated)]\n");
+    }
+    writeln!(
+        out,
+        "    pub(crate) async fn {method}_partial<B: serde::Serialize + ?Sized>({}) -> Result<{}, Error> {{",
+        arguments.join(", "),
+        return_type(operation)
+    )
+    .unwrap();
+    render_operation(out, operation, false, false, true);
+    writeln!(
+        out,
+        "        self.client.{}(operation).await",
+        send_method(operation)
+    )
+    .unwrap();
+    out.push_str("    }\n\n");
 }
 
 fn render_params(out: &mut String, operation: &Operation) {
@@ -269,7 +324,7 @@ fn render_method(
     )
     .unwrap();
 
-    render_operation(out, operation, false, streaming);
+    render_operation(out, operation, false, streaming, false);
     writeln!(
         out,
         "        self.client.{}(operation).await",
@@ -328,7 +383,13 @@ fn arguments(operation: &Operation, page_sibling: bool, streaming: bool) -> Vec<
 
 /// The request the method sends, built into `operation`: the walking method and its page
 /// sibling share this, so the sibling's first page is the walk's first request.
-fn render_operation(out: &mut String, operation: &Operation, page_sibling: bool, streaming: bool) {
+fn render_operation(
+    out: &mut String,
+    operation: &Operation,
+    page_sibling: bool,
+    streaming: bool,
+    partial: bool,
+) {
     let path_arguments: Vec<String> = operation
         .path_params
         .iter()
@@ -380,7 +441,7 @@ fn render_operation(out: &mut String, operation: &Operation, page_sibling: bool,
     }
     match &operation.body {
         Body::None => {}
-        Body::Json(_) => out.push_str(&json_body(operation)),
+        Body::Json(_) => out.push_str(&json_body(operation, partial)),
         Body::Octet if streaming => out.push_str("        operation.request_body(body);\n"),
         Body::Octet => out.push_str("        operation.bytes(content_type, body);\n"),
         Body::Multipart { field } => writeln!(
@@ -466,7 +527,7 @@ fn render_page_sibling(
         )
         .unwrap();
     }
-    render_operation(out, operation, true, false);
+    render_operation(out, operation, true, false, false);
     match wrapped {
         None => writeln!(
             out,
@@ -573,7 +634,7 @@ fn render_link_sibling(out: &mut String, operation: &Operation) {
     .unwrap();
     match &operation.body {
         Body::None => {}
-        Body::Json(_) => out.push_str(&json_body(operation)),
+        Body::Json(_) => out.push_str(&json_body(operation, false)),
         Body::Octet => out.push_str("        operation.bytes(content_type, body);\n"),
         Body::Multipart { field } => writeln!(
             out,

@@ -134,4 +134,20 @@ impl<'a> DocumentsService<'a> {
         )?;
         self.client.send(operation).await
     }
+
+    /// [`Self::replace`] without its explicit clears: sends exactly the members `body`
+    /// sets, under `ReplaceDocument`'s hooks, retry policy and error mapping. Crate-private: the
+    /// hand-written composites send through it only what their caller set (SPEC §18).
+    #[allow(dead_code)]
+    pub(crate) async fn replace_partial<B: serde::Serialize + ?Sized>(
+        &self,
+        document_id: i64,
+        body: &B,
+    ) -> Result<ReplaceDocumentResponseContent, Error> {
+        let mut operation = self
+            .client
+            .operation(&routes::REPLACE_DOCUMENT, &[&document_id]);
+        operation.json(body)?;
+        self.client.send(operation).await
+    }
 }

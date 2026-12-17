@@ -32,6 +32,10 @@ pub(crate) fn render(model: &Model) -> String {
 fn render_route(out: &mut String, operation: &Operation) {
     let pattern = operation.path.trim_end_matches(".json");
     writeln!(out, "/// `{} {}`.", operation.http_method, operation.path).unwrap();
+    if operation.write.is_some() {
+        // `WriteSemantics`' members are deprecated, kept for callers (bc3#15113).
+        out.push_str("#[allow(deprecated)]\n");
+    }
     writeln!(
         out,
         "pub static {}: Route = Route {{",

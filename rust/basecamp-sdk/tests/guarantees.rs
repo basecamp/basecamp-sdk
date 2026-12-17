@@ -213,13 +213,14 @@ fn the_route_table_is_complete_and_consistent() {
             total_count_header: Some("X-Total-Count")
         }
     );
-    assert_eq!(
-        basecamp_sdk::routes::REPLACE_SCHEDULE_ENTRY
-            .write
-            .unwrap()
-            .preserved_on_omission,
-        &["participant_ids", "url", "highlighted"]
-    );
+    // Basecamp keeps every field an update leaves out (bc3#15113): the deprecated members
+    // stay for callers, and say so on every replace.
+    let write = basecamp_sdk::routes::REPLACE_SCHEDULE_ENTRY.write.unwrap();
+    #[allow(deprecated)]
+    let (clears_omitted, preserved_on_omission) =
+        (write.clears_omitted, write.preserved_on_omission);
+    assert!(!clears_omitted);
+    assert!(preserved_on_omission.is_empty());
     assert_eq!(
         basecamp_sdk::routes::UPDATE_ACCOUNT_LOGO.body,
         basecamp_sdk::routes::BodyKind::Multipart { field: "logo" }

@@ -606,7 +606,7 @@ impl AccountClient {
         self.shared.config.max_pages
     }
 
-    /// This client for the read a merge-safe composite makes before its write (SPEC §18
+    /// This client for the read an `edit` composite makes before its write (SPEC §18
     /// rule 7): the same options, with `Cache-Control: no-cache` in place of the caller's.
     pub(crate) fn revalidating(&self) -> AccountClient {
         self.with_request_options(crate::request_options::revalidating(

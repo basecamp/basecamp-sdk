@@ -430,7 +430,7 @@ pub(crate) mod flexible_i64 {
 
 /// Reads a list of people the way the reference does. Go decodes `[]generated.Person`, and
 /// `encoding/json` leaves a `null` element as the zero `Person` — id `0`, empty name — rather
-/// than failing the read, so a merge-safe write that reads the list back sends `0` for it. The
+/// than failing the read, so an `edit` that reads the list back sends `0` for it. The
 /// generator emits this for every member whose element type is a person (a struct with a
 /// required flexible id); a plain-`int64` person type in Go keeps the strict list.
 ///

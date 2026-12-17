@@ -5,7 +5,13 @@ the Smithy model in this repository's `spec/`: every wire operation, every reque
 response shape, and every operation's retry, idempotency and pagination behaviour come from
 `openapi.json` and `behavior-model.json`. The hand-written part is the plumbing they share —
 authentication, retries, pagination, the two-hop download, OAuth — and the SPEC §18
-merge-safe composites.
+composites.
+
+Basecamp keeps every field an update leaves out (bc3#15113). The `update` methods on to-dos,
+to-do lists, documents, schedule entries and cards are one PUT of exactly the fields you
+set; a field you leave unset is unchanged. `replace` writes the whole writable state: it
+sends every clearable field you leave unset as cleared. `edit` reads the record, hands your
+closure its writable state, and PUTs that state back.
 
 Project detail includes the optional logo; see [project logo upload, removal and authenticated download](https://github.com/basecamp/basecamp-sdk/blob/main/PROJECT-LOGOS.md).
 
@@ -327,11 +333,11 @@ you may replace with your app's own; append the SDK's token to it
 idempotent), so an executor that retries can honour exactly what the default stack would
 do; the SDK never checks it.
 
-The read a merge-safe update makes before its write (`todos().update`/`edit` and the
-todolist, document and schedule-entry equivalents) carries the call's options but always
-sends `Cache-Control: no-cache`, replacing the caller's: an executor with a cache of its own
-must let that read through to the origin, or it hands back a body the write puts back over
-a concurrent change. Every other read, read-only composites included, keeps the caller's
+The read an `edit` makes before its write (`todos().edit` and the todolist, document and
+schedule-entry equivalents) carries the call's options but always sends
+`Cache-Control: no-cache`, replacing the caller's: an executor with a cache of its own must
+let that read through to the origin, or it hands back a body the write puts back over a
+concurrent change. Every other read, read-only composites included, keeps the caller's
 `Cache-Control`. Under the default stack that read carries options even when the caller
 gave none, so it reaches [`HttpClient::send_with_options`] rather than `send`.
 

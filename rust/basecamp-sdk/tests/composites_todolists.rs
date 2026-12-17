@@ -1,4 +1,4 @@
-//! SPEC §5 "Merge-Safe Write Surface (Todolists)", from
+//! SPEC §5 (Todolists): `update`, `edit` and `replace`, from
 //! `conformance/tests/todolists_write.json`.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
@@ -8,52 +8,75 @@ mod composites_support;
 
 use basecamp_sdk::models::UpdateTodolistOrGroupRequestContent;
 use basecamp_sdk::services::todolists::UpdateTodolistRequest;
-use composites_support::run;
+use composites_support::{run, sent_bodies};
 
 const FIXTURE: &str = "todolists_write";
 
+const UPDATE: &str = "update-single-request: a name-only update is one PUT of the name alone";
+
 #[tokio::test]
-async fn update_merge_name_only_update_preserves_the_description() {
-    run(
-        FIXTURE,
-        "update-merge: name-only update preserves the description",
-        |account| async move {
-            account
-                .todolists()
-                .update(
-                    2,
-                    &UpdateTodolistRequest {
-                        name: Some("Renamed list".to_string()),
-                        ..Default::default()
-                    },
-                )
-                .await
-        },
-    )
+async fn update_single_request_a_name_only_update_is_one_put_of_the_name_alone() {
+    run(FIXTURE, UPDATE, |account| async move {
+        account
+            .todolists()
+            .update(
+                2,
+                &UpdateTodolistRequest {
+                    name: Some("Renamed list".to_string()),
+                    ..Default::default()
+                },
+            )
+            .await
+    })
     .await
     .expect("updated");
 }
 
+/// Not a fixture case: a set empty description goes out empty with no name beside it,
+/// and a request that sets nothing is one PUT of an empty body.
 #[tokio::test]
-async fn update_group_the_same_composite_preserves_a_todolist_groups_description() {
-    run(
+async fn update_sends_exactly_the_fields_set() {
+    for (request, expected) in [
+        (
+            UpdateTodolistRequest {
+                description: Some(String::new()),
+                ..Default::default()
+            },
+            serde_json::json!({"description": ""}),
+        ),
+        (UpdateTodolistRequest::default(), serde_json::json!({})),
+    ] {
+        let (outcome, bodies) = sent_bodies(FIXTURE, UPDATE, |account| async move {
+            account.todolists().update(2, &request).await
+        })
+        .await;
+        outcome.expect("updated");
+        assert_eq!(bodies, vec![expected]);
+    }
+}
+
+/// Not a fixture case, and the reason the Rust runner skips `edit-sparse`: `edit` hands
+/// its closure public fields, which can't record assignment, so it PUTs the name back too.
+#[tokio::test]
+async fn edit_puts_the_whole_writable_state_back() {
+    let (outcome, bodies) = sent_bodies(
         FIXTURE,
-        "update-group: the same composite preserves a todolist group's description",
+        "edit-sparse: a todolist edit sends only the fields the block assigned",
         |account| async move {
             account
                 .todolists()
-                .update(
-                    2,
-                    &UpdateTodolistRequest {
-                        name: Some("Renamed group".to_string()),
-                        ..Default::default()
-                    },
-                )
+                .edit(2, |list| {
+                    list.description = String::new();
+                    Ok(())
+                })
                 .await
         },
     )
-    .await
-    .expect("updated");
+    .await;
+    outcome.expect("edited");
+    let put = bodies.last().expect("a PUT");
+    assert_eq!(put["description"], "");
+    assert!(put.get("name").is_some());
 }
 
 #[tokio::test]
@@ -99,10 +122,10 @@ async fn replace_omission_clears_sparse_replace_sends_every_unset_clearable_fiel
 }
 
 #[tokio::test]
-async fn update_track_sends_an_explicit_choice_beside_the_preserved_state() {
+async fn update_track_is_sent_beside_the_fields_set_with_it() {
     for (case, track) in [
         (
-            "update-track: track_todolist true is sent beside the preserved name and description",
+            "update-track: track_todolist true is sent beside the fields set with it",
             true,
         ),
         (
@@ -116,6 +139,7 @@ async fn update_track_sends_an_explicit_choice_beside_the_preserved_state() {
                 .update(
                     2,
                     &UpdateTodolistRequest {
+                        name: Some("Hardware".to_string()),
                         track_todolist: Some(track),
                         ..Default::default()
                     },
