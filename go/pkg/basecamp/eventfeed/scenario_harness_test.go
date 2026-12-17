@@ -82,6 +82,19 @@ type scenarioHarness struct {
 	// order, so the indices line up).
 	connectPlan []connectPlanEntry
 
+	// Interleaving gates, set by the driver's selftests before the connector
+	// starts; fixtures never set them. mintGate holds Observer.Connecting,
+	// which runs on the connector's goroutine after Minting is announced and
+	// before the mint seam call parks. dialGate holds the cable handler before
+	// it records a dial, after Connecting is announced. Holding either forces
+	// the interleaving where the driver sees a state before the act it
+	// obligates. awaitBlocked, when set, is called with the step pointer each
+	// time await is about to block, so a test can open a gate exactly when the
+	// driver waits.
+	mintGate     <-chan struct{}
+	dialGate     <-chan struct{}
+	awaitBlocked func(cursor int)
+
 	// Seam parking.
 	mintCalls    int
 	pendingMints []*mintCall
@@ -312,6 +325,7 @@ func (h *scenarioHarness) await(what string, check func() (bool, string)) error 
 			}
 		}
 		wake := h.changed
+		cursor := h.cursor
 		h.mu.Unlock()
 		switch {
 		case violation != "":
@@ -324,6 +338,9 @@ func (h *scenarioHarness) await(what string, check func() (bool, string)) error 
 		remaining := time.Until(deadline)
 		if remaining <= 0 {
 			return fmt.Errorf("timed out after %s waiting for %s\n%s", scenarioWatchdog, what, h.describe())
+		}
+		if h.awaitBlocked != nil {
+			h.awaitBlocked(cursor)
 		}
 		timer := time.NewTimer(remaining)
 		select {
@@ -429,6 +446,9 @@ func (h *scenarioHarness) Save(_ context.Context, _ eventfeed.CheckpointKey, pos
 // handleCable serves one dialed cable connection, recording the request-line
 // URL verbatim first — even when the scenario scripts the dial to be refused.
 func (h *scenarioHarness) handleCable(w http.ResponseWriter, r *http.Request) {
+	if h.dialGate != nil {
+		<-h.dialGate
+	}
 	h.mu.Lock()
 	plan := connectPlanEntry{kind: "accept"}
 	if idx := len(h.connects); idx < len(h.connectPlan) {
@@ -724,6 +744,11 @@ func (h *scenarioHarness) newConnector(cfg scenarioConfig) (*eventfeed.Connector
 			Reasons:           cfg.Reasons,
 		}),
 		eventfeed.WithObserver(eventfeed.Observer{
+			Connecting: func(int, time.Duration) {
+				if h.mintGate != nil {
+					<-h.mintGate
+				}
+			},
 			Gap:                  func(epochAfterID int64, resumeURL string) { h.recordGap(epochAfterID, resumeURL) },
 			CheckpointSaveFailed: func(error) { h.recordSaveFailed() },
 			PositionRejected:     func(kind eventfeed.PollErrorKind) { h.recordPositionRejected(kind.String()) },

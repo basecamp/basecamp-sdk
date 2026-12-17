@@ -20,6 +20,7 @@ import (
 	"reflect"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -704,6 +705,37 @@ func TestScenarioDriverRejectsUnmatchedActions(t *testing.T) {
 		}
 	})
 
+	// The two cases below force the losing interleaving of the case above: the
+	// connector announces the final state and is then held before the act that
+	// state obligates, and the gate opens only once the driver blocks in
+	// finally. A driver that judges finally's counts and residue at the state
+	// match never blocks there, sees no act, and passes the script. Each script
+	// matches its final state in a step before finally, so finally's own state
+	// await is satisfied at once and cannot be the block that opens the gate.
+	t.Run("an unmatched mint seam call parking after the final state is announced", func(t *testing.T) {
+		script := `{"name":"x","description":"d","steps":[{"expectState":{"is":"minting"}}],
+			"finally":{"state":"minting","mintCount":0}}`
+		err := underShortWatchdog(func() error { return runGatedScenario([]byte(script), "x.json", "mint") })
+		if err == nil {
+			t.Fatal("a mint seam call parking after finally's state matched must still fail the scenario")
+		}
+		if !strings.Contains(err.Error(), "finally.mintCount") {
+			t.Fatalf("failed for the wrong reason: %v", err)
+		}
+	})
+
+	t.Run("an unmatched dial arriving after the final state is announced", func(t *testing.T) {
+		script := `{"name":"x","description":"d","steps":[{"expectMint":{"respond":{"status":200,"body":{"ticket":"{{TICKET:1}}","expires_in":120,"url":"{{CABLE_URL:1}}"}}}},{"expectState":{"is":"connecting"}}],
+			"finally":{"state":"connecting","connectCount":0}}`
+		err := underShortWatchdog(func() error { return runGatedScenario([]byte(script), "x.json", "dial") })
+		if err == nil {
+			t.Fatal("a dial arriving after finally's state matched must still fail the scenario")
+		}
+		if !strings.Contains(err.Error(), "finally.connectCount") {
+			t.Fatalf("failed for the wrong reason: %v", err)
+		}
+	})
+
 	t.Run("a fireTimer with no such timer armed", func(t *testing.T) {
 		script := `{"name":"x","description":"d","steps":[{"fireTimer":{"kind":"poll-retry"}}],
 			"finally":{"state":"minting"}}`
@@ -1066,6 +1098,47 @@ func TestScenarioDriverRejectsSchedulingDependentAdvance(t *testing.T) {
 			t.Errorf("the rejection must name the deterministic alternative: %v", err)
 		}
 	})
+}
+
+// runGatedScenario is runScenarioBytes with one of the harness's interleaving
+// gates held ("mint" or "dial"). The gate opens when the driver first blocks
+// with its step pointer on finally, which is the order that tells a driver
+// that waits for the obligated act from one that judges at the state match.
+// A driver that never blocks there would hold the connector until the
+// iteration-end watchdog, so a fallback opens the gate at a fifth of the
+// watchdog: such a driver then reports its verdict instead of a hang.
+func runGatedScenario(raw []byte, file, gated string) error {
+	h := newScenarioHarness()
+	defer h.close()
+	substituted, err := substitutePlaceholders(raw, h)
+	if err != nil {
+		return err
+	}
+	sc, err := parseScenario(substituted, file)
+	if err != nil {
+		return err
+	}
+	gate := make(chan struct{})
+	var once sync.Once
+	open := func() { once.Do(func() { close(gate) }) }
+	fallback := time.AfterFunc(scenarioWatchdog/5, open)
+	defer fallback.Stop()
+	defer open()
+	switch gated {
+	case "mint":
+		h.mintGate = gate
+	case "dial":
+		h.dialGate = gate
+	default:
+		return fmt.Errorf("no gate %q", gated)
+	}
+	finally := len(sc.Steps)
+	h.awaitBlocked = func(cursor int) {
+		if cursor >= finally {
+			open()
+		}
+	}
+	return runScenario(h, sc)
 }
 
 // underShortWatchdog runs a scenario under a short rendezvous window. Its
