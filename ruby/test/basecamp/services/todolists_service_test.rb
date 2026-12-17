@@ -159,12 +159,8 @@ class TodolistsServiceTest < Minitest::Test
   end
 
   # ---------------------------------------------------------------------
-  # replace: the full-replacement PUT.
-  #
-  # BC3's TodolistsController#update rebuilds the recordable from only the
-  # permitted params, so this PUT is a FULL REPLACE and every omitted field is
-  # cleared. That destructiveness is the whole reason `update` below is a
-  # composite; `replace` keeps the raw operation reachable.
+  # replace: writes the whole writable state. Basecamp keeps what a body
+  # omits, so replace sends an unset description as "" (explicit clears).
   # ---------------------------------------------------------------------
 
   def test_replace_sends_exactly_one_put
@@ -197,431 +193,155 @@ class TodolistsServiceTest < Minitest::Test
   end
 
   # ---------------------------------------------------------------------
-  # update / edit: the merge-safe composites (GET then PUT).
+  # update / edit. Basecamp keeps every field a todolist update leaves out
+  # (bc3#15113): update is one PUT of the fields set; edit is a GET and a
+  # PUT of the fields its block assigned.
   # ---------------------------------------------------------------------
 
-  # A malformed writable field must abort before the PUT, never be coerced.
-  #
-  # Ruby has no typed decoder between the GET and the field read, so a plain
-  # `|| ""` turns `false` into `""` and passes arrays, hashes and numbers
-  # straight through. This endpoint is full-replace, so either outcome is
-  # written back over the real value — the composite erases or corrupts the
-  # field it exists to preserve, on a call that never mentioned it. The shipped
-  # Todos analogue takes the same refusal from the MergeSafe guards #576
-  # closed with.
-  [ false, 0, [], {}, 42, true, [ "x" ], { "a" => 1 } ].each do |malformed|
-    define_method("test_update_refuses_a_malformed_description_#{malformed.inspect}") do
-      stub_todolist_get_and_put(todolist: full_todolist.merge("description" => malformed))
-
-      error = assert_raises(Basecamp::ApiError) do
-        @account.todolists.update(id: 2, name: "Renamed list")
-      end
-
-      assert_includes error.message, '"description" is not a string'
-      assert_requested :get, "#{BASE_URL}/12345/todolists/2.json", times: 1
-      assert_not_requested :put, "#{BASE_URL}/12345/todolists/2.json"
-    end
-  end
-
-  # Row 9: the malformed BODY, one level up from malformed fields — and since
-  # #544 the only level above them, the outer object having replaced the
-  # object-in-an-arm the union used to model.
-  [ 42, "nope", nil, [ "a" ], true ].each do |body|
-    define_method("test_refuses_a_non_object_response_body_#{body.inspect}") do
-      # stub_get passes Strings through verbatim, so encode first: a bare
-      # `nope` is not JSON and would fail transport decode before the guard.
-      stub_get("/12345/todolists/2.json", response_body: body.to_json)
-      capture_put(full_todolist)
-
-      error = assert_raises(Basecamp::ApiError) do
-        @account.todolists.update(id: 2, name: "Renamed")
-      end
-
-      assert_includes error.message, "where a todolist object was expected"
-      assert_not_requested :put, "#{BASE_URL}/12345/todolists/2.json"
-    end
-  end
-
-  # The former envelope arms, now unmodelled wrappers.
-  #
-  # #544 collapsed the todolist/group oneOf into one flat structure, so the arm
-  # guard is gone and these are no longer "a body with a bad arm" — they are
-  # bodies with no name, which is precisely what the required-field guard is
-  # for. The read path lost a LEVEL (object -> scalar, where it was object ->
-  # object -> scalar); it did not lose the guard. Ruby still has no decoder
-  # between the GET and the field read, flat shape or not.
-  [ { "todolist" => nil }, { "todolist" => 42 }, { "todolist" => [ "a" ] },
-    { "group" => nil }, { "group" => "nope" } ].each_with_index do |body, i|
-    define_method("test_refuses_an_unmodelled_wrapper_#{i}") do
-      stub_get("/12345/todolists/2.json", response_body: body)
-      captured = capture_put(full_todolist)
-
-      error = assert_raises(Basecamp::ApiError) do
-        @account.todolists.update(id: 2, name: "Renamed")
-      end
-
-      assert_equal 'Todolist field "name" is missing from the response', error.message
-      assert_not_requested :put, "#{BASE_URL}/12345/todolists/2.json"
-      assert_empty captured[:bodies]
-    end
-  end
-
-  # The Ruby-specific hazard on the shortened path: `body["name"]` on a String
-  # is a SUBSTRING SEARCH, not a hash miss, so it does not raise — it lies.
-  # This body answers "name" for name and "description" for description, so
-  # without require_hash the composite would PUT the literal string "name" over
-  # the record's real name and report success. That is why the defect outlived
-  # eight review passes on #574, and why flattening the shape does not retire
-  # the body-shape guard.
-  def test_refuses_a_string_body_whose_text_contains_the_field_names
-    stub_get("/12345/todolists/2.json", response_body: "name and description are words here".to_json)
+  def test_update_is_one_put_of_the_set_fields_alone
     captured = capture_put(full_todolist)
 
-    error = assert_raises(Basecamp::ApiError) do
-      @account.todolists.update(id: 2, description: "<p>Revised</p>")
-    end
+    result = @account.todolists.update(id: 2, name: "Renamed")
 
-    assert_includes error.message, "where a todolist object was expected"
-    assert_not_requested :put, "#{BASE_URL}/12345/todolists/2.json"
-    assert_empty captured[:bodies]
+    assert_equal 2, result["id"]
+    assert_equal [ { "name" => "Renamed" } ], captured[:bodies]
+    assert_not_requested :get, "#{BASE_URL}/12345/todolists/2.json"
   end
 
-  # Row 10: the guard's own error path must not throw. inspect is user code.
-  def test_reports_an_unrenderable_caller_value_without_losing_the_diagnosis
-    hostile = Class.new do
-      def inspect = raise("nope")
-    end.new
-    stub_todolist_get_and_put
-
-    error = assert_raises(Basecamp::UsageError) do
-      @account.todolists.edit(id: 2) { |list| list.description = hostile }
-    end
-
-    assert_includes error.message, "must be a String"
-    assert_not_requested :put, "#{BASE_URL}/12345/todolists/2.json"
-  end
-
-  # SPEC section 9 caps error messages; the value is embedded in them.
-  def test_malformed_message_is_capped
-    stub_todolist_get_and_put(todolist: full_todolist.merge("description" => [ "x" ] * 50_000))
-
-    error = assert_raises(Basecamp::ApiError) do
-      @account.todolists.update(id: 2, name: "Renamed")
-    end
-
-    assert_operator error.message.bytesize, :<=, 500
-  end
-
-  def test_edit_refuses_a_malformed_name_before_writing
-    stub_todolist_get_and_put(todolist: full_todolist.merge("name" => 42))
-
-    error = assert_raises(Basecamp::ApiError) do
-      @account.todolists.edit(id: 2) { |list| list.description = "<p>New</p>" }
-    end
-
-    assert_includes error.message, '"name" is not a string'
-    assert_not_requested :put, "#{BASE_URL}/12345/todolists/2.json"
-  end
-
-  # `name` is required and presence-validated, so absent, nil and "" from the
-  # wire are all malformed. Classification is by ORIGIN: this name came off the
-  # wire, so it is an ApiError; the caller supplying an empty name is a
-  # UsageError, asserted separately below.
-  [ [ "absent", nil ], [ "nil", :nil ], [ "empty", "" ] ].each do |label, value|
-    define_method("test_#{label}_name_from_the_wire_is_a_malformed_response") do
-      body = full_todolist.dup
-      case value
-      when nil then body.delete("name")
-      when :nil then body["name"] = nil
-      else body["name"] = value
-      end
-      stub_todolist_get_and_put(todolist: body)
-
-      error = assert_raises(Basecamp::ApiError) do
-        @account.todolists.update(id: 2, description: "<p>New</p>")
-      end
-
-      assert_includes error.message, '"name"'
-      assert_not_requested :put, "#{BASE_URL}/12345/todolists/2.json"
-    end
-  end
-
-  # The mirror of the read step: caller provenance, so UsageError. +edit+ yields
-  # a mutable view of the full writable state and Ruby enforces nothing about
-  # what comes back, so a block assigning a non-String would otherwise walk
-  # straight into the full-replace PUT.
-  [ 42, true, [], {}, [ "x" ], { "a" => 1 }, 0 ].each do |bad|
-    define_method("test_edit_refuses_a_caller_supplied_#{bad.inspect}") do
-      stub_todolist_get_and_put
-
-      error = assert_raises(Basecamp::UsageError) do
-        @account.todolists.edit(id: 2) { |list| list.description = bad }
-      end
-
-      assert_includes error.message, "must be a String"
-      assert_not_requested :put, "#{BASE_URL}/12345/todolists/2.json"
-    end
-  end
-
-  # The mirror case: same value, caller origin, so UsageError not ApiError.
-  def test_caller_supplied_empty_name_is_a_usage_error
-    stub_todolist_get_and_put
-
-    assert_raises(Basecamp::UsageError) do
-      @account.todolists.update(id: 2, name: "")
-    end
-
-    assert_not_requested :put, "#{BASE_URL}/12345/todolists/2.json"
-  end
-
-  # +description+ is @required and never null since #544 — BC3's
-  # format_api_content funnels a blank rich text through call_pipeline, which
-  # returns "" rather than nil — so a missing key and an explicit null are both
-  # malformed, exactly as for +name+. This is the data-loss case the composite
-  # exists to remove: the old read collapsed either to "", and the full-replace
-  # PUT then wrote that "" over the record's real description on a call that
-  # only renamed it. Refuse before the PUT.
-  {
-    "missing" => [ :except, "is missing from the response" ],
-    "nil" => [ :nil, "is null in the response" ]
-  }.each do |label, (mutation, expected)|
-    define_method("test_update_refuses_a_#{label}_description_before_writing") do
-      body = mutation == :except ? full_todolist.except("description") : full_todolist.merge("description" => nil)
-      captured = stub_todolist_get_and_put(todolist: body)
-
-      error = assert_raises(Basecamp::ApiError) do
-        @account.todolists.update(id: 2, name: "Renamed list")
-      end
-
-      assert_equal %(Todolist field "description" #{expected}), error.message
-      assert_requested :get, "#{BASE_URL}/12345/todolists/2.json", times: 1
-      assert_not_requested :put, "#{BASE_URL}/12345/todolists/2.json"
-      assert_empty captured[:bodies]
-    end
-
-    # The same via +edit+, the path that hands the value to caller code: the
-    # read must fail before the block ever sees a description BC3 never sent.
-    define_method("test_edit_refuses_a_#{label}_description_before_the_block") do
-      body = mutation == :except ? full_todolist.except("description") : full_todolist.merge("description" => nil)
-      stub_todolist_get_and_put(todolist: body)
-      yielded = false
-
-      assert_raises(Basecamp::ApiError) do
-        @account.todolists.edit(id: 2) do |list|
-          yielded = true
-          list.name = "Renamed list"
-        end
-      end
-
-      assert_not yielded, "the edit block must not run on a malformed response"
-      assert_not_requested :put, "#{BASE_URL}/12345/todolists/2.json"
-    end
-  end
-
-  # The case those refusals must not swallow, and by far the common one: a
-  # description-less list carries a present-and-empty description. "" is a real
-  # value, so it round-trips and reaches the PUT — refusing it would break every
-  # list without a description.
-  def test_update_preserves_a_present_and_empty_description
-    captured = stub_todolist_get_and_put(todolist: full_todolist.merge("description" => ""))
-
-    @account.todolists.update(id: 2, name: "Renamed list")
-
-    assert_requested :put, "#{BASE_URL}/12345/todolists/2.json", times: 1
-    assert_equal({ "name" => "Renamed list", "description" => "" }, captured[:bodies].first)
-  end
-
-  def test_update_name_only_preserves_the_description
-    captured = stub_todolist_get_and_put
-
-    todolist = @account.todolists.update(id: 2, name: "Renamed list")
-
-    assert_equal 2, todolist["id"]
-    assert_requested :get, "#{BASE_URL}/12345/todolists/2.json", times: 1
-    assert_requested :put, "#{BASE_URL}/12345/todolists/2.json", times: 1
-    assert_equal({ "name" => "Renamed list", "description" => "<p>Ship the hardware</p>" }, \
-                 captured[:bodies].first)
-  end
-
-  def test_update_description_only_preserves_the_name
-    captured = stub_todolist_get_and_put
-
-    @account.todolists.update(id: 2, description: "<p>Revised</p>")
-
-    assert_equal({ "name" => "Hardware", "description" => "<p>Revised</p>" }, captured[:bodies].first)
-  end
-
-  def test_update_explicit_empty_description_clears_it
-    captured = stub_todolist_get_and_put
+  def test_update_sends_an_explicit_empty_description
+    captured = capture_put(full_todolist)
 
     @account.todolists.update(id: 2, description: "")
 
-    # Present-and-empty, never absent and never null: nil is the "keep it"
-    # signal, so a clear has to travel as "" (SPEC section 18).
-    assert_equal({ "name" => "Hardware", "description" => "" }, captured[:bodies].first)
+    assert_equal [ { "description" => "" } ], captured[:bodies]
   end
 
-  # The composite is deliberately variant-agnostic: a todolist GROUP answers
-  # the same route with a group-shaped body (parent is a Todolist,
-  # group_position_url instead of groups_url) and must round-trip through the
-  # exact same {name, description} overlay, with no type sniffing.
-  #
-  # The premise is asserted first, because it is the thing #544 repaired: the
-  # group projection carries a description AT ALL. The pre-#544 model gave
-  # groups their own shape with no description member and the shared fixture
-  # matched it, so the round-trip below had nothing to preserve.
-  def test_update_preserves_a_group_description_without_type_sniffing
-    group = group_shaped_todolist
-    assert_not_empty group["description"], "a group projection must carry a description to preserve"
-    assert group.key?("group_position_url"), "a group's parent is a Todolist"
-    assert_not group.key?("groups_url"), "only a todoset-parented list carries groups_url"
-    assert_equal "Todolist", group["type"], "a group reports type Todolist; discrimination is structural"
+  def test_update_sends_a_blank_name_as_given
+    captured = capture_put(full_todolist)
 
-    captured = stub_todolist_get_and_put(todolist: group)
+    @account.todolists.update(id: 2, name: "")
 
-    @account.todolists.update(id: 2, name: "Renamed group")
-
-    assert_equal({ "name" => "Renamed group", "description" => group["description"] }, \
-                 captured[:bodies].first)
+    # Basecamp refuses a blank name with 422; the SDK sends what was set.
+    assert_equal [ { "name" => "" } ], captured[:bodies]
   end
 
-  # #544 removed the todolist/group envelope from the model, and with it the
-  # arm lookup that used to unwrap one. A wrapped body is now a malformed
-  # response rather than a second supported shape: unwrapping an unmodelled key
-  # would take the WRAPPER's name and description and PUT them over the record,
-  # on a call that never mentioned either. Refusing costs the caller an error;
-  # guessing costs them the record.
-  def test_update_refuses_the_former_envelope_instead_of_unwrapping_it
-    captured = stub_todolist_get_and_put(todolist: { "todolist" => full_todolist })
+  def test_update_with_nothing_set_sends_an_empty_body
+    captured = capture_put(full_todolist)
 
-    error = assert_raises(Basecamp::ApiError) do
-      @account.todolists.update(id: 2, name: "Renamed list")
-    end
+    @account.todolists.update(id: 2)
 
-    assert_equal 'Todolist field "name" is missing from the response', error.message
-    assert_not_requested :put, "#{BASE_URL}/12345/todolists/2.json"
-    assert_empty captured[:bodies]
+    assert_equal [ {} ], captured[:bodies]
   end
 
-  # No key in the body diverts the read: the composite reads the flat top
-  # level, always. The arm lookup this replaces preferred a `todolist`/`group`
-  # key over the real fields, so a body carrying one had its wrapper's values
-  # written over the record — and reported success, which is the silent
-  # wrong-write class rather than an error the caller could see.
-  def test_update_reads_the_flat_body_not_a_nested_group_key
-    decoy = full_todolist.merge("name" => "Decoy", "description" => "<p>Decoy description</p>")
-    captured = stub_todolist_get_and_put(todolist: full_todolist.merge("group" => decoy))
+  def test_update_of_a_group_takes_the_same_path
+    captured = capture_put(group_shaped_todolist)
 
-    @account.todolists.update(id: 2, name: "Renamed list")
+    @account.todolists.update(id: 2, description: "<p>Revised</p>")
 
-    assert_equal({ "name" => "Renamed list", "description" => "<p>Ship the hardware</p>" }, \
-                 captured[:bodies].first)
+    assert_equal [ { "description" => "<p>Revised</p>" } ], captured[:bodies]
   end
 
-  def test_update_hooks_observe_get_then_replace
+  def test_update_hooks_observe_the_replace_alone
     events = []
     account = create_account_client(account_id: "12345", hooks: CapturingHooks.new(events))
-    stub_todolist_get_and_put
+    capture_put(full_todolist)
 
     account.todolists.update(id: 2, name: "observed")
 
-    starts = events.select { |e| e[:event] == :on_operation_start }
-    assert_equal [ %w[todolists get], %w[todolists replace] ], \
-                 starts.map { |e| [ e[:info].service, e[:info].operation ] }
+    assert_equal [ %w[todolists replace] ], events.map { |e| [ e[:info].service, e[:info].operation ] }
   end
 
-  def test_edit_puts_the_full_state_back
+  def test_edit_sends_only_the_assigned_fields
     captured = stub_todolist_get_and_put
 
-    todolist = @account.todolists.edit(id: 2) do |list|
+    @account.todolists.edit(id: 2) do |list|
       assert_equal "Hardware", list.name
       assert_equal "<p>Ship the hardware</p>", list.description
-      list.name = "🚨 #{list.name}"
+      list.description = ""
     end
 
-    assert_equal 2, todolist["id"]
-    assert_equal({ "name" => "🚨 Hardware", "description" => "<p>Ship the hardware</p>" }, \
-                 captured[:bodies].first)
+    assert_equal [ { "description" => "" } ], captured[:bodies]
   end
 
-  def test_edit_clears_the_description_and_keeps_the_name
+  def test_edit_sends_an_assignment_of_the_value_already_held
     captured = stub_todolist_get_and_put
 
-    @account.todolists.edit(id: 2) { |list| list.description = "" }
+    @account.todolists.edit(id: 2) { |list| list.name = list.name }
 
-    assert_equal({ "name" => "Hardware", "description" => "" }, captured[:bodies].first)
+    assert_equal [ { "name" => "Hardware" } ], captured[:bodies]
   end
 
-  # A field set to nil in the block has no meaning in a full write; it is the
-  # same statement as "", not a preserve.
   def test_edit_nil_description_clears_present_and_empty
     captured = stub_todolist_get_and_put
 
     @account.todolists.edit(id: 2) { |list| list.description = nil }
 
-    assert_equal({ "name" => "Hardware", "description" => "" }, captured[:bodies].first)
+    assert_equal [ { "description" => "" } ], captured[:bodies]
+  end
+
+  def test_edit_that_assigns_nothing_sends_no_put_and_returns_the_read
+    captured = stub_todolist_get_and_put
+
+    result = @account.todolists.edit(id: 2) { |list| list.name }
+
+    assert_equal "Hardware", result["name"]
+    assert_empty captured[:bodies]
   end
 
   def test_edit_block_error_aborts_without_put
     captured = stub_todolist_get_and_put
 
-    error = assert_raises(RuntimeError) do
+    assert_raises(RuntimeError) do
       @account.todolists.edit(id: 2) do |list|
-        list.name = "never written"
-        raise "abort"
+        list.name = "never sent"
+        raise "boom"
       end
     end
 
-    assert_equal "abort", error.message
-    assert_requested :get, "#{BASE_URL}/12345/todolists/2.json", times: 1
-    assert_not_requested :put, "#{BASE_URL}/12345/todolists/2.json"
     assert_empty captured[:bodies]
   end
 
   def test_edit_requires_a_block
-    error = assert_raises(ArgumentError) { @account.todolists.edit(id: 2) }
-
-    assert_equal "edit requires a block", error.message
-    assert_not_requested :get, "#{BASE_URL}/12345/todolists/2.json"
+    assert_raises(ArgumentError) { @account.todolists.edit(id: 2) }
   end
 
-  # name is presence-validated server-side, so blanking it is a 422 rather
-  # than a preserve. The SDK refuses before spending the write.
-  def test_edit_blank_name_raises_usage_error_without_put
+  # The one place edit sends a field the block didn't assign: Basecamp
+  # refuses a body of track_todolist alone, so the name as read goes beside it.
+  [ true, false ].each do |track|
+    define_method("test_edit_assigning_only_track_todolist_#{track}_sends_the_read_name_beside_it") do
+      captured = stub_todolist_get_and_put
+
+      @account.todolists.edit(id: 2) { |list| list.track_todolist = track }
+
+      assert_equal [ { "name" => "Hardware", "track_todolist" => track } ], captured[:bodies]
+    end
+  end
+
+  def test_edit_assigning_only_a_nil_track_todolist_sends_no_put
     captured = stub_todolist_get_and_put
 
-    error = assert_raises(Basecamp::UsageError) do
-      @account.todolists.edit(id: 2) { |list| list.name = "" }
-    end
+    @account.todolists.edit(id: 2) { |list| list.track_todolist = nil }
 
-    assert_equal "name must be present; a full write has no nil state and BC3 rejects a blank name with 422", \
-                 error.message
-    assert_not_requested :put, "#{BASE_URL}/12345/todolists/2.json"
     assert_empty captured[:bodies]
   end
 
-  # This test previously asserted UsageError, which enshrined the bug: the
-  # caller never mentioned the name, so blaming them for a nameless response was
-  # backwards. Classification is by ORIGIN — the name came off the wire, so this
-  # is an ApiError. The caller-supplied empty name stays a UsageError, covered by
-  # test_caller_supplied_empty_name_is_a_usage_error.
-  #
-  # The name here is an explicit JSON null rather than an absent key, and the
-  # two are now reported apart: both are malformed, but "the server sent the key
-  # and put null in it" and "the server never sent the key" are different server
-  # faults, so they get different messages. The absent-key wording is asserted
-  # by test_refuses_an_unmodelled_wrapper_* above.
-  def test_update_of_a_nameless_todolist_reports_a_malformed_response_without_put
-    captured = stub_todolist_get_and_put(todolist: full_todolist.merge("name" => nil))
+  def test_edit_in_place_changes_raise_and_send_no_put
+    captured = stub_todolist_get_and_put
 
-    error = assert_raises(Basecamp::ApiError) do
-      @account.todolists.update(id: 2, description: "<p>Revised</p>")
-    end
+    assert_raises(FrozenError) { @account.todolists.edit(id: 2) { |list| list.name << "!" } }
 
-    assert_equal 'Todolist field "name" is null in the response', error.message
-    assert_includes error.hint, "not an empty value to preserve"
-    assert_not_requested :put, "#{BASE_URL}/12345/todolists/2.json"
     assert_empty captured[:bodies]
+  end
+
+  def test_edit_hooks_observe_get_then_replace
+    events = []
+    account = create_account_client(account_id: "12345", hooks: CapturingHooks.new(events))
+    stub_todolist_get_and_put
+
+    account.todolists.edit(id: 2) { |list| list.name = "observed" }
+
+    assert_equal [ %w[todolists get], %w[todolists replace] ], \
+                 events.map { |e| [ e[:info].service, e[:info].operation ] }
   end
 
   def test_reposition
@@ -644,24 +364,26 @@ class TodolistsServiceTest < Minitest::Test
   end
 
   # Write-only: no response says whether a list is tracked, so an unset one must
+  # Write-only: no response says whether a list is tracked, so an unset one must
   # stay off the wire, and an explicit false must not.
   { nil => {}, true => { "track_todolist" => true }, false => { "track_todolist" => false } }.each do |track, sent|
-    define_method("test_track_todolist_#{track.inspect}_travels_beside_the_full_state") do
+    define_method("test_track_todolist_#{track.inspect}_is_sent_only_when_set") do
       captured = stub_todolist_get_and_put
       stub_request(:post, "#{BASE_URL}/12345/todosets/3/todolists.json")
         .to_return(status: 201, body: full_todolist.to_json, headers: { "Content-Type" => "application/json" })
 
-      @account.todolists.update(id: 2, track_todolist: track)
+      @account.todolists.update(id: 2, name: "Hardware", track_todolist: track)
       @account.todolists.edit(id: 2) do |list|
         assert_nil list.track_todolist
+        list.name = "Hardware"
         list.track_todolist = track
       end
       @account.todolists.replace(id: 2, name: "Hardware", track_todolist: track)
       @account.todolists.create(todoset_id: 3, name: "Hardware", track_todolist: track)
 
-      state = { "name" => "Hardware", "description" => "<p>Ship the hardware</p>" }
+      named = { "name" => "Hardware" }.merge(sent)
       replaced = { "name" => "Hardware", "description" => "" }.merge(sent)
-      assert_equal [ state.merge(sent), state.merge(sent), replaced ], captured[:bodies]
+      assert_equal [ named, named, replaced ], captured[:bodies]
       assert_requested(:post, "#{BASE_URL}/12345/todosets/3/todolists.json", body: { "name" => "Hardware" }.merge(sent), times: 1)
     end
   end

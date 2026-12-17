@@ -257,10 +257,6 @@ module Basecamp
       # NoMethodError — native exceptions out of a public method, where the
       # reference has a decode failure.
       #
-      # {Basecamp::Services::MergeSafe#require_hash} describes this same hazard
-      # in the same words; the message differs only because the escape it names
-      # belongs to the merge-safe writes.
-      #
       # NULL IS NOT MALFORMED, and the first version of this guard had that
       # wrong — it said the reference has a decode failure for nil, and the
       # reference has no such thing. Measured: json.Unmarshal of `null` into a
@@ -272,7 +268,7 @@ module Basecamp
         return record if record.is_a?(Hash)
         return {} if record.nil?
 
-        raise malformed_response("the read returned #{MergeSafe.describe(record)}, not a recording object")
+        raise malformed_response("the read returned #{ReadErrors.describe(record)}, not a recording object")
       end
 
       # The bucket the read came back in, or 0 when it carries none.
@@ -289,13 +285,13 @@ module Basecamp
         return 0 if bucket.nil?
 
         unless bucket.is_a?(Hash)
-          raise malformed_response("the recording's \"bucket\" is #{MergeSafe.describe(bucket)}, not an object")
+          raise malformed_response("the recording's \"bucket\" is #{ReadErrors.describe(bucket)}, not an object")
         end
 
         id = Ids.from_wire(bucket["id"])
         return id unless id.nil?
 
-        raise malformed_response("the recording's bucket id is #{MergeSafe.describe(bucket["id"])}, not an integer")
+        raise malformed_response("the recording's bucket id is #{ReadErrors.describe(bucket["id"])}, not an integer")
       end
 
       # Raised when a summary reaches the cross-bucket check without having
@@ -307,7 +303,7 @@ module Basecamp
       # The error for a body this composite cannot read.
       #
       # ApiError and not UsageError, non-retryable, for the reason
-      # {Basecamp::Services::MergeSafe} gives: the value arrived in a successful
+      # {Basecamp::Services::ReadErrors} gives: the value arrived in a successful
       # response, nothing the caller passed is at fault, and re-requesting
       # cannot repair it. The reference gets this refusal from its decoder; this
       # tier has no decoder, so it is explicit.
@@ -317,7 +313,7 @@ module Basecamp
       # search — a hint that sends the reader to the wrong half of the composite
       # is worse than a shorter one.
       def malformed_response(message, hint: RECORDING_HINT)
-        MergeSafe.malformed(message, hint)
+        ReadErrors.malformed(message, hint)
       end
 
       # Picks the read for a pointer. +recording_type+ wins when set.
@@ -693,7 +689,7 @@ module Basecamp
       # It sat directly above the gap it denied.
       def read_assignees(assignees)
         unless assignees.is_a?(Array)
-          raise malformed_response("the recording's \"assignees\" is #{MergeSafe.describe(assignees)}, not an array")
+          raise malformed_response("the recording's \"assignees\" is #{ReadErrors.describe(assignees)}, not an array")
         end
 
         assignees = assignees.map do |assignee|
@@ -723,7 +719,7 @@ module Basecamp
           next {} if assignee.nil?
 
           unless assignee.is_a?(Hash)
-            raise malformed_response("an assignee is #{MergeSafe.describe(assignee)}, not an object")
+            raise malformed_response("an assignee is #{ReadErrors.describe(assignee)}, not an object")
           end
 
           # Every assignee is a Person, so its id takes the flexible decoder and
@@ -741,7 +737,7 @@ module Basecamp
 
           id = read_member_id(assignee, person: true)
           if id.nil?
-            raise malformed_response("an assignee's id is #{MergeSafe.describe(assignee["id"])}, not a person id")
+            raise malformed_response("an assignee's id is #{ReadErrors.describe(assignee["id"])}, not a person id")
           end
 
           assignee.key?("id") ? assignee.merge("id" => id) : assignee
@@ -771,7 +767,7 @@ module Basecamp
         id = Ids.from_wire(value)
         return id unless id.nil?
 
-        raise malformed_response("the recording's id is #{MergeSafe.describe(value)}, not an integer")
+        raise malformed_response("the recording's id is #{ReadErrors.describe(value)}, not an integer")
       end
 
       # A nested member as the projection should carry it, or nil to drop it.
@@ -810,7 +806,7 @@ module Basecamp
 
         unless member.is_a?(Hash)
           raise malformed_response("the recording's #{member_name} is " \
-                                   "#{MergeSafe.describe(member)}, not an object")
+                                   "#{ReadErrors.describe(member)}, not an object")
         end
 
         person = kind == :person
@@ -833,7 +829,7 @@ module Basecamp
 
         id = read_member_id(member, person: person)
         if id.nil?
-          raise malformed_response("the #{member_name}'s id is #{MergeSafe.describe(member["id"])}, not an id")
+          raise malformed_response("the #{member_name}'s id is #{ReadErrors.describe(member["id"])}, not an id")
         end
 
         # The DECODED id is what travels, not the raw wire value. The reference
@@ -912,12 +908,12 @@ module Basecamp
 
         unless value.is_a?(Hash)
           raise malformed_response("the recording's #{member_name} is " \
-                                   "#{MergeSafe.describe(value)}, not an object")
+                                   "#{ReadErrors.describe(value)}, not an object")
         end
 
         id = Ids.from_wire(value["id"])
         if id.nil?
-          raise malformed_response("the #{member_name} id is #{MergeSafe.describe(value["id"])}, not an integer")
+          raise malformed_response("the #{member_name} id is #{ReadErrors.describe(value["id"])}, not an integer")
         end
         BUCKET_STRING_FIELDS.each { |field| read_member_string(value, field, member_name) }
       end
@@ -929,7 +925,7 @@ module Basecamp
 
         unless company.is_a?(Hash)
           raise malformed_response("the #{member_name}'s company is " \
-                                   "#{MergeSafe.describe(company)}, not an object")
+                                   "#{ReadErrors.describe(company)}, not an object")
         end
 
         # Plain <tt>int64</tt> on <tt>PersonCompany</tt>, NOT the flexible
@@ -938,7 +934,7 @@ module Basecamp
         id = Ids.from_wire(company["id"])
         if id.nil?
           raise malformed_response("the #{member_name}'s company id is " \
-                                   "#{MergeSafe.describe(company["id"])}, not an integer")
+                                   "#{ReadErrors.describe(company["id"])}, not an integer")
         end
         read_member_string(company, "name", "#{member_name}'s company")
       end
@@ -950,7 +946,7 @@ module Basecamp
 
         unless away.is_a?(Hash)
           raise malformed_response("the #{member_name}'s out_of_office is " \
-                                   "#{MergeSafe.describe(away)}, not an object")
+                                   "#{ReadErrors.describe(away)}, not an object")
         end
 
         OUT_OF_OFFICE_STRING_FIELDS.each { |field| read_member_string(away, field, "#{member_name}'s out_of_office") }
@@ -961,7 +957,7 @@ module Basecamp
         return if value.nil? || value.is_a?(String)
 
         raise malformed_response("the #{member_name}'s #{field} is " \
-                                 "#{MergeSafe.describe(value)}, not a string")
+                                 "#{ReadErrors.describe(value)}, not a string")
       end
 
       def read_member_bool(member, field, member_name)
@@ -969,7 +965,7 @@ module Basecamp
         return if value.nil? || value == true || value == false
 
         raise malformed_response("the #{member_name}'s #{field} is " \
-                                 "#{MergeSafe.describe(value)}, not a boolean")
+                                 "#{ReadErrors.describe(value)}, not a boolean")
       end
 
       # A nested member's id, by the decoder the reference types that field with.
@@ -1001,7 +997,7 @@ module Basecamp
         return "" if value.nil?
         return value if value.is_a?(String)
 
-        raise malformed_response("the recording's \"#{name}\" is #{MergeSafe.describe(value)}, not a string")
+        raise malformed_response("the recording's \"#{name}\" is #{ReadErrors.describe(value)}, not a string")
       end
 
       # Resolves the line, then projects it with the Campfire it was found under.
@@ -1176,7 +1172,7 @@ module Basecamp
         return [] if room_url.nil?
 
         unless room_url.is_a?(String)
-          raise malformed_response("the Ping's \"room_url\" is #{MergeSafe.describe(room_url)}, not a string",
+          raise malformed_response("the Ping's \"room_url\" is #{ReadErrors.describe(room_url)}, not a string",
             hint: DISCOVERY_HINT)
         end
 
@@ -1203,7 +1199,7 @@ module Basecamp
         return [] if dock.nil?
 
         unless dock.is_a?(Array)
-          raise malformed_response("the project's \"dock\" is #{MergeSafe.describe(dock)}, not an array",
+          raise malformed_response("the project's \"dock\" is #{ReadErrors.describe(dock)}, not an array",
             hint: DISCOVERY_HINT)
         end
 
@@ -1214,7 +1210,7 @@ module Basecamp
           next if item.nil?
 
           unless item.is_a?(Hash)
-            raise malformed_response("a dock item is #{MergeSafe.describe(item)}, not an object",
+            raise malformed_response("a dock item is #{ReadErrors.describe(item)}, not an object",
               hint: DISCOVERY_HINT)
           end
           # Read BEFORE the name filter, because the reference's dock item holds
@@ -1225,7 +1221,7 @@ module Basecamp
           # this port's control flow rather than about the response.
           name = item["name"]
           unless name.nil? || name.is_a?(String)
-            raise malformed_response("a dock item's name is #{MergeSafe.describe(name)}, not a string",
+            raise malformed_response("a dock item's name is #{ReadErrors.describe(name)}, not a string",
               hint: DISCOVERY_HINT)
           end
 
@@ -1235,7 +1231,7 @@ module Basecamp
           # failure there, so it fails this read rather than skipping an entry.
           id = Ids.from_wire(item["id"])
           if id.nil?
-            raise malformed_response("a dock item's id is #{MergeSafe.describe(item["id"])}, not an integer",
+            raise malformed_response("a dock item's id is #{ReadErrors.describe(item["id"])}, not an integer",
               hint: DISCOVERY_HINT)
           end
 
@@ -1280,7 +1276,7 @@ module Basecamp
           # zero is a candidate too.
           campfire_id = Ids.from_wire(campfire["id"])
           if campfire_id.nil?
-            raise malformed_response("a campfire's id is #{MergeSafe.describe(campfire["id"])}, not an integer",
+            raise malformed_response("a campfire's id is #{ReadErrors.describe(campfire["id"])}, not an integer",
               hint: DISCOVERY_HINT)
           end
 
@@ -1291,13 +1287,13 @@ module Basecamp
           next if bucket.nil?
 
           unless bucket.is_a?(Hash)
-            raise malformed_response("a campfire's \"bucket\" is #{MergeSafe.describe(bucket)}, not an object",
+            raise malformed_response("a campfire's \"bucket\" is #{ReadErrors.describe(bucket)}, not an object",
               hint: DISCOVERY_HINT)
           end
 
           bucket_id = Ids.from_wire(bucket["id"])
           if bucket_id.nil?
-            raise malformed_response("a campfire's bucket id is #{MergeSafe.describe(bucket["id"])}, not an integer",
+            raise malformed_response("a campfire's bucket id is #{ReadErrors.describe(bucket["id"])}, not an integer",
               hint: DISCOVERY_HINT)
           end
           next if bucket_id.zero?

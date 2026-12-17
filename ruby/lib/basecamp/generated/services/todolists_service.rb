@@ -39,6 +39,25 @@ module Basecamp
         end
       end
 
+      # The partial sibling of {#replace}: sends exactly the members given, with
+      # no explicit clears and no member required. Same request, hooks and
+      # operation. Private: the update and edit composites send their one PUT
+      # through it (SPEC.md section 18, Explicit Clears).
+      # @param id [Integer] id ID
+      # @param name [String, nil] Name - presence-validated server-side, so an empty one is a 422. Required on replace; an update that omits it keeps the name
+      # @param description [String, nil] Description (rich text HTML) - writable for a todolist group as well as a todolist. Omitting it keeps it; "" clears it
+      # @param track_todolist [Boolean, nil] true plots the list on the project's hill chart, false takes it off, and
+      #   omitting it leaves the list as it is. Write-only: no response says whether
+      #   a list is tracked. Ignored for a group, and where there is no hill chart or
+      #   one the caller can't change.
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
+      # @return [Hash] response data
+      private def replace_partial(id:, name: nil, description: nil, track_todolist: nil, request_options: nil)
+        with_operation(service: "todolists", operation: "replace", is_mutation: true, resource_id: id) do
+          http_put("/todolists/#{id}.json", body: compact_params(name: name, description: description, track_todolist: track_todolist), operation: "UpdateTodolistOrGroup", request_options: request_options).json(operation: "UpdateTodolistOrGroup")
+        end
+      end
+
       # Reposition a to-do list within its to-do set, or move it under another parent
       # @param todolist_id [Integer] todolist id ID
       # @param position [Integer] 1-based index among the lists `show_completed` counts, the moved list left out

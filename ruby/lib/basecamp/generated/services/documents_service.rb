@@ -29,6 +29,21 @@ module Basecamp
         end
       end
 
+      # The partial sibling of {#replace}: sends exactly the members given, with
+      # no explicit clears and no member required. Same request, hooks and
+      # operation. Private: the update and edit composites send their one PUT
+      # through it (SPEC.md section 18, Explicit Clears).
+      # @param document_id [Integer] document id ID
+      # @param title [String, nil] title
+      # @param content [String, nil] content
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
+      # @return [Hash] response data
+      private def replace_partial(document_id:, title: nil, content: nil, request_options: nil)
+        with_operation(service: "documents", operation: "replace", is_mutation: true, resource_id: document_id) do
+          http_put("/documents/#{document_id}.json", body: compact_params(title: title, content: content), operation: "ReplaceDocument", request_options: request_options).json(operation: "ReplaceDocument")
+        end
+      end
+
       # List documents in a vault
       # @param vault_id [Integer] vault id ID
       # @param page [Integer, nil] Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8.

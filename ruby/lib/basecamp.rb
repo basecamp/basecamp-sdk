@@ -5,8 +5,8 @@ require "zeitwerk"
 loader = Zeitwerk::Loader.for_gem
 loader.collapse("#{__dir__}/basecamp/generated")
 # The generated class owns the Basecamp::Services::TodosService constant
-# (generated/ is collapsed), so the hand-written merge-safe update/edit
-# surface is prepended onto it as soon as zeitwerk loads it.
+# (generated/ is collapsed), so the hand-written update/edit composites are
+# prepended onto it as soon as zeitwerk loads it.
 loader.on_load("Basecamp::Services::TodosService") do |klass, _abspath|
   klass.prepend(Basecamp::Services::TodosExtensions)
 end
@@ -15,19 +15,19 @@ end
 loader.on_load("Basecamp::Services::CardsService") do |klass, _abspath|
   klass.prepend(Basecamp::Services::CardsExtensions)
 end
-# And for todolists: PUT /todolists/{id} is a full replace, so the generated
-# class owns `replace` and the merge-safe update/edit surface is prepended.
+# And for todolists: the generated class owns `replace` and its private
+# partial sibling, and the update/edit composites are prepended.
 loader.on_load("Basecamp::Services::TodolistsService") do |klass, _abspath|
   klass.prepend(Basecamp::Services::TodolistsExtensions)
 end
-# And for documents: PUT /documents/{id} is a full replace, so the generated
-# class owns `replace` and the merge-safe update/edit surface is prepended.
+# And for documents: the generated class owns `replace` and its private
+# partial sibling, and the update/edit composites are prepended.
 loader.on_load("Basecamp::Services::DocumentsService") do |klass, _abspath|
   klass.prepend(Basecamp::Services::DocumentsExtensions)
 end
-# And for schedule entries: PUT /schedule_entries/{id} is a full replace, so
-# the generated class owns `replace_entry` and the merge-safe
-# `update_entry`/`edit_entry` surface is prepended.
+# And for schedule entries: the generated class owns `replace_entry` and its
+# private partial sibling, and the `update_entry`/`edit_entry` composites are
+# prepended.
 loader.on_load("Basecamp::Services::SchedulesService") do |klass, _abspath|
   klass.prepend(Basecamp::Services::SchedulesExtensions)
 end

@@ -188,9 +188,8 @@ class ServiceGenerator
     'GetFiling' => 'get_filing',
     'GetMyProfile' => 'my_profile',
     'GetTodolistOrGroup' => 'get',
-    # The plain `update` name belongs to the merge-safe composite; the raw
-    # single-PUT path keeps a name that says what it does. BC3 rebuilds the
-    # todolist from the permitted params, so omission clears. See #374.
+    # The plain `update` name belongs to the hand-written composite; the
+    # generated PUT is the replace, which sends explicit clears. See #374.
     'UpdateTodolistOrGroup' => 'replace',
     'SetCardColumnColor' => 'set_color',
     'EnableCardColumnOnHold' => 'enable_on_hold',
@@ -294,7 +293,7 @@ class ServiceGenerator
     'GetSchedule' => 'get',
     'UpdateScheduleSettings' => 'update_settings',
     'GetScheduleEntry' => 'get_entry',
-    # The plain `update_entry` name belongs to the merge-safe composite; the raw
+    # The plain `update_entry` name belongs to the hand-written composite; the raw
     # single-PUT path keeps a name that says what it does. Without the override
     # the algorithm yields a bare `replace` (scheduleentry is a SIMPLE_RESOURCE),
     # which reads as "replace the schedule". See #547.
@@ -869,6 +868,8 @@ class ServiceGenerator
 
     check_link_sibling_names!(service)
 
+    check_partial_sibling_names!(service)
+
     service[:operations].each do |op|
       lines << ''
       lines.concat(generate_method(op, service_name: service[:name]))
@@ -880,6 +881,11 @@ class ServiceGenerator
       if op[:link_kind]
         lines << ''
         lines.concat(generate_link_sibling(op, service_name: service[:name]))
+      end
+
+      if partial_sibling?(op)
+        lines << ''
+        lines.concat(generate_partial_sibling(op, service_name: service[:name]))
       end
     end
 
@@ -981,6 +987,67 @@ class ServiceGenerator
     lines << "        with_operation(service: \"#{service_name.downcase}\", operation: \"#{op[:method_name]}\", " \
              "is_mutation: #{op[:is_mutation]}) do"
     body_lines = op[:returns_void] ? generate_void_method_body(op, 'url') : generate_get_method_body(op, 'url')
+    body_lines.each { |l| lines << "  #{l}" }
+    lines << '        end'
+    lines << '      end'
+    lines
+  end
+
+  # An operation that declares explicit clears gets a partial sibling (SPEC.md
+  # section 18, Explicit Clears).
+  def partial_sibling?(op)
+    op[:explicit_clears]&.any? || false
+  end
+
+  # The partial sibling's name: the replace's name with `_partial` appended.
+  def partial_sibling_name(op)
+    "#{op[:method_name]}_partial"
+  end
+
+  # Refuses a partial sibling whose name another method of the service already
+  # has (an operation's, another sibling's, or a hand-written one): the later
+  # `def` would silently replace the earlier.
+  def check_partial_sibling_names!(service)
+    hand_written = (HAND_WRITTEN_METHODS[service[:name]] || []).flat_map { |code| code.scan(/^\s*def\s+([a-z_][a-zA-Z0-9_]*[?!]?)/).flatten }
+    taken = service[:operations].flat_map { |op| [ op[:method_name], page_method_name(op), link_sibling_name(op) ] } + hand_written
+
+    service[:operations].select { |op| partial_sibling?(op) }.each_with_object(Set.new) do |op, siblings|
+      name = partial_sibling_name(op)
+      if taken.include?(name) || siblings.include?(name)
+        raise "#{op[:operation_id]}: partial sibling #{name.inspect} collides with another method of #{service[:class_name]}"
+      end
+      if op[:query_params].any? || op[:has_binary_body] || op[:has_multipart_body]
+        raise "#{op[:operation_id]}: a partial sibling takes path and JSON body members only; " \
+              'this operation also takes query parameters or an upload body'
+      end
+
+      siblings << name
+    end
+  end
+
+  # The private partial sibling of a replace: the same request, hooks and
+  # operation, with every body member optional and the body sent as given. No
+  # explicit clear is filled and no member is required, so it sends exactly the
+  # members it is passed. The hand-written update and edit composites send
+  # their one PUT through it; it is private so nothing public reaches it.
+  def generate_partial_sibling(op, service_name:)
+    lines = []
+    # Every body member is optional here, and no clear is filled.
+    partial = op.merge(explicit_clears: [], body_params: op[:body_params].map { |b| b.merge(required: false) })
+    lines << "      # The partial sibling of {##{op[:method_name]}}: sends exactly the members given, with"
+    lines << '      # no explicit clears and no member required. Same request, hooks and'
+    lines << '      # operation. Private: the update and edit composites send their one PUT'
+    lines << '      # through it (SPEC.md section 18, Explicit Clears).'
+    lines.concat(param_doc_lines(partial))
+    lines << '      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport'
+    lines << (op[:returns_void] ? '      # @return [void]' : '      # @return [Hash] response data')
+    lines << "      private def #{partial_sibling_name(op)}(#{build_params(partial)})"
+    lines << "        with_operation(#{build_hook_kwargs(op, service_name)}) do"
+    body_lines = if op[:returns_void]
+      generate_void_method_body(partial, build_path_expression(op))
+    else
+      generate_get_method_body(partial, build_path_expression(op))
+    end
     body_lines.each { |l| lines << "  #{l}" }
     lines << '        end'
     lines << '      end'

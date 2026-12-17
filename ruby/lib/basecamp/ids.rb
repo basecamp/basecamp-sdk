@@ -195,7 +195,7 @@ module Basecamp
     # bucket's id — the reference holds a plain 64-bit integer, so a JSON
     # string, float, boolean, array or object there is a DECODE error that fails
     # the read. This tier has no decoder, which is precisely why the check has
-    # to be explicit (the same reason {Basecamp::Services::MergeSafe} exists).
+    # to be explicit (the same reason {Basecamp::Services::ReadErrors} exists).
     # An earlier version accepted digit strings on an argument about
     # deduplicating ids across two sources; that argument was written in a
     # comment and was never true of these fields.

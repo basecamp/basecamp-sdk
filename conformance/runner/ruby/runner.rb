@@ -596,7 +596,7 @@ module ConformanceProbe
 
   # The operations whose mapper arms forward request_options. A case naming
   # another fails loudly instead of running without its options.
-  OPERATIONS = %w[ListProjects GetProject CreateProject TrashProject UpdateTodo UploadDirectUpload].freeze
+  OPERATIONS = %w[ListProjects GetProject CreateProject TrashProject UpdateTodo EditTodo UploadDirectUpload].freeze
 
   class Middleware < Faraday::Middleware
     def on_request(env)
@@ -1029,27 +1029,26 @@ class OperationMapper
       # explicit "" survives compact_params (which strips only nil).
       @account.schedules.replace_entry(entry_id: path_params["entryId"], **schedule_entry_write_kwargs(body))
     when "UpdateScheduleEntry"
-      # Merge-safe composite: GET then PUT of the five full-state members, plus
-      # only the carve-outs the caller addressed.
+      # One PUT of exactly the members the fixture sets, with no read.
       @account.schedules.update_entry(entry_id: path_params["entryId"], **schedule_entry_write_kwargs(body))
     when "EditScheduleEntry"
-      # Read-modify-write closure. Assigning by name is what makes the carve-out
-      # dirty tracking observable: a key the fixture omits is never assigned, so
-      # it never reaches the wire, while a key whose value equals the read-back
-      # is assigned and therefore does.
+      # GET, then a PUT of what the block assigned. Assigning by name is what
+      # makes the assignment tracking observable: a key the fixture omits is
+      # never assigned, so it never reaches the wire, while a key whose value
+      # equals the read is assigned and therefore does.
       @account.schedules.edit_entry(entry_id: path_params["entryId"]) do |entry|
         (body || {}).each { |key, value| entry.public_send("#{key}=", value) }
       end
     when "CreateCard"
       @account.cards.create(column_id: path_params["columnId"], **card_write_kwargs(body))
     when "UpdateCard"
-      # Merge-safe composite: GET then PUT, resending the fetched due_on.
+      # One PUT of exactly the fields the fixture sets, with no read.
       @account.cards.update(card_id: path_params["cardId"], **card_write_kwargs(body))
     when "UpdateCardVerbatim"
       # Raw single PUT, no read-before-write.
       @account.cards.update_verbatim(card_id: path_params["cardId"], **card_write_kwargs(body))
     when "EditTodo"
-      @account.todos.edit(todo_id: path_params["todoId"]) do |t|
+      @account.todos.edit(todo_id: path_params["todoId"], request_options: request_options) do |t|
         (body || {}).each { |key, value| t.public_send("#{key}=", value) }
       end
     when "ReplaceTodo"
@@ -1080,7 +1079,7 @@ class OperationMapper
     # UpdateTodolistOrGroup (PUT /todolists/{id}). They name the three SDK
     # surfaces over it so the fixture can pin each one's request shape.
     when "UpdateTodolist"
-      # Merge-safe composite: GET then PUT, resending the fetched description.
+      # One PUT of exactly the fields the fixture sets, with no read.
       # Variant-agnostic — a todolist group answers the same route and takes
       # the same path with no branching.
       @account.todolists.update(id: path_params["id"], **todolist_write_kwargs(body))
@@ -1092,15 +1091,15 @@ class OperationMapper
       # Raw single PUT, no read-before-write: an unset clearable field goes out cleared.
       @account.todolists.replace(id: path_params["id"], **todolist_write_kwargs(body))
     when "UpdateDocument"
-      # Merge-safe composite: GET then PUT of the full {title, content}.
+      # One PUT of exactly the fields the fixture sets, with no read.
       @account.documents.update(document_id: path_params["documentId"], **document_write_kwargs(body))
     when "EditDocument"
       @account.documents.edit(document_id: path_params["documentId"]) do |doc|
         (body || {}).each { |key, value| doc.public_send("#{key}=", value) }
       end
     when "UpdateCloudFile"
-      # Full replace: only the fixture's keys are passed, and the generated
-      # update sends an unset title or description as "".
+      # Only the fixture's keys are passed, and the generated update sends
+      # only what is set.
       @account.cloud_files.update_cloud_file(cloud_file_id: path_params["cloudFileId"],
         **(body || {}).slice("url", "service", "title", "description").transform_keys(&:to_sym))
     when "UpdateGoogleDocument"
@@ -1720,9 +1719,8 @@ class OperationMapper
     repetition_schedule_attributes
   ].freeze
 
-  # The full writable vocabulary of PUT /schedule_entries/{id}: five full-state
-  # members plus the four addressed-only ones (participant_ids, url and
-  # highlighted are BC3's preservedOnOmission carve-out; notify is a directive).
+  # The full writable vocabulary of PUT /schedule_entries/{id} (notify is a
+  # directive, not state).
   SCHEDULE_ENTRY_WRITE_KEYS = %w[
     summary starts_at ends_at description all_day participant_ids notify url highlighted
   ].freeze
