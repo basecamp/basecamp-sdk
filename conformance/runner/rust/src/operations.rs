@@ -922,6 +922,19 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
                     .await,
             )
         }
+        "EditTodoInPlace" => {
+            // Appends each fixture id to the seeded assignee list in place, never assigning it.
+            let appended = optional_int64_list_param(body, "assignee_ids").unwrap_or_default();
+            unit(
+                account
+                    .todos()
+                    .edit(id("todoId"), |fields| {
+                        fields.assignee_ids.extend(appended);
+                        Ok(())
+                    })
+                    .await,
+            )
+        }
         "UpdateTodolist" => {
             let request = UpdateTodolistRequest {
                 name: optional_string_param(body, "name"),

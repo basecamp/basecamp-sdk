@@ -38,9 +38,9 @@ export type TodoRepetitionScheduleAttributes = components["schemas"]["TodoRepeti
  * A todo's writable fields, handed to the `edit` callback and seeded from the
  * read. Only the fields the callback assigns are sent; Basecamp keeps the
  * rest. Clearing a field means assigning it empty (`""` for strings and dates,
- * `[]` for ID lists). The seeded ID lists are frozen: changing one in place
- * throws a TypeError, so assign a new array
- * (`t.assigneeIds = [...t.assigneeIds, 7]`). `notify` is a directive, not a
+ * `[]` for ID lists). A field is sent when the callback assigns it
+ * (`t.assigneeIds = [...t.assigneeIds, 7]`) or changes it in place
+ * (`t.assigneeIds.push(7)`). `notify` is a directive, not a
  * field: assigned alone it sends nothing.
  */
 export interface TodoFields {
@@ -121,7 +121,7 @@ export class TodosService extends GeneratedTodosService {
   /**
    * Edits a todo through a callback: GETs the todo, hands the callback its
    * writable fields seeded from the read, and PUTs only the fields the
-   * callback assigned. Assigning the value the read returned still sends it.
+   * callback assigned or changed in place. Assigning the value the read returned still sends it.
    * A callback that assigns no field (`notify` alone is not one) sends no
    * PUT, and `edit` returns the todo it read. If the callback throws (or rejects), nothing is written.
    *
@@ -156,8 +156,9 @@ export class TodosService extends GeneratedTodosService {
       startsOn: current.starts_on ?? "",
       notify: false,
     };
-    const { view, assigned } = recordAssignments(fields);
+    const { view, edited } = recordAssignments(fields);
     await fn(view);
+    const assigned = edited();
     if (!FIELDS.some((key) => assigned.has(key))) return current;
     return this.replacePartial(todoId, wireRequest(setMembers(fields, MEMBERS, assigned)), requestOptions);
   }

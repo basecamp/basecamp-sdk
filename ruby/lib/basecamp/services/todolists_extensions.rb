@@ -22,8 +22,8 @@ module Basecamp
       # +track_todolist+ is an instruction rather than state, and write-only:
       # never seeded, because no response says whether a list is tracked. Set
       # +true+ to plot the list on the project's hill chart or +false+ to take
-      # it off; left nil, it isn't sent and nothing changes. Seeded strings
-      # are frozen: change one by assigning, not in place.
+      # it off; left nil, it isn't sent and nothing changes. A string changed
+      # in place (<tt>list.name << "!"</tt>) is sent, like one assigned.
       TodolistFields = Edits.fields(:name, :description, :track_todolist)
 
       # Updates a todolist in one PUT of the fields given. A +nil+ field isn't

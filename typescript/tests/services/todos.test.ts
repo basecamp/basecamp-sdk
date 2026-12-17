@@ -432,19 +432,24 @@ describe("TodosService", () => {
       expect(todo.content).toBe("Buy milk");
     });
 
-    it("throws on an in-place change to a seeded id list, and sends no PUT", async () => {
+    it("sends an id list changed in place, through an alias too, and nothing it left alone", async () => {
+      const { requests, bodies } = capture(fullTodo());
+      await client.todos.edit(42, (t) => {
+        t.assigneeIds.push(7);
+        const subscribers = t.completionSubscriberIds;
+        subscribers[0] = 8;
+      });
+      expect(requests).toEqual(["GET", "PUT"]);
+      expect(bodies).toEqual([{ assignee_ids: [100, 7], completion_subscriber_ids: [8] }]);
+    });
+
+    it("sends nothing for an in-place change undone before the callback returns", async () => {
       const { requests } = capture(fullTodo());
-      await expect(
-        client.todos.edit(42, (t) => {
-          t.assigneeIds.push(7);
-        })
-      ).rejects.toThrow(TypeError);
-      await expect(
-        client.todos.edit(42, (t) => {
-          t.completionSubscriberIds[0] = 7;
-        })
-      ).rejects.toThrow(TypeError);
-      expect(requests).toEqual(["GET", "GET"]);
+      await client.todos.edit(42, (t) => {
+        t.assigneeIds.push(7);
+        t.assigneeIds.pop();
+      });
+      expect(requests).toEqual(["GET"]);
     });
 
     it("sends no PUT when the callback assigns only notify, and returns the read", async () => {

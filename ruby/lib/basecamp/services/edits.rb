@@ -7,9 +7,10 @@ module Basecamp
     # assigned, and reading person ids off that read.
     #
     # An edit GETs the record, yields its writable fields, and PUTs only the
-    # fields the block assigned. Basecamp keeps every field an update leaves
-    # out (basecamp/bc3#15113), so a field the block never assigned stays as
-    # it is on the server, whatever another client wrote to it meanwhile.
+    # fields the block assigned or changed in place. Basecamp keeps every
+    # field an update leaves out (basecamp/bc3#15113), so a field the block
+    # left alone stays as it is on the server, whatever another client wrote
+    # to it meanwhile.
     module Edits
       module_function
 
@@ -28,9 +29,12 @@ module Basecamp
       end
 
       # A keyword-initialized Struct of +members+ that records each member
-      # assigned, through its setter or <tt>[]=</tt>. Seeding by +new+ is not
-      # an assignment. Assignment is what counts, not change: assigning the
-      # value already held is recorded too.
+      # assigned, through its setter or <tt>[]=</tt>, and keeps a copy of the
+      # values it was seeded with by +new+ (seeding is not an assignment).
+      # {Assignments#assigned} is every member assigned or changed since:
+      # assigning the value already held still counts, since the read can lag
+      # what Basecamp holds, and so does an in-place change
+      # (<tt>t.assignee_ids << 5</tt>, <tt>t.content << "!"</tt>).
       #
       # @return [Class] the Struct class
       def fields(*members)
@@ -43,7 +47,7 @@ module Basecamp
       end
 
       # The person ids of a list of people as read, for seeding an edit's
-      # fields, frozen (see {Edits.seed}). A null person, or one with no
+      # fields. A null person, or one with no
       # +id+, is the zero person 0, as SPEC §10 ("Person Ids Off the Wire")
       # maps both, so a block that reassigns the list writes back the list it
       # read. Anything else that isn't a person with a readable id is left out.
@@ -52,9 +56,9 @@ module Basecamp
       # @return [Array<Integer>]
       def person_ids(people)
         if people.is_a?(Array)
-          people.filter_map { |person| person_id(person) }.freeze
+          people.filter_map { |person| person_id(person) }
         else
-          [].freeze
+          []
         end
       end
 
@@ -67,21 +71,19 @@ module Basecamp
         end
       end
 
-      # A text or date field as seeded: a null read seeds <tt>""</tt>, frozen,
-      # so the block sees a string (<tt>t.starts_on.empty?</tt>) whatever the
+      # A text or date field as seeded: a null read seeds <tt>""</tt>, so the
+      # block sees a string (<tt>t.starts_on.empty?</tt>) whatever the
       # read held. Seeding is not an assignment, so nothing is sent for it.
       def text(value)
         seed(value.nil? ? "" : value)
       end
 
-      # A value as seeded into an edit's fields: strings and arrays frozen
-      # copies, so an in-place change (<tt>t.assignee_ids << 5</tt>,
-      # <tt>t.content << "!"</tt>) raises FrozenError instead of being
-      # silently dropped. Only assignment is sent.
+      # A value as seeded into an edit's fields: strings and arrays copied,
+      # so an in-place change in the block never reaches the read it returns.
       def seed(value)
         case value
-        when String then value.frozen? ? value : value.dup.freeze
-        when Array then value.map { |member| seed(member) }.freeze
+        when String then value.dup
+        when Array then value.map { |member| seed(member) }
         else value
         end
       end
@@ -113,8 +115,13 @@ module Basecamp
         end
       end
 
-      # Assignment recording for {Edits.fields} structs.
+      # Assignment and change recording for {Edits.fields} structs.
       module Assignments
+        def initialize(...)
+          super
+          @seeds = to_h.transform_values { |value| Edits.seed(value) }
+        end
+
         def []=(key, value)
           result = super
           assigned_members << (key.is_a?(Integer) ? members.fetch(key) : key.to_sym)
@@ -126,11 +133,12 @@ module Basecamp
           assigned_members.include?(member.to_sym)
         end
 
-        # The assigned members and their values, in member order.
+        # The members assigned or changed since seeding, and their values, in
+        # member order.
         #
         # @return [Hash{Symbol => Object}]
         def assigned
-          to_h.select { |member, _| assigned_members.include?(member) }
+          to_h.select { |member, value| assigned_members.include?(member) || value != @seeds[member] }
         end
 
         def initialize_copy(source)

@@ -368,14 +368,28 @@ class TodosServiceTest < Minitest::Test
     assert_not_requested :put, "https://3.basecampapi.com/12345/todos/456.json"
   end
 
-  # Seeded values are frozen, so an in-place change raises instead of being
-  # silently left off the wire.
-  def test_edit_in_place_changes_raise_and_send_no_put
+  # A field changed in place is sent, like one assigned; what the block
+  # left alone is not.
+  def test_edit_sends_fields_changed_in_place
+    captured = stub_todo_get_and_put(todo: full_todo)
+    seeded = nil
+
+    @account.todos.edit(todo_id: 456) do |t|
+      seeded = t.assignee_ids.dup
+      t.assignee_ids << 5
+      t.content << "!"
+    end
+
+    assert_equal({ "content" => "#{full_todo["content"]}!", "assignee_ids" => seeded + [ 5 ] }, put_body(captured))
+  end
+
+  def test_edit_sends_nothing_for_an_in_place_change_undone
     stub_get("/12345/todos/456.json", response_body: full_todo)
 
-    assert_raises(FrozenError) { @account.todos.edit(todo_id: 456) { |t| t.assignee_ids << 5 } }
-    assert_raises(FrozenError) { @account.todos.edit(todo_id: 456) { |t| t.completion_subscriber_ids << 5 } }
-    assert_raises(FrozenError) { @account.todos.edit(todo_id: 456) { |t| t.content << "!" } }
+    @account.todos.edit(todo_id: 456) do |t|
+      t.assignee_ids << 5
+      t.assignee_ids.pop
+    end
 
     assert_not_requested :put, "https://3.basecampapi.com/12345/todos/456.json"
   end

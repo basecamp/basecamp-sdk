@@ -43,8 +43,8 @@ export interface UpdateScheduleEntryRequest {
  * A schedule entry's writable fields, handed to the `editEntry` callback and
  * seeded from the read. Only the fields the callback assigns are sent;
  * Basecamp keeps the rest. Assignment is what counts, not the value:
- * `e.url = e.url` sends the join link. The seeded `participantIds` is frozen:
- * changing it in place throws a TypeError, so assign a new array. `notify` is
+ * `e.url = e.url` sends the join link, and a change in place
+ * (`e.participantIds.push(7)`) is sent too. `notify` is
  * a directive, not a field: assigned alone it sends nothing.
  */
 export interface ScheduleEntryFields {
@@ -149,8 +149,8 @@ export class SchedulesService extends GeneratedSchedulesService {
   /**
    * Edits a schedule entry through a callback: GETs the entry, hands the
    * callback its writable fields seeded from the read, and PUTs only the
-   * fields the callback assigned. Assigning the value the read returned still
-   * sends it. A callback that assigns no field (`notify` alone is not one)
+   * fields the callback assigned or changed in place. Assigning the value the
+   * read returned still sends it. A callback that assigns no field (`notify` alone is not one)
    * sends no PUT, and `editEntry` returns the entry it read. If the callback
    * throws (or rejects), nothing is written.
    *
@@ -190,8 +190,9 @@ export class SchedulesService extends GeneratedSchedulesService {
       url: current.join_url ?? "",
       highlighted: current.highlighted ?? false,
     };
-    const { view, assigned } = recordAssignments(fields);
+    const { view, edited } = recordAssignments(fields);
     await fn(view);
+    const assigned = edited();
     if (!FIELDS.some((key) => assigned.has(key))) return current;
     return this.replaceEntryPartial(entryId, wireRequest(setMembers(fields, MEMBERS, assigned)), requestOptions);
   }

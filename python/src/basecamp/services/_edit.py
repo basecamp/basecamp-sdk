@@ -1,14 +1,16 @@
 """Shared plumbing for the ``edit`` composites (todos, todolists, documents, schedule entries).
 
 An ``edit`` GETs the record, seeds an edit object with its writable fields, lets
-the ``with`` block change them, and PUTs only the fields the block assigned.
+the ``with`` block change them, and PUTs only the fields the block assigned or
+changed.
 Basecamp keeps every field an update leaves out (bc3#15113), so a field the
 block left alone stays as it is, even if another client changed it after the
 read.
 
-Assignment is what counts, not a change of value: ``t.content = t.content``
-still sends ``content``. Changing a seeded list in place
-(``t.assignee_ids.append(5)``) counts as assigning it.
+Assignment counts whatever the value: ``t.content = t.content`` still sends
+``content``, since the read can lag what Basecamp holds. A change counts too:
+a seeded list changed in place (``t.assignee_ids.append(5)``) is found by
+comparing each field against a copy of its seed, and is sent.
 
 A directive (``notify``, ``track_todolist``) is an instruction, not a stored
 field. It rides along with a PUT but never causes one: a block that assigns
@@ -17,9 +19,8 @@ only directives sends nothing and returns the read.
 
 from __future__ import annotations
 
-from collections.abc import Callable
-from functools import partial
-from typing import Any, ClassVar, SupportsIndex
+import copy
+from typing import Any, ClassVar
 
 from basecamp._person_id import parse_int64
 from basecamp.errors import UsageError
@@ -77,87 +78,25 @@ def read_ids(body: dict[str, Any], key: str) -> list[int]:
     return ids
 
 
-class _TrackedList(list[Any]):
-    """A seeded list that marks its field assigned when it is changed in place.
-
-    The field is marked only once the change succeeds, so a failed ``remove`` or
-    ``pop`` that the block catches leaves the list, and the field, untouched.
-    """
-
-    def __init__(self, values: list[Any], touched: Callable[[], None]) -> None:
-        super().__init__(values)
-        self._touched = touched
-
-    def append(self, value: Any) -> None:
-        super().append(value)
-        self._touched()
-
-    def extend(self, values: Any) -> None:
-        # Read the iterable whole first, so one that raises partway changes
-        # nothing rather than leaving added ids unrecorded.
-        super().extend(list(values))
-        self._touched()
-
-    def insert(self, index: SupportsIndex, value: Any) -> None:
-        super().insert(index, value)
-        self._touched()
-
-    def remove(self, value: Any) -> None:
-        super().remove(value)
-        self._touched()
-
-    def pop(self, index: SupportsIndex = -1) -> Any:
-        result = super().pop(index)
-        self._touched()
-        return result
-
-    def clear(self) -> None:
-        super().clear()
-        self._touched()
-
-    def sort(self, *args: Any, **kwargs: Any) -> None:
-        super().sort(*args, **kwargs)
-        self._touched()
-
-    def reverse(self) -> None:
-        super().reverse()
-        self._touched()
-
-    def __setitem__(self, index: Any, value: Any) -> None:
-        super().__setitem__(index, value)
-        self._touched()
-
-    def __delitem__(self, index: Any) -> None:
-        super().__delitem__(index)
-        self._touched()
-
-    def __iadd__(self, values: Any) -> Any:  # type: ignore[override, misc]
-        result = super().__iadd__(list(values))
-        self._touched()
-        return result
-
-    def __imul__(self, count: Any) -> Any:  # type: ignore[override, misc]
-        result = super().__imul__(count)
-        self._touched()
-        return result
-
-
 class TrackedEdit:
-    """An edit object that records which writable fields the block assigned.
+    """An edit object that records which writable fields the block assigned or changed.
 
     ``_FIELDS`` names the writable fields. Seeding goes through :meth:`_seed`,
-    which does not count as an assignment; every later ``obj.field = value``
-    does, whatever the value.
+    which does not count as an assignment and keeps a copy of each seed; every
+    later ``obj.field = value`` counts, whatever the value, and so does a field
+    whose value no longer equals its seed.
     """
 
     _FIELDS: ClassVar[tuple[str, ...]] = ()
     #: Fields that are instructions, not stored state: sent only beside a stored field.
     _DIRECTIVES: ClassVar[tuple[str, ...]] = ()
     _assigned: set[str]
+    _seeds: dict[str, Any]
 
     def __init__(self) -> None:
         # First, before any tracked attribute is set: __setattr__ reads it.
         object.__setattr__(self, "_assigned", set())
+        object.__setattr__(self, "_seeds", {})
         self._result: Any = None
         self._completed = False
 
@@ -169,12 +108,11 @@ class TrackedEdit:
     def _seed(self, values: dict[str, Any]) -> None:
         """Set each field from the read without marking it assigned, and forget earlier assignments.
 
-        A list is seeded as one that marks its field assigned when changed in place.
+        A copy of each seed is kept, so a value changed in place is found.
         """
         for key, value in values.items():
-            if isinstance(value, list):
-                value = _TrackedList(value, partial(self._assigned.add, key))
             object.__setattr__(self, key, value)
+            self._seeds[key] = copy.deepcopy(value)
         self._assigned.clear()
 
     def _writes(self, body: dict[str, Any]) -> bool:
@@ -182,8 +120,12 @@ class TrackedEdit:
         return any(value is not None for key, value in body.items() if key not in self._DIRECTIVES)
 
     def _assigned_fields(self) -> dict[str, Any]:
-        """The fields the block assigned, by name."""
-        return {key: getattr(self, key) for key in self._FIELDS if key in self._assigned}
+        """The fields the block assigned or changed, by name."""
+        return {
+            key: getattr(self, key)
+            for key in self._FIELDS
+            if key in self._assigned or getattr(self, key, None) != self._seeds.get(key)
+        }
 
     def _finish(self, result: Any) -> None:
         self._result = result

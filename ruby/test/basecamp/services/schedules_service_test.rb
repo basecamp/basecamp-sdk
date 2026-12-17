@@ -626,14 +626,16 @@ class SchedulesServiceTest < Minitest::Test
     end
   end
 
-  def test_edit_entry_in_place_changes_raise_and_send_no_put
+  def test_edit_entry_sends_fields_changed_in_place
     captured = stub_entry_get_and_put
+    seeded = nil
 
-    assert_raises(FrozenError) { @account.schedules.edit_entry(entry_id: 789) { |e| e.participant_ids << 5 } }
-    assert_raises(FrozenError) { @account.schedules.edit_entry(entry_id: 789) { |e| e.summary << "!" } }
-    assert_raises(FrozenError) { @account.schedules.edit_entry(entry_id: 789) { |e| e.url << "?x" } }
+    @account.schedules.edit_entry(entry_id: 789) do |e|
+      seeded = e.participant_ids.dup
+      e.participant_ids << 5
+    end
 
-    assert_empty captured[:bodies]
+    assert_equal [ { "participant_ids" => seeded + [ 5 ] } ], captured[:bodies]
   end
 
   def test_edit_entry_hooks_observe_get_entry_then_replace_entry

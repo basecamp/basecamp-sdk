@@ -1983,6 +1983,16 @@ func executeOperation(ctx context.Context, account *basecamp.AccountClient, tc T
 		})
 		return operationResult{err: err}
 
+	case "EditTodoInPlace":
+		// Appends each fixture id to the seeded assignee list in place, never
+		// assigning a new one.
+		ids, _ := getInt64SliceParam(tc.RequestBody, "assignee_ids")
+		_, err := account.Todos().Edit(ctx, getInt64Param(tc.PathParams, "todoId"), func(f *basecamp.TodoFields) error {
+			f.AssigneeIDs = append(f.AssigneeIDs, ids...)
+			return nil
+		})
+		return operationResult{err: err}
+
 	case "ReplaceTodo":
 		todoID := getInt64Param(tc.PathParams, "todoId")
 		req := &basecamp.ReplaceTodoRequest{

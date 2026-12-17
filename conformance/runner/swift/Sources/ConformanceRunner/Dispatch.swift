@@ -1115,6 +1115,15 @@ func dispatchOperation(_ tc: TestCase, _ account: AccountClient) async throws ->
         }
         return DispatchResult(resultJSON: try resultJSON(editedTodo))
 
+    // Appends each fixture id to the seeded assignee list in place, never
+    // assigning it.
+    case "EditTodoInPlace":
+        let appendedIds = try rb.intArray("assignee_ids") ?? []
+        let editedInPlace = try await account.todos.edit(todoId: pathParams.longParam("todoId")) { fields in
+            fields.assigneeIds.append(contentsOf: appendedIds)
+        }
+        return DispatchResult(resultJSON: try resultJSON(editedInPlace))
+
     case "ReplaceTodo":
         _ = try await account.todos.replace(
             todoId: pathParams.longParam("todoId"),

@@ -43,28 +43,31 @@ export function editReadOptions(options: RequestOptions | undefined): RequestOpt
 }
 
 /**
- * Wraps `fields` so every assignment to one of its properties is recorded.
+ * Wraps `fields` so the edit can tell, after its callback, which fields to
+ * send: each one the callback assigned, or whose value now differs from what
+ * was seeded (SPEC.md §5 "Partial Updates": assigned or changed).
  *
- * Assignment is what counts, not a changed value: `t.content = t.content`
- * still sends the content, because a caller who writes the value the read
- * returned still means "write this", and no diff against the read can tell.
- * Mutating a value in place (`t.assigneeIds.push(1)`) is not an assignment
- * and sends nothing; assign a new array instead.
+ * Assignment counts, not only change: `t.content = t.content` still sends the
+ * content, because a caller who writes the value the read returned means
+ * "write this", and the read can lag the server (a replica, a cache), so
+ * equal to the read is not equal to what Basecamp holds. Change counts too:
+ * an in-place change (`t.assigneeIds.push(7)`, through an alias as well) is
+ * found by comparing against a copy of the seeds taken before the callback,
+ * element by element for arrays.
  *
- * Assigning `undefined` or `null` withdraws the field: {@link setMembers}
- * never sends a nullish member, so counting it would let an edit whose only
- * assignment is `t.repetitionScheduleAttributes = maybeSchedule` (undefined)
- * PUT an empty or directive-only body. Deleting a field withdraws it too.
- * The last assignment wins.
+ * A field left `undefined` or `null` is never sent: {@link setMembers} drops a
+ * nullish member, so counting it would let an edit whose only assignment is
+ * `t.repetitionScheduleAttributes = maybeSchedule` (undefined) PUT an empty or
+ * directive-only body. Deleting a field withdraws it too.
  */
-export function recordAssignments<T extends object>(fields: T): { view: T; assigned: ReadonlySet<string> } {
+export function recordAssignments<T extends object>(fields: T): { view: T; edited: () => ReadonlySet<string> } {
   const assigned = new Set<string>();
+  const seeds = new Map<string, unknown>(
+    Object.entries(fields).map(([key, value]) => [key, Array.isArray(value) ? [...value] : value]),
+  );
   const view = new Proxy(fields, {
     set(target, property, value): boolean {
-      if (typeof property === "string") {
-        if (value == null) assigned.delete(property);
-        else assigned.add(property);
-      }
+      if (typeof property === "string") assigned.add(property);
       return Reflect.set(target, property, value);
     },
     deleteProperty(target, property): boolean {
@@ -72,7 +75,23 @@ export function recordAssignments<T extends object>(fields: T): { view: T; assig
       return Reflect.deleteProperty(target, property);
     },
   });
-  return { view, assigned };
+  const edited = (): ReadonlySet<string> => {
+    const out = new Set<string>();
+    for (const [key, value] of Object.entries(fields)) {
+      if (value == null) continue;
+      if (assigned.has(key) || !sameValue(value, seeds.get(key))) out.add(key);
+    }
+    return out;
+  };
+  return { view, edited };
+}
+
+/** Whether a field still holds its seed: equal scalars, or equal arrays element by element. */
+function sameValue(value: unknown, seed: unknown): boolean {
+  if (Array.isArray(value) && Array.isArray(seed)) {
+    return value.length === seed.length && value.every((element, index) => Object.is(element, seed[index]));
+  }
+  return Object.is(value, seed);
 }
 
 /**
@@ -96,22 +115,11 @@ export function setMembers<T extends object, K extends keyof T & string>(
 }
 
 /**
- * An id list seeded into an edit callback, frozen so that changing it in place
- * (`push`, `splice`, index assignment) throws a TypeError instead of being
- * lost: only an assignment reaches the wire, so a mutation that did not throw
- * would be dropped without a word. Typed as a plain array so the callback's
- * field types stay as they were; callers assign a new array.
- */
-export function frozenIds(ids: number[]): number[] {
-  return Object.freeze(ids) as number[];
-}
-
-/**
- * The person ids of a people list as read, seeded frozen into an edit
- * callback (see {@link frozenIds}). A null person, or one with no `id`, seeds
+ * The person ids of a people list as read, seeded into an edit callback.
+ * A null person, or one with no `id`, seeds
  * 0, the zero person SPEC §10 ("Person Ids Off the Wire") maps both shapes to,
  * so a callback that reassigns the list writes back the same list it read.
  */
 export function seedPersonIds(people: ReadonlyArray<{ id?: number } | null> | null | undefined): number[] {
-  return frozenIds((people ?? []).map((person) => (person == null || !("id" in person) ? 0 : (person.id as number))));
+  return (people ?? []).map((person) => (person == null || !("id" in person) ? 0 : (person.id as number)));
 }

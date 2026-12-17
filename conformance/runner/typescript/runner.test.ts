@@ -1536,6 +1536,15 @@ async function executeOperation(
           }, requestOptionsOf(tc)),
         };
 
+      case "EditTodoInPlace":
+        // Synthetic scenario key: the edit composite, appending each
+        // fixture id to the seeded assignee list in place, never assigning it.
+        return {
+          result: await client.todos.edit(Number(params.todoId), (t) => {
+            t.assigneeIds.push(...((body.assignee_ids as number[] | undefined) ?? []));
+          }, requestOptionsOf(tc)),
+        };
+
       case "EditTodolist":
         // Synthetic scenario key: the edit composite, assigning each
         // fixture-present key onto the mapped TodolistFields member.

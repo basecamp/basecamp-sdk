@@ -613,6 +613,212 @@
     ]
   },
   {
+    "name": "edit-in-place: an id list the callback changes in place is sent",
+    "description": "edit sends a field its callback assigned or changed. Here the callback appends to the seeded assignee list in place, without assigning it, and the PUT carries the list it left. The runner appends each requestBody id to the seeded list (`EditTodoInPlace`); an SDK whose seeded lists cannot change in place has nothing to drive.",
+    "operation": "EditTodoInPlace",
+    "method": "PUT",
+    "path": "/todos/{todoId}.json",
+    "pathParams": {
+      "todoId": 456
+    },
+    "requestBody": {
+      "assignee_ids": [
+        7
+      ]
+    },
+    "mockResponses": [
+      {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "id": 456,
+          "status": "active",
+          "visible_to_clients": false,
+          "created_at": "2024-01-15T10:00:00Z",
+          "updated_at": "2024-01-15T10:00:00Z",
+          "title": "Buy milk",
+          "inherits_status": true,
+          "type": "Todo",
+          "url": "https://3.basecampapi.com/999/buckets/1/todos/456.json",
+          "app_url": "https://3.basecamp.com/999/buckets/1/todos/456",
+          "bookmark_url": "https://3.basecampapi.com/999/my/bookmarks/abc123.json",
+          "content": "Buy milk",
+          "description": "<p>From the store</p>",
+          "due_on": "2024-03-01",
+          "starts_on": "2024-02-01",
+          "completed": false,
+          "comments_count": 0,
+          "position": 1,
+          "parent": {
+            "id": 2,
+            "title": "Todolist",
+            "type": "Todolist",
+            "url": "https://3.basecampapi.com/999/buckets/1/todolists/2.json",
+            "app_url": "https://3.basecamp.com/999/buckets/1/todolists/2"
+          },
+          "bucket": {
+            "id": 1,
+            "name": "Project",
+            "type": "Project"
+          },
+          "creator": {
+            "id": 1,
+            "name": "Test User",
+            "created_at": "2024-01-01T00:00:00Z",
+            "updated_at": "2024-01-01T00:00:00Z"
+          },
+          "assignees": [
+            {
+              "id": 100,
+              "name": "Jane Doe",
+              "created_at": "2024-01-01T00:00:00Z",
+              "updated_at": "2024-01-01T00:00:00Z"
+            }
+          ],
+          "completion_subscribers": [
+            {
+              "id": 555,
+              "name": "Sub Scriber",
+              "created_at": "2024-01-01T00:00:00Z",
+              "updated_at": "2024-01-01T00:00:00Z"
+            }
+          ],
+          "description_attachments": [],
+          "repetition_schedule": {
+            "frequency": "every_week",
+            "days": [
+              4
+            ],
+            "hour": 0,
+            "minute": 0,
+            "week_instance": null,
+            "week_interval": null,
+            "month_interval": null,
+            "start_date": "2024-02-01",
+            "duration": null,
+            "end_date": null
+          }
+        }
+      },
+      {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "id": 456,
+          "status": "active",
+          "visible_to_clients": false,
+          "created_at": "2024-01-15T10:00:00Z",
+          "updated_at": "2024-01-15T10:00:00Z",
+          "title": "Buy milk",
+          "inherits_status": true,
+          "type": "Todo",
+          "url": "https://3.basecampapi.com/999/buckets/1/todos/456.json",
+          "app_url": "https://3.basecamp.com/999/buckets/1/todos/456",
+          "bookmark_url": "https://3.basecampapi.com/999/my/bookmarks/abc123.json",
+          "content": "Buy milk",
+          "description": "<p>From the store</p>",
+          "due_on": "2024-03-01",
+          "starts_on": "2024-02-01",
+          "completed": false,
+          "comments_count": 0,
+          "position": 1,
+          "parent": {
+            "id": 2,
+            "title": "Todolist",
+            "type": "Todolist",
+            "url": "https://3.basecampapi.com/999/buckets/1/todolists/2.json",
+            "app_url": "https://3.basecamp.com/999/buckets/1/todolists/2"
+          },
+          "bucket": {
+            "id": 1,
+            "name": "Project",
+            "type": "Project"
+          },
+          "creator": {
+            "id": 1,
+            "name": "Test User",
+            "created_at": "2024-01-01T00:00:00Z",
+            "updated_at": "2024-01-01T00:00:00Z"
+          },
+          "assignees": [
+            {
+              "id": 100,
+              "name": "Jane Doe",
+              "created_at": "2024-01-01T00:00:00Z",
+              "updated_at": "2024-01-01T00:00:00Z"
+            }
+          ],
+          "completion_subscribers": [
+            {
+              "id": 555,
+              "name": "Sub Scriber",
+              "created_at": "2024-01-01T00:00:00Z",
+              "updated_at": "2024-01-01T00:00:00Z"
+            }
+          ],
+          "description_attachments": [],
+          "repetition_schedule": {
+            "frequency": "every_week",
+            "days": [
+              4
+            ],
+            "hour": 0,
+            "minute": 0,
+            "week_instance": null,
+            "week_interval": null,
+            "month_interval": null,
+            "start_date": "2024-02-01",
+            "duration": null,
+            "end_date": null
+          }
+        }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 2
+      },
+      {
+        "type": "requestMethod",
+        "expected": "GET",
+        "index": 0
+      },
+      {
+        "type": "requestMethod",
+        "expected": "PUT",
+        "index": 1
+      },
+      {
+        "type": "requestPath",
+        "expected": "/999/todos/456.json",
+        "index": 1
+      },
+      {
+        "type": "requestBody",
+        "path": "assignee_ids",
+        "expected": [
+          100,
+          7
+        ],
+        "index": 1
+      },
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "todos",
+      "write",
+      "edit",
+      "in-place"
+    ]
+  },
+  {
     "name": "edit-noop: a callback that assigns nothing sends no PUT",
     "description": "edit writes only what its callback assigned, so a callback that assigns nothing has nothing to write: edit returns the to-do it read and sends no PUT. A PUT with an empty body would be refused (bc3 requires a to-do field), and one carrying the read would write it back over concurrent changes. The second mock response is what a PUT would get back, so an SDK that writes anyway fails on requestCount.",
     "operation": "EditTodo",

@@ -26,20 +26,17 @@ All seven SDKs. Basecamp now keeps every field an update leaves out
   or `false` clears it, as before. Basecamp settles to-do dates itself: a start
   date fills an empty due date, and clearing the due date clears the start
   date.
-- **`edit`** still reads, then PUTs only the fields your callback assigned.
-  Assigning the value it already had still sends it. A callback that assigns
+- **`edit`** still reads, then PUTs only the fields your callback assigned or
+  changed. Assigning the value it already had still sends it. A callback that assigns
   nothing sends no PUT, and `edit` returns what it read. Go and Rust are the
   exception: their callback gets a struct with public fields, which can't
   record what you assigned, so their `edit` still PUTs everything it read.
-- **Changing a seeded value in place inside `edit`** is no longer sent,
-  because only an assignment is. TypeScript freezes the seeded id lists, so
-  `t.assigneeIds.push(7)` now throws a `TypeError`; Ruby freezes the seeded
-  strings and arrays, so `t.assignee_ids << 7` or `t.content << "!"` now raises
-  `FrozenError`. Assign a new value instead:
-  `t.assigneeIds = [...t.assigneeIds, 7]`,
-  `t.assignee_ids = t.assignee_ids + [7]`, `t.content = "#{t.content}!"`.
-  Python and Swift count an in-place change as an assignment and send it;
-  Kotlin's lists were already read-only.
+- **Changing a seeded value in place inside `edit`** still sends it:
+  `t.assigneeIds.push(7)` (TypeScript), `t.assignee_ids << 7` or
+  `t.content << "!"` (Ruby) and `t.assignee_ids.append(7)` (Python) each send
+  the field, compared against what was seeded. A change undone before the
+  callback returns sends nothing, except in Swift, which counts any mutation of
+  a field as assigning it. Kotlin's lists were already read-only.
 - **`replace`** is unchanged: it still sends an explicit clear for every field
   you leave unset, so it still writes the whole record.
 - **An `update` that sets no field** is sent with an empty body. Basecamp

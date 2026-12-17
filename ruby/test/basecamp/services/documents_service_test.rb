@@ -265,12 +265,16 @@ class DocumentsServiceTest < Minitest::Test
     assert_raises(ArgumentError) { @account.documents.edit(document_id: 200) }
   end
 
-  def test_edit_in_place_changes_raise_and_send_no_put
+  def test_edit_sends_a_field_changed_in_place
     captured = stub_document_get_and_put
+    seeded = nil
 
-    assert_raises(FrozenError) { @account.documents.edit(document_id: 200) { |doc| doc.content << "<p>more</p>" } }
+    @account.documents.edit(document_id: 200) do |doc|
+      seeded = doc.content.dup
+      doc.content << "<p>more</p>"
+    end
 
-    assert_empty captured[:bodies]
+    assert_equal [ { "content" => "#{seeded}<p>more</p>" } ], captured[:bodies]
   end
 
   def test_edit_hooks_observe_get_then_replace

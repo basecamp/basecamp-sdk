@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/basecamp/basecamp-sdk/go/pkg/generated"
 	"github.com/basecamp/basecamp-sdk/go/pkg/types"
 )
 
@@ -545,6 +546,36 @@ func TestDatePointerCannotSpellEmptyDueOnClear(t *testing.T) {
 	// them is `{"due_on":""}`, which is the encoding the card sites must send.
 }
 
+// updateFieldValue is a value for one field of an Update request type, set so
+// the field reaches the wire.
+func updateFieldValue(t *testing.T, f reflect.StructField) reflect.Value {
+	t.Helper()
+	interval := 2
+	switch f.Type {
+	case reflect.TypeFor[string]():
+		if strings.HasSuffix(f.Name, "On") {
+			return reflect.ValueOf("2024-03-01")
+		}
+		return reflect.ValueOf("x")
+	case reflect.TypeFor[bool]():
+		return reflect.ValueOf(true)
+	case reflect.TypeFor[[]int64]():
+		return reflect.ValueOf([]int64{1})
+	case reflect.TypeFor[*string]():
+		return reflect.ValueOf(new("x"))
+	case reflect.TypeFor[*bool]():
+		return reflect.ValueOf(new(true))
+	case reflect.TypeFor[*[]int64]():
+		return reflect.ValueOf(&[]int64{1})
+	case reflect.TypeFor[*TodoRepetitionScheduleAttributes]():
+		return reflect.ValueOf(&TodoRepetitionScheduleAttributes{
+			Schedule: TodoRepetitionPattern{Frequency: RecurrenceFrequencyCustomWeek, WeekInterval: &interval},
+		})
+	}
+	t.Fatalf("%s: no test value for %v; add one", f.Name, f.Type)
+	return reflect.Value{}
+}
+
 // TestUpdateSendsExactlyTheFieldSet walks every field of each Update request
 // type by reflection, sets that one field, and asserts the write is one PUT
 // whose body holds exactly that field's key. UpdateEntry reads first, only to
@@ -552,34 +583,6 @@ func TestDatePointerCannotSpellEmptyDueOnClear(t *testing.T) {
 // a key it misspelled, or a read-back or clear it added would each fail here,
 // including for a field added to a request type later.
 func TestUpdateSendsExactlyTheFieldSet(t *testing.T) {
-	interval := 2
-	valueFor := func(t *testing.T, f reflect.StructField) reflect.Value {
-		t.Helper()
-		switch f.Type {
-		case reflect.TypeFor[string]():
-			if strings.HasSuffix(f.Name, "On") {
-				return reflect.ValueOf("2024-03-01")
-			}
-			return reflect.ValueOf("x")
-		case reflect.TypeFor[bool]():
-			return reflect.ValueOf(true)
-		case reflect.TypeFor[[]int64]():
-			return reflect.ValueOf([]int64{1})
-		case reflect.TypeFor[*string]():
-			return reflect.ValueOf(new("x"))
-		case reflect.TypeFor[*bool]():
-			return reflect.ValueOf(new(true))
-		case reflect.TypeFor[*[]int64]():
-			return reflect.ValueOf(&[]int64{1})
-		case reflect.TypeFor[*TodoRepetitionScheduleAttributes]():
-			return reflect.ValueOf(&TodoRepetitionScheduleAttributes{
-				Schedule: TodoRepetitionPattern{Frequency: RecurrenceFrequencyCustomWeek, WeekInterval: &interval},
-			})
-		}
-		t.Fatalf("%s: no test value for %v; add one", f.Name, f.Type)
-		return reflect.Value{}
-	}
-
 	for _, tc := range []struct {
 		name     string
 		reqType  reflect.Type
@@ -636,7 +639,7 @@ func TestUpdateSendsExactlyTheFieldSet(t *testing.T) {
 				account := NewClient(cfg, &StaticTokenProvider{Token: "t"}).ForAccount("1")
 
 				req := reflect.New(tc.reqType)
-				req.Elem().Field(i).Set(valueFor(t, field))
+				req.Elem().Field(i).Set(updateFieldValue(t, field))
 				if err := tc.call(account, req.Interface()); err != nil {
 					t.Fatalf("unexpected error: %v", err)
 				}
@@ -661,4 +664,79 @@ func keysOf(m map[string]json.RawMessage) []string {
 		keys = append(keys, k)
 	}
 	return keys
+}
+
+// TestPartialBodyKeysAreGeneratedRequestKeys holds the marshaled maps the Go
+// Update methods send for to-dos, lists and entries (SPEC §18 rule 1's
+// temporary partial-body instance) to the generated request schema: with
+// every field set at once, each key on the wire must be a json tag of the
+// generated request the operation sends, so a key the generator renames or
+// drops fails here rather than on the server.
+func TestPartialBodyKeysAreGeneratedRequestKeys(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		reqType   reflect.Type
+		generated reflect.Type
+		response  func(*testing.T) []byte
+		call      func(a *AccountClient, req any) error
+	}{
+		{"todo", reflect.TypeFor[UpdateTodoRequest](), reflect.TypeFor[generated.ReplaceTodoRequestContent](),
+			func(t *testing.T) []byte { return loadTodosFixture(t, "get.json") },
+			func(a *AccountClient, req any) error {
+				_, err := a.Todos().Update(context.Background(), 9, req.(*UpdateTodoRequest))
+				return err
+			}},
+		{"todolist", reflect.TypeFor[UpdateTodolistRequest](), reflect.TypeFor[generated.UpdateTodolistOrGroupRequestContent](),
+			func(t *testing.T) []byte { return loadTodolistsFixture(t, "get.json") },
+			func(a *AccountClient, req any) error {
+				_, err := a.Todolists().Update(context.Background(), 9, req.(*UpdateTodolistRequest))
+				return err
+			}},
+		{"schedule entry", reflect.TypeFor[UpdateScheduleEntryRequest](), reflect.TypeFor[generated.ReplaceScheduleEntryRequestContent](),
+			func(t *testing.T) []byte {
+				return patchScheduleEntryFixture(t, scheduleEntryReadBack(t), map[string]any{"id": 9})
+			},
+			func(a *AccountClient, req any) error {
+				_, err := a.Schedules().UpdateEntry(context.Background(), 9, req.(*UpdateScheduleEntryRequest))
+				return err
+			}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tags := map[string]bool{}
+			for i := range tc.generated.NumField() {
+				name, _, _ := strings.Cut(tc.generated.Field(i).Tag.Get("json"), ",")
+				tags[name] = true
+			}
+			response := tc.response(t)
+			var body map[string]json.RawMessage
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method == http.MethodPut {
+					raw, _ := io.ReadAll(r.Body)
+					_ = json.Unmarshal(raw, &body)
+				}
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write(response)
+			}))
+			defer srv.Close()
+			cfg := DefaultConfig()
+			cfg.BaseURL = srv.URL
+			account := NewClient(cfg, &StaticTokenProvider{Token: "t"}).ForAccount("1")
+
+			req := reflect.New(tc.reqType)
+			for i := range tc.reqType.NumField() {
+				req.Elem().Field(i).Set(updateFieldValue(t, tc.reqType.Field(i)))
+			}
+			if err := tc.call(account, req.Interface()); err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if len(body) != tc.reqType.NumField() {
+				t.Fatalf("body keys = %v, want one per field of %v", keysOf(body), tc.reqType)
+			}
+			for key := range body {
+				if !tags[key] {
+					t.Errorf("%q is not a json tag of generated.%s", key, tc.generated.Name())
+				}
+			}
+		})
+	}
 }

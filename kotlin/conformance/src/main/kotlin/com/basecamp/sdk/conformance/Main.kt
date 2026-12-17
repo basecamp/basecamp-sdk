@@ -118,6 +118,9 @@ private fun decodeFailureMessage(e: SerializationException): String =
  * added here must be rostered in `spec/zero-skip-roster.yml`.
  */
 private val KOTLIN_SKIPS: Map<String, String> = mapOf(
+    "edit-in-place: an id list the callback changes in place is sent" to
+        "TodoFields seeds read-only lists, so there is no in-place change to drive; " +
+        "a changed list is always an assignment",
     "RecordingsSummarize refuses a wrong-typed parent id, which is not a person's flexible one" to
         "kotlinx.serialization reads a quoted number into any numeric primitive, so a plain int64 " +
         "cannot be made strict without a generator-emitted serializer",

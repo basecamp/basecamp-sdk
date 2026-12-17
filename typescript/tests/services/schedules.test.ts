@@ -566,14 +566,15 @@ describe("SchedulesService", () => {
       expect(bodies).toEqual([{ summary: "a", notify: true }, { summary: "b" }]);
     });
 
-    it("throws on an in-place change to the seeded participants, and sends no PUT", async () => {
-      const { requests } = capture();
-      await expect(
-        service.editEntry(4101, (e) => {
-          e.participantIds.push(7);
-        }),
-      ).rejects.toThrow(TypeError);
-      expect(requests).toEqual(["GET"]);
+    it("sends the seeded participants when the callback changes them in place", async () => {
+      const { requests, bodies } = capture();
+      let seeded: number[] = [];
+      await service.editEntry(4101, (e) => {
+        seeded = [...e.participantIds];
+        e.participantIds.push(7);
+      });
+      expect(requests).toEqual(["GET", "PUT"]);
+      expect(bodies).toEqual([{ participant_ids: [...seeded, 7] }]);
     });
 
     it("sends no PUT when the callback assigns only notify, and returns the entry it read", async () => {

@@ -1051,6 +1051,12 @@ class OperationMapper
       @account.todos.edit(todo_id: path_params["todoId"], request_options: request_options) do |t|
         (body || {}).each { |key, value| t.public_send("#{key}=", value) }
       end
+    when "EditTodoInPlace"
+      # Appends each fixture id to the seeded assignee list in place, never
+      # assigning it.
+      @account.todos.edit(todo_id: path_params["todoId"]) do |t|
+        t.assignee_ids.concat(body.fetch("assignee_ids", []))
+      end
     when "ReplaceTodo"
       @account.todos.replace(
         todo_id: path_params["todoId"],

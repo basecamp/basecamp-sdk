@@ -90,7 +90,7 @@ class _TodoEditBase(TrackedEdit):
     nothing for that field. ``notify`` is sent only when ``True``, and only
     beside a field the block assigned: on its own it sends no PUT.
 
-    Changing a list in place (``t.assignee_ids.append(5)``) counts as
+    Changing a list in place (``t.assignee_ids.append(5)``) is sent, like
     assigning it.
     """
 
@@ -240,7 +240,7 @@ class TodosService(_GeneratedTodosService):
                 t.due_on = ""  # clears the due date
             updated = t.result
 
-        Changing a list in place (``t.assignee_ids.append(5)``) counts as
+        Changing a list in place (``t.assignee_ids.append(5)``) is sent, like
         assigning it. ``notify`` alone sends no PUT.
         Basecamp settles the dates as for :meth:`update`.
         """

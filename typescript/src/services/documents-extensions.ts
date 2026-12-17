@@ -66,8 +66,8 @@ export class DocumentsService extends GeneratedDocumentsService {
   /**
    * Edits a document through a callback: GETs the document, hands the
    * callback its writable fields seeded from the read, and PUTs only the
-   * fields the callback assigned. Assigning the value the read returned still
-   * sends it. A callback that assigns nothing sends no PUT, and `edit` returns
+   * fields the callback assigned or changed in place. Assigning the value the
+   * read returned still sends it. A callback that assigns nothing sends no PUT, and `edit` returns
    * the document it read. If the callback throws (or rejects), nothing is
    * written.
    *
@@ -94,8 +94,9 @@ export class DocumentsService extends GeneratedDocumentsService {
     requestOptions = snapshotRequestOptions(requestOptions);
     const current = await this.get(documentId, editReadOptions(requestOptions));
     const fields: DocumentFields = { title: current.title ?? "", content: current.content ?? "" };
-    const { view, assigned } = recordAssignments(fields);
+    const { view, edited } = recordAssignments(fields);
     await fn(view);
+    const assigned = edited();
     if (!MEMBERS.some((key) => assigned.has(key))) return current;
     return this.replacePartial(documentId, setMembers(fields, MEMBERS, assigned), requestOptions);
   }

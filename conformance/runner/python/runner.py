@@ -1519,6 +1519,12 @@ class OperationMapper:
                         if key in body:
                             setattr(t, key, body[key])
                 return t.result
+            case "EditTodoInPlace":
+                # Appends each fixture id to the seeded assignee list in
+                # place, never assigning it.
+                with self._account.todos.edit(todo_id=path_params["todoId"]) as t:
+                    t.assignee_ids.extend(body.get("assignee_ids", []))
+                return t.result
             case "ReplaceTodo":
                 return self._account.todos.replace(
                     todo_id=path_params["todoId"],

@@ -325,12 +325,16 @@ class TodolistsServiceTest < Minitest::Test
     assert_empty captured[:bodies]
   end
 
-  def test_edit_in_place_changes_raise_and_send_no_put
+  def test_edit_sends_a_field_changed_in_place
     captured = stub_todolist_get_and_put
+    seeded = nil
 
-    assert_raises(FrozenError) { @account.todolists.edit(id: 2) { |list| list.name << "!" } }
+    @account.todolists.edit(id: 2) do |list|
+      seeded = list.name.dup
+      list.name << "!"
+    end
 
-    assert_empty captured[:bodies]
+    assert_equal [ { "name" => "#{seeded}!" } ], captured[:bodies]
   end
 
   def test_edit_hooks_observe_get_then_replace

@@ -39,14 +39,12 @@ module Basecamp
     module SchedulesExtensions
       # A schedule entry's writable fields, yielded to the {#edit_entry} block,
       # seeded from the read (+url+ from +join_url+, +participant_ids+ from
-      # +participants+; +notify+ is never seeded). Seeded strings and lists
-      # are frozen: change one by assigning, not in place. +notify+ rides
-      # along only beside an assigned stored field; assigned alone, it sends
-      # no PUT.
+      # +participants+; +notify+ is never seeded). +notify+ rides along only
+      # beside a sent stored field; assigned alone, it sends no PUT.
       #
-      # Each writer records the assignment, and only assigned fields reach the
-      # wire. Tracking is by assignment, not by comparing against the read:
-      # assigning the value the read returned still sends it.
+      # Each writer records the assignment, and a field reaches the wire when
+      # the block assigned it or changed it in place (compared against a copy
+      # of the seeds): assigning the value the read returned still sends it.
       class ScheduleEntryFields
         MEMBERS = %i[summary starts_at ends_at description all_day participant_ids url highlighted notify].freeze
 
@@ -64,6 +62,7 @@ module Basecamp
           @highlighted = highlighted
           @notify = nil
           @assigned = {}
+          @seeds = MEMBERS.to_h { |name| [ name, Edits.seed(public_send(name)) ] }
         end
 
         MEMBERS.each do |name|
@@ -74,12 +73,16 @@ module Basecamp
         end
 
         # Whether the block assigned +name+.
-        def assigned?(name)
+        def addressed?(name)
           @assigned.key?(name.to_sym)
         end
-        alias addressed? assigned?
 
-        # The assigned fields and their values, in member order.
+        # Whether the block assigned +name+ or changed it in place.
+        def assigned?(name)
+          addressed?(name) || public_send(name) != @seeds[name.to_sym]
+        end
+
+        # The fields assigned or changed, and their values, in member order.
         #
         # @return [Hash{Symbol => Object}]
         def assigned

@@ -84,7 +84,8 @@ export class TodolistsService extends GeneratedTodolistsService {
   /**
    * Edits a todolist through a callback: GETs the todolist, hands the callback
    * its writable fields seeded from the read, and PUTs only the fields the
-   * callback assigned. Assigning the value the read returned still sends it.
+   * callback assigned or changed in place. Assigning the value the read
+   * returned still sends it.
    * A callback that assigns nothing sends no PUT, and `edit` returns the
    * todolist it read. `trackTodolist` assigned alone is sent beside the name
    * as read (Basecamp refuses a track-only body). If the callback throws (or
@@ -113,8 +114,9 @@ export class TodolistsService extends GeneratedTodolistsService {
     requestOptions = snapshotRequestOptions(requestOptions);
     const current = await this.get(id, undefined, editReadOptions(requestOptions));
     const fields: TodolistFields = { name: current.name ?? "", description: current.description ?? "" };
-    const { view, assigned } = recordAssignments(fields);
+    const { view, edited } = recordAssignments(fields);
     await fn(view);
+    const assigned = edited();
     const assignedField = FIELDS.some((key) => assigned.has(key));
     const toggles = assigned.has("trackTodolist") && fields.trackTodolist != null;
     if (!assignedField && !toggles) return current;
