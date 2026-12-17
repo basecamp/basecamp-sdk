@@ -69,10 +69,6 @@ jobs:
       - name: Mark restored dependencies
         run: touch "$RUNNER_TEMP/deps-restored"
 
-      - name: "TEMP proof: block Maven Central on an exact cache hit"
-        if: steps.deps-cache.outputs.cache-hit == 'true'
-        run: echo "0.0.0.0 repo1.maven.org repo.maven.apache.org plugins.gradle.org" | sudo tee -a /etc/hosts
-
       # Both JVM legs run under LC_ALL=C so CI exercises the non-UTF-8-locale
       # path, the same reason test.yml's fixture-coverage and ruby-3.3 legs do.
       # javac takes its source encoding from the platform default charset, so a
