@@ -802,11 +802,12 @@ and which the signed URL must reach storage without. The SDK's `timeout` bounds
 it, not one set on `conn.options`, and your callable is not run again for it. Options apply only to API requests: the download helpers
 (`download_url`, `uploads.download`) take none, and observability hooks do not
 see them. The hand-written composites take `request_options:` too and pass it
-to every generated call they make (an edit's read sends
+to every generated call they make (a read before a write sends
 `Cache-Control: no-cache` in place of yours; see below) — the write of
-`todos.update`, `todolists.update`, `documents.update`,
-`schedules.update_entry` and `cards.update`; the read and the write of
-`todos.edit`, `todolists.edit`, `documents.edit` and `schedules.edit_entry`;
+`todos.update`, `todolists.update`, `documents.update` and `cards.update`;
+the read and the write of `schedules.update_entry` (which reads only to refuse
+a recurring entry), `todos.edit`, `todolists.edit`, `documents.edit` and
+`schedules.edit_entry`;
 `recordings.summarize`'s typed read and, for a chat line, its project, Ping,
 Campfire listing and line reads; `comments.expand_mentions`/`create_with_mentions`'
 person reads and comment write; and `reports.upcoming_merged`/`my_upcoming_schedule_merged`'
@@ -895,9 +896,9 @@ client = Basecamp::Client.new(config: config, executor: AppExecutor.new(http, to
 
 If your executor caches responses, honour `Cache-Control: no-cache` on a
 request: the edit composites (`todos`, `todolists` and `documents` `edit`,
-`schedules.edit_entry`) send it on the read they make before their write,
-replacing any `Cache-Control` the caller gave, so the block sees the current
-record. The write, and read-only composites such as `recordings.summarize`,
+`schedules.edit_entry`) and `schedules.update_entry` send it on the read they
+make before their write, replacing any `Cache-Control` the caller gave, so the
+block (or the recurring-entry check) sees the current record. The write, and read-only composites such as `recordings.summarize`,
 keep the caller's options as given.
 
 **Say when a response was revalidated.** If your executor's cache sent its

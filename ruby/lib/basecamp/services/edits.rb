@@ -79,7 +79,8 @@ module Basecamp
         (body.keys - directives).empty? ? {} : body
       end
 
-      # The body of a read, refused when it isn't an object: seeding the
+      # The body of a read made before a write, refused when it isn't an
+      # object (the schedule entry update reads one too): seeding the
       # fields from nothing would show the block empty values, and a block
       # that builds on one (<tt>t.title = "x #{t.title}"</tt>) would write
       # the loss back.
@@ -89,8 +90,8 @@ module Basecamp
         if read.is_a?(Hash)
           read
         else
-          raise ReadErrors.malformed("The read an edit seeds from is not an object: #{ReadErrors.describe(read)}",
-            "Nothing was written. Use update to write fields without a read.")
+          raise ReadErrors.malformed("The read before a write is not an object: #{ReadErrors.describe(read)}",
+            "Nothing was written.")
         end
       end
 

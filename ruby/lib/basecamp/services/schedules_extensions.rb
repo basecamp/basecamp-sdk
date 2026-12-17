@@ -29,11 +29,12 @@ module Basecamp
     # +ensure_non_recurring_event+ 302-redirects both +show+ and +update+ for a
     # recurring entry to one of its occurrences, so this route serves
     # non-recurring entries only. The SDK follows no redirect of a write (SPEC
-    # section 13, "Redirect Handling"), so +update_entry+ and +replace_entry+
-    # on a recurring entry raise the 302 as an api error. +edit_entry+ refuses
-    # a read carrying a +recurrence_schedule+, or another entry's id (what a
-    # transport that follows the GET's redirect returns), with a UsageError
-    # before the block runs or a PUT is sent; read one occurrence with
+    # section 13, "Redirect Handling"), so +replace_entry+ on a recurring
+    # entry raises the 302 as an api error. +update_entry+ and +edit_entry+
+    # read the entry first and refuse a read carrying a
+    # +recurrence_schedule+, or another entry's id (what a transport that
+    # follows the GET's redirect returns), with a UsageError before any PUT
+    # (and, for +edit_entry+, before the block runs); read one occurrence with
     # +get_entry_occurrence+.
     module SchedulesExtensions
       # A schedule entry's writable fields, yielded to the {#edit_entry} block,
@@ -98,12 +99,12 @@ module Basecamp
         url: ""
       }.freeze
 
-      # Updates a schedule entry in one PUT of the fields given. A +nil+ field
-      # isn't sent, and Basecamp keeps it as it is; <tt>""</tt>, <tt>[]</tt>
-      # or +false+ clears it. Calling it with no field sends an empty body.
-      #
-      # A recurring entry's PUT is redirected, and the redirect isn't
-      # followed: it raises an api error with status 302.
+      # Updates a schedule entry: reads it, then sends one PUT of the fields
+      # given. The read is only to refuse a recurring entry (whose PUT
+      # Basecamp redirects, an unexplained 302) or a read answering for
+      # another entry; nothing from it is written. A +nil+ field isn't sent,
+      # and Basecamp keeps it as it is; <tt>""</tt>, <tt>[]</tt> or +false+
+      # clears it. Calling it with no field sends an empty body.
       #
       # @param entry_id [Integer] entry id
       # @param summary [String, nil] new summary (nil = keep current)
@@ -115,11 +116,15 @@ module Basecamp
       # @param url [String, nil] new join link (nil = keep current, "" clears)
       # @param highlighted [Boolean, nil] new highlight (nil = keep current, false removes)
       # @param notify [Boolean, nil] notify participants; sent only when true
-      # @param request_options [RequestOptions, nil] per-call options (SPEC §13), passed to the write
+      # @param request_options [RequestOptions, nil] per-call options (SPEC §13), passed to the read
+      #   (which always revalidates) and the write
       # @return [Hash] the updated schedule entry
+      # @raise [UsageError] if the read is of a recurring entry or another entry
       def update_entry(entry_id:, summary: nil, starts_at: nil, ends_at: nil, description: nil,
                        all_day: nil, participant_ids: nil, url: nil, highlighted: nil, notify: nil,
                        request_options: nil)
+        entry = get_entry(entry_id: entry_id, request_options: Edits.read_options(request_options))
+        refuse_another_entrys_read(entry_id, Edits.read_body(entry), "update_entry")
         replace_entry_partial(
           entry_id: entry_id, summary: summary, starts_at: starts_at, ends_at: ends_at,
           description: description, all_day: all_day, participant_ids: participant_ids, url: url,
@@ -174,7 +179,7 @@ module Basecamp
 
       # Seeds the fields from the read, so the block sees the current entry.
       def fields_from_entry(body, entry_id)
-        refuse_another_entrys_read(entry_id, body)
+        refuse_another_entrys_read(entry_id, body, "edit_entry")
         ScheduleEntryFields.new(
           summary: Edits.seed(body["summary"]),
           starts_at: Edits.seed(body["starts_at"]),
@@ -187,25 +192,25 @@ module Basecamp
         )
       end
 
-      # Stops +edit_entry+ before the block runs on a read that is not
-      # +entry_id+'s own state. A recurring entry's GET, followed to one of its
-      # occurrences, carries that occurrence's fields and a
-      # +recurrence_schedule+; a read answering for another id was not
-      # addressed by this call.
-      def refuse_another_entrys_read(entry_id, body)
+      # Stops +update_entry+ before its PUT, and +edit_entry+ before the block
+      # runs, on a read that is not +entry_id+'s own state. A recurring
+      # entry's GET, followed to one of its occurrences, carries that
+      # occurrence's fields and a +recurrence_schedule+; a read answering for
+      # another id was not addressed by this call.
+      def refuse_another_entrys_read(entry_id, body, composite)
         # Recurrence first: the occurrence renders its own id, so a recurring
         # entry's read fails both checks and is named for what it is.
         if !body["recurrence_schedule"].nil?
           raise UsageError.new(
-            "Schedule entry #{entry_id} recurs; edit_entry serves non-recurring entries only",
+            "Schedule entry #{entry_id} recurs; #{composite} serves non-recurring entries only",
             hint: "Read one occurrence with get_entry_occurrence."
           )
         elsif body["id"].to_s != entry_id.to_s
           raise UsageError.new(
             "The read of schedule entry #{entry_id} answered for " \
               "#{body["id"].is_a?(Integer) ? "entry #{body["id"]}" : "no numeric id"}; " \
-              "edit_entry writes only the entry it read",
-            hint: "Use update_entry or replace_entry to write the entry without a read."
+              "#{composite} writes only the entry it read",
+            hint: "Use replace_entry to write the entry without a read."
           )
         end
       end
