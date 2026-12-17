@@ -190,6 +190,41 @@ export class TodolistsService extends BaseService {
   }
 
   /**
+   * Sends exactly the members `req` sets, as UpdateTodolistOrGroup: nothing unset is
+   * filled or cleared, so Basecamp keeps every field the request leaves out. For
+   * the SDK's own `update`/`edit` composites; {@link replace} is the public write.
+   * @param id - The id
+   * @param req - The members to send
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
+   * @returns What {@link replace} returns
+   */
+  protected async replacePartial(id: number, req: Partial<ReplaceTodolistRequest>, requestOptions?: RequestOptions): Promise<Todolist> {
+    const response = await this.request<Todolist>(
+      {
+        service: "Todolists",
+        operation: "UpdateTodolistOrGroup",
+        resourceType: "todolist_or_group",
+        isMutation: true,
+        resourceId: id,
+      },
+      (init) =>
+        this.client.PUT("/todolists/{id}.json", {
+          ...init,
+          params: {
+            path: { id },
+          },
+          body: {
+            name: req.name,
+            description: req.description,
+            track_todolist: req.trackTodolist,
+          } as components["schemas"]["UpdateTodolistOrGroupRequestContent"],
+        })
+      , requestOptions
+    );
+    return response;
+  }
+
+  /**
    * Reposition a to-do list within its to-do set, or move it under another parent
    * @param todolistId - The todolist ID
    * @param req - Todolist request parameters

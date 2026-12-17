@@ -761,3 +761,35 @@ export function renderThrown(value: unknown): string {
     return "a thrown value that cannot be rendered as text";
   }
 }
+
+/**
+ * Renders a value for an error message without ever throwing.
+ *
+ * An error path must not fail while explaining a failure. `JSON.stringify`
+ * raises `TypeError` on a circular structure, and a value can carry a `toJSON`
+ * that throws. The type name is always available; the rendering is a bonus,
+ * capped per SPEC §9 and dropped if it fails. Internal: not exported from the
+ * package index.
+ */
+export function describeValue(value: unknown): string {
+  const kind = value === null ? "null" : Array.isArray(value) ? "array" : typeof value;
+  try {
+    const rendered = JSON.stringify(value);
+    return rendered === undefined ? kind : `${kind} ${truncateErrorMessage(rendered)}`;
+  } catch {
+    return kind;
+  }
+}
+
+/**
+ * Builds the malformed-response error, with the message capped per SPEC §9.
+ *
+ * `api_error`, not `usage`: the value arrived in a successful API response, so
+ * nothing the caller passed is at fault. Statusless (the transport succeeded,
+ * so there is no HTTP status to attribute) and non-retryable, because
+ * re-requesting cannot repair a malformed body. Internal: not exported from the
+ * package index.
+ */
+export function malformedResponse(message: string, hint: string): BasecampError {
+  return Errors.apiError(truncateErrorMessage(message), undefined, { hint, retryable: false });
+}

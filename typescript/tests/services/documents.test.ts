@@ -4,18 +4,11 @@
  * Notes:
  * - Client-side check: create() rejects a missing title; the API validates the rest
  * - No domain-specific trash() (use recordings.trash())
- * - The write surface is a triad: `replace` is the generated full-replace PUT,
- *   `update` and `edit` are the merge-safe composites layered over it in
- *   `services/documents-extensions.ts`.
- *
- * `PUT /documents/{id}` is a full replace: BC3 rebuilds the Document from the
- * permitted params and swaps the recordable wholesale. The writable set is
- * exactly `{title, content}` and **both are optional** — omitting `title` is a
- * 200 that leaves the document reading back as "Untitled", omitting `content`
- * is a 200 that clears it. Neither omission is a 422, so nothing on the wire
- * tells you the sparse PUT went wrong; only the next GET does. That is what
- * `update` and `edit` exist to prevent, and what these tests pin: every PUT
- * they issue names both fields, empties included, never JSON null.
+ * - The write surface is a triad: `replace` is the generated PUT of the whole
+ *   writable state (an unset field is sent cleared), `update` is one PUT of the
+ *   fields set, and `edit` is a GET and a PUT of the fields its callback
+ *   assigned (`services/documents-extensions.ts`). Basecamp keeps every field
+ *   an update leaves out (bc3#15113).
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { http, HttpResponse } from "msw";
@@ -301,467 +294,121 @@ describe("DocumentsService", () => {
     });
   });
 
+  // update and edit go through the generated protected replacePartial, which
+  // sends exactly the members it is given. Basecamp keeps every field an update
+  // leaves out (bc3#15113).
+  function capture(document = sampleDocument()) {
+    const requests: string[] = [];
+    const bodies: Record<string, unknown>[] = [];
+    server.use(
+      http.get(`${BASE_URL}/documents/5001.json`, () => {
+        requests.push("GET");
+        return HttpResponse.json(document as JsonBodyType);
+      }),
+      http.put(`${BASE_URL}/documents/5001.json`, async ({ request }) => {
+        requests.push("PUT");
+        bodies.push((await request.json()) as Record<string, unknown>);
+        return HttpResponse.json(document as JsonBodyType);
+      }),
+    );
+    return { requests, bodies };
+  }
+
   describe("update", () => {
-    it("merges: an omitted content is preserved from the GET", async () => {
-      const requests: string[] = [];
-      let putBody: Record<string, unknown> = {};
-
-      server.use(
-        http.get(`${BASE_URL}/documents/5001.json`, () => {
-          requests.push("GET");
-          return HttpResponse.json(sampleDocument());
-        }),
-        http.put(`${BASE_URL}/documents/5001.json`, async ({ request }) => {
-          requests.push("PUT");
-          putBody = (await request.json()) as Record<string, unknown>;
-          return HttpResponse.json(sampleDocument(5001, { title: "Q3 Plan" }));
-        }),
-      );
-
+    it("is one PUT of exactly the fields set, with no GET", async () => {
+      const { requests, bodies } = capture();
       const document = await service.update(5001, { title: "Q3 Plan" });
-
       expect(document.id).toBe(5001);
-      expect(requests).toEqual(["GET", "PUT"]);
-      expect(putBody.title).toBe("Q3 Plan");
-      // The field the caller never mentioned rides back verbatim. A sparse PUT
-      // here would have been a silent 200 that erased it.
-      expect(putBody.content).toBe("<div>The plan so far.</div>");
+      expect(requests).toEqual(["PUT"]);
+      expect(bodies).toEqual([{ title: "Q3 Plan" }]);
     });
 
-    it("merges: an omitted title is preserved from the GET", async () => {
-      let putBody: Record<string, unknown> = {};
-
-      server.use(
-        http.get(`${BASE_URL}/documents/5001.json`, () => HttpResponse.json(sampleDocument())),
-        http.put(`${BASE_URL}/documents/5001.json`, async ({ request }) => {
-          putBody = (await request.json()) as Record<string, unknown>;
-          return HttpResponse.json(sampleDocument());
-        }),
-      );
-
-      await service.update(5001, { content: "<div>Rewritten.</div>" });
-
-      expect(putBody.content).toBe("<div>Rewritten.</div>");
-      // Omitting title on the wire is a 200 that leaves the document titled
-      // "Untitled" — never a 422 — so preservation is the only defence.
-      expect(putBody.title).toBe("Project Overview");
-    });
-
-    it("clears content with an explicitly-passed empty string", async () => {
-      let putBody: Record<string, unknown> = {};
-
-      server.use(
-        http.get(`${BASE_URL}/documents/5001.json`, () => HttpResponse.json(sampleDocument())),
-        http.put(`${BASE_URL}/documents/5001.json`, async ({ request }) => {
-          putBody = (await request.json()) as Record<string, unknown>;
-          return HttpResponse.json(sampleDocument());
-        }),
-      );
-
+    it("sends an explicit empty string as a clear", async () => {
+      const { bodies } = capture();
       await service.update(5001, { content: "" });
-
-      // A clear is an empty string, never an omission and never JSON null.
-      expect(putBody).toHaveProperty("content");
-      expect(putBody.content).toBe("");
-      expect(putBody.title).toBe("Project Overview");
-    });
-
-    it("clears title with an explicitly-passed empty string", async () => {
-      let putBody: Record<string, unknown> = {};
-
-      server.use(
-        http.get(`${BASE_URL}/documents/5001.json`, () => HttpResponse.json(sampleDocument())),
-        http.put(`${BASE_URL}/documents/5001.json`, async ({ request }) => {
-          putBody = (await request.json()) as Record<string, unknown>;
-          return HttpResponse.json(sampleDocument());
-        }),
-      );
-
       await service.update(5001, { title: "" });
-
-      expect(putBody.title).toBe("");
-      expect(putBody.content).toBe("<div>The plan so far.</div>");
+      expect(bodies).toEqual([{ content: "" }, { title: "" }]);
     });
 
-    it("names exactly title and content, never JSON null", async () => {
-      let putBody: Record<string, unknown> = {};
-
-      server.use(
-        http.get(`${BASE_URL}/documents/5001.json`, () => HttpResponse.json(sampleDocument())),
-        http.put(`${BASE_URL}/documents/5001.json`, async ({ request }) => {
-          putBody = (await request.json()) as Record<string, unknown>;
-          return HttpResponse.json(sampleDocument());
-        }),
-      );
-
-      await service.update(5001, { title: "Q3 Plan", content: "" });
-
-      expect(Object.keys(putBody).sort()).toEqual(["content", "title"]);
-      expect(Object.values(putBody).every((v) => v !== null)).toBe(true);
+    it("sends a request that sets nothing as an empty body, and null as unset", async () => {
+      const { bodies } = capture();
+      await service.update(5001, {});
+      await service.update(5001, { title: null } as never);
+      expect(bodies).toEqual([{}, {}]);
     });
 
-    it("hooks observe the wire operations GetDocument then ReplaceDocument", async () => {
+    it("hooks observe the one wire operation, ReplaceDocument", async () => {
       const operations: string[] = [];
-      const hookedClient = createBasecampClient({
+      const hooked = createBasecampClient({
         accountId: "12345",
         accessToken: "test-token",
-        enableRetry: false,
-        hooks: {
-          onOperationStart: (info) => {
-            operations.push(info.operation);
-          },
-        },
+        hooks: { onOperationStart: (info) => { operations.push(info.operation); } },
       });
-
-      server.use(
-        http.get(`${BASE_URL}/documents/5001.json`, () => HttpResponse.json(sampleDocument())),
-        http.put(`${BASE_URL}/documents/5001.json`, () => HttpResponse.json(sampleDocument())),
-      );
-
-      await hookedClient.documents.update(5001, { title: "observed" });
-
-      // The composite is not a synthetic operation: hooks see the two real ones.
-      expect(operations).toEqual(["GetDocument", "ReplaceDocument"]);
+      capture();
+      await hooked.documents.update(5001, { title: "observed" });
+      expect(operations).toEqual(["ReplaceDocument"]);
     });
   });
 
   describe("edit", () => {
-    it("hands the callback current state and PUTs everything back", async () => {
-      const requests: string[] = [];
-      let putBody: Record<string, unknown> = {};
-
-      server.use(
-        http.get(`${BASE_URL}/documents/5001.json`, () => {
-          requests.push("GET");
-          return HttpResponse.json(sampleDocument());
-        }),
-        http.put(`${BASE_URL}/documents/5001.json`, async ({ request }) => {
-          requests.push("PUT");
-          putBody = (await request.json()) as Record<string, unknown>;
-          return HttpResponse.json(sampleDocument());
-        }),
-      );
-
-      const document = await service.edit(5001, (d) => {
-        expect(d.title).toBe("Project Overview");
-        expect(d.content).toBe("<div>The plan so far.</div>");
+    it("seeds the callback from the read and PUTs only the fields it assigned", async () => {
+      const { requests, bodies } = capture();
+      let seen: unknown;
+      await service.edit(5001, (d) => {
+        seen = { ...d };
         d.title = `🚨 ${d.title}`;
       });
-
-      expect(document.id).toBe(5001);
+      expect(seen).toEqual({ title: "Project Overview", content: "<div>The plan so far.</div>" });
       expect(requests).toEqual(["GET", "PUT"]);
-      expect(putBody.title).toBe("🚨 Project Overview");
-      expect(putBody.content).toBe("<div>The plan so far.</div>");
+      expect(bodies).toEqual([{ title: "🚨 Project Overview" }]);
     });
 
-    it("clears content by setting it empty — present-and-empty in the PUT body", async () => {
-      let putBody: Record<string, unknown> = {};
-
-      server.use(
-        http.get(`${BASE_URL}/documents/5001.json`, () => HttpResponse.json(sampleDocument())),
-        http.put(`${BASE_URL}/documents/5001.json`, async ({ request }) => {
-          putBody = (await request.json()) as Record<string, unknown>;
-          return HttpResponse.json(sampleDocument());
-        }),
-      );
-
+    it("sends an assignment of the value the read already holds, and clears by assigning \"\"", async () => {
+      const { bodies } = capture();
       await service.edit(5001, (d) => {
+        d.title = d.title;
         d.content = "";
       });
-
-      // Present and empty, not omitted: on a full-replace endpoint an omission
-      // is the server's own clear-by-default and reads as an accident.
-      expect(putBody).toHaveProperty("content");
-      expect(putBody.content).toBe("");
-      expect(putBody.title).toBe("Project Overview");
+      expect(bodies).toEqual([{ title: "Project Overview", content: "" }]);
     });
 
-    it("clears title by setting it empty — present-and-empty in the PUT body", async () => {
-      let putBody: Record<string, unknown> = {};
-
-      server.use(
-        http.get(`${BASE_URL}/documents/5001.json`, () => HttpResponse.json(sampleDocument())),
-        http.put(`${BASE_URL}/documents/5001.json`, async ({ request }) => {
-          putBody = (await request.json()) as Record<string, unknown>;
-          return HttpResponse.json(sampleDocument());
-        }),
-      );
-
-      await service.edit(5001, (d) => {
-        d.title = "";
-      });
-
-      expect(putBody).toHaveProperty("title");
-      expect(putBody.title).toBe("");
-      expect(putBody.content).toBe("<div>The plan so far.</div>");
+    it("sends no PUT when the callback assigns nothing, and returns the document it read", async () => {
+      const { requests } = capture();
+      const document = await service.edit(5001, () => {});
+      expect(requests).toEqual(["GET"]);
+      expect(document.title).toBe("Project Overview");
     });
 
     it("aborts without a PUT when the callback throws", async () => {
-      let putCount = 0;
-
-      server.use(
-        http.get(`${BASE_URL}/documents/5001.json`, () => HttpResponse.json(sampleDocument())),
-        http.put(`${BASE_URL}/documents/5001.json`, () => {
-          putCount++;
-          return HttpResponse.json(sampleDocument());
-        }),
-      );
-
+      const { requests } = capture();
       await expect(
-        service.edit(5001, () => {
-          throw new Error("abort");
+        service.edit(5001, (d) => {
+          d.title = "never sent";
+          throw new Error("changed my mind");
         }),
-      ).rejects.toThrow("abort");
-      expect(putCount).toBe(0);
+      ).rejects.toThrow("changed my mind");
+      expect(requests).toEqual(["GET"]);
     });
 
     it("supports async callbacks", async () => {
-      let putBody: Record<string, unknown> = {};
-
-      server.use(
-        http.get(`${BASE_URL}/documents/5001.json`, () => HttpResponse.json(sampleDocument())),
-        http.put(`${BASE_URL}/documents/5001.json`, async ({ request }) => {
-          putBody = (await request.json()) as Record<string, unknown>;
-          return HttpResponse.json(sampleDocument());
-        }),
-      );
-
+      const { bodies } = capture();
       await service.edit(5001, async (d) => {
-        d.content = await Promise.resolve("<div>async content</div>");
+        await Promise.resolve();
+        d.content = "<div>Later.</div>";
       });
-
-      expect(putBody.content).toBe("<div>async content</div>");
-      expect(putBody.title).toBe("Project Overview");
+      expect(bodies).toEqual([{ content: "<div>Later.</div>" }]);
     });
 
     it("hooks observe the wire operations GetDocument then ReplaceDocument", async () => {
       const operations: string[] = [];
-      const hookedClient = createBasecampClient({
+      const hooked = createBasecampClient({
         accountId: "12345",
         accessToken: "test-token",
-        enableRetry: false,
-        hooks: {
-          onOperationStart: (info) => {
-            operations.push(info.operation);
-          },
-        },
+        hooks: { onOperationStart: (info) => { operations.push(info.operation); } },
       });
-
-      server.use(
-        http.get(`${BASE_URL}/documents/5001.json`, () => HttpResponse.json(sampleDocument())),
-        http.put(`${BASE_URL}/documents/5001.json`, () => HttpResponse.json(sampleDocument())),
-      );
-
-      await hookedClient.documents.edit(5001, (d) => {
-        d.title = "observed";
-      });
-
+      capture();
+      await hooked.documents.edit(5001, (d) => { d.title = "observed"; });
       expect(operations).toEqual(["GetDocument", "ReplaceDocument"]);
     });
   });
-
-  // --- #576: a malformed GET field must never reach the full-replace PUT ----
-  //
-  // `update`/`edit` GET the document, read each writable field, and PUT the
-  // FULL representation back, so every value read is written -- including one
-  // the caller never mentioned. `?? ""` coalesces only null and undefined, so
-  // it rules out *erasure* while leaving *corruption* wide open: all eight
-  // malformed shapes would ride through VERBATIM into the PUT.
-  //
-  // TypeScript has no runtime decoder to catch this -- `schema.d.ts` is erased
-  // at build time, so `Document` is a compile-time claim nothing validates.
-  // That places this composite with Python and Ruby, not with Go and Swift.
-  //
-  // The assertion that matters is the ORDERING: `requests` must be ["GET"] --
-  // exactly one request. A guard that fires after the PUT has already lost the
-  // field.
-  describe("malformed writable fields (#576)", () => {
-    const malformed: [string, unknown][] = [
-      ["false", false],
-      ["zero", 0],
-      ["empty array", []],
-      ["empty object", {}],
-      ["number", 42],
-      ["true", true],
-      ["array", ["x"]],
-      ["object", { a: 1 }],
-    ];
-
-    const writableStrings = ["title", "content"] as const;
-
-    // Serve a GET carrying `body` and a PUT that records that it happened.
-    // `body` is typed as MSW's own response-body type rather than `unknown`:
-    // the malformed-*envelope* cases below deliberately serve arrays, scalars
-    // and null, so the parameter has to stay as wide as JSON itself -- but no
-    // wider, or the `HttpResponse.json` call cannot accept it.
-    const serve = (body: JsonBodyType, requests: string[]) => {
-      server.use(
-        http.get(`${BASE_URL}/documents/5001.json`, () => {
-          requests.push("GET");
-          return HttpResponse.json(body);
-        }),
-        http.put(`${BASE_URL}/documents/5001.json`, () => {
-          requests.push("PUT");
-          return HttpResponse.json(sampleDocument());
-        }),
-      );
-    };
-
-    const rejection = async (promise: Promise<unknown>): Promise<unknown> =>
-      promise.then(
-        () => {
-          throw new Error("expected the call to reject, but it resolved");
-        },
-        (error: unknown) => error,
-      );
-
-    // Asserting only the message is vacuous about the taxonomy: a wrong `code`
-    // satisfies it. The value arrived in a successful API response, so this is
-    // `api_error` -- the caller passed nothing wrong.
-    const expectResponseError = (error: unknown, pattern: RegExp, requests: string[]) => {
-      expect(error).toBeInstanceOf(BasecampError);
-      expect((error as BasecampError).code).toBe("api_error");
-      expect((error as BasecampError).message).toMatch(pattern);
-      expect(requests).toEqual(["GET"]);
-    };
-
-    for (const field of writableStrings) {
-      it.each(malformed)(`update refuses a %s ${field} before writing`, async (_label, value) => {
-        const requests: string[] = [];
-        serve(sampleDocument(5001, { [field]: value }), requests);
-
-        const error = await rejection(service.update(5001, { title: "New title" }));
-        expectResponseError(
-          error,
-          new RegExp(`Document field "${field}" is not a string`),
-          requests,
-        );
-      });
-
-      it(`edit refuses a malformed ${field} before writing`, async () => {
-        const requests: string[] = [];
-        serve(sampleDocument(5001, { [field]: 42 }), requests);
-
-        const error = await rejection(
-          service.edit(5001, (d) => {
-            d.title = "New title";
-          }),
-        );
-        expectResponseError(
-          error,
-          new RegExp(`Document field "${field}" is not a string`),
-          requests,
-        );
-      });
-
-    }
-
-    // The other half of the rule: for an OPTIONAL field, absent and null are
-    // not malformed, they are empty. Guarding types must not turn a
-    // legitimately blank field into an error. The call sets the other writable
-    // string so that `content` is never overwritten by the caller.
-    //
-    // `content` only. `title` is `@required` in the spec and gets the opposite
-    // treatment below.
-    it.each([
-      ["absent", undefined],
-      ["null", null],
-    ])("treats a %s content as genuinely empty", async (_label, value) => {
-      let putBody: Record<string, unknown> = {};
-      const body: Record<string, unknown> = sampleDocument(5001, { content: value });
-      if (value === undefined) delete body["content"];
-
-      server.use(
-        http.get(`${BASE_URL}/documents/5001.json`, () => HttpResponse.json(body)),
-        http.put(`${BASE_URL}/documents/5001.json`, async ({ request }) => {
-          putBody = (await request.json()) as Record<string, unknown>;
-          return HttpResponse.json(sampleDocument());
-        }),
-      );
-
-      await service.update(5001, { title: "set by the caller" });
-
-      expect(putBody["content"]).toBe("");
-      expect(putBody["title"]).toBe("set by the caller");
-    });
-
-    // `Document.title` is `@required` in the spec, and BC3 can never render it
-    // blank (`Document#title` is `super.presence || "Untitled"`). So an absent
-    // or null title in a 2xx body is a MALFORMED RESPONSE, not an empty title
-    // — and coalescing it to "" would blank the real title on a call that only
-    // touched `content`. Same defect class as a forwarded non-string, in the
-    // one shape `?? ""` looks correct.
-    it.each([
-      ["absent", undefined],
-      ["null", null],
-      // BC3 can never render a blank title, so "" is malformed too — and it is
-      // the shape a missing/null check alone would let through.
-      ["blank", ""],
-      // BC3 blanks via `presence`, whose blank case includes whitespace-only.
-      ["whitespace", "   "],
-    ])("update refuses a %s title before writing", async (_label, value) => {
-      const requests: string[] = [];
-      const body: Record<string, unknown> = sampleDocument(5001, { title: value });
-      if (value === undefined) delete body["title"];
-      serve(body, requests);
-
-      const error = await rejection(service.update(5001, { content: "<div>New body.</div>" }));
-      expectResponseError(error, /Document field "title" is required/, requests);
-    });
-
-    it.each([
-      ["absent", undefined],
-      ["null", null],
-      ["blank", ""],
-      // BC3 blanks via `presence`, whose blank case includes whitespace-only.
-      ["whitespace", "   "],
-    ])("edit refuses a %s title before writing", async (_label, value) => {
-      const requests: string[] = [];
-      const body: Record<string, unknown> = sampleDocument(5001, { title: value });
-      if (value === undefined) delete body["title"];
-      serve(body, requests);
-
-      const error = await rejection(
-        service.edit(5001, (d) => {
-          d.content = "<div>New body.</div>";
-        }),
-      );
-      expectResponseError(error, /Document field "title" is required/, requests);
-    });
-
-    // One level up from the field guards: a successful GET can return a
-    // scalar, an array or null, and reading a property off null throws a raw
-    // TypeError instead of the documented statusless api_error.
-    it.each([
-      ["array", []],
-      ["string", "document"],
-      ["number", 42],
-      ["null", null],
-      ["boolean", true],
-    ])("update refuses a %s response body before writing", async (_label, body) => {
-      const requests: string[] = [];
-      serve(body, requests);
-
-      const error = await rejection(service.update(5001, { title: "New title" }));
-      expectResponseError(error, /GetDocument returned/, requests);
-    });
-
-    it.each([
-      ["array", []],
-      ["null", null],
-    ])("edit refuses a %s response body before writing", async (_label, body) => {
-      const requests: string[] = [];
-      serve(body, requests);
-
-      const error = await rejection(
-        service.edit(5001, (d) => {
-          d.title = "New title";
-        }),
-      );
-      expectResponseError(error, /GetDocument returned/, requests);
-    });
-  });
-
-  // Note: trash() is on RecordingsService, not DocumentsService (spec-conformant)
-  // Use client.recordings.trash(documentId) instead
 });

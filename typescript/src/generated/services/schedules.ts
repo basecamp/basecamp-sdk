@@ -317,6 +317,47 @@ export class SchedulesService extends BaseService {
   }
 
   /**
+   * Sends exactly the members `req` sets, as ReplaceScheduleEntry: nothing unset is
+   * filled or cleared, so Basecamp keeps every field the request leaves out. For
+   * the SDK's own `update`/`edit` composites; {@link replaceEntry} is the public write.
+   * @param entryId - The entry ID
+   * @param req - The members to send
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
+   * @returns What {@link replaceEntry} returns
+   */
+  protected async replaceEntryPartial(entryId: number, req: Partial<ReplaceEntryScheduleRequest>, requestOptions?: RequestOptions): Promise<ScheduleEntry> {
+    const response = await this.request<ScheduleEntry>(
+      {
+        service: "Schedules",
+        operation: "ReplaceScheduleEntry",
+        resourceType: "schedule_entry",
+        isMutation: true,
+        resourceId: entryId,
+      },
+      (init) =>
+        this.client.PUT("/schedule_entries/{entryId}.json", {
+          ...init,
+          params: {
+            path: { entryId },
+          },
+          body: {
+            summary: req.summary,
+            starts_at: req.startsAt,
+            ends_at: req.endsAt,
+            description: req.description,
+            participant_ids: req.participantIds,
+            all_day: req.allDay,
+            notify: req.notify,
+            url: req.url,
+            highlighted: req.highlighted,
+          } as components["schemas"]["ReplaceScheduleEntryRequestContent"],
+        })
+      , requestOptions
+    );
+    return response;
+  }
+
+  /**
    * Get a specific occurrence of a recurring schedule entry
    * @param entryId - The entry ID
    * @param date - The date

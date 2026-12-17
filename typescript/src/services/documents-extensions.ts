@@ -1,15 +1,11 @@
 import { DocumentsService as GeneratedDocumentsService } from "../generated/services/documents.js";
 import { snapshotRequestOptions, type RequestOptions } from "../request-options.js";
 import type { Document } from "../generated/services/documents.js";
-import { mergeReadOptions, requireRecord, requiredWritableString, writableString } from "./merge-safe.js";
-
-/** The deliberate-overwrite escape hatch named in this composite's error hints. */
-const ESCAPE = "replace()";
+import { editReadOptions, recordAssignments, setMembers } from "./edit-fields.js";
 
 /**
- * Request parameters for update. Both fields are optional: an omitted field
- * is left untouched on the document, guaranteed. An explicitly-passed empty
- * string is a set (clears the field).
+ * Request parameters for update. Both fields are optional: a field you leave
+ * out is not sent, and Basecamp keeps it as it is. `""` clears.
  */
 export interface UpdateDocumentRequest {
   /** Plain-text title. Omit to leave unchanged; `""` clears it. */
@@ -19,95 +15,73 @@ export interface UpdateDocumentRequest {
 }
 
 /**
- * A document's full writable state, handed to the `edit` callback. The whole
- * object is PUT back to the server, so clearing a field means setting it empty
- * (`""`) — there is no third state. The writable set is exactly
- * `{title, content}`.
+ * A document's writable fields, handed to the `edit` callback and seeded from
+ * the read. Only the fields the callback assigns are sent; Basecamp keeps the
+ * rest. Clearing a field means assigning it `""`.
  */
 export interface DocumentFields {
-  /** Plain-text title. Set `""` to clear — the document then reads back as "Untitled". */
+  /** Plain-text title. Assign `""` to clear — the document then reads back as "Untitled". */
   title: string;
-  /** Rich text body (HTML). Set `""` to clear. */
+  /** Rich text body (HTML). Assign `""` to clear. */
   content: string;
 }
 
+/** The members `update` and `edit` may send. */
+const MEMBERS = ["title", "content"] as const;
+
 /**
- * DocumentsService with merge-safe `update` and read-modify-write `edit` on
- * top of the generated surface (`get`, `replace`, ...).
+ * DocumentsService with `update` and `edit` on top of the generated surface
+ * (`get`, `replace`, ...).
  *
- * `PUT /{accountId}/documents/{documentId}` is a full replace: BC3's
- * `DocumentsController#update` builds a brand-new `Document` from only the
- * permitted params and swaps the recordable wholesale, so a sparse PUT that
- * omits `content` erases it. Omitting `title` erases that too — the document
- * then reads back as `"Untitled"`, because `Document#title` falls back when
- * blank. Neither field is presence-validated, so **neither omission is a 422**;
- * both are a `200` that quietly clears. What BC3 does require is the wrapping
- * `document` object, so a body naming neither field is a `400`.
- *
- * Both methods compose the public `get` and `replace` methods, so hooks
- * observe the two wire operations (`GetDocument` then `ReplaceDocument`), not
- * a synthetic composite.
+ * Basecamp keeps every field a document update leaves out (bc3#15113), so both
+ * send only what the caller set, through the replace operation: hooks observe
+ * `ReplaceDocument` (after `GetDocument`, for `edit`). `replace` is the write
+ * of the whole writable state.
  *
  * Publishing a draft (`status: "active"`) is not part of this surface: the
- * spec models only `title` and `content`, and BC3 rejects a status-only update
- * for the same reason it rejects an empty body.
+ * spec models only `title` and `content`.
  */
 export class DocumentsService extends GeneratedDocumentsService {
   /**
-   * Sets the given fields on a document and preserves everything else: GETs
-   * the current document, overlays the explicitly-set request fields, and PUTs
-   * the full representation back. An omitted (`undefined`) field is untouched,
-   * guaranteed; an explicitly-passed `""` clears.
-   *
-   * Not atomic: there is no conditional-update signal on this endpoint, so a
-   * concurrent write between the GET and PUT is overwritten — last write wins
-   * for the whole representation. The window is one round-trip. Use `replace`
-   * to overwrite deliberately.
+   * Sets the given fields on a document in one PUT. A field you leave out is
+   * not sent, and Basecamp keeps it; `""` clears. A request that sets nothing
+   * is sent as it is, an empty body.
    *
    * @param documentId - The document ID
-   * @param req - Fields to set; omitted fields are preserved
-   * @param requestOptions - Per-call request options (SPEC §13), passed to every generated call this makes
+   * @param req - Fields to set; fields left out are kept
+   * @param requestOptions - Per-call request options (SPEC §13)
    * @returns The updated Document
    * @throws {BasecampError} If the request fails
    *
    * @example
    * ```ts
-   * // Retitle without erasing the body.
+   * // Retitle without touching the body.
    * await client.documents.update(123, { title: "Q3 Plan" });
    * ```
    */
   async update(documentId: number, req: UpdateDocumentRequest, requestOptions?: RequestOptions): Promise<Document> {
-    // The call's one frozen snapshot, used by every read and write it makes.
-    requestOptions = snapshotRequestOptions(requestOptions);
-    const fields = await this.currentFields(documentId, requestOptions);
-    if (req.title !== undefined) fields.title = req.title;
-    if (req.content !== undefined) fields.content = req.content;
-    return this.putFields(documentId, fields, requestOptions);
+    return this.replacePartial(documentId, setMembers(req, MEMBERS), snapshotRequestOptions(requestOptions));
   }
 
   /**
-   * Applies a read-modify-write callback to a document: GETs the current
-   * document, hands the callback its full writable representation, and PUTs
-   * the whole thing back. Clearing a field means setting it empty (`""`) — an
-   * untouched field keeps its current value. If the callback throws (or
-   * rejects), the edit aborts and nothing is written.
-   *
-   * Not atomic: there is no conditional-update signal on this endpoint, so a
-   * concurrent write between the GET and PUT is overwritten — last write wins
-   * for the whole representation. The window is one round-trip. Use `replace`
-   * to overwrite deliberately.
+   * Edits a document through a callback: GETs the document, hands the
+   * callback its writable fields seeded from the read, and PUTs only the
+   * fields the callback assigned. Assigning the value the read returned still
+   * sends it. A callback that assigns nothing sends no PUT, and `edit` returns
+   * the document it read. If the callback throws (or rejects), nothing is
+   * written.
    *
    * @param documentId - The document ID
-   * @param fn - Callback that mutates the document's writable fields in place
-   * @param requestOptions - Per-call request options (SPEC §13), passed to every generated call this makes
-   * @returns The updated Document
+   * @param fn - Callback that assigns the fields to change
+   * @param requestOptions - Per-call request options (SPEC §13), passed to the read and the write
+   * @returns The updated Document, or the document as read when nothing was assigned
    * @throws {BasecampError} If the request fails
    *
    * @example
    * ```ts
    * await client.documents.edit(123, (d) => {
    *   d.title = `🚨 ${d.title}`;
-   *   d.content = ""; // clearing = setting empty on a full object
+   *   d.content = ""; // clears the body
    * });
    * ```
    */
@@ -116,49 +90,13 @@ export class DocumentsService extends GeneratedDocumentsService {
     fn: (d: DocumentFields) => void | Promise<void>,
     requestOptions?: RequestOptions,
   ): Promise<Document> {
-    // The call's one frozen snapshot, used by every read and write it makes.
+    // The call's one frozen snapshot, used by the read and the write.
     requestOptions = snapshotRequestOptions(requestOptions);
-    const fields = await this.currentFields(documentId, requestOptions);
-    await fn(fields);
-    return this.putFields(documentId, fields, requestOptions);
-  }
-
-  /**
-   * Fetches the document and derives its full writable state.
-   *
-   * Every value here is resent in the full-replace PUT, so every value is
-   * validated before it is read. `?? ""` coalesces only `null` and
-   * `undefined`, leaving corruption wide open: `false`, `0`, `[]`, `{}`, `42`,
-   * `true` and friends would all be forwarded **verbatim** and written to the
-   * document on a call that never mentioned the field. Nothing below this
-   * rejects them — `schema.d.ts` is erased at build time, so `Document` is a
-   * compile-time claim about runtime data. See `merge-safe.ts` and #576.
-   *
-   * The two writable fields read differently because the spec models them
-   * differently: `title` is `@required`, so absent or null is malformed;
-   * `content` is optional, so absent or null is a genuinely empty body.
-   */
-  private async currentFields(documentId: number, requestOptions?: RequestOptions): Promise<DocumentFields> {
-    const current = requireRecord(await this.get(documentId, mergeReadOptions(requestOptions)), {
-      record: "Document",
-      operation: "GetDocument",
-      escape: ESCAPE,
-    });
-    const opts = { record: "Document", escape: ESCAPE };
-    return {
-      title: requiredWritableString(current, "title", opts),
-      content: writableString(current, "content", opts),
-    };
-  }
-
-  /**
-   * PUTs the full writable state via `replace`. Both fields are always sent,
-   * empties included: on a full-replace endpoint `""` is how a clear is
-   * expressed — never JSON null (SPEC §18 body compaction), and never by
-   * omission, which would leave the field to the server's own clear-by-default
-   * and read as an accident rather than an intent.
-   */
-  private putFields(documentId: number, f: DocumentFields, requestOptions?: RequestOptions): Promise<Document> {
-    return this.replace(documentId, { title: f.title, content: f.content }, requestOptions);
+    const current = await this.get(documentId, editReadOptions(requestOptions));
+    const fields: DocumentFields = { title: current.title ?? "", content: current.content ?? "" };
+    const { view, assigned } = recordAssignments(fields);
+    await fn(view);
+    if (!MEMBERS.some((key) => assigned.has(key))) return current;
+    return this.replacePartial(documentId, setMembers(fields, MEMBERS, assigned), requestOptions);
   }
 }

@@ -1426,16 +1426,15 @@ async function executeOperation(
         break;
 
       case "UpdateTodo":
-        // Merge-safe update: GET then full PUT; only fixture-present keys are passed.
-        await client.todos.update(Number(params.todoId), mapTodoWireFields(body), requestOptionsOf(tc));
-        break;
+        // Synthetic scenario key: the update composite, one PUT of the
+        // fixture-present keys.
+        return { result: await client.todos.update(Number(params.todoId), mapTodoWireFields(body), requestOptionsOf(tc)) };
 
       case "UpdateTodolist":
-        // Synthetic scenario key: the merge-safe composite, not a wire
-        // operation. GET then full PUT; only fixture-present keys are passed.
-        // Variant-agnostic — the same call covers a list and a group.
-        await client.todolists.update(Number(params.id), mapTodolistWireFields(body));
-        break;
+        // Synthetic scenario key: the update composite, one PUT of the
+        // fixture-present keys. Variant-agnostic — the same call covers a list
+        // and a group.
+        return { result: await client.todolists.update(Number(params.id), mapTodolistWireFields(body), requestOptionsOf(tc)) };
 
       // `url`, `highlighted` and `status` are the three #641 members. The write
       // spelling is `url`; `join_url` is read-only and BC3 drops it from a
@@ -1459,32 +1458,33 @@ async function executeOperation(
         break;
 
       case "UpdateScheduleEntry":
-        // Synthetic scenario key: the merge-safe composite, not a wire
-        // operation. GET then full PUT; only fixture-present keys are passed,
-        // because addressedness is property presence.
-        await client.schedules.updateEntry(
-          Number(params.entryId),
-          mapScheduleEntryWireFields(body),
-        );
-        break;
+        // Synthetic scenario key: the update composite, one PUT of the
+        // fixture-present keys.
+        return {
+          result: await client.schedules.updateEntry(
+            Number(params.entryId),
+            mapScheduleEntryWireFields(body),
+            requestOptionsOf(tc),
+          ),
+        };
 
       case "EditScheduleEntry":
-        // Synthetic scenario key: read-modify-write via the edit callback,
-        // assigning each fixture-present key onto the mapped
-        // ScheduleEntryFields member. Assignment is what marks a carve-out
-        // dirty, so a key the fixture omits is never assigned and never
-        // reaches the wire — and a key it carries is sent even when the
+        // Synthetic scenario key: the edit composite, assigning each
+        // fixture-present key onto the mapped ScheduleEntryFields member.
+        // Assignment is what sends a field, so a key the fixture omits never
+        // reaches the wire, and a key it carries is sent even when the
         // assigned value equals what the GET returned.
-        await client.schedules.editEntry(Number(params.entryId), (e) => {
-          const mapped = mapScheduleEntryWireFields(body);
-          for (const [key, value] of Object.entries(mapped)) {
-            (e as unknown as Record<string, unknown>)[key] = value;
-          }
-        });
-        break;
+        return {
+          result: await client.schedules.editEntry(Number(params.entryId), (e) => {
+            const mapped = mapScheduleEntryWireFields(body);
+            for (const [key, value] of Object.entries(mapped)) {
+              (e as unknown as Record<string, unknown>)[key] = value;
+            }
+          }, requestOptionsOf(tc)),
+        };
 
       case "UpdateCard":
-        // Merge-safe composite: GET then PUT, resending the fetched due_on.
+        // The cards update composite: one PUT of the fixture-present keys.
         await client.cards.update(Number(params.cardId), {
           ...(body.title !== undefined ? { title: String(body.title) } : {}),
           ...(body.content !== undefined ? { content: String(body.content) } : {}),
@@ -1524,27 +1524,29 @@ async function executeOperation(
         break;
 
       case "EditTodo":
-        // Synthetic scenario key: read-modify-write via the edit callback,
-        // assigning each fixture-present key onto the mapped TodoFields member.
-        await client.todos.edit(Number(params.todoId), (t) => {
-          const mapped = mapTodoWireFields(body);
-          for (const [key, value] of Object.entries(mapped)) {
-            (t as unknown as Record<string, unknown>)[key] = value;
-          }
-        });
-        break;
+        // Synthetic scenario key: the edit composite, assigning each
+        // fixture-present key onto the mapped TodoFields member. A `{}`
+        // requestBody assigns nothing, so no PUT goes out.
+        return {
+          result: await client.todos.edit(Number(params.todoId), (t) => {
+            const mapped = mapTodoWireFields(body);
+            for (const [key, value] of Object.entries(mapped)) {
+              (t as unknown as Record<string, unknown>)[key] = value;
+            }
+          }, requestOptionsOf(tc)),
+        };
 
       case "EditTodolist":
-        // Synthetic scenario key: read-modify-write via the edit callback,
-        // assigning each fixture-present key onto the mapped TodolistFields
-        // member.
-        await client.todolists.edit(Number(params.id), (t) => {
-          const mapped = mapTodolistWireFields(body);
-          for (const [key, value] of Object.entries(mapped)) {
-            (t as unknown as Record<string, unknown>)[key] = value;
-          }
-        });
-        break;
+        // Synthetic scenario key: the edit composite, assigning each
+        // fixture-present key onto the mapped TodolistFields member.
+        return {
+          result: await client.todolists.edit(Number(params.id), (t) => {
+            const mapped = mapTodolistWireFields(body);
+            for (const [key, value] of Object.entries(mapped)) {
+              (t as unknown as Record<string, unknown>)[key] = value;
+            }
+          }, requestOptionsOf(tc)),
+        };
 
       case "ReplaceTodo":
         // Verbatim sparse PUT — no GET. Fixtures always include content.
@@ -1573,26 +1575,28 @@ async function executeOperation(
       }
 
       case "UpdateDocument":
-        // Synthetic scenario key: the merge-safe composite, not a wire
-        // operation. GET then full PUT; only fixture-present keys are passed.
-        await client.documents.update(Number(params.documentId), {
-          ...(body.title !== undefined ? { title: String(body.title) } : {}),
-          ...(body.content !== undefined ? { content: String(body.content) } : {}),
-        });
-        break;
+        // Synthetic scenario key: the update composite, one PUT of the
+        // fixture-present keys.
+        return {
+          result: await client.documents.update(Number(params.documentId), {
+            ...(body.title !== undefined ? { title: String(body.title) } : {}),
+            ...(body.content !== undefined ? { content: String(body.content) } : {}),
+          }, requestOptionsOf(tc)),
+        };
 
       case "EditDocument":
-        // Synthetic scenario key: read-modify-write via the edit callback,
-        // assigning each fixture-present key onto the DocumentFields member.
-        await client.documents.edit(Number(params.documentId), (d) => {
-          if (body.title !== undefined) d.title = String(body.title);
-          if (body.content !== undefined) d.content = String(body.content);
-        });
-        break;
+        // Synthetic scenario key: the edit composite, assigning each
+        // fixture-present key onto the DocumentFields member.
+        return {
+          result: await client.documents.edit(Number(params.documentId), (d) => {
+            if (body.title !== undefined) d.title = String(body.title);
+            if (body.content !== undefined) d.content = String(body.content);
+          }, requestOptionsOf(tc)),
+        };
 
       case "UpdateCloudFile":
-        // Full replace: only the fixture's keys are passed, and the generated
-        // update sends an unset title or description as "".
+        // Only the fixture's keys are passed, and the generated update sends
+        // only what is set.
         await client.cloudFiles.updateCloudFile(Number(params.cloudFileId), {
           url: String(body.url),
           service: String(body.service),

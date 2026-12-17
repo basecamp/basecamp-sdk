@@ -535,6 +535,52 @@ export class TodosService extends BaseService {
   }
 
   /**
+   * Sends exactly the members `req` sets, as ReplaceTodo: nothing unset is
+   * filled or cleared, so Basecamp keeps every field the request leaves out. For
+   * the SDK's own `update`/`edit` composites; {@link replace} is the public write.
+   * @param todoId - The todo ID
+   * @param req - The members to send
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
+   * @returns What {@link replace} returns
+   */
+  protected async replacePartial(todoId: number, req: Partial<ReplaceTodoRequest>, requestOptions?: RequestOptions): Promise<Todo> {
+    if (req.dueOn && !isCalendarDate(req.dueOn)) {
+      throw Errors.validation("Due on must be in YYYY-MM-DD format");
+    }
+    if (req.startsOn && !isCalendarDate(req.startsOn)) {
+      throw Errors.validation("Starts on must be in YYYY-MM-DD format");
+    }
+    const response = await this.request<Todo>(
+      {
+        service: "Todos",
+        operation: "ReplaceTodo",
+        resourceType: "todo",
+        isMutation: true,
+        resourceId: todoId,
+      },
+      (init) =>
+        this.client.PUT("/todos/{todoId}.json", {
+          ...init,
+          params: {
+            path: { todoId },
+          },
+          body: {
+            content: req.content,
+            description: req.description,
+            assignee_ids: req.assigneeIds,
+            completion_subscriber_ids: req.completionSubscriberIds,
+            notify: req.notify,
+            due_on: req.dueOn,
+            starts_on: req.startsOn,
+            repetition_schedule_attributes: req.repetitionScheduleAttributes,
+          } as components["schemas"]["ReplaceTodoRequestContent"],
+        })
+      , requestOptions
+    );
+    return response;
+  }
+
+  /**
    * Mark a todo as complete
    * @param todoId - The todo ID
    * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
