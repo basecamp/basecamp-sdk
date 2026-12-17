@@ -9,7 +9,8 @@ composites.
 
 Basecamp keeps every field an update leaves out (bc3#15113). The `update` methods on to-dos,
 to-do lists, documents, schedule entries and cards are one PUT of exactly the fields you
-set; a field you leave unset is unchanged. `replace` writes the whole writable state: it
+set; a field you leave unset is unchanged. `update_entry` reads the entry first, only to
+refuse a recurring one, whose PUT Basecamp would redirect. `replace` writes the whole writable state: it
 sends every clearable field you leave unset as cleared. `edit` reads the record, hands your
 closure its writable state, and PUTs that state back.
 
