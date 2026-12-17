@@ -453,8 +453,9 @@ func recurrenceScheduleFromGenerated(gr generated.RecurrenceSchedule) Recurrence
 // leaves out (bc3#15113): an omitted field is unchanged, and "", [] or false
 // clears it.
 //
-// The write surface below has three methods. UpdateEntry is one PUT of exactly
-// the fields its caller set. ReplaceEntry writes the whole writable state: it
+// The write surface below has three methods. UpdateEntry reads the entry, only
+// to refuse a recurring one, then sends one PUT of exactly the fields its
+// caller set. ReplaceEntry writes the whole writable state: it
 // sends an unset summary or description as "" and an unset all_day as false.
 // EditEntry reads the entry, hands the caller its state, and writes it back.
 //
@@ -468,11 +469,11 @@ func recurrenceScheduleFromGenerated(gr generated.RecurrenceSchedule) Recurrence
 // This route serves non-recurring entries only: ensure_non_recurring_event
 // 302-redirects both show and update for a recurring entry to one of its
 // occurrences. The PUT's redirect is never followed (no SDK follows a redirect
-// of a write, SPEC §13 "Redirect Handling"), so UpdateEntry and ReplaceEntry on
-// a recurring entry surface the 302 as an api_error. The SDK follows the GET's
-// same-origin redirect, so what EditEntry reads for a recurring entry is that
-// occurrence, and EditEntry refuses it as a usage error before anything is
-// written.
+// of a write, SPEC §13 "Redirect Handling"), so ReplaceEntry on a recurring
+// entry surfaces the 302 as an api_error. The SDK follows the GET's
+// same-origin redirect, so what UpdateEntry and EditEntry read for a recurring
+// entry is that occurrence, and both refuse it as a usage error before
+// anything is written.
 
 // UpdateScheduleEntryRequest specifies the fields to set on a schedule entry.
 // UpdateEntry sends only the fields set here, and Basecamp keeps the rest.
@@ -768,8 +769,8 @@ func scheduleEntryDecodeError(err error) error {
 	return &Error{
 		Code:    CodeAPI,
 		Message: truncate(fmt.Sprintf("GetScheduleEntry returned a body that does not decode as a schedule entry: %v", err)),
-		Hint: "EditEntry resends this record's fields verbatim, so a malformed " +
-			"response cannot be written back safely. Use ReplaceEntry to write the record deliberately.",
+		Hint: "UpdateEntry and EditEntry write only after a read that decodes, so " +
+			"nothing was written. Use ReplaceEntry to write the record deliberately.",
 		Retryable: false,
 		Cause:     err,
 	}
@@ -1244,25 +1245,39 @@ func (s *SchedulesService) CreateEntry(ctx context.Context, scheduleID int64, re
 	return &entry, nil
 }
 
-// UpdateEntry sets the fields the request sets, in one PUT of exactly those
-// fields. No GET is issued: Basecamp keeps every field an entry update leaves
-// out (bc3#15113). A nil field is left off the wire and so left as it is; a
-// non-nil empty one is a clear that reaches the wire. A request that sets
-// nothing is sent as an empty body.
+// UpdateEntry sets the fields the request sets. It reads the entry first,
+// only to refuse a recurring one, then sends one PUT of exactly the fields
+// set. Nothing from the read is written: Basecamp keeps every field an entry
+// update leaves out (bc3#15113). A nil field is left off the wire and so left
+// as it is; a non-nil empty one is a clear that reaches the wire. A request
+// that sets nothing is sent as an empty body.
 //
-// Hooks observe one wire operation, Schedules.ReplaceEntry.
+// The read revalidates as EditEntry's does (SPEC §18 rule 7). Hooks observe
+// two wire operations, Schedules.GetEntry then Schedules.ReplaceEntry.
 //
 // Non-recurring entries only. ensure_non_recurring_event 302-redirects a
-// recurring entry's PUT to one of its occurrences, and the redirect of a write
-// is never followed, so UpdateEntry on a recurring entry returns an api_error
-// with status 302.
+// recurring entry's PUT to one of its occurrences, a redirect no write
+// follows, so UpdateEntry refuses a recurring entry as a usage error after
+// the read and before any PUT. A read that answers for another entry is
+// refused the same way.
 func (s *SchedulesService) UpdateEntry(ctx context.Context, entryID int64, req *UpdateScheduleEntryRequest) (*ScheduleEntry, error) {
-	return s.putScheduleEntry(ctx, entryID, func() (io.Reader, error) {
-		if req == nil {
-			return nil, ErrUsage("update request is required")
-		}
-		return req.partialBody()
-	})
+	if req == nil {
+		return nil, ErrUsage("update request is required")
+	}
+	body, err := req.partialBody()
+	if err != nil {
+		return nil, err
+	}
+
+	current, _, err := s.getEntryWithBody(mergeReadContext(ctx), entryID)
+	if err != nil {
+		return nil, err
+	}
+	if err := refuseAnotherEntrysRead(entryID, current); err != nil {
+		return nil, err
+	}
+
+	return s.putScheduleEntry(ctx, entryID, func() (io.Reader, error) { return body, nil })
 }
 
 // partialBody renders exactly the fields the request sets. It marshals a map
@@ -1349,23 +1364,23 @@ func (s *SchedulesService) EditEntry(ctx context.Context, entryID int64, fn func
 	return s.replaceScheduleEntry(ctx, entryID, fields.fullBody)
 }
 
-// refuseAnotherEntrysRead stops EditEntry before it writes back a read that is
-// not entryID's own state. A recurring entry's GET follows
-// bc3's same-origin redirect to one of its occurrences, whose fields belong to
-// that occurrence, and a read answering for another ID was not addressed by
-// this call. Either way EditEntry would PUT fields the caller never read
-// from this entry, so it stops before the callback runs or a PUT is sent.
+// refuseAnotherEntrysRead stops UpdateEntry and EditEntry before they write
+// to an entry whose read is not entryID's own state. A recurring entry's GET
+// follows bc3's same-origin redirect to one of its occurrences, and its PUT
+// would be redirected too, a redirect no write follows. A read answering for
+// another ID was not addressed by this call. Either way the call stops before
+// the callback runs or a PUT is sent.
 // Recurrence is checked first: an occurrence bc3 redirects to renders its own
 // ID, so a recurring entry's read fails both checks and is named for what it is.
 func refuseAnotherEntrysRead(entryID int64, current *ScheduleEntry) error {
 	if current.RecurrenceSchedule != nil {
 		return ErrUsageHint(
-			fmt.Sprintf("schedule entry %d recurs; EditEntry serves non-recurring entries only", entryID),
+			fmt.Sprintf("schedule entry %d recurs; UpdateEntry and EditEntry serve non-recurring entries only", entryID),
 			"Read one occurrence with GetEntryOccurrence.")
 	}
 	if current.ID != entryID {
 		return ErrUsageHint(
-			fmt.Sprintf("the read of schedule entry %d answered for entry %d; EditEntry writes back only the entry it read", entryID, current.ID),
+			fmt.Sprintf("the read of schedule entry %d answered for entry %d; UpdateEntry and EditEntry write only the entry they read", entryID, current.ID),
 			"Use ReplaceEntry to write the entry deliberately.")
 	}
 	return nil

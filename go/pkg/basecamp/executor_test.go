@@ -838,7 +838,8 @@ func TestExecutor_EditReadRevalidatesWhateverTheCachePolicy(t *testing.T) {
 		t.Fatalf("write-back %v", e.putBodies)
 	}
 
-	// Every Edit composite's read carries no-cache. Update reads nothing.
+	// Every Edit composite's read carries no-cache, and so does UpdateEntry's,
+	// which reads only to refuse a recurring entry. The other Updates read nothing.
 	f := &fakeExecutor{respond: func(n int, req *ExecutorRequest) (*http.Response, error) {
 		return answer(200, `{"id":9,"title":"t","content":"c","name":"n","description":"d","summary":"s","all_day":false,"participants":[],"assignees":[],"completion_subscribers":[],"starts_at":"2024-01-01T00:00:00Z","ends_at":"2024-01-01T01:00:00Z"}`), nil
 	}}
@@ -847,7 +848,8 @@ func TestExecutor_EditReadRevalidatesWhateverTheCachePolicy(t *testing.T) {
 	_, err2 := account2.Todolists().Edit(ctx, 9, func(*TodolistFields) error { return nil })
 	_, err3 := account2.Documents().Edit(ctx, 9, func(*DocumentFields) error { return nil })
 	_, err4 := account2.Schedules().EditEntry(ctx, 9, func(*ScheduleEntryFields) error { return nil })
-	for i, err := range []error{err1, err2, err3, err4} {
+	_, err5 := account2.Schedules().UpdateEntry(ctx, 9, &UpdateScheduleEntryRequest{Summary: new("s")})
+	for i, err := range []error{err1, err2, err3, err4, err5} {
 		if err != nil {
 			t.Fatalf("composite %d: %v", i+1, err)
 		}
@@ -870,8 +872,8 @@ func TestExecutor_EditReadRevalidatesWhateverTheCachePolicy(t *testing.T) {
 			}
 		}
 	}
-	if gets != 4 || puts != 4 {
-		t.Fatalf("%d reads and %d writes, want 4 and 4", gets, puts)
+	if gets != 5 || puts != 5 {
+		t.Fatalf("%d reads and %d writes, want 5 and 5", gets, puts)
 	}
 }
 

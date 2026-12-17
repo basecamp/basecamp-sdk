@@ -546,8 +546,9 @@ func TestDatePointerCannotSpellEmptyDueOnClear(t *testing.T) {
 }
 
 // TestUpdateSendsExactlyTheFieldSet walks every field of each Update request
-// type by reflection, sets that one field, and asserts the single request is a
-// PUT whose body holds exactly that field's key. A field Update forgot to send,
+// type by reflection, sets that one field, and asserts the write is one PUT
+// whose body holds exactly that field's key. UpdateEntry reads first, only to
+// refuse a recurring entry, so its PUT follows one GET. A field Update forgot to send,
 // a key it misspelled, or a read-back or clear it added would each fail here,
 // including for a field added to a request type later.
 func TestUpdateSendsExactlyTheFieldSet(t *testing.T) {
@@ -584,24 +585,25 @@ func TestUpdateSendsExactlyTheFieldSet(t *testing.T) {
 		reqType  reflect.Type
 		response string
 		path     string
+		reads    bool
 		call     func(a *AccountClient, req any) error
 	}{
-		{"todo", reflect.TypeFor[UpdateTodoRequest](), "todo", "/1/todos/9.json",
+		{"todo", reflect.TypeFor[UpdateTodoRequest](), "todo", "/1/todos/9.json", false,
 			func(a *AccountClient, req any) error {
 				_, err := a.Todos().Update(context.Background(), 9, req.(*UpdateTodoRequest))
 				return err
 			}},
-		{"todolist", reflect.TypeFor[UpdateTodolistRequest](), "todolist", "/1/todolists/9.json",
+		{"todolist", reflect.TypeFor[UpdateTodolistRequest](), "todolist", "/1/todolists/9.json", false,
 			func(a *AccountClient, req any) error {
 				_, err := a.Todolists().Update(context.Background(), 9, req.(*UpdateTodolistRequest))
 				return err
 			}},
-		{"document", reflect.TypeFor[UpdateDocumentRequest](), "document", "/1/documents/9.json",
+		{"document", reflect.TypeFor[UpdateDocumentRequest](), "document", "/1/documents/9.json", false,
 			func(a *AccountClient, req any) error {
 				_, err := a.Documents().Update(context.Background(), 9, req.(*UpdateDocumentRequest))
 				return err
 			}},
-		{"schedule entry", reflect.TypeFor[UpdateScheduleEntryRequest](), "entry", "/1/schedule_entries/9.json",
+		{"schedule entry", reflect.TypeFor[UpdateScheduleEntryRequest](), "entry", "/1/schedule_entries/9.json", true,
 			func(a *AccountClient, req any) error {
 				_, err := a.Schedules().UpdateEntry(context.Background(), 9, req.(*UpdateScheduleEntryRequest))
 				return err
@@ -611,7 +613,7 @@ func TestUpdateSendsExactlyTheFieldSet(t *testing.T) {
 			"todo":     loadTodosFixture(t, "get.json"),
 			"todolist": loadTodolistsFixture(t, "get.json"),
 			"document": []byte(`{"id":9,"title":"t","content":"c"}`),
-			"entry":    scheduleEntryReadBack(t),
+			"entry":    patchScheduleEntryFixture(t, scheduleEntryReadBack(t), map[string]any{"id": 9}),
 		}
 		for i := range tc.reqType.NumField() {
 			field := tc.reqType.Field(i)
@@ -621,8 +623,10 @@ func TestUpdateSendsExactlyTheFieldSet(t *testing.T) {
 				var body map[string]json.RawMessage
 				srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 					seen = append(seen, r.Method+" "+r.URL.Path)
-					raw, _ := io.ReadAll(r.Body)
-					_ = json.Unmarshal(raw, &body)
+					if r.Method == http.MethodPut {
+						raw, _ := io.ReadAll(r.Body)
+						_ = json.Unmarshal(raw, &body)
+					}
 					w.Header().Set("Content-Type", "application/json")
 					_, _ = w.Write(responses[tc.response])
 				}))
@@ -636,8 +640,12 @@ func TestUpdateSendsExactlyTheFieldSet(t *testing.T) {
 				if err := tc.call(account, req.Interface()); err != nil {
 					t.Fatalf("unexpected error: %v", err)
 				}
-				if len(seen) != 1 || seen[0] != "PUT "+tc.path {
-					t.Fatalf("requests = %v, want the one PUT %s", seen, tc.path)
+				want := []string{"PUT " + tc.path}
+				if tc.reads {
+					want = []string{"GET " + tc.path, "PUT " + tc.path}
+				}
+				if !reflect.DeepEqual(seen, want) {
+					t.Fatalf("requests = %v, want %v", seen, want)
 				}
 				if _, ok := body[key]; !ok || len(body) != 1 {
 					t.Errorf("body keys = %v, want exactly %q", keysOf(body), key)

@@ -1863,7 +1863,8 @@ func executeOperation(ctx context.Context, account *basecamp.AccountClient, tc T
 
 	case "UpdateScheduleEntry":
 		// Synthetic scenario key (not a wire operation): drives the SDK's
-		// UpdateEntry, one PUT of exactly the fields this fixture named.
+		// UpdateEntry: a GET that refuses a recurring entry, then one PUT of
+		// exactly the fields this fixture named.
 		entryID := getInt64Param(tc.PathParams, "entryId")
 		w := scheduleEntryWriteFrom(tc.RequestBody)
 		_, err := account.Schedules().UpdateEntry(ctx, entryID, &basecamp.UpdateScheduleEntryRequest{
