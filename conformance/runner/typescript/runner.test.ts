@@ -1590,6 +1590,26 @@ async function executeOperation(
         });
         break;
 
+      case "UpdateCloudFile":
+        // Full replace: only the fixture's keys are passed, and the generated
+        // update sends an unset title or description as "".
+        await client.cloudFiles.updateCloudFile(Number(params.cloudFileId), {
+          url: String(body.url),
+          service: String(body.service),
+          ...(body.title !== undefined ? { title: String(body.title) } : {}),
+          ...(body.description !== undefined ? { description: String(body.description) } : {}),
+        });
+        break;
+
+      case "UpdateGoogleDocument":
+        await client.googleDocuments.updateGoogleDocument(Number(params.googleDocumentId), {
+          url: String(body.url),
+          documentType: String(body.document_type),
+          ...(body.title !== undefined ? { title: String(body.title) } : {}),
+          ...(body.description !== undefined ? { description: String(body.description) } : {}),
+        });
+        break;
+
       case "ReplaceDocument":
         // Verbatim sparse PUT — no GET. Neither field is required server-side,
         // so an omitted one stays omitted and the server clears it.

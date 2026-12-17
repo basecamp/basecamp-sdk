@@ -210,7 +210,7 @@ class ExplicitClearsTest {
         val emitter = ServiceEmitter(realApi)
         val declared = services.values.flatMap { s -> s.operations.filter { it.explicitClears.isNotEmpty() }.map { s to it } }
         assertEquals(
-            setOf("ReplaceTodo", "UpdateTodolistOrGroup", "ReplaceDocument", "ReplaceScheduleEntry"),
+            setOf("ReplaceTodo", "UpdateTodolistOrGroup", "ReplaceDocument", "ReplaceScheduleEntry", "UpdateCloudFile", "UpdateGoogleDocument"),
             declared.map { it.second.operationId }.toSet(),
         )
         for ((service, op) in declared) {

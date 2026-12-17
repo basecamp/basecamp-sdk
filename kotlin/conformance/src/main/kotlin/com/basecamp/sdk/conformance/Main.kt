@@ -2128,6 +2128,29 @@ private suspend fun dispatchOperation(tc: TestCase, account: AccountClient): Dis
         // Raw single PUT, no read-before-write: neither field is required. An
         // unset one goes out as an explicit "" (explicitClears) once either is
         // set; a body setting neither is sent empty, as is.
+        "UpdateCloudFile" -> {
+            // Full replace: an unset title or description goes out as "".
+            val rb = tc.requestBody
+            account.cloudFiles.updateCloudFile(tc.pathParams.longParam("cloudFileId"), UpdateCloudFileBody(
+                url = rb.stringParam("url"),
+                service = rb.stringParam("service"),
+                title = rb?.get("title")?.jsonPrimitive?.contentOrNull,
+                description = rb?.get("description")?.jsonPrimitive?.contentOrNull,
+            ))
+            DispatchResult()
+        }
+
+        "UpdateGoogleDocument" -> {
+            val rb = tc.requestBody
+            account.googleDocuments.updateGoogleDocument(tc.pathParams.longParam("googleDocumentId"), UpdateGoogleDocumentBody(
+                url = rb.stringParam("url"),
+                documentType = GoogleDocumentType.of(rb.stringParam("document_type")),
+                title = rb?.get("title")?.jsonPrimitive?.contentOrNull,
+                description = rb?.get("description")?.jsonPrimitive?.contentOrNull,
+            ))
+            DispatchResult()
+        }
+
         "ReplaceDocument" -> {
             val documentId = tc.pathParams.longParam("documentId")
             val rb = tc.requestBody

@@ -119,9 +119,10 @@ type UpdateCloudFileRequest struct {
 	URL string `json:"url"`
 	// Service is the short service identifier (required).
 	Service string `json:"service"`
-	// Title is the cloud file's title. Omitting it clears it.
+	// Title is the cloud file's title. Left empty, it is sent as "" and cleared.
 	Title string `json:"title,omitempty"`
-	// Description is the rich-text description in HTML. Omitting it clears it.
+	// Description is the rich-text description in HTML. Left empty, it is
+	// sent as "" and cleared.
 	Description string `json:"description,omitempty"`
 	// Subscriptions replaces the subscriber list when addressed; omit both this
 	// and notify to leave a draft's subscribers alone.
@@ -252,10 +253,13 @@ func (s *CloudFilesService) Update(ctx context.Context, cloudFileID int64, req *
 	}
 
 	body := generated.UpdateCloudFileJSONRequestBody{
-		Url:           req.URL,
-		Service:       req.Service,
-		Title:         omitzero(req.Title),
-		Description:   omitzero(req.Description),
+		Url:     req.URL,
+		Service: req.Service,
+		// Sent even when empty: "" is the explicit clear (SPEC §18, Explicit
+		// Clears), so the replace clears them on a server that keeps what a
+		// body omits.
+		Title:         Ptr(req.Title),
+		Description:   Ptr(req.Description),
 		Subscriptions: req.Subscriptions,
 	}
 

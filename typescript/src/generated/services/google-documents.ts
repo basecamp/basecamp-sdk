@@ -182,6 +182,17 @@ export class GoogleDocumentsService extends BaseService {
     if (!req.documentType) {
       throw Errors.validation("Document type is required");
     }
+    // An unset clearable member is sent cleared (x-basecamp-write-semantics
+    // explicitClears), so the replace clears it whether or not the server
+    // clears what a body omits; a request that sets no member is sent as is.
+    const sendClears = [
+      req.url,
+      req.documentType,
+      req.title,
+      req.description,
+      req.status,
+      req.subscriptions,
+    ].some((v) => v != null);
     const response = await this.request<GoogleDocument>(
       {
         service: "GoogleDocuments",
@@ -199,8 +210,8 @@ export class GoogleDocumentsService extends BaseService {
           body: {
             url: req.url,
             document_type: req.documentType,
-            title: req.title,
-            description: req.description,
+            title: req.title ?? (sendClears ? "" : undefined),
+            description: req.description ?? (sendClears ? "" : undefined),
             status: req.status,
             subscriptions: req.subscriptions,
           },

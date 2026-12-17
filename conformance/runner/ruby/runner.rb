@@ -1098,6 +1098,14 @@ class OperationMapper
       @account.documents.edit(document_id: path_params["documentId"]) do |doc|
         (body || {}).each { |key, value| doc.public_send("#{key}=", value) }
       end
+    when "UpdateCloudFile"
+      # Full replace: only the fixture's keys are passed, and the generated
+      # update sends an unset title or description as "".
+      @account.cloud_files.update_cloud_file(cloud_file_id: path_params["cloudFileId"],
+        **(body || {}).slice("url", "service", "title", "description").transform_keys(&:to_sym))
+    when "UpdateGoogleDocument"
+      @account.google_documents.update_google_document(google_document_id: path_params["googleDocumentId"],
+        **(body || {}).slice("url", "document_type", "title", "description").transform_keys(&:to_sym))
     when "ReplaceDocument"
       # Raw single PUT, no read-before-write: an unset clearable field goes out cleared.
       @account.documents.replace(document_id: path_params["documentId"], **document_write_kwargs(body))

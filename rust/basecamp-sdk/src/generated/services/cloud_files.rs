@@ -13,6 +13,7 @@ use crate::error::Error;
 use crate::generated::routes;
 #[allow(unused_imports)]
 use crate::generated::types::*;
+use crate::operation::Clear;
 
 /// `CloudFiles` operations, sent through one [`AccountClient`].
 #[derive(Debug, Clone, Copy)]
@@ -70,6 +71,8 @@ impl<'a> CloudFilesService<'a> {
     /// "Untitled"), and omitting `description` clears it. `url` and `service` carry
     /// presence/format validations, so they are required here rather than
     /// clearable — a request without them is a 422, not a silent wipe.
+    /// The SDK sends an unset `title` or `description` as "" (explicitClears),
+    /// so the replace still clears it on a server that keeps what a body omits.
     /// Updating a drafted cloud file also publishes it.
     /// Subscribers are the exception to omission-clears: a drafted cloud file keeps
     /// its current subscribers when the request addresses neither `subscriptions`
@@ -86,7 +89,14 @@ impl<'a> CloudFilesService<'a> {
         let mut operation = self
             .client
             .operation(&routes::UPDATE_CLOUD_FILE, &[&cloud_file_id]);
-        operation.json(body)?;
+        operation.json_with_clears(
+            body,
+            &[
+                ("title", Clear::EmptyString),
+                ("description", Clear::EmptyString),
+            ],
+            &[],
+        )?;
         self.client.send(operation).await
     }
 }

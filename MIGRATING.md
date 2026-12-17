@@ -11,6 +11,27 @@ what wrong behaviour you get if you ignore one. This file is that half.
 
 ---
 
+# Unreleased
+
+### Every SDK: cloud file and Google document updates send `""` for an unset title or description
+
+All seven SDKs. If you inspect request bodies (a recording executor, a test
+double, a proxy), or call these updates expecting an unset field to stay off the
+wire, read this.
+
+Cloud files `update` and Google documents `update` are full replacements, like
+the four `replace` writes in v0.56.0, and now send their clears the same way:
+an unset `title` or `description` goes out as `""` rather than being left out.
+`subscriptions`, and a Google document's `status`, are not filled; they stay off
+the wire unless set. No signature changed.
+
+What you read back doesn't change: the cloud file or document still reads
+"Untitled" with an empty description. What Basecamp stores for the blank does:
+`""` where omission stored `NULL`. Basecamp counts the two as different values,
+so the first update that clears a field an earlier omission left `NULL` records
+one `title_changed` or `description_changed` event and a new version, though
+nothing visible changed. The same holds for the v0.56.0 `replace` clears.
+
 # v0.56.0
 
 ### Every SDK: `replace` sends explicit clears for the fields you leave unset
@@ -36,8 +57,10 @@ themselves: `""` for a string or date, `[]` for an id list, `false` for
 The merge-safe `update`/`edit` composites send an empty to-do date as `""`
 rather than leaving it out.
 
-What Basecamp stores doesn't change: for each of these fields it stores the
-explicit clear exactly as it stored the omission. What changes is that the
+What you read back doesn't change: each field reads exactly as it did after
+an omission. (An earlier version of this note said the stored value doesn't
+change either; for the text fields it does, as the Unreleased note above
+explains.) What changes is that the
 clear no longer depends on omission, so it keeps working once Basecamp's
 updates stop clearing the fields a request leaves out. `notify`, the to-do
 repetition schedule, `track_todolist` and the schedule entry's participants,

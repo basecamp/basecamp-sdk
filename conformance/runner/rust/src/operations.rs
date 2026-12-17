@@ -1123,6 +1123,35 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
         }
 
         // --- documents / schedules / cards ---------------------------------------------
+        "UpdateCloudFile" => {
+            // Full replace: an unset title or description goes out as "".
+            let mut request = UpdateCloudFileRequestContent::new(
+                string_param(body, "url"),
+                string_param(body, "service"),
+            );
+            request.title = optional_string_param(body, "title");
+            request.description = optional_string_param(body, "description");
+            unit(
+                account
+                    .cloud_files()
+                    .update_cloud_file(id("cloudFileId"), &request)
+                    .await,
+            )
+        }
+        "UpdateGoogleDocument" => {
+            let mut request = UpdateGoogleDocumentRequestContent::new(
+                string_param(body, "url"),
+                GoogleDocumentType::from(string_param(body, "document_type")),
+            );
+            request.title = optional_string_param(body, "title");
+            request.description = optional_string_param(body, "description");
+            unit(
+                account
+                    .google_documents()
+                    .update_google_document(id("googleDocumentId"), &request)
+                    .await,
+            )
+        }
         "ReplaceDocument" => {
             let request = ReplaceDocumentRequestContent {
                 title: optional_string_param(body, "title"),

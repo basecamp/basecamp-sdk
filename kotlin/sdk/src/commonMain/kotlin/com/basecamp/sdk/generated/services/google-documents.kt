@@ -123,8 +123,8 @@ class GoogleDocumentsService(client: AccountClient) : BaseService(client), Googl
             httpPut("/google_documents/${googleDocumentId}.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("url", kotlinx.serialization.json.JsonPrimitive(body.url))
                 put("document_type", kotlinx.serialization.json.JsonPrimitive(body.documentType.value))
-                body.title?.let { put("title", kotlinx.serialization.json.JsonPrimitive(it)) }
-                body.description?.let { put("description", kotlinx.serialization.json.JsonPrimitive(it)) }
+                put("title", kotlinx.serialization.json.JsonPrimitive((body.title ?: "")))
+                put("description", kotlinx.serialization.json.JsonPrimitive((body.description ?: "")))
                 body.status?.let { put("status", kotlinx.serialization.json.JsonPrimitive(it)) }
                 body.subscriptions?.let { put("subscriptions", kotlinx.serialization.json.JsonArray(it.map { kotlinx.serialization.json.JsonPrimitive(it) })) }
             }), operationName = info.operation)

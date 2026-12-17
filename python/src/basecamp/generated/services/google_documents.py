@@ -114,6 +114,8 @@ class GoogleDocumentsService(BaseService):
         and omitting `description` clears it. `url` and `document_type` are required
         here — `document_type` because an absent or unrecognized value is a 422, and
         `url` because it carries a presence validation.
+        The SDK sends an unset `title` or `description` as "" (explicitClears),
+        so the replace still clears it on a server that keeps what a body omits.
         Subscribers are the exception to omission-clears: a drafted document keeps
         its current subscribers when the request addresses neither `subscriptions`
         nor `notify`. The creator is always on the list.
@@ -135,6 +137,11 @@ class GoogleDocumentsService(BaseService):
             status: active|drafted
             subscriptions: The subscriptions.
         """
+        any_member_set = any(v is not None for v in (url, document_type, title, description, status, subscriptions))
+        if any_member_set and title is None:
+            title = ""
+        if any_member_set and description is None:
+            description = ""
         return self._request(
             OperationInfo(
                 service="googledocuments",
@@ -260,6 +267,8 @@ class AsyncGoogleDocumentsService(AsyncBaseService):
         and omitting `description` clears it. `url` and `document_type` are required
         here — `document_type` because an absent or unrecognized value is a 422, and
         `url` because it carries a presence validation.
+        The SDK sends an unset `title` or `description` as "" (explicitClears),
+        so the replace still clears it on a server that keeps what a body omits.
         Subscribers are the exception to omission-clears: a drafted document keeps
         its current subscribers when the request addresses neither `subscriptions`
         nor `notify`. The creator is always on the list.
@@ -281,6 +290,11 @@ class AsyncGoogleDocumentsService(AsyncBaseService):
             status: active|drafted
             subscriptions: The subscriptions.
         """
+        any_member_set = any(v is not None for v in (url, document_type, title, description, status, subscriptions))
+        if any_member_set and title is None:
+            title = ""
+        if any_member_set and description is None:
+            description = ""
         return await self._request(
             OperationInfo(
                 service="googledocuments",

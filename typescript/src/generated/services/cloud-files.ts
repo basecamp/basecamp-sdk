@@ -169,6 +169,10 @@ export class CloudFilesService extends BaseService {
     if (!req.service) {
       throw Errors.validation("Service is required");
     }
+    // An unset clearable member is sent cleared (x-basecamp-write-semantics
+    // explicitClears), so the replace clears it whether or not the server
+    // clears what a body omits; a request that sets no member is sent as is.
+    const sendClears = [req.url, req.service, req.title, req.description, req.subscriptions].some((v) => v != null);
     const response = await this.request<CloudFile>(
       {
         service: "CloudFiles",
@@ -186,8 +190,8 @@ export class CloudFilesService extends BaseService {
           body: {
             url: req.url,
             service: req.service,
-            title: req.title,
-            description: req.description,
+            title: req.title ?? (sendClears ? "" : undefined),
+            description: req.description ?? (sendClears ? "" : undefined),
             subscriptions: req.subscriptions,
           },
         })

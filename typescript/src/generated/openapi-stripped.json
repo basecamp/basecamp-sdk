@@ -8944,7 +8944,7 @@
         }
       },
       "put": {
-        "description": "Replace a cloud file with a new complete representation.\nBC3 builds a brand-new CloudFile from the permitted params and swaps the\nrecordable wholesale, so the request body is the full writable state:\nomitting `title` clears it (and the cloud file then reads back as\n\"Untitled\"), and omitting `description` clears it. `url` and `service` carry\npresence/format validations, so they are required here rather than\nclearable — a request without them is a 422, not a silent wipe.\nUpdating a drafted cloud file also publishes it.\nSubscribers are the exception to omission-clears: a drafted cloud file keeps\nits current subscribers when the request addresses neither `subscriptions`\nnor `notify`. The creator is always on the list.\nThe legacy bucket-scoped path PUT /buckets/{bucketId}/cloud_files/{id}.json\nis also accepted by BC3; this flat spelling is the documented one.",
+        "description": "Replace a cloud file with a new complete representation.\nBC3 builds a brand-new CloudFile from the permitted params and swaps the\nrecordable wholesale, so the request body is the full writable state:\nomitting `title` clears it (and the cloud file then reads back as\n\"Untitled\"), and omitting `description` clears it. `url` and `service` carry\npresence/format validations, so they are required here rather than\nclearable — a request without them is a 422, not a silent wipe.\nThe SDK sends an unset `title` or `description` as \"\" (explicitClears),\nso the replace still clears it on a server that keeps what a body omits.\nUpdating a drafted cloud file also publishes it.\nSubscribers are the exception to omission-clears: a drafted cloud file keeps\nits current subscribers when the request addresses neither `subscriptions`\nnor `notify`. The creator is always on the list.\nThe legacy bucket-scoped path PUT /buckets/{bucketId}/cloud_files/{id}.json\nis also accepted by BC3; this flat spelling is the documented one.",
         "operationId": "UpdateCloudFile",
         "requestBody": {
           "content": {
@@ -9046,7 +9046,11 @@
         },
         "x-basecamp-write-semantics": {
           "mode": "replace",
-          "clearsOmitted": true
+          "clearsOmitted": true,
+          "explicitClears": [
+            "title",
+            "description"
+          ]
         }
       }
     },
@@ -11180,7 +11184,7 @@
         }
       },
       "put": {
-        "description": "Replace a Google document with a new complete representation.\nBC3 builds a brand-new GoogleDocument from the permitted params and swaps\nthe recordable wholesale, so the request body is the full writable state:\nomitting `title` clears it (and the document then reads back as \"Untitled\"),\nand omitting `description` clears it. `url` and `document_type` are required\nhere — `document_type` because an absent or unrecognized value is a 422, and\n`url` because it carries a presence validation.\nSubscribers are the exception to omission-clears: a drafted document keeps\nits current subscribers when the request addresses neither `subscriptions`\nnor `notify`. The creator is always on the list.\nThe legacy bucket-scoped path\nPUT /buckets/{bucketId}/google_documents/{id}.json is also accepted by BC3;\nthis flat spelling is the documented one.",
+        "description": "Replace a Google document with a new complete representation.\nBC3 builds a brand-new GoogleDocument from the permitted params and swaps\nthe recordable wholesale, so the request body is the full writable state:\nomitting `title` clears it (and the document then reads back as \"Untitled\"),\nand omitting `description` clears it. `url` and `document_type` are required\nhere — `document_type` because an absent or unrecognized value is a 422, and\n`url` because it carries a presence validation.\nThe SDK sends an unset `title` or `description` as \"\" (explicitClears),\nso the replace still clears it on a server that keeps what a body omits.\nSubscribers are the exception to omission-clears: a drafted document keeps\nits current subscribers when the request addresses neither `subscriptions`\nnor `notify`. The creator is always on the list.\nThe legacy bucket-scoped path\nPUT /buckets/{bucketId}/google_documents/{id}.json is also accepted by BC3;\nthis flat spelling is the documented one.",
         "operationId": "UpdateGoogleDocument",
         "requestBody": {
           "content": {
@@ -11282,7 +11286,11 @@
         },
         "x-basecamp-write-semantics": {
           "mode": "replace",
-          "clearsOmitted": true
+          "clearsOmitted": true,
+          "explicitClears": [
+            "title",
+            "description"
+          ]
         }
       }
     },

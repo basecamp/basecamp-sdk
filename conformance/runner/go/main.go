@@ -2113,6 +2113,28 @@ func executeOperation(ctx context.Context, account *basecamp.AccountClient, tc T
 		})
 		return operationResult{err: err}
 
+	case "UpdateCloudFile":
+		// Full replace: an unset title or description goes out as "" (explicit
+		// clears). Go's request carries plain strings, so absent and "" coincide.
+		req := &basecamp.UpdateCloudFileRequest{
+			URL:         getStringParam(tc.RequestBody, "url"),
+			Service:     getStringParam(tc.RequestBody, "service"),
+			Title:       getStringParam(tc.RequestBody, "title"),
+			Description: getStringParam(tc.RequestBody, "description"),
+		}
+		_, err := account.CloudFiles().Update(ctx, getInt64Param(tc.PathParams, "cloudFileId"), req)
+		return operationResult{err: err}
+
+	case "UpdateGoogleDocument":
+		req := &basecamp.UpdateGoogleDocumentRequest{
+			URL:          getStringParam(tc.RequestBody, "url"),
+			DocumentType: basecamp.GoogleDocumentType(getStringParam(tc.RequestBody, "document_type")),
+			Title:        getStringParam(tc.RequestBody, "title"),
+			Description:  getStringParam(tc.RequestBody, "description"),
+		}
+		_, err := account.GoogleDocuments().Update(ctx, getInt64Param(tc.PathParams, "googleDocumentId"), req)
+		return operationResult{err: err}
+
 	case "ReplaceDocument":
 		// Presence-bearing: only keys the fixture carries become pointers, so
 		// an absent field stays absent on the wire and an explicit "" is sent.

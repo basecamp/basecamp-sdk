@@ -3910,7 +3910,11 @@
       "idempotent": true,
       "write": {
         "mode": "replace",
-        "clearsOmitted": true
+        "clearsOmitted": true,
+        "explicitClears": [
+          "title",
+          "description"
+        ]
       },
       "retry": {
         "max": 3,
@@ -3986,7 +3990,11 @@
       "idempotent": true,
       "write": {
         "mode": "replace",
-        "clearsOmitted": true
+        "clearsOmitted": true,
+        "explicitClears": [
+          "title",
+          "description"
+        ]
       },
       "retry": {
         "max": 3,
