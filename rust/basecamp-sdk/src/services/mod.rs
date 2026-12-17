@@ -3,8 +3,8 @@
 //!
 //! Each composite module re-exports the generated service it extends, so
 //! `services::todos::TodosService` is one type carrying both the wire methods and the
-//! composites built over them. [`cards`], [`documents`], [`schedules`], [`todolists`],
-//! [`todos`] and [`uploads`] are the merge-safe writes; [`recordings`] carries the
+//! composites built over them. [`cards`], [`documents`], [`schedules`], [`todolists`] and
+//! [`todos`] carry the update and edit writes; [`uploads`] the download; [`recordings`] the
 //! recording-summary projection and its Campfire discovery, and [`comments`] the mention
 //! expansion those summaries round-trip with (SPEC §18, Appendix F); [`attachments`]
 //! carries the direct upload (SPEC §18 "Attachment Uploads"); [`reports`] the merged upcoming

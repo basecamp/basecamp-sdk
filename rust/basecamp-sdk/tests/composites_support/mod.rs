@@ -133,6 +133,19 @@ fn template(mock: &Value) -> ResponseTemplate {
     template
 }
 
+/// `errorRaised`, and `statusCode`, which only a failed call surfaces here: a call's
+/// success value is not the response.
+fn check_error_raised(assertion: &Value, error: Option<&Error>) {
+    assert!(error.is_some(), "expected an error");
+    if assertion["type"] == "statusCode" {
+        assert_eq!(
+            error.and_then(Error::http_status).map(u64::from),
+            assertion["expected"].as_u64(),
+            "status code"
+        );
+    }
+}
+
 fn check(assertion: &Value, requests: &[Request], error: Option<&Error>) {
     let kind = assertion["type"].as_str().expect("assertion type");
     match kind {
@@ -183,7 +196,7 @@ fn check(assertion: &Value, requests: &[Request], error: Option<&Error>) {
                 panic!("expected no error, got {error}");
             }
         }
-        "errorRaised" => assert!(error.is_some(), "expected an error"),
+        "errorRaised" | "statusCode" => check_error_raised(assertion, error),
         "errorCode" => assert_eq!(
             error.expect("expected an error").code().as_str(),
             assertion["expected"].as_str().expect("code"),

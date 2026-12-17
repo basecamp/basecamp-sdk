@@ -281,8 +281,6 @@ pub(crate) struct Retry {
 }
 
 pub(crate) struct WriteSemantics {
-    pub(crate) clears_omitted: bool,
-    pub(crate) preserved_on_omission: Vec<String>,
     /// `explicitClears`: the members the method sends cleared when the caller leaves
     /// them unset, each with the clear its schema type spells, in declaration order.
     pub(crate) explicit_clears: Vec<(String, ClearKind)>,
@@ -1151,7 +1149,6 @@ fn write_semantics(
     let Some(extension) = operation.get("x-basecamp-write-semantics") else {
         return Ok(None);
     };
-    let preserved_on_omission = string_list(&extension["preservedOnOmission"]);
     let clears = &extension["explicitClears"];
     let defaults = &extension["explicitClearDefaults"];
     if !(clears.is_null() || clears.is_array()) {
@@ -1190,11 +1187,6 @@ fn write_semantics(
             if required.iter().any(|name| name == field) {
                 return Err(format!(
                     "{id}: explicit clear field {field:?} is required, and a required member is never filled"
-                ));
-            }
-            if preserved_on_omission.iter().any(|name| name == field) {
-                return Err(format!(
-                    "{id}: explicit clear field {field:?} is preserved on omission, and a carve-out is never filled"
                 ));
             }
             let kind = match property["type"].as_str() {
@@ -1238,8 +1230,6 @@ fn write_semantics(
         }
     }
     Ok(Some(WriteSemantics {
-        clears_omitted: extension["clearsOmitted"].as_bool().unwrap_or(false),
-        preserved_on_omission,
         explicit_clears,
         explicit_clear_defaults,
     }))

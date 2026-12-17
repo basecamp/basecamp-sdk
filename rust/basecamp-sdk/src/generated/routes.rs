@@ -5371,6 +5371,7 @@ pub static REORDER_UP_NEXT: Route = Route {
 };
 
 /// `PUT /documents/{documentId}.json`.
+#[allow(deprecated)]
 pub static REPLACE_DOCUMENT: Route = Route {
     id: "ReplaceDocument",
     service: "Documents",
@@ -5394,6 +5395,7 @@ pub static REPLACE_DOCUMENT: Route = Route {
 };
 
 /// `PUT /schedule_entries/{entryId}.json`.
+#[allow(deprecated)]
 pub static REPLACE_SCHEDULE_ENTRY: Route = Route {
     id: "ReplaceScheduleEntry",
     service: "Schedules",
@@ -5417,6 +5419,7 @@ pub static REPLACE_SCHEDULE_ENTRY: Route = Route {
 };
 
 /// `PUT /todos/{todoId}.json`.
+#[allow(deprecated)]
 pub static REPLACE_TODO: Route = Route {
     id: "ReplaceTodo",
     service: "Todos",
@@ -6820,6 +6823,7 @@ pub static UPDATE_TODOLIST_GROUP: Route = Route {
 };
 
 /// `PUT /todolists/{id}.json`.
+#[allow(deprecated)]
 pub static UPDATE_TODOLIST_OR_GROUP: Route = Route {
     id: "UpdateTodolistOrGroup",
     service: "Todolists",

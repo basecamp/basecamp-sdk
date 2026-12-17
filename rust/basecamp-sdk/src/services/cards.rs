@@ -1,5 +1,4 @@
-//! Cards: the generated wire methods plus the merge-safe `update` of SPEC §5 "Merge-Safe
-//! Write Surface (Cards)".
+//! Cards: the generated wire methods plus the `update` composite of SPEC §5 (Cards).
 //!
 //! `PUT /card_tables/cards/{cardId}` merges: BC3 builds the update from the JSON params
 //! as they arrive, so a field the body omits is left alone and only a field that is
@@ -25,7 +24,7 @@ use crate::error::Error;
 use crate::generated::types::{Card, UpdateCardRequestContent};
 use crate::services::DateChange;
 
-/// The fields a merge-safe [`CardsService::update`] may set. A `None` member stays off
+/// The fields a [`CardsService::update`] may set. A `None` member stays off
 /// the wire and the server leaves it unchanged; a `Some` member is sent as given, so
 /// `Some(String::new())` and `Some(vec![])` clear. `notify` is sent only when true.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

@@ -1,20 +1,22 @@
-//! Todos: the generated wire methods plus the merge-safe `update` and read-modify-write
-//! `edit` of SPEC §5 "Merge-Safe Write Surface (Todos)".
+//! Todos: the generated wire methods plus the `update` and `edit` composites of SPEC §5
+//! (Todos).
 //!
-//! `PUT /todos/{todoId}` is a full replace: BC3 clears every writable field the body omits,
-//! except `repetition_schedule_attributes`, which an omitted key keeps.
-//! The composites GET the current todo, change what the caller asked for, and PUT the
-//! whole representation back through [`TodosService::replace`], so hooks observe `GetTodo`
-//! then `ReplaceTodo` under their own identities.
+//! Basecamp keeps every field a to-do update leaves out (bc3#15113): an omitted field is
+//! unchanged, and `""` or `[]` clears it. [`TodosService::update`] is one PUT of exactly
+//! the fields its caller set, with no read before it. [`TodosService::edit`] reads the
+//! to-do, hands its closure the whole writable state, and PUTs all of it back through
+//! [`TodosService::replace`]; its closure gets public fields, which can't record which
+//! ones it assigned. [`TodosService::replace`] writes the whole writable state: it sends
+//! every clearable field its caller leaves unset as cleared.
 //!
-//! Neither composite is atomic. There is no conditional-update signal on the endpoint, so
-//! a concurrent write between the GET and the PUT is overwritten — last write wins for the
-//! whole representation, with a window of one round-trip. Use `replace` to overwrite
-//! deliberately.
+//! `edit` is not atomic: a concurrent write between its GET and its PUT is overwritten,
+//! last write wins, with a window of one round-trip. `update` has no such window.
 
 pub use crate::generated::services::todos::{
     ListTodosParams, ListTodosetTodosParams, TodosService,
 };
+
+use serde::Serialize;
 
 use crate::error::Error;
 use crate::generated::types::{ReplaceTodoRequestContent, Todo, TodoRepetitionScheduleAttributes};
@@ -27,14 +29,14 @@ use crate::types::Date;
 impl Eq for TodoRepetitionScheduleAttributes {}
 impl Eq for crate::generated::types::TodoRepetitionPattern {}
 
-/// The fields a merge-safe [`TodosService::update`] may set. A `None` member is left
-/// untouched on the todo, guaranteed; a `Some` member is written, so `Some(String::new())`
-/// and `Some(vec![])` clear. A repeating to-do keeps its schedule unless
-/// [`repetition_schedule_attributes`](Self::repetition_schedule_attributes) is set: the
-/// schedule is never sent back, and Basecamp keeps one a PUT doesn't mention.
+/// The fields a [`TodosService::update`] may set. A `None` member stays off the wire and
+/// Basecamp leaves it unchanged; a `Some` member is sent as given, so `Some(String::new())`
+/// and `Some(vec![])` clear. `notify` is sent only when `Some(true)`. A repeating to-do
+/// keeps its schedule unless
+/// [`repetition_schedule_attributes`](Self::repetition_schedule_attributes) is set.
 ///
-/// Dates follow what Basecamp stores (SPEC.md §5): clearing `due_on` clears `starts_on`
-/// too, and a `starts_on` on a to-do with no due date becomes its `due_on` as well.
+/// Basecamp settles the dates itself: a start date on a to-do with no due date becomes
+/// its due date too, and clearing the due date clears the start date.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct UpdateTodoRequest {
     /// Text content. The server rejects an empty one.
@@ -58,8 +60,8 @@ pub struct UpdateTodoRequest {
 }
 
 /// A todo's full writable state, handed to the [`TodosService::edit`] closure. The whole
-/// value is PUT back, so clearing a field means setting it empty — `""`, `vec![]` or
-/// `None` — there is no third state.
+/// value is PUT back, assigned or not, so clearing a field means setting it empty — `""`,
+/// `vec![]` or `None` — there is no third state.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TodoFields {
     /// Text content. The server rejects an empty one.
@@ -102,34 +104,6 @@ impl TodoFields {
         }
     }
 
-    fn apply(&mut self, request: &UpdateTodoRequest) {
-        if let Some(content) = &request.content {
-            self.content.clone_from(content);
-        }
-        if let Some(description) = &request.description {
-            self.description.clone_from(description);
-        }
-        if let Some(assignee_ids) = &request.assignee_ids {
-            self.assignee_ids.clone_from(assignee_ids);
-        }
-        if let Some(completion_subscriber_ids) = &request.completion_subscriber_ids {
-            self.completion_subscriber_ids
-                .clone_from(completion_subscriber_ids);
-        }
-        if let Some(due_on) = request.due_on {
-            self.due_on = date_of(due_on);
-        }
-        if let Some(starts_on) = request.starts_on {
-            self.starts_on = date_of(starts_on);
-        }
-        if let Some(notify) = request.notify {
-            self.notify = notify;
-        }
-        if let Some(schedule) = &request.repetition_schedule_attributes {
-            self.repetition_schedule_attributes = Some(schedule.clone());
-        }
-    }
-
     /// Makes the dates the PUT sends the dates Basecamp will store. A to-do with a start
     /// date always has a due date: Basecamp's `Todo#starts_on=` fills a blank due date
     /// with the start date, and a blank due date clears the start date. So a start date
@@ -148,8 +122,8 @@ impl TodoFields {
     }
 
     /// The full-state body: content, description and both id lists always, empties
-    /// included so clears survive; dates only when set, because the server clears an
-    /// omitted date; `notify` only when true; the repetition schedule only when set.
+    /// included so clears survive; dates only when set, and `replace` sends an unset one
+    /// as `""`; `notify` only when true; the repetition schedule only when set.
     fn into_body(self) -> ReplaceTodoRequestContent {
         ReplaceTodoRequestContent {
             content: self.content,
@@ -172,41 +146,56 @@ fn ids_of(people: Option<&[crate::generated::types::Person]>) -> Vec<i64> {
         .collect()
 }
 
-fn date_of(change: DateChange) -> Option<Date> {
-    match change {
-        DateChange::Clear => None,
-        DateChange::On(date) => Some(date),
+impl UpdateTodoRequest {
+    /// Exactly the members the caller set; `notify` only when true.
+    fn changes(&self) -> TodoChanges<'_> {
+        TodoChanges {
+            content: self.content.as_deref(),
+            description: self.description.as_deref(),
+            assignee_ids: self.assignee_ids.as_deref(),
+            completion_subscriber_ids: self.completion_subscriber_ids.as_deref(),
+            due_on: self.due_on,
+            starts_on: self.starts_on,
+            notify: self.notify.filter(|notify| *notify),
+            repetition_schedule_attributes: self.repetition_schedule_attributes.as_ref(),
+        }
     }
 }
 
+/// The body of a [`TodosService::update`]: `ReplaceTodo`'s members, none required, each
+/// `None` dropped before the wire (SPEC §18 body compaction).
+#[derive(Serialize)]
+struct TodoChanges<'a> {
+    content: Option<&'a str>,
+    description: Option<&'a str>,
+    assignee_ids: Option<&'a [i64]>,
+    completion_subscriber_ids: Option<&'a [i64]>,
+    due_on: Option<DateChange>,
+    starts_on: Option<DateChange>,
+    notify: Option<bool>,
+    repetition_schedule_attributes: Option<&'a TodoRepetitionScheduleAttributes>,
+}
+
 impl TodosService<'_> {
-    /// Sets the given fields on a todo and preserves everything else: GETs the current
-    /// todo, overlays the `Some` members of `request`, and PUTs the full representation
-    /// back through [`TodosService::replace`].
+    /// Sets the given fields on a todo in one PUT, with no read before it: exactly the
+    /// `Some` members of `request` are sent, and Basecamp leaves every other field as it
+    /// is. A request that sets nothing is sent as an empty body.
     ///
     /// A repeating to-do keeps its schedule unless
     /// [`UpdateTodoRequest::repetition_schedule_attributes`] is set; a schedule whose
-    /// `frequency` is `""` stops it repeating. Dates follow what Basecamp stores
-    /// (SPEC.md §5): clearing `due_on` clears `starts_on` too, and a `starts_on` on a
-    /// to-do with no due date becomes its `due_on` as well. Clearing both dates stops a
-    /// repeating to-do.
-    ///
-    /// Not atomic — see the module docs for the GET→PUT race.
+    /// `frequency` is `""` stops it repeating. Basecamp settles the dates: a start date on
+    /// a to-do with no due date becomes its due date too, and clearing the due date clears
+    /// the start date. Clearing both dates stops a repeating to-do.
     pub async fn update(&self, todo_id: i64, request: &UpdateTodoRequest) -> Result<Todo, Error> {
-        let mut fields =
-            TodoFields::from_todo(&self.client().revalidating().todos().get(todo_id).await?);
-        let current_due_on = fields.due_on;
-        fields.apply(request);
-        self.replace(todo_id, &fields.settle_dates(current_due_on).into_body())
-            .await
+        self.replace_partial(todo_id, &request.changes()).await
     }
 
-    /// Applies a read-modify-write closure to a todo: GETs the current todo, hands the
-    /// closure its full writable state, and PUTs the whole thing back through
-    /// [`TodosService::replace`]. An error from the closure aborts before anything is
-    /// written.
+    /// Applies a closure to a todo: GETs the current todo, hands the closure its full
+    /// writable state, and PUTs the whole state back through [`TodosService::replace`],
+    /// whether or not the closure assigned each field. An error from the closure aborts
+    /// before anything is written. To send only some fields, use [`TodosService::update`].
     ///
-    /// Dates follow what Basecamp stores (SPEC.md §5): clearing `due_on` clears
+    /// The dates it sends are the ones Basecamp will store: clearing `due_on` clears
     /// `starts_on` too, and a `starts_on` on a to-do with no due date becomes its `due_on`
     /// as well. A repeating to-do keeps its schedule unless the closure sets
     /// [`TodoFields::repetition_schedule_attributes`]; a schedule whose `frequency` is `""`
@@ -226,7 +215,7 @@ impl TodosService<'_> {
     /// # }
     /// ```
     ///
-    /// Not atomic — see the module docs for the GET→PUT race.
+    /// Not atomic — see the module docs for the race between the GET and the PUT.
     pub async fn edit<F>(&self, todo_id: i64, mutate: F) -> Result<Todo, Error>
     where
         F: FnOnce(&mut TodoFields) -> Result<(), Error>,

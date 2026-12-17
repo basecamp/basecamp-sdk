@@ -155,6 +155,22 @@ impl<'a> TodolistsService<'a> {
         self.client.send(operation).await
     }
 
+    /// [`Self::replace`] without its explicit clears: sends exactly the members `body`
+    /// sets, under `UpdateTodolistOrGroup`'s hooks, retry policy and error mapping. Crate-private: the
+    /// hand-written composites send through it only what their caller set (SPEC §18).
+    #[allow(dead_code)]
+    pub(crate) async fn replace_partial<B: serde::Serialize + ?Sized>(
+        &self,
+        id: i64,
+        body: &B,
+    ) -> Result<UpdateTodolistOrGroupResponseContent, Error> {
+        let mut operation = self
+            .client
+            .operation(&routes::UPDATE_TODOLIST_OR_GROUP, &[&id]);
+        operation.json(body)?;
+        self.client.send(operation).await
+    }
+
     /// Reposition a to-do list within its to-do set, or move it under another parent
     /// in the same project. Shifts siblings.
     ///

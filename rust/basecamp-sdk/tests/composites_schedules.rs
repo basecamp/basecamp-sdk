@@ -1,4 +1,4 @@
-//! SPEC §5 "Merge-Safe Write Surface (Schedule Entries)", from
+//! SPEC §5 (Schedule Entries): `update_entry`, `edit_entry` and `replace_entry`, from
 //! `conformance/tests/schedule_entries_write.json`. The three `create-*` cases are plain
 //! `create_entry` wire cases that share the file; they are reproduced here as well.
 
@@ -15,7 +15,7 @@ use basecamp_sdk::models::{
 };
 use basecamp_sdk::services::schedules::UpdateScheduleEntryRequest;
 use basecamp_sdk::types::Date;
-use composites_support::{run, run_recording};
+use composites_support::{run, run_recording, sent_bodies};
 use serde_json::{Value, json};
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
@@ -126,33 +126,31 @@ async fn replace_single_request_the_raw_path_never_reads_before_writing() {
     .expect("replaced");
 }
 
+const UPDATE: &str = "update-single-request: a summary-only update is one PUT of the summary alone";
+
 #[tokio::test]
-async fn update_merge_a_summary_only_update_preserves_the_times_description_and_all_day_flag() {
-    run(
-        FIXTURE,
-        "update-merge: a summary-only update preserves the times, description and all-day flag",
-        |account| async move {
-            account
-                .schedules()
-                .update_entry(
-                    ENTRY,
-                    &UpdateScheduleEntryRequest {
-                        summary: Some("Team Meeting & Kickoff".to_string()),
-                        ..Default::default()
-                    },
-                )
-                .await
-        },
-    )
+async fn update_single_request_a_summary_only_update_is_one_put_of_the_summary_alone() {
+    run(FIXTURE, UPDATE, |account| async move {
+        account
+            .schedules()
+            .update_entry(
+                ENTRY,
+                &UpdateScheduleEntryRequest {
+                    summary: Some("Team Meeting & Kickoff".to_string()),
+                    ..Default::default()
+                },
+            )
+            .await
+    })
     .await
     .expect("updated");
 }
 
 #[tokio::test]
-async fn update_addresses_carve_outs_a_caller_set_join_link_and_highlight_reach_the_wire() {
+async fn update_join_link_a_caller_set_join_link_and_highlight_reach_the_wire() {
     run(
         FIXTURE,
-        "update-addresses-carve-outs: a caller-set join link and highlight reach the wire",
+        "update-join-link: a caller-set join link and highlight reach the wire",
         |account| async move {
             account
                 .schedules()
@@ -172,11 +170,11 @@ async fn update_addresses_carve_outs_a_caller_set_join_link_and_highlight_reach_
 }
 
 #[tokio::test]
-async fn update_clears_carve_outs_an_explicitly_empty_join_link_empty_participant_list_and_false_highlight_are_sent()
+async fn update_clears_an_explicitly_empty_join_link_empty_participant_list_and_false_highlight_are_sent()
  {
     run(
         FIXTURE,
-        "update-clears-carve-outs: an explicitly empty join link, empty participant list and false highlight are sent",
+        "update-clears: an explicitly empty join link, empty participant list and false highlight are sent",
         |account| async move {
             account
                 .schedules()
@@ -197,20 +195,123 @@ async fn update_clears_carve_outs_an_explicitly_empty_join_link_empty_participan
 }
 
 #[tokio::test]
-async fn update_refuses_recurring_a_recurring_entry_is_refused_before_any_put() {
-    run(
+async fn update_recurring_a_recurring_entrys_put_is_redirected_and_the_redirect_is_never_followed()
+{
+    let error = run(
         FIXTURE,
-        "update-refuses-recurring: a recurring entry is refused before any PUT",
+        "update-recurring: a recurring entry's PUT is redirected, and the redirect is never followed",
         |account| async move {
             account
                 .schedules()
                 .update_entry(
                     ENTRY,
                     &UpdateScheduleEntryRequest {
-                        summary: Some("never written".to_string()),
+                        summary: Some("Team Meeting & Kickoff".to_string()),
                         ..Default::default()
                     },
                 )
+                .await
+        },
+    )
+    .await
+    .expect_err("redirected");
+    assert_eq!(error.http_status(), Some(302));
+}
+
+/// Not a fixture case: every member set goes out exactly as given, `false` and empties
+/// included, and a request that sets nothing is one PUT of an empty body.
+#[tokio::test]
+async fn update_sends_exactly_the_fields_set() {
+    for (request, expected) in [
+        (
+            UpdateScheduleEntryRequest {
+                summary: Some(String::new()),
+                description: Some("<div>Agenda</div>".to_string()),
+                all_day: Some(false),
+                starts_at: Some(FlexibleTime::from("2026-06-01")),
+                ends_at: Some(FlexibleTime::from("2026-06-02T10:00:00Z")),
+                participant_ids: Some(vec![7]),
+                url: Some(String::new()),
+                highlighted: Some(false),
+                notify: Some(true),
+            },
+            json!({
+                "summary": "",
+                "description": "<div>Agenda</div>",
+                "all_day": false,
+                "starts_at": "2026-06-01",
+                "ends_at": "2026-06-02T10:00:00Z",
+                "participant_ids": [7],
+                "url": "",
+                "highlighted": false,
+                "notify": true,
+            }),
+        ),
+        (
+            UpdateScheduleEntryRequest {
+                ends_at: Some(FlexibleTime::from("2026-06-05T09:00:00Z")),
+                ..Default::default()
+            },
+            json!({"ends_at": "2026-06-05T09:00:00Z"}),
+        ),
+        // An entry's notify goes out as set, `false` included, as it always has; the
+        // to-do's is sent only when true.
+        (
+            UpdateScheduleEntryRequest {
+                notify: Some(false),
+                ..Default::default()
+            },
+            json!({"notify": false}),
+        ),
+        (UpdateScheduleEntryRequest::default(), json!({})),
+    ] {
+        let (outcome, bodies) = sent_bodies(FIXTURE, UPDATE, |account| async move {
+            account.schedules().update_entry(ENTRY, &request).await
+        })
+        .await;
+        outcome.expect("updated");
+        assert_eq!(bodies, vec![expected]);
+    }
+}
+
+/// Not a fixture case, and the reason the Rust runner skips `edit-sparse`: the five plain
+/// fields are public, which can't record assignment, so `edit_entry` PUTs them all back.
+#[tokio::test]
+async fn edit_puts_the_five_plain_fields_back() {
+    let (outcome, bodies) = sent_bodies(
+        FIXTURE,
+        "edit-sparse: a schedule entry edit sends only the fields the block assigned",
+        |account| async move {
+            account
+                .schedules()
+                .edit_entry(ENTRY, |entry| {
+                    entry.description = String::new();
+                    Ok(())
+                })
+                .await
+        },
+    )
+    .await;
+    outcome.expect("edited");
+    let put = bodies.last().expect("a PUT");
+    assert_eq!(put["description"], "");
+    for key in ["summary", "starts_at", "ends_at", "all_day"] {
+        assert!(put.get(key).is_some(), "{key} is sent");
+    }
+    for key in ["participant_ids", "url", "highlighted"] {
+        assert!(put.get(key).is_none(), "{key} is not sent");
+    }
+}
+
+#[tokio::test]
+async fn edit_refuses_recurring_a_recurring_entry_is_refused_before_the_block_runs_or_any_put() {
+    run(
+        FIXTURE,
+        "edit-refuses-recurring: a recurring entry is refused before the block runs or any PUT",
+        |account| async move {
+            account
+                .schedules()
+                .edit_entry(ENTRY, |_| panic!("the block never runs"))
                 .await
         },
     )
@@ -258,10 +359,11 @@ async fn edit_clear_clearing_the_description_keeps_every_other_field() {
 }
 
 #[tokio::test]
-async fn edit_untouched_carve_outs_a_block_that_never_assigns_them_leaves_them_off_the_wire() {
+async fn edit_untouched_a_block_that_never_assigns_the_join_link_highlight_or_participants_leaves_them_off_the_wire()
+ {
     run(
         FIXTURE,
-        "edit-untouched-carve-outs: a block that never assigns them leaves them off the wire",
+        "edit-untouched: a block that never assigns the join link, highlight or participants leaves them off the wire",
         |account| async move {
             account
                 .schedules()
@@ -283,10 +385,10 @@ async fn edit_untouched_carve_outs_a_block_that_never_assigns_them_leaves_them_o
 }
 
 #[tokio::test]
-async fn edit_touched_carve_outs_assigning_the_value_the_read_already_returned_still_sends_it() {
+async fn edit_touched_assigning_the_value_the_read_already_returned_still_sends_it() {
     run(
         FIXTURE,
-        "edit-touched-carve-outs: assigning the value the read already returned still sends it",
+        "edit-touched: assigning the value the read already returned still sends it",
         |account| async move {
             account
                 .schedules()
@@ -387,7 +489,7 @@ async fn create_all_day_bare_date_a_bare_date_reaches_the_wire_on_create_matchin
 async fn edit_round_trips_bare_date_bounds_verbatim() {
     let (entry, requests) = run_recording(
         FIXTURE,
-        "edit-untouched-carve-outs: a block that never assigns them leaves them off the wire",
+        "edit-untouched: a block that never assigns the join link, highlight or participants leaves them off the wire",
         |account| async move {
             account
                 .schedules()

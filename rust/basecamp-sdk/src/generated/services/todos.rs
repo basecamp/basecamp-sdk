@@ -242,6 +242,20 @@ impl<'a> TodosService<'a> {
         self.client.send(operation).await
     }
 
+    /// [`Self::replace`] without its explicit clears: sends exactly the members `body`
+    /// sets, under `ReplaceTodo`'s hooks, retry policy and error mapping. Crate-private: the
+    /// hand-written composites send through it only what their caller set (SPEC §18).
+    #[allow(dead_code)]
+    pub(crate) async fn replace_partial<B: serde::Serialize + ?Sized>(
+        &self,
+        todo_id: i64,
+        body: &B,
+    ) -> Result<ReplaceTodoResponseContent, Error> {
+        let mut operation = self.client.operation(&routes::REPLACE_TODO, &[&todo_id]);
+        operation.json(body)?;
+        self.client.send(operation).await
+    }
+
     /// Reposition a todo within its todolist, or move it into another list or the to-do set in the same project.
     ///
     /// `parent_id` names a to-do list, or the project's to-do set, to move the todo
