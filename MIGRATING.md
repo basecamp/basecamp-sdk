@@ -18,10 +18,11 @@ what wrong behaviour you get if you ignore one. This file is that half.
 All seven SDKs. Basecamp now keeps every field an update leaves out
 (basecamp/bc3#15113), so the SDK stops defending them. No signature changed.
 
-- **`update`** on to-dos, to-do lists, documents and schedule entries
-  (`updateEntry`) is one PUT of exactly the fields you set. It no longer reads
-  the record first, so it no longer races a concurrent edit, and it makes one
-  request where it made two. A field you leave unset is unchanged; `""`, `[]`
+- **`update`** on to-dos, to-do lists and documents is one PUT of exactly the
+  fields you set. It no longer reads the record first, so it no longer races a
+  concurrent edit, and it makes one request where it made two. Schedule
+  entries' `updateEntry` still reads first, only to refuse a recurring entry
+  with `usage` as before; its PUT carries only the fields you set. A field you leave unset is unchanged; `""`, `[]`
   or `false` clears it, as before. Basecamp settles to-do dates itself: a start
   date fills an empty due date, and clearing the due date clears the start
   date.
@@ -32,10 +33,6 @@ All seven SDKs. Basecamp now keeps every field an update leaves out
   record what you assigned, so their `edit` still PUTs everything it read.
 - **`replace`** is unchanged: it still sends an explicit clear for every field
   you leave unset, so it still writes the whole record.
-- **`updateEntry` on a recurring entry** now gets Basecamp's 302 back as an
-  `api_error` (status 302), where it used to be refused with `usage` after a
-  read. Nothing is written either way. `editEntry` still refuses it with
-  `usage` before your callback runs.
 - **An `update` that sets no field** is sent with an empty body. Basecamp
   answers 400 for a to-do, to-do list or schedule entry, and 200 with no change
   for a document. It used to read and write the record back unchanged. A to-do
