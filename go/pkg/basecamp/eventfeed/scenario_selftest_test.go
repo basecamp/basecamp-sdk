@@ -709,7 +709,9 @@ func TestScenarioDriverRejectsUnmatchedActions(t *testing.T) {
 	// connector announces the final state and is then held before the act that
 	// state obligates, and the gate opens only once the driver blocks in
 	// finally. A driver that judges finally's counts and residue at the state
-	// match never blocks there, sees no act, and passes the script.
+	// match never blocks there, sees no act, and passes the script. Each script
+	// matches its final state in a step before finally, so finally's own state
+	// await is satisfied at once and cannot be the block that opens the gate.
 	t.Run("an unmatched mint seam call parking after the final state is announced", func(t *testing.T) {
 		script := `{"name":"x","description":"d","steps":[{"expectState":{"is":"minting"}}],
 			"finally":{"state":"minting","mintCount":0}}`
@@ -723,7 +725,7 @@ func TestScenarioDriverRejectsUnmatchedActions(t *testing.T) {
 	})
 
 	t.Run("an unmatched dial arriving after the final state is announced", func(t *testing.T) {
-		script := `{"name":"x","description":"d","steps":[{"expectMint":{"respond":{"status":200,"body":{"ticket":"{{TICKET:1}}","expires_in":120,"url":"{{CABLE_URL:1}}"}}}}],
+		script := `{"name":"x","description":"d","steps":[{"expectMint":{"respond":{"status":200,"body":{"ticket":"{{TICKET:1}}","expires_in":120,"url":"{{CABLE_URL:1}}"}}}},{"expectState":{"is":"connecting"}}],
 			"finally":{"state":"connecting","connectCount":0}}`
 		err := underShortWatchdog(func() error { return runGatedScenario([]byte(script), "x.json", "dial") })
 		if err == nil {
