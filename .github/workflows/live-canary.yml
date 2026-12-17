@@ -128,7 +128,6 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-            !~/.gradle/caches/**/*.lock
           key: ${{ steps.gradle-key.outputs.key }}
           restore-keys: |
             gradle-kotlin-v1-${{ runner.os }}-

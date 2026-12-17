@@ -153,7 +153,6 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-            !~/.gradle/caches/**/*.lock
           key: ${{ steps.gradle-key.outputs.key }}
           restore-keys: |
             gradle-codeql-v1-${{ runner.os }}-

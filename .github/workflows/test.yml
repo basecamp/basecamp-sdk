@@ -259,6 +259,9 @@ jobs:
       - name: Transient-retry wrapper self-test
         run: make test-retry-transient
 
+      - name: Gradle cache key self-test
+        run: make test-gradle-cache-key
+
       # scripts/approve-release submits a person's approval for every publish
       # environment of a tag; the self-test pins what it waits for and what it
       # refuses to approve (a tag off main, an environment the workflows don't
@@ -1340,7 +1343,6 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-            !~/.gradle/caches/**/*.lock
           key: ${{ steps.gradle-key.outputs.key }}
           restore-keys: |
             gradle-kotlin-v1-${{ runner.os }}-
@@ -1462,7 +1464,6 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-            !~/.gradle/caches/**/*.lock
           key: ${{ steps.gradle-key.outputs.key }}
           restore-keys: |
             gradle-kotlin-v1-${{ runner.os }}-

@@ -45,9 +45,7 @@ jobs:
       # turns a changed block into a small delta. On a hit the CLI fetches no
       # artifact (the report step below counts what was fetched); its resolver
       # may still ask for its day-old repository prefix list, and resolves from
-      # the local repository when that fails. The mapper jar that
-      # publishToMavenLocal writes (com/basecamp) stays out, so a stale copy can
-      # never stand in for this checkout's mapper. scripts/retry-transient still
+      # the local repository when that fails. scripts/retry-transient still
       # covers a cold or evicted cache.
       - name: Smithy dependency cache key
         id: deps-key
@@ -62,12 +60,17 @@ jobs:
         with:
           path: |
             ~/.m2/repository
-            !~/.m2/repository/com/basecamp
           key: ${{ steps.deps-key.outputs.key }}
           restore-keys: ${{ steps.deps-key.outputs.prefix }}
 
-      - name: Mark restored dependencies
-        run: touch "$RUNNER_TEMP/deps-restored"
+      # The saved entry carries the mapper jar publishToMavenLocal wrote
+      # (com/basecamp): actions/cache archives ~/.m2/repository whole, and an
+      # exclusion pattern can't reach inside a directory it archives. Deleting
+      # it here means only this checkout's mapper, published below, can resolve.
+      - name: Drop the cached mapper and mark restored dependencies
+        run: |
+          rm -rf ~/.m2/repository/com/basecamp
+          touch "$RUNNER_TEMP/deps-restored"
 
       # Both JVM legs run under LC_ALL=C so CI exercises the non-UTF-8-locale
       # path, the same reason test.yml's fixture-coverage and ruby-3.3 legs do.
