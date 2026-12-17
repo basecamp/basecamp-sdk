@@ -2417,7 +2417,7 @@ structure UpdateTodolistOrGroupInput {
   @required
   name: TodolistName
 
-  /// Description (rich text HTML) - writable for a todolist group as well as a todolist. Omitting it keeps it; "" clears it
+  /// Description (rich text HTML) - writable for a todolist group as well as a todolist. "" clears it. Basecamp keeps it when a body omits it, which the SDK's update does when it is unset; the SDK's replace sends "" for an unset one, clearing it
   description: TodolistDescription
 
   /// true plots the list on the project's hill chart, false takes it off, and

@@ -870,7 +870,10 @@ What the SDK does and doesn't do on this path:
   honours either must go to the origin for it: a stale read there hands the
   edit's closure stale values. The write itself, and read-only composites,
   keep your options as given. The matching `update` methods make no read:
-  each is one PUT of the fields you set, and Basecamp keeps the rest.
+  each is one PUT of the fields you set, and Basecamp keeps the rest. The
+  exception is `schedules.updateEntry`, which reads the entry first, only to
+  refuse a recurring one; that read takes the same `.networkOnly` policy and
+  `Cache-Control: no-cache` as an edit's.
 - **Return every status.** A 4xx or 5xx comes back as an `ExecutorResponse`;
   the SDK turns it into `BasecampError` (reading `Retry-After` and
   `X-Request-Id` in any case). `status` is the final response's, 200 to 599:

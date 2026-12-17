@@ -44,6 +44,11 @@ All seven SDKs. Basecamp now keeps every field an update leaves out
   for a document. It used to read and write the record back unchanged. A to-do
   list `update` that sets only `track_todolist` is a 400 too: Basecamp needs
   `name` or `description` beside it.
+- **A to-do list `update` or `edit` that sets `name` to `""`** now reaches
+  Basecamp, which answers 422, surfaced as the SDK's validation or API error.
+  TypeScript, Ruby, Python and Kotlin used to refuse it with `usage` before
+  any request; Swift still does. The call fails either way, but a handler
+  matching `usage` there no longer sees it.
 - **Cloud file and Google document `update`** no longer send `""` for an unset
   `title` or `description` (the v0.57.0 change below is undone): an unset one
   is left alone. `url` and `service` (or `document_type`) are still required.

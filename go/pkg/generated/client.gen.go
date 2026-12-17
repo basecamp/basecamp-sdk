@@ -7635,7 +7635,7 @@ type UpdateTodolistGroupResponseContent = Todolist
 
 // UpdateTodolistOrGroupRequestContent defines model for UpdateTodolistOrGroupRequestContent.
 type UpdateTodolistOrGroupRequestContent struct {
-	// Description Description (rich text HTML) - writable for a todolist group as well as a todolist. Omitting it keeps it; "" clears it
+	// Description Description (rich text HTML) - writable for a todolist group as well as a todolist. "" clears it. Basecamp keeps it when a body omits it, which the SDK's update does when it is unset; the SDK's replace sends "" for an unset one, clearing it
 	Description *string `json:"description,omitempty"`
 
 	// Name Name - presence-validated server-side, so an empty one is a 422. Required on replace; an update that omits it keeps the name

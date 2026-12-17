@@ -12138,7 +12138,7 @@ pub type UpdateTodolistGroupResponseContent = Todolist;
 pub struct UpdateTodolistOrGroupRequestContent {
     /// Name - presence-validated server-side, so an empty one is a 422. Required on replace; an update that omits it keeps the name
     pub name: String,
-    /// Description (rich text HTML) - writable for a todolist group as well as a todolist. Omitting it keeps it; "" clears it
+    /// Description (rich text HTML) - writable for a todolist group as well as a todolist. "" clears it. Basecamp keeps it when a body omits it, which the SDK's update does when it is unset; the SDK's replace sends "" for an unset one, clearing it
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
     /// true plots the list on the project's hill chart, false takes it off, and
