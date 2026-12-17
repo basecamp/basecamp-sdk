@@ -34,7 +34,9 @@ pub struct UpdateTodolistRequest {
     pub name: Option<String>,
     /// Rich text description (HTML).
     pub description: Option<String>,
-    /// `true` plots the list on the project's hill chart, `false` takes it off.
+    /// `true` plots the list on the project's hill chart, `false` takes it off. Basecamp
+    /// needs one of the list's own fields beside it: a request that sets only this is a
+    /// 400, so set `name` or `description` with it.
     pub track_todolist: Option<bool>,
 }
 
@@ -111,7 +113,8 @@ const MALFORMED_HINT: &str = "edit resends this record's fields verbatim, so a m
 impl TodolistsService<'_> {
     /// Sets the given fields on a todolist or group in one PUT, with no read before it:
     /// exactly the `Some` members of `request` are sent, and Basecamp leaves every other
-    /// field as it is. A request that sets nothing is sent as an empty body.
+    /// field as it is. A request that sets nothing is sent as an empty body. One that sets
+    /// only `track_todolist` is a 400: Basecamp needs a field of the list's own beside it.
     pub async fn update(
         &self,
         id: i64,

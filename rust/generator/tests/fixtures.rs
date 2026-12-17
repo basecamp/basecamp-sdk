@@ -1034,7 +1034,10 @@ fn an_operation_with_explicit_clears_has_a_crate_private_partial_sibling() {
     assert!(sibling.contains("operation.json(body)?;"), "{sibling}");
     assert!(!sibling.contains("json_with_clears"), "{sibling}");
     // The public replace keeps its fill.
-    let public = &rendered[rendered.find("pub async fn replace_widget(").unwrap()..start];
+    let public = &rendered[rendered.find("pub async fn replace_widget(").unwrap()
+        ..rendered
+            .find("pub async fn replace_widget_by_link(")
+            .unwrap()];
     assert!(public.contains("json_with_clears"), "{public}");
 }
 

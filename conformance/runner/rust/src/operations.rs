@@ -997,8 +997,9 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
             )
         }
         "EditScheduleEntry" => {
-            // The carve-outs go through setters because assignment, not value, is what
-            // marks them addressed: assigning exactly what the GET returned still sends them.
+            // participant_ids, url, highlighted and notify go through setters because
+            // assignment, not value, is what sends them: assigning exactly what the GET
+            // returned still sends them.
             let summary = optional_string_param(body, "summary");
             let description = optional_string_param(body, "description");
             let all_day = optional_bool_param(body, "all_day");

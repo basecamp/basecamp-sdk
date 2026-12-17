@@ -254,6 +254,15 @@ async fn update_sends_exactly_the_fields_set() {
             },
             json!({"ends_at": "2026-06-05T09:00:00Z"}),
         ),
+        // An entry's notify goes out as set, `false` included, as it always has; the
+        // to-do's is sent only when true.
+        (
+            UpdateScheduleEntryRequest {
+                notify: Some(false),
+                ..Default::default()
+            },
+            json!({"notify": false}),
+        ),
         (UpdateScheduleEntryRequest::default(), json!({})),
     ] {
         let (outcome, bodies) = sent_bodies(FIXTURE, UPDATE, |account| async move {
