@@ -770,6 +770,7 @@ func dispatchOperation(_ tc: TestCase, _ account: AccountClient) async throws ->
                 project: ProjectConstructionAttributes(
                     name: rb.stringParam("name"),
                     description: rb.optString("description"),
+                    endDate: rb.optString("end_date"),
                     startDate: rb.optString("start_date"))))
         return DispatchResult(resultJSON: .object([
             "id": .int(Int64(construction.id)),

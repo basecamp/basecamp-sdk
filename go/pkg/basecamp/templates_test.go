@@ -82,6 +82,9 @@ func TestTemplate_UnmarshalGet(t *testing.T) {
 	if template.Description != "Standard project template for new initiatives." {
 		t.Errorf("expected description 'Standard project template for new initiatives.', got %q", template.Description)
 	}
+	if template.AnchorKind != TemplateAnchorKindDeadline {
+		t.Errorf("expected anchor kind 'deadline', got %q", template.AnchorKind)
+	}
 	if template.CreatedAt.IsZero() {
 		t.Error("expected non-zero CreatedAt")
 	}
@@ -286,6 +289,115 @@ func TestTemplatesService_CreateProjectStartDate(t *testing.T) {
 	}
 	if _, present := project["description"]; present {
 		t.Errorf("expected description omitted when blank, got %v", project["description"])
+	}
+}
+
+// TestTemplatesService_CreateProjectEndDate verifies the end date rides
+// under the "project" envelope as end_date and leaves start_date off the
+// wire: a deadline template needs the first and refuses the second.
+func TestTemplatesService_CreateProjectEndDate(t *testing.T) {
+	fixture := loadTemplatesFixture(t, "project_construction.json")
+
+	var receivedBody map[string]any
+	svc := testTemplatesServer(t, func(w http.ResponseWriter, r *http.Request) {
+		receivedBody = decodeRequestBody(t, r)
+
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusCreated)
+		w.Write(fixture)
+	})
+
+	_, err := svc.CreateProject(context.Background(), 2085958507, "Marketing Campaign", "",
+		&CreateProjectOptions{EndDate: "2026-11-20"})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	project, ok := receivedBody["project"].(map[string]any)
+	if !ok {
+		t.Fatalf("expected params nested under \"project\" envelope, got body: %v", receivedBody)
+	}
+	if project["end_date"] != "2026-11-20" {
+		t.Errorf("expected project.end_date '2026-11-20', got %v", project["end_date"])
+	}
+	if _, present := project["start_date"]; present {
+		t.Errorf("expected start_date omitted when only the end date is given, got %v", project["start_date"])
+	}
+
+	_, err = svc.CreateProject(context.Background(), 2085958507, "Marketing Campaign", "",
+		&CreateProjectOptions{StartDate: "2026-09-01"})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	project = receivedBody["project"].(map[string]any)
+	if _, present := project["end_date"]; present {
+		t.Errorf("expected end_date omitted when only the start date is given, got %v", project["end_date"])
+	}
+
+	_, err = svc.CreateProject(context.Background(), 2085958507, "Marketing Campaign", "",
+		&CreateProjectOptions{EndDate: "20 November"})
+	if err == nil {
+		t.Fatal("expected a usage error for an end date that isn't a calendar date")
+	}
+}
+
+// TestTemplatesService_AnchorKind verifies a template's anchor kind reads back
+// from the API, and reaches the wire on create and update only when set.
+func TestTemplatesService_AnchorKind(t *testing.T) {
+	fixture := loadTemplatesFixture(t, "get.json")
+
+	var receivedBody map[string]any
+	svc := testTemplatesServer(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			receivedBody = decodeRequestBody(t, r)
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+		if r.Method == http.MethodPost {
+			w.WriteHeader(http.StatusCreated)
+		}
+		w.Write(fixture)
+	})
+
+	template, err := svc.Get(context.Background(), 2085958501)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if template.AnchorKind != TemplateAnchorKindDeadline {
+		t.Errorf("expected anchor kind 'deadline', got %q", template.AnchorKind)
+	}
+
+	_, err = svc.Create(context.Background(), &CreateTemplateRequest{Name: "Launch", AnchorKind: TemplateAnchorKindDeadline})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if receivedBody["anchor_kind"] != "deadline" {
+		t.Errorf("expected anchor_kind 'deadline' on create, got %v", receivedBody["anchor_kind"])
+	}
+
+	_, err = svc.Create(context.Background(), &CreateTemplateRequest{Name: "Launch"})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if _, present := receivedBody["anchor_kind"]; present {
+		t.Errorf("expected anchor_kind omitted on create when unset, got %v", receivedBody["anchor_kind"])
+	}
+
+	_, err = svc.Update(context.Background(), 2085958501, &UpdateTemplateRequest{Name: "Launch", AnchorKind: TemplateAnchorKindStart})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if receivedBody["anchor_kind"] != "start" {
+		t.Errorf("expected anchor_kind 'start' on update, got %v", receivedBody["anchor_kind"])
+	}
+
+	_, err = svc.Update(context.Background(), 2085958501, &UpdateTemplateRequest{Name: "Launch"})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if _, present := receivedBody["anchor_kind"]; present {
+		t.Errorf("expected anchor_kind omitted on update when unset, got %v", receivedBody["anchor_kind"])
 	}
 }
 

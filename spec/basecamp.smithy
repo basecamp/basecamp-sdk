@@ -10625,6 +10625,19 @@ enum ProjectConstructionStatus {
     FAILED = "failed"
 }
 
+/// What a template's dates count from. start and deadline are from bc3
+/// app/models/concerns/anchored.rb (`enum :anchor_kind`). moving is read
+/// only: a template reads it while a change of kind is moving its dates
+/// (app/views/api/templates/_template.jbuilder), and Basecamp refuses it
+/// when sent.
+/// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+/// keeps its exact string, and is sent back unchanged.
+enum TemplateAnchorKind {
+    START = "start"
+    DEADLINE = "deadline"
+    MOVING = "moving"
+}
+
 /// Whether an embed's preview has been fetched. Values from bc3
 /// app/models/embed.rb (`enum :status`).
 /// Open: Basecamp can add a value. A value this SDK does not list still decodes,
@@ -11677,6 +11690,11 @@ structure CreateTemplateInput {
   name: String
 
   description: String
+
+  /// What the template's dates count from: start (the default) counts weeks
+  /// from the template's first week, deadline counts them from the week of
+  /// the deadline. Basecamp refuses any other value with a 422.
+  anchor_kind: TemplateAnchorKind
 }
 
 structure CreateTemplateOutput {
@@ -11707,6 +11725,15 @@ structure UpdateTemplateInput {
   name: String
 
   description: String
+
+  /// What the template's dates count from: start or deadline. Changing it
+  /// moves the template's dates by whole weeks: to deadline, so that its
+  /// latest date falls in the deadline week; to start, so that its earliest
+  /// date falls in the first week. The kind and the dates change together
+  /// shortly after the response; until then the template reads moving and
+  /// refuses another change of kind, a project construction and a copy with
+  /// a 422. Basecamp refuses any other value with a 422.
+  anchor_kind: TemplateAnchorKind
 }
 
 structure UpdateTemplateOutput {
@@ -11765,11 +11792,12 @@ structure ProjectConstructionAttributes {
 
   description: String
 
-  /// Date the new project starts on. Template dates are relative to the start
-  /// of the template's first week, and template weeks start on a Sunday, so
-  /// the project's dates are anchored to the Sunday on or before this date.
-  /// Omitted, they are anchored to the week in which the construction is
-  /// processed.
+  /// Date the new project starts on, for a template whose anchor_kind is
+  /// start. Template dates count in weeks from the template's first week, and
+  /// template weeks start on a Sunday, so the project's dates are anchored to
+  /// the Sunday on or before this date. Omitted, they are anchored to the
+  /// week in which the construction is processed. Basecamp refuses it with a
+  /// 422 for a template whose anchor_kind is deadline; send end_date there.
   start_date: ISO8601Date
 
   /// Who can join the new project: invite, employee or team. Basecamp stores this with the construction
@@ -11781,6 +11809,14 @@ structure ProjectConstructionAttributes {
   /// caller can't use timesheets (the account lacks them, or the caller is a
   /// client).
   timesheet_enabled: Boolean
+
+  /// Date of the new project's deadline, for a template whose anchor_kind is
+  /// deadline. It is required there: Basecamp refuses the construction with a
+  /// 422 without it. The template's deadline week lands on the week of this
+  /// date, so the project's earliest dates can fall before today. Basecamp
+  /// refuses it with a 422 for a template whose anchor_kind is start; send
+  /// start_date there.
+  end_date: ISO8601Date
 }
 
 structure CreateProjectFromTemplateOutput {
@@ -13680,6 +13716,12 @@ structure Template {
   url: String
   app_url: String
   dock: DockItemList
+  /// What the template's dates count from: its first week (start) or the
+  /// week of its deadline (deadline). A project built from a deadline
+  /// template needs an end_date. It reads moving while a change of kind is
+  /// moving the template's dates; until that ends the template refuses a
+  /// project construction with a 422.
+  anchor_kind: TemplateAnchorKind
 }
 
 structure ProjectConstruction {

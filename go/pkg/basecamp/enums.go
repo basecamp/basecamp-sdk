@@ -250,3 +250,13 @@ const (
 	RecurrenceFrequencyEveryWeekday    RecurrenceFrequency = generated.RecurrenceFrequencyEveryWeekday
 	RecurrenceFrequencyEveryYear       RecurrenceFrequency = generated.RecurrenceFrequencyEveryYear
 )
+
+// TemplateAnchorKind is what a template's dates count from.
+type TemplateAnchorKind = generated.TemplateAnchorKind
+
+// TemplateAnchorKind values.
+const (
+	TemplateAnchorKindDeadline TemplateAnchorKind = generated.TemplateAnchorKindDeadline
+	TemplateAnchorKindMoving   TemplateAnchorKind = generated.TemplateAnchorKindMoving
+	TemplateAnchorKindStart    TemplateAnchorKind = generated.TemplateAnchorKindStart
+)

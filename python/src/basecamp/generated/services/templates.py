@@ -252,19 +252,27 @@ class TemplatesService(BaseService):
         )
 
     def create(
-        self, *, name: str, description: str | None = None, request_options: RequestOptions | None = None
+        self,
+        *,
+        name: str,
+        description: str | None = None,
+        anchor_kind: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Create a new template.
 
         Args:
             name: The name.
             description: The description.
+            anchor_kind: What the template's dates count from: start (the default) counts weeks from
+                the template's first week, deadline counts them from the week of the deadline.
+                Basecamp refuses any other value with a 422.
         """
         return self._request(
             OperationInfo(service="templates", operation="create", is_mutation=True),
             "POST",
             "/templates.json",
-            json_body=self._compact(name=name, description=description),
+            json_body=self._compact(name=name, description=description, anchor_kind=anchor_kind),
             operation="CreateTemplate",
             request_options=request_options,
         )
@@ -289,6 +297,7 @@ class TemplatesService(BaseService):
         template_id: int,
         name: str | None = None,
         description: str | None = None,
+        anchor_kind: str | None = None,
         request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Update an existing template.
@@ -297,12 +306,18 @@ class TemplatesService(BaseService):
             template_id: The template id.
             name: The name.
             description: The description.
+            anchor_kind: What the template's dates count from: start or deadline. Changing it moves
+                the template's dates by whole weeks: to deadline, so that its latest date falls in
+                the deadline week; to start, so that its earliest date falls in the first week. The
+                kind and the dates change together shortly after the response; until then the
+                template reads moving and refuses another change of kind, a project construction and
+                a copy with a 422. Basecamp refuses any other value with a 422.
         """
         return self._request(
             OperationInfo(service="templates", operation="update", is_mutation=True, resource_id=template_id),
             "PUT",
             f"/templates/{template_id}.json",
-            json_body=self._compact(name=name, description=description),
+            json_body=self._compact(name=name, description=description, anchor_kind=anchor_kind),
             operation="UpdateTemplate",
             request_options=request_options,
         )
@@ -602,19 +617,27 @@ class AsyncTemplatesService(AsyncBaseService):
         )
 
     async def create(
-        self, *, name: str, description: str | None = None, request_options: RequestOptions | None = None
+        self,
+        *,
+        name: str,
+        description: str | None = None,
+        anchor_kind: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Create a new template.
 
         Args:
             name: The name.
             description: The description.
+            anchor_kind: What the template's dates count from: start (the default) counts weeks from
+                the template's first week, deadline counts them from the week of the deadline.
+                Basecamp refuses any other value with a 422.
         """
         return await self._request(
             OperationInfo(service="templates", operation="create", is_mutation=True),
             "POST",
             "/templates.json",
-            json_body=self._compact(name=name, description=description),
+            json_body=self._compact(name=name, description=description, anchor_kind=anchor_kind),
             operation="CreateTemplate",
             request_options=request_options,
         )
@@ -639,6 +662,7 @@ class AsyncTemplatesService(AsyncBaseService):
         template_id: int,
         name: str | None = None,
         description: str | None = None,
+        anchor_kind: str | None = None,
         request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Update an existing template.
@@ -647,12 +671,18 @@ class AsyncTemplatesService(AsyncBaseService):
             template_id: The template id.
             name: The name.
             description: The description.
+            anchor_kind: What the template's dates count from: start or deadline. Changing it moves
+                the template's dates by whole weeks: to deadline, so that its latest date falls in
+                the deadline week; to start, so that its earliest date falls in the first week. The
+                kind and the dates change together shortly after the response; until then the
+                template reads moving and refuses another change of kind, a project construction and
+                a copy with a 422. Basecamp refuses any other value with a 422.
         """
         return await self._request(
             OperationInfo(service="templates", operation="update", is_mutation=True, resource_id=template_id),
             "PUT",
             f"/templates/{template_id}.json",
-            json_body=self._compact(name=name, description=description),
+            json_body=self._compact(name=name, description=description, anchor_kind=anchor_kind),
             operation="UpdateTemplate",
             request_options=request_options,
         )

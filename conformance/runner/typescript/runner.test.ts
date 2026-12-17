@@ -1192,6 +1192,7 @@ async function executeOperation(
           project: {
             name: String(body.name),
             description: typeof body.description === "string" ? body.description : undefined,
+            end_date: typeof body.end_date === "string" ? body.end_date : undefined,
             start_date: typeof body.start_date === "string" ? body.start_date : undefined,
           },
         });

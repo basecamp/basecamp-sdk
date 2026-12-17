@@ -28,6 +28,7 @@ public struct Template: Codable, Sendable {
     public let id: Int
     public let name: String
     public let updatedAt: Date
+    public var anchorKind: TemplateAnchorKind?
     public var appUrl: String?
     public var description: String?
     public var dock: [DockItem]?
@@ -39,6 +40,7 @@ public struct Template: Codable, Sendable {
         id: Int,
         name: String,
         updatedAt: Date,
+        anchorKind: TemplateAnchorKind? = nil,
         appUrl: String? = nil,
         description: String? = nil,
         dock: [DockItem]? = nil,
@@ -49,6 +51,7 @@ public struct Template: Codable, Sendable {
         self.id = id
         self.name = name
         self.updatedAt = updatedAt
+        self.anchorKind = anchorKind
         self.appUrl = appUrl
         self.description = description
         self.dock = dock
@@ -62,6 +65,7 @@ public struct Template: Codable, Sendable {
         self.id = try container.decode(Int.self, forKey: "id")
         self.name = try container.decode(String.self, forKey: "name")
         self.updatedAt = try container.decodeWireInstant(forKey: "updatedAt")
+        self.anchorKind = try container.decodeIfPresent(TemplateAnchorKind.self, forKey: "anchorKind")
         self.appUrl = try container.decodeIfPresent(String.self, forKey: "appUrl")
         self.description = try container.decodeIfPresent(String.self, forKey: "description")
         self.dock = try container.decodeIfPresent([DockItem].self, forKey: "dock")
@@ -75,6 +79,7 @@ public struct Template: Codable, Sendable {
         try container.encode(self.id, forKey: "id")
         try container.encode(self.name, forKey: "name")
         try container.encodeWireInstant(self.updatedAt, forKey: "updatedAt")
+        try container.encodeIfPresent(self.anchorKind, forKey: "anchorKind")
         try container.encodeIfPresent(self.appUrl, forKey: "appUrl")
         try container.encodeIfPresent(self.description, forKey: "description")
         try container.encodeIfPresent(self.dock, forKey: "dock")

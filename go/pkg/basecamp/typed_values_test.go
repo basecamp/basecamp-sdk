@@ -206,6 +206,8 @@ func validOf(enum, v string) (bool, bool) {
 		return RecordingType(v).Valid(), true
 	case "RecurrenceFrequency":
 		return RecurrenceFrequency(v).Valid(), true
+	case "TemplateAnchorKind":
+		return TemplateAnchorKind(v).Valid(), true
 	}
 	return false, false
 }

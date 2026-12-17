@@ -537,6 +537,7 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
             let request = CreateProjectFromTemplateRequestContent {
                 project: ProjectConstructionAttributes {
                     description: optional_string_param(body, "description"),
+                    end_date: date_param(body, "end_date")?,
                     start_date: date_param(body, "start_date")?,
                     ..ProjectConstructionAttributes::new(string_param(body, "name"))
                 },

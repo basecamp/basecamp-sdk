@@ -23,5 +23,6 @@ data class Template(
     val description: String? = null,
     val url: String? = null,
     @SerialName("app_url") val appUrl: String? = null,
-    val dock: List<DockItem>? = null
+    val dock: List<DockItem>? = null,
+    @SerialName("anchor_kind") val anchorKind: TemplateAnchorKind? = null
 )

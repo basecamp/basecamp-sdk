@@ -1,6 +1,8 @@
 package com.basecamp.sdk
 
+import com.basecamp.sdk.generated.models.TemplateAnchorKind
 import com.basecamp.sdk.generated.services.CreateProjectFromTemplateBody
+import com.basecamp.sdk.generated.services.CreateTemplateBody
 import com.basecamp.sdk.generated.services.CreateTemplateLibraryCopyBody
 import com.basecamp.sdk.generated.templates
 import io.ktor.client.engine.mock.*
@@ -65,6 +67,63 @@ class TemplatesServiceTest {
         val project = bodyJson["project"]!!.jsonObject
         assertEquals("New Project", project["name"]!!.jsonPrimitive.content)
         assertEquals("From template", project["description"]!!.jsonPrimitive.content)
+
+        client.close()
+    }
+
+    @Test
+    fun createProjectSendsEndDateUnderProjectEnvelope() = runTest {
+        var capturedBody: String? = null
+
+        val client = mockClient { request ->
+            capturedBody = request.body.toByteArray().decodeToString()
+
+            respond(
+                content = """{"id": 598194964, "status": "pending"}""",
+                status = HttpStatusCode.Created,
+                headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
+            )
+        }
+
+        val account = client.forAccount("12345")
+        account.templates.createProject(
+            templateId = 2085958507,
+            body = CreateProjectFromTemplateBody(
+                project = buildJsonObject {
+                    put("name", "Marketing Campaign")
+                    put("end_date", "2026-11-20")
+                },
+            ),
+        )
+
+        val project = json.parseToJsonElement(capturedBody!!).jsonObject["project"]!!.jsonObject
+        assertEquals("2026-11-20", project["end_date"]!!.jsonPrimitive.content)
+        assertFalse(project.containsKey("start_date"))
+
+        client.close()
+    }
+
+    @Test
+    fun anchorKindReadsBackAndIsSentOnlyWhenSet() = runTest {
+        var capturedBody: String? = null
+
+        val client = mockClient { request ->
+            capturedBody = request.body.toByteArray().decodeToString()
+
+            respond(
+                content = """{"id": 2085958501, "name": "Launch", "created_at": "2022-10-28T08:23:58.169Z", "updated_at": "2022-11-22T17:56:27.363Z", "anchor_kind": "deadline"}""",
+                status = HttpStatusCode.Created,
+                headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
+            )
+        }
+
+        val account = client.forAccount("12345")
+        val template = account.templates.create(CreateTemplateBody(name = "Launch", anchorKind = TemplateAnchorKind.DEADLINE))
+        assertEquals(TemplateAnchorKind.DEADLINE, template.anchorKind)
+        assertEquals("deadline", json.parseToJsonElement(capturedBody!!).jsonObject["anchor_kind"]!!.jsonPrimitive.content)
+
+        account.templates.create(CreateTemplateBody(name = "Launch"))
+        assertFalse(json.parseToJsonElement(capturedBody!!).jsonObject.containsKey("anchor_kind"))
 
         client.close()
     }

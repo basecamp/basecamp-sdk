@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # Auto-generated from OpenAPI spec. Do not edit manually.
-# Generated: 2026-12-17T04:09:26Z
+# Generated: 2026-12-18T16:42:33Z
 
 require "json"
 require "time"
@@ -439,6 +439,21 @@ module Basecamp
         EVERY_YEAR,
         CUSTOM_WEEK,
         CUSTOM_MONTH,
+      ].freeze
+    end
+
+    # TemplateAnchorKind: open enum (SPEC.md §10, Open Enums). Values are plain Strings;
+    # a model keeps one BC3 added after this SDK was built exactly as sent.
+    module TemplateAnchorKind
+      START = "start"
+      DEADLINE = "deadline"
+      MOVING = "moving"
+
+      # Every value this SDK knows, in spec order.
+      ALL = [
+        START,
+        DEADLINE,
+        MOVING,
       ].freeze
     end
 
@@ -5234,9 +5249,11 @@ module Basecamp
       include TypeHelpers
       # @!attribute [rw] admissions
       #   @return [String, nil] one of Basecamp::Types::AdmissionsPolicy::ALL, or a value BC3 added since (open enum: kept as sent)
+      # @!attribute [rw] end_date
+      #   @return [String, nil] calendar date as sent, YYYY-MM-DD (format: date)
       # @!attribute [rw] start_date
       #   @return [String, nil] calendar date as sent, YYYY-MM-DD (format: date)
-      attr_accessor :name, :admissions, :description, :start_date, :timesheet_enabled
+      attr_accessor :name, :admissions, :description, :end_date, :start_date, :timesheet_enabled
 
       # @return [Array<Symbol>]
       def self.required_fields
@@ -5247,6 +5264,7 @@ module Basecamp
         @name = data["name"]
         @admissions = data["admissions"]
         @description = data["description"]
+        @end_date = data["end_date"]
         @start_date = data["start_date"]
         @timesheet_enabled = parse_boolean(data["timesheet_enabled"])
       end
@@ -5256,6 +5274,7 @@ module Basecamp
           "name" => @name,
           "admissions" => @admissions,
           "description" => @description,
+          "end_date" => @end_date,
           "start_date" => @start_date,
           "timesheet_enabled" => @timesheet_enabled,
         }.compact
@@ -6733,9 +6752,11 @@ module Basecamp
       #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
       # @!attribute [rw] updated_at
       #   @return [Time] instant (format: date-time, RFC 3339 on the wire)
+      # @!attribute [rw] anchor_kind
+      #   @return [String, nil] one of Basecamp::Types::TemplateAnchorKind::ALL, or a value BC3 added since (open enum: kept as sent)
       # @!attribute [rw] status
       #   @return [String, nil] one of Basecamp::Types::ProjectStatus::ALL, or a value BC3 added since (open enum: kept as sent)
-      attr_accessor :created_at, :id, :name, :updated_at, :app_url, :description, :dock, :status, :url
+      attr_accessor :created_at, :id, :name, :updated_at, :anchor_kind, :app_url, :description, :dock, :status, :url
 
       # @return [Array<Symbol>]
       def self.required_fields
@@ -6747,6 +6768,7 @@ module Basecamp
         @id = parse_integer(data["id"])
         @name = data["name"]
         @updated_at = parse_datetime(data["updated_at"])
+        @anchor_kind = data["anchor_kind"]
         @app_url = data["app_url"]
         @description = data["description"]
         @dock = parse_array(data["dock"], "DockItem")
@@ -6760,6 +6782,7 @@ module Basecamp
           "id" => @id,
           "name" => @name,
           "updated_at" => @updated_at,
+          "anchor_kind" => @anchor_kind,
           "app_url" => @app_url,
           "description" => @description,
           "dock" => @dock,

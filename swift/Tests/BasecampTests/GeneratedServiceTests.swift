@@ -125,6 +125,41 @@ final class GeneratedServiceTests: XCTestCase {
         XCTAssertNil(bareProject["start_date"], "start_date must be omitted, not null, when unset")
     }
 
+    func testCreateProjectFromTemplateSendsEndDateUnderProjectEnvelope() async throws {
+        let responseData = try JSONSerialization.data(withJSONObject: ["id": 598194964, "status": "pending"])
+        let transport = MockTransport(statusCode: 201, data: responseData)
+        let account = makeTestAccountClient(transport: transport)
+
+        let req = CreateProjectFromTemplateRequest(
+            project: ProjectConstructionAttributes(name: "Marketing Campaign", endDate: "2026-11-20")
+        )
+        _ = try await account.templates.createProject(templateId: 2085958507, req: req)
+
+        let sentJSON = try JSONSerialization.jsonObject(with: transport.lastRequest!.request.httpBody!) as! [String: Any]
+        let project = sentJSON["project"] as! [String: Any]
+        XCTAssertEqual(project["end_date"] as? String, "2026-11-20")
+        XCTAssertNil(project["start_date"], "start_date must be omitted when only the end date is given")
+    }
+
+    func testTemplateAnchorKindReadsBackAndIsSentOnlyWhenSet() async throws {
+        let responseJSON: [String: Any] = [
+            "id": 2085958501, "name": "Launch", "anchor_kind": "deadline",
+            "created_at": "2022-10-28T08:23:58.169Z", "updated_at": "2022-11-22T17:56:27.363Z",
+        ]
+        let responseData = try JSONSerialization.data(withJSONObject: responseJSON)
+        let transport = MockTransport(statusCode: 201, data: responseData)
+        let account = makeTestAccountClient(transport: transport)
+
+        let template = try await account.templates.create(req: CreateTemplateRequest(anchorKind: .deadline, name: "Launch"))
+        XCTAssertEqual(template.anchorKind, .deadline)
+        let sentJSON = try JSONSerialization.jsonObject(with: transport.lastRequest!.request.httpBody!) as! [String: Any]
+        XCTAssertEqual(sentJSON["anchor_kind"] as? String, "deadline")
+
+        _ = try await account.templates.create(req: CreateTemplateRequest(name: "Launch"))
+        let bareJSON = try JSONSerialization.jsonObject(with: transport.lastRequest!.request.httpBody!) as! [String: Any]
+        XCTAssertNil(bareJSON["anchor_kind"], "anchor_kind must be omitted, not null, when unset")
+    }
+
     // MARK: - requestVoid path (DELETE)
 
     func testListRecentProjectsDecodesBookmarkedOnlyProjection() async throws {

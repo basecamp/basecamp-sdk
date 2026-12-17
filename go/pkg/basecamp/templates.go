@@ -33,9 +33,15 @@ type Template struct {
 	UpdatedAt   time.Time     `json:"updated_at"`
 	Name        string        `json:"name"`
 	Description string        `json:"description"`
-	URL         string        `json:"url,omitempty"`
-	AppURL      string        `json:"app_url,omitempty"`
-	Dock        []DockItem    `json:"dock,omitzero"`
+	// AnchorKind is what the template's dates count from: its first week
+	// ("start") or the week of its deadline ("deadline"). A project built from
+	// a deadline template needs CreateProjectOptions.EndDate. It reads "moving"
+	// while a change of kind is moving the template's dates; until that ends
+	// Basecamp refuses a project construction with a 422.
+	AnchorKind TemplateAnchorKind `json:"anchor_kind,omitempty"`
+	URL        string             `json:"url,omitempty"`
+	AppURL     string             `json:"app_url,omitempty"`
+	Dock       []DockItem         `json:"dock,omitzero"`
 }
 
 // ProjectConstruction represents the status of a project being created from a template.
@@ -48,10 +54,17 @@ type ProjectConstruction struct {
 
 // CreateProjectOptions specifies optional parameters for creating a project from a template.
 type CreateProjectOptions struct {
-	// StartDate is the date the new project starts on (ISO 8601, e.g. "2026-09-01").
-	// Template dates are anchored to the Sunday on or before it. Empty anchors them
-	// to the week in which the asynchronous construction is processed.
+	// StartDate is the date the new project starts on (ISO 8601, e.g.
+	// "2026-09-01"), for a template whose AnchorKind is "start". Template dates
+	// are anchored to the Sunday on or before it. Empty anchors them to the week
+	// in which the asynchronous construction is processed. Basecamp refuses it
+	// with a 422 for a template whose AnchorKind is "deadline"; set EndDate there.
 	StartDate string
+	// EndDate is the new project's deadline (ISO 8601), for a template whose
+	// AnchorKind is "deadline". It is required there: Basecamp refuses the
+	// construction with a 422 without it, and refuses it for a template whose
+	// AnchorKind is "start".
+	EndDate string
 	// Admissions sets who can join the new project ("invite", "employee" or
 	// "team"). Empty keeps Basecamp's default. Basecamp applies it when it
 	// builds the project, so an unknown value fails the construction rather
@@ -155,6 +168,9 @@ type CreateTemplateRequest struct {
 	Name string `json:"name"`
 	// Description is an optional template description.
 	Description string `json:"description,omitempty"`
+	// AnchorKind is what the template's dates count from ("start" or
+	// "deadline"). Empty keeps Basecamp's default, "start".
+	AnchorKind TemplateAnchorKind `json:"anchor_kind,omitempty"`
 }
 
 // UpdateTemplateRequest specifies the parameters for updating a template.
@@ -163,6 +179,11 @@ type UpdateTemplateRequest struct {
 	Name string `json:"name"`
 	// Description is an optional template description.
 	Description string `json:"description,omitempty"`
+	// AnchorKind is what the template's dates count from ("start" or
+	// "deadline"). Empty leaves it as it is. Changing it moves the template's
+	// dates by whole weeks, shortly after the response; until then the
+	// template reads "moving" and refuses another change of kind.
+	AnchorKind TemplateAnchorKind `json:"anchor_kind,omitempty"`
 }
 
 // CreateProjectFromTemplateRequest specifies the parameters for creating a project from a template.
@@ -383,6 +404,7 @@ func (s *TemplatesService) Create(ctx context.Context, req *CreateTemplateReques
 	body := generated.CreateTemplateJSONRequestBody{
 		Name:        req.Name,
 		Description: omitzero(req.Description),
+		AnchorKind:  omitzero(req.AnchorKind),
 	}
 
 	resp, err := s.client.parent.gen.CreateTemplateWithResponse(ctx, s.client.accountID, body)
@@ -429,6 +451,7 @@ func (s *TemplatesService) Update(ctx context.Context, templateID int64, req *Up
 	if req.Description != "" {
 		body.Description = &req.Description
 	}
+	body.AnchorKind = omitzero(req.AnchorKind)
 
 	resp, err := s.client.parent.gen.UpdateTemplateWithResponse(ctx, s.client.accountID, templateID, body)
 	if err != nil {
@@ -503,6 +526,9 @@ func (s *TemplatesService) CreateProject(ctx context.Context, templateID int64, 
 		},
 	}
 	if len(opts) > 0 && opts[0] != nil {
+		if body.Project.EndDate, err = optionalRequestDate("end_date", opts[0].EndDate); err != nil {
+			return nil, err
+		}
 		if body.Project.StartDate, err = optionalRequestDate("start_date", opts[0].StartDate); err != nil {
 			return nil, err
 		}
@@ -855,6 +881,7 @@ func templateFromGenerated(gt generated.Template) Template {
 		UpdatedAt:   gt.UpdatedAt,
 		Name:        gt.Name,
 		Description: deref(gt.Description),
+		AnchorKind:  deref(gt.AnchorKind),
 		URL:         deref(gt.Url),
 		AppURL:      deref(gt.AppUrl),
 	}

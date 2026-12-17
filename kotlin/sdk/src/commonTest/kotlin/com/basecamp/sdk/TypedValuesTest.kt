@@ -15,6 +15,7 @@ import com.basecamp.sdk.generated.models.Recording
 import com.basecamp.sdk.generated.models.RecordingStatus
 import com.basecamp.sdk.generated.models.RecordingType
 import com.basecamp.sdk.generated.models.RecurrenceFrequency
+import com.basecamp.sdk.generated.models.TemplateAnchorKind
 import com.basecamp.sdk.generated.models.RecurrenceSchedule
 import com.basecamp.sdk.generated.projects
 import com.basecamp.sdk.generated.services.CreateProjectBody
@@ -155,6 +156,7 @@ class TypedValuesTest {
         check("DevicePlatform", DevicePlatform.serializer(), DevicePlatform.entries) { it.value }
         check("FirstWeekDay", FirstWeekDay.serializer(), FirstWeekDay.entries) { it.value }
         check("RecurrenceFrequency", RecurrenceFrequency.serializer(), RecurrenceFrequency.entries) { it.value }
+        check("TemplateAnchorKind", TemplateAnchorKind.serializer(), TemplateAnchorKind.entries) { it.value }
         assertEquals(65, RecordingType.entries.size)
         assertTrue(RecordingType.entries.all { it.isKnown })
     }

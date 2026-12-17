@@ -6,6 +6,7 @@ import com.basecamp.sdk.generated.models.DevicePlatform
 import com.basecamp.sdk.generated.models.FirstWeekDay
 import com.basecamp.sdk.generated.models.GoogleDocumentType
 import com.basecamp.sdk.generated.models.ProjectPurpose
+import com.basecamp.sdk.generated.models.TemplateAnchorKind
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 
@@ -1763,13 +1764,15 @@ data class ListTemplatesPageOptions(
 /** Request body for CreateTemplate. */
 data class CreateTemplateBody(
     val name: String,
-    val description: String? = null
+    val description: String? = null,
+    val anchorKind: TemplateAnchorKind? = null
 )
 
 /** Request body for UpdateTemplate. */
 data class UpdateTemplateBody(
     val name: String? = null,
-    val description: String? = null
+    val description: String? = null,
+    val anchorKind: TemplateAnchorKind? = null
 )
 
 /** Request body for CreateProjectFromTemplate. */

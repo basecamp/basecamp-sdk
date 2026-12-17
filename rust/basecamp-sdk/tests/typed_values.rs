@@ -13,7 +13,7 @@ use basecamp_sdk::generated::types::{
     AdmissionsPolicy, CreateProjectRequestContent, DevicePlatform, EmbedStatus, FilingStatus,
     FirstWeekDay, GoogleDocumentType, NotificationSettingsState, ProjectConstructionStatus,
     ProjectPurpose, ProjectStatus, RecordingStatus, RecordingType, RecurrenceFrequency,
-    RecurrenceSchedule,
+    RecurrenceSchedule, TemplateAnchorKind,
 };
 use basecamp_sdk::types::{Date, DateTime, FlexibleTime};
 use serde_json::{Value, json};
@@ -97,6 +97,7 @@ fn every_declared_enum_value_decodes_as_its_own_known_variant() {
         RecordingStatus,
         RecordingType,
         RecurrenceFrequency,
+        TemplateAnchorKind,
     );
     // Every enum schema in the document is covered: one added to the spec without a line
     // here fails rather than going unchecked.

@@ -876,8 +876,8 @@ def _summarize_card_table(card_table: dict[str, Any]) -> dict[str, Any]:
 
 def _compact_project_attributes(body: dict[str, Any]) -> dict[str, Any]:
     """Nest the fixture's flat attributes under the project envelope, dropping the
-    ones the case did not set so an omitted start_date stays off the wire."""
-    return {key: body[key] for key in ("name", "description", "start_date") if key in body}
+    ones the case did not set so an omitted date stays off the wire."""
+    return {key: body[key] for key in ("name", "description", "end_date", "start_date") if key in body}
 
 
 def _summarize_project_construction(construction: dict[str, Any]) -> dict[str, Any]:

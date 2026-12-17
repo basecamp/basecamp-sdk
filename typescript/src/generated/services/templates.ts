@@ -99,6 +99,10 @@ export interface CreateTemplateRequest {
   name: string;
   /** Rich text description (HTML) */
   description?: string;
+  /** What the template's dates count from: start (the default) counts weeks
+from the template's first week, deadline counts them from the week of
+the deadline. Basecamp refuses any other value with a 422. */
+  anchorKind?: components["schemas"]["TemplateAnchorKind"];
 }
 
 /**
@@ -109,6 +113,14 @@ export interface UpdateTemplateRequest {
   name?: string;
   /** Rich text description (HTML) */
   description?: string;
+  /** What the template's dates count from: start or deadline. Changing it
+moves the template's dates by whole weeks: to deadline, so that its
+latest date falls in the deadline week; to start, so that its earliest
+date falls in the first week. The kind and the dates change together
+shortly after the response; until then the template reads moving and
+refuses another change of kind, a project construction and a copy with
+a 422. Basecamp refuses any other value with a 422. */
+  anchorKind?: components["schemas"]["TemplateAnchorKind"];
 }
 
 /**
@@ -507,6 +519,7 @@ export class TemplatesService extends BaseService {
           body: {
             name: req.name,
             description: req.description,
+            anchor_kind: req.anchorKind,
           },
         })
       , requestOptions
@@ -578,6 +591,7 @@ export class TemplatesService extends BaseService {
           body: {
             name: req.name,
             description: req.description,
+            anchor_kind: req.anchorKind,
           },
         })
       , requestOptions

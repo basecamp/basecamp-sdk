@@ -1460,7 +1460,10 @@ func executeOperation(ctx context.Context, account *basecamp.AccountClient, tc T
 		construction, err := account.Templates().CreateProject(ctx, templateID,
 			getStringParam(tc.RequestBody, "name"),
 			getStringParam(tc.RequestBody, "description"),
-			&basecamp.CreateProjectOptions{StartDate: getStringParam(tc.RequestBody, "start_date")})
+			&basecamp.CreateProjectOptions{
+				EndDate:   getStringParam(tc.RequestBody, "end_date"),
+				StartDate: getStringParam(tc.RequestBody, "start_date"),
+			})
 		if err != nil {
 			return operationResult{err: err}
 		}

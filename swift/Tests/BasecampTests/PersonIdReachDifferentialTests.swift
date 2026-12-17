@@ -273,6 +273,7 @@ final class PersonIdReachDifferentialTests: XCTestCase {
         ("Subscription", Basecamp.Subscription.self),
         ("Subtask", Basecamp.Subtask.self),
         ("Template", Basecamp.Template.self),
+        ("TemplateAnchorKind", Basecamp.TemplateAnchorKind.self),
         ("TemplateLibraryCardTables", Basecamp.TemplateLibraryCardTables.self),
         ("TemplateLibraryConfirmationPerson", Basecamp.TemplateLibraryConfirmationPerson.self),
         ("TemplateLibraryCopy", Basecamp.TemplateLibraryCopy.self),

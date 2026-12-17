@@ -880,4 +880,5 @@ export {
   RecordingStatus,
   RecordingType,
   RecurrenceFrequency,
+  TemplateAnchorKind,
 } from "./generated/enums.js";

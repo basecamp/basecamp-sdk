@@ -2068,11 +2068,16 @@
               "description": {
                 "type": "string"
               },
+              "end_date": {
+                "description": "Date of the new project's deadline, for a template whose anchor_kind is\ndeadline. It is required there: Basecamp refuses the construction with a\n422 without it. The template's deadline week lands on the week of this\ndate, so the project's earliest dates can fall before today. Basecamp\nrefuses it with a 422 for a template whose anchor_kind is start; send\nstart_date there.",
+                "format": "date",
+                "type": "string"
+              },
               "name": {
                 "type": "string"
               },
               "start_date": {
-                "description": "Date the new project starts on. Template dates are relative to the start\nof the template's first week, and template weeks start on a Sunday, so\nthe project's dates are anchored to the Sunday on or before this date.\nOmitted, they are anchored to the week in which the construction is\nprocessed.",
+                "description": "Date the new project starts on, for a template whose anchor_kind is\nstart. Template dates count in weeks from the template's first week, and\ntemplate weeks start on a Sunday, so the project's dates are anchored to\nthe Sunday on or before this date. Omitted, they are anchored to the\nweek in which the construction is processed. Basecamp refuses it with a\n422 for a template whose anchor_kind is deadline; send end_date there.",
                 "format": "date",
                 "type": "string"
               },
@@ -2570,6 +2575,16 @@
       ],
       "body": {
         "properties": {
+          "anchor_kind": {
+            "description": "What the template's dates count from: start (the default) counts weeks\nfrom the template's first week, deadline counts them from the week of\nthe deadline. Basecamp refuses any other value with a 422.",
+            "enum": [
+              "start",
+              "deadline",
+              "moving"
+            ],
+            "type": "string",
+            "x-basecamp-open-enum": true
+          },
           "description": {
             "type": "string"
           },
@@ -17374,6 +17389,16 @@
       ],
       "body": {
         "properties": {
+          "anchor_kind": {
+            "description": "What the template's dates count from: start or deadline. Changing it\nmoves the template's dates by whole weeks: to deadline, so that its\nlatest date falls in the deadline week; to start, so that its earliest\ndate falls in the first week. The kind and the dates change together\nshortly after the response; until then the template reads moving and\nrefuses another change of kind, a project construction and a copy with\na 422. Basecamp refuses any other value with a 422.",
+            "enum": [
+              "start",
+              "deadline",
+              "moving"
+            ],
+            "type": "string",
+            "x-basecamp-open-enum": true
+          },
           "description": {
             "type": "string"
           },

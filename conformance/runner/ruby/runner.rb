@@ -783,7 +783,7 @@ class OperationMapper
       summarize_project_construction(
         @account.templates.create_project(
           template_id: path_params["templateId"],
-          project: body.slice("name", "description", "start_date")
+          project: body.slice("name", "description", "end_date", "start_date")
         )
       )
     when "GetTemplateLibraryCopy"

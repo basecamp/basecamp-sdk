@@ -435,6 +435,7 @@ class TemplatesService(client: AccountClient) : BaseService(client), TemplatesAp
             httpPost("/templates.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("name", kotlinx.serialization.json.JsonPrimitive(body.name))
                 body.description?.let { put("description", kotlinx.serialization.json.JsonPrimitive(it)) }
+                body.anchorKind?.let { put("anchor_kind", kotlinx.serialization.json.JsonPrimitive(it.value)) }
             }), operationName = info.operation)
         }) { body ->
             json.decodeFromString<Template>(body)
@@ -481,6 +482,7 @@ class TemplatesService(client: AccountClient) : BaseService(client), TemplatesAp
             httpPut("/templates/${templateId}.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 body.name?.let { put("name", kotlinx.serialization.json.JsonPrimitive(it)) }
                 body.description?.let { put("description", kotlinx.serialization.json.JsonPrimitive(it)) }
+                body.anchorKind?.let { put("anchor_kind", kotlinx.serialization.json.JsonPrimitive(it.value)) }
             }), operationName = info.operation)
         }) { body ->
             json.decodeFromString<Template>(body)

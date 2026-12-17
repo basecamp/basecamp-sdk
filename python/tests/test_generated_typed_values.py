@@ -44,7 +44,7 @@ def make_account():
     return client, client.for_account("12345")
 
 
-def test_the_spec_declares_the_thirteen_open_enums():
+def test_the_spec_declares_the_fourteen_open_enums():
     assert sorted(ENUMS) == [
         "AdmissionsPolicy",
         "DevicePlatform",
@@ -59,6 +59,7 @@ def test_the_spec_declares_the_thirteen_open_enums():
         "RecordingStatus",
         "RecordingType",
         "RecurrenceFrequency",
+        "TemplateAnchorKind",
     ]
     assert len(ENUMS["RecordingType"]["enum"]) == 65
 

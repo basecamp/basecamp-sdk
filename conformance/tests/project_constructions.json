@@ -38,8 +38,44 @@
     "tags": ["templates", "project-construction", "write"]
   },
   {
+    "name": "project construction sends end_date under the project envelope",
+    "description": "Verifies that constructing a project from a template carries `end_date` on the wire under `project`, the ISO 8601 date of the project's deadline. A template whose anchor_kind is deadline needs it and refuses `start_date`, so `start_date` stays off the wire when only `end_date` is given.",
+    "operation": "CreateProjectFromTemplate",
+    "method": "POST",
+    "path": "/templates/{templateId}/project_constructions.json",
+    "pathParams": { "templateId": 2085958507 },
+    "requestBody": {
+      "name": "Marketing Campaign",
+      "end_date": "2026-11-20"
+    },
+    "mockResponses": [
+      {
+        "status": 201,
+        "headers": { "Content-Type": "application/json" },
+        "body": {
+          "id": 598194964,
+          "status": "pending",
+          "url": "https://3.basecampapi.com/999/templates/2085958507/project_constructions/598194964.json"
+        }
+      }
+    ],
+    "assertions": [
+      { "type": "noError" },
+      { "type": "requestCount", "expected": 1 },
+      { "type": "requestMethod", "expected": "POST" },
+      { "type": "requestPath", "expected": "/999/templates/2085958507/project_constructions.json" },
+      { "type": "requestBody", "path": "project.name", "expected": "Marketing Campaign" },
+      { "type": "requestBody", "path": "project.end_date", "expected": "2026-11-20" },
+      { "type": "requestBodyAbsent", "path": "project.start_date" },
+      { "type": "requestBodyAbsent", "path": "end_date" },
+      { "type": "responseBody", "path": "id", "expected": 598194964 },
+      { "type": "responseBody", "path": "status", "expected": "pending" }
+    ],
+    "tags": ["templates", "project-construction", "write"]
+  },
+  {
     "name": "project construction omits start_date when none is given",
-    "description": "Verifies that a construction without a start date leaves `start_date` off the wire entirely rather than sending null or an empty string, so the server anchors the template's dates to the week of construction.",
+    "description": "Verifies that a construction without a date leaves `start_date` and `end_date` off the wire entirely rather than sending null or an empty string, so the server anchors the template's dates to the week of construction.",
     "operation": "CreateProjectFromTemplate",
     "method": "POST",
     "path": "/templates/{templateId}/project_constructions.json",
@@ -63,6 +99,7 @@
       { "type": "requestCount", "expected": 1 },
       { "type": "requestBody", "path": "project.name", "expected": "Marketing Campaign" },
       { "type": "requestBodyAbsent", "path": "project.start_date" },
+      { "type": "requestBodyAbsent", "path": "project.end_date" },
       { "type": "requestBodyAbsent", "path": "project.description" },
       { "type": "responseBody", "path": "id", "expected": 598194963 }
     ],

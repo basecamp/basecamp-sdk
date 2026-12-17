@@ -2739,6 +2739,11 @@ pub struct CreateTemplateRequestContent {
     /// `description`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
+    /// What the template's dates count from: start (the default) counts weeks
+    /// from the template's first week, deadline counts them from the week of
+    /// the deadline. Basecamp refuses any other value with a 422.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub anchor_kind: Option<TemplateAnchorKind>,
 }
 
 impl CreateTemplateRequestContent {
@@ -2749,6 +2754,7 @@ impl CreateTemplateRequestContent {
         Self {
             name: name.into(),
             description: None,
+            anchor_kind: None,
         }
     }
 }
@@ -7246,11 +7252,12 @@ pub struct ProjectConstructionAttributes {
     /// `description`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
-    /// Date the new project starts on. Template dates are relative to the start
-    /// of the template's first week, and template weeks start on a Sunday, so
-    /// the project's dates are anchored to the Sunday on or before this date.
-    /// Omitted, they are anchored to the week in which the construction is
-    /// processed.
+    /// Date the new project starts on, for a template whose anchor_kind is
+    /// start. Template dates count in weeks from the template's first week, and
+    /// template weeks start on a Sunday, so the project's dates are anchored to
+    /// the Sunday on or before this date. Omitted, they are anchored to the
+    /// week in which the construction is processed. Basecamp refuses it with a
+    /// 422 for a template whose anchor_kind is deadline; send end_date there.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub start_date: Option<Date>,
     /// Who can join the new project: invite, employee or team. Basecamp stores this with the construction
@@ -7263,6 +7270,14 @@ pub struct ProjectConstructionAttributes {
     /// client).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub timesheet_enabled: Option<bool>,
+    /// Date of the new project's deadline, for a template whose anchor_kind is
+    /// deadline. It is required there: Basecamp refuses the construction with a
+    /// 422 without it. The template's deadline week lands on the week of this
+    /// date, so the project's earliest dates can fall before today. Basecamp
+    /// refuses it with a 422 for a template whose anchor_kind is start; send
+    /// start_date there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub end_date: Option<Date>,
 }
 
 impl ProjectConstructionAttributes {
@@ -7276,6 +7291,7 @@ impl ProjectConstructionAttributes {
             start_date: None,
             admissions: None,
             timesheet_enabled: None,
+            end_date: None,
         }
     }
 }
@@ -10098,6 +10114,100 @@ pub struct Template {
     /// `dock`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dock: Option<Vec<DockItem>>,
+    /// What the template's dates count from: its first week (start) or the
+    /// week of its deadline (deadline). A project built from a deadline
+    /// template needs an end_date. It reads moving while a change of kind is
+    /// moving the template's dates; until that ends the template refuses a
+    /// project construction with a 422.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub anchor_kind: Option<TemplateAnchorKind>,
+}
+
+/// What a template's dates count from. start and deadline are from bc3
+/// app/models/concerns/anchored.rb (`enum :anchor_kind`). moving is read
+/// only: a template reads it while a change of kind is moving its dates
+/// (app/views/api/templates/_template.jbuilder), and Basecamp refuses it
+/// when sent.
+/// Open: Basecamp can add a value. A value this SDK does not list still decodes,
+/// keeps its exact string, and is sent back unchanged.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum TemplateAnchorKind {
+    /// `start`.
+    Start,
+    /// `deadline`.
+    Deadline,
+    /// `moving`.
+    Moving,
+    /// A value this SDK does not know, kept as the API sent it so a read-modify-write
+    /// round-trips it.
+    Unknown(String),
+}
+
+impl TemplateAnchorKind {
+    /// The value as the API spells it.
+    pub fn as_str(&self) -> &str {
+        match self {
+            TemplateAnchorKind::Start => "start",
+            TemplateAnchorKind::Deadline => "deadline",
+            TemplateAnchorKind::Moving => "moving",
+            TemplateAnchorKind::Unknown(value) => value,
+        }
+    }
+
+    /// Whether this is a value the SDK knows: false only for `Unknown`. Every declared
+    /// value decodes, and converts, to its own variant, so an `Unknown` holding a declared
+    /// spelling arises only by building one by hand.
+    pub fn is_known(&self) -> bool {
+        !matches!(self, TemplateAnchorKind::Unknown(_))
+    }
+}
+
+impl From<&str> for TemplateAnchorKind {
+    fn from(value: &str) -> Self {
+        match value {
+            "start" => TemplateAnchorKind::Start,
+            "deadline" => TemplateAnchorKind::Deadline,
+            "moving" => TemplateAnchorKind::Moving,
+            other => TemplateAnchorKind::Unknown(other.to_string()),
+        }
+    }
+}
+
+impl From<String> for TemplateAnchorKind {
+    fn from(value: String) -> Self {
+        match value.as_str() {
+            "start" => TemplateAnchorKind::Start,
+            "deadline" => TemplateAnchorKind::Deadline,
+            "moving" => TemplateAnchorKind::Moving,
+            _ => TemplateAnchorKind::Unknown(value),
+        }
+    }
+}
+
+impl Default for TemplateAnchorKind {
+    /// The empty, unknown value (`""`), not any value the API declares.
+    fn default() -> Self {
+        Self::Unknown(String::new())
+    }
+}
+
+impl std::fmt::Display for TemplateAnchorKind {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl Serialize for TemplateAnchorKind {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.as_str())
+    }
+}
+
+impl<'de> Deserialize<'de> for TemplateAnchorKind {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        Ok(Self::from(String::deserialize(deserializer)?))
+    }
 }
 
 /// The `TemplateLibraryCardTables` shape of the Basecamp API.
@@ -12085,6 +12195,15 @@ pub struct UpdateTemplateRequestContent {
     /// `description`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
+    /// What the template's dates count from: start or deadline. Changing it
+    /// moves the template's dates by whole weeks: to deadline, so that its
+    /// latest date falls in the deadline week; to start, so that its earliest
+    /// date falls in the first week. The kind and the dates change together
+    /// shortly after the response; until then the template reads moving and
+    /// refuses another change of kind, a project construction and a copy with
+    /// a 422. Basecamp refuses any other value with a 422.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub anchor_kind: Option<TemplateAnchorKind>,
 }
 
 /// `UpdateTemplateResponseContent`.

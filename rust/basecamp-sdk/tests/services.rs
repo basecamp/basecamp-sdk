@@ -2012,6 +2012,62 @@ async fn templates_create_library_card_table_reaches_the_wire() {
     assert!(card_table.position.is_none());
 }
 
+// bc3's Template::ProjectConstruction needs end_date for a template whose
+// anchor_kind is deadline, and refuses start_date there.
+#[tokio::test]
+async fn templates_create_project_sends_end_date_under_the_project_envelope() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/999/templates/2085958507/project_constructions.json"))
+        .and(body_json(serde_json::json!({
+            "project": {"name": "Marketing Campaign", "end_date": "2026-11-20"}
+        })))
+        .respond_with(ResponseTemplate::new(201).set_body_json(serde_json::json!({
+            "id": 598_194_964, "status": "pending"
+        })))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let request: basecamp_sdk::models::CreateProjectFromTemplateRequestContent =
+        serde_json::from_value(serde_json::json!({
+            "project": {"name": "Marketing Campaign", "end_date": "2026-11-20"}
+        }))
+        .unwrap();
+    let construction = account(&server)
+        .templates()
+        .create_project(2_085_958_507, &request)
+        .await
+        .unwrap();
+    assert_eq!(construction.id, 598_194_964);
+}
+
+#[tokio::test]
+async fn templates_create_sends_and_reads_anchor_kind() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/999/templates.json"))
+        .and(body_json(
+            serde_json::json!({"name": "Launch", "anchor_kind": "deadline"}),
+        ))
+        .respond_with(ResponseTemplate::new(201).set_body_json(serde_json::json!({
+            "id": 2_085_958_501, "name": "Launch", "anchor_kind": "deadline",
+            "created_at": "2022-10-28T08:23:58.169Z", "updated_at": "2022-11-22T17:56:27.363Z"
+        })))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let request = basecamp_sdk::models::CreateTemplateRequestContent {
+        name: "Launch".to_string(),
+        description: None,
+        anchor_kind: Some(basecamp_sdk::models::TemplateAnchorKind::Deadline),
+    };
+    let template = account(&server).templates().create(&request).await.unwrap();
+    assert_eq!(
+        template.anchor_kind,
+        Some(basecamp_sdk::models::TemplateAnchorKind::Deadline)
+    );
+}
+
 #[tokio::test]
 async fn timeline_project_timeline_reaches_the_wire() {
     let server = MockServer::start().await;

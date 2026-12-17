@@ -83,6 +83,41 @@ class TemplatesServiceTest < Minitest::Test
     assert_equal "pending", result["status"]
   end
 
+  def test_create_project_with_end_date
+    response = { "id" => 598194964, "status" => "pending" }
+
+    stub_request(:post, "https://3.basecampapi.com/12345/templates/2085958507/project_constructions.json")
+      .with(body: { project: { name: "Marketing Campaign", end_date: "2026-11-20" } })
+      .to_return(status: 201, body: response.to_json, headers: { "Content-Type" => "application/json" })
+
+    result = @account.templates.create_project(
+      template_id: 2085958507,
+      project: { name: "Marketing Campaign", end_date: "2026-11-20" }
+    )
+    assert_equal "pending", result["status"]
+  end
+
+  def test_anchor_kind
+    response = { "id" => 2085958501, "name" => "Launch", "anchor_kind" => "deadline" }
+
+    stub_request(:get, "https://3.basecampapi.com/12345/templates/2085958501.json")
+      .to_return(status: 200, body: response.to_json, headers: { "Content-Type" => "application/json" })
+    create = stub_request(:post, "https://3.basecampapi.com/12345/templates.json")
+      .with(body: { name: "Launch", anchor_kind: "deadline" })
+      .to_return(status: 201, body: response.to_json, headers: { "Content-Type" => "application/json" })
+    update = stub_request(:put, "https://3.basecampapi.com/12345/templates/2085958501.json")
+      .with(body: { name: "Launch", anchor_kind: "start" })
+      .to_return(status: 200, body: response.to_json, headers: { "Content-Type" => "application/json" })
+
+    assert_equal "deadline", @account.templates.get(template_id: 2085958501)["anchor_kind"]
+
+    @account.templates.create(name: "Launch", anchor_kind: "deadline")
+    assert_requested create
+
+    @account.templates.update(template_id: 2085958501, name: "Launch", anchor_kind: "start")
+    assert_requested update
+  end
+
   def test_get_construction
     response = { "id" => 1, "status" => "completed", "project" => { "id" => 100 } }
 

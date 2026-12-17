@@ -138,11 +138,14 @@ module Basecamp
       # Create a new template
       # @param name [String] name
       # @param description [String, nil] description
+      # @param anchor_kind [String, nil] What the template's dates count from: start (the default) counts weeks
+      #   from the template's first week, deadline counts them from the week of
+      #   the deadline. Basecamp refuses any other value with a 422.
       # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
-      def create(name:, description: nil, request_options: nil)
+      def create(name:, description: nil, anchor_kind: nil, request_options: nil)
         with_operation(service: "templates", operation: "create", is_mutation: true) do
-          http_post("/templates.json", body: compact_params(name: name, description: description), operation: "CreateTemplate", request_options: request_options).json(operation: "CreateTemplate")
+          http_post("/templates.json", body: compact_params(name: name, description: description, anchor_kind: anchor_kind), operation: "CreateTemplate", request_options: request_options).json(operation: "CreateTemplate")
         end
       end
 
@@ -160,11 +163,18 @@ module Basecamp
       # @param template_id [Integer] template id ID
       # @param name [String, nil] name
       # @param description [String, nil] description
+      # @param anchor_kind [String, nil] What the template's dates count from: start or deadline. Changing it
+      #   moves the template's dates by whole weeks: to deadline, so that its
+      #   latest date falls in the deadline week; to start, so that its earliest
+      #   date falls in the first week. The kind and the dates change together
+      #   shortly after the response; until then the template reads moving and
+      #   refuses another change of kind, a project construction and a copy with
+      #   a 422. Basecamp refuses any other value with a 422.
       # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
       # @return [Hash] response data
-      def update(template_id:, name: nil, description: nil, request_options: nil)
+      def update(template_id:, name: nil, description: nil, anchor_kind: nil, request_options: nil)
         with_operation(service: "templates", operation: "update", is_mutation: true, resource_id: template_id) do
-          http_put("/templates/#{template_id}.json", body: compact_params(name: name, description: description), operation: "UpdateTemplate", request_options: request_options).json(operation: "UpdateTemplate")
+          http_put("/templates/#{template_id}.json", body: compact_params(name: name, description: description, anchor_kind: anchor_kind), operation: "UpdateTemplate", request_options: request_options).json(operation: "UpdateTemplate")
         end
       end
 

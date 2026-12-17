@@ -83,6 +83,52 @@ class TestSyncTemplates:
         assert "start_date" not in body
 
     @respx.mock
+    def test_create_project_sends_end_date_under_project_envelope(self):
+        route = respx.post("https://3.basecampapi.com/12345/templates/2085958507/project_constructions.json").mock(
+            return_value=httpx.Response(201, json=_construction())
+        )
+
+        account = Client(access_token="test-token").for_account("12345")
+        account.templates.create_project(
+            template_id=2085958507,
+            project={"name": "Marketing Campaign", "end_date": "2026-11-20"},
+        )
+
+        body = json.loads(route.calls[0].request.content)
+        assert body == {"project": {"name": "Marketing Campaign", "end_date": "2026-11-20"}}
+
+    @respx.mock
+    def test_anchor_kind_reads_back_and_is_sent_only_when_set(self):
+        template = {
+            "id": 2085958501,
+            "name": "Launch",
+            "created_at": "2022-10-28T08:23:58.169Z",
+            "updated_at": "2022-11-22T17:56:27.363Z",
+            "anchor_kind": "deadline",
+        }
+        respx.get("https://3.basecampapi.com/12345/templates/2085958501.json").mock(
+            return_value=httpx.Response(200, json=template)
+        )
+        create = respx.post("https://3.basecampapi.com/12345/templates.json").mock(
+            return_value=httpx.Response(201, json=template)
+        )
+        update = respx.put("https://3.basecampapi.com/12345/templates/2085958501.json").mock(
+            return_value=httpx.Response(200, json=template)
+        )
+
+        account = Client(access_token="test-token").for_account("12345")
+        assert account.templates.get(template_id=2085958501)["anchor_kind"] == "deadline"
+
+        account.templates.create(name="Launch", anchor_kind="deadline")
+        assert json.loads(create.calls[0].request.content) == {"name": "Launch", "anchor_kind": "deadline"}
+
+        account.templates.create(name="Launch")
+        assert json.loads(create.calls[1].request.content) == {"name": "Launch"}
+
+        account.templates.update(template_id=2085958501, name="Launch", anchor_kind="start")
+        assert json.loads(update.calls[0].request.content) == {"name": "Launch", "anchor_kind": "start"}
+
+    @respx.mock
     def test_get_library_todolists(self):
         route = respx.get("https://3.basecampapi.com/12345/template_library/todolists.json").mock(
             return_value=httpx.Response(

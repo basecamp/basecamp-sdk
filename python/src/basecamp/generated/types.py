@@ -246,6 +246,20 @@ class RecurrenceFrequency(StrEnum):
     CUSTOM_MONTH = "custom_month"
 
 
+class TemplateAnchorKind(StrEnum):
+    """What a template's dates count from. start and deadline are from bc3
+    app/models/concerns/anchored.rb (`enum :anchor_kind`). moving is read
+    only: a template reads it while a change of kind is moving its dates
+    (app/views/api/templates/_template.jbuilder), and Basecamp refuses it
+    when sent.
+    Open: Basecamp can add a value. A value this SDK does not list still decodes,
+    keeps its exact string, and is sent back unchanged."""
+
+    START = "start"
+    DEADLINE = "deadline"
+    MOVING = "moving"
+
+
 # Server-provided links (SPEC section 24): one type per kind, the URL string
 # exactly as received. Construct one from a persisted string with
 # `BookmarkLink("https://...")`.
@@ -1020,6 +1034,7 @@ class CreateTemplateLibraryTodolistRequestContent(TypedDict):
 
 
 class CreateTemplateRequestContent(TypedDict):
+    anchor_kind: NotRequired[TemplateAnchorKind | str]
     description: NotRequired[str]
     name: str
 
@@ -2154,6 +2169,7 @@ class ProjectConstruction(TypedDict):
 class ProjectConstructionAttributes(TypedDict):
     admissions: NotRequired[AdmissionsPolicy | str]
     description: NotRequired[str]
+    end_date: NotRequired[DateString]
     name: str
     start_date: NotRequired[DateString]
     timesheet_enabled: NotRequired[bool]
@@ -2690,6 +2706,7 @@ class Subtask(TypedDict):
 
 
 class Template(TypedDict):
+    anchor_kind: NotRequired[TemplateAnchorKind | str]
     app_url: NotRequired[str]
     created_at: DateTimeString
     description: NotRequired[str]
@@ -3265,6 +3282,7 @@ class UpdateSubtaskRequestContent(TypedDict):
 
 
 class UpdateTemplateRequestContent(TypedDict):
+    anchor_kind: NotRequired[TemplateAnchorKind | str]
     description: NotRequired[str]
     name: NotRequired[str]
 

@@ -24,10 +24,12 @@ import BasecampSharedTodolist
 import BasecampSharedWormhole
 
 public struct UpdateTemplateRequest: Codable, Sendable {
+    public var anchorKind: TemplateAnchorKind?
     public var description: String?
     public var name: String?
 
-    public init(description: String? = nil, name: String? = nil) {
+    public init(anchorKind: TemplateAnchorKind? = nil, description: String? = nil, name: String? = nil) {
+        self.anchorKind = anchorKind
         self.description = description
         self.name = name
     }

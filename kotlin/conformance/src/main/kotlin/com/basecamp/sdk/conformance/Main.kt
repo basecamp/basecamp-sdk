@@ -1775,6 +1775,7 @@ private suspend fun dispatchOperation(tc: TestCase, account: AccountClient): Dis
                     project = buildJsonObject {
                         put("name", rb.stringParam("name"))
                         rb?.get("description")?.let { put("description", it) }
+                        rb?.get("end_date")?.let { put("end_date", it) }
                         rb?.get("start_date")?.let { put("start_date", it) }
                     },
                 ),

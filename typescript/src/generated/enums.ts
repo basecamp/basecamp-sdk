@@ -271,3 +271,20 @@ export const RecurrenceFrequency = {
 } as const;
 /** A known RecurrenceFrequency value, or one BC3 added since: any string. */
 export type RecurrenceFrequency = components["schemas"]["RecurrenceFrequency"];
+
+/**
+ * What a template's dates count from. start and deadline are from bc3
+ * app/models/concerns/anchored.rb (`enum :anchor_kind`). moving is read
+ * only: a template reads it while a change of kind is moving its dates
+ * (app/views/api/templates/_template.jbuilder), and Basecamp refuses it
+ * when sent.
+ * Open: Basecamp can add a value. A value this SDK does not list still decodes,
+ * keeps its exact string, and is sent back unchanged.
+ */
+export const TemplateAnchorKind = {
+  Start: "start",
+  Deadline: "deadline",
+  Moving: "moving",
+} as const;
+/** A known TemplateAnchorKind value, or one BC3 added since: any string. */
+export type TemplateAnchorKind = components["schemas"]["TemplateAnchorKind"];

@@ -29,6 +29,42 @@ describe("TemplatesService", () => {
     });
   });
 
+  describe("anchor kind", () => {
+    it("reads anchor_kind and sends it on create and update only when set", async () => {
+      const template = {
+        id: 2085958501,
+        name: "Launch",
+        created_at: "2022-10-28T08:23:58.169Z",
+        updated_at: "2022-11-22T17:56:27.363Z",
+        anchor_kind: "deadline",
+      };
+      let sentBody: unknown;
+
+      server.use(
+        http.get(`${BASE_URL}/templates/2085958501.json`, () => HttpResponse.json(template)),
+        http.post(`${BASE_URL}/templates.json`, async ({ request }) => {
+          sentBody = await request.json();
+          return HttpResponse.json(template, { status: 201 });
+        }),
+        http.put(`${BASE_URL}/templates/2085958501.json`, async ({ request }) => {
+          sentBody = await request.json();
+          return HttpResponse.json(template);
+        })
+      );
+
+      expect((await client.templates.get(2085958501)).anchor_kind).toBe("deadline");
+
+      await client.templates.create({ name: "Launch", anchorKind: "deadline" });
+      expect(sentBody).toEqual({ name: "Launch", anchor_kind: "deadline" });
+
+      await client.templates.create({ name: "Launch" });
+      expect(sentBody).toEqual({ name: "Launch" });
+
+      await client.templates.update(2085958501, { name: "Launch", anchorKind: "start" });
+      expect(sentBody).toEqual({ name: "Launch", anchor_kind: "start" });
+    });
+  });
+
   describe("list", () => {
     it("should list all templates", async () => {
       const mockTemplates = [
@@ -228,6 +264,29 @@ describe("TemplatesService", () => {
 
       await client.templates.createProject(templateId, { project: { name: "Marketing Campaign" } });
       expect(sentBody).toEqual({ project: { name: "Marketing Campaign" } });
+    });
+
+    it("sends end_date under the project envelope", async () => {
+      const templateId = 2085958507;
+      let sentBody: unknown;
+
+      server.use(
+        http.post(
+          `${BASE_URL}/templates/${templateId}/project_constructions.json`,
+          async ({ request }) => {
+            sentBody = await request.json();
+            return HttpResponse.json(
+              { id: 598194964, status: "pending", url: "https://basecamp.com/constructions/598194964" },
+              { status: 201 }
+            );
+          }
+        )
+      );
+
+      await client.templates.createProject(templateId, {
+        project: { name: "Marketing Campaign", end_date: "2026-11-20" },
+      });
+      expect(sentBody).toEqual({ project: { name: "Marketing Campaign", end_date: "2026-11-20" } });
     });
 
     it("sends admissions and timesheet_enabled under the project envelope", async () => {

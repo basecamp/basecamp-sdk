@@ -948,9 +948,10 @@ let basecampTargets: [(name: String, sources: [String], dependencies: [String])]
             "Generated/Models/ProjectConstruction.swift",
             "Generated/Models/ProjectConstructionAttributes.swift",
             "Generated/Models/ProjectConstructionStatus.swift", "Generated/Models/Template.swift",
-            "Generated/Models/TemplateLibraryCardTables.swift", "Generated/Models/TemplateLibraryCopy.swift",
-            "Generated/Models/TemplateLibraryTodolists.swift", "Generated/Models/Templatification.swift",
-            "Generated/Models/UpdateTemplateRequest.swift", "Generated/Services/TemplatesService.swift",
+            "Generated/Models/TemplateAnchorKind.swift", "Generated/Models/TemplateLibraryCardTables.swift",
+            "Generated/Models/TemplateLibraryCopy.swift", "Generated/Models/TemplateLibraryTodolists.swift",
+            "Generated/Models/Templatification.swift", "Generated/Models/UpdateTemplateRequest.swift",
+            "Generated/Services/TemplatesService.swift",
         ],
         [
             "BasecampSDKCore", "BasecampSharedAdmissionsPolicy", "BasecampSharedCardColumn",

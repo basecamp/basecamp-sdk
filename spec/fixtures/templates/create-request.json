@@ -1,4 +1,5 @@
 {
   "name": "New Template",
-  "description": "A new project template."
+  "description": "A new project template.",
+  "anchor_kind": "deadline"
 }
