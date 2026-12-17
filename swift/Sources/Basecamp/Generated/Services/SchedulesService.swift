@@ -37,6 +37,21 @@ public struct ListEntriesPageScheduleOptions: Sendable {
 }
 
 
+/// The body `replaceEntryPartial` sends: every member of `ReplaceScheduleEntryRequest`,
+/// each optional, so the call sends exactly the members set. Internal: only
+/// the service's own composites build one.
+struct PartialReplaceScheduleEntryRequest: Encodable, Sendable {
+    var allDay: Bool? = nil
+    var description: String? = nil
+    var endsAt: String? = nil
+    var highlighted: Bool? = nil
+    var notify: Bool? = nil
+    var participantIds: [Int]? = nil
+    var startsAt: String? = nil
+    var summary: String? = nil
+    var url: String? = nil
+}
+
 /// The `SchedulesService` surface as a protocol, for injecting a test double.
 ///
 /// Depend on `any SchedulesServiceProtocol` where code should be testable without
@@ -232,6 +247,20 @@ public final class SchedulesService: BaseService, @unchecked Sendable {
             method: "PUT",
             path: "/schedule_entries/\(entryId).json",
             body: body,
+            retryConfig: Metadata.retryConfig(for: "ReplaceScheduleEntry"),
+            requestOptions: requestOptions
+        )
+    }
+
+    /// `replaceEntry` sending exactly the members `req` sets: no explicit
+    /// clears and no required member (SPEC §18, Explicit Clears). Basecamp keeps
+    /// what the body leaves out. Internal: the service's composites send through it.
+    func replaceEntryPartial(entryId: Int, req: PartialReplaceScheduleEntryRequest, requestOptions: RequestOptions = .init()) async throws -> ScheduleEntry {
+        return try await request(
+            OperationInfo(service: "Schedules", operation: "ReplaceScheduleEntry", resourceType: "schedule_entry", isMutation: true, resourceId: entryId),
+            method: "PUT",
+            path: "/schedule_entries/\(entryId).json",
+            body: req,
             retryConfig: Metadata.retryConfig(for: "ReplaceScheduleEntry"),
             requestOptions: requestOptions
         )

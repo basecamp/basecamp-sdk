@@ -66,16 +66,17 @@ final class ETagCachePolicyTests: XCTestCase {
         XCTAssertEqual(transport.requests.count, 2, "each observe made one network request; the cache passes sent nothing")
     }
 
-    // MARK: - A merge read validates the caller's options before rewriting them
+    // MARK: - An edit's read validates the caller's options before rewriting them
 
-    func testAMergeReadRefusesAnInvalidCallerCacheControlBeforeSending() async throws {
+    func testAnEditsReadRefusesAnInvalidCallerCacheControlBeforeSending() async throws {
         let transport = transport { _ in 200 }
         let todos = makeTestClient(transport: transport).forAccount("999999999").todos
 
         do {
-            _ = try await todos.update(
-                todoId: 42, req: UpdateTodoRequest(content: "New"),
-                requestOptions: RequestOptions(headers: ["Cache-Control": "no-store\r\nX-Injected: 1"]))
+            _ = try await todos.edit(
+                todoId: 42,
+                requestOptions: RequestOptions(headers: ["Cache-Control": "no-store\r\nX-Injected: 1"])
+            ) { $0.content = "New" }
             XCTFail("expected usage")
         } catch let error as BasecampError {
             guard case .usage = error else { return XCTFail("expected usage, got \(error)") }

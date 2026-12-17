@@ -17,6 +17,15 @@ func emitService(_ service: ServiceDefinition, schemas: [String: Any]) -> String
         lines.append("")
     }
 
+    // The internal bodies the partial siblings take (SPEC §18, Explicit Clears)
+    for op in service.operations.sorted(by: { $0.operationId < $1.operationId }) {
+        let partial = partialRequestStructLines(op)
+        if !partial.isEmpty {
+            lines.append(contentsOf: partial)
+            lines.append("")
+        }
+    }
+
     // Result structs for wrapped pagination operations
     let resultStructs = emitWrappedResultStructs(service, schemas: schemas)
     if !resultStructs.isEmpty {
@@ -57,6 +66,10 @@ func emitService(_ service: ServiceDefinition, schemas: [String: Any]) -> String
         if op.linkAction != nil {
             lines.append("")
             lines.append(contentsOf: emitLinkSibling(op, serviceName: service.name, schemas: schemas))
+        }
+        if hasPartialSibling(op) {
+            lines.append("")
+            lines.append(contentsOf: emitMethod(op, serviceName: service.name, schemas: schemas, partialSibling: true))
         }
     }
 
@@ -407,18 +420,20 @@ private func emitOptionsStruct(
 // MARK: - Method Emission
 
 private func emitMethod(
-    _ op: ParsedOperation, serviceName: String, schemas: [String: Any], pageSibling: Bool = false
+    _ op: ParsedOperation, serviceName: String, schemas: [String: Any], pageSibling: Bool = false,
+    partialSibling: Bool = false
 ) -> [String] {
     var lines: [String] = []
     let resourceName = singularize(serviceName)
 
     // Build method signature
     let (paramString, hasOptions, hasRequest, _) = buildSignature(
-        op, resourceName: resourceName, serviceName: serviceName, pageSibling: pageSibling)
+        op, resourceName: resourceName, serviceName: serviceName, pageSibling: pageSibling,
+        requestType: partialSibling ? partialRequestTypeName(op) : nil)
     let returnType = pageSibling
         ? buildPageReturnType(op, serviceName: serviceName, schemas: schemas)
         : buildReturnType(op, serviceName: serviceName, schemas: schemas)
-    let methodName = pageSibling ? pageSiblingName(op) : op.methodName
+    let methodName = pageSibling ? pageSiblingName(op) : partialSibling ? partialSiblingName(op) : op.methodName
 
     if pageSibling {
         lines.append("    /// Reads one page of `\(op.methodName)` in exactly one request (SPEC section 8,")
@@ -452,15 +467,20 @@ private func emitMethod(
         lines.append("    /// \(internalNotice)")
     }
 
-    if !pageSibling {
+    if partialSibling {
+        lines.append("    /// `\(op.methodName)` sending exactly the members `req` sets: no explicit")
+        lines.append("    /// clears and no required member (SPEC §18, Explicit Clears). Basecamp keeps")
+        lines.append("    /// what the body leaves out. Internal: the service's composites send through it.")
+    } else if !pageSibling {
         lines += explicitClearDocLines(op)
     }
 
     // Method signature
+    let access = partialSibling ? "" : "public "
     if returnType == "Void" {
-        lines.append("    public func \(methodName)(\(paramString)) async throws {")
+        lines.append("    \(access)func \(methodName)(\(paramString)) async throws {")
     } else {
-        lines.append("    public func \(methodName)(\(paramString)) async throws -> \(returnType) {")
+        lines.append("    \(access)func \(methodName)(\(paramString)) async throws -> \(returnType) {")
     }
 
     let isPaginated = op.hasPagination && op.returnsArray
@@ -612,7 +632,7 @@ private func emitMethod(
         if case .multipartFormData(let fieldName) = op.bodyContentType {
             lines.append(contentsOf: multipartBodyLines(fieldName: fieldName))
         }
-        let fill = hasRequest ? explicitClearFill(op) : (lines: [String](), bodyExpr: "req")
+        let fill = hasRequest && !partialSibling ? explicitClearFill(op) : (lines: [String](), bodyExpr: "req")
         lines += fill.lines
         // requestVoid call
         lines.append("        try await requestVoid(")
@@ -642,7 +662,7 @@ private func emitMethod(
         if case .multipartFormData(let fieldName) = op.bodyContentType {
             lines.append(contentsOf: multipartBodyLines(fieldName: fieldName))
         }
-        let fill = hasRequest ? explicitClearFill(op) : (lines: [String](), bodyExpr: "req")
+        let fill = hasRequest && !partialSibling ? explicitClearFill(op) : (lines: [String](), bodyExpr: "req")
         lines += fill.lines
         // request<T> call
         lines.append("        return try await request(")
@@ -732,9 +752,11 @@ private func multipartBodyLines(fieldName: String) -> [String] {
 // MARK: - Signature Building
 
 private func buildSignature(
-    _ op: ParsedOperation, resourceName: String, serviceName: String, pageSibling: Bool = false
+    _ op: ParsedOperation, resourceName: String, serviceName: String, pageSibling: Bool = false,
+    requestType: String? = nil
 ) -> (paramString: String, hasOptions: Bool, hasRequest: Bool, optionsName: String) {
-    let parts = buildSignatureParts(op, resourceName: resourceName, serviceName: serviceName, pageSibling: pageSibling)
+    let parts = buildSignatureParts(
+        op, resourceName: resourceName, serviceName: serviceName, pageSibling: pageSibling, requestType: requestType)
     return (parts.params.map(\.decl).joined(separator: ", "), parts.hasOptions, parts.hasRequest, parts.optionsName)
 }
 
@@ -743,7 +765,8 @@ private func buildSignature(
 /// `continuation` and the walk-required query parameters), so a caller never
 /// re-parses the joined string.
 private func buildSignatureParts(
-    _ op: ParsedOperation, resourceName: String, serviceName: String, pageSibling: Bool = false
+    _ op: ParsedOperation, resourceName: String, serviceName: String, pageSibling: Bool = false,
+    requestType: String? = nil
 ) -> (params: [(label: String, decl: String)], hasOptions: Bool, hasRequest: Bool, optionsName: String) {
     var params: [(label: String, decl: String)] = []
     var hasOptions = false
@@ -751,7 +774,7 @@ private func buildSignatureParts(
 
     let optionsName = optionsStructName(
         pageSibling ? pageSiblingName(op) : op.methodName, serviceName: serviceName)
-    let requestTypeName = requestTypeNameForSchema(op.bodySchemaRef)
+    let requestTypeName = requestType ?? requestTypeNameForSchema(op.bodySchemaRef)
 
     // Path params
     for p in op.pathParams {

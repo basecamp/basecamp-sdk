@@ -501,9 +501,9 @@ final class ExecutorTests: XCTestCase {
         XCTAssertEqual(executor.count, 3, "the policy is information: the SDK still sends each call once")
     }
 
-    // MARK: - Merge-safe reads revalidate (SPEC §18 rule 7)
+    // MARK: - An edit's read revalidates (SPEC §18 rule 7)
 
-    func testAMergeSafeUpdatesReadReachesTheOriginThroughAnAppCache() async throws {
+    func testAnEditsReadReachesTheOriginThroughAnAppCache() async throws {
         let executor = AppCachingExecutor(cached: [
             URL(string: "https://3.basecampapi.com/\(accountId)/todos/1.json")!: AppCachingExecutor.todo("stale"),
         ])
@@ -511,7 +511,12 @@ final class ExecutorTests: XCTestCase {
         let options = RequestOptions(headers: ["Cache-Control": "max-age=600", "X-Trace": "t"])
             .with(CachePolicy.Key.self, .cacheOnly)
 
-        _ = try? await todos.update(todoId: 1, req: UpdateTodoRequest(dueOn: "2026-12-31"), requestOptions: options)
+        var contentRead: String?
+        _ = try? await todos.edit(todoId: 1, requestOptions: options) { fields in
+            contentRead = fields.content
+            fields.content += "!"
+        }
+        XCTAssertEqual(contentRead, "fresh", "the closure saw the origin's copy")
 
         let get = try XCTUnwrap(executor.requests.first)
         XCTAssertEqual(get.method, "GET")
@@ -525,7 +530,7 @@ final class ExecutorTests: XCTestCase {
         XCTAssertEqual(put.method, "PUT")
         let body = try XCTUnwrap(try put.body?.readAll())
         let sent = try XCTUnwrap(try JSONSerialization.jsonObject(with: body) as? [String: Any])
-        XCTAssertEqual(sent["content"] as? String, "fresh", "no stale write-back")
+        XCTAssertEqual(sent as NSDictionary, ["content": "fresh!"] as NSDictionary, "no stale write-back")
         XCTAssertEqual(put.header("Cache-Control"), "max-age=600", "the write is unchanged")
     }
 
@@ -820,12 +825,12 @@ final class ExecutorTests: XCTestCase {
 
     // MARK: - The cache policy is a GET's
 
-    func testACacheOnlyUpdateSendsItsWriteWithTheDefaultPolicy() async throws {
+    func testACacheOnlyEditSendsItsWriteWithTheDefaultPolicy() async throws {
         let executor = AppCachingExecutor(cached: [:])
         let todos = try makeExecutorClient(executor).forAccount(accountId).todos
         let options = RequestOptions().with(CachePolicy.Key.self, .cacheOnly)
 
-        _ = try await todos.update(todoId: 1, req: UpdateTodoRequest(dueOn: "2026-12-31"), requestOptions: options)
+        _ = try await todos.edit(todoId: 1, requestOptions: options) { $0.dueOn = "2026-12-31" }
 
         XCTAssertEqual(executor.requests.map(\.method), ["GET", "PUT"])
         XCTAssertEqual(executor.requests[0].requestOptions[CachePolicy.Key.self], .networkOnly, "rule 7's read")

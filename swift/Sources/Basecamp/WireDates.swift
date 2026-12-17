@@ -6,8 +6,8 @@ import Foundation
 ///
 /// Not an instant. A due date has no time and no zone, so it is never a
 /// `Date` at some midnight: `2024-02-29` stays the 29th whatever zone decodes
-/// it, and encodes back as the identical `2024-02-29` — which is what lets the
-/// merge-safe composites resend a date they read without rewriting it.
+/// it, and encodes back as the identical `2024-02-29`, so a date read and
+/// written back is never rewritten.
 ///
 /// Decoding is the type's own job: it reads a JSON string and parses it here,
 /// so a `JSONDecoder` with any `dateDecodingStrategy` (yours included, when
@@ -109,7 +109,7 @@ public struct CalendarDate: Sendable, Hashable, Comparable, Codable, CustomStrin
 ///
 /// `value` says which it is. `wireValue` is the string as the API wrote it,
 /// and it is what encoding writes, byte for byte: a model read and written back
-/// (a cache, a merge-safe composite's read-modify-write) sends the bound it
+/// (a cache, or an edit that resends a bound it read) sends the bound it
 /// read, never a re-spelling (`.000` added, an offset turned into `Z`), and a
 /// date never becomes a midnight instant. BC3 reads an instant in the
 /// account's time zone, so an all-day bound sent back as a timestamp would land

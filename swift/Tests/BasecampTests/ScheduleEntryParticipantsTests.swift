@@ -118,7 +118,7 @@ final class ScheduleEntryParticipantsTests: XCTestCase {
         XCTAssertEqual(body["summary"] as? String, "Team Meeting")
         XCTAssertNil(
             body["participant_ids"],
-            "an unaddressed participant list must not reach the wire — BC3 preserves participants only because the key is absent"
+            "an unaddressed participant list must not reach the wire — Basecamp keeps participants because the key is absent"
         )
         XCTAssertFalse(body.keys.contains("participant_ids"))
     }

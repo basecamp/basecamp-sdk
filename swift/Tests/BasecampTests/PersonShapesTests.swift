@@ -14,8 +14,8 @@ import XCTest
 ///   `"id": null` reaches the reader and fails the read;
 /// - a **`null` element** of a `[]Person` is the zero `Person`, contributing id `0`.
 ///
-/// A merge-safe write reads those lists back, so the reference sends `0` for
-/// either. Both are generated-model optionality here (`ModelEmitter.swift`),
+/// An `edit` that assigns those lists back as read sends `0` for either, as
+/// the reference does. Both are generated-model optionality here (`ModelEmitter.swift`),
 /// keyed on the flexible id: a person type whose id is a plain `int64` in Go
 /// stays strict.
 final class PersonShapesTests: XCTestCase {
@@ -125,8 +125,8 @@ final class PersonShapesTests: XCTestCase {
         XCTAssertThrowsError(try decode(UpcomingScheduleEntry.self, entry(participants: "[null]")))
     }
 
-    /// Through the merge-safe composite: the reference sends `0` for both shapes.
-    func testAMergeSafeUpdateWritesBackZeroForAnAbsentIdAndANullElement() async throws {
+    /// Through the edit composite: the reference sends `0` for both shapes.
+    func testAnEditWritesBackZeroForAnAbsentIdAndANullElement() async throws {
         let read = todoJSON(
             assignees: #"[{"name": "A"}, null, {"id": 7, "name": "B"}]"#,
             completionSubscribers: "[null]")
@@ -144,7 +144,10 @@ final class PersonShapesTests: XCTestCase {
         }
         let account = makeTestAccountClient(transport: transport)
 
-        _ = try await account.todos.update(todoId: 456, req: UpdateTodoRequest(content: "x"))
+        _ = try await account.todos.edit(todoId: 456) { fields in
+            fields.assigneeIds = fields.assigneeIds
+            fields.completionSubscriberIds = fields.completionSubscriberIds
+        }
 
         let body = try XCTUnwrap(recorder.body)
         XCTAssertEqual(body["assignee_ids"] as? [Int], [0, 0, 7])

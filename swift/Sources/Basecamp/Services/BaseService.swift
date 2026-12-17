@@ -903,8 +903,7 @@ open class BaseService: @unchecked Sendable {
     /// error goes in two places: interpolated into the message, for a human
     /// reading a log, and structurally into ``BasecampError/decodeFailure``, for
     /// code that has to tell this failure from any other statusless `.api`
-    /// (#750). This is the one producer of that slot besides the §18 composites'
-    /// restatement of the same failure.
+    /// (#750). This is the one producer of that slot.
     ///
     /// **Wrap the decode expression, never the block.** Each primitive above
     /// runs encode → URL build → auth → transport → status check → decode inside

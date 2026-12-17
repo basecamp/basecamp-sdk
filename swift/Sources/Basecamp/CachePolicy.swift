@@ -218,20 +218,20 @@ final class Revalidation: @unchecked Sendable {
     }
 }
 
-/// Whose headers a merge read carries: only the SDK's `Cache-Control`, or
-/// the caller's as well. Internal, so no executor or transport can read it.
+/// Whose headers an `edit` composite's read carries: only the SDK's
+/// `Cache-Control`, or the caller's as well. Internal, so no executor or transport can read it.
 enum MergeReadHeaders: RequestOptionKey {
     typealias Value = Owner
     enum Owner: Sendable { case sdkOnly, callerSet }
 }
 
 extension RequestOptions {
-    /// The options for the read a merge-safe composite makes before its write
+    /// The options for the read an `edit` composite makes before its write
     /// (SPEC §18 rule 7): the caller's headers, values and `configure`, but the
     /// cache policy is `networkOnly` and `Cache-Control: no-cache` replaces any
     /// caller `Cache-Control`, so every cache beneath it (an app executor's,
-    /// a URLCache) revalidates. A merge read served stale writes stale fields
-    /// back over a concurrent change.
+    /// a URLCache) revalidates. A read served stale hands the edit's closure
+    /// stale values to build its write from.
     /// Validates first (SPEC §13): a refused caller header, `Cache-Control`
     /// included, is a usage error before the read, not stripped into passing.
     package func forMergeRead() throws -> RequestOptions {

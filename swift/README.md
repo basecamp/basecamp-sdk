@@ -863,14 +863,14 @@ What the SDK does and doesn't do on this path:
   `requestOptions` with `CachePolicy.Key` set back to `.default` (and sends no
   policy `Cache-Control`), so a write called with `.cacheOnly`, a composite's
   PUT included, is sent rather than answered as a miss.
-- **Merge reads revalidate.** The read a merge-safe update makes before its
-  write (`todos.update`/`edit`, `todolists.update`/`edit`,
-  `documents.update`/`edit`, `schedules.updateEntry`/`editEntry`) carries
-  your options, but its `CachePolicy` is `.networkOnly` and it sends
+- **Edit reads revalidate.** The read an edit makes before its write
+  (`todos.edit`, `todolists.edit`, `documents.edit`, `schedules.editEntry`)
+  carries your options, but its `CachePolicy` is `.networkOnly` and it sends
   `Cache-Control: no-cache` in place of any of yours. An executor cache that
-  honours either must go to the origin for it: a stale read there is written
-  back over someone else's change. The write itself, and read-only composites,
-  keep your options as given.
+  honours either must go to the origin for it: a stale read there hands the
+  edit's closure stale values. The write itself, and read-only composites,
+  keep your options as given. The matching `update` methods make no read:
+  each is one PUT of the fields you set, and Basecamp keeps the rest.
 - **Return every status.** A 4xx or 5xx comes back as an `ExecutorResponse`;
   the SDK turns it into `BasecampError` (reading `Retry-After` and
   `X-Request-Id` in any case). `status` is the final response's, 200 to 599:
@@ -1064,8 +1064,8 @@ do {
     print("Hint: \(error.hint ?? "none")")
     print("Retryable: \(error.isRetryable)")
 
-    // A 2xx body this SDK could not decode. Set on that refusal and on the
-    // merge-safe composites' restatement of it, nil on everything else —
+    // A 2xx body this SDK could not decode. Set on that refusal, nil on
+    // everything else —
     // including the other statusless `.api`, the pagination same-origin guard.
     // Prefer this property over matching the case: it does not move when a case
     // gains another associated value.

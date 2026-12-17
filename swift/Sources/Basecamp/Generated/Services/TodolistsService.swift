@@ -49,6 +49,15 @@ public struct ListPageTodolistOptions: Sendable {
 }
 
 
+/// The body `replacePartial` sends: every member of `UpdateTodolistOrGroupRequest`,
+/// each optional, so the call sends exactly the members set. Internal: only
+/// the service's own composites build one.
+struct PartialUpdateTodolistOrGroupRequest: Encodable, Sendable {
+    var description: String? = nil
+    var name: String? = nil
+    var trackTodolist: Bool? = nil
+}
+
 /// The `TodolistsService` surface as a protocol, for injecting a test double.
 ///
 /// Depend on `any TodolistsServiceProtocol` where code should be testable without
@@ -229,6 +238,20 @@ public final class TodolistsService: BaseService, @unchecked Sendable {
             method: "PUT",
             path: "/todolists/\(id).json",
             body: body,
+            retryConfig: Metadata.retryConfig(for: "UpdateTodolistOrGroup"),
+            requestOptions: requestOptions
+        )
+    }
+
+    /// `replace` sending exactly the members `req` sets: no explicit
+    /// clears and no required member (SPEC §18, Explicit Clears). Basecamp keeps
+    /// what the body leaves out. Internal: the service's composites send through it.
+    func replacePartial(id: Int, req: PartialUpdateTodolistOrGroupRequest, requestOptions: RequestOptions = .init()) async throws -> Todolist {
+        return try await request(
+            OperationInfo(service: "Todolists", operation: "UpdateTodolistOrGroup", resourceType: "todolist_or_group", isMutation: true, resourceId: id),
+            method: "PUT",
+            path: "/todolists/\(id).json",
+            body: req,
             retryConfig: Metadata.retryConfig(for: "UpdateTodolistOrGroup"),
             requestOptions: requestOptions
         )

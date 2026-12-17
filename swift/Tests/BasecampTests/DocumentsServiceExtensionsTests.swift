@@ -81,16 +81,12 @@ private func fullDocumentJSON(id: Int = 42) -> [String: Any] {
     ]
 }
 
-/// The merge-safe `update` / read-modify-write `edit` composites and the raw
-/// `replace` they are built on.
+/// The `update` / `edit` composites and the `replace` beside them.
 ///
-/// `PUT /documents/{id}` is a full replace: BC3 rebuilds the Document from only
-/// the permitted params, so a sparse PUT that omits `content` erases it and one
-/// that omits `title` leaves the document reading back as "Untitled". Neither
-/// omission is a 422 — both are a 200 that quietly clears. That is why the
-/// composites always send BOTH writable fields, empties included: on this
-/// endpoint `""` is how a clear is expressed, and omission is indistinguishable
-/// from an accident.
+/// Basecamp keeps every field a PUT leaves out (basecamp/bc3#15113). `update`
+/// is one PUT of the fields the caller set; `edit` reads, then PUTs the fields
+/// its closure assigned; `replace` writes both fields, sending an unset one as
+/// `""`.
 final class DocumentsServiceExtensionsTests: XCTestCase {
 
     private func makeDocumentsClient(
@@ -112,120 +108,9 @@ final class DocumentsServiceExtensionsTests: XCTestCase {
         return makeTestAccountClient(transport: transport, hooks: hooks)
     }
 
-    // MARK: - update (merge-safe)
+    // MARK: - update (one PUT of the set fields)
 
-    /// BC3 can never render a blank title (`Document#title` is
-    /// `super.presence || "Untitled"`), so `""` on a 2xx read is malformed.
-    /// `Codable` already refuses an absent or null title because the model
-    /// field is non-optional; `""` decodes fine and needs the hand-written
-    /// check. The ordering is what matters: no PUT.
-    func testUpdate_refusesABlankTitle() async throws {
-        let log = DocumentRequestLog()
-        var blank = fullDocumentJSON()
-        blank["title"] = "   "
-        let blankData = try JSONSerialization.data(withJSONObject: blank)
-        let transport = MockTransport { request in
-            log.record(request)
-            return (
-                blankData,
-                makeHTTPResponse(
-                    url: request.url!.absoluteString,
-                    statusCode: 200,
-                    headers: ["Content-Type": "application/json"]
-                )
-            )
-        }
-        let account = makeTestAccountClient(transport: transport)
-
-        do {
-            _ = try await account.documents.update(
-                documentId: 42, req: UpdateDocumentRequest(content: "<p>New body.</p>"))
-            XCTFail("expected the call to fail, but it succeeded")
-        } catch let error as BasecampError {
-            guard case .api(_, let httpStatus, let hint, _, _, _) = error else {
-                return XCTFail("expected .api, got \(error)")
-            }
-            XCTAssertNil(httpStatus, "a malformed 2xx body carries no status")
-            XCTAssertNotNil(hint, "expected a hint naming the escape hatch")
-        }
-
-        XCTAssertEqual(log.methods, ["GET"], "the guard must fire before the PUT")
-    }
-
-    /// The composite restates the base layer's decode failure with its own
-    /// escape hatch, and the restatement is still that decode failure: it
-    /// carries `decodeFailure` forward (#750).
-    ///
-    /// Dropping it would say "this was not a malformed body after all" to
-    /// everything downstream — the conformance runner included, where the answer
-    /// decides between "repair the fixture body" and "hand this to the
-    /// assertions". Read through the property, not by matching the case, which is
-    /// what the migration entry steers callers to do.
-    ///
-    /// The blank-title refusal above is the control: it is a hand-written guard
-    /// on a body that decoded fine, so its marker is nil.
-    func testUpdate_restatementKeepsTheDecodeFailureMarker() async throws {
-        let log = DocumentRequestLog()
-        var wrongType = fullDocumentJSON()
-        wrongType["title"] = 42
-        let wrongTypeData = try JSONSerialization.data(withJSONObject: wrongType)
-        let transport = MockTransport { request in
-            log.record(request)
-            return (
-                wrongTypeData,
-                makeHTTPResponse(
-                    url: request.url!.absoluteString,
-                    statusCode: 200,
-                    headers: ["Content-Type": "application/json"]
-                )
-            )
-        }
-        let account = makeTestAccountClient(transport: transport)
-
-        do {
-            _ = try await account.documents.update(
-                documentId: 42, req: UpdateDocumentRequest(content: "<p>New body.</p>"))
-            XCTFail("expected the call to fail, but it succeeded")
-        } catch let error as BasecampError {
-            XCTAssertNotNil(
-                error.decodeFailure,
-                "the composite's restatement must keep the marker")
-            XCTAssertNotNil(error.hint, "and must add its own escape hatch")
-        }
-
-        XCTAssertEqual(log.methods, ["GET"], "the guard must fire before the PUT")
-    }
-
-    func testUpdate_blankTitleRefusalCarriesNoDecodeFailureMarker() async throws {
-        let log = DocumentRequestLog()
-        var blank = fullDocumentJSON()
-        blank["title"] = "   "
-        let blankData = try JSONSerialization.data(withJSONObject: blank)
-        let transport = MockTransport { request in
-            log.record(request)
-            return (
-                blankData,
-                makeHTTPResponse(
-                    url: request.url!.absoluteString,
-                    statusCode: 200,
-                    headers: ["Content-Type": "application/json"]
-                )
-            )
-        }
-        let account = makeTestAccountClient(transport: transport)
-
-        do {
-            _ = try await account.documents.update(
-                documentId: 42, req: UpdateDocumentRequest(content: "<p>New body.</p>"))
-            XCTFail("expected the call to fail, but it succeeded")
-        } catch let error as BasecampError {
-            XCTAssertNil(
-                error.decodeFailure,
-                "a hand-written guard on a body that decoded is not a decode failure")
-        }
-    }
-
-    func testUpdate_mergesUnsetFields() async throws {
+    func testUpdate_isOnePutOfExactlyTheSetFields() async throws {
         let log = DocumentRequestLog()
         let account = try makeDocumentsClient(log: log)
 
@@ -233,28 +118,32 @@ final class DocumentsServiceExtensionsTests: XCTestCase {
             documentId: 42, req: UpdateDocumentRequest(title: "Kickoff notes, revised"))
 
         XCTAssertEqual(document.id, 42)
-        XCTAssertEqual(log.methods, ["GET", "PUT"])
-        let body = try XCTUnwrap(log.putBody)
-        XCTAssertEqual(body["title"] as? String, "Kickoff notes, revised")
-        // content was never named, so the GET's value is written straight back
-        // rather than left to the server's clear-by-default.
-        XCTAssertEqual(body["content"] as? String, "<p>From the kickoff</p>")
+        XCTAssertEqual(log.methods, ["PUT"], "update makes no read")
+        XCTAssertEqual(
+            try XCTUnwrap(log.putBody) as NSDictionary, ["title": "Kickoff notes, revised"] as NSDictionary,
+            "content was never named, so it stays off the PUT and Basecamp keeps it")
     }
 
-    func testUpdate_explicitEmptyStringClears() async throws {
+    func testUpdate_explicitEmptyStringIsSent() async throws {
         let log = DocumentRequestLog()
         let account = try makeDocumentsClient(log: log)
 
         _ = try await account.documents.update(documentId: 42, req: UpdateDocumentRequest(content: ""))
 
-        let body = try XCTUnwrap(log.putBody)
-        // An explicitly-passed "" is a set, not an unset: present and empty.
-        XCTAssertNotNil(body["content"], "an explicit clear must be sent, not omitted")
-        XCTAssertEqual(body["content"] as? String, "")
-        XCTAssertEqual(body["title"] as? String, "Kickoff notes")
+        XCTAssertEqual(try XCTUnwrap(log.putBody) as NSDictionary, ["content": ""] as NSDictionary)
     }
 
-    func testUpdate_hooksObserveGetThenReplace() async throws {
+    func testUpdate_nothingSetSendsAnEmptyBody() async throws {
+        let log = DocumentRequestLog()
+        let account = try makeDocumentsClient(log: log)
+
+        _ = try await account.documents.update(documentId: 42, req: UpdateDocumentRequest())
+
+        XCTAssertEqual(log.methods, ["PUT"])
+        XCTAssertEqual(try XCTUnwrap(log.putBody).count, 0, "nothing set, nothing filled")
+    }
+
+    func testUpdate_hooksObserveReplaceOnly() async throws {
         let log = DocumentRequestLog()
         let recorder = DocumentOperationRecorder()
         let account = try makeDocumentsClient(log: log, hooks: recorder)
@@ -262,14 +151,12 @@ final class DocumentsServiceExtensionsTests: XCTestCase {
         _ = try await account.documents.update(
             documentId: 42, req: UpdateDocumentRequest(title: "observed"))
 
-        // The composite is built from the public get/replace, so hooks see the
-        // two wire operations, not a synthetic composite.
-        XCTAssertEqual(recorder.operations, ["GetDocument", "ReplaceDocument"])
+        XCTAssertEqual(recorder.operations, ["ReplaceDocument"])
     }
 
-    // MARK: - edit (read-modify-write closure)
+    // MARK: - edit (a PUT of the assigned fields)
 
-    func testEdit_putsFullStateBack() async throws {
+    func testEdit_sendsOnlyTheAssignedFields() async throws {
         let log = DocumentRequestLog()
         let account = try makeDocumentsClient(log: log)
 
@@ -281,9 +168,7 @@ final class DocumentsServiceExtensionsTests: XCTestCase {
 
         XCTAssertEqual(document.id, 42)
         XCTAssertEqual(log.methods, ["GET", "PUT"])
-        let body = try XCTUnwrap(log.putBody)
-        XCTAssertEqual(body["title"] as? String, "🚨 Kickoff notes")
-        XCTAssertEqual(body["content"] as? String, "<p>From the kickoff</p>")
+        XCTAssertEqual(try XCTUnwrap(log.putBody) as NSDictionary, ["title": "🚨 Kickoff notes"] as NSDictionary)
     }
 
     func testEdit_clearsContentPresentAndEmpty() async throws {
@@ -294,13 +179,29 @@ final class DocumentsServiceExtensionsTests: XCTestCase {
             fields.content = ""
         }
 
-        let body = try XCTUnwrap(log.putBody)
-        // Clearing on a full-replace endpoint is an explicit "": never JSON
-        // null (SPEC §18 body compaction), and never by omission, which would
-        // leave the clear to the server and read as an accident.
-        XCTAssertNotNil(body["content"], "a cleared content must be sent present-and-empty")
-        XCTAssertEqual(body["content"] as? String, "")
-        XCTAssertEqual(body["title"] as? String, "Kickoff notes")
+        XCTAssertEqual(
+            try XCTUnwrap(log.putBody) as NSDictionary, ["content": ""] as NSDictionary,
+            "a clear is an explicit \"\", never JSON null (SPEC §18 body compaction)")
+    }
+
+    func testEdit_assigningTheValueReadStillSendsIt() async throws {
+        let log = DocumentRequestLog()
+        let account = try makeDocumentsClient(log: log)
+
+        _ = try await account.documents.edit(documentId: 42) { $0.content = "<p>From the kickoff</p>" }
+
+        XCTAssertEqual(
+            try XCTUnwrap(log.putBody) as NSDictionary, ["content": "<p>From the kickoff</p>"] as NSDictionary)
+    }
+
+    func testEdit_assigningNothingSendsNoPutAndReturnsTheRead() async throws {
+        let log = DocumentRequestLog()
+        let account = try makeDocumentsClient(log: log)
+
+        let document = try await account.documents.edit(documentId: 42) { _ in }
+
+        XCTAssertEqual(log.methods, ["GET"])
+        XCTAssertEqual(document.title, "Kickoff notes")
     }
 
     func testEdit_closureErrorAbortsWithoutPut() async throws {
@@ -374,7 +275,7 @@ extension DocumentsServiceExtensionsTests {
         _ = try await documents.update(documentId: 42, req: UpdateDocumentRequest(title: "x"), requestOptions: tracedOptions)
         _ = try await documents.edit(documentId: 42, requestOptions: tracedOptions) { $0.title = "y" }
 
-        XCTAssertEqual(executor.requests.map(\.method), ["GET", "PUT", "GET", "PUT"])
+        XCTAssertEqual(executor.requests.map(\.method), ["PUT", "GET", "PUT"])
         XCTAssertTrue(allTraced(executor.requests))
     }
 }
