@@ -10,8 +10,9 @@ assigned. ``replace_entry`` still writes the whole writable state, sending
 unless set, and Basecamp keeps them.
 
 ``notify`` is a send directive, not entry state: it is sent only when the
-caller passes or assigns it. Sending it makes Basecamp recompute a drafted
-entry's subscribers.
+caller passes or assigns it, and in an edit only beside a field the block
+assigned (on its own it sends no PUT). Sending it makes Basecamp recompute a
+drafted entry's subscribers.
 
 On write, ``url`` is the entry's join link. The response spells it ``join_url``:
 the entry's ``url`` is its own Basecamp API URL. ``edit_entry`` seeds ``url``
@@ -40,7 +41,7 @@ from basecamp.generated.services.schedules import (
 )
 from basecamp.generated.services.schedules import SchedulesService as _GeneratedSchedulesService
 from basecamp.request_options import RequestOptions
-from basecamp.services._edit import TrackedEdit, as_record, read_ids, revalidating, sends_anything
+from basecamp.services._edit import TrackedEdit, as_record, read_ids, revalidating
 
 
 def _rendered_id(value: Any) -> str:
@@ -83,10 +84,11 @@ class _ScheduleEntryEditBase(TrackedEdit):
     The PUT sends only the fields the block assigns. That is keyed on the
     assignment, not on a comparison: ``entry.url = entry.url`` sends the join
     link. Clear a field by assigning ``""``, ``[]`` or ``False``. Assigning
-    ``None`` sends nothing for that field. Assign, don't mutate:
-    ``entry.participant_ids.append(5)`` sends nothing.
+    ``None`` sends nothing for that field. Changing ``participant_ids`` in
+    place (``entry.participant_ids.append(5)``) counts as assigning it.
     """
 
+    _DIRECTIVES = ("notify",)
     _FIELDS = (
         "summary",
         "starts_at",
@@ -160,7 +162,7 @@ class ScheduleEntryEdit(_ScheduleEntryEditBase):
                 self._service._replace_entry_partial(
                     entry_id=self._entry_id, request_options=self._request_options, **body
                 )
-                if sends_anything(body)
+                if self._writes(body)
                 else self._read
             )
 
@@ -187,7 +189,7 @@ class AsyncScheduleEntryEdit(_ScheduleEntryEditBase):
                 await self._service._replace_entry_partial(
                     entry_id=self._entry_id, request_options=self._request_options, **body
                 )
-                if sends_anything(body)
+                if self._writes(body)
                 else self._read
             )
 

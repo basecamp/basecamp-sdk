@@ -20,7 +20,7 @@ from basecamp.generated.services.documents import (
 )
 from basecamp.generated.services.documents import DocumentsService as _GeneratedDocumentsService
 from basecamp.request_options import RequestOptions
-from basecamp.services._edit import TrackedEdit, as_record, revalidating, sends_anything
+from basecamp.services._edit import TrackedEdit, as_record, revalidating
 
 
 class _DocumentEditBase(TrackedEdit):
@@ -76,7 +76,7 @@ class DocumentEdit(_DocumentEditBase):
                 self._service._replace_partial(
                     document_id=self._document_id, request_options=self._request_options, **body
                 )
-                if sends_anything(body)
+                if self._writes(body)
                 else self._read
             )
 
@@ -103,7 +103,7 @@ class AsyncDocumentEdit(_DocumentEditBase):
                 await self._service._replace_partial(
                     document_id=self._document_id, request_options=self._request_options, **body
                 )
-                if sends_anything(body)
+                if self._writes(body)
                 else self._read
             )
 

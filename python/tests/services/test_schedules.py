@@ -232,13 +232,28 @@ class TestSyncEdit:
         assert _put_body(put_route) == {"summary": "kept"}
 
     @respx.mock
-    def test_notify_assigned_false_is_sent(self):
+    def test_notify_rides_along_but_alone_sends_no_put(self):
         _, put_route = _routes()
 
-        with _sync_schedules().edit_entry(entry_id=5001) as e:
-            e.notify = False
+        for notify in (True, False):
+            with _sync_schedules().edit_entry(entry_id=5001) as e:
+                e.notify = notify
+            assert not put_route.called
+            assert e.result["summary"] == "Team Meeting"
 
-        assert _put_body(put_route) == {"notify": False}
+        with _sync_schedules().edit_entry(entry_id=5001) as e:
+            e.summary = "x"
+            e.notify = False
+        assert _put_body(put_route) == {"summary": "x", "notify": False}
+
+    @respx.mock
+    def test_changing_participants_in_place_counts_as_assigning_them(self):
+        _, put_route = _routes(_entry(participants=[{"id": 1, "name": "Ann"}]))
+
+        with _sync_schedules().edit_entry(entry_id=5001) as e:
+            e.participant_ids.append(2)
+
+        assert _put_body(put_route) == {"participant_ids": [1, 2]}
 
     @respx.mock
     def test_absent_join_url_and_highlight_seed_empty(self):

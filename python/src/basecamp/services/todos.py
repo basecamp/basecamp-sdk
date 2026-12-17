@@ -21,7 +21,7 @@ from basecamp.generated.services.todos import AsyncTodosService as _GeneratedAsy
 from basecamp.generated.services.todos import TodosService as _GeneratedTodosService
 from basecamp.generated.types import TodoRepetitionScheduleAttributes
 from basecamp.request_options import RequestOptions
-from basecamp.services._edit import TrackedEdit, as_record, read_ids, revalidating, sends_anything
+from basecamp.services._edit import TrackedEdit, as_record, read_ids, revalidating
 
 
 def _partial_body(
@@ -87,12 +87,14 @@ class _TodoEditBase(TrackedEdit):
     The PUT sends only the fields the block assigns, even when it assigns the
     value already there; a field it never assigns stays as Basecamp has it.
     Clear a field by assigning ``""`` or ``[]``. Assigning ``None`` sends
-    nothing for that field, and ``notify`` is sent only when ``True``.
+    nothing for that field. ``notify`` is sent only when ``True``, and only
+    beside a field the block assigned: on its own it sends no PUT.
 
-    Assign, don't mutate: ``t.assignee_ids.append(5)`` is not an assignment and
-    sends nothing; ``t.assignee_ids = [*t.assignee_ids, 5]`` is.
+    Changing a list in place (``t.assignee_ids.append(5)``) counts as
+    assigning it.
     """
 
+    _DIRECTIVES = ("notify",)
     _FIELDS = (
         "content",
         "description",
@@ -148,7 +150,7 @@ class TodoEdit(_TodoEditBase):
             body = self._body()
             self._finish(
                 self._service._replace_partial(todo_id=self._todo_id, request_options=self._request_options, **body)
-                if sends_anything(body)
+                if self._writes(body)
                 else self._read
             )
 
@@ -171,7 +173,7 @@ class AsyncTodoEdit(_TodoEditBase):
                 await self._service._replace_partial(
                     todo_id=self._todo_id, request_options=self._request_options, **body
                 )
-                if sends_anything(body)
+                if self._writes(body)
                 else self._read
             )
 
@@ -238,7 +240,8 @@ class TodosService(_GeneratedTodosService):
                 t.due_on = ""  # clears the due date
             updated = t.result
 
-        Assign, don't mutate: ``t.assignee_ids.append(5)`` sends nothing.
+        Changing a list in place (``t.assignee_ids.append(5)``) counts as
+        assigning it. ``notify`` alone sends no PUT.
         Basecamp settles the dates as for :meth:`update`.
         """
         return TodoEdit(self, todo_id, request_options)

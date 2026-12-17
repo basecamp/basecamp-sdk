@@ -566,7 +566,15 @@ class TestTrackTodolist:
         with edit as todolist:
             assert todolist.track_todolist is None
             todolist.track_todolist = track
-        assert _put_body(put) == sent
+        # Set alone, it still toggles tracking: Basecamp refuses a track-only
+        # body, so the read's name goes beside it, the one unassigned field an
+        # edit ever sends.
+        assert _put_body(put) == {"name": "Hardware", **sent}
+
+        with edit as todolist:
+            todolist.description = ""
+            todolist.track_todolist = track
+        assert _put_body(put) == {"description": "", **sent}, "beside a stored field, no name is added"
 
         with edit:
             edit.description = ""
@@ -595,7 +603,7 @@ class TestTrackTodolist:
         async with todolists.edit(id=2) as todolist:
             assert todolist.track_todolist is None
             todolist.track_todolist = track
-        assert _put_body(put) == sent
+        assert _put_body(put) == {"name": "Hardware", **sent}
 
 
 class TestRepositionOptions:

@@ -7,14 +7,19 @@ block left alone stays as it is, even if another client changed it after the
 read.
 
 Assignment is what counts, not a change of value: ``t.content = t.content``
-still sends ``content``. Mutating a value in place (``t.assignee_ids.append(5)``)
-assigns nothing, so it sends nothing; assign a new value instead
-(``t.assignee_ids = [*t.assignee_ids, 5]``).
+still sends ``content``. Changing a seeded list in place
+(``t.assignee_ids.append(5)``) counts as assigning it.
+
+A directive (``notify``, ``track_todolist``) is an instruction, not a stored
+field. It rides along with a PUT but never causes one: a block that assigns
+only directives sends nothing and returns the read.
 """
 
 from __future__ import annotations
 
-from typing import Any, ClassVar
+from collections.abc import Callable
+from functools import partial
+from typing import Any, ClassVar, SupportsIndex
 
 from basecamp._person_id import parse_int64
 from basecamp.errors import UsageError
@@ -67,6 +72,62 @@ def read_ids(body: dict[str, Any], key: str) -> list[int]:
     return ids
 
 
+class _TrackedList(list[Any]):
+    """A seeded list that marks its field assigned when it is changed in place."""
+
+    def __init__(self, values: list[Any], touched: Callable[[], None]) -> None:
+        super().__init__(values)
+        self._touched = touched
+
+    def append(self, value: Any) -> None:
+        self._touched()
+        super().append(value)
+
+    def extend(self, values: Any) -> None:
+        self._touched()
+        super().extend(values)
+
+    def insert(self, index: SupportsIndex, value: Any) -> None:
+        self._touched()
+        super().insert(index, value)
+
+    def remove(self, value: Any) -> None:
+        self._touched()
+        super().remove(value)
+
+    def pop(self, index: SupportsIndex = -1) -> Any:
+        self._touched()
+        return super().pop(index)
+
+    def clear(self) -> None:
+        self._touched()
+        super().clear()
+
+    def sort(self, *args: Any, **kwargs: Any) -> None:
+        self._touched()
+        super().sort(*args, **kwargs)
+
+    def reverse(self) -> None:
+        self._touched()
+        super().reverse()
+
+    def __setitem__(self, index: Any, value: Any) -> None:
+        self._touched()
+        super().__setitem__(index, value)
+
+    def __delitem__(self, index: Any) -> None:
+        self._touched()
+        super().__delitem__(index)
+
+    def __iadd__(self, values: Any) -> Any:  # type: ignore[override, misc]
+        self._touched()
+        return super().__iadd__(values)
+
+    def __imul__(self, count: Any) -> Any:  # type: ignore[override, misc]
+        self._touched()
+        return super().__imul__(count)
+
+
 class TrackedEdit:
     """An edit object that records which writable fields the block assigned.
 
@@ -76,6 +137,8 @@ class TrackedEdit:
     """
 
     _FIELDS: ClassVar[tuple[str, ...]] = ()
+    #: Fields that are instructions, not stored state: sent only beside a stored field.
+    _DIRECTIVES: ClassVar[tuple[str, ...]] = ()
     _assigned: set[str]
 
     def __init__(self) -> None:
@@ -90,10 +153,19 @@ class TrackedEdit:
         object.__setattr__(self, name, value)
 
     def _seed(self, values: dict[str, Any]) -> None:
-        """Set each field from the read without marking it assigned, and forget earlier assignments."""
+        """Set each field from the read without marking it assigned, and forget earlier assignments.
+
+        A list is seeded as one that marks its field assigned when changed in place.
+        """
         for key, value in values.items():
+            if isinstance(value, list):
+                value = _TrackedList(value, partial(self._assigned.add, key))
             object.__setattr__(self, key, value)
         self._assigned.clear()
+
+    def _writes(self, body: dict[str, Any]) -> bool:
+        """Whether the body sets a stored field, which is what makes the edit PUT."""
+        return any(value is not None for key, value in body.items() if key not in self._DIRECTIVES)
 
     def _assigned_fields(self) -> dict[str, Any]:
         """The fields the block assigned, by name."""
@@ -109,8 +181,3 @@ class TrackedEdit:
         if not self._completed or self._result is None:
             raise RuntimeError("edit has not completed")
         return self._result
-
-
-def sends_anything(body: dict[str, Any]) -> bool:
-    """Whether a partial body puts any member on the wire (``None`` is left off)."""
-    return any(value is not None for value in body.values())

@@ -371,13 +371,59 @@ class TestSyncEdit:
         assert t.result["content"] == "Buy milk"
 
     @respx.mock
-    def test_mutating_in_place_is_not_an_assignment(self):
+    def test_changing_a_list_in_place_counts_as_assigning_it(self):
         _, put_route = _routes()
 
         with _sync_todos().edit(todo_id=42) as t:
+            before = list(t.assignee_ids)
             t.assignee_ids.append(7)
 
+        assert _put_body(put_route) == {"assignee_ids": [*before, 7]}
+
+    @pytest.mark.parametrize(
+        "change",
+        [
+            lambda ids: ids.extend([7]),
+            lambda ids: ids.insert(0, 7),
+            lambda ids: ids.clear(),
+            lambda ids: ids.pop(),
+            lambda ids: ids.reverse(),
+            lambda ids: ids.sort(),
+            lambda ids: ids.__setitem__(0, 7),
+            lambda ids: ids.__delitem__(0),
+            lambda ids: ids.__iadd__([7]),
+            lambda ids: ids.__imul__(1),
+        ],
+    )
+    @respx.mock
+    def test_every_in_place_change_through_an_alias_counts(self, change):
+        _, put_route = _routes()
+
+        with _sync_todos().edit(todo_id=42) as t:
+            ids = t.completion_subscriber_ids  # [555] from the read
+            change(ids)
+
+        assert set(_put_body(put_route)) == {"completion_subscriber_ids"}
+
+    @respx.mock
+    def test_reading_a_list_is_not_an_assignment(self):
+        _, put_route = _routes()
+
+        with _sync_todos().edit(todo_id=42) as t:
+            _ = [*t.assignee_ids, 7]
+            _ = len(t.assignee_ids)
+
         assert not put_route.called
+
+    @respx.mock
+    def test_notify_alone_sends_no_put(self):
+        _, put_route = _routes()
+
+        for notify in (True, False):
+            with _sync_todos().edit(todo_id=42) as t:
+                t.notify = notify
+            assert not put_route.called
+            assert t.result["content"] == "Buy milk"
 
     @respx.mock
     def test_assigning_none_or_a_false_notify_sends_nothing(self):

@@ -22,7 +22,7 @@ from typing import Any
 from basecamp.generated.services.todolists import AsyncTodolistsService as _GeneratedAsyncTodolistsService
 from basecamp.generated.services.todolists import TodolistsService as _GeneratedTodolistsService
 from basecamp.request_options import RequestOptions
-from basecamp.services._edit import TrackedEdit, as_record, revalidating, sends_anything
+from basecamp.services._edit import TrackedEdit, as_record, revalidating
 
 
 class _TodolistEditBase(TrackedEdit):
@@ -33,11 +33,13 @@ class _TodolistEditBase(TrackedEdit):
     The PUT sends only the fields the block assigns, even when it assigns the
     value already there. Clear the description by assigning ``""``. Set
     ``track_todolist`` to ``True`` to plot the list on the project's hill chart
-    or ``False`` to take it off. Assigning ``None`` sends nothing for that
-    field.
+    or ``False`` to take it off; it is sent beside the stored fields the block
+    assigns, or with the read's ``name`` when the block assigns nothing else.
+    Assigning ``None`` sends nothing for that field.
     """
 
     _FIELDS = ("name", "description", "track_todolist")
+    _DIRECTIVES = ("track_todolist",)
 
     name: str
     description: str
@@ -60,6 +62,17 @@ class _TodolistEditBase(TrackedEdit):
             }
         )
 
+    def _body(self) -> dict[str, Any]:
+        body = self._assigned_fields()
+        if body.get("track_todolist") is not None and not self._writes(body):
+            # The one place an edit sends a field the block did not assign.
+            # track_todolist is a directive and never makes an edit PUT on its
+            # own, but a block that sets only it still means to change the
+            # tracking, and Basecamp refuses a body holding nothing else (400).
+            # So the name goes beside it, as the read returned it.
+            body["name"] = as_record(self._read).get("name") or ""
+        return body
+
 
 class TodolistEdit(_TodolistEditBase):
     """Context manager returned by :meth:`TodolistsService.edit`.
@@ -79,10 +92,10 @@ class TodolistEdit(_TodolistEditBase):
 
     def __exit__(self, exc_type: object, exc: object, tb: object) -> None:
         if exc_type is None:
-            body = self._assigned_fields()
+            body = self._body()
             self._finish(
                 self._service._replace_partial(id=self._id, request_options=self._request_options, **body)
-                if sends_anything(body)
+                if self._writes(body)
                 else self._read
             )
 
@@ -100,10 +113,10 @@ class AsyncTodolistEdit(_TodolistEditBase):
 
     async def __aexit__(self, exc_type: object, exc: object, tb: object) -> None:
         if exc_type is None:
-            body = self._assigned_fields()
+            body = self._body()
             self._finish(
                 await self._service._replace_partial(id=self._id, request_options=self._request_options, **body)
-                if sends_anything(body)
+                if self._writes(body)
                 else self._read
             )
 
