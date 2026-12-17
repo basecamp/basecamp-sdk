@@ -1388,7 +1388,7 @@ string ISO8601Date
 
 /// A schedule entry bound: a bare date (`2026-06-01`) for an all-day entry and a
 /// full timestamp otherwise, because BC3 renders `starts_at_date_or_time`. Kept
-/// verbatim on both sides (SPEC.md §5, Merge-Safe Write Surface (Schedule
+/// verbatim on both sides (SPEC.md §5, Write Surface (Schedule
 /// Entries); §10, Date/Time Fields).
 @wireFormat("date-or-date-time")
 string ISO8601DateOrTimestamp
