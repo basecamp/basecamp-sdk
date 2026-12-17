@@ -8,6 +8,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -22,23 +23,15 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /**
- * The merge-safe `updateEntry` / read-modify-write `editEntry` composites and
- * the raw `replaceEntry` they are built on.
+ * The `updateEntry` / `editEntry` composites and the raw `replaceEntry` beside
+ * them.
  *
- * `PUT /schedule_entries/{id}` is a full replace: BC3 rebuilds the entry from
- * only the permitted params, so a sparse PUT that omits `description` erases
- * it, one that omits `summary` leaves the entry reading back as "Untitled", and
- * one that omits `all_day` turns an all-day event into a midnight-to-midnight
- * timed one. None of those is a 422 — every one is a 200 that quietly clears.
- *
- * The writable set splits in two, and the split is the whole point:
- *
- * - **Full state** (`summary`, `starts_at`, `ends_at`, `description`,
- *   `all_day`) is always resent, empties included.
- * - **Addressed-only** (`participant_ids`, `url`, `highlighted`, `notify`) is
- *   sent only when the caller addressed it, and is never seeded onto the wire
- *   from the read-back — BC3 preserves those three server-side, and the join
- *   link comes back as `join_url` rather than `url`.
+ * Basecamp keeps every field a PUT leaves out (basecamp/bc3#15113):
+ * `updateEntry` reads the entry only to refuse a recurring one, then sends
+ * exactly the members it was given, `editEntry` only the
+ * members its block assigned, and `replaceEntry` sends an unset clearable
+ * member as cleared. `""`, `[]` and `false` are values, not absences, so each
+ * is sent when given.
  */
 class SchedulesServiceTest {
 
@@ -102,40 +95,10 @@ class SchedulesServiceTest {
         )
     }
 
-    /** GETs a mangled entry, so the guard has to fire before anything is written. */
-    private suspend fun assertRefusesRead(
-        mangled: String,
-        block: suspend (AccountClient) -> Unit,
-    ): BasecampException.Api {
-        val capture = WriteCapture()
-        val client = mockClient { request ->
-            capture.methods.add(request.method.value)
-            respond(
-                content = mangled,
-                status = HttpStatusCode.OK,
-                headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
-            )
-        }
-
-        val error = assertFailsWith<BasecampException.Api> { block(client.forAccount("999")) }
-
-        // Statusless and non-retryable: the transport succeeded, and
-        // re-requesting cannot repair a malformed body. The ordering is what
-        // matters — no PUT. A guard that fires after the PUT has already lost
-        // the field.
-        assertEquals(null, error.httpStatus)
-        assertEquals(false, error.retryable)
-        assertTrue(error.hint != null, "expected a hint naming the escape hatch")
-        assertEquals(listOf("GET"), capture.methods)
-
-        client.close()
-        return error
-    }
-
-    // -- Merge-safe update --
+    // -- update --
 
     @Test
-    fun updateMergesUnmentionedFullStateFields() = runTest {
+    fun updateReadsThenPutsTheMembersGivenAlone() = runTest {
         val capture = WriteCapture()
         val client = captureClient(capture)
 
@@ -144,23 +107,82 @@ class SchedulesServiceTest {
 
         assertEquals(1069479523L, entry.id)
         assertEquals(listOf("GET", "PUT"), capture.methods)
-        val body = capture.putBody!!
-        assertEquals("Team Meeting & Kickoff", body["summary"]?.jsonPrimitive?.content)
-        // The four the caller never mentioned are written straight back rather
-        // than left to the server's clear-by-default.
-        assertEquals("2026-06-05T06:00:00Z", body["starts_at"]?.jsonPrimitive?.content)
-        assertEquals("2026-06-05T08:30:00Z", body["ends_at"]?.jsonPrimitive?.content)
-        assertEquals("<div>Agenda in the doc.</div>", body["description"]?.jsonPrimitive?.content)
-        assertEquals("false", body["all_day"]?.jsonPrimitive?.content)
+        assertEquals(
+            json.parseToJsonElement("""{"summary":"Team Meeting & Kickoff"}""").jsonObject,
+            capture.putBody,
+        )
 
         client.close()
     }
 
-    // The read-back carries a join link, a highlight and two participants. None
-    // may be echoed: BC3 preserves all three server-side, so resending them is
-    // redundant at best and wrong if the read raced a concurrent change — and
-    // the response's `url` is the entry's own API URL, so echoing THAT into the
-    // request's `url` would store the API URL as the join link.
+    @Test
+    fun updateSendsAnEmptyDescriptionAndAFalseAllDayAsGiven() = runTest {
+        val capture = WriteCapture()
+        val client = captureClient(capture)
+
+        client.forAccount("999").schedules.updateEntry(1069479523, description = "", allDay = false)
+
+        assertEquals(json.parseToJsonElement("""{"description":"","all_day":false}""").jsonObject, capture.putBody)
+
+        client.close()
+    }
+
+    @Test
+    fun updateSendsNotifyWhenGivenTrueOrFalse() = runTest {
+        val capture = WriteCapture()
+        val client = captureClient(capture)
+        val schedules = client.forAccount("999").schedules
+
+        schedules.updateEntry(1069479523, summary = "s", notify = true)
+        assertEquals(JsonPrimitive(true), capture.putBody!!["notify"])
+        schedules.updateEntry(1069479523, summary = "s", notify = false)
+        assertEquals(JsonPrimitive(false), capture.putBody!!["notify"])
+
+        client.close()
+    }
+
+    @Test
+    fun updateThatGivesNothingSendsAnEmptyBody() = runTest {
+        val capture = WriteCapture()
+        val client = captureClient(capture)
+
+        client.forAccount("999").schedules.updateEntry(1069479523)
+
+        assertEquals(listOf("GET", "PUT"), capture.methods)
+        assertEquals(json.parseToJsonElement("{}").jsonObject, capture.putBody)
+
+        client.close()
+    }
+
+    // The read only refuses: it revalidates like editEntry's, keeping the
+    // caller's other options.
+    @Test
+    fun updateRevalidatesItsRead() = runTest {
+        val gets = mutableListOf<io.ktor.client.request.HttpRequestData>()
+        val client = mockClient { request ->
+            if (request.method == HttpMethod.Get) gets += request
+            respond(
+                content = fullEntryJson(),
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
+            )
+        }
+
+        client.forAccount("999").schedules.updateEntry(
+            1069479523,
+            summary = "s",
+            requestOptions = RequestOptions.Default.withHeader("X-Request-Tag", "t"),
+        )
+
+        assertEquals("no-cache", gets.single().headers[HttpHeaders.CacheControl])
+        assertEquals("t", gets.single().headers["X-Request-Tag"])
+
+        client.close()
+    }
+
+    // Nothing from update's read is written: what the entry holds (a join
+    // link, a highlight, two participants) never reaches the PUT unless the
+    // caller gave it.
     @Test
     fun updateNeverEchoesTheCarveOutsFromTheReadBack() = runTest {
         val capture = WriteCapture()
@@ -226,32 +248,8 @@ class SchedulesServiceTest {
         client.close()
     }
 
-    // An all-day entry's bounds come back as bare dates. Round-tripping them
-    // verbatim is the contract: parsing into a date/time type and re-rendering
-    // would rewrite a value the caller never mentioned.
     @Test
-    fun updateRoundTripsAnAllDayEntrysBareDatesVerbatim() = runTest {
-        val capture = WriteCapture()
-        val client = captureClient(
-            capture,
-            body = fullEntryJson()
-                .replace("\"all_day\": false", "\"all_day\": true")
-                .replace("\"starts_at\": \"2026-06-05T06:00:00Z\"", "\"starts_at\": \"2016-06-01\"")
-                .replace("\"ends_at\": \"2026-06-05T08:30:00Z\"", "\"ends_at\": \"2016-06-02\""),
-        )
-
-        client.forAccount("999").schedules.updateEntry(1069479523, summary = "Offsite")
-
-        val body = capture.putBody!!
-        assertEquals("2016-06-01", body["starts_at"]?.jsonPrimitive?.content)
-        assertEquals("2016-06-02", body["ends_at"]?.jsonPrimitive?.content)
-        assertEquals("true", body["all_day"]?.jsonPrimitive?.content)
-
-        client.close()
-    }
-
-    @Test
-    fun updateHooksObserveGetThenReplace() = runTest {
+    fun updateAndEditHooksObserveTheWireOperations() = runTest {
         val operations = mutableListOf<String>()
         val hooks = object : BasecampHooks {
             override fun onOperationStart(info: OperationInfo) {
@@ -272,18 +270,20 @@ class SchedulesServiceTest {
         }
 
         client.forAccount("999").schedules.updateEntry(1069479523, summary = "observed")
+        client.forAccount("999").schedules.editEntry(1069479523) { summary = "edited" }
 
-        // The composite is built from the public getEntry/replaceEntry, so
-        // hooks see the two wire operations, not a synthetic composite.
-        assertEquals(listOf("GetScheduleEntry", "ReplaceScheduleEntry"), operations)
+        assertEquals(
+            listOf("GetScheduleEntry", "ReplaceScheduleEntry", "GetScheduleEntry", "ReplaceScheduleEntry"),
+            operations,
+        )
 
         client.close()
     }
 
-    // -- Read-modify-write edit --
+    // -- edit --
 
     @Test
-    fun editPutsFullStateBack() = runTest {
+    fun editSeesTheReadAndSendsOnlyWhatItAssigned() = runTest {
         val capture = WriteCapture()
         val client = captureClient(capture)
 
@@ -292,8 +292,8 @@ class SchedulesServiceTest {
             assertEquals("2026-06-05T06:00:00Z", startsAt)
             assertEquals("<div>Agenda in the doc.</div>", description)
             assertEquals(false, allDay)
-            // The carve-outs are seeded for reading: `url` from join_url, and
-            // participant_ids from the participants' ids.
+            // Seeded for reading: `url` from join_url, and participant_ids from
+            // the participants' ids.
             assertEquals("https://meet.example.com/team", url)
             assertEquals(true, highlighted)
             assertEquals(listOf(1049715914L, 1049715915L), participantIds)
@@ -302,22 +302,28 @@ class SchedulesServiceTest {
 
         assertEquals(1069479523L, entry.id)
         assertEquals(listOf("GET", "PUT"), capture.methods)
-        val body = capture.putBody!!
-        // Clearing on a full-replace endpoint is an explicit "": never JSON
-        // null (SPEC §18 body compaction), and never by omission.
-        assertTrue("description" in body, "a cleared description must be sent present-and-empty")
-        assertEquals("", body["description"]?.jsonPrimitive?.content)
-        assertEquals("Team Meeting", body["summary"]?.jsonPrimitive?.content)
-        assertEquals("2026-06-05T06:00:00Z", body["starts_at"]?.jsonPrimitive?.content)
-        assertEquals("2026-06-05T08:30:00Z", body["ends_at"]?.jsonPrimitive?.content)
-        assertEquals("false", body["all_day"]?.jsonPrimitive?.content)
+        assertEquals(json.parseToJsonElement("""{"description":""}""").jsonObject, capture.putBody)
 
         client.close()
     }
 
-    // Reading a carve-out is not addressing it: the block inspects all three
-    // and assigns none, so the edit view cannot simply serialize what it was
-    // seeded with.
+    @Test
+    fun editThatAssignsNothingSendsNoPutAndReturnsTheRead() = runTest {
+        val capture = WriteCapture()
+        val client = captureClient(capture)
+
+        val entry = client.forAccount("999").schedules.editEntry(1069479523) {
+            assertEquals("Team Meeting", summary)
+        }
+
+        assertEquals(listOf("GET"), capture.methods)
+        assertEquals("Team Meeting", entry.summary)
+
+        client.close()
+    }
+
+    // Reading a field is not assigning it: the block inspects all three and
+    // assigns none, so edit cannot simply send what it was seeded with.
     @Test
     fun editUntouchedCarveOutsStayOffTheWire() = runTest {
         val capture = WriteCapture()
@@ -339,11 +345,9 @@ class SchedulesServiceTest {
         client.close()
     }
 
-    // The reason the contract is setter-invocation dirty tracking and not a
-    // snapshot diff: the block assigns exactly what the GET returned, so a
-    // value-comparison implementation would conclude nothing changed and omit
-    // both — handing the write back to BC3's preserve-on-omission. Intent is
-    // not recoverable from the value.
+    // Why edit tracks assignment by setter rather than diffing values: the
+    // block assigns exactly what the GET returned, so a diff would conclude
+    // nothing changed and send nothing. Intent is not recoverable from the value.
     @Test
     fun editAssigningTheReadBacksOwnValueStillSendsIt() = runTest {
         val capture = WriteCapture()
@@ -366,27 +370,36 @@ class SchedulesServiceTest {
         client.close()
     }
 
-    // notify is a directive, not state: nothing in the read-back seeds it, and
-    // it rides the wire only on an explicit assignment.
+    // notify is a directive, not state: nothing in the read-back seeds it, it
+    // rides the wire only on an explicit assignment, and only beside a stored
+    // field, never deciding by itself that the edit writes.
     @Test
-    fun editAddressesNotifyOnlyWhenAssigned() = runTest {
+    fun editSendsNotifyOnlyBesideAStoredField() = runTest {
         val capture = WriteCapture()
         val client = captureClient(capture)
+        val schedules = client.forAccount("999").schedules
 
-        client.forAccount("999").schedules.editEntry(1069479523) {
+        schedules.editEntry(1069479523) {
             assertEquals(null, notify)
             notify = true
         }
+        schedules.editEntry(1069479523) { notify = false }
+        assertEquals(listOf("GET", "GET"), capture.methods)
 
-        assertEquals("true", capture.putBody!!["notify"]?.jsonPrimitive?.content)
+        schedules.editEntry(1069479523) {
+            summary = "Team Sync"
+            notify = false
+        }
+        assertEquals(
+            json.parseToJsonElement("""{"summary":"Team Sync","notify":false}""").jsonObject,
+            capture.putBody,
+        )
 
         client.close()
     }
 
-    // A null assigned to a carve-out whose type has no empty spelling would be
-    // stripped by body compaction, turning a stated address back into an
-    // omission — exactly the defect this composite exists to prevent. Refuse it
-    // instead of dropping it.
+    // A null assigned to a boolean has no empty spelling: body compaction would
+    // drop it, so the assignment would silently send nothing. Refuse it instead.
     @Test
     fun editRefusesANullBooleanCarveOut() = runTest {
         val capture = WriteCapture()
@@ -446,6 +459,13 @@ class SchedulesServiceTest {
     }
 
     @Test
+    fun updateRefusesAReadForAnotherEntry() = runTest {
+        assertRefusesWithoutPut(fullEntryJson(id = 1069479999)) {
+            it.schedules.updateEntry(1069479523, summary = "never written")
+        }
+    }
+
+    @Test
     fun editRefusesARecurringEntryBeforeTheBlockRuns() = runTest {
         var ran = false
         assertRefusesWithoutPut(recurringEntryJson()) {
@@ -455,13 +475,12 @@ class SchedulesServiceTest {
     }
 
     @Test
-    fun updateAndEditRefuseAReadForAnotherEntry() = runTest {
+    fun editRefusesAReadForAnotherEntry() = runTest {
+        var ran = false
         assertRefusesWithoutPut(fullEntryJson(id = 1069479999)) {
-            it.schedules.updateEntry(1069479523, summary = "never written")
+            it.schedules.editEntry(1069479523) { ran = true; summary = "never written" }
         }
-        assertRefusesWithoutPut(fullEntryJson(id = 1069479999)) {
-            it.schedules.editEntry(1069479523) { summary = "never written" }
-        }
+        assertFalse(ran, "the block ran on another entry's read")
     }
 
     // -- Raw replace --
@@ -522,160 +541,6 @@ class SchedulesServiceTest {
         assertEquals(kotlinx.serialization.json.JsonPrimitive(true), body["all_day"])
 
         client.close()
-    }
-
-    // -- Malformed-read refusal --
-
-    // BC3 can never render a blank summary (Schedule::Entry#summary is
-    // super.presence || "Untitled"), so "" on a 2xx read is malformed. The
-    // model's non-null String already refuses absent/null; "" decodes fine and
-    // needs the hand-written check.
-    @Test
-    fun updateRefusesABlankSummary() = runTest {
-        assertRefusesRead(
-            fullEntryJson().replace("\"summary\": \"Team Meeting\"", "\"summary\": \"   \"")
-        ) { account -> account.schedules.updateEntry(1069479523, description = "<div>New.</div>") }
-    }
-
-    // summary is @required and non-null on the model, so kotlinx.serialization
-    // refuses the absent case with a MissingFieldException. The composite
-    // normalizes it into the SPEC §6 shape rather than letting a raw
-    // SerializationException escape past callers catching BasecampException.
-    @Test
-    fun updateRefusesAnAbsentSummary() = runTest {
-        assertRefusesRead(
-            fullEntryJson().replace("\"summary\": \"Team Meeting\",", "")
-        ) { account -> account.schedules.updateEntry(1069479523, description = "<div>New.</div>") }
-    }
-
-    // An ARRAY here, but a bare scalar would be refused too since #598 dropped
-    // the client-wide `isLenient`, which used to render a JSON number or
-    // boolean as a String instead of rejecting it. See `DecoderStrictnessTest`.
-    @Test
-    fun updateRefusesAWrongTypedSummary() = runTest {
-        val error = assertRefusesRead(
-            fullEntryJson().replace("\"summary\": \"Team Meeting\"", "\"summary\": [\"nope\"]")
-        ) { account -> account.schedules.updateEntry(1069479523, description = "<div>New.</div>") }
-
-        // The composite's own account of the failure, not the base layer's:
-        // which record failed to decode, and the escape hatch. This is the half
-        // of the discriminator that must keep firing — see
-        // updateDoesNotRelabelAnAuthStrategyFailure for the half that must not.
-        assertTrue(
-            error.message!!.contains(
-                "GetScheduleEntry returned a body that does not decode as a schedule entry"
-            ),
-            "expected the composite's message, got: ${error.message}",
-        )
-        // The restatement is still a malformed body, so it carries the marker
-        // forward: rebuilding through the public constructor would drop it and
-        // tell a caller — and the conformance runner — that this was not a
-        // decode failure (#750).
-        assertNotNull(error.decodeFailure, "the restatement must keep the decode-failure marker")
-        assertTrue(
-            error.hint?.contains("Use replaceEntry to write the record deliberately") == true,
-            "expected a hint naming the escape hatch, got: ${error.hint}",
-        )
-    }
-
-    /**
-     * An auth strategy's already-classified failure is not this GET's decode
-     * failure (#730).
-     *
-     * `BasecampHttpClient` propagates a `BasecampException` thrown by the
-     * strategy untouched, deliberately: a token provider's own classification
-     * is not the SDK's to overwrite. So a provider that decodes a JSON token
-     * response and classifies its own decode failure as
-     * `Api(cause = SerializationException(...))` lands in this composite's
-     * catch — and while the discriminator was `cause is SerializationException`
-     * it matched, and the caller was told "GetScheduleEntry returned a body
-     * that does not decode as a schedule entry", with the merge-safe hint
-     * attached, for a request that was never sent.
-     *
-     * The discriminator is now the internal slot only this SDK's own decode
-     * paths fill — the response decoder, and a composite restating one of its
-     * failures, which `updateRefusesAWrongTypedSummary` above asserts is the
-     * second of the two. An auth strategy reaches neither, so its exception
-     * arrives as itself.
-     */
-    @Test
-    fun updateDoesNotRelabelAnAuthStrategyFailure() = runTest {
-        var requests = 0
-        val thrown = BasecampException.Api(
-            message = "the token endpoint returned a body that does not decode",
-            cause = SerializationException("Unexpected JSON token at offset 0"),
-        )
-        val client = testBasecampClient {
-            auth(AuthStrategy { throw thrown })
-            enableRetry = false
-            engine = MockEngine {
-                requests += 1
-                respond(
-                    content = fullEntryJson(),
-                    status = HttpStatusCode.OK,
-                    headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
-                )
-            }
-        }
-
-        val error = assertFailsWith<BasecampException.Api> {
-            client.forAccount("999").schedules
-                .updateEntry(1069479523, description = "<div>New.</div>")
-        }
-
-        assertSame(thrown, error, "the strategy's own exception must reach the caller unchanged")
-        assertEquals(
-            "the token endpoint returned a body that does not decode", error.message,
-            "an auth failure must not be restated as a malformed schedule entry",
-        )
-        assertNull(error.hint, "the merge-safe escape hatch does not answer an auth failure")
-        assertEquals(0, requests, "auth failed, so no request was ever sent")
-
-        client.close()
-    }
-
-    // all_day is NOT NULL DEFAULT false and every partial emits it. Defaulting
-    // a missing one to false would silently convert an all-day event into a
-    // midnight-to-midnight timed one on a call that only changed the summary.
-    @Test
-    fun updateRefusesAMissingAllDay() = runTest {
-        assertRefusesRead(
-            fullEntryJson().replace("\"all_day\": false,", "")
-        ) { account -> account.schedules.updateEntry(1069479523, summary = "Team Sync") }
-    }
-
-    // starts_at/ends_at are NOT NULL columns every partial emits, and both ride
-    // back in the full-replace PUT.
-    @Test
-    fun updateRefusesAMissingStartsAt() = runTest {
-        assertRefusesRead(
-            fullEntryJson().replace("\"starts_at\": \"2026-06-05T06:00:00Z\",", "")
-        ) { account -> account.schedules.updateEntry(1069479523, summary = "Team Sync") }
-    }
-
-    // description is optional and nullable — absent or null is genuinely empty
-    // — but a structurally wrong-typed one is still malformed.
-    @Test
-    fun updateRefusesANonStringDescription() = runTest {
-        assertRefusesRead(
-            fullEntryJson().replace(
-                "\"description\": \"<div>Agenda in the doc.</div>\"",
-                "\"description\": [\"nope\"]",
-            )
-        ) { account -> account.schedules.updateEntry(1069479523, summary = "Team Sync") }
-    }
-
-    // The edit closure reads through the same guard, so it refuses the same
-    // bodies — before the block runs, not after.
-    @Test
-    fun editRefusesAMalformedReadBeforeRunningTheBlock() = runTest {
-        var blockRan = false
-        assertRefusesRead(
-            fullEntryJson().replace("\"summary\": \"Team Meeting\"", "\"summary\": \"\"")
-        ) { account ->
-            account.schedules.editEntry(1069479523) { blockRan = true }
-        }
-        assertEquals(false, blockRan, "the block must not run against a malformed read")
     }
 
     // -- Create with a recurrence --

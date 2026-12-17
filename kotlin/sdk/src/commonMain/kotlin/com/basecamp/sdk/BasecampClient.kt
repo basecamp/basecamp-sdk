@@ -238,9 +238,9 @@ class BasecampClient internal constructor(
 
     // NO `isLenient` here, deliberately (#598). It relaxes RFC-4627 far enough
     // that a JSON number or boolean is read into a declared String:
-    // `"description": 42` decoded to "42", and the merge-safe composites then
-    // PUT that fabricated value back to a full-replace endpoint on a call that
-    // never mentioned the field. The coercion happened inside the decoder, so a
+    // `"description": 42` decoded to "42", and the composites of the time, which
+    // wrote a record's read state back, then PUT that fabricated value on a call
+    // that never mentioned the field. The coercion happened inside the decoder, so a
     // guard in TodosService/CardsService — the shape that fixed Python, Ruby and
     // TypeScript in #597 — could not see it: by the time the composite ran, the
     // value was an ordinary String.

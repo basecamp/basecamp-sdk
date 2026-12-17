@@ -143,6 +143,30 @@ open class TodolistsService(client: AccountClient) : BaseService(client), Todoli
     }
 
     /**
+     * [replace], sending only the members [body] sets: no explicit clears and
+     * no required member. The SDK's update and edit composites send through it.
+     */
+    internal suspend fun replacePartial(id: Long, body: UpdateTodolistOrGroupPartialBody, requestOptions: RequestOptions = RequestOptions.Default): Todolist {
+        val info = OperationInfo(
+            service = "Todolists",
+            operation = "UpdateTodolistOrGroup",
+            resourceType = "todolist_or_group",
+            isMutation = true,
+            projectId = null,
+            resourceId = id,
+        )
+        return request(info, requestOptions, {
+            httpPut("/todolists/${id}.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
+                body.name?.let { put("name", kotlinx.serialization.json.JsonPrimitive(it)) }
+                body.description?.let { put("description", kotlinx.serialization.json.JsonPrimitive(it)) }
+                body.trackTodolist?.let { put("track_todolist", kotlinx.serialization.json.JsonPrimitive(it)) }
+            }), operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<Todolist>(body)
+        }
+    }
+
+    /**
      * Reposition a to-do list within its to-do set, or move it under another parent
      * @param todolistId The todolist ID
      * @param body Request body

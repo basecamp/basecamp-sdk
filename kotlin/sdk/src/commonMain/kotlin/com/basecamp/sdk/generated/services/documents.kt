@@ -142,6 +142,29 @@ open class DocumentsService(client: AccountClient) : BaseService(client), Docume
     }
 
     /**
+     * [replace], sending only the members [body] sets: no explicit clears and
+     * no required member. The SDK's update and edit composites send through it.
+     */
+    internal suspend fun replacePartial(documentId: Long, body: ReplaceDocumentPartialBody, requestOptions: RequestOptions = RequestOptions.Default): Document {
+        val info = OperationInfo(
+            service = "Documents",
+            operation = "ReplaceDocument",
+            resourceType = "document",
+            isMutation = true,
+            projectId = null,
+            resourceId = documentId,
+        )
+        return request(info, requestOptions, {
+            httpPut("/documents/${documentId}.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
+                body.title?.let { put("title", kotlinx.serialization.json.JsonPrimitive(it)) }
+                body.content?.let { put("content", kotlinx.serialization.json.JsonPrimitive(it)) }
+            }), operationName = info.operation)
+        }) { body ->
+            json.decodeFromString<Document>(body)
+        }
+    }
+
+    /**
      * List documents in a vault
      * @param vaultId The vault ID
      * @param options Optional query parameters and pagination control

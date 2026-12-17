@@ -869,7 +869,7 @@ them along with `Authorization`, and with `configure` set it doesn't follow that
 carrying the 3xx status and naming only the Location's origin), since it can't tell what your hook added; if you pass your own `HttpClient`, its redirect policy decides, and Ktor's
 default `HttpRedirect` drops only `Authorization`.
 
-The download helpers don't take request options yet. The hand-written composites (the merge-safe
+The download helpers don't take request options yet. The hand-written composites (the
 `update`/`edit` methods, `updateEntry`/`editEntry`, `summarize`, the mention helpers) take them and
 pass them to every generated call they make; `edit` and `editEntry` take them before the block:
 `account.todos.edit(todoId, options) { … }`.
@@ -1098,12 +1098,14 @@ ExecutorResponse(
 An application interceptor runs above the cache, so the mark is never stored and never sent. A
 network interceptor runs below it and never sees the cache's answer.
 
-### Merge-safe writes always revalidate their read
+### An edit always revalidates its read
 
-The merge-safe composites (`todos.update`/`edit`, `todolists`, `documents`, `schedules.updateEntry`/`editEntry`)
-read the record before writing it back. That read carries your options but always goes to the origin:
-its cache policy is `NetworkOnly` and it sends `Cache-Control: no-cache`, replacing any `Cache-Control`
-you set, so an app cache can never hand it a stale body to write back over a concurrent change. Honour
+`update` and `updateEntry` (`todos`, `todolists`, `documents`, `schedules`) are one PUT of the fields
+you set; Basecamp keeps every field a PUT leaves out. `updateEntry` reads the entry first, only to
+refuse a recurring one, and that read revalidates like an edit's. `edit` and `editEntry` read the record, run your
+block on it, and PUT only the fields the block assigned. That read carries your options but always goes
+to the origin: its cache policy is `NetworkOnly` and it sends `Cache-Control: no-cache`, replacing any
+`Cache-Control` you set, so an app cache can never hand your block a stale record to decide from. Honour
 `no-cache` in your executor's cache (OkHttp's and Ktor's `HttpCache` do). The write itself carries your
 options unchanged.
 

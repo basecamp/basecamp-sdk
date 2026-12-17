@@ -100,6 +100,10 @@ class ServiceEmitter(private val api: OpenApiParser) {
         for (op in service.operations) {
             sb.appendLine()
             sb.append(generateMethod(op, service.name, extensible))
+            if (op.explicitClears.isNotEmpty()) {
+                sb.appendLine()
+                sb.append(generatePartialSibling(op, service.name))
+            }
             // SPEC §13 "Bodies": a raw-body operation also takes a RequestBody
             // (file or stream, with progress), so an upload is never held in memory.
             if (op.bodyContentType == "octet-stream") {
@@ -789,7 +793,54 @@ class ServiceEmitter(private val api: OpenApiParser) {
         return sb.toString()
     }
 
-    private fun generateHttpCall(op: ParsedOperation, pathWithQuery: String, streamingBody: Boolean = false): String {
+    /**
+     * The internal partial sibling of an operation that declares explicit
+     * clears (SPEC section 18, Explicit Clears): `<method>Partial`, the same
+     * request and the same hook identity as the public method, but its body
+     * ([partialBodyClassName], every member optional) sends exactly the members
+     * set: no explicit clears, no `explicitClearDefaults` fill, and no required
+     * member. A request that sets nothing is sent as it is. Internal, so it is
+     * off the `<Name>Api` interface and reachable only from the SDK's own
+     * composites (the hand-written service subclasses).
+     */
+    private fun generatePartialSibling(op: ParsedOperation, serviceName: String): String {
+        require(op.httpMethod in setOf("PUT", "POST") && op.bodyContentType == "json" && op.bodyProperties.isNotEmpty()) {
+            "${op.operationId}: a partial sibling needs a JSON request body"
+        }
+        require(op.queryParams.isEmpty()) { "${op.operationId}: a partial sibling with query parameters is not supported" }
+        val sb = StringBuilder()
+        val returnType = buildReturnType(op)
+        val name = partialSiblingName(op)
+        val params = (op.pathParams.map { "${it.name.snakeToCamelCase()}: ${it.type}" } +
+            "body: ${partialBodyClassName(op)}" +
+            "requestOptions: RequestOptions$REQUEST_OPTIONS_DEFAULT").joinToString(", ")
+        sb.appendLine("    /**")
+        sb.appendLine("     * [${op.methodName}], sending only the members [body] sets: no explicit clears and")
+        sb.appendLine("     * no required member. The SDK's update and edit composites send through it.")
+        sb.appendLine("     */")
+        sb.appendLine("    internal suspend fun $name($params): $returnType {")
+        appendOperationInfo(sb, op, serviceName)
+        val pathExpr = buildPathExpression(op)
+        if (op.returnsVoid) {
+            sb.appendLine("        request(info, requestOptions, {")
+            sb.append(generateHttpCall(op, pathExpr, partial = true))
+            sb.appendLine("        }) { Unit }")
+        } else {
+            val entityType = responseModelType(op) ?: "JsonElement"
+            val decodeType = if (op.returnsArray) "List<$entityType>" else entityType
+            sb.appendLine("        return request(info, requestOptions, {")
+            sb.append(generateHttpCall(op, pathExpr, partial = true))
+            sb.appendLine("        }) { body ->")
+            sb.appendLine("            json.decodeFromString<$decodeType>(body)")
+            sb.appendLine("        }")
+        }
+        sb.appendLine("    }")
+        return sb.toString()
+    }
+
+    private fun generateHttpCall(
+        op: ParsedOperation, pathWithQuery: String, streamingBody: Boolean = false, partial: Boolean = false,
+    ): String {
         val sb = StringBuilder()
 
         when (op.httpMethod) {
@@ -800,7 +851,7 @@ class ServiceEmitter(private val api: OpenApiParser) {
                 } else if (op.bodyContentType == "octet-stream") {
                     sb.appendLine("            httpPostBinary($pathWithQuery, data, contentType)")
                 } else if (op.bodyContentType == "json" && op.bodyProperties.isNotEmpty()) {
-                    sb.appendLine("            httpPost($pathWithQuery, json.encodeToString(${buildBodySerializer(op)}), operationName = info.operation)")
+                    sb.appendLine("            httpPost($pathWithQuery, json.encodeToString(${buildBodySerializer(op, partial)}), operationName = info.operation)")
                 } else {
                     sb.appendLine("            httpPost($pathWithQuery, operationName = info.operation)")
                 }
@@ -815,7 +866,7 @@ class ServiceEmitter(private val api: OpenApiParser) {
                     sb.appendLine("            httpPutMultipart($pathWithQuery, \"$field\", data, filename, contentType, operationName = info.operation)")
                 } else {
                     val bodyArg = if (op.bodyContentType == "json" && op.bodyProperties.isNotEmpty()) {
-                        ", json.encodeToString(${buildBodySerializer(op)})"
+                        ", json.encodeToString(${buildBodySerializer(op, partial)})"
                     } else {
                         ""
                     }
@@ -856,13 +907,26 @@ class ServiceEmitter(private val api: OpenApiParser) {
         return "\"$path\""
     }
 
-    private fun buildBodySerializer(op: ParsedOperation): String {
+    /**
+     * The body builder. [partial]: the `<method>Partial` sibling's, which puts
+     * exactly the members set: no explicit clears, and no required member
+     * sent unconditionally.
+     */
+    private fun buildBodySerializer(op: ParsedOperation, partial: Boolean = false): String {
         // Build a JsonObject from the body properties
         val props = op.bodyProperties
         if (props.isEmpty()) return "kotlinx.serialization.json.JsonObject(emptyMap())"
 
         val sb = StringBuilder()
         sb.appendLine("kotlinx.serialization.json.buildJsonObject {")
+        if (partial) {
+            for (p in props) {
+                val name = p.name.snakeToCamelCase()
+                sb.appendLine("                body.$name?.let { put(\"${p.name}\", ${jsonPutExpression(p.type, "it")}) }")
+            }
+            sb.append("            }")
+            return sb.toString()
+        }
         // Explicit clears (x-basecamp-write-semantics.explicitClears): an unset
         // listed member goes out as its clear ("", [] or false), or as its
         // default source's value when that is set, so a replace never relies
@@ -1204,6 +1268,12 @@ internal fun pageResultClassName(op: ParsedOperation): String =
 
 /** A page sibling's options class. E.g. "ListProjects" → "ListProjectsPageOptions". */
 internal fun pageOptionsClassName(op: ParsedOperation): String = "${op.operationId}PageOptions"
+
+/** The internal partial sibling of an explicit-clears operation: `replacePartial`, `replaceEntryPartial`. */
+internal fun partialSiblingName(op: ParsedOperation): String = "${op.methodName}Partial"
+
+/** The body class of [partialSiblingName]: `ReplaceTodoPartialBody`. */
+internal fun partialBodyClassName(op: ParsedOperation): String = "${op.operationId}PartialBody"
 
 /**
  * Refuses a spec in which a page sibling's class name (its `<Op>PageOptions`,
