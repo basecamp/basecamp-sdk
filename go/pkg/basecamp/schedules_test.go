@@ -820,6 +820,44 @@ func TestSchedulesService_UpdateEntrySendsEveryFieldSet(t *testing.T) {
 	assertOneEntryPUT(t, *reqs, `{"all_day":true,"description":"<div>d</div>","ends_at":"2026-06-01T11:00:00Z","highlighted":true,"notify":true,"participant_ids":[1,2],"starts_at":"2026-06-01T10:00:00Z","summary":"S","url":"https://call.example"}`)
 }
 
+// notify is a send directive: sent only when true.
+func TestSchedulesService_UpdateEntryNotifyOnlyWhenTrue(t *testing.T) {
+	for _, tc := range []struct {
+		notify *bool
+		want   string
+	}{
+		{nil, `{"summary":"S"}`},
+		{boolPtr(false), `{"summary":"S"}`},
+		{boolPtr(true), `{"notify":true,"summary":"S"}`},
+	} {
+		get := scheduleEntryReadBack(t)
+		svc, reqs := testSchedulesCaptureServer(t, get, get, nil)
+		if _, err := svc.UpdateEntry(context.Background(), 1069479400, &UpdateScheduleEntryRequest{
+			Summary: strPtr("S"),
+			Notify:  tc.notify,
+		}); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		assertOneEntryPUT(t, *reqs, tc.want)
+	}
+}
+
+// starts_at and ends_at can't be cleared, so a set-but-empty one is refused
+// before any request.
+func TestSchedulesService_UpdateEntryRefusesAnEmptyStartOrEnd(t *testing.T) {
+	for _, req := range []*UpdateScheduleEntryRequest{{StartsAt: strPtr("")}, {EndsAt: strPtr("")}} {
+		get := scheduleEntryReadBack(t)
+		svc, reqs := testSchedulesCaptureServer(t, get, get, nil)
+		_, err := svc.UpdateEntry(context.Background(), 1069479400, req)
+		if usageErr, ok := errors.AsType[*Error](err); !ok || usageErr.Code != CodeUsage {
+			t.Fatalf("expected CodeUsage, got %T %v", err, err)
+		}
+		if len(*reqs) != 0 {
+			t.Fatalf("expected no requests, got %+v", *reqs)
+		}
+	}
+}
+
 // A request that sets nothing is sent as it is: one PUT of an empty body.
 func TestSchedulesService_UpdateEntryEmptyRequestSendsAnEmptyBody(t *testing.T) {
 	get := scheduleEntryReadBack(t)

@@ -484,7 +484,9 @@ func recurrenceScheduleFromGenerated(gr generated.RecurrenceSchedule) Recurrence
 // url "" drops the join link, highlighted false stops highlighting, description
 // "" clears the details and all_day false converts an all-day entry into a
 // timed one. Each is a real write a zero-value guard would make unreachable.
-// One rule for the whole type: nil is unset, non-nil is sent.
+// Nil is unset and non-nil is sent, with two exceptions: Notify is a send
+// directive, sent only when true, and an empty StartsAt or EndsAt is a usage
+// error, since neither can be cleared.
 //
 // BREAKING (v0.13.0): Summary, StartsAt, EndsAt, Description and Notify changed
 // from value types to pointers. The full replace moved to
@@ -510,8 +512,8 @@ type UpdateScheduleEntryRequest struct {
 	// ParticipantIDs replaces the entry's participants. Nil leaves them
 	// unchanged; a pointer to an empty slice removes everyone.
 	ParticipantIDs *[]int64 `json:"participant_ids,omitempty"`
-	// Notify makes BC3 recompute the entry's subscribers and notify them. Nil
-	// omits the directive entirely.
+	// Notify makes BC3 recompute the entry's subscribers and notify them. It is
+	// sent only when it points to true; nil or false leaves it off the wire.
 	Notify *bool `json:"notify,omitempty"`
 	// URL is the entry's join link — read back as ScheduleEntry.JoinURL, never
 	// as ScheduleEntry.URL. Nil leaves it alone; a pointer to "" clears it.
@@ -1269,6 +1271,11 @@ func (s *SchedulesService) UpdateEntry(ctx context.Context, entryID int64, req *
 // sends its required starts_at and ends_at, which an update that leaves them
 // unset must not send.
 func (r *UpdateScheduleEntryRequest) partialBody() (io.Reader, error) {
+	// starts_at and ends_at can't be cleared: neither column takes a missing
+	// value. A set-but-empty one is refused here rather than sent.
+	if (r.StartsAt != nil && *r.StartsAt == "") || (r.EndsAt != nil && *r.EndsAt == "") {
+		return nil, ErrUsage("schedule entry starts_at and ends_at can't be cleared; leave them nil to keep them")
+	}
 	body := map[string]any{}
 	if r.Summary != nil {
 		body["summary"] = *r.Summary
@@ -1288,8 +1295,8 @@ func (r *UpdateScheduleEntryRequest) partialBody() (io.Reader, error) {
 	if r.ParticipantIDs != nil {
 		body["participant_ids"] = nonNilIDs(*r.ParticipantIDs)
 	}
-	if r.Notify != nil {
-		body["notify"] = *r.Notify
+	if r.Notify != nil && *r.Notify {
+		body["notify"] = true
 	}
 	if r.URL != nil {
 		body["url"] = *r.URL
