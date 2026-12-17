@@ -4,6 +4,10 @@ The generator reads `explicitClears` and `explicitClearDefaults` off the
 operation's `x-basecamp-write-semantics` and emits the fill into the body
 construction. These run the emitted lines, not only read them: a fill that
 sends null, overrides a caller's value, or fires on an empty call fails here.
+
+Beside each such replace it emits a non-public `_<method>_partial` that sends
+exactly the members it is given; the replace fills its clears and delegates to
+it. Those run the whole emitted module.
 """
 
 from __future__ import annotations
@@ -14,7 +18,12 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "scripts"))
-from generate_services import build_body_expr, explicit_clear_lines, parse_operation  # noqa: E402
+from generate_services import (  # noqa: E402
+    build_body_expr,
+    explicit_clear_lines,
+    generate_service_file,
+    parse_operation,
+)
 
 SCHEMAS = {
     "ReplaceWidgetRequestContent": {
@@ -48,7 +57,7 @@ def _operation(**semantics):
             "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ReplaceWidgetRequestContent"}}}
         },
         "responses": {"200": {"content": {"application/json": {"schema": {"type": "object"}}}}},
-        "x-basecamp-write-semantics": {"mode": "replace", "clearsOmitted": True, **semantics},
+        "x-basecamp-write-semantics": {"mode": "replace", **semantics},
     }
 
 
@@ -141,7 +150,6 @@ def test_single_member_tuple_is_a_tuple():
     [
         ({"explicitClears": ["missing"]}, "'missing', which is not a member"),
         ({"explicitClears": ["name"]}, "'name', a required member"),
-        ({"explicitClears": ["keep"], "preservedOnOmission": ["keep"]}, "'keep', a preservedOnOmission carve-out"),
         ({"explicitClears": ["count"]}, "'count', whose schema type 'integer' has no clear"),
         ({"explicitClears": ["settings"]}, "'settings', whose schema type 'object' has no clear"),
         ({"explicitClearDefaults": {"due_on": "starts_on"}}, "explicitClearDefaults without explicitClears"),
@@ -170,3 +178,122 @@ def test_unspellable_declarations_fail_generation_naming_the_field(semantics, me
     with pytest.raises(ValueError, match="ReplaceWidget") as info:
         _parse(**semantics)
     assert message in str(info.value)
+
+
+class _Recorded:
+    """What the emitted module's request helper was handed."""
+
+    def __init__(self):
+        self.calls = []
+
+
+def _service_module(**semantics):
+    """Exec the whole emitted service module for one replace and return its classes."""
+    op = _parse(**semantics)
+    op["method_name"] = "replace"
+    source = generate_service_file({"name": "Widgets", "operations": [op]})
+    scope: dict = {}
+    exec(compile(source, "<generated widgets>", "exec"), scope)  # noqa: S102 - generator output under test
+    return source, scope["WidgetsService"], scope["AsyncWidgetsService"]
+
+
+def _recording(cls):
+    recorded = _Recorded()
+
+    class Recording(cls):
+        def __init__(self):
+            pass
+
+        def _request(self, info, method, path, **kwargs):
+            recorded.calls.append((info, method, path, kwargs))
+            return {}
+
+    return Recording(), recorded
+
+
+def _async_recording(cls):
+    recorded = _Recorded()
+
+    class Recording(cls):
+        def __init__(self):
+            pass
+
+        async def _request(self, info, method, path, **kwargs):
+            recorded.calls.append((info, method, path, kwargs))
+            return {}
+
+    return Recording(), recorded
+
+
+def test_the_partial_sibling_sends_exactly_the_members_given():
+    _, sync_cls, _ = _service_module(explicitClears=CLEARS, explicitClearDefaults={"due_on": "starts_on"})
+    service, recorded = _recording(sync_cls)
+    service._replace_partial(widget_id=1, starts_on="2024-02-01")
+    service._replace_partial(widget_id=1, note="")
+    service._replace_partial(widget_id=1)
+    bodies = [call[3]["json_body"] for call in recorded.calls]
+    # No clear filled, no default sent, and the required `name` left out.
+    assert bodies == [{"starts_on": "2024-02-01"}, {"note": ""}, {}]
+
+
+def test_the_partial_sibling_keeps_the_replace_hook_identity():
+    _, sync_cls, _ = _service_module(explicitClears=CLEARS)
+    service, recorded = _recording(sync_cls)
+    service._replace_partial(widget_id=7, note="n")
+    service.replace(widget_id=7, name="w")
+    (info_partial, method, path, kwargs), (info_replace, *_rest) = recorded.calls
+    assert method == "PUT"
+    assert info_partial == info_replace
+    assert info_partial.operation == "replace"
+    assert kwargs["operation"] == "ReplaceWidget"
+    assert _rest[2]["operation"] == "ReplaceWidget"
+
+
+def test_the_replace_still_fills_its_clears_through_the_sibling():
+    _, sync_cls, _ = _service_module(explicitClears=CLEARS, explicitClearDefaults={"due_on": "starts_on"})
+    service, recorded = _recording(sync_cls)
+    service.replace(widget_id=1, name="w", starts_on="2024-02-01")
+    assert recorded.calls[0][3]["json_body"] == {
+        "name": "w",
+        "note": "",
+        "tag_ids": [],
+        "pinned": False,
+        "due_on": "2024-02-01",
+        "starts_on": "2024-02-01",
+        "kind": "",
+    }
+
+
+async def _run_async(cls):
+    service, recorded = _async_recording(cls)
+    await service._replace_partial(widget_id=1, pinned=False)
+    await service.replace(widget_id=1, name="w")
+    return [call[3]["json_body"] for call in recorded.calls]
+
+
+def test_the_async_twin_matches():
+    import asyncio
+
+    _, _, async_cls = _service_module(explicitClears=CLEARS)
+    bodies = asyncio.run(_run_async(async_cls))
+    assert bodies == [
+        {"pinned": False},
+        {"name": "w", "note": "", "tag_ids": [], "pinned": False, "due_on": "", "starts_on": "", "kind": ""},
+    ]
+
+
+def test_the_sibling_is_non_public_and_takes_the_required_member_as_optional():
+    source, sync_cls, async_cls = _service_module(explicitClears=CLEARS)
+    assert "def _replace_partial(" in source
+    assert "def replace_partial(" not in source
+    import inspect
+
+    for cls in (sync_cls, async_cls):
+        signature = inspect.signature(cls._replace_partial)
+        assert signature.parameters["name"].default is None
+        assert inspect.signature(cls.replace).parameters["name"].default is inspect.Parameter.empty
+
+
+def test_no_declaration_emits_no_sibling():
+    source, _, _ = _service_module()
+    assert "_partial" not in source

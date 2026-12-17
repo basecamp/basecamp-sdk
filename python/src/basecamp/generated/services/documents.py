@@ -56,6 +56,28 @@ class DocumentsService(BaseService):
             title = ""
         if any_member_set and content is None:
             content = ""
+        return self._replace_partial(
+            document_id=document_id,
+            title=title,
+            content=content,
+            request_options=request_options,
+        )
+
+    def _replace_partial(
+        self,
+        *,
+        document_id: int,
+        title: str | None = None,
+        content: str | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> dict[str, Any]:
+        """Send exactly the members given, as replace does after its clears.
+
+        Not public API. No member is filled with a clear and none is required, so
+        an unset member stays off the wire and Basecamp keeps it (bc3#15113). The
+        SDK's update and edit composites send their one PUT through this. Reports
+        the same hook identity and operation as replace.
+        """
         return self._request(
             OperationInfo(service="documents", operation="replace", is_mutation=True, resource_id=document_id),
             "PUT",
@@ -210,6 +232,28 @@ class AsyncDocumentsService(AsyncBaseService):
             title = ""
         if any_member_set and content is None:
             content = ""
+        return await self._replace_partial(
+            document_id=document_id,
+            title=title,
+            content=content,
+            request_options=request_options,
+        )
+
+    async def _replace_partial(
+        self,
+        *,
+        document_id: int,
+        title: str | None = None,
+        content: str | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> dict[str, Any]:
+        """Send exactly the members given, as replace does after its clears.
+
+        Not public API. No member is filled with a clear and none is required, so
+        an unset member stays off the wire and Basecamp keeps it (bc3#15113). The
+        SDK's update and edit composites send their one PUT through this. Reports
+        the same hook identity and operation as replace.
+        """
         return await self._request(
             OperationInfo(service="documents", operation="replace", is_mutation=True, resource_id=document_id),
             "PUT",

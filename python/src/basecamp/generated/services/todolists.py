@@ -72,6 +72,30 @@ class TodolistsService(BaseService):
         any_member_set = any(v is not None for v in (name, description, track_todolist))
         if any_member_set and description is None:
             description = ""
+        return self._replace_partial(
+            id=id,
+            name=name,
+            description=description,
+            track_todolist=track_todolist,
+            request_options=request_options,
+        )
+
+    def _replace_partial(
+        self,
+        *,
+        id: int,
+        name: str | None = None,
+        description: str | None = None,
+        track_todolist: bool | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> dict[str, Any]:
+        """Send exactly the members given, as replace does after its clears.
+
+        Not public API. No member is filled with a clear and none is required, so
+        an unset member stays off the wire and Basecamp keeps it (bc3#15113). The
+        SDK's update and edit composites send their one PUT through this. Reports
+        the same hook identity and operation as replace.
+        """
         return self._request(
             OperationInfo(service="todolists", operation="replace", is_mutation=True, resource_id=id),
             "PUT",
@@ -296,6 +320,30 @@ class AsyncTodolistsService(AsyncBaseService):
         any_member_set = any(v is not None for v in (name, description, track_todolist))
         if any_member_set and description is None:
             description = ""
+        return await self._replace_partial(
+            id=id,
+            name=name,
+            description=description,
+            track_todolist=track_todolist,
+            request_options=request_options,
+        )
+
+    async def _replace_partial(
+        self,
+        *,
+        id: int,
+        name: str | None = None,
+        description: str | None = None,
+        track_todolist: bool | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> dict[str, Any]:
+        """Send exactly the members given, as replace does after its clears.
+
+        Not public API. No member is filled with a clear and none is required, so
+        an unset member stays off the wire and Basecamp keeps it (bc3#15113). The
+        SDK's update and edit composites send their one PUT through this. Reports
+        the same hook identity and operation as replace.
+        """
         return await self._request(
             OperationInfo(service="todolists", operation="replace", is_mutation=True, resource_id=id),
             "PUT",

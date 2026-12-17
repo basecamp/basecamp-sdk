@@ -1,4 +1,4 @@
-"""Tests for the todos merge-safe update / edit / replace surface (sync + async)."""
+"""Tests for the todos update / edit / replace surface (sync + async)."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ import pytest
 import respx
 
 from basecamp import AsyncClient, Client, Config
-from basecamp.errors import ApiError, NotFoundError, UsageError, ValidationError
+from basecamp.errors import NotFoundError, ValidationError
 from basecamp.hooks import BasecampHooks, OperationInfo
 
 BASE = "https://3.basecampapi.com/12345"
@@ -122,106 +122,332 @@ class TestListTodosetTodos:
         assert [t["id"] for t in todos] == [3]
 
 
-class TestSyncUpdate:
+_WEEKLY = {"schedule": {"frequency": "every_week"}, "repeats_until": "2024-06-30"}
+_STOP = {"schedule": {"frequency": ""}}
+
+
+def _mock_todo_routes(todo: dict):
+    respx.get(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=todo))
+    return respx.put(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=todo))
+
+
+class TestRepetitionSchedule:
+    """The schedule is sent only when set (SPEC.md §5 "Repetition schedule")."""
+
+    def test_get_decodes_repetition_schedule(self):
+        with respx.mock:
+            respx.get(f"{BASE}/todos/42.json").mock(
+                return_value=httpx.Response(200, json=load_fixture("todos/get.json"))
+            )
+            todo = _sync_todos().get(todo_id=42)
+
+        schedule = todo["repetition_schedule"]
+        assert schedule["frequency"] == "every_week"
+        assert schedule["days"] == [4]
+        assert schedule["end_date"] == "2023-06-30"
+
     @respx.mock
-    def test_merges_unset_fields(self):
-        get_route = respx.get(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=_todo()))
-        put_route = respx.put(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=_todo()))
+    def test_update_omits_schedule_when_unset(self):
+        put_route = _mock_todo_routes(_todo(repetition_schedule=load_fixture("todos/get.json")["repetition_schedule"]))
+
+        _sync_todos().update(todo_id=42, content="no schedule change")
+
+        body = _put_body(put_route)
+        assert "repetition_schedule_attributes" not in body
+        assert "repetition_schedule" not in body
+
+    @respx.mock
+    def test_update_sends_set_schedule_verbatim(self):
+        put_route = _mock_todo_routes(_todo())
+
+        _sync_todos().update(todo_id=42, repetition_schedule_attributes=_WEEKLY)
+
+        assert _put_body(put_route) == {"repetition_schedule_attributes": _WEEKLY}
+
+    @respx.mock
+    def test_update_blank_frequency_encodes_as_blank(self):
+        put_route = _mock_todo_routes(_todo())
+
+        _sync_todos().update(todo_id=42, repetition_schedule_attributes=_STOP)
+
+        raw = json.loads(put_route.calls[-1].request.content)
+        assert raw["repetition_schedule_attributes"] == {"schedule": {"frequency": ""}}
+
+    @respx.mock
+    def test_update_leaves_a_schedules_none_members_out(self):
+        put_route = _mock_todo_routes(_todo())
+
+        _sync_todos().update(
+            todo_id=42,
+            repetition_schedule_attributes={"schedule": {"frequency": "", "days": None}, "repeats_until": None},
+        )
+
+        raw = json.loads(put_route.calls[-1].request.content)
+        assert raw["repetition_schedule_attributes"] == {"schedule": {"frequency": ""}}
+
+    @respx.mock
+    def test_edit_schedule_is_write_only(self):
+        put_route = _mock_todo_routes(_todo(repetition_schedule=load_fixture("todos/get.json")["repetition_schedule"]))
+
+        with _sync_todos().edit(todo_id=42) as t:
+            assert t.repetition_schedule_attributes is None
+            t.content = "untouched schedule"
+
+        assert "repetition_schedule_attributes" not in _put_body(put_route)
+
+    @respx.mock
+    def test_edit_sends_schedule_set_in_block(self):
+        put_route = _mock_todo_routes(_todo())
+
+        with _sync_todos().edit(todo_id=42) as t:
+            t.repetition_schedule_attributes = _STOP
+
+        assert _put_body(put_route) == {"repetition_schedule_attributes": {"schedule": {"frequency": ""}}}
+
+    @respx.mock
+    @pytest.mark.asyncio
+    async def test_async_update_sends_schedule_only_when_set(self):
+        put_route = _mock_todo_routes(_todo())
+
+        await _async_todos().update(todo_id=42, content="plain")
+        assert "repetition_schedule_attributes" not in _put_body(put_route)
+
+        await _async_todos().update(todo_id=42, repetition_schedule_attributes=_WEEKLY)
+        assert _put_body(put_route)["repetition_schedule_attributes"] == _WEEKLY
+
+
+_ALL_TODO_FIELDS = (
+    "content",
+    "description",
+    "assignee_ids",
+    "completion_subscriber_ids",
+    "notify",
+    "due_on",
+    "starts_on",
+    "repetition_schedule_attributes",
+)
+
+
+def _routes(todo: dict | None = None):
+    todo = todo if todo is not None else _todo()
+    get_route = respx.get(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=todo))
+    put_route = respx.put(f"{BASE}/todos/42.json").mock(
+        return_value=httpx.Response(200, json={**todo, "content": "written"})
+    )
+    return get_route, put_route
+
+
+class TestSyncUpdate:
+    """update is one PUT of exactly the fields the caller set (bc3#15113)."""
+
+    @respx.mock
+    def test_one_put_of_the_set_fields_and_no_get(self):
+        get_route, put_route = _routes()
 
         result = _sync_todos().update(todo_id=42, content="Updated task")
 
-        assert result["id"] == 42
-        assert get_route.called
-        body = _put_body(put_route)
-        assert body["content"] == "Updated task"
-        assert body["description"] == "<p>From the store</p>"
-        assert body["due_on"] == "2024-03-01"
-        assert body["starts_on"] == "2024-02-01"
-        assert body["assignee_ids"] == [100]
-        assert body["completion_subscriber_ids"] == [555]
-        assert "notify" not in body
+        assert not get_route.called
+        assert put_route.call_count == 1
+        assert _put_body(put_route) == {"content": "Updated task"}
+        assert result["content"] == "written"
 
     @respx.mock
-    def test_explicit_empty_list_clears(self):
-        respx.get(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=_todo()))
-        put_route = respx.put(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=_todo()))
+    def test_empty_values_are_sent_and_clear(self):
+        _, put_route = _routes()
 
-        _sync_todos().update(todo_id=42, assignee_ids=[])
+        _sync_todos().update(todo_id=42, description="", assignee_ids=[], due_on="")
 
-        body = _put_body(put_route)
-        assert body["assignee_ids"] == []
-        assert body["completion_subscriber_ids"] == [555]
-        assert body["content"] == "Buy milk"
+        assert _put_body(put_route) == {"description": "", "assignee_ids": [], "due_on": ""}
 
     @respx.mock
     def test_notify_only_when_true(self):
-        respx.get(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=_todo()))
-        put_route = respx.put(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=_todo()))
+        _, put_route = _routes()
 
-        _sync_todos().update(todo_id=42, content="ping", notify=True)
+        _sync_todos().update(todo_id=42, content="x", notify=False)
+        assert _put_body(put_route) == {"content": "x"}
 
-        assert _put_body(put_route)["notify"] is True
+        _sync_todos().update(todo_id=42, content="x", notify=True)
+        assert _put_body(put_route) == {"content": "x", "notify": True}
 
     @respx.mock
-    def test_hooks_observe_get_then_replace(self):
-        respx.get(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=_todo()))
-        respx.put(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=_todo()))
+    def test_dates_go_out_as_given_for_basecamp_to_settle(self):
+        _, put_route = _routes()
+
+        _sync_todos().update(todo_id=42, starts_on="2024-02-01")
+        assert _put_body(put_route) == {"starts_on": "2024-02-01"}
+
+        _sync_todos().update(todo_id=42, due_on="")
+        assert _put_body(put_route) == {"due_on": ""}
+
+    @respx.mock
+    def test_a_call_that_sets_nothing_is_sent_as_it_is(self):
+        get_route, put_route = _routes()
+
+        _sync_todos().update(todo_id=42)
+
+        assert not get_route.called
+        assert put_route.call_count == 1
+        assert put_route.calls[-1].request.content in (b"", b"{}")
+
+    @respx.mock
+    def test_every_field_at_once(self):
+        _, put_route = _routes()
+
+        _sync_todos().update(
+            todo_id=42,
+            content="c",
+            description="d",
+            assignee_ids=[1],
+            completion_subscriber_ids=[2],
+            notify=True,
+            due_on="2024-03-01",
+            starts_on="2024-02-01",
+            repetition_schedule_attributes=_WEEKLY,
+        )
+
+        assert set(_put_body(put_route)) == set(_ALL_TODO_FIELDS)
+
+    @respx.mock
+    def test_hooks_observe_replace_alone(self):
+        _routes()
 
         hooks = _RecordingHooks()
         _sync_todos(hooks).update(todo_id=42, content="observed")
 
-        assert hooks.operations == ["todos.get", "todos.replace"]
+        assert hooks.operations == ["todos.replace"]
 
 
 class TestSyncEdit:
+    """edit GETs, then PUTs only the fields its block assigned."""
+
     @respx.mock
-    def test_edit_puts_full_state_back(self):
-        respx.get(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=_todo()))
-        put_route = respx.put(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=_todo()))
+    def test_sends_only_the_assigned_fields(self):
+        _, put_route = _routes()
 
         with _sync_todos().edit(todo_id=42) as t:
             assert t.content == "Buy milk"
+            assert t.description == "<p>From the store</p>"
+            assert t.assignee_ids == [100]
+            assert t.completion_subscriber_ids == [555]
+            assert t.due_on == "2024-03-01"
+            assert t.starts_on == "2024-02-01"
+            assert t.notify is False
+            assert t.repetition_schedule_attributes is None
             t.content = f"🚨 {t.content}"
 
-        assert t.result["id"] == 42
-        body = _put_body(put_route)
-        assert body["content"] == "🚨 Buy milk"
-        assert body["description"] == "<p>From the store</p>"
-        assert body["assignee_ids"] == [100]
+        assert _put_body(put_route) == {"content": "🚨 Buy milk"}
+        assert t.result["content"] == "written"
 
     @respx.mock
-    def test_clear_date_is_sent_empty(self):
-        respx.get(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=_todo()))
-        put_route = respx.put(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=_todo()))
+    def test_assigning_the_value_already_there_still_sends_it(self):
+        _, put_route = _routes()
 
         with _sync_todos().edit(todo_id=42) as t:
-            assert t.due_on == "2024-03-01"
-            t.due_on = ""
+            t.description = t.description
+            t.assignee_ids = t.assignee_ids
 
-        body = _put_body(put_route)
-        assert body["due_on"] == ""
-        assert body["starts_on"] == ""
-        assert body["content"] == "Buy milk"
+        assert _put_body(put_route) == {"description": "<p>From the store</p>", "assignee_ids": [100]}
 
     @respx.mock
-    def test_clear_description_and_ids_present_and_empty(self):
-        respx.get(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=_todo()))
-        put_route = respx.put(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=_todo()))
+    def test_clearing_sends_the_empty_value(self):
+        _, put_route = _routes()
 
         with _sync_todos().edit(todo_id=42) as t:
             t.description = ""
             t.assignee_ids = []
-            t.completion_subscriber_ids = []
+            t.due_on = ""
 
-        body = _put_body(put_route)
-        assert body["description"] == ""
-        assert body["assignee_ids"] == []
-        assert body["completion_subscriber_ids"] == []
+        assert _put_body(put_route) == {"description": "", "assignee_ids": [], "due_on": ""}
+
+    @respx.mock
+    def test_a_block_that_assigns_nothing_sends_no_put_and_returns_the_read(self):
+        get_route, put_route = _routes()
+
+        with _sync_todos().edit(todo_id=42) as t:
+            _ = t.content
+
+        assert get_route.call_count == 1
+        assert not put_route.called
+        assert t.result["content"] == "Buy milk"
+
+    @respx.mock
+    def test_changing_a_list_in_place_counts_as_assigning_it(self):
+        _, put_route = _routes()
+
+        with _sync_todos().edit(todo_id=42) as t:
+            before = list(t.assignee_ids)
+            t.assignee_ids.append(7)
+
+        assert _put_body(put_route) == {"assignee_ids": [*before, 7]}
+
+    @pytest.mark.parametrize(
+        "change",
+        [
+            lambda ids: ids.extend([7]),
+            lambda ids: ids.insert(0, 7),
+            lambda ids: ids.clear(),
+            lambda ids: ids.pop(),
+            lambda ids: ids.reverse(),
+            lambda ids: ids.sort(),
+            lambda ids: ids.__setitem__(0, 7),
+            lambda ids: ids.__delitem__(0),
+            lambda ids: ids.__iadd__([7]),
+            lambda ids: ids.__imul__(1),
+        ],
+    )
+    @respx.mock
+    def test_every_in_place_change_through_an_alias_counts(self, change):
+        _, put_route = _routes()
+
+        with _sync_todos().edit(todo_id=42) as t:
+            ids = t.completion_subscriber_ids  # [555] from the read
+            change(ids)
+
+        assert set(_put_body(put_route)) == {"completion_subscriber_ids"}
+
+    @respx.mock
+    def test_reading_a_list_is_not_an_assignment(self):
+        _, put_route = _routes()
+
+        with _sync_todos().edit(todo_id=42) as t:
+            _ = [*t.assignee_ids, 7]
+            _ = len(t.assignee_ids)
+
+        assert not put_route.called
+
+    @respx.mock
+    def test_notify_alone_sends_no_put(self):
+        _, put_route = _routes()
+
+        for notify in (True, False):
+            with _sync_todos().edit(todo_id=42) as t:
+                t.notify = notify
+            assert not put_route.called
+            assert t.result["content"] == "Buy milk"
+
+    @respx.mock
+    def test_assigning_none_or_a_false_notify_sends_nothing(self):
+        _, put_route = _routes()
+
+        with _sync_todos().edit(todo_id=42) as t:
+            t.content = None  # type: ignore[assignment]
+            t.notify = False
+
+        assert not put_route.called
+
+    @respx.mock
+    def test_notify_assigned_true_is_sent(self):
+        _, put_route = _routes()
+
+        with _sync_todos().edit(todo_id=42) as t:
+            t.assignee_ids = [100, 7]
+            t.notify = True
+
+        assert _put_body(put_route) == {"assignee_ids": [100, 7], "notify": True}
 
     @respx.mock
     def test_exception_aborts_without_put(self):
-        respx.get(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=_todo()))
-        put_route = respx.put(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=_todo()))
+        _, put_route = _routes()
 
         with pytest.raises(RuntimeError, match="abort"), _sync_todos().edit(todo_id=42) as t:
             t.content = "never written"
@@ -230,28 +456,49 @@ class TestSyncEdit:
         assert not put_route.called
 
     @respx.mock
-    def test_none_id_list_raises_usage_error_without_put(self):
-        respx.get(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=_todo()))
-        put_route = respx.put(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=_todo()))
-
-        with pytest.raises(UsageError, match=r"use \[\] to clear"), _sync_todos().edit(todo_id=42) as t:
-            t.assignee_ids = None
-
-        assert not put_route.called
-
-    @respx.mock
     def test_result_raises_before_completion(self):
-        respx.get(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=_todo()))
-        respx.put(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=_todo()))
+        _routes()
 
         edit = _sync_todos().edit(todo_id=42)
         with pytest.raises(RuntimeError, match="edit has not completed"):
             _ = edit.result
 
     @respx.mock
+    def test_reentering_forgets_the_last_blocks_assignments(self):
+        _, put_route = _routes()
+
+        edit = _sync_todos().edit(todo_id=42)
+        with edit as t:
+            t.content = "first"
+        with edit as t:
+            t.description = "second"
+
+        assert _put_body(put_route) == {"description": "second"}
+
+    @respx.mock
+    def test_the_read_revalidates(self):
+        get_route, _ = _routes()
+
+        with _sync_todos().edit(todo_id=42) as t:
+            t.content = "x"
+
+        assert get_route.calls[-1].request.headers["Cache-Control"] == "no-cache"
+
+    @respx.mock
+    def test_a_read_that_is_not_an_object_seeds_empty_fields(self):
+        respx.get(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=[]))
+        put_route = respx.put(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=_todo()))
+
+        with _sync_todos().edit(todo_id=42) as t:
+            assert t.content == ""
+            assert t.assignee_ids == []
+            t.content = "set"
+
+        assert _put_body(put_route) == {"content": "set"}
+
+    @respx.mock
     def test_hooks_observe_get_then_replace(self):
-        respx.get(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=_todo()))
-        respx.put(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=_todo()))
+        _routes()
 
         hooks = _RecordingHooks()
         with _sync_todos(hooks).edit(todo_id=42) as t:
@@ -270,8 +517,8 @@ class TestSyncReplace:
 
         assert result["id"] == 42
         assert not get_route.called
-        # Every explicitClears member goes out as its clear; the notify directive
-        # and the repetition carve-out stay off the wire. Exact, so a fill of
+        # Every explicitClears member goes out as its clear; notify and the
+        # repetition schedule are not cleared, so unset they stay off the wire. Exact, so a fill of
         # either, or a null, fails here.
         assert _put_body(put_route) == {
             "content": "the whole new todo",
@@ -332,49 +579,53 @@ class TestSyncReplace:
 class TestAsyncUpdate:
     @respx.mock
     @pytest.mark.asyncio
-    async def test_merges_unset_fields(self):
-        respx.get(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=_todo()))
-        put_route = respx.put(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=_todo()))
+    async def test_one_put_of_the_set_fields_and_no_get(self):
+        get_route, put_route = _routes()
 
-        result = await _async_todos().update(todo_id=42, content="Updated task")
+        result = await _async_todos().update(todo_id=42, content="Updated task", notify=False)
 
-        assert result["id"] == 42
-        body = _put_body(put_route)
-        assert body["content"] == "Updated task"
-        assert body["description"] == "<p>From the store</p>"
-        assert body["assignee_ids"] == [100]
-        assert body["completion_subscriber_ids"] == [555]
+        assert not get_route.called
+        assert _put_body(put_route) == {"content": "Updated task"}
+        assert result["content"] == "written"
 
     @respx.mock
     @pytest.mark.asyncio
-    async def test_hooks_observe_get_then_replace(self):
-        respx.get(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=_todo()))
-        respx.put(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=_todo()))
+    async def test_hooks_observe_replace_alone(self):
+        _routes()
 
         hooks = _RecordingHooks()
         await _async_todos(hooks).update(todo_id=42, content="observed")
 
-        assert hooks.operations == ["todos.get", "todos.replace"]
+        assert hooks.operations == ["todos.replace"]
 
 
 class TestAsyncEdit:
     @respx.mock
     @pytest.mark.asyncio
-    async def test_edit_puts_full_state_back(self):
-        respx.get(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=_todo()))
-        put_route = respx.put(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=_todo()))
+    async def test_sends_only_the_assigned_fields(self):
+        _, put_route = _routes()
 
         async with _async_todos().edit(todo_id=42) as t:
             t.content = f"🚨 {t.content}"
 
-        assert t.result["id"] == 42
-        assert _put_body(put_route)["content"] == "🚨 Buy milk"
+        assert t.result["content"] == "written"
+        assert _put_body(put_route) == {"content": "🚨 Buy milk"}
+
+    @respx.mock
+    @pytest.mark.asyncio
+    async def test_a_block_that_assigns_nothing_sends_no_put(self):
+        _, put_route = _routes()
+
+        async with _async_todos().edit(todo_id=42) as t:
+            pass
+
+        assert not put_route.called
+        assert t.result["content"] == "Buy milk"
 
     @respx.mock
     @pytest.mark.asyncio
     async def test_exception_aborts_without_put(self):
-        respx.get(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=_todo()))
-        put_route = respx.put(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=_todo()))
+        _, put_route = _routes()
 
         with pytest.raises(RuntimeError, match="abort"):
             async with _async_todos().edit(todo_id=42) as t:
@@ -386,8 +637,7 @@ class TestAsyncEdit:
     @respx.mock
     @pytest.mark.asyncio
     async def test_result_raises_before_completion(self):
-        respx.get(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=_todo()))
-        respx.put(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=_todo()))
+        _routes()
 
         edit = _async_todos().edit(todo_id=42)
         with pytest.raises(RuntimeError, match="edit has not completed"):
@@ -413,190 +663,6 @@ class TestAsyncReplace:
             "starts_on": "2024-02-01",
             "notify": False,
         }
-
-
-_WEEKLY = {"schedule": {"frequency": "every_week"}, "repeats_until": "2024-06-30"}
-_STOP = {"schedule": {"frequency": ""}}
-
-
-def _mock_todo_routes(todo: dict):
-    respx.get(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=todo))
-    return respx.put(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=todo))
-
-
-class TestRepetitionSchedule:
-    """The schedule is sent only when set (SPEC.md §5 "Repetition schedule")."""
-
-    def test_get_decodes_repetition_schedule(self):
-        with respx.mock:
-            respx.get(f"{BASE}/todos/42.json").mock(
-                return_value=httpx.Response(200, json=load_fixture("todos/get.json"))
-            )
-            todo = _sync_todos().get(todo_id=42)
-
-        schedule = todo["repetition_schedule"]
-        assert schedule["frequency"] == "every_week"
-        assert schedule["days"] == [4]
-        assert schedule["end_date"] == "2023-06-30"
-
-    @respx.mock
-    def test_update_omits_schedule_when_unset(self):
-        put_route = _mock_todo_routes(_todo(repetition_schedule=load_fixture("todos/get.json")["repetition_schedule"]))
-
-        _sync_todos().update(todo_id=42, content="no schedule change")
-
-        body = _put_body(put_route)
-        assert "repetition_schedule_attributes" not in body
-        assert "repetition_schedule" not in body
-
-    @respx.mock
-    def test_update_sends_set_schedule_verbatim(self):
-        put_route = _mock_todo_routes(_todo())
-
-        _sync_todos().update(todo_id=42, repetition_schedule_attributes=_WEEKLY)
-
-        body = _put_body(put_route)
-        assert body["repetition_schedule_attributes"] == _WEEKLY
-        assert body["content"] == "Buy milk"
-
-    @respx.mock
-    def test_update_blank_frequency_encodes_as_blank(self):
-        put_route = _mock_todo_routes(_todo())
-
-        _sync_todos().update(todo_id=42, repetition_schedule_attributes=_STOP)
-
-        raw = json.loads(put_route.calls[-1].request.content)
-        assert raw["repetition_schedule_attributes"] == {"schedule": {"frequency": ""}}
-
-    @respx.mock
-    def test_update_leaves_a_schedules_none_members_out(self):
-        put_route = _mock_todo_routes(_todo())
-
-        _sync_todos().update(
-            todo_id=42,
-            repetition_schedule_attributes={"schedule": {"frequency": "", "days": None}, "repeats_until": None},
-        )
-
-        raw = json.loads(put_route.calls[-1].request.content)
-        assert raw["repetition_schedule_attributes"] == {"schedule": {"frequency": ""}}
-
-    @respx.mock
-    def test_edit_schedule_is_write_only(self):
-        put_route = _mock_todo_routes(_todo(repetition_schedule=load_fixture("todos/get.json")["repetition_schedule"]))
-
-        with _sync_todos().edit(todo_id=42) as t:
-            assert t.repetition_schedule_attributes is None
-            t.content = "untouched schedule"
-
-        assert "repetition_schedule_attributes" not in _put_body(put_route)
-
-    @respx.mock
-    def test_edit_sends_schedule_set_in_block(self):
-        put_route = _mock_todo_routes(_todo())
-
-        with _sync_todos().edit(todo_id=42) as t:
-            t.repetition_schedule_attributes = _STOP
-
-        assert _put_body(put_route)["repetition_schedule_attributes"] == {"schedule": {"frequency": ""}}
-
-    @respx.mock
-    @pytest.mark.asyncio
-    async def test_async_update_sends_schedule_only_when_set(self):
-        put_route = _mock_todo_routes(_todo())
-
-        await _async_todos().update(todo_id=42, content="plain")
-        assert "repetition_schedule_attributes" not in _put_body(put_route)
-
-        await _async_todos().update(todo_id=42, repetition_schedule_attributes=_WEEKLY)
-        assert _put_body(put_route)["repetition_schedule_attributes"] == _WEEKLY
-
-
-class TestDateSettling:
-    """A start date never goes out without a due date (SPEC.md §5 "Dates")."""
-
-    @respx.mock
-    def test_update_start_on_undated_todo_becomes_due(self):
-        put_route = _mock_todo_routes(_todo(due_on=None, starts_on=None))
-
-        _sync_todos().update(todo_id=42, starts_on="2024-02-01")
-
-        body = _put_body(put_route)
-        assert body["starts_on"] == "2024-02-01"
-        assert body["due_on"] == "2024-02-01"
-
-    @respx.mock
-    def test_update_clearing_due_clears_start(self):
-        put_route = _mock_todo_routes(_todo())
-
-        _sync_todos().update(todo_id=42, due_on="")
-
-        body = _put_body(put_route)
-        assert body["due_on"] == ""
-        assert body["starts_on"] == ""
-
-    @respx.mock
-    def test_edit_clearing_due_clears_start(self):
-        put_route = _mock_todo_routes(_todo())
-
-        with _sync_todos().edit(todo_id=42) as t:
-            t.due_on = ""
-
-        body = _put_body(put_route)
-        assert body["due_on"] == ""
-        assert body["starts_on"] == ""
-
-    @respx.mock
-    def test_edit_clearing_only_start_keeps_due(self):
-        put_route = _mock_todo_routes(_todo())
-
-        with _sync_todos().edit(todo_id=42) as t:
-            t.starts_on = ""
-
-        body = _put_body(put_route)
-        assert body["due_on"] == "2024-03-01"
-        assert body["starts_on"] == ""
-
-    @respx.mock
-    def test_edit_start_on_undated_todo_becomes_due(self):
-        put_route = _mock_todo_routes(_todo(due_on=None, starts_on=None))
-
-        with _sync_todos().edit(todo_id=42) as t:
-            t.starts_on = "2024-02-01"
-
-        body = _put_body(put_route)
-        assert body["starts_on"] == "2024-02-01"
-        assert body["due_on"] == "2024-02-01"
-
-    @respx.mock
-    def test_start_after_due_is_left_for_the_server(self):
-        put_route = _mock_todo_routes(_todo())
-
-        _sync_todos().update(todo_id=42, starts_on="2024-04-01")
-
-        body = _put_body(put_route)
-        assert body["starts_on"] == "2024-04-01"
-        assert body["due_on"] == "2024-03-01"
-
-    @respx.mock
-    @pytest.mark.asyncio
-    async def test_async_update_start_on_undated_todo_becomes_due(self):
-        put_route = _mock_todo_routes(_todo(due_on=None, starts_on=None))
-
-        await _async_todos().update(todo_id=42, starts_on="2024-02-01")
-
-        assert _put_body(put_route)["due_on"] == "2024-02-01"
-
-    @respx.mock
-    @pytest.mark.asyncio
-    async def test_async_edit_clearing_due_clears_start(self):
-        put_route = _mock_todo_routes(_todo())
-
-        async with _async_todos().edit(todo_id=42) as t:
-            t.due_on = ""
-
-        body = _put_body(put_route)
-        assert body["due_on"] == ""
-        assert body["starts_on"] == ""
 
 
 class TestDescriptionAttachments:
@@ -691,262 +757,3 @@ class TestCompleteRetriesIdempotentPost:
         await client.for_account("12345").todos.complete(todo_id=42)
 
         assert route.call_count == 2  # initial 503 + 1 retry that succeeds
-
-
-# --- #576: a malformed GET field must never reach the full-replace PUT -------
-#
-# `update`/`edit` GET the todo, read each writable field, and PUT the FULL
-# representation back. Every value read is therefore written, including one the
-# caller never mentioned. The old `todo.get(key) or ""` coerced each falsey
-# non-string to `""` (erasure) and passed `42`/`True` through verbatim
-# (corruption). Python has no typed decoder between the GET and the read — the
-# generated `get` returns `dict[str, Any]` — so the refusal is explicit.
-#
-# The assertion that matters is the ORDERING: `put_route.called` must be False.
-# A guard that fires after the PUT has already lost the field.
-
-_MALFORMED = [
-    pytest.param(False, id="false"),
-    pytest.param(0, id="zero"),
-    pytest.param([], id="empty-list"),
-    pytest.param({}, id="empty-dict"),
-    pytest.param(42, id="number"),
-    pytest.param(True, id="true"),
-    pytest.param(["x"], id="list"),
-    pytest.param({"a": 1}, id="dict"),
-]
-
-_WRITABLE_STRINGS = ["content", "description", "due_on", "starts_on"]
-
-_ID_LISTS = ["assignees", "completion_subscribers"]
-
-# The response key each id list is read from, and the request key it is written
-# back to.
-_ID_LIST_BODY_KEYS = {"assignees": "assignee_ids", "completion_subscribers": "completion_subscriber_ids"}
-
-
-def _malformed_routes(todo: dict):
-    get_route = respx.get(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=todo))
-    put_route = respx.put(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=_todo()))
-    return get_route, put_route
-
-
-class TestMalformedResponseFields:
-    @respx.mock
-    @pytest.mark.parametrize("field", _WRITABLE_STRINGS)
-    @pytest.mark.parametrize("value", _MALFORMED)
-    def test_update_refuses_a_non_string_before_writing(self, field, value):
-        get_route, put_route = _malformed_routes(_todo(**{field: value}))
-
-        with pytest.raises(ApiError) as excinfo:
-            _sync_todos().update(todo_id=42, content="New title")
-
-        assert f"Todo field {field!r} is not a string" in str(excinfo.value)
-        # api_error, not usage: the value arrived in a successful response.
-        assert excinfo.value.code == "api_error"
-        assert get_route.called
-        assert not put_route.called, "the guard must fire BEFORE the full-replace PUT"
-
-    @respx.mock
-    def test_update_refuses_a_malformed_start_date_on_an_undated_todo(self):
-        # A legacy start date with no due date is dropped, but it is still
-        # validated first.
-        get_route, put_route = _malformed_routes(_todo(due_on=None, starts_on=[]))
-
-        with pytest.raises(ApiError):
-            _sync_todos().update(todo_id=42, content="New title")
-
-        assert get_route.called
-        assert not put_route.called
-
-    @respx.mock
-    @pytest.mark.parametrize("field", _WRITABLE_STRINGS)
-    def test_edit_refuses_a_non_string_before_writing(self, field):
-        get_route, put_route = _malformed_routes(_todo(**{field: 42}))
-
-        with pytest.raises(ApiError), _sync_todos().edit(todo_id=42) as t:
-            t.content = "New title"
-
-        assert get_route.called
-        assert not put_route.called
-
-    @respx.mock
-    @pytest.mark.parametrize("field", _WRITABLE_STRINGS)
-    @pytest.mark.asyncio
-    async def test_async_update_refuses_a_non_string_before_writing(self, field):
-        get_route, put_route = _malformed_routes(_todo(**{field: ["x"]}))
-
-        with pytest.raises(ApiError):
-            await _async_todos().update(todo_id=42, content="New title")
-
-        assert get_route.called
-        assert not put_route.called
-
-    @respx.mock
-    @pytest.mark.parametrize("absent", [True, False], ids=["absent", "null"])
-    @pytest.mark.parametrize("field", _WRITABLE_STRINGS)
-    def test_absent_and_null_stay_genuinely_empty(self, field, absent):
-        # The other half of the rule: absent and null are not malformed, they
-        # are empty. Guarding types must not turn a legitimately blank field
-        # into an error. The call overlays an ID list rather than a string so
-        # that no writable string under test is overwritten by the caller.
-        # A to-do with no due date has no start date in Basecamp (SPEC.md §5
-        # "Dates"), so a blank due_on reads beside a blank starts_on; a start
-        # date alone would be settled into the due date, which is a different
-        # test (TestDateSettling).
-        todo = _todo(starts_on=None) if field == "due_on" else _todo()
-        if absent:
-            todo.pop(field, None)
-        else:
-            todo[field] = None
-        _, put_route = _malformed_routes(todo)
-
-        _sync_todos().update(todo_id=42, assignee_ids=[100])
-
-        assert _put_body(put_route)[field] == ""
-
-    @respx.mock
-    @pytest.mark.parametrize("value", _MALFORMED)
-    @pytest.mark.parametrize("field", _ID_LISTS)
-    def test_update_refuses_a_non_array_id_list_before_writing(self, field, value):
-        if isinstance(value, list):
-            pytest.skip("a list is checked element-wise, not by the array guard")
-        get_route, put_route = _malformed_routes(_todo(**{field: value}))
-
-        with pytest.raises(ApiError) as excinfo:
-            _sync_todos().update(todo_id=42, content="New title")
-
-        assert f"Todo field {field!r} is not an array" in str(excinfo.value)
-        assert get_route.called
-        assert not put_route.called
-
-    @respx.mock
-    @pytest.mark.parametrize("field", _ID_LISTS)
-    def test_update_refuses_a_non_object_element_before_writing(self, field):
-        get_route, put_route = _malformed_routes(_todo(**{field: ["nope"]}))
-
-        with pytest.raises(ApiError) as excinfo:
-            _sync_todos().update(todo_id=42, content="New title")
-
-        assert f"Todo field {field!r}[0] is not an object" in str(excinfo.value)
-        assert get_route.called
-        assert not put_route.called
-
-    @respx.mock
-    @pytest.mark.parametrize("bad_id", [10.5, 10.0, None, True, [], {}, 2**63, -(2**63) - 1])
-    @pytest.mark.parametrize("field", _ID_LISTS)
-    def test_update_refuses_a_non_person_id_before_writing(self, field, bad_id):
-        # The ID lists are resent in full, so a float, bool, null or
-        # out-of-int64 id would be written as the complete assignee set. `True`
-        # matters specifically: bool subclasses int in Python, so a naive
-        # isinstance check passes it. `10.0` matters for the same reason one
-        # level over: it is integral, and the reference still refuses it, because
-        # `json.Number("10.0").Int64()` is a syntax error there.
-        #
-        # A STRING is not in this list and must not be: see
-        # test_update_reads_a_string_person_id_the_way_the_reference_does.
-        get_route, put_route = _malformed_routes(_todo(**{field: [{"id": bad_id, "name": "Jane"}]}))
-
-        with pytest.raises(ApiError) as excinfo:
-            _sync_todos().update(todo_id=42, content="New title")
-
-        # Both lists are `Person` sites on GetTodo, so the generated read now
-        # refuses the id at typed decode, as Go's `FlexibleInt64` does, before
-        # the merge-safe guard ever sees it.
-        assert f"GetTodo: person id at {field}.[] is not an int64" in str(excinfo.value)
-        assert get_route.called
-        assert not put_route.called
-
-    # Measured through the reference's own todos Update composite: a Person's id
-    # is the one field the generated model decodes flexibly (types.FlexibleInt64
-    # via Person.Id), and `fieldsFromTodo` appends whatever that produced with no
-    # filter at all. These ids reach this guard exactly as BC3 sent them whenever
-    # the pre-decode normalizer did not find the person first — and which people
-    # it finds is the walk's rule, not this guard's: 3 of 7 `assignees` people
-    # in spec/fixtures omit the `personable_type` marker it keys on.
-    @respx.mock
-    @pytest.mark.parametrize(
-        ("raw_id", "expected"),
-        [
-            ("1049715914", 1049715914),  # the live case: a bare numeric string
-            ("007", 7),  # ParseInt takes leading zeros at base 10
-            ("-5", -5),
-            ("+5", 5),  # ParseInt takes a leading plus; a `^-?\\d+$` regex does not
-            ("9223372036854775807", 2**63 - 1),
-            ("-9223372036854775808", -(2**63)),
-            ("basecamp", 0),  # the LocalPerson sentinel, read as the system actor
-            ("", 0),
-            (" 12", 0),  # Go trims nothing; int(" 12") would say 12
-            ("0x10", 0),  # no base detection
-            ("12.0", 0),
-            ("1_0", 0),  # PEP 515 underscores are not Go digits
-            ("\uff17", 0),  # fullwidth seven: Go tests the ASCII byte range
-            ("18446744073709551615x", 0),  # syntax refusal wins, uint64 max intact
-        ],
-    )
-    @pytest.mark.parametrize("field", _ID_LISTS)
-    def test_update_reads_a_string_person_id_the_way_the_reference_does(self, field, raw_id, expected):
-        get_route, put_route = _malformed_routes(_todo(**{field: [{"id": raw_id, "name": "Jane"}]}))
-
-        _sync_todos().update(todo_id=42, content="New title")
-
-        assert get_route.called
-        assert _put_body(put_route)[_ID_LIST_BODY_KEYS[field]] == [expected]
-
-    @respx.mock
-    @pytest.mark.parametrize("raw_id", ["9223372036854775808", "18446744073709551616x"])
-    @pytest.mark.parametrize("field", _ID_LISTS)
-    def test_update_refuses_a_string_person_id_that_overflows_int64(self, field, raw_id):
-        # The RANGE refusal and the SYNTAX refusal go opposite ways, and which
-        # one fires depends on where the disqualifying byte sits.
-        # "18446744073709551615x" is the system actor (0, above);
-        # "18446744073709551616x" is one digit larger, overflows inside the scan
-        # before the 'x' is ever reached, and fails the read.
-        get_route, put_route = _malformed_routes(_todo(**{field: [{"id": raw_id, "name": "Jane"}]}))
-
-        with pytest.raises(ApiError) as excinfo:
-            _sync_todos().update(todo_id=42, content="New title")
-
-        # Refused at the generated read's typed decode (see above).
-        assert f"GetTodo: person id at {field}.[] is not an int64" in str(excinfo.value)
-        assert get_route.called
-        assert not put_route.called
-
-    @respx.mock
-    @pytest.mark.parametrize(
-        ("people", "expected"),
-        [
-            ([{"name": "Jane"}], [0]),  # id absent is the zero value, not an error
-            ([None], [0]),  # a null element decodes to the reference's zero Person
-            ([{"id": 7}, {"id": "basecamp"}], [7, 0]),  # one real person, one system actor
-        ],
-    )
-    @pytest.mark.parametrize("field", _ID_LISTS)
-    def test_update_writes_back_the_person_shapes_the_reference_writes_back(self, field, people, expected):
-        # An ABSENT id is 0 with no error while a NULL id fails the read: the
-        # reference's flexible decoder is only called for a value that is there,
-        # and its number path turns a JSON null into ParseInt(""), which fails.
-        get_route, put_route = _malformed_routes(_todo(**{field: people}))
-
-        _sync_todos().update(todo_id=42, content="New title")
-
-        assert get_route.called
-        assert _put_body(put_route)[_ID_LIST_BODY_KEYS[field]] == expected
-
-    @respx.mock
-    @pytest.mark.parametrize("raw", [b"[]", b'"todo"', b"42", b"null", b"true"])
-    def test_update_refuses_a_non_object_response_before_writing(self, raw):
-        # One level up from the field guards: a successful GET can return a
-        # scalar, a list or null, and `body.get(key)` would raise a raw
-        # AttributeError instead of the documented statusless api_error.
-        get_route = respx.get(f"{BASE}/todos/42.json").mock(
-            return_value=httpx.Response(200, content=raw, headers={"Content-Type": "application/json"})
-        )
-        put_route = respx.put(f"{BASE}/todos/42.json").mock(return_value=httpx.Response(200, json=_todo()))
-
-        with pytest.raises(ApiError) as excinfo:
-            _sync_todos().update(todo_id=42, content="New title")
-
-        assert "GetTodo returned" in str(excinfo.value)
-        assert get_route.called
-        assert not put_route.called
