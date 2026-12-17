@@ -191,8 +191,8 @@ class TestSyncReplace:
 
     @respx.mock
     def test_replace_naming_no_member_sends_an_empty_body(self):
-        # No fill when the caller set nothing: an empty body is a 400 today and
-        # stays one, rather than becoming a 200 that clears both fields.
+        # No fill when the caller set nothing: an empty body changes nothing,
+        # rather than becoming a write that clears both fields.
         _, put_route = _routes()
 
         _sync_documents().replace(document_id=5001)

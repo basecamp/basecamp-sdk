@@ -40,8 +40,8 @@ type UpdateDocumentRequest struct {
 //
 // Replace sends a field left nil as "", which clears it. Neither field is
 // required — BC3 presence-validates neither — but Replace refuses a request
-// that sets neither, because a body naming neither is a 400 (BC3 requires the
-// wrapping document object).
+// that sets neither: it would send an empty body, which Basecamp accepts and
+// changes nothing by (bc3#15113), so it would not be the replace it names.
 //
 // Both fields are presence-bearing pointers rather than plain strings, so a
 // caller can say "clear both fields" without sending the all-nil request
@@ -215,7 +215,7 @@ func documentDecodeError(err error) error {
 // (bc3#15113). An unset (empty) field is left off the wire and so left as it
 // is. Strings cannot be CLEARED through Update — "" is Go's unset marker here —
 // so use Edit or Replace to clear one. A request that sets nothing is sent as
-// an empty body, which Basecamp answers with a 400.
+// an empty body, which Basecamp accepts and changes nothing by.
 //
 // Hooks observe one wire operation, Documents.Replace.
 func (s *DocumentsService) Update(ctx context.Context, documentID int64, req *UpdateDocumentRequest) (*Document, error) {
@@ -279,15 +279,14 @@ func (s *DocumentsService) Replace(ctx context.Context, documentID int64, req *R
 			Content: req.Content,
 		}
 		if req.Title == nil && req.Content == nil {
-			// BC3 does params.require(:document), which Rails wrap_parameters
-			// synthesizes from a flat body — so a body naming neither field
-			// carries no document object at all and is a 400. Refuse it here
-			// rather than spend a round-trip discovering that.
-			return generated.ReplaceDocumentJSONRequestBody{}, ErrUsage("replace request must set title or content; a body naming neither is rejected by the server with a 400")
+			// A body naming neither field changes nothing on Basecamp
+			// (bc3#15113), so it is not a replace. Refuse it rather than
+			// fill it into a clear of both.
+			return generated.ReplaceDocumentJSONRequestBody{}, ErrUsage("replace request must set title or content; to clear both, set each to \"\"")
 		}
 		// Clear explicitly what the caller left unset (SPEC §18, Explicit
 		// Clears). Only after the refusal above: a body naming neither field
-		// is the server's 400, never a request to clear both.
+		// is never a request to clear both.
 		if body.Title == nil {
 			body.Title = Ptr("")
 		}

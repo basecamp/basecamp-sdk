@@ -132,7 +132,7 @@ async fn replace_omission_clears_sparse_replace_sends_every_unset_clearable_fiel
 }
 
 /// Not a fixture case: SPEC §18 "Explicit Clears" fills nothing when the caller set no
-/// member at all, so an empty replace stays the empty body BC3 answers 400 to rather
+/// member at all, so an empty replace stays an empty body that changes nothing rather
 /// than becoming a request that blanks the document.
 #[tokio::test]
 async fn replace_with_no_member_set_sends_an_empty_body() {

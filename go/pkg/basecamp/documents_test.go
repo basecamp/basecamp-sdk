@@ -504,10 +504,10 @@ func TestDocumentsService_ReplaceSendsSparseVerbatim(t *testing.T) {
 	}
 }
 
-// TestDocumentsService_ReplaceEmptyRequestIsUsageError covers the one shape BC3
-// rejects outright: `params.require(:document)` is synthesized from a flat body,
-// so a body naming neither field carries no document object and is a 400. The
-// SDK refuses it locally rather than spending a round-trip to learn that.
+// TestDocumentsService_ReplaceEmptyRequestIsUsageError covers the one replace
+// Go refuses locally: a body naming neither field changes nothing on Basecamp
+// (bc3#15113), so it is not a replace, and it is never filled into a clear of
+// both.
 func TestDocumentsService_ReplaceEmptyRequestIsUsageError(t *testing.T) {
 	fixture := loadDocumentsFixture(t, "get.json")
 	recorder := &recordingHooks{}
