@@ -36,11 +36,9 @@ module Basecamp
       #   now guards on the request actually addressing participants.
       # @param all_day [Boolean, nil] Whether the entry occupies whole days rather than a time range.
       #
-      #   Not carved out, and the carve-out list is what makes that dangerous to
-      #   forget: `schedule_entries.all_day` is NOT NULL with a `false` default, so
-      #   omitting this member on a replace resets it — silently converting an
-      #   all-day entry into a midnight-to-midnight timed one. The SDK's merge-safe
-      #   update and edit resend it from the read-back for exactly this reason.
+      #   Omitting it keeps it. `schedule_entries.all_day` is NOT NULL with a
+      #   `false` default, and the SDK's replace sends an unset one as false, which
+      #   turns an all-day entry into a midnight-to-midnight timed one.
       #
       #   Sending an explicit null is worse than omitting it: the column rejects
       #   NULL, so BC3 raises rather than falling back to the default. The same is

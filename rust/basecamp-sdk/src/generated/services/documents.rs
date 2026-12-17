@@ -104,27 +104,16 @@ impl<'a> DocumentsService<'a> {
     }
 
     /// Replace a document with a new complete representation.
-    /// The request body is the document's full writable state: any writable field
-    /// omitted from the request is cleared server-side. Omitting content clears it;
-    /// omitting title clears it too, and the document then reads back as
-    /// "Untitled" (Document#title falls back when blank).
-    /// Neither field is required. BC3 builds a brand-new Document from the
-    /// permitted params and swaps the recordable wholesale, and neither attribute
-    /// carries a presence validation — so an omission is a 200 that clears, not a
-    /// 422. What BC3 does require is the wrapping document object, which Rails
-    /// synthesizes from a flat body, so a request naming neither field is a 400.
-    /// Publishing a draft (status: "active") is not modeled: the SDK sends only
-    /// title and content, and BC3 rejects a status-only update for the same
-    /// reason it 400s an empty body.
-    /// Subscribers are the one exception to omission-clears. A drafted document
-    /// keeps its current subscribers when the request addresses neither
-    /// subscriptions nor notify, so a full-representation PUT that mentions
-    /// neither is safe on a draft.
-    /// To set some fields while preserving the rest, use the SDK's merge-safe
-    /// update or edit methods, which GET the current document and PUT the full
-    /// representation back. Those read-modify-write helpers are not atomic:
-    /// a concurrent write between the GET and PUT is overwritten (last write
-    /// wins for the whole representation; the window is one round-trip).
+    /// Basecamp keeps every field a document update leaves out (bc3#15113): an
+    /// omitted field is unchanged, and "" clears it (a blank title reads back as
+    /// "Untitled", since Document#title falls back when blank). The SDK's replace
+    /// sends an unset title or content as "" (explicitClears), so it still replaces
+    /// the document's writable state. Neither field is required; a request that
+    /// sets neither is sent as it is.
+    /// The SDK's update sends only the fields its caller set, in this one PUT.
+    /// Publishing a draft (status: "active") is not modeled.
+    /// A drafted document keeps its current subscribers when the request addresses
+    /// neither subscriptions nor notify.
     ///
     /// `PUT /documents/{documentId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn replace(

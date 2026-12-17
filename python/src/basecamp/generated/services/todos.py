@@ -319,17 +319,14 @@ class TodosService(BaseService):
         request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Replace a todo with a new complete representation.
-        The request body is the todo's full writable state: any writable field
-        omitted from the request is cleared server-side (empty/missing
-        assignee_ids clears assignees, missing description clears it, and so
-        on), except repetition_schedule_attributes: a request that omits it
-        keeps the to-do's current schedule. content is required — a request
-        without it is rejected.
-        To set some fields while preserving the rest, use the SDK's merge-safe
-        update or edit methods, which GET the current todo and PUT the full
-        representation back. Those read-modify-write helpers are not atomic:
-        a concurrent write between the GET and PUT is overwritten (last write
-        wins for the whole representation; the window is one round-trip).
+        Basecamp keeps every field a to-do update leaves out (bc3#15113): an omitted
+        field is unchanged, and "" or [] clears it. The SDK's replace clears what
+        its caller leaves unset by sending that clear (explicitClears), so it still
+        replaces the whole writable state; repetition_schedule_attributes and
+        notify stay off the wire unless set. content is required on replace.
+        The SDK's update sends only the fields its caller set, in this one PUT.
+        Dates settle server-side: a start date fills an empty due date, and
+        clearing the due date clears the start date too.
 
         Args:
             todo_id: The todo id.
@@ -798,17 +795,14 @@ class AsyncTodosService(AsyncBaseService):
         request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Replace a todo with a new complete representation.
-        The request body is the todo's full writable state: any writable field
-        omitted from the request is cleared server-side (empty/missing
-        assignee_ids clears assignees, missing description clears it, and so
-        on), except repetition_schedule_attributes: a request that omits it
-        keeps the to-do's current schedule. content is required — a request
-        without it is rejected.
-        To set some fields while preserving the rest, use the SDK's merge-safe
-        update or edit methods, which GET the current todo and PUT the full
-        representation back. Those read-modify-write helpers are not atomic:
-        a concurrent write between the GET and PUT is overwritten (last write
-        wins for the whole representation; the window is one round-trip).
+        Basecamp keeps every field a to-do update leaves out (bc3#15113): an omitted
+        field is unchanged, and "" or [] clears it. The SDK's replace clears what
+        its caller leaves unset by sending that clear (explicitClears), so it still
+        replaces the whole writable state; repetition_schedule_attributes and
+        notify stay off the wire unless set. content is required on replace.
+        The SDK's update sends only the fields its caller set, in this one PUT.
+        Dates settle server-side: a start date fills an empty due date, and
+        clearing the due date clears the start date too.
 
         Args:
             todo_id: The todo id.

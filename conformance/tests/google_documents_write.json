@@ -1,7 +1,7 @@
 [
   {
-    "name": "replace-omission-clears: an unset description is sent as \"\", the set title verbatim",
-    "description": "The Google document update is a full replace: BC3 rebuilds the recordable from the permitted params, so a field the body omits is cleared today. The SDK sends the unset description as \"\" (the operation's explicitClears), so this one request still clears it on a server that keeps what a body omits (bc3#15113). The required members go as given; subscriptions and status are never filled, since sending one is an instruction rather than a clear.",
+    "name": "update-sparse: an unset description stays off the wire",
+    "description": "The update is presence-aware: Basecamp keeps every field it leaves out (bc3#15113), so the SDK sends what the caller set and nothing else. An unset description is omitted, not sent as \"\", and the description stays as it is.",
     "operation": "UpdateGoogleDocument",
     "method": "PUT",
     "path": "/google_documents/{googleDocumentId}.json",
@@ -110,12 +110,6 @@
         "index": 0
       },
       {
-        "type": "requestBody",
-        "path": "description",
-        "expected": "",
-        "index": 0
-      },
-      {
         "type": "requestBodyAbsent",
         "path": "subscriptions",
         "index": 0
@@ -126,18 +120,23 @@
         "index": 0
       },
       {
+        "type": "requestBodyAbsent",
+        "path": "description",
+        "index": 0
+      },
+      {
         "type": "noError"
       }
     ],
     "tags": [
       "google-documents",
       "write",
-      "replace"
+      "update"
     ]
   },
   {
-    "name": "replace-omission-clears: an unset title and description are both sent as \"\"",
-    "description": "A Google document update naming only its required members sends title and description as \"\" (explicitClears): the replace clears both whether the server clears what a body omits or keeps it. The Google document then reads back as \"Untitled\" with an empty description, as it does after an omission today.",
+    "name": "update-sparse: an unset title and description stay off the wire",
+    "description": "An update naming only its required members sends those alone. The title and description are left as they are.",
     "operation": "UpdateGoogleDocument",
     "method": "PUT",
     "path": "/google_documents/{googleDocumentId}.json",
@@ -239,18 +238,6 @@
         "index": 0
       },
       {
-        "type": "requestBody",
-        "path": "title",
-        "expected": "",
-        "index": 0
-      },
-      {
-        "type": "requestBody",
-        "path": "description",
-        "expected": "",
-        "index": 0
-      },
-      {
         "type": "requestBodyAbsent",
         "path": "subscriptions",
         "index": 0
@@ -261,13 +248,23 @@
         "index": 0
       },
       {
+        "type": "requestBodyAbsent",
+        "path": "title",
+        "index": 0
+      },
+      {
+        "type": "requestBodyAbsent",
+        "path": "description",
+        "index": 0
+      },
+      {
         "type": "noError"
       }
     ],
     "tags": [
       "google-documents",
       "write",
-      "replace"
+      "update"
     ]
   }
 ]

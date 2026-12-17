@@ -36,7 +36,7 @@ interface CloudFilesApi {
         throw NotImplementedError("CloudFilesApi.cloudFile is not faked: override it in your fake")
 
     /**
-     * Replace a cloud file with a new complete representation.
+     * Update a cloud file.
      * @param cloudFileId The cloud file ID
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
@@ -104,7 +104,7 @@ class CloudFilesService(client: AccountClient) : BaseService(client), CloudFiles
     }
 
     /**
-     * Replace a cloud file with a new complete representation.
+     * Update a cloud file.
      * @param cloudFileId The cloud file ID
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
@@ -122,8 +122,8 @@ class CloudFilesService(client: AccountClient) : BaseService(client), CloudFiles
             httpPut("/cloud_files/${cloudFileId}.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("url", kotlinx.serialization.json.JsonPrimitive(body.url))
                 put("service", kotlinx.serialization.json.JsonPrimitive(body.service))
-                put("title", kotlinx.serialization.json.JsonPrimitive((body.title ?: "")))
-                put("description", kotlinx.serialization.json.JsonPrimitive((body.description ?: "")))
+                body.title?.let { put("title", kotlinx.serialization.json.JsonPrimitive(it)) }
+                body.description?.let { put("description", kotlinx.serialization.json.JsonPrimitive(it)) }
                 body.subscriptions?.let { put("subscriptions", kotlinx.serialization.json.JsonArray(it.map { kotlinx.serialization.json.JsonPrimitive(it) })) }
             }), operationName = info.operation)
         }) { body ->

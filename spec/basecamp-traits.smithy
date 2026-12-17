@@ -139,55 +139,35 @@ enum basecampVisibility {
 }
 
 /// Write semantics for Basecamp mutation operations.
-/// Declares how the server interprets the request body on write:
-/// mode "replace" means the request is the new complete representation
-/// of the resource. When clearsOmitted is true, any writable field
-/// omitted from the request is cleared server-side.
+/// Declares that an operation's generated SDK method is a replace: mode
+/// "replace" means the method writes the resource's whole writable state.
+/// Basecamp keeps every field an update leaves out (basecamp/bc3#15113), so a
+/// replace names each field it clears (explicitClears); nothing is cleared by
+/// omission.
 /// Emits x-basecamp-write-semantics extension to OpenAPI for SDK code generators.
 @trait(selector: "operation")
 @specificationExtension(as: "x-basecamp-write-semantics")
 structure basecampWriteSemantics {
-    /// Write mode: "replace" (request body is the full representation)
+    /// Write mode: "replace" (the generated method writes the full writable state)
     @required
     mode: String
 
-    /// Whether fields omitted from the request are cleared server-side
-    clearsOmitted: Boolean
-
-    /// Wire field names the server carves out of the replacement: it preserves
-    /// their current values when the request does not address them, and applies
-    /// them normally when it does. Only meaningful alongside
-    /// mode "replace" + clearsOmitted true, which state the default.
-    ///
-    /// A carve-out is not a merge. `clearsOmitted: true` still holds for every
-    /// field not named here, which is what keeps the operation a `Replace*`
-    /// (SPEC section 18, "Replace-Semantic Operation Naming"). The carve-out set
-    /// is limited to fields a client could not safely resend from a read-back —
-    /// write-only, system-managed, or colliding with a differently-meaning
-    /// response key — because a field a client *can* round-trip needs no
-    /// server-side guard.
-    ///
-    /// Names are the JSON wire spellings a caller sends, not SDK member names,
-    /// so a merge-safe composite can test caller-addressedness against the
-    /// same vocabulary it serializes.
-    preservedOnOmission: PreservedOnOmissionFields
-
     /// Wire field names the generated replace sends as an explicit clear when
     /// the caller leaves them unset: `""` for a string, `[]` for a list,
-    /// `false` for a boolean, never `null` (SPEC section 18). Only meaningful
-    /// alongside mode "replace" + clearsOmitted true.
+    /// `false` for a boolean, never `null` (SPEC section 18). This is what
+    /// keeps a replace a replace on a server that keeps what a body omits.
     ///
-    /// This is what keeps a replace a replace once the server stops clearing
-    /// what a request omits (the presence-aware update cards already have,
-    /// basecamp/bc3#12521): the request still names every field it clears.
-    /// Every field listed here is one BC3 stores identically whether the
-    /// request omits it or sends the clear, so the explicit form changes
-    /// nothing on a server that still clears by omission.
+    /// Never listed: a required member, or a send directive such as notify,
+    /// which is not stored state. A field the replace leaves as it is when
+    /// unset (a to-do's repetition schedule, a list's track_todolist, an
+    /// entry's participants, join link and highlight) is simply not listed. A
+    /// request that sets no member at all is sent as it is, so a body the
+    /// server refuses stays refused.
     ///
-    /// Never listed: a required member, a carve-out from preservedOnOmission
-    /// (clearing it is not what omission does), or a send directive such as
-    /// notify, which is not stored state. A request that sets no member at
-    /// all is sent as it is, so a body the server refuses stays refused.
+    /// Each generator also emits a non-public sibling of the replace that
+    /// sends exactly the members it is given: no clears, and no
+    /// required-member check. The SDK's update composite sends its one PUT
+    /// through it (SPEC section 18, Explicit Clears).
     explicitClears: ExplicitClearFields
 
     /// For a field in explicitClears, a field whose value is sent in its
@@ -199,12 +179,6 @@ structure basecampWriteSemantics {
     explicitClearDefaults: ExplicitClearDefaults
 }
 
-/// Wire field names carved out of a replace, in the spelling the request uses.
-list PreservedOnOmissionFields {
-    member: String
-}
-
-/// Wire field names a replace clears explicitly, in the spelling the request uses.
 list ExplicitClearFields {
     member: String
 }

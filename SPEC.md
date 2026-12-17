@@ -4878,6 +4878,11 @@ manifests rather than being checked on its own.
 **Go** (`conformance/runner/go/main.go` `goSDKSkips`) — architectural; same-origin logic is covered by `TestIsSameOrigin` unit tests:
 - "Mixed-case host and explicit default port stay on the mocked origin" — Go runner dials `configOverrides.baseUrl` directly; its `httptest` mock owns its origin, so origin-interception normalization does not apply.
 - "Bracketed IPv6 loopback origin stays on the mocked origin" — same as above.
+- "edit-sparse: a to-do edit sends only the fields the block assigned" — Edit hands its callback a struct with exported fields, which can't record which ones it assigned, so it PUTs the whole writable state; tracking assignment would change the type (SPEC 5, Edit).
+- "edit-noop: a callback that assigns nothing sends no PUT" — same as above.
+- "edit-sparse: a todolist edit sends only the fields the block assigned" — same as above.
+- "edit-sparse: a document edit sends only the fields the block assigned" — same as above.
+- "edit-sparse: a schedule entry edit sends only the fields the block assigned" — same as above.
 
 **Python** (`conformance/runner/python/runner.py` `SKIPS`) — the `link-header` fixture above runs; only its `requestCount` assertion is suppressed:
 - "RecordingsCopyAndWait starts the copy once and polls GetFiling until it completes" — Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.
@@ -4938,6 +4943,11 @@ manifests rather than being checked on its own.
 - "RecordingsMoveAndWait reports a filing Basecamp failed" — Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.
 - "RecordingsMoveAndWait polls nothing when Basecamp refuses the move" — Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.
 - "RecordingsCopyAndWait never resends a copy whose start answered 503" — Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.
+- "edit-sparse: a to-do edit sends only the fields the block assigned" — edit hands its closure a struct with public fields, which can't record which ones it assigned, so it PUTs the whole writable state; tracking assignment would change the type (SPEC 5, Edit).
+- "edit-noop: a callback that assigns nothing sends no PUT" — same as above.
+- "edit-sparse: a todolist edit sends only the fields the block assigned" — same as above.
+- "edit-sparse: a document edit sends only the fields the block assigned" — same as above.
+- "edit-sparse: a schedule entry edit sends only the fields the block assigned" — same as above.
 
 <!-- @zero-skip-roster:end -->
 

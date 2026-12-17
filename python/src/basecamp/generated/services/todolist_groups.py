@@ -31,8 +31,8 @@ class TodolistGroupsService(BaseService):
 
         Sending only `color` leaves the name and description alone. Sending `name` too
         erases the group's description, which this route can't carry. To rename a group
-        and keep its description, use the merge-safe update of the to-do lists service,
-        which takes a group's ID and never touches its color.
+        and keep its description, use the update of the to-do lists service, which
+        takes a group's ID and never touches its color.
 
         Args:
             bucket_id: The project that holds the group.
@@ -225,8 +225,8 @@ class AsyncTodolistGroupsService(AsyncBaseService):
 
         Sending only `color` leaves the name and description alone. Sending `name` too
         erases the group's description, which this route can't carry. To rename a group
-        and keep its description, use the merge-safe update of the to-do lists service,
-        which takes a group's ID and never touches its color.
+        and keep its description, use the update of the to-do lists service, which
+        takes a group's ID and never touches its color.
 
         Args:
             bucket_id: The project that holds the group.

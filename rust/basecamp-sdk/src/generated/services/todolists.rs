@@ -133,18 +133,14 @@ impl<'a> TodolistsService<'a> {
     /// Replace a todolist (or todolist group) with a new complete representation.
     /// The endpoint is polymorphic - it addresses a to-do list or a group, and answers
     /// with the same flat Todolist shape either way.
-    /// The request body is the recordable's full writable state: TodolistsController#update
-    /// builds a brand-new Todolist from the permitted params and swaps it in, so any
-    /// writable field omitted from the request is cleared server-side (a request that
-    /// omits description erases the description). name is required - it is
-    /// presence-validated on the model, so a request without it is rejected.
-    /// track_todolist is the one exception: it is an instruction about the hill
-    /// chart rather than part of the list, so omitting it changes nothing.
-    /// To set some fields while preserving the rest, use the SDK's merge-safe
-    /// update or edit methods, which GET the current list and PUT the full
-    /// representation back. Those read-modify-write helpers are not atomic:
-    /// a concurrent write between the GET and PUT is overwritten (last write
-    /// wins for the whole representation; the window is one round-trip).
+    /// Basecamp keeps every field a list update leaves out (bc3#15113): an omitted
+    /// field is unchanged, and "" clears it. The SDK's replace sends an unset
+    /// description as "" (explicitClears), so it still replaces the list's writable
+    /// state. name is required on replace.
+    /// track_todolist is an instruction about the hill chart rather than part of
+    /// the list: omitting it changes nothing. Basecamp needs one of the list's own
+    /// fields beside it, so a body carrying track_todolist alone is a 400.
+    /// The SDK's update sends only the fields its caller set, in this one PUT.
     ///
     /// `PUT /todolists/{id}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn replace(

@@ -107,18 +107,14 @@ class GoogleDocumentsService(BaseService):
         subscriptions: list[int] | None = None,
         request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
-        """Replace a Google document with a new complete representation.
-        BC3 builds a brand-new GoogleDocument from the permitted params and swaps
-        the recordable wholesale, so the request body is the full writable state:
-        omitting `title` clears it (and the document then reads back as "Untitled"),
-        and omitting `description` clears it. `url` and `document_type` are required
-        here — `document_type` because an absent or unrecognized value is a 422, and
-        `url` because it carries a presence validation.
-        The SDK sends an unset `title` or `description` as "" (explicitClears),
-        so the replace still clears it on a server that keeps what a body omits.
-        Subscribers are the exception to omission-clears: a drafted document keeps
-        its current subscribers when the request addresses neither `subscriptions`
-        nor `notify`. The creator is always on the list.
+        """Update a Google document.
+        Basecamp keeps every field the request leaves out (bc3#15113): an omitted
+        `title` or `description` is unchanged, and "" clears it (a blank title
+        reads back as "Untitled"). `url` and `document_type` are required by this
+        operation; an unrecognized `document_type` is a 422.
+        A drafted document keeps its current subscribers when the request
+        addresses neither `subscriptions` nor `notify`. The creator is always on
+        the list.
         The legacy bucket-scoped path
         PUT /buckets/{bucketId}/google_documents/{id}.json is also accepted by BC3;
         this flat spelling is the documented one.
@@ -137,11 +133,6 @@ class GoogleDocumentsService(BaseService):
             status: active|drafted
             subscriptions: The subscriptions.
         """
-        any_member_set = any(v is not None for v in (url, document_type, title, description, status, subscriptions))
-        if any_member_set and title is None:
-            title = ""
-        if any_member_set and description is None:
-            description = ""
         return self._request(
             OperationInfo(
                 service="googledocuments",
@@ -260,18 +251,14 @@ class AsyncGoogleDocumentsService(AsyncBaseService):
         subscriptions: list[int] | None = None,
         request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
-        """Replace a Google document with a new complete representation.
-        BC3 builds a brand-new GoogleDocument from the permitted params and swaps
-        the recordable wholesale, so the request body is the full writable state:
-        omitting `title` clears it (and the document then reads back as "Untitled"),
-        and omitting `description` clears it. `url` and `document_type` are required
-        here — `document_type` because an absent or unrecognized value is a 422, and
-        `url` because it carries a presence validation.
-        The SDK sends an unset `title` or `description` as "" (explicitClears),
-        so the replace still clears it on a server that keeps what a body omits.
-        Subscribers are the exception to omission-clears: a drafted document keeps
-        its current subscribers when the request addresses neither `subscriptions`
-        nor `notify`. The creator is always on the list.
+        """Update a Google document.
+        Basecamp keeps every field the request leaves out (bc3#15113): an omitted
+        `title` or `description` is unchanged, and "" clears it (a blank title
+        reads back as "Untitled"). `url` and `document_type` are required by this
+        operation; an unrecognized `document_type` is a 422.
+        A drafted document keeps its current subscribers when the request
+        addresses neither `subscriptions` nor `notify`. The creator is always on
+        the list.
         The legacy bucket-scoped path
         PUT /buckets/{bucketId}/google_documents/{id}.json is also accepted by BC3;
         this flat spelling is the documented one.
@@ -290,11 +277,6 @@ class AsyncGoogleDocumentsService(AsyncBaseService):
             status: active|drafted
             subscriptions: The subscriptions.
         """
-        any_member_set = any(v is not None for v in (url, document_type, title, description, status, subscriptions))
-        if any_member_set and title is None:
-            title = ""
-        if any_member_set and description is None:
-            description = ""
         return await self._request(
             OperationInfo(
                 service="googledocuments",

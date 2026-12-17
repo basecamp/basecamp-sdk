@@ -1,7 +1,7 @@
 [
   {
-    "name": "update-merge: content-only update preserves every unset field",
-    "description": "The merge-safe update GETs the current todo, overlays only the explicitly-set fields, and PUTs the full representation back to the canonical flat route. A content-only update must carry over description, dates, assignees (mapped Person → assignee_ids), and completion subscribers, and must not send notify.",
+    "name": "update-single-request: a content-only update is one PUT of the content alone",
+    "description": "update sends exactly the fields the caller set, in one PUT, with no read before it. Basecamp keeps every field a to-do update leaves out (bc3#15113), so the description, dates, assignees, completion subscribers and repeating schedule the caller didn't name stay as they are, and none of them is on the wire.",
     "operation": "UpdateTodo",
     "method": "PUT",
     "path": "/todos/{todoId}.json",
@@ -72,392 +72,68 @@
           ],
           "description_attachments": []
         }
-      },
-      {
-        "status": 200,
-        "headers": {
-          "Content-Type": "application/json"
-        },
-        "body": {
-          "id": 456,
-          "status": "active",
-          "visible_to_clients": false,
-          "created_at": "2024-01-15T10:00:00Z",
-          "updated_at": "2024-01-15T10:00:00Z",
-          "title": "Buy milk",
-          "inherits_status": true,
-          "type": "Todo",
-          "url": "https://3.basecampapi.com/999/buckets/1/todos/456.json",
-          "app_url": "https://3.basecamp.com/999/buckets/1/todos/456",
-          "bookmark_url": "https://3.basecampapi.com/999/my/bookmarks/abc123.json",
-          "content": "Buy milk",
-          "description": "<p>From the store</p>",
-          "due_on": "2024-03-01",
-          "starts_on": "2024-02-01",
-          "completed": false,
-          "comments_count": 0,
-          "position": 1,
-          "parent": {
-            "id": 2,
-            "title": "Todolist",
-            "type": "Todolist",
-            "url": "https://3.basecampapi.com/999/buckets/1/todolists/2.json",
-            "app_url": "https://3.basecamp.com/999/buckets/1/todolists/2"
-          },
-          "bucket": {
-            "id": 1,
-            "name": "Project",
-            "type": "Project"
-          },
-          "creator": {
-            "id": 1,
-            "name": "Test User",
-            "created_at": "2024-01-01T00:00:00Z",
-            "updated_at": "2024-01-01T00:00:00Z"
-          },
-          "assignees": [
-            {
-              "id": 100,
-              "name": "Jane Doe",
-              "created_at": "2024-01-01T00:00:00Z",
-              "updated_at": "2024-01-01T00:00:00Z"
-            }
-          ],
-          "completion_subscribers": [
-            {
-              "id": 555,
-              "name": "Sub Scriber",
-              "created_at": "2024-01-01T00:00:00Z",
-              "updated_at": "2024-01-01T00:00:00Z"
-            }
-          ],
-          "description_attachments": []
-        }
       }
     ],
     "assertions": [
       {
         "type": "requestCount",
-        "expected": 2
-      },
-      {
-        "type": "requestMethod",
-        "expected": "GET",
-        "index": 0
+        "expected": 1
       },
       {
         "type": "requestMethod",
         "expected": "PUT",
-        "index": 1
-      },
-      {
-        "type": "requestPath",
-        "expected": "/999/todos/456.json",
         "index": 0
       },
       {
         "type": "requestPath",
         "expected": "/999/todos/456.json",
-        "index": 1
+        "index": 0
       },
       {
         "type": "requestBody",
         "path": "content",
         "expected": "New title",
-        "index": 1
+        "index": 0
       },
       {
-        "type": "requestBody",
+        "type": "requestBodyAbsent",
         "path": "description",
-        "expected": "<p>From the store</p>",
-        "index": 1
+        "index": 0
       },
       {
-        "type": "requestBody",
-        "path": "due_on",
-        "expected": "2024-03-01",
-        "index": 1
-      },
-      {
-        "type": "requestBody",
-        "path": "starts_on",
-        "expected": "2024-02-01",
-        "index": 1
-      },
-      {
-        "type": "requestBody",
+        "type": "requestBodyAbsent",
         "path": "assignee_ids",
-        "expected": [
-          100
-        ],
-        "index": 1
+        "index": 0
       },
       {
-        "type": "requestBody",
+        "type": "requestBodyAbsent",
         "path": "completion_subscriber_ids",
-        "expected": [
-          555
-        ],
-        "index": 1
+        "index": 0
+      },
+      {
+        "type": "requestBodyAbsent",
+        "path": "due_on",
+        "index": 0
+      },
+      {
+        "type": "requestBodyAbsent",
+        "path": "starts_on",
+        "index": 0
       },
       {
         "type": "requestBodyAbsent",
         "path": "notify",
-        "index": 1
-      },
-      {
-        "type": "noError"
-      }
-    ],
-    "tags": [
-      "todos",
-      "write",
-      "merge"
-    ]
-  },
-  {
-    "name": "update-merge: a repeating to-do's schedule is never sent back",
-    "description": "The GET carries a repeating to-do's repetition_schedule. The composite never sends it back unless the caller sets it, under either name: the read shape is not the write shape, and Basecamp keeps a schedule a PUT doesn't mention (BC3 #14824). Every other unset field still carries over.",
-    "operation": "UpdateTodo",
-    "method": "PUT",
-    "path": "/todos/{todoId}.json",
-    "pathParams": {
-      "todoId": 456
-    },
-    "requestBody": {
-      "content": "New title"
-    },
-    "mockResponses": [
-      {
-        "status": 200,
-        "headers": {
-          "Content-Type": "application/json"
-        },
-        "body": {
-          "id": 456,
-          "status": "active",
-          "visible_to_clients": false,
-          "created_at": "2024-01-15T10:00:00Z",
-          "updated_at": "2024-01-15T10:00:00Z",
-          "title": "Buy milk",
-          "inherits_status": true,
-          "type": "Todo",
-          "url": "https://3.basecampapi.com/999/buckets/1/todos/456.json",
-          "app_url": "https://3.basecamp.com/999/buckets/1/todos/456",
-          "bookmark_url": "https://3.basecampapi.com/999/my/bookmarks/abc123.json",
-          "content": "Buy milk",
-          "description": "<p>From the store</p>",
-          "due_on": "2024-03-01",
-          "starts_on": "2024-02-01",
-          "completed": false,
-          "comments_count": 0,
-          "position": 1,
-          "parent": {
-            "id": 2,
-            "title": "Todolist",
-            "type": "Todolist",
-            "url": "https://3.basecampapi.com/999/buckets/1/todolists/2.json",
-            "app_url": "https://3.basecamp.com/999/buckets/1/todolists/2"
-          },
-          "bucket": {
-            "id": 1,
-            "name": "Project",
-            "type": "Project"
-          },
-          "creator": {
-            "id": 1,
-            "name": "Test User",
-            "created_at": "2024-01-01T00:00:00Z",
-            "updated_at": "2024-01-01T00:00:00Z"
-          },
-          "assignees": [
-            {
-              "id": 100,
-              "name": "Jane Doe",
-              "created_at": "2024-01-01T00:00:00Z",
-              "updated_at": "2024-01-01T00:00:00Z"
-            }
-          ],
-          "completion_subscribers": [
-            {
-              "id": 555,
-              "name": "Sub Scriber",
-              "created_at": "2024-01-01T00:00:00Z",
-              "updated_at": "2024-01-01T00:00:00Z"
-            }
-          ],
-          "description_attachments": [],
-          "repetition_schedule": {
-            "frequency": "every_week",
-            "days": [
-              4
-            ],
-            "hour": 0,
-            "minute": 0,
-            "week_instance": null,
-            "week_interval": null,
-            "month_interval": null,
-            "start_date": "2024-02-01",
-            "duration": null,
-            "end_date": null
-          }
-        }
-      },
-      {
-        "status": 200,
-        "headers": {
-          "Content-Type": "application/json"
-        },
-        "body": {
-          "id": 456,
-          "status": "active",
-          "visible_to_clients": false,
-          "created_at": "2024-01-15T10:00:00Z",
-          "updated_at": "2024-01-15T10:00:00Z",
-          "title": "Buy milk",
-          "inherits_status": true,
-          "type": "Todo",
-          "url": "https://3.basecampapi.com/999/buckets/1/todos/456.json",
-          "app_url": "https://3.basecamp.com/999/buckets/1/todos/456",
-          "bookmark_url": "https://3.basecampapi.com/999/my/bookmarks/abc123.json",
-          "content": "Buy milk",
-          "description": "<p>From the store</p>",
-          "due_on": "2024-03-01",
-          "starts_on": "2024-02-01",
-          "completed": false,
-          "comments_count": 0,
-          "position": 1,
-          "parent": {
-            "id": 2,
-            "title": "Todolist",
-            "type": "Todolist",
-            "url": "https://3.basecampapi.com/999/buckets/1/todolists/2.json",
-            "app_url": "https://3.basecamp.com/999/buckets/1/todolists/2"
-          },
-          "bucket": {
-            "id": 1,
-            "name": "Project",
-            "type": "Project"
-          },
-          "creator": {
-            "id": 1,
-            "name": "Test User",
-            "created_at": "2024-01-01T00:00:00Z",
-            "updated_at": "2024-01-01T00:00:00Z"
-          },
-          "assignees": [
-            {
-              "id": 100,
-              "name": "Jane Doe",
-              "created_at": "2024-01-01T00:00:00Z",
-              "updated_at": "2024-01-01T00:00:00Z"
-            }
-          ],
-          "completion_subscribers": [
-            {
-              "id": 555,
-              "name": "Sub Scriber",
-              "created_at": "2024-01-01T00:00:00Z",
-              "updated_at": "2024-01-01T00:00:00Z"
-            }
-          ],
-          "description_attachments": [],
-          "repetition_schedule": {
-            "frequency": "every_week",
-            "days": [
-              4
-            ],
-            "hour": 0,
-            "minute": 0,
-            "week_instance": null,
-            "week_interval": null,
-            "month_interval": null,
-            "start_date": "2024-02-01",
-            "duration": null,
-            "end_date": null
-          }
-        }
-      }
-    ],
-    "assertions": [
-      {
-        "type": "requestCount",
-        "expected": 2
-      },
-      {
-        "type": "requestMethod",
-        "expected": "GET",
         "index": 0
-      },
-      {
-        "type": "requestMethod",
-        "expected": "PUT",
-        "index": 1
-      },
-      {
-        "type": "requestPath",
-        "expected": "/999/todos/456.json",
-        "index": 0
-      },
-      {
-        "type": "requestPath",
-        "expected": "/999/todos/456.json",
-        "index": 1
-      },
-      {
-        "type": "requestBody",
-        "path": "content",
-        "expected": "New title",
-        "index": 1
-      },
-      {
-        "type": "requestBody",
-        "path": "description",
-        "expected": "<p>From the store</p>",
-        "index": 1
-      },
-      {
-        "type": "requestBody",
-        "path": "due_on",
-        "expected": "2024-03-01",
-        "index": 1
-      },
-      {
-        "type": "requestBody",
-        "path": "starts_on",
-        "expected": "2024-02-01",
-        "index": 1
-      },
-      {
-        "type": "requestBody",
-        "path": "assignee_ids",
-        "expected": [
-          100
-        ],
-        "index": 1
-      },
-      {
-        "type": "requestBody",
-        "path": "completion_subscriber_ids",
-        "expected": [
-          555
-        ],
-        "index": 1
-      },
-      {
-        "type": "requestBodyAbsent",
-        "path": "notify",
-        "index": 1
       },
       {
         "type": "requestBodyAbsent",
         "path": "repetition_schedule_attributes",
-        "index": 1
+        "index": 0
       },
       {
         "type": "requestBodyAbsent",
         "path": "repetition_schedule",
-        "index": 1
+        "index": 0
       },
       {
         "type": "noError"
@@ -466,12 +142,13 @@
     "tags": [
       "todos",
       "write",
-      "merge"
+      "update",
+      "single-request"
     ]
   },
   {
     "name": "edit-clear: setting fields empty clears them while everything else is preserved",
-    "description": "The edit closure receives the todo's full writable state; the runner assigns each requestBody key onto the corresponding field. Clearing description and assignee_ids (set empty) must arrive present-and-empty in the PUT body, while untouched content, due dates, and completion subscribers are carried over from the GET. A repeating to-do's schedule is not sent back either.",
+    "description": "The edit callback is handed the to-do's writable state as read; the runner assigns each requestBody key onto the corresponding field. The fields it cleared (set empty) arrive present-and-empty in the PUT, never as null. A repeating to-do's schedule is never sent back under either name.",
     "operation": "EditTodo",
     "method": "PUT",
     "path": "/todos/{todoId}.json",
@@ -667,23 +344,251 @@
         "index": 1
       },
       {
+        "type": "requestBodyAbsent",
+        "path": "repetition_schedule_attributes",
+        "index": 1
+      },
+      {
+        "type": "requestBodyAbsent",
+        "path": "repetition_schedule",
+        "index": 1
+      },
+      {
+        "type": "requestBodyAbsent",
+        "path": "notify",
+        "index": 1
+      },
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "todos",
+      "write",
+      "edit",
+      "clear"
+    ]
+  },
+  {
+    "name": "edit-sparse: a to-do edit sends only the fields the block assigned",
+    "description": "edit PUTs only the fields its callback assigned: never the ones it read and left alone, and never a diff against the read. Basecamp keeps what the PUT leaves out (bc3#15113), so a field another client changed between the read and the write keeps that change unless the callback assigned it.",
+    "operation": "EditTodo",
+    "method": "PUT",
+    "path": "/todos/{todoId}.json",
+    "pathParams": {
+      "todoId": 456
+    },
+    "requestBody": {
+      "description": "",
+      "assignee_ids": []
+    },
+    "mockResponses": [
+      {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "id": 456,
+          "status": "active",
+          "visible_to_clients": false,
+          "created_at": "2024-01-15T10:00:00Z",
+          "updated_at": "2024-01-15T10:00:00Z",
+          "title": "Buy milk",
+          "inherits_status": true,
+          "type": "Todo",
+          "url": "https://3.basecampapi.com/999/buckets/1/todos/456.json",
+          "app_url": "https://3.basecamp.com/999/buckets/1/todos/456",
+          "bookmark_url": "https://3.basecampapi.com/999/my/bookmarks/abc123.json",
+          "content": "Buy milk",
+          "description": "<p>From the store</p>",
+          "due_on": "2024-03-01",
+          "starts_on": "2024-02-01",
+          "completed": false,
+          "comments_count": 0,
+          "position": 1,
+          "parent": {
+            "id": 2,
+            "title": "Todolist",
+            "type": "Todolist",
+            "url": "https://3.basecampapi.com/999/buckets/1/todolists/2.json",
+            "app_url": "https://3.basecamp.com/999/buckets/1/todolists/2"
+          },
+          "bucket": {
+            "id": 1,
+            "name": "Project",
+            "type": "Project"
+          },
+          "creator": {
+            "id": 1,
+            "name": "Test User",
+            "created_at": "2024-01-01T00:00:00Z",
+            "updated_at": "2024-01-01T00:00:00Z"
+          },
+          "assignees": [
+            {
+              "id": 100,
+              "name": "Jane Doe",
+              "created_at": "2024-01-01T00:00:00Z",
+              "updated_at": "2024-01-01T00:00:00Z"
+            }
+          ],
+          "completion_subscribers": [
+            {
+              "id": 555,
+              "name": "Sub Scriber",
+              "created_at": "2024-01-01T00:00:00Z",
+              "updated_at": "2024-01-01T00:00:00Z"
+            }
+          ],
+          "description_attachments": [],
+          "repetition_schedule": {
+            "frequency": "every_week",
+            "days": [
+              4
+            ],
+            "hour": 0,
+            "minute": 0,
+            "week_instance": null,
+            "week_interval": null,
+            "month_interval": null,
+            "start_date": "2024-02-01",
+            "duration": null,
+            "end_date": null
+          }
+        }
+      },
+      {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "id": 456,
+          "status": "active",
+          "visible_to_clients": false,
+          "created_at": "2024-01-15T10:00:00Z",
+          "updated_at": "2024-01-15T10:00:00Z",
+          "title": "Buy milk",
+          "inherits_status": true,
+          "type": "Todo",
+          "url": "https://3.basecampapi.com/999/buckets/1/todos/456.json",
+          "app_url": "https://3.basecamp.com/999/buckets/1/todos/456",
+          "bookmark_url": "https://3.basecampapi.com/999/my/bookmarks/abc123.json",
+          "content": "Buy milk",
+          "description": "<p>From the store</p>",
+          "due_on": "2024-03-01",
+          "starts_on": "2024-02-01",
+          "completed": false,
+          "comments_count": 0,
+          "position": 1,
+          "parent": {
+            "id": 2,
+            "title": "Todolist",
+            "type": "Todolist",
+            "url": "https://3.basecampapi.com/999/buckets/1/todolists/2.json",
+            "app_url": "https://3.basecamp.com/999/buckets/1/todolists/2"
+          },
+          "bucket": {
+            "id": 1,
+            "name": "Project",
+            "type": "Project"
+          },
+          "creator": {
+            "id": 1,
+            "name": "Test User",
+            "created_at": "2024-01-01T00:00:00Z",
+            "updated_at": "2024-01-01T00:00:00Z"
+          },
+          "assignees": [
+            {
+              "id": 100,
+              "name": "Jane Doe",
+              "created_at": "2024-01-01T00:00:00Z",
+              "updated_at": "2024-01-01T00:00:00Z"
+            }
+          ],
+          "completion_subscribers": [
+            {
+              "id": 555,
+              "name": "Sub Scriber",
+              "created_at": "2024-01-01T00:00:00Z",
+              "updated_at": "2024-01-01T00:00:00Z"
+            }
+          ],
+          "description_attachments": [],
+          "repetition_schedule": {
+            "frequency": "every_week",
+            "days": [
+              4
+            ],
+            "hour": 0,
+            "minute": 0,
+            "week_instance": null,
+            "week_interval": null,
+            "month_interval": null,
+            "start_date": "2024-02-01",
+            "duration": null,
+            "end_date": null
+          }
+        }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 2
+      },
+      {
+        "type": "requestMethod",
+        "expected": "GET",
+        "index": 0
+      },
+      {
+        "type": "requestMethod",
+        "expected": "PUT",
+        "index": 1
+      },
+      {
+        "type": "requestPath",
+        "expected": "/999/todos/456.json",
+        "index": 1
+      },
+      {
         "type": "requestBody",
+        "path": "description",
+        "expected": "",
+        "index": 1
+      },
+      {
+        "type": "requestBody",
+        "path": "assignee_ids",
+        "expected": [],
+        "index": 1
+      },
+      {
+        "type": "requestBodyAbsent",
         "path": "content",
-        "expected": "Buy milk",
         "index": 1
       },
       {
-        "type": "requestBody",
-        "path": "due_on",
-        "expected": "2024-03-01",
-        "index": 1
-      },
-      {
-        "type": "requestBody",
+        "type": "requestBodyAbsent",
         "path": "completion_subscriber_ids",
-        "expected": [
-          555
-        ],
+        "index": 1
+      },
+      {
+        "type": "requestBodyAbsent",
+        "path": "due_on",
+        "index": 1
+      },
+      {
+        "type": "requestBodyAbsent",
+        "path": "starts_on",
+        "index": 1
+      },
+      {
+        "type": "requestBodyAbsent",
+        "path": "notify",
         "index": 1
       },
       {
@@ -704,12 +609,200 @@
       "todos",
       "write",
       "edit",
-      "clear"
+      "sparse"
+    ]
+  },
+  {
+    "name": "edit-noop: a callback that assigns nothing sends no PUT",
+    "description": "edit writes only what its callback assigned, so a callback that assigns nothing has nothing to write: edit returns the to-do it read and sends no PUT. A PUT with an empty body would be refused (bc3 requires a to-do field), and one carrying the read would write it back over concurrent changes. The second mock response is what a PUT would get back, so an SDK that writes anyway fails on requestCount.",
+    "operation": "EditTodo",
+    "method": "PUT",
+    "path": "/todos/{todoId}.json",
+    "pathParams": {
+      "todoId": 456
+    },
+    "requestBody": {},
+    "mockResponses": [
+      {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "id": 456,
+          "status": "active",
+          "visible_to_clients": false,
+          "created_at": "2024-01-15T10:00:00Z",
+          "updated_at": "2024-01-15T10:00:00Z",
+          "title": "Buy milk",
+          "inherits_status": true,
+          "type": "Todo",
+          "url": "https://3.basecampapi.com/999/buckets/1/todos/456.json",
+          "app_url": "https://3.basecamp.com/999/buckets/1/todos/456",
+          "bookmark_url": "https://3.basecampapi.com/999/my/bookmarks/abc123.json",
+          "content": "Buy milk",
+          "description": "<p>From the store</p>",
+          "due_on": "2024-03-01",
+          "starts_on": "2024-02-01",
+          "completed": false,
+          "comments_count": 0,
+          "position": 1,
+          "parent": {
+            "id": 2,
+            "title": "Todolist",
+            "type": "Todolist",
+            "url": "https://3.basecampapi.com/999/buckets/1/todolists/2.json",
+            "app_url": "https://3.basecamp.com/999/buckets/1/todolists/2"
+          },
+          "bucket": {
+            "id": 1,
+            "name": "Project",
+            "type": "Project"
+          },
+          "creator": {
+            "id": 1,
+            "name": "Test User",
+            "created_at": "2024-01-01T00:00:00Z",
+            "updated_at": "2024-01-01T00:00:00Z"
+          },
+          "assignees": [
+            {
+              "id": 100,
+              "name": "Jane Doe",
+              "created_at": "2024-01-01T00:00:00Z",
+              "updated_at": "2024-01-01T00:00:00Z"
+            }
+          ],
+          "completion_subscribers": [
+            {
+              "id": 555,
+              "name": "Sub Scriber",
+              "created_at": "2024-01-01T00:00:00Z",
+              "updated_at": "2024-01-01T00:00:00Z"
+            }
+          ],
+          "description_attachments": [],
+          "repetition_schedule": {
+            "frequency": "every_week",
+            "days": [
+              4
+            ],
+            "hour": 0,
+            "minute": 0,
+            "week_instance": null,
+            "week_interval": null,
+            "month_interval": null,
+            "start_date": "2024-02-01",
+            "duration": null,
+            "end_date": null
+          }
+        }
+      },
+      {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "id": 456,
+          "status": "active",
+          "visible_to_clients": false,
+          "created_at": "2024-01-15T10:00:00Z",
+          "updated_at": "2024-01-15T10:00:00Z",
+          "title": "Buy milk",
+          "inherits_status": true,
+          "type": "Todo",
+          "url": "https://3.basecampapi.com/999/buckets/1/todos/456.json",
+          "app_url": "https://3.basecamp.com/999/buckets/1/todos/456",
+          "bookmark_url": "https://3.basecampapi.com/999/my/bookmarks/abc123.json",
+          "content": "Buy milk",
+          "description": "<p>From the store</p>",
+          "due_on": "2024-03-01",
+          "starts_on": "2024-02-01",
+          "completed": false,
+          "comments_count": 0,
+          "position": 1,
+          "parent": {
+            "id": 2,
+            "title": "Todolist",
+            "type": "Todolist",
+            "url": "https://3.basecampapi.com/999/buckets/1/todolists/2.json",
+            "app_url": "https://3.basecamp.com/999/buckets/1/todolists/2"
+          },
+          "bucket": {
+            "id": 1,
+            "name": "Project",
+            "type": "Project"
+          },
+          "creator": {
+            "id": 1,
+            "name": "Test User",
+            "created_at": "2024-01-01T00:00:00Z",
+            "updated_at": "2024-01-01T00:00:00Z"
+          },
+          "assignees": [
+            {
+              "id": 100,
+              "name": "Jane Doe",
+              "created_at": "2024-01-01T00:00:00Z",
+              "updated_at": "2024-01-01T00:00:00Z"
+            }
+          ],
+          "completion_subscribers": [
+            {
+              "id": 555,
+              "name": "Sub Scriber",
+              "created_at": "2024-01-01T00:00:00Z",
+              "updated_at": "2024-01-01T00:00:00Z"
+            }
+          ],
+          "description_attachments": [],
+          "repetition_schedule": {
+            "frequency": "every_week",
+            "days": [
+              4
+            ],
+            "hour": 0,
+            "minute": 0,
+            "week_instance": null,
+            "week_interval": null,
+            "month_interval": null,
+            "start_date": "2024-02-01",
+            "duration": null,
+            "end_date": null
+          }
+        }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 1
+      },
+      {
+        "type": "requestMethod",
+        "expected": "GET",
+        "index": 0
+      },
+      {
+        "type": "responseBody",
+        "path": "content",
+        "expected": "Buy milk"
+      },
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "todos",
+      "write",
+      "edit",
+      "sparse"
     ]
   },
   {
     "name": "update-repetition: a set schedule is sent as repetition_schedule_attributes, verbatim",
-    "description": "Setting the repetition schedule is the one way update sends it. The PUT carries the caller's repetition_schedule_attributes exactly as given, under its write name, and never the read shape. Every other unset field still carries over.",
+    "description": "Setting the repetition schedule sends it as repetition_schedule_attributes, exactly as given, in the update's one PUT; the read shape is never sent, and nothing the caller left unset is either.",
     "operation": "UpdateTodo",
     "method": "PUT",
     "path": "/todos/{todoId}.json",
@@ -796,81 +889,6 @@
             "month_interval": null,
             "start_date": "2024-02-01",
             "duration": null,
-            "end_date": null
-          }
-        }
-      },
-      {
-        "status": 200,
-        "headers": {
-          "Content-Type": "application/json"
-        },
-        "body": {
-          "id": 456,
-          "status": "active",
-          "visible_to_clients": false,
-          "created_at": "2024-01-15T10:00:00Z",
-          "updated_at": "2024-01-15T10:00:00Z",
-          "title": "Buy milk",
-          "inherits_status": true,
-          "type": "Todo",
-          "url": "https://3.basecampapi.com/999/buckets/1/todos/456.json",
-          "app_url": "https://3.basecamp.com/999/buckets/1/todos/456",
-          "bookmark_url": "https://3.basecampapi.com/999/my/bookmarks/abc123.json",
-          "content": "Buy milk",
-          "description": "<p>From the store</p>",
-          "due_on": "2024-03-01",
-          "starts_on": "2024-02-01",
-          "completed": false,
-          "comments_count": 0,
-          "position": 1,
-          "parent": {
-            "id": 2,
-            "title": "Todolist",
-            "type": "Todolist",
-            "url": "https://3.basecampapi.com/999/buckets/1/todolists/2.json",
-            "app_url": "https://3.basecamp.com/999/buckets/1/todolists/2"
-          },
-          "bucket": {
-            "id": 1,
-            "name": "Project",
-            "type": "Project"
-          },
-          "creator": {
-            "id": 1,
-            "name": "Test User",
-            "created_at": "2024-01-01T00:00:00Z",
-            "updated_at": "2024-01-01T00:00:00Z"
-          },
-          "assignees": [
-            {
-              "id": 100,
-              "name": "Jane Doe",
-              "created_at": "2024-01-01T00:00:00Z",
-              "updated_at": "2024-01-01T00:00:00Z"
-            }
-          ],
-          "completion_subscribers": [
-            {
-              "id": 555,
-              "name": "Sub Scriber",
-              "created_at": "2024-01-01T00:00:00Z",
-              "updated_at": "2024-01-01T00:00:00Z"
-            }
-          ],
-          "description_attachments": [],
-          "repetition_schedule": {
-            "frequency": "every_week",
-            "days": [
-              4
-            ],
-            "hour": 0,
-            "minute": 0,
-            "week_instance": null,
-            "week_interval": null,
-            "month_interval": null,
-            "start_date": "2024-02-01",
-            "duration": null,
             "end_date": "2024-06-30"
           }
         }
@@ -879,22 +897,17 @@
     "assertions": [
       {
         "type": "requestCount",
-        "expected": 2
-      },
-      {
-        "type": "requestMethod",
-        "expected": "GET",
-        "index": 0
+        "expected": 1
       },
       {
         "type": "requestMethod",
         "expected": "PUT",
-        "index": 1
+        "index": 0
       },
       {
         "type": "requestPath",
         "expected": "/999/todos/456.json",
-        "index": 1
+        "index": 0
       },
       {
         "type": "requestBody",
@@ -905,38 +918,47 @@
           },
           "repeats_until": "2024-06-30"
         },
-        "index": 1
+        "index": 0
       },
       {
-        "type": "requestBody",
+        "type": "requestBodyAbsent",
         "path": "content",
-        "expected": "Buy milk",
-        "index": 1
+        "index": 0
       },
       {
-        "type": "requestBody",
-        "path": "due_on",
-        "expected": "2024-03-01",
-        "index": 1
+        "type": "requestBodyAbsent",
+        "path": "description",
+        "index": 0
       },
       {
-        "type": "requestBody",
-        "path": "starts_on",
-        "expected": "2024-02-01",
-        "index": 1
-      },
-      {
-        "type": "requestBody",
+        "type": "requestBodyAbsent",
         "path": "assignee_ids",
-        "expected": [
-          100
-        ],
-        "index": 1
+        "index": 0
+      },
+      {
+        "type": "requestBodyAbsent",
+        "path": "completion_subscriber_ids",
+        "index": 0
+      },
+      {
+        "type": "requestBodyAbsent",
+        "path": "due_on",
+        "index": 0
+      },
+      {
+        "type": "requestBodyAbsent",
+        "path": "starts_on",
+        "index": 0
+      },
+      {
+        "type": "requestBodyAbsent",
+        "path": "notify",
+        "index": 0
       },
       {
         "type": "requestBodyAbsent",
         "path": "repetition_schedule",
-        "index": 1
+        "index": 0
       },
       {
         "type": "noError"
@@ -945,12 +967,13 @@
     "tags": [
       "todos",
       "write",
-      "merge"
+      "update",
+      "repetition"
     ]
   },
   {
     "name": "update-repetition: a blank frequency stops the to-do repeating",
-    "description": "A schedule whose frequency is \"\" is the stop: Basecamp reads a blank frequency as the web form's Don't repeat. It is the stop every SDK can send, since the composites never put null on the wire. The PUT carries it verbatim.",
+    "description": "A schedule whose frequency is \"\" is the stop: Basecamp reads a blank frequency as the web form's Don't repeat. It is the stop every SDK can send, since no SDK puts null on the wire. The PUT carries it verbatim, alone.",
     "operation": "UpdateTodo",
     "method": "PUT",
     "path": "/todos/{todoId}.json",
@@ -1023,81 +1046,6 @@
               "updated_at": "2024-01-01T00:00:00Z"
             }
           ],
-          "description_attachments": [],
-          "repetition_schedule": {
-            "frequency": "every_week",
-            "days": [
-              4
-            ],
-            "hour": 0,
-            "minute": 0,
-            "week_instance": null,
-            "week_interval": null,
-            "month_interval": null,
-            "start_date": "2024-02-01",
-            "duration": null,
-            "end_date": null
-          }
-        }
-      },
-      {
-        "status": 200,
-        "headers": {
-          "Content-Type": "application/json"
-        },
-        "body": {
-          "id": 456,
-          "status": "active",
-          "visible_to_clients": false,
-          "created_at": "2024-01-15T10:00:00Z",
-          "updated_at": "2024-01-15T10:00:00Z",
-          "title": "Buy milk",
-          "inherits_status": true,
-          "type": "Todo",
-          "url": "https://3.basecampapi.com/999/buckets/1/todos/456.json",
-          "app_url": "https://3.basecamp.com/999/buckets/1/todos/456",
-          "bookmark_url": "https://3.basecampapi.com/999/my/bookmarks/abc123.json",
-          "content": "Buy milk",
-          "description": "<p>From the store</p>",
-          "due_on": "2024-03-01",
-          "starts_on": "2024-02-01",
-          "completed": false,
-          "comments_count": 0,
-          "position": 1,
-          "parent": {
-            "id": 2,
-            "title": "Todolist",
-            "type": "Todolist",
-            "url": "https://3.basecampapi.com/999/buckets/1/todolists/2.json",
-            "app_url": "https://3.basecamp.com/999/buckets/1/todolists/2"
-          },
-          "bucket": {
-            "id": 1,
-            "name": "Project",
-            "type": "Project"
-          },
-          "creator": {
-            "id": 1,
-            "name": "Test User",
-            "created_at": "2024-01-01T00:00:00Z",
-            "updated_at": "2024-01-01T00:00:00Z"
-          },
-          "assignees": [
-            {
-              "id": 100,
-              "name": "Jane Doe",
-              "created_at": "2024-01-01T00:00:00Z",
-              "updated_at": "2024-01-01T00:00:00Z"
-            }
-          ],
-          "completion_subscribers": [
-            {
-              "id": 555,
-              "name": "Sub Scriber",
-              "created_at": "2024-01-01T00:00:00Z",
-              "updated_at": "2024-01-01T00:00:00Z"
-            }
-          ],
           "description_attachments": []
         }
       }
@@ -1105,22 +1053,17 @@
     "assertions": [
       {
         "type": "requestCount",
-        "expected": 2
-      },
-      {
-        "type": "requestMethod",
-        "expected": "GET",
-        "index": 0
+        "expected": 1
       },
       {
         "type": "requestMethod",
         "expected": "PUT",
-        "index": 1
+        "index": 0
       },
       {
         "type": "requestPath",
         "expected": "/999/todos/456.json",
-        "index": 1
+        "index": 0
       },
       {
         "type": "requestBody",
@@ -1130,18 +1073,47 @@
             "frequency": ""
           }
         },
-        "index": 1
+        "index": 0
       },
       {
-        "type": "requestBody",
+        "type": "requestBodyAbsent",
         "path": "content",
-        "expected": "Buy milk",
-        "index": 1
+        "index": 0
+      },
+      {
+        "type": "requestBodyAbsent",
+        "path": "description",
+        "index": 0
+      },
+      {
+        "type": "requestBodyAbsent",
+        "path": "assignee_ids",
+        "index": 0
+      },
+      {
+        "type": "requestBodyAbsent",
+        "path": "completion_subscriber_ids",
+        "index": 0
+      },
+      {
+        "type": "requestBodyAbsent",
+        "path": "due_on",
+        "index": 0
+      },
+      {
+        "type": "requestBodyAbsent",
+        "path": "starts_on",
+        "index": 0
+      },
+      {
+        "type": "requestBodyAbsent",
+        "path": "notify",
+        "index": 0
       },
       {
         "type": "requestBodyAbsent",
         "path": "repetition_schedule",
-        "index": 1
+        "index": 0
       },
       {
         "type": "noError"
@@ -1150,12 +1122,13 @@
     "tags": [
       "todos",
       "write",
-      "merge"
+      "update",
+      "repetition"
     ]
   },
   {
     "name": "edit-repetition: a schedule set in the callback is sent; the read shape never is",
-    "description": "repetition_schedule_attributes is write-only on TodoFields, like notify: never populated from the GET, so an edit that leaves it unset sends nothing (edit-clear pins that), and one that sets it sends it verbatim.",
+    "description": "repetition_schedule_attributes is write-only on the edit fields, like notify: never filled from the GET, and sent verbatim when the callback sets it. The read shape, repetition_schedule, is never sent.",
     "operation": "EditTodo",
     "method": "PUT",
     "path": "/todos/{todoId}.json",
@@ -1354,18 +1327,6 @@
         "index": 1
       },
       {
-        "type": "requestBody",
-        "path": "content",
-        "expected": "Buy milk",
-        "index": 1
-      },
-      {
-        "type": "requestBody",
-        "path": "due_on",
-        "expected": "2024-03-01",
-        "index": 1
-      },
-      {
         "type": "requestBodyAbsent",
         "path": "repetition_schedule",
         "index": 1
@@ -1381,8 +1342,8 @@
     ]
   },
   {
-    "name": "update-dates: a start date on a to-do with no due date becomes its due date too",
-    "description": "Basecamp's Todo#starts_on= fills a blank due_on with the start date, so a to-do with a start date always has a due date. Setting only starts_on on an undated to-do sends due_on as the same day, so the PUT says what Basecamp stores.",
+    "name": "update-dates: a start date alone is sent alone",
+    "description": "update sends the dates the caller set and nothing else. A start date alone goes on the wire alone, and Basecamp settles the due date itself: Todo#changing applies the start before the due date, so a start fills an empty due date and keeps a set one (bc3#15113).",
     "operation": "UpdateTodo",
     "method": "PUT",
     "path": "/todos/{todoId}.json",
@@ -1393,65 +1354,6 @@
       "starts_on": "2024-02-01"
     },
     "mockResponses": [
-      {
-        "status": 200,
-        "headers": {
-          "Content-Type": "application/json"
-        },
-        "body": {
-          "id": 456,
-          "status": "active",
-          "visible_to_clients": false,
-          "created_at": "2024-01-15T10:00:00Z",
-          "updated_at": "2024-01-15T10:00:00Z",
-          "title": "Buy milk",
-          "inherits_status": true,
-          "type": "Todo",
-          "url": "https://3.basecampapi.com/999/buckets/1/todos/456.json",
-          "app_url": "https://3.basecamp.com/999/buckets/1/todos/456",
-          "bookmark_url": "https://3.basecampapi.com/999/my/bookmarks/abc123.json",
-          "content": "Buy milk",
-          "description": "<p>From the store</p>",
-          "completed": false,
-          "comments_count": 0,
-          "position": 1,
-          "parent": {
-            "id": 2,
-            "title": "Todolist",
-            "type": "Todolist",
-            "url": "https://3.basecampapi.com/999/buckets/1/todolists/2.json",
-            "app_url": "https://3.basecamp.com/999/buckets/1/todolists/2"
-          },
-          "bucket": {
-            "id": 1,
-            "name": "Project",
-            "type": "Project"
-          },
-          "creator": {
-            "id": 1,
-            "name": "Test User",
-            "created_at": "2024-01-01T00:00:00Z",
-            "updated_at": "2024-01-01T00:00:00Z"
-          },
-          "assignees": [
-            {
-              "id": 100,
-              "name": "Jane Doe",
-              "created_at": "2024-01-01T00:00:00Z",
-              "updated_at": "2024-01-01T00:00:00Z"
-            }
-          ],
-          "completion_subscribers": [
-            {
-              "id": 555,
-              "name": "Sub Scriber",
-              "created_at": "2024-01-01T00:00:00Z",
-              "updated_at": "2024-01-01T00:00:00Z"
-            }
-          ],
-          "description_attachments": []
-        }
-      },
       {
         "status": 200,
         "headers": {
@@ -1517,40 +1419,63 @@
     "assertions": [
       {
         "type": "requestCount",
-        "expected": 2
-      },
-      {
-        "type": "requestMethod",
-        "expected": "GET",
-        "index": 0
+        "expected": 1
       },
       {
         "type": "requestMethod",
         "expected": "PUT",
-        "index": 1
+        "index": 0
       },
       {
         "type": "requestPath",
         "expected": "/999/todos/456.json",
-        "index": 1
+        "index": 0
       },
       {
         "type": "requestBody",
         "path": "starts_on",
         "expected": "2024-02-01",
-        "index": 1
+        "index": 0
       },
       {
-        "type": "requestBody",
-        "path": "due_on",
-        "expected": "2024-02-01",
-        "index": 1
-      },
-      {
-        "type": "requestBody",
+        "type": "requestBodyAbsent",
         "path": "content",
-        "expected": "Buy milk",
-        "index": 1
+        "index": 0
+      },
+      {
+        "type": "requestBodyAbsent",
+        "path": "description",
+        "index": 0
+      },
+      {
+        "type": "requestBodyAbsent",
+        "path": "assignee_ids",
+        "index": 0
+      },
+      {
+        "type": "requestBodyAbsent",
+        "path": "completion_subscriber_ids",
+        "index": 0
+      },
+      {
+        "type": "requestBodyAbsent",
+        "path": "due_on",
+        "index": 0
+      },
+      {
+        "type": "requestBodyAbsent",
+        "path": "notify",
+        "index": 0
+      },
+      {
+        "type": "requestBodyAbsent",
+        "path": "repetition_schedule_attributes",
+        "index": 0
+      },
+      {
+        "type": "requestBodyAbsent",
+        "path": "repetition_schedule",
+        "index": 0
       },
       {
         "type": "noError"
@@ -1559,376 +1484,13 @@
     "tags": [
       "todos",
       "write",
-      "merge"
-    ]
-  },
-  {
-    "name": "update-dates: a legacy start date with no due date is dropped, not made a due date",
-    "description": "Older rows can hold a start date with no due date; Basecamp drops that start date on the row's next save (Todo's legacy-row heal). The composite reads it as no start date, so a content-only update clears both dates explicitly (\"\") instead of turning the orphaned start date into a due date.",
-    "operation": "UpdateTodo",
-    "method": "PUT",
-    "path": "/todos/{todoId}.json",
-    "pathParams": {
-      "todoId": 456
-    },
-    "requestBody": {
-      "content": "Buy oat milk"
-    },
-    "mockResponses": [
-      {
-        "status": 200,
-        "headers": {
-          "Content-Type": "application/json"
-        },
-        "body": {
-          "id": 456,
-          "status": "active",
-          "visible_to_clients": false,
-          "created_at": "2024-01-15T10:00:00Z",
-          "updated_at": "2024-01-15T10:00:00Z",
-          "title": "Buy milk",
-          "inherits_status": true,
-          "type": "Todo",
-          "url": "https://3.basecampapi.com/999/buckets/1/todos/456.json",
-          "app_url": "https://3.basecamp.com/999/buckets/1/todos/456",
-          "bookmark_url": "https://3.basecampapi.com/999/my/bookmarks/abc123.json",
-          "content": "Buy milk",
-          "description": "<p>From the store</p>",
-          "completed": false,
-          "comments_count": 0,
-          "position": 1,
-          "parent": {
-            "id": 2,
-            "title": "Todolist",
-            "type": "Todolist",
-            "url": "https://3.basecampapi.com/999/buckets/1/todolists/2.json",
-            "app_url": "https://3.basecamp.com/999/buckets/1/todolists/2"
-          },
-          "bucket": {
-            "id": 1,
-            "name": "Project",
-            "type": "Project"
-          },
-          "creator": {
-            "id": 1,
-            "name": "Test User",
-            "created_at": "2024-01-01T00:00:00Z",
-            "updated_at": "2024-01-01T00:00:00Z"
-          },
-          "assignees": [
-            {
-              "id": 100,
-              "name": "Jane Doe",
-              "created_at": "2024-01-01T00:00:00Z",
-              "updated_at": "2024-01-01T00:00:00Z"
-            }
-          ],
-          "completion_subscribers": [
-            {
-              "id": 555,
-              "name": "Sub Scriber",
-              "created_at": "2024-01-01T00:00:00Z",
-              "updated_at": "2024-01-01T00:00:00Z"
-            }
-          ],
-          "description_attachments": [],
-          "starts_on": "2024-01-20"
-        }
-      },
-      {
-        "status": 200,
-        "headers": {
-          "Content-Type": "application/json"
-        },
-        "body": {
-          "id": 456,
-          "status": "active",
-          "visible_to_clients": false,
-          "created_at": "2024-01-15T10:00:00Z",
-          "updated_at": "2024-01-15T10:00:00Z",
-          "title": "Buy oat milk",
-          "inherits_status": true,
-          "type": "Todo",
-          "url": "https://3.basecampapi.com/999/buckets/1/todos/456.json",
-          "app_url": "https://3.basecamp.com/999/buckets/1/todos/456",
-          "bookmark_url": "https://3.basecampapi.com/999/my/bookmarks/abc123.json",
-          "content": "Buy oat milk",
-          "description": "<p>From the store</p>",
-          "completed": false,
-          "comments_count": 0,
-          "position": 1,
-          "parent": {
-            "id": 2,
-            "title": "Todolist",
-            "type": "Todolist",
-            "url": "https://3.basecampapi.com/999/buckets/1/todolists/2.json",
-            "app_url": "https://3.basecamp.com/999/buckets/1/todolists/2"
-          },
-          "bucket": {
-            "id": 1,
-            "name": "Project",
-            "type": "Project"
-          },
-          "creator": {
-            "id": 1,
-            "name": "Test User",
-            "created_at": "2024-01-01T00:00:00Z",
-            "updated_at": "2024-01-01T00:00:00Z"
-          },
-          "assignees": [
-            {
-              "id": 100,
-              "name": "Jane Doe",
-              "created_at": "2024-01-01T00:00:00Z",
-              "updated_at": "2024-01-01T00:00:00Z"
-            }
-          ],
-          "completion_subscribers": [
-            {
-              "id": 555,
-              "name": "Sub Scriber",
-              "created_at": "2024-01-01T00:00:00Z",
-              "updated_at": "2024-01-01T00:00:00Z"
-            }
-          ],
-          "description_attachments": []
-        }
-      }
-    ],
-    "assertions": [
-      {
-        "type": "requestCount",
-        "expected": 2
-      },
-      {
-        "type": "requestMethod",
-        "expected": "GET",
-        "index": 0
-      },
-      {
-        "type": "requestMethod",
-        "expected": "PUT",
-        "index": 1
-      },
-      {
-        "type": "requestPath",
-        "expected": "/999/todos/456.json",
-        "index": 1
-      },
-      {
-        "type": "requestBody",
-        "path": "content",
-        "expected": "Buy oat milk",
-        "index": 1
-      },
-      {
-        "type": "requestBody",
-        "path": "due_on",
-        "expected": "",
-        "index": 1
-      },
-      {
-        "type": "requestBody",
-        "path": "starts_on",
-        "expected": "",
-        "index": 1
-      },
-      {
-        "type": "noError"
-      }
-    ],
-    "tags": [
-      "todos",
-      "write",
-      "merge"
-    ]
-  },
-  {
-    "name": "update-dates: a start date set on a legacy start-only to-do becomes its due date too",
-    "description": "The legacy row's orphaned start date reads as none, so a start date the caller sets is the to-do's only date and due_on is sent as the same day, as on an undated to-do.",
-    "operation": "UpdateTodo",
-    "method": "PUT",
-    "path": "/todos/{todoId}.json",
-    "pathParams": {
-      "todoId": 456
-    },
-    "requestBody": {
-      "starts_on": "2024-02-01"
-    },
-    "mockResponses": [
-      {
-        "status": 200,
-        "headers": {
-          "Content-Type": "application/json"
-        },
-        "body": {
-          "id": 456,
-          "status": "active",
-          "visible_to_clients": false,
-          "created_at": "2024-01-15T10:00:00Z",
-          "updated_at": "2024-01-15T10:00:00Z",
-          "title": "Buy milk",
-          "inherits_status": true,
-          "type": "Todo",
-          "url": "https://3.basecampapi.com/999/buckets/1/todos/456.json",
-          "app_url": "https://3.basecamp.com/999/buckets/1/todos/456",
-          "bookmark_url": "https://3.basecampapi.com/999/my/bookmarks/abc123.json",
-          "content": "Buy milk",
-          "description": "<p>From the store</p>",
-          "completed": false,
-          "comments_count": 0,
-          "position": 1,
-          "parent": {
-            "id": 2,
-            "title": "Todolist",
-            "type": "Todolist",
-            "url": "https://3.basecampapi.com/999/buckets/1/todolists/2.json",
-            "app_url": "https://3.basecamp.com/999/buckets/1/todolists/2"
-          },
-          "bucket": {
-            "id": 1,
-            "name": "Project",
-            "type": "Project"
-          },
-          "creator": {
-            "id": 1,
-            "name": "Test User",
-            "created_at": "2024-01-01T00:00:00Z",
-            "updated_at": "2024-01-01T00:00:00Z"
-          },
-          "assignees": [
-            {
-              "id": 100,
-              "name": "Jane Doe",
-              "created_at": "2024-01-01T00:00:00Z",
-              "updated_at": "2024-01-01T00:00:00Z"
-            }
-          ],
-          "completion_subscribers": [
-            {
-              "id": 555,
-              "name": "Sub Scriber",
-              "created_at": "2024-01-01T00:00:00Z",
-              "updated_at": "2024-01-01T00:00:00Z"
-            }
-          ],
-          "description_attachments": [],
-          "starts_on": "2024-01-20"
-        }
-      },
-      {
-        "status": 200,
-        "headers": {
-          "Content-Type": "application/json"
-        },
-        "body": {
-          "id": 456,
-          "status": "active",
-          "visible_to_clients": false,
-          "created_at": "2024-01-15T10:00:00Z",
-          "updated_at": "2024-01-15T10:00:00Z",
-          "title": "Buy milk",
-          "inherits_status": true,
-          "type": "Todo",
-          "url": "https://3.basecampapi.com/999/buckets/1/todos/456.json",
-          "app_url": "https://3.basecamp.com/999/buckets/1/todos/456",
-          "bookmark_url": "https://3.basecampapi.com/999/my/bookmarks/abc123.json",
-          "content": "Buy milk",
-          "description": "<p>From the store</p>",
-          "due_on": "2024-02-01",
-          "starts_on": "2024-02-01",
-          "completed": false,
-          "comments_count": 0,
-          "position": 1,
-          "parent": {
-            "id": 2,
-            "title": "Todolist",
-            "type": "Todolist",
-            "url": "https://3.basecampapi.com/999/buckets/1/todolists/2.json",
-            "app_url": "https://3.basecamp.com/999/buckets/1/todolists/2"
-          },
-          "bucket": {
-            "id": 1,
-            "name": "Project",
-            "type": "Project"
-          },
-          "creator": {
-            "id": 1,
-            "name": "Test User",
-            "created_at": "2024-01-01T00:00:00Z",
-            "updated_at": "2024-01-01T00:00:00Z"
-          },
-          "assignees": [
-            {
-              "id": 100,
-              "name": "Jane Doe",
-              "created_at": "2024-01-01T00:00:00Z",
-              "updated_at": "2024-01-01T00:00:00Z"
-            }
-          ],
-          "completion_subscribers": [
-            {
-              "id": 555,
-              "name": "Sub Scriber",
-              "created_at": "2024-01-01T00:00:00Z",
-              "updated_at": "2024-01-01T00:00:00Z"
-            }
-          ],
-          "description_attachments": []
-        }
-      }
-    ],
-    "assertions": [
-      {
-        "type": "requestCount",
-        "expected": 2
-      },
-      {
-        "type": "requestMethod",
-        "expected": "GET",
-        "index": 0
-      },
-      {
-        "type": "requestMethod",
-        "expected": "PUT",
-        "index": 1
-      },
-      {
-        "type": "requestPath",
-        "expected": "/999/todos/456.json",
-        "index": 1
-      },
-      {
-        "type": "requestBody",
-        "path": "starts_on",
-        "expected": "2024-02-01",
-        "index": 1
-      },
-      {
-        "type": "requestBody",
-        "path": "due_on",
-        "expected": "2024-02-01",
-        "index": 1
-      },
-      {
-        "type": "requestBody",
-        "path": "content",
-        "expected": "Buy milk",
-        "index": 1
-      },
-      {
-        "type": "noError"
-      }
-    ],
-    "tags": [
-      "todos",
-      "write",
-      "merge"
+      "update",
+      "dates"
     ]
   },
   {
     "name": "edit-dates: clearing the due date clears the start date too",
-    "description": "Basecamp clears starts_on whenever due_on is blank (Todo#due_on= and clear_starts_on_when_due_on_missing). Sending the start date beside a cleared due date would not clear anything: Todo#starts_on= runs first and would copy it into the blank due date. So clearing due_on clears both, each sent as \"\" rather than left off the wire, so the clear holds on a server that keeps what a body omits.",
+    "description": "Clearing the due date in the callback sends due_on as \"\". Basecamp clears the start date with it, whatever the body says of the start (Todo#changing applies the due date last).",
     "operation": "EditTodo",
     "method": "PUT",
     "path": "/todos/{todoId}.json",
@@ -2087,26 +1649,6 @@
         "index": 1
       },
       {
-        "type": "requestBody",
-        "path": "starts_on",
-        "expected": "",
-        "index": 1
-      },
-      {
-        "type": "requestBody",
-        "path": "content",
-        "expected": "Buy milk",
-        "index": 1
-      },
-      {
-        "type": "requestBody",
-        "path": "assignee_ids",
-        "expected": [
-          100
-        ],
-        "index": 1
-      },
-      {
         "type": "noError"
       }
     ],
@@ -2118,7 +1660,7 @@
   },
   {
     "name": "edit-dates: clearing only the start date keeps the due date",
-    "description": "The fill runs one way. A to-do may have a due date and no start date, so clearing starts_on sends due_on unchanged and starts_on as \"\".",
+    "description": "Clearing only the start date sends starts_on as \"\"; the due date stays as it is.",
     "operation": "EditTodo",
     "method": "PUT",
     "path": "/todos/{todoId}.json",
@@ -2273,12 +1815,6 @@
       },
       {
         "type": "requestBody",
-        "path": "due_on",
-        "expected": "2024-03-01",
-        "index": 1
-      },
-      {
-        "type": "requestBody",
         "path": "starts_on",
         "expected": "",
         "index": 1
@@ -2295,7 +1831,7 @@
   },
   {
     "name": "edit-dates: a start date set on an undated to-do becomes its due date too",
-    "description": "The edit form of update-dates: the callback sets only starts_on on a to-do with no dates, and the PUT sends due_on as the same day.",
+    "description": "A start date set in the callback reaches the wire as set; Basecamp fills an empty due date with it.",
     "operation": "EditTodo",
     "method": "PUT",
     "path": "/todos/{todoId}.json",
@@ -2450,12 +1986,6 @@
       {
         "type": "requestBody",
         "path": "starts_on",
-        "expected": "2024-02-01",
-        "index": 1
-      },
-      {
-        "type": "requestBody",
-        "path": "due_on",
         "expected": "2024-02-01",
         "index": 1
       },
@@ -2887,494 +2417,6 @@
       "todos",
       "write",
       "merge"
-    ]
-  },
-  {
-    "name": "update-kill: an array description is refused before the full-replace PUT",
-    "description": "The merge-safe update GETs the todo, reads every writable field, and PUTs the FULL representation back — so a value read is a value written, on a call that only set the content. A malformed one must be refused BEFORE the PUT, which is exactly what requestCount: 1 pins: the moment a second request appears, the malformed value has already landed on a full-replace endpoint.\n\nThis is the CORRUPTION half of #576. Neither `or \"\"` (Python) nor `|| \"\"` (Ruby) nor `?? \"\"` (TypeScript) coalesces a non-empty array, so on main all three PUT `\"description\": [\"x\"]` to the todo — an array where the rich-text body belongs.\n\nThe kill case for #576, and the reason it lives here rather than in six per-language test files: the defect survived five consecutive review passes because each pass fixed one instance. A shared fixture catches every instance at once, in every runner, permanently — and it did: writing it surfaced the Kotlin scalar-coercion hole above, which five language-specific passes had missed.\n\nAll six SDKs must refuse it, by two different mechanisms. Go, Kotlin and Swift decode into a typed model: json.Unmarshal, kotlinx.serialization and Codable all reject a structural mismatch. TypeScript, Python and Ruby have no decoder at all — schema.d.ts is erased at build time, and the generated Python and Ruby services return an untyped dict/Hash — so they carry an explicit guard. The value under test is an array/object rather than a scalar for a reason that has since been removed: a scalar (42, false) did NOT discriminate in Kotlin, whose client-wide Json { isLenient = true } coerced one into a String field, so the composite decoded \"42\" and wrote it back. That was the same defect one layer down, and no per-composite guard could close it — by the time the composite ran, the coercion had already happened. #598 dropped isLenient, and the bare-scalar sibling below now pins the scalar half in all six runners.\n\nerrorRaised rather than errorType: a hand-written guard raises api_error while a decoder raises its own language's decode failure, so no single canonical code is assertable. What all six agree on is that the call fails at all — which, paired with requestCount: 1, is the whole contract.",
-    "operation": "UpdateTodo",
-    "method": "PUT",
-    "path": "/todos/{todoId}.json",
-    "pathParams": {
-      "todoId": 456
-    },
-    "requestBody": {
-      "content": "New title"
-    },
-    "mockResponses": [
-      {
-        "status": 200,
-        "headers": {
-          "Content-Type": "application/json"
-        },
-        "body": {
-          "id": 456,
-          "status": "active",
-          "visible_to_clients": false,
-          "created_at": "2024-01-15T10:00:00Z",
-          "updated_at": "2024-01-15T10:00:00Z",
-          "title": "Buy milk",
-          "inherits_status": true,
-          "type": "Todo",
-          "url": "https://3.basecampapi.com/999/buckets/1/todos/456.json",
-          "app_url": "https://3.basecamp.com/999/buckets/1/todos/456",
-          "bookmark_url": "https://3.basecampapi.com/999/my/bookmarks/abc123.json",
-          "content": "Buy milk",
-          "description": [
-            "x"
-          ],
-          "due_on": "2024-03-01",
-          "starts_on": "2024-02-01",
-          "completed": false,
-          "comments_count": 0,
-          "position": 1,
-          "parent": {
-            "id": 2,
-            "title": "Todolist",
-            "type": "Todolist",
-            "url": "https://3.basecampapi.com/999/buckets/1/todolists/2.json",
-            "app_url": "https://3.basecamp.com/999/buckets/1/todolists/2"
-          },
-          "bucket": {
-            "id": 1,
-            "name": "Project",
-            "type": "Project"
-          },
-          "creator": {
-            "id": 1,
-            "name": "Test User",
-            "created_at": "2024-01-01T00:00:00Z",
-            "updated_at": "2024-01-01T00:00:00Z"
-          },
-          "assignees": [
-            {
-              "id": 100,
-              "name": "Jane Doe",
-              "created_at": "2024-01-01T00:00:00Z",
-              "updated_at": "2024-01-01T00:00:00Z"
-            }
-          ],
-          "completion_subscribers": [
-            {
-              "id": 555,
-              "name": "Sub Scriber",
-              "created_at": "2024-01-01T00:00:00Z",
-              "updated_at": "2024-01-01T00:00:00Z"
-            }
-          ],
-          "description_attachments": []
-        }
-      },
-      {
-        "status": 200,
-        "headers": {
-          "Content-Type": "application/json"
-        },
-        "body": {
-          "id": 456,
-          "status": "active",
-          "visible_to_clients": false,
-          "created_at": "2024-01-15T10:00:00Z",
-          "updated_at": "2024-01-15T10:00:00Z",
-          "title": "Buy milk",
-          "inherits_status": true,
-          "type": "Todo",
-          "url": "https://3.basecampapi.com/999/buckets/1/todos/456.json",
-          "app_url": "https://3.basecamp.com/999/buckets/1/todos/456",
-          "bookmark_url": "https://3.basecampapi.com/999/my/bookmarks/abc123.json",
-          "content": "Buy milk",
-          "description": "<p>From the store</p>",
-          "due_on": "2024-03-01",
-          "starts_on": "2024-02-01",
-          "completed": false,
-          "comments_count": 0,
-          "position": 1,
-          "parent": {
-            "id": 2,
-            "title": "Todolist",
-            "type": "Todolist",
-            "url": "https://3.basecampapi.com/999/buckets/1/todolists/2.json",
-            "app_url": "https://3.basecamp.com/999/buckets/1/todolists/2"
-          },
-          "bucket": {
-            "id": 1,
-            "name": "Project",
-            "type": "Project"
-          },
-          "creator": {
-            "id": 1,
-            "name": "Test User",
-            "created_at": "2024-01-01T00:00:00Z",
-            "updated_at": "2024-01-01T00:00:00Z"
-          },
-          "assignees": [
-            {
-              "id": 100,
-              "name": "Jane Doe",
-              "created_at": "2024-01-01T00:00:00Z",
-              "updated_at": "2024-01-01T00:00:00Z"
-            }
-          ],
-          "completion_subscribers": [
-            {
-              "id": 555,
-              "name": "Sub Scriber",
-              "created_at": "2024-01-01T00:00:00Z",
-              "updated_at": "2024-01-01T00:00:00Z"
-            }
-          ],
-          "description_attachments": []
-        }
-      }
-    ],
-    "assertions": [
-      {
-        "type": "errorRaised"
-      },
-      {
-        "type": "requestCount",
-        "expected": 1
-      },
-      {
-        "type": "requestMethod",
-        "expected": "GET",
-        "index": 0
-      },
-      {
-        "type": "requestPath",
-        "expected": "/999/todos/456.json",
-        "index": 0
-      }
-    ],
-    "tags": [
-      "todos",
-      "write",
-      "merge",
-      "malformed"
-    ]
-  },
-  {
-    "name": "update-kill: an empty-object description is refused, not coalesced to empty",
-    "description": "The ERASURE half of #576, and the half whose absence produced this issue's original wrong verdict. Python's `or \"\"` turns every falsey non-string — {} included — into \"\", and on a full-replace endpoint that empty value is written back over the real description: the field the composite exists to preserve, wiped by a call that only set the content. Ruby and TypeScript reach the same endpoint by the other road and forward `{}` verbatim. Testing for corruption alone would miss the erasure; testing for erasure alone is what let TypeScript be called structurally safe.\n\nThe kill case for #576, and the reason it lives here rather than in six per-language test files: the defect survived five consecutive review passes because each pass fixed one instance. A shared fixture catches every instance at once, in every runner, permanently — and it did: writing it surfaced the Kotlin scalar-coercion hole above, which five language-specific passes had missed.\n\nAll six SDKs must refuse it, by two different mechanisms. Go, Kotlin and Swift decode into a typed model: json.Unmarshal, kotlinx.serialization and Codable all reject a structural mismatch. TypeScript, Python and Ruby have no decoder at all — schema.d.ts is erased at build time, and the generated Python and Ruby services return an untyped dict/Hash — so they carry an explicit guard. The value under test is an array/object rather than a scalar for a reason that has since been removed: a scalar (42, false) did NOT discriminate in Kotlin, whose client-wide Json { isLenient = true } coerced one into a String field, so the composite decoded \"42\" and wrote it back. That was the same defect one layer down, and no per-composite guard could close it — by the time the composite ran, the coercion had already happened. #598 dropped isLenient, and the bare-scalar sibling below now pins the scalar half in all six runners.\n\nerrorRaised rather than errorType: a hand-written guard raises api_error while a decoder raises its own language's decode failure, so no single canonical code is assertable. What all six agree on is that the call fails at all — which, paired with requestCount: 1, is the whole contract.",
-    "operation": "UpdateTodo",
-    "method": "PUT",
-    "path": "/todos/{todoId}.json",
-    "pathParams": {
-      "todoId": 456
-    },
-    "requestBody": {
-      "content": "New title"
-    },
-    "mockResponses": [
-      {
-        "status": 200,
-        "headers": {
-          "Content-Type": "application/json"
-        },
-        "body": {
-          "id": 456,
-          "status": "active",
-          "visible_to_clients": false,
-          "created_at": "2024-01-15T10:00:00Z",
-          "updated_at": "2024-01-15T10:00:00Z",
-          "title": "Buy milk",
-          "inherits_status": true,
-          "type": "Todo",
-          "url": "https://3.basecampapi.com/999/buckets/1/todos/456.json",
-          "app_url": "https://3.basecamp.com/999/buckets/1/todos/456",
-          "bookmark_url": "https://3.basecampapi.com/999/my/bookmarks/abc123.json",
-          "content": "Buy milk",
-          "description": {},
-          "due_on": "2024-03-01",
-          "starts_on": "2024-02-01",
-          "completed": false,
-          "comments_count": 0,
-          "position": 1,
-          "parent": {
-            "id": 2,
-            "title": "Todolist",
-            "type": "Todolist",
-            "url": "https://3.basecampapi.com/999/buckets/1/todolists/2.json",
-            "app_url": "https://3.basecamp.com/999/buckets/1/todolists/2"
-          },
-          "bucket": {
-            "id": 1,
-            "name": "Project",
-            "type": "Project"
-          },
-          "creator": {
-            "id": 1,
-            "name": "Test User",
-            "created_at": "2024-01-01T00:00:00Z",
-            "updated_at": "2024-01-01T00:00:00Z"
-          },
-          "assignees": [
-            {
-              "id": 100,
-              "name": "Jane Doe",
-              "created_at": "2024-01-01T00:00:00Z",
-              "updated_at": "2024-01-01T00:00:00Z"
-            }
-          ],
-          "completion_subscribers": [
-            {
-              "id": 555,
-              "name": "Sub Scriber",
-              "created_at": "2024-01-01T00:00:00Z",
-              "updated_at": "2024-01-01T00:00:00Z"
-            }
-          ],
-          "description_attachments": []
-        }
-      },
-      {
-        "status": 200,
-        "headers": {
-          "Content-Type": "application/json"
-        },
-        "body": {
-          "id": 456,
-          "status": "active",
-          "visible_to_clients": false,
-          "created_at": "2024-01-15T10:00:00Z",
-          "updated_at": "2024-01-15T10:00:00Z",
-          "title": "Buy milk",
-          "inherits_status": true,
-          "type": "Todo",
-          "url": "https://3.basecampapi.com/999/buckets/1/todos/456.json",
-          "app_url": "https://3.basecamp.com/999/buckets/1/todos/456",
-          "bookmark_url": "https://3.basecampapi.com/999/my/bookmarks/abc123.json",
-          "content": "Buy milk",
-          "description": "<p>From the store</p>",
-          "due_on": "2024-03-01",
-          "starts_on": "2024-02-01",
-          "completed": false,
-          "comments_count": 0,
-          "position": 1,
-          "parent": {
-            "id": 2,
-            "title": "Todolist",
-            "type": "Todolist",
-            "url": "https://3.basecampapi.com/999/buckets/1/todolists/2.json",
-            "app_url": "https://3.basecamp.com/999/buckets/1/todolists/2"
-          },
-          "bucket": {
-            "id": 1,
-            "name": "Project",
-            "type": "Project"
-          },
-          "creator": {
-            "id": 1,
-            "name": "Test User",
-            "created_at": "2024-01-01T00:00:00Z",
-            "updated_at": "2024-01-01T00:00:00Z"
-          },
-          "assignees": [
-            {
-              "id": 100,
-              "name": "Jane Doe",
-              "created_at": "2024-01-01T00:00:00Z",
-              "updated_at": "2024-01-01T00:00:00Z"
-            }
-          ],
-          "completion_subscribers": [
-            {
-              "id": 555,
-              "name": "Sub Scriber",
-              "created_at": "2024-01-01T00:00:00Z",
-              "updated_at": "2024-01-01T00:00:00Z"
-            }
-          ],
-          "description_attachments": []
-        }
-      }
-    ],
-    "assertions": [
-      {
-        "type": "errorRaised"
-      },
-      {
-        "type": "requestCount",
-        "expected": 1
-      },
-      {
-        "type": "requestMethod",
-        "expected": "GET",
-        "index": 0
-      },
-      {
-        "type": "requestPath",
-        "expected": "/999/todos/456.json",
-        "index": 0
-      }
-    ],
-    "tags": [
-      "todos",
-      "write",
-      "merge",
-      "malformed"
-    ]
-  },
-  {
-    "name": "update-kill: a bare-scalar description is refused before the full-replace PUT",
-    "description": "The bare-scalar half of the two kill cases above, and the case that could not exist until #598.\n\nSame contract, same shape: the merge-safe update GETs the todo, reads every writable field, and PUTs the FULL representation back, so a malformed value must be refused BEFORE the PUT — which is what requestCount: 1 pins.\n\nWhat changed is that a bare JSON scalar now discriminates in all six runners. It used to discriminate in only five: Kotlin's client-wide Json carried isLenient = true, which relaxes RFC-4627 far enough to read a JSON number or boolean into a declared String, so `\"description\": 42` decoded to \"42\" and the composite PUT that fabricated value back on a call that only set the content. No per-composite guard could see it — by the time the composite ran, the value was an ordinary String — which is why the sibling cases above use an array and an object instead, and why this one had no home. #598 removed isLenient (keeping coerceInputValues, which never had anything to say about a scalar type; kotlin/.../DecoderStrictnessTest.kt pins which flag does what), so kotlinx.serialization now rejects the number exactly as json.Unmarshal and Codable already did, and as the hand-written writableString/write_string guards in TypeScript, Python and Ruby already did.\n\nSo this fixture is the cross-language regression guard for the fix: re-adding isLenient turns Kotlin green-to-red here, in the shared harness, rather than only in a Kotlin unit test.\n\nerrorRaised rather than errorType, for the same reason as its siblings: a hand-written guard raises api_error while a decoder raises its own language's decode failure, so no single canonical code is assertable. What all six agree on is that the call fails at all — which, paired with requestCount: 1, is the whole contract.",
-    "operation": "UpdateTodo",
-    "method": "PUT",
-    "path": "/todos/{todoId}.json",
-    "pathParams": {
-      "todoId": 456
-    },
-    "requestBody": {
-      "content": "New title"
-    },
-    "mockResponses": [
-      {
-        "status": 200,
-        "headers": {
-          "Content-Type": "application/json"
-        },
-        "body": {
-          "id": 456,
-          "status": "active",
-          "visible_to_clients": false,
-          "created_at": "2024-01-15T10:00:00Z",
-          "updated_at": "2024-01-15T10:00:00Z",
-          "title": "Buy milk",
-          "inherits_status": true,
-          "type": "Todo",
-          "url": "https://3.basecampapi.com/999/buckets/1/todos/456.json",
-          "app_url": "https://3.basecamp.com/999/buckets/1/todos/456",
-          "bookmark_url": "https://3.basecampapi.com/999/my/bookmarks/abc123.json",
-          "content": "Buy milk",
-          "description": 42,
-          "due_on": "2024-03-01",
-          "starts_on": "2024-02-01",
-          "completed": false,
-          "comments_count": 0,
-          "position": 1,
-          "parent": {
-            "id": 2,
-            "title": "Todolist",
-            "type": "Todolist",
-            "url": "https://3.basecampapi.com/999/buckets/1/todolists/2.json",
-            "app_url": "https://3.basecamp.com/999/buckets/1/todolists/2"
-          },
-          "bucket": {
-            "id": 1,
-            "name": "Project",
-            "type": "Project"
-          },
-          "creator": {
-            "id": 1,
-            "name": "Test User",
-            "created_at": "2024-01-01T00:00:00Z",
-            "updated_at": "2024-01-01T00:00:00Z"
-          },
-          "assignees": [
-            {
-              "id": 100,
-              "name": "Jane Doe",
-              "created_at": "2024-01-01T00:00:00Z",
-              "updated_at": "2024-01-01T00:00:00Z"
-            }
-          ],
-          "completion_subscribers": [
-            {
-              "id": 555,
-              "name": "Sub Scriber",
-              "created_at": "2024-01-01T00:00:00Z",
-              "updated_at": "2024-01-01T00:00:00Z"
-            }
-          ],
-          "description_attachments": []
-        }
-      },
-      {
-        "status": 200,
-        "headers": {
-          "Content-Type": "application/json"
-        },
-        "body": {
-          "id": 456,
-          "status": "active",
-          "visible_to_clients": false,
-          "created_at": "2024-01-15T10:00:00Z",
-          "updated_at": "2024-01-15T10:00:00Z",
-          "title": "Buy milk",
-          "inherits_status": true,
-          "type": "Todo",
-          "url": "https://3.basecampapi.com/999/buckets/1/todos/456.json",
-          "app_url": "https://3.basecamp.com/999/buckets/1/todos/456",
-          "bookmark_url": "https://3.basecampapi.com/999/my/bookmarks/abc123.json",
-          "content": "Buy milk",
-          "description": "<p>From the store</p>",
-          "due_on": "2024-03-01",
-          "starts_on": "2024-02-01",
-          "completed": false,
-          "comments_count": 0,
-          "position": 1,
-          "parent": {
-            "id": 2,
-            "title": "Todolist",
-            "type": "Todolist",
-            "url": "https://3.basecampapi.com/999/buckets/1/todolists/2.json",
-            "app_url": "https://3.basecamp.com/999/buckets/1/todolists/2"
-          },
-          "bucket": {
-            "id": 1,
-            "name": "Project",
-            "type": "Project"
-          },
-          "creator": {
-            "id": 1,
-            "name": "Test User",
-            "created_at": "2024-01-01T00:00:00Z",
-            "updated_at": "2024-01-01T00:00:00Z"
-          },
-          "assignees": [
-            {
-              "id": 100,
-              "name": "Jane Doe",
-              "created_at": "2024-01-01T00:00:00Z",
-              "updated_at": "2024-01-01T00:00:00Z"
-            }
-          ],
-          "completion_subscribers": [
-            {
-              "id": 555,
-              "name": "Sub Scriber",
-              "created_at": "2024-01-01T00:00:00Z",
-              "updated_at": "2024-01-01T00:00:00Z"
-            }
-          ],
-          "description_attachments": []
-        }
-      }
-    ],
-    "assertions": [
-      {
-        "type": "errorRaised"
-      },
-      {
-        "type": "requestCount",
-        "expected": 1
-      },
-      {
-        "type": "requestMethod",
-        "expected": "GET",
-        "index": 0
-      },
-      {
-        "type": "requestPath",
-        "expected": "/999/todos/456.json",
-        "index": 0
-      }
-    ],
-    "tags": [
-      "todos",
-      "write",
-      "merge",
-      "malformed"
     ]
   },
   {

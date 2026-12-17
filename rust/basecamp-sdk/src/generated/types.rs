@@ -8927,11 +8927,9 @@ pub struct ReplaceScheduleEntryRequestContent {
     pub participant_ids: Option<Vec<i64>>,
     /// Whether the entry occupies whole days rather than a time range.
     ///
-    /// Not carved out, and the carve-out list is what makes that dangerous to
-    /// forget: `schedule_entries.all_day` is NOT NULL with a `false` default, so
-    /// omitting this member on a replace resets it — silently converting an
-    /// all-day entry into a midnight-to-midnight timed one. The SDK's merge-safe
-    /// update and edit resend it from the read-back for exactly this reason.
+    /// Omitting it keeps it. `schedule_entries.all_day` is NOT NULL with a
+    /// `false` default, and the SDK's replace sends an unset one as false, which
+    /// turns an all-day entry into a midnight-to-midnight timed one.
     ///
     /// Sending an explicit null is worse than omitting it: the column rejects
     /// NULL, so BC3 raises rather than falling back to the default. The same is
@@ -12138,9 +12136,9 @@ pub type UpdateTodolistGroupResponseContent = Todolist;
 /// The `UpdateTodolistOrGroupRequestContent` shape of the Basecamp API.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct UpdateTodolistOrGroupRequestContent {
-    /// Name (required for a to-do list and for a group alike) - presence-validated server-side, so omitting it is a 422, not a preserve
+    /// Name - presence-validated server-side, so an empty one is a 422. Required on replace; an update that omits it keeps the name
     pub name: String,
-    /// Description (rich text HTML) - writable for a todolist group as well as a todolist, and omitting it clears it either way
+    /// Description (rich text HTML) - writable for a todolist group as well as a todolist. Omitting it keeps it; "" clears it
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
     /// true plots the list on the project's hill chart, false takes it off, and

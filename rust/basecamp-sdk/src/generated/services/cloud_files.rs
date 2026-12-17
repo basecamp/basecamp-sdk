@@ -13,7 +13,6 @@ use crate::error::Error;
 use crate::generated::routes;
 #[allow(unused_imports)]
 use crate::generated::types::*;
-use crate::operation::Clear;
 
 /// `CloudFiles` operations, sent through one [`AccountClient`].
 #[derive(Debug, Clone, Copy)]
@@ -64,19 +63,17 @@ impl<'a> CloudFilesService<'a> {
         self.client.send(operation).await
     }
 
-    /// Replace a cloud file with a new complete representation.
-    /// BC3 builds a brand-new CloudFile from the permitted params and swaps the
-    /// recordable wholesale, so the request body is the full writable state:
-    /// omitting `title` clears it (and the cloud file then reads back as
-    /// "Untitled"), and omitting `description` clears it. `url` and `service` carry
-    /// presence/format validations, so they are required here rather than
-    /// clearable — a request without them is a 422, not a silent wipe.
-    /// The SDK sends an unset `title` or `description` as "" (explicitClears),
-    /// so the replace still clears it on a server that keeps what a body omits.
+    /// Update a cloud file.
+    /// Basecamp keeps every field the request leaves out (bc3#15113): an omitted
+    /// `title` or `description` is unchanged, and "" clears it (a cloud file with
+    /// a blank title reads back as "Untitled"). A body naming none of the file's
+    /// own fields is refused with a 400, since an update also publishes,
+    /// untrashes and unarchives the file.
+    /// `url` and `service` are required by this operation.
     /// Updating a drafted cloud file also publishes it.
-    /// Subscribers are the exception to omission-clears: a drafted cloud file keeps
-    /// its current subscribers when the request addresses neither `subscriptions`
-    /// nor `notify`. The creator is always on the list.
+    /// A drafted cloud file keeps its current subscribers when the request
+    /// addresses neither `subscriptions` nor `notify`. The creator is always on
+    /// the list.
     /// The legacy bucket-scoped path PUT /buckets/{bucketId}/cloud_files/{id}.json
     /// is also accepted by BC3; this flat spelling is the documented one.
     ///
@@ -89,14 +86,7 @@ impl<'a> CloudFilesService<'a> {
         let mut operation = self
             .client
             .operation(&routes::UPDATE_CLOUD_FILE, &[&cloud_file_id]);
-        operation.json_with_clears(
-            body,
-            &[
-                ("title", Clear::EmptyString),
-                ("description", Clear::EmptyString),
-            ],
-            &[],
-        )?;
+        operation.json(body)?;
         self.client.send(operation).await
     }
 }

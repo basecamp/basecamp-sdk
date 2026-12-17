@@ -68,19 +68,12 @@ public final class CloudFilesService: BaseService, @unchecked Sendable {
         )
     }
 
-    /// A full replace. Each of these left unset is sent cleared, so the write
-    /// clears it on any server (SPEC §18, Explicit Clears): `title` as `""`, `description` as `""`.
     public func updateCloudFile(cloudFileId: Int, req: UpdateCloudFileRequest, requestOptions: RequestOptions = .init()) async throws -> CloudFile {
-        // Explicit clears (SPEC §18): an unset `title`, `description`
-        // is sent cleared, never left off the wire.
-        var body = req
-        if body.title == nil { body.title = "" }
-        if body.description == nil { body.description = "" }
         return try await request(
             OperationInfo(service: "CloudFiles", operation: "UpdateCloudFile", resourceType: "cloud_file", isMutation: true, resourceId: cloudFileId),
             method: "PUT",
             path: "/cloud_files/\(cloudFileId).json",
-            body: body,
+            body: req,
             retryConfig: Metadata.retryConfig(for: "UpdateCloudFile"),
             requestOptions: requestOptions
         )

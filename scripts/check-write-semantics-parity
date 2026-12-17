@@ -9,8 +9,7 @@
 # different tools (the Smithy OpenAPI mapper, and a jq script), and the jq
 # script builds its `write` object key-by-key. A trait field nobody taught jq
 # about is silently dropped — the extension is right, the behavior model is
-# quietly short, and every SDK reads the behavior model. That is exactly how
-# `preservedOnOmission` would have shipped as a no-op.
+# quietly short, and every SDK reads the behavior model.
 #
 # Both directions are checked, so neither artifact can lead the other.
 #
@@ -51,8 +50,7 @@ behavior_semantics=$(jq -S '
 # explicitClears is read by seven generators, each spelling a clear from the
 # member's type, so a field that can't take one must fail here rather than in
 # whichever generator happens to notice: a required member (always sent), a
-# carve-out (clearing it is not what omission does), a member the request
-# doesn't have, or a type with no clear spelling. Each explicitClearDefaults
+# member the request doesn't have, or a type with no clear spelling. Each explicitClearDefaults
 # entry must map a listed field to another member of the same request.
 clear_errors=$(jq -r '
   . as $root
@@ -67,7 +65,6 @@ clear_errors=$(jq -r '
       | ( ($clears[] as $f
             | if ($schema.properties[$f] // null) == null then "\($op.operationId).\($f): explicitClears names a member the request does not have"
               elif ($schema.required // [] | index($f)) != null then "\($op.operationId).\($f): explicitClears names a required member"
-              elif ($ws.preservedOnOmission // [] | index($f)) != null then "\($op.operationId).\($f): explicitClears names a preservedOnOmission carve-out"
               elif ([$schema.properties[$f].type] | inside(["string", "array", "boolean"]) | not) then "\($op.operationId).\($f): explicitClears has no clear spelling for type \($schema.properties[$f].type // "ref")"
               else empty end),
           (($ws.explicitClearDefaults // {}) | to_entries[] | .key as $k
@@ -86,11 +83,10 @@ if [[ "$openapi_semantics" == "$behavior_semantics" ]]; then
     count=$(jq 'length' <<<"$openapi_semantics")
     echo "write semantics parity holds for $count operation(s)"
 
-    # Name them, so a reviewer sees the carve-out sets without opening either
+    # Name them, so a reviewer sees the clear sets without opening either
     # artifact — and so a set silently emptying is visible in the log.
     jq -r 'to_entries[]
-        | "  \(.key): mode=\(.value.mode) clearsOmitted=\(.value.clearsOmitted // false)"
-          + (if .value.preservedOnOmission then " preservedOnOmission=\(.value.preservedOnOmission | join(","))" else "" end)
+        | "  \(.key): mode=\(.value.mode)"
           + (if .value.explicitClears then " explicitClears=\(.value.explicitClears | join(","))" else "" end)
           + (if .value.explicitClearDefaults then " explicitClearDefaults=\(.value.explicitClearDefaults | to_entries | map("\(.key)<-\(.value)") | join(","))" else "" end)' \
         <<<"$openapi_semantics"

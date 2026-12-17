@@ -44,40 +44,26 @@ class SchedulesService(BaseService):
         request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Replace a schedule entry with a new complete representation.
-        The request body is the entry's full writable state: a writable field
-        omitted from the request is cleared server-side, because BC3 builds a
-        brand-new Schedule::Entry from the permitted params and swaps the recordable
-        wholesale.
-        Three writable fields are carved out of that swap and preserved when the
-        request does not address them — participant_ids, url and highlighted, as
-        declared by preservedOnOmission. Each is a field a caller could not safely
-        resend from a read-back, which is why the guard is server-side: the response
-        carries participants (objects, not ids) and join_url (the entry's own url
-        key is its Basecamp API URL, a different value under a colliding name).
-        Addressing one applies it normally, so participant_ids: [] clears the
-        participants, url: "" clears the join link and highlighted: false removes
-        the highlight.
-        starts_at and ends_at are required: Schedule::Entry validates their presence
-        and Recording validates the associated recordable on update, so omitting
-        either is a 422 rather than a clear. summary carries no validation — omit it
-        and the entry reads back as "Untitled" (Schedule::Entry#summary falls back
-        when blank).
+        Basecamp keeps every field an entry update leaves out (bc3#15113): an
+        omitted field is unchanged, and "", [] or false clears it. The SDK's replace
+        sends an unset summary or description as "" and an unset all_day as false
+        (explicitClears), so it still replaces those; participant_ids, url and
+        highlighted stay off the wire unless set, and are then kept, as they always
+        were. starts_at and ends_at are required on replace. A change that moves the
+        window so that it ends before it starts is a 422.
+        On write, url is the entry's join link; on read the entry's url is its own
+        Basecamp API URL, and the join link is join_url. Participants read back as
+        people, not ids.
+        The SDK's updateEntry sends only the fields its caller set, in this one PUT.
         Recurring entries are unreachable here. ensure_non_recurring_event redirects
         both show and update to the entry's occurrence, so this operation serves
         non-recurring entries only; read a recurring entry through
         GetScheduleEntryOccurrence.
         time_zone_name, recurs_until and recurrence_schedule are not modeled. The
         last two are nil on a non-recurring entry, the only kind this route
-        serves, and BC3 keeps a stored time_zone_name when the request omits it
-        (`Schedules::EntriesController::PRESERVED_ON_OMISSION`).
-        Subscribers follow the same carve-out logic one level up. A drafted entry
-        keeps its current subscribers when the request addresses neither
-        subscriptions, notify, nor the participant parameters.
-        To set some fields while preserving the rest, use the SDK's merge-safe
-        update or edit methods, which GET the current entry and PUT the full
-        representation back. Those read-modify-write helpers are not atomic:
-        a concurrent write between the GET and PUT is overwritten (last write
-        wins for the whole representation; the window is one round-trip).
+        serves, and BC3 keeps a stored time_zone_name when the request omits it.
+        A drafted entry keeps its current subscribers when the request addresses
+        neither subscriptions, notify, nor the participant parameters.
 
         Args:
             entry_id: The entry id.
@@ -94,14 +80,12 @@ class SchedulesService(BaseService):
                 the shape in BC3's own "Update a schedule entry" doc example — silently removed
                 every participant and notified each one. The controller now guards on the request
                 actually addressing participants.
-            all_day: Whether the entry occupies whole days rather than a time range. Not carved out,
-                and the carve-out list is what makes that dangerous to forget:
-                `schedule_entries.all_day` is NOT NULL with a `false` default, so omitting this
-                member on a replace resets it — silently converting an all-day entry into a
-                midnight-to-midnight timed one. The SDK's merge-safe update and edit resend it from
-                the read-back for exactly this reason. Sending an explicit null is worse than
-                omitting it: the column rejects NULL, so BC3 raises rather than falling back to the
-                default. The same is true of highlighted.
+            all_day: Whether the entry occupies whole days rather than a time range. Omitting it
+                keeps it. `schedule_entries.all_day` is NOT NULL with a `false` default, and the
+                SDK's replace sends an unset one as false, which turns an all-day entry into a
+                midnight-to-midnight timed one. Sending an explicit null is worse than omitting it:
+                the column rejects NULL, so BC3 raises rather than falling back to the default. The
+                same is true of highlighted.
             notify: The notify.
             url: The entry's join link — a video-call URL or similar, up to 2500 characters,
                 validated as a URL when present. Omitting this member preserves the current join
@@ -411,40 +395,26 @@ class AsyncSchedulesService(AsyncBaseService):
         request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Replace a schedule entry with a new complete representation.
-        The request body is the entry's full writable state: a writable field
-        omitted from the request is cleared server-side, because BC3 builds a
-        brand-new Schedule::Entry from the permitted params and swaps the recordable
-        wholesale.
-        Three writable fields are carved out of that swap and preserved when the
-        request does not address them — participant_ids, url and highlighted, as
-        declared by preservedOnOmission. Each is a field a caller could not safely
-        resend from a read-back, which is why the guard is server-side: the response
-        carries participants (objects, not ids) and join_url (the entry's own url
-        key is its Basecamp API URL, a different value under a colliding name).
-        Addressing one applies it normally, so participant_ids: [] clears the
-        participants, url: "" clears the join link and highlighted: false removes
-        the highlight.
-        starts_at and ends_at are required: Schedule::Entry validates their presence
-        and Recording validates the associated recordable on update, so omitting
-        either is a 422 rather than a clear. summary carries no validation — omit it
-        and the entry reads back as "Untitled" (Schedule::Entry#summary falls back
-        when blank).
+        Basecamp keeps every field an entry update leaves out (bc3#15113): an
+        omitted field is unchanged, and "", [] or false clears it. The SDK's replace
+        sends an unset summary or description as "" and an unset all_day as false
+        (explicitClears), so it still replaces those; participant_ids, url and
+        highlighted stay off the wire unless set, and are then kept, as they always
+        were. starts_at and ends_at are required on replace. A change that moves the
+        window so that it ends before it starts is a 422.
+        On write, url is the entry's join link; on read the entry's url is its own
+        Basecamp API URL, and the join link is join_url. Participants read back as
+        people, not ids.
+        The SDK's updateEntry sends only the fields its caller set, in this one PUT.
         Recurring entries are unreachable here. ensure_non_recurring_event redirects
         both show and update to the entry's occurrence, so this operation serves
         non-recurring entries only; read a recurring entry through
         GetScheduleEntryOccurrence.
         time_zone_name, recurs_until and recurrence_schedule are not modeled. The
         last two are nil on a non-recurring entry, the only kind this route
-        serves, and BC3 keeps a stored time_zone_name when the request omits it
-        (`Schedules::EntriesController::PRESERVED_ON_OMISSION`).
-        Subscribers follow the same carve-out logic one level up. A drafted entry
-        keeps its current subscribers when the request addresses neither
-        subscriptions, notify, nor the participant parameters.
-        To set some fields while preserving the rest, use the SDK's merge-safe
-        update or edit methods, which GET the current entry and PUT the full
-        representation back. Those read-modify-write helpers are not atomic:
-        a concurrent write between the GET and PUT is overwritten (last write
-        wins for the whole representation; the window is one round-trip).
+        serves, and BC3 keeps a stored time_zone_name when the request omits it.
+        A drafted entry keeps its current subscribers when the request addresses
+        neither subscriptions, notify, nor the participant parameters.
 
         Args:
             entry_id: The entry id.
@@ -461,14 +431,12 @@ class AsyncSchedulesService(AsyncBaseService):
                 the shape in BC3's own "Update a schedule entry" doc example — silently removed
                 every participant and notified each one. The controller now guards on the request
                 actually addressing participants.
-            all_day: Whether the entry occupies whole days rather than a time range. Not carved out,
-                and the carve-out list is what makes that dangerous to forget:
-                `schedule_entries.all_day` is NOT NULL with a `false` default, so omitting this
-                member on a replace resets it — silently converting an all-day entry into a
-                midnight-to-midnight timed one. The SDK's merge-safe update and edit resend it from
-                the read-back for exactly this reason. Sending an explicit null is worse than
-                omitting it: the column rejects NULL, so BC3 raises rather than falling back to the
-                default. The same is true of highlighted.
+            all_day: Whether the entry occupies whole days rather than a time range. Omitting it
+                keeps it. `schedule_entries.all_day` is NOT NULL with a `false` default, and the
+                SDK's replace sends an unset one as false, which turns an all-day entry into a
+                midnight-to-midnight timed one. Sending an explicit null is worse than omitting it:
+                the column rejects NULL, so BC3 raises rather than falling back to the default. The
+                same is true of highlighted.
             notify: The notify.
             url: The entry's join link — a video-call URL or similar, up to 2500 characters,
                 validated as a URL when present. Omitting this member preserves the current join

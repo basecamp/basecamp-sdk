@@ -152,8 +152,8 @@ impl<'a> TodolistGroupsService<'a> {
     ///
     /// Sending only `color` leaves the name and description alone. Sending `name` too
     /// erases the group's description, which this route can't carry. To rename a group
-    /// and keep its description, use the merge-safe update of the to-do lists service,
-    /// which takes a group's ID and never touches its color.
+    /// and keep its description, use the update of the to-do lists service, which
+    /// takes a group's ID and never touches its color.
     ///
     /// `PUT /buckets/{bucketId}/todolists/{todolistId}/groups/{groupId}.json` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn update(

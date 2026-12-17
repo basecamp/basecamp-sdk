@@ -36,9 +36,9 @@ boolean, and no other route that renders a Todolist passes it. */
  * Request parameters for replace.
  */
 export interface ReplaceTodolistRequest {
-  /** Name (required for a to-do list and for a group alike) - presence-validated server-side, so omitting it is a 422, not a preserve */
+  /** Name - presence-validated server-side, so an empty one is a 422. Required on replace; an update that omits it keeps the name */
   name: string;
-  /** Description (rich text HTML) - writable for a todolist group as well as a todolist, and omitting it clears it either way */
+  /** Description (rich text HTML) - writable for a todolist group as well as a todolist. Omitting it keeps it; "" clears it */
   description?: string;
   /** true plots the list on the project's hill chart, false takes it off, and
 omitting it leaves the list as it is. Write-only: no response says whether
