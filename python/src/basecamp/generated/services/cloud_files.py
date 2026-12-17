@@ -102,6 +102,8 @@ class CloudFilesService(BaseService):
         "Untitled"), and omitting `description` clears it. `url` and `service` carry
         presence/format validations, so they are required here rather than
         clearable — a request without them is a 422, not a silent wipe.
+        The SDK sends an unset `title` or `description` as "" (explicitClears),
+        so the replace still clears it on a server that keeps what a body omits.
         Updating a drafted cloud file also publishes it.
         Subscribers are the exception to omission-clears: a drafted cloud file keeps
         its current subscribers when the request addresses neither `subscriptions`
@@ -119,6 +121,11 @@ class CloudFilesService(BaseService):
             description: The description.
             subscriptions: The subscriptions.
         """
+        any_member_set = any(v is not None for v in (url, service, title, description, subscriptions))
+        if any_member_set and title is None:
+            title = ""
+        if any_member_set and description is None:
+            description = ""
         return self._request(
             OperationInfo(
                 service="cloudfiles", operation="update_cloud_file", is_mutation=True, resource_id=cloud_file_id
@@ -226,6 +233,8 @@ class AsyncCloudFilesService(AsyncBaseService):
         "Untitled"), and omitting `description` clears it. `url` and `service` carry
         presence/format validations, so they are required here rather than
         clearable — a request without them is a 422, not a silent wipe.
+        The SDK sends an unset `title` or `description` as "" (explicitClears),
+        so the replace still clears it on a server that keeps what a body omits.
         Updating a drafted cloud file also publishes it.
         Subscribers are the exception to omission-clears: a drafted cloud file keeps
         its current subscribers when the request addresses neither `subscriptions`
@@ -243,6 +252,11 @@ class AsyncCloudFilesService(AsyncBaseService):
             description: The description.
             subscriptions: The subscriptions.
         """
+        any_member_set = any(v is not None for v in (url, service, title, description, subscriptions))
+        if any_member_set and title is None:
+            title = ""
+        if any_member_set and description is None:
+            description = ""
         return await self._request(
             OperationInfo(
                 service="cloudfiles", operation="update_cloud_file", is_mutation=True, resource_id=cloud_file_id

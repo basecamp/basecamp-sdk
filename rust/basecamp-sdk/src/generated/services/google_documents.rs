@@ -13,6 +13,7 @@ use crate::error::Error;
 use crate::generated::routes;
 #[allow(unused_imports)]
 use crate::generated::types::*;
+use crate::operation::Clear;
 
 /// `GoogleDocuments` operations, sent through one [`AccountClient`].
 #[derive(Debug, Clone, Copy)]
@@ -70,6 +71,8 @@ impl<'a> GoogleDocumentsService<'a> {
     /// and omitting `description` clears it. `url` and `document_type` are required
     /// here — `document_type` because an absent or unrecognized value is a 422, and
     /// `url` because it carries a presence validation.
+    /// The SDK sends an unset `title` or `description` as "" (explicitClears),
+    /// so the replace still clears it on a server that keeps what a body omits.
     /// Subscribers are the exception to omission-clears: a drafted document keeps
     /// its current subscribers when the request addresses neither `subscriptions`
     /// nor `notify`. The creator is always on the list.
@@ -86,7 +89,14 @@ impl<'a> GoogleDocumentsService<'a> {
         let mut operation = self
             .client
             .operation(&routes::UPDATE_GOOGLE_DOCUMENT, &[&google_document_id]);
-        operation.json(body)?;
+        operation.json_with_clears(
+            body,
+            &[
+                ("title", Clear::EmptyString),
+                ("description", Clear::EmptyString),
+            ],
+            &[],
+        )?;
         self.client.send(operation).await
     }
 }

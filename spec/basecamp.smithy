@@ -4336,6 +4336,8 @@ structure CreateCloudFileOutput {
 /// "Untitled"), and omitting `description` clears it. `url` and `service` carry
 /// presence/format validations, so they are required here rather than
 /// clearable — a request without them is a 422, not a silent wipe.
+/// The SDK sends an unset `title` or `description` as "" (explicitClears),
+/// so the replace still clears it on a server that keeps what a body omits.
 /// Updating a drafted cloud file also publishes it.
 /// Subscribers are the exception to omission-clears: a drafted cloud file keeps
 /// its current subscribers when the request addresses neither `subscriptions`
@@ -4345,7 +4347,7 @@ structure CreateCloudFileOutput {
 @idempotent
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @basecampIdempotent(natural: true)
-@basecampWriteSemantics(mode: "replace", clearsOmitted: true)
+@basecampWriteSemantics(mode: "replace", clearsOmitted: true, explicitClears: ["title", "description"])
 @http(method: "PUT", uri: "/{accountId}/cloud_files/{cloudFileId}")
 operation UpdateCloudFile {
   input: UpdateCloudFileInput
@@ -4468,6 +4470,8 @@ structure CreateGoogleDocumentOutput {
 /// and omitting `description` clears it. `url` and `document_type` are required
 /// here — `document_type` because an absent or unrecognized value is a 422, and
 /// `url` because it carries a presence validation.
+/// The SDK sends an unset `title` or `description` as "" (explicitClears),
+/// so the replace still clears it on a server that keeps what a body omits.
 /// Subscribers are the exception to omission-clears: a drafted document keeps
 /// its current subscribers when the request addresses neither `subscriptions`
 /// nor `notify`. The creator is always on the list.
@@ -4477,7 +4481,7 @@ structure CreateGoogleDocumentOutput {
 @idempotent
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @basecampIdempotent(natural: true)
-@basecampWriteSemantics(mode: "replace", clearsOmitted: true)
+@basecampWriteSemantics(mode: "replace", clearsOmitted: true, explicitClears: ["title", "description"])
 @http(method: "PUT", uri: "/{accountId}/google_documents/{googleDocumentId}")
 operation UpdateGoogleDocument {
   input: UpdateGoogleDocumentInput

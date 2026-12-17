@@ -102,9 +102,10 @@ type UpdateGoogleDocumentRequest struct {
 	URL string `json:"url"`
 	// DocumentType is one of "doc", "sheet", "slide", "other" (required).
 	DocumentType GoogleDocumentType `json:"document_type"`
-	// Title is the document's title. Omitting it clears it.
+	// Title is the document's title. Left empty, it is sent as "" and cleared.
 	Title string `json:"title,omitempty"`
-	// Description is the rich-text description in HTML. Omitting it clears it.
+	// Description is the rich-text description in HTML. Left empty, it is
+	// sent as "" and cleared.
 	Description string `json:"description,omitempty"`
 	// Status is "active" or "drafted".
 	Status string `json:"status,omitempty"`
@@ -238,10 +239,13 @@ func (s *GoogleDocumentsService) Update(ctx context.Context, googleDocumentID in
 	}
 
 	body := generated.UpdateGoogleDocumentJSONRequestBody{
-		Url:           req.URL,
-		DocumentType:  req.DocumentType,
-		Title:         omitzero(req.Title),
-		Description:   omitzero(req.Description),
+		Url:          req.URL,
+		DocumentType: req.DocumentType,
+		// Sent even when empty: "" is the explicit clear (SPEC §18, Explicit
+		// Clears), so the replace clears them on a server that keeps what a
+		// body omits.
+		Title:         Ptr(req.Title),
+		Description:   Ptr(req.Description),
 		Status:        omitzero(req.Status),
 		Subscriptions: req.Subscriptions,
 	}

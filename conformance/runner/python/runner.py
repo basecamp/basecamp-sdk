@@ -1556,6 +1556,18 @@ class OperationMapper:
                         if key in body:
                             setattr(doc, key, body[key])
                 return doc.result
+            case "UpdateCloudFile":
+                # Full replace: only the fixture's keys are passed, and the
+                # generated update sends an unset title or description as "".
+                return self._account.cloud_files.update_cloud_file(
+                    cloud_file_id=path_params["cloudFileId"],
+                    **{k: body[k] for k in ("url", "service", "title", "description") if k in body},
+                )
+            case "UpdateGoogleDocument":
+                return self._account.google_documents.update_google_document(
+                    google_document_id=path_params["googleDocumentId"],
+                    **{k: body[k] for k in ("url", "document_type", "title", "description") if k in body},
+                )
             case "ReplaceDocument":
                 # The raw single PUT, no read-before-write: an omitted field is
                 # omitted on the wire and the server clears it.

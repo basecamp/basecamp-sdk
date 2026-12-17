@@ -929,6 +929,28 @@ func dispatchOperation(_ tc: TestCase, _ account: AccountClient) async throws ->
 
     // Raw single PUT, no read-before-write. Neither field is required by the
     // schema; the generated replace sends an unset one as "" (explicit clear).
+    // Full replace: an unset title or description goes out as "" (explicit
+    // clears); the required members are passed as the fixture gives them.
+    case "UpdateCloudFile":
+        _ = try await account.cloudFiles.updateCloudFile(
+            cloudFileId: pathParams.longParam("cloudFileId"),
+            req: UpdateCloudFileRequest(
+                description: rb.optString("description"),
+                service: rb.optString("service") ?? "",
+                title: rb.optString("title"),
+                url: rb.optString("url") ?? ""))
+        return DispatchResult()
+
+    case "UpdateGoogleDocument":
+        _ = try await account.googleDocuments.updateGoogleDocument(
+            googleDocumentId: pathParams.longParam("googleDocumentId"),
+            req: UpdateGoogleDocumentRequest(
+                description: rb.optString("description"),
+                documentType: GoogleDocumentType(rawValue: rb.optString("document_type") ?? ""),
+                title: rb.optString("title"),
+                url: rb.optString("url") ?? ""))
+        return DispatchResult()
+
     case "ReplaceDocument":
         _ = try await account.documents.replace(
             documentId: pathParams.longParam("documentId"),
