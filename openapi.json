@@ -8478,7 +8478,7 @@
         }
       },
       "post": {
-        "description": "Create a new line (message) in a campfire",
+        "description": "Create a new line (message) in a campfire\n\nIt is a POST with no idempotency flag, so the SDK sends it once: after a\nlost answer or a 5xx the caller doesn't know whether the line was saved.\nWith a `uuid`, sending the same request again is safe: since BC3 #14017\n(2d578f2), a repeat with the same `uuid` and `content_type`, from the same\nperson in the same Campfire within a day, finds the line the first attempt\ncreated and creates or announces no other. Only the `uuid` is matched, not\nthe content. A plain-text line is still found after an edit made it rich\ntext.\n\nA repeat's `201` carries the one line, whichever attempt saved it, as it\nis now: edited, or even since deleted.\n\nA repeat's `422` can mean the first attempt is still running: bc3 waits up\nto five seconds for it, then refuses the repeat without saving anything.\nSend it again. A `422` also answers blank content or a reply to a line\nthat is gone, which no repeat cures.\n\nWithout a `uuid`, every request creates a line, so a repeat can post it\ntwice.",
         "operationId": "CreateCampfireLine",
         "requestBody": {
           "content": {
@@ -38979,7 +38979,7 @@
           },
           "uuid": {
             "type": "string",
-            "description": "A unique string the caller generates for this line, up to 255\ncharacters. Repeating a create with the same `uuid` and `content_type`\nanswers 201 with the line the first attempt created, instead of creating\nanother; lines are matched per person within a Campfire for one day.\nWithout a `uuid`, every request creates a line."
+            "description": "A unique string the caller generates for this line, up to 255\ncharacters. Repeating a create with the same `uuid` and `content_type`\nanswers 201 with the line the first attempt created, instead of creating\nanother; lines are matched per person within a Campfire for one day.\nWhile the first attempt is still running, a repeat can answer 422; send\nit again. Without a `uuid`, every request creates a line."
           }
         },
         "required": [

@@ -4509,6 +4509,18 @@ The PUT is idempotent with that header, so §7 resends it, each time from byte z
 
 After a 404 or 507, `ListUploads` may show the upload, but its absence proves nothing: the list can lag a new upload by a few seconds, and the first request may still be finishing. Staging the file again makes a new `attachable_sgid`, and publishing that one can create a second upload. Conformance: `uploads_write.json` "create-upload …".
 
+### Campfire Line Resends
+
+`CreateCampfireLine` (`campfires.createLine`) is the same case as `CreateUpload` above: a POST with no idempotency flag, which §7's Gate 2 never resends, where the server itself makes a resend safe. Its key is the request's optional `uuid`, a string the caller generates for the line (up to 255 characters). Since basecamp/bc3#14017 (`2d578f2`), a create carrying a `uuid` that matches a line the same person created in the same Campfire within the last day, of the same kind, answers `201` with that line and neither records nor announces another; one with no `uuid` always creates a line. The kind is the `content_type`'s: plain text and rich text are different kinds, though a plain-text line edited into rich text is still found by a plain-text resend. Only the `uuid` is matched, never the content. So the flag stays off, as `CreateUpload`'s does: the SDK resends nothing on its own, and a caller that doesn't know whether a line was saved sends the same request again with the same `uuid`.
+
+| Resend | Code | The first request |
+|---|---|---|
+| 201 | | Either saved the line this answer carries, or saved nothing and this resend did. Either way that line is the only one, returned as it is now (edited, or since deleted). |
+| 422 | `validation` | Unknown, if it may still be running: bc3 takes a lock per person and `uuid`, waits up to five seconds for an attempt in flight, then refuses the resend without saving anything. Send it again. The same 422 answers blank content or a reply to a line that is gone, which no resend cures. |
+| other 5xx | `api_error` | Unknown. Send it again. |
+
+A resend after the day has passed, or with another `uuid`, creates a second line. Campfire uploads (`CreateCampfireUpload`) dedupe by a `uuid` too in bc3, but the SDK doesn't model their `uuid` yet, so each upload it sends creates a line.
+
 ---
 
 ### Merged Upcoming Schedule `[conformance]`
