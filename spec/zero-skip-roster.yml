@@ -140,6 +140,8 @@ runners:
         reason: "Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet."
       - case: "RecordingsCopyAndWait never resends a copy whose start answered 503"
         reason: "Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet."
+      - case: "A fresh tokened read is stored and revalidated"
+        reason: "no ETag store (SPEC section 17): the control for a stale read not stored has nothing to store into."
 
   ruby:
     source: "`conformance/runner/ruby/runner.rb` `RUBY_SKIPS`"
@@ -190,6 +192,8 @@ runners:
         reason: "Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet."
       - case: "RecordingsCopyAndWait never resends a copy whose start answered 503"
         reason: "Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet."
+      - case: "A fresh tokened read is stored and revalidated"
+        reason: "no ETag store (SPEC section 17): the control for a stale read not stored has nothing to store into."
 
   typescript:
     source: "`conformance/runner/typescript/runner.test.ts` `TS_SDK_SKIPS`"
@@ -231,6 +235,8 @@ runners:
         reason: "Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet."
       - case: "RecordingsCopyAndWait never resends a copy whose start answered 503"
         reason: "Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet."
+      - case: "A fresh tokened read is stored and revalidated"
+        reason: "no ETag store (SPEC section 17): the control for a stale read not stored has nothing to store into."
 
   swift:
     source: "`conformance/runner/swift/.../Runner.swift` — `temporarySkips` holds the Go-first filing waits; the `link-header` entry comes from the tag branch"
@@ -263,3 +269,5 @@ runners:
         reason: "Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet."
       - case: "RecordingsCopyAndWait never resends a copy whose start answered 503"
         reason: "Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet."
+      - case: "A fresh tokened read is stored and revalidated"
+        reason: "no ETag store (SPEC section 17): the control for a stale read not stored has nothing to store into."
