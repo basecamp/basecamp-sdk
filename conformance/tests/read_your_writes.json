@@ -502,6 +502,112 @@
     ]
   },
   {
+    "name": "A response from another origin is not captured",
+    "description": "SPEC §13 Read-Your-Writes Tokens, Capture. A download's hop 1 carries the live token to the API origin and is redirected to another origin, whose answer carries its own Fresh-After and Freshness: invalid. Only a response on the API origin is captured or judged: the foreign token is not kept, the foreign invalid drops nothing, and the next read carries the original token alone. Hop 2 carries no token.",
+    "operation": "GetProject",
+    "method": "GET",
+    "path": "/projects/{projectId}.json",
+    "pathParams": {
+      "projectId": 12345
+    },
+    "priorCalls": [
+      {
+        "operation": "UpdateProject",
+        "method": "PUT",
+        "path": "/projects/{projectId}.json",
+        "pathParams": {
+          "projectId": 12345
+        },
+        "requestBody": {
+          "name": "Updated Name"
+        }
+      },
+      {
+        "operation": "DownloadURL",
+        "method": "GET",
+        "path": "/999999999/blobs/abcd1234/download/logo.png"
+      }
+    ],
+    "mockResponses": [
+      {
+        "status": 200,
+        "headers": {
+          "Fresh-After": "v1.tok-a"
+        },
+        "body": {
+          "id": 12345,
+          "status": "active",
+          "created_at": "2025-01-01T00:00:00Z",
+          "updated_at": "2025-01-01T00:00:00Z",
+          "name": "Updated Name",
+          "url": "https://3.basecampapi.com/999/projects/12345.json",
+          "app_url": "https://3.basecamp.com/999/projects/12345"
+        }
+      },
+      {
+        "status": 302,
+        "headers": {
+          "Location": "{{foreignOrigin}}/signed/logo.png"
+        }
+      },
+      {
+        "status": 200,
+        "headers": {
+          "Content-Type": "image/png",
+          "Fresh-After": "v1.foreign",
+          "Freshness": "invalid"
+        },
+        "body": "pixels"
+      },
+      {
+        "status": 200,
+        "body": {
+          "id": 12345,
+          "status": "active",
+          "created_at": "2025-01-01T00:00:00Z",
+          "updated_at": "2025-01-01T00:00:00Z",
+          "name": "Project",
+          "url": "https://3.basecampapi.com/999/projects/12345.json",
+          "app_url": "https://3.basecamp.com/999/projects/12345"
+        }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 4
+      },
+      {
+        "type": "foreignRequestCount",
+        "expected": 1
+      },
+      {
+        "type": "requestHeaderValue",
+        "path": "Fresh-After",
+        "expected": "v1.tok-a",
+        "index": 1
+      },
+      {
+        "type": "headerAbsent",
+        "path": "Fresh-After",
+        "index": 2
+      },
+      {
+        "type": "requestHeaderValue",
+        "path": "Fresh-After",
+        "expected": "v1.tok-a",
+        "index": 3
+      },
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "read-your-writes",
+      "download"
+    ]
+  },
+  {
     "name": "With no token from the server, the read is unchanged",
     "description": "SPEC §13 Read-Your-Writes Tokens. A write answered without Fresh-After leaves the jar empty: the next read sends no Fresh-After, exactly as before this section. Nor does it carry the Cache-Control a live token adds.",
     "operation": "GetProject",
