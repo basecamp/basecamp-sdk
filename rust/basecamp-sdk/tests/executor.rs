@@ -1266,7 +1266,7 @@ async fn a_composite_carries_the_options_to_every_constituent_execute() {
     account
         .todos()
         .edit(456, |todo| {
-            todo.content = "New".into();
+            todo.set_content("New");
             Ok(())
         })
         .await
@@ -1297,7 +1297,7 @@ async fn an_edits_read_validates_cache_control_before_replacing_it() {
         )
         .todos()
         .edit(456, |todo| {
-            todo.content = "New".into();
+            todo.set_content("New");
             Ok(())
         })
         .await
@@ -1545,7 +1545,7 @@ async fn an_edits_read_revalidates_past_an_app_cache() {
     account
         .todos()
         .edit(id, |todo| {
-            todo.content = "Renamed".into();
+            todo.set_content("Renamed");
             Ok(())
         })
         .await

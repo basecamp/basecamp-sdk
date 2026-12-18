@@ -12,7 +12,9 @@ to-do lists, documents, schedule entries and cards are one PUT of exactly the fi
 set; a field you leave unset is unchanged. `update_entry` reads the entry first, only to
 refuse a recurring one, whose PUT Basecamp would redirect. `replace` writes the whole writable state: it
 sends every clearable field you leave unset as cleared. `edit` reads the record, hands your
-closure its writable state, and PUTs that state back.
+closure its writable state behind setters, and PUTs only the fields the closure set (a
+setter call counts even when it writes the value it read); a closure that sets none sends
+no PUT.
 
 Project detail includes the optional logo; see [project logo upload, removal and authenticated download](https://github.com/basecamp/basecamp-sdk/blob/main/PROJECT-LOGOS.md).
 
@@ -337,8 +339,8 @@ do; the SDK never checks it.
 The read an `edit` makes before its write (`todos().edit` and the todolist, document and
 schedule-entry equivalents) carries the call's options but always sends
 `Cache-Control: no-cache`, replacing the caller's: an executor with a cache of its own must
-let that read through to the origin, or it hands back a body the write puts back over a
-concurrent change. Every other read, read-only composites included, keeps the caller's
+let that read through to the origin, or the closure decides what to write from a stale
+body. Every other read, read-only composites included, keeps the caller's
 `Cache-Control`. Under the default stack that read carries options even when the caller
 gave none, so it reaches [`HttpClient::send_with_options`] rather than `send`.
 

@@ -10,12 +10,10 @@
 //! `participant_ids`, `url` and `highlighted` off the wire unless set.
 //!
 //! [`SchedulesService::edit_entry`] reads the entry, hands its closure the writable
-//! state, and PUTs it back through `replace_entry`. Its five plain fields — `summary`,
-//! `description`, `all_day`, `starts_at`, `ends_at` — are sent whether or not the closure
-//! assigned them, since the closure gets them as public fields, which can't record
-//! assignment. `participant_ids`, `url`, `highlighted` and `notify` go through setters,
-//! and reach the wire only when the closure called the setter: the response spells the
-//! join link `join_url`, because the entry's own `url` is its Basecamp API URL.
+//! state behind setters that record assignment, and PUTs only the fields the closure set,
+//! through the same partial write `update_entry` uses; a closure that sets none sends no
+//! PUT. The join link is seeded from the response's `join_url`, because the entry's own
+//! `url` is its Basecamp API URL.
 //!
 //! Recurring entries are not served by the composites: BC3 redirects both reads and
 //! writes of one to its occurrence, and the SDK follows no redirect of a write (SPEC §13
@@ -26,16 +24,17 @@
 //! runs or a PUT is sent; hooks observe `GetScheduleEntry` then `ReplaceScheduleEntry`.
 //! Read one occurrence with `get_entry_occurrence`.
 //!
-//! `edit_entry` is not atomic: a concurrent write between its GET and its PUT is
-//! overwritten, last write wins, with a window of one round-trip. `update_entry` writes
-//! nothing it read, so it overwrites only the fields its caller set.
+//! `update_entry` sends only the fields its caller set and `edit_entry` only those its
+//! closure set: a concurrent write to one of those between the GET and the PUT is
+//! overwritten, last write wins, with a window of one round-trip, and a concurrent write
+//! to any other field survives.
 
 pub use crate::generated::services::schedules::{ListScheduleEntriesParams, SchedulesService};
 
 use serde::Serialize;
 
 use crate::error::Error;
-use crate::generated::types::{ReplaceScheduleEntryRequestContent, ScheduleEntry};
+use crate::generated::types::ScheduleEntry;
 use crate::types::FlexibleTime;
 
 /// The fields a [`SchedulesService::update_entry`] may set. A `None` member stays off the
@@ -65,28 +64,22 @@ pub struct UpdateScheduleEntryRequest {
 }
 
 /// A schedule entry's writable state, handed to the [`SchedulesService::edit_entry`]
-/// closure.
+/// closure and seeded from the read: [`url`](Self::url) from the response's `join_url`,
+/// [`participant_ids`](Self::participant_ids) projected from its `participants`, the rest
+/// as returned. Only the fields the closure assigns through a setter are sent; Basecamp
+/// keeps the rest. Tracking is by setter call, not value comparison: setting the value the
+/// read returned is still sent, since the read can lag what Basecamp holds. Clearing a
+/// field means setting it empty: `""`, `vec![]` or `false`.
 ///
-/// The five plain members are seeded from the read-back and resent whether or not the
-/// closure touches them, so clearing one means setting it `""`. The other four are
-/// seeded for reading — [`url`](Self::url) from the response's `join_url`,
-/// [`participant_ids`](Self::participant_ids) projected from its `participants`,
-/// [`highlighted`](Self::highlighted) as returned — but reach the wire only when the
-/// matching setter is invoked. Dirty tracking is by setter invocation, not value
-/// comparison: assigning the value the read returned is still an address and is sent.
+/// [`set_notify`](Self::set_notify) is a directive, not a field: it is sent only when
+/// `true` and only beside a field, so on its own it sends nothing.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ScheduleEntryFields {
-    /// Plain-text summary. Set `""` to clear; the entry then reads back as "Untitled".
-    pub summary: String,
-    /// Rich text description (HTML). Set `""` to clear.
-    pub description: String,
-    /// Whether the entry spans whole days.
-    pub all_day: bool,
-    /// The start, round-tripped verbatim: a bare date for an all-day entry, a full
-    /// timestamp otherwise.
-    pub starts_at: FlexibleTime,
-    /// The end, round-tripped verbatim.
-    pub ends_at: FlexibleTime,
+    summary: String,
+    description: String,
+    all_day: bool,
+    starts_at: FlexibleTime,
+    ends_at: FlexibleTime,
     participant_ids: Option<Vec<i64>>,
     url: Option<String>,
     highlighted: Option<bool>,
@@ -96,13 +89,43 @@ pub struct ScheduleEntryFields {
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 struct Addressed {
+    summary: bool,
+    description: bool,
+    all_day: bool,
+    starts_at: bool,
+    ends_at: bool,
     participant_ids: bool,
     url: bool,
     highlighted: bool,
-    notify: bool,
 }
 
 impl ScheduleEntryFields {
+    /// The plain-text summary as read, or as last set.
+    pub fn summary(&self) -> &str {
+        &self.summary
+    }
+
+    /// The rich text description (HTML) as read, or as last set; `""` when it has none.
+    pub fn description(&self) -> &str {
+        &self.description
+    }
+
+    /// Whether the entry spans whole days, as read or as last set.
+    pub fn all_day(&self) -> bool {
+        self.all_day
+    }
+
+    /// The start as read, verbatim (a bare date for an all-day entry, a full timestamp
+    /// otherwise), or as last set.
+    pub fn starts_at(&self) -> &FlexibleTime {
+        &self.starts_at
+    }
+
+    /// The end as read, verbatim, or as last set.
+    pub fn ends_at(&self) -> &FlexibleTime {
+        &self.ends_at
+    }
+
     /// The participants' ids as the read-back projected them, or `None` when the
     /// response carried no `participants`.
     pub fn participant_ids(&self) -> Option<&[i64]> {
@@ -125,6 +148,38 @@ impl ScheduleEntryFields {
         self.notify
     }
 
+    /// Sets the plain-text summary. `""` clears it; the entry then reads back as
+    /// "Untitled".
+    pub fn set_summary(&mut self, summary: impl Into<String>) {
+        self.summary = summary.into();
+        self.addressed.summary = true;
+    }
+
+    /// Sets the rich text description (HTML). `""` clears it.
+    pub fn set_description(&mut self, description: impl Into<String>) {
+        self.description = description.into();
+        self.addressed.description = true;
+    }
+
+    /// Sets whether the entry spans whole days.
+    pub fn set_all_day(&mut self, all_day: bool) {
+        self.all_day = all_day;
+        self.addressed.all_day = true;
+    }
+
+    /// Sets the start, sent verbatim: a bare date for an all-day entry, a full timestamp
+    /// otherwise.
+    pub fn set_starts_at(&mut self, starts_at: impl Into<FlexibleTime>) {
+        self.starts_at = starts_at.into();
+        self.addressed.starts_at = true;
+    }
+
+    /// Sets the end, sent verbatim. See [`set_starts_at`](Self::set_starts_at).
+    pub fn set_ends_at(&mut self, ends_at: impl Into<FlexibleTime>) {
+        self.ends_at = ends_at.into();
+        self.addressed.ends_at = true;
+    }
+
     /// Replaces the participants. `vec![]` removes everyone.
     pub fn set_participant_ids(&mut self, participant_ids: Vec<i64>) {
         self.participant_ids = Some(participant_ids);
@@ -143,22 +198,14 @@ impl ScheduleEntryFields {
         self.addressed.highlighted = true;
     }
 
-    /// Asks the server to notify participants about this write.
+    /// Asks the server to notify participants about this write. Sent only when `true`,
+    /// and only beside a field the closure set.
     pub fn set_notify(&mut self, notify: bool) {
         self.notify = Some(notify);
-        self.addressed.notify = true;
     }
 
-    /// `summary`, `starts_at` and `ends_at` are required on the response and BC3 never
-    /// renders them blank — `Schedule::Entry#summary` falls back to "Untitled" and the
-    /// bounds are NOT NULL columns — so a blank one in a 2xx body is malformed rather than
-    /// empty: resending it would blank the real value on a call that touched something
-    /// else. `all_day` is taken as decoded, `false` included.
     fn from_entry(entry_id: i64, entry: &ScheduleEntry) -> Result<ScheduleEntryFields, Error> {
         refuse_another_entrys_read(entry_id, entry)?;
-        require_rendered(&entry.summary, "summary")?;
-        require_rendered(entry.starts_at.as_str(), "starts_at")?;
-        require_rendered(entry.ends_at.as_str(), "ends_at")?;
         Ok(ScheduleEntryFields {
             summary: entry.summary.clone(),
             description: entry.description.clone().unwrap_or_default(),
@@ -176,23 +223,37 @@ impl ScheduleEntryFields {
         })
     }
 
-    /// The five plain fields always, empties included, so a clear is sent as `""`, never
-    /// `null` (SPEC §18). A setter-backed field is passed only when its setter was called;
-    /// otherwise it is `None` and body compaction leaves no key at all.
-    fn into_body(self) -> ReplaceScheduleEntryRequestContent {
+    /// Whether the closure set any field. `notify` is not one.
+    fn writes(&self) -> bool {
         let addressed = self.addressed;
-        ReplaceScheduleEntryRequestContent {
-            summary: Some(self.summary),
-            starts_at: self.starts_at.0,
-            ends_at: self.ends_at.0,
-            description: Some(self.description),
+        addressed.summary
+            || addressed.description
+            || addressed.all_day
+            || addressed.starts_at
+            || addressed.ends_at
+            || addressed.participant_ids
+            || addressed.url
+            || addressed.highlighted
+    }
+
+    /// The sparse body: each field the closure set, as set, so `""`, `[]` and `false` are
+    /// sent; `notify` only when true.
+    fn changes(&self) -> ScheduleEntryChanges<'_> {
+        let addressed = self.addressed;
+        ScheduleEntryChanges {
+            summary: addressed.summary.then_some(self.summary.as_str()),
+            description: addressed.description.then_some(self.description.as_str()),
+            all_day: addressed.all_day.then_some(self.all_day),
+            starts_at: addressed.starts_at.then_some(&self.starts_at),
+            ends_at: addressed.ends_at.then_some(&self.ends_at),
             participant_ids: addressed
                 .participant_ids
-                .then(|| self.participant_ids.unwrap_or_default()),
-            all_day: Some(self.all_day),
-            notify: addressed.notify.then_some(self.notify).flatten(),
-            url: addressed.url.then(|| self.url.unwrap_or_default()),
+                .then(|| self.participant_ids.as_deref().unwrap_or_default()),
+            url: addressed
+                .url
+                .then(|| self.url.as_deref().unwrap_or_default()),
             highlighted: addressed.highlighted.then_some(self.highlighted).flatten(),
+            notify: (self.notify == Some(true)).then_some(true),
         }
     }
 }
@@ -222,23 +283,6 @@ fn refuse_another_entrys_read(entry_id: i64, entry: &ScheduleEntry) -> Result<()
         Ok(())
     }
 }
-
-fn require_rendered(value: &str, key: &str) -> Result<(), Error> {
-    if value.trim().is_empty() {
-        Err(Error::malformed_response(format!(
-            "GetScheduleEntry returned a schedule entry with a blank \"{key}\", which the API \
-             never renders"
-        ))
-        .with_hint(MALFORMED_HINT))
-    } else {
-        Ok(())
-    }
-}
-
-const MALFORMED_HINT: &str = "edit_entry resends this record's fields verbatim, so a \
-                              malformed response cannot be written back safely. Use \
-                              update_entry or replace_entry to write the record \
-                              deliberately.";
 
 impl UpdateScheduleEntryRequest {
     fn changes(&self) -> ScheduleEntryChanges<'_> {
@@ -295,19 +339,21 @@ impl SchedulesService<'_> {
             .await
     }
 
-    /// Applies a closure to a schedule entry: GETs the current entry, hands the closure
-    /// its writable state, and PUTs it back through [`SchedulesService::replace_entry`]:
-    /// the five plain fields whether or not the closure assigned them, the setter-backed
-    /// ones only when their setter was called. An error from the closure aborts before
-    /// anything is written. To send only some fields, use
-    /// [`SchedulesService::update_entry`].
+    /// Applies a closure to a schedule entry: GETs the current entry, refusing a
+    /// recurring one (or a read that answered for another entry) with a usage error before
+    /// the closure runs, hands the closure its writable state seeded from the read, and
+    /// PUTs only the fields the closure set, through the same partial write
+    /// [`SchedulesService::update_entry`] uses. A setter call is sent even when it writes
+    /// the value the read returned. A closure that sets no field (`set_notify` alone is not
+    /// one) sends no PUT, and `edit_entry` returns the entry it read. An error from the
+    /// closure aborts before anything is written.
     ///
     /// ```no_run
     /// # async fn example(account: basecamp_sdk::AccountClient) -> Result<(), basecamp_sdk::Error> {
     /// account
     ///     .schedules()
     ///     .edit_entry(1069479523, |entry| {
-    ///         entry.summary = format!("🚨 {}", entry.summary);
+    ///         entry.set_summary(format!("🚨 {}", entry.summary()));
     ///         if entry.url().is_some_and(|url| url.starts_with("https://meet.example.com/")) {
     ///             entry.set_url("");
     ///         }
@@ -323,16 +369,19 @@ impl SchedulesService<'_> {
     where
         F: FnOnce(&mut ScheduleEntryFields) -> Result<(), Error>,
     {
-        let mut fields = ScheduleEntryFields::from_entry(
-            entry_id,
-            &self
-                .client()
-                .revalidating()
-                .schedules()
-                .get_entry(entry_id)
-                .await?,
-        )?;
+        let current = self
+            .client()
+            .revalidating()
+            .schedules()
+            .get_entry(entry_id)
+            .await?;
+        let mut fields = ScheduleEntryFields::from_entry(entry_id, &current)?;
         mutate(&mut fields)?;
-        self.replace_entry(entry_id, &fields.into_body()).await
+        if fields.writes() {
+            self.replace_entry_partial(entry_id, &fields.changes())
+                .await
+        } else {
+            Ok(current)
+        }
     }
 }

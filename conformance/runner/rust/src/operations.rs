@@ -872,8 +872,8 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
             unit(account.todos().update(id("todoId"), &request).await)
         }
         "EditTodo" => {
-            // The edit closure assigns each fixture key onto the same-named member; absence
-            // stays absence, so an untouched field keeps its fetched value.
+            // The edit closure sets each fixture key through the same-named setter; absence
+            // stays absence, so an untouched field is never sent.
             let content = optional_string_param(body, "content");
             let description = optional_string_param(body, "description");
             let assignee_ids = optional_int64_list_param(body, "assignee_ids");
@@ -883,33 +883,33 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
             let starts_on = date_change_param(body, "starts_on")?;
             let notify = optional_bool_param(body, "notify");
             let repetition_schedule_attributes = repetition_schedule_param(body)?;
-            unit(
+            json(
                 account
                     .todos()
                     .edit(id("todoId"), |fields| {
                         if let Some(content) = content {
-                            fields.content = content;
+                            fields.set_content(content);
                         }
                         if let Some(description) = description {
-                            fields.description = description;
+                            fields.set_description(description);
                         }
                         if let Some(ids) = assignee_ids {
-                            fields.assignee_ids = ids;
+                            fields.set_assignee_ids(ids);
                         }
                         if let Some(ids) = completion_subscriber_ids {
-                            fields.completion_subscriber_ids = ids;
+                            fields.set_completion_subscriber_ids(ids);
                         }
                         if let Some(change) = due_on {
-                            fields.due_on = match change {
+                            fields.set_due_on(match change {
                                 DateChange::On(date) => Some(date),
                                 DateChange::Clear => None,
-                            };
+                            });
                         }
                         if let Some(change) = starts_on {
-                            fields.starts_on = match change {
+                            fields.set_starts_on(match change {
                                 DateChange::On(date) => Some(date),
                                 DateChange::Clear => None,
-                            };
+                            });
                         }
                         if let Some(notify) = notify {
                             fields.notify = notify;
@@ -919,20 +919,24 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
                         }
                         Ok(())
                     })
-                    .await,
+                    .await?,
             )
         }
         "EditTodoInPlace" => {
-            // Appends each fixture id to the seeded assignee list in place, never assigning it.
+            // Appends each fixture id to the seeded assignee list. Rust's getter hands out a
+            // borrowed slice, so the seeded list can't be changed in place as the fixture
+            // describes; the nearest equivalent is to copy it, extend the copy and set it.
             let appended = optional_int64_list_param(body, "assignee_ids").unwrap_or_default();
-            unit(
+            json(
                 account
                     .todos()
                     .edit(id("todoId"), |fields| {
-                        fields.assignee_ids.extend(appended);
+                        let mut assignee_ids = fields.assignee_ids().to_vec();
+                        assignee_ids.extend(appended);
+                        fields.set_assignee_ids(assignee_ids);
                         Ok(())
                     })
-                    .await,
+                    .await?,
             )
         }
         "UpdateTodolist" => {
@@ -947,22 +951,22 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
             let name = optional_string_param(body, "name");
             let description = optional_string_param(body, "description");
             let track_todolist = optional_bool_param(body, "track_todolist");
-            unit(
+            json(
                 account
                     .todolists()
                     .edit(id("id"), |fields| {
                         if let Some(name) = name {
-                            fields.name = name;
+                            fields.set_name(name);
                         }
                         if let Some(description) = description {
-                            fields.description = description;
+                            fields.set_description(description);
                         }
                         if track_todolist.is_some() {
                             fields.track_todolist = track_todolist;
                         }
                         Ok(())
                     })
-                    .await,
+                    .await?,
             )
         }
         "UpdateDocument" => {
@@ -975,19 +979,19 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
         "EditDocument" => {
             let title = optional_string_param(body, "title");
             let content = optional_string_param(body, "content");
-            unit(
+            json(
                 account
                     .documents()
                     .edit(id("documentId"), |fields| {
                         if let Some(title) = title {
-                            fields.title = title;
+                            fields.set_title(title);
                         }
                         if let Some(content) = content {
-                            fields.content = content;
+                            fields.set_content(content);
                         }
                         Ok(())
                     })
-                    .await,
+                    .await?,
             )
         }
         "UpdateScheduleEntry" => {
@@ -1010,9 +1014,8 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
             )
         }
         "EditScheduleEntry" => {
-            // participant_ids, url, highlighted and notify go through setters because
-            // assignment, not value, is what sends them: assigning exactly what the GET
-            // returned still sends them.
+            // Every field goes through its setter because assignment, not value, is what
+            // sends it: setting exactly what the GET returned still sends it.
             let summary = optional_string_param(body, "summary");
             let description = optional_string_param(body, "description");
             let all_day = optional_bool_param(body, "all_day");
@@ -1022,24 +1025,24 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
             let url = optional_string_param(body, "url");
             let highlighted = optional_bool_param(body, "highlighted");
             let notify = optional_bool_param(body, "notify");
-            unit(
+            json(
                 account
                     .schedules()
                     .edit_entry(id("entryId"), |fields| {
                         if let Some(summary) = summary {
-                            fields.summary = summary;
+                            fields.set_summary(summary);
                         }
                         if let Some(description) = description {
-                            fields.description = description;
+                            fields.set_description(description);
                         }
                         if let Some(all_day) = all_day {
-                            fields.all_day = all_day;
+                            fields.set_all_day(all_day);
                         }
                         if let Some(starts_at) = starts_at {
-                            fields.starts_at = FlexibleTime::from(starts_at);
+                            fields.set_starts_at(starts_at);
                         }
                         if let Some(ends_at) = ends_at {
-                            fields.ends_at = FlexibleTime::from(ends_at);
+                            fields.set_ends_at(ends_at);
                         }
                         if let Some(ids) = participant_ids {
                             fields.set_participant_ids(ids);
@@ -1055,7 +1058,7 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
                         }
                         Ok(())
                     })
-                    .await,
+                    .await?,
             )
         }
         "UpdateCard" => {

@@ -4,17 +4,19 @@
 //! Basecamp keeps every field a list update leaves out (bc3#15113): an omitted field is
 //! unchanged, and `""` clears it. [`TodolistsService::update`] is one PUT of exactly the
 //! fields its caller set, with no read before it. [`TodolistsService::edit`] reads the
-//! record, hands its closure the whole writable state, and PUTs all of it back through
-//! [`TodolistsService::replace`]; its closure gets public fields, which can't record which
-//! ones it assigned. [`TodolistsService::replace`] writes the whole writable state: it
-//! sends an unset description as `""`.
+//! record, hands its closure the writable state behind setters that record assignment,
+//! and PUTs only the fields the closure set, through the same partial write; a closure
+//! that sets none sends no PUT. [`TodolistsService::replace`] writes the whole writable
+//! state: it sends an unset description as `""`.
 //!
 //! The route is polymorphic and the composites are variant-agnostic: a group is a
 //! `Todolist` whose parent is another list, rendered through the same partial, and
 //! nothing here branches on `groups_url` or `group_position_url`.
 //!
-//! `edit` is not atomic: a concurrent write between its GET and its PUT is overwritten,
-//! last write wins, with a window of one round-trip. `update` has no such window.
+//! `edit` is not atomic: a concurrent write between its GET and its PUT to a field the
+//! closure set is overwritten, last write wins, with a window of one round-trip. A field
+//! the closure leaves alone is not sent, so a concurrent write to it survives. `update`
+//! has no such window.
 
 pub use crate::generated::services::todolists::{
     GetTodolistOrGroupParams, ListTodolistsParams, TodolistsService,
@@ -23,7 +25,7 @@ pub use crate::generated::services::todolists::{
 use serde::Serialize;
 
 use crate::error::Error;
-use crate::generated::types::{Todolist, UpdateTodolistOrGroupRequestContent};
+use crate::generated::types::Todolist;
 
 /// The fields a [`TodolistsService::update`] may set. A `None` member stays off the wire
 /// and Basecamp leaves it unchanged; a `Some` member is sent as given, so
@@ -40,48 +42,82 @@ pub struct UpdateTodolistRequest {
     pub track_todolist: Option<bool>,
 }
 
-/// A todolist's full writable state, handed to the [`TodolistsService::edit`] closure.
-/// The whole value is PUT back, assigned or not, so clearing the description means
-/// setting it `""`.
+/// A todolist's writable state, handed to the [`TodolistsService::edit`] closure and
+/// seeded from the read. Only the fields the closure assigns through a setter are sent;
+/// Basecamp keeps the rest. A setter call counts even when it writes the value the read
+/// returned, since the read can lag what Basecamp holds.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TodolistFields {
-    /// The name. Presence-validated server-side, so an empty one is a 422 rather than a
-    /// clear.
-    pub name: String,
-    /// Rich text description (HTML). Set `""` to clear.
-    pub description: String,
+    name: String,
+    description: String,
     /// Write-only: always `None` on entry, because no response says whether a list is
     /// tracked. Set `Some(true)` to plot the list on the project's hill chart or
-    /// `Some(false)` to take it off; left `None`, it isn't sent and nothing changes.
+    /// `Some(false)` to take it off; left `None`, it isn't sent and nothing changes. Set
+    /// with no field beside it, it is sent beside the name as read, because Basecamp
+    /// answers a body carrying only `track_todolist` with a 400.
     pub track_todolist: Option<bool>,
+    assigned: AssignedTodolistFields,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+struct AssignedTodolistFields {
+    name: bool,
+    description: bool,
 }
 
 impl TodolistFields {
-    /// `name` is presence-validated server-side, so a 2xx body without one is malformed
-    /// rather than empty: resending it would blank a real name on a call that only
-    /// touched the description.
-    fn from_todolist(todolist: &Todolist) -> Result<TodolistFields, Error> {
-        if todolist.name.trim().is_empty() {
-            return Err(Error::malformed_response(
-                "GetTodolistOrGroup returned a todolist with a blank \"name\", which the API \
-                 never renders",
-            )
-            .with_hint(MALFORMED_HINT));
-        }
-        Ok(TodolistFields {
+    fn from_todolist(todolist: &Todolist) -> TodolistFields {
+        TodolistFields {
             name: todolist.name.clone(),
             description: todolist.description.clone(),
             track_todolist: None,
-        })
+            assigned: AssignedTodolistFields::default(),
+        }
     }
 
-    /// Name and description always, the description included when empty, so a clear is
-    /// sent as `""`, never `null` (SPEC §18). `track_todolist` only when the caller set
-    /// it.
-    fn into_body(self) -> UpdateTodolistOrGroupRequestContent {
-        UpdateTodolistOrGroupRequestContent {
-            name: self.name,
-            description: Some(self.description),
+    /// The name as read, or as last set.
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// The rich text description (HTML) as read, or as last set; `""` when it has none.
+    pub fn description(&self) -> &str {
+        &self.description
+    }
+
+    /// Sets the name. Presence-validated server-side, so an empty one is a 422 rather
+    /// than a clear.
+    pub fn set_name(&mut self, name: impl Into<String>) {
+        self.name = name.into();
+        self.assigned.name = true;
+    }
+
+    /// Sets the rich text description (HTML). `""` clears it.
+    pub fn set_description(&mut self, description: impl Into<String>) {
+        self.description = description.into();
+        self.assigned.description = true;
+    }
+
+    fn assigned_field(&self) -> bool {
+        self.assigned.name || self.assigned.description
+    }
+
+    /// Whether the closure set anything to write: a field, or `track_todolist`.
+    fn writes(&self) -> bool {
+        self.assigned_field() || self.track_todolist.is_some()
+    }
+
+    /// The sparse body: each field the closure set, as set, so `""` is sent; and
+    /// `track_todolist` when set. The one field sent unassigned is the name as read, beside
+    /// a `track_todolist` set with no field, which changes nothing stored.
+    fn changes(&self) -> TodolistChanges<'_> {
+        let name = self.assigned.name || !self.assigned_field();
+        TodolistChanges {
+            name: name.then_some(self.name.as_str()),
+            description: self
+                .assigned
+                .description
+                .then_some(self.description.as_str()),
             track_todolist: self.track_todolist,
         }
     }
@@ -106,10 +142,6 @@ struct TodolistChanges<'a> {
     track_todolist: Option<bool>,
 }
 
-const MALFORMED_HINT: &str = "edit resends this record's fields verbatim, so a malformed \
-                              response cannot be written back safely. Use update or replace \
-                              to write the record deliberately.";
-
 impl TodolistsService<'_> {
     /// Sets the given fields on a todolist or group in one PUT, with no read before it:
     /// exactly the `Some` members of `request` are sent, and Basecamp leaves every other
@@ -124,17 +156,20 @@ impl TodolistsService<'_> {
     }
 
     /// Applies a closure to a todolist or group: GETs the current record, hands the
-    /// closure its writable state, and PUTs the whole state back through
-    /// [`TodolistsService::replace`], whether or not the closure assigned each field. An
-    /// error from the closure aborts before anything is written. To send only some
-    /// fields, use [`TodolistsService::update`].
+    /// closure its writable state seeded from the read, and PUTs only the fields the
+    /// closure set, through the same partial write [`TodolistsService::update`] uses. A
+    /// setter call is sent even when it writes the value the read returned. A
+    /// [`track_todolist`](TodolistFields::track_todolist) set with no field goes out
+    /// beside the name as read. A closure that sets nothing sends no PUT, and `edit`
+    /// returns the record it read. An error from the closure aborts before anything is
+    /// written.
     ///
     /// ```no_run
     /// # async fn example(account: basecamp_sdk::AccountClient) -> Result<(), basecamp_sdk::Error> {
     /// account
     ///     .todolists()
     ///     .edit(2, |list| {
-    ///         list.description = String::new();
+    ///         list.set_description("");
     ///         Ok(())
     ///     })
     ///     .await?;
@@ -147,15 +182,18 @@ impl TodolistsService<'_> {
     where
         F: FnOnce(&mut TodolistFields) -> Result<(), Error>,
     {
-        let mut fields = TodolistFields::from_todolist(
-            &self
-                .client()
-                .revalidating()
-                .todolists()
-                .get(id, &GetTodolistOrGroupParams::default())
-                .await?,
-        )?;
+        let current = self
+            .client()
+            .revalidating()
+            .todolists()
+            .get(id, &GetTodolistOrGroupParams::default())
+            .await?;
+        let mut fields = TodolistFields::from_todolist(&current);
         mutate(&mut fields)?;
-        self.replace(id, &fields.into_body()).await
+        if fields.writes() {
+            self.replace_partial(id, &fields.changes()).await
+        } else {
+            Ok(current)
+        }
     }
 }
