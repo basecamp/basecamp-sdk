@@ -455,6 +455,15 @@ fn build(token: &str) -> Result<Client, basecamp_sdk::Error> {
 }
 ```
 
+Read-your-writes and idempotency keys (above) live in the client, above the executor: the
+SDK puts `Fresh-After`, `Cache-Control: no-cache` and `Idempotency-Key` in the request's
+`headers`, and reads `Fresh-After`, `Freshness` and the key's confirmation from the
+response's. So send those headers as given, hand back the response's headers unchanged, and
+set [`ExecutorResponse::with_url`] when you followed a redirect, so a response from another
+origin is not taken for the API's. A create is `idempotent`, with its operation's retry
+policy, once the server has confirmed it honours the key. A cache must not store a 2xx
+carrying `Freshness: stale`, nor one marked `no-store`.
+
 An executor with a cache of its own that revalidated a stored response, and was answered
 304, returns the stored 200 marked with [`ExecutorResponse::with_not_modified`]. The SDK
 reads the mark only on a GET answered 2xx and reports it to the hooks as

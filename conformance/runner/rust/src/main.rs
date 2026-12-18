@@ -53,7 +53,7 @@ const RUST_SKIPS: &[(&str, &str)] = &[
     ),
     (
         "A fresh tokened read is stored and revalidated",
-        "This SDK has no ETag store (SPEC §13 \"Store Rule\" applies to SDKs that keep one); its revalidation has nothing to revalidate.",
+        "no ETag store (SPEC section 17): the control for a stale read not stored has nothing to store into.",
     ),
 ];
 

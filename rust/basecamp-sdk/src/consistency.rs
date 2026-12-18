@@ -1255,4 +1255,37 @@ mod client_tests {
         assert_eq!(error.freshness(), Some(Freshness::Unknown));
         get(&require, 1).await.unwrap();
     }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_wrapped_default_executor_retries_a_confirming_409_with_one_key() {
+        let script = Script::new(vec![
+            (201, vec![("Idempotency-Key-Honored", "?1")], "{}"),
+            (409, vec![("Idempotency-Key-Honored", "?1")], "{}"),
+            (201, vec![], "{}"),
+            // A plain 409 confirms nothing: final.
+            (409, vec![], "{}"),
+        ]);
+        let clock = ManualClock::new();
+        let network = client(script.clone(), &clock).default_executor().unwrap();
+        let account = Client::builder(config())
+            .executor(network)
+            .build()
+            .unwrap()
+            .for_account("999");
+        create_todo(&account).await.unwrap();
+        create_todo(&account).await.unwrap();
+        assert_eq!(
+            create_todo(&account).await.unwrap_err().http_status(),
+            Some(409)
+        );
+        let sent = script.sent();
+        assert_eq!(sent.len(), 4);
+        let keys: Vec<_> = sent
+            .iter()
+            .map(|request| request.header("idempotency-key").unwrap())
+            .collect();
+        assert_ne!(keys[0], keys[1]);
+        assert_eq!(keys[1], keys[2], "the retry carries the call's key");
+        assert_ne!(keys[2], keys[3]);
+    }
 }
