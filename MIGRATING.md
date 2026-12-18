@@ -11,6 +11,85 @@ what wrong behaviour you get if you ignore one. This file is that half.
 
 ---
 
+# Unreleased
+
+### Read-your-writes tokens and idempotency keys (additive)
+
+Nothing to change in your code. Against today's Basecamp servers the one
+difference on the wire is a header the server ignores: every POST that isn't
+already safe to resend (a create, an upload, a publish) now carries
+`Idempotency-Key: "<uuid>"`. No create is retried, nothing is read
+differently, no signature changed. Both mechanisms switch on by themselves as
+the servers ship their halves (SPEC §13 "Read-Your-Writes Tokens" and
+"Idempotency Keys").
+
+**Read-your-writes.** A write's response will carry a `Fresh-After` token. The
+client keeps up to four for 15 seconds and sends them, with
+`Cache-Control: no-cache`, on its GETs, so a read answered by a lagging replica
+either waits for your write or says it didn't (`Freshness: stale`). A stale
+answer is never stored in the ETag cache. To confirm a write, read in the
+`require` freshness mode: anything short of `Freshness: fresh` fails with a
+not-confirmed error instead of handing you an old copy.
+
+```swift
+// Swift
+let todo = try await account.todos.get(todoId: id,
+    requestOptions: .init().with(FreshnessMode.Key.self, .require))   // throws NotConfirmedError
+```
+```kotlin
+// Kotlin
+account.todos.get(id, requestOptions = RequestOptions.with(FreshnessMode.Key, FreshnessMode.Require))  // NotConfirmedException
+```
+```typescript
+// TypeScript
+await account.todos.get(id, { values: { [FRESHNESS_MODE]: "require" } }); // NotConfirmedError
+```
+```go
+// Go
+ctx = basecamp.WithRequestOptions(ctx, basecamp.RequestOptions{Freshness: basecamp.FreshnessRequire}) // *NotConfirmedError
+```
+
+Ruby `RequestOptions.new(freshness: :require)`, Python
+`RequestOptions(freshness="require")`, Rust
+`RequestOptions::new().freshness(FreshnessMode::Require)`
+(`ErrorCode::NotConfirmed`). Until a server sends tokens, `require` always
+fails: use it only where you would otherwise hold and re-read. `omit` sends no
+token, for background pollers.
+
+The client's jar is reachable for traffic the SDK doesn't send:
+`client.freshAfter` (`tokens()`, `absorb(token)`, `clear()`; Go
+`client.FreshAfter()`, Ruby and Python `client.fresh_after`, Rust
+`client.fresh_after()`). Hand `tokens()` to your own networking or a WebView,
+and `absorb` a token it received.
+
+**App executors.** Nothing new to implement: the token goes out in
+`ExecutorRequest.headers` and comes back in `ExecutorResponse.headers`. Two
+things to check in yours, which the executor conformance suite's new
+`read-your-writes` case checks:
+
+- Return the response's headers unchanged (a revalidated 304: the 304's
+  `Freshness`), and send the request's as given.
+- Don't store a response marked `Freshness: stale`. The server also sends
+  `Cache-Control: private, no-store` with it, so a cache that honours
+  `no-store` already complies.
+
+**Idempotency keys.** Every non-idempotent POST of a generated operation
+carries a key, minted once per call and the same on every attempt. A create
+is retried (on its declared statuses, network errors, and a 409 meaning the
+first attempt is still running) only after the server has confirmed, on an
+earlier response in this client's lifetime, that it honours the key for that
+operation. To resend a create after a restart, persist a key with your
+pending record and pass it as the caller header. The SDK sends a caller's
+`Idempotency-Key` exactly as given, so a key you already pass through request
+options keeps working unchanged; it refuses (`usage`, before sending) only an
+empty key, one over 257 characters, or one with a character outside printable
+ASCII, which earlier versions sent and a server can't honour as a key. The SDK's own keys are quoted UUIDs (`"0f1e…"`, the draft's
+structured-field form); a bare key is fine too. Under an
+app executor, a confirmed create arrives with `idempotent: true` and its
+declared `retryPolicy`; resend it only with the same key.
+
+---
+
 # v0.60.0
 
 ### Fixes to v0.59.0's `update` and `edit`
