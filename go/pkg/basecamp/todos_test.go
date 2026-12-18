@@ -1606,7 +1606,7 @@ func TestTodosService_Edit(t *testing.T) {
 	svc, reqs := testTodosCaptureServer(t, getBody, fixture, nil)
 
 	todo, err := svc.Edit(context.Background(), 1069479520, func(f *TodoFields) error {
-		f.Content = "🚨 " + f.Content
+		f.SetContent("🚨 " + f.Content())
 		return nil
 	})
 	if err != nil {
@@ -1620,8 +1620,8 @@ func TestTodosService_Edit(t *testing.T) {
 	if body["content"] != "🚨 Program Leto locator  microcontroller unit" {
 		t.Errorf("expected prefixed content, got %v", body["content"])
 	}
-	if body["description"] != "<div>keep me</div>" {
-		t.Errorf("expected preserved description, got %v", body["description"])
+	if len(body) != 1 {
+		t.Errorf("expected the content alone on the wire, got %v", body)
 	}
 }
 
@@ -1633,10 +1633,10 @@ func TestTodosService_EditClearsDateExplicitly(t *testing.T) {
 	// omission, so the clear holds on a server that keeps what a body omits
 	// (SPEC §18, Explicit Clears).
 	_, err := svc.Edit(context.Background(), 1069479520, func(f *TodoFields) error {
-		if f.DueOn != "2022-12-01" {
-			t.Errorf("expected DueOn from GET, got %q", f.DueOn)
+		if f.DueOn() != "2022-12-01" {
+			t.Errorf("expected DueOn from GET, got %q", f.DueOn())
 		}
-		f.DueOn = ""
+		f.SetDueOn("")
 		return nil
 	})
 	if err != nil {
@@ -1647,9 +1647,9 @@ func TestTodosService_EditClearsDateExplicitly(t *testing.T) {
 	if got, ok := body["due_on"]; !ok || got != "" {
 		t.Errorf("expected due_on sent as \"\", got %v (sent %v)", got, ok)
 	}
-	// Non-date fields are still sent in full.
-	if body["content"] != "Program Leto locator  microcontroller unit" {
-		t.Errorf("expected preserved content, got %v", body["content"])
+	// Nothing the callback left alone goes out, the start date included.
+	if len(body) != 1 {
+		t.Errorf("expected the due date alone on the wire, got %v", body)
 	}
 }
 
@@ -1661,16 +1661,16 @@ func TestTodosService_EditClearsDescriptionAndIDsExplicitly(t *testing.T) {
 	svc, reqs := testTodosCaptureServer(t, getBody, fixture, nil)
 
 	_, err := svc.Edit(context.Background(), 1069479520, func(f *TodoFields) error {
-		f.Description = ""
-		f.AssigneeIDs = nil
+		f.SetDescription("")
+		f.SetAssigneeIDs(nil)
 		return nil
 	})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	// Clears are present-and-empty in the PUT body — the full-state builder
-	// always emits description and both ID lists.
+	// Clears are present-and-empty in the PUT body; the untouched
+	// completion subscribers stay off the wire.
 	body := (*reqs)[len(*reqs)-1].body
 	desc, ok := body["description"]
 	if !ok || desc != "" {
@@ -1680,9 +1680,8 @@ func TestTodosService_EditClearsDescriptionAndIDsExplicitly(t *testing.T) {
 	if !ok || len(ids) != 0 {
 		t.Errorf("expected assignee_ids [] present in body, got %v", body["assignee_ids"])
 	}
-	subs, ok := body["completion_subscriber_ids"].([]any)
-	if !ok || len(subs) != 0 {
-		t.Errorf("expected completion_subscriber_ids [] present in body, got %v", body["completion_subscriber_ids"])
+	if subs, ok := body["completion_subscriber_ids"]; ok {
+		t.Errorf("expected completion_subscriber_ids left off the wire, got %v", subs)
 	}
 }
 
@@ -1692,7 +1691,7 @@ func TestTodosService_EditClosureErrorAbortsWithoutPUT(t *testing.T) {
 
 	wantErr := errors.New("nope")
 	_, err := svc.Edit(context.Background(), 1069479520, func(f *TodoFields) error {
-		f.Content = "should never be written"
+		f.SetContent("should never be written")
 		return wantErr
 	})
 	if !errors.Is(err, wantErr) {
@@ -1711,7 +1710,10 @@ func TestTodosService_EditHooksObserveGetAndReplace(t *testing.T) {
 	recorder := &recordingHooks{}
 	svc, _ := testTodosCaptureServer(t, fixture, fixture, recorder)
 
-	_, err := svc.Edit(context.Background(), 1069479520, func(f *TodoFields) error { return nil })
+	_, err := svc.Edit(context.Background(), 1069479520, func(f *TodoFields) error {
+		f.SetContent("Renamed")
+		return nil
+	})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -2005,7 +2007,7 @@ func TestTodosService_EditSendsRepetitionScheduleOnlyWhenSet(t *testing.T) {
 		if f.RepetitionScheduleAttributes != nil {
 			t.Errorf("expected RepetitionScheduleAttributes unset from the GET, got %+v", *f.RepetitionScheduleAttributes)
 		}
-		f.Content = "x"
+		f.SetContent("x")
 		return nil
 	})
 	if err != nil {
@@ -2075,7 +2077,9 @@ func TestTodosService_UpdateSendsAStartDateAlone(t *testing.T) {
 	assertOneTodoPUT(t, *reqs, `{"starts_on":"2024-02-01"}`)
 }
 
-func TestTodosService_EditSettlesDates(t *testing.T) {
+// Edit leaves the dates to Basecamp, as Update does: it sends the dates the
+// callback set and no others, and Basecamp settles them.
+func TestTodosService_EditSendsOnlyTheDatesSet(t *testing.T) {
 	fixture := loadTodosFixture(t, "get.json")
 	dated := patchTodoFixture(t, fixture, map[string]any{"starts_on": "2022-11-20"})
 	undated := patchTodoFixture(t, fixture, map[string]any{"due_on": nil, "starts_on": nil})
@@ -2086,9 +2090,9 @@ func TestTodosService_EditSettlesDates(t *testing.T) {
 		edit         func(*TodoFields)
 		dueOn, start any // nil means omitted
 	}{
-		{"clearing the due date clears the start date too", dated, func(f *TodoFields) { f.DueOn = "" }, "", ""},
-		{"clearing only the start date keeps the due date", dated, func(f *TodoFields) { f.StartsOn = "" }, "2022-12-01", ""},
-		{"a start date on an undated to-do becomes its due date too", undated, func(f *TodoFields) { f.StartsOn = "2024-02-01" }, "2024-02-01", "2024-02-01"},
+		{"clearing the due date sends that clear alone", dated, func(f *TodoFields) { f.SetDueOn("") }, "", nil},
+		{"clearing the start date sends that clear alone", dated, func(f *TodoFields) { f.SetStartsOn("") }, nil, ""},
+		{"a start date on an undated to-do goes alone", undated, func(f *TodoFields) { f.SetStartsOn("2024-02-01") }, nil, "2024-02-01"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -2107,6 +2111,43 @@ func TestTodosService_EditSettlesDates(t *testing.T) {
 					t.Errorf("%s = %v (sent %v); want %v", key, got, sent, want)
 				}
 			}
+			if len(body) != 1 {
+				t.Errorf("expected one date alone on the wire, got %v", body)
+			}
 		})
+	}
+}
+
+// A no-op edit sends nothing and returns the read; Notify alone is not a
+// field. A same-value assignment is a write, sent.
+func TestTodosService_EditNoopAndSameValue(t *testing.T) {
+	fixture := loadTodosFixture(t, "get.json")
+
+	svc, reqs := testTodosCaptureServer(t, fixture, fixture, nil)
+	todo, err := svc.Edit(context.Background(), 1069479520, func(f *TodoFields) error {
+		f.Notify = true
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(*reqs) != 1 || (*reqs)[0].method != "GET" {
+		t.Fatalf("expected the GET alone, got %+v", *reqs)
+	}
+	if todo == nil || todo.ID != 1069479520 {
+		t.Errorf("expected the to-do read, got %+v", todo)
+	}
+
+	svc, reqs = testTodosCaptureServer(t, fixture, fixture, nil)
+	if _, err := svc.Edit(context.Background(), 1069479520, func(f *TodoFields) error {
+		f.SetAssigneeIDs(f.AssigneeIDs())
+		f.Notify = true
+		return nil
+	}); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	body := putBody(t, *reqs)
+	if _, ok := body["assignee_ids"]; !ok || body["notify"] != true || len(body) != 2 {
+		t.Errorf("expected the assignees as read plus notify, got %v", body)
 	}
 }

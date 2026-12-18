@@ -535,7 +535,7 @@ func TestExecutor_CompositeCarriesOptionsOnEveryRequest(t *testing.T) {
 	type ctxKey struct{}
 	ctx := context.WithValue(context.Background(), ctxKey{}, "steer")
 	ctx = WithRequestOptions(ctx, RequestOptions{Header: http.Header{"Cache-Control": {"no-cache"}}})
-	if _, err := account.Todos().Edit(ctx, 9, func(f *TodoFields) error { f.Content = "new"; return nil }); err != nil {
+	if _, err := account.Todos().Edit(ctx, 9, func(f *TodoFields) error { f.SetContent("new"); return nil }); err != nil {
 		t.Fatal(err)
 	}
 	if f.count() != 2 || f.reqs[0].Method != "GET" || f.reqs[1].Method != "PUT" {
@@ -825,7 +825,7 @@ func TestExecutor_EditReadRevalidatesWhateverTheCachePolicy(t *testing.T) {
 		t.Fatalf("read-only call bypassed the cache: %q", got.Description)
 	}
 
-	if _, err := account.Todos().Edit(ctx, 9, func(f *TodoFields) error { f.Content = "new"; return nil }); err != nil {
+	if _, err := account.Todos().Edit(ctx, 9, func(f *TodoFields) error { f.SetContent("new"); return nil }); err != nil {
 		t.Fatal(err)
 	}
 	if e.originGets != 2 {
@@ -834,7 +834,7 @@ func TestExecutor_EditReadRevalidatesWhateverTheCachePolicy(t *testing.T) {
 	if fmt.Sprint(e.cacheHeader) != "[max-age=600 max-age=600 no-cache]" {
 		t.Fatalf("Cache-Control per GET %q", e.cacheHeader)
 	}
-	if len(e.putBodies) != 1 || e.putBodies[0]["description"] != "fresh" || e.putBodies[0]["content"] != "new" {
+	if len(e.putBodies) != 1 || len(e.putBodies[0]) != 1 || e.putBodies[0]["content"] != "new" {
 		t.Fatalf("write-back %v", e.putBodies)
 	}
 
@@ -844,10 +844,11 @@ func TestExecutor_EditReadRevalidatesWhateverTheCachePolicy(t *testing.T) {
 		return answer(200, `{"id":9,"title":"t","content":"c","name":"n","description":"d","summary":"s","all_day":false,"participants":[],"assignees":[],"completion_subscribers":[],"starts_at":"2024-01-01T00:00:00Z","ends_at":"2024-01-01T01:00:00Z"}`), nil
 	}}
 	_, account2 := executorAccount(t, f, nil)
-	_, err1 := account2.Todos().Edit(ctx, 9, func(*TodoFields) error { return nil })
-	_, err2 := account2.Todolists().Edit(ctx, 9, func(*TodolistFields) error { return nil })
-	_, err3 := account2.Documents().Edit(ctx, 9, func(*DocumentFields) error { return nil })
-	_, err4 := account2.Schedules().EditEntry(ctx, 9, func(*ScheduleEntryFields) error { return nil })
+	// Each callback sets one field, so each edit writes.
+	_, err1 := account2.Todos().Edit(ctx, 9, func(f *TodoFields) error { f.SetContent("c"); return nil })
+	_, err2 := account2.Todolists().Edit(ctx, 9, func(f *TodolistFields) error { f.SetName("n"); return nil })
+	_, err3 := account2.Documents().Edit(ctx, 9, func(f *DocumentFields) error { f.SetTitle("t"); return nil })
+	_, err4 := account2.Schedules().EditEntry(ctx, 9, func(f *ScheduleEntryFields) error { f.SetSummary("s"); return nil })
 	_, err5 := account2.Schedules().UpdateEntry(ctx, 9, &UpdateScheduleEntryRequest{Summary: new("s")})
 	for i, err := range []error{err1, err2, err3, err4, err5} {
 		if err != nil {

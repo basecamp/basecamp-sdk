@@ -955,8 +955,8 @@ func isFeedDigest(s string) bool {
 }
 
 // malformedFeedResponse renders a poll lane's unusable body in the SPEC §6
-// shape every other malformed-response guard uses (fieldsFromTodolist,
-// documentDecodeError): api_error, non-retryable, and STATUSLESS.
+// shape every other malformed-response guard uses (documentDecodeError,
+// scheduleEntryDecodeError): api_error, non-retryable, and STATUSLESS.
 //
 // Statuslessness is the load-bearing part, not a formality. A status is the
 // server's verdict on the request, and these bodies are how the verdict is

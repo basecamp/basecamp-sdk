@@ -150,7 +150,7 @@ func TestTodolistsService_EditReadsUnexpanded(t *testing.T) {
 		_, _ = w.Write(fixture)
 	})
 
-	rename := func(f *TodolistFields) error { f.Name = "Renamed"; return nil }
+	rename := func(f *TodolistFields) error { f.SetName("Renamed"); return nil }
 	if _, err := account.Todolists().Edit(context.Background(), 1069479519, rename); err != nil {
 		t.Fatalf("Edit: %v", err)
 	}

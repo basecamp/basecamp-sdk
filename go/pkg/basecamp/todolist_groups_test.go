@@ -633,7 +633,7 @@ func TestTodolistsService_EditPreservesAGroupsDescription(t *testing.T) {
 	svc, reqs := testTodolistsCaptureServer(t, groupBody, groupBody, nil)
 
 	_, err := svc.Edit(context.Background(), 1069479519, func(f *TodolistFields) error {
-		f.Name = "Renamed group"
+		f.SetName("Renamed group")
 		return nil
 	})
 	if err != nil {
@@ -647,8 +647,8 @@ func TestTodolistsService_EditPreservesAGroupsDescription(t *testing.T) {
 	if body["name"] != "Renamed group" {
 		t.Errorf("expected name 'Renamed group', got %v", body["name"])
 	}
-	if body["description"] != "<p>Ship the peripherals</p>" {
-		t.Errorf("expected the group's description preserved, got %v", body["description"])
+	if _, ok := body["description"]; ok {
+		t.Errorf("expected the group's untouched description off the wire, got %v", body["description"])
 	}
 }
 

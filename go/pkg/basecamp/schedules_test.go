@@ -527,12 +527,11 @@ func TestScheduleEntryWriteRequests_WritableSetMatchesTheOperation(t *testing.T)
 	}
 }
 
-// TestScheduleEntryFields_CarveOutsAreNotPlainMembers pins the other half of the
-// shape: the four addressed-only fields are behind setters, so assignment — not
-// value — is what puts them on the wire. A plain exported member could not
-// express that, because "left alone" and "assigned the same value" would be the
-// same struct.
-func TestScheduleEntryFields_CarveOutsAreNotPlainMembers(t *testing.T) {
+// TestScheduleEntryFields_HasNoPlainMembers pins the shape: every field is
+// behind a setter, so setting — not value — is what puts it on the wire. A
+// plain exported member could not express that, because "left alone" and
+// "assigned the same value" would be the same struct.
+func TestScheduleEntryFields_HasNoPlainMembers(t *testing.T) {
 	typ := reflect.TypeOf(ScheduleEntryFields{})
 	exported := make([]string, 0, typ.NumField())
 	for i := 0; i < typ.NumField(); i++ {
@@ -541,9 +540,8 @@ func TestScheduleEntryFields_CarveOutsAreNotPlainMembers(t *testing.T) {
 		}
 	}
 	slices.Sort(exported)
-	want := []string{"AllDay", "Description", "EndsAt", "StartsAt", "Summary"}
-	if !slices.Equal(exported, want) {
-		t.Errorf("exported ScheduleEntryFields members are %v, want exactly the full-state set %v", exported, want)
+	if len(exported) != 0 {
+		t.Errorf("exported ScheduleEntryFields members are %v, want none", exported)
 	}
 }
 
@@ -1076,14 +1074,14 @@ func TestSchedulesService_EditEntrySeedsFullStateFromTheRead(t *testing.T) {
 	svc, reqs := testSchedulesCaptureServer(t, get, get, nil)
 
 	entry, err := svc.EditEntry(context.Background(), 1069479400, func(f *ScheduleEntryFields) error {
-		if f.Summary != fixtureEntrySummary {
-			t.Errorf("expected Summary from the GET, got %q", f.Summary)
+		if f.Summary() != fixtureEntrySummary {
+			t.Errorf("expected Summary from the GET, got %q", f.Summary())
 		}
-		if f.StartsAt != fixtureEntryStartsAt {
-			t.Errorf("expected StartsAt from the GET, got %q", f.StartsAt)
+		if f.StartsAt() != fixtureEntryStartsAt {
+			t.Errorf("expected StartsAt from the GET, got %q", f.StartsAt())
 		}
-		if f.Description != fixtureEntryDescription {
-			t.Errorf("expected Description from the GET, got %q", f.Description)
+		if f.Description() != fixtureEntryDescription {
+			t.Errorf("expected Description from the GET, got %q", f.Description())
 		}
 		// The carve-out getters expose the read-back so a caller can inspect
 		// before deciding. Reading is not writing.
@@ -1096,7 +1094,7 @@ func TestSchedulesService_EditEntrySeedsFullStateFromTheRead(t *testing.T) {
 		if got := f.ParticipantIDs(); !slices.Equal(got, []int64{1049715914, 1049715915}) {
 			t.Errorf("expected ParticipantIDs() to report the read-back participants, got %v", got)
 		}
-		f.Summary = "🚨 " + f.Summary
+		f.SetSummary("🚨 " + f.Summary())
 		return nil
 	})
 	if err != nil {
@@ -1110,8 +1108,8 @@ func TestSchedulesService_EditEntrySeedsFullStateFromTheRead(t *testing.T) {
 	if body["summary"] != "🚨 "+fixtureEntrySummary {
 		t.Errorf("expected the prefixed summary, got %v", body["summary"])
 	}
-	if body["ends_at"] != fixtureEntryEndsAt {
-		t.Errorf("expected preserved ends_at, got %v", body["ends_at"])
+	if len(body) != 1 {
+		t.Errorf("expected the summary alone on the wire, got %v", body)
 	}
 }
 
@@ -1124,7 +1122,7 @@ func TestSchedulesService_EditEntryUntouchedCarveOutsStayOffTheWire(t *testing.T
 
 	if _, err := svc.EditEntry(context.Background(), 1069479400, func(f *ScheduleEntryFields) error {
 		_, _, _ = f.URL(), f.Highlighted(), f.ParticipantIDs()
-		f.Summary = "Team Sync"
+		f.SetSummary("Team Sync")
 		return nil
 	}); err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -1219,6 +1217,7 @@ func TestSchedulesService_EditEntryParticipantIDsGetterIsACopy(t *testing.T) {
 		if again := f.ParticipantIDs(); again[0] == 42 {
 			t.Error("mutating the returned slice changed the seeded state")
 		}
+		f.SetSummary(f.Summary())
 		return nil
 	}); err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -1234,7 +1233,7 @@ func TestSchedulesService_EditEntryCallbackErrorAbortsWithoutPUT(t *testing.T) {
 
 	wantErr := errors.New("nope")
 	_, err := svc.EditEntry(context.Background(), 1069479400, func(f *ScheduleEntryFields) error {
-		f.Summary = "should never be written"
+		f.SetSummary("should never be written")
 		f.SetURL("")
 		return wantErr
 	})
@@ -1267,6 +1266,7 @@ func TestSchedulesService_EditEntryHooksObserveGetEntryAndReplaceEntry(t *testin
 	svc, _ := testSchedulesCaptureServer(t, get, get, recorder)
 
 	if _, err := svc.EditEntry(context.Background(), 1069479400, func(f *ScheduleEntryFields) error {
+		f.SetSummary("Offsite")
 		return nil
 	}); err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -1292,8 +1292,8 @@ func TestSchedulesService_EditEntryHooksObserveGetEntryAndReplaceEntry(t *testin
 // "2026-06-01T00:00:00Z", which BC3 re-parses in the account's own zone — west
 // of UTC that lands on the previous day and moves the entry. FlexibleTime now
 // re-emits the form it parsed; ScheduleEntryFields still carries strings,
-// sourced from the raw response bytes, because that read is also what proves
-// the key was present at all (see scheduleEntryFieldsFrom).
+// sourced from the raw response bytes (see scheduleEntryFieldsFrom), so the
+// getter reads the bare date and setting it back sends it verbatim.
 func TestSchedulesService_EditEntryRoundTripsAnAllDayBareDate(t *testing.T) {
 	get := patchScheduleEntryFixture(t, scheduleEntryReadBack(t), map[string]any{
 		"all_day":   true,
@@ -1303,10 +1303,12 @@ func TestSchedulesService_EditEntryRoundTripsAnAllDayBareDate(t *testing.T) {
 	svc, reqs := testSchedulesCaptureServer(t, get, get, nil)
 
 	if _, err := svc.EditEntry(context.Background(), 1069479400, func(f *ScheduleEntryFields) error {
-		if f.StartsAt != "2026-06-01" {
-			t.Errorf("expected the bare date verbatim, got %q", f.StartsAt)
+		if f.StartsAt() != "2026-06-01" {
+			t.Errorf("expected the bare date verbatim, got %q", f.StartsAt())
 		}
-		f.Summary = "Offsite"
+		f.SetStartsAt(f.StartsAt())
+		f.SetEndsAt(f.EndsAt())
+		f.SetAllDay(f.AllDay())
 		return nil
 	}); err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -1491,109 +1493,63 @@ func TestSchedulesService_ReplaceEntryNilRequestIsUsageError(t *testing.T) {
 // editEntrySummary and editEntryDescription are EditEntry callbacks that set one
 // field, for the tests of EditEntry's read.
 func editEntrySummary(summary string) func(*ScheduleEntryFields) error {
-	return func(f *ScheduleEntryFields) error { f.Summary = summary; return nil }
+	return func(f *ScheduleEntryFields) error { f.SetSummary(summary); return nil }
 }
 
 func editEntryDescription(description string) func(*ScheduleEntryFields) error {
-	return func(f *ScheduleEntryFields) error { f.Description = description; return nil }
+	return func(f *ScheduleEntryFields) error { f.SetDescription(description); return nil }
 }
 
-// The read-side guards. summary, starts_at, ends_at and all_day are @required on
-// the response, and the generated model carries all four as VALUES, so an absent
-// key decodes to the zero value and encoding/json says nothing — the one shape a
-// typed decoder does not catch. EditEntry writes the full state back, so
-// writing that zero value is the defect: a missing all_day would un-all-day the entry, a
-// missing starts_at would erase its bounds, a missing summary would blank it.
-//
-// The assertion that matters is the ORDERING: no PUT. A guard that fires after
-// the PUT has already lost the field.
-func TestSchedulesService_EditEntryRefusesAMalformedReadBeforeWriting(t *testing.T) {
+// A read missing a field, or carrying null or "" for it, is no reason to
+// write that field: EditEntry sends only what the callback set, so the real
+// value is never overwritten.
+func TestSchedulesService_EditEntryLeavesAMalformedReadsFieldsAlone(t *testing.T) {
 	base := scheduleEntryReadBack(t)
+	rawNull := json.RawMessage("null")
 	for _, tc := range []struct {
 		name  string
 		patch map[string]any
 	}{
 		{"summary absent", map[string]any{"summary": nil}},
 		{"summary empty", map[string]any{"summary": ""}},
-		{"summary whitespace", map[string]any{"summary": "   "}},
 		{"all_day absent", map[string]any{"all_day": nil}},
+		{"all_day null", map[string]any{"all_day": rawNull}},
 		{"starts_at absent", map[string]any{"starts_at": nil}},
-		{"ends_at absent", map[string]any{"ends_at": nil}},
+		{"ends_at null", map[string]any{"ends_at": rawNull}},
 		{"starts_at empty", map[string]any{"starts_at": ""}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			get := patchScheduleEntryFixture(t, base, tc.patch)
 			svc, reqs := testSchedulesCaptureServer(t, get, base, nil)
 
-			_, err := svc.EditEntry(context.Background(), 1069479400, editEntryDescription("<div>New agenda.</div>"))
-			if err == nil {
-				t.Fatal("expected the call to fail, but it succeeded")
+			if _, err := svc.EditEntry(context.Background(), 1069479400, editEntryDescription("<div>New agenda.</div>")); err != nil {
+				t.Fatalf("unexpected error: %v", err)
 			}
-			var apiErr *Error
-			if !errors.As(err, &apiErr) {
-				t.Fatalf("expected *Error, got %T: %v", err, err)
+			body := lastPUT(t, reqs)
+			if len(body) != 1 || body["description"] != "<div>New agenda.</div>" {
+				t.Errorf("expected the description alone on the wire, got %v", body)
 			}
-			// api_error, not usage: the value arrived in a successful API
-			// response, so nothing the caller passed is at fault.
-			if apiErr.Code != CodeAPI {
-				t.Errorf("expected code %q, got %q", CodeAPI, apiErr.Code)
-			}
-			if apiErr.HTTPStatus != 0 {
-				t.Errorf("expected a statusless error, got HTTP %d", apiErr.HTTPStatus)
-			}
-			if apiErr.Retryable {
-				t.Error("re-requesting cannot repair a malformed body")
-			}
-			if apiErr.Hint == "" {
-				t.Error("expected a hint naming the deliberate-overwrite escape hatch")
-			}
-			assertNoPUT(t, reqs)
 		})
 	}
 }
 
-// A JSON null on an @required field is malformed for the same reason absence is,
-// and it takes a separate path: encoding/json decodes null into a value-typed
-// bool or FlexibleTime as the zero value without complaint.
-func TestSchedulesService_EditEntryRefusesNullRequiredFields(t *testing.T) {
-	base := scheduleEntryReadBack(t)
-	rawNull := json.RawMessage("null")
-	for _, key := range []string{"all_day", "starts_at", "ends_at"} {
-		t.Run(key, func(t *testing.T) {
-			get := patchScheduleEntryFixture(t, base, map[string]any{key: rawNull})
-			svc, reqs := testSchedulesCaptureServer(t, get, base, nil)
+// A callback that sets nothing sends no PUT, and SetNotify alone is not a
+// field: EditEntry returns the entry it read.
+func TestSchedulesService_EditEntryNoopSendsNothing(t *testing.T) {
+	get := scheduleEntryReadBack(t)
+	svc, reqs := testSchedulesCaptureServer(t, get, get, nil)
 
-			_, err := svc.EditEntry(context.Background(), 1069479400, editEntrySummary("New summary"))
-			if err == nil {
-				t.Fatal("expected the call to fail, but it succeeded")
-			}
-			var apiErr *Error
-			if !errors.As(err, &apiErr) || apiErr.Code != CodeAPI {
-				t.Fatalf("expected an api_error, got %T: %v", err, err)
-			}
-			assertNoPUT(t, reqs)
-		})
-	}
-}
-
-func TestSchedulesService_EditEntryRefusesAMalformedReadBeforeTheCallback(t *testing.T) {
-	base := scheduleEntryReadBack(t)
-	get := patchScheduleEntryFixture(t, base, map[string]any{"all_day": nil})
-	svc, reqs := testSchedulesCaptureServer(t, get, base, nil)
-
-	called := false
-	_, err := svc.EditEntry(context.Background(), 1069479400, func(f *ScheduleEntryFields) error {
-		called = true
-		f.Description = "<div>New agenda.</div>"
+	entry, err := svc.EditEntry(context.Background(), 1069479400, func(f *ScheduleEntryFields) error {
+		f.SetNotify(true)
 		return nil
 	})
-	if err == nil {
-		t.Fatal("expected the call to fail, but it succeeded")
-	}
-	if called {
-		t.Error("the callback must not run on a malformed read")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
 	}
 	assertNoPUT(t, reqs)
+	if entry == nil || entry.ID != 1069479400 {
+		t.Errorf("expected the entry read, got %+v", entry)
+	}
 }
 
 // The wrong-TYPED shapes, which encoding/json DOES catch — but reports as a raw

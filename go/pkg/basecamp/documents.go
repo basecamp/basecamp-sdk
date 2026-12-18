@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"strings"
 	"time"
 
 	"github.com/basecamp/basecamp-sdk/go/pkg/generated"
@@ -20,7 +19,8 @@ import (
 // back as "Untitled", because Document#title falls back when blank).
 //
 // Hence the three-method surface: Update sends only the fields its caller set,
-// Edit hands the caller the current state and writes it back, and Replace
+// Edit hands the caller the current state and writes back exactly the
+// fields it set, and Replace
 // writes the whole writable state, clearing what it leaves unset.
 
 // UpdateDocumentRequest specifies the fields to set on a document. Update
@@ -58,59 +58,46 @@ type ReplaceDocumentRequest struct {
 	Content *string `json:"content,omitempty"`
 }
 
-// DocumentFields is a document's full writable state, handed to the Edit
-// callback. Edit PUTs the whole value back, so clearing a field means setting
-// it empty ("") — there is no third state. BC3's writable set on
-// this endpoint is exactly {title, content}.
+// DocumentFields is a document's writable state, handed to the Edit
+// callback. Title and Content are read through their getters, seeded from the
+// GET, and written through their setters. Edit sends exactly the fields the
+// callback set (SPEC.md §5, Partial Updates): a setter call is a write even
+// when it sets the value the getter returned, and a field the callback never
+// set is left off the wire, so Basecamp keeps it.
 type DocumentFields struct {
-	// Title is the document title. Set "" to clear; it then reads back as "Untitled".
-	Title string
-	// Content is the document body in HTML. Set "" to clear.
-	Content string
+	title      string
+	content    string
+	titleSet   bool
+	contentSet bool
 }
 
-// fieldsFromDocument derives a document's full writable state from a GET.
-//
-// Go decodes the response into the typed Document before this runs, so
-// encoding/json has already rejected a wrong-TYPED field — the type guards the
-// Python, Ruby and TypeScript composites carry (#576) have no Go analogue to
-// write.
-//
-// A MISSING field is the hole encoding/json leaves open, and it matters here
-// because Title is required. An absent "title" decodes to the string zero
-// value, and Edit's PUT would then send title:"" — blanking the real
-// title on a call that only touched Content, which is #576's defect in the one
-// shape a typed decoder does not catch. BC3 can never render title blank
-// (Document#title is super.presence || "Untitled") and the spec marks it
-// @required, so an empty title on a 2xx read is a malformed response rather
-// than an empty title. Content is optional in the spec, so empty is genuinely
-// empty and is left alone.
-func fieldsFromDocument(d *Document) (*DocumentFields, error) {
-	if strings.TrimSpace(d.Title) == "" {
-		return nil, &Error{
-			Code:    CodeAPI,
-			Message: `GetDocument returned a document with no "title", but the field is required`,
-			Hint: "Edit resends this field verbatim, so a missing value " +
-				"would blank the current one. Use Replace to write the record deliberately.",
-			Retryable: false,
-		}
+// Title returns the document title as read, or as last set.
+func (f *DocumentFields) Title() string { return f.title }
+
+// SetTitle sets the document title and marks it for the wire. "" clears it;
+// it then reads back as "Untitled".
+func (f *DocumentFields) SetTitle(title string) { f.title, f.titleSet = title, true }
+
+// Content returns the document body (HTML) as read, or as last set.
+func (f *DocumentFields) Content() string { return f.content }
+
+// SetContent sets the document body (HTML) and marks it for the wire. ""
+// clears it.
+func (f *DocumentFields) SetContent(content string) { f.content, f.contentSet = content, true }
+
+// partialBody renders exactly the fields the callback set, or reports false
+// when it set none. Both generated members are optional pointers, so the
+// generated request type carries a partial body as is, and a pointer to ""
+// survives omitempty as the clear.
+func (f *DocumentFields) partialBody() (generated.ReplaceDocumentJSONRequestBody, bool) {
+	var body generated.ReplaceDocumentJSONRequestBody
+	if f.titleSet {
+		body.Title = &f.title
 	}
-	return &DocumentFields{Title: d.Title, Content: d.Content}, nil
-}
-
-// fullBody builds the full writable state Edit writes back.
-//
-// Both fields are ALWAYS sent, empties included, so a clear survives: "" is
-// how a clear is expressed — never JSON null (SPEC §18 body compaction), and
-// never by omission, which Basecamp reads as "keep".
-// The generated members are pointers, and a non-nil pointer to "" survives
-// `omitempty`, so the always-send-empty contract holds through the generated
-// request type.
-func (f *DocumentFields) fullBody() (generated.ReplaceDocumentJSONRequestBody, error) {
-	return generated.ReplaceDocumentJSONRequestBody{
-		Title:   &f.Title,
-		Content: &f.Content,
-	}, nil
+	if f.contentSet {
+		body.Content = &f.content
+	}
+	return body, f.titleSet || f.contentSet
 }
 
 // bodyReadError marks an error as the response body failing to ARRIVE rather
@@ -203,8 +190,8 @@ func documentDecodeError(err error) error {
 	return &Error{
 		Code:    CodeAPI,
 		Message: truncate(fmt.Sprintf("GetDocument returned a body that does not decode as a document: %v", err)),
-		Hint: "Edit resends this record's fields verbatim, so a malformed " +
-			"response cannot be written back safely. Use Replace to write the record deliberately.",
+		Hint: "Edit hands its callback what it read, so a malformed " +
+			"response cannot be edited safely. Use Replace to write the record deliberately.",
 		Retryable: false,
 		Cause:     err,
 	}
@@ -233,16 +220,15 @@ func (s *DocumentsService) Update(ctx context.Context, documentID int64, req *Up
 }
 
 // Edit applies a callback to a document: GETs the current document, hands the
-// callback its full writable state, and PUTs all of it back. Go cannot tell
-// which fields the callback assigned, so Edit sends them all, not only the
-// ones it changed. Clearing a field means setting it empty (""); an untouched
-// field is sent with the value it was read with. If the callback returns an
-// error, the edit aborts and nothing is written.
+// callback its writable state, and PUTs exactly the fields it set (SPEC.md §5,
+// Partial Updates). A field the callback set is sent even when it set the
+// value it read; a field it never set is left out, and Basecamp keeps it, so a
+// change someone else makes to it between the GET and the PUT stands. If the
+// callback sets nothing, Edit sends no PUT and returns the document it read.
+// If the callback returns an error, the edit aborts and nothing is written.
 //
-// Hooks observe the two wire operations (Documents.Get then
-// Documents.Replace). Edit writes back what it read, so a change someone else
-// makes between the GET and the PUT is overwritten. Use Update to send only
-// the fields you set.
+// Hooks observe the wire operations (Documents.Get, then Documents.Replace
+// when something is sent).
 func (s *DocumentsService) Edit(ctx context.Context, documentID int64, fn func(*DocumentFields) error) (*Document, error) {
 	if fn == nil {
 		return nil, ErrUsage("edit callback is required")
@@ -253,15 +239,18 @@ func (s *DocumentsService) Edit(ctx context.Context, documentID int64, fn func(*
 		return nil, err
 	}
 
-	fields, err := fieldsFromDocument(current)
-	if err != nil {
-		return nil, err
-	}
+	fields := &DocumentFields{title: current.Title, content: current.Content}
 	if err := fn(fields); err != nil {
 		return nil, err
 	}
+	body, edited := fields.partialBody()
+	if !edited {
+		return current, nil
+	}
 
-	return s.replaceDocument(ctx, documentID, fields.fullBody)
+	return s.replaceDocument(ctx, documentID, func() (generated.ReplaceDocumentJSONRequestBody, error) {
+		return body, nil
+	})
 }
 
 // Replace overwrites a document with the given representation: one PUT, no

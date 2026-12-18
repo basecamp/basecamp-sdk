@@ -457,7 +457,8 @@ func recurrenceScheduleFromGenerated(gr generated.RecurrenceSchedule) Recurrence
 // to refuse a recurring one, then sends one PUT of exactly the fields its
 // caller set. ReplaceEntry writes the whole writable state: it
 // sends an unset summary or description as "" and an unset all_day as false.
-// EditEntry reads the entry, hands the caller its state, and writes it back.
+// EditEntry reads the entry, hands the caller its state, and writes back
+// exactly the fields the caller set.
 //
 // participant_ids, url, highlighted and notify are addressed-only on every
 // method: sent only when the caller set them, and never seeded from a read.
@@ -606,38 +607,26 @@ func (r *ReplaceScheduleEntryRequest) body() (generated.ReplaceScheduleEntryJSON
 	return body, nil
 }
 
-// ScheduleEntryFields is a schedule entry's full writable state, handed to the
-// EditEntry callback. EditEntry PUTs the five plain fields back whether or not
-// the callback changed them, so clearing one means setting it empty ("") —
-// there is no third state.
-//
-// The four addressed-only fields are behind setters instead, because the
-// difference between "left alone" and "cleared" is not recoverable from the
-// value. Assignment is what puts one on the wire: SetURL(f.URL()) is a WRITE,
-// and it is sent even though nothing changed. A value comparison against the
-// read-back would decide otherwise — the conformance case "edit-touched"
-// exists to fail exactly that implementation. The getters return the
-// read-back values so a caller can inspect before deciding; only the setter
-// marks dirty.
+// ScheduleEntryFields is a schedule entry's writable state, handed to the
+// EditEntry callback. Each field is read through its getter, seeded from the
+// GET, and written through its setter. EditEntry sends exactly the fields the
+// callback set (SPEC.md §5, Partial Updates). Setting is what puts a field on
+// the wire, not its value: SetURL(f.URL()) is a WRITE, and it is sent even
+// though nothing changed, because the read can lag the server. A value
+// comparison against the read-back would decide otherwise — the conformance
+// case "edit-touched" exists to fail exactly that implementation. A field the
+// callback never set is left off the wire, and Basecamp keeps it.
 type ScheduleEntryFields struct {
-	// Summary is the event title. "" reads back as "Untitled".
-	Summary string
-	// StartsAt is the event start, verbatim off the wire.
-	//
-	// A string, not a time. BC3 renders starts_at_date_or_time, which is
-	// starts_at.to_date unless the entry is timed, so an all-day entry reads
-	// back as "2026-06-01" and a timed one as a full timestamp. Round-tripping
-	// through a time type would rewrite the all-day form into a midnight
-	// timestamp and shift the entry's bounds by the account's UTC offset, so
-	// the composites carry the raw response string through untouched.
-	StartsAt string
-	// EndsAt is the event end, verbatim off the wire. Same rule as StartsAt.
-	EndsAt string
-	// Description is the event details in HTML. "" clears it.
-	Description string
-	// AllDay reports whether the entry occupies whole days. Always resent by
-	// EditEntry, like the other plain fields.
-	AllDay bool
+	summary        string
+	summarySet     bool
+	startsAt       string
+	startsAtSet    bool
+	endsAt         string
+	endsAtSet      bool
+	description    string
+	descriptionSet bool
+	allDay         bool
+	allDaySet      bool
 
 	url               string
 	urlSet            bool
@@ -648,6 +637,52 @@ type ScheduleEntryFields struct {
 	notify            bool
 	notifySet         bool
 }
+
+// Summary returns the event title as read, or as last set.
+func (f *ScheduleEntryFields) Summary() string { return f.summary }
+
+// SetSummary sets the event title and marks it for the wire. "" clears it,
+// and the entry then reads back as "Untitled".
+func (f *ScheduleEntryFields) SetSummary(summary string) { f.summary, f.summarySet = summary, true }
+
+// StartsAt returns the event start as read (verbatim off the wire), or as
+// last set.
+//
+// A string, not a time. BC3 renders starts_at_date_or_time, which is
+// starts_at.to_date unless the entry is timed, so an all-day entry reads back
+// as "2026-06-01" and a timed one as a full timestamp. Round-tripping through
+// a time type would rewrite the all-day form into a midnight timestamp and
+// shift the entry's bounds by the account's UTC offset, so the composites
+// carry the raw response string through untouched.
+func (f *ScheduleEntryFields) StartsAt() string { return f.startsAt }
+
+// SetStartsAt sets the event start, sent as given, and marks it for the wire.
+func (f *ScheduleEntryFields) SetStartsAt(startsAt string) {
+	f.startsAt, f.startsAtSet = startsAt, true
+}
+
+// EndsAt returns the event end as read (verbatim off the wire), or as last
+// set. Same rule as StartsAt.
+func (f *ScheduleEntryFields) EndsAt() string { return f.endsAt }
+
+// SetEndsAt sets the event end, sent as given, and marks it for the wire.
+func (f *ScheduleEntryFields) SetEndsAt(endsAt string) { f.endsAt, f.endsAtSet = endsAt, true }
+
+// Description returns the event details (HTML) as read, or as last set.
+func (f *ScheduleEntryFields) Description() string { return f.description }
+
+// SetDescription sets the event details (HTML) and marks them for the wire.
+// "" clears them.
+func (f *ScheduleEntryFields) SetDescription(description string) {
+	f.description, f.descriptionSet = description, true
+}
+
+// AllDay reports whether the entry occupies whole days, as read or as last set.
+func (f *ScheduleEntryFields) AllDay() bool { return f.allDay }
+
+// SetAllDay sets whether the entry occupies whole days and marks it for the
+// wire. false turns an all-day entry into a timed one.
+func (f *ScheduleEntryFields) SetAllDay(allDay bool) { f.allDay, f.allDaySet = allDay, true }
 
 // URL returns the entry's join link as the GET reported it (join_url on the
 // wire). Reading it does not put it on the wire; SetURL does.
@@ -691,21 +726,24 @@ func (f *ScheduleEntryFields) SetNotify(notify bool) {
 	f.notify, f.notifySet = notify, true
 }
 
-// fullBody builds the writable state EditEntry writes back: the five plain
-// fields always, empties included (their generated members are non-nil
-// pointers, which `omitempty` preserves), plus whichever addressed-only fields
-// the callback set.
-func (f *ScheduleEntryFields) fullBody() (generated.ReplaceScheduleEntryJSONRequestBody, error) {
-	if f.StartsAt == "" || f.EndsAt == "" {
-		return generated.ReplaceScheduleEntryJSONRequestBody{}, ErrUsage("schedule entry starts_at and ends_at are required; the server rebuilds the entry from the body and neither column accepts a missing value")
+// partialBody renders exactly the fields the callback set, or reports false
+// when it set none. Notify is a directive: sent when set, but never on its own.
+func (f *ScheduleEntryFields) partialBody() (generated.ReplaceScheduleEntryPartialRequestContent, bool) {
+	var body generated.ReplaceScheduleEntryPartialRequestContent
+	if f.summarySet {
+		body.Summary = &f.summary
 	}
-
-	body := generated.ReplaceScheduleEntryJSONRequestBody{
-		Summary:     &f.Summary,
-		StartsAt:    f.StartsAt,
-		EndsAt:      f.EndsAt,
-		Description: &f.Description,
-		AllDay:      &f.AllDay,
+	if f.startsAtSet {
+		body.StartsAt = &f.startsAt
+	}
+	if f.endsAtSet {
+		body.EndsAt = &f.endsAt
+	}
+	if f.descriptionSet {
+		body.Description = &f.description
+	}
+	if f.allDaySet {
+		body.AllDay = &f.allDay
 	}
 	if f.participantIDsSet {
 		ids := nonNilIDs(f.participantIDs)
@@ -717,10 +755,12 @@ func (f *ScheduleEntryFields) fullBody() (generated.ReplaceScheduleEntryJSONRequ
 	if f.highlightedSet {
 		body.Highlighted = &f.highlighted
 	}
-	if f.notifySet {
+	edited := f.summarySet || f.startsAtSet || f.endsAtSet || f.descriptionSet || f.allDaySet ||
+		f.participantIDsSet || f.urlSet || f.highlightedSet
+	if edited && f.notifySet {
 		body.Notify = &f.notify
 	}
-	return body, nil
+	return body, edited
 }
 
 // nonNilIDs makes an explicitly-empty participant list serialize as [] rather
@@ -776,112 +816,37 @@ func scheduleEntryDecodeError(err error) error {
 	}
 }
 
-// scheduleEntryMalformed is the statusless api_error for a 2xx read EditEntry
-// cannot safely write back. Statusless by SPEC §6: the transport
-// succeeded, so no HTTP status describes this, and re-requesting cannot repair a
-// malformed body.
-func scheduleEntryMalformed(what string) error {
-	return &Error{
-		Code:    CodeAPI,
-		Message: truncate(fmt.Sprintf("GetScheduleEntry returned an entry %s", what)),
-		Hint: "EditEntry resends this field verbatim, so a missing value " +
-			"would overwrite the current one. Use ReplaceEntry to write the record deliberately.",
-		Retryable: false,
-	}
-}
-
-// scheduleEntryFieldsFrom derives an entry's full writable state from a GET.
-//
-// body is the raw payload the entry decoded from, and it is a parameter rather
-// than an afterthought because two of the guards below are unimplementable from
-// the struct alone. generated.ScheduleEntry declares all_day as a plain bool and
-// starts_at/ends_at as types.FlexibleTime, all three now @required, so an absent
-// key decodes to the zero value and is indistinguishable at that layer from a
-// real false or a real timestamp — Swift's Codable and kotlinx.serialization
-// reject a missing required member during decoding, and encoding/json does not.
-// The distinction survives only in the response bytes, which the GET already has
-// in hand (GetScheduleEntryResponse.Body) and threads through here. This second
-// decode is not a redundant one: it reads presence, which the first decode
-// discarded — the same shape todolists.go's requireDescription uses.
-//
-// What each guard protects:
-//
-//   - summary: @required and never blank (Schedule::Entry#summary is
-//     super.presence || "Untitled"), so blank on a 2xx read is malformed, not an
-//     empty summary — and writing it back would blank the real one.
-//   - all_day: NOT NULL DEFAULT false. Defaulting a missing value to false would
-//     convert an all-day event into a midnight-to-midnight timed one.
-//   - starts_at, ends_at: NOT NULL, emitted by every partial. The raw string is
-//     taken verbatim rather than re-rendered from the decoded time, so an
-//     all-day entry's bare date survives the round trip.
-//   - description: optional and nullable, so absent or null is genuinely empty.
-//     A wrong-TYPED description never reaches here — the decoder rejected it and
-//     getEntryWithBody turned that into scheduleEntryDecodeError.
-func scheduleEntryFieldsFrom(e *ScheduleEntry, body []byte) (*ScheduleEntryFields, error) {
-	if strings.TrimSpace(e.Summary) == "" {
-		return nil, scheduleEntryMalformed(`with no "summary", but the field is required`)
-	}
-
-	var raw map[string]json.RawMessage
-	if err := json.Unmarshal(body, &raw); err != nil {
-		return nil, scheduleEntryMalformed("in a body that is not a JSON object")
-	}
-	if err := requireEntryKey(raw, "all_day"); err != nil {
-		return nil, err
-	}
-	startsAt, err := requiredEntryString(raw, "starts_at")
-	if err != nil {
-		return nil, err
-	}
-	endsAt, err := requiredEntryString(raw, "ends_at")
-	if err != nil {
-		return nil, err
-	}
-
+// scheduleEntryFieldsFrom seeds an entry's writable state from a GET. body is
+// the raw payload the entry decoded from: starts_at and ends_at are seeded
+// verbatim from it, so an all-day entry's bare date reads back as the bare
+// date rather than a re-rendered timestamp (see StartsAt). Nothing is marked
+// set, so nothing reaches the wire unless the callback sets it.
+func scheduleEntryFieldsFrom(e *ScheduleEntry, body []byte) *ScheduleEntryFields {
 	fields := &ScheduleEntryFields{
-		Summary:     e.Summary,
-		StartsAt:    startsAt,
-		EndsAt:      endsAt,
-		Description: e.Description,
-		AllDay:      e.AllDay,
+		summary:     e.Summary,
+		startsAt:    rawEntryString(body, "starts_at"),
+		endsAt:      rawEntryString(body, "ends_at"),
+		description: e.Description,
+		allDay:      e.AllDay,
+		url:         e.JoinURL,
+		highlighted: e.Highlighted,
 	}
-	// Seeded for the getters only. None of these is marked set, so none reaches
-	// the wire unless the callback assigns it.
-	fields.url = e.JoinURL
-	fields.highlighted = e.Highlighted
 	fields.participantIDs = make([]int64, 0, len(e.Participants))
 	for _, p := range e.Participants {
 		fields.participantIDs = append(fields.participantIDs, p.ID)
 	}
-	return fields, nil
+	return fields
 }
 
-// requireEntryKey refuses a response whose @required key is absent or null.
-func requireEntryKey(raw map[string]json.RawMessage, key string) error {
-	value, ok := raw[key]
-	if !ok {
-		return scheduleEntryMalformed(fmt.Sprintf("with no %q, but the field is required", key))
-	}
-	if bytes.Equal(bytes.TrimSpace(value), []byte("null")) {
-		return scheduleEntryMalformed(fmt.Sprintf("with a null %q, but the field is required and never null", key))
-	}
-	return nil
-}
-
-// requiredEntryString is requireEntryKey plus the verbatim string value, for the
-// two timestamps EditEntry round-trips as opaque text.
-func requiredEntryString(raw map[string]json.RawMessage, key string) (string, error) {
-	if err := requireEntryKey(raw, key); err != nil {
-		return "", err
-	}
+// rawEntryString is the string the response carried under key, verbatim, or
+// "" when it carried none.
+func rawEntryString(body []byte, key string) string {
+	var raw map[string]json.RawMessage
 	var value string
-	if err := json.Unmarshal(raw[key], &value); err != nil {
-		return "", scheduleEntryMalformed(fmt.Sprintf("whose %q is not a string", key))
+	if json.Unmarshal(body, &raw) == nil {
+		_ = json.Unmarshal(raw[key], &value)
 	}
-	if value == "" {
-		return "", scheduleEntryMalformed(fmt.Sprintf("with an empty %q, but the field is required", key))
-	}
-	return value, nil
+	return value
 }
 
 // UpdateScheduleSettingsRequest specifies the parameters for updating schedule settings.
@@ -1097,16 +1062,14 @@ func (s *SchedulesService) GetEntry(ctx context.Context, entryID int64) (*Schedu
 // from.
 //
 // EditEntry needs both: the decoded struct for the values and the bytes for
-// what the struct cannot express. all_day, starts_at and ends_at are
-// @required on the response and non-pointer on the generated model, so an absent
-// key decodes to the zero value and no longer distinguishable from a real one —
-// see scheduleEntryFieldsFrom. GetEntry itself drops the bytes, keeping the
-// public read surface unchanged; nothing else about the request differs, so
-// hooks observe one Schedules.GetEntry either way.
+// starts_at and ends_at verbatim, which the decoded FlexibleTime would
+// re-render — see scheduleEntryFieldsFrom. GetEntry itself drops the bytes,
+// keeping the public read surface unchanged; nothing else about the request
+// differs, so hooks observe one Schedules.GetEntry either way.
 //
 // The request and the decode are split rather than calling
 // GetScheduleEntryWithResponse, so the two error origins never mix. EditEntry
-// reads this body and writes every field of it back, so a
+// hands this body to its callback and UpdateEntry checks it, so a
 // malformed one has to arrive as the documented statusless api_error
 // (scheduleEntryDecodeError) — but a failure to REACH a response is a different
 // failure with its own meaning, and no inspection of the returned error can
@@ -1280,63 +1243,44 @@ func (s *SchedulesService) UpdateEntry(ctx context.Context, entryID int64, req *
 	return s.putScheduleEntry(ctx, entryID, func() (io.Reader, error) { return body, nil })
 }
 
-// partialBody renders exactly the fields the request sets. It marshals a map
-// through the *WithBody variant (the SPEC §18 rule 1 carve-out, see
-// marshalBody) because the generated ReplaceScheduleEntry request type always
-// sends its required starts_at and ends_at, which an update that leaves them
-// unset must not send.
+// partialBody renders exactly the fields the request sets, as the generated
+// partial ReplaceScheduleEntry body.
 func (r *UpdateScheduleEntryRequest) partialBody() (io.Reader, error) {
 	// starts_at and ends_at can't be cleared: neither column takes a missing
 	// value. A set-but-empty one is refused here rather than sent.
 	if (r.StartsAt != nil && *r.StartsAt == "") || (r.EndsAt != nil && *r.EndsAt == "") {
 		return nil, ErrUsage("schedule entry starts_at and ends_at can't be cleared; leave them nil to keep them")
 	}
-	body := map[string]any{}
-	if r.Summary != nil {
-		body["summary"] = *r.Summary
-	}
-	if r.StartsAt != nil {
-		body["starts_at"] = *r.StartsAt
-	}
-	if r.EndsAt != nil {
-		body["ends_at"] = *r.EndsAt
-	}
-	if r.Description != nil {
-		body["description"] = *r.Description
-	}
-	if r.AllDay != nil {
-		body["all_day"] = *r.AllDay
+	body := generated.ReplaceScheduleEntryPartialRequestContent{
+		Summary:     r.Summary,
+		StartsAt:    r.StartsAt,
+		EndsAt:      r.EndsAt,
+		Description: r.Description,
+		AllDay:      r.AllDay,
+		Url:         r.URL,
+		Highlighted: r.Highlighted,
 	}
 	if r.ParticipantIDs != nil {
-		body["participant_ids"] = nonNilIDs(*r.ParticipantIDs)
+		ids := nonNilIDs(*r.ParticipantIDs)
+		body.ParticipantIds = &ids
 	}
 	if r.Notify != nil && *r.Notify {
-		body["notify"] = true
+		body.Notify = Ptr(true)
 	}
-	if r.URL != nil {
-		body["url"] = *r.URL
-	}
-	if r.Highlighted != nil {
-		body["highlighted"] = *r.Highlighted
-	}
-	return marshalBody(body)
+	return marshalJSON(body)
 }
 
 // EditEntry applies a callback to a schedule entry: GETs the current entry,
-// hands the callback its writable state, and PUTs it back. If the callback
-// returns an error, the edit aborts and nothing is written.
+// hands the callback its writable state, and PUTs exactly the fields it set
+// (SPEC.md §5, Partial Updates). A field the callback set is sent even when it
+// set the value it read — SetURL(f.URL()) is a write; a field it never set is
+// left out, and Basecamp keeps it, so a change someone else makes to it
+// between the GET and the PUT stands. If the callback sets no field (SetNotify
+// alone is not one), EditEntry sends no PUT and returns the entry it read. If
+// the callback returns an error, the edit aborts and nothing is written.
 //
-// The five plain fields (summary, starts_at, ends_at, description, all_day)
-// are struct members Go cannot track assignment on, so EditEntry sends them
-// all, each with its read value unless the callback changed it; clearing one
-// means setting it empty (""). The four addressed-only fields are behind
-// setters, and only an actual assignment puts one on the wire —
-// SetURL(f.URL()) is a write, and it is sent. See ScheduleEntryFields.
-//
-// Hooks observe the two wire operations (Schedules.GetEntry then
-// Schedules.ReplaceEntry). EditEntry writes back what it read, so a change
-// someone else makes to a plain field between the GET and the PUT is
-// overwritten. Use UpdateEntry to send only the fields you set.
+// Hooks observe the wire operations (Schedules.GetEntry, then
+// Schedules.ReplaceEntry when something is sent).
 //
 // Non-recurring entries only: a read carrying a RecurrenceSchedule, or another
 // ID than entryID, is refused as a usage error before the callback runs.
@@ -1345,7 +1289,7 @@ func (s *SchedulesService) EditEntry(ctx context.Context, entryID int64, fn func
 		return nil, ErrUsage("edit callback is required")
 	}
 
-	current, body, err := s.getEntryWithBody(mergeReadContext(ctx), entryID)
+	current, raw, err := s.getEntryWithBody(mergeReadContext(ctx), entryID)
 	if err != nil {
 		return nil, err
 	}
@@ -1353,15 +1297,16 @@ func (s *SchedulesService) EditEntry(ctx context.Context, entryID int64, fn func
 		return nil, err
 	}
 
-	fields, err := scheduleEntryFieldsFrom(current, body)
-	if err != nil {
-		return nil, err
-	}
+	fields := scheduleEntryFieldsFrom(current, raw)
 	if err := fn(fields); err != nil {
 		return nil, err
 	}
+	body, edited := fields.partialBody()
+	if !edited {
+		return current, nil
+	}
 
-	return s.replaceScheduleEntry(ctx, entryID, fields.fullBody)
+	return s.putScheduleEntry(ctx, entryID, func() (io.Reader, error) { return marshalJSON(body) })
 }
 
 // refuseAnotherEntrysRead stops UpdateEntry and EditEntry before they write
@@ -1407,7 +1352,7 @@ func (s *SchedulesService) ReplaceEntry(ctx context.Context, entryID int64, req 
 	})
 }
 
-// replaceScheduleEntry is the transport behind EditEntry and ReplaceEntry: it
+// replaceScheduleEntry is the transport behind ReplaceEntry: it
 // encodes the generated request body and sends it through putScheduleEntry.
 // starts_at/ends_at pass through as verbatim strings — the generated members
 // are plain strings, so the bare date BC3 renders for an all-day entry

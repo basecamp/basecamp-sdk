@@ -63,17 +63,14 @@ func optionalRequestDate(field, s string) (*types.Date, error) {
 // DELETE conformance case).
 //
 // This is the marshaling seam of the SPEC §18 rule 1 carve-out, and its
-// client list is deliberately short. Seven methods use hand-marshaled maps,
-// for two reasons.
-//
-// Four send a clear spelled with "" that the generated member cannot produce
-// (#653):
+// client list is deliberately short: each sends a clear spelled with "" that
+// the generated member cannot produce (#653):
 //
 //   - CardsService.UpdateVerbatim  ("due_on": "" clear)
 //   - CardStepsService.Update      ("due_on": "" clear)
 //   - MessagesService.Update       ("category_id": "" clear)
 //   - TodosService.Replace and Edit ("due_on"/"starts_on": "" clears;
-//     withExplicitTodoClears)
+//     withExplicitTodoClears, todoPartialBody)
 //
 // A *types.Date has three spellings — absent (nil pointer), null (zero Date),
 // and a real date — and a *int64 category_id has two — absent (nil) and an
@@ -86,18 +83,18 @@ func optionalRequestDate(field, s string) (*types.Date, error) {
 // (basecamp/bc3#12521). TestDatePointerCannotSpellEmptyDueOnClear proves that
 // exhaustion for the date clears.
 //
-// Three send only the fields the caller set, where the generated request type
-// holds a required member as a plain value and so would always send it
-// (bc3#15113 keeps what a body leaves out):
-//
-//   - TodosService.Update          (content)
-//   - TodolistsService.Update      (name)
-//   - SchedulesService.UpdateEntry (starts_at, ends_at)
-//
-// Every other caller builds its generated request type; a new caller needs a
-// wire encoding the generated type provably cannot express.
+// Every other caller builds its generated request type (marshalJSON), a
+// partial update its generated <Op>PartialRequestContent; a new caller needs
+// a wire encoding the generated type provably cannot express.
 func marshalBody(m map[string]any) (io.Reader, error) {
-	b, err := json.Marshal(m)
+	return marshalJSON(m)
+}
+
+// marshalJSON encodes a request body, typically a generated request type, as
+// JSON for the generated client's *WithBodyWithResponse methods, as a
+// *bytes.Reader so the body stays replayable across retries (see marshalBody).
+func marshalJSON(v any) (io.Reader, error) {
+	b, err := json.Marshal(v)
 	if err != nil {
 		return nil, fmt.Errorf("failed to marshal request body: %w", err)
 	}
