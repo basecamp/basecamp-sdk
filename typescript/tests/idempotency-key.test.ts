@@ -10,7 +10,7 @@ import {
   defaultExecutor,
   type ExecutorRequest,
 } from "../src/index.js";
-import { isIdempotencyKeyForm } from "../src/fresh-after.js";
+import { isCarriableIdempotencyKey } from "../src/fresh-after.js";
 
 const BASE = "https://3.basecampapi.com/999";
 const TODO = { id: 7, content: "t" };
@@ -69,30 +69,35 @@ describe("minted keys", () => {
 });
 
 describe("a caller's key", () => {
-  it("is sent as given", async () => {
-    const { client, sent } = clientOver([{}]);
+  it("is sent exactly as given, quoted or bare", async () => {
+    const { client, sent } = clientOver([{}, {}]);
     await create(client, { "Idempotency-Key": '"persisted-1"' });
+    await create(client, { "Idempotency-Key": "8c1f2a4e-1b2c-4d5e-8f90-123456789abc" });
     expect(sent[0]!.headers.get("Idempotency-Key")).toBe('"persisted-1"');
+    expect(sent[1]!.headers.get("Idempotency-Key")).toBe("8c1f2a4e-1b2c-4d5e-8f90-123456789abc");
   });
 
-  it("not in the field's form is refused as usage before anything is sent, on any request", async () => {
+  it("no header can carry is refused as usage before anything is sent, on any request", async () => {
     const { client, sent } = clientOver([{}, {}]);
-    for (const bad of ["bare", '""', '"with \\" quote"', '"back\\slash"', `"${"x".repeat(256)}"`, '"tab\tin"']) {
+    for (const bad of ["", "x".repeat(258), "tab\tin", "café", "del\u007f"]) {
       const error = await create(client, { "Idempotency-Key": bad }).catch((e: unknown) => e);
-      expect(error, bad).toBeInstanceOf(BasecampError);
+      expect(error, JSON.stringify(bad)).toBeInstanceOf(BasecampError);
       expect((error as BasecampError).code).toBe("usage");
     }
-    const onRead = await client.todos.get(7, { headers: { "Idempotency-Key": "bare" } }).catch((e: unknown) => e);
+    const onRead = await client.todos.get(7, { headers: { "Idempotency-Key": "x".repeat(258) } }).catch((e: unknown) => e);
     expect((onRead as BasecampError).code).toBe("usage");
     expect(sent).toHaveLength(0);
   });
 
-  it("the form: 1 to 255 printable characters but quote and backslash, between quotes", () => {
-    expect(isIdempotencyKeyForm('"a"')).toBe(true);
-    expect(isIdempotencyKeyForm(`"${"~".repeat(255)}"`)).toBe(true);
-    expect(isIdempotencyKeyForm('" spaced key "')).toBe(true);
-    expect(isIdempotencyKeyForm(`"${"~".repeat(256)}"`)).toBe(false);
-    expect(isIdempotencyKeyForm('"café"')).toBe(false);
+  it("what a header can carry: 1 to 257 characters, each 0x20 to 0x7E", () => {
+    expect(isCarriableIdempotencyKey("a")).toBe(true);
+    expect(isCarriableIdempotencyKey('"a"')).toBe(true);
+    expect(isCarriableIdempotencyKey('with " and \\')).toBe(true);
+    expect(isCarriableIdempotencyKey("~".repeat(257))).toBe(true);
+    expect(isCarriableIdempotencyKey("~".repeat(258))).toBe(false);
+    expect(isCarriableIdempotencyKey("")).toBe(false);
+    expect(isCarriableIdempotencyKey("café")).toBe(false);
+    expect(isCarriableIdempotencyKey("nul\u0000")).toBe(false);
   });
 });
 

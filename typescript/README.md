@@ -1071,7 +1071,7 @@ try {
 
 ### Idempotency keys
 
-Each POST of a generated operation that is not idempotent (a create, say) carries an `Idempotency-Key`: a random UUID between double quotes, minted once per call and reused by every attempt of that call. To make a create safe to repeat across processes or restarts, persist a key and pass it yourself, already quoted; it is sent as given:
+Each POST of a generated operation that is not idempotent (a create, say) carries an `Idempotency-Key`: a random UUID between double quotes, minted once per call and reused by every attempt of that call. To make a create safe to repeat across processes or restarts, persist a key and pass it yourself; it is sent exactly as given, bare or quoted (the SDK neither adds nor strips quotes):
 
 ```ts
 await client.todos.create(todolistId, { content: "Ship it" }, {
@@ -1079,7 +1079,7 @@ await client.todos.create(todolistId, { content: "Ship it" }, {
 });
 ```
 
-A caller's key that is not a double-quoted string of 1 to 255 printable ASCII characters (no `"` or `\`) is refused as `usage` before anything is sent, on any request.
+Only a caller's key no header can carry is refused, as `usage` before anything is sent, on any request: an empty one, one over 257 characters, or one with a character outside printable ASCII (0x20 to 0x7E).
 
 A create is still attempted once until a server shows it honours the key for that operation: by echoing the exact key it was sent, or by answering `Idempotency-Key-Honored: ?1` (on any status). From then on, for that client, that operation's creates retry like any idempotent request (its declared retry statuses, and network errors), and also retry a 409 that itself confirms the key: the first attempt is still running, and `Retry-After` is honoured. A plain 409 stays final. Under an app executor, such a create arrives with `idempotent: true` and the operation's retry policy.
 

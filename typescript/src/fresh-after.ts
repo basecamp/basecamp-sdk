@@ -258,12 +258,16 @@ export class TokenJar implements FreshAfterJar {
 // Idempotency keys
 // =============================================================================
 
-/** The field's form: a double-quoted string of 1 to 255 characters in 0x20–0x7E but `"` and `\`. */
-const KEY_FORM = /^"[\x20\x21\x23-\x5B\x5D-\x7E]{1,255}"$/;
+/**
+ * What a header can carry as a key: 1 to 257 characters (255 between a pair
+ * of quotes), each in 0x20–0x7E. A caller's key is sent exactly as given,
+ * bare or quoted; only a value outside this is refused.
+ */
+const CARRIABLE_KEY = /^[\x20-\x7E]{1,257}$/;
 
-/** Whether `value` is an `Idempotency-Key` in the field's form (a structured-field string). */
-export function isIdempotencyKeyForm(value: string): boolean {
-  return KEY_FORM.test(value);
+/** Whether a caller's `Idempotency-Key` can be sent as given (SPEC §13 "The key."). */
+export function isCarriableIdempotencyKey(value: string): boolean {
+  return CARRIABLE_KEY.test(value);
 }
 
 /** A new key: a lowercase random (version 4) UUID between double quotes. */
