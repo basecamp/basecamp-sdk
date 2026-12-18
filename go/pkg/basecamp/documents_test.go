@@ -15,7 +15,7 @@ import (
 )
 
 // The documents write surface: Update (one PUT of exactly the set fields),
-// Edit (GET, then a PUT of the full writable state), and Replace (one PUT of
+// Edit (GET, then a PUT of the fields its callback set), and Replace (one PUT of
 // the full writable state, clearing what it leaves unset). The read surface
 // (Get/List/Create/Trash) and the Document type stay tested in vaults_test.go,
 // alongside the vault.

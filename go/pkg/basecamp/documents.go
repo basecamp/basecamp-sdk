@@ -19,9 +19,9 @@ import (
 // back as "Untitled", because Document#title falls back when blank).
 //
 // Hence the three-method surface: Update sends only the fields its caller set,
-// Edit hands the caller the current state and writes back exactly the
-// fields it set, and Replace
-// writes the whole writable state, clearing what it leaves unset.
+// Edit hands the caller the current state and writes back exactly the fields
+// it set, and Replace writes the whole writable state, clearing what it leaves
+// unset.
 
 // UpdateDocumentRequest specifies the fields to set on a document. Update
 // sends only the fields set here, and Basecamp keeps the rest.

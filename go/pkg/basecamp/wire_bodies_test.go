@@ -666,12 +666,13 @@ func keysOf(m map[string]json.RawMessage) []string {
 	return keys
 }
 
-// TestPartialBodyKeysAreGeneratedRequestKeys holds the marshaled maps the Go
-// Update methods send for to-dos, lists and entries (SPEC §18 rule 1's
-// temporary partial-body instance) to the generated request schema: with
-// every field set at once, each key on the wire must be a json tag of the
-// generated request the operation sends, so a key the generator renames or
-// drops fails here rather than on the server.
+// TestPartialBodyKeysAreGeneratedRequestKeys holds the bodies the Go Update
+// methods send for to-dos, lists and entries, built from the generated
+// *PartialRequestContent types (SPEC §18 rule 1), to the generated request
+// schema: with every field set at once, each key on the wire must be a json
+// tag of the full generated request the operation sends, so a partial type
+// that drifts from it, or a date clear spliced in by hand, fails here rather
+// than on the server.
 func TestPartialBodyKeysAreGeneratedRequestKeys(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
