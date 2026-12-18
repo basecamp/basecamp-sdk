@@ -3392,7 +3392,7 @@ store that honours `no-store` already complies. The executor conformance case
 | Mode | Meaning |
 |------|---------|
 | `automatic` | The default. Tokens are attached; `Freshness` changes nothing about the call. |
-| `require` | Tokens are attached, and a GET or HEAD whose response maps to success (a 2xx, or a 304 the store resolved) fails unless that response carries `Freshness: fresh`: `stale` and unknown fail alike, with the typed error below. The SDK never resends it. For a walk, every page must be fresh; the first page that is not ends the walk with the error. A response that maps to an error surfaces that error as before. A cache-only read under `require` always fails (a store cannot confirm anything). Ignored on any other method. |
+| `require` | Tokens are attached, and a GET or HEAD whose response maps to success (a 2xx, or a 304 the store resolved) fails unless that response carries `Freshness: fresh`: `stale` and unknown fail alike, with the typed error below. A response from off the API origin (a read redirected elsewhere) is never judged, so its `Freshness` counts as unknown. The SDK never resends it. For a walk, every page must be fresh; the first page that is not ends the walk with the error. A response that maps to an error surfaces that error as before. A cache-only read under `require` always fails (a store cannot confirm anything). Ignored on any other method. |
 | `omit` | No tokens are attached; capture still runs. For a background poller that doesn't need its reads confirmed and shouldn't spend the server's wait on them. |
 
 `require` is how a writer confirms a write: read with it, and on the error keep the pending
