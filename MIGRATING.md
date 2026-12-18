@@ -19,7 +19,10 @@ Nothing to change in your code. Against today's Basecamp servers the one
 difference on the wire is a header the server ignores: every POST that isn't
 already safe to resend (a create, an upload, a publish) now carries
 `Idempotency-Key: "<uuid>"`. No create is retried, nothing is read
-differently, no signature changed. Both mechanisms switch on by themselves as
+differently, no signature changed. One Go-only edge: net/http treats a request carrying
+`Idempotency-Key` as safe to resend, so the Go client takes that resend away from a
+create the server hasn't confirmed, and with it the replay of that create's body on a
+307 or 308 redirect, which Basecamp doesn't send for a create. Both mechanisms switch on by themselves as
 the servers ship their halves (SPEC §13 "Read-Your-Writes Tokens" and
 "Idempotency Keys").
 
@@ -31,28 +34,22 @@ answer is never stored in the ETag cache. To confirm a write, read in the
 `require` freshness mode: anything short of `Freshness: fresh` fails with a
 not-confirmed error instead of handing you an old copy.
 
-```swift
-// Swift
-let todo = try await account.todos.get(todoId: id,
-    requestOptions: .init().with(FreshnessMode.Key.self, .require))   // throws NotConfirmedError
-```
-```kotlin
-// Kotlin
-account.todos.get(id, requestOptions = RequestOptions.with(FreshnessMode.Key, FreshnessMode.Require))  // NotConfirmedException
-```
-```typescript
-// TypeScript
-await account.todos.get(id, { values: { [FRESHNESS_MODE]: "require" } }); // NotConfirmedError
-```
-```go
-// Go
-ctx = basecamp.WithRequestOptions(ctx, basecamp.RequestOptions{Freshness: basecamp.FreshnessRequire}) // *NotConfirmedError
-```
+Set it per call, with the request options every operation takes:
 
-Ruby `RequestOptions.new(freshness: :require)`, Python
-`RequestOptions(freshness="require")`, Rust
-`RequestOptions::new().freshness(FreshnessMode::Require)`
-(`ErrorCode::NotConfirmed`). Until a server sends tokens, `require` always
+| SDK | Options | Error |
+|-----|---------|-------|
+| Go | `basecamp.WithRequestOptions(ctx, basecamp.RequestOptions{Freshness: basecamp.FreshnessRequire})` | `*basecamp.NotConfirmedError` |
+| TypeScript | `{ values: { [FRESHNESS_MODE]: "require" } }` | `NotConfirmedError` |
+| Ruby | `Basecamp::RequestOptions.new(freshness: :require)` | `Basecamp::NotConfirmedError` |
+| Python | `RequestOptions(freshness="require")` | `basecamp.NotConfirmedError` |
+| Swift | `RequestOptions().with(FreshnessMode.Key.self, .require)` | `NotConfirmedError` |
+| Kotlin | `RequestOptions.with(FreshnessMode.Key, FreshnessMode.Require)` | `NotConfirmedException` |
+| Rust | `RequestOptions::new().freshness(FreshnessMode::Require)` | `ErrorCode::NotConfirmed` |
+
+The error is its own type (Swift's and Kotlin's sit outside the closed
+`BasecampError`, so exhaustive switches still compile) and carries what the
+server said (`stale`, `invalid`, or `unknown`). A CLI exits 7 on it, as on
+any `api_error`. Until a server sends tokens, `require` always
 fails: use it only where you would otherwise hold and re-read. `omit` sends no
 token, for background pollers.
 
