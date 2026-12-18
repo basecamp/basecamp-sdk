@@ -3471,12 +3471,17 @@ already make retryable (the operation is not `idempotent`). Not an idempotent PO
 other method, OAuth traffic (§16), or download hop 2.
 
 **The key.** A caller's `Idempotency-Key` header (§13 caller headers, matched
-case-insensitively) is sent as given: that is how an app that resends a create after a
-restart passes the key it persisted with the pending record. It must be the field's form,
-a double-quoted string of 1 to 255 characters from `0x20`–`0x7E` other than `"` and `\`
-(`"8c1f…"`, not a bare UUID); any other value is refused with `usage` before sending, on
-any request, since a server would ignore it and the caller would believe the create was
-keyed. Without one, the SDK mints a
+case-insensitively) is sent exactly as given, on every attempt: that is how an app that
+resends a create after a restart passes the key it persisted with the pending record, and
+callers have been passing such headers through per-call options all along (the
+`request_options.json` case sends a bare `key-4` and must still see `key-4` on the wire).
+The SDK neither quotes nor unquotes it, so a server reads a caller's key in whichever form
+the caller chose, and confirmation (below) compares the echo with the value sent. The SDK
+refuses, with `usage` before sending on any request, only a value no header can carry as a
+key: an empty one, one over 257 characters (255 between a pair of quotes), or one holding
+any character outside `0x20`–`0x7E` (a control character, DEL, or anything non-ASCII). A
+server honouring keys takes a bare token as the key it names and a structured-field string
+as the key between its quotes. Without one, the SDK mints a
 key: a lowercase random (version 4) UUID as a structured-field string, the UUID between
 double quotes (`"0f1e6a3c-…"`), as the draft defines the field. It is minted once per call,
 before the first attempt and outside the retry (§7) and 401 replay (§4) loops, so every
@@ -3516,7 +3521,7 @@ create is ever retried until a response confirms its operation.
 **Conformance.** `conformance/tests/idempotency_key.json`: an unconfirmed create sent once,
 with a key; a confirmed create retried on a 503, on a network error and on a confirming
 409, with one key on every attempt and a new key per call; a plain 409 final; a caller's key
-sent as given on every attempt, and one not in the field's form refused; confirmation per
+sent as given on every attempt, a bare one unquoted, and one no header can carry refused; confirmation per
 operation, by an exact echo or `Idempotency-Key-Honored: ?1` and by nothing else; no key on
 an idempotent POST or a PUT.
 

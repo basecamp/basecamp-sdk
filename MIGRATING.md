@@ -79,14 +79,12 @@ is retried (on its declared statuses, network errors, and a 409 meaning the
 first attempt is still running) only after the server has confirmed, on an
 earlier response in this client's lifetime, that it honours the key for that
 operation. To resend a create after a restart, persist a key with your
-pending record and pass it as the caller header:
-
-```swift
-.init(headers: ["Idempotency-Key": "\"\(pending.id.uuidString.lowercased())\""])
-```
-
-The value must be a double-quoted string (the header is a structured-field
-string); a bare UUID is refused with `usage` before anything is sent. Under an
+pending record and pass it as the caller header. The SDK sends a caller's
+`Idempotency-Key` exactly as given, so a key you already pass through request
+options keeps working unchanged; it refuses (`usage`, before sending) only an
+empty key, one over 257 characters, or one with a character outside printable
+ASCII, which earlier versions sent and a server can't honour as a key. The SDK's own keys are quoted UUIDs (`"0f1e…"`, the draft's
+structured-field form); a bare key is fine too. Under an
 app executor, a confirmed create arrives with `idempotent: true` and its
 declared `retryPolicy`; resend it only with the same key.
 
