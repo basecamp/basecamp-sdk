@@ -7,6 +7,7 @@ import com.basecamp.sdk.ExecutorResponse
 import com.basecamp.sdk.RequestBody
 import com.basecamp.sdk.RequestExecutor
 import com.basecamp.sdk.RetryPolicy
+import com.basecamp.sdk.retrying
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.cio.CIO
 import io.ktor.client.request.header
@@ -575,6 +576,15 @@ class ExecutorConformanceTest {
         assertEquals(ExecutorConformance.cases, report.results.map { it.name })
         // The server saw the connection close, not merely its wait run out.
         assertTrue(detail(report, "cancellation").contains("the server saw the request closed"), report.toString())
+    }
+
+    // SPEC §13 "Retrying an App Executor": the optional wrapper keeps every
+    // case the executor beneath it passes.
+    @Test
+    fun theDefaultExecutorRetryingPassesEveryCase() {
+        val report = run { default(it).retrying() }
+        assertTrue(report.passed, report.toString())
+        assertEquals(ExecutorConformance.cases, report.results.map { it.name })
     }
 
     @Test

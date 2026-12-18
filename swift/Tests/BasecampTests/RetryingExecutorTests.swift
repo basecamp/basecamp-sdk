@@ -1,0 +1,325 @@
+import XCTest
+@testable import Basecamp
+@testable import BasecampSDKCore
+@testable import BasecampExecutorConformance
+
+/// The sleeps a retrying executor asked for, in order, taken at once.
+private final class Sleeps: @unchecked Sendable {
+    private let lock = NSLock()
+    private var _seconds: [TimeInterval] = []
+    var seconds: [TimeInterval] { lock.withLock { _seconds } }
+    var sleep: @Sendable (TimeInterval) async throws -> Void {
+        { [self] seconds in lock.withLock { _seconds.append(seconds) } }
+    }
+}
+
+/// An app error the default predicate knows nothing about.
+private struct AppOffline: Error {}
+
+/// A store that stages walks, recording the calls it gets.
+private final class StagingExecutor: RequestExecutor, PageWalkStaging, @unchecked Sendable {
+    private let lock = NSLock()
+    private var _calls: [String] = []
+    var calls: [String] { lock.withLock { _calls } }
+    func execute(_ request: ExecutorRequest) async throws -> ExecutorResponse { ExecutorResponse(status: 200) }
+    func beginWalk(_ id: String) async { lock.withLock { _calls.append("begin:\(id)") } }
+    func finishWalk(_ id: String, commit: Bool) async { lock.withLock { _calls.append("finish:\(id):\(commit)") } }
+}
+
+private let projectBody = Data("""
+{"id": 1, "status": "active", "created_at": "2025-01-01T00:00:00Z", \
+"updated_at": "2025-01-01T00:00:00Z", "name": "One", \
+"url": "https://3.basecampapi.com/999999999/projects/1.json", \
+"app_url": "https://3.basecamp.com/999999999/projects/1"}
+""".utf8)
+
+final class RetryingExecutorTests: XCTestCase {
+    private let accountId = "999999999"
+
+    /// Answers each request with the next of `statuses`, the last one after
+    /// they run out.
+    private func scripted(_ statuses: [Int], headers: [String: String] = [:]) -> TestExecutor {
+        let counter = Counter()
+        return TestExecutor { _ in
+            let index = counter.next()
+            let status = statuses[min(index, statuses.count - 1)]
+            return ExecutorResponse(
+                status: status, headers: status == 200 ? ["Content-Type": "application/json"] : headers,
+                body: status == 200 ? projectBody : Data())
+        }
+    }
+
+    private func retrying(
+        _ inner: any RequestExecutor, sleeps: Sleeps,
+        isRetryable: @escaping @Sendable (any Error) -> Bool = ExecutorRetry.isNetworkFailure
+    ) -> any RequestExecutor {
+        RetryingExecutor(core: RetryingExecutorCore(inner: inner, isRetryable: isRetryable, sleep: sleeps.sleep))
+    }
+
+    // MARK: - Statuses
+
+    func testAStatusInRetryOnIsResentUntilItSucceeds() async throws {
+        let inner = scripted([503, 429, 200])
+        let sleeps = Sleeps()
+        let client = try makeExecutorClient(retrying(inner, sleeps: sleeps))
+
+        let project = try await client.forAccount(accountId).projects.get(projectId: 1)
+
+        XCTAssertEqual(project.id, 1)
+        XCTAssertEqual(inner.count, 3)
+        XCTAssertEqual(sleeps.seconds.count, 2)
+        XCTAssertTrue(inner.requests.allSatisfy { $0.retryPolicy.maxAttempts == 1 },
+                      "each attempt is one send for the executor beneath")
+    }
+
+    func testTheBackoffDoublesFromTheBaseWithJitter() async throws {
+        let inner = scripted([503, 503, 200])
+        let sleeps = Sleeps()
+        let client = try makeExecutorClient(retrying(inner, sleeps: sleeps))
+
+        _ = try await client.forAccount(accountId).projects.get(projectId: 1)
+
+        let (first, second) = (sleeps.seconds[0], sleeps.seconds[1])
+        XCTAssertTrue((1.0...1.1).contains(first), "\(first)")
+        XCTAssertTrue((2.0...2.1).contains(second), "\(second)")
+    }
+
+    func testRetryAfterReplacesTheBackoff() async throws {
+        let inner = scripted([503, 200], headers: ["Retry-After": "7"])
+        let sleeps = Sleeps()
+        let client = try makeExecutorClient(retrying(inner, sleeps: sleeps))
+
+        _ = try await client.forAccount(accountId).projects.get(projectId: 1)
+
+        XCTAssertEqual(sleeps.seconds, [7])
+    }
+
+    func testTheLastAttemptsAnswerIsReturned() async throws {
+        let inner = scripted([503])
+        let sleeps = Sleeps()
+        let client = try makeExecutorClient(retrying(inner, sleeps: sleeps))
+
+        do {
+            _ = try await client.forAccount(accountId).projects.get(projectId: 1)
+            XCTFail("expected the 503")
+        } catch let error as BasecampError {
+            XCTAssertEqual(error.httpStatusCode, 503)
+        }
+        XCTAssertEqual(inner.count, 3, "GetProject allows three attempts")
+    }
+
+    func testAStatusOutsideRetryOnIsReturnedAtOnce() async throws {
+        for status in [500, 502, 504, 404, 422] {
+            let inner = scripted([status, 200])
+            let sleeps = Sleeps()
+            let client = try makeExecutorClient(retrying(inner, sleeps: sleeps))
+
+            do {
+                _ = try await client.forAccount(accountId).projects.get(projectId: 1)
+                XCTFail("expected the \(status)")
+            } catch let error as BasecampError {
+                XCTAssertEqual(error.httpStatusCode, status)
+            }
+            XCTAssertEqual(inner.count, 1, "\(status)")
+            XCTAssertEqual(sleeps.seconds, [])
+        }
+    }
+
+    func testANonIdempotentRequestIsSentOnce() async throws {
+        let inner = scripted([503, 200])
+        let sleeps = Sleeps()
+        let client = try makeExecutorClient(retrying(inner, sleeps: sleeps))
+
+        do {
+            _ = try await client.forAccount(accountId).comments.create(
+                recordingId: 7, req: CreateCommentRequest(content: "hi"))
+            XCTFail("expected the 503")
+        } catch let error as BasecampError {
+            XCTAssertEqual(error.httpStatusCode, 503)
+        }
+        XCTAssertEqual(inner.count, 1)
+    }
+
+    func testAHandBuiltRequestThatIsNotIdempotentIsSentOnceWhateverItsPolicy() async throws {
+        let inner = scripted([503, 200])
+        let sleeps = Sleeps()
+        let request = ExecutorRequest(
+            operation: OperationInfo(service: "Comments", operation: "CreateComment", resourceType: "comment",
+                                     isMutation: true, projectId: nil, resourceId: nil),
+            method: "POST", url: URL(string: "https://3.basecampapi.com/1/recordings/7/comments.json")!,
+            idempotent: false,
+            retryPolicy: RetryConfig(maxAttempts: 5, baseDelayMs: 1, backoff: .constant, retryOn: [503]))
+
+        let response = try await retrying(inner, sleeps: sleeps).execute(request)
+
+        XCTAssertEqual(response.status, 503)
+        XCTAssertEqual(inner.count, 1)
+    }
+
+    func testTheClientsRetrySwitchReachesThePolicy() async throws {
+        let inner = scripted([503, 200])
+        let sleeps = Sleeps()
+        let client = try makeExecutorClient(retrying(inner, sleeps: sleeps), enableRetry: false)
+
+        do {
+            _ = try await client.forAccount(accountId).projects.get(projectId: 1)
+            XCTFail("expected the 503")
+        } catch let error as BasecampError {
+            XCTAssertEqual(error.httpStatusCode, 503)
+        }
+        XCTAssertEqual(inner.count, 1)
+    }
+
+    func testAnOnlyIfCached504IsNotResent() async throws {
+        let inner = scripted([504])
+        let sleeps = Sleeps()
+        let client = try makeExecutorClient(retrying(inner, sleeps: sleeps))
+
+        do {
+            _ = try await client.forAccount(accountId).projects.get(
+                projectId: 1, requestOptions: RequestOptions().with(CachePolicy.Key.self, .cacheOnly))
+            XCTFail("expected a cache miss")
+        } catch BasecampError.cacheMiss {}
+        XCTAssertEqual(inner.count, 1)
+    }
+
+    // MARK: - Thrown errors
+
+    func testAConnectionFailureIsResent() async throws {
+        let counter = Counter()
+        let inner = TestExecutor { _ in
+            if counter.next() == 0 { throw URLError(.networkConnectionLost) }
+            return ExecutorResponse(status: 200, headers: ["Content-Type": "application/json"], body: projectBody)
+        }
+        let sleeps = Sleeps()
+        let client = try makeExecutorClient(retrying(inner, sleeps: sleeps))
+
+        _ = try await client.forAccount(accountId).projects.get(projectId: 1)
+
+        XCTAssertEqual(inner.count, 2)
+        XCTAssertEqual(sleeps.seconds.count, 1)
+        XCTAssertTrue((1.0...1.1).contains(sleeps.seconds[0]), "no Retry-After on a thrown error")
+    }
+
+    func testTheSDKsNetworkErrorIsResent() async throws {
+        let counter = Counter()
+        let inner = TestExecutor { _ in
+            if counter.next() == 0 { throw BasecampError.network(message: "reset", cause: nil) }
+            return ExecutorResponse(status: 200, headers: ["Content-Type": "application/json"], body: projectBody)
+        }
+        let client = try makeExecutorClient(retrying(inner, sleeps: Sleeps()))
+
+        _ = try await client.forAccount(accountId).projects.get(projectId: 1)
+
+        XCTAssertEqual(inner.count, 2)
+    }
+
+    func testOtherErrorsAreThrownAtOnce() async throws {
+        let errors: [any Error] = [
+            AppOffline(), ExecutorError.timedOut, ExecutorError.cacheMiss, CancellationError(),
+            URLError(.cancelled), BasecampError.network(message: "cancelled", cause: CancellationError()),
+            BasecampError.auth(message: "no", hint: nil, requestId: nil),
+        ]
+        for thrown in errors {
+            let inner = TestExecutor { _ in throw thrown }
+            let sleeps = Sleeps()
+            let request = ExecutorRequest(
+                operation: OperationInfo(service: "Projects", operation: "GetProject", resourceType: "project",
+                                         isMutation: false, projectId: nil, resourceId: nil),
+                method: "GET", url: URL(string: "https://3.basecampapi.com/1/projects/1.json")!, idempotent: true)
+
+            do {
+                _ = try await retrying(inner, sleeps: sleeps).execute(request)
+                XCTFail("expected \(thrown)")
+            } catch {
+                XCTAssertEqual(String(describing: error), String(describing: thrown))
+            }
+            XCTAssertEqual(inner.count, 1, "\(thrown)")
+        }
+    }
+
+    func testAnAppPredicateDecidesWhichOfItsErrorsAreResent() async throws {
+        let counter = Counter()
+        let inner = TestExecutor { _ in
+            if counter.next() == 0 { throw AppOffline() }
+            return ExecutorResponse(status: 200, headers: ["Content-Type": "application/json"], body: projectBody)
+        }
+        let client = try makeExecutorClient(retrying(inner, sleeps: Sleeps()) { $0 is AppOffline })
+
+        _ = try await client.forAccount(accountId).projects.get(projectId: 1)
+
+        XCTAssertEqual(inner.count, 2)
+    }
+
+    func testACacheOnlyReadIsNeverResent() async throws {
+        let inner = TestExecutor { _ in throw URLError(.notConnectedToInternet) }
+        let client = try makeExecutorClient(retrying(inner, sleeps: Sleeps()))
+
+        do {
+            _ = try await client.forAccount(accountId).projects.get(
+                projectId: 1, requestOptions: RequestOptions().with(CachePolicy.Key.self, .cacheOnly))
+            XCTFail("expected the error")
+        } catch {}
+        XCTAssertEqual(inner.count, 1)
+    }
+
+    func testCancellingTheSleepEndsTheCall() async throws {
+        let inner = scripted([503], headers: ["Retry-After": "30"])
+        let client = try makeExecutorClient(inner.retrying())
+        let task = Task { try await client.forAccount(accountId).projects.get(projectId: 1) }
+        while inner.count == 0 { await Task.yield() }
+        let started = Date()
+
+        task.cancel()
+
+        do {
+            _ = try await task.value
+            XCTFail("expected cancellation")
+        } catch is CancellationError {}
+        XCTAssertLessThan(Date().timeIntervalSince(started), 5)
+        XCTAssertEqual(inner.count, 1)
+    }
+
+    // MARK: - Over the default executor, and the seam
+
+    func testOverTheDefaultExecutorEachAttemptIsOneSend() async throws {
+        let counter = Counter()
+        let transport = MockTransport { request in
+            let status = counter.next() < 2 ? 503 : 200
+            return (status == 200 ? projectBody : Data(), makeHTTPResponse(
+                url: request.url!, statusCode: status, headers: ["Content-Type": "application/json"]))
+        }
+        let inner = DefaultExecutor(accessToken: "token", userAgent: "test-suite", transport: transport)
+        let executor = RetryingExecutor(core: RetryingExecutorCore(
+            inner: inner, isRetryable: ExecutorRetry.isNetworkFailure, sleep: Sleeps().sleep))
+        let client = try makeExecutorClient(executor)
+
+        _ = try await client.forAccount(accountId).projects.get(projectId: 1)
+
+        XCTAssertEqual(transport.requests.count, 3, "three attempts, not three of three")
+    }
+
+    func testItForwardsPageWalkStagingOnlyWhenTheExecutorStages() async throws {
+        let staging = StagingExecutor()
+        let wrapped = try XCTUnwrap(staging.retrying() as? any PageWalkStaging)
+        await wrapped.beginWalk("w")
+        await wrapped.finishWalk("w", commit: true)
+        XCTAssertEqual(staging.calls, ["begin:w", "finish:w:true"])
+
+        XCTAssertNil(TestExecutor(status: 200).retrying() as? any PageWalkStaging)
+    }
+
+    func testItPassesTheConformanceSuiteOverTheDefaultExecutor() async throws {
+        let report = await ExecutorConformance.run(
+            DefaultExecutor(accessToken: "conformance-token", userAgent: "conformance").retrying())
+        XCTAssertEqual(report.cases.map(\.name), ExecutorConformance.caseNames)
+        XCTAssertTrue(report.passed, report.description)
+    }
+}
+
+private final class Counter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = 0
+    /// The count before this call.
+    func next() -> Int { lock.withLock { defer { value += 1 }; return value } }
+}
