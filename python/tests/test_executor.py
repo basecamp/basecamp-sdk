@@ -6,6 +6,7 @@ import asyncio
 import contextlib
 import dataclasses
 import json
+import re
 import time
 
 import httpx
@@ -226,7 +227,12 @@ class TestTheRequest:
         request = ex.requests[0]
         assert request.method == "POST"
         assert request.url == f"{BASE}/999/projects.json"
-        assert dict(request.headers) == {
+        headers = dict(request.headers)
+        # A create carries the key the SDK minted for it (SPEC section 13 "Idempotency Keys").
+        assert re.fullmatch(
+            r'"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}"', headers.pop("Idempotency-Key")
+        )
+        assert headers == {
             "User-Agent": basecamp.client.HttpClient.USER_AGENT,
             "Accept": "application/json",
             "Content-Type": "application/json",
@@ -819,8 +825,45 @@ class TestExecutorConformance:
             "streaming-body": PASSED,
             "cancellation": NOT_APPLICABLE,
             "errors-pass-through": PASSED,
+            "read-your-writes": PASSED,
         }
         assert tuple(c.name for c in report.cases) == CASES
+
+    def test_an_executor_that_drops_fresh_after_fails_read_your_writes(self):
+        inner = DefaultExecutor(access_token="t", config=LOOPBACK)
+
+        class DropsFreshAfter:
+            def execute(self, request):
+                response = inner.execute(request)
+                headers = [(k, v) for k, v in response.headers if k.lower() != "fresh-after"]
+                return ExecutorResponse(status=response.status, headers=headers, body=response.body)
+
+        report = run_executor_conformance(DropsFreshAfter())
+        assert report.case("read-your-writes").status == FAILED
+        assert "Fresh-After" in (report.case("read-your-writes").detail)
+        assert report.case("sends-as-given").status == PASSED
+
+    def test_an_executor_that_stores_a_stale_answer_fails_read_your_writes(self):
+        inner = DefaultExecutor(access_token="t", config=LOOPBACK)
+
+        class StoresEverything:
+            def __init__(self):
+                self.stored: dict[str, ExecutorResponse] = {}
+
+            def execute(self, request):
+                cache_control = next((v for k, v in request.headers.items() if k.lower() == "cache-control"), "")
+                if request.method == "GET" and "only-if-cached" in cache_control:
+                    if request.url in self.stored:
+                        return self.stored[request.url]
+                    raise ExecutorCacheMiss()
+                response = inner.execute(request)
+                if request.method == "GET" and 200 <= response.status < 300:
+                    self.stored[request.url] = response
+                return response
+
+        report = run_executor_conformance(StoresEverything())
+        assert report.case("read-your-writes").status == FAILED
+        assert "stored a Freshness: stale answer" in (report.case("read-your-writes").detail)
 
     @pytest.mark.asyncio
     async def test_the_async_default_executor_passes(self):

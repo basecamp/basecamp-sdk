@@ -1,3 +1,4 @@
+from basecamp._consistency import FreshAfterJar
 from basecamp._default_executor import AsyncDefaultExecutor, DefaultExecutor
 from basecamp._pagination import ListMeta, ListResult, Page
 from basecamp._version import API_VERSION, VERSION
@@ -28,6 +29,7 @@ from basecamp.errors import (
     LimitExceededError,
     NetworkError,
     NoRecordingTypeError,
+    NotConfirmedError,
     NotFoundError,
     PeopleConfirmationRequiredError,
     RateLimitError,
@@ -95,6 +97,8 @@ __all__ = [
     "supports_upload_progress",
     "RequestBody",
     "CacheMissError",
+    "NotConfirmedError",
+    "FreshAfterJar",
     "AccountClient",
     "AsyncClient",
     "AsyncAccountClient",

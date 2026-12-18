@@ -41,6 +41,7 @@ from basecamp.errors import (
     BasecampError,
     ErrorCode,
     BucketMismatchError,
+    NotConfirmedError,
     CampfireDiscoveryIncompleteError,
     NoRecordingTypeError,
     RecordingUnresolvedError,
@@ -163,6 +164,19 @@ def _fixture_files(tests_dir: str | Path) -> list[Path]:
     for root, _dirs, names in os.walk(tests_dir, onerror=onerror):
         files.extend(Path(root) / name for name in names if name.endswith(".json"))
     return sorted(files)
+
+
+def _conformance_code(error: BaseException) -> object:
+    """The errorCode a fixture asserts for ``error``.
+
+    ``NotConfirmedError`` maps to ``not_confirmed`` by its class
+    (conformance/schema.json, requestOptions.freshness): SPEC section 6's
+    ErrorCode is closed, so the SDK's ``code`` for it stays ``api_error``.
+    Every other error is asserted by its own ``code``.
+    """
+    if isinstance(error, NotConfirmedError):
+        return "not_confirmed"
+    return getattr(error, "code", None)
 
 
 def count_non_live_cases(tests_dir: str | Path) -> int:
@@ -478,6 +492,7 @@ REQUEST_OPTIONS_OPERATIONS = frozenset(
         "TrashProject",
         "UpdateTodo",
         "EditTodo",
+        "CreateTodo",
         "UploadDirectUpload",
         # Link siblings (SPEC section 24) take request options like every generated operation.
         "GetBookmarkByLink",
@@ -524,7 +539,39 @@ def request_options_for(spec: dict | None) -> basecamp.RequestOptions | None:
     if spec is None:
         return None
     values = {PROBE_KEY: spec["probe"]} if "probe" in spec else None
-    return basecamp.RequestOptions(headers=spec.get("headers"), values=values)
+    # freshness (SPEC section 13 "Read-Your-Writes Tokens") is the SDK's own
+    # key, the fixture's value passed as the Python mode string.
+    return basecamp.RequestOptions(
+        headers=spec.get("headers"), values=values, freshness=spec.get("freshness", "automatic")
+    )
+
+
+def check_request_header_same(
+    first: dict[str, list[str]] | None,
+    second: dict[str, list[str]] | None,
+    name: str,
+    index: int,
+    other_index: int,
+    expected: bool,
+) -> str | None:
+    """Validate one ``requestHeaderSame`` assertion (SPEC section 19); None when it holds.
+
+    ``first`` and ``second`` are the two requests' header values keyed
+    lowercase (None when that request was never made). The header must be on
+    each exactly once, and ``expected`` says whether the two values are equal.
+    """
+    for idx, values in ((index, first), (other_index, second)):
+        if values is None:
+            return f"Expected header {name} on request index {idx}, but that request was not recorded"
+        sent = values.get(name.lower(), [])
+        if len(sent) != 1:
+            return f"Expected header {name} exactly once on request index {idx}, but it was sent {len(sent)} times"
+    a = first[name.lower()][0]  # type: ignore[index]
+    b = second[name.lower()][0]  # type: ignore[index]
+    if (a == b) != expected:
+        relation = "equal" if expected else "different"
+        return f"Expected header {name} on request indexes {index} and {other_index} to be {relation}, got {a!r} and {b!r}"
+    return None
 
 
 class ErrorMapper:
@@ -1348,7 +1395,9 @@ class OperationMapper:
             case "GetTodo":
                 return self._account.todos.get(todo_id=path_params["todoId"])
             case "CreateTodo":
-                return self._account.todos.create(todolist_id=path_params["todolistId"], content=body["content"])
+                return self._account.todos.create(
+                    todolist_id=path_params["todolistId"], content=body["content"], request_options=ro
+                )
             case "ListTodosetTodos":
                 return self._account.todos.list_todoset_todos(
                     bucket_id=path_params["bucketId"], todoset_id=path_params["todosetId"]
@@ -1977,6 +2026,9 @@ class TestRunner:
         # Requests the foreign origin received (foreignRequestCount).
         self.foreign_count = 0
         self.foreign_origin = ""
+        # The index of the case's own first request: priorCalls' requests come
+        # first, and the implicit path and method checks read the case's own.
+        self.own_first = 0
 
     def run(self) -> TestResult:
         self._tracker.reset()
@@ -2010,6 +2062,27 @@ class TestRunner:
 
         with respx.mock:
             self._setup_mock_responses()
+
+            # SPEC section 19 priorCalls: made first, in order, on the same
+            # client, for what one call leaves on it for the next. A prior call
+            # that fails fails the case as a fixture error.
+            for i, prior in enumerate(self._test.get("priorCalls", [])):
+                try:
+                    self._mapper(
+                        prior["operation"],
+                        path_params=prior.get("pathParams", {}),
+                        query_params=prior.get("queryParams", {}),
+                        body=prior.get("requestBody"),
+                        path=prior.get("path", ""),
+                        request_options=request_options_for(prior.get("requestOptions")),
+                    )
+                except Exception as e:
+                    return TestResult(
+                        self._test["name"],
+                        False,
+                        f"fixture error: priorCalls[{i}] ({prior['operation']}) failed: {type(e).__name__}: {e}",
+                    )
+            self.own_first = self._tracker.request_count
 
             try:
                 result = self._mapper(
@@ -2067,6 +2140,10 @@ class TestRunner:
                 # request is already recorded above, so requestCount is correct.
                 if r.get("networkError"):
                     raise httpx.ConnectError("simulated network error")
+                # The mock holds the answer (read_your_writes.json's expiry
+                # case): respx answers in-process, so no client timeout runs.
+                if r.get("delay"):
+                    time.sleep(r["delay"] / 1000)
                 body = (
                     json.dumps(_normalize_body(r["body"], r.get("status"))).encode()
                     if r.get("body") is not None
@@ -2183,13 +2260,14 @@ class TestRunner:
             self._test["operation"] != "DownloadURL"
             and not pins_first_path
             and self._test.get("path")
-            and self._tracker.requests
+            and self._tracker.request_count > self.own_first
         ):
             expected_path = self._test["path"]
             for key, value in self._test.get("pathParams", {}).items():
                 expected_path = expected_path.replace(f"{{{key}}}", str(value))
-            actual_path = urlparse(self._tracker.requests[0]["url"]).path
-            if expected_path not in actual_path:
+            own = self._request_at(self.own_first)
+            actual_path = urlparse(own["url"]).path if own is not None else ""
+            if own is not None and expected_path not in actual_path:
                 failures.append(f"Expected first request path to contain {expected_path!r}, got {actual_path!r}")
 
         # Implicit method invariant: the mock queue is method-agnostic, so a
@@ -2198,9 +2276,9 @@ class TestRunner:
         # carries no explicit requestMethod assertions, the first request
         # must use the fixture method.
         has_method_assertions = any(a.get("type") == "requestMethod" for a in self._test.get("assertions", []))
-        if self._test.get("method") and not has_method_assertions and self._tracker.requests:
+        if self._test.get("method") and not has_method_assertions and self._tracker.request_count > self.own_first:
             expected_method = self._test["method"].upper()
-            actual_method = self._tracker.requests[0]["method"].upper()
+            actual_method = self._tracker.requests[self.own_first]["method"].upper()
             if actual_method != expected_method:
                 failures.append(f"Expected first request method {expected_method!r}, got {actual_method!r}")
 
@@ -2290,6 +2368,9 @@ class TestRunner:
                         NoRecordingTypeError: "no_recording_type",
                         UnknownRecordingTypeError: "unknown_recording_type",
                         BucketMismatchError: "bucket_mismatch",
+                        # SPEC section 13: a require read not confirmed fresh.
+                        # The class is the identity; its code stays `api_error`.
+                        NotConfirmedError: "not_confirmed",
                     }
                     # Derived from the enum, not transcribed from it: the
                     # hand-written list had 8 of its 10 members, so a fixture
@@ -2468,8 +2549,8 @@ class TestRunner:
                         failures.append(
                             f"Expected error code {expected!r}, but error {type(error).__name__} has no code attribute"
                         )
-                    elif error.code != expected:
-                        failures.append(f"Expected error code {expected!r}, got {error.code!r}")
+                    elif (actual_code := _conformance_code(error)) != expected:
+                        failures.append(f"Expected error code {expected!r}, got {actual_code!r}")
 
                 case "errorMessage":
                     expected = assertion["expected"]
@@ -2503,6 +2584,22 @@ class TestRunner:
                             failures.append(
                                 f"Expected header {header_name}={expected!r} on request index {idx}, got {actual!r}"
                             )
+
+                case "requestHeaderSame":
+                    idx = assertion.get("index", 0)
+                    other = assertion["otherIndex"]
+                    first = self._request_at(idx)
+                    second = self._request_at(other)
+                    failure = check_request_header_same(
+                        first["header_values"] if first is not None else None,
+                        second["header_values"] if second is not None else None,
+                        assertion["path"],
+                        idx,
+                        other,
+                        assertion["expected"],
+                    )
+                    if failure is not None:
+                        failures.append(failure)
 
                 case "headerPresent":
                     header_name = assertion["path"]
@@ -2683,6 +2780,7 @@ class ConformanceRunner:
         "RecordingsMoveAndWait reports a filing Basecamp failed": "Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.",
         "RecordingsMoveAndWait polls nothing when Basecamp refuses the move": "Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.",
         "RecordingsCopyAndWait never resends a copy whose start answered 503": "Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.",
+        "A fresh tokened read is stored and revalidated": "no ETag store (SPEC section 17): the control for a stale read not stored has nothing to store into.",
     }
     SKIPS: set[str] = set(SKIP_REASONS)
 

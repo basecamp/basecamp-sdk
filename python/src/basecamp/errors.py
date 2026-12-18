@@ -195,6 +195,43 @@ class CacheMissError(BasecampError):
         super().__init__(message, code=ErrorCode.CACHE_MISS, **kwargs)
 
 
+class NotConfirmedError(BasecampError):
+    """A ``require`` read the server did not confirm fresh (SPEC section 13 "Read-Your-Writes Tokens").
+
+    Raised when a GET made with ``RequestOptions(freshness="require")`` maps to
+    success but its response does not carry ``Freshness: fresh``. ``freshness``
+    is ``"stale"``, ``"invalid"`` or ``"unknown"`` (no answer, any other value,
+    or a cache-only read, which a store cannot confirm); ``http_status`` is the
+    response's status. Not one of section 6's status-mapped errors, and never
+    retryable: a resend would ask the same replica the same question. Its
+    identity is the class, as for the composite identities below: SPEC section 6
+    declares ``ErrorCode`` closed, so ``code`` stays inside it as
+    ``ErrorCode.API`` (the server's answer was not confirmed), and an
+    ``except NotConfirmedError`` or ``isinstance`` check is how a caller tells
+    it apart. Swift and Kotlin make it a separate type for the same reason.
+    """
+
+    def __init__(
+        self,
+        message: str | None = None,
+        *,
+        freshness: str = "unknown",
+        http_status: int | None = None,
+        **kwargs: Any,
+    ):
+        kwargs["retryable"] = False
+        kwargs.setdefault(
+            "hint", "Keep the pending state; while a token is live a later require read can still confirm the write"
+        )
+        super().__init__(
+            message or f"Read not confirmed fresh (Freshness: {freshness})",
+            code=ErrorCode.API,
+            http_status=http_status,
+            **kwargs,
+        )
+        self.freshness = freshness
+
+
 class AmbiguousError(BasecampError):
     def __init__(self, message: str = "Ambiguous match", *, matches: list[Any] | None = None, **kwargs: Any):
         super().__init__(message, code=ErrorCode.AMBIGUOUS, **kwargs)
