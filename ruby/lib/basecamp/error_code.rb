@@ -14,5 +14,6 @@ module Basecamp
     VALIDATION = "validation"
     LIMIT_EXCEEDED = "limit_exceeded"
     CACHE_MISS = "cache_miss"
+    NOT_CONFIRMED = "not_confirmed"
   end
 end

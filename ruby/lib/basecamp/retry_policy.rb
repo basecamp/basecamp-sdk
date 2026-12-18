@@ -9,8 +9,10 @@ module Basecamp
   #
   # - +max_attempts+: total attempts, the first included; 1 when the default
   #   stack would not retry the request. Ruby's default stack retries only
-  #   GETs, so every other method is 1 whatever its idempotent trait: an
-  #   executor honouring this never resends more than the SDK would.
+  #   GETs and confirmed creates (a POST whose operation the server confirmed
+  #   honours Idempotency-Key, SPEC §13), so every other method is 1 whatever
+  #   its idempotent trait: an executor honouring this never resends more
+  #   than the SDK would.
   # - +retry_on+: the statuses retried (frozen Array of Integer).
   # - +base_delay_ms+: the first retry's delay before jitter.
   # - +backoff+: "exponential", "linear" or "constant".
@@ -23,9 +25,11 @@ module Basecamp
     # @param operation_id [String, nil]
     # @param method [String] the upper-case HTTP method
     # @param idempotent [Boolean]
+    # @param confirmed_create [Boolean] a create whose operation the server
+    #   confirmed honours Idempotency-Key: it retries under its declared block
     # @return [RetryPolicy]
     def self.for(operation_id, method:, idempotent:, cap: Config::DEFAULT_MAX_RETRIES,
-      base_delay: Config::DEFAULT_BASE_DELAY)
+      base_delay: Config::DEFAULT_BASE_DELAY, confirmed_create: false)
       declared = Http.operation_retry(operation_id)
       # Under the client's cap (SPEC §13): a declared ceiling only lowers it.
       cap = [ cap, 1 ].max
@@ -40,7 +44,7 @@ module Basecamp
           retry_on: operation_id == "DownloadURL" ? Http::DOWNLOAD_RETRY_ON : [ 429, 500, 502, 503, 504 ],
           base_delay_ms: delay_ms, backoff: "exponential" }
       end
-      fields[:max_attempts] = 1 unless method == "GET" && idempotent
+      fields[:max_attempts] = 1 unless (method == "GET" && idempotent) || confirmed_create
       new(**fields)
     end
 

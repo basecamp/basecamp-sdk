@@ -98,6 +98,16 @@ module Basecamp
       !@executor.nil?
     end
 
+    # The client's read-your-writes tokens (SPEC §13 "Read-Your-Writes
+    # Tokens"), shared by every {AccountClient} it hands out: +tokens+ (the
+    # live ones, oldest first), +absorb(token)+ (one received elsewhere) and
+    # +clear+. For traffic the SDK does not send; the SDK's own reads and
+    # writes use it by themselves.
+    # @return [FreshAfterJar]
+    def fresh_after
+      @http.fresh_after
+    end
+
     # Returns an AccountClient bound to the specified Basecamp account.
     #
     # The Basecamp API requires an account ID in the URL path
@@ -208,6 +218,11 @@ module Basecamp
     # @return [Boolean] see {Client#supports_upload_progress?}
     def supports_upload_progress?
       @parent.supports_upload_progress?
+    end
+
+    # @return [FreshAfterJar] the parent Client's jar; see {Client#fresh_after}
+    def fresh_after
+      @parent.fresh_after
     end
 
     # @api private
