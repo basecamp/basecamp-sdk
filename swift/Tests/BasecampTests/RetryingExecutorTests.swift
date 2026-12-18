@@ -70,6 +70,9 @@ final class RetryingExecutorTests: XCTestCase {
         XCTAssertEqual(sleeps.seconds.count, 2)
         XCTAssertTrue(inner.requests.allSatisfy { $0.retryPolicy.maxAttempts == 1 },
                       "each attempt is one send for the executor beneath")
+        XCTAssertTrue(inner.requests.allSatisfy {
+            $0.retryPolicy.retryOn.contains(503) && $0.retryPolicy.baseDelayMs == 1000
+        }, "only the attempt count changes beneath")
     }
 
     func testTheBackoffDoublesFromTheBaseWithJitter() async throws {
@@ -265,8 +268,11 @@ final class RetryingExecutorTests: XCTestCase {
 
     func testCancellingTheSleepEndsTheCall() async throws {
         let inner = scripted([503], headers: ["Retry-After": "30"])
-        let client = try makeExecutorClient(inner.retrying())
-        let task = Task { try await client.forAccount(accountId).projects.get(projectId: 1) }
+        let executor = inner.retrying()
+        let account = accountId
+        let task = Task {
+            try await makeExecutorClient(executor).forAccount(account).projects.get(projectId: 1)
+        }
         while inner.count == 0 { await Task.yield() }
         let started = Date()
 
@@ -287,7 +293,7 @@ final class RetryingExecutorTests: XCTestCase {
         let transport = MockTransport { request in
             let status = counter.next() < 2 ? 503 : 200
             return (status == 200 ? projectBody : Data(), makeHTTPResponse(
-                url: request.url!, statusCode: status, headers: ["Content-Type": "application/json"]))
+                url: request.url!.absoluteString, statusCode: status, headers: ["Content-Type": "application/json"]))
         }
         let inner = DefaultExecutor(accessToken: "token", userAgent: "test-suite", transport: transport)
         let executor = RetryingExecutor(core: RetryingExecutorCore(

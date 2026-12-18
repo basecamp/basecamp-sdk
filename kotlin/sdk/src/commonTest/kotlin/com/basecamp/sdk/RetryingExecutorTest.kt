@@ -72,6 +72,10 @@ class RetryingExecutorTest {
         assertEquals(1L, got.id)
         assertEquals(3, inner.requests.size)
         assertTrue(inner.requests.all { it.retryPolicy.maxAttempts == 1 }, "each attempt is one send beneath")
+        assertTrue(
+            inner.requests.all { 503 in it.retryPolicy.retryOn && it.retryPolicy.baseDelayMs == 1000L },
+            "only the attempt count changes beneath",
+        )
     }
 
     @Test

@@ -30,8 +30,8 @@ import kotlinx.io.IOException
  *   [RetryPolicy.OPERATION_DEFAULT] gets its operation's declared policy.
  * - The wait between attempts ends with the caller's cancellation.
  *
- * Each attempt reaches this executor carrying [RetryPolicy.NONE]'s single
- * attempt, so wrapping [DefaultExecutor] doesn't multiply its retries. It is
+ * Each attempt reaches this executor carrying its policy cut to one attempt,
+ * so wrapping [DefaultExecutor] doesn't multiply its retries. It is
  * optional: an executor with its own retry rules keeps them and needs none of
  * this. What it can't do is the SDK's `onRetry` hook, which never fires under
  * an app executor; the request hooks still see one `execute` per call.
@@ -82,7 +82,8 @@ internal open class RetryingExecutor(
         // own loop inside this one.
         val single = ExecutorRequest(
             request.operation, request.method, request.url, request.headers, request.body,
-            request.idempotent, request.requestOptions, RetryPolicy.NONE,
+            request.idempotent, request.requestOptions,
+            RetryPolicy(1, policy.retryOn, policy.baseDelayMs, policy.backoff),
         )
 
         var attempt = 1
