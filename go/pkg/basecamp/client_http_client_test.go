@@ -762,8 +762,33 @@ func (c closeCounter) Close() error {
 
 // TestRedirect_RefusedResendClosesReopenedBody pins that a refused 307 does
 // not leak the body net/http reopened for the hop: every open of a stream
-// upload is closed.
+// upload is closed. net/http reopens only a request with a GetBody, and an
+// unconfirmed create carries none (guardTransportReplay), so the upload runs
+// as a create the server already confirmed honours Idempotency-Key; the
+// unconfirmed one is opened exactly once.
 func TestRedirect_RefusedResendClosesReopenedBody(t *testing.T) {
+	t.Run("unconfirmed create is never reopened", func(t *testing.T) {
+		p := newRedirectPair(t, func(foreign string) string { return foreign + "/elsewhere" })
+		p.api.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_, _ = io.Copy(io.Discard, r.Body)
+			w.Header().Set("Location", p.foreign.URL+"/elsewhere")
+			w.WriteHeader(http.StatusTemporaryRedirect)
+		})
+		s := &countedStream{}
+		client := NewClient(p.config(), &StaticTokenProvider{Token: "t"},
+			WithTransport(http.DefaultTransport), WithMaxRetries(1))
+		_, err := client.ForAccount("12345").Attachments().CreateFromBody(context.Background(), "a.bin",
+			StreamBody("application/octet-stream", 7, s.open))
+		var apiErr *Error
+		if !errors.As(err, &apiErr) || apiErr.HTTPStatus != http.StatusTemporaryRedirect {
+			t.Fatalf("err = %#v, want the 307 surfaced", err)
+		}
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if s.opens != 1 || s.closes != 1 {
+			t.Fatalf("stream opened %d times, closed %d; want once each", s.opens, s.closes)
+		}
+	})
 	p := newRedirectPair(t, func(foreign string) string { return foreign + "/elsewhere" })
 	p.api.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.Copy(io.Discard, r.Body)
@@ -773,6 +798,7 @@ func TestRedirect_RefusedResendClosesReopenedBody(t *testing.T) {
 	s := &countedStream{}
 	client := NewClient(p.config(), &StaticTokenProvider{Token: "t"},
 		WithTransport(http.DefaultTransport), WithMaxRetries(1))
+	client.confirmed.add("CreateAttachment")
 	_, err := client.ForAccount("12345").Attachments().CreateFromBody(context.Background(), "a.bin",
 		StreamBody("application/octet-stream", 7, s.open))
 	var apiErr *Error

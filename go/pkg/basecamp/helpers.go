@@ -111,7 +111,10 @@ func checkResponse(resp *http.Response, body []byte) error {
 		return nil
 	}
 	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
-		return nil
+		// A FreshnessRequire read the server did not confirm fresh fails
+		// here, after its response was captured and before anything decodes
+		// it (SPEC §13 "Read-Your-Writes Tokens").
+		return requireFresh(resp.Request, resp.StatusCode, resp.Header)
 	}
 
 	requestID := resp.Header.Get(requestIDHeader)

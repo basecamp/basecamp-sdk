@@ -40,6 +40,7 @@ func TestExecutorConformance_DefaultExecutor(t *testing.T) {
 		executortest.CaseRedirectedReadWhole,
 		executortest.CaseStreamingBody,
 		executortest.CaseCancellation,
+		executortest.CaseReadYourWrites,
 		executortest.CaseErrorsPassThrough,
 	}
 	names := make([]string, 0, len(report.Cases))
@@ -802,7 +803,7 @@ func TestExecutorConformance_DefaultExecutorWithItsStoreAnswersFromItThroughA5xx
 		basecamp.WithBaseDelay(time.Millisecond), basecamp.WithMaxJitter(time.Millisecond),
 		basecamp.WithCache(basecamp.NewCache(t.TempDir())))}
 	report := executortest.Check(executor)
-	for _, name := range []string{executortest.CaseErrorKeepsStored, executortest.CaseRedirectedReadWhole} {
+	for _, name := range []string{executortest.CaseErrorKeepsStored, executortest.CaseRedirectedReadWhole, executortest.CaseReadYourWrites} {
 		if c, _ := report.Case(name); !c.Passed {
 			t.Fatalf("%s failed:\n%s", name, report.String())
 		}
@@ -825,6 +826,19 @@ func TestExecutorConformance_StoringExecutorPassesFromItsStore(t *testing.T) {
 	}
 	if n := executor.storeAnswers(downloadHop1Path); n != 2 {
 		t.Fatalf("the store answered %d reads of %s, want 2 (reads 2 and 3, the stored 302)", n, downloadHop1Path)
+	}
+}
+
+// A store that keeps every 200 with an ETag keeps the Freshness: stale answer
+// too, and the cache-only read after it is a hit: read-your-writes fails it.
+func TestExecutorConformance_StoringAStaleAnswerFailsReadYourWrites(t *testing.T) {
+	report := executortest.Check(&storingExecutor{mode: keepsWhatTheOriginSent})
+	c, ok := report.Case(executortest.CaseReadYourWrites)
+	if !ok || c.Passed {
+		t.Fatalf("read-your-writes passed an executor that stores a stale answer:\n%s", report.String())
+	}
+	if !strings.Contains(strings.Join(c.Failures, "\n"), "stored a Freshness: stale response") {
+		t.Fatalf("read-your-writes failed for another reason: %q", c.Failures)
 	}
 }
 

@@ -93,3 +93,31 @@ func TestRawAssertionsThroughRunTest(t *testing.T) {
 		t.Error("a wrong header value must fail")
 	}
 }
+
+func TestRequestHeaderSame(t *testing.T) {
+	key := func(v ...string) http.Header { return http.Header{"Idempotency-Key": v} }
+	headers := []http.Header{key(`"k-1"`), key(`"a"`), key(`"a"`), {}, key(`"a"`, `"a"`)}
+	cases := []struct {
+		name string
+		a    Assertion
+		pass bool
+	}{
+		{"equal, expected equal", Assertion{Path: "Idempotency-Key", Index: intp(1), OtherIndex: intp(2), Expected: true}, true},
+		{"equal, expected different", Assertion{Path: "Idempotency-Key", Index: intp(1), OtherIndex: intp(2), Expected: false}, false},
+		{"different, expected different", Assertion{Path: "Idempotency-Key", Index: intp(0), OtherIndex: intp(1), Expected: false}, true},
+		{"different, expected equal", Assertion{Path: "Idempotency-Key", Index: intp(0), OtherIndex: intp(1), Expected: true}, false},
+		{"name matched case-insensitively", Assertion{Path: "idempotency-key", Index: intp(1), OtherIndex: intp(2), Expected: true}, true},
+		{"negative index from the end", Assertion{Path: "Idempotency-Key", Index: intp(-4), OtherIndex: intp(2), Expected: true}, true},
+		{"absent on one is a failure, even expecting different", Assertion{Path: "Idempotency-Key", Index: intp(1), OtherIndex: intp(3), Expected: false}, false},
+		{"absent on both is a failure, even expecting equal", Assertion{Path: "X-Missing", Index: intp(1), OtherIndex: intp(2), Expected: true}, false},
+		{"sent twice is a failure", Assertion{Path: "Idempotency-Key", Index: intp(1), OtherIndex: intp(4), Expected: true}, false},
+		{"index past recorded", Assertion{Path: "Idempotency-Key", Index: intp(1), OtherIndex: intp(9), Expected: true}, false},
+		{"no otherIndex", Assertion{Path: "Idempotency-Key", Index: intp(1), Expected: true}, false},
+		{"non-boolean expected", Assertion{Path: "Idempotency-Key", Index: intp(1), OtherIndex: intp(2), Expected: "true"}, false},
+	}
+	for _, c := range cases {
+		if got := requestHeaderSameFailure(c.a, headers) == ""; got != c.pass {
+			t.Errorf("%s: pass=%v, want %v (%s)", c.name, got, c.pass, requestHeaderSameFailure(c.a, headers))
+		}
+	}
+}

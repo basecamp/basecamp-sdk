@@ -232,16 +232,7 @@ func (c *Cache) revalidated(key string, cached *cacheEntry, notModified http.Hea
 // stored back too ("" keeps the entry's), so a cache-only read answers at
 // the URL the walk last reached.
 func (c *Cache) revalidatedAt(key string, cached *cacheEntry, notModified http.Header, finalURL string) http.Header {
-	headers := notModified.Clone()
-	if headers == nil {
-		headers = http.Header{}
-	}
-	if len(headers.Values("Link")) == 0 && cached.link != "" {
-		headers.Set("Link", cached.link)
-	}
-	if len(headers.Values("X-Total-Count")) == 0 && cached.totalCount != "" {
-		headers.Set("X-Total-Count", cached.totalCount)
-	}
+	headers := revalidatedHeaders(cached, notModified)
 
 	merged := cachedPageHeaders(*cached, headers)
 	if finalURL != "" {
@@ -263,6 +254,22 @@ func (c *Cache) revalidatedAt(key string, cached *cacheEntry, notModified http.H
 		if c.storedHeader(key) == (entryHeader{ETag: cached.etag, Link: cached.link, TotalCount: cached.totalCount, URL: cached.url}) {
 			_ = c.write(key, merged) // Ignore cache write errors
 		}
+	}
+	return headers
+}
+
+// revalidatedHeaders is a 304's headers with the cached Link and
+// X-Total-Count restored where it omits them, storing nothing.
+func revalidatedHeaders(cached *cacheEntry, notModified http.Header) http.Header {
+	headers := notModified.Clone()
+	if headers == nil {
+		headers = http.Header{}
+	}
+	if len(headers.Values("Link")) == 0 && cached.link != "" {
+		headers.Set("Link", cached.link)
+	}
+	if len(headers.Values("X-Total-Count")) == 0 && cached.totalCount != "" {
+		headers.Set("X-Total-Count", cached.totalCount)
 	}
 	return headers
 }

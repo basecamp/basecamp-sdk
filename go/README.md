@@ -1413,6 +1413,43 @@ projects, err := client.ForAccount(accountID).Projects().List(ctx, nil)
 
 The directive is the SDK's, set before the caller's headers, so it does not turn the store off and a caller's own `Cache-Control` wins. It applies to GETs only: an executor is handed `CachePolicyDefault` for any other method. The read an `Edit` or `Schedules().UpdateEntry` makes before its write goes under `CachePolicyNetworkOnly` whatever the call's policy. A cache-only list walk follows the `Link` each stored page kept, refreshed by every 304. Entries live in `responses/v2/`, so an older SDK version sharing the cache directory never reads them, and this one starts with none of the older entries; an entry `Cache.Set` stored, without a URL, is a cache-only miss. The store's key needs the call's credential, so a cache-only read still runs the auth strategy, and a token provider that refreshes an expired token does so over the wire.
 
+## Read-Your-Writes and Idempotency Keys
+
+Against today's servers the only change on the wire is one `Idempotency-Key` header on each non-idempotent POST, which those servers ignore. The rest of this section describes what the SDK does once a server takes part. See SPEC.md §13 "Read-Your-Writes Tokens" and "Idempotency Keys".
+
+**Read-your-writes.** A server that can serve a read from a replica behind your last write answers that write with a `Fresh-After` token. The client keeps each such token for 15 seconds (at most 4, shared by every `AccountClient` it hands out) and sends the live ones on its GETs to the API as `Fresh-After`, with `Cache-Control: no-cache` unless the call sets its own `Cache-Control`. Writes, cache-only reads and requests off the API origin carry none. A read the server answers `Freshness: stale` is returned to you but never stored in the ETag cache.
+
+`RequestOptions.Freshness` sets how one call's reads use the tokens:
+
+| Value | Effect |
+|-------|--------|
+| `FreshnessAutomatic` (zero value, and any undeclared value) | Send the live tokens; return whatever comes back |
+| `FreshnessRequire` | Send them, and fail a successful read the server did not answer `Freshness: fresh` with `*basecamp.NotConfirmedError` (its `Freshness` and `HTTPStatus` say what came back). A list fails on the first page not confirmed. Error statuses still surface as themselves |
+| `FreshnessOmit` | Send no token |
+
+```go
+ctx = basecamp.WithRequestOptions(ctx, basecamp.RequestOptions{Freshness: basecamp.FreshnessRequire})
+project, err := account.Projects().Get(ctx, projectID)
+var nc *basecamp.NotConfirmedError
+if errors.As(err, &nc) {
+    // The server could not confirm this read reflects your writes yet.
+}
+```
+
+`client.FreshAfter()` (and `AccountClient.FreshAfter()`, the same jar) is the handle: `Tokens()` returns the live tokens oldest first, `Absorb(token)` adds one received elsewhere (another process, a push), and `Clear()` drops them all. `Absorb` refuses a value outside the token grammar with a `usage` error.
+
+**Idempotency keys.** Every call of a non-idempotent POST operation carries an `Idempotency-Key`: a quoted lowercase random UUID, minted once per call, so a retry or the replay after a token refresh sends the same key. To resend a create after a restart, persist the key with the pending record and pass it back as a caller header; it is sent exactly as given, bare or quoted, and the SDK neither adds nor strips quotes:
+
+```go
+ctx = basecamp.WithRequestOptions(ctx, basecamp.RequestOptions{
+    Header: http.Header{"Idempotency-Key": {pending.Key}},
+})
+```
+
+Only a key no header can carry fails the call with a `usage` error before anything is sent: an empty one, one over 257 characters, or one with a character outside printable ASCII (0x20 to 0x7E).
+
+The SDK still never retries a create on a key alone. Only once a server has confirmed it honours the key for that operation, by echoing the key exactly or by sending `Idempotency-Key-Honored: ?1`, do later calls of that operation on this client retry: on the operation's declared retry statuses, on network errors, and on a 409 that confirms the key (the first attempt is still running), honouring `Retry-After`. Under an executor such a call arrives with `ExecutorRequest.Idempotent` set and its `RetryPolicy` filled in.
+
 ## Bring your own executor
 
 An app with a network runtime of its own (token refresh and replay, a retry policy per method, a disk cache, several signed-in identities) should not sit *below* the SDK as a `WithTransport` round-tripper: the SDK's own retry, auth and cache loop runs above a transport, so retries multiply, a 401 is answered before the app can replay it, and a cache-only miss looks like a retryable 504. Give the client an `Executor` instead. The SDK still builds each request, validates your headers, fires the hooks, follows pagination and maps every response to a `*basecamp.Error`; the executor decides how to send it.
