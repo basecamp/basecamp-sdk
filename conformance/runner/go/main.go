@@ -356,16 +356,7 @@ func main() {
 var goSDKSkips = map[string]string{
 	"Mixed-case host and explicit default port stay on the mocked origin": "Go runner dials configOverrides.baseUrl directly (its httptest mock has its own origin); origin-interception normalization applies to the respx/WebMock/MSW/MockEngine runners",
 	"Bracketed IPv6 loopback origin stays on the mocked origin":           "Go runner dials configOverrides.baseUrl directly (its httptest mock has its own origin); origin-interception normalization applies to the respx/WebMock/MSW/MockEngine runners",
-	// Go's Edit composites PUT the whole writable state (spec/zero-skip-roster.yml).
-	"edit-sparse: a to-do edit sends only the fields the block assigned":          editSendsFullState,
-	"edit-noop: a callback that assigns nothing sends no PUT":                     editSendsFullState,
-	"edit-sparse: a todolist edit sends only the fields the block assigned":       editSendsFullState,
-	"edit-sparse: a document edit sends only the fields the block assigned":       editSendsFullState,
-	"edit-sparse: a schedule entry edit sends only the fields the block assigned": editSendsFullState,
 }
-
-// editSendsFullState is the roster's reason for the five edit-sparse/edit-noop skips.
-const editSendsFullState = "Edit hands its callback a struct with exported fields, which can't record which ones it assigned, so it PUTs the whole writable state; tracking assignment would change the type (SPEC 5, Edit)."
 
 func loadTests(filename string) ([]TestCase, error) {
 	f, err := os.Open(filename)
@@ -1882,29 +1873,27 @@ func executeOperation(ctx context.Context, account *basecamp.AccountClient, tc T
 
 	case "EditScheduleEntry":
 		// Synthetic scenario key (not a wire operation): drives the SDK's edit
-		// closure, assigning each fixture requestBody key onto the same-named
-		// member (data-driven mutation). Absence stays absence, so an untouched
-		// plain field is resent with its fetched value and an untouched
-		// addressed-only field never reaches the wire. Those go through setters
-		// because assignment — not value — is what marks them dirty: assigning
-		// exactly what the GET returned still sends them.
+		// closure, setting each fixture requestBody key through the same-named
+		// setter (data-driven mutation). Absence stays absence, so an untouched
+		// field never reaches the wire. Setting — not value — is what marks a
+		// field for the wire: setting exactly what the GET returned still sends it.
 		entryID := getInt64Param(tc.PathParams, "entryId")
 		w := scheduleEntryWriteFrom(tc.RequestBody)
 		_, err := account.Schedules().EditEntry(ctx, entryID, func(f *basecamp.ScheduleEntryFields) error {
 			if w.summary != nil {
-				f.Summary = *w.summary
+				f.SetSummary(*w.summary)
 			}
 			if w.startsAt != nil {
-				f.StartsAt = *w.startsAt
+				f.SetStartsAt(*w.startsAt)
 			}
 			if w.endsAt != nil {
-				f.EndsAt = *w.endsAt
+				f.SetEndsAt(*w.endsAt)
 			}
 			if w.description != nil {
-				f.Description = *w.description
+				f.SetDescription(*w.description)
 			}
 			if w.allDay != nil {
-				f.AllDay = *w.allDay
+				f.SetAllDay(*w.allDay)
 			}
 			if w.participantIDs != nil {
 				f.SetParticipantIDs(*w.participantIDs)
@@ -1947,31 +1936,31 @@ func executeOperation(ctx context.Context, account *basecamp.AccountClient, tc T
 
 	case "EditTodo":
 		// Synthetic scenario key (not a wire operation): drives the SDK's
-		// edit closure, assigning each fixture requestBody key onto the
-		// corresponding TodoFields member (data-driven mutation).
+		// edit closure, setting each fixture requestBody key through the
+		// corresponding TodoFields setter (data-driven mutation).
 		todoID := getInt64Param(tc.PathParams, "todoId")
 		repetition, err := todoRepetitionParam(tc.RequestBody)
 		if err != nil {
 			return operationResult{err: err}
 		}
-		_, err = account.Todos().Edit(ctx, todoID, func(f *basecamp.TodoFields) error {
+		todo, err := account.Todos().Edit(ctx, todoID, func(f *basecamp.TodoFields) error {
 			if _, ok := tc.RequestBody["content"]; ok {
-				f.Content = getStringParam(tc.RequestBody, "content")
+				f.SetContent(getStringParam(tc.RequestBody, "content"))
 			}
 			if _, ok := tc.RequestBody["description"]; ok {
-				f.Description = getStringParam(tc.RequestBody, "description")
+				f.SetDescription(getStringParam(tc.RequestBody, "description"))
 			}
 			if ids, ok := getInt64SliceParam(tc.RequestBody, "assignee_ids"); ok {
-				f.AssigneeIDs = ids
+				f.SetAssigneeIDs(ids)
 			}
 			if ids, ok := getInt64SliceParam(tc.RequestBody, "completion_subscriber_ids"); ok {
-				f.CompletionSubscriberIDs = ids
+				f.SetCompletionSubscriberIDs(ids)
 			}
 			if _, ok := tc.RequestBody["due_on"]; ok {
-				f.DueOn = getStringParam(tc.RequestBody, "due_on")
+				f.SetDueOn(getStringParam(tc.RequestBody, "due_on"))
 			}
 			if _, ok := tc.RequestBody["starts_on"]; ok {
-				f.StartsOn = getStringParam(tc.RequestBody, "starts_on")
+				f.SetStartsOn(getStringParam(tc.RequestBody, "starts_on"))
 			}
 			if _, ok := tc.RequestBody["notify"]; ok {
 				f.Notify = getBoolParam(tc.RequestBody, "notify")
@@ -1981,14 +1970,16 @@ func executeOperation(ctx context.Context, account *basecamp.AccountClient, tc T
 			}
 			return nil
 		})
-		return operationResult{err: err}
+		return operationResult{err: err, result: todo}
 
 	case "EditTodoInPlace":
-		// Appends each fixture id to the seeded assignee list in place, never
-		// assigning a new one.
+		// Appends each fixture id to the seeded assignee list. Go has no
+		// in-place append (a getter hands back a copy, and append can't grow
+		// the caller's slice), so this is the nearest equivalent: the list as
+		// read plus the ids, through the setter.
 		ids, _ := getInt64SliceParam(tc.RequestBody, "assignee_ids")
 		_, err := account.Todos().Edit(ctx, getInt64Param(tc.PathParams, "todoId"), func(f *basecamp.TodoFields) error {
-			f.AssigneeIDs = append(f.AssigneeIDs, ids...)
+			f.SetAssigneeIDs(append(f.AssigneeIDs(), ids...))
 			return nil
 		})
 		return operationResult{err: err}
@@ -2032,16 +2023,16 @@ func executeOperation(ctx context.Context, account *basecamp.AccountClient, tc T
 
 	case "EditTodolist":
 		// Synthetic scenario key (not a wire operation): drives the SDK's
-		// edit closure, assigning each fixture requestBody key onto the
-		// corresponding TodolistFields member (data-driven mutation). Absence
-		// stays absence, so an untouched field keeps its fetched value.
+		// edit closure, setting each fixture requestBody key through the
+		// corresponding TodolistFields setter (data-driven mutation). Absence
+		// stays absence, so an untouched field stays off the wire.
 		todolistID := getInt64Param(tc.PathParams, "id")
 		_, err := account.Todolists().Edit(ctx, todolistID, func(f *basecamp.TodolistFields) error {
 			if _, ok := tc.RequestBody["name"]; ok {
-				f.Name = getStringParam(tc.RequestBody, "name")
+				f.SetName(getStringParam(tc.RequestBody, "name"))
 			}
 			if _, ok := tc.RequestBody["description"]; ok {
-				f.Description = getStringParam(tc.RequestBody, "description")
+				f.SetDescription(getStringParam(tc.RequestBody, "description"))
 			}
 			if _, ok := tc.RequestBody["track_todolist"]; ok {
 				f.TrackTodolist = getOptBoolParam(tc.RequestBody, "track_todolist")
@@ -2112,16 +2103,16 @@ func executeOperation(ctx context.Context, account *basecamp.AccountClient, tc T
 
 	case "EditDocument":
 		// Synthetic scenario key (not a wire operation): drives the SDK's
-		// edit closure, assigning each fixture requestBody key onto the
-		// corresponding DocumentFields member (data-driven mutation). Absence
-		// stays absence, so an untouched field keeps its fetched value.
+		// edit closure, setting each fixture requestBody key through the
+		// corresponding DocumentFields setter (data-driven mutation). Absence
+		// stays absence, so an untouched field stays off the wire.
 		documentID := getInt64Param(tc.PathParams, "documentId")
 		_, err := account.Documents().Edit(ctx, documentID, func(f *basecamp.DocumentFields) error {
 			if _, ok := tc.RequestBody["title"]; ok {
-				f.Title = getStringParam(tc.RequestBody, "title")
+				f.SetTitle(getStringParam(tc.RequestBody, "title"))
 			}
 			if _, ok := tc.RequestBody["content"]; ok {
-				f.Content = getStringParam(tc.RequestBody, "content")
+				f.SetContent(getStringParam(tc.RequestBody, "content"))
 			}
 			return nil
 		})

@@ -6,8 +6,8 @@
 
 mod composites_support;
 
-use basecamp_sdk::models::UpdateTodolistOrGroupRequestContent;
-use basecamp_sdk::services::todolists::UpdateTodolistRequest;
+use basecamp_sdk::models::{Todolist, UpdateTodolistOrGroupRequestContent};
+use basecamp_sdk::services::todolists::{TodolistFields, UpdateTodolistRequest};
 use composites_support::{run, sent_bodies};
 
 const FIXTURE: &str = "todolists_write";
@@ -55,28 +55,92 @@ async fn update_sends_exactly_the_fields_set() {
     }
 }
 
-/// Not a fixture case, and the reason the Rust runner skips `edit-sparse`: `edit` hands
-/// its closure public fields, which can't record assignment, so it PUTs the name back too.
-#[tokio::test]
-async fn edit_puts_the_whole_writable_state_back() {
-    let (outcome, bodies) = sent_bodies(
-        FIXTURE,
-        "edit-sparse: a todolist edit sends only the fields the block assigned",
-        |account| async move {
-            account
-                .todolists()
-                .edit(2, |list| {
-                    list.description = String::new();
-                    Ok(())
-                })
-                .await
-        },
-    )
+const EDIT_SPARSE: &str = "edit-sparse: a todolist edit sends only the fields the block assigned";
+
+/// Runs `edit` with `mutate` against the `edit-sparse` case's read and hands back every
+/// request body: `Null` for the GET, then the PUT's body when there was one.
+async fn edit_bodies<F>(mutate: F) -> (Todolist, Vec<serde_json::Value>)
+where
+    F: FnOnce(&mut TodolistFields) -> Result<(), basecamp_sdk::Error> + Send + 'static,
+{
+    let (outcome, bodies) = sent_bodies(FIXTURE, EDIT_SPARSE, |account| async move {
+        account.todolists().edit(2, mutate).await
+    })
     .await;
-    outcome.expect("edited");
-    let put = bodies.last().expect("a PUT");
-    assert_eq!(put["description"], "");
-    assert!(put.get("name").is_some());
+    (outcome.expect("edited"), bodies)
+}
+
+/// Not a fixture case: the PUT carries exactly the fields the closure set, a `""` clear
+/// as given, and a name set to the value it read is still sent.
+#[tokio::test]
+async fn edit_sends_exactly_the_fields_the_closure_set() {
+    let (_, bodies) = edit_bodies(|list| {
+        list.set_description("");
+        Ok(())
+    })
+    .await;
+    assert_eq!(
+        bodies,
+        vec![
+            serde_json::Value::Null,
+            serde_json::json!({"description": ""})
+        ]
+    );
+
+    let (_, bodies) = edit_bodies(|list| {
+        let name = list.name().to_string();
+        list.set_name(name);
+        Ok(())
+    })
+    .await;
+    assert_eq!(
+        bodies,
+        vec![
+            serde_json::Value::Null,
+            serde_json::json!({"name": "Hardware"})
+        ]
+    );
+}
+
+/// Not a fixture case: a closure that sets nothing sends no PUT and returns the read.
+#[tokio::test]
+async fn edit_sends_no_put_for_a_closure_that_sets_nothing() {
+    let (list, bodies) = edit_bodies(|_| Ok(())).await;
+    assert_eq!(bodies, vec![serde_json::Value::Null]);
+    assert_eq!(list.name, "Hardware");
+}
+
+/// Not a fixture case: `track_todolist` set alone goes out beside the name as read,
+/// because Basecamp 400s a body carrying only it; set beside a field, it goes out with
+/// that field alone.
+#[tokio::test]
+async fn edit_sends_track_todolist_beside_the_name_as_read_or_the_field_set() {
+    let (_, bodies) = edit_bodies(|list| {
+        list.track_todolist = Some(true);
+        Ok(())
+    })
+    .await;
+    assert_eq!(
+        bodies,
+        vec![
+            serde_json::Value::Null,
+            serde_json::json!({"name": "Hardware", "track_todolist": true}),
+        ]
+    );
+
+    let (_, bodies) = edit_bodies(|list| {
+        list.track_todolist = Some(false);
+        list.set_description("<p>Tracked</p>");
+        Ok(())
+    })
+    .await;
+    assert_eq!(
+        bodies,
+        vec![
+            serde_json::Value::Null,
+            serde_json::json!({"description": "<p>Tracked</p>", "track_todolist": false}),
+        ]
+    );
 }
 
 #[tokio::test]
@@ -88,7 +152,7 @@ async fn edit_clear_clearing_the_description_leaves_the_name_intact() {
             account
                 .todolists()
                 .edit(2, |list| {
-                    list.description = String::new();
+                    list.set_description("");
                     Ok(())
                 })
                 .await

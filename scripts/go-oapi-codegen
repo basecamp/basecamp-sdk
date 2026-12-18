@@ -5,11 +5,36 @@
 # anyOf [known values, string], and oapi-codegen would make that a union type;
 # the Go SDK keeps its string-typed enum with known-value constants.
 #
+# It also marks the request schema of every operation whose
+# x-basecamp-write-semantics declares explicitClears with
+# x-go-partial-type: <Op>PartialRequestContent. go/templates/typedef.tmpl emits
+# that type beside the request type, every member optional: the body the
+# SDK's partial update sends, the Go counterpart of the partial sibling the
+# other six generators derive from the same declaration (SPEC.md §18, Explicit
+# Clears). Marking the request type, not adding a schema, keeps oapi-codegen's
+# pruning as it is: an added schema no operation references would be pruned.
+#
 # Run from go/ (the config's template paths are relative to it).
 # Usage: ../scripts/go-oapi-codegen <config.yaml> <openapi.json>
 set -euo pipefail
 [[ $# -eq 2 ]] || { echo "usage: $0 <config.yaml> <openapi.json>" >&2; exit 2; }
 work="$(mktemp -d)"
 trap 'rm -rf "${work:?}"' EXIT
-"$(dirname "${BASH_SOURCE[0]}")/collapse-open-enums" "$2" "$work/openapi.json"
+"$(dirname "${BASH_SOURCE[0]}")/collapse-open-enums" "$2" "$work/collapsed.json"
+# EDITING NOTE: no apostrophes inside the single-quoted jq program.
+jq '
+  [ .paths[][]
+    | objects
+    | select((.["x-basecamp-write-semantics"].explicitClears // []) | length > 0)
+    | { op: .operationId,
+        ref: (.requestBody.content["application/json"].schema["$ref"]
+              // error("\(.operationId): explicitClears on an operation with no JSON request schema")) }
+  ] as $partials
+  | reduce $partials[] as $p (.;
+      ($p.ref | ltrimstr("#/components/schemas/")) as $name
+      | if .components.schemas[$name] == null then error("\($p.op): request schema \($name) not found")
+        elif .components.schemas[$name]["x-go-partial-type"] != null then error("\($p.op): request schema \($name) is shared with another explicit-clears operation")
+        else .components.schemas[$name]["x-go-partial-type"] = ($p.op + "PartialRequestContent")
+        end)
+' "$work/collapsed.json" > "$work/openapi.json"
 go tool oapi-codegen -config "$1" "$work/openapi.json"

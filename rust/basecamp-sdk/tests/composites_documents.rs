@@ -6,9 +6,9 @@
 
 mod composites_support;
 
-use basecamp_sdk::models::ReplaceDocumentRequestContent;
-use basecamp_sdk::services::documents::UpdateDocumentRequest;
-use basecamp_sdk::{Client, Config, ErrorCode};
+use basecamp_sdk::models::{Document, ReplaceDocumentRequestContent};
+use basecamp_sdk::services::documents::{DocumentFields, UpdateDocumentRequest};
+use basecamp_sdk::{Client, Config};
 use composites_support::{run, sent_bodies};
 use wiremock::matchers::method;
 use wiremock::{Mock, MockServer, ResponseTemplate};
@@ -65,29 +65,56 @@ async fn update_sends_exactly_the_fields_set() {
     }
 }
 
-/// Not a fixture case, and the reason the Rust runner skips `edit-sparse`: `edit` hands
-/// its closure public fields, which can't record assignment, so it PUTs both back.
-#[tokio::test]
-async fn edit_puts_the_whole_writable_state_back() {
-    let (outcome, bodies) = sent_bodies(
-        FIXTURE,
-        "edit-sparse: a document edit sends only the fields the block assigned",
-        |account| async move {
-            account
-                .documents()
-                .edit(456, |document| {
-                    document.content = String::new();
-                    Ok(())
-                })
-                .await
-        },
-    )
+const EDIT_SPARSE: &str = "edit-sparse: a document edit sends only the fields the block assigned";
+
+/// Runs `edit` with `mutate` against the `edit-sparse` case's read and hands back every
+/// request body: `Null` for the GET, then the PUT's body when there was one.
+async fn edit_bodies<F>(mutate: F) -> (Document, Vec<serde_json::Value>)
+where
+    F: FnOnce(&mut DocumentFields) -> Result<(), basecamp_sdk::Error> + Send + 'static,
+{
+    let (outcome, bodies) = sent_bodies(FIXTURE, EDIT_SPARSE, |account| async move {
+        account.documents().edit(456, mutate).await
+    })
     .await;
-    outcome.expect("edited");
+    (outcome.expect("edited"), bodies)
+}
+
+/// Not a fixture case: the PUT carries exactly the fields the closure set, a `""` clear
+/// as given, and a title set to the value it read is still sent.
+#[tokio::test]
+async fn edit_sends_exactly_the_fields_the_closure_set() {
+    let (_, bodies) = edit_bodies(|document| {
+        document.set_content("");
+        Ok(())
+    })
+    .await;
     assert_eq!(
-        bodies.last().expect("a PUT"),
-        &serde_json::json!({"title": "Project Overview", "content": ""})
+        bodies,
+        vec![serde_json::Value::Null, serde_json::json!({"content": ""})]
     );
+
+    let (_, bodies) = edit_bodies(|document| {
+        let title = document.title().to_string();
+        document.set_title(title);
+        Ok(())
+    })
+    .await;
+    assert_eq!(
+        bodies,
+        vec![
+            serde_json::Value::Null,
+            serde_json::json!({"title": "Project Overview"}),
+        ]
+    );
+}
+
+/// Not a fixture case: a closure that sets nothing sends no PUT and returns the read.
+#[tokio::test]
+async fn edit_sends_no_put_for_a_closure_that_sets_nothing() {
+    let (document, bodies) = edit_bodies(|_| Ok(())).await;
+    assert_eq!(bodies, vec![serde_json::Value::Null]);
+    assert_eq!(document.title, "Project Overview");
 }
 
 #[tokio::test]
@@ -99,7 +126,7 @@ async fn edit_clear_setting_content_empty_clears_it_while_the_title_is_preserved
             account
                 .documents()
                 .edit(456, |document| {
-                    document.content = String::new();
+                    document.set_content("");
                     Ok(())
                 })
                 .await
@@ -175,18 +202,23 @@ async fn replace_sends_a_set_empty_member_as_written() {
     );
 }
 
-/// Not a fixture case: SPEC §5 says an absent `title` in a 2xx read is a malformed
-/// response, never coalesced to `""`. `edit` writes the read back, so it must stop
-/// before the PUT.
+/// Not a fixture case: `edit` writes nothing it read, so a read with a blank `title` (an
+/// absent one fails to decode) is no longer refused: the PUT carries only the content the
+/// closure set, and the title Basecamp holds is left alone.
 #[tokio::test]
-async fn edit_refuses_a_read_back_without_a_title() {
+async fn edit_sends_only_what_it_set_over_a_read_with_a_blank_title() {
     let server = MockServer::start().await;
+    let document = fixture_body("documents_write", "edit-clear");
     Mock::given(method("GET"))
         .respond_with(ResponseTemplate::new(200).set_body_json({
-            let mut document = fixture_body("documents_write", "edit-clear");
-            document.as_object_mut().expect("object").remove("title");
+            let mut document = document.clone();
+            document["title"] = serde_json::json!("");
             document
         }))
+        .mount(&server)
+        .await;
+    Mock::given(method("PUT"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(&document))
         .mount(&server)
         .await;
     let account = Client::builder(Config::default().with_base_url(server.uri()))
@@ -194,19 +226,21 @@ async fn edit_refuses_a_read_back_without_a_title() {
         .build()
         .expect("client")
         .for_account("999");
-    let error = account
+    account
         .documents()
         .edit(456, |document| {
-            document.content = "<div>New</div>".to_string();
+            document.set_content("<div>New</div>");
             Ok(())
         })
         .await
-        .expect_err("refused");
-    assert_eq!(error.code(), ErrorCode::ApiError);
-    assert_eq!(error.http_status(), None);
-    assert!(error.message().contains("title"));
+        .expect("edited");
     let requests = server.received_requests().await.unwrap_or_default();
-    assert_eq!(requests.len(), 1);
+    assert_eq!(requests.len(), 2);
+    assert_eq!(requests[1].method.as_str(), "PUT");
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(&requests[1].body).expect("JSON body"),
+        serde_json::json!({"content": "<div>New</div>"})
+    );
 }
 
 fn fixture_body(file: &str, case: &str) -> serde_json::Value {

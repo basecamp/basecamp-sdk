@@ -145,7 +145,7 @@ fn a_person_type_without_the_flexible_id_stays_strict() {
     assert!(serde_json::from_value::<UpcomingScheduleEntry>(entry).is_err());
 }
 
-/// Through `edit`, which writes the read back: the reference sends `0` for both shapes.
+/// Through `edit`, setting each seeded id list back: the reference sends `0` for both shapes.
 #[tokio::test]
 async fn an_edit_writes_back_zero_for_an_absent_id_and_a_null_element() {
     let server = MockServer::start().await;
@@ -165,7 +165,12 @@ async fn an_edit_writes_back_zero_for_an_absent_id_and_a_null_element() {
     support::account(&server)
         .todos()
         .edit(456, |todo| {
-            todo.content = "x".into();
+            // Each list is seeded from the read and sent only when set, so set each back
+            // as seeded: the PUT then carries exactly what the read decoded to.
+            let assignee_ids = todo.assignee_ids().to_vec();
+            todo.set_assignee_ids(assignee_ids);
+            let completion_subscriber_ids = todo.completion_subscriber_ids().to_vec();
+            todo.set_completion_subscriber_ids(completion_subscriber_ids);
             Ok(())
         })
         .await

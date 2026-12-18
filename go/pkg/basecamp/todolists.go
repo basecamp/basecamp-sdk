@@ -184,112 +184,60 @@ type ReplaceTodolistRequest struct {
 	TrackTodolist *bool `json:"track_todolist,omitempty"`
 }
 
-// TodolistFields holds a todolist's full writable state for
-// TodolistsService.Edit. Edit PUTs the whole struct back, so clearing a field
-// means setting it empty ("") — there is no third state. The list's writable state is exactly
-// {name, description}; TrackTodolist is an instruction, not state.
+// TodolistFields is a todolist's writable state, handed to the
+// TodolistsService.Edit callback. Name and Description are read through their
+// getters, seeded from the GET, and written through their setters. Edit sends
+// exactly the fields fn set (SPEC.md §5, Partial Updates): a setter call is a
+// write even when it sets the value the getter returned, and a field fn never
+// set is left off the wire, so Basecamp keeps it.
 type TodolistFields struct {
-	// Name is the todolist name (required; the server rejects an empty one).
-	Name string
-	// Description is a description (can include HTML). "" clears it.
-	Description string
-	// TrackTodolist is write-only: it is nil on entry to Edit, because no response
-	// says whether a list is tracked. Set it to plot the list on the project's hill
-	// chart (true) or take it off (false); nil isn't sent, and changes nothing.
+	name           string
+	description    string
+	nameSet        bool
+	descriptionSet bool
+
+	// TrackTodolist is write-only: it is nil on entry to Edit, because no
+	// response says whether a list is tracked. Set it to plot the list on the
+	// project's hill chart (true) or take it off (false); nil isn't sent, and
+	// changes nothing. Set on its own, it goes out beside the name as read,
+	// because Basecamp refuses a body carrying only track_todolist.
 	TrackTodolist *bool
 }
 
-// fieldsFromTodolist derives the full writable state from a fetched todolist.
-//
-// Classification is by origin, not by value. The same empty name is a caller
-// error when the caller set it and a malformed response when it came off the
-// wire, so each provenance is checked where it is unambiguous: here for the
-// response, fullBody for the caller. Name is presence-validated server-side, so
-// a todolist that comes back without one is malformed — not an empty value to
-// preserve, and emphatically not something for Edit to write back over the
-// real name.
-//
-// body is the raw GET payload the decoded todolist came from, and it is a
-// parameter rather than an afterthought so that no caller can lift writable
-// state without it: the description guard below is unimplementable from the
-// struct alone. See requireDescription.
-func fieldsFromTodolist(tl *Todolist, body []byte) (*TodolistFields, error) {
-	if tl.Name == "" {
-		// Structured, and statusless by SPEC §6: the transport succeeded, so no
-		// HTTP status describes this, and re-requesting cannot repair a
-		// malformed body. A bare wrapped error would give callers nothing to
-		// branch on and would not carry the hint.
-		return nil, &Error{
-			Code:    CodeAPI,
-			Message: fmt.Sprintf("todolist %d came back with an empty name", tl.ID),
-			Hint:    "The name is presence-validated server-side, so this is a malformed response, not a value to preserve. Use Replace to write the record deliberately.",
-		}
-	}
-	if err := requireDescription(body, tl.ID); err != nil {
-		return nil, err
-	}
-	return &TodolistFields{
-		Name:        tl.Name,
-		Description: tl.Description,
-	}, nil
+// Name returns the todolist name as read, or as last set.
+func (f *TodolistFields) Name() string { return f.name }
+
+// SetName sets the todolist name and marks it for the wire. The server
+// presence-validates it, so an empty one is a 422.
+func (f *TodolistFields) SetName(name string) { f.name, f.nameSet = name, true }
+
+// Description returns the description (HTML) as read, or as last set.
+func (f *TodolistFields) Description() string { return f.description }
+
+// SetDescription sets the description (HTML) and marks it for the wire. ""
+// clears it.
+func (f *TodolistFields) SetDescription(description string) {
+	f.description, f.descriptionSet = description, true
 }
 
-// requireDescription refuses a response whose description key is absent or
-// null, before Edit reads a "" that was never there and writes it back.
-//
-// Presence and non-emptiness are two different claims. Since #544 description
-// is @required and never null — BC3's format_api_content funnels a blank rich
-// text through call_pipeline, which returns "" rather than nil — so an absent
-// key and an explicit null are both malformed, while a present "" is the
-// ordinary state of a description-less list and must round-trip untouched.
-//
-// Go cannot make that distinction from the decoded value. generated.Todolist
-// carries Description as a plain string, so absent, null and a real "" all
-// unmarshal to "" and are indistinguishable at that layer — Swift's Codable
-// and kotlinx.serialization reject the missing member during decoding, and
-// encoding/json does not. The distinction survives only in the raw response
-// bytes, which the GET already has in hand (GetTodolistOrGroupResponse.Body)
-// and threads through fieldsFromTodolist. This second decode is therefore not
-// a redundant one: it reads presence, which the first decode discarded.
-//
-// The failure is api_error and statusless for the same reason the empty-name
-// one is: the transport succeeded and nothing the caller passed is at fault.
-func requireDescription(body []byte, id int64) error {
-	malformed := func(what string) error {
-		return &Error{
-			Code:    CodeAPI,
-			Message: fmt.Sprintf("todolist %d came back %s", id, what),
-			Hint:    "The description is required and never null on the wire, so this is a malformed response, not an empty value to preserve. Edit PUTs the full writable state back, so reading it as empty would erase the real description. Use Replace to write the record deliberately.",
-		}
+// partialBody renders the fields fn set, and TrackTodolist when set. It
+// returns nil when there is nothing to write: no field set and no
+// TrackTodolist. A TrackTodolist set alone goes out beside the name as read,
+// the one field Edit sends that fn did not set: Basecamp answers a body
+// carrying only track_todolist with a 400, and the name as read changes
+// nothing stored.
+func (f *TodolistFields) partialBody() *generated.UpdateTodolistOrGroupPartialRequestContent {
+	if !f.nameSet && !f.descriptionSet && f.TrackTodolist == nil {
+		return nil
 	}
-
-	var fields map[string]json.RawMessage
-	if err := json.Unmarshal(body, &fields); err != nil {
-		return malformed("with a body that is not a JSON object")
+	body := &generated.UpdateTodolistOrGroupPartialRequestContent{TrackTodolist: f.TrackTodolist}
+	if f.nameSet || !f.descriptionSet {
+		body.Name = &f.name
 	}
-	raw, ok := fields["description"]
-	if !ok {
-		return malformed("without a description")
+	if f.descriptionSet {
+		body.Description = &f.description
 	}
-	if bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
-		return malformed("with a null description")
-	}
-	return nil
-}
-
-// fullBody serializes the complete writable state for the replace transport:
-// name and description are always sent (the empty description included, so
-// clears survive the PUT — "" is how a clear is expressed, never JSON null).
-// TrackTodolist goes out only when the caller set it.
-func (f *TodolistFields) fullBody() (generated.UpdateTodolistOrGroupJSONRequestBody, error) {
-	if f.Name == "" {
-		return generated.UpdateTodolistOrGroupJSONRequestBody{}, ErrUsage("todolist name is required")
-	}
-	return generated.UpdateTodolistOrGroupJSONRequestBody{
-		Name:          f.Name,
-		Description:   &f.Description,
-		TrackTodolist: f.TrackTodolist,
-	}, nil
+	return body
 }
 
 // TodolistsService handles todolist operations.
@@ -459,22 +407,12 @@ func (s *TodolistsService) GetWithOptions(ctx context.Context, todolistID int64,
 		expanded := true
 		params = &generated.GetTodolistOrGroupParams{Expanded: &expanded}
 	}
-	todolist, _, err := s.getWithBody(ctx, todolistID, params)
-	return todolist, err
+	return s.get(ctx, todolistID, params)
 }
 
-// getWithBody is Get, plus the raw response payload the todolist decoded from.
-//
-// Edit needs both: the decoded struct for the values and the bytes for what
-// the struct cannot express. Since #544 generated.Todolist declares
-// Description as a plain string, so an absent key, an explicit null and a real
-// "" all arrive as "" — see requireDescription. Get itself drops the bytes,
-// keeping the public read surface unchanged; nothing else about the request
-// differs, so hooks observe one Todolists.Get either way.
-//
-// Edit passes nil params: it reads the list unexpanded, the same
-// representation it writes back.
-func (s *TodolistsService) getWithBody(ctx context.Context, todolistID int64, params *generated.GetTodolistOrGroupParams) (result *Todolist, body []byte, err error) {
+// get is the one call site of the GetTodolistOrGroup wire operation under
+// the Todolists.Get hook identity.
+func (s *TodolistsService) get(ctx context.Context, todolistID int64, params *generated.GetTodolistOrGroupParams) (result *Todolist, err error) {
 	op := OperationInfo{
 		Service: "Todolists", Operation: "Get",
 		ResourceType: "todolist", IsMutation: false,
@@ -491,23 +429,21 @@ func (s *TodolistsService) getWithBody(ctx context.Context, todolistID int64, pa
 
 	resp, err := s.client.parent.gen.GetTodolistOrGroupWithResponse(ctx, s.client.accountID, todolistID, params)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	if err = checkResponse(resp.HTTPResponse, resp.Body); err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	if resp.JSON200 == nil {
 		err = fmt.Errorf("unexpected empty response")
-		return nil, nil, err
+		return nil, err
 	}
 
-	// One flat shape (#544): GetTodolistOrGroupResponseContent is generated.Todolist
-	// itself, so the generated parser's decode is the decode — the bytes returned
-	// alongside it are not a second decode of the values but the only remaining
-	// record of which keys the server actually sent. A group answers here too and
-	// lands in the same struct.
+	// One flat shape (#544): GetTodolistOrGroupResponseContent is
+	// generated.Todolist itself, so a group answers here too and lands in the
+	// same struct.
 	todolist := todolistFromGenerated(*resp.JSON200)
-	return &todolist, resp.Body, nil
+	return &todolist, nil
 }
 
 // Create creates a new todolist in a todoset.
@@ -572,21 +508,14 @@ func (s *TodolistsService) Update(ctx context.Context, todolistID int64, req *Up
 		if req == nil {
 			return nil, ErrUsage("update request is required")
 		}
-		// A marshaled map through the *WithBody variant (the SPEC §18 rule 1
-		// carve-out, see marshalBody): the generated request type always sends
-		// its required name, which an update that leaves the name unset must not
-		// send.
-		body := map[string]any{}
+		body := generated.UpdateTodolistOrGroupPartialRequestContent{TrackTodolist: req.TrackTodolist}
 		if req.Name != "" {
-			body["name"] = req.Name
+			body.Name = &req.Name
 		}
 		if req.Description != "" {
-			body["description"] = req.Description
+			body.Description = &req.Description
 		}
-		if req.TrackTodolist != nil {
-			body["track_todolist"] = *req.TrackTodolist
-		}
-		return marshalBody(body)
+		return marshalJSON(body)
 	})
 	if err != nil {
 		return nil, err
@@ -596,37 +525,43 @@ func (s *TodolistsService) Update(ctx context.Context, todolistID int64, req *Up
 }
 
 // Edit applies a closure to a todolist: it GETs the current todolist, hands
-// fn the full writable state, and PUTs all of it back. Go cannot tell which
-// fields fn assigned, so Edit sends them all, not only the ones fn changed.
-// Clearing a field means setting it empty (""); an untouched field is sent
-// with the value it was read with. If fn returns an error, the edit aborts and
-// nothing is written.
+// fn its writable state, and PUTs exactly the fields fn set (SPEC.md §5,
+// Partial Updates). A field fn set is sent even when it set the value it read;
+// a field it never set is left out, and Basecamp keeps it, so a rename someone
+// else makes between the GET and the PUT stands. If fn sets nothing, Edit
+// sends no PUT and returns the todolist it read. If fn returns an error, the
+// edit aborts and nothing is written.
 //
-// Hooks observe the two wire operations (Todolists.Get then
-// Todolists.Replace), not a synthetic composite.
-//
-// Edit writes back what it read, so a change someone else makes between the
-// GET and the PUT is overwritten. Use Update to send only the fields you set.
+// Hooks observe the wire operations (Todolists.Get, then Todolists.Replace
+// when something is sent), not a synthetic composite.
 // Returns the updated todolist.
 func (s *TodolistsService) Edit(ctx context.Context, todolistID int64, fn func(*TodolistFields) error) (*Todolist, error) {
 	if fn == nil {
 		return nil, ErrUsage("edit function is required")
 	}
 
-	current, body, err := s.getWithBody(mergeReadContext(ctx), todolistID, nil)
+	current, err := s.get(mergeReadContext(ctx), todolistID, nil)
 	if err != nil {
 		return nil, err
 	}
 
-	fields, err := fieldsFromTodolist(current, body)
-	if err != nil {
-		return nil, err
-	}
+	fields := &TodolistFields{name: current.Name, description: current.Description}
 	if err := fn(fields); err != nil {
 		return nil, err
 	}
+	body := fields.partialBody()
+	if body == nil {
+		return current, nil
+	}
 
-	return s.replaceTodolist(ctx, todolistID, fields.fullBody)
+	gtl, err := putTodolistOrGroup(ctx, s.client, todolistReplaceOp(todolistID), todolistID, func() (io.Reader, error) {
+		return marshalJSON(body)
+	})
+	if err != nil {
+		return nil, err
+	}
+	todolist := todolistFromGenerated(gtl)
+	return &todolist, nil
 }
 
 // Replace sends the request as the todolist's new complete representation.
@@ -663,7 +598,7 @@ func todolistReplaceOp(todolistID int64) OperationInfo {
 }
 
 // replaceTodolist is the transport for the UpdateTodolistOrGroup wire
-// operation as Replace and Edit issue it. It pins the Todolists.Replace hook
+// operation as Replace issues it. It pins the Todolists.Replace hook
 // identity and projects the todolist shape; the explicit description clear,
 // the envelope and the one generated-client call site live in
 // replaceTodolistOrGroup and putTodolistOrGroup.
@@ -679,7 +614,7 @@ func (s *TodolistsService) replaceTodolist(ctx context.Context, todolistID int64
 
 // replaceTodolistOrGroup writes a full replace through the polymorphic
 // UpdateTodolistOrGroup wire operation (PUT /{accountId}/todolists/{id}).
-// TodolistsService's Replace and Edit and TodolistGroupsService's Replace all
+// TodolistsService's Replace and TodolistGroupsService's Replace both
 // route through it: the endpoint accepts either shape, so only the hook
 // identity and the decoding differ.
 //
@@ -716,7 +651,7 @@ func replaceTodolistOrGroup(ctx context.Context, client *AccountClient, op Opera
 // UpdateTodolistOrGroup wire operation. It owns the hook envelope, and
 // buildBody runs inside that envelope so usage errors are observable to
 // hooks. buildBody renders the whole JSON body: replaceTodolistOrGroup's full
-// replace, or Update's fields-as-set.
+// replace, or Update's and Edit's fields-as-set.
 func putTodolistOrGroup(ctx context.Context, client *AccountClient, op OperationInfo, id int64, buildBody func() (io.Reader, error)) (gtl generated.Todolist, err error) {
 	if gater, ok := client.parent.hooks.(GatingHooks); ok {
 		if ctx, err = gater.OnOperationGate(ctx, op); err != nil {

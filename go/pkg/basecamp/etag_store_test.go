@@ -185,7 +185,7 @@ func TestETagStore_MergeReadRevalidatesThroughTheStore(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.etag.Store(`"v2"`)
-	if _, err := a.Todos().Edit(ctx, 7, func(f *TodoFields) error { f.Content = "new"; return nil }); err != nil {
+	if _, err := a.Todos().Edit(ctx, 7, func(f *TodoFields) error { f.SetContent("new"); return nil }); err != nil {
 		t.Fatal(err)
 	}
 	s.mu.Lock()
@@ -203,7 +203,7 @@ func TestETagStore_MergeReadRevalidatesThroughTheStore(t *testing.T) {
 
 	// A caller header on the composite: its read steps the store aside.
 	callerCtx := WithRequestOptions(ctx, RequestOptions{Header: http.Header{"Accept-Language": {"fr"}}})
-	if _, err := a.Todos().Edit(callerCtx, 7, func(f *TodoFields) error { f.Content = "newer"; return nil }); err != nil {
+	if _, err := a.Todos().Edit(callerCtx, 7, func(f *TodoFields) error { f.SetContent("newer"); return nil }); err != nil {
 		t.Fatal(err)
 	}
 	s.mu.Lock()

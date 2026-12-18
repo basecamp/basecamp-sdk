@@ -15,7 +15,7 @@ import (
 )
 
 // The documents write surface: Update (one PUT of exactly the set fields),
-// Edit (GET, then a PUT of the full writable state), and Replace (one PUT of
+// Edit (GET, then a PUT of the fields its callback set), and Replace (one PUT of
 // the full writable state, clearing what it leaves unset). The read surface
 // (Get/List/Create/Trash) and the Document type stay tested in vaults_test.go,
 // alongside the vault.
@@ -277,10 +277,10 @@ func TestDocumentsService_UpdateHooksObserveOneReplace(t *testing.T) {
 func editDocumentTo(req UpdateDocumentRequest) func(*DocumentFields) error {
 	return func(f *DocumentFields) error {
 		if req.Title != "" {
-			f.Title = req.Title
+			f.SetTitle(req.Title)
 		}
 		if req.Content != "" {
-			f.Content = req.Content
+			f.SetContent(req.Content)
 		}
 		return nil
 	}
@@ -291,13 +291,13 @@ func TestDocumentsService_Edit(t *testing.T) {
 	svc, reqs := testDocumentsCaptureServer(t, fixture, fixture, nil)
 
 	document, err := svc.Edit(context.Background(), 1069479300, func(f *DocumentFields) error {
-		if f.Title != "Project Overview" {
-			t.Errorf("expected Title from the GET, got %q", f.Title)
+		if f.Title() != "Project Overview" {
+			t.Errorf("expected Title from the GET, got %q", f.Title())
 		}
-		if f.Content != fixtureDocumentContent {
-			t.Errorf("expected Content from the GET, got %q", f.Content)
+		if f.Content() != fixtureDocumentContent {
+			t.Errorf("expected Content from the GET, got %q", f.Content())
 		}
-		f.Title = "🚨 " + f.Title
+		f.SetTitle("🚨 " + f.Title())
 		return nil
 	})
 	if err != nil {
@@ -310,13 +310,13 @@ func TestDocumentsService_Edit(t *testing.T) {
 	if len(*reqs) != 2 || (*reqs)[0].method != "GET" || (*reqs)[1].method != "PUT" {
 		t.Fatalf("expected GET then PUT, got %+v", *reqs)
 	}
-	// The full state goes back, not just the field the callback touched.
+	// Only the field the callback set goes back: Basecamp keeps the rest.
 	body := (*reqs)[1].body
 	if body["title"] != "🚨 Project Overview" {
 		t.Errorf("expected prefixed title, got %v", body["title"])
 	}
-	if body["content"] != fixtureDocumentContent {
-		t.Errorf("expected preserved content, got %v", body["content"])
+	if _, ok := body["content"]; ok || len(body) != 1 {
+		t.Errorf("expected the title alone, got %v", body)
 	}
 }
 
@@ -330,7 +330,7 @@ func TestDocumentsService_EditClearsContentPresentAndEmpty(t *testing.T) {
 	svc, reqs := testDocumentsCaptureServer(t, fixture, fixture, nil)
 
 	_, err := svc.Edit(context.Background(), 1069479300, func(f *DocumentFields) error {
-		f.Content = ""
+		f.SetContent("")
 		return nil
 	})
 	if err != nil {
@@ -348,9 +348,9 @@ func TestDocumentsService_EditClearsContentPresentAndEmpty(t *testing.T) {
 	if content == nil {
 		t.Error("expected content \"\", got JSON null")
 	}
-	// The untouched field still rides along in full.
-	if body["title"] != "Project Overview" {
-		t.Errorf("expected preserved title, got %v", body["title"])
+	// The untouched field stays off the wire.
+	if _, ok := body["title"]; ok {
+		t.Errorf("expected the untouched title left out, got %v", body["title"])
 	}
 }
 
@@ -362,7 +362,7 @@ func TestDocumentsService_EditClearsTitlePresentAndEmpty(t *testing.T) {
 	svc, reqs := testDocumentsCaptureServer(t, fixture, fixture, nil)
 
 	_, err := svc.Edit(context.Background(), 1069479300, func(f *DocumentFields) error {
-		f.Title = ""
+		f.SetTitle("")
 		return nil
 	})
 	if err != nil {
@@ -377,33 +377,55 @@ func TestDocumentsService_EditClearsTitlePresentAndEmpty(t *testing.T) {
 	if title != "" {
 		t.Errorf("expected title \"\", got %v", title)
 	}
-	if body["content"] != fixtureDocumentContent {
-		t.Errorf("expected preserved content, got %v", body["content"])
+	if _, ok := body["content"]; ok {
+		t.Errorf("expected the untouched content left out, got %v", body["content"])
 	}
 }
 
-// TestDocumentsService_EditCarriesAMissingFieldAsEmpty covers the GET that
-// omits a writable field: Go's typed decode leaves it the zero value, and the
-// full-replace body still states it rather than dropping the key.
-func TestDocumentsService_EditCarriesAMissingFieldAsEmpty(t *testing.T) {
+// TestDocumentsService_EditSendsASameValueAssignment: setting the value the
+// read returned is a write, sent, because the read can lag the server.
+func TestDocumentsService_EditSendsASameValueAssignment(t *testing.T) {
 	fixture := loadDocumentsFixture(t, "get.json")
-	getBody := patchDocumentFixture(t, fixture, map[string]any{"content": nil})
-	svc, reqs := testDocumentsCaptureServer(t, getBody, fixture, nil)
+	svc, reqs := testDocumentsCaptureServer(t, fixture, fixture, nil)
 
 	_, err := svc.Edit(context.Background(), 1069479300, func(f *DocumentFields) error {
-		if f.Content != "" {
-			t.Errorf("expected empty Content for a null field, got %q", f.Content)
+		f.SetTitle(f.Title())
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(*reqs) != 2 {
+		t.Fatalf("expected GET then PUT, got %+v", *reqs)
+	}
+	body := (*reqs)[1].body
+	if body["title"] != "Project Overview" || len(body) != 1 {
+		t.Errorf("expected the title as read, alone, got %v", body)
+	}
+}
+
+// TestDocumentsService_EditNoopSendsNothing: a callback that sets nothing
+// sends no PUT, and Edit returns the document it read. A read missing a field
+// is no reason to write it.
+func TestDocumentsService_EditNoopSendsNothing(t *testing.T) {
+	fixture := loadDocumentsFixture(t, "get.json")
+	getBody := patchDocumentFixture(t, fixture, map[string]any{"content": nil, "title": nil})
+	svc, reqs := testDocumentsCaptureServer(t, getBody, fixture, nil)
+
+	document, err := svc.Edit(context.Background(), 1069479300, func(f *DocumentFields) error {
+		if f.Content() != "" {
+			t.Errorf("expected empty Content for a null field, got %q", f.Content())
 		}
 		return nil
 	})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-
-	body := (*reqs)[len(*reqs)-1].body
-	content, ok := body["content"]
-	if !ok || content != "" {
-		t.Errorf("expected content \"\" present in the body, got %v (present=%v)", content, ok)
+	if len(*reqs) != 1 || (*reqs)[0].method != "GET" {
+		t.Fatalf("expected the GET alone, got %+v", *reqs)
+	}
+	if document == nil || document.ID != 1069479300 {
+		t.Errorf("expected the document read, got %+v", document)
 	}
 }
 
@@ -413,8 +435,8 @@ func TestDocumentsService_EditCallbackErrorAbortsWithoutPUT(t *testing.T) {
 
 	wantErr := errors.New("nope")
 	_, err := svc.Edit(context.Background(), 1069479300, func(f *DocumentFields) error {
-		f.Title = "should never be written"
-		f.Content = ""
+		f.SetTitle("should never be written")
+		f.SetContent("")
 		return wantErr
 	})
 	if !errors.Is(err, wantErr) {
@@ -450,7 +472,10 @@ func TestDocumentsService_EditHooksObserveGetAndReplace(t *testing.T) {
 	recorder := &recordingHooks{}
 	svc, _ := testDocumentsCaptureServer(t, fixture, fixture, recorder)
 
-	_, err := svc.Edit(context.Background(), 1069479300, func(f *DocumentFields) error { return nil })
+	_, err := svc.Edit(context.Background(), 1069479300, func(f *DocumentFields) error {
+		f.SetContent("<div>New body.</div>")
+		return nil
+	})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -570,80 +595,22 @@ func TestDocumentsService_ReplaceSendsBothFieldsWhenBothSet(t *testing.T) {
 	}
 }
 
-// Document.title is @required in the spec, and BC3 can never render it blank
-// (Document#title is super.presence || "Untitled"). encoding/json does not
-// enforce required-ness, though: an absent "title" decodes to the string zero
-// value, and the full-replace PUT would then send title:"" — blanking the real
-// title on a call that only touched Content. That is #576's defect in the one
-// shape a typed decoder does not catch, so the composite refuses it explicitly.
-//
-// The assertion that matters is the ORDERING: no PUT. A guard that fires after
-// the PUT has already lost the field.
-func TestDocumentsService_EditRefusesAMissingTitleBeforeWriting(t *testing.T) {
-	fixture := loadDocumentsFixture(t, "get.json")
-	for _, tc := range []struct {
-		name  string
-		patch map[string]any
-	}{
-		{"absent", map[string]any{"title": nil}},
-		{"empty", map[string]any{"title": ""}},
-		{"whitespace", map[string]any{"title": "   "}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			getBody := patchDocumentFixture(t, fixture, tc.patch)
-			svc, reqs := testDocumentsCaptureServer(t, getBody, fixture, nil)
-
-			_, err := svc.Edit(context.Background(), 1069479300, editDocumentTo(UpdateDocumentRequest{
-				Content: "<div>New body.</div>",
-			}))
-			if err == nil {
-				t.Fatal("expected the call to fail, but it succeeded")
-			}
-			var apiErr *Error
-			if !errors.As(err, &apiErr) {
-				t.Fatalf("expected *Error, got %T: %v", err, err)
-			}
-			// api_error, not usage: the value arrived in a successful API
-			// response, so nothing the caller passed is at fault.
-			if apiErr.Code != CodeAPI {
-				t.Errorf("expected code %q, got %q", CodeAPI, apiErr.Code)
-			}
-			if apiErr.HTTPStatus != 0 {
-				t.Errorf("expected a statusless error, got HTTP %d", apiErr.HTTPStatus)
-			}
-			if apiErr.Retryable {
-				t.Error("re-requesting cannot repair a malformed body")
-			}
-			for _, r := range *reqs {
-				if r.method == "PUT" {
-					t.Fatalf("expected no PUT before the guard fired, got %+v", r)
-				}
-			}
-		})
-	}
-}
-
-func TestDocumentsService_EditRefusesAMissingTitleBeforeTheCallbackRuns(t *testing.T) {
+// A read missing its title is no reason to write one: Edit sends only what the
+// callback set, so the real title is never blanked.
+func TestDocumentsService_EditLeavesAMissingTitleAlone(t *testing.T) {
 	fixture := loadDocumentsFixture(t, "get.json")
 	getBody := patchDocumentFixture(t, fixture, map[string]any{"title": nil})
 	svc, reqs := testDocumentsCaptureServer(t, getBody, fixture, nil)
 
-	called := false
-	_, err := svc.Edit(context.Background(), 1069479300, func(f *DocumentFields) error {
-		called = true
-		f.Content = "<div>New body.</div>"
-		return nil
-	})
-	if err == nil {
-		t.Fatal("expected the call to fail, but it succeeded")
+	_, err := svc.Edit(context.Background(), 1069479300, editDocumentTo(UpdateDocumentRequest{
+		Content: "<div>New body.</div>",
+	}))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
 	}
-	if called {
-		t.Error("the callback must not run on a malformed read")
-	}
-	for _, r := range *reqs {
-		if r.method == "PUT" {
-			t.Fatalf("expected no PUT before the guard fired, got %+v", r)
-		}
+	body := (*reqs)[len(*reqs)-1].body
+	if _, ok := body["title"]; ok {
+		t.Errorf("expected the title left off the wire, got %v", body)
 	}
 }
 

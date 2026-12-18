@@ -5,23 +5,25 @@
 //! is unchanged, and `""` clears it (a blank title reads back as "Untitled").
 //! [`DocumentsService::update`] is one PUT of exactly the fields its caller set, with no
 //! read before it. [`DocumentsService::edit`] reads the document, hands its closure the
-//! whole writable state, and PUTs all of it back through [`DocumentsService::replace`];
-//! its closure gets public fields, which can't record which ones it assigned.
+//! writable state behind setters that record assignment, and PUTs only the fields the
+//! closure set, through the same partial write; a closure that sets none sends no PUT.
 //! [`DocumentsService::replace`] writes the whole writable state: it sends an unset title
 //! or content as `""`.
 //!
 //! Subscribers are untouched: a body naming neither `subscriptions` nor `notify` keeps a
 //! drafted document's subscriber list.
 //!
-//! `edit` is not atomic: a concurrent write between its GET and its PUT is overwritten,
-//! last write wins, with a window of one round-trip. `update` has no such window.
+//! `edit` is not atomic: a concurrent write between its GET and its PUT to a field the
+//! closure set is overwritten, last write wins, with a window of one round-trip. A field
+//! the closure leaves alone is not sent, so a concurrent write to it survives. `update`
+//! has no such window.
 
 pub use crate::generated::services::documents::{DocumentsService, ListDocumentsParams};
 
 use serde::Serialize;
 
 use crate::error::Error;
-use crate::generated::types::{Document, ReplaceDocumentRequestContent};
+use crate::generated::types::Document;
 
 /// The fields a [`DocumentsService::update`] may set. A `None` member stays off the wire
 /// and Basecamp leaves it unchanged; a `Some` member is sent as given, so
@@ -34,43 +36,64 @@ pub struct UpdateDocumentRequest {
     pub content: Option<String>,
 }
 
-/// A document's full writable state, handed to the [`DocumentsService::edit`] closure.
-/// The whole value is PUT back, assigned or not, so clearing a field means setting it
-/// `""`.
+/// A document's writable state, handed to the [`DocumentsService::edit`] closure and
+/// seeded from the read. Only the fields the closure assigns through a setter are sent;
+/// Basecamp keeps the rest. A setter call counts even when it writes the value the read
+/// returned, since the read can lag what Basecamp holds.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DocumentFields {
-    /// Plain-text title. Set `""` to clear; the document then reads back as "Untitled".
-    pub title: String,
-    /// Rich text body (HTML). Set `""` to clear.
-    pub content: String,
+    title: String,
+    content: String,
+    assigned: AssignedDocumentFields,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+struct AssignedDocumentFields {
+    title: bool,
+    content: bool,
 }
 
 impl DocumentFields {
-    /// `title` is required on the response and BC3 can never render it blank
-    /// (`Document#title` falls back to "Untitled"), so an absent, null or blank one in a
-    /// 2xx body is malformed rather than empty: resending it would blank a real title on
-    /// a call that only touched `content`. `content` is optional on the response, so an
-    /// absent one is genuinely empty.
-    fn from_document(document: &Document) -> Result<DocumentFields, Error> {
-        if document.title.trim().is_empty() {
-            return Err(Error::malformed_response(
-                "GetDocument returned a document with a blank \"title\", which the API never \
-                 renders",
-            )
-            .with_hint(MALFORMED_HINT));
-        }
-        Ok(DocumentFields {
+    fn from_document(document: &Document) -> DocumentFields {
+        DocumentFields {
             title: document.title.clone(),
             content: document.content.clone().unwrap_or_default(),
-        })
+            assigned: AssignedDocumentFields::default(),
+        }
     }
 
-    /// Both fields always, empties included, so a clear is sent as `""`, never `null`
-    /// (SPEC §18).
-    fn into_body(self) -> ReplaceDocumentRequestContent {
-        ReplaceDocumentRequestContent {
-            title: Some(self.title),
-            content: Some(self.content),
+    /// The plain-text title as read, or as last set.
+    pub fn title(&self) -> &str {
+        &self.title
+    }
+
+    /// The rich text body (HTML) as read, or as last set; `""` when it has none.
+    pub fn content(&self) -> &str {
+        &self.content
+    }
+
+    /// Sets the plain-text title. `""` clears it; the document then reads back as
+    /// "Untitled".
+    pub fn set_title(&mut self, title: impl Into<String>) {
+        self.title = title.into();
+        self.assigned.title = true;
+    }
+
+    /// Sets the rich text body (HTML). `""` clears it.
+    pub fn set_content(&mut self, content: impl Into<String>) {
+        self.content = content.into();
+        self.assigned.content = true;
+    }
+
+    fn writes(&self) -> bool {
+        self.assigned.title || self.assigned.content
+    }
+
+    /// The sparse body: each field the closure set, as set, so `""` is sent.
+    fn changes(&self) -> DocumentChanges<'_> {
+        DocumentChanges {
+            title: self.assigned.title.then_some(self.title.as_str()),
+            content: self.assigned.content.then_some(self.content.as_str()),
         }
     }
 }
@@ -92,10 +115,6 @@ struct DocumentChanges<'a> {
     content: Option<&'a str>,
 }
 
-const MALFORMED_HINT: &str = "edit resends this record's fields verbatim, so a malformed \
-                              response cannot be written back safely. Use update or replace \
-                              to write the record deliberately.";
-
 impl DocumentsService<'_> {
     /// Sets the given fields on a document in one PUT, with no read before it: exactly
     /// the `Some` members of `request` are sent, and Basecamp leaves every other field as
@@ -109,18 +128,19 @@ impl DocumentsService<'_> {
     }
 
     /// Applies a closure to a document: GETs the current document, hands the closure its
-    /// writable state, and PUTs the whole state back through
-    /// [`DocumentsService::replace`], whether or not the closure assigned each field. An
-    /// error from the closure aborts before anything is written. To send only some
-    /// fields, use [`DocumentsService::update`].
+    /// writable state seeded from the read, and PUTs only the fields the closure set,
+    /// through the same partial write [`DocumentsService::update`] uses. A setter call is
+    /// sent even when it writes the value the read returned. A closure that sets nothing
+    /// sends no PUT, and `edit` returns the document it read. An error from the closure
+    /// aborts before anything is written.
     ///
     /// ```no_run
     /// # async fn example(account: basecamp_sdk::AccountClient) -> Result<(), basecamp_sdk::Error> {
     /// account
     ///     .documents()
     ///     .edit(456, |document| {
-    ///         document.title = format!("🚨 {}", document.title);
-    ///         document.content = String::new();
+    ///         document.set_title(format!("🚨 {}", document.title()));
+    ///         document.set_content("");
     ///         Ok(())
     ///     })
     ///     .await?;
@@ -133,15 +153,18 @@ impl DocumentsService<'_> {
     where
         F: FnOnce(&mut DocumentFields) -> Result<(), Error>,
     {
-        let mut fields = DocumentFields::from_document(
-            &self
-                .client()
-                .revalidating()
-                .documents()
-                .get(document_id)
-                .await?,
-        )?;
+        let current = self
+            .client()
+            .revalidating()
+            .documents()
+            .get(document_id)
+            .await?;
+        let mut fields = DocumentFields::from_document(&current);
         mutate(&mut fields)?;
-        self.replace(document_id, &fields.into_body()).await
+        if fields.writes() {
+            self.replace_partial(document_id, &fields.changes()).await
+        } else {
+            Ok(current)
+        }
     }
 }

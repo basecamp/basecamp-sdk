@@ -10,9 +10,9 @@ mod support;
 
 use basecamp_sdk::models::{
     CreateScheduleEntryRequestContent, RecurrenceFrequency, ReplaceScheduleEntryRequestContent,
-    ScheduleEntryRecurrence,
+    ScheduleEntry, ScheduleEntryRecurrence,
 };
-use basecamp_sdk::services::schedules::UpdateScheduleEntryRequest;
+use basecamp_sdk::services::schedules::{ScheduleEntryFields, UpdateScheduleEntryRequest};
 use basecamp_sdk::types::Date;
 use basecamp_sdk::{ErrorCode, FlexibleTime};
 use composites_support::{run, run_recording, sent_bodies};
@@ -347,32 +347,105 @@ async fn update_sends_exactly_the_fields_set() {
     }
 }
 
-/// Not a fixture case, and the reason the Rust runner skips `edit-sparse`: the five plain
-/// fields are public, which can't record assignment, so `edit_entry` PUTs them all back.
-#[tokio::test]
-async fn edit_puts_the_five_plain_fields_back() {
-    let (outcome, bodies) = sent_bodies(
-        FIXTURE,
-        "edit-sparse: a schedule entry edit sends only the fields the block assigned",
-        |account| async move {
-            account
-                .schedules()
-                .edit_entry(ENTRY, |entry| {
-                    entry.description = String::new();
-                    Ok(())
-                })
-                .await
-        },
-    )
+const EDIT_SPARSE: &str =
+    "edit-sparse: a schedule entry edit sends only the fields the block assigned";
+
+/// Runs `edit_entry` with `mutate` against the `edit-sparse` case's read and hands back
+/// every request body: `Null` for the GET, then the PUT's body when there was one.
+async fn edit_bodies<F>(mutate: F) -> (ScheduleEntry, Vec<Value>)
+where
+    F: FnOnce(&mut ScheduleEntryFields) -> Result<(), basecamp_sdk::Error> + Send + 'static,
+{
+    let (outcome, bodies) = sent_bodies(FIXTURE, EDIT_SPARSE, |account| async move {
+        account.schedules().edit_entry(ENTRY, mutate).await
+    })
     .await;
-    outcome.expect("edited");
-    let put = bodies.last().expect("a PUT");
-    assert_eq!(put["description"], "");
-    for key in ["summary", "starts_at", "ends_at", "all_day"] {
-        assert!(put.get(key).is_some(), "{key} is sent");
-    }
-    for key in ["participant_ids", "url", "highlighted"] {
-        assert!(put.get(key).is_none(), "{key} is not sent");
+    (outcome.expect("edited"), bodies)
+}
+
+/// Not a fixture case: the PUT carries exactly the fields the closure set, the clears
+/// `""`, `[]` and `false` as given. Nothing else, no `null`, no `notify`.
+#[tokio::test]
+async fn edit_sends_exactly_the_fields_the_closure_set() {
+    let (_, bodies) = edit_bodies(|entry| {
+        entry.set_description("");
+        entry.set_participant_ids(Vec::new());
+        entry.set_highlighted(false);
+        entry.set_url("");
+        Ok(())
+    })
+    .await;
+    assert_eq!(
+        bodies,
+        vec![
+            Value::Null,
+            json!({"description": "", "participant_ids": [], "highlighted": false, "url": ""}),
+        ]
+    );
+}
+
+/// Not a fixture case: setting the values the read returned still sends them, because
+/// the read can lag what Basecamp holds.
+#[tokio::test]
+async fn edit_sends_fields_set_to_the_values_they_read() {
+    let (_, bodies) = edit_bodies(|entry| {
+        let summary = entry.summary().to_string();
+        entry.set_summary(summary);
+        let all_day = entry.all_day();
+        entry.set_all_day(all_day);
+        let starts_at = entry.starts_at().clone();
+        entry.set_starts_at(starts_at);
+        let ends_at = entry.ends_at().clone();
+        entry.set_ends_at(ends_at);
+        Ok(())
+    })
+    .await;
+    assert_eq!(
+        bodies,
+        vec![
+            Value::Null,
+            json!({
+                "summary": "Team Meeting",
+                "all_day": false,
+                "starts_at": "2026-06-05T06:00:00Z",
+                "ends_at": "2026-06-05T08:30:00Z",
+            }),
+        ]
+    );
+}
+
+/// Not a fixture case: a closure that sets no field sends no PUT and returns the read;
+/// `notify` is a directive, so set alone it sends nothing either.
+#[tokio::test]
+async fn edit_sends_no_put_for_a_closure_that_sets_no_field() {
+    let (entry, bodies) = edit_bodies(|_| Ok(())).await;
+    assert_eq!(bodies, vec![Value::Null]);
+    assert_eq!(entry.summary, "Team Meeting");
+
+    let (entry, bodies) = edit_bodies(|entry| {
+        entry.set_notify(true);
+        Ok(())
+    })
+    .await;
+    assert_eq!(bodies, vec![Value::Null]);
+    assert_eq!(entry.summary, "Team Meeting");
+}
+
+/// Not a fixture case: `notify` rides along beside a field only when true; a false one is
+/// never sent.
+#[tokio::test]
+async fn edit_sends_notify_only_when_true_beside_a_field() {
+    for (notify, expected) in [
+        (true, json!({"summary": "Team Sync", "notify": true})),
+        (false, json!({"summary": "Team Sync"})),
+    ] {
+        let (_, bodies) = edit_bodies(move |entry| {
+            entry.set_notify(notify);
+            entry.set_summary("Team Sync");
+            Ok(())
+        })
+        .await;
+        assert_eq!(bodies, vec![Value::Null, expected]);
     }
 }
 
@@ -402,7 +475,7 @@ async fn edit_refuses_other_entry_a_read_that_answers_for_another_entry_is_refus
             account
                 .schedules()
                 .edit_entry(ENTRY, |entry| {
-                    entry.summary = "never written".to_string();
+                    entry.set_summary("never written");
                     Ok(())
                 })
                 .await
@@ -421,7 +494,7 @@ async fn edit_clear_clearing_the_description_keeps_every_other_field() {
             account
                 .schedules()
                 .edit_entry(ENTRY, |entry| {
-                    entry.description = String::new();
+                    entry.set_description("");
                     Ok(())
                 })
                 .await
@@ -447,7 +520,7 @@ async fn edit_untouched_a_block_that_never_assigns_the_join_link_highlight_or_pa
                         entry.participant_ids(),
                         Some(&[1_049_715_914, 1_049_715_915][..])
                     );
-                    entry.summary = "Team Sync".to_string();
+                    entry.set_summary("Team Sync");
                     Ok(())
                 })
                 .await
@@ -556,8 +629,8 @@ async fn create_all_day_bare_date_a_bare_date_reaches_the_wire_on_create_matchin
     .expect("created");
 }
 
-/// Not a fixture case: the bounds are round-tripped verbatim, so an all-day entry's bare
-/// dates survive a summary-only edit unparsed and unrendered.
+/// Not a fixture case: the bounds are sent verbatim, so an all-day entry's bare dates
+/// reach the wire unparsed and unrendered.
 #[tokio::test]
 async fn edit_round_trips_bare_date_bounds_verbatim() {
     let (entry, requests) = run_recording(
@@ -567,10 +640,10 @@ async fn edit_round_trips_bare_date_bounds_verbatim() {
             account
                 .schedules()
                 .edit_entry(ENTRY, |entry| {
-                    entry.starts_at = FlexibleTime::from("2026-06-01");
-                    entry.ends_at = FlexibleTime::from("2026-06-02");
-                    entry.all_day = true;
-                    entry.summary = "Team Sync".to_string();
+                    entry.set_starts_at("2026-06-01");
+                    entry.set_ends_at("2026-06-02");
+                    entry.set_all_day(true);
+                    entry.set_summary("Team Sync");
                     Ok(())
                 })
                 .await

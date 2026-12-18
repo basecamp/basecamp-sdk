@@ -28,9 +28,8 @@ All seven SDKs. Basecamp now keeps every field an update leaves out
   date.
 - **`edit`** still reads, then PUTs only the fields your callback assigned or
   changed. Assigning the value it already had still sends it. A callback that assigns
-  nothing sends no PUT, and `edit` returns what it read. Go and Rust are the
-  exception: their callback gets a struct with public fields, which can't
-  record what you assigned, so their `edit` still PUTs everything it read.
+  nothing sends no PUT, and `edit` returns what it read. In Go and Rust this
+  takes a type change; see the next section.
 - **Changing a seeded value in place inside `edit`** still sends it:
   `t.assigneeIds.push(7)` (TypeScript), `t.assignee_ids << 7` or
   `t.content << "!"` (Ruby) and `t.assignee_ids.append(7)` (Python) each send
@@ -47,7 +46,8 @@ All seven SDKs. Basecamp now keeps every field an update leaves out
 - **A to-do list `update` or `edit` that sets `name` to `""`** now reaches
   Basecamp, which answers 422, surfaced as the SDK's validation or API error.
   TypeScript, Ruby, Python and Kotlin used to refuse it with `usage` before
-  any request; Swift still does. The call fails either way, but a handler
+  any request, and so did Go's `Edit`; Swift still does, and so does Go's
+  `Replace`. The call fails either way, but a handler
   matching `usage` there no longer sees it.
 - **Cloud file and Google document `update`** no longer send `""` for an unset
   `title` or `description` (the v0.57.0 change below is undone): an unset one
@@ -57,6 +57,67 @@ All seven SDKs. Basecamp now keeps every field an update leaves out
 
 If you inspect request bodies, expect the smaller ones: an update carries only
 what you set, and an edit only what you assigned.
+
+### Go and Rust: `edit` callbacks set fields through setters
+
+**Breaking, at compile time.** Go's and Rust's `edit` now send only what the
+callback set, like the other five SDKs, so the struct the callback gets
+records which fields it set. Its fields are private, read through getters and
+written through setters; code that reads or assigns them directly no longer
+compiles.
+
+Go: `TodoFields`, `TodolistFields`, `DocumentFields` and the rest of
+`ScheduleEntryFields` (whose carve-outs already had setters).
+
+| Before | After |
+|--------|-------|
+| `f.Content = "x"` | `f.SetContent("x")` |
+| `f.Content` | `f.Content()` |
+| `f.AssigneeIDs = append(f.AssigneeIDs, 7)` | `f.SetAssigneeIDs(append(f.AssigneeIDs(), 7))` |
+| `f.DueOn = ""` | `f.SetDueOn("")` |
+
+The same holds for `Description`, `CompletionSubscriberIDs` and `StartsOn` on
+a to-do, `Name` and `Description` on a list, `Title` and `Content` on a
+document, and `Summary`, `StartsAt`, `EndsAt`, `Description` and `AllDay` on a
+schedule entry. A getter returns a copy of a list, so changing it in place
+changes nothing; set it back. The send directives stay plain fields:
+`TodoFields.Notify`, `TodoFields.RepetitionScheduleAttributes` and
+`TodolistFields.TrackTodolist`. A schedule entry's `SetNotify(false)` is no
+longer sent, and `SetNotify(true)` goes out only beside a field.
+
+Rust: `TodoFields`, `TodolistFields`, `DocumentFields` and the rest of
+`ScheduleEntryFields`, each field behind a getter and a `set_<field>`.
+
+| Before | After |
+|--------|-------|
+| `f.content = "x".into()` | `f.set_content("x")` |
+| `&f.content` | `f.content()` |
+| `f.assignee_ids.push(7)` | `let mut ids = f.assignee_ids().to_vec(); ids.push(7); f.set_assignee_ids(ids)` |
+| `f.due_on = None` | `f.set_due_on(None)` (sent as `""`) |
+
+The same holds for `description`, `completion_subscriber_ids` and `starts_on`
+on a to-do, `name` and `description` on a list, `title` and `content` on a
+document, and `summary`, `description`, `all_day`, `starts_at` and `ends_at` on
+a schedule entry. The directives stay public fields: `TodoFields::notify`,
+`TodoFields::repetition_schedule_attributes` and
+`TodolistFields::track_todolist`. A schedule entry's `set_notify(false)` is no
+longer sent, and `set_notify(true)` goes out only beside a field.
+
+What else changes in Go's and Rust's `edit`:
+
+- A field the callback leaves alone is not sent, and a callback that sets
+  nothing (or only `Notify`) sends no PUT and returns what it read.
+- Setting the value a field already had still sends it.
+- `edit` no longer settles to-do dates itself; Basecamp does, as for
+  `update`.
+- Go: a read missing a document's title, or a schedule entry's summary,
+  bounds or `all_day`, no longer fails the edit with an API error before the
+  callback runs: nothing it read is written back unless the callback sets it.
+  Rust still refuses an absent one in the decoder, but no longer refuses a
+  blank name, title, summary or bound it read.
+- Go's `EditEntry` no longer refuses a callback that sets `StartsAt` or
+  `EndsAt` to `""` with `usage`; it sends it, and Basecamp answers, as the
+  other SDKs' `editEntry` does. `UpdateEntry` still refuses it.
 
 # v0.57.0
 

@@ -123,31 +123,112 @@ async fn update_with_nothing_set_sends_an_empty_body() {
     assert_eq!(bodies, vec![serde_json::json!({})]);
 }
 
-/// Not a fixture case, and the reason the Rust runner skips `edit-sparse`: `edit` hands
-/// its closure public fields, which can't record assignment, so it PUTs the whole
-/// writable state back whatever the closure assigned.
-#[tokio::test]
-async fn edit_puts_the_whole_writable_state_back() {
-    let (outcome, bodies) = sent_bodies(
-        FIXTURE,
-        "edit-sparse: a to-do edit sends only the fields the block assigned",
-        |account| async move {
-            account
-                .todos()
-                .edit(456, |todo| {
-                    todo.description = String::new();
-                    Ok(())
-                })
-                .await
-        },
-    )
+const EDIT_SPARSE: &str = "edit-sparse: a to-do edit sends only the fields the block assigned";
+
+/// Runs `edit` with `mutate` against the `edit-sparse` case's read and hands back every
+/// request body: `Null` for the GET, then the PUT's body when there was one.
+async fn edit_bodies<F>(mutate: F) -> (Todo, Vec<serde_json::Value>)
+where
+    F: FnOnce(&mut basecamp_sdk::services::todos::TodoFields) -> Result<(), basecamp_sdk::Error>
+        + Send
+        + 'static,
+{
+    let (outcome, bodies) = sent_bodies(FIXTURE, EDIT_SPARSE, |account| async move {
+        account.todos().edit(456, mutate).await
+    })
     .await;
-    outcome.expect("edited");
-    let put = bodies.last().expect("a PUT");
-    assert_eq!(put["content"], "Buy milk");
-    assert_eq!(put["description"], "");
-    assert!(put.get("assignee_ids").is_some());
-    assert!(put.get("completion_subscriber_ids").is_some());
+    (outcome.expect("edited"), bodies)
+}
+
+/// Not a fixture case: the PUT carries exactly the fields the closure set, and the
+/// clears `""` and `[]` go out as given. Nothing else, no `null`, no `notify`.
+#[tokio::test]
+async fn edit_sends_exactly_the_fields_the_closure_set() {
+    let (_, bodies) = edit_bodies(|todo| {
+        todo.set_description("");
+        todo.set_assignee_ids(Vec::new());
+        todo.set_due_on(None);
+        Ok(())
+    })
+    .await;
+    assert_eq!(
+        bodies,
+        vec![
+            serde_json::Value::Null,
+            serde_json::json!({"description": "", "assignee_ids": [], "due_on": ""}),
+        ]
+    );
+}
+
+/// Not a fixture case: setting the value the read returned still sends it, because the
+/// read can lag what Basecamp holds.
+#[tokio::test]
+async fn edit_sends_a_field_set_to_the_value_it_read() {
+    let (_, bodies) = edit_bodies(|todo| {
+        let content = todo.content().to_string();
+        todo.set_content(content);
+        Ok(())
+    })
+    .await;
+    assert_eq!(
+        bodies,
+        vec![
+            serde_json::Value::Null,
+            serde_json::json!({"content": "Buy milk"})
+        ]
+    );
+}
+
+/// Not a fixture case: a closure that sets nothing sends no PUT and returns the read;
+/// `notify` is a directive, so set alone it sends nothing either.
+#[tokio::test]
+async fn edit_sends_no_put_for_a_closure_that_sets_no_field() {
+    let (todo, bodies) = edit_bodies(|_| Ok(())).await;
+    assert_eq!(bodies, vec![serde_json::Value::Null]);
+    assert_eq!(todo.content, "Buy milk");
+
+    let (todo, bodies) = edit_bodies(|todo| {
+        todo.notify = true;
+        Ok(())
+    })
+    .await;
+    assert_eq!(bodies, vec![serde_json::Value::Null]);
+    assert_eq!(todo.content, "Buy milk");
+}
+
+/// Not a fixture case: `notify` rides along only when true and only beside a field, and
+/// a repetition schedule on its own is a field: it makes the edit write.
+#[tokio::test]
+async fn edit_sends_notify_beside_a_field_and_a_schedule_alone() {
+    let (_, bodies) = edit_bodies(|todo| {
+        todo.notify = true;
+        todo.set_completion_subscriber_ids(vec![7]);
+        Ok(())
+    })
+    .await;
+    assert_eq!(
+        bodies,
+        vec![
+            serde_json::Value::Null,
+            serde_json::json!({"completion_subscriber_ids": [7], "notify": true}),
+        ]
+    );
+
+    let (_, bodies) = edit_bodies(|todo| {
+        todo.repetition_schedule_attributes = Some(weekly_until_june());
+        Ok(())
+    })
+    .await;
+    assert_eq!(
+        bodies,
+        vec![
+            serde_json::Value::Null,
+            serde_json::json!({"repetition_schedule_attributes": {
+                "schedule": {"frequency": "every_week"},
+                "repeats_until": "2024-06-30",
+            }}),
+        ]
+    );
 }
 
 #[tokio::test]
@@ -159,8 +240,8 @@ async fn edit_clear_setting_fields_empty_clears_them_while_everything_else_is_pr
             account
                 .todos()
                 .edit(456, |todo| {
-                    todo.description = String::new();
-                    todo.assignee_ids = Vec::new();
+                    todo.set_description("");
+                    todo.set_assignee_ids(Vec::new());
                     Ok(())
                 })
                 .await
@@ -265,11 +346,10 @@ async fn replace_sends_a_callers_values_over_the_fill() {
     assert!(bodies[0].get("notify").is_none());
 }
 
-/// Not a fixture case: the composites' cleared dates go out as `""`, never `null` and
-/// never omitted. `TodoFields` holds `Option<Date>`, which cannot spell `""`, so the
-/// clear is the generated replace's explicit-clear fill.
+/// Not a fixture case: a cleared date goes out as `""`, never `null`, and alone: no
+/// client-side settling adds the start date, which Basecamp clears itself.
 #[tokio::test]
-async fn edit_sends_cleared_dates_as_empty_strings() {
+async fn edit_sends_a_cleared_due_date_as_an_empty_string_alone() {
     let (outcome, bodies) = sent_bodies(
         FIXTURE,
         "edit-dates: clearing the due date clears the start date too",
@@ -277,7 +357,7 @@ async fn edit_sends_cleared_dates_as_empty_strings() {
             account
                 .todos()
                 .edit(456, |todo| {
-                    todo.due_on = None;
+                    todo.set_due_on(None);
                     Ok(())
                 })
                 .await
@@ -285,9 +365,10 @@ async fn edit_sends_cleared_dates_as_empty_strings() {
     )
     .await;
     outcome.expect("edited");
-    let put = bodies.last().expect("a PUT");
-    assert_eq!(put["due_on"], serde_json::json!(""));
-    assert_eq!(put["starts_on"], serde_json::json!(""));
+    assert_eq!(
+        bodies,
+        vec![serde_json::Value::Null, serde_json::json!({"due_on": ""})]
+    );
 }
 
 #[tokio::test]
@@ -421,7 +502,7 @@ async fn edit_dates_clearing_the_due_date_clears_the_start_date_too() {
             account
                 .todos()
                 .edit(456, |todo| {
-                    todo.due_on = None;
+                    todo.set_due_on(None);
                     Ok(())
                 })
                 .await
@@ -440,7 +521,7 @@ async fn edit_dates_clearing_only_the_start_date_keeps_the_due_date() {
             account
                 .todos()
                 .edit(456, |todo| {
-                    todo.starts_on = None;
+                    todo.set_starts_on(None);
                     Ok(())
                 })
                 .await
@@ -459,7 +540,7 @@ async fn edit_dates_a_start_date_set_on_an_undated_todo_becomes_its_due_date_too
             account
                 .todos()
                 .edit(456, |todo| {
-                    todo.starts_on = Some(Date::parse("2024-02-01").unwrap());
+                    todo.set_starts_on(Some(Date::parse("2024-02-01").unwrap()));
                     Ok(())
                 })
                 .await

@@ -12,7 +12,6 @@ import (
 	"path/filepath"
 	"reflect"
 	"strconv"
-	"strings"
 	"testing"
 )
 
@@ -527,13 +526,13 @@ func TestTodolistsService_Edit(t *testing.T) {
 	svc, reqs := testTodolistsCaptureServer(t, getBody, fixture, nil)
 
 	todolist, err := svc.Edit(context.Background(), 1069479519, func(f *TodolistFields) error {
-		if f.Name != "Hardware" {
-			t.Errorf("expected Name from the GET, got %q", f.Name)
+		if f.Name() != "Hardware" {
+			t.Errorf("expected Name from the GET, got %q", f.Name())
 		}
-		if f.Description != "<div>keep me</div>" {
-			t.Errorf("expected Description from the GET, got %q", f.Description)
+		if f.Description() != "<div>keep me</div>" {
+			t.Errorf("expected Description from the GET, got %q", f.Description())
 		}
-		f.Name = "🚨 " + f.Name
+		f.SetName("🚨 " + f.Name())
 		return nil
 	})
 	if err != nil {
@@ -547,8 +546,8 @@ func TestTodolistsService_Edit(t *testing.T) {
 	if body["name"] != "🚨 Hardware" {
 		t.Errorf("expected prefixed name '🚨 Hardware', got %v", body["name"])
 	}
-	if body["description"] != "<div>keep me</div>" {
-		t.Errorf("expected preserved description '<div>keep me</div>', got %v", body["description"])
+	if _, ok := body["description"]; ok {
+		t.Errorf("expected the untouched description off the wire, got %v", body["description"])
 	}
 }
 
@@ -562,7 +561,7 @@ func TestTodolistsService_EditClearsDescriptionExplicitly(t *testing.T) {
 	svc, reqs := testTodolistsCaptureServer(t, getBody, fixture, nil)
 
 	_, err := svc.Edit(context.Background(), 1069479519, func(f *TodolistFields) error {
-		f.Description = ""
+		f.SetDescription("")
 		return nil
 	})
 	if err != nil {
@@ -580,8 +579,8 @@ func TestTodolistsService_EditClearsDescriptionExplicitly(t *testing.T) {
 	if desc == nil {
 		t.Error("expected \"\", not JSON null")
 	}
-	if body["name"] != "Hardware" {
-		t.Errorf("expected the untouched name 'Hardware' carried over, got %v", body["name"])
+	if _, ok := body["name"]; ok {
+		t.Errorf("expected the untouched name off the wire, got %v", body["name"])
 	}
 }
 
@@ -591,7 +590,7 @@ func TestTodolistsService_EditClosureErrorAbortsWithoutPUT(t *testing.T) {
 
 	wantErr := errors.New("nope")
 	_, err := svc.Edit(context.Background(), 1069479519, func(f *TodolistFields) error {
-		f.Name = "should never be written"
+		f.SetName("should never be written")
 		return wantErr
 	})
 	if !errors.Is(err, wantErr) {
@@ -605,27 +604,22 @@ func TestTodolistsService_EditClosureErrorAbortsWithoutPUT(t *testing.T) {
 	}
 }
 
-// name is required: clearing it in the closure is a usage error, not a PUT
-// the server would answer with a 422.
-func TestTodolistsService_EditEmptyNameIsUsageError(t *testing.T) {
+// An empty name set in the closure is sent as set: Basecamp presence-validates
+// the name and answers 422, which the caller gets as Basecamp's error.
+func TestTodolistsService_EditSendsAnEmptyNameAsSet(t *testing.T) {
 	fixture := loadTodolistsFixture(t, "get.json")
 	svc, reqs := testTodolistsCaptureServer(t, fixture, fixture, nil)
 
 	_, err := svc.Edit(context.Background(), 1069479519, func(f *TodolistFields) error {
-		f.Name = ""
+		f.SetName("")
 		return nil
 	})
-	if err == nil {
-		t.Fatal("expected a usage error for an empty name")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
 	}
-	apiErr, ok := errors.AsType[*Error](err)
-	if !ok || apiErr.Code != CodeUsage || apiErr.Message != "todolist name is required" {
-		t.Errorf("expected usage error %q, got %v", "todolist name is required", err)
-	}
-	for _, r := range *reqs {
-		if r.method == "PUT" {
-			t.Fatal("expected no PUT when the name is empty")
-		}
+	body := (*reqs)[len(*reqs)-1].body
+	if name, ok := body["name"]; !ok || name != "" {
+		t.Errorf("expected name \"\" on the wire, got %v", body)
 	}
 }
 
@@ -651,7 +645,10 @@ func TestTodolistsService_EditHooksObserveGetAndReplace(t *testing.T) {
 	recorder := &recordingHooks{}
 	svc, _ := testTodolistsCaptureServer(t, fixture, fixture, recorder)
 
-	_, err := svc.Edit(context.Background(), 1069479519, func(f *TodolistFields) error { return nil })
+	_, err := svc.Edit(context.Background(), 1069479519, func(f *TodolistFields) error {
+		f.SetName("Renamed")
+		return nil
+	})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -773,184 +770,54 @@ func TestReplaceTodolistRequest_NameAlwaysMarshals(t *testing.T) {
 	}
 }
 
-// A name that comes back empty is a malformed response, not a value to
-// preserve: the server presence-validates it, so no real todolist has one.
-// Classifying by origin is what keeps this distinct from the caller passing an
-// empty name, which fullBody still rejects as usage.
-func TestFieldsFromTodolist_EmptyNameIsAMalformedResponse(t *testing.T) {
-	_, err := fieldsFromTodolist(
-		&Todolist{ID: 2, Name: "", Description: "<p>Ship it</p>"},
-		[]byte(`{"id":2,"name":"","description":"<p>Ship it</p>"}`),
-	)
-	if err == nil {
-		t.Fatal("expected an empty name from the wire to be rejected, got nil")
-	}
-	if !strings.Contains(err.Error(), "malformed response") {
-		t.Errorf("error must name the response as the fault, got %q", err)
-	}
-	var typed *Error
-	if errors.As(err, &typed) && typed.Code == CodeUsage {
-		t.Error("a malformed response must not be reported as caller misuse")
-	}
-}
-
-// fieldsFromTodolist lifts exactly the writable set — {name, description} —
-// off a fetched todolist.
-func TestFieldsFromTodolist(t *testing.T) {
-	f, err := fieldsFromTodolist(
-		&Todolist{
-			Name:        "Hardware",
-			Description: "<p>Ship it</p>",
-			Title:       "Hardware",
-		},
-		[]byte(`{"name":"Hardware","description":"<p>Ship it</p>","title":"Hardware"}`),
-	)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if f.Name != "Hardware" {
-		t.Errorf("expected Name 'Hardware', got %q", f.Name)
-	}
-	if f.Description != "<p>Ship it</p>" {
-		t.Errorf("expected Description '<p>Ship it</p>', got %q", f.Description)
-	}
-
-	body, err := f.fullBody()
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if body.Name != "Hardware" {
-		t.Errorf("unexpected body name: %v", body.Name)
-	}
-	if body.Description == nil || *body.Description != "<p>Ship it</p>" {
-		t.Errorf("unexpected body description: %v", body.Description)
-	}
-}
-
-// --- description presence: absent and null are malformed, "" is a value ---
-//
-// Edit PUTs the full writable state back, so whatever it
-// read for description is written. Since #544 the key is @required and never
-// null — format_api_content funnels a blank rich text through call_pipeline,
-// which returns "" — so a response missing it, or sending null, is malformed
-// and must be refused BEFORE the PUT. Reading it as "" would erase the record's
-// real description on a call that only renamed it.
-//
-// Go cannot see this in the decoded struct: generated.Todolist.Description is a
-// plain string, so absent, null and a real "" all land as "". requireDescription
-// reads the raw GET payload, which getWithBody threads through, and these cases
-// go through the public API so they pin the behaviour a caller actually gets.
-
-func assertMalformedDescription(t *testing.T, err error, reqs *[]capturedTodolistRequest) {
-	t.Helper()
-	if err == nil {
-		t.Fatal("expected a malformed-response error, got nil")
-	}
-	var typed *Error
-	if !errors.As(err, &typed) {
-		t.Fatalf("expected a structured *Error, got %T: %v", err, err)
-	}
-	if typed.Code != CodeAPI {
-		t.Errorf("expected code %q (the value came off the wire), got %q", CodeAPI, typed.Code)
-	}
-	if !strings.Contains(typed.Message, "description") {
-		t.Errorf("the error must name the offending field, got %q", typed.Message)
-	}
-	if typed.Hint == "" {
-		t.Error("expected a hint pointing at Replace")
-	}
-	for _, r := range *reqs {
-		if r.method == "PUT" {
-			t.Fatal("a malformed description must never reach the PUT")
-		}
-	}
-}
-
-// Edit hands the read value to a closure: the read must fail before the
-// closure ever sees a description that was never sent.
-func TestTodolistsService_EditRefusesAnAbsentDescription(t *testing.T) {
+// Edit sends exactly the fields its callback set (SPEC.md §5, Partial
+// Updates). The description it read and left alone is not on the wire, so a
+// read missing it, or carrying null, writes nothing over the real one, and a
+// same-value assignment is still sent.
+func TestTodolistsService_EditSendsOnlyTheFieldsSet(t *testing.T) {
 	fixture := loadTodolistsFixture(t, "get.json")
-	getBody := dropTodolistFixtureKey(t, fixture, "description")
-	svc, reqs := testTodolistsCaptureServer(t, getBody, fixture, nil)
-
-	called := false
-	_, err := svc.Edit(context.Background(), 1069479519, func(f *TodolistFields) error {
-		called = true
-		return nil
-	})
-
-	assertMalformedDescription(t, err, reqs)
-	if called {
-		t.Error("the edit closure must not run on a malformed response")
-	}
-}
-
-func TestTodolistsService_EditRefusesANullDescription(t *testing.T) {
-	fixture := loadTodolistsFixture(t, "get.json")
-	getBody := patchTodolistFixture(t, fixture, map[string]any{"description": nil})
-	svc, reqs := testTodolistsCaptureServer(t, getBody, fixture, nil)
-
-	_, err := svc.Edit(context.Background(), 1069479519, func(f *TodolistFields) error { return nil })
-
-	assertMalformedDescription(t, err, reqs)
-}
-
-// The case the refusals above must not swallow, and by far the common one: a
-// description-less list carries a present-and-empty description. It is a real
-// value, so Edit carries it through and the PUT sends it as "".
-func TestTodolistsService_EditPreservesAnEmptyDescription(t *testing.T) {
-	fixture := loadTodolistsFixture(t, "get.json")
-	getBody := patchTodolistFixture(t, fixture, map[string]any{"description": ""})
-	svc, reqs := testTodolistsCaptureServer(t, getBody, fixture, nil)
-
-	_, err := svc.Edit(context.Background(), 1069479519, func(f *TodolistFields) error {
-		f.Name = "Renamed list"
-		return nil
-	})
-	if err != nil {
-		t.Fatalf("a present-and-empty description is a real value, not a malformed one: %v", err)
-	}
-
-	if len(*reqs) != 2 || (*reqs)[1].method != "PUT" {
-		t.Fatalf("expected GET then PUT, got %+v", *reqs)
-	}
-	body := (*reqs)[1].body
-	desc, ok := body["description"]
-	if !ok {
-		t.Fatalf("expected description present-and-empty in the PUT body, got it omitted; body=%v", body)
-	}
-	if desc != "" {
-		t.Errorf("expected the empty description carried over, got %v (%T)", desc, desc)
-	}
-	if body["name"] != "Renamed list" {
-		t.Errorf("expected name 'Renamed list', got %v", body["name"])
-	}
-}
-
-// The guard read directly, so the three states are pinned side by side rather
-// than only through whichever composite happens to call it.
-func TestRequireDescription(t *testing.T) {
-	cases := []struct {
-		name    string
-		body    string
-		wantErr bool
-	}{
-		{"absent", `{"id":2,"name":"Hardware"}`, true},
-		{"null", `{"id":2,"name":"Hardware","description":null}`, true},
-		{"empty string", `{"id":2,"name":"Hardware","description":""}`, false},
-		{"present", `{"id":2,"name":"Hardware","description":"<p>Ship it</p>"}`, false},
-		{"not an object", `["nope"]`, true},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			err := requireDescription([]byte(tc.body), 2)
-			if tc.wantErr && err == nil {
-				t.Fatalf("expected %s to be refused, got nil", tc.name)
+	for name, getBody := range map[string][]byte{
+		"as read":             fixture,
+		"description absent":  dropTodolistFixtureKey(t, fixture, "description"),
+		"description null":    patchTodolistFixture(t, fixture, map[string]any{"description": nil}),
+		"description present": patchTodolistFixture(t, fixture, map[string]any{"description": ""}),
+	} {
+		t.Run(name, func(t *testing.T) {
+			svc, reqs := testTodolistsCaptureServer(t, getBody, fixture, nil)
+			_, err := svc.Edit(context.Background(), 1069479519, func(f *TodolistFields) error {
+				f.SetName(f.Name())
+				return nil
+			})
+			if err != nil {
+				t.Fatal(err)
 			}
-			if !tc.wantErr && err != nil {
-				t.Fatalf("expected %s to pass, got %v", tc.name, err)
+			if len(*reqs) != 2 || (*reqs)[1].method != "PUT" {
+				t.Fatalf("expected GET then PUT, got %+v", *reqs)
+			}
+			body := (*reqs)[1].body
+			if _, ok := body["description"]; ok {
+				t.Errorf("the description was never set, so it must stay off the wire; body=%v", body)
+			}
+			if _, ok := body["name"]; !ok || len(body) != 1 {
+				t.Errorf("a same-value name assignment must be sent, alone; body=%v", body)
 			}
 		})
+	}
+}
+
+// A callback that sets nothing sends no PUT, and Edit returns what it read.
+func TestTodolistsService_EditNoopSendsNothing(t *testing.T) {
+	fixture := loadTodolistsFixture(t, "get.json")
+	svc, reqs := testTodolistsCaptureServer(t, fixture, fixture, nil)
+	got, err := svc.Edit(context.Background(), 1069479519, func(f *TodolistFields) error { return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(*reqs) != 1 || (*reqs)[0].method != "GET" {
+		t.Fatalf("expected the GET alone, got %+v", *reqs)
+	}
+	if got == nil || got.ID != 1069479519 {
+		t.Errorf("expected the todolist read, got %+v", got)
 	}
 }
 
@@ -1102,7 +969,8 @@ func TestTodolistsService_TrackTodolist(t *testing.T) {
 				if f.TrackTodolist != nil {
 					t.Error("TrackTodolist is write-only: Edit must hand it over nil")
 				}
-				f.Name, f.TrackTodolist = "Launch", track
+				f.SetName("Launch")
+				f.TrackTodolist = track
 				return nil
 			})
 			return err
@@ -1123,8 +991,8 @@ func TestTodolistsService_TrackTodolist(t *testing.T) {
 			if sent != (track != nil) || (track != nil && got != *track) {
 				t.Errorf("%s: track_todolist sent=%v value=%v (body=%v)", name, sent, got, body)
 			}
-			if name == "edit" && body["description"] == nil {
-				t.Errorf("%s: the description was dropped beside track_todolist (body=%v)", name, body)
+			if name == "edit" && (body["name"] != "Launch" || body["description"] != nil) {
+				t.Errorf("%s: expected the name it set and no description beside track_todolist (body=%v)", name, body)
 			}
 		}
 	}

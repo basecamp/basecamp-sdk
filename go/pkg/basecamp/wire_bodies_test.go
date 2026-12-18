@@ -111,12 +111,12 @@ func TestTodosReplaceBodyBytes(t *testing.T) {
 			name: "edit clear all",
 			call: func(svc *TodosService) error {
 				_, err := svc.Edit(context.Background(), 42, func(f *TodoFields) error {
-					f.Content = "Keep"
-					f.Description = ""
-					f.AssigneeIDs = nil
-					f.CompletionSubscriberIDs = nil
-					f.DueOn = ""
-					f.StartsOn = ""
+					f.SetContent("Keep")
+					f.SetDescription("")
+					f.SetAssigneeIDs(nil)
+					f.SetCompletionSubscriberIDs(nil)
+					f.SetDueOn("")
+					f.SetStartsOn("")
 					f.Notify = false
 					return nil
 				})
@@ -125,21 +125,21 @@ func TestTodosReplaceBodyBytes(t *testing.T) {
 			want: `{"assignee_ids":[],"completion_subscriber_ids":[],"content":"Keep","description":"","due_on":"","starts_on":""}`,
 		},
 		{
-			// Edit setting the date/notify branches of fullBody.
+			// Edit setting the date/notify branches of partialBody.
 			name: "edit set dates and notify",
 			call: func(svc *TodosService) error {
 				_, err := svc.Edit(context.Background(), 42, func(f *TodoFields) error {
-					f.Content = "C"
-					f.Description = "d"
-					f.AssigneeIDs = []int64{1}
-					f.DueOn = "2025-04-01"
-					f.StartsOn = "2025-03-01"
+					f.SetContent("C")
+					f.SetDescription("d")
+					f.SetAssigneeIDs([]int64{1})
+					f.SetDueOn("2025-04-01")
+					f.SetStartsOn("2025-03-01")
 					f.Notify = true
 					return nil
 				})
 				return err
 			},
-			want: `{"assignee_ids":[1],"completion_subscriber_ids":[],"content":"C","description":"d","due_on":"2025-04-01","notify":true,"starts_on":"2025-03-01"}`,
+			want: `{"assignee_ids":[1],"content":"C","description":"d","due_on":"2025-04-01","notify":true,"starts_on":"2025-03-01"}`,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -185,17 +185,17 @@ func TestDocumentsReplaceBodyBytes(t *testing.T) {
 			want: `{"content":"New words","title":""}`,
 		},
 		{
-			// Edit clearing content: fullBody always sends both fields,
-			// empties included — "" is the clear.
+			// Edit clearing content: only the field set goes out, and ""
+			// is the clear.
 			name: "edit clear content",
 			call: func(svc *DocumentsService) error {
 				_, err := svc.Edit(context.Background(), 7, func(f *DocumentFields) error {
-					f.Content = ""
+					f.SetContent("")
 					return nil
 				})
 				return err
 			},
-			want: `{"content":"","title":"Doc"}`,
+			want: `{"content":""}`,
 		},
 		{
 			// Update: one PUT of the set field alone, no read.
@@ -284,20 +284,20 @@ func TestSchedulesReplaceEntryBodyBytes(t *testing.T) {
 			want: `{"all_day":false,"description":"","ends_at":"2026-06-02","participant_ids":[],"starts_at":"2026-06-01","summary":""}`,
 		},
 		{
-			// EditEntry: fullBody sends the five full-state fields always,
-			// empties included, plus exactly the carve-outs the callback
-			// touched — here an [] participants clear and a "" url clear.
+			// EditEntry sends exactly the fields the callback set, clears
+			// included — here a "" description, an [] participants clear and
+			// a "" url clear.
 			name: "edit touched carve-outs",
 			call: func(svc *SchedulesService) error {
 				_, err := svc.EditEntry(context.Background(), 9, func(f *ScheduleEntryFields) error {
-					f.Description = ""
+					f.SetDescription("")
 					f.SetParticipantIDs(nil)
 					f.SetURL("")
 					return nil
 				})
 				return err
 			},
-			want: `{"all_day":false,"description":"","ends_at":"2026-06-01T10:00:00Z","participant_ids":[],"starts_at":"2026-06-01T09:00:00Z","summary":"S","url":""}`,
+			want: `{"description":"","participant_ids":[],"url":""}`,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -347,20 +347,20 @@ func TestTodolistsReplaceBodyBytes(t *testing.T) {
 			want: `{"description":"d","name":"L"}`,
 		},
 		{
-			// Edit clearing the description: fullBody always sends both
-			// fields, so the "" clear reaches the wire present-and-empty.
+			// Edit clearing the description: the "" clear reaches the wire
+			// present-and-empty, alone.
 			name: "edit clear description",
 			call: func(t *testing.T, bodies *[]string) error {
 				svc := testTodolistsServer(t, captureBodies(t, bodies,
 					`{"id":3,"name":"List","description":"old"}`,
 					`{"id":3,"name":"List"}`))
 				_, err := svc.Edit(context.Background(), 3, func(f *TodolistFields) error {
-					f.Description = ""
+					f.SetDescription("")
 					return nil
 				})
 				return err
 			},
-			want: `{"description":"","name":"List"}`,
+			want: `{"description":""}`,
 		},
 		{
 			name: "group replace with description",
@@ -666,12 +666,13 @@ func keysOf(m map[string]json.RawMessage) []string {
 	return keys
 }
 
-// TestPartialBodyKeysAreGeneratedRequestKeys holds the marshaled maps the Go
-// Update methods send for to-dos, lists and entries (SPEC §18 rule 1's
-// temporary partial-body instance) to the generated request schema: with
-// every field set at once, each key on the wire must be a json tag of the
-// generated request the operation sends, so a key the generator renames or
-// drops fails here rather than on the server.
+// TestPartialBodyKeysAreGeneratedRequestKeys holds the bodies the Go Update
+// methods send for to-dos, lists and entries, built from the generated
+// *PartialRequestContent types (SPEC §18 rule 1), to the generated request
+// schema: with every field set at once, each key on the wire must be a json
+// tag of the full generated request the operation sends, so a partial type
+// that drifts from it, or a date clear spliced in by hand, fails here rather
+// than on the server.
 func TestPartialBodyKeysAreGeneratedRequestKeys(t *testing.T) {
 	for _, tc := range []struct {
 		name      string

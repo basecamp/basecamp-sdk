@@ -371,7 +371,7 @@
   },
   {
     "name": "edit-sparse: a to-do edit sends only the fields the block assigned",
-    "description": "edit PUTs only the fields its callback assigned: never the ones it read and left alone, and never a diff against the read. Basecamp keeps what the PUT leaves out (bc3#15113), so a field another client changed between the read and the write keeps that change unless the callback assigned it.",
+    "description": "edit PUTs only the fields its callback assigned or changed: never the ones it read and left as they were. Basecamp keeps what the PUT leaves out (bc3#15113), so a field another client changed between the read and the write keeps that change unless the callback assigned it.",
     "operation": "EditTodo",
     "method": "PUT",
     "path": "/todos/{todoId}.json",
