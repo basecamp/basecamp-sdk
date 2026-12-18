@@ -139,7 +139,7 @@ describe("per-call request options (SPEC §13)", () => {
       new Response(null, { status: 204 }),
     ]);
     const c = client(t.fetch);
-    const options: RequestOptions = { headers: { "Idempotency-Key": "k" }, values: { [CACHE_POLICY]: "x" } };
+    const options: RequestOptions = { headers: { "Idempotency-Key": "\"k\"" }, values: { [CACHE_POLICY]: "x" } };
 
     await c.projects.get(5, options);
     await c.projects.create({ name: "New" }, options);
@@ -151,7 +151,7 @@ describe("per-call request options (SPEC §13)", () => {
       // The call's one frozen snapshot, the same on every request it makes.
       expect(s.options).toEqual(options);
       expect(Object.isFrozen(s.options)).toBe(true);
-      expect(s.headers["idempotency-key"]).toBe("k");
+      expect(s.headers["idempotency-key"]).toBe("\"k\"");
     }
     expect(t.seen[1]!.headers["content-type"]).toBe("application/json");
   });

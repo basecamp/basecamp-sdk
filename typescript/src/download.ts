@@ -3,6 +3,7 @@ import type { BasecampHooks, OperationInfo, RequestInfo } from "./hooks.js";
 import { BasecampError, Errors, errorFromResponse, noteCacheDirective, renderThrown } from "./errors.js";
 import { safeInvoke } from "./hooks.js";
 import { isNotModified } from "./executor.js";
+import type { Consistency } from "./fresh-after.js";
 import {
   applyRequestOptions,
   bindOperation,
@@ -109,6 +110,12 @@ interface DownloadDeps {
    */
   execute?: (request: Request) => Promise<Response>;
   /**
+   * The client's read-your-writes tokens (SPEC §13): hop 1 is a GET, so it
+   * carries them and its answer's token is captured. Under an executor the
+   * client's execute path does both.
+   */
+  consistency?: Consistency;
+  /**
    * The caller's own `fetch` option, raw — never the client's middleware
    * pipeline, which would authenticate a second time. Every hop-1 attempt
    * without an executor is handed to it as a built `Request` with
@@ -192,6 +199,8 @@ export function createDownloadURL(
         "User-Agent": userAgent,
       });
       if (!execute) await authStrategy.authenticate(headers);
+      // Once per call, before the caller's headers, on every attempt.
+      const ticket = execute ? undefined : deps.consistency?.begin(headers, "GET", requestOptions);
 
       const downloadRetryConfig: RetryConfig = {
         maxAttempts: enableRetry ? DOWNLOAD_MAX_ATTEMPTS : 1,
@@ -335,6 +344,7 @@ export function createDownloadURL(
         }
       } else try {
         response = await executeWithRetry(makeAttempt, downloadRetryConfig, emit, requestOptions?.signal);
+        deps.consistency?.end(ticket, response);
       } catch (err) {
         if (err instanceof TerminalRetryError) {
           // A retry's auth refresh failed: finalize the live attempt, then

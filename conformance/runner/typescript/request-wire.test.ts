@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { expectedRawBytes, requestBodyRawFailure, requestHeaderValueFailure } from "./request-wire.js";
+import { expectedRawBytes, requestBodyRawFailure, requestHeaderSameFailure, requestHeaderValueFailure } from "./request-wire.js";
 
 const utf8 = (s: string) => new TextEncoder().encode(s);
 
@@ -65,5 +65,42 @@ describe("requestHeaderValueFailure", () => {
 
   it("fails on a missing header", () => {
     expect(requestHeaderValueFailure(headers, "X-Missing", "")).toMatch(/missing/);
+  });
+});
+
+describe("requestHeaderSameFailure", () => {
+  const key = (value: string) => ({ "idempotency-key": value });
+
+  it("passes when the values are equal and expected to be", () => {
+    expect(requestHeaderSameFailure(key('"a"'), key('"a"'), "Idempotency-Key", true)).toBeUndefined();
+  });
+
+  it("passes when the values differ and expected to", () => {
+    expect(requestHeaderSameFailure(key('"a"'), key('"b"'), "Idempotency-Key", false)).toBeUndefined();
+  });
+
+  it("fails when equality is not what was expected, either way", () => {
+    expect(requestHeaderSameFailure(key('"a"'), key('"b"'), "Idempotency-Key", true)).toMatch(/same on both/);
+    expect(requestHeaderSameFailure(key('"a"'), key('"a"'), "Idempotency-Key", false)).toMatch(/differ/);
+  });
+
+  it("fails when the header is missing from either request, whatever expected says", () => {
+    for (const expected of [true, false]) {
+      expect(requestHeaderSameFailure({}, key('"a"'), "Idempotency-Key", expected)).toMatch(/first request/);
+      expect(requestHeaderSameFailure(key('"a"'), {}, "Idempotency-Key", expected)).toMatch(/other request/);
+      expect(requestHeaderSameFailure({}, {}, "Idempotency-Key", expected)).toBeDefined();
+    }
+  });
+
+  it("matches the name case-insensitively", () => {
+    expect(requestHeaderSameFailure(key('"a"'), key('"a"'), "IDEMPOTENCY-KEY", true)).toBeUndefined();
+  });
+
+  it("compares a repeated header's joined value whole", () => {
+    expect(requestHeaderSameFailure(key('"a", "a"'), key('"a"'), "Idempotency-Key", true)).toBeDefined();
+  });
+
+  it("refuses a non-boolean expected", () => {
+    expect(() => requestHeaderSameFailure(key('"a"'), key('"a"'), "Idempotency-Key", "true")).toThrow(/boolean/);
   });
 });

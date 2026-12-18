@@ -14,6 +14,8 @@ import {
   createBasecampClient,
   requestOptionsFor,
   BasecampError,
+  FRESHNESS_MODE,
+  NotConfirmedError,
   PeopleConfirmationRequiredError,
   RecordingSummaryError,
   bookmarkLink,
@@ -48,7 +50,7 @@ import { checkRequestCount, checkUrlOrigin, requestCountApplies } from "./reques
 import { checkForeignRequestCount, checkRequestQueryAbsent } from "./request-query.js";
 import { checkQueryParam } from "./query-param.js";
 import { RequestOptionsForwarding } from "./request-options-forwarding.js";
-import { requestBodyRawFailure, requestHeaderValueFailure } from "./request-wire.js";
+import { requestBodyRawFailure, requestHeaderSameFailure, requestHeaderValueFailure } from "./request-wire.js";
 
 // =============================================================================
 // Types mirroring conformance/schema.json
@@ -69,8 +71,26 @@ interface Assertion {
   max?: number;
   path?: string;
   index?: number;
+  /** requestHeaderSame: the second request compared with the one at `index`. */
+  otherIndex?: number;
   /** requestBodyRaw: how `expected` spells the bytes (utf8 by default, or base64). */
   encoding?: string;
+}
+
+interface CaseRequestOptions {
+  headers?: Record<string, string>;
+  probe?: string;
+  /** The freshness mode (SPEC §13), under `FRESHNESS_MODE`. */
+  freshness?: string;
+}
+
+interface PriorCall {
+  operation: string;
+  method?: string;
+  path?: string;
+  pathParams?: Record<string, number | string>;
+  requestBody?: Record<string, unknown>;
+  requestOptions?: CaseRequestOptions;
 }
 
 interface TestCase {
@@ -106,12 +126,17 @@ interface TestCase {
     maxRetries?: number;
     developmentHttpHosts?: string[];
     webOrigins?: string[];
+    /** The SDK's own response store: `enableCache` here. */
+    cacheEnabled?: boolean;
   };
   /** SPEC §13 per-call request options the runner attaches to the case's call. */
-  requestOptions?: {
-    headers?: Record<string, string>;
-    probe?: string;
-  };
+  requestOptions?: CaseRequestOptions;
+  /**
+   * Calls made first, in order, on the same client, each answered from the
+   * front of mockResponses (SPEC §19). Not asserted; one that fails fails the
+   * case as a fixture error.
+   */
+  priorCalls?: PriorCall[];
   /**
    * Live tests are loaded by live-runner.test.ts; this runner ignores them.
    * Defaults to "mock" when omitted.
@@ -150,10 +175,40 @@ function requestOptionsOf(tc: TestCase): RequestOptions | undefined {
   const ro = tc.requestOptions;
   if (!ro) return undefined;
   requestOptionsForwarding.mark(tc);
+  const values = {
+    ...(ro.probe !== undefined ? { [PROBE]: ro.probe } : {}),
+    ...(ro.freshness !== undefined ? { [FRESHNESS_MODE]: ro.freshness } : {}),
+  };
   return {
     ...(ro.headers ? { headers: ro.headers } : {}),
-    ...(ro.probe !== undefined ? { values: { [PROBE]: ro.probe } } : {}),
+    ...(Object.getOwnPropertySymbols(values).length > 0 ? { values } : {}),
   };
+}
+
+/**
+ * A prior call as a case of its own, so it dispatches through the same arms
+ * and its request options are held to the same forwarding check. It keeps the
+ * case's client configuration, and nothing it carries is asserted.
+ */
+function priorCase(tc: TestCase, prior: PriorCall, position: number): TestCase {
+  return {
+    name: `${tc.name} (prior call ${position + 1}, ${prior.operation})`,
+    operation: prior.operation,
+    ...(prior.method !== undefined ? { method: prior.method } : {}),
+    ...(prior.path !== undefined ? { path: prior.path } : {}),
+    ...(prior.pathParams !== undefined ? { pathParams: prior.pathParams } : {}),
+    ...(prior.requestBody !== undefined ? { requestBody: prior.requestBody } : {}),
+    ...(prior.requestOptions !== undefined ? { requestOptions: prior.requestOptions } : {}),
+    ...(tc.configOverrides !== undefined ? { configOverrides: tc.configOverrides } : {}),
+    mockResponses: [],
+    assertions: [],
+  };
+}
+
+/** The longest a case's mocks keep the SDK waiting, for its test timeout. */
+function caseTimeoutMs(tc: TestCase): number {
+  const delays = tc.mockResponses.reduce((total, mock) => total + (mock.delay ?? 0), 0);
+  return 15_000 + delays;
 }
 
 async function probeTransport(request: Request): Promise<Response> {
@@ -1229,7 +1284,7 @@ async function executeOperation(
       case "UpdateProject":
         await client.projects.update(Number(params.projectId), {
           name: String(body.name || "Conformance Test"),
-        });
+        }, requestOptionsOf(tc));
         break;
 
       case "TrashProject":
@@ -1255,7 +1310,7 @@ async function executeOperation(
         await client.todos.create(Number(params.todolistId), {
           content: String(body.content || "Conformance Test"),
           dueOn: body.due_on ? String(body.due_on) : undefined,
-        });
+        }, requestOptionsOf(tc));
         break;
 
       case "ListTodosetTodos":
@@ -1269,7 +1324,7 @@ async function executeOperation(
         break;
 
       case "CompleteTodo":
-        await client.todos.complete(Number(params.todoId));
+        await client.todos.complete(Number(params.todoId), requestOptionsOf(tc));
         break;
 
       case "Subscribe":
@@ -2522,6 +2577,7 @@ function checkAssertions(
   tc: TestCase,
   tracker: ReturnType<typeof installMockHandlers>,
   result: OperationOutcome,
+  ownStart = 0,
 ): void {
   // DownloadURL implicit invariant: hop 1 must hit the test case path.
   // The MSW handler is origin-wide so hop 2's relative-resolved URL is
@@ -2542,13 +2598,14 @@ function checkAssertions(
   // request's URL path must contain the pathParams-substituted fixture path.
   // DownloadURL-style multi-hop operations are exempt (DownloadURL keeps its
   // stricter hop-1 check above).
+  // The case's own first request: after any prior calls' requests (SPEC §19).
   if (tc.path && !MULTI_HOP_OPERATIONS.has(tc.operation)) {
     const recordedPaths = tracker.requestPaths();
-    if (recordedPaths.length > 0) {
+    if (recordedPaths.length > ownStart) {
       const expectedFragment = substitutePathParams(tc.path, tc.pathParams);
-      if (!recordedPaths[0]!.includes(expectedFragment)) {
+      if (!recordedPaths[ownStart]!.includes(expectedFragment)) {
         throw new Error(
-          `[${tc.name}] expected first request path to contain ${expectedFragment}, got ${recordedPaths[0]}`,
+          `[${tc.name}] expected first request path to contain ${expectedFragment}, got ${recordedPaths[ownStart]}`,
         );
       }
     }
@@ -2560,9 +2617,9 @@ function checkAssertions(
   // no explicit requestMethod assertions, the first request must use it.
   if (tc.method && !tc.assertions.some((a) => a.type === "requestMethod")) {
     const methods = tracker.requestMethods();
-    if (methods.length > 0 && methods[0] !== tc.method.toUpperCase()) {
+    if (methods.length > ownStart && methods[ownStart] !== tc.method.toUpperCase()) {
       throw new Error(
-        `[${tc.name}] expected first request method ${tc.method.toUpperCase()}, got ${methods[0]}`,
+        `[${tc.name}] expected first request method ${tc.method.toUpperCase()}, got ${methods[ownStart]}`,
       );
     }
   }
@@ -2776,6 +2833,24 @@ function checkAssertions(
         break;
       }
 
+      case "requestHeaderSame": {
+        const headerName = assertion.path!;
+        const idx = assertion.index ?? 0;
+        const otherIdx = assertion.otherIndex;
+        if (otherIdx === undefined) throw new Error(`[${tc.name}] requestHeaderSame needs an otherIndex`);
+        const all = tracker.requestHeaders();
+        const headers = requestHeadersAt(all, idx);
+        const other = requestHeadersAt(all, otherIdx);
+        if (headers === undefined || other === undefined) {
+          throw new Error(
+            `[${tc.name}] expected header ${headerName} on request indexes ${idx} and ${otherIdx}, but only ${tracker.requestCount()} requests were recorded`,
+          );
+        }
+        const failure = requestHeaderSameFailure(headers, other, headerName, assertion.expected);
+        if (failure) throw new Error(`[${tc.name}] request indexes ${idx} and ${otherIdx}: ${failure}`);
+        break;
+      }
+
       case "requestBodyAbsent": {
         const key = assertion.path!;
         const idx = assertion.index ?? 0;
@@ -2892,6 +2967,10 @@ function checkAssertions(
             result.error.code,
             `[${tc.name}] expected error code "${expected}", got "${result.error.code}"`,
           ).toBe(expected);
+        } else if (result.error instanceof NotConfirmedError) {
+          // Its own class, not a BasecampError code (ErrorCode is a closed
+          // union); the fixtures' not_confirmed (SPEC §13 "Freshness mode").
+          expect("not_confirmed", `[${tc.name}] expected error code "${expected}", got "not_confirmed"`).toBe(expected);
         } else {
           throw new Error(`[${tc.name}] expected BasecampError with code "${expected}", got ${result.error.constructor.name}`);
         }
@@ -3141,7 +3220,8 @@ function shouldEnableRetry(tc: TestCase, filename: string): boolean {
     filename === "idempotency.json" ||
     filename === "network-retry.json" ||
     filename === "downloads.json" ||
-    filename === "request_options.json"
+    filename === "request_options.json" ||
+    filename === "idempotency_key.json"
   ) {
     // network-retry.json's CreateTodo safety case must run retry-ENABLED so it
     // actually proves the SDK doesn't re-send a non-idempotent POST on a network
@@ -3151,6 +3231,9 @@ function shouldEnableRetry(tc: TestCase, filename: string): boolean {
     // those failures are outside the declared retry set, not because retry is
     // disabled. request_options.json pins that options reach every retry
     // attempt, so its 503-then-200 case needs the retry it asserts on.
+    // idempotency_key.json pins that a confirmed create retries and an
+    // unconfirmed one is attempted once, which only means something with
+    // retry on.
     return true;
   }
 
@@ -3309,6 +3392,8 @@ for (const { filename, tests } of suites) {
 
         let result: OperationOutcome;
         let executed = false;
+        let priorFailure: string | undefined;
+        let ownStart = 0;
         try {
           const client = createBasecampClient({
             accountId: TEST_ACCOUNT_ID,
@@ -3328,13 +3413,36 @@ for (const { filename, tests } of suites) {
                     entry.replaceAll("{{foreignOrigin}}", () => tracker.foreignOrigin)),
                 }
               : {}),
-            // The probe transport only where a case carries request options;
-            // every other case keeps the default transport.
-            ...(tc.requestOptions ? { fetch: probeTransport } : {}),
+            ...(tc.configOverrides?.cacheEnabled ? { enableCache: true } : {}),
+            // The probe transport only where a case (or a prior call) carries
+            // request options; every other case keeps the default transport.
+            ...(tc.requestOptions || tc.priorCalls?.some((p) => p.requestOptions)
+              ? { fetch: probeTransport }
+              : {}),
           });
 
-          executed = true;
-          result = await executeOperation(client, tc);
+          // Prior calls on the same client, in order (SPEC §19). One that
+          // fails is a fixture error, raised outside this try so it never
+          // becomes the case's result.
+          for (const [position, prior] of (tc.priorCalls ?? []).entries()) {
+            const sub = priorCase(tc, prior, position);
+            const before = tracker.requestCount();
+            const outcome = await executeOperation(client, sub);
+            priorFailure ??= requestOptionsForwarding.check(sub);
+            if (outcome.error) {
+              priorFailure ??= `[${tc.name}] fixture error: prior call ${position + 1} (${prior.operation}) failed: ${outcome.error.name}: ${outcome.error.message}`;
+            }
+            const methods = tracker.requestMethods();
+            if (prior.method && methods.length > before && methods[before] !== prior.method.toUpperCase()) {
+              priorFailure ??= `[${tc.name}] prior call ${position + 1} (${prior.operation}) expected method ${prior.method.toUpperCase()}, got ${methods[before]}`;
+            }
+            if (priorFailure) break;
+          }
+          ownStart = tracker.requestCount();
+
+          executed = priorFailure === undefined;
+          if (executed) result = await executeOperation(client, tc);
+          else result = {};
         } catch (err) {
           if (err instanceof BasecampError) {
             result = { error: err, httpStatus: err.httpStatus };
@@ -3345,11 +3453,12 @@ for (const { filename, tests } of suites) {
           }
         }
 
+        if (priorFailure) throw new Error(priorFailure);
         const unforwarded = executed ? requestOptionsForwarding.check(tc) : undefined;
         if (unforwarded) throw new Error(unforwarded);
 
-        checkAssertions(tc, tracker, result);
-      });
+        checkAssertions(tc, tracker, result, ownStart);
+      }, caseTimeoutMs(tc));
     }
   });
 }

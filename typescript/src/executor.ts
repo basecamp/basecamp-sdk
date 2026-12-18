@@ -19,6 +19,7 @@ import { BasecampError, Errors, noteCacheDirective, renderThrown } from "./error
 import metadata from "./generated/metadata.js";
 import type { OperationInfo } from "./hooks.js";
 import { createDefaultTransport, recordCredentialHeaders, refuseUnsendableCredentials } from "./redirect.js";
+import { confirmsKey } from "./fresh-after.js";
 import { applyConfigure, bindRequestOptions, type RequestOptions } from "./request-options.js";
 import type { PageWalkStaging } from "./page-walk.js";
 import { assertCredentialBaseUrl, assertRequestTimeoutMs, isSameOriginAllowingLocalhost, normalizeDevelopmentHttpHosts } from "./security.js";
@@ -85,7 +86,11 @@ export interface ExecutorRequest {
   /** User-Agent, Accept, Content-Type and the caller's validated headers; never Authorization. */
   headers: Headers;
   body: ExecutorRequestBody | null;
-  /** Whether resending it after a lost answer is safe. */
+  /**
+   * Whether resending it after a lost answer is safe: an idempotent request,
+   * or a POST whose operation the server confirmed honours `Idempotency-Key`
+   * (resend it with the same key).
+   */
   idempotent: boolean;
   /**
    * The operation's own retry policy (SPEC §7), read-only: what the default
@@ -102,8 +107,10 @@ export interface ExecutorRequest {
 /**
  * An operation's retry policy (SPEC §7), from the same per-operation metadata
  * the SDK's own stack uses. `maxAttempts` is 1 when the request is not
- * retry-eligible (not idempotent). A `Retry-After` at a retried status
- * replaces the computed delay.
+ * retry-eligible (not idempotent, and not a create whose operation the server
+ * confirmed honours `Idempotency-Key`). A `Retry-After` at a retried status
+ * replaces the computed delay. For a confirmed create, a 409 that itself
+ * confirms the request's key is retried too, though `retryOn` does not list it.
  */
 export interface RetryPolicy {
   readonly maxAttempts: number;
@@ -577,9 +584,15 @@ export function defaultExecutor(options: DefaultExecutorOptions = {}): RequestEx
       return response;
     };
 
+    // A confirmed create (SPEC §13 "Idempotency Keys") also retries a 409
+    // that itself confirms the key it carries: the first attempt is still
+    // running. A plain 409 stays final.
+    const key = request.method === "POST" && request.idempotent ? request.headers.get("Idempotency-Key") : null;
+    const inProgress = key !== null ? (response: Response) => response.status === 409 && confirmsKey(response, key) : undefined;
+
     const noop = () => {};
     try {
-      return await executeWithRetry(makeAttempt, config, { begin: noop, finalize: noop, retrying: noop }, signal);
+      return await executeWithRetry(makeAttempt, config, { begin: noop, finalize: noop, retrying: noop }, signal, inProgress);
     } catch (error) {
       // What the app's own code threw while preparing an attempt (its auth
       // strategy, its `configure`) is the app's, not a failure to send, and

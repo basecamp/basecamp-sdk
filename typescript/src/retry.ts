@@ -141,12 +141,18 @@ export class TerminalRetryError extends Error {
  * rejects with that reason, not a DOMException named AbortError. The
  * DOMException check remains for abort-shaped rejections that arrive without
  * an aborted signal (e.g. a per-attempt timeout controller).
+ *
+ * `retryAlso`, when given, makes a response outside `retryOn` retryable too,
+ * under the same budget and `Retry-After` honouring: a confirmed create's 409
+ * that itself confirms its idempotency key (SPEC §13 "Idempotency Keys"),
+ * which a plain 409 does not.
  */
 export async function executeWithRetry(
   makeAttempt: (attempt: number) => Promise<Response>,
   config: RetryConfig,
   emit: RetryEmit,
   signal?: AbortSignal | null,
+  retryAlso?: (response: Response) => boolean,
 ): Promise<Response> {
   let attempt = 1;
   emit.begin(attempt);
@@ -196,7 +202,8 @@ export async function executeWithRetry(
     // terminal when it equals the cap.
     // An only-if-cached 504 is a cache miss (SPEC §6 step 10): terminal
     // whatever the declared set says — the download hop's set holds 504.
-    if (!config.retryOn.includes(response.status) || attempt >= config.maxAttempts || isOnlyIfCachedMiss(response)) {
+    const retryable = config.retryOn.includes(response.status) || retryAlso?.(response) === true;
+    if (!retryable || attempt >= config.maxAttempts || isOnlyIfCachedMiss(response)) {
       return response;
     }
 

@@ -43,6 +43,7 @@ import {
   applyRequestOptions,
   bindOperation,
   bindRequestOptions,
+  callerSetsHeader,
   ownCallerHeaderNames,
   deferUntilOptions,
   operationFor,
@@ -55,6 +56,15 @@ import {
   type RequestOptions,
 } from "./request-options.js";
 import { registerPageWalks, walkIn, type PageWalk, type PageWalkStaging } from "./page-walk.js";
+import {
+  Consistency,
+  isNaturallyIdempotentPost,
+  mintIdempotencyKey,
+  needsIdempotencyKey,
+  requireFresh,
+  confirmsKey,
+  type FreshAfterJar,
+} from "./fresh-after.js";
 import { registerLinkContext } from "./links.js";
 import { normalizeWebOrigins, resolveUrl, type ResolvedUrl, type ResolveUrlOptions } from "./resolve-url.js";
 import type { Link, LinkKind } from "./generated/links.js";
@@ -386,6 +396,14 @@ export interface BasecampClient extends RawClient {
   ): AsyncIterable<ObservedPages<T>>;
 
   /**
+   * The client's read-your-writes tokens (SPEC §13 "Read-Your-Writes
+   * Tokens"): `tokens()` lists the live ones, oldest first; `absorb(token)`
+   * adds one received outside the SDK; `clear()` drops them all. The SDK
+   * captures and sends tokens itself; this is for traffic it does not send.
+   */
+  readonly freshAfter: FreshAfterJar;
+
+  /**
    * Whether a RequestBody's `onProgress` fires on this client: true on the
    * SDK's own stack, and under an executor what it declares
    * (`supportsUploadProgress`, false when absent). Show an indeterminate
@@ -627,6 +645,9 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
   // attempt's end; the middleware finalizes the terminal outcome.
   const lifecycle = new RequestLifecycle(hooks);
   const etagStore = enableCache ? createETagStore(credentialHeaders) : undefined;
+  // The client's read-your-writes tokens and the operations a server
+  // confirmed honour Idempotency-Key (SPEC §13), shared by every send path.
+  const consistency = new Consistency();
 
   // The retry loop lives BENEATH the middleware chain, as the client's custom
   // fetch: openapi-fetch calls it exactly once per logical request, after every
@@ -636,8 +657,8 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
   const client = createClient<WirePaths>({
     baseUrl,
     fetch: executor
-      ? (request: Request) => executeOnce(executor, request, lifecycle, "begin", enableRetry)
-      : createRetryingFetch(lifecycle, authStrategy, enableRetry, transport, etagStore),
+      ? (request: Request) => executeOnce(executor, request, lifecycle, "begin", enableRetry, consistency)
+      : createRetryingFetch(lifecycle, authStrategy, enableRetry, transport, consistency, etagStore),
   });
   if (executor) markExecutorClient(client);
   markClientBase(client, baseUrl);
@@ -667,6 +688,11 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
   // (every call is optional-chained), but registering it unconditionally keeps
   // the finalize path identical whether or not anyone is listening.
   client.use(createLifecycleMiddleware(lifecycle));
+
+  // The require freshness mode (SPEC §13 "Freshness mode") judges the answer
+  // the caller gets: registered before the store, so its onResponse runs
+  // after the store resolved a 304 into the stored 200.
+  client.use(freshnessMiddleware);
 
   if (etagStore) {
     client.use(etagStore.middleware);
@@ -719,16 +745,27 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
       const request = new Request(url, { headers, signal: requestOptions?.signal });
       if (requestOptions) bindRequestOptions(request, requestOptions);
       if (operation) bindOperation(request, operation);
-      return executeOnce(executor, request, lifecycle, "both", enableRetry);
+      const response = await executeOnce(executor, request, lifecycle, "both", enableRetry, consistency);
+      // Every page of a walk under require must be fresh: the first that is
+      // not ends it (SPEC §13 "Freshness mode").
+      requireFresh("GET", requestOptions, response);
+      return response;
     }
     await authStrategy.authenticate(headers);
     const send = async (built: Request) => {
+      // Tokens go on before the caller's headers, and the answer is read
+      // here, beneath the store, once per send.
+      const ticket = consistency.begin(built.headers, "GET", requestOptions);
       const request = applyRequestOptions(built, requestOptions);
-      return noteCacheDirective(request.headers, await transport(request));
+      const response = noteCacheDirective(request.headers, await transport(request));
+      consistency.end(ticket, response);
+      return response;
     };
     const request = new Request(url, { headers, signal: requestOptions?.signal });
     // With the ETag store on, a walk's follow-up pages go through it too.
-    return etagStore ? etagStore.page(request, requestOptions, send) : send(request);
+    const response = etagStore ? await etagStore.page(request, requestOptions, send) : await send(request);
+    requireFresh("GET", requestOptions, response);
+    return response;
   };
 
   // Authenticated fetch for multipart uploads — adds auth + User-Agent, caller controls body/method
@@ -747,7 +784,7 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
       const request = new Request(url, { ...init, headers, signal: requestOptions?.signal });
       if (requestOptions) bindRequestOptions(request, requestOptions);
       if (operation) bindOperation(request, operation);
-      return executeOnce(executor, request, lifecycle, "none", enableRetry);
+      return executeOnce(executor, request, lifecycle, "none", enableRetry, consistency);
     }
     await authStrategy.authenticate(headers);
     const controller = new AbortController();
@@ -756,8 +793,13 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
       ? AbortSignal.any([requestOptions.signal, controller.signal])
       : controller.signal;
     try {
+      // The multipart uploads are PUTs: no token goes out, and the answer's
+      // token is captured.
+      const ticket = consistency.begin(headers, init.method ?? "GET", requestOptions);
       const request = applyRequestOptions(new Request(url, { ...init, headers, signal }), requestOptions);
-      return noteCacheDirective(request.headers, await transport(request));
+      const response = noteCacheDirective(request.headers, await transport(request));
+      consistency.end(ticket, response);
+      return response;
     } finally {
       clearTimeout(timeoutId);
     }
@@ -786,7 +828,17 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
     authStrategy, userAgent, baseUrl, hooks, requestTimeoutMs, enableRetry,
     ...(customFetch ? { fetch: customFetch } : {}),
     ...(signedDownloadFetch ? { signedDownloadFetch } : {}),
-    ...(executor ? { execute: (request: Request) => executeOnce(executor, request, lifecycle, "none", enableRetry) } : {}),
+    ...(executor ? { execute: (request: Request) => executeOnce(executor, request, lifecycle, "none", enableRetry, consistency) } : {}),
+    consistency,
+  });
+  Object.defineProperty(enhancedClient, "freshAfter", {
+    value: Object.freeze({
+      tokens: () => consistency.jar.tokens(),
+      absorb: (token: string) => consistency.jar.absorb(token),
+      clear: () => consistency.jar.clear(),
+    }) satisfies FreshAfterJar,
+    writable: false,
+    enumerable: false,
   });
   Object.defineProperty(enhancedClient, "supportsUploadProgress", {
     value: executor ? executor.supportsUploadProgress === true : true,
@@ -926,13 +978,39 @@ function createDescribeMiddleware(userAgent: string, baseUrl: string): Middlewar
 
 const NATURALLY_IDEMPOTENT = new Set(["GET", "HEAD", "OPTIONS", "PUT", "DELETE"]);
 
-/** SPEC §7's method set, or a POST the operation declares naturally idempotent. */
-function isIdempotent(method: string, operation: string): boolean {
+/**
+ * SPEC §7 Gate 2: the method set, a POST the operation declares naturally
+ * idempotent, or a POST whose operation a server confirmed honours
+ * Idempotency-Key, read once when the call starts.
+ */
+function isIdempotent(method: string, operation: string, consistency: Consistency): boolean {
   if (NATURALLY_IDEMPOTENT.has(method)) return true;
   if (method !== "POST") return false;
-  const meta = (metadata.operations as Record<string, { idempotent?: { natural?: boolean } } | undefined>)[operation];
-  return meta?.idempotent?.natural === true;
+  return isNaturallyIdempotentPost(operation) || consistency.isConfirmed(operation);
 }
+
+/**
+ * Mints an Idempotency-Key onto a POST of a generated operation that is not
+ * idempotent, once per call and outside any retry loop, unless the caller set
+ * its own (sent as given). Before the caller's headers, which may carry it.
+ */
+function mintKeyFor(headers: Headers, method: string, operation: string | undefined, options: RequestOptions | undefined): void {
+  if (!needsIdempotencyKey(method, operation)) return;
+  if (callerSetsHeader(options, "Idempotency-Key")) return;
+  if (!headers.has("Idempotency-Key")) headers.set("Idempotency-Key", mintIdempotencyKey());
+}
+
+/**
+ * The require freshness mode, judged on the answer the caller gets (after the
+ * store resolved a 304). A store's own cache-only answer skips every
+ * onResponse; the per-call binder judges that one.
+ */
+const freshnessMiddleware: Middleware = {
+  onResponse({ request, response }) {
+    requireFresh(request.method, requestOptionsFor(request), response);
+    return response;
+  },
+};
 
 /**
  * The operationId a URL's method and path name. An operation told from another
@@ -979,16 +1057,22 @@ async function executeOnce(
   lifecycle: RequestLifecycle,
   hooks: "begin" | "both" | "none",
   enableRetry: boolean,
+  consistency: Consistency,
 ): Promise<Response> {
   const options = requestOptionsFor(request);
   refuseConfigureUnderExecutor(options);
+  const bound = operationFor(request) ?? operationFromUrl(request.method.toUpperCase(), request.url);
+  // Read-your-writes tokens and a minted Idempotency-Key go on before the
+  // caller's headers, so a caller's own wins (SPEC §13).
+  const ticket = consistency.begin(request.headers, request.method, options);
+  mintKeyFor(request.headers, request.method, bound.operation, options);
   const prepared = applyRequestOptions(request, options);
   const method = prepared.method.toUpperCase();
   const url = prepared.url;
   const headers = new Headers(prepared.headers);
   headers.delete("Authorization");
-  const operation = operationFor(request) ?? operationFromUrl(method, url);
-  const idempotent = isIdempotent(method, operation.operation);
+  const operation = bound;
+  const idempotent = isIdempotent(method, operation.operation, consistency);
   const policy = retryPolicyFor(operation.operation, idempotent);
   // Inside an observe network pass the executor gets a signal of its own, so
   // a client it calls with these options is not counted toward the pass.
@@ -1055,6 +1139,9 @@ async function executeOnce(
   // A Response built by hand has no url; it came from where it was sent.
   if (!response.url) Object.defineProperty(response, "url", { value: url });
   noteCacheDirective(headers, response);
+  // The executor's answer, before anything decodes it: its token, an
+  // invalid verdict, and a confirmation of the key it carried.
+  consistency.end(ticket, response, operation.operation, headers.get("Idempotency-Key"));
   // The executor's notModified (SPEC §13 "Revalidated responses"), read on a
   // GET answered 2xx only: observe's tally counts every GET execute, and the
   // hooks report a revalidation as fromCache.
@@ -1482,7 +1569,13 @@ function createETagStore(credentialHeaders: ReadonlySet<string>): ETagStore {
     options: RequestOptions | undefined,
   ): Promise<Response> => {
     const walk = walkIn(options?.values);
+    // A server that says its answer predates a write this client made
+    // (`Freshness: stale`, SPEC §13 "Read-Your-Writes Tokens") is never
+    // stored: a stale 304 answers from the entry and writes nothing back, and
+    // a stale 2xx stays out of the store.
+    const stale = response.headers.get("Freshness") === "stale";
     if (response.status === 304 && entry) {
+      if (stale) return stored(entry, response);
       // A 304 that changed the ETag, Link, X-Total-Count or final URL is stored back, so
       // a later 304 restores the latest continuation, not the first 200's;
       // only over the entry revalidated, by identity (every store is a new
@@ -1513,7 +1606,7 @@ function createETagStore(credentialHeaders: ReadonlySet<string>): ETagStore {
       remove(key);
       return response;
     }
-    const etag = response.ok ? response.headers.get("ETag") : null;
+    const etag = response.ok && !stale ? response.headers.get("ETag") : null;
     if (etag) {
       const body = await response.clone().text();
       write(key, {
@@ -1799,7 +1892,7 @@ export function normalizeUrlPath(url: string): string {
  * creation on transient failures. GET, PUT, DELETE are naturally idempotent
  * and use the operation's retry config or the default.
  */
-function getRetryConfigForRequest(method: string, url: string, operationId?: string): RetryConfig {
+function getRetryConfigForRequest(method: string, url: string, operationId?: string, confirmed = false): RetryConfig {
   const upperMethod = method.toUpperCase();
   // A link request (SPEC section 24) names its operation: its path is the
   // server's route, which the path lookup below cannot be relied on to map.
@@ -1810,9 +1903,11 @@ function getRetryConfigForRequest(method: string, url: string, operationId?: str
     : undefined;
 
   // POST operations must not be retried unless explicitly marked idempotent
+  // A POST whose operation a server confirmed honours Idempotency-Key (SPEC
+  // §7 Gate 2, §13 "Idempotency Keys") retries under the same block.
   if (upperMethod === "POST") {
-    if (opMeta?.idempotent?.natural) {
-      return (opMeta.retry as RetryConfig) ?? DEFAULT_RETRY_CONFIG;
+    if (opMeta?.idempotent?.natural || confirmed) {
+      return (opMeta?.retry as RetryConfig) ?? DEFAULT_RETRY_CONFIG;
     }
     return NO_RETRY_CONFIG;
   }
@@ -1849,6 +1944,7 @@ function createRetryingFetch(
   authStrategy: AuthStrategy,
   enableRetry: boolean,
   transport: (request: Request) => Promise<Response>,
+  consistency: Consistency,
   etagStore?: ETagStore,
 ): (input: Request) => Promise<Response> {
   return async (request) => {
@@ -1859,6 +1955,15 @@ function createRetryingFetch(
     // User-Agent and the cache. Undefined for a call made without options, and
     // then every attempt below is exactly what it was before options existed.
     const requestOptions = requestOptionsFor(request);
+    // A link request names its operation; any other is found by its path.
+    const operationName = operationFor(request)?.operation || operationIdFor(method.toUpperCase(), url);
+    // Read-your-writes tokens (on a read) and a minted Idempotency-Key (on a
+    // create), once per call and before the snapshot every retry rebuilds
+    // from, so all attempts carry the same ones (SPEC §13).
+    const ticket = consistency.begin(request.headers, method, requestOptions);
+    mintKeyFor(request.headers, method, operationName, requestOptions);
+    // Gate 2 is read once, when the call starts.
+    const confirmed = method.toUpperCase() === "POST" && consistency.isConfirmed(operationName);
     // The SDK-built headers, snapshotted before attempt 1 applies the caller's
     // headers and configure, so a retry rebuilds from the SDK's request and
     // configure never sees its own previous attempt's edits.
@@ -1866,7 +1971,7 @@ function createRetryingFetch(
     // A link request (SPEC section 24) is bound to its operation by the link
     // sibling: its path is the server's route, which the path lookup cannot be
     // relied on to map. Any other request on this stack binds none.
-    const retryConfig = getRetryConfigForRequest(method, url, operationFor(request)?.operation);
+    const retryConfig = getRetryConfigForRequest(method, url, operationFor(request)?.operation, confirmed);
     // A caller-built RequestBody (the octet-stream uploads) is bound to the
     // request; a body over a stream that opens once is sent once (SPEC §18),
     // so the answer to that one send reaches the caller as §6 maps it.
@@ -1895,6 +2000,7 @@ function createRetryingFetch(
     }
 
     let attemptRequest = request;
+    let sentKey: string | null = null;
     const makeAttempt = async (attempt: number): Promise<Response> => {
       if (attempt > 1) {
         // Rebuild from the original request: the headers carry everything the
@@ -1935,10 +2041,16 @@ function createRetryingFetch(
       } catch (error) {
         throw new TerminalRetryError(error);
       }
+      sentKey = prepared.headers.get("Idempotency-Key");
       const response = noteCacheDirective(prepared.headers, await transport(prepared));
       reportWholeBodySent(given);
       return response;
     };
+    // A confirmed create also retries a 409 that itself confirms the key it
+    // carried: the first attempt is still running. A plain 409 stays final.
+    const inProgress = confirmed
+      ? (response: Response) => response.status === 409 && confirmsKey(response, sentKey)
+      : undefined;
 
     const emit: RetryEmit = {
       begin: (attempt) => lifecycle.begin(request, method, url, attempt),
@@ -1948,7 +2060,11 @@ function createRetryingFetch(
     };
 
     try {
-      return await executeWithRetry(makeAttempt, effectiveConfig, emit, request.signal);
+      const response = await executeWithRetry(makeAttempt, effectiveConfig, emit, request.signal, inProgress);
+      // The answer the call ends on, beneath the store and before anything
+      // decodes it: its token, an invalid verdict, a confirmed key.
+      consistency.end(ticket, response, operationName, sentKey);
+      return response;
     } catch (error) {
       // Unwrap the terminal marker so the original error's identity survives
       // to the lifecycle middleware's onError (and to the caller).

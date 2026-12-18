@@ -44,6 +44,13 @@ export {
 // Per-call request options (SPEC §13)
 export { requestOptionsFor, type RequestOptions } from "./request-options.js";
 export { CACHE_POLICY, type CachePolicy, type Observed, type ObservedPages } from "./cache.js";
+export {
+  FRESHNESS_MODE,
+  NotConfirmedError,
+  type FreshnessMode,
+  type Freshness,
+  type FreshAfterJar,
+} from "./fresh-after.js";
 export { PAGE_WALK, type PageWalk, type PageWalkStaging } from "./page-walk.js";
 export {
   defaultExecutor,

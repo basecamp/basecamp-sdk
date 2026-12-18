@@ -1039,6 +1039,49 @@ const client = createBasecampClient({
 });
 ```
 
+## Read-your-writes and idempotency keys
+
+Against today's servers, the only change on the wire from either feature is one `Idempotency-Key` header on each POST of an operation that is not idempotent, which those servers ignore. Everything below takes effect as servers start sending the headers it reads.
+
+### Read-your-writes
+
+A server may answer a write (or any request) with a `Fresh-After` token. The client keeps the tokens it received in the last 15 seconds, at most four, and sends them on every later GET and HEAD as `Fresh-After`, with `Cache-Control: no-cache` (unless the SDK already set its own), so the read reflects the write even when a replica serves it. Tokens never go on a write, a cache-only read, or a request that leaves the API origin. A read answered `Freshness: invalid` drops the tokens it carried. A caller's own `Fresh-After` or `Cache-Control` header replaces the SDK's.
+
+The freshness mode is a per-call option under `FRESHNESS_MODE`:
+
+- `"automatic"` (the default): tokens ride along; the answer's `Freshness` changes nothing.
+- `"require"`: a GET or HEAD that succeeds fails with `NotConfirmedError` unless its response says `Freshness: fresh`. Use it to confirm a write landed. `error.freshness` is `"stale"`, `"invalid"` or `"unknown"` (no answer: an older server, no live token, or a cache-only read, which always fails under `require`), and `error.httpStatus` the response's status. It is never resent; an error status surfaces as itself. Every page of a paginated read must be fresh.
+- `"omit"`: send no tokens (a background poller); answers are still captured.
+
+```ts
+import { FRESHNESS_MODE, NotConfirmedError } from "@37signals/basecamp";
+
+await client.todos.update(todoId, { content: "Ship it" });
+try {
+  const todo = await client.todos.get(todoId, { values: { [FRESHNESS_MODE]: "require" } });
+} catch (error) {
+  if (error instanceof NotConfirmedError) {
+    // Not confirmed yet: keep the pending state and read again shortly.
+  } else throw error;
+}
+```
+
+`client.freshAfter` is the jar itself, for traffic the SDK does not send: `tokens()` lists the live tokens oldest first, `absorb(token)` adds one received elsewhere (a token outside `[A-Za-z0-9._-]{1,512}` is a `usage` error), and `clear()` drops them all. The jar is in memory and per client.
+
+### Idempotency keys
+
+Each POST of a generated operation that is not idempotent (a create, say) carries an `Idempotency-Key`: a random UUID between double quotes, minted once per call and reused by every attempt of that call. To make a create safe to repeat across processes or restarts, persist a key and pass it yourself, already quoted; it is sent as given:
+
+```ts
+await client.todos.create(todolistId, { content: "Ship it" }, {
+  headers: { "Idempotency-Key": '"todo-import-4812"' },
+});
+```
+
+A caller's key that is not a double-quoted string of 1 to 255 printable ASCII characters (no `"` or `\`) is refused as `usage` before anything is sent, on any request.
+
+A create is still attempted once until a server shows it honours the key for that operation: by echoing the exact key it was sent, or by answering `Idempotency-Key-Honored: ?1` (on any status). From then on, for that client, that operation's creates retry like any idempotent request (its declared retry statuses, and network errors), and also retry a 409 that itself confirms the key: the first attempt is still running, and `Retry-After` is honoured. A plain 409 stays final. Under an app executor, such a create arrives with `idempotent: true` and the operation's retry policy.
+
 ## Caching
 
 The SDK can do ETag-based HTTP caching to reduce API calls and respect Basecamp's rate limits, but it is **off by default** — `enableCache` defaults to `false`, and a client built without it sends no `If-None-Match` and stores no responses. Opt in:
@@ -1056,6 +1099,8 @@ const projects = await client.projects.list();
 // Second request revalidates with If-None-Match; a 304 is served from the store
 const projects2 = await client.projects.list();
 ```
+
+An answer that says `Freshness: stale` is never stored: a stale 2xx stays out of the store, and a stale 304 is answered from the stored entry without writing anything back (see [Read-your-writes](#read-your-writes)).
 
 The store is in-memory and per-client — it lives and dies with the client instance — holds at most 1,000 entries, and is keyed by URL plus a hash of every credential header the auth strategy set (`Authorization`, `Cookie`, or any other), so a refreshed or swapped identity never reads another's entries. A 401, 403, 404 or 410 evicts the entry; a 503 keeps it. With the cache on, a cache-only read (`{ values: { [CACHE_POLICY]: "cache-only" } }`) is answered from the store without a request, or is `cache_miss` without one; a paginated read walks the stored pages (their `Link`, `X-Total-Count` and final URL are stored too) and is `cache_miss` at the first page not stored. A call carrying headers of its own or `configure` is never answered from the store. A retry that re-authenticates recomputes the key and the validator, and a 304 to a request sent without the store's validator is an `api_error`. `client.observe(read)` emits the stored value before the network one, whose `notModified` is true when every request of the read was a 304 answered from the store. `client.observePages((continuation, options) => client.projects.listPage({ continuation }, options))` does the same a page at a time: its cache emission holds the stored pages of the last walk that stored page 1, up to the first page another read stored or that is missing (`complete` when the last has no `next`), and its network emission every page, with `notModified` by the same rule when the cache emission held as many pages. The store holds a walk's pages (the network pass of `observePages`, or a full `list()`) until it ends, so a walk that fails or is cancelled leaves the last finished list whole.
 
