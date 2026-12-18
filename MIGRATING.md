@@ -11,6 +11,35 @@ what wrong behaviour you get if you ignore one. This file is that half.
 
 ---
 
+# Unreleased
+
+### Fixes to v0.59.0's `update` and `edit`
+
+No signature changed. Each fix makes the SDK do what v0.59.0 documented; a
+caller who leaned on the old behaviour gets a different result, silently.
+
+- **Kotlin: a repetition schedule with no frequency is no longer sent.** Once
+  its nulls are dropped, a `repetitionScheduleAttributes` with no
+  `schedule.frequency` (`{"schedule": null}`, `{"schedule": {"frequency":
+  null}}`, `{"repeats_until": "…"}` alone, or `{}`) went out as
+  `{"repetition_schedule_attributes":{}}`, which stopped the to-do repeating.
+  It is now left out, as if unset, and the schedule stays. To stop a to-do
+  repeating, send `{"schedule":{"frequency":""}}`, the stop the KDoc has
+  always named.
+- **Swift, Kotlin, Python and Rust: a schedule entry's `notify: false` is no
+  longer sent.** Basecamp acts on the key, not its value, so a sent `false`
+  rebuilt a drafted entry's subscribers just as `true` does. Now only `true`
+  is sent, as TypeScript, Go and Ruby already did. Kotlin's `editEntry` no
+  longer refuses `notify = null`.
+- **Kotlin: an ID list changed in place inside `edit` is sent.** A change to
+  `assigneeIds`, `completionSubscriberIds` or `participantIds` through a cast
+  to `MutableList`, or from Java, was dropped. It is now compared against the
+  seeded value and sent, as the other SDKs do.
+- **Swift: `edit` and `editEntry` run their closure on the caller's actor.**
+  They take `isolation: isolated (any Actor)? = #isolation`. A `@MainActor`
+  caller's closure used to run on the cooperative pool; it now runs on the
+  main actor, so it should not block.
+
 # v0.59.0
 
 ### Every SDK: `update` is one PUT, and `edit` sends only what you assign
