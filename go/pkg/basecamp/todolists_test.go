@@ -969,7 +969,8 @@ func TestTodolistsService_TrackTodolist(t *testing.T) {
 				if f.TrackTodolist != nil {
 					t.Error("TrackTodolist is write-only: Edit must hand it over nil")
 				}
-				f.SetName("Launch"); f.TrackTodolist = track
+				f.SetName("Launch")
+				f.TrackTodolist = track
 				return nil
 			})
 			return err
