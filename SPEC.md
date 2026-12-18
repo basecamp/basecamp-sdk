@@ -3322,7 +3322,11 @@ threads or actors.
 
 **Capture.** When the SDK receives a response through the executor (the default executor
 or an app's), whatever the method and status, it reads `Fresh-After` before it decodes or
-maps anything, so a 204 and an error response capture alike. A token T answering a request
+maps anything, so a 204 and an error response capture alike. It captures only from a
+response to a request on the API origin, the one origin tokens are sent to: a response from
+anywhere else (a redirect hop or download hop 2 on a storage host, an absolute URL off the
+origin) is neither captured nor judged, so a foreign server can neither fill the jar's four
+places nor empty it with `Freshness: invalid`. A token T answering a request
 that started when the jar had received N tokens:
 
 1. drops every held entry whose `index` is below N, and any entry whose token equals T;
@@ -3337,8 +3341,8 @@ no parsing and no order among tokens. A cache-only read (§13 "Cache Policy and 
 Reads") captures nothing: its answer came from a store, never from the origin.
 
 **Expiry.** An entry is live for 15 s after `receivedAt` (`FRESH_AFTER_TTL`); an expired
-entry is never sent and is dropped. The server also says when to drop one: a read answered
-`Freshness: invalid` carried tokens the server could use none of, so each entry that
+entry is never sent and is dropped. The server also says when to drop one: a read on the API
+origin answered `Freshness: invalid` carried tokens the server could use none of, so each entry that
 request carried is dropped. Nothing else drops one early: no `Freshness` header may mean an
 error while the server checked, which says nothing about the token, and a dropped token
 could never confirm its write.
@@ -3495,7 +3499,9 @@ to a keyed request, whatever the status, in either of two ways: it echoes the re
 `Idempotency-Key` value verbatim, or it sends `Idempotency-Key-Honored: ?1`. Each client
 keeps the set of operations a response confirmed (its account clients share it): such a
 response adds its request's operation. An `Idempotency-Key` with any other value, any other
-`Idempotency-Key-Honored` value, or neither header confirms nothing and removes nothing. The
+`Idempotency-Key-Honored` value, or neither header confirms nothing and removes nothing. As
+with read-your-writes capture, only a response on the API origin counts: one from another
+origin confirms nothing. The
 set lives in memory for the client's lifetime, and is never persisted or shared between
 clients: a server rolled back past its key handling is seen by the next client, not this
 one.
