@@ -223,6 +223,28 @@ class WriteConsistencyTest < Minitest::Test
     assert_equal [ "v1.held" ], account.fresh_after.tokens
   end
 
+  # SPEC §13 "Capture" and "Confirmation": an answer from another origin
+  # (in Ruby, the Launchpad authorization fetch is the one cross-origin
+  # request with call state) is neither captured, judged, nor confirming.
+  def test_a_response_from_another_origin_is_not_read
+    http = create_client(config: fast_config).http
+    http.fresh_after.absorb("v1.held")
+    read = http.send(:begin_call, :get, "https://elsewhere.example/authorization.json")
+    http.send(:settle, read, { "Fresh-After" => "v1.foreign", "Freshness" => "invalid" })
+
+    assert_empty read.headers, "tokens go only to the API origin"
+    assert_equal [ "v1.held" ], http.fresh_after.tokens
+    call = http.send(:begin_call, :post, "https://elsewhere.example/1/todolists/9/todos.json", operation: "CreateTodo")
+    http.send(:settle, call, { "Idempotency-Key" => call.key })
+
+    assert_not_nil call.key
+    assert_not http.confirmed_operation?("CreateTodo")
+    on_origin = http.send(:begin_call, :post, todos_url, operation: "CreateTodo")
+    http.send(:settle, on_origin, { "Idempotency-Key-Honored" => "?1" })
+
+    assert http.confirmed_operation?("CreateTodo"), "the control: the same answer on the API origin confirms"
+  end
+
   def test_an_error_response_is_captured_too
     account = create_account_client
     stub_replies(:put, project_url, { status: 422, body: { "error" => "bad" }, headers: { "Fresh-After" => "v1.err" } })
@@ -285,6 +307,19 @@ class WriteConsistencyTest < Minitest::Test
     error = assert_raises(Basecamp::NotConfirmedError) { account.projects.get(project_id: 1, request_options: options) }
 
     assert_equal "unknown", error.freshness
+  end
+
+  def test_require_counts_an_answer_from_another_origin_as_unknown
+    http = create_client(config: fast_config).http
+    options = Basecamp::RequestOptions.new(freshness: :require)
+    response = Basecamp::Response.new(body: "{}", status: 200, headers: { "Freshness" => "fresh" })
+    foreign = http.send(:begin_call, :get, "https://elsewhere.example/1/projects/1.json", request_options: options)
+    error = assert_raises(Basecamp::NotConfirmedError) { http.send(:require_fresh!, foreign, response) }
+
+    assert_equal "unknown", error.freshness
+    on_origin = http.send(:begin_call, :get, project_url, request_options: options)
+
+    assert_same response, http.send(:require_fresh!, on_origin, response), "the control: fresh on the API origin passes"
   end
 
   def test_require_is_ignored_on_a_write

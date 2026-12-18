@@ -290,7 +290,8 @@ module Basecamp
     # - key: the Idempotency-Key a keyed create sends, for the echo check;
     # - retry_create: the operation was confirmed when the call started, so
     #   this create retries (SPEC §7 Gate 2);
-    # - capture: false for a cache-only read, whose answer no origin gave;
+    # - capture: false for a cache-only read, whose answer no origin gave,
+    #   and for a request off the API origin, whose answer is not read;
     # - require: the freshness mode is :require on a read;
     # - cache_only: the caller asked for only-if-cached.
     # @api private
@@ -1154,6 +1155,11 @@ module Basecamp
       options = request_options || RequestOptions::EMPTY
       cache_only = Http.only_if_cached?(caller_header(options, "Cache-Control"))
       read = %i[get head].include?(method)
+      # SPEC §13 "Capture": only the API origin's answers are read for
+      # tokens, Freshness and key confirmation. This stack follows no
+      # redirect on an API request, so the request's URL is the hop's; the
+      # download's storage hop runs without a call and reads nothing.
+      on_origin = Security.same_origin?(url, @config.base_url)
       headers = {}
       carried = []
       since = @fresh_after.received
@@ -1162,7 +1168,7 @@ module Basecamp
       # The SDK sets no Cache-Control of its own, so no-cache goes with the
       # tokens; a caller's Fresh-After or Cache-Control replaces the SDK's.
       outgoing = @fresh_after.outgoing \
-        if read && !cache_only && options.freshness != :omit && Security.same_origin?(url, @config.base_url)
+        if read && !cache_only && options.freshness != :omit && on_origin
       if outgoing
         headers["Fresh-After"] = outgoing.first
         headers["Cache-Control"] = "no-cache"
@@ -1176,7 +1182,7 @@ module Basecamp
       end
 
       Call.new(headers: headers.freeze, since: since, carried: carried, operation: operation, key: key,
-        retry_create: !key.nil? && confirmed_operation?(operation), capture: !cache_only,
+        retry_create: !key.nil? && confirmed_operation?(operation), capture: !cache_only && on_origin,
         require: read && options.freshness == :require, cache_only: cache_only)
     end
 
@@ -1223,12 +1229,13 @@ module Basecamp
     end
 
     # SPEC §13 freshness mode require: a read that succeeded fails unless the
-    # server answered Freshness: fresh. A cache-only read always fails: a
-    # store cannot confirm anything. Run once the call's retries are done, so
+    # server answered Freshness: fresh. A cache-only read, and one answered
+    # off the API origin, always fails (unknown): neither answer is the
+    # origin's to confirm. Run once the call's retries are done, so
     # the read is never resent.
     def require_fresh!(call, response)
       if call&.require
-        freshness = call.cache_only ? nil : response.headers["Freshness"]
+        freshness = call.capture ? response.headers["Freshness"] : nil
         unless freshness == "fresh"
           raise NotConfirmedError.new(freshness: %w[stale invalid].include?(freshness) ? freshness : "unknown",
             http_status: response.status)
