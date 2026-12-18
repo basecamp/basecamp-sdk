@@ -109,9 +109,11 @@ What else changes in Go's and Rust's `edit`:
 - Setting the value a field already had still sends it.
 - `edit` no longer settles to-do dates itself; Basecamp does, as for
   `update`.
-- A read missing a document's title, or a schedule entry's summary, bounds or
-  `all_day`, no longer fails the edit with an API error before the callback
-  runs: nothing it read is written back unless the callback sets it.
+- Go: a read missing a document's title, or a schedule entry's summary,
+  bounds or `all_day`, no longer fails the edit with an API error before the
+  callback runs: nothing it read is written back unless the callback sets it.
+  Rust still refuses an absent one in the decoder, but no longer refuses a
+  blank name, title, summary or bound it read.
 - Go's `EditEntry` no longer refuses a callback that sets `StartsAt` or
   `EndsAt` to `""` with `usage`; it sends it, and Basecamp answers, as the
   other SDKs' `editEntry` does. `UpdateEntry` still refuses it.
