@@ -387,11 +387,15 @@ func todoRepetitionInt32(name string, v *int) (*int32, error) {
 
 // UpdateTodoRequest specifies the fields to set when updating a todo.
 // Update sends only the fields set here; a zero-value field is left off the
-// wire, and Basecamp keeps it as it is (see TodosService.Update).
+// wire, and Basecamp keeps it as it is (see TodosService.Update). "" is the
+// unset marker for the strings and dates, so a clear is spelled with its
+// Clear flag.
 type UpdateTodoRequest struct {
-	// Content is the todo text.
+	// Content is the todo text. It can't be cleared: Basecamp requires it.
 	Content string `json:"content,omitempty"`
 	// Description is an optional extended description (can include HTML).
+	// Left empty, it is not sent, and the current description is kept. To
+	// clear it, use ClearDescription.
 	Description string `json:"description,omitempty"`
 	// AssigneeIDs is a list of person IDs to assign this todo to.
 	// A non-nil empty slice clears assignees; nil leaves them untouched.
@@ -401,14 +405,29 @@ type UpdateTodoRequest struct {
 	CompletionSubscriberIDs []int64 `json:"completion_subscriber_ids,omitempty"`
 	// Notify when true, will notify assignees.
 	Notify bool `json:"notify,omitempty"`
-	// DueOn is the due date in ISO 8601 format (YYYY-MM-DD).
+	// DueOn is the due date in ISO 8601 format (YYYY-MM-DD). Left empty, it is
+	// not sent, and the current due date is kept. To clear it, use ClearDueOn.
 	DueOn string `json:"due_on,omitempty"`
-	// StartsOn is the start date in ISO 8601 format (YYYY-MM-DD).
+	// StartsOn is the start date in ISO 8601 format (YYYY-MM-DD). Left empty,
+	// it is not sent, and the current start date is kept. To clear it, use
+	// ClearStartsOn.
 	StartsOn string `json:"starts_on,omitempty"`
 	// RepetitionScheduleAttributes sets how the to-do repeats. It is sent only
 	// when non-nil, so nil keeps a repeating to-do's current schedule. A
 	// schedule whose Frequency is "" stops the to-do repeating.
 	RepetitionScheduleAttributes *TodoRepetitionScheduleAttributes `json:"repetition_schedule_attributes,omitempty"`
+	// ClearDescription clears the description: it goes on the wire as "". It
+	// wins over Description when both are set. A control flag, not a wire
+	// field, so it is never marshaled directly.
+	ClearDescription bool `json:"-"`
+	// ClearDueOn clears the due date: it goes on the wire as "", and Basecamp
+	// clears the start date with it. It wins over DueOn when both are set. A
+	// control flag, not a wire field.
+	ClearDueOn bool `json:"-"`
+	// ClearStartsOn clears the start date: it goes on the wire as "", and the
+	// due date is kept. It wins over StartsOn when both are set. A control
+	// flag, not a wire field.
+	ClearStartsOn bool `json:"-"`
 }
 
 // ReplaceTodoRequest specifies the new complete representation of a todo
@@ -1053,16 +1072,17 @@ func (s *TodosService) CreateInTodoset(ctx context.Context, projectID, todosetID
 // Update sets the fields the request sets, in one PUT of exactly those fields.
 // No GET is issued: Basecamp keeps every field a to-do update leaves out
 // (bc3#15113). A zero-value field is left out and so left as it is; a non-nil
-// empty ID slice is sent as [] and clears that list. Strings and dates cannot
-// be cleared through Update, since "" is its unset marker: use Edit or Replace
-// to clear one. Notify is sent only when true. A request that sets nothing is
-// sent as an empty body.
+// empty ID slice is sent as [] and clears that list. "" is the unset marker
+// for the description and dates, so ClearDescription, ClearDueOn and
+// ClearStartsOn clear them, sent as "" in the same PUT. Notify is sent only
+// when true. A request that sets nothing is sent as an empty body.
 //
 // A repeating to-do keeps its schedule unless RepetitionScheduleAttributes is
 // set; a schedule whose Frequency is "" stops the repetition.
 //
 // Basecamp settles the dates itself: a start date set on a to-do with no due
-// date becomes its due date too.
+// date becomes its due date too, and clearing the due date clears the start
+// date as well.
 //
 // Hooks observe one wire operation, Todos.Replace.
 // Returns the updated todo.
@@ -1076,15 +1096,13 @@ func (s *TodosService) Update(ctx context.Context, todoID int64, req *UpdateTodo
 }
 
 // partialBody renders exactly the fields the request sets, as the generated
-// partial ReplaceTodo body (an update never clears a date, so it needs no
-// date carve-out).
+// partial ReplaceTodo body. A date clear is the one member the generated type
+// cannot spell, so it goes through todoPartialBody's clears, as Edit's does
+// (the SPEC §18 rule 1 date carve-out).
 func (req *UpdateTodoRequest) partialBody() (io.Reader, error) {
-	var body generated.ReplaceTodoPartialRequestContent
-	if req.Content != "" {
-		body.Content = &req.Content
-	}
-	if req.Description != "" {
-		body.Description = &req.Description
+	body := generated.ReplaceTodoPartialRequestContent{
+		Content:     omitzero(req.Content),
+		Description: clearable(req.Description, req.ClearDescription),
 	}
 	if req.AssigneeIDs != nil {
 		body.AssigneeIds = &req.AssigneeIDs
@@ -1095,26 +1113,34 @@ func (req *UpdateTodoRequest) partialBody() (io.Reader, error) {
 	if req.Notify {
 		body.Notify = Ptr(true)
 	}
-	if req.DueOn != "" {
-		d, err := types.ParseDate(req.DueOn)
-		if err != nil {
-			return nil, ErrUsage("todo due_on must be in YYYY-MM-DD format")
+	var clears []string
+	for _, date := range []struct {
+		name    string
+		clearIt bool
+		val     string
+		dst     **types.Date
+	}{
+		{"due_on", req.ClearDueOn, req.DueOn, &body.DueOn},
+		{"starts_on", req.ClearStartsOn, req.StartsOn, &body.StartsOn},
+	} {
+		switch {
+		case date.clearIt:
+			clears = append(clears, date.name)
+		case date.val == "":
+		default:
+			d, err := types.ParseDate(date.val)
+			if err != nil {
+				return nil, ErrUsage("todo " + date.name + " must be in YYYY-MM-DD format")
+			}
+			*date.dst = &d
 		}
-		body.DueOn = &d
-	}
-	if req.StartsOn != "" {
-		d, err := types.ParseDate(req.StartsOn)
-		if err != nil {
-			return nil, ErrUsage("todo starts_on must be in YYYY-MM-DD format")
-		}
-		body.StartsOn = &d
 	}
 	repetition, err := req.RepetitionScheduleAttributes.toGenerated()
 	if err != nil {
 		return nil, err
 	}
 	body.RepetitionScheduleAttributes = repetition
-	return todoPartialBody(body, nil)
+	return todoPartialBody(body, clears)
 }
 
 // Edit applies a closure to a todo: it GETs the current todo, hands fn its

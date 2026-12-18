@@ -2151,3 +2151,39 @@ func TestTodosService_EditNoopAndSameValue(t *testing.T) {
 		t.Errorf("expected the assignees as read plus notify, got %v", body)
 	}
 }
+
+// Update clears a description or date in its one PUT through the Clear flags:
+// each is sent as "" (never null, SPEC §18 Explicit Clears), every field the
+// request leaves unset stays off the wire, and no GET is made.
+func TestTodosService_UpdateClearFlagsSendEmptyStrings(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		req  UpdateTodoRequest
+		want string
+	}{
+		{"description", UpdateTodoRequest{ClearDescription: true}, `{"description":""}`},
+		{"due date", UpdateTodoRequest{ClearDueOn: true}, `{"due_on":""}`},
+		{"start date", UpdateTodoRequest{ClearStartsOn: true}, `{"starts_on":""}`},
+		{"every clearable string and date beside a set content",
+			UpdateTodoRequest{Content: "c", ClearDescription: true, ClearDueOn: true, ClearStartsOn: true},
+			`{"content":"c","description":"","due_on":"","starts_on":""}`},
+		{"the flags winning over values, a bad date included",
+			UpdateTodoRequest{Description: "kept?", DueOn: "tomorrow", StartsOn: "2024-03-01", ClearDescription: true, ClearDueOn: true, ClearStartsOn: true},
+			`{"description":"","due_on":"","starts_on":""}`},
+		// The date clear takes the map path (a *types.Date can't spell ""):
+		// the id lists, notify and repetition beside it must survive it intact.
+		{"a date clear beside the other members",
+			UpdateTodoRequest{AssigneeIDs: []int64{7}, CompletionSubscriberIDs: []int64{}, Notify: true, ClearDueOn: true, StartsOn: "2024-03-01",
+				RepetitionScheduleAttributes: &TodoRepetitionScheduleAttributes{Schedule: TodoRepetitionPattern{Frequency: ""}}},
+			`{"assignee_ids":[7],"completion_subscriber_ids":[],"notify":true,"due_on":"","starts_on":"2024-03-01","repetition_schedule_attributes":{"schedule":{"frequency":""}}}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fixture := loadTodosFixture(t, "get.json")
+			svc, reqs := testTodosCaptureServer(t, fixture, fixture, nil)
+			if _, err := svc.Update(context.Background(), 1069479520, &tc.req); err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			assertOneTodoPUT(t, *reqs, tc.want)
+		})
+	}
+}

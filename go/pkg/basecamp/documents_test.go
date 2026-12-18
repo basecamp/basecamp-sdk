@@ -203,7 +203,7 @@ func TestDocumentsService_UpdateSendsBothFieldsWhenBothSet(t *testing.T) {
 // TestDocumentsService_UpdateCannotClearWithEmptyString pins the Go zero-value
 // guard: set-detection here is by zero value, as everywhere else in this SDK,
 // so "" reads as "unset", never as "clear", and stays off the wire. A caller
-// who wants the clear reaches for Edit or Replace.
+// who wants the clear sets ClearContent.
 func TestDocumentsService_UpdateCannotClearWithEmptyString(t *testing.T) {
 	fixture := loadDocumentsFixture(t, "get.json")
 	svc, reqs := testDocumentsCaptureServer(t, fixture, fixture, nil)
@@ -1190,5 +1190,29 @@ func TestDocumentsService_EditPreservesAnArbitraryAuthError(t *testing.T) {
 		if r.method == "PUT" {
 			t.Fatalf("expected no PUT after an auth failure, got %+v", r)
 		}
+	}
+}
+
+// Update clears the title or content in its one PUT through ClearTitle and
+// ClearContent: each is sent as "" (never null), the field left unset stays
+// off the wire, and no GET is made.
+func TestDocumentsService_UpdateClearFlagsSendEmptyStrings(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		req  UpdateDocumentRequest
+		want map[string]any
+	}{
+		{"title", UpdateDocumentRequest{ClearTitle: true}, map[string]any{"title": ""}},
+		{"content beside a title", UpdateDocumentRequest{Title: "new title", ClearContent: true}, map[string]any{"title": "new title", "content": ""}},
+		{"both, the flags winning over values", UpdateDocumentRequest{Title: "kept?", Content: "kept?", ClearTitle: true, ClearContent: true}, map[string]any{"title": "", "content": ""}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fixture := loadDocumentsFixture(t, "get.json")
+			svc, reqs := testDocumentsCaptureServer(t, fixture, fixture, nil)
+			if _, err := svc.Update(context.Background(), 1069479300, &tc.req); err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			assertOneDocumentPUT(t, *reqs, tc.want)
+		})
 	}
 }

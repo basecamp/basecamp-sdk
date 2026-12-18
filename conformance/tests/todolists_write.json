@@ -108,6 +108,114 @@
     ]
   },
   {
+    "name": "update-clears: an explicit \"\" description is sent as \"\" in the one PUT",
+    "description": "update sends a clear the caller set as \"\", in its one PUT with no read before it, and leaves the name it didn't name off the wire. Go spells the clear with ClearDescription, since its plain string cannot tell \"\" from unset.",
+    "operation": "UpdateTodolist",
+    "method": "PUT",
+    "path": "/todolists/{id}.json",
+    "pathParams": {
+      "id": 2
+    },
+    "requestBody": {
+      "description": ""
+    },
+    "mockResponses": [
+      {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "id": 2,
+          "status": "active",
+          "visible_to_clients": false,
+          "created_at": "2024-01-15T10:00:00Z",
+          "updated_at": "2024-01-15T10:00:00Z",
+          "title": "Renamed list",
+          "inherits_status": true,
+          "type": "Todolist",
+          "url": "https://3.basecampapi.com/999/buckets/1/todolists/2.json",
+          "app_url": "https://3.basecamp.com/999/buckets/1/todolists/2",
+          "bookmark_url": "https://3.basecampapi.com/999/my/bookmarks/abc123.json",
+          "subscription_url": "https://3.basecampapi.com/999/buckets/1/recordings/2/subscription.json",
+          "bubble_up_url": "https://3.basecampapi.com/999/buckets/1/recordings/2/bubble_up.json",
+          "comments_count": 0,
+          "comments_url": "https://3.basecampapi.com/999/buckets/1/recordings/2/comments.json",
+          "position": 1,
+          "parent": {
+            "id": 3,
+            "title": "To-dos",
+            "type": "Todoset",
+            "url": "https://3.basecampapi.com/999/buckets/1/todosets/3.json",
+            "app_url": "https://3.basecamp.com/999/buckets/1/todosets/3"
+          },
+          "bucket": {
+            "id": 1,
+            "name": "Project",
+            "type": "Project"
+          },
+          "creator": {
+            "id": 1,
+            "name": "Test User",
+            "created_at": "2024-01-01T00:00:00Z",
+            "updated_at": "2024-01-01T00:00:00Z"
+          },
+          "description": "<p>Ship the hardware</p>",
+          "description_attachments": [],
+          "completed": false,
+          "completed_ratio": "0/3",
+          "name": "Renamed list",
+          "todos_url": "https://3.basecampapi.com/999/buckets/1/todolists/2/todos.json",
+          "groups_url": "https://3.basecampapi.com/999/buckets/1/todolists/2/groups.json",
+          "app_todos_url": "https://3.basecamp.com/999/buckets/1/todolists/2/todos",
+          "color": "blue",
+          "comments_app_url": "https://3.basecamp.com/999/buckets/1/recordings/2/comments"
+        }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 1
+      },
+      {
+        "type": "requestMethod",
+        "expected": "PUT",
+        "index": 0
+      },
+      {
+        "type": "requestPath",
+        "expected": "/999/todolists/2.json",
+        "index": 0
+      },
+      {
+        "type": "requestBody",
+        "path": "description",
+        "expected": "",
+        "index": 0
+      },
+      {
+        "type": "requestBodyAbsent",
+        "path": "name",
+        "index": 0
+      },
+      {
+        "type": "requestBodyAbsent",
+        "path": "track_todolist",
+        "index": 0
+      },
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "todolists",
+      "write",
+      "update",
+      "clears"
+    ]
+  },
+  {
     "name": "edit-clear: clearing the description leaves the name intact",
     "description": "Clearing the description in the callback sends it as \"\", never as null. track_todolist, which no read reports, stays off the wire unless the callback sets it.",
     "operation": "EditTodolist",
