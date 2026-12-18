@@ -86,7 +86,7 @@ impl ErrorCode {
             ErrorCode::Validation => 9,
             ErrorCode::LimitExceeded => 10,
             ErrorCode::CacheMiss => 11,
-            ErrorCode::NotConfirmed => 12,
+            ErrorCode::NotConfirmed => 7,
         }
     }
 }

@@ -3404,7 +3404,9 @@ not read, an error while it checked, or a jar with no live token. So `require` a
 server that sends no tokens always fails; it is opt-in for that reason.
 
 The error is not one of §6's status-mapped errors, and never retryable. It carries
-`freshness` (`stale`, `invalid` or `unknown`) and the response's HTTP status. In Swift and Kotlin,
+`freshness` (`stale`, `invalid` or `unknown`) and the response's HTTP status. Where an SDK's
+errors carry an exit code, its exit code is 7, `api_error`'s: a CLI reports a read it could not
+confirm as it reports any other answer it could not use. In Swift and Kotlin,
 whose `BasecampError` is closed, it is a separate type, so an exhaustive `switch` or `when`
 over `BasecampError` still compiles.
 
