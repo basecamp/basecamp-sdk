@@ -504,7 +504,7 @@ export interface BasecampClientOptions {
   executor?: RequestExecutor;
 }
 
-export const VERSION = "0.58.0";
+export const VERSION = "0.59.0";
 export const API_VERSION = "2026-11-29";
 const DEFAULT_USER_AGENT = `basecamp-sdk-ts/${VERSION} (api:${API_VERSION})`;
 
