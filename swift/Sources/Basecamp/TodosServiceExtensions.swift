@@ -153,8 +153,14 @@ extension TodosService {
     ///     $0.dueOn = "" // clears the due date
     /// }
     /// ```
+    ///
+    /// The closure runs on the caller's actor: `isolation` defaults to
+    /// `#isolation`, so a `@MainActor` caller's closure runs on the main actor
+    /// and may touch its state, in Swift 5 and Swift 6 language modes alike.
     public func edit(
-        todoId: Int, requestOptions: RequestOptions = .init(), _ mutate: (inout TodoFields) throws -> Void
+        todoId: Int, requestOptions: RequestOptions = .init(),
+        isolation: isolated (any Actor)? = #isolation,
+        _ mutate: (inout TodoFields) throws -> Void
     ) async throws -> Todo {
         let todo = try await get(todoId: todoId, requestOptions: try requestOptions.forMergeRead())
         var fields = TodoFields(from: todo)

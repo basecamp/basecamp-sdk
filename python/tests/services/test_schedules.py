@@ -118,14 +118,16 @@ class TestSyncUpdate:
         assert _put_body(put_route) == {"description": "", "participant_ids": [], "url": "", "highlighted": False}
 
     @respx.mock
-    def test_notify_is_sent_whenever_passed(self):
+    def test_notify_is_sent_only_when_true(self):
+        # Basecamp acts on the key's presence: a sent False would recompute a
+        # drafted entry's subscribers just as True does.
         _, put_route = _routes()
 
         _sync_schedules().update_entry(entry_id=5001, summary="x")
         assert "notify" not in _put_body(put_route)
 
         _sync_schedules().update_entry(entry_id=5001, summary="x", notify=False)
-        assert _put_body(put_route) == {"summary": "x", "notify": False}
+        assert _put_body(put_route) == {"summary": "x"}
 
         _sync_schedules().update_entry(entry_id=5001, summary="x", notify=True)
         assert _put_body(put_route) == {"summary": "x", "notify": True}
@@ -233,7 +235,12 @@ class TestSyncEdit:
         with _sync_schedules().edit_entry(entry_id=5001) as e:
             e.summary = "x"
             e.notify = False
-        assert _put_body(put_route) == {"summary": "x", "notify": False}
+        assert _put_body(put_route) == {"summary": "x"}
+
+        with _sync_schedules().edit_entry(entry_id=5001) as e:
+            e.summary = "x"
+            e.notify = True
+        assert _put_body(put_route) == {"summary": "x", "notify": True}
 
     @respx.mock
     def test_changing_participants_in_place_counts_as_assigning_them(self):
@@ -487,6 +494,15 @@ class TestAsyncUpdate:
         assert _put_body(put_route) == {"summary": "Team Sync"}
         assert result["summary"] == "written"
 
+    @respx.mock
+    @pytest.mark.asyncio
+    async def test_notify_false_is_not_sent(self):
+        _, put_route = _routes()
+
+        await _async_schedules().update_entry(entry_id=5001, summary="x", notify=False)
+
+        assert _put_body(put_route) == {"summary": "x"}
+
 
 class TestAsyncEdit:
     @respx.mock
@@ -509,6 +525,17 @@ class TestAsyncEdit:
 
         assert not put_route.called
         assert e.result["summary"] == "Team Meeting"
+
+    @respx.mock
+    @pytest.mark.asyncio
+    async def test_notify_false_is_not_sent(self):
+        _, put_route = _routes()
+
+        async with _async_schedules().edit_entry(entry_id=5001) as e:
+            e.summary = "x"
+            e.notify = False
+
+        assert _put_body(put_route) == {"summary": "x"}
 
     @respx.mock
     @pytest.mark.asyncio

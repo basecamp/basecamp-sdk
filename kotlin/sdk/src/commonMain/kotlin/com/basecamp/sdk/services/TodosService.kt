@@ -16,6 +16,10 @@ import kotlinx.serialization.json.JsonObject
  * when the value is the one already read, and a field the block leaves alone
  * stays off the wire, so Basecamp keeps it. Clearing a field means assigning
  * it empty (`""` for strings and dates, `emptyList()` for ID lists).
+ *
+ * An ID list changed in place, through a cast to `MutableList` or from Java,
+ * is sent too: each list is compared with a copy of its seed taken before the
+ * block, as SPEC §18 has `edit` send what the block assigned **or changed**.
  */
 class TodoFields internal constructor(
     content: String,
@@ -27,6 +31,10 @@ class TodoFields internal constructor(
 ) {
     private val assigned = mutableSetOf<String>()
 
+    // Copies of the seeded lists, so a change made in place is found.
+    private val seedAssigneeIds = assigneeIds.toList()
+    private val seedCompletionSubscriberIds = completionSubscriberIds.toList()
+
     /** Text content. Basecamp rejects an empty one. */
     var content: String = content
         set(value) { assigned += "content"; field = value }
@@ -36,11 +44,11 @@ class TodoFields internal constructor(
         set(value) { assigned += "description"; field = value }
 
     /** Complete list of assigned person IDs. Assign `emptyList()` to clear. */
-    var assigneeIds: List<Long> = assigneeIds
+    var assigneeIds: List<Long> = assigneeIds.toMutableList()
         set(value) { assigned += "assignee_ids"; field = value }
 
     /** Complete list of person IDs notified on completion. Assign `emptyList()` to clear. */
-    var completionSubscriberIds: List<Long> = completionSubscriberIds
+    var completionSubscriberIds: List<Long> = completionSubscriberIds.toMutableList()
         set(value) { assigned += "completion_subscriber_ids"; field = value }
 
     /**
@@ -72,7 +80,8 @@ class TodoFields internal constructor(
      * Write-only, like [notify]: never populated from the current todo, and
      * sent only when set, so leaving it null keeps the current schedule. A
      * schedule whose `frequency` is `""` (`{"schedule":{"frequency":""}}`)
-     * stops the to-do repeating.
+     * stops the to-do repeating. One with no `schedule.frequency`, once its
+     * nulls are dropped, is not sent: it would stop the to-do repeating too.
      */
     var repetitionScheduleAttributes: JsonObject? = null
 
@@ -80,12 +89,14 @@ class TodoFields internal constructor(
     internal fun assignedBody(): ReplaceTodoPartialBody = ReplaceTodoPartialBody(
         content = content.takeIf { "content" in assigned },
         description = description.takeIf { "description" in assigned },
-        assigneeIds = assigneeIds.takeIf { "assignee_ids" in assigned },
-        completionSubscriberIds = completionSubscriberIds.takeIf { "completion_subscriber_ids" in assigned },
+        assigneeIds = assigneeIds.takeIf { "assignee_ids" in assigned || it != seedAssigneeIds },
+        completionSubscriberIds = completionSubscriberIds.takeIf {
+            "completion_subscriber_ids" in assigned || it != seedCompletionSubscriberIds
+        },
         dueOn = dueOn.takeIf { "due_on" in assigned },
         startsOn = startsOn.takeIf { "starts_on" in assigned },
         notify = if (notify) true else null,
-        repetitionScheduleAttributes = repetitionScheduleAttributes?.let(::withoutNulls),
+        repetitionScheduleAttributes = repetitionScheduleAttributes?.let(::sendableSchedule),
     )
 }
 
@@ -112,7 +123,8 @@ class TodosService(client: AccountClient) :
      * a `startsOn` on a to-do with no due date becomes its `dueOn` as well.
      * A repeating to-do keeps its schedule unless
      * [UpdateTodoBody.repetitionScheduleAttributes] is set; a schedule whose
-     * `frequency` is `""` stops the to-do repeating.
+     * `frequency` is `""` stops the to-do repeating. One with no
+     * `schedule.frequency`, once its nulls are dropped, is not sent.
      */
     suspend fun update(
         todoId: Long,
@@ -128,7 +140,7 @@ class TodosService(client: AccountClient) :
             notify = if (body.notify == true) true else null,
             dueOn = body.dueOn,
             startsOn = body.startsOn,
-            repetitionScheduleAttributes = body.repetitionScheduleAttributes?.let(::withoutNulls),
+            repetitionScheduleAttributes = body.repetitionScheduleAttributes?.let(::sendableSchedule),
         ),
         requestOptions = requestOptions,
     )
@@ -185,9 +197,19 @@ class TodosService(client: AccountClient) :
  * The schedule as sent: a null member is left out, here and in the schedule,
  * since a composite never puts null on the wire (SPEC.md §18). A `""`
  * frequency (stop repeating) goes out as is.
+ *
+ * A schedule left with no `schedule.frequency` is not sent at all, as if
+ * unset. Basecamp replaces the schedule whenever the key is present, so
+ * `{"repetition_schedule_attributes":{}}` would stop the to-do repeating, a
+ * stop nobody asked for. Swift can't build that body, since its schedule and
+ * frequency are required members, and the spec requires both too.
  */
-private fun withoutNulls(attrs: JsonObject): JsonObject = JsonObject(
-    attrs.filterValues { it != JsonNull }.mapValues { (key, value) ->
-        if (key == "schedule" && value is JsonObject) JsonObject(value.filterValues { it != JsonNull }) else value
-    },
-)
+private fun sendableSchedule(attrs: JsonObject): JsonObject? {
+    val sent = JsonObject(
+        attrs.filterValues { it != JsonNull }.mapValues { (key, value) ->
+            if (key == "schedule" && value is JsonObject) JsonObject(value.filterValues { it != JsonNull }) else value
+        },
+    )
+    val schedule = sent["schedule"] as? JsonObject
+    return sent.takeIf { schedule?.get("frequency") != null }
+}

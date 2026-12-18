@@ -10,9 +10,10 @@ of the fields its ``with`` block assigned. ``replace_entry`` still writes the wh
 unless set, and Basecamp keeps them.
 
 ``notify`` is a send directive, not entry state: it is sent only when the
-caller passes or assigns it, and in an edit only beside a field the block
-assigned (on its own it sends no PUT). Sending it makes Basecamp recompute a
-drafted entry's subscribers.
+caller passes or assigns ``True``, and in an edit only beside a field the
+block assigned (on its own it sends no PUT). Sending it makes Basecamp
+recompute a drafted entry's subscribers. Basecamp acts on the key's presence,
+not its value, so ``False`` is never sent.
 
 On write, ``url`` is the entry's join link. The response spells it ``join_url``:
 the entry's ``url`` is its own Basecamp API URL. ``edit_entry`` seeds ``url``
@@ -71,6 +72,15 @@ def _refuse_another_entrys_read(entry_id: int, body: dict[str, Any], method: str
             f"{method} writes only the entry it read",
             hint="Use update_entry or replace_entry to write the entry without a read.",
         )
+
+
+def _directed(body: dict[str, Any]) -> dict[str, Any]:
+    """The assigned fields with ``notify`` sent only when true.
+
+    Basecamp acts on the key's presence, not its value, so a ``False`` must
+    stay off the wire like ``None``.
+    """
+    return {**body, "notify": True} if body.get("notify") else {k: v for k, v in body.items() if k != "notify"}
 
 
 class _ScheduleEntryEditBase(TrackedEdit):
@@ -157,7 +167,7 @@ class ScheduleEntryEdit(_ScheduleEntryEditBase):
 
     def __exit__(self, exc_type: object, exc: object, tb: object) -> None:
         if exc_type is None:
-            body = self._assigned_fields()
+            body = _directed(self._assigned_fields())
             self._finish(
                 self._service._replace_entry_partial(
                     entry_id=self._entry_id, request_options=self._request_options, **body
@@ -184,7 +194,7 @@ class AsyncScheduleEntryEdit(_ScheduleEntryEditBase):
 
     async def __aexit__(self, exc_type: object, exc: object, tb: object) -> None:
         if exc_type is None:
-            body = self._assigned_fields()
+            body = _directed(self._assigned_fields())
             self._finish(
                 await self._service._replace_entry_partial(
                     entry_id=self._entry_id, request_options=self._request_options, **body
@@ -218,7 +228,8 @@ class SchedulesService(_GeneratedSchedulesService):
         Only the arguments you pass are sent. A field left as ``None`` stays
         off the wire, and Basecamp keeps it as it is; ``""``, ``[]`` or
         ``False`` clears it. ``url`` is the join link, read back as
-        ``join_url``. ``notify`` is sent whenever you pass it.
+        ``join_url``. ``notify`` is sent only when ``True``: Basecamp acts on
+        the key's presence, so a sent ``False`` would do what ``True`` does.
 
         It reads the entry first, only to refuse a recurring entry or a read
         answering for another entry with :class:`UsageError` before any PUT.
@@ -235,7 +246,7 @@ class SchedulesService(_GeneratedSchedulesService):
             description=description,
             participant_ids=participant_ids,
             all_day=all_day,
-            notify=notify,
+            notify=True if notify else None,
             url=url,
             highlighted=highlighted,
             request_options=request_options,
@@ -290,7 +301,7 @@ class AsyncSchedulesService(_GeneratedAsyncSchedulesService):
             description=description,
             participant_ids=participant_ids,
             all_day=all_day,
-            notify=notify,
+            notify=True if notify else None,
             url=url,
             highlighted=highlighted,
             request_options=request_options,

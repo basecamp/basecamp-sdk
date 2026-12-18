@@ -89,6 +89,26 @@ private func fullDocumentJSON(id: Int = 42) -> [String: Any] {
 /// `""`.
 final class DocumentsServiceExtensionsTests: XCTestCase {
 
+    // MARK: - isolation (SE-0420)
+
+    /// The closure runs on the caller's actor, so a `@MainActor` caller's
+    /// closure runs on the main thread. Without `isolation: #isolation` it
+    /// ran on the cooperative pool in a Swift 5 client, and a Swift 6 client
+    /// couldn't capture main-actor state in it at all.
+    @MainActor
+    func testEdit_closureRunsOnTheCallersActor() async throws {
+        let log = DocumentRequestLog()
+        let account = try makeDocumentsClient(log: log)
+        var ranOnMainThread = false
+
+        _ = try await account.documents.edit(documentId: 1) { fields in
+            ranOnMainThread = Thread.isMainThread
+            fields.title = "x"
+        }
+
+        XCTAssertTrue(ranOnMainThread)
+    }
+
     private func makeDocumentsClient(
         log: DocumentRequestLog,
         hooks: (any BasecampHooks)? = nil

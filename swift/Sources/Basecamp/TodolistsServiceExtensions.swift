@@ -37,7 +37,11 @@ public struct TodolistFields: Sendable {
     /// Write-only: never populated from the current list, because no response
     /// says whether a list is tracked. Set `true` to plot the list on the
     /// project's hill chart or `false` to take it off; left `nil`, it isn't sent
-    /// and nothing changes.
+    /// and nothing changes. Set with no other field, it is sent with the name
+    /// the edit read, since Basecamp refuses it alone. That writes the read
+    /// name back, so a rename made elsewhere after the read is reverted. To
+    /// change tracking without touching the name, use
+    /// `hillCharts.updateSettings(todosetId:req:)` with `tracked` or `untracked`.
     public var trackTodolist: Bool?
 
     /// The stored fields the closure assigned. Property observers don't run
@@ -90,8 +94,14 @@ extension TodolistsService {
     ///     $0.description = "" // clears the description
     /// }
     /// ```
+    ///
+    /// The closure runs on the caller's actor: `isolation` defaults to
+    /// `#isolation`, so a `@MainActor` caller's closure runs on the main actor
+    /// and may touch its state, in Swift 5 and Swift 6 language modes alike.
     public func edit(
-        id: Int, requestOptions: RequestOptions = .init(), _ mutate: (inout TodolistFields) throws -> Void
+        id: Int, requestOptions: RequestOptions = .init(),
+        isolation: isolated (any Actor)? = #isolation,
+        _ mutate: (inout TodolistFields) throws -> Void
     ) async throws -> Todolist {
         let todolist = try await get(id: id, requestOptions: try requestOptions.forMergeRead())
         var fields = TodolistFields(from: todolist)

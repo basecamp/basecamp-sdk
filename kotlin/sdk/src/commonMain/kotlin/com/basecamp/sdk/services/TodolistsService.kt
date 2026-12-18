@@ -35,7 +35,11 @@ class TodolistFields internal constructor(
      * says whether a list is tracked. Set `true` to plot the list on the
      * project's hill chart or `false` to take it off; left null, it isn't sent
      * and nothing changes. Set with no other field, it is sent with the name
-     * the edit read, since Basecamp refuses it alone.
+     * the edit read, since Basecamp refuses it alone. That writes the read
+     * name back, so a rename made elsewhere after the read is reverted. To
+     * change tracking without touching the name, use
+     * `hillCharts.updateSettings(todosetId, UpdateHillChartSettingsBody(tracked = …))`
+     * (or `untracked`).
      */
     var trackTodolist: Boolean? = null
 

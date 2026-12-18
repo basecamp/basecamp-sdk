@@ -138,6 +138,26 @@ private func flatTodolistGroupJSON(
 
 final class TodolistsServiceExtensionsTests: XCTestCase {
 
+    // MARK: - isolation (SE-0420)
+
+    /// The closure runs on the caller's actor, so a `@MainActor` caller's
+    /// closure runs on the main thread. Without `isolation: #isolation` it
+    /// ran on the cooperative pool in a Swift 5 client, and a Swift 6 client
+    /// couldn't capture main-actor state in it at all.
+    @MainActor
+    func testEdit_closureRunsOnTheCallersActor() async throws {
+        let log = TodolistRequestLog()
+        let account = try makeTodolistsClient(log: log)
+        var ranOnMainThread = false
+
+        _ = try await account.todolists.edit(id: 1) { fields in
+            ranOnMainThread = Thread.isMainThread
+            fields.description = ""
+        }
+
+        XCTAssertTrue(ranOnMainThread)
+    }
+
     /// Answers GETs with `getBody` and PUTs with `putBody` (defaulting to the
     /// same body), so a composite's return value can be pinned to the PUT
     /// response rather than the one it read.

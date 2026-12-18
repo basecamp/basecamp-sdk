@@ -263,6 +263,49 @@ class TodosServiceTest {
 
     private fun ids(body: JsonObject, key: String) = body[key]?.jsonArray?.map { it.jsonPrimitive.content.toLong() }
 
+    // SPEC §18: edit sends a field the block assigned or changed. A list
+    // changed in place, through a cast (or from Java, where the List is a
+    // java.util.List), is found against a copy of its seed.
+    @Test
+    fun editSendsAnIdListChangedInPlace() = runTest {
+        val capture = WriteCapture()
+        val client = captureClient(capture) // reads assignees [100], completion subscribers [555]
+        val todos = client.forAccount("12345").todos
+
+        todos.edit(42) {
+            @Suppress("UNCHECKED_CAST")
+            (assigneeIds as MutableList<Long>).add(7L)
+        }
+        assertEquals(listOf(100L, 7L), ids(capture.putBody!!, "assignee_ids"))
+        assertEquals(setOf("assignee_ids"), capture.putBody!!.keys)
+
+        todos.edit(42) {
+            content = "x"
+            @Suppress("UNCHECKED_CAST")
+            (completionSubscriberIds as MutableList<Long>).clear()
+        }
+        assertEquals(setOf("content", "completion_subscriber_ids"), capture.putBody!!.keys)
+        assertEquals(emptyList(), ids(capture.putBody!!, "completion_subscriber_ids"))
+
+        client.close()
+    }
+
+    @Test
+    fun editSendsNothingForAnInPlaceChangeUndone() = runTest {
+        val capture = WriteCapture()
+        val client = captureClient(capture)
+
+        client.forAccount("12345").todos.edit(42) {
+            @Suppress("UNCHECKED_CAST")
+            val ids = assigneeIds as MutableList<Long>
+            ids.add(7L)
+            ids.remove(7L)
+        }
+
+        assertEquals(listOf("GET"), capture.methods)
+        client.close()
+    }
+
     @Test
     fun updateIsOnePutOfTheSetFieldsAlone() = runTest {
         val capture = WriteCapture()
@@ -722,6 +765,41 @@ class TodosServiceTest {
         val sent = capture.putBody!!["repetition_schedule_attributes"]
         assertEquals(Json.parseToJsonElement("""{"schedule":{"frequency":""}}"""), sent)
 
+        client.close()
+    }
+
+    // A schedule with no frequency once its nulls are dropped would go out as
+    // {} and stop the to-do repeating; it is not sent, as if unset.
+    @Test
+    fun updateDoesNotSendAScheduleWithNoFrequency() = runTest {
+        val capture = WriteCapture()
+        val client = captureClient(capture)
+        val todos = client.forAccount("12345").todos
+
+        for (attrs in listOf(
+            """{"schedule":null}""",
+            """{"schedule":{"frequency":null}}""",
+            """{"repeats_until":"2024-06-30"}""",
+            """{}""",
+        )) {
+            val schedule = Json.parseToJsonElement(attrs).jsonObject
+            todos.update(42, UpdateTodoBody(content = "kept", repetitionScheduleAttributes = schedule))
+            assertEquals(JsonObject(mapOf("content" to JsonPrimitive("kept"))), capture.putBody, attrs)
+        }
+
+        client.close()
+    }
+
+    @Test
+    fun editWithOnlyAScheduleWithNoFrequencySendsNothing() = runTest {
+        val capture = WriteCapture()
+        val client = captureClientServing(capture, todoJson(42, "Buy milk", extras = repeatingExtras))
+
+        client.forAccount("12345").todos.edit(42) {
+            repetitionScheduleAttributes = buildJsonObject { put("schedule", kotlinx.serialization.json.JsonNull) }
+        }
+
+        assertEquals(listOf("GET"), capture.methods)
         client.close()
     }
 

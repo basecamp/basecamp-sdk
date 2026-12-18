@@ -217,8 +217,6 @@ runners:
   kotlin:
     source: "`kotlin/conformance/.../Main.kt` `KOTLIN_SKIPS`, plus the `link-header` entry below, which comes from the tag branch rather than from the constant"
     skips:
-      - case: "edit-in-place: an id list the callback changes in place is sent"
-        reason: "`TodoFields` seeds read-only lists, so there is no in-place change to drive; a changed list is always an assignment."
       - case: "List operation returns first page with Link header"
         reason: "architectural: the SDK auto-paginates, and its status model reports the last consumed response, so a one-response queue yields \"no response\" (see the tag-branch discussion above)."
       - case: "RecordingsSummarize refuses a wrong-typed parent id, which is not a person's flexible one"

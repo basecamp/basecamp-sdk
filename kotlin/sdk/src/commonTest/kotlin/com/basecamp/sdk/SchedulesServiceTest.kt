@@ -127,8 +127,10 @@ class SchedulesServiceTest {
         client.close()
     }
 
+    // Basecamp acts on notify's presence, not its value: a sent false would
+    // recompute a drafted entry's subscribers just as true does.
     @Test
-    fun updateSendsNotifyWhenGivenTrueOrFalse() = runTest {
+    fun updateSendsNotifyOnlyWhenTrue() = runTest {
         val capture = WriteCapture()
         val client = captureClient(capture)
         val schedules = client.forAccount("999").schedules
@@ -136,7 +138,7 @@ class SchedulesServiceTest {
         schedules.updateEntry(1069479523, summary = "s", notify = true)
         assertEquals(JsonPrimitive(true), capture.putBody!!["notify"])
         schedules.updateEntry(1069479523, summary = "s", notify = false)
-        assertEquals(JsonPrimitive(false), capture.putBody!!["notify"])
+        assertEquals(json.parseToJsonElement("""{"summary":"s"}""").jsonObject, capture.putBody)
 
         client.close()
     }
@@ -370,9 +372,28 @@ class SchedulesServiceTest {
         client.close()
     }
 
+    // A participant list changed in place, through a cast, is found against a
+    // copy of its seed and sent (SPEC §18 "assigned or changed").
+    @Test
+    fun editSendsParticipantsChangedInPlace() = runTest {
+        val capture = WriteCapture()
+        val client = captureClient(capture)
+
+        client.forAccount("999").schedules.editEntry(1069479523) {
+            @Suppress("UNCHECKED_CAST")
+            (participantIds as MutableList<Long>).add(7L)
+        }
+
+        val sent = capture.putBody!!
+        assertEquals(setOf("participant_ids"), sent.keys)
+        assertEquals(7L, sent["participant_ids"]!!.jsonArray.last().jsonPrimitive.content.toLong())
+
+        client.close()
+    }
+
     // notify is a directive, not state: nothing in the read-back seeds it, it
-    // rides the wire only on an explicit assignment, and only beside a stored
-    // field, never deciding by itself that the edit writes.
+    // rides the wire only when assigned true, and only beside a stored field,
+    // never deciding by itself that the edit writes.
     @Test
     fun editSendsNotifyOnlyBesideAStoredField() = runTest {
         val capture = WriteCapture()
@@ -390,8 +411,20 @@ class SchedulesServiceTest {
             summary = "Team Sync"
             notify = false
         }
+        assertEquals(json.parseToJsonElement("""{"summary":"Team Sync"}""").jsonObject, capture.putBody)
+
+        schedules.editEntry(1069479523) {
+            summary = "Team Sync"
+            notify = null
+        }
+        assertEquals(json.parseToJsonElement("""{"summary":"Team Sync"}""").jsonObject, capture.putBody)
+
+        schedules.editEntry(1069479523) {
+            summary = "Team Sync"
+            notify = true
+        }
         assertEquals(
-            json.parseToJsonElement("""{"summary":"Team Sync","notify":false}""").jsonObject,
+            json.parseToJsonElement("""{"summary":"Team Sync","notify":true}""").jsonObject,
             capture.putBody,
         )
 

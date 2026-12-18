@@ -24,7 +24,8 @@ public struct UpdateScheduleEntryRequest: Codable, Sendable {
     /// Highlight flag. `false` stops highlighting.
     public var highlighted: Bool?
     /// Send directive, not entry state — asks BC3 to recompute a drafted
-    /// entry's subscriber list. Sent whenever set.
+    /// entry's subscriber list. Sent only when `true`: BC3 acts on the key's
+    /// presence, not its value, so `false` is the same as `nil`.
     public var notify: Bool?
     /// Complete list of participant person IDs. `[]` removes everyone.
     public var participantIds: [Int]?
@@ -93,9 +94,10 @@ public struct ScheduleEntryFields: Sendable {
     /// highlighting).
     public var highlighted: Bool { didSet { addressedHighlighted = true } }
     /// Send directive, not entry state: never seeded from the entry, and sent
-    /// only when the closure assigns it beside a stored field: a closure that
-    /// assigns only `notify` sends no PUT. Asks BC3 to recompute a drafted
-    /// entry's subscriber list.
+    /// only when `true` and beside a stored field the closure assigned; a
+    /// closure that assigns only `notify` sends no PUT. Asks BC3 to recompute
+    /// a drafted entry's subscriber list. BC3 acts on the key's presence, not
+    /// its value, so `false` is never sent.
     public var notify: Bool { didSet { addressedNotify = true } }
 
     /// Whether the closure assigned each of the four fields above. `private(set)`
@@ -136,7 +138,7 @@ public struct ScheduleEntryFields: Sendable {
             description: assigned.contains(.description) ? description : nil,
             endsAt: assigned.contains(.endsAt) ? endsAt : nil,
             highlighted: addressedHighlighted ? highlighted : nil,
-            notify: addressedNotify ? notify : nil,
+            notify: notify ? true : nil,
             participantIds: addressedParticipantIds ? participantIds : nil,
             startsAt: assigned.contains(.startsAt) ? startsAt : nil,
             summary: assigned.contains(.summary) ? summary : nil,
@@ -182,7 +184,7 @@ extension SchedulesService {
                 description: req.description,
                 endsAt: req.endsAt,
                 highlighted: req.highlighted,
-                notify: req.notify,
+                notify: req.notify == true ? true : nil,
                 participantIds: req.participantIds,
                 startsAt: req.startsAt,
                 summary: req.summary,
@@ -208,8 +210,14 @@ extension SchedulesService {
     ///     $0.url = $0.url              // a write, even though nothing changed
     /// }
     /// ```
+    ///
+    /// The closure runs on the caller's actor: `isolation` defaults to
+    /// `#isolation`, so a `@MainActor` caller's closure runs on the main actor
+    /// and may touch its state, in Swift 5 and Swift 6 language modes alike.
     public func editEntry(
-        entryId: Int, requestOptions: RequestOptions = .init(), _ mutate: (inout ScheduleEntryFields) throws -> Void
+        entryId: Int, requestOptions: RequestOptions = .init(),
+        isolation: isolated (any Actor)? = #isolation,
+        _ mutate: (inout ScheduleEntryFields) throws -> Void
     ) async throws -> ScheduleEntry {
         let entry = try await readEntryToWrite(entryId: entryId, composite: "editEntry", requestOptions: requestOptions)
         var fields = ScheduleEntryFields(from: entry)
