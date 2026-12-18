@@ -563,3 +563,105 @@ final class ForeignOriginTests: XCTestCase {
         XCTAssertTrue(client.httpClient.idempotencyConfirmations.contains("CreateProject"))
     }
 }
+
+/// A 304 the ETag store answers reaches the caller as the stored 200 under
+/// the 304's own headers: its Freshness and Fresh-After are judged and
+/// captured as the server sent them, and nothing the entry kept from the
+/// first 200 is read as new.
+final class NotModifiedConsistencyTests: XCTestCase {
+    private let first: (Int, [String: String], String) = (200, ["ETag": "\"e1\"", "Fresh-After": "v1.old", "Freshness": "fresh"], project())
+
+    private func client(_ notModified: [String: String]) -> (BasecampClient, MockTransport) {
+        var headers = notModified
+        headers["ETag"] = "\"e1\""
+        let transport = scripted([first, (304, headers, "")])
+        return (makeTestClient(transport: transport, enableCache: true), transport)
+    }
+
+    func testARequireReadAnsweredAFresh304Succeeds() async throws {
+        let (client, transport) = client(["Freshness": "fresh"])
+        let projects = client.forAccount(account).projects
+        _ = try await projects.get(projectId: 1)
+        _ = try await projects.get(projectId: 1, requestOptions: require)
+        XCTAssertEqual(header(transport.requests[1], "If-None-Match"), "\"e1\"")
+    }
+
+    func testARequireReadAnsweredAStale304FailsStale() async throws {
+        let (client, _) = client(["Freshness": "stale"])
+        let projects = client.forAccount(account).projects
+        _ = try await projects.get(projectId: 1)
+        do {
+            _ = try await projects.get(projectId: 1, requestOptions: require)
+            XCTFail("a stale 304 passed require")
+        } catch let error as NotConfirmedError {
+            XCTAssertEqual(error, NotConfirmedError(freshness: .stale, httpStatus: 200))
+        }
+    }
+
+    func testARequireReadAnsweredA304WithoutFreshnessIsUnknownNotTheEntrysFresh() async throws {
+        // The first 200 said fresh; the 304 says nothing, and the entry's
+        // old answer must not stand in for it.
+        let (client, _) = client([:])
+        let projects = client.forAccount(account).projects
+        _ = try await projects.get(projectId: 1)
+        do {
+            _ = try await projects.get(projectId: 1, requestOptions: require)
+            XCTFail("the stored 200's Freshness answered for the 304")
+        } catch let error as NotConfirmedError {
+            XCTAssertEqual(error.freshness, .unknown)
+        }
+    }
+
+    func testAnInvalid304DropsTheTokensTheReadCarried() async throws {
+        let (client, transport) = client(["Freshness": "invalid"])
+        let projects = client.forAccount(account).projects
+        _ = try await projects.get(projectId: 1)
+        XCTAssertEqual(client.freshAfter.tokens(), ["v1.old"])
+        _ = try await projects.get(projectId: 1)
+        XCTAssertEqual(header(transport.requests[1], "Fresh-After"), "v1.old")
+        XCTAssertEqual(client.freshAfter.tokens(), [])
+    }
+
+    func testA304sTokenIsCaptured() async throws {
+        let (client, _) = client(["Fresh-After": "v1.new"])
+        let projects = client.forAccount(account).projects
+        _ = try await projects.get(projectId: 1)
+        _ = try await projects.get(projectId: 1)
+        XCTAssertEqual(client.freshAfter.tokens(), ["v1.new"])
+    }
+
+    func testThroughADefaultExecutorWithItsStore() async throws {
+        // The app-executor path: the 304's headers reach the client through
+        // ExecutorResponse.headers.
+        let transport = scripted([first, (304, ["ETag": "\"e1\"", "Freshness": "stale", "Fresh-After": "v1.new"], "")])
+        let executor = DefaultExecutor(
+            accessToken: "t", userAgent: "t",
+            config: BasecampConfig(baseURL: "https://3.basecampapi.com", enableCache: true), transport: transport)
+        let client = try BasecampClient(
+            executor: executor, userAgent: "t", config: BasecampConfig(baseURL: "https://3.basecampapi.com"))
+        let projects = client.forAccount(account).projects
+        _ = try await projects.get(projectId: 1)
+        do {
+            _ = try await projects.get(projectId: 1, requestOptions: require)
+            XCTFail("a stale 304 passed require through the executor")
+        } catch let error as NotConfirmedError {
+            XCTAssertEqual(error.freshness, .stale)
+        }
+        XCTAssertEqual(header(transport.requests[1], "If-None-Match"), "\"e1\"")
+        XCTAssertEqual(header(transport.requests[1], "Fresh-After"), "v1.old")
+        XCTAssertEqual(client.freshAfter.tokens(), ["v1.new"])
+    }
+
+    func testObserveUnderRequireEmitsOnlyTheConfirmedNetworkRead() async throws {
+        // The cache pass is a cache-only read, which require always fails;
+        // observe swallows a failed cache pass, so only the network emits.
+        let (client, _) = client(["Freshness": "fresh"])
+        let accountClient = client.forAccount(account)
+        _ = try await accountClient.projects.get(projectId: 1)
+        var sources: [Observed<Project>.Source] = []
+        for try await emission in accountClient.observe(requestOptions: require, { options in
+            try await accountClient.projects.get(projectId: 1, requestOptions: options)
+        }) { sources.append(emission.source) }
+        XCTAssertEqual(sources, [.network])
+    }
+}
