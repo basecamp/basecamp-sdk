@@ -3022,6 +3022,7 @@ of each case's pass or failure. The default executor passes it in the SDK's own 
 | `cancellation` | Cancelling a call whose response the server holds back surfaces the language's cancellation, not `network`, and the request ends at the server too: within the case's bound, the server sees every held exchange that arrived for the call closed while it still holds the reply, so an executor that stops waiting but leaves a send running (or sends the request twice and cancels one) fails. The held reply is released only after that verdict. |
 | `page-walk-tag` | Swift, Kotlin and TypeScript ("Page walks"). Networked GETs carrying a `PageWalk` the executor was never told to begin, then cache-only reads of the same URL: an executor that answers them with no `walkTag` passes (it keeps no tags). One that returns a tag must return the tag of the request that last stored or refreshed the entry: a 200 under walk A's tag, a bare 304 under walk B's (retagged though nothing else changed), and none after a 200 from a request carrying no walk. |
 | `page-walk-staging` | Swift, Kotlin and TypeScript, for an executor that implements `PageWalkStaging` (one that doesn't passes). Through `beginWalk`, `finishWalk` and cache-only reads of one URL the server changes on every fetch: a begun walk's 200 is not seen until it commits; an abandoned walk leaves the entry stored before it; a committed one is answered with its body and tag; of two overlapping walks committed in the opposite order to their begins, the later-begun one's entry stands. An executor that removes an entry on a 404 must not bring it back when a walk that stored it before the 404 commits. |
+| `read-your-writes` | Through a client, on a project the suite has not read before (§13 "Read-Your-Writes Tokens"): an update the server answers 200 with `Fresh-After: v1.conformance-ryw`, then a read, which must reach the server carrying `Fresh-After: v1.conformance-ryw` exactly once (so the executor returned the update's header and sent the read's as given) and which the server answers 200 with an `ETag`, `Freshness: stale` and `Cache-Control: private, no-store`; the read returns that body. Then a cacheOnly read of the same project must miss: an executor that stored the stale answer fails. An executor with no store, or one that honours `no-store`, passes. |
 | `errors-pass-through` | A client on an executor that throws an error of the suite's own type surfaces that same instance, unwrapped (Rust: a `network` error whose `executor_error()` is that same box). This case checks the SDK side of the seam, the version the app links: the suite supplies the throwing executor, so the app's executor is not called. |
 
 **Each case's time budget.** Go's, TypeScript's, Ruby's and Kotlin's suites give each case 60 s by
@@ -3303,12 +3304,14 @@ sends no tokens.
 |--------|-----------|-------|
 | `Fresh-After` | response | One token: 1 to 512 characters of `[A-Za-z0-9._-]`. The server sends it on a response whose request committed a write (every 2xx answering a POST, PUT, PATCH or DELETE, and a read that wrote). |
 | `Fresh-After` | request | The client's live tokens, oldest first, joined by `", "`: at most 4. Sent on GET and HEAD only. |
-| `Freshness` | response | `fresh` or `stale`, on a read that carried at least one token the server could read: `fresh` when what it read reflects every write the tokens name, else `stale`. Absent means unknown. |
+| `Freshness` | response | On a read that carried tokens: `fresh` when what the server read reflects every write the tokens it could read name, `stale` when it does not, `invalid` when it could read none of them (expired, unreadable, another app's). Absent means unknown: a server from before this section, or an error while it checked. |
 
 The SDK reads a response's `Fresh-After` only when the whole value matches the token
 grammar; anything else (a list, a parameter, an empty value, an over-long one) is ignored
-and changes nothing. `Freshness` is compared case-sensitively with `fresh` and `stale`;
-any other value is unknown.
+and changes nothing. `Freshness` is compared case-sensitively with `fresh`, `stale` and
+`invalid`; any other value is unknown. A request's `Fresh-After` is at most 2,048 bytes
+(`FRESH_AFTER_MAX_HEADER_BYTES`), the most the server reads: when the live tokens would
+exceed it, the oldest are left off until they fit.
 
 **The jar.** Each client holds one jar: the tokens its writes earned, for one identity on
 one origin. A client's account clients share their parent's jar. It holds at most 4
@@ -3334,17 +3337,23 @@ no parsing and no order among tokens. A cache-only read (§13 "Cache Policy and 
 Reads") captures nothing: its answer came from a store, never from the origin.
 
 **Expiry.** An entry is live for 15 s after `receivedAt` (`FRESH_AFTER_TTL`); an expired
-entry is never sent and is dropped. The server also says when to drop one: a GET or HEAD
-that carried tokens and was answered 2xx or 304 **without** a `Freshness` header was one
-whose tokens the server could not use (expired, unreadable, from another app), so each
-entry that request carried is dropped. A response that is not 2xx or 304 drops nothing.
+entry is never sent and is dropped. The server also says when to drop one: a read answered
+`Freshness: invalid` carried tokens the server could use none of, so each entry that
+request carried is dropped. Nothing else drops one early: no `Freshness` header may mean an
+error while the server checked, which says nothing about the token, and a dropped token
+could never confirm its write.
 
 **Attach.** On every GET and HEAD the SDK hands the executor, when the jar holds a live
-entry, the SDK sets `Fresh-After` to the live tokens. That covers every page of a walk, a
-download's hop 1 (§14), and the read a composite makes before its write (§18). It is set
-after the SDK's own headers and before the caller's (§13 "Order on each request"), so a
-caller's `Fresh-After` header replaces it. With no live entry nothing is set, and the
-request is byte for byte what it was before this section. It is never set:
+entry, the SDK sets `Fresh-After` to the live tokens, and `Cache-Control: no-cache` unless
+the request already carries a `Cache-Control` of the SDK's own. That covers every page of a
+walk, a download's hop 1 (§14), and the read a composite makes before its write (§18). The
+`no-cache` is what keeps any cache beneath (the SDK store, a transport's URLCache or OkHttp
+cache, an app executor's) from answering a read that asks for its writes from a copy stored
+before them: it revalidates, as RFC 9111 §5.2.1.4 says, and the server judges the token on
+the way. Both are set after the SDK's own headers and before the caller's (§13 "Order on
+each request"), so a caller's `Fresh-After` or `Cache-Control` replaces the SDK's. With no
+live entry nothing is set, and the request is byte for byte what it was before this
+section. Neither is set:
 
 - on a POST, PUT, PATCH or DELETE (the server ignores it on a write);
 - on a cache-only read;
@@ -3364,17 +3373,14 @@ so this rule is what keeps it out.
 
 **Through the executor seam.** The jar sits above the executor (§13 "Request Executor"):
 tokens go out in `ExecutorRequest.headers` and come back in `ExecutorResponse.headers`, so
-an app executor needs nothing new and the records gain no member. An app executor that
-keeps a store owes three things:
-
-1. it sends `Fresh-After` as given, and returns the response's `Fresh-After` and
-   `Freshness` headers unchanged;
-2. it never answers a request carrying `Fresh-After` from its store without asking the
-   origin: such a request revalidates, and a 304 it resolves returns the stored 200 with the
-   304's `Freshness` (the 304's headers, as rule 4 of that section already returns them);
-3. it never stores a 2xx carrying `Freshness: stale`, and leaves the entry it held.
-
-The executor conformance case `read-your-writes` checks all three.
+an app executor needs nothing new and the records gain no member. An app executor owes
+what it already owes every header: it sends `Fresh-After` and `Cache-Control` as given,
+and returns the response's `Fresh-After` and `Freshness` unchanged (for a 304 it resolves
+from its store, the 304's `Freshness`, which says whether the copy it confirmed is fresh).
+One that keeps a store also never stores a 2xx carrying `Freshness: stale`, and leaves the
+entry it held; the server marks such an answer `Cache-Control: private, no-store`, so a
+store that honours `no-store` already complies. The executor conformance case
+`read-your-writes` checks the round trip and the stale answer.
 
 **Freshness mode.** A per-call request option the SDK reads, under its own key (§13
 "Per-Call Request Options"):
@@ -3386,13 +3392,15 @@ The executor conformance case `read-your-writes` checks all three.
 | `omit` | No tokens are attached; capture still runs. For a background poller that doesn't need its reads confirmed and shouldn't spend the server's wait on them. |
 
 `require` is how a writer confirms a write: read with it, and on the error keep the pending
-state and read again later. Unknown fails because nothing confirmed the write: a server
-from before this section, a token the server could not read, an error while it checked, or
-a jar with no live token (more than 15 s after the write). So `require` against a server
-that sends no tokens always fails; it is opt-in for that reason.
+state. While a token is live, a later `require` read can still confirm; once none is (15 s
+after the write, or `Freshness: invalid`), nothing can, and the writer falls back to what it
+did before this section (a hold, then a plain read). Unknown and `invalid` fail because
+nothing confirmed the write: a server from before this section, a token the server could
+not read, an error while it checked, or a jar with no live token. So `require` against a
+server that sends no tokens always fails; it is opt-in for that reason.
 
 The error is not one of §6's status-mapped errors, and never retryable. It carries
-`freshness` (`stale` or `unknown`) and the response's HTTP status. In Swift and Kotlin,
+`freshness` (`stale`, `invalid` or `unknown`) and the response's HTTP status. In Swift and Kotlin,
 whose `BasecampError` is closed, it is a separate type, so an exhaustive `switch` or `when`
 over `BasecampError` still compiles.
 
@@ -3434,13 +3442,19 @@ exposes, and preflights a request carrying `Fresh-After`. Until a server exposes
 `Fresh-After` and `Freshness` and allows `Fresh-After`, a browser client captures nothing
 and sends nothing: it stays exactly as it was.
 
+**What a result does not carry yet.** The design this section implements also puts a
+read's `freshness` on its result: `observe` emissions, §12's request results and Go's
+response meta. That is additive and comes later; today a caller learns it through
+`require`, or from the response headers its executor or transport sees.
+
 **Conformance.** `conformance/tests/read_your_writes.json` runs a write and the calls after
-it on one client (`priorCalls`, §19): capture on a write and on a 204, the echo on the next
-read and on every page of a walk, serial writes keeping one token, no echo on a write, the
-`omit` mode, the server's drop signal, a stale read not stored, and `require` against
-`fresh`, `stale` and no answer. The harness has no clock and runs one call at a time, so
-the 15 s expiry and two overlapping writes answered in reverse order are each SDK's own
-tests, against an injected clock and concurrent calls.
+it on one client (`priorCalls`, §19): capture on a write and on a 204, the echo (with its
+`no-cache`) on the next read and on every page of a walk, serial writes keeping one token,
+no echo on a write, the `omit` mode, the 15 s expiry (two reads the mock holds 8 s each),
+the server's `invalid` signal and a missing `Freshness` that drops nothing, a stale read
+not stored beside a fresh one that is, and `require` against `fresh`, `stale`, `invalid`
+and no answer. The harness runs one call at a time, so two overlapping writes answered in
+reverse order are each SDK's own test, with concurrent calls.
 
 ### Idempotency Keys `[conformance]`
 
@@ -3458,7 +3472,11 @@ other method, OAuth traffic (§16), or download hop 2.
 
 **The key.** A caller's `Idempotency-Key` header (§13 caller headers, matched
 case-insensitively) is sent as given: that is how an app that resends a create after a
-restart passes the key it persisted with the pending record. Without one, the SDK mints a
+restart passes the key it persisted with the pending record. It must be the field's form,
+a double-quoted string of 1 to 255 characters from `0x20`–`0x7E` other than `"` and `\`
+(`"8c1f…"`, not a bare UUID); any other value is refused with `usage` before sending, on
+any request, since a server would ignore it and the caller would believe the create was
+keyed. Without one, the SDK mints a
 key: a lowercase random (version 4) UUID as a structured-field string, the UUID between
 double quotes (`"0f1e6a3c-…"`), as the draft defines the field. It is minted once per call,
 before the first attempt and outside the retry (§7) and 401 replay (§4) loops, so every
@@ -3467,11 +3485,12 @@ forwards a caller's key to its constituent calls as it forwards any caller heade
 constituent POST otherwise mints its own. Under an app executor the key is in
 `ExecutorRequest.headers` like any header.
 
-**Confirmation.** A server that honours the key for an operation echoes the request's
-`Idempotency-Key` value, verbatim, on its response, whatever the status. Each client keeps
-the set of operations a response confirmed this way (its account clients share it): a
-response to a keyed request whose `Idempotency-Key` header equals the value sent adds that
-request's operation. Any other value, or none, confirms nothing and removes nothing. The
+**Confirmation.** A server that honours the key for an operation says so on its response
+to a keyed request, whatever the status, in either of two ways: it echoes the request's
+`Idempotency-Key` value verbatim, or it sends `Idempotency-Key-Honored: ?1`. Each client
+keeps the set of operations a response confirmed (its account clients share it): such a
+response adds its request's operation. An `Idempotency-Key` with any other value, any other
+`Idempotency-Key-Honored` value, or neither header confirms nothing and removes nothing. The
 set lives in memory for the client's lifetime, and is never persisted or shared between
 clients: a server rolled back past its key handling is seen by the next client, not this
 one.
@@ -3482,8 +3501,11 @@ when the SDK builds the request, so a response confirming the operation mid-call
 turns that call's own retries on. A confirmed create then retries as any eligible operation
 does, under the `retry` block `behavior-model.json` declares for it (until now inert
 metadata, §7): its `retry_on` statuses, its `max` and backoff, and network errors where the
-SDK retries those. The same key goes out on every attempt. A 409 (the first attempt is
-still running) and a 422 (the key was used for a different request) stay final. Under an
+SDK retries those. The same key goes out on every attempt. One status joins `retry_on` for
+such a call: a 409 that itself confirms the key (above) is the server saying the first
+attempt is still running, which a resend after a lost response meets, so it is retried
+like a 503, its `Retry-After` honoured. Any other 409, and a 422 (the key was used for a
+different request), stay final. Under an
 app executor, `ExecutorRequest.idempotent` is true for a confirmed create and `retryPolicy`
 carries that block, so an executor that resends may; it must resend the same key.
 
@@ -3492,10 +3514,11 @@ only change on the wire against today's servers is the header itself on those PO
 create is ever retried until a response confirms its operation.
 
 **Conformance.** `conformance/tests/idempotency_key.json`: an unconfirmed create sent once,
-with a key; a confirmed create retried on a 503 and on a network error, with one key on
-every attempt and a new key per call; a caller's key sent as given on every attempt;
-confirmation per operation, and only by an exact echo; no key on an idempotent POST or a
-PUT.
+with a key; a confirmed create retried on a 503, on a network error and on a confirming
+409, with one key on every attempt and a new key per call; a plain 409 final; a caller's key
+sent as given on every attempt, and one not in the field's form refused; confirmation per
+operation, by an exact echo or `Idempotency-Key-Honored: ?1` and by nothing else; no key on
+an idempotent POST or a PUT.
 
 | SDK | Retry of a confirmed create |
 |-----|-----------------------------|
@@ -7779,7 +7802,7 @@ emitted table against `spec/resource-routes.json`.
 
 All magic numbers in one place, derived from shipping SDK code (not `rubric-audit.json`).
 
-Only `API_VERSION` is gated (`<!-- @api-version -->`, checked by `make doc-constants-check`). The other 18 pre-§23 rows are hand-maintained (the three `FRESH_AFTER_*` rows are contract-first, from §13 "Read-Your-Writes Tokens", and join this discipline as the SDKs that implement them are read against it): 13 were read against their cited sources on 2026-08-03 — all 13 matched — `MAX_BACKOFF_DELAY` joined with #592 under that PR's own six-SDK verification (the sentence previously said 13 rows while the table carried 14), and `MAX_RETRY_AFTER_SECONDS` joined with the Retry-After convergence, read against all seven parsers as that work landed. The `EVENT_FEED_*` block below them is different in kind and marked so: those rows are contract-first — their source is §23's normative text, connector code ships in later PRs, and the two server-owned values are provisional until bc3's merge-time gate; when the connector lands, they join the read-against-source discipline. They are not gated because each is asserted of several SDKs at once in a different spelling per language (Go `1 * time.Second`, Python `1.0`, Ruby `1.0`, Kotlin `30.seconds`, Swift `1_000`), so a checker would need a per-row, per-language extraction rule rather than the one-value-one-source substitution the marker convention is built on. The name in the table is the concept, not a symbol to grep: `MAX_ERROR_MESSAGE_LENGTH` is `MaxErrorMessageBytes` in Go and `MAX_ERROR_MESSAGE_BYTES` in Ruby, and `TOKEN_REFRESH_BUFFER` is the literal `300` in `creds.ExpiresAt-300` (`go/pkg/basecamp/auth.go`) rather than a named constant at all. If one of these starts moving, gate that row rather than the appendix.
+Only `API_VERSION` is gated (`<!-- @api-version -->`, checked by `make doc-constants-check`). The other 19 pre-§23 rows are hand-maintained (the four `FRESH_AFTER_*` rows are contract-first, from §13 "Read-Your-Writes Tokens", and join this discipline as the SDKs that implement them are read against it): 13 were read against their cited sources on 2026-08-03 — all 13 matched — `MAX_BACKOFF_DELAY` joined with #592 under that PR's own six-SDK verification (the sentence previously said 13 rows while the table carried 14), and `MAX_RETRY_AFTER_SECONDS` joined with the Retry-After convergence, read against all seven parsers as that work landed. The `EVENT_FEED_*` block below them is different in kind and marked so: those rows are contract-first — their source is §23's normative text, connector code ships in later PRs, and the two server-owned values are provisional until bc3's merge-time gate; when the connector lands, they join the read-against-source discipline. They are not gated because each is asserted of several SDKs at once in a different spelling per language (Go `1 * time.Second`, Python `1.0`, Ruby `1.0`, Kotlin `30.seconds`, Swift `1_000`), so a checker would need a per-row, per-language extraction rule rather than the one-value-one-source substitution the marker convention is built on. The name in the table is the concept, not a symbol to grep: `MAX_ERROR_MESSAGE_LENGTH` is `MaxErrorMessageBytes` in Go and `MAX_ERROR_MESSAGE_BYTES` in Ruby, and `TOKEN_REFRESH_BUFFER` is the literal `300` in `creds.ExpiresAt-300` (`go/pkg/basecamp/auth.go`) rather than a named constant at all. If one of these starts moving, gate that row rather than the appendix.
 
 | Constant | Value | Unit | Source |
 |----------|-------|------|--------|
@@ -7802,6 +7825,7 @@ Only `API_VERSION` is gated (`<!-- @api-version -->`, checked by `make doc-const
 | `FRESH_AFTER_TTL` | 15 | seconds | §13 Read-Your-Writes Tokens — how long a captured token stays live in the jar (the server allows the same, from the token's issue time) |
 | `FRESH_AFTER_MAX_TOKENS` | 4 | tokens | §13 Read-Your-Writes Tokens — the jar's capacity, and the most a read's `Fresh-After` carries |
 | `FRESH_AFTER_MAX_TOKEN_LENGTH` | 512 | characters | §13 Read-Your-Writes Tokens — the longest token the SDK captures or absorbs |
+| `FRESH_AFTER_MAX_HEADER_BYTES` | 2,048 | bytes | §13 Read-Your-Writes Tokens — the longest request `Fresh-After` the SDK sends; the oldest tokens are left off until it fits |
 | `EVENT_FEED_HANDSHAKE_DEADLINE` | 10 | seconds | §23 timers — dial-to-`welcome` deadline |
 | `EVENT_FEED_CONFIRMATION_DEADLINE` | 10 | seconds | §23 (configurable; default) |
 | `EVENT_FEED_REPAIR_INTERVAL` | 60, ± 20% jitter per cycle | seconds | §23 (configurable; default) |
