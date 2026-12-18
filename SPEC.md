@@ -4519,7 +4519,7 @@ After a 404 or 507, `ListUploads` may show the upload, but its absence proves no
 | 422 | `validation` | Unknown, if it may still be running: bc3 takes a lock per person and `uuid`, waits up to five seconds for an attempt in flight, then refuses the resend without saving anything. Send it again. The same 422 answers blank content or a reply to a line that is gone, which no resend cures. |
 | other 5xx | `api_error` | Unknown. Send it again. |
 
-A resend after the day has passed, or with another `uuid`, creates a second line. Campfire uploads (`CreateCampfireUpload`) dedupe by a `uuid` too in bc3, but the SDK doesn't model their `uuid` yet, so each upload it sends creates a line.
+A resend after the day has passed, or with another `uuid`, creates a second line. Campfire uploads (`CreateCampfireUpload`) dedupe by a `uuid` too in bc3, but the SDK doesn't model their `uuid` yet, so a resent `CreateCampfireUpload` posts the file again as a second upload line.
 
 ---
 
