@@ -30,7 +30,7 @@ module Basecamp
     # The case names, in the order they run.
     CASES = %w[
       sends-as-given statuses-pass-through non-idempotent-once write-redirect-not-followed cache-miss revalidation
-      error-keeps-stored redirected-read-whole streaming-body cancellation errors-pass-through
+      error-keeps-stored redirected-read-whole streaming-body read-your-writes cancellation errors-pass-through
     ].freeze
 
     # One case's outcome.
@@ -90,6 +90,14 @@ module Basecamp
     STORED_BODY = %({"id": 9, "status": "active", "created_at": "2025-01-01T00:00:00Z", ) +
       %("updated_at": "2025-01-01T00:00:00Z", "name": "Stored", ) +
       %("url": "https://3.basecampapi.com/1/projects/9.json", "app_url": "https://3.basecamp.com/1/projects/9"})
+    # read-your-writes' project, read by no other case: a PUT answers 200 with
+    # RYW_TOKEN as Fresh-After, a GET 200 with an ETag, Freshness: stale and
+    # Cache-Control: private, no-store.
+    RYW_ID = 7070
+    RYW_TOKEN = "v1.conformance-ryw"
+    RYW_BODY = %({"id": 7070, "status": "active", "created_at": "2025-01-01T00:00:00Z", ) +
+      %("updated_at": "2025-01-01T00:00:00Z", "name": "Stale", ) +
+      %("url": "https://3.basecampapi.com/1/projects/7070.json", "app_url": "https://3.basecamp.com/1/projects/7070"})
     # The 5xx statuses error-keeps-stored answers the stored resource with, in turn.
     FAILING_STATUSES = [ 503, 500 ].freeze
     # The account (and project id) of write-redirect-not-followed's client
@@ -472,6 +480,34 @@ module Basecamp
         end
       end
 
+      # SPEC §13 "Read-Your-Writes Tokens" through the seam, on one client: an
+      # update answered with Fresh-After, then a read, which must reach the
+      # server carrying that token exactly once (so the executor returned the
+      # update's header and sent the read's as given). The server answers the
+      # read stale, marked private, no-store, and the read returns that body.
+      # Then a cache-only read of the project must miss: an executor that
+      # stored the stale answer fails; one with no store, or one honouring
+      # no-store, passes.
+      def read_your_writes
+        client, = counted_client
+        path = "/1/projects/#{RYW_ID}.json"
+        update = capture { client.projects.update(project_id: RYW_ID, name: "Fresh") }
+        check(!update.is_a?(Exception), "the update failed: #{describe(update)}")
+        read = capture { client.projects.get(project_id: RYW_ID) }
+        reads = @server.requests_for(path).select { |sent| sent[:method] == "GET" }
+        check(reads.size == 1, "the read reached the server #{reads.size} times, not once")
+        sent = values_of(reads.first, "Fresh-After")
+        check(sent == [ RYW_TOKEN ], "the read reached the server with Fresh-After #{sent.inspect}, expected " \
+          "#{RYW_TOKEN.inspect} exactly once: return the update's Fresh-After as the server sent it, and send the " \
+          "read's as given")
+        check(read.is_a?(Hash) && read["name"] == "Stale", "the stale read gave #{describe(read)}, not its body")
+        cached = capture { client.projects.get(project_id: RYW_ID, request_options: CACHE_ONLY) }
+        unless cached.is_a?(Basecamp::Error) && cached.code == ErrorCode::CACHE_MISS
+          check(false, "the cache-only read after it #{surfaced(cached)}, not cache_miss: a 2xx answered " \
+            "Freshness: stale (and Cache-Control: no-store) is never stored")
+        end
+      end
+
       # Cancels only once the server has the request: a call cancelled before
       # its request is on the wire proves nothing about the executor's
       # transport. The cancellation is Ruby's own, Thread#raise with an
@@ -706,6 +742,9 @@ module Basecamp
     #   standing in for a shared cache in front of the origin that holds
     #   nothing for it (RFC 9111 §5.2.1.7);
     # - /echo/... answers 201 with X-Conformance-Reply and "echo-body";
+    # - .../projects/7070(.json) answers a GET 200 with ETag "vryw",
+    #   Freshness: stale and Cache-Control: private, no-store, and anything
+    #   else 200 with Fresh-After: v1.conformance-ryw;
     # - .../projects/4242(.json) answers 200 with ETag "v1", or a bare 304 when
     #   the request carries If-None-Match: "v1"; .../projects/4243(.json)
     #   likewise with ETag "v2";
@@ -875,6 +914,13 @@ module Basecamp
           status = failing_status
           status ? status_response(status) : revalidated(request[:headers]["if-none-match"], STORED_ETAG, STORED_BODY,
             "Cache-Control" => "max-age=3600")
+        elsif path.match?(%r{/projects/#{RYW_ID}(\.json)?\z})
+          if request[:method] == "GET"
+            [ 200, { "Content-Type" => "application/json", "ETag" => %("vryw"), "Freshness" => "stale",
+                     "Cache-Control" => "private, no-store" }, RYW_BODY ]
+          else
+            [ 200, { "Content-Type" => "application/json", "Fresh-After" => RYW_TOKEN }, RYW_BODY ]
+          end
         elsif path.start_with?("/echo/")
           [ 201, { "X-Conformance-Reply" => "reply-value", "Content-Type" => "text/plain" }, "echo-body" ]
         elsif path.match?(%r{/projects/#{REVALIDATED_ID}(\.json)?\z})

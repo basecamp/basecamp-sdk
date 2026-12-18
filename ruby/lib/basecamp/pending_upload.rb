@@ -42,7 +42,7 @@ module Basecamp
         base ||= RequestOptions.new
         headers = base.headers.reject { |name, _| name.casecmp?("content-md5") }
         RequestOptions.new(values: base.values, headers: headers.merge("Content-MD5" => content_md5),
-          configure: base.configure)
+          configure: base.configure, freshness: base.freshness)
       end
     end
   end

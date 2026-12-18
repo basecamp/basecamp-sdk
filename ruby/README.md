@@ -652,7 +652,7 @@ read needs its parent) are `:unrecognized`. See SPEC.md §25.
 
 ## Retry Behavior
 
-Only plain GET requests retry — automatically, with exponential backoff. Mutation operations (POST, PUT, DELETE) do **not** retry to prevent data duplication, and the raw upload path skips the retry loop entirely — it is strictly one request. The download flow's authenticated first hop does retry, but under its own declared status set (`429`, `502`, `503`, `504` — never `500`); its second hop, the fetch from the signed URL, is a single unauthenticated request.
+Only plain GET requests retry — automatically, with exponential backoff. Mutation operations (POST, PUT, DELETE) do **not** retry to prevent data duplication (the one exception is a create the server has confirmed honours its `Idempotency-Key`; see [Read-your-writes and idempotency keys](#read-your-writes-and-idempotency-keys)), and the raw upload path otherwise skips the retry loop — it is one request. The download flow's authenticated first hop does retry, but under its own declared status set (`429`, `502`, `503`, `504` — never `500`); its second hop, the fetch from the signed URL, is a single unauthenticated request.
 
 - **Which errors**: A GET issued through a generated service carries its operation ID and is **governed** — status retries are gated on the statuses that operation declares, which is `[429, 503]` for every operation in the current metadata. A governed GET does **not** retry 500. Only the handful of GETs that carry no operation ID (`get_absolute`, OAuth discovery) fall back to the error taxonomy, where 429, 500, 502, 503, 504, and any other 5xx all retry. `NetworkError` (connection failures, including DNS and connect-phase timeouts) retries on both paths, since it has no status to gate on. Read timeouts are the exception: Faraday surfaces them as a status-less `ApiError` with `retryable? == false`, so a GET that times out mid-response fails on the first attempt. 400, 401, 403, 404, and 422 never retry.
 - **`max_retries`**: Total request attempts for GET requests, including the initial request — the default `3` means one initial attempt plus two retries. `max_retries: 0` is floored to a single attempt rather than sending zero requests.
@@ -661,6 +661,56 @@ Only plain GET requests retry — automatically, with exponential backoff. Mutat
 - **401 responses**: With a refresh-capable token provider, the SDK refreshes the token and replays the request **once** — for all methods, including mutations — outside the `max_retries` budget. A second 401 is surfaced. The raw upload path has no 401 replay.
 - **Per-operation metadata**: Every GET a generated service issues passes its canonical operation ID, so essentially all SDK reads are **governed**: attempts are bounded by `min(config.max_retries, operation max)` and status retries are gated on the operation's declared `retry_on`. The GETs that carry no operation ID — `get_absolute` and the Launchpad authorization fetch it backs — are **ungoverned** and ride the classification-based loop bounded by `config.max_retries` alone. The declared `base_delay_ms` and `backoff` are inert in Ruby either way: the backoff is always the client's. (OAuth discovery uses its own single-attempt transport.)
 - **`retryable?`**: Unlike SDKs where the error classification is only a hint for your own code, in Ruby an error's `retryable?` (and `retry_after`) is exactly what the transport acts on for GET requests.
+
+## Read-your-writes and idempotency keys
+
+Against today's servers the only change these make on the wire is one
+`Idempotency-Key` header on each create (a POST not declared idempotent), which
+the server ignores. Everything below switches on only when a server answers
+with the headers it describes.
+
+**Read-your-writes.** A server that commits a write answers with a
+`Fresh-After` token. The client keeps it for 15 seconds and sends its live
+tokens (at most four) on every read it makes, with `Cache-Control: no-cache`,
+so a read right after a write is answered from data that includes the write.
+Account clients share their client's tokens. To confirm a write landed, read
+with `require`: the read raises `Basecamp::NotConfirmedError` unless the
+server answered `Freshness: fresh`, and the SDK never resends it.
+
+```ruby
+account.todos.complete(todo_id: 123)
+begin
+  todo = account.todos.get(todo_id: 123, request_options: Basecamp::RequestOptions.new(freshness: :require))
+rescue Basecamp::NotConfirmedError => e
+  e.freshness   # "stale", "invalid" or "unknown": keep showing the pending state
+end
+```
+
+`freshness: :omit` sends no tokens (a background poller that does not need its
+reads confirmed). `require` against a server that sends no tokens always fails,
+so it is opt-in. For traffic the SDK does not send, `client.fresh_after` is
+the handle: `tokens` (the live ones, oldest first), `absorb(token)` (one
+received elsewhere; a value that is not a token is a `UsageError`) and `clear`.
+
+**Idempotency keys.** Every create carries a fresh key, `"` + a random UUID +
+`"`, the same on every attempt of that call (a 401 replay included). To resend
+a create after a restart, persist the key with the pending record and pass it
+back as a caller header. It is sent exactly as given, bare or quoted; only a
+value no header can carry (empty, over 257 characters, or holding a control or
+non-ASCII character) is refused with a `UsageError` before anything is sent:
+
+```ruby
+key = %("#{SecureRandom.uuid}")   # stored with the pending record
+account.todos.create(todolist_id: 456, content: "Ship it",
+  request_options: Basecamp::RequestOptions.new(headers: { "Idempotency-Key" => key }))
+```
+
+A create is retried only once the server has confirmed it honours the key for
+that operation (it echoes the key, or sends `Idempotency-Key-Honored: ?1`).
+From then on, on this client, that operation retries like a read: its declared
+statuses, network errors, and a 409 that itself confirms the key (the first
+attempt is still running), with the one key on every attempt. Until then every
+create is sent once, as before.
 
 ## Error Handling
 
@@ -690,6 +740,7 @@ end
 | `RateLimitError` | Rate limit exceeded (429) |
 | `NetworkError` | Connection failures (an app executor's own errors reach you as it raised them; see Request Executor) |
 | `CacheMissError` | A cache-only read found nothing (`cache_miss`, exit code 11; a 504 answering `Cache-Control: only-if-cached`) |
+| `NotConfirmedError` | A read made with `freshness: :require` was not answered `Freshness: fresh` (`not_confirmed`; `freshness` is `"stale"`, `"invalid"` or `"unknown"`). Never retried |
 | `LimitExceededError` | Account limit reached (507) — file storage, projects, webhooks |
 
 ### Validation Errors

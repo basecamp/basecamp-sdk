@@ -25,7 +25,7 @@ module Basecamp
       def read_options(options)
         base = RequestOptions.check!(options) || RequestOptions::EMPTY
         headers = base.headers.reject { |name, _| name.casecmp?("Cache-Control") }.merge("Cache-Control" => "no-cache")
-        RequestOptions.new(values: base.values, headers: headers, configure: base.configure)
+        RequestOptions.new(values: base.values, headers: headers, configure: base.configure, freshness: base.freshness)
       end
 
       # A keyword-initialized Struct of +members+ that records each member
