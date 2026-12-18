@@ -392,7 +392,7 @@ The four surfaces below share one shape, the cards shape:
 svc.Update(ctx, id, &UpdateTodolistRequest{Description: ""})
 
 // Clears it.
-svc.Edit(ctx, id, func(f *TodolistFields) error { f.Description = ""; return nil })
+svc.Edit(ctx, id, func(f *TodolistFields) error { f.SetDescription(""); return nil })
 ```
 
 Conformance for all four: the `update-single-request`, `edit-clear`, `edit-sparse` and `replace-omission-clears` cases of `conformance/tests/{todos,todolists,documents,schedule_entries}_write.json`, plus `edit-noop` and `edit-in-place` in `todos_write.json`.
