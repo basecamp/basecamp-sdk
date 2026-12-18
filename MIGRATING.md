@@ -81,7 +81,8 @@ document, and `Summary`, `StartsAt`, `EndsAt`, `Description` and `AllDay` on a
 schedule entry. A getter returns a copy of a list, so changing it in place
 changes nothing; set it back. The send directives stay plain fields:
 `TodoFields.Notify`, `TodoFields.RepetitionScheduleAttributes` and
-`TodolistFields.TrackTodolist`.
+`TodolistFields.TrackTodolist`. A schedule entry's `SetNotify(false)` is no
+longer sent, and `SetNotify(true)` goes out only beside a field.
 
 Rust: `TodoFields`, `TodolistFields`, `DocumentFields` and the rest of
 `ScheduleEntryFields`, each field behind a getter and a `set_<field>`.

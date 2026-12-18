@@ -635,7 +635,6 @@ type ScheduleEntryFields struct {
 	participantIDs    []int64
 	participantIDsSet bool
 	notify            bool
-	notifySet         bool
 }
 
 // Summary returns the event title as read, or as last set.
@@ -723,11 +722,12 @@ func (f *ScheduleEntryFields) Notify() bool { return f.notify }
 // SetNotify marks the notify directive for the wire. Sending it makes BC3
 // recompute a drafted entry's subscriber list.
 func (f *ScheduleEntryFields) SetNotify(notify bool) {
-	f.notify, f.notifySet = notify, true
+	f.notify = notify
 }
 
 // partialBody renders exactly the fields the callback set, or reports false
-// when it set none. Notify is a directive: sent when set, but never on its own.
+// when it set none. Notify is a directive: sent only when true, and never on
+// its own.
 func (f *ScheduleEntryFields) partialBody() (generated.ReplaceScheduleEntryPartialRequestContent, bool) {
 	var body generated.ReplaceScheduleEntryPartialRequestContent
 	if f.summarySet {
@@ -757,7 +757,7 @@ func (f *ScheduleEntryFields) partialBody() (generated.ReplaceScheduleEntryParti
 	}
 	edited := f.summarySet || f.startsAtSet || f.endsAtSet || f.descriptionSet || f.allDaySet ||
 		f.participantIDsSet || f.urlSet || f.highlightedSet
-	if edited && f.notifySet {
+	if edited && f.notify {
 		body.Notify = &f.notify
 	}
 	return body, edited
