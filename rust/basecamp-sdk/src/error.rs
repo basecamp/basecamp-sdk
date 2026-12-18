@@ -46,6 +46,11 @@ pub enum ErrorCode {
     /// A cache-only read found nothing: a request executor's typed miss, or a 504
     /// answering a request that carried `Cache-Control: only-if-cached` (SPEC §6, §13).
     CacheMiss,
+    /// A read under [`FreshnessMode::Require`](crate::FreshnessMode::Require) whose
+    /// response the server did not confirm reflects the client's writes (SPEC §13
+    /// "Read-Your-Writes Tokens"): [`Error::freshness`] says what it answered instead.
+    /// Never retryable.
+    NotConfirmed,
 }
 
 impl ErrorCode {
@@ -63,6 +68,7 @@ impl ErrorCode {
             ErrorCode::Validation => "validation",
             ErrorCode::LimitExceeded => "limit_exceeded",
             ErrorCode::CacheMiss => "cache_miss",
+            ErrorCode::NotConfirmed => "not_confirmed",
         }
     }
 
@@ -80,6 +86,7 @@ impl ErrorCode {
             ErrorCode::Validation => 9,
             ErrorCode::LimitExceeded => 10,
             ErrorCode::CacheMiss => 11,
+            ErrorCode::NotConfirmed => 12,
         }
     }
 }
@@ -122,6 +129,8 @@ struct Inner {
     /// [`ExecutorError::Other`]: crate::ExecutorError::Other
     executor_cause: bool,
     body: Option<Box<[u8]>>,
+    /// What a `not_confirmed` read's response said instead of `fresh`.
+    freshness: Option<crate::consistency::Freshness>,
 }
 
 impl Error {
@@ -144,6 +153,7 @@ impl Error {
                 timeout: false,
                 executor_cause: false,
                 body: None,
+                freshness: None,
             }),
             source: None,
         }
@@ -188,6 +198,22 @@ impl Error {
             ErrorCode::ApiError,
             truncate(&format!("malformed response: {}", detail.into())),
         )
+    }
+
+    /// A read under [`FreshnessMode::Require`](crate::FreshnessMode::Require) the server
+    /// did not confirm fresh (SPEC §13): `not_confirmed`, carrying what it answered and the
+    /// response's status, never retryable.
+    pub(crate) fn not_confirmed(
+        freshness: crate::consistency::Freshness,
+        status: Option<u16>,
+    ) -> Error {
+        let mut error = Error::new(
+            ErrorCode::NotConfirmed,
+            format!("read not confirmed fresh: the server answered freshness {freshness}"),
+        );
+        error.inner.http_status = status;
+        error.inner.freshness = Some(freshness);
+        error
     }
 
     /// A cache-only read that nothing stored could answer (SPEC §6 `cache_miss`): not
@@ -440,6 +466,7 @@ impl Error {
                 // The cause stays behind, so the copy carries no executor error of its own.
                 executor_cause: false,
                 body: self.inner.body.clone(),
+                freshness: self.inner.freshness,
             }),
             source: None,
         }
@@ -544,6 +571,12 @@ impl Error {
     /// The people a template-library copy needs confirmed, when a 422 named them.
     pub fn confirmation_people(&self) -> Option<&[TemplateLibraryConfirmationPerson]> {
         self.inner.confirmation_people.as_deref()
+    }
+
+    /// What the response said in place of `Freshness: fresh`, on a `not_confirmed` error
+    /// (SPEC §13 "Read-Your-Writes Tokens"); `None` on every other error.
+    pub fn freshness(&self) -> Option<crate::consistency::Freshness> {
+        self.inner.freshness
     }
 
     /// The process exit status a command should end with.

@@ -19,6 +19,7 @@ use std::sync::Arc;
 
 use bytes::Bytes;
 
+use crate::consistency::FreshnessMode;
 use crate::error::Error;
 use crate::http::{HeaderName, HeaderValue, Request};
 
@@ -34,6 +35,7 @@ pub struct RequestOptions {
     values: http::Extensions,
     headers: Vec<(String, String)>,
     configure: Option<Configure>,
+    freshness: FreshnessMode,
 }
 
 /// SPEC §18 rule 7: the options the read before a merge write carries. The caller's
@@ -132,6 +134,38 @@ impl RequestOptions {
         self
     }
 
+    /// The call's freshness mode (SPEC §13 "Read-Your-Writes Tokens"):
+    /// [`FreshnessMode::Require`] to confirm a write by reading it back,
+    /// [`FreshnessMode::Omit`] to send no tokens. The default is
+    /// [`FreshnessMode::Automatic`].
+    ///
+    /// ```no_run
+    /// # async fn run(account: basecamp_sdk::AccountClient) -> Result<(), basecamp_sdk::Error> {
+    /// use basecamp_sdk::{ErrorCode, FreshnessMode, RequestOptions};
+    ///
+    /// let confirmed =
+    ///     account.with_request_options(RequestOptions::new().freshness(FreshnessMode::Require));
+    /// match confirmed.todos().get(42).await {
+    ///     // Reflects every write this client made in the last 15 s.
+    ///     Ok(todo) => println!("{}", todo.content),
+    ///     // Not confirmed: keep the pending state.
+    ///     Err(error) if error.code() == ErrorCode::NotConfirmed => {}
+    ///     Err(error) => return Err(error),
+    /// }
+    /// # Ok(())
+    /// # }
+    /// ```
+    #[must_use]
+    pub fn freshness(mut self, mode: FreshnessMode) -> RequestOptions {
+        self.freshness = mode;
+        self
+    }
+
+    /// The call's freshness mode.
+    pub fn freshness_mode(&self) -> FreshnessMode {
+        self.freshness
+    }
+
     /// The opaque value of type `T`, when the caller attached one.
     pub fn get<T: Send + Sync + 'static>(&self) -> Option<&T> {
         self.values.get::<T>()
@@ -154,9 +188,13 @@ impl RequestOptions {
         self.configure.is_some()
     }
 
-    /// Whether these are the empty options: no value, no header, no hook.
+    /// Whether these are the empty options: no value, no header, no hook, and the default
+    /// freshness mode.
     pub fn is_empty(&self) -> bool {
-        self.values.is_empty() && self.headers.is_empty() && self.configure.is_none()
+        self.values.is_empty()
+            && self.headers.is_empty()
+            && self.configure.is_none()
+            && self.freshness == FreshnessMode::Automatic
     }
 
     /// The caller's headers checked once, before the call sends anything (SPEC §13
@@ -329,6 +367,7 @@ impl fmt::Debug for RequestOptions {
                     .collect::<Vec<_>>(),
             )
             .field("configure", &self.configure.is_some())
+            .field("freshness", &self.freshness)
             .finish()
     }
 }
