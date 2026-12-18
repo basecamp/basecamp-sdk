@@ -356,7 +356,16 @@ func main() {
 var goSDKSkips = map[string]string{
 	"Mixed-case host and explicit default port stay on the mocked origin": "Go runner dials configOverrides.baseUrl directly (its httptest mock has its own origin); origin-interception normalization applies to the respx/WebMock/MSW/MockEngine runners",
 	"Bracketed IPv6 loopback origin stays on the mocked origin":           "Go runner dials configOverrides.baseUrl directly (its httptest mock has its own origin); origin-interception normalization applies to the respx/WebMock/MSW/MockEngine runners",
+	// Go's Edit composites PUT the whole writable state (spec/zero-skip-roster.yml).
+	"edit-sparse: a to-do edit sends only the fields the block assigned":          editSendsFullState,
+	"edit-noop: a callback that assigns nothing sends no PUT":                     editSendsFullState,
+	"edit-sparse: a todolist edit sends only the fields the block assigned":       editSendsFullState,
+	"edit-sparse: a document edit sends only the fields the block assigned":       editSendsFullState,
+	"edit-sparse: a schedule entry edit sends only the fields the block assigned": editSendsFullState,
 }
+
+// editSendsFullState is the roster's reason for the five edit-sparse/edit-noop skips.
+const editSendsFullState = "Edit hands its callback a struct with exported fields, which can't record which ones it assigned, so it PUTs the whole writable state; tracking assignment would change the type (SPEC 5, Edit)."
 
 func loadTests(filename string) ([]TestCase, error) {
 	f, err := os.Open(filename)
@@ -1854,11 +1863,8 @@ func executeOperation(ctx context.Context, account *basecamp.AccountClient, tc T
 
 	case "UpdateScheduleEntry":
 		// Synthetic scenario key (not a wire operation): drives the SDK's
-		// merge-safe composite, which GETs the current entry, overlays only the
-		// addressed fields, and PUTs the full representation back. The five
-		// full-state fields are resent from the read; the four addressed-only
-		// ones (participant_ids, url, highlighted, notify) go on the wire only
-		// when this fixture named them.
+		// UpdateEntry: a GET that refuses a recurring entry, then one PUT of
+		// exactly the fields this fixture named.
 		entryID := getInt64Param(tc.PathParams, "entryId")
 		w := scheduleEntryWriteFrom(tc.RequestBody)
 		_, err := account.Schedules().UpdateEntry(ctx, entryID, &basecamp.UpdateScheduleEntryRequest{
@@ -1878,10 +1884,10 @@ func executeOperation(ctx context.Context, account *basecamp.AccountClient, tc T
 		// Synthetic scenario key (not a wire operation): drives the SDK's edit
 		// closure, assigning each fixture requestBody key onto the same-named
 		// member (data-driven mutation). Absence stays absence, so an untouched
-		// full-state field keeps its fetched value and an untouched carve-out
-		// never reaches the wire. The carve-outs go through setters because
-		// assignment — not value — is what marks them dirty: assigning exactly
-		// what the GET returned still sends them.
+		// plain field is resent with its fetched value and an untouched
+		// addressed-only field never reaches the wire. Those go through setters
+		// because assignment — not value — is what marks them dirty: assigning
+		// exactly what the GET returned still sends them.
 		entryID := getInt64Param(tc.PathParams, "entryId")
 		w := scheduleEntryWriteFrom(tc.RequestBody)
 		_, err := account.Schedules().EditEntry(ctx, entryID, func(f *basecamp.ScheduleEntryFields) error {
@@ -1930,7 +1936,7 @@ func executeOperation(ctx context.Context, account *basecamp.AccountClient, tc T
 		return operationResult{err: err}
 
 	case "UpdateCard":
-		// Merge-safe composite: GET then PUT, resending the fetched due_on.
+		// One PUT of exactly the fields set.
 		_, err := account.Cards().Update(ctx, getInt64Param(tc.PathParams, "cardId"), cardUpdateRequest(tc.RequestBody))
 		return operationResult{err: err}
 
@@ -1977,6 +1983,16 @@ func executeOperation(ctx context.Context, account *basecamp.AccountClient, tc T
 		})
 		return operationResult{err: err}
 
+	case "EditTodoInPlace":
+		// Appends each fixture id to the seeded assignee list in place, never
+		// assigning a new one.
+		ids, _ := getInt64SliceParam(tc.RequestBody, "assignee_ids")
+		_, err := account.Todos().Edit(ctx, getInt64Param(tc.PathParams, "todoId"), func(f *basecamp.TodoFields) error {
+			f.AssigneeIDs = append(f.AssigneeIDs, ids...)
+			return nil
+		})
+		return operationResult{err: err}
+
 	case "ReplaceTodo":
 		todoID := getInt64Param(tc.PathParams, "todoId")
 		req := &basecamp.ReplaceTodoRequest{
@@ -2002,8 +2018,7 @@ func executeOperation(ctx context.Context, account *basecamp.AccountClient, tc T
 
 	case "UpdateTodolist":
 		// Synthetic scenario key (not a wire operation): drives the SDK's
-		// merge-safe composite, which GETs the current todolist, overlays only
-		// the explicitly-set fields, and PUTs the full representation back.
+		// Update, one PUT of exactly the fields this fixture set.
 		// Variant-agnostic — a todolist group decodes into the same shape, so
 		// the group fixture runs through this very case with no branching.
 		todolistID := getInt64Param(tc.PathParams, "id")
@@ -2086,8 +2101,7 @@ func executeOperation(ctx context.Context, account *basecamp.AccountClient, tc T
 
 	case "UpdateDocument":
 		// Synthetic scenario key (not a wire operation): drives the SDK's
-		// merge-safe composite, which GETs the current document, overlays only
-		// the explicitly-set fields, and PUTs the full representation back.
+		// Update, one PUT of exactly the fields this fixture set.
 		documentID := getInt64Param(tc.PathParams, "documentId")
 		req := &basecamp.UpdateDocumentRequest{
 			Title:   getStringParam(tc.RequestBody, "title"),
@@ -2114,23 +2128,28 @@ func executeOperation(ctx context.Context, account *basecamp.AccountClient, tc T
 		return operationResult{err: err}
 
 	case "UpdateCloudFile":
-		// Full replace: an unset title or description goes out as "" (explicit
-		// clears). Go's request carries plain strings, so absent and "" coincide.
+		// One PUT: an unset title or description stays off the wire. Go's
+		// request carries plain strings, so a fixture's explicit "" is the
+		// Clear flag.
 		req := &basecamp.UpdateCloudFileRequest{
-			URL:         getStringParam(tc.RequestBody, "url"),
-			Service:     getStringParam(tc.RequestBody, "service"),
-			Title:       getStringParam(tc.RequestBody, "title"),
-			Description: getStringParam(tc.RequestBody, "description"),
+			URL:              getStringParam(tc.RequestBody, "url"),
+			Service:          getStringParam(tc.RequestBody, "service"),
+			Title:            getStringParam(tc.RequestBody, "title"),
+			Description:      getStringParam(tc.RequestBody, "description"),
+			ClearTitle:       explicitEmpty(tc.RequestBody, "title"),
+			ClearDescription: explicitEmpty(tc.RequestBody, "description"),
 		}
 		_, err := account.CloudFiles().Update(ctx, getInt64Param(tc.PathParams, "cloudFileId"), req)
 		return operationResult{err: err}
 
 	case "UpdateGoogleDocument":
 		req := &basecamp.UpdateGoogleDocumentRequest{
-			URL:          getStringParam(tc.RequestBody, "url"),
-			DocumentType: basecamp.GoogleDocumentType(getStringParam(tc.RequestBody, "document_type")),
-			Title:        getStringParam(tc.RequestBody, "title"),
-			Description:  getStringParam(tc.RequestBody, "description"),
+			URL:              getStringParam(tc.RequestBody, "url"),
+			DocumentType:     basecamp.GoogleDocumentType(getStringParam(tc.RequestBody, "document_type")),
+			Title:            getStringParam(tc.RequestBody, "title"),
+			Description:      getStringParam(tc.RequestBody, "description"),
+			ClearTitle:       explicitEmpty(tc.RequestBody, "title"),
+			ClearDescription: explicitEmpty(tc.RequestBody, "description"),
 		}
 		_, err := account.GoogleDocuments().Update(ctx, getInt64Param(tc.PathParams, "googleDocumentId"), req)
 		return operationResult{err: err}
@@ -3624,6 +3643,12 @@ func getInt64Param(params map[string]interface{}, key string) int64 {
 }
 
 // getStringParam extracts a string parameter from a map
+// explicitEmpty reports whether the fixture carries key as an explicit "".
+func explicitEmpty(params map[string]interface{}, key string) bool {
+	v, ok := params[key].(string)
+	return ok && v == ""
+}
+
 func getStringParam(params map[string]interface{}, key string) string {
 	if val, ok := params[key]; ok {
 		if s, ok := val.(string); ok {

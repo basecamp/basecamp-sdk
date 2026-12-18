@@ -254,11 +254,8 @@ describe("TodolistsService", () => {
     });
   });
 
-  // PUT /{accountId}/todolists/{id}.json is a full replace: BC3's
-  // TodolistsController#update rebuilds the recordable from only the permitted
-  // params, so an omitted description is erased and an omitted name is a 422.
-  // `update` and `edit` are the merge-safe composites over that endpoint;
-  // `replace` is the raw verbatim PUT.
+  // `replace` is the PUT of the whole writable state; `update` and `edit` are
+  // the composites over the same endpoint.
   const describedTodolist = (id = 42, overrides: Record<string, unknown> = {}) => ({
     ...sampleTodolist(id),
     name: "Hardware",
@@ -266,743 +263,124 @@ describe("TodolistsService", () => {
     ...overrides,
   });
 
-  // A malformed writable field must abort before the PUT, never be forwarded.
-  //
-  // `?? ""` coalesces only null and undefined, so it rules out *erasure* while
-  // leaving *corruption* wide open: a number, boolean, array or object rides
-  // through verbatim into the full-replace PUT and overwrites the real value.
-  // TypeScript has no runtime decoder to catch this — `schema.d.ts` is erased
-  // at build time, so the GET's type is a compile-time claim nothing checks.
-  // That places this composite with Python and Ruby, not with Go and Swift.
-  // Shipped Todos/Cards analogues: #576.
-  //
-  // #544 flattened the wire shape, which removed the *envelope-arm* rung of the
-  // read path (`{ todolist } | { group }`) and nothing else: a flat Smithy shape
-  // changes what the API returns, it does not hand TypeScript a decoder it never
-  // had. The path is object → scalar now — the body, then each writable field —
-  // and both rungs are exercised below. Structural safety for this SDK is #578.
-  describe("malformed writable fields", () => {
-    const malformed: [string, unknown][] = [
-      ["false", false],
-      ["zero", 0],
-      ["empty array", []],
-      ["empty object", {}],
-      ["number", 42],
-      ["true", true],
-      ["array", ["x"]],
-      ["object", { a: 1 }],
-    ];
-
-    // Asserting only the message and the request sequence is vacuous about the
-    // taxonomy: a wrong `code` satisfies both. The value arrived in a
-    // successful API response, so this is `api_error` — the caller passed
-    // nothing wrong. (The empty-name path is the opposite and stays a caller
-    // error, since BC3 presence-validates `name`.) Pin all four properties.
-    const expectResponseError = (error: unknown, field: string, requests: string[]) => {
-      expect(error).toBeInstanceOf(BasecampError);
-      const basecampError = error as BasecampError;
-      expect(basecampError.code).toBe("api_error");
-      expect(basecampError.message).toMatch(new RegExp(`todolist ${field} is not a string`));
-      expect(requests).toEqual(["GET"]);
-    };
-
-    const rejection = async (promise: Promise<unknown>): Promise<unknown> =>
-      promise.then(
-        () => {
-          throw new Error("expected the call to reject, but it resolved");
-        },
-        (error: unknown) => error
-      );
-
-    it.each(malformed)("update refuses a %s description before writing", async (_label, value) => {
-      const id = 42;
-      const requests: string[] = [];
-
-      server.use(
-        http.get(`${BASE_URL}/todolists/${id}.json`, () => {
-          requests.push("GET");
-          return HttpResponse.json(describedTodolist(id, { description: value }));
-        }),
-        http.put(`${BASE_URL}/todolists/${id}.json`, () => {
-          requests.push("PUT");
-          return HttpResponse.json(describedTodolist(id));
-        })
-      );
-
-      const error = await rejection(client.todolists.update(id, { name: "Renamed list" }));
-      expectResponseError(error, "description", requests);
-    });
-
-    it.each(malformed)("edit refuses a %s name before writing", async (_label, value) => {
-      const id = 42;
-      const requests: string[] = [];
-
-      server.use(
-        http.get(`${BASE_URL}/todolists/${id}.json`, () => {
-          requests.push("GET");
-          return HttpResponse.json(describedTodolist(id, { name: value }));
-        }),
-        http.put(`${BASE_URL}/todolists/${id}.json`, () => {
-          requests.push("PUT");
-          return HttpResponse.json(describedTodolist(id));
-        })
-      );
-
-      const error = await rejection(
-        client.todolists.edit(id, (t) => {
-          t.description = "<p>New</p>";
-        })
-      );
-      expectResponseError(error, "name", requests);
-    });
-
-    // `name` is required and presence-validated, so absent, null and "" from
-    // the wire are all malformed. Classification is by ORIGIN: this name came
-    // off the wire, so it is api_error. Before the fix, absent/null collapsed
-    // to "" and that empty name was PUT over the real one, successfully and
-    // silently — the only instance in this family that corrupted data on the
-    // wire rather than misclassifying or swallowing.
-    it.each([
-      ["absent", undefined],
-      ["null", null],
-      ["empty", ""],
-    ])("update refuses an %s name from the response", async (_label, value) => {
-      const id = 42;
-      const requests: string[] = [];
-      const body = describedTodolist(id) as Record<string, unknown>;
-      if (value === undefined) delete body.name;
-      else body.name = value;
-
-      server.use(
-        http.get(`${BASE_URL}/todolists/${id}.json`, () => {
-          requests.push("GET");
-          return HttpResponse.json(body);
-        }),
-        http.put(`${BASE_URL}/todolists/${id}.json`, () => {
-          requests.push("PUT");
-          return HttpResponse.json(describedTodolist(id));
-        })
-      );
-
-      const error = await rejection(
-        client.todolists.update(id, { description: "<p>New</p>" })
-      );
-      expect(error).toBeInstanceOf(BasecampError);
-      expect((error as BasecampError).code).toBe("api_error");
-      expect((error as BasecampError).message).toMatch(/todolist name is (missing|null|empty)/);
-      expect(requests).toEqual(["GET"]);
-    });
-
-    // The same via the edit closure, which is the path that actually wrote the
-    // empty name: a callback deriving from `t.name` PUT it over the real one.
-    it("edit refuses an absent name from the response", async () => {
-      const id = 42;
-      const requests: string[] = [];
-      const body = describedTodolist(id) as Record<string, unknown>;
-      delete body.name;
-
-      server.use(
-        http.get(`${BASE_URL}/todolists/${id}.json`, () => {
-          requests.push("GET");
-          return HttpResponse.json(body);
-        }),
-        http.put(`${BASE_URL}/todolists/${id}.json`, () => {
-          requests.push("PUT");
-          return HttpResponse.json(describedTodolist(id));
-        })
-      );
-
-      const error = await rejection(
-        client.todolists.edit(id, (t) => {
-          t.name = `${t.name} (revised)`;
-        })
-      );
-      expect((error as BasecampError).code).toBe("api_error");
-      expect(requests).toEqual(["GET"]);
-    });
-
-    // The mirror of the read step: caller provenance, so `usage`. The
-    // TodolistFields annotation is erased at build time, so a closure assigning
-    // a non-string — trivially reachable from plain JS or via `as any` — would
-    // otherwise walk straight into the full-replace PUT.
-    it.each([
-      ["number", 42],
-      ["boolean", true],
-      ["array", []],
-      ["object", { a: 1 }],
-      ["zero", 0],
-      ["false", false],
-    ])("edit refuses a caller-supplied %s", async (_label, bad) => {
-      const id = 42;
-      const requests: string[] = [];
-
-      server.use(
-        http.get(`${BASE_URL}/todolists/${id}.json`, () => {
-          requests.push("GET");
-          return HttpResponse.json(describedTodolist(id));
-        }),
-        http.put(`${BASE_URL}/todolists/${id}.json`, () => {
-          requests.push("PUT");
-          return HttpResponse.json(describedTodolist(id));
-        })
-      );
-
-      const error = await rejection(
-        client.todolists.edit(id, (t) => {
-          (t as unknown as Record<string, unknown>).description = bad;
-        })
-      );
-      expect((error as BasecampError).code).toBe("usage");
-      expect((error as BasecampError).message).toMatch(/must be a string/);
-      expect(requests).toEqual(["GET"]);
-    });
-
-    // The mirror case: same value, caller origin, so `usage` not `api_error`.
-    it("a caller-supplied empty name is a usage error", async () => {
-      const id = 42;
-      const requests: string[] = [];
-
-      server.use(
-        http.get(`${BASE_URL}/todolists/${id}.json`, () => {
-          requests.push("GET");
-          return HttpResponse.json(describedTodolist(id));
-        }),
-        http.put(`${BASE_URL}/todolists/${id}.json`, () => {
-          requests.push("PUT");
-          return HttpResponse.json(describedTodolist(id));
-        })
-      );
-
-      const error = await rejection(client.todolists.update(id, { name: "" }));
-      expect((error as BasecampError).code).toBe("usage");
-      expect(requests).toEqual(["GET"]);
-    });
-
-    // Rung 1: the malformed *body*, one level up from malformed fields. `null`
-    // makes the very next field read throw a raw TypeError, while a scalar or an
-    // array answers `undefined` for every key — which without this guard is
-    // misdiagnosed one rung down as "name is missing from the response", a
-    // body-shape fault reported as a field fault. The array is the case that
-    // used to fall through silently (`"todolist" in response` returns FALSE on an
-    // array), and it is still the sharp one now that the arms are gone: an array
-    // IS an object to `typeof`, so only the explicit `Array.isArray` check keeps
-    // it out. Hence the negative assertion — landing on the field message would
-    // mean the body guard had stopped covering it.
-    it.each([
-      ["number", 42],
-      ["string", "nope"],
-      ["null", null],
-      ["array", ["a"]],
-      // A list body served on the single-record route. Kept small: the message
-      // embeds the value and SPEC section 9 caps it at 500 units, so a full
-      // fixture would truncate the assertion's own suffix away.
-      ["array holding a todolist", [{ id: 42, name: "Hardware", description: "<p>Ship it</p>" }]],
-      ["boolean", true],
-    ])("refuses a %s response body", async (_label, body) => {
-      const id = 42;
-      const requests: string[] = [];
-      server.use(
-        http.get(`${BASE_URL}/todolists/${id}.json`, () => {
-          requests.push("GET");
-          return HttpResponse.json(body);
-        }),
-        http.put(`${BASE_URL}/todolists/${id}.json`, () => {
-          requests.push("PUT");
-          return HttpResponse.json(describedTodolist(id));
-        })
-      );
-
-      const error = await rejection(client.todolists.update(id, { name: "Renamed" }));
-      expect(error).toBeInstanceOf(BasecampError);
-      expect((error as BasecampError).code).toBe("api_error");
-      expect((error as BasecampError).message).toMatch(/where a todolist object was expected/);
-      expect((error as BasecampError).message).not.toMatch(/is missing from the response/);
-      expect(requests).toEqual(["GET"]);
-    });
-
-    // The arms are gone (#544) and nothing unwraps any more, so a body still
-    // shaped like the old envelope is just an object with no writable fields at
-    // the top level — and the required-field rung refuses it. Two of these were
-    // live defects under the old three-rung path: `{ todolist: {...} }` was
-    // unwrapped and its interior written back, and `{ todolist: null }` was
-    // dereferenced into a native TypeError. Both must now fail as an ordinary
-    // malformed todolist, before any PUT.
-    it.each([
-      [
-        "a todolist envelope",
-        { todolist: { name: "Hardware", description: "<p>Ship the hardware</p>" } },
-      ],
-      ["a group envelope", { group: { name: "Peripherals", description: "<p>Cables</p>" } }],
-      ["a null todolist arm", { todolist: null }],
-      ["a null group arm", { group: null }],
-    ])("refuses %s rather than unwrapping it", async (_label, body) => {
-      const id = 42;
-      const requests: string[] = [];
-      server.use(
-        http.get(`${BASE_URL}/todolists/${id}.json`, () => {
-          requests.push("GET");
-          return HttpResponse.json(body);
-        }),
-        http.put(`${BASE_URL}/todolists/${id}.json`, () => {
-          requests.push("PUT");
-          return HttpResponse.json(describedTodolist(id));
-        })
-      );
-
-      const error = await rejection(client.todolists.update(id, { name: "Renamed" }));
-      expect(error).toBeInstanceOf(BasecampError);
-      expect((error as BasecampError).code).toBe("api_error");
-      expect((error as BasecampError).message).toMatch(/todolist name is missing from the response/);
-      expect(requests).toEqual(["GET"]);
-    });
-
-    // Row 10: the guard's own error path must not throw. JSON.stringify raises
-    // TypeError on a circular structure, and a value can carry a toJSON that
-    // throws — either would replace the clean error with an incidental one.
-    it("reports a circular caller value without throwing a TypeError", async () => {
-      const id = 42;
-      const circular: Record<string, unknown> = {};
-      circular.self = circular;
-
-      server.use(
-        http.get(`${BASE_URL}/todolists/${id}.json`, () => HttpResponse.json(describedTodolist(id)))
-      );
-
-      const error = await rejection(
-        client.todolists.edit(id, (t) => {
-          (t as unknown as Record<string, unknown>).description = circular;
-        })
-      );
-      expect(error).toBeInstanceOf(BasecampError);
-      expect((error as BasecampError).code).toBe("usage");
-      expect((error as BasecampError).message).toMatch(/must be a string, got object/);
-    });
-
-    it("reports a value whose toJSON throws without losing the diagnosis", async () => {
-      const id = 42;
-      const hostile = {
-        toJSON() {
-          throw new Error("nope");
-        },
-      };
-
-      server.use(
-        http.get(`${BASE_URL}/todolists/${id}.json`, () => HttpResponse.json(describedTodolist(id)))
-      );
-
-      const error = await rejection(
-        client.todolists.edit(id, (t) => {
-          (t as unknown as Record<string, unknown>).description = hostile;
-        })
-      );
-      expect(error).toBeInstanceOf(BasecampError);
-      expect((error as BasecampError).code).toBe("usage");
-    });
-
-    // The inverse of the refusal this replaces. The old `group` arm modelled no
-    // description, so the composite refused it outright rather than invent an
-    // empty one and erase the real value on the full-replace PUT. A flat group
-    // carries its description like any list, so there is nothing to refuse and
-    // nothing to invent: the real description is read and resent verbatim.
-    it("preserves a flat group's description rather than inventing one", async () => {
-      const id = groupFixture.id;
-      let putBody: Record<string, unknown> = {};
-
-      server.use(
-        http.get(`${BASE_URL}/todolists/${id}.json`, () => HttpResponse.json(groupFixture)),
-        http.put(`${BASE_URL}/todolists/${id}.json`, async ({ request }) => {
-          putBody = (await request.json()) as Record<string, unknown>;
-          return HttpResponse.json({ ...groupFixture, name: "Renamed group" });
-        })
-      );
-
-      await client.todolists.update(id, { name: "Renamed group" });
-
-      expect(putBody).toEqual({
-        name: "Renamed group",
-        description: groupFixture.description,
-      });
-      expect(putBody.description).not.toBe("");
-    });
-
-    // SPEC section 9 caps error messages at 500 units; the malformed value is
-    // embedded in the message, so a huge body must not blow past it.
-    it("caps the message at the SPEC section 9 limit", async () => {
-      const id = 42;
-      server.use(
-        http.get(`${BASE_URL}/todolists/${id}.json`, () =>
-          HttpResponse.json(describedTodolist(id, { description: Array(50_000).fill("x") }))
-        )
-      );
-
-      const error = await rejection(client.todolists.update(id, { name: "Renamed" }));
-      expect((error as BasecampError).message.length).toBeLessThanOrEqual(500);
-      expect((error as BasecampError).hint).toBeTruthy();
-      expect((error as BasecampError).retryable).toBe(false);
-    });
-
-    // `description` is @required and never null since #544 — BC3's
-    // `format_api_content` funnels a blank rich text through `call_pipeline`,
-    // which returns `""` — so an absent key and an explicit `null` are both
-    // malformed, exactly as for `name`. This is the data-loss case these
-    // composites exist to remove: the old read collapsed either to `""`, and
-    // the full-replace PUT then wrote that `""` over the record's real
-    // description on a call that only renamed it. Refuse before the PUT.
-    it.each([
-      ["absent", undefined],
-      ["null", null],
-    ])("update refuses an %s description before writing", async (_label, value) => {
-      const id = 42;
-      const requests: string[] = [];
-      const body = describedTodolist(id) as Record<string, unknown>;
-      if (value === undefined) delete body.description;
-      else body.description = value;
-
-      server.use(
-        http.get(`${BASE_URL}/todolists/${id}.json`, () => {
-          requests.push("GET");
-          return HttpResponse.json(body);
-        }),
-        http.put(`${BASE_URL}/todolists/${id}.json`, () => {
-          requests.push("PUT");
-          return HttpResponse.json(describedTodolist(id));
-        })
-      );
-
-      const error = await rejection(client.todolists.update(id, { name: "Renamed list" }));
-      expect(error).toBeInstanceOf(BasecampError);
-      expect((error as BasecampError).code).toBe("api_error");
-      expect((error as BasecampError).message).toMatch(
-        /todolist description is (missing from|null in) the response/
-      );
-      expect((error as BasecampError).retryable).toBe(false);
-      expect(requests).toEqual(["GET"]);
-    });
-
-    // The same through the edit closure, which is the path that hands the value
-    // to caller code: the read must fail before the closure ever sees a
-    // description the server never sent.
-    it.each([
-      ["absent", undefined],
-      ["null", null],
-    ])("edit refuses an %s description before the callback runs", async (_label, value) => {
-      const id = 42;
-      const requests: string[] = [];
-      let called = false;
-      const body = describedTodolist(id) as Record<string, unknown>;
-      if (value === undefined) delete body.description;
-      else body.description = value;
-
-      server.use(
-        http.get(`${BASE_URL}/todolists/${id}.json`, () => {
-          requests.push("GET");
-          return HttpResponse.json(body);
-        }),
-        http.put(`${BASE_URL}/todolists/${id}.json`, () => {
-          requests.push("PUT");
-          return HttpResponse.json(describedTodolist(id));
-        })
-      );
-
-      const error = await rejection(
-        client.todolists.edit(id, (t) => {
-          called = true;
-          t.name = `${t.name} (revised)`;
-        })
-      );
-      expect((error as BasecampError).code).toBe("api_error");
-      expect(called).toBe(false);
-      expect(requests).toEqual(["GET"]);
-    });
-
-    // The case those refusals must not swallow, and by far the common one: a
-    // description-less list carries a present-and-empty description. `""` is a
-    // real value, so it round-trips and reaches the PUT — refusing it would
-    // break every list without a description.
-    it("preserves a present-and-empty description through the round trip", async () => {
-      const id = 42;
-      const requests: string[] = [];
-      let putBody: Record<string, unknown> = {};
-
-      server.use(
-        http.get(`${BASE_URL}/todolists/${id}.json`, () => {
-          requests.push("GET");
-          return HttpResponse.json(describedTodolist(id, { description: "" }));
-        }),
-        http.put(`${BASE_URL}/todolists/${id}.json`, async ({ request }) => {
-          requests.push("PUT");
-          putBody = (await request.json()) as Record<string, unknown>;
-          return HttpResponse.json(describedTodolist(id, { description: "" }));
-        })
-      );
-
-      await client.todolists.update(id, { name: "Renamed list" });
-
-      expect(requests).toEqual(["GET", "PUT"]);
-      expect(putBody).toEqual({ name: "Renamed list", description: "" });
-    });
-  });
+  // update and edit go through the generated protected replacePartial, which
+  // sends exactly the members it is given. Basecamp keeps every field an update
+  // leaves out (bc3#15113); `replace` is the PUT of the whole writable state.
+  function capture(list = describedTodolist()) {
+    const requests: string[] = [];
+    const bodies: Record<string, unknown>[] = [];
+    server.use(
+      http.get(`${BASE_URL}/todolists/42.json`, () => {
+        requests.push("GET");
+        return HttpResponse.json(list);
+      }),
+      http.put(`${BASE_URL}/todolists/42.json`, async ({ request }) => {
+        requests.push("PUT");
+        bodies.push((await request.json()) as Record<string, unknown>);
+        return HttpResponse.json(list);
+      })
+    );
+    return { requests, bodies };
+  }
 
   describe("update", () => {
-    it("preserves the description when only the name is set", async () => {
-      const id = 42;
-      const requests: string[] = [];
-      let putBody: Record<string, unknown> = {};
-
-      server.use(
-        http.get(`${BASE_URL}/todolists/${id}.json`, () => {
-          requests.push("GET");
-          return HttpResponse.json(describedTodolist(id));
-        }),
-        http.put(`${BASE_URL}/todolists/${id}.json`, async ({ request }) => {
-          requests.push("PUT");
-          putBody = (await request.json()) as Record<string, unknown>;
-          return HttpResponse.json(describedTodolist(id, { name: "Renamed list" }));
-        })
-      );
-
-      const todolist = await client.todolists.update(id, { name: "Renamed list" });
-
-      expect(requests).toEqual(["GET", "PUT"]);
-      expect(putBody).toEqual({
-        name: "Renamed list",
-        description: "<p>Ship the hardware</p>",
-      });
-      expect(todolist.id).toBe(id);
-      expect(todolist.name).toBe("Renamed list");
+    it("is one PUT of exactly the fields set, with no GET", async () => {
+      const { requests, bodies } = capture();
+      const list = await client.todolists.update(42, { name: "Hardware v2" });
+      expect(list.id).toBe(42);
+      expect(requests).toEqual(["PUT"]);
+      expect(bodies).toEqual([{ name: "Hardware v2" }]);
     });
 
-    it("preserves the name when only the description is set", async () => {
-      let putBody: Record<string, unknown> = {};
-
-      server.use(
-        http.get(`${BASE_URL}/todolists/42.json`, () => HttpResponse.json(describedTodolist())),
-        http.put(`${BASE_URL}/todolists/42.json`, async ({ request }) => {
-          putBody = (await request.json()) as Record<string, unknown>;
-          return HttpResponse.json(describedTodolist());
-        })
-      );
-
-      await client.todolists.update(42, { description: "<p>Rewritten</p>" });
-
-      expect(putBody).toEqual({ name: "Hardware", description: "<p>Rewritten</p>" });
-    });
-
-    it("clears the description with an explicit empty string — present, never null", async () => {
-      let putBody: Record<string, unknown> = {};
-
-      server.use(
-        http.get(`${BASE_URL}/todolists/42.json`, () => HttpResponse.json(describedTodolist())),
-        http.put(`${BASE_URL}/todolists/42.json`, async ({ request }) => {
-          putBody = (await request.json()) as Record<string, unknown>;
-          return HttpResponse.json(describedTodolist(42, { description: "" }));
-        })
-      );
-
+    it("sends an explicit empty description as a clear", async () => {
+      const { bodies } = capture();
       await client.todolists.update(42, { description: "" });
-
-      expect(putBody).toHaveProperty("description");
-      expect(putBody.description).toBe("");
-      expect(putBody.description).not.toBeNull();
-      expect(putBody.name).toBe("Hardware");
+      expect(bodies).toEqual([{ description: "" }]);
     });
 
-    it("carries the writable fields over for a group without sniffing the variant", async () => {
-      // The route serves todolist groups too, and since #544 a group is
-      // literally the same structure — no groups_url, a group_position_url
-      // instead, and a description of its own. The composite reads
-      // {name, description} and must not branch on the variant.
-      const { groups_url: _groupsUrl, ...groupShaped } = describedTodolist(42, {
-        name: "Peripherals",
-      });
-      let putBody: Record<string, unknown> = {};
-
-      server.use(
-        http.get(`${BASE_URL}/todolists/42.json`, () =>
-          HttpResponse.json({
-            ...groupShaped,
-            group_position_url: "https://3.basecampapi.com/12345/buckets/1/todolists/groups/42/position.json",
-          })
-        ),
-        http.put(`${BASE_URL}/todolists/42.json`, async ({ request }) => {
-          putBody = (await request.json()) as Record<string, unknown>;
-          return HttpResponse.json(groupShaped);
-        })
-      );
-
-      await client.todolists.update(42, { name: "Renamed group" });
-
-      expect(putBody).toEqual({
-        name: "Renamed group",
-        description: "<p>Ship the hardware</p>",
-      });
+    it("sends a request that sets nothing as an empty body, and null as unset", async () => {
+      const { bodies } = capture();
+      await client.todolists.update(42, {});
+      await client.todolists.update(42, { name: null, trackTodolist: null } as never);
+      expect(bodies).toEqual([{}, {}]);
     });
 
-    it("hooks observe the wire operations GetTodolistOrGroup then UpdateTodolistOrGroup", async () => {
-      const operations: OperationInfo[] = [];
-      const hookedClient = createBasecampClient({
+    it("hooks observe the one wire operation, UpdateTodolistOrGroup", async () => {
+      const operations: string[] = [];
+      const hooked = createBasecampClient({
         accountId: "12345",
         accessToken: "test-token",
         enableRetry: false,
-        hooks: {
-          onOperationStart: (info) => {
-            operations.push(info);
-          },
-        },
+        hooks: { onOperationStart: (info: OperationInfo) => { operations.push(info.operation); } },
       });
-
-      server.use(
-        http.get(`${BASE_URL}/todolists/42.json`, () => HttpResponse.json(describedTodolist())),
-        http.put(`${BASE_URL}/todolists/42.json`, () => HttpResponse.json(describedTodolist()))
-      );
-
-      await hookedClient.todolists.update(42, { name: "observed" });
-
-      expect(operations.map((o) => o.operation)).toEqual([
-        "GetTodolistOrGroup",
-        "UpdateTodolistOrGroup",
-      ]);
-      // Scoped to the todolist id (unsuffixed {id} path param) on both legs.
-      expect(operations.map((o) => o.resourceId)).toEqual([42, 42]);
+      capture();
+      await hooked.todolists.update(42, { name: "observed" });
+      expect(operations).toEqual(["UpdateTodolistOrGroup"]);
     });
   });
 
   describe("edit", () => {
-    it("hands the callback current state and PUTs everything back", async () => {
-      let putBody: Record<string, unknown> = {};
-      const requests: string[] = [];
-
-      server.use(
-        http.get(`${BASE_URL}/todolists/42.json`, () => {
-          requests.push("GET");
-          return HttpResponse.json(describedTodolist());
-        }),
-        http.put(`${BASE_URL}/todolists/42.json`, async ({ request }) => {
-          requests.push("PUT");
-          putBody = (await request.json()) as Record<string, unknown>;
-          return HttpResponse.json(describedTodolist(42, { name: "🚨 Hardware" }));
-        })
-      );
-
-      const todolist = await client.todolists.edit(42, (t) => {
-        expect(t.name).toBe("Hardware");
-        expect(t.description).toBe("<p>Ship the hardware</p>");
+    it("seeds the callback from the read and PUTs only the fields it assigned", async () => {
+      const { requests, bodies } = capture();
+      let seen: unknown;
+      await client.todolists.edit(42, (t) => {
+        seen = { ...t };
         t.name = `🚨 ${t.name}`;
       });
-
+      expect(seen).toEqual({ name: "Hardware", description: "<p>Ship the hardware</p>" });
       expect(requests).toEqual(["GET", "PUT"]);
-      expect(putBody).toEqual({
-        name: "🚨 Hardware",
-        description: "<p>Ship the hardware</p>",
-      });
-      expect(todolist.name).toBe("🚨 Hardware");
+      expect(bodies).toEqual([{ name: "🚨 Hardware" }]);
     });
 
-    it("clears the description by setting it empty — present-and-empty in the PUT body", async () => {
-      let putBody: Record<string, unknown> = {};
-
-      server.use(
-        http.get(`${BASE_URL}/todolists/42.json`, () => HttpResponse.json(describedTodolist())),
-        http.put(`${BASE_URL}/todolists/42.json`, async ({ request }) => {
-          putBody = (await request.json()) as Record<string, unknown>;
-          return HttpResponse.json(describedTodolist(42, { description: "" }));
-        })
-      );
-
+    it("sends an assignment of the value the read already holds, and clears by assigning \"\"", async () => {
+      const { bodies } = capture();
       await client.todolists.edit(42, (t) => {
+        t.name = t.name;
         t.description = "";
       });
-
-      expect(putBody).toEqual({ name: "Hardware", description: "" });
-      expect(putBody.description).not.toBeNull();
+      expect(bodies).toEqual([{ name: "Hardware", description: "" }]);
     });
 
-    it("supports async callbacks", async () => {
-      let putBody: Record<string, unknown> = {};
-
-      server.use(
-        http.get(`${BASE_URL}/todolists/42.json`, () => HttpResponse.json(describedTodolist())),
-        http.put(`${BASE_URL}/todolists/42.json`, async ({ request }) => {
-          putBody = (await request.json()) as Record<string, unknown>;
-          return HttpResponse.json(describedTodolist());
-        })
-      );
-
-      await client.todolists.edit(42, async (t) => {
-        await Promise.resolve();
-        t.name = "Async rename";
-      });
-
-      expect(putBody.name).toBe("Async rename");
+    it("sends no PUT when the callback assigns nothing, and returns the list it read", async () => {
+      const { requests } = capture();
+      const list = await client.todolists.edit(42, () => {});
+      expect(requests).toEqual(["GET"]);
+      expect(list.name).toBe("Hardware");
     });
 
     it("aborts without a PUT when the callback throws", async () => {
-      let putCount = 0;
-      server.use(
-        http.get(`${BASE_URL}/todolists/42.json`, () => HttpResponse.json(describedTodolist())),
-        http.put(`${BASE_URL}/todolists/42.json`, () => {
-          putCount++;
-          return HttpResponse.json(describedTodolist());
-        })
-      );
-
+      const { requests } = capture();
       await expect(
-        client.todolists.edit(42, () => {
-          throw new Error("abort before the write");
+        client.todolists.edit(42, (t) => {
+          t.name = "never sent";
+          throw new Error("changed my mind");
         })
-      ).rejects.toThrow("abort before the write");
-      expect(putCount).toBe(0);
+      ).rejects.toThrow("changed my mind");
+      expect(requests).toEqual(["GET"]);
     });
 
-    it("aborts without a PUT when the callback rejects", async () => {
-      let putCount = 0;
-      server.use(
-        http.get(`${BASE_URL}/todolists/42.json`, () => HttpResponse.json(describedTodolist())),
-        http.put(`${BASE_URL}/todolists/42.json`, () => {
-          putCount++;
-          return HttpResponse.json(describedTodolist());
-        })
-      );
-
-      await expect(
-        client.todolists.edit(42, async () => {
-          await Promise.resolve();
-          throw new Error("async abort");
-        })
-      ).rejects.toThrow("async abort");
-      expect(putCount).toBe(0);
+    it("supports async callbacks", async () => {
+      const { bodies } = capture();
+      await client.todolists.edit(42, async (t) => {
+        await Promise.resolve();
+        t.description = "<p>Later</p>";
+      });
+      expect(bodies).toEqual([{ description: "<p>Later</p>" }]);
     });
 
-    it("rejects an emptied name before the PUT — the server presence-validates it", async () => {
-      let putCount = 0;
-      server.use(
-        http.get(`${BASE_URL}/todolists/42.json`, () => HttpResponse.json(describedTodolist())),
-        http.put(`${BASE_URL}/todolists/42.json`, () => {
-          putCount++;
-          return HttpResponse.json(describedTodolist());
-        })
-      );
-
-      const error = await client.todolists
-        .edit(42, (t) => {
-          t.name = "";
-        })
-        .catch((e: unknown) => e);
-
-      expect(error).toBeInstanceOf(BasecampError);
-      // `usage`, not `validation`. The composite now owns the caller-emptied
-      // name so it can classify by origin, which also aligns TypeScript with the
-      // other four SDKs (Python/Ruby UsageError, Kotlin Usage, Swift usage).
-      // Previously TS was the odd one out, inheriting `validation` from the
-      // generated `replace()` — a third code for the same condition. That
-      // generated error still governs direct `replace()` callers, where the name
-      // really is the caller's (asserted separately below).
-      expect((error as BasecampError).code).toBe("usage");
-      expect((error as BasecampError).message).toMatch(/name must not be empty/);
-      expect(putCount).toBe(0);
+    it("hooks observe the wire operations GetTodolistOrGroup then UpdateTodolistOrGroup", async () => {
+      const operations: string[] = [];
+      const hooked = createBasecampClient({
+        accountId: "12345",
+        accessToken: "test-token",
+        enableRetry: false,
+        hooks: { onOperationStart: (info: OperationInfo) => { operations.push(info.operation); } },
+      });
+      capture();
+      await hooked.todolists.edit(42, (t) => { t.name = "observed"; });
+      expect(operations).toEqual(["GetTodolistOrGroup", "UpdateTodolistOrGroup"]);
     });
   });
-
   describe("replace", () => {
     it("sends an unset description as cleared in a single PUT — no GET", async () => {
       const requests: string[] = [];
@@ -1119,7 +497,7 @@ describe("TodolistsService", () => {
       [undefined, {}],
       [true, { track_todolist: true }],
       [false, { track_todolist: false }],
-    ])("%s travels beside the full state on update, edit, replace and create", async (trackTodolist, sent) => {
+    ])("%s is sent only when set, on update, edit, replace and create; edit sends it beside the name as read", async (trackTodolist, sent) => {
       const bodies: unknown[] = [];
       const capture = async ({ request }: { request: Request }) => {
         bodies.push(await request.json());
@@ -1139,13 +517,31 @@ describe("TodolistsService", () => {
       await client.todolists.replace(42, { name: "Hardware", trackTodolist });
       await client.todolists.create(3, { name: "Hardware", trackTodolist });
 
-      const state = { name: "Hardware", description: "<p>Ship it</p>" };
+      // edit: a toggle alone goes beside the name as read, because Basecamp
+      // answers a track-only body with a 400; assigning undefined sends nothing.
+      const edited = trackTodolist === undefined ? [] : [{ name: "Hardware", ...sent }];
       expect(bodies).toEqual([
-        { ...state, ...sent },
-        { ...state, ...sent },
+        { ...sent },
+        ...edited,
         { name: "Hardware", description: "", ...sent },
         { name: "Hardware", ...sent },
       ]);
+    });
+
+    it("edit sends no unassigned name when a field was assigned beside the toggle", async () => {
+      const bodies: unknown[] = [];
+      server.use(
+        http.get(`${BASE_URL}/todolists/42.json`, () => HttpResponse.json(describedTodolistForTracking)),
+        http.put(`${BASE_URL}/todolists/42.json`, async ({ request }) => {
+          bodies.push(await request.json());
+          return HttpResponse.json(describedTodolistForTracking);
+        })
+      );
+      await client.todolists.edit(42, (list) => {
+        list.description = "";
+        list.trackTodolist = true;
+      });
+      expect(bodies).toEqual([{ description: "", track_todolist: true }]);
     });
   });
 });

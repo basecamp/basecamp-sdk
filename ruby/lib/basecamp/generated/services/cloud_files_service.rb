@@ -39,7 +39,7 @@ module Basecamp
         end
       end
 
-      # Replace a cloud file with a new complete representation.
+      # Update a cloud file.
       # @param cloud_file_id [Integer] cloud file id ID
       # @param url [String] url
       # @param service [String] Short identifier for the external service — "dropbox", "google_doc",
@@ -52,7 +52,7 @@ module Basecamp
       # @return [Hash] response data
       def update_cloud_file(cloud_file_id:, url:, service:, title: nil, description: nil, subscriptions: nil, request_options: nil)
         with_operation(service: "cloudfiles", operation: "update_cloud_file", is_mutation: true, resource_id: cloud_file_id) do
-          http_put("/cloud_files/#{cloud_file_id}.json", body: explicit_clears(compact_params(url: url, service: service, title: title, description: description, subscriptions: subscriptions), clears: { title: "", description: "" }), operation: "UpdateCloudFile", request_options: request_options).json(operation: "UpdateCloudFile")
+          http_put("/cloud_files/#{cloud_file_id}.json", body: compact_params(url: url, service: service, title: title, description: description, subscriptions: subscriptions), operation: "UpdateCloudFile", request_options: request_options).json(operation: "UpdateCloudFile")
         end
       end
     end

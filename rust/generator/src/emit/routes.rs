@@ -32,6 +32,10 @@ pub(crate) fn render(model: &Model) -> String {
 fn render_route(out: &mut String, operation: &Operation) {
     let pattern = operation.path.trim_end_matches(".json");
     writeln!(out, "/// `{} {}`.", operation.http_method, operation.path).unwrap();
+    if operation.write.is_some() {
+        // `WriteSemantics`' members are deprecated, kept for callers (bc3#15113).
+        out.push_str("#[allow(deprecated)]\n");
+    }
     writeln!(
         out,
         "pub static {}: Route = Route {{",
@@ -82,12 +86,12 @@ fn render_route(out: &mut String, operation: &Operation) {
         ),
     };
     writeln!(out, "    pagination: {pagination},").unwrap();
-    let write = match &operation.write {
-        None => "None".to_string(),
-        Some(write) => format!(
-            "Some(&WriteSemantics {{ clears_omitted: {}, preserved_on_omission: &{:?} }})",
-            write.clears_omitted, write.preserved_on_omission
-        ),
+    // Basecamp keeps every field an update leaves out (bc3#15113), so the spec declares
+    // neither member any more; the deprecated public members stay, always false and empty.
+    let write = if operation.write.is_some() {
+        "Some(&WriteSemantics { clears_omitted: false, preserved_on_omission: &[] })"
+    } else {
+        "None"
     };
     writeln!(out, "    write: {write},").unwrap();
     writeln!(out, "    deprecated: {},", operation.deprecated.is_some()).unwrap();

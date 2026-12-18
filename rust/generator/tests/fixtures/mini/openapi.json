@@ -39,7 +39,7 @@
         "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/CreateWidgetRequestContent"}}}},
         "responses": {"200": {"description": "ok", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/CreateWidgetResponseContent"}}}}},
         "x-basecamp-idempotent": {"natural": true},
-        "x-basecamp-write-semantics": {"mode": "replace", "clearsOmitted": true, "preservedOnOmission": ["color"], "explicitClears": ["due_on", "starts_on", "tag_ids", "archived"], "explicitClearDefaults": {"due_on": "starts_on"}},
+        "x-basecamp-write-semantics": {"mode": "replace", "explicitClears": ["due_on", "starts_on", "tag_ids", "archived"], "explicitClearDefaults": {"due_on": "starts_on"}},
         "x-basecamp-link-action": {"kind": "Widget", "pathSuffix": "widgets/*"},
         "x-basecamp-retry": {"maxAttempts": 3, "baseDelayMs": 1000, "backoff": "exponential", "retryOn": [503]}
       },

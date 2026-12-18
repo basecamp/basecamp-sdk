@@ -8,7 +8,7 @@
 //!   fails the read;
 //! - a **`null` element** of a `[]Person` is the zero `Person`, contributing id `0`.
 //!
-//! A merge-safe write reads those lists back, so the reference sends `0` for either. Both
+//! `edit` reads those lists and writes them back, so the reference sends `0` for either. Both
 //! are generated-model optionality here (`rust/generator/src/emit/types.rs`), keyed on the
 //! flexible id: a person type whose id is a plain `int64` in Go stays strict.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
@@ -16,12 +16,11 @@
 mod support;
 
 use basecamp_sdk::generated::types::{Person, Todo, UpcomingScheduleEntry, UpcomingSchedulePerson};
-use basecamp_sdk::services::todos::UpdateTodoRequest;
 use serde_json::{Value, json};
 use wiremock::matchers::method;
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
-/// A todo body the composites accept, with `assignees` and `completion_subscribers` replaced.
+/// A todo body `edit` accepts, with `assignees` and `completion_subscribers` replaced.
 fn todo_with(assignees: &Value, completion_subscribers: &Value) -> Value {
     json!({
         "id": 456, "status": "active", "visible_to_clients": false,
@@ -146,9 +145,9 @@ fn a_person_type_without_the_flexible_id_stays_strict() {
     assert!(serde_json::from_value::<UpcomingScheduleEntry>(entry).is_err());
 }
 
-/// Through the merge-safe composite: the reference sends `0` for both shapes.
+/// Through `edit`, which writes the read back: the reference sends `0` for both shapes.
 #[tokio::test]
-async fn a_merge_safe_update_writes_back_zero_for_an_absent_id_and_a_null_element() {
+async fn an_edit_writes_back_zero_for_an_absent_id_and_a_null_element() {
     let server = MockServer::start().await;
     let read = todo_with(
         &json!([{"name": "A"}, null, {"id": 7, "name": "B"}]),
@@ -165,13 +164,10 @@ async fn a_merge_safe_update_writes_back_zero_for_an_absent_id_and_a_null_elemen
 
     support::account(&server)
         .todos()
-        .update(
-            456,
-            &UpdateTodoRequest {
-                content: Some("x".into()),
-                ..Default::default()
-            },
-        )
+        .edit(456, |todo| {
+            todo.content = "x".into();
+            Ok(())
+        })
         .await
         .unwrap();
 

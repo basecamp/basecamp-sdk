@@ -5371,6 +5371,7 @@ pub static REORDER_UP_NEXT: Route = Route {
 };
 
 /// `PUT /documents/{documentId}.json`.
+#[allow(deprecated)]
 pub static REPLACE_DOCUMENT: Route = Route {
     id: "ReplaceDocument",
     service: "Documents",
@@ -5386,7 +5387,7 @@ pub static REPLACE_DOCUMENT: Route = Route {
     response: Representation::Json,
     pagination: Pagination::None,
     write: Some(&WriteSemantics {
-        clears_omitted: true,
+        clears_omitted: false,
         preserved_on_omission: &[],
     }),
     deprecated: false,
@@ -5394,6 +5395,7 @@ pub static REPLACE_DOCUMENT: Route = Route {
 };
 
 /// `PUT /schedule_entries/{entryId}.json`.
+#[allow(deprecated)]
 pub static REPLACE_SCHEDULE_ENTRY: Route = Route {
     id: "ReplaceScheduleEntry",
     service: "Schedules",
@@ -5409,14 +5411,15 @@ pub static REPLACE_SCHEDULE_ENTRY: Route = Route {
     response: Representation::Json,
     pagination: Pagination::None,
     write: Some(&WriteSemantics {
-        clears_omitted: true,
-        preserved_on_omission: &["participant_ids", "url", "highlighted"],
+        clears_omitted: false,
+        preserved_on_omission: &[],
     }),
     deprecated: false,
     metadata: &metadata::REPLACE_SCHEDULE_ENTRY,
 };
 
 /// `PUT /todos/{todoId}.json`.
+#[allow(deprecated)]
 pub static REPLACE_TODO: Route = Route {
     id: "ReplaceTodo",
     service: "Todos",
@@ -5432,8 +5435,8 @@ pub static REPLACE_TODO: Route = Route {
     response: Representation::Json,
     pagination: Pagination::None,
     write: Some(&WriteSemantics {
-        clears_omitted: true,
-        preserved_on_omission: &["repetition_schedule_attributes"],
+        clears_omitted: false,
+        preserved_on_omission: &[],
     }),
     deprecated: false,
     metadata: &metadata::REPLACE_TODO,
@@ -6253,10 +6256,7 @@ pub static UPDATE_CLOUD_FILE: Route = Route {
     body: BodyKind::Json,
     response: Representation::Json,
     pagination: Pagination::None,
-    write: Some(&WriteSemantics {
-        clears_omitted: true,
-        preserved_on_omission: &[],
-    }),
+    write: None,
     deprecated: false,
     metadata: &metadata::UPDATE_CLOUD_FILE,
 };
@@ -6376,10 +6376,7 @@ pub static UPDATE_GOOGLE_DOCUMENT: Route = Route {
     body: BodyKind::Json,
     response: Representation::Json,
     pagination: Pagination::None,
-    write: Some(&WriteSemantics {
-        clears_omitted: true,
-        preserved_on_omission: &[],
-    }),
+    write: None,
     deprecated: false,
     metadata: &metadata::UPDATE_GOOGLE_DOCUMENT,
 };
@@ -6826,6 +6823,7 @@ pub static UPDATE_TODOLIST_GROUP: Route = Route {
 };
 
 /// `PUT /todolists/{id}.json`.
+#[allow(deprecated)]
 pub static UPDATE_TODOLIST_OR_GROUP: Route = Route {
     id: "UpdateTodolistOrGroup",
     service: "Todolists",
@@ -6841,8 +6839,8 @@ pub static UPDATE_TODOLIST_OR_GROUP: Route = Route {
     response: Representation::Json,
     pagination: Pagination::None,
     write: Some(&WriteSemantics {
-        clears_omitted: true,
-        preserved_on_omission: &["track_todolist"],
+        clears_omitted: false,
+        preserved_on_omission: &[],
     }),
     deprecated: false,
     metadata: &metadata::UPDATE_TODOLIST_OR_GROUP,

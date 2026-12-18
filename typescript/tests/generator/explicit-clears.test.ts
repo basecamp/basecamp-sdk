@@ -13,7 +13,9 @@ import {
 // unset is sent as its type's clear ("" / [] / false, never null), a default
 // member's value stands in for the clear when set, nothing is filled when the
 // caller set no member at all, and anything the generator can't spell a clear
-// for stops the run naming the field.
+// for stops the run naming the field. Beside each such replace the generator
+// emits a protected partial sibling that sends exactly the members it is given,
+// for the update/edit composites.
 
 const schemas: Record<string, Schema> = {
   ReplaceWidgetRequestContent: {
@@ -57,8 +59,6 @@ const emit = (o: Operation) => generateMethod(parse(o), "Widgets").join("\n");
 
 const semantics = {
   mode: "replace",
-  clearsOmitted: true,
-  preservedOnOmission: ["kept"],
   explicitClears: ["note", "tag_ids", "pinned", "due_on", "starts_on"],
   explicitClearDefaults: { due_on: "starts_on" },
 };
@@ -96,7 +96,7 @@ describe("explicit clears in the generator", () => {
   });
 
   it("emits nothing for an operation without explicit clears", () => {
-    const code = emit(op({ mode: "replace", clearsOmitted: true }));
+    const code = emit(op({ mode: "replace" }));
     expect(code).not.toContain("sendClears");
     expect(code).toContain("note: req.note,");
     expect(emit(op(undefined))).not.toContain("sendClears");
@@ -124,7 +124,6 @@ describe("explicit clears in the generator", () => {
   for (const [what, ws, message] of [
     ["a member the body lacks", { explicitClears: ["missing"] }, /ReplaceWidget\.missing: .*does not have/],
     ["a required member", { explicitClears: ["name"] }, /ReplaceWidget\.name: .*required/],
-    ["a carve-out", { preservedOnOmission: ["kept"], explicitClears: ["kept"] }, /ReplaceWidget\.kept: .*carve-out/],
     ["a $ref member", { explicitClears: ["shape"] }, /ReplaceWidget\.shape: .*no clear spelling/],
     ["an integer member", { explicitClears: ["size"] }, /ReplaceWidget\.size: .*no clear spelling for type integer/],
     ["a default not in explicitClears", { explicitClears: ["note"], explicitClearDefaults: { due_on: "starts_on" } }, /ReplaceWidget\.due_on: .*not in explicitClears/],
@@ -136,6 +135,93 @@ describe("explicit clears in the generator", () => {
       expect(() => parse(op(ws))).toThrow(message);
     });
   }
+
+  describe("the partial sibling", () => {
+    const service = (o: Operation) => {
+      const parsed = parse(o);
+      parsed.serviceName = "Widgets";
+      return generateService({
+        name: "Widgets",
+        className: "WidgetsService",
+        description: "",
+        operations: [parsed],
+        types: new Map(),
+      });
+    };
+    const partialOf = (file: string) => {
+      const at = file.indexOf("replaceWidgetPartial(");
+      expect(at).toBeGreaterThan(-1);
+      return file.slice(file.lastIndexOf("/**", at), file.indexOf("\n  }\n", at) + 4);
+    };
+
+    it("is emitted protected beside the public replace, taking a Partial of its request", () => {
+      const file = service(op(semantics));
+      expect(file).toContain(
+        "protected async replaceWidgetPartial(req: Partial<ReplaceWidgetWidgetRequest>, requestOptions?: RequestOptions)",
+      );
+      // The public method keeps its signature, clears and required check.
+      expect(file).toContain("  async replaceWidget(req: ReplaceWidgetWidgetRequest, requestOptions?: RequestOptions)");
+      const pub = file.slice(file.indexOf("async replaceWidget("), file.indexOf("replaceWidgetPartial("));
+      expect(pub).toContain(`if (!req.name) {`);
+      expect(pub).toContain(`due_on: req.dueOn ?? req.startsOn ?? (sendClears ? "" : undefined),`);
+    });
+
+    it("sends exactly the members it is given: no clears, no default fill, no required check", () => {
+      const code = partialOf(service(op(semantics)));
+      for (const line of [
+        "name: req.name,",
+        "note: req.note,",
+        "tag_ids: req.tagIds,",
+        "pinned: req.pinned,",
+        "kept: req.kept,",
+        "notify: req.notify,",
+        "due_on: req.dueOn,",
+        "starts_on: req.startsOn,",
+        "shape: req.shape,",
+        "size: req.size,",
+      ]) {
+        expect(code).toContain(line);
+      }
+      expect(code).not.toContain("sendClears");
+      expect(code).not.toContain("??");
+      expect(code).not.toContain("is required");
+      expect(code).not.toContain("null");
+      expect(code).toContain(`} as components["schemas"]["ReplaceWidgetRequestContent"],`);
+    });
+
+    it("keeps a set member's format check, passing an unset or empty one", () => {
+      const withDates = {
+        ...schemas,
+        ReplaceWidgetRequestContent: {
+          ...schemas.ReplaceWidgetRequestContent,
+          properties: {
+            ...schemas.ReplaceWidgetRequestContent.properties,
+            name: { type: "string", format: "date" },
+            due_on: { type: "string", format: "date" },
+          },
+        },
+      };
+      setSchemas(withDates);
+      const file = service(op(semantics));
+      const code = partialOf(file);
+      expect(code).toContain("if (req.dueOn && !isCalendarDate(req.dueOn)) {");
+      // A required member's check is presence-guarded here, unlike the public method's.
+      expect(code).toContain("if (req.name && !isCalendarDate(req.name)) {");
+      expect(file).toContain("if (!isCalendarDate(req.name)) {");
+    });
+
+    it("has the public method's hook identity", () => {
+      const code = partialOf(service(op(semantics)));
+      expect(code).toContain(`service: "Widgets",`);
+      expect(code).toContain(`operation: "ReplaceWidget",`);
+      expect(code).toContain(`isMutation: true,`);
+    });
+
+    it("is not emitted for an operation without explicit clears", () => {
+      expect(service(op({ mode: "replace" }))).not.toContain("Partial(");
+      expect(service(op(undefined))).not.toContain("Partial(");
+    });
+  });
 
   it("fills an operation with no required member, still gated on any member being set", () => {
     const code = emit(op({ explicitClears: ["title", "body"] }, "ReplaceGadgetRequestContent"));

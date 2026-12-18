@@ -1,7 +1,7 @@
 [
   {
-    "name": "update-merge: title-only update preserves the content",
-    "description": "The merge-safe update GETs the current document, overlays only the explicitly-set fields, and PUTs the full representation back to the canonical flat route. A title-only update must carry the existing content over: BC3 rebuilds the recordable from the permitted params alone, so a sparse PUT that omits content clears it.",
+    "name": "update-single-request: a title-only update is one PUT of the title alone",
+    "description": "update sends exactly the fields the caller set, in one PUT, with no read before it. Basecamp keeps what a document update leaves out (bc3#15113), so the content stays as it is and is not on the wire.",
     "operation": "UpdateDocument",
     "method": "PUT",
     "path": "/documents/{documentId}.json",
@@ -12,49 +12,6 @@
       "title": "Q3 Plan"
     },
     "mockResponses": [
-      {
-        "status": 200,
-        "headers": {
-          "Content-Type": "application/json"
-        },
-        "body": {
-          "id": 456,
-          "status": "active",
-          "visible_to_clients": false,
-          "created_at": "2024-01-15T10:00:00Z",
-          "updated_at": "2024-01-15T10:00:00Z",
-          "title": "Project Overview",
-          "inherits_status": true,
-          "type": "Document",
-          "url": "https://3.basecampapi.com/999/buckets/1/documents/456.json",
-          "app_url": "https://3.basecamp.com/999/buckets/1/documents/456",
-          "bookmark_url": "https://3.basecampapi.com/999/my/bookmarks/abc123.json",
-          "subscription_url": "https://3.basecampapi.com/999/buckets/1/recordings/456/subscription.json",
-          "comments_count": 0,
-          "comments_url": "https://3.basecampapi.com/999/buckets/1/recordings/456/comments.json",
-          "position": 1,
-          "parent": {
-            "id": 2,
-            "title": "Docs & Files",
-            "type": "Vault",
-            "url": "https://3.basecampapi.com/999/buckets/1/vaults/2.json",
-            "app_url": "https://3.basecamp.com/999/buckets/1/vaults/2"
-          },
-          "bucket": {
-            "id": 1,
-            "name": "Project",
-            "type": "Project"
-          },
-          "creator": {
-            "id": 1,
-            "name": "Test User",
-            "created_at": "2024-01-01T00:00:00Z",
-            "updated_at": "2024-01-01T00:00:00Z"
-          },
-          "content": "<div>Milestones and owners.</div>",
-          "content_attachments": []
-        }
-      },
       {
         "status": 200,
         "headers": {
@@ -102,39 +59,28 @@
     "assertions": [
       {
         "type": "requestCount",
-        "expected": 2
-      },
-      {
-        "type": "requestMethod",
-        "expected": "GET",
-        "index": 0
+        "expected": 1
       },
       {
         "type": "requestMethod",
         "expected": "PUT",
-        "index": 1
-      },
-      {
-        "type": "requestPath",
-        "expected": "/999/documents/456.json",
         "index": 0
       },
       {
         "type": "requestPath",
         "expected": "/999/documents/456.json",
-        "index": 1
+        "index": 0
       },
       {
         "type": "requestBody",
         "path": "title",
         "expected": "Q3 Plan",
-        "index": 1
+        "index": 0
       },
       {
-        "type": "requestBody",
+        "type": "requestBodyAbsent",
         "path": "content",
-        "expected": "<div>Milestones and owners.</div>",
-        "index": 1
+        "index": 0
       },
       {
         "type": "noError"
@@ -143,12 +89,13 @@
     "tags": [
       "documents",
       "write",
-      "merge"
+      "update",
+      "single-request"
     ]
   },
   {
     "name": "edit-clear: setting content empty clears it while the title is preserved",
-    "description": "The edit closure receives the document's full writable state; the runner assigns each requestBody key onto the corresponding field. Clearing content (set empty) must arrive present-and-empty in the PUT body — never as JSON null (SPEC 18 body compaction) — while the untouched title is carried over from the GET.",
+    "description": "Clearing the content in the callback sends it as \"\", never as null (SPEC 18 body compaction).",
     "operation": "EditDocument",
     "method": "PUT",
     "path": "/documents/{documentId}.json",
@@ -273,9 +220,145 @@
         "index": 1
       },
       {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "documents",
+      "write",
+      "edit",
+      "clear"
+    ]
+  },
+  {
+    "name": "edit-sparse: a document edit sends only the fields the block assigned",
+    "description": "edit PUTs only the fields its callback assigned. The title it read and left alone is not on the wire.",
+    "operation": "EditDocument",
+    "method": "PUT",
+    "path": "/documents/{documentId}.json",
+    "pathParams": {
+      "documentId": 456
+    },
+    "requestBody": {
+      "content": ""
+    },
+    "mockResponses": [
+      {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "id": 456,
+          "status": "active",
+          "visible_to_clients": false,
+          "created_at": "2024-01-15T10:00:00Z",
+          "updated_at": "2024-01-15T10:00:00Z",
+          "title": "Project Overview",
+          "inherits_status": true,
+          "type": "Document",
+          "url": "https://3.basecampapi.com/999/buckets/1/documents/456.json",
+          "app_url": "https://3.basecamp.com/999/buckets/1/documents/456",
+          "bookmark_url": "https://3.basecampapi.com/999/my/bookmarks/abc123.json",
+          "subscription_url": "https://3.basecampapi.com/999/buckets/1/recordings/456/subscription.json",
+          "comments_count": 0,
+          "comments_url": "https://3.basecampapi.com/999/buckets/1/recordings/456/comments.json",
+          "position": 1,
+          "parent": {
+            "id": 2,
+            "title": "Docs & Files",
+            "type": "Vault",
+            "url": "https://3.basecampapi.com/999/buckets/1/vaults/2.json",
+            "app_url": "https://3.basecamp.com/999/buckets/1/vaults/2"
+          },
+          "bucket": {
+            "id": 1,
+            "name": "Project",
+            "type": "Project"
+          },
+          "creator": {
+            "id": 1,
+            "name": "Test User",
+            "created_at": "2024-01-01T00:00:00Z",
+            "updated_at": "2024-01-01T00:00:00Z"
+          },
+          "content": "<div>Milestones and owners.</div>",
+          "content_attachments": []
+        }
+      },
+      {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "id": 456,
+          "status": "active",
+          "visible_to_clients": false,
+          "created_at": "2024-01-15T10:00:00Z",
+          "updated_at": "2024-01-15T10:05:00Z",
+          "title": "Project Overview",
+          "inherits_status": true,
+          "type": "Document",
+          "url": "https://3.basecampapi.com/999/buckets/1/documents/456.json",
+          "app_url": "https://3.basecamp.com/999/buckets/1/documents/456",
+          "bookmark_url": "https://3.basecampapi.com/999/my/bookmarks/abc123.json",
+          "subscription_url": "https://3.basecampapi.com/999/buckets/1/recordings/456/subscription.json",
+          "comments_count": 0,
+          "comments_url": "https://3.basecampapi.com/999/buckets/1/recordings/456/comments.json",
+          "position": 1,
+          "parent": {
+            "id": 2,
+            "title": "Docs & Files",
+            "type": "Vault",
+            "url": "https://3.basecampapi.com/999/buckets/1/vaults/2.json",
+            "app_url": "https://3.basecamp.com/999/buckets/1/vaults/2"
+          },
+          "bucket": {
+            "id": 1,
+            "name": "Project",
+            "type": "Project"
+          },
+          "creator": {
+            "id": 1,
+            "name": "Test User",
+            "created_at": "2024-01-01T00:00:00Z",
+            "updated_at": "2024-01-01T00:00:00Z"
+          },
+          "content": "",
+          "content_attachments": []
+        }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 2
+      },
+      {
+        "type": "requestMethod",
+        "expected": "GET",
+        "index": 0
+      },
+      {
+        "type": "requestMethod",
+        "expected": "PUT",
+        "index": 1
+      },
+      {
+        "type": "requestPath",
+        "expected": "/999/documents/456.json",
+        "index": 1
+      },
+      {
         "type": "requestBody",
+        "path": "content",
+        "expected": "",
+        "index": 1
+      },
+      {
+        "type": "requestBodyAbsent",
         "path": "title",
-        "expected": "Project Overview",
         "index": 1
       },
       {
@@ -286,7 +369,7 @@
       "documents",
       "write",
       "edit",
-      "clear"
+      "sparse"
     ]
   },
   {

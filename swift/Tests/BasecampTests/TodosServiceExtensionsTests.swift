@@ -125,36 +125,32 @@ final class TodosServiceExtensionsTests: XCTestCase {
         return makeTestAccountClient(transport: transport, hooks: hooks)
     }
 
-    // MARK: - update (merge-safe)
+    // MARK: - update (one PUT of the set fields)
 
-    func testUpdate_mergesUnsetFields() async throws {
+    func testUpdate_isOnePutOfExactlyTheSetFields() async throws {
         let log = RequestLog()
         let account = try makeTodosClient(log: log)
 
         let todo = try await account.todos.update(todoId: 42, req: UpdateTodoRequest(content: "Updated task"))
 
         XCTAssertEqual(todo.id, 42)
-        XCTAssertEqual(log.methods, ["GET", "PUT"])
+        XCTAssertEqual(log.methods, ["PUT"], "update makes no read")
         let body = try XCTUnwrap(log.putBody)
-        XCTAssertEqual(body["content"] as? String, "Updated task")
-        XCTAssertEqual(body["description"] as? String, "<p>From the store</p>")
-        XCTAssertEqual(body["due_on"] as? String, "2024-03-01")
-        XCTAssertEqual(body["starts_on"] as? String, "2024-02-01")
-        XCTAssertEqual(body["assignee_ids"] as? [Int], [100])
-        XCTAssertEqual(body["completion_subscriber_ids"] as? [Int], [555])
-        XCTAssertNil(body["notify"], "notify must be omitted unless true")
+        XCTAssertEqual(body as NSDictionary, ["content": "Updated task"] as NSDictionary)
     }
 
-    func testUpdate_explicitEmptyArrayClears() async throws {
+    func testUpdate_explicitEmptyValuesAreSent() async throws {
         let log = RequestLog()
         let account = try makeTodosClient(log: log)
 
-        _ = try await account.todos.update(todoId: 42, req: UpdateTodoRequest(assigneeIds: []))
+        _ = try await account.todos.update(
+            todoId: 42, req: UpdateTodoRequest(assigneeIds: [], description: "", dueOn: ""))
 
         let body = try XCTUnwrap(log.putBody)
-        XCTAssertEqual(body["assignee_ids"] as? [Int], [])
-        XCTAssertEqual(body["completion_subscriber_ids"] as? [Int], [555])
-        XCTAssertEqual(body["content"] as? String, "Buy milk")
+        XCTAssertEqual(
+            body as NSDictionary,
+            ["assignee_ids": [Int](), "description": "", "due_on": ""] as NSDictionary,
+            "a clear is sent as itself, and nothing unset rides along")
     }
 
     func testUpdate_notifyOnlyWhenTrue() async throws {
@@ -162,58 +158,88 @@ final class TodosServiceExtensionsTests: XCTestCase {
         let account = try makeTodosClient(log: log)
 
         _ = try await account.todos.update(todoId: 42, req: UpdateTodoRequest(content: "ping", notify: true))
+        XCTAssertEqual(try XCTUnwrap(log.putBody)["notify"] as? Bool, true)
 
-        let body = try XCTUnwrap(log.putBody)
-        XCTAssertEqual(body["notify"] as? Bool, true)
+        _ = try await account.todos.update(todoId: 42, req: UpdateTodoRequest(content: "ping", notify: false))
+        XCTAssertEqual(try XCTUnwrap(log.putBody) as NSDictionary, ["content": "ping"] as NSDictionary)
     }
 
-    func testUpdate_hooksObserveGetThenReplace() async throws {
+    /// A request that sets nothing goes out as it is, like `cards.update`.
+    func testUpdate_nothingSetSendsAnEmptyBody() async throws {
+        let log = RequestLog()
+        let account = try makeTodosClient(log: log)
+
+        _ = try await account.todos.update(todoId: 42, req: UpdateTodoRequest())
+
+        XCTAssertEqual(log.methods, ["PUT"])
+        XCTAssertEqual(try XCTUnwrap(log.putBody).count, 0)
+    }
+
+    /// Basecamp settles the dates itself, so a start date alone is sent alone.
+    func testUpdate_startDateAloneIsSentAlone() async throws {
+        let log = RequestLog()
+        let account = try makeTodosClient(log: log, todo: undatedTodoJSON())
+
+        _ = try await account.todos.update(todoId: 42, req: UpdateTodoRequest(startsOn: "2024-02-01"))
+
+        XCTAssertEqual(try XCTUnwrap(log.putBody) as NSDictionary, ["starts_on": "2024-02-01"] as NSDictionary)
+    }
+
+    func testUpdate_hooksObserveReplaceOnly() async throws {
         let log = RequestLog()
         let recorder = OperationRecorder()
         let account = try makeTodosClient(log: log, hooks: recorder)
 
         _ = try await account.todos.update(todoId: 42, req: UpdateTodoRequest(content: "observed"))
 
-        XCTAssertEqual(recorder.operations, ["GetTodo", "ReplaceTodo"])
+        XCTAssertEqual(recorder.operations, ["ReplaceTodo"])
     }
 
-    // MARK: - edit (read-modify-write closure)
+    // MARK: - edit (a PUT of the assigned fields)
 
-    func testEdit_putsFullStateBack() async throws {
+    func testEdit_sendsOnlyTheAssignedFields() async throws {
         let log = RequestLog()
         let account = try makeTodosClient(log: log)
 
         let todo = try await account.todos.edit(todoId: 42) { fields in
             XCTAssertEqual(fields.content, "Buy milk")
+            XCTAssertEqual(fields.description, "<p>From the store</p>")
+            XCTAssertEqual(fields.assigneeIds, [100])
+            XCTAssertEqual(fields.dueOn, "2024-03-01")
             fields.content = "🚨 " + fields.content
         }
 
         XCTAssertEqual(todo.id, 42)
-        let body = try XCTUnwrap(log.putBody)
-        XCTAssertEqual(body["content"] as? String, "🚨 Buy milk")
-        XCTAssertEqual(body["description"] as? String, "<p>From the store</p>")
-        XCTAssertEqual(body["assignee_ids"] as? [Int], [100])
-        // The dates read back as `CalendarDate` and are resent byte-identical.
-        XCTAssertEqual(body["due_on"] as? String, "2024-03-01")
-        XCTAssertEqual(body["starts_on"] as? String, "2024-02-01")
+        XCTAssertEqual(log.methods, ["GET", "PUT"])
+        XCTAssertEqual(try XCTUnwrap(log.putBody) as NSDictionary, ["content": "🚨 Buy milk"] as NSDictionary)
     }
 
-    func testEdit_clearsDateExplicitly() async throws {
+    /// Tracking is by assignment, never by comparing with the read.
+    func testEdit_assigningTheValueReadStillSendsIt() async throws {
         let log = RequestLog()
         let account = try makeTodosClient(log: log)
 
         _ = try await account.todos.edit(todoId: 42) { fields in
-            XCTAssertEqual(fields.dueOn, "2024-03-01")
-            fields.dueOn = ""
+            fields.description = fields.description
+            fields.dueOn = "2024-03-01"
         }
 
-        let body = try XCTUnwrap(log.putBody)
-        XCTAssertEqual(body["due_on"] as? String, "", "a cleared date is sent as \"\", not left off the wire")
-        XCTAssertEqual(body["starts_on"] as? String, "", "a start date never outlives the due date")
-        XCTAssertEqual(body["content"] as? String, "Buy milk")
+        XCTAssertEqual(
+            try XCTUnwrap(log.putBody) as NSDictionary,
+            ["description": "<p>From the store</p>", "due_on": "2024-03-01"] as NSDictionary)
     }
 
-    func testEdit_clearsDescriptionAndIdsPresentAndEmpty() async throws {
+    /// Mutating a list in place is an assignment too.
+    func testEdit_mutatingAListInPlaceSendsIt() async throws {
+        let log = RequestLog()
+        let account = try makeTodosClient(log: log)
+
+        _ = try await account.todos.edit(todoId: 42) { $0.assigneeIds.append(7) }
+
+        XCTAssertEqual(try XCTUnwrap(log.putBody) as NSDictionary, ["assignee_ids": [100, 7]] as NSDictionary)
+    }
+
+    func testEdit_clearsArePresentAndEmpty() async throws {
         let log = RequestLog()
         let account = try makeTodosClient(log: log)
 
@@ -221,12 +247,52 @@ final class TodosServiceExtensionsTests: XCTestCase {
             fields.description = ""
             fields.assigneeIds = []
             fields.completionSubscriberIds = []
+            fields.dueOn = ""
         }
 
-        let body = try XCTUnwrap(log.putBody)
-        XCTAssertEqual(body["description"] as? String, "")
-        XCTAssertEqual(body["assignee_ids"] as? [Int], [])
-        XCTAssertEqual(body["completion_subscriber_ids"] as? [Int], [])
+        XCTAssertEqual(
+            try XCTUnwrap(log.putBody) as NSDictionary,
+            ["description": "", "assignee_ids": [Int](), "completion_subscriber_ids": [Int](), "due_on": ""] as NSDictionary,
+            "Basecamp clears the start date with the due date; edit does not send it")
+    }
+
+    func testEdit_assigningNothingSendsNoPutAndReturnsTheRead() async throws {
+        let log = RequestLog()
+        let account = try makeTodosClient(log: log)
+
+        let todo = try await account.todos.edit(todoId: 42) { fields in
+            _ = fields.content
+            fields.notify = false
+        }
+
+        XCTAssertEqual(log.methods, ["GET"])
+        XCTAssertEqual(todo.content, "Buy milk")
+    }
+
+    func testEdit_notifyOnlyWhenTrue() async throws {
+        let log = RequestLog()
+        let account = try makeTodosClient(log: log)
+
+        _ = try await account.todos.edit(todoId: 42) { fields in
+            fields.content = "ping"
+            fields.notify = true
+        }
+
+        XCTAssertEqual(try XCTUnwrap(log.putBody) as NSDictionary, ["content": "ping", "notify": true] as NSDictionary)
+    }
+
+    /// `notify` is a directive, not a field: on its own it makes no PUT,
+    /// whichever value it is given.
+    func testEdit_notifyAloneSendsNoPut() async throws {
+        for notify in [true, false] {
+            let log = RequestLog()
+            let account = try makeTodosClient(log: log)
+
+            let todo = try await account.todos.edit(todoId: 42) { $0.notify = notify }
+
+            XCTAssertEqual(log.methods, ["GET"], "notify \(notify)")
+            XCTAssertEqual(todo.id, 42)
+        }
     }
 
     func testEdit_closureErrorAbortsWithoutPut() async throws {
@@ -259,6 +325,21 @@ final class TodosServiceExtensionsTests: XCTestCase {
         XCTAssertEqual(recorder.operations, ["GetTodo", "ReplaceTodo"])
     }
 
+    /// A legacy row holding a start date with no due date reads as undated.
+    func testEdit_legacyStartDateWithoutDueDateReadsAsUndated() async throws {
+        let log = RequestLog()
+        var legacy = fullTodoJSON()
+        legacy.removeValue(forKey: "due_on")
+        let account = try makeTodosClient(log: log, todo: legacy)
+
+        _ = try await account.todos.edit(todoId: 42) { fields in
+            XCTAssertEqual(fields.startsOn, "")
+            fields.content = "Renamed"
+        }
+
+        XCTAssertEqual(try XCTUnwrap(log.putBody) as NSDictionary, ["content": "Renamed"] as NSDictionary)
+    }
+
     // MARK: - repetition schedule (write-only, sent only when set)
 
     func testUpdate_sendsRepetitionScheduleOnlyWhenSet() async throws {
@@ -276,10 +357,9 @@ final class TodosServiceExtensionsTests: XCTestCase {
                 schedule: TodoRepetitionPattern(frequency: .everyWeek), repeatsUntil: "2024-06-30")))
         let setBody = try XCTUnwrap(setLog.putBody)
         XCTAssertEqual(
-            setBody["repetition_schedule_attributes"] as? NSDictionary,
-            ["schedule": ["frequency": "every_week"], "repeats_until": "2024-06-30"] as NSDictionary)
-        XCTAssertNil(setBody["repetition_schedule"])
-        XCTAssertEqual(setBody["content"] as? String, "Buy milk")
+            setBody as NSDictionary,
+            ["repetition_schedule_attributes": ["schedule": ["frequency": "every_week"], "repeats_until": "2024-06-30"]]
+                as NSDictionary)
     }
 
     func testUpdate_blankFrequencyStopsRepeating() async throws {
@@ -316,8 +396,9 @@ final class TodosServiceExtensionsTests: XCTestCase {
         }
         let setBody = try XCTUnwrap(setLog.putBody)
         XCTAssertEqual(
-            setBody["repetition_schedule_attributes"] as? NSDictionary,
-            ["schedule": ["frequency": "custom_week", "week_interval": 2]] as NSDictionary)
+            setBody as NSDictionary,
+            ["repetition_schedule_attributes": ["schedule": ["frequency": "custom_week", "week_interval": 2]]]
+                as NSDictionary)
     }
 
     func testGet_decodesRepetitionSchedule() async throws {
@@ -332,92 +413,6 @@ final class TodosServiceExtensionsTests: XCTestCase {
         XCTAssertEqual(schedule.startDate.description, "2024-02-01")
         XCTAssertNil(schedule.weekInterval)
         XCTAssertNil(schedule.endDate)
-    }
-
-    // MARK: - date settling (SPEC.md §5 "Dates")
-
-    func testUpdate_startDateOnUndatedTodoBecomesDueDate() async throws {
-        let log = RequestLog()
-        let account = try makeTodosClient(log: log, todo: undatedTodoJSON())
-
-        _ = try await account.todos.update(todoId: 42, req: UpdateTodoRequest(startsOn: "2024-02-01"))
-
-        let body = try XCTUnwrap(log.putBody)
-        XCTAssertEqual(body["starts_on"] as? String, "2024-02-01")
-        XCTAssertEqual(body["due_on"] as? String, "2024-02-01")
-    }
-
-    func testUpdate_clearingDueDateClearsStartDate() async throws {
-        let log = RequestLog()
-        let account = try makeTodosClient(log: log)
-
-        _ = try await account.todos.update(todoId: 42, req: UpdateTodoRequest(dueOn: ""))
-
-        let body = try XCTUnwrap(log.putBody)
-        XCTAssertEqual(body["due_on"] as? String, "")
-        XCTAssertEqual(body["starts_on"] as? String, "", "a start date never outlives the due date")
-    }
-
-    func testEdit_clearingDueDateClearsStartDate() async throws {
-        let log = RequestLog()
-        let account = try makeTodosClient(log: log)
-
-        _ = try await account.todos.edit(todoId: 42) { $0.dueOn = "" }
-
-        let body = try XCTUnwrap(log.putBody)
-        XCTAssertEqual(body["due_on"] as? String, "")
-        XCTAssertEqual(body["starts_on"] as? String, "")
-    }
-
-    func testEdit_clearingOnlyStartDateKeepsDueDate() async throws {
-        let log = RequestLog()
-        let account = try makeTodosClient(log: log)
-
-        _ = try await account.todos.edit(todoId: 42) { $0.startsOn = "" }
-
-        let body = try XCTUnwrap(log.putBody)
-        XCTAssertEqual(body["due_on"] as? String, "2024-03-01")
-        XCTAssertEqual(body["starts_on"] as? String, "")
-    }
-
-    /// A legacy row holding a start date with no due date reads as undated, so
-    /// a content-only update clears both dates explicitly rather than turning
-    /// the orphaned start date into a due date.
-    func testUpdate_legacyStartDateWithoutDueDateIsClearedExplicitly() async throws {
-        let log = RequestLog()
-        var legacy = fullTodoJSON()
-        legacy.removeValue(forKey: "due_on")
-        let account = try makeTodosClient(log: log, todo: legacy)
-
-        _ = try await account.todos.update(todoId: 42, req: UpdateTodoRequest(content: "Renamed"))
-
-        let body = try XCTUnwrap(log.putBody)
-        XCTAssertEqual(body["due_on"] as? String, "")
-        XCTAssertEqual(body["starts_on"] as? String, "")
-    }
-
-    /// An undated to-do's content-only update sends both dates as "", so the
-    /// to-do stays undated on a server that keeps what a body omits.
-    func testUpdate_undatedTodoSendsBothDatesCleared() async throws {
-        let log = RequestLog()
-        let account = try makeTodosClient(log: log, todo: undatedTodoJSON())
-
-        _ = try await account.todos.update(todoId: 42, req: UpdateTodoRequest(content: "Renamed"))
-
-        let body = try XCTUnwrap(log.putBody)
-        XCTAssertEqual(body["due_on"] as? String, "")
-        XCTAssertEqual(body["starts_on"] as? String, "")
-    }
-
-    func testEdit_startDateOnUndatedTodoBecomesDueDate() async throws {
-        let log = RequestLog()
-        let account = try makeTodosClient(log: log, todo: undatedTodoJSON())
-
-        _ = try await account.todos.edit(todoId: 42) { $0.startsOn = "2024-02-01" }
-
-        let body = try XCTUnwrap(log.putBody)
-        XCTAssertEqual(body["starts_on"] as? String, "2024-02-01")
-        XCTAssertEqual(body["due_on"] as? String, "2024-02-01")
     }
 
     // MARK: - replace (full-replacement PUT, explicit clears)
@@ -438,7 +433,7 @@ final class TodosServiceExtensionsTests: XCTestCase {
         XCTAssertEqual(body["completion_subscriber_ids"] as? [Int], [])
         XCTAssertEqual(body["due_on"] as? String, "")
         XCTAssertEqual(body["starts_on"] as? String, "")
-        // A send directive and a carve-out are never filled, and nothing is null.
+        // A send directive and the repetition schedule are never filled, and nothing is null.
         XCTAssertNil(body["notify"])
         XCTAssertNil(body["repetition_schedule_attributes"])
         XCTAssertFalse(body.values.contains { $0 is NSNull }, "a fill never sends null")
@@ -562,7 +557,7 @@ extension TodosServiceExtensionsTests {
         _ = try await todos.update(todoId: 42, req: UpdateTodoRequest(content: "x"), requestOptions: tracedOptions)
         _ = try await todos.edit(todoId: 42, requestOptions: tracedOptions) { $0.content = "y" }
 
-        XCTAssertEqual(executor.requests.map(\.method), ["GET", "PUT", "GET", "PUT"])
+        XCTAssertEqual(executor.requests.map(\.method), ["PUT", "GET", "PUT"])
         XCTAssertTrue(allTraced(executor.requests))
     }
 }

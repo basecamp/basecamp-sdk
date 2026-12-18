@@ -179,7 +179,7 @@ type GeneratedServiceFor<Accessor extends string> = {
 /**
  * Assignable to the generated service, and unchanged on the members it declares.
  *
- * The first clause cannot be identity: six accessors (§18's merge-safe
+ * The first clause cannot be identity: six accessors (§18's hand-written
  * composites — todos, todolists, cards, documents, uploads, schedules) are
  * declared as hand-written subclasses that add methods to the generated service,
  * and the runtime file makes the same allowance for the index.ts exports

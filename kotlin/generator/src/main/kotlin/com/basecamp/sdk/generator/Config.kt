@@ -117,7 +117,7 @@ val SERVICE_SPLITS: Map<String, Map<String, List<String>>> = mapOf(
 /**
  * Services emitted as `open class` so a hand-written subclass in
  * com.basecamp.sdk.services can add convenience methods (e.g. Todos
- * gains merge-safe update/edit on top of the generated replace).
+ * gains update/edit on top of the generated replace).
  */
 val EXTENSIBLE_SERVICES = setOf(
     "Todos", "Todolists", "Cards", "Uploads", "Documents", "Schedules", "Recordings", "Comments",
@@ -196,9 +196,9 @@ val METHOD_NAME_OVERRIDES = mapOf(
     // "calendar(id)" is ambiguous with the service noun; keep the getter explicit.
     "GetCalendar" to "getCalendar",
     "GetTodolistOrGroup" to "get",
-    // The plain `update` name belongs to the merge-safe composite; the raw
-    // single-PUT path keeps a name that says what it does. BC3 rebuilds the
-    // todolist from the permitted params, so omission clears. See #374.
+    // The plain `update` name belongs to the hand-written composite; the
+    // generated method writes the whole writable state, so it keeps a name
+    // that says so. See #374.
     "UpdateTodolistOrGroup" to "replace",
     "SetCardColumnColor" to "setColor",
     "EnableCardColumnOnHold" to "enableOnHold",
@@ -310,7 +310,7 @@ val METHOD_NAME_OVERRIDES = mapOf(
     "GetHillChartVersion" to "getVersion",
     "CreateHillChartVersion" to "createVersion",
     "GetScheduleEntry" to "getEntry",
-    // The plain `updateEntry` name belongs to the merge-safe composite; the raw
+    // The plain `updateEntry` name belongs to the hand-written composite; the raw
     // single-PUT path keeps a name that says what it does. Without the override
     // the algorithm yields a bare `replace` (scheduleentry is a SIMPLE_RESOURCE),
     // which reads as "replace the schedule". See #547.

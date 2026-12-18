@@ -99,8 +99,8 @@ func (d *etagDoer) Do(req *http.Request) (*http.Response, error) {
 //   - Only GETs, and only with a cache configured.
 //   - Not a call carrying any caller header, conditional headers included:
 //     either can change what the response is for. The directive a cache
-//     policy sets is the SDK's, not the caller's, and so is a merge-safe
-//     composite's no-cache read (SPEC §18 rule 7): both revalidate here.
+//     policy sets is the SDK's, not the caller's, and so is the no-cache
+//     read an Edit makes (SPEC §18 rule 7): both revalidate here.
 //   - The key is the URL and every credential the request carries:
 //     Authorization, Cookie, and any header the auth strategy has set. A
 //     request carrying none gives the store nothing to tell callers apart by,

@@ -758,25 +758,22 @@ async fn an_executors_own_error_on_a_download_hop_one_stays_projected_for_caller
 }
 
 /// SPEC §13 through the hand-written composites (SPEC §18): each read that fails on the
-/// executor's own error hands the caller that same box — a merge-safe update's `?`, the
+/// executor's own error hands the caller that same box — an edit's read `?`, the
 /// mention read's added context, and the recording summary's Campfire discovery, whose
 /// shared load reaches its caller as a copy with the original chained on.
 #[tokio::test]
 async fn an_executors_own_error_passes_through_the_composites_as_the_same_box() {
     for composite in [
-        "todos.update",
+        "todos.edit",
         "comments.expand_mentions",
         "recordings.summarize",
     ] {
         let executor = Arc::new(FailsWithItsOwnError::default());
         let account = account_on_own(executor.clone(), Arc::default());
         let error = match composite {
-            "todos.update" => account
+            "todos.edit" => account
                 .todos()
-                .update(
-                    7,
-                    &basecamp_sdk::services::todos::UpdateTodoRequest::default(),
-                )
+                .edit(7, |_| Ok(()))
                 .await
                 .map(|_| ())
                 .unwrap_err(),
@@ -1268,13 +1265,10 @@ async fn a_composite_carries_the_options_to_every_constituent_execute() {
     );
     account
         .todos()
-        .update(
-            456,
-            &basecamp_sdk::services::todos::UpdateTodoRequest {
-                content: Some("New".into()),
-                ..Default::default()
-            },
-        )
+        .edit(456, |todo| {
+            todo.content = "New".into();
+            Ok(())
+        })
         .await
         .unwrap();
     assert_eq!(executor.calls(), 2);
@@ -1291,9 +1285,9 @@ async fn a_composite_carries_the_options_to_every_constituent_execute() {
 }
 
 #[tokio::test]
-async fn a_merge_reads_cache_control_is_validated_before_it_is_replaced() {
-    // Two Cache-Control spellings are a usage error before anything is sent; the merge
-    // read replacing the caller's Cache-Control must not wash that away and send a GET.
+async fn an_edits_read_validates_cache_control_before_replacing_it() {
+    // Two Cache-Control spellings are a usage error before anything is sent; edit's read
+    // replacing the caller's Cache-Control must not wash that away and send a GET.
     let executor = AppExecutor::new(vec![]);
     let error = account_on(executor.clone())
         .with_request_options(
@@ -1302,13 +1296,10 @@ async fn a_merge_reads_cache_control_is_validated_before_it_is_replaced() {
                 .header("cache-control", "no-store"),
         )
         .todos()
-        .update(
-            456,
-            &basecamp_sdk::services::todos::UpdateTodoRequest {
-                content: Some("New".into()),
-                ..Default::default()
-            },
-        )
+        .edit(456, |todo| {
+            todo.content = "New".into();
+            Ok(())
+        })
         .await
         .unwrap_err();
     assert_eq!(error.code(), ErrorCode::Usage);
@@ -1521,7 +1512,7 @@ impl RequestExecutor for CachingExecutor {
 }
 
 #[tokio::test]
-async fn a_merge_safe_updates_read_revalidates_past_an_app_cache() {
+async fn an_edits_read_revalidates_past_an_app_cache() {
     const TODO: &str = include_str!("../../../spec/fixtures/todos/get.json");
     let executor = Arc::new(CachingExecutor {
         cache: Mutex::default(),
@@ -1553,18 +1544,15 @@ async fn a_merge_safe_updates_read_revalidates_past_an_app_cache() {
     }
     account
         .todos()
-        .update(
-            id,
-            &basecamp_sdk::services::todos::UpdateTodoRequest {
-                content: Some("Renamed".into()),
-                ..Default::default()
-            },
-        )
+        .edit(id, |todo| {
+            todo.content = "Renamed".into();
+            Ok(())
+        })
         .await
         .unwrap();
     let origin = executor.origin.lock().unwrap().clone();
     assert_eq!(origin.len(), 3, "{origin:?}");
-    assert_eq!(origin[1].0, "GET", "the merge read reached the origin");
+    assert_eq!(origin[1].0, "GET", "the edit's read reached the origin");
     assert_eq!(origin[2].0, "PUT");
     let stored: serde_json::Value = serde_json::from_str(&executor.stored.lock().unwrap()).unwrap();
     assert_eq!(
@@ -1580,7 +1568,7 @@ async fn a_merge_safe_updates_read_revalidates_past_an_app_cache() {
             Some("no-cache".to_string()),
             Some("max-age=600".to_string()),
         ],
-        "the caller's policy on the plain read and the write; no-cache on the merge read"
+        "the caller's policy on the plain read and the write; no-cache on the edit's read"
     );
 }
 

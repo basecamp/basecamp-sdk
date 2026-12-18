@@ -214,8 +214,8 @@ type CreateCardRequest struct {
 //
 // Title, Content, DueOn and AssigneeIDs are presence-bearing: nil means "leave
 // this alone", so Update can tell "the caller did not mention the due date"
-// from "the caller wants the due date cleared". That distinction is what makes
-// Update merge-safe — see its doc comment for why BC3 forces the issue.
+// from "the caller wants the due date cleared". Basecamp keeps a field the body
+// leaves out, so Update sends only what was set.
 // Notify is not card state but a send directive, sent only when true.
 type UpdateCardRequest struct {
 	// Title is the card title. Nil leaves it unchanged.
@@ -617,8 +617,8 @@ func (s *CardsService) Create(ctx context.Context, columnID int64, req *CreateCa
 // Update updates a card without disturbing fields the caller did not mention.
 //
 // BC3 is presence-aware on the JSON representation (basecamp/bc3#12521): an
-// omitted key is left unchanged, so sending only what the caller addressed is
-// already the merge-safe thing to do. Update is therefore a single PUT.
+// omitted key is left unchanged, so Update sends only what the caller set, in
+// a single PUT.
 //
 // It costs one request and has no read-modify-write race. Earlier releases
 // fetched the card first and resent the existing due date, because BC3 built

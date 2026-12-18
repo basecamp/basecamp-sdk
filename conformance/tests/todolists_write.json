@@ -1,7 +1,7 @@
 [
   {
-    "name": "update-merge: name-only update preserves the description",
-    "description": "The merge-safe update GETs the current todolist, overlays only the explicitly-set fields, and PUTs the full representation back. BC3's TodolistsController#update rebuilds the recordable from the permitted params, so a name-only sparse PUT would erase the description; the composite must carry it over. Two requests: GET then PUT, both pinned by path and method.",
+    "name": "update-single-request: a name-only update is one PUT of the name alone",
+    "description": "update sends exactly the fields the caller set, in one PUT, with no read before it. Basecamp keeps what a list update leaves out (bc3#15113), so the description stays as it is and is not on the wire. A group is written through the same route and the same rule.",
     "operation": "UpdateTodolist",
     "method": "PUT",
     "path": "/todolists/{id}.json",
@@ -12,58 +12,6 @@
       "name": "Renamed list"
     },
     "mockResponses": [
-      {
-        "status": 200,
-        "headers": {
-          "Content-Type": "application/json"
-        },
-        "body": {
-          "id": 2,
-          "status": "active",
-          "visible_to_clients": false,
-          "created_at": "2024-01-15T10:00:00Z",
-          "updated_at": "2024-01-15T10:00:00Z",
-          "title": "Hardware",
-          "inherits_status": true,
-          "type": "Todolist",
-          "url": "https://3.basecampapi.com/999/buckets/1/todolists/2.json",
-          "app_url": "https://3.basecamp.com/999/buckets/1/todolists/2",
-          "bookmark_url": "https://3.basecampapi.com/999/my/bookmarks/abc123.json",
-          "subscription_url": "https://3.basecampapi.com/999/buckets/1/recordings/2/subscription.json",
-          "bubble_up_url": "https://3.basecampapi.com/999/buckets/1/recordings/2/bubble_up.json",
-          "comments_count": 0,
-          "comments_url": "https://3.basecampapi.com/999/buckets/1/recordings/2/comments.json",
-          "position": 1,
-          "parent": {
-            "id": 3,
-            "title": "To-dos",
-            "type": "Todoset",
-            "url": "https://3.basecampapi.com/999/buckets/1/todosets/3.json",
-            "app_url": "https://3.basecamp.com/999/buckets/1/todosets/3"
-          },
-          "bucket": {
-            "id": 1,
-            "name": "Project",
-            "type": "Project"
-          },
-          "creator": {
-            "id": 1,
-            "name": "Test User",
-            "created_at": "2024-01-01T00:00:00Z",
-            "updated_at": "2024-01-01T00:00:00Z"
-          },
-          "description": "<p>Ship the hardware</p>",
-          "description_attachments": [],
-          "completed": false,
-          "completed_ratio": "0/3",
-          "name": "Hardware",
-          "todos_url": "https://3.basecampapi.com/999/buckets/1/todolists/2/todos.json",
-          "groups_url": "https://3.basecampapi.com/999/buckets/1/todolists/2/groups.json",
-          "app_todos_url": "https://3.basecamp.com/999/buckets/1/todolists/2/todos",
-          "color": "blue",
-          "comments_app_url": "https://3.basecamp.com/999/buckets/1/recordings/2/comments"
-        }
-      },
       {
         "status": 200,
         "headers": {
@@ -120,44 +68,33 @@
     "assertions": [
       {
         "type": "requestCount",
-        "expected": 2
-      },
-      {
-        "type": "requestMethod",
-        "expected": "GET",
-        "index": 0
+        "expected": 1
       },
       {
         "type": "requestMethod",
         "expected": "PUT",
-        "index": 1
-      },
-      {
-        "type": "requestPath",
-        "expected": "/999/todolists/2.json",
         "index": 0
       },
       {
         "type": "requestPath",
         "expected": "/999/todolists/2.json",
-        "index": 1
+        "index": 0
       },
       {
         "type": "requestBody",
         "path": "name",
         "expected": "Renamed list",
-        "index": 1
+        "index": 0
       },
       {
-        "type": "requestBody",
+        "type": "requestBodyAbsent",
         "path": "description",
-        "expected": "<p>Ship the hardware</p>",
-        "index": 1
+        "index": 0
       },
       {
         "type": "requestBodyAbsent",
         "path": "track_todolist",
-        "index": 1
+        "index": 0
       },
       {
         "type": "noError"
@@ -166,183 +103,13 @@
     "tags": [
       "todolists",
       "write",
-      "merge"
-    ]
-  },
-  {
-    "name": "update-group: the same composite preserves a todolist group's description",
-    "description": "The PUT /todolists/{id} route is polymorphic — it addresses a todolist or a todolist group — and BC3 renders both through todolists/_todolist.json.jbuilder, so the two projections are wire-identical apart from groups_url vs group_position_url. The composite is deliberately variant-agnostic: it preserves {name, description} for a group exactly as it does for a list, with no type-sniffing.",
-    "operation": "UpdateTodolist",
-    "method": "PUT",
-    "path": "/todolists/{id}.json",
-    "pathParams": {
-      "id": 2
-    },
-    "requestBody": {
-      "name": "Renamed group"
-    },
-    "mockResponses": [
-      {
-        "status": 200,
-        "headers": {
-          "Content-Type": "application/json"
-        },
-        "body": {
-          "id": 2,
-          "status": "active",
-          "visible_to_clients": false,
-          "created_at": "2024-01-15T10:00:00Z",
-          "updated_at": "2024-01-15T10:00:00Z",
-          "title": "Peripherals",
-          "inherits_status": true,
-          "type": "Todolist",
-          "url": "https://3.basecampapi.com/999/buckets/1/todolists/2.json",
-          "app_url": "https://3.basecamp.com/999/buckets/1/todolists/2",
-          "bookmark_url": "https://3.basecampapi.com/999/my/bookmarks/abc123.json",
-          "subscription_url": "https://3.basecampapi.com/999/buckets/1/recordings/2/subscription.json",
-          "bubble_up_url": "https://3.basecampapi.com/999/buckets/1/recordings/2/bubble_up.json",
-          "comments_count": 0,
-          "comments_url": "https://3.basecampapi.com/999/buckets/1/recordings/2/comments.json",
-          "position": 1,
-          "parent": {
-            "id": 2,
-            "title": "Hardware",
-            "type": "Todolist",
-            "url": "https://3.basecampapi.com/999/buckets/1/todolists/2.json",
-            "app_url": "https://3.basecamp.com/999/buckets/1/todolists/2"
-          },
-          "bucket": {
-            "id": 1,
-            "name": "Project",
-            "type": "Project"
-          },
-          "creator": {
-            "id": 1,
-            "name": "Test User",
-            "created_at": "2024-01-01T00:00:00Z",
-            "updated_at": "2024-01-01T00:00:00Z"
-          },
-          "description": "<p>Ship the hardware</p>",
-          "description_attachments": [],
-          "completed": false,
-          "completed_ratio": "0/3",
-          "name": "Peripherals",
-          "todos_url": "https://3.basecampapi.com/999/buckets/1/todolists/2/todos.json",
-          "app_todos_url": "https://3.basecamp.com/999/buckets/1/todolists/2/todos",
-          "color": null,
-          "comments_app_url": "https://3.basecamp.com/999/buckets/1/recordings/2/comments",
-          "group_position_url": "https://3.basecampapi.com/999/buckets/1/todolists/groups/4/position.json"
-        }
-      },
-      {
-        "status": 200,
-        "headers": {
-          "Content-Type": "application/json"
-        },
-        "body": {
-          "id": 2,
-          "status": "active",
-          "visible_to_clients": false,
-          "created_at": "2024-01-15T10:00:00Z",
-          "updated_at": "2024-01-15T10:00:00Z",
-          "title": "Renamed group",
-          "inherits_status": true,
-          "type": "Todolist",
-          "url": "https://3.basecampapi.com/999/buckets/1/todolists/2.json",
-          "app_url": "https://3.basecamp.com/999/buckets/1/todolists/2",
-          "bookmark_url": "https://3.basecampapi.com/999/my/bookmarks/abc123.json",
-          "subscription_url": "https://3.basecampapi.com/999/buckets/1/recordings/2/subscription.json",
-          "bubble_up_url": "https://3.basecampapi.com/999/buckets/1/recordings/2/bubble_up.json",
-          "comments_count": 0,
-          "comments_url": "https://3.basecampapi.com/999/buckets/1/recordings/2/comments.json",
-          "position": 1,
-          "parent": {
-            "id": 2,
-            "title": "Hardware",
-            "type": "Todolist",
-            "url": "https://3.basecampapi.com/999/buckets/1/todolists/2.json",
-            "app_url": "https://3.basecamp.com/999/buckets/1/todolists/2"
-          },
-          "bucket": {
-            "id": 1,
-            "name": "Project",
-            "type": "Project"
-          },
-          "creator": {
-            "id": 1,
-            "name": "Test User",
-            "created_at": "2024-01-01T00:00:00Z",
-            "updated_at": "2024-01-01T00:00:00Z"
-          },
-          "description": "<p>Ship the hardware</p>",
-          "description_attachments": [],
-          "completed": false,
-          "completed_ratio": "0/3",
-          "name": "Renamed group",
-          "todos_url": "https://3.basecampapi.com/999/buckets/1/todolists/2/todos.json",
-          "app_todos_url": "https://3.basecamp.com/999/buckets/1/todolists/2/todos",
-          "color": null,
-          "comments_app_url": "https://3.basecamp.com/999/buckets/1/recordings/2/comments",
-          "group_position_url": "https://3.basecampapi.com/999/buckets/1/todolists/groups/4/position.json"
-        }
-      }
-    ],
-    "assertions": [
-      {
-        "type": "requestCount",
-        "expected": 2
-      },
-      {
-        "type": "requestMethod",
-        "expected": "GET",
-        "index": 0
-      },
-      {
-        "type": "requestMethod",
-        "expected": "PUT",
-        "index": 1
-      },
-      {
-        "type": "requestPath",
-        "expected": "/999/todolists/2.json",
-        "index": 0
-      },
-      {
-        "type": "requestPath",
-        "expected": "/999/todolists/2.json",
-        "index": 1
-      },
-      {
-        "type": "requestBody",
-        "path": "name",
-        "expected": "Renamed group",
-        "index": 1
-      },
-      {
-        "type": "requestBody",
-        "path": "description",
-        "expected": "<p>Ship the hardware</p>",
-        "index": 1
-      },
-      {
-        "type": "requestBodyAbsent",
-        "path": "track_todolist",
-        "index": 1
-      },
-      {
-        "type": "noError"
-      }
-    ],
-    "tags": [
-      "todolists",
-      "write",
-      "merge",
-      "group"
+      "update",
+      "single-request"
     ]
   },
   {
     "name": "edit-clear: clearing the description leaves the name intact",
-    "description": "The edit closure receives the todolist's full writable state; the runner assigns each requestBody key onto the corresponding field. Clearing the description (set empty) must arrive present-and-empty in the PUT body — never as JSON null (SPEC section 18 body compaction) — while the untouched name is carried over from the GET.",
+    "description": "Clearing the description in the callback sends it as \"\", never as null. track_todolist, which no read reports, stays off the wire unless the callback sets it.",
     "operation": "EditTodolist",
     "method": "PUT",
     "path": "/todolists/{id}.json",
@@ -476,23 +243,12 @@
       {
         "type": "requestPath",
         "expected": "/999/todolists/2.json",
-        "index": 0
-      },
-      {
-        "type": "requestPath",
-        "expected": "/999/todolists/2.json",
         "index": 1
       },
       {
         "type": "requestBody",
         "path": "description",
         "expected": "",
-        "index": 1
-      },
-      {
-        "type": "requestBody",
-        "path": "name",
-        "expected": "Hardware",
         "index": 1
       },
       {
@@ -509,6 +265,171 @@
       "write",
       "edit",
       "clear"
+    ]
+  },
+  {
+    "name": "edit-sparse: a todolist edit sends only the fields the block assigned",
+    "description": "edit PUTs only the fields its callback assigned. The name it read and left alone is not on the wire, so a rename another client made between the read and the write stands.",
+    "operation": "EditTodolist",
+    "method": "PUT",
+    "path": "/todolists/{id}.json",
+    "pathParams": {
+      "id": 2
+    },
+    "requestBody": {
+      "description": ""
+    },
+    "mockResponses": [
+      {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "id": 2,
+          "status": "active",
+          "visible_to_clients": false,
+          "created_at": "2024-01-15T10:00:00Z",
+          "updated_at": "2024-01-15T10:00:00Z",
+          "title": "Hardware",
+          "inherits_status": true,
+          "type": "Todolist",
+          "url": "https://3.basecampapi.com/999/buckets/1/todolists/2.json",
+          "app_url": "https://3.basecamp.com/999/buckets/1/todolists/2",
+          "bookmark_url": "https://3.basecampapi.com/999/my/bookmarks/abc123.json",
+          "subscription_url": "https://3.basecampapi.com/999/buckets/1/recordings/2/subscription.json",
+          "bubble_up_url": "https://3.basecampapi.com/999/buckets/1/recordings/2/bubble_up.json",
+          "comments_count": 0,
+          "comments_url": "https://3.basecampapi.com/999/buckets/1/recordings/2/comments.json",
+          "position": 1,
+          "parent": {
+            "id": 3,
+            "title": "To-dos",
+            "type": "Todoset",
+            "url": "https://3.basecampapi.com/999/buckets/1/todosets/3.json",
+            "app_url": "https://3.basecamp.com/999/buckets/1/todosets/3"
+          },
+          "bucket": {
+            "id": 1,
+            "name": "Project",
+            "type": "Project"
+          },
+          "creator": {
+            "id": 1,
+            "name": "Test User",
+            "created_at": "2024-01-01T00:00:00Z",
+            "updated_at": "2024-01-01T00:00:00Z"
+          },
+          "description": "<p>Ship the hardware</p>",
+          "description_attachments": [],
+          "completed": false,
+          "completed_ratio": "0/3",
+          "name": "Hardware",
+          "todos_url": "https://3.basecampapi.com/999/buckets/1/todolists/2/todos.json",
+          "groups_url": "https://3.basecampapi.com/999/buckets/1/todolists/2/groups.json",
+          "app_todos_url": "https://3.basecamp.com/999/buckets/1/todolists/2/todos",
+          "color": "blue",
+          "comments_app_url": "https://3.basecamp.com/999/buckets/1/recordings/2/comments"
+        }
+      },
+      {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "id": 2,
+          "status": "active",
+          "visible_to_clients": false,
+          "created_at": "2024-01-15T10:00:00Z",
+          "updated_at": "2024-01-15T10:00:00Z",
+          "title": "Hardware",
+          "inherits_status": true,
+          "type": "Todolist",
+          "url": "https://3.basecampapi.com/999/buckets/1/todolists/2.json",
+          "app_url": "https://3.basecamp.com/999/buckets/1/todolists/2",
+          "bookmark_url": "https://3.basecampapi.com/999/my/bookmarks/abc123.json",
+          "subscription_url": "https://3.basecampapi.com/999/buckets/1/recordings/2/subscription.json",
+          "bubble_up_url": "https://3.basecampapi.com/999/buckets/1/recordings/2/bubble_up.json",
+          "comments_count": 0,
+          "comments_url": "https://3.basecampapi.com/999/buckets/1/recordings/2/comments.json",
+          "position": 1,
+          "parent": {
+            "id": 3,
+            "title": "To-dos",
+            "type": "Todoset",
+            "url": "https://3.basecampapi.com/999/buckets/1/todosets/3.json",
+            "app_url": "https://3.basecamp.com/999/buckets/1/todosets/3"
+          },
+          "bucket": {
+            "id": 1,
+            "name": "Project",
+            "type": "Project"
+          },
+          "creator": {
+            "id": 1,
+            "name": "Test User",
+            "created_at": "2024-01-01T00:00:00Z",
+            "updated_at": "2024-01-01T00:00:00Z"
+          },
+          "description": "",
+          "description_attachments": [],
+          "completed": false,
+          "completed_ratio": "0/3",
+          "name": "Hardware",
+          "todos_url": "https://3.basecampapi.com/999/buckets/1/todolists/2/todos.json",
+          "groups_url": "https://3.basecampapi.com/999/buckets/1/todolists/2/groups.json",
+          "app_todos_url": "https://3.basecamp.com/999/buckets/1/todolists/2/todos",
+          "color": "blue",
+          "comments_app_url": "https://3.basecamp.com/999/buckets/1/recordings/2/comments"
+        }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 2
+      },
+      {
+        "type": "requestMethod",
+        "expected": "GET",
+        "index": 0
+      },
+      {
+        "type": "requestMethod",
+        "expected": "PUT",
+        "index": 1
+      },
+      {
+        "type": "requestPath",
+        "expected": "/999/todolists/2.json",
+        "index": 1
+      },
+      {
+        "type": "requestBody",
+        "path": "description",
+        "expected": "",
+        "index": 1
+      },
+      {
+        "type": "requestBodyAbsent",
+        "path": "name",
+        "index": 1
+      },
+      {
+        "type": "requestBodyAbsent",
+        "path": "track_todolist",
+        "index": 1
+      },
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "todolists",
+      "write",
+      "edit",
+      "sparse"
     ]
   },
   {
@@ -620,8 +541,8 @@
     ]
   },
   {
-    "name": "update-track: track_todolist true is sent beside the preserved name and description",
-    "description": "track_todolist is an instruction about the project's hill chart, not list state: bc3 reads it at the top level of the body and leaves tracking alone when it is absent, which the update-merge case pins. Set on its own, the merge-safe update still has to PUT the list's full state, or the hill chart change would erase the description.",
+    "name": "update-track: track_todolist true is sent beside the fields set with it",
+    "description": "track_todolist is an instruction about the project's hill chart, not list state: bc3 reads it at the top level and leaves tracking alone when it is absent. It goes on the wire when set, beside the other fields the caller set. bc3 needs one of the list's own fields in the body (params.require), so a body carrying track_todolist alone is refused with a 400.",
     "operation": "UpdateTodolist",
     "method": "PUT",
     "path": "/todolists/{id}.json",
@@ -629,6 +550,7 @@
       "id": 2
     },
     "requestBody": {
+      "name": "Hardware",
       "track_todolist": true
     },
     "mockResponses": [
@@ -683,102 +605,39 @@
           "color": "blue",
           "comments_app_url": "https://3.basecamp.com/999/buckets/1/recordings/2/comments"
         }
-      },
-      {
-        "status": 200,
-        "headers": {
-          "Content-Type": "application/json"
-        },
-        "body": {
-          "id": 2,
-          "status": "active",
-          "visible_to_clients": false,
-          "created_at": "2024-01-15T10:00:00Z",
-          "updated_at": "2024-01-15T10:00:00Z",
-          "title": "Hardware",
-          "inherits_status": true,
-          "type": "Todolist",
-          "url": "https://3.basecampapi.com/999/buckets/1/todolists/2.json",
-          "app_url": "https://3.basecamp.com/999/buckets/1/todolists/2",
-          "bookmark_url": "https://3.basecampapi.com/999/my/bookmarks/abc123.json",
-          "subscription_url": "https://3.basecampapi.com/999/buckets/1/recordings/2/subscription.json",
-          "bubble_up_url": "https://3.basecampapi.com/999/buckets/1/recordings/2/bubble_up.json",
-          "comments_count": 0,
-          "comments_url": "https://3.basecampapi.com/999/buckets/1/recordings/2/comments.json",
-          "position": 1,
-          "parent": {
-            "id": 3,
-            "title": "To-dos",
-            "type": "Todoset",
-            "url": "https://3.basecampapi.com/999/buckets/1/todosets/3.json",
-            "app_url": "https://3.basecamp.com/999/buckets/1/todosets/3"
-          },
-          "bucket": {
-            "id": 1,
-            "name": "Project",
-            "type": "Project"
-          },
-          "creator": {
-            "id": 1,
-            "name": "Test User",
-            "created_at": "2024-01-01T00:00:00Z",
-            "updated_at": "2024-01-01T00:00:00Z"
-          },
-          "description": "<p>Ship the hardware</p>",
-          "description_attachments": [],
-          "completed": false,
-          "completed_ratio": "0/3",
-          "name": "Hardware",
-          "todos_url": "https://3.basecampapi.com/999/buckets/1/todolists/2/todos.json",
-          "groups_url": "https://3.basecampapi.com/999/buckets/1/todolists/2/groups.json",
-          "app_todos_url": "https://3.basecamp.com/999/buckets/1/todolists/2/todos",
-          "color": "blue",
-          "comments_app_url": "https://3.basecamp.com/999/buckets/1/recordings/2/comments"
-        }
       }
     ],
     "assertions": [
       {
         "type": "requestCount",
-        "expected": 2
-      },
-      {
-        "type": "requestMethod",
-        "expected": "GET",
-        "index": 0
+        "expected": 1
       },
       {
         "type": "requestMethod",
         "expected": "PUT",
-        "index": 1
-      },
-      {
-        "type": "requestPath",
-        "expected": "/999/todolists/2.json",
         "index": 0
       },
       {
         "type": "requestPath",
         "expected": "/999/todolists/2.json",
-        "index": 1
+        "index": 0
       },
       {
         "type": "requestBody",
         "path": "name",
         "expected": "Hardware",
-        "index": 1
-      },
-      {
-        "type": "requestBody",
-        "path": "description",
-        "expected": "<p>Ship the hardware</p>",
-        "index": 1
+        "index": 0
       },
       {
         "type": "requestBody",
         "path": "track_todolist",
         "expected": true,
-        "index": 1
+        "index": 0
+      },
+      {
+        "type": "requestBodyAbsent",
+        "path": "description",
+        "index": 0
       },
       {
         "type": "noError"
@@ -787,7 +646,8 @@
     "tags": [
       "todolists",
       "write",
-      "merge"
+      "update",
+      "track"
     ]
   },
   {
@@ -800,6 +660,7 @@
       "id": 2
     },
     "requestBody": {
+      "name": "Hardware",
       "track_todolist": false
     },
     "mockResponses": [
@@ -854,102 +715,39 @@
           "color": "blue",
           "comments_app_url": "https://3.basecamp.com/999/buckets/1/recordings/2/comments"
         }
-      },
-      {
-        "status": 200,
-        "headers": {
-          "Content-Type": "application/json"
-        },
-        "body": {
-          "id": 2,
-          "status": "active",
-          "visible_to_clients": false,
-          "created_at": "2024-01-15T10:00:00Z",
-          "updated_at": "2024-01-15T10:00:00Z",
-          "title": "Hardware",
-          "inherits_status": true,
-          "type": "Todolist",
-          "url": "https://3.basecampapi.com/999/buckets/1/todolists/2.json",
-          "app_url": "https://3.basecamp.com/999/buckets/1/todolists/2",
-          "bookmark_url": "https://3.basecampapi.com/999/my/bookmarks/abc123.json",
-          "subscription_url": "https://3.basecampapi.com/999/buckets/1/recordings/2/subscription.json",
-          "bubble_up_url": "https://3.basecampapi.com/999/buckets/1/recordings/2/bubble_up.json",
-          "comments_count": 0,
-          "comments_url": "https://3.basecampapi.com/999/buckets/1/recordings/2/comments.json",
-          "position": 1,
-          "parent": {
-            "id": 3,
-            "title": "To-dos",
-            "type": "Todoset",
-            "url": "https://3.basecampapi.com/999/buckets/1/todosets/3.json",
-            "app_url": "https://3.basecamp.com/999/buckets/1/todosets/3"
-          },
-          "bucket": {
-            "id": 1,
-            "name": "Project",
-            "type": "Project"
-          },
-          "creator": {
-            "id": 1,
-            "name": "Test User",
-            "created_at": "2024-01-01T00:00:00Z",
-            "updated_at": "2024-01-01T00:00:00Z"
-          },
-          "description": "<p>Ship the hardware</p>",
-          "description_attachments": [],
-          "completed": false,
-          "completed_ratio": "0/3",
-          "name": "Hardware",
-          "todos_url": "https://3.basecampapi.com/999/buckets/1/todolists/2/todos.json",
-          "groups_url": "https://3.basecampapi.com/999/buckets/1/todolists/2/groups.json",
-          "app_todos_url": "https://3.basecamp.com/999/buckets/1/todolists/2/todos",
-          "color": "blue",
-          "comments_app_url": "https://3.basecamp.com/999/buckets/1/recordings/2/comments"
-        }
       }
     ],
     "assertions": [
       {
         "type": "requestCount",
-        "expected": 2
-      },
-      {
-        "type": "requestMethod",
-        "expected": "GET",
-        "index": 0
+        "expected": 1
       },
       {
         "type": "requestMethod",
         "expected": "PUT",
-        "index": 1
-      },
-      {
-        "type": "requestPath",
-        "expected": "/999/todolists/2.json",
         "index": 0
       },
       {
         "type": "requestPath",
         "expected": "/999/todolists/2.json",
-        "index": 1
+        "index": 0
       },
       {
         "type": "requestBody",
         "path": "name",
         "expected": "Hardware",
-        "index": 1
-      },
-      {
-        "type": "requestBody",
-        "path": "description",
-        "expected": "<p>Ship the hardware</p>",
-        "index": 1
+        "index": 0
       },
       {
         "type": "requestBody",
         "path": "track_todolist",
         "expected": false,
-        "index": 1
+        "index": 0
+      },
+      {
+        "type": "requestBodyAbsent",
+        "path": "description",
+        "index": 0
       },
       {
         "type": "noError"
@@ -958,12 +756,13 @@
     "tags": [
       "todolists",
       "write",
-      "merge"
+      "update",
+      "track"
     ]
   },
   {
-    "name": "edit-track: track_todolist set in the callback is sent",
-    "description": "The edit callback's fields carry track_todolist write-only: unset on entry, since no response says whether a list is tracked, and sent when the callback sets it. The edit-clear case pins that an untouched one stays off the wire.",
+    "name": "edit-track: track_todolist set alone in the callback is sent beside the name as read",
+    "description": "The edit callback's fields carry track_todolist write-only: unset on entry, since no response says whether a list is tracked, and sent when the callback sets it. Basecamp refuses a body with no list attribute, so a callback that sets only track_todolist sends the name it read beside it.",
     "operation": "EditTodolist",
     "method": "PUT",
     "path": "/todolists/{id}.json",
@@ -1097,29 +896,18 @@
       {
         "type": "requestPath",
         "expected": "/999/todolists/2.json",
-        "index": 0
-      },
-      {
-        "type": "requestPath",
-        "expected": "/999/todolists/2.json",
-        "index": 1
-      },
-      {
-        "type": "requestBody",
-        "path": "name",
-        "expected": "Hardware",
-        "index": 1
-      },
-      {
-        "type": "requestBody",
-        "path": "description",
-        "expected": "<p>Ship the hardware</p>",
         "index": 1
       },
       {
         "type": "requestBody",
         "path": "track_todolist",
         "expected": false,
+        "index": 1
+      },
+      {
+        "type": "requestBody",
+        "path": "name",
+        "expected": "Hardware",
         "index": 1
       },
       {

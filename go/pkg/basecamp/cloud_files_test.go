@@ -2,6 +2,7 @@ package basecamp
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -113,6 +114,77 @@ func TestCloudFilesService_GetAndUpdateURLsAreFlat(t *testing.T) {
 	}
 	if want := "/99999/cloud_files/1069480357.json"; putPath != want {
 		t.Errorf("update path = %q, want %q", putPath, want)
+	}
+}
+
+// Update sends only the fields the caller set. Basecamp keeps the title and
+// description a body leaves out (bc3#15113), so an empty Title or Description
+// stays off the wire rather than going out as a clear.
+func TestCloudFilesService_UpdateSendsOnlyTheSetFields(t *testing.T) {
+	fixture := loadSharedFixture(t, "cloud_files")
+	for _, tc := range []struct {
+		name string
+		req  UpdateCloudFileRequest
+		want string
+	}{
+		{"link only", UpdateCloudFileRequest{URL: "https://x.example/a", Service: "dropbox"},
+			`{"service":"dropbox","url":"https://x.example/a"}`},
+		{"with a title", UpdateCloudFileRequest{URL: "https://x.example/a", Service: "dropbox", Title: "Brand"},
+			`{"service":"dropbox","title":"Brand","url":"https://x.example/a"}`},
+		{"with a description", UpdateCloudFileRequest{URL: "https://x.example/a", Service: "dropbox", Description: "plain words"},
+			`{"description":"plain words","service":"dropbox","url":"https://x.example/a"}`},
+		{"clearing both, the flags winning over values", UpdateCloudFileRequest{URL: "https://x.example/a", Service: "dropbox", Title: "kept?", ClearTitle: true, ClearDescription: true},
+			`{"description":"","service":"dropbox","title":"","url":"https://x.example/a"}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var bodies []string
+			svc := testCloudFilesServer(t, func(w http.ResponseWriter, r *http.Request) {
+				b, _ := io.ReadAll(r.Body)
+				bodies = append(bodies, r.Method+" "+string(b))
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write(fixture)
+			})
+			if _, err := svc.Update(context.Background(), 1069480357, &tc.req); err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if len(bodies) != 1 || bodies[0] != "PUT "+tc.want {
+				t.Errorf("requests = %q, want one PUT %s", bodies, tc.want)
+			}
+		})
+	}
+}
+
+func TestGoogleDocumentsService_UpdateSendsOnlyTheSetFields(t *testing.T) {
+	fixture := loadSharedFixture(t, "google_documents")
+	for _, tc := range []struct {
+		name string
+		req  UpdateGoogleDocumentRequest
+		want string
+	}{
+		{"link only", UpdateGoogleDocumentRequest{URL: "https://docs.example/d", DocumentType: GoogleDocumentTypeDoc},
+			`{"document_type":"doc","url":"https://docs.example/d"}`},
+		{"with a title", UpdateGoogleDocumentRequest{URL: "https://docs.example/d", DocumentType: GoogleDocumentTypeDoc, Title: "Plan"},
+			`{"document_type":"doc","title":"Plan","url":"https://docs.example/d"}`},
+		{"with a description", UpdateGoogleDocumentRequest{URL: "https://docs.example/d", DocumentType: GoogleDocumentTypeDoc, Description: "plain words"},
+			`{"description":"plain words","document_type":"doc","url":"https://docs.example/d"}`},
+		{"clearing both, the flags winning over values", UpdateGoogleDocumentRequest{URL: "https://docs.example/d", DocumentType: GoogleDocumentTypeDoc, Description: "kept?", ClearTitle: true, ClearDescription: true},
+			`{"description":"","document_type":"doc","title":"","url":"https://docs.example/d"}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var bodies []string
+			svc := testGoogleDocumentsServer(t, func(w http.ResponseWriter, r *http.Request) {
+				b, _ := io.ReadAll(r.Body)
+				bodies = append(bodies, r.Method+" "+string(b))
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write(fixture)
+			})
+			if _, err := svc.Update(context.Background(), 1, &tc.req); err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if len(bodies) != 1 || bodies[0] != "PUT "+tc.want {
+				t.Errorf("requests = %q, want one PUT %s", bodies, tc.want)
+			}
+		})
 	}
 }
 

@@ -70,6 +70,7 @@ pub static LIST_WIDGETS: Route = Route {
 };
 
 /// `PUT /buckets/{bucketId}/widgets/{widgetId}`.
+#[allow(deprecated)]
 pub static REPLACE_WIDGET: Route = Route {
     id: "ReplaceWidget",
     service: "Widgets",
@@ -91,8 +92,8 @@ pub static REPLACE_WIDGET: Route = Route {
     response: Representation::Json,
     pagination: Pagination::None,
     write: Some(&WriteSemantics {
-        clears_omitted: true,
-        preserved_on_omission: &["color"],
+        clears_omitted: false,
+        preserved_on_omission: &[],
     }),
     deprecated: false,
     metadata: &metadata::REPLACE_WIDGET,

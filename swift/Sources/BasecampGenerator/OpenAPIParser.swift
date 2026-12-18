@@ -30,13 +30,11 @@ struct ParsedOperation {
     var linkAction: LinkAction? = nil
     /// x-basecamp-write-semantics (SPEC §18, Explicit Clears): the body
     /// members, by wire name, the generated method sends cleared when the
-    /// caller leaves them unset; the source member each one takes its value
-    /// from instead, when that source is set; and the carve-outs Basecamp
-    /// keeps when a body omits them, which are never filled. Defaulted so a
-    /// memberwise construction that predates them still compiles.
+    /// caller leaves them unset, and the source member each one takes its
+    /// value from instead, when that source is set. Defaulted so a memberwise
+    /// construction that predates them still compiles.
     var explicitClears: [String] = []
     var explicitClearDefaults: [String: String] = [:]
-    var preservedOnOmission: [String] = []
 }
 
 struct PathParam {
@@ -293,8 +291,7 @@ func parseOperation(
         isInternal: isInternal,
         linkAction: parseLinkAction(operation, operationId: operationId),
         explicitClears: writeSemantics.explicitClears,
-        explicitClearDefaults: writeSemantics.explicitClearDefaults,
-        preservedOnOmission: writeSemantics.preservedOnOmission
+        explicitClearDefaults: writeSemantics.explicitClearDefaults
     )
 }
 

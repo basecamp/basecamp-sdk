@@ -1755,7 +1755,7 @@ class TestWithContentType:
 
 class TestRevalidatingRefusesNonOptions:
     def test_direct(self):
-        from basecamp.services._merge_safe import revalidating
+        from basecamp.services._edit import revalidating
 
         with pytest.raises(UsageError):
             revalidating({"headers": {}})  # type: ignore[arg-type]
@@ -2692,10 +2692,10 @@ class TestErrorsPassThrough:
         assert info.value is error
         assert len(ex.requests) == 2
 
-    def test_a_merge_safe_composite_passes_it_through(self):
+    def test_a_composite_passes_it_through(self):
         error = AppError("offline")
-        with pytest.raises(AppError) as info:
-            account(Raising(error)).todos.update(todo_id=1, content="x")
+        with pytest.raises(AppError) as info, account(Raising(error)).todos.edit(todo_id=1) as t:
+            t.content = "x"
         assert info.value is error
 
     def test_cache_miss_and_timeout_are_still_translated(self):

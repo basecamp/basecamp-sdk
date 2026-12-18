@@ -18,7 +18,7 @@ import kotlin.time.Instant
  *
  * A [Date] or a [DateTime]. Each keeps [wireValue], the string as the API wrote
  * it, and encoding writes that back byte for byte: a model read and written
- * back (a cache, a merge-safe composite's read-modify-write) sends the bound it
+ * back (a cache, a caller resending what it read) sends the bound it
  * read, never a re-spelling, and a date never becomes a midnight instant. BC3
  * reads an instant in the account's time zone, so an all-day bound sent back
  * as a timestamp would land on another day west of UTC (#633).

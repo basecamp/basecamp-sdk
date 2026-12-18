@@ -497,6 +497,12 @@ data class ReplaceDocumentBody(
     val content: String? = null
 )
 
+/** Request body for the partial sibling of ReplaceDocument: only the members set are sent. */
+internal data class ReplaceDocumentPartialBody(
+    val title: String? = null,
+    val content: String? = null
+)
+
 /** Options for ListDocuments. */
 data class ListDocumentsOptions(
     /** Page number for paginating through results. Defaults to 1. A positive value selects exactly that page, not a starting offset; see SPEC section 8. */
@@ -1564,6 +1570,19 @@ data class ReplaceScheduleEntryBody(
     val highlighted: Boolean? = null
 )
 
+/** Request body for the partial sibling of ReplaceScheduleEntry: only the members set are sent. */
+internal data class ReplaceScheduleEntryPartialBody(
+    val summary: String? = null,
+    val startsAt: String? = null,
+    val endsAt: String? = null,
+    val description: String? = null,
+    val participantIds: List<Long>? = null,
+    val allDay: Boolean? = null,
+    val notify: Boolean? = null,
+    val url: String? = null,
+    val highlighted: Boolean? = null
+)
+
 /** Request body for UpdateScheduleSettings. */
 data class UpdateScheduleSettingsBody(
     val includeDueAssignments: Boolean
@@ -1909,6 +1928,13 @@ data class UpdateTodolistOrGroupBody(
     val trackTodolist: Boolean? = null
 )
 
+/** Request body for the partial sibling of UpdateTodolistOrGroup: only the members set are sent. */
+internal data class UpdateTodolistOrGroupPartialBody(
+    val name: String? = null,
+    val description: String? = null,
+    val trackTodolist: Boolean? = null
+)
+
 /** Request body for RepositionTodolist. */
 data class RepositionTodolistBody(
     val position: Int,
@@ -2015,6 +2041,18 @@ data class CreateTodoBody(
 /** Request body for ReplaceTodo. */
 data class ReplaceTodoBody(
     val content: String,
+    val description: String? = null,
+    val assigneeIds: List<Long>? = null,
+    val completionSubscriberIds: List<Long>? = null,
+    val notify: Boolean? = null,
+    val dueOn: String? = null,
+    val startsOn: String? = null,
+    val repetitionScheduleAttributes: JsonObject? = null
+)
+
+/** Request body for the partial sibling of ReplaceTodo: only the members set are sent. */
+internal data class ReplaceTodoPartialBody(
+    val content: String? = null,
     val description: String? = null,
     val assigneeIds: List<Long>? = null,
     val completionSubscriberIds: List<Long>? = null,

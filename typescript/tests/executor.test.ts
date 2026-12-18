@@ -503,11 +503,11 @@ describe("composites pass request options to every generated call", () => {
   const comment = fixture("comments/get.json") as { id: number; bucket: { id: number } };
 
   const cases: Array<[string, (c: ReturnType<typeof client>) => Promise<unknown>, number]> = [
-    ["todos.update", (c) => c.todos.update(1, { content: "x" }, options), 2],
+    ["todos.update", (c) => c.todos.update(1, { content: "x" }, options), 1],
     ["todos.edit", (c) => c.todos.edit(1, (t) => { t.content = "x"; }, options), 2],
-    ["todolists.update", (c) => c.todolists.update(1, { name: "x" }, options), 2],
+    ["todolists.update", (c) => c.todolists.update(1, { name: "x" }, options), 1],
     ["todolists.edit", (c) => c.todolists.edit(1, (l) => { l.name = "x"; }, options), 2],
-    ["documents.update", (c) => c.documents.update(1, { title: "x" }, options), 2],
+    ["documents.update", (c) => c.documents.update(1, { title: "x" }, options), 1],
     ["documents.edit", (c) => c.documents.edit(1, (d) => { d.title = "x"; }, options), 2],
     ["cards.update", (c) => c.cards.update(1, { title: "x" }, options), 1],
     ["schedules.updateEntry", (c) => c.schedules.updateEntry(1069479400, { summary: "x" }, options), 2],
@@ -665,7 +665,7 @@ describe("recordings.summarize: chat-line discovery carries the options on every
   });
 });
 
-describe("a merge-safe composite's read revalidates (SPEC §18 rule 7)", () => {
+describe("an edit composite's read revalidates (SPEC §18 rule 7)", () => {
   /** An app cache that serves a GET from its store unless the request says Cache-Control: no-cache. */
   function appCache() {
     const store = new Map<string, unknown>();
@@ -688,7 +688,7 @@ describe("a merge-safe composite's read revalidates (SPEC §18 rule 7)", () => {
     return { store, origin, puts, executor, setServer: (patch: Record<string, unknown>) => { serverTodo = { ...serverTodo, ...patch }; } };
   }
 
-  it("the GET reaches the origin past an app cache, whatever the caller's policy, and writes back no stale field", async () => {
+  it("the GET reaches the origin past an app cache, whatever the caller's policy, so the callback sees the current record", async () => {
     const app = appCache();
     const c = client(app.executor);
     await c.todos.get(1); // warms the app cache
@@ -699,20 +699,23 @@ describe("a merge-safe composite's read revalidates (SPEC §18 rule 7)", () => {
       if (r.method === "GET") expect(r.requestOptions.values?.[CACHE_POLICY]).toBe("network-only");
       return app.executor(r);
     };
-    await client(watching).todos.update(1, { content: "renamed" }, {
+    let read = "";
+    await client(watching).todos.edit(1, (t) => {
+      read = t.description;
+      t.content = "renamed";
+    }, {
       headers: { "cache-control": "max-age=600", "X-Tag": "t" },
       values: { [CACHE_POLICY]: "cache-only" },
     });
     expect(seen[0]).toBe("no-cache");
     expect(app.origin.at(-1)).toBe("no-cache");
-    expect((app.puts[0] as { description: string }).description).toBe("<p>changed elsewhere</p>");
+    expect(read).toBe("<p>changed elsewhere</p>");
+    expect(app.puts).toEqual([{ content: "renamed" }]);
   });
 
   for (const [name, call] of [
     ["todos.edit", (c: ReturnType<typeof client>, o: RequestOptions) => c.todos.edit(1, (t) => { t.content = "x"; }, o)],
-    ["todolists.update", (c: ReturnType<typeof client>, o: RequestOptions) => c.todolists.update(1, { name: "x" }, o)],
     ["todolists.edit", (c: ReturnType<typeof client>, o: RequestOptions) => c.todolists.edit(1, (l) => { l.name = "x"; }, o)],
-    ["documents.update", (c: ReturnType<typeof client>, o: RequestOptions) => c.documents.update(1, { title: "x" }, o)],
     ["documents.edit", (c: ReturnType<typeof client>, o: RequestOptions) => c.documents.edit(1, (d) => { d.title = "x"; }, o)],
     ["schedules.updateEntry", (c: ReturnType<typeof client>, o: RequestOptions) => c.schedules.updateEntry(1069479400, { summary: "x" }, o)],
     ["schedules.editEntry", (c: ReturnType<typeof client>, o: RequestOptions) => c.schedules.editEntry(1069479400, (e) => { e.summary = "x"; }, o)],
@@ -732,18 +735,24 @@ describe("a merge-safe composite's read revalidates (SPEC §18 rule 7)", () => {
     });
   }
 
-  it("cache-only on todos.update: a network-only GET, then a PUT whose options carry default", async () => {
+  it("cache-only on todos.edit: a network-only GET, then a PUT whose options carry default", async () => {
     const t = cachingExecutor(() => json(fixture("todos/get.json")));
     const seen: ExecutorRequest[] = [];
     const watching: RequestExecutor = (r) => {
       seen.push(r);
       return t.executor(r);
     };
-    await client(watching).todos.update(1, { content: "x" }, { values: { [CACHE_POLICY]: "cache-only" } });
+    await client(watching).todos.edit(1, (t) => { t.content = "x"; }, { values: { [CACHE_POLICY]: "cache-only" } });
     expect(seen.map((r) => [r.method, r.requestOptions.values?.[CACHE_POLICY], r.headers.get("Cache-Control")])).toEqual([
       ["GET", "network-only", "no-cache"],
       ["PUT", "default", null],
     ]);
+  });
+
+  it("update makes no read: one PUT under the default policy", async () => {
+    const t = fixtureExecutor();
+    await client(t.executor).todos.update(1, { content: "x" }, { values: { [CACHE_POLICY]: "cache-only" } });
+    expect(t.seen.map((r) => [r.method, r.requestOptions.values?.[CACHE_POLICY]])).toEqual([["PUT", "default"]]);
   });
 
   it("a read-only composite keeps the caller's policy", async () => {

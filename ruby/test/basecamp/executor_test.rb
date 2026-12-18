@@ -428,7 +428,7 @@ class ExecutorTest < Minitest::Test
     assert_same thrown, assert_raises(AppNetworkError) { account_on(executor).projects.list.to_a }
   end
 
-  def test_merge_safe_composites_pass_an_executor_error_through_unchanged
+  def test_edit_composites_pass_an_executor_error_through_unchanged
     todo = { "id" => 1, "content" => "Old", "description" => "", "assignees" => [],
              "completion_subscribers" => [], "due_on" => nil, "starts_on" => nil }
     %w[GetTodo ReplaceTodo].each do |failing|
@@ -438,7 +438,9 @@ class ExecutorTest < Minitest::Test
 
         reply(200, JSON.generate(todo))
       end
-      error = assert_raises(AppNetworkError) { account_on(executor).todos.update(todo_id: 1, content: "New") }
+      error = assert_raises(AppNetworkError) do
+        account_on(executor).todos.edit(todo_id: 1) { |t| t.content = "New" }
+      end
 
       assert_same thrown, error, failing
     end
@@ -772,7 +774,7 @@ class ExecutorTest < Minitest::Test
 
   # --- composites: options reach every constituent request -----------------
 
-  MERGE_READS = %w[GetTodo GetTodolistOrGroup GetDocument GetScheduleEntry].freeze
+  EDIT_READS = %w[GetTodo GetTodolistOrGroup GetDocument GetScheduleEntry].freeze
   VALUES_KEY = Object.new.freeze
 
   def composite_options
@@ -780,12 +782,12 @@ class ExecutorTest < Minitest::Test
       headers: { "X-Composite" => "yes", "cache-control" => "max-age=600" })
   end
 
-  # Every request carries the caller's options. A merge-safe composite's read
+  # Every request carries the caller's options. An edit composite's read
   # (SPEC §18 rule 7) carries the same values and headers, but always sends
   # Cache-Control: no-cache in place of the caller's.
   def assert_options_reach(requests, options)
     requests.each do |request|
-      if MERGE_READS.include?(request.operation_id)
+      if EDIT_READS.include?(request.operation_id)
         read = request.request_options
         assert_same options.values, read.values, request.operation_id
         assert_equal "yes", read.headers["X-Composite"], request.operation_id
@@ -798,14 +800,23 @@ class ExecutorTest < Minitest::Test
     end
   end
 
-  def test_merge_safe_update_passes_options_to_the_read_and_the_write
+  def test_edit_passes_options_to_the_read_and_the_write
     todo = { "id" => 1, "content" => "Old", "description" => "", "assignees" => [],
              "completion_subscribers" => [], "due_on" => nil, "starts_on" => nil }
     executor = FakeExecutor.new { |request| reply(200, JSON.generate(todo)) if request }
     options = composite_options
-    account_on(executor).todos.update(todo_id: 1, content: "New", request_options: options)
+    account_on(executor).todos.edit(todo_id: 1, request_options: options) { |t| t.content = "New" }
 
     assert_equal %w[GetTodo ReplaceTodo], executor.requests.map(&:operation_id)
+    assert_options_reach executor.requests, options
+  end
+
+  def test_update_passes_options_to_its_one_write
+    executor = FakeExecutor.new { |request| reply(200, JSON.generate({ "id" => 1 })) if request }
+    options = composite_options
+    account_on(executor).todos.update(todo_id: 1, content: "New", request_options: options)
+
+    assert_equal %w[ReplaceTodo], executor.requests.map(&:operation_id)
     assert_options_reach executor.requests, options
   end
 
@@ -823,9 +834,9 @@ class ExecutorTest < Minitest::Test
     executor = FakeExecutor.new { |request| reply(200, JSON.generate(bodies.fetch(request.operation_id, {}))) }
     account = account_on(executor)
 
-    account.todolists.update(id: 1, name: "New", request_options: options)
+    account.todolists.edit(id: 1, request_options: options) { |list| list.name = "New" }
     account.documents.edit(document_id: 1, request_options: options) { |doc| doc.title = "New" }
-    account.schedules.update_entry(entry_id: 1, summary: "New", request_options: options)
+    account.schedules.edit_entry(entry_id: 1, request_options: options) { |entry| entry.summary = "New" }
     account.cards.update(card_id: 1, title: "New", request_options: options)
     account.comments.create_with_mentions(recording_id: 1, content: "Hi", person_ids: [ 9 ],
       request_options: options)
@@ -925,7 +936,7 @@ class ExecutorTest < Minitest::Test
     end
   end
 
-  def test_a_merge_safe_update_reads_past_an_app_cache_and_writes_back_nothing_stale
+  def test_an_edit_reads_past_an_app_cache
     origin = { "id" => 1, "content" => "Old", "description" => "first", "assignees" => [],
                "completion_subscribers" => [], "due_on" => nil, "starts_on" => nil }
     executor = CachingExecutor.new(origin)
@@ -936,11 +947,15 @@ class ExecutorTest < Minitest::Test
     origin["description"] = "changed elsewhere"                       # a concurrent edit
     assert_equal "first", account.todos.get(todo_id: 1)["description"] # still served stale
 
-    account.todos.update(todo_id: 1, content: "New", request_options: options)
+    seen = nil
+    account.todos.edit(todo_id: 1, request_options: options) do |t|
+      seen = t.description
+      t.content = "New"
+    end
 
     assert_equal 2, executor.origin_hits
-    assert_equal "changed elsewhere", executor.writes.last["description"]
-    assert_equal "New", executor.writes.last["content"]
+    assert_equal "changed elsewhere", seen
+    assert_equal({ "content" => "New" }, executor.writes.last)
   end
 
   def test_a_read_only_composite_keeps_the_callers_cache_control

@@ -73,11 +73,11 @@ module Basecamp
     # unconverted: 62 of the 74 measured rows of GoPersonIds::CORPUS differed
     # from the reference for a bare {"creator":{"id":…}}, and the twelve that
     # agreed did so only because "leave the string" is also what doing nothing
-    # looks like. The visible cost was on a WRITE: {Services::MergeSafe} then
-    # required an Integer id, so a merge-safe update of a schedule entry whose
-    # participants came back with string ids raised where the reference reads
-    # the number and proceeds. (It now reads a person id itself, through
-    # {Ids.person_from_wire}; this pass is still what the reference does here.)
+    # looks like. The visible cost was on a write: an update of a schedule entry
+    # whose participants came back with string ids raised where the reference
+    # read the number and proceeded. (The edit composites now read a person id
+    # themselves, through {Ids.person_from_wire}; this pass is still what the
+    # reference does here.)
     #
     # Whichever way a person is found, the id rule is the same one
     # ({coerce_person_id}, the reference's shared coercePersonID):
@@ -174,7 +174,7 @@ module Basecamp
     # reader, field by field against the reference, because some person ids in
     # the model really are plain int64 there (TemplateLibraryConfirmationPerson)
     # and a blanket sweep would break them. It is closed at that reader:
-    # {Services::MergeSafe.writable_id_list} reads a string person id through
+    # {Services::Edits.person_ids} reads a string person id through
     # {Ids.person_from_wire}.
     def self.coerce_embedded_person_ids(obj)
       creator = obj["creator"]
@@ -902,7 +902,7 @@ module Basecamp
 
         unless data.is_a?(Array)
           raise Basecamp::ApiError.new(
-            # The CLASS only. MergeSafe.describe appends up to 500 bytes of the
+            # The CLASS only. ReadErrors.describe appends up to 500 bytes of the
             # value, and here the value is a whole paginated page — customer
             # data in an exception message, which travels into logs and bug
             # reports. The shape is what a caller needs; the contents are not.

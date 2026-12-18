@@ -553,7 +553,7 @@ func TestReplaceTodolistGroupRequest_NameAlwaysMarshals(t *testing.T) {
 // compiling the moment the alias is respelled as a separate definition.
 var _ Todolist = TodolistGroup{}
 
-// TodolistGroupsService deliberately ships no merge-safe composite. This pins the
+// TodolistGroupsService deliberately ships no Edit. This pins the
 // reason so the gap cannot be closed by accident, and so it reopens on its own the
 // moment the reason expires. The failure messages are written to be read cold,
 // months from now, by someone who has never seen this decision.
@@ -562,11 +562,11 @@ var _ Todolist = TodolistGroup{}
 // modelled no description, so a composite reading through it would have PUT
 // back a zero value and erased the description on every call. TodolistGroup is
 // now an alias for Todolist and carries the field, so that hazard is gone. What
-// remains is that Todolists().Update and Edit are already that composite.
+// remains is that Todolists().Update and Edit already write a group.
 //
 // Update is not on the list: it is one request to the group's own route, for the
 // color, and TestTodolistGroupsService_Update pins that it reads nothing first.
-func TestTodolistGroupsService_ShipsNoMergeSafeComposite(t *testing.T) {
+func TestTodolistGroupsService_ShipsNoEdit(t *testing.T) {
 	// The alias is load-bearing for the reason below: "todolists.Update already
 	// addresses the same route through the same projection" is only true while
 	// the group and the list ARE one type. reflect.Type identity is what
@@ -584,19 +584,19 @@ own, the projections can diverge again silently — which is exactly how the gro
 came to drop description in the first place.
 
 Restore the alias, or, if the split is deliberate, re-derive every claim that rests on the
-two being one type: the "no merge-safe composite" reason below and in SPEC section 5, the
+two being one type: the "no Edit" reason below and in SPEC section 5, the
 note on TodolistGroupsService.Replace, and todolistFromGenerated serving both services.`,
 			reflect.TypeFor[TodolistGroup](), reflect.TypeFor[Todolist]())
 	}
 
 	svc := reflect.PointerTo(reflect.TypeFor[TodolistGroupsService]())
 	if _, ok := svc.MethodByName("Edit"); ok {
-		t.Errorf(`TodolistGroupsService.Edit exists, but this service deliberately ships no merge-safe composite.
+		t.Errorf(`TodolistGroupsService.Edit exists, but this service deliberately ships no Edit.
 
 PUT /{accountId}/todolists/{id}.json is one polymorphic route, and Todolists().Update and
 Todolists().Edit already address it through the very same projection, literally the same Go type.
 A group round-trips {name, description} through them correctly, with no type-sniffing. The other
-six SDKs spell a group's merge-safe write the same way, so an Edit here would exist in Go alone.
+six SDKs spell a group's partial write the same way, so an Edit here would exist in Go alone.
 
 Either remove Edit, or land the cross-SDK surface first and update SPEC section 5's
 "Go asymmetry" paragraph, the note on TodolistGroupsService.Replace, and this guard together.
@@ -612,10 +612,10 @@ and silently drop the only reason ReplaceTodolistGroupRequest exists.`)
 	}
 }
 
-// Merge-safe group writes go through the variant-agnostic Todolists composite:
-// the endpoint is polymorphic, and a group body decodes into the todolist
-// shape, so {name, description} survive the read-modify-write.
-func TestTodolistsService_UpdatePreservesAGroupsDescription(t *testing.T) {
+// A group's writes go through the variant-agnostic Todolists methods: the
+// endpoint is polymorphic, and a group body decodes into the todolist shape, so
+// Edit carries {name, description} through its read and write.
+func TestTodolistsService_EditPreservesAGroupsDescription(t *testing.T) {
 	groupBody := loadTodolistsFixture(t, "get.json")
 	groupBody = patchTodolistFixture(t, groupBody, map[string]any{
 		"name":        "Peripherals",
@@ -632,8 +632,9 @@ func TestTodolistsService_UpdatePreservesAGroupsDescription(t *testing.T) {
 
 	svc, reqs := testTodolistsCaptureServer(t, groupBody, groupBody, nil)
 
-	_, err := svc.Update(context.Background(), 1069479519, &UpdateTodolistRequest{
-		Name: "Renamed group",
+	_, err := svc.Edit(context.Background(), 1069479519, func(f *TodolistFields) error {
+		f.Name = "Renamed group"
+		return nil
 	})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)

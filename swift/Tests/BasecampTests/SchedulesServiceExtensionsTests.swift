@@ -54,8 +54,7 @@ private final class ScheduleEntryOperationRecorder: BasecampHooks, @unchecked Se
     }
 }
 
-/// Full schedule-entry JSON on wire (snake_case) keys. Every carve-out the
-/// composites must NOT echo is deliberately populated: a join link under
+/// Full schedule-entry JSON on wire (snake_case) keys, with a join link under
 /// `join_url`, `highlighted: true`, and two participants. `url` is the entry's
 /// own Basecamp API URL — the trap the `join_url` seeding exists to avoid.
 private func fullScheduleEntryJSON(id: Int = 1069479523) -> [String: Any] {
@@ -100,20 +99,14 @@ private func fullScheduleEntryJSON(id: Int = 1069479523) -> [String: Any] {
     ]
 }
 
-/// The merge-safe `updateEntry` / read-modify-write `editEntry` composites and
-/// the raw `replaceEntry` they are built on.
+/// The `updateEntry` / `editEntry` composites and the `replaceEntry` beside them.
 ///
-/// `PUT /schedule_entries/{id}` is a full replace: BC3's
-/// `Schedules::EntriesController#update` rebuilds the recordable from the
-/// submitted params, so a sparse PUT clears whatever it omits — a 200 that
-/// quietly destroys, not a 422. Three writable fields are exempt
-/// (`PRESERVED_ON_OMISSION` plus the participants guard from bc3#12425):
-/// `participant_ids`, `url` and `highlighted` are seeded server-side from the
-/// existing recordable when the request does not address them.
-///
-/// So the composites split the writable set in two. The full-state fields are
-/// always resent, empties included. The carve-outs stay off the wire unless the
-/// caller addressed them — and an explicit `[]`, `""` or `false` IS an address.
+/// Basecamp keeps every field a PUT leaves out (basecamp/bc3#15113).
+/// `updateEntry` reads the entry only to refuse a recurring one, then sends
+/// one PUT of the fields the caller set; `editEntry` reads,
+/// then PUTs the fields its closure assigned; `replaceEntry` writes the whole
+/// writable state, sending an unset summary, description and all-day flag
+/// cleared. An explicit `[]`, `""` or `false` is an address, and is sent.
 final class SchedulesServiceExtensionsTests: XCTestCase {
 
     private func makeSchedulesClient(
@@ -139,14 +132,14 @@ final class SchedulesServiceExtensionsTests: XCTestCase {
     // MARK: - Recurring entries
 
     /// A recurring entry's GET lands on an occurrence (bc3's same-origin 302,
-    /// followed with the credential): the composites refuse it before the
-    /// closure runs or a PUT is sent.
+    /// followed with the credential): both composites refuse it, and a read
+    /// answering for another entry, before a closure runs or a PUT is sent.
     func testTheCompositesRefuseARecurringEntryBeforeWriting() async throws {
         var recurring = fullScheduleEntryJSON()
         recurring["recurrence_schedule"] = [
             "frequency": "every_week", "hour": 9, "minute": 0, "start_date": "2026-06-05",
         ] as [String: Any]
-        for body in [recurring, fullScheduleEntryJSON(id: 1069479999)] {
+        for (body, fragment) in [(recurring, "recurs;"), (fullScheduleEntryJSON(id: 1069479999), "answered for")] {
             let log = ScheduleEntryRequestLog()
             let account = try makeSchedulesClient(log: log, body: body)
             var ran = false
@@ -154,7 +147,8 @@ final class SchedulesServiceExtensionsTests: XCTestCase {
                 _ = try await account.schedules.editEntry(entryId: 1069479523) { _ in ran = true }
                 XCTFail("Expected a usage error")
             } catch let error as BasecampError {
-                guard case .usage = error else { return XCTFail("Expected .usage, got \(error)") }
+                guard case .usage(let message, _) = error else { return XCTFail("Expected .usage, got \(error)") }
+                XCTAssertTrue(message.contains(fragment) && message.contains("editEntry"), message)
             }
             XCTAssertFalse(ran)
             do {
@@ -162,113 +156,97 @@ final class SchedulesServiceExtensionsTests: XCTestCase {
                     entryId: 1069479523, req: UpdateScheduleEntryRequest(summary: "x"))
                 XCTFail("Expected a usage error")
             } catch let error as BasecampError {
-                guard case .usage = error else { return XCTFail("Expected .usage, got \(error)") }
+                guard case .usage(let message, _) = error else { return XCTFail("Expected .usage, got \(error)") }
+                XCTAssertTrue(message.contains(fragment) && message.contains("updateEntry"), message)
             }
-            XCTAssertEqual(log.methods, ["GET", "GET"])
+            XCTAssertEqual(log.methods, ["GET", "GET"], "no PUT after either refusal")
         }
     }
 
-    // MARK: - updateEntry (merge-safe)
+    /// The read revalidates like editEntry's (SPEC §18 rule 7), and nothing
+    /// from it is written.
+    func testUpdateEntry_readRevalidates() async throws {
+        let executor = TestExecutor { _ in
+            ExecutorResponse(
+                status: 200, headers: ["Content-Type": "application/json"],
+                body: try JSONSerialization.data(withJSONObject: fullScheduleEntryJSON()))
+        }
+        let schedules = try makeExecutorClient(executor).forAccount("999999999").schedules
+        let options = RequestOptions(headers: ["X-Trace": "t"]).with(CachePolicy.Key.self, .cacheOnly)
 
-    func testUpdateEntry_mergesUnsetFullStateFields() async throws {
+        _ = try await schedules.updateEntry(
+            entryId: 1069479523, req: UpdateScheduleEntryRequest(summary: "x"), requestOptions: options)
+
+        XCTAssertEqual(executor.requests.map(\.method), ["GET", "PUT"])
+        let get = executor.requests[0]
+        XCTAssertEqual(get.header("Cache-Control"), "no-cache")
+        XCTAssertEqual(get.requestOptions[CachePolicy.Key.self], .networkOnly)
+        XCTAssertEqual(get.header("X-Trace"), "t", "the caller's other headers still ride")
+    }
+
+    // MARK: - updateEntry (one PUT of the set fields)
+
+    func testUpdateEntry_isOnePutOfExactlyTheSetFields() async throws {
         let log = ScheduleEntryRequestLog()
         let account = try makeSchedulesClient(log: log)
 
         let entry = try await account.schedules.updateEntry(
-            entryId: 1069479523,
-            req: UpdateScheduleEntryRequest(summary: "Team Meeting & Kickoff"))
-
-        XCTAssertEqual(entry.id, 1069479523)
-        XCTAssertEqual(log.methods, ["GET", "PUT"])
-        let body = try XCTUnwrap(log.putBody)
-        XCTAssertEqual(body["summary"] as? String, "Team Meeting & Kickoff")
-        // The four the caller never named are written straight back rather than
-        // left to the endpoint's clear-by-default.
-        XCTAssertEqual(body["starts_at"] as? String, "2026-06-05T06:00:00Z")
-        XCTAssertEqual(body["ends_at"] as? String, "2026-06-05T08:30:00Z")
-        XCTAssertEqual(body["description"] as? String, "<div>Agenda in the doc.</div>")
-        XCTAssertEqual(body["all_day"] as? Bool, false)
-    }
-
-    /// The read-back carries a join link, a highlight and two participants.
-    /// None may be echoed: BC3 preserves all three when the request stays
-    /// silent, so resending is redundant at best and wrong if the read raced a
-    /// concurrent change.
-    func testUpdateEntry_neverEchoesCarveOutsFromTheReadBack() async throws {
-        let log = ScheduleEntryRequestLog()
-        let account = try makeSchedulesClient(log: log)
-
-        _ = try await account.schedules.updateEntry(
             entryId: 1069479523, req: UpdateScheduleEntryRequest(summary: "Team Sync"))
 
-        let body = try XCTUnwrap(log.putBody)
-        XCTAssertFalse(body.keys.contains("participant_ids"), "participants must stay off the wire")
-        XCTAssertFalse(
-            body.keys.contains("url"),
-            "the read-back's `url` is the entry's own API URL, never a join link")
-        XCTAssertFalse(body.keys.contains("highlighted"), "the highlight must stay off the wire")
-        XCTAssertFalse(body.keys.contains("notify"), "notify is a directive, never state")
+        XCTAssertEqual(entry.id, 1069479523)
+        XCTAssertEqual(log.methods, ["GET", "PUT"], "a read to refuse a recurring entry, then the PUT")
+        XCTAssertEqual(try XCTUnwrap(log.putBody) as NSDictionary, ["summary": "Team Sync"] as NSDictionary)
     }
 
-    /// An explicitly-passed empty value is an address, not an absence. A `??`,
-    /// `||` or truthiness-based compaction that dropped these would hand the
-    /// clear back to BC3's carve-out, which preserves instead.
     func testUpdateEntry_explicitEmptiesReachTheWire() async throws {
         let log = ScheduleEntryRequestLog()
         let account = try makeSchedulesClient(log: log)
 
         _ = try await account.schedules.updateEntry(
             entryId: 1069479523,
-            req: UpdateScheduleEntryRequest(highlighted: false, participantIds: [], url: ""))
+            req: UpdateScheduleEntryRequest(description: "", highlighted: false, participantIds: [], url: ""))
 
-        let body = try XCTUnwrap(log.putBody)
-        XCTAssertNotNil(body["url"], "an explicit clear must be sent, not omitted")
-        XCTAssertEqual(body["url"] as? String, "")
-        XCTAssertEqual(body["highlighted"] as? Bool, false)
-        let ids = try XCTUnwrap(body["participant_ids"] as? [Any])
-        XCTAssertTrue(ids.isEmpty, "an empty list means 'remove everyone' and must be sent")
+        XCTAssertEqual(
+            try XCTUnwrap(log.putBody) as NSDictionary,
+            ["description": "", "highlighted": false, "participant_ids": [Int](), "url": ""] as NSDictionary)
     }
 
-    /// The request spells the join link `url`; the response spells it
-    /// `join_url`. Addressing it writes the caller's value under the request
-    /// spelling, and leaves the untouched participants alone — the three
-    /// carve-outs are independent, not all-or-nothing.
-    func testUpdateEntry_addressedJoinLinkUsesTheRequestSpelling() async throws {
+    /// The request spells the join link `url`; the response spells it `join_url`.
+    func testUpdateEntry_joinLinkUsesTheRequestSpelling() async throws {
         let log = ScheduleEntryRequestLog()
         let account = try makeSchedulesClient(log: log)
 
         _ = try await account.schedules.updateEntry(
             entryId: 1069479523,
-            req: UpdateScheduleEntryRequest(
-                highlighted: true, url: "https://meet.example.com/new-room"))
+            req: UpdateScheduleEntryRequest(highlighted: true, url: "https://meet.example.com/new-room"))
 
-        let body = try XCTUnwrap(log.putBody)
-        XCTAssertEqual(body["url"] as? String, "https://meet.example.com/new-room")
-        XCTAssertEqual(body["highlighted"] as? Bool, true)
-        XCTAssertFalse(body.keys.contains("participant_ids"))
-        // Full state still rides along.
-        XCTAssertEqual(body["summary"] as? String, "Team Meeting")
-        XCTAssertEqual(body["starts_at"] as? String, "2026-06-05T06:00:00Z")
+        XCTAssertEqual(
+            try XCTUnwrap(log.putBody) as NSDictionary,
+            ["url": "https://meet.example.com/new-room", "highlighted": true] as NSDictionary)
     }
 
-    /// An all-day entry's bounds are bare dates on the wire. Parsing and
-    /// re-rendering them would either fail outright or silently rewrite the
-    /// entry as a midnight-to-midnight timed one; they are carried verbatim.
-    func testUpdateEntry_roundTripsAnAllDayBareDateVerbatim() async throws {
-        var allDay = fullScheduleEntryJSON()
-        allDay["all_day"] = true
-        allDay["starts_at"] = "2026-06-01"
-        allDay["ends_at"] = "2026-06-02"
+    /// An all-day bound is a bare date, sent as the caller wrote it.
+    func testUpdateEntry_sendsAnAllDayBareDateVerbatim() async throws {
         let log = ScheduleEntryRequestLog()
-        let account = try makeSchedulesClient(log: log, body: allDay)
+        let account = try makeSchedulesClient(log: log)
 
         _ = try await account.schedules.updateEntry(
-            entryId: 1069479523, req: UpdateScheduleEntryRequest(summary: "Offsite"))
+            entryId: 1069479523,
+            req: UpdateScheduleEntryRequest(allDay: true, endsAt: "2026-06-05", startsAt: "2026-06-05"))
 
-        let body = try XCTUnwrap(log.putBody)
-        XCTAssertEqual(body["starts_at"] as? String, "2026-06-01")
-        XCTAssertEqual(body["ends_at"] as? String, "2026-06-02")
-        XCTAssertEqual(body["all_day"] as? Bool, true)
+        XCTAssertEqual(
+            try XCTUnwrap(log.putBody) as NSDictionary,
+            ["all_day": true, "starts_at": "2026-06-05", "ends_at": "2026-06-05"] as NSDictionary)
+    }
+
+    func testUpdateEntry_nothingSetSendsAnEmptyBody() async throws {
+        let log = ScheduleEntryRequestLog()
+        let account = try makeSchedulesClient(log: log)
+
+        _ = try await account.schedules.updateEntry(entryId: 1069479523, req: UpdateScheduleEntryRequest())
+
+        XCTAssertEqual(log.methods, ["GET", "PUT"])
+        XCTAssertEqual(try XCTUnwrap(log.putBody).count, 0)
     }
 
     func testUpdateEntry_hooksObserveGetThenReplace() async throws {
@@ -279,128 +257,21 @@ final class SchedulesServiceExtensionsTests: XCTestCase {
         _ = try await account.schedules.updateEntry(
             entryId: 1069479523, req: UpdateScheduleEntryRequest(summary: "observed"))
 
-        // The composite is built from the public getEntry/replaceEntry, so
-        // hooks see the two wire operations, not a synthetic composite.
         XCTAssertEqual(recorder.operations, ["GetScheduleEntry", "ReplaceScheduleEntry"])
     }
 
-    // MARK: - updateEntry read-side guards
+    // MARK: - editEntry (a PUT of the assigned fields)
 
-    /// `Schedule::Entry#summary` is `super.presence || "Untitled"`, so BC3 can
-    /// never render it blank. `Codable` already refuses an absent or null
-    /// summary because the model field is non-optional; `""` decodes fine and
-    /// needs the hand-written check. The ordering is what matters: no PUT.
-    func testUpdateEntry_refusesABlankSummary() async throws {
-        var blank = fullScheduleEntryJSON()
-        blank["summary"] = "   "
-        try await assertMalformedReadAborts(body: blank)
-    }
-
-    /// `summary` is `@required` on the response, so an absent one is a
-    /// `DecodingError` — normalized to the same statusless `.api` shape the
-    /// blank check throws, per the Documents precedent.
-    func testUpdateEntry_refusesAnAbsentSummary() async throws {
-        var missing = fullScheduleEntryJSON()
-        missing.removeValue(forKey: "summary")
-        try await assertMalformedReadAborts(body: missing)
-    }
-
-    /// `all_day` is `NOT NULL DEFAULT false` and every partial emits it.
-    /// Defaulting a missing one to `false` would convert an all-day event into
-    /// a midnight-to-midnight timed one, so the decoder's refusal stands.
-    func testUpdateEntry_refusesAMissingAllDay() async throws {
-        var missing = fullScheduleEntryJSON()
-        missing.removeValue(forKey: "all_day")
-        try await assertMalformedReadAborts(body: missing)
-    }
-
-    func testUpdateEntry_refusesAMissingStartsAt() async throws {
-        var missing = fullScheduleEntryJSON()
-        missing.removeValue(forKey: "starts_at")
-        try await assertMalformedReadAborts(body: missing)
-    }
-
-    /// `description` is optional and nullable — absent or null is genuinely
-    /// empty — but a non-string is malformed, and resending it verbatim is not
-    /// something the composite can do safely.
-    func testUpdateEntry_refusesANonStringDescription() async throws {
-        var wrongType = fullScheduleEntryJSON()
-        wrongType["description"] = 42
-        try await assertMalformedReadAborts(body: wrongType)
-    }
-
-    /// The composite restates the base layer's decode failure with its own
-    /// escape hatch, and the restatement is still that decode failure: it
-    /// carries `decodeFailure` forward (#750). Dropping it would tell the
-    /// conformance runner — and any caller reading the property — that this was
-    /// not a malformed body.
-    ///
-    /// The blank-summary case is the control: a hand-written guard on a body that
-    /// decoded fine, so its marker is nil.
-    func testUpdateEntry_restatementKeepsTheDecodeFailureMarker() async throws {
-        var wrongType = fullScheduleEntryJSON()
-        wrongType["description"] = 42
-        let decodeError = try await malformedReadError(body: wrongType)
-        XCTAssertNotNil(
-            decodeError?.decodeFailure, "the restatement must keep the marker")
-        XCTAssertNotNil(decodeError?.hint, "and must add its own escape hatch")
-
-        var blank = fullScheduleEntryJSON()
-        blank["summary"] = "   "
-        let guardError = try await malformedReadError(body: blank)
-        XCTAssertNil(
-            guardError?.decodeFailure,
-            "a hand-written guard on a body that decoded is not a decode failure")
-    }
-
-    private func malformedReadError(body: [String: Any]) async throws -> BasecampError? {
-        let log = ScheduleEntryRequestLog()
-        let account = try makeSchedulesClient(log: log, body: body)
-        do {
-            _ = try await account.schedules.updateEntry(
-                entryId: 1069479523, req: UpdateScheduleEntryRequest(summary: "never written"))
-            XCTFail("expected the call to fail, but it succeeded")
-            return nil
-        } catch let error as BasecampError {
-            return error
-        }
-    }
-
-    /// Every malformed read must abort BEFORE the PUT with the SDK's statusless,
-    /// non-retryable `api_error`.
-    private func assertMalformedReadAborts(
-        body: [String: Any], file: StaticString = #filePath, line: UInt = #line
-    ) async throws {
-        let log = ScheduleEntryRequestLog()
-        let account = try makeSchedulesClient(log: log, body: body)
-
-        do {
-            _ = try await account.schedules.updateEntry(
-                entryId: 1069479523, req: UpdateScheduleEntryRequest(summary: "never written"))
-            XCTFail("expected the call to fail, but it succeeded", file: file, line: line)
-        } catch let error as BasecampError {
-            guard case .api(_, let httpStatus, let hint, _, _, _) = error else {
-                return XCTFail("expected .api, got \(error)", file: file, line: line)
-            }
-            XCTAssertNil(httpStatus, "a malformed 2xx body carries no status", file: file, line: line)
-            XCTAssertNotNil(hint, "expected a hint naming the escape hatch", file: file, line: line)
-        }
-
-        XCTAssertEqual(log.methods, ["GET"], "the guard must fire before the PUT", file: file, line: line)
-    }
-
-    // MARK: - editEntry (read-modify-write closure)
-
-    /// The carve-outs are seeded so the closure can inspect them before
-    /// deciding — and `url` is seeded from `join_url`, never from the entry's
-    /// own `url`.
-    func testEditEntry_seedsCarveOutsForReadingFromJoinUrl() async throws {
+    /// Every field is seeded so the closure can inspect it — and `url` is
+    /// seeded from `join_url`, never from the entry's own `url`.
+    func testEditEntry_seedsEveryFieldForReadingFromJoinUrl() async throws {
         let log = ScheduleEntryRequestLog()
         let account = try makeSchedulesClient(log: log)
 
         _ = try await account.schedules.editEntry(entryId: 1069479523) { fields in
             XCTAssertEqual(fields.summary, "Team Meeting")
             XCTAssertEqual(fields.startsAt, "2026-06-05T06:00:00Z")
+            XCTAssertEqual(fields.endsAt, "2026-06-05T08:30:00Z")
             XCTAssertEqual(fields.description, "<div>Agenda in the doc.</div>")
             XCTAssertEqual(fields.allDay, false)
             XCTAssertEqual(fields.url, "https://meet.example.com/team")
@@ -410,90 +281,85 @@ final class SchedulesServiceExtensionsTests: XCTestCase {
             fields.summary = "Team Sync"
         }
 
-        let body = try XCTUnwrap(log.putBody)
-        XCTAssertEqual(body["summary"] as? String, "Team Sync")
-    }
-
-    /// The untouched half of the dirty-set contract: seeding a carve-out for
-    /// reading must not put it on the wire.
-    func testEditEntry_untouchedCarveOutsStayOffTheWire() async throws {
-        let log = ScheduleEntryRequestLog()
-        let account = try makeSchedulesClient(log: log)
-
-        _ = try await account.schedules.editEntry(entryId: 1069479523) { fields in
-            fields.summary = "Team Sync"
-        }
-
         XCTAssertEqual(log.methods, ["GET", "PUT"])
-        let body = try XCTUnwrap(log.putBody)
-        XCTAssertEqual(body["summary"] as? String, "Team Sync")
-        XCTAssertFalse(body.keys.contains("participant_ids"))
-        XCTAssertFalse(body.keys.contains("url"))
-        XCTAssertFalse(body.keys.contains("highlighted"))
-        XCTAssertFalse(body.keys.contains("notify"))
+        XCTAssertEqual(try XCTUnwrap(log.putBody) as NSDictionary, ["summary": "Team Sync"] as NSDictionary)
     }
 
-    /// The touched half, and the reason the contract is setter-invocation
-    /// dirty tracking rather than a snapshot diff. The closure assigns exactly
-    /// the join link and highlight the GET returned: a value-comparison
-    /// implementation would conclude nothing changed and omit both, handing the
-    /// write back to BC3's carve-out. Intent is not recoverable from the value.
-    func testEditEntry_assigningTheReadBackValueStillSendsIt() async throws {
+    /// Tracking is by setter invocation, not a snapshot diff: the closure
+    /// assigns exactly what the GET returned, and both are still sent.
+    func testEditEntry_assigningTheReadValueStillSendsIt() async throws {
         let log = ScheduleEntryRequestLog()
         let account = try makeSchedulesClient(log: log)
 
         _ = try await account.schedules.editEntry(entryId: 1069479523) { fields in
-            let seededURL = fields.url
-            let seededHighlighted = fields.highlighted
-            fields.url = seededURL
-            fields.highlighted = seededHighlighted
+            fields.url = fields.url
+            fields.highlighted = fields.highlighted
+            fields.startsAt = fields.startsAt
         }
 
-        let body = try XCTUnwrap(log.putBody)
-        XCTAssertEqual(body["url"] as? String, "https://meet.example.com/team")
-        XCTAssertEqual(body["highlighted"] as? Bool, true)
-        XCTAssertEqual(body["summary"] as? String, "Team Meeting")
-        // Participants were never assigned, so they stay off the wire — the
-        // carve-outs are tracked one by one, not as a group.
-        XCTAssertFalse(body.keys.contains("participant_ids"))
+        XCTAssertEqual(
+            try XCTUnwrap(log.putBody) as NSDictionary,
+            ["url": "https://meet.example.com/team", "highlighted": true, "starts_at": "2026-06-05T06:00:00Z"]
+                as NSDictionary)
     }
 
-    func testEditEntry_explicitEmptiesOnCarveOutsReachTheWire() async throws {
-        let log = ScheduleEntryRequestLog()
-        let account = try makeSchedulesClient(log: log)
-
-        _ = try await account.schedules.editEntry(entryId: 1069479523) { fields in
-            fields.url = ""
-            fields.highlighted = false
-            fields.participantIds = []
-        }
-
-        let body = try XCTUnwrap(log.putBody)
-        XCTAssertNotNil(body["url"], "a cleared join link must be sent present-and-empty")
-        XCTAssertEqual(body["url"] as? String, "")
-        XCTAssertEqual(body["highlighted"] as? Bool, false)
-        let ids = try XCTUnwrap(body["participant_ids"] as? [Any])
-        XCTAssertTrue(ids.isEmpty)
-    }
-
-    func testEditEntry_clearsDescriptionPresentAndEmpty() async throws {
+    func testEditEntry_explicitEmptiesReachTheWire() async throws {
         let log = ScheduleEntryRequestLog()
         let account = try makeSchedulesClient(log: log)
 
         _ = try await account.schedules.editEntry(entryId: 1069479523) { fields in
             fields.description = ""
+            fields.url = ""
+            fields.highlighted = false
+            fields.participantIds = []
         }
 
-        let body = try XCTUnwrap(log.putBody)
-        // Clearing on a full-replace endpoint is an explicit "": never JSON
-        // null (SPEC §18 body compaction), and never by omission, which would
-        // leave the clear to the server and read as an accident.
-        XCTAssertNotNil(body["description"], "a cleared description must be present-and-empty")
-        XCTAssertEqual(body["description"] as? String, "")
-        XCTAssertEqual(body["summary"] as? String, "Team Meeting")
-        XCTAssertEqual(body["starts_at"] as? String, "2026-06-05T06:00:00Z")
-        XCTAssertEqual(body["ends_at"] as? String, "2026-06-05T08:30:00Z")
-        XCTAssertEqual(body["all_day"] as? Bool, false)
+        XCTAssertEqual(
+            try XCTUnwrap(log.putBody) as NSDictionary,
+            ["description": "", "url": "", "highlighted": false, "participant_ids": [Int]()] as NSDictionary)
+    }
+
+    func testEditEntry_assigningNothingSendsNoPutAndReturnsTheRead() async throws {
+        let log = ScheduleEntryRequestLog()
+        let account = try makeSchedulesClient(log: log)
+
+        let entry = try await account.schedules.editEntry(entryId: 1069479523) { _ in }
+
+        XCTAssertEqual(log.methods, ["GET"])
+        XCTAssertEqual(entry.summary, "Team Meeting")
+    }
+
+    /// `notify` is a directive: alone it makes no PUT, and beside a stored
+    /// field it rides along.
+    func testEditEntry_notifyRidesAlongOnlyWithAStoredField() async throws {
+        for notify in [true, false] {
+            let log = ScheduleEntryRequestLog()
+            let account = try makeSchedulesClient(log: log)
+
+            _ = try await account.schedules.editEntry(entryId: 1069479523) { $0.notify = notify }
+            XCTAssertEqual(log.methods, ["GET"], "notify \(notify) alone")
+
+            _ = try await account.schedules.editEntry(entryId: 1069479523) { fields in
+                fields.summary = "Team Sync"
+                fields.notify = notify
+            }
+            XCTAssertEqual(
+                try XCTUnwrap(log.putBody) as NSDictionary,
+                ["summary": "Team Sync", "notify": notify] as NSDictionary)
+        }
+    }
+
+    /// Mutating a list in place goes through its setter, so it counts as an
+    /// assignment and sends the whole list.
+    func testEditEntry_appendingAParticipantSendsTheList() async throws {
+        let log = ScheduleEntryRequestLog()
+        let account = try makeSchedulesClient(log: log)
+
+        _ = try await account.schedules.editEntry(entryId: 1069479523) { $0.participantIds.append(7) }
+
+        XCTAssertEqual(
+            try XCTUnwrap(log.putBody) as NSDictionary,
+            ["participant_ids": [1049715914, 1049715915, 7]] as NSDictionary)
     }
 
     func testEditEntry_closureErrorAbortsWithoutPut() async throws {
@@ -535,15 +401,14 @@ final class SchedulesServiceExtensionsTests: XCTestCase {
         XCTAssertEqual(log.methods, ["PUT"], "replaceEntry must not GET")
         let body = try XCTUnwrap(log.putBody)
         XCTAssertEqual(body["summary"] as? String, "Offsite")
-        // The raw path is presence-bearing by design: what the caller left out
-        // stays out, and BC3's carve-out preserves it.
+        // A participant list, join link and highlight left unset stay off the
+        // wire, and Basecamp keeps them.
         XCTAssertFalse(body.keys.contains("participant_ids"))
         XCTAssertFalse(body.keys.contains("url"))
         XCTAssertFalse(body.keys.contains("highlighted"))
         XCTAssertFalse(body.keys.contains("notify"), "notify is a send directive and is never filled")
-        // The full-state members left unset are sent cleared (SPEC §18,
-        // Explicit Clears), so the clear holds on a server that keeps what a
-        // body omits.
+        // The other members left unset are sent cleared (SPEC §18, Explicit
+        // Clears): Basecamp keeps what a body omits, so the clear is explicit.
         XCTAssertEqual(body["description"] as? String, "")
         XCTAssertEqual(body["all_day"] as? Bool, false)
         XCTAssertEqual(recorder.operations, ["ReplaceScheduleEntry"])

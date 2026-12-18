@@ -156,11 +156,15 @@ type Pagination struct {
 }
 
 // WriteSemantics declares how the server interprets a write's request body.
-// Mode "replace" with ClearsOmitted true means any writable field omitted from
-// the request is cleared server-side, except the fields in PreservedOnOmission.
 type WriteSemantics struct {
-	Mode                string   `json:"mode"`
-	ClearsOmitted       bool     `json:"clearsOmitted,omitempty"`
+	Mode string `json:"mode"`
+	// Deprecated: Basecamp keeps every field an update leaves out
+	// (bc3#15113), so no operation clears what it omits and ClearsOmitted is
+	// always false.
+	ClearsOmitted bool `json:"clearsOmitted,omitempty"`
+	// Deprecated: Basecamp keeps every field an update leaves out
+	// (bc3#15113), so there is nothing to carve out and PreservedOnOmission is
+	// always empty.
 	PreservedOnOmission []string `json:"preservedOnOmission,omitempty"`
 }
 

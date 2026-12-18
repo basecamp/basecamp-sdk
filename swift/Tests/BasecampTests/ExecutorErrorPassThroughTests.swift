@@ -278,19 +278,16 @@ final class ExecutorErrorPassThroughTests: XCTestCase {
 
     // MARK: - Composites (SPEC §18): branches that read a BasecampError pass others through
 
-    func testMergeSafeCompositesPassTheExecutorsInstanceThroughTheirMergeRead() async throws {
+    func testEditCompositesPassTheExecutorsInstanceThroughTheirRead() async throws {
         let thrown = AppError()
         let executor = TestExecutor { _ in throw thrown }
         let account = try makeExecutorClient(executor).forAccount(accountId)
 
-        // Each merge read's catch restates only a decode failure.
-        assertSame(await failure { try await account.todolists.update(id: 2, req: UpdateTodolistRequest(name: "x")) }, thrown)
-        assertSame(await failure { try await account.documents.update(documentId: 2, req: UpdateDocumentRequest(title: "x")) }, thrown)
-        assertSame(await failure {
-            try await account.schedules.updateEntry(entryId: 2, req: UpdateScheduleEntryRequest(summary: "x"))
-        }, thrown)
         // No catch of their own: covered so a later one cannot swallow it.
-        assertSame(await failure { try await account.todos.update(todoId: 2, req: UpdateTodoRequest(content: "x")) }, thrown)
+        assertSame(await failure { try await account.todolists.edit(id: 2) { $0.name = "x" } }, thrown)
+        assertSame(await failure { try await account.documents.edit(documentId: 2) { $0.title = "x" } }, thrown)
+        assertSame(await failure { try await account.schedules.editEntry(entryId: 2) { $0.summary = "x" } }, thrown)
+        assertSame(await failure { try await account.todos.edit(todoId: 2) { $0.content = "x" } }, thrown)
         XCTAssertEqual(executor.requests.map(\.method), ["GET", "GET", "GET", "GET"], "nothing written after a failed read")
     }
 

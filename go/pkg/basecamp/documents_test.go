@@ -14,17 +14,15 @@ import (
 	"time"
 )
 
-// The documents write surface: the merge-safe Update, the read-modify-write
-// Edit, and the verbatim Replace. The read surface (Get/List/Create/Trash) and
-// the Document type stay tested in vaults_test.go, alongside the vault.
+// The documents write surface: Update (one PUT of exactly the set fields),
+// Edit (GET, then a PUT of the full writable state), and Replace (one PUT of
+// the full writable state, clearing what it leaves unset). The read surface
+// (Get/List/Create/Trash) and the Document type stay tested in vaults_test.go,
+// alongside the vault.
 //
-// PUT /documents/{id} is a FULL REPLACE — BC3 rebuilds the recordable from only
-// the permitted params — so what these tests pin is which bytes reach the wire.
-// A field the caller never mentioned is written on every one of these calls,
-// and the writable set is exactly {title, content}: both optional, neither
-// presence-validated, so an omitted title silently becomes "Untitled" and an
-// omitted content is silently erased. Both are 200s, so nothing but the request
-// body itself distinguishes a preserve from a clear.
+// Basecamp keeps every field a document update leaves out (bc3#15113), so what
+// these tests pin is which bytes reach the wire: an omitted field is kept and a
+// "" clears it, and both are 200s.
 
 // patchDocumentFixture returns the fixture JSON with the given fields replaced.
 func patchDocumentFixture(t *testing.T, base []byte, patch map[string]any) []byte {
@@ -83,8 +81,8 @@ func testDocumentsCaptureServer(t *testing.T, getBody, putBody []byte, hooks Hoo
 	return client.ForAccount("99999").Documents(), reqs
 }
 
-// The fixture's content, which every merge-safe call must carry back out
-// untouched unless the caller says otherwise.
+// The fixture's content, which Edit must carry back out untouched unless the
+// callback says otherwise.
 const fixtureDocumentContent = "<div>This document contains the project overview and key milestones.</div>"
 
 // TestDocumentWriteRequests_WritableSetMatchesFixture pins the writable set of
@@ -97,7 +95,7 @@ const fixtureDocumentContent = "<div>This document contains the project overview
 func TestDocumentWriteRequests_WritableSetMatchesFixture(t *testing.T) {
 	data := loadDocumentsFixture(t, "update-request.json")
 
-	// The composite input: the fields a caller may set on a merge-safe update.
+	// The composite input: the fields a caller may set on an update.
 	var update UpdateDocumentRequest
 	if err := json.Unmarshal(data, &update); err != nil {
 		t.Fatalf("failed to unmarshal update-request.json into UpdateDocumentRequest: %v", err)
@@ -141,12 +139,27 @@ func TestDocumentWriteRequests_WritableSetMatchesFixture(t *testing.T) {
 	}
 }
 
-func TestDocumentsService_UpdateMergesUnsetFields(t *testing.T) {
+// assertOneDocumentPUT asserts the call made exactly one request, a PUT, and
+// that its body is exactly want.
+func assertOneDocumentPUT(t *testing.T, reqs []capturedDocumentRequest, want map[string]any) {
+	t.Helper()
+	if len(reqs) != 1 {
+		t.Fatalf("expected exactly one request (the PUT, no GET), got %d: %+v", len(reqs), reqs)
+	}
+	if reqs[0].method != "PUT" || reqs[0].path != "/99999/documents/1069479300.json" {
+		t.Fatalf("expected PUT /99999/documents/1069479300.json, got %s %s", reqs[0].method, reqs[0].path)
+	}
+	got, _ := json.Marshal(reqs[0].body)
+	expected, _ := json.Marshal(want)
+	if string(got) != string(expected) {
+		t.Errorf("expected PUT body %s, got %s", expected, got)
+	}
+}
+
+func TestDocumentsService_UpdateSendsOnlyTheTitle(t *testing.T) {
 	fixture := loadDocumentsFixture(t, "get.json")
 	svc, reqs := testDocumentsCaptureServer(t, fixture, fixture, nil)
 
-	// Title-only update: content must be carried over from the GET. Omitting it
-	// from the PUT would be a silent erase, not a preserve.
 	document, err := svc.Update(context.Background(), 1069479300, &UpdateDocumentRequest{
 		Title: "new title",
 	})
@@ -156,53 +169,41 @@ func TestDocumentsService_UpdateMergesUnsetFields(t *testing.T) {
 	if document.ID != 1069479300 {
 		t.Errorf("expected ID 1069479300, got %d", document.ID)
 	}
-
-	if len(*reqs) != 2 {
-		t.Fatalf("expected 2 requests (GET then PUT), got %d", len(*reqs))
-	}
-	if (*reqs)[0].method != "GET" || (*reqs)[1].method != "PUT" {
-		t.Fatalf("expected GET then PUT, got %s then %s", (*reqs)[0].method, (*reqs)[1].method)
-	}
-
-	body := (*reqs)[1].body
-	if body["title"] != "new title" {
-		t.Errorf("expected title 'new title', got %v", body["title"])
-	}
-	if body["content"] != fixtureDocumentContent {
-		t.Errorf("expected preserved content, got %v", body["content"])
-	}
-	// The writable set is exactly {title, content}; nothing else rides along.
-	if len(body) != 2 {
-		t.Errorf("expected exactly {title, content} in the body, got %v", body)
-	}
+	// Content is left off the wire, and Basecamp keeps it.
+	assertOneDocumentPUT(t, *reqs, map[string]any{"title": "new title"})
 }
 
-func TestDocumentsService_UpdateMergesContentOnly(t *testing.T) {
+func TestDocumentsService_UpdateSendsOnlyTheContent(t *testing.T) {
 	fixture := loadDocumentsFixture(t, "get.json")
 	svc, reqs := testDocumentsCaptureServer(t, fixture, fixture, nil)
 
-	// The mirror case: a content-only update must preserve the title, which the
-	// server would otherwise reset to "Untitled".
 	_, err := svc.Update(context.Background(), 1069479300, &UpdateDocumentRequest{
 		Content: "<div>new body</div>",
 	})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
+	assertOneDocumentPUT(t, *reqs, map[string]any{"content": "<div>new body</div>"})
+}
 
-	body := (*reqs)[len(*reqs)-1].body
-	if body["content"] != "<div>new body</div>" {
-		t.Errorf("expected content '<div>new body</div>', got %v", body["content"])
+func TestDocumentsService_UpdateSendsBothFieldsWhenBothSet(t *testing.T) {
+	fixture := loadDocumentsFixture(t, "get.json")
+	svc, reqs := testDocumentsCaptureServer(t, fixture, fixture, nil)
+
+	_, err := svc.Update(context.Background(), 1069479300, &UpdateDocumentRequest{
+		Title:   "new title",
+		Content: "<div>new body</div>",
+	})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
 	}
-	if body["title"] != "Project Overview" {
-		t.Errorf("expected preserved title 'Project Overview', got %v", body["title"])
-	}
+	assertOneDocumentPUT(t, *reqs, map[string]any{"title": "new title", "content": "<div>new body</div>"})
 }
 
 // TestDocumentsService_UpdateCannotClearWithEmptyString pins the Go zero-value
 // guard: set-detection here is by zero value, as everywhere else in this SDK,
-// so "" reads as "unaddressed", never as "clear". The fetched value has to go
-// back out — a caller who wants the clear reaches for Edit or Replace.
+// so "" reads as "unset", never as "clear", and stays off the wire. A caller
+// who wants the clear reaches for Edit or Replace.
 func TestDocumentsService_UpdateCannotClearWithEmptyString(t *testing.T) {
 	fixture := loadDocumentsFixture(t, "get.json")
 	svc, reqs := testDocumentsCaptureServer(t, fixture, fixture, nil)
@@ -214,28 +215,20 @@ func TestDocumentsService_UpdateCannotClearWithEmptyString(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
+	assertOneDocumentPUT(t, *reqs, map[string]any{"title": "new title"})
+}
 
-	body := (*reqs)[len(*reqs)-1].body
-	content, ok := body["content"]
-	if !ok {
-		t.Fatal("expected content present in the PUT body, but it was omitted")
-	}
-	if content != fixtureDocumentContent {
-		t.Errorf("expected the fetched content to be resent (\"\" is unset, not a clear), got %v", content)
-	}
+// A request that sets nothing is sent as it is: an empty body, which Basecamp
+// answers with a 200 that changes nothing (bc3 reads the document params with
+// an empty default). The SDK does not refuse it locally.
+func TestDocumentsService_UpdateEmptyRequestSendsAnEmptyBody(t *testing.T) {
+	fixture := loadDocumentsFixture(t, "get.json")
+	svc, reqs := testDocumentsCaptureServer(t, fixture, fixture, nil)
 
-	// And the same in the other direction: an empty Title leaves the current
-	// title alone rather than letting the server reset it to "Untitled".
-	svc2, reqs2 := testDocumentsCaptureServer(t, fixture, fixture, nil)
-	if _, err := svc2.Update(context.Background(), 1069479300, &UpdateDocumentRequest{
-		Content: "<div>new body</div>",
-		Title:   "",
-	}); err != nil {
+	if _, err := svc.Update(context.Background(), 1069479300, &UpdateDocumentRequest{}); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if title := (*reqs2)[len(*reqs2)-1].body["title"]; title != "Project Overview" {
-		t.Errorf("expected the fetched title to be resent, got %v", title)
-	}
+	assertOneDocumentPUT(t, *reqs, map[string]any{})
 }
 
 func TestDocumentsService_UpdateNilRequestIsUsageError(t *testing.T) {
@@ -250,13 +243,13 @@ func TestDocumentsService_UpdateNilRequestIsUsageError(t *testing.T) {
 	if !ok || usageErr.Code != CodeUsage {
 		t.Fatalf("expected CodeUsage, got %T %v", err, err)
 	}
-	// Refused before the read-before-write, so not even the GET is spent.
+	// Refused before anything is sent.
 	if len(*reqs) != 0 {
 		t.Fatalf("expected no requests, got %+v", *reqs)
 	}
 }
 
-func TestDocumentsService_UpdateHooksObserveGetAndReplace(t *testing.T) {
+func TestDocumentsService_UpdateHooksObserveOneReplace(t *testing.T) {
 	fixture := loadDocumentsFixture(t, "get.json")
 	recorder := &recordingHooks{}
 	svc, _ := testDocumentsCaptureServer(t, fixture, fixture, recorder)
@@ -266,17 +259,30 @@ func TestDocumentsService_UpdateHooksObserveGetAndReplace(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	// Update composes the public Get and Replace paths, so hooks see the two
-	// wire operations rather than one synthetic composite.
+	// Update is one PUT, so hooks see the one wire operation.
 	ops := make([]string, 0, len(recorder.opStartCalls))
 	for _, op := range recorder.opStartCalls {
 		ops = append(ops, op.Service+"."+op.Operation)
 	}
-	if len(ops) != 2 || ops[0] != "Documents.Get" || ops[1] != "Documents.Replace" {
-		t.Errorf("expected operations [Documents.Get Documents.Replace], got %v", ops)
+	if len(ops) != 1 || ops[0] != "Documents.Replace" {
+		t.Errorf("expected operations [Documents.Replace], got %v", ops)
 	}
-	if len(recorder.opEndCalls) != 2 {
-		t.Errorf("expected 2 OnOperationEnd calls, got %d", len(recorder.opEndCalls))
+	if len(recorder.opEndCalls) != 1 {
+		t.Errorf("expected 1 OnOperationEnd call, got %d", len(recorder.opEndCalls))
+	}
+}
+
+// editDocumentTo is an Edit callback that assigns the request's non-empty
+// fields, for the tests of the read Edit makes before it writes.
+func editDocumentTo(req UpdateDocumentRequest) func(*DocumentFields) error {
+	return func(f *DocumentFields) error {
+		if req.Title != "" {
+			f.Title = req.Title
+		}
+		if req.Content != "" {
+			f.Content = req.Content
+		}
+		return nil
 	}
 }
 
@@ -499,10 +505,10 @@ func TestDocumentsService_ReplaceSendsSparseVerbatim(t *testing.T) {
 	}
 }
 
-// TestDocumentsService_ReplaceEmptyRequestIsUsageError covers the one shape BC3
-// rejects outright: `params.require(:document)` is synthesized from a flat body,
-// so a body naming neither field carries no document object and is a 400. The
-// SDK refuses it locally rather than spending a round-trip to learn that.
+// TestDocumentsService_ReplaceEmptyRequestIsUsageError covers the one replace
+// Go refuses locally: a body naming neither field changes nothing on Basecamp
+// (bc3#15113), so it is not a replace, and it is never filled into a clear of
+// both.
 func TestDocumentsService_ReplaceEmptyRequestIsUsageError(t *testing.T) {
 	fixture := loadDocumentsFixture(t, "get.json")
 	recorder := &recordingHooks{}
@@ -573,7 +579,7 @@ func TestDocumentsService_ReplaceSendsBothFieldsWhenBothSet(t *testing.T) {
 //
 // The assertion that matters is the ORDERING: no PUT. A guard that fires after
 // the PUT has already lost the field.
-func TestDocumentsService_UpdateRefusesAMissingTitleBeforeWriting(t *testing.T) {
+func TestDocumentsService_EditRefusesAMissingTitleBeforeWriting(t *testing.T) {
 	fixture := loadDocumentsFixture(t, "get.json")
 	for _, tc := range []struct {
 		name  string
@@ -587,9 +593,9 @@ func TestDocumentsService_UpdateRefusesAMissingTitleBeforeWriting(t *testing.T) 
 			getBody := patchDocumentFixture(t, fixture, tc.patch)
 			svc, reqs := testDocumentsCaptureServer(t, getBody, fixture, nil)
 
-			_, err := svc.Update(context.Background(), 1069479300, &UpdateDocumentRequest{
+			_, err := svc.Edit(context.Background(), 1069479300, editDocumentTo(UpdateDocumentRequest{
 				Content: "<div>New body.</div>",
-			})
+			}))
 			if err == nil {
 				t.Fatal("expected the call to fail, but it succeeded")
 			}
@@ -617,7 +623,7 @@ func TestDocumentsService_UpdateRefusesAMissingTitleBeforeWriting(t *testing.T) 
 	}
 }
 
-func TestDocumentsService_EditRefusesAMissingTitleBeforeWriting(t *testing.T) {
+func TestDocumentsService_EditRefusesAMissingTitleBeforeTheCallbackRuns(t *testing.T) {
 	fixture := loadDocumentsFixture(t, "get.json")
 	getBody := patchDocumentFixture(t, fixture, map[string]any{"title": nil})
 	svc, reqs := testDocumentsCaptureServer(t, getBody, fixture, nil)
@@ -653,7 +659,7 @@ func TestDocumentsService_EditRefusesAMissingTitleBeforeWriting(t *testing.T) {
 // on *Error would miss it entirely and it carries no hint. The composite
 // normalizes it the way the Swift one normalizes DecodingError, so a malformed
 // response looks the same in every SDK.
-func TestDocumentsService_UpdateWrapsADecodeFailureAsStatuslessAPIError(t *testing.T) {
+func TestDocumentsService_EditWrapsADecodeFailureAsStatuslessAPIError(t *testing.T) {
 	fixture := loadDocumentsFixture(t, "get.json")
 	for _, tc := range []struct {
 		name  string
@@ -678,9 +684,9 @@ func TestDocumentsService_UpdateWrapsADecodeFailureAsStatuslessAPIError(t *testi
 			getBody := patchDocumentFixture(t, fixture, tc.patch)
 			svc, reqs := testDocumentsCaptureServer(t, getBody, fixture, nil)
 
-			_, err := svc.Update(context.Background(), 1069479300, &UpdateDocumentRequest{
+			_, err := svc.Edit(context.Background(), 1069479300, editDocumentTo(UpdateDocumentRequest{
 				Title: "Q3 Plan",
-			})
+			}))
 			if err == nil {
 				t.Fatal("expected the call to fail, but it succeeded")
 			}
@@ -717,12 +723,12 @@ func TestDocumentsService_UpdateWrapsADecodeFailureAsStatuslessAPIError(t *testi
 // substrings, which is the mechanism #750 removed from Swift. Cause + Unwrap put
 // the decoder's own error back in reach of errors.As, so the classification and
 // the detail are both available and neither is parsed out of prose.
-func TestDocumentsService_UpdateKeepsTheDecoderErrorReachable(t *testing.T) {
+func TestDocumentsService_EditKeepsTheDecoderErrorReachable(t *testing.T) {
 	fixture := loadDocumentsFixture(t, "get.json")
 	getBody := patchDocumentFixture(t, fixture, map[string]any{"title": 42})
 	svc, _ := testDocumentsCaptureServer(t, getBody, fixture, nil)
 
-	_, err := svc.Update(context.Background(), 1069479300, &UpdateDocumentRequest{Title: "Q3 Plan"})
+	_, err := svc.Edit(context.Background(), 1069479300, editDocumentTo(UpdateDocumentRequest{Title: "Q3 Plan"}))
 	if err == nil {
 		t.Fatal("expected the call to fail, but it succeeded")
 	}
@@ -812,7 +818,7 @@ func brokenBodyClient(t *testing.T, raw string) (*AccountClient, *atomic.Int64) 
 // assertUnclassifiedReadFailure pins what a failed body read owes the caller: it
 // reaches them as itself, and it is NOT the statusless non-retryable api_error
 // that a malformed body gets. Nothing wrote back afterwards, either — a read
-// that failed cannot be merge-safely echoed.
+// that failed cannot be safely echoed by Edit.
 func assertUnclassifiedReadFailure(t *testing.T, err error, puts *atomic.Int64) {
 	t.Helper()
 	if err == nil {
@@ -860,8 +866,8 @@ func TestDocumentsService_GetSeparatesTransportFailuresFromDecodeFailures(t *tes
 	t.Run("a body that stops mid-read stays the transport's error", func(t *testing.T) {
 		ac, puts := brokenBodyClient(t, truncatedResponse)
 
-		_, err := ac.Documents().Update(context.Background(), 1069479300,
-			&UpdateDocumentRequest{Title: "Q3 Plan"})
+		_, err := ac.Documents().Edit(context.Background(), 1069479300,
+			editDocumentTo(UpdateDocumentRequest{Title: "Q3 Plan"}))
 		assertUnclassifiedReadFailure(t, err, puts)
 		if !errors.Is(err, io.ErrUnexpectedEOF) {
 			t.Fatalf("expected the read failure to reach the caller as itself, got %T: %v", err, err)
@@ -869,13 +875,13 @@ func TestDocumentsService_GetSeparatesTransportFailuresFromDecodeFailures(t *tes
 	})
 
 	// 2. The body arrived whole and is not JSON. Re-requesting cannot repair it,
-	// and the merge-safe composites would write it back, so this keeps the
+	// and Edit would write it back, so this keeps the
 	// statusless api_error — with the decoder's own error still reachable.
 	t.Run("a malformed body is the statusless api_error", func(t *testing.T) {
 		fixture := loadDocumentsFixture(t, "get.json")
 		svc, reqs := testDocumentsCaptureServer(t, []byte(`{"id":1069479300,`), fixture, nil)
 
-		_, err := svc.Update(context.Background(), 1069479300, &UpdateDocumentRequest{Title: "Q3 Plan"})
+		_, err := svc.Edit(context.Background(), 1069479300, editDocumentTo(UpdateDocumentRequest{Title: "Q3 Plan"}))
 		if err == nil {
 			t.Fatal("expected the call to fail, but it succeeded")
 		}
@@ -901,7 +907,7 @@ func TestDocumentsService_GetSeparatesTransportFailuresFromDecodeFailures(t *tes
 		getBody := patchDocumentFixture(t, fixture, map[string]any{"created_at": "not-a-date"})
 		svc, _ := testDocumentsCaptureServer(t, getBody, fixture, nil)
 
-		_, err := svc.Update(context.Background(), 1069479300, &UpdateDocumentRequest{Title: "Q3 Plan"})
+		_, err := svc.Edit(context.Background(), 1069479300, editDocumentTo(UpdateDocumentRequest{Title: "Q3 Plan"}))
 		if err == nil {
 			t.Fatal("expected the call to fail, but it succeeded")
 		}
@@ -921,8 +927,8 @@ func TestDocumentsService_GetSeparatesTransportFailuresFromDecodeFailures(t *tes
 	t.Run("a read failure with no matchable type stays the transport's error", func(t *testing.T) {
 		ac, puts := brokenBodyClient(t, chunkedGarbageResponse)
 
-		_, err := ac.Documents().Update(context.Background(), 1069479300,
-			&UpdateDocumentRequest{Title: "Q3 Plan"})
+		_, err := ac.Documents().Edit(context.Background(), 1069479300,
+			editDocumentTo(UpdateDocumentRequest{Title: "Q3 Plan"}))
 		assertUnclassifiedReadFailure(t, err, puts)
 		assertOutsideEveryTransportDenyList(t, err)
 	})
@@ -945,8 +951,7 @@ func assertOutsideEveryTransportDenyList(t *testing.T, err error) {
 	}
 }
 
-// assertStatuslessDocumentAPIError pins the SPEC §6 shape the merge-safe
-// composites depend on: an api_error with no HTTP status, not retryable, and
+// assertStatuslessDocumentAPIError pins the SPEC §6 shape Edit depends on: an api_error with no HTTP status, not retryable, and
 // carrying the escape-hatch hint.
 func assertStatuslessDocumentAPIError(t *testing.T, err error) {
 	t.Helper()
@@ -971,7 +976,7 @@ func assertStatuslessDocumentAPIError(t *testing.T, err error) {
 // A transport or HTTP error must pass through untouched — the wrapper is for
 // decode failures only, and swallowing everything would hide a 404 behind a
 // "does not decode" message.
-func TestDocumentsService_UpdatePassesNonDecodeErrorsThrough(t *testing.T) {
+func TestDocumentsService_EditPassesNonDecodeErrorsThrough(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusNotFound)
@@ -984,7 +989,7 @@ func TestDocumentsService_UpdatePassesNonDecodeErrorsThrough(t *testing.T) {
 	client := NewClient(cfg, &StaticTokenProvider{Token: "test-token"})
 	svc := client.ForAccount("999").Documents()
 
-	_, err := svc.Update(context.Background(), 1069479300, &UpdateDocumentRequest{Title: "Q3 Plan"})
+	_, err := svc.Edit(context.Background(), 1069479300, editDocumentTo(UpdateDocumentRequest{Title: "Q3 Plan"}))
 	if err == nil {
 		t.Fatal("expected the call to fail, but it succeeded")
 	}
@@ -997,9 +1002,9 @@ func TestDocumentsService_UpdatePassesNonDecodeErrorsThrough(t *testing.T) {
 	}
 }
 
-// An all-nil request is the 400 (BC3 requires the wrapping document object), but
-// a request naming both fields as "" is a legal full replacement that clears
-// both. Zero-value guards conflated the two and made the clear unreachable from
+// An all-nil request changes nothing (BC3 reads the document params with an
+// empty default), but a request naming both fields as "" is a legal full
+// replacement that clears both. Zero-value guards conflated the two and made the clear unreachable from
 // Go's raw path; presence-bearing pointers keep them distinct. Raised by Codex
 // review on #601.
 func TestDocumentsService_ReplaceSendsExplicitEmptyStrings(t *testing.T) {
@@ -1039,14 +1044,14 @@ func TestDocumentsService_ReplaceSendsExplicitEmptyStrings(t *testing.T) {
 // reports a wrong type as *json.UnmarshalTypeError and malformed JSON as
 // *json.SyntaxError, and the only field type on Document with its own
 // UnmarshalJSON is time.Time.
-func TestDocumentsService_UpdateNormalizesABadTimestamp(t *testing.T) {
+func TestDocumentsService_EditNormalizesABadTimestamp(t *testing.T) {
 	fixture := loadDocumentsFixture(t, "get.json")
 	getBody := patchDocumentFixture(t, fixture, map[string]any{"created_at": "not-a-timestamp"})
 	svc, reqs := testDocumentsCaptureServer(t, getBody, fixture, nil)
 
-	_, err := svc.Update(context.Background(), 1069479300, &UpdateDocumentRequest{
+	_, err := svc.Edit(context.Background(), 1069479300, editDocumentTo(UpdateDocumentRequest{
 		Content: "<div>New body.</div>",
-	})
+	}))
 	if err == nil {
 		t.Fatal("expected the call to fail, but it succeeded")
 	}
@@ -1076,7 +1081,7 @@ func TestDocumentsService_UpdateNormalizesABadTimestamp(t *testing.T) {
 // with an ordinary sentinel. That decision is local, so it must reach the
 // caller verbatim: classifying it as a malformed response would break
 // errors.Is and blame the server for a choice the client made.
-func TestDocumentsService_UpdatePreservesAGateError(t *testing.T) {
+func TestDocumentsService_EditPreservesAGateError(t *testing.T) {
 	errGated := errors.New("circuit open")
 	fixture := loadDocumentsFixture(t, "get.json")
 	hooks := &testGatingHooks{
@@ -1089,9 +1094,9 @@ func TestDocumentsService_UpdatePreservesAGateError(t *testing.T) {
 	}
 	svc, reqs := testDocumentsCaptureServer(t, fixture, fixture, hooks)
 
-	_, err := svc.Update(context.Background(), 1069479300, &UpdateDocumentRequest{
+	_, err := svc.Edit(context.Background(), 1069479300, editDocumentTo(UpdateDocumentRequest{
 		Content: "<div>New body.</div>",
-	})
+	}))
 	if !errors.Is(err, errGated) {
 		t.Fatalf("expected the gate sentinel to survive errors.Is, got %T: %v", err, err)
 	}
@@ -1115,13 +1120,13 @@ func (h *documentGatingHooks) OnOperationGate(ctx context.Context, op OperationI
 // the one call site whose only origins are the transport and the decoder, so a
 // gating hook's own sentinel travels back untouched and errors.Is still works.
 // Wrapping it would have reported a malformed body for a request that never ran.
-func TestDocumentsService_UpdatePreservesAGatingHookError(t *testing.T) {
+func TestDocumentsService_EditPreservesAGatingHookError(t *testing.T) {
 	fixture := loadDocumentsFixture(t, "get.json")
 	sentinel := errors.New("circuit breaker open")
 	hooks := &documentGatingHooks{err: sentinel}
 	svc, reqs := testDocumentsCaptureServer(t, fixture, fixture, hooks)
 
-	_, err := svc.Update(context.Background(), 1069479300, &UpdateDocumentRequest{Title: "Q3 Plan"})
+	_, err := svc.Edit(context.Background(), 1069479300, editDocumentTo(UpdateDocumentRequest{Title: "Q3 Plan"}))
 	if err == nil {
 		t.Fatal("expected the gate to refuse the call")
 	}
@@ -1147,7 +1152,7 @@ func (a failingAuth) Authenticate(context.Context, *http.Request) error { return
 // failure surfaces from the same call the response decoder does — with no HTTP
 // response behind it. It must keep its own taxonomy: reporting a credential
 // failure as malformed document JSON leaves callers unable to recognize it.
-func TestDocumentsService_UpdatePreservesAnAuthError(t *testing.T) {
+func TestDocumentsService_EditPreservesAnAuthError(t *testing.T) {
 	fixture := loadDocumentsFixture(t, "get.json")
 	reqs := &[]capturedDocumentRequest{}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -1165,9 +1170,9 @@ func TestDocumentsService_UpdatePreservesAnAuthError(t *testing.T) {
 		WithAuthStrategy(failingAuth{err: authErr}))
 	svc := client.ForAccount("99999").Documents()
 
-	_, err := svc.Update(context.Background(), 1069479300, &UpdateDocumentRequest{
+	_, err := svc.Edit(context.Background(), 1069479300, editDocumentTo(UpdateDocumentRequest{
 		Content: "<div>New body.</div>",
-	})
+	}))
 	if err == nil {
 		t.Fatal("expected the call to fail, but it succeeded")
 	}
@@ -1190,7 +1195,7 @@ func TestDocumentsService_UpdatePreservesAnAuthError(t *testing.T) {
 // token provider's error unchanged — so an auth failure is not reliably an
 // *Error. Splitting the request from the decode is what makes this work:
 // nothing inspects the error, so an ordinary sentinel survives errors.Is.
-func TestDocumentsService_UpdatePreservesAnArbitraryAuthError(t *testing.T) {
+func TestDocumentsService_EditPreservesAnArbitraryAuthError(t *testing.T) {
 	fixture := loadDocumentsFixture(t, "get.json")
 	reqs := &[]capturedDocumentRequest{}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -1208,9 +1213,9 @@ func TestDocumentsService_UpdatePreservesAnArbitraryAuthError(t *testing.T) {
 		WithAuthStrategy(failingAuth{err: sentinel}))
 	svc := client.ForAccount("99999").Documents()
 
-	_, err := svc.Update(context.Background(), 1069479300, &UpdateDocumentRequest{
+	_, err := svc.Edit(context.Background(), 1069479300, editDocumentTo(UpdateDocumentRequest{
 		Content: "<div>New body.</div>",
-	})
+	}))
 	if !errors.Is(err, sentinel) {
 		t.Fatalf("expected the auth sentinel to survive errors.Is, got %T: %v", err, err)
 	}

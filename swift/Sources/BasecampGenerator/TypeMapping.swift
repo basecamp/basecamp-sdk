@@ -117,7 +117,7 @@ func schemaIsNullable(_ schema: [String: Any]) -> Bool {
 /// (`x-basecamp-date-or-date-time`, no `format`) is a `FlexibleTime` on a
 /// response, which keeps the wire string it decoded and encodes it back
 /// unchanged, and a `String` on a request, the caller's own spelling (§5,
-/// Merge-Safe Write Surface (Schedule Entries)).
+/// Schedule Entries).
 func schemaToSwiftType(_ schema: [String: Any], typedDates: Bool = true) -> String {
     if let ref = schema["$ref"] as? String {
         return swiftTypeName(resolveRef(ref))

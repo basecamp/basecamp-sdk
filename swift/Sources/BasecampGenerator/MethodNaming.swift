@@ -53,9 +53,9 @@ let methodNameOverrides: [String: String] = [
     "GetCalendar": "getCalendar",
     "GetMyProfile": "me",
     "GetTodolistOrGroup": "get",
-    // The plain `update` name belongs to the merge-safe composite; the raw
-    // single-PUT path keeps a name that says what it does. BC3 rebuilds the
-    // todolist from the permitted params, so omission clears. See #374.
+    // The plain `update` name belongs to the composite that sends only the
+    // fields set; the replace, which sends each unset field cleared, keeps a
+    // name that says what it does. See #374.
     "UpdateTodolistOrGroup": "replace",
     "SetCardColumnColor": "setColor",
     "EnableCardColumnOnHold": "enableOnHold",
@@ -162,8 +162,8 @@ let methodNameOverrides: [String: String] = [
     "GetSchedule": "get",
     "UpdateScheduleSettings": "updateSettings",
     "GetScheduleEntry": "getEntry",
-    // The plain `updateEntry` name belongs to the merge-safe composite; the raw
-    // single-PUT path keeps a name that says what it does. Without the override
+    // The plain `updateEntry` name belongs to the composite that sends only the
+    // fields set; the replace keeps a name that says what it does. Without the override
     // the algorithm yields a bare `replace` (scheduleentry is a SIMPLE_RESOURCE),
     // which reads as "replace the schedule". See #547.
     "ReplaceScheduleEntry": "replaceEntry",

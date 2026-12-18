@@ -134,7 +134,7 @@ pub fn string_param_or(params: &Params, key: &str, fallback: &str) -> String {
 }
 
 /// The value only when the key is PRESENT, so "explicitly set to empty" stays distinct
-/// from "not set" — the distinction every merge-safe composite case turns on.
+/// from "not set" — the distinction every update and edit composite case turns on.
 pub fn optional_string_param(params: &Params, key: &str) -> Option<String> {
     params.get(key).map(|value| match value {
         Value::String(text) => text.clone(),

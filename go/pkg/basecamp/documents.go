@@ -13,69 +13,54 @@ import (
 
 // The Documents read surface (Get, List, Create, Trash) and the Document type
 // itself live in vaults.go, alongside the vault they hang off. This file holds
-// the write surface, because that is where the endpoint's semantics bite:
+// the write surface over PUT /{accountId}/documents/{documentId}.
 //
-// PUT /{accountId}/documents/{documentId} is a FULL REPLACE. BC3's
-// DocumentsController#update runs
+// Basecamp keeps every field a document update leaves out (bc3#15113): an
+// omitted title or content is unchanged, and "" clears it (a blank title reads
+// back as "Untitled", because Document#title falls back when blank).
 //
-//	@recording.update! recording_attributes.merge(recordable: new_document)
-//
-// where new_document is Document.new(params.require(:document).permit(:title,
-// :content)) — a brand-new recordable built from only the permitted params and
-// swapped in wholesale. A field absent from the body is nil on the replacement,
-// so a sparse PUT that omits Content ERASES it, and one that omits Title erases
-// that too (the document then reads back as "Untitled", because Document#title
-// falls back when blank). Neither attribute carries a presence validation, so
-// NEITHER OMISSION IS A 422 — both are a 200 that quietly clears. What BC3 does
-// require is the wrapping document object, so a body naming neither field is a
-// 400.
-//
-// Hence the three-method surface: Update overlays onto the current state, Edit
-// hands the caller that state, and Replace stays verbatim and destructive by
-// design.
+// Hence the three-method surface: Update sends only the fields its caller set,
+// Edit hands the caller the current state and writes it back, and Replace
+// writes the whole writable state, clearing what it leaves unset.
 
-// UpdateDocumentRequest specifies the fields to set on a document, preserving
-// everything the caller leaves unset.
+// UpdateDocumentRequest specifies the fields to set on a document. Update
+// sends only the fields set here, and Basecamp keeps the rest.
 //
 // Set-detection is by zero value, as elsewhere in the Go SDK: an empty string
-// reads as "unaddressed", not as "clear". To CLEAR a field, use Edit or
-// Replace, where "" is unambiguous.
+// reads as "unset", not as "clear". To CLEAR a field, use Edit or Replace,
+// where "" is unambiguous.
 type UpdateDocumentRequest struct {
-	// Title is the document title. Empty leaves the current title untouched.
+	// Title is the document title. Empty leaves it off the wire, unchanged.
 	Title string `json:"title,omitempty"`
-	// Content is the document body in HTML. Empty leaves the current body untouched.
+	// Content is the document body in HTML. Empty leaves it off the wire, unchanged.
 	Content string `json:"content,omitempty"`
 }
 
 // ReplaceDocumentRequest specifies a document's complete new representation.
 //
-// This is the verbatim request: whatever it omits, the server clears. Neither
-// field is required — BC3 presence-validates neither — but a request that
-// carries neither is rejected with a 400, because BC3 requires the wrapping
-// document object.
+// Replace sends a field left nil as "", which clears it. Neither field is
+// required — BC3 presence-validates neither — but Replace refuses a request
+// that sets neither: it would send an empty body, which Basecamp accepts and
+// changes nothing by (bc3#15113), so it would not be the replace it names.
 //
-// Both fields are presence-bearing pointers rather than plain strings, because
-// on a verbatim replace "absent" and "explicitly empty" are different requests
-// and only one of them is legal on its own. A nil field is omitted from the
-// body; a pointer to "" is SENT as "", which is the only way to say "clear both
-// fields" — the all-nil body is the 400. (Their server EFFECT happens to
-// coincide, since an omitted title and an empty one both read back as
-// "Untitled", but the SDK must not collapse a distinction the wire makes.)
+// Both fields are presence-bearing pointers rather than plain strings, so a
+// caller can say "clear both fields" without sending the all-nil request
+// Replace refuses: a pointer to "" is set, and sent as "".
 //
 //	empty := ""
 //	svc.Replace(ctx, id, &ReplaceDocumentRequest{Title: &empty, Content: &empty})
 type ReplaceDocumentRequest struct {
-	// Title is the document title. Nil omits it — the server clears it and the
-	// document reads back as "Untitled". A pointer to "" sends it explicitly.
+	// Title is the document title. Nil and a pointer to "" both send "", which
+	// clears it; the document then reads back as "Untitled".
 	Title *string `json:"title,omitempty"`
-	// Content is the document body in HTML. Nil omits it — the server clears
-	// it. A pointer to "" sends it explicitly.
+	// Content is the document body in HTML. Nil and a pointer to "" both send
+	// "", which clears it.
 	Content *string `json:"content,omitempty"`
 }
 
 // DocumentFields is a document's full writable state, handed to the Edit
-// callback. The whole value is PUT back to the server, so clearing a field
-// means setting it empty ("") — there is no third state. BC3's writable set on
+// callback. Edit PUTs the whole value back, so clearing a field means setting
+// it empty ("") — there is no third state. BC3's writable set on
 // this endpoint is exactly {title, content}.
 type DocumentFields struct {
 	// Title is the document title. Set "" to clear; it then reads back as "Untitled".
@@ -93,7 +78,7 @@ type DocumentFields struct {
 //
 // A MISSING field is the hole encoding/json leaves open, and it matters here
 // because Title is required. An absent "title" decodes to the string zero
-// value, and the full-replace PUT would then send title:"" — blanking the real
+// value, and Edit's PUT would then send title:"" — blanking the real
 // title on a call that only touched Content, which is #576's defect in the one
 // shape a typed decoder does not catch. BC3 can never render title blank
 // (Document#title is super.presence || "Untitled") and the spec marks it
@@ -105,7 +90,7 @@ func fieldsFromDocument(d *Document) (*DocumentFields, error) {
 		return nil, &Error{
 			Code:    CodeAPI,
 			Message: `GetDocument returned a document with no "title", but the field is required`,
-			Hint: "The merge-safe Update/Edit resend this field verbatim, so a missing value " +
+			Hint: "Edit resends this field verbatim, so a missing value " +
 				"would blank the current one. Use Replace to write the record deliberately.",
 			Retryable: false,
 		}
@@ -113,12 +98,11 @@ func fieldsFromDocument(d *Document) (*DocumentFields, error) {
 	return &DocumentFields{Title: d.Title, Content: d.Content}, nil
 }
 
-// fullBody builds the full writable state for the replace transport.
+// fullBody builds the full writable state Edit writes back.
 //
-// Both fields are ALWAYS sent, empties included, so a clear survives: on a
-// full-replace endpoint "" is how a clear is expressed — never JSON null (SPEC
-// §18 body compaction), and never by omission, which would hand the clear back
-// to the server's own rebuild and read as an accident rather than an intent.
+// Both fields are ALWAYS sent, empties included, so a clear survives: "" is
+// how a clear is expressed — never JSON null (SPEC §18 body compaction), and
+// never by omission, which Basecamp reads as "keep".
 // The generated members are pointers, and a non-nil pointer to "" survives
 // `omitempty`, so the always-send-empty contract holds through the generated
 // request type.
@@ -219,60 +203,46 @@ func documentDecodeError(err error) error {
 	return &Error{
 		Code:    CodeAPI,
 		Message: truncate(fmt.Sprintf("GetDocument returned a body that does not decode as a document: %v", err)),
-		Hint: "The merge-safe Update/Edit resend this record's fields verbatim, so a malformed " +
+		Hint: "Edit resends this record's fields verbatim, so a malformed " +
 			"response cannot be written back safely. Use Replace to write the record deliberately.",
 		Retryable: false,
 		Cause:     err,
 	}
 }
 
-// Update sets the given fields on a document and preserves everything else:
-// GETs the current document, overlays the explicitly-set request fields, and
-// PUTs the full representation back.
+// Update sets the fields the request sets, in one PUT of exactly those fields.
+// No GET is issued: Basecamp keeps every field a document update leaves out
+// (bc3#15113). An unset (empty) field is left off the wire and so left as it
+// is. Strings cannot be CLEARED through Update — "" is Go's unset marker here —
+// so use Edit or Replace to clear one. A request that sets nothing is sent as
+// an empty body, which Basecamp accepts and changes nothing by.
 //
-// An unset (empty) field is untouched, guaranteed. Strings cannot be CLEARED
-// through Update — "" is Go's unset marker here — so use Edit or Replace to
-// clear one.
-//
-// Composes the public Get and Replace paths, so hooks observe both wire
-// operations (Documents.Get then Documents.Replace) rather than a synthetic
-// composite.
-//
-// Not atomic: there is no conditional-update signal on this endpoint, so a
-// concurrent write between the GET and PUT is overwritten — last write wins for
-// the whole representation, with a window of one round-trip. Use Replace to
-// overwrite deliberately.
+// Hooks observe one wire operation, Documents.Replace.
 func (s *DocumentsService) Update(ctx context.Context, documentID int64, req *UpdateDocumentRequest) (*Document, error) {
-	if req == nil {
-		return nil, ErrUsage("update request is required")
-	}
-
-	current, err := s.Get(mergeReadContext(ctx), documentID)
-	if err != nil {
-		return nil, err
-	}
-
-	fields, err := fieldsFromDocument(current)
-	if err != nil {
-		return nil, err
-	}
-	if req.Title != "" {
-		fields.Title = req.Title
-	}
-	if req.Content != "" {
-		fields.Content = req.Content
-	}
-
-	return s.replaceDocument(ctx, documentID, fields.fullBody)
+	return s.replaceDocument(ctx, documentID, func() (generated.ReplaceDocumentJSONRequestBody, error) {
+		if req == nil {
+			return generated.ReplaceDocumentJSONRequestBody{}, ErrUsage("update request is required")
+		}
+		// Both generated members are optional pointers, so the generated request
+		// type sends exactly what is set.
+		return generated.ReplaceDocumentJSONRequestBody{
+			Title:   omitzero(req.Title),
+			Content: omitzero(req.Content),
+		}, nil
+	})
 }
 
-// Edit applies a read-modify-write callback to a document: GETs the current
-// document, hands the callback its full writable state, and PUTs the whole
-// thing back. Clearing a field means setting it empty ("") — an untouched field
-// keeps its current value. If the callback returns an error, the edit aborts
-// and nothing is written.
+// Edit applies a callback to a document: GETs the current document, hands the
+// callback its full writable state, and PUTs all of it back. Go cannot tell
+// which fields the callback assigned, so Edit sends them all, not only the
+// ones it changed. Clearing a field means setting it empty (""); an untouched
+// field is sent with the value it was read with. If the callback returns an
+// error, the edit aborts and nothing is written.
 //
-// Not atomic — see Update for the GET→PUT race.
+// Hooks observe the two wire operations (Documents.Get then
+// Documents.Replace). Edit writes back what it read, so a change someone else
+// makes between the GET and the PUT is overwritten. Use Update to send only
+// the fields you set.
 func (s *DocumentsService) Edit(ctx context.Context, documentID int64, fn func(*DocumentFields) error) (*Document, error) {
 	if fn == nil {
 		return nil, ErrUsage("edit callback is required")
@@ -296,11 +266,9 @@ func (s *DocumentsService) Edit(ctx context.Context, documentID int64, fn func(*
 
 // Replace overwrites a document with the given representation: one PUT, no
 // read-before-write. A writable field the request leaves nil is sent as ""
-// (the operation's explicitClears), so it is cleared whether or not the server
-// clears what a body omits; BC3 stores the "" exactly as it stores omission.
+// (the operation's explicitClears), which clears it.
 //
-// Sharp by construction. Use Update or Edit to preserve the fields the call
-// does not name.
+// Sharp by construction. Use Update to set some fields and keep the rest.
 func (s *DocumentsService) Replace(ctx context.Context, documentID int64, req *ReplaceDocumentRequest) (*Document, error) {
 	return s.replaceDocument(ctx, documentID, func() (generated.ReplaceDocumentJSONRequestBody, error) {
 		if req == nil {
@@ -311,15 +279,14 @@ func (s *DocumentsService) Replace(ctx context.Context, documentID int64, req *R
 			Content: req.Content,
 		}
 		if req.Title == nil && req.Content == nil {
-			// BC3 does params.require(:document), which Rails wrap_parameters
-			// synthesizes from a flat body — so a body naming neither field
-			// carries no document object at all and is a 400. Refuse it here
-			// rather than spend a round-trip discovering that.
-			return generated.ReplaceDocumentJSONRequestBody{}, ErrUsage("replace request must set title or content; a body naming neither is rejected by the server with a 400")
+			// A body naming neither field changes nothing on Basecamp
+			// (bc3#15113), so it is not a replace. Refuse it rather than
+			// fill it into a clear of both.
+			return generated.ReplaceDocumentJSONRequestBody{}, ErrUsage("replace request must set title or content; to clear both, set each to \"\"")
 		}
 		// Clear explicitly what the caller left unset (SPEC §18, Explicit
 		// Clears). Only after the refusal above: a body naming neither field
-		// is the server's 400, never a request to clear both.
+		// is never a request to clear both.
 		if body.Title == nil {
 			body.Title = Ptr("")
 		}

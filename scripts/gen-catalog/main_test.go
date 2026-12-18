@@ -123,12 +123,11 @@ func TestBuildJoinsAndInlines(t *testing.T) {
 }
 
 func fixtureModel() *behaviorModel {
-	tru := true
 	return &behaviorModel{
 		Version: "9.9.9",
 		Operations: map[string]behaviorTraits{
 			"ListThings":  {ReadOnly: true, Retry: &Retry{Max: 3, BaseDelayMs: 1000, Backoff: "exponential", RetryOn: []int{429, 503}}},
-			"CreateThing": {Idempotent: true, Write: &WriteSemantics{Mode: "replace", ClearsOmitted: tru}},
+			"CreateThing": {Idempotent: true, Write: &WriteSemantics{Mode: "replace"}},
 		},
 	}
 }

@@ -1,46 +1,46 @@
-//! Schedules: the generated wire methods plus the merge-safe `update_entry` and
-//! read-modify-write `edit_entry` of SPEC §5 "Merge-Safe Write Surface (Schedule
-//! Entries)".
+//! Schedules: the generated wire methods plus the `update_entry` and `edit_entry`
+//! composites of SPEC §5 (Schedule Entries).
 //!
-//! `PUT /schedule_entries/{entryId}` is a full replace with declared carve-outs. BC3
-//! rebuilds the recordable from the permitted params, so a body that omits `description`
-//! erases it, one that omits `summary` leaves the entry reading back as "Untitled", and
-//! one that omits `all_day` turns an all-day entry into a midnight-to-midnight timed one.
-//! Three writable fields are exempt: `participant_ids`, `url` and `highlighted` are
-//! preserved server-side when the body does not name them.
+//! Basecamp keeps every field an entry update leaves out (bc3#15113): an omitted field is
+//! unchanged, and `""`, `[]` or `false` clears it. [`SchedulesService::update_entry`]
+//! reads the entry only to refuse a recurring one, then sends one PUT of exactly the
+//! fields its caller set: nothing from the read is written.
+//! [`SchedulesService::replace_entry`] writes the whole writable state: it sends an unset
+//! `summary` or `description` as `""` and an unset `all_day` as `false`, and leaves
+//! `participant_ids`, `url` and `highlighted` off the wire unless set.
 //!
-//! The composites therefore split the writable set in two. The five replaced fields —
-//! `summary`, `description`, `all_day`, `starts_at`, `ends_at` — are read back and
-//! resent whether or not the caller touched them. The three carve-outs, and the `notify`
-//! directive, reach the wire only when the caller addressed them, and then apply
-//! normally: `vec![]` clears the participants, `""` clears the join link, `false` removes
-//! the highlight. Resending an unaddressed carve-out would be redundant at best and wrong
-//! if the read raced a change — and the response spells the join link `join_url`, because
-//! the entry's own `url` is its Basecamp API URL.
+//! [`SchedulesService::edit_entry`] reads the entry, hands its closure the writable
+//! state, and PUTs it back through `replace_entry`. Its five plain fields — `summary`,
+//! `description`, `all_day`, `starts_at`, `ends_at` — are sent whether or not the closure
+//! assigned them, since the closure gets them as public fields, which can't record
+//! assignment. `participant_ids`, `url`, `highlighted` and `notify` go through setters,
+//! and reach the wire only when the closure called the setter: the response spells the
+//! join link `join_url`, because the entry's own `url` is its Basecamp API URL.
 //!
-//! Both composites go through [`SchedulesService::get_entry`] and
-//! [`SchedulesService::replace_entry`], so hooks observe `GetScheduleEntry` then
-//! `ReplaceScheduleEntry` under their own identities. Recurring entries are refused
-//! here: BC3 redirects both reads and writes of one to its occurrence. The SDK follows no
-//! redirect of a write (SPEC §13 "Redirect Handling"), so `replace_entry` on a recurring
-//! entry returns the 302 as an api error, and both composites refuse a read carrying a
+//! Recurring entries are not served by the composites: BC3 redirects both reads and
+//! writes of one to its occurrence, and the SDK follows no redirect of a write (SPEC §13
+//! "Redirect Handling"), so `replace_entry` on a recurring entry returns an unexplained
+//! 302 as an api error. `update_entry` and `edit_entry` therefore read first, through
+//! [`SchedulesService::get_entry`] revalidating, and refuse a read carrying a
 //! `recurrence_schedule`, or another entry's id, with a usage error before the closure
-//! runs or a PUT is sent. Read one occurrence with `get_entry_occurrence`.
+//! runs or a PUT is sent; hooks observe `GetScheduleEntry` then `ReplaceScheduleEntry`.
+//! Read one occurrence with `get_entry_occurrence`.
 //!
-//! Neither composite is atomic: a concurrent write between the GET and the PUT is
-//! overwritten, last write wins, with a window of one round-trip. Use `replace_entry` to
-//! overwrite deliberately.
+//! `edit_entry` is not atomic: a concurrent write between its GET and its PUT is
+//! overwritten, last write wins, with a window of one round-trip. `update_entry` writes
+//! nothing it read, so it overwrites only the fields its caller set.
 
 pub use crate::generated::services::schedules::{ListScheduleEntriesParams, SchedulesService};
+
+use serde::Serialize;
 
 use crate::error::Error;
 use crate::generated::types::{ReplaceScheduleEntryRequestContent, ScheduleEntry};
 use crate::types::FlexibleTime;
 
-/// The fields a merge-safe [`SchedulesService::update_entry`] may set. A `None` member is
-/// not addressed: for the five replaced fields the read-back value is resent, and for
-/// the carve-outs the key stays off the wire so BC3 keeps what it holds. A `Some` member
-/// is written, so `Some(String::new())`, `Some(vec![])` and `Some(false)` are clears.
+/// The fields a [`SchedulesService::update_entry`] may set. A `None` member stays off the
+/// wire and Basecamp leaves it unchanged; a `Some` member is sent as given, so
+/// `Some(String::new())`, `Some(vec![])` and `Some(false)` are clears.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct UpdateScheduleEntryRequest {
     /// Plain-text summary. Cleared, the entry reads back as "Untitled".
@@ -67,9 +67,9 @@ pub struct UpdateScheduleEntryRequest {
 /// A schedule entry's writable state, handed to the [`SchedulesService::edit_entry`]
 /// closure.
 ///
-/// The five replaced fields are plain members: seeded from the read-back and resent
-/// whether or not the closure touches them, so clearing one means setting it `""`. The
-/// carve-outs are seeded for reading — [`url`](Self::url) from the response's `join_url`,
+/// The five plain members are seeded from the read-back and resent whether or not the
+/// closure touches them, so clearing one means setting it `""`. The other four are
+/// seeded for reading — [`url`](Self::url) from the response's `join_url`,
 /// [`participant_ids`](Self::participant_ids) projected from its `participants`,
 /// [`highlighted`](Self::highlighted) as returned — but reach the wire only when the
 /// matching setter is invoked. Dirty tracking is by setter invocation, not value
@@ -176,42 +176,9 @@ impl ScheduleEntryFields {
         })
     }
 
-    /// The carve-outs go through the same setters a closure would call, so "the caller
-    /// addressed this" has one implementation.
-    fn apply(&mut self, request: &UpdateScheduleEntryRequest) {
-        if let Some(summary) = &request.summary {
-            self.summary.clone_from(summary);
-        }
-        if let Some(description) = &request.description {
-            self.description.clone_from(description);
-        }
-        if let Some(all_day) = request.all_day {
-            self.all_day = all_day;
-        }
-        if let Some(starts_at) = &request.starts_at {
-            self.starts_at.clone_from(starts_at);
-        }
-        if let Some(ends_at) = &request.ends_at {
-            self.ends_at.clone_from(ends_at);
-        }
-        if let Some(participant_ids) = &request.participant_ids {
-            self.set_participant_ids(participant_ids.clone());
-        }
-        if let Some(url) = &request.url {
-            self.set_url(url.clone());
-        }
-        if let Some(highlighted) = request.highlighted {
-            self.set_highlighted(highlighted);
-        }
-        if let Some(notify) = request.notify {
-            self.set_notify(notify);
-        }
-    }
-
-    /// The five replaced fields always, empties included: `""` is how a clear is spelled
-    /// on a full-replace endpoint, never `null` (SPEC §18) and never omission. A carve-out
-    /// is passed only when addressed; unaddressed, it is `None` and body compaction leaves
-    /// no key at all.
+    /// The five plain fields always, empties included, so a clear is sent as `""`, never
+    /// `null` (SPEC §18). A setter-backed field is passed only when its setter was called;
+    /// otherwise it is `None` and body compaction leaves no key at all.
     fn into_body(self) -> ReplaceScheduleEntryRequestContent {
         let addressed = self.addressed;
         ReplaceScheduleEntryRequestContent {
@@ -230,24 +197,24 @@ impl ScheduleEntryFields {
     }
 }
 
-/// Stops the composites before they write back a read that is not `entry_id`'s own
-/// state. A recurring entry's GET, followed to one of its occurrences, carries that
-/// occurrence's fields and a `recurrence_schedule`; a read answering for another id was
-/// not addressed by this call. Either way the PUT would write fields never read from this
-/// entry.
+/// Stops `update_entry` and `edit_entry` before a PUT to an entry whose read is not
+/// `entry_id`'s own state. A recurring entry's GET, followed to one of its occurrences,
+/// carries that occurrence's fields and a `recurrence_schedule`, and its PUT would be
+/// redirected, unfollowed; a read answering for another id was not addressed by this
+/// call, and `edit_entry` would write back fields never read from this entry.
 fn refuse_another_entrys_read(entry_id: i64, entry: &ScheduleEntry) -> Result<(), Error> {
     // Recurrence first: the occurrence renders its own id, so a recurring entry's read
     // fails both checks and is named for what it is.
     if entry.recurrence_schedule.is_some() {
         Err(Error::usage(format!(
-            "schedule entry {entry_id} recurs; the merge-safe update_entry/edit_entry serve \
+            "schedule entry {entry_id} recurs; update_entry and edit_entry serve \
              non-recurring entries only"
         ))
         .with_hint("Read one occurrence with get_entry_occurrence."))
     } else if entry.id != entry_id {
         Err(Error::usage(format!(
-            "the read of schedule entry {entry_id} answered for entry {}; the merge-safe \
-             update_entry/edit_entry write back only the entry they read",
+            "the read of schedule entry {entry_id} answered for entry {}; update_entry and \
+             edit_entry write only to the entry they read",
             entry.id
         ))
         .with_hint("Use replace_entry to write the entry deliberately."))
@@ -268,24 +235,54 @@ fn require_rendered(value: &str, key: &str) -> Result<(), Error> {
     }
 }
 
-const MALFORMED_HINT: &str = "The merge-safe update_entry and edit_entry resend this \
-                              record's fields verbatim, so a malformed response cannot be \
-                              written back safely. Use replace_entry to write the record \
+const MALFORMED_HINT: &str = "edit_entry resends this record's fields verbatim, so a \
+                              malformed response cannot be written back safely. Use \
+                              update_entry or replace_entry to write the record \
                               deliberately.";
 
+impl UpdateScheduleEntryRequest {
+    fn changes(&self) -> ScheduleEntryChanges<'_> {
+        ScheduleEntryChanges {
+            summary: self.summary.as_deref(),
+            description: self.description.as_deref(),
+            all_day: self.all_day,
+            starts_at: self.starts_at.as_ref(),
+            ends_at: self.ends_at.as_ref(),
+            participant_ids: self.participant_ids.as_deref(),
+            url: self.url.as_deref(),
+            highlighted: self.highlighted,
+            notify: self.notify,
+        }
+    }
+}
+
+/// The body of a [`SchedulesService::update_entry`]: `ReplaceScheduleEntry`'s members,
+/// none required, each `None` dropped before the wire (SPEC §18 body compaction).
+#[derive(Serialize)]
+struct ScheduleEntryChanges<'a> {
+    summary: Option<&'a str>,
+    description: Option<&'a str>,
+    all_day: Option<bool>,
+    starts_at: Option<&'a FlexibleTime>,
+    ends_at: Option<&'a FlexibleTime>,
+    participant_ids: Option<&'a [i64]>,
+    url: Option<&'a str>,
+    highlighted: Option<bool>,
+    notify: Option<bool>,
+}
+
 impl SchedulesService<'_> {
-    /// Sets the given fields on a schedule entry and preserves the rest: GETs the current
-    /// entry, resends its five replaced fields with the `Some` members of `request`
-    /// overlaid, adds any carve-out the request addressed, and PUTs through
-    /// [`SchedulesService::replace_entry`].
-    ///
-    /// Not atomic — see the module docs for the GET→PUT race.
+    /// Sets the given fields on a schedule entry. Reads the entry first, revalidating,
+    /// only to refuse a recurring one (or a read that answered for another entry) with a
+    /// usage error before any PUT; then sends one PUT of exactly the `Some` members of
+    /// `request`, and Basecamp leaves every other field as it is. Nothing from the read is
+    /// written. A request that sets nothing is sent as an empty body.
     pub async fn update_entry(
         &self,
         entry_id: i64,
         request: &UpdateScheduleEntryRequest,
     ) -> Result<ScheduleEntry, Error> {
-        let mut fields = ScheduleEntryFields::from_entry(
+        refuse_another_entrys_read(
             entry_id,
             &self
                 .client()
@@ -294,14 +291,16 @@ impl SchedulesService<'_> {
                 .get_entry(entry_id)
                 .await?,
         )?;
-        fields.apply(request);
-        self.replace_entry(entry_id, &fields.into_body()).await
+        self.replace_entry_partial(entry_id, &request.changes())
+            .await
     }
 
-    /// Applies a read-modify-write closure to a schedule entry: GETs the current entry,
-    /// hands the closure its writable state, and PUTs it back through
-    /// [`SchedulesService::replace_entry`]. An error from the closure aborts before
-    /// anything is written.
+    /// Applies a closure to a schedule entry: GETs the current entry, hands the closure
+    /// its writable state, and PUTs it back through [`SchedulesService::replace_entry`]:
+    /// the five plain fields whether or not the closure assigned them, the setter-backed
+    /// ones only when their setter was called. An error from the closure aborts before
+    /// anything is written. To send only some fields, use
+    /// [`SchedulesService::update_entry`].
     ///
     /// ```no_run
     /// # async fn example(account: basecamp_sdk::AccountClient) -> Result<(), basecamp_sdk::Error> {
@@ -319,7 +318,7 @@ impl SchedulesService<'_> {
     /// # }
     /// ```
     ///
-    /// Not atomic — see the module docs for the GET→PUT race.
+    /// Not atomic — see the module docs for the race between the GET and the PUT.
     pub async fn edit_entry<F>(&self, entry_id: i64, mutate: F) -> Result<ScheduleEntry, Error>
     where
         F: FnOnce(&mut ScheduleEntryFields) -> Result<(), Error>,

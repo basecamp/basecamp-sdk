@@ -11,6 +11,53 @@ what wrong behaviour you get if you ignore one. This file is that half.
 
 ---
 
+# Unreleased
+
+### Every SDK: `update` is one PUT, and `edit` sends only what you assign
+
+All seven SDKs. Basecamp now keeps every field an update leaves out
+(basecamp/bc3#15113), so the SDK stops defending them. No signature changed.
+
+- **`update`** on to-dos, to-do lists and documents is one PUT of exactly the
+  fields you set. It no longer reads the record first, so it no longer races a
+  concurrent edit, and it makes one request where it made two. Schedule
+  entries' `updateEntry` still reads first, only to refuse a recurring entry
+  with `usage` as before; its PUT carries only the fields you set. A field you leave unset is unchanged; `""`, `[]`
+  or `false` clears it, as before. Basecamp settles to-do dates itself: a start
+  date fills an empty due date, and clearing the due date clears the start
+  date.
+- **`edit`** still reads, then PUTs only the fields your callback assigned or
+  changed. Assigning the value it already had still sends it. A callback that assigns
+  nothing sends no PUT, and `edit` returns what it read. Go and Rust are the
+  exception: their callback gets a struct with public fields, which can't
+  record what you assigned, so their `edit` still PUTs everything it read.
+- **Changing a seeded value in place inside `edit`** still sends it:
+  `t.assigneeIds.push(7)` (TypeScript), `t.assignee_ids << 7` or
+  `t.content << "!"` (Ruby) and `t.assignee_ids.append(7)` (Python) each send
+  the field, compared against what was seeded. A change undone before the
+  callback returns sends nothing, except in Swift, which counts any mutation of
+  a field as assigning it. Kotlin's lists were already read-only.
+- **`replace`** is unchanged: it still sends an explicit clear for every field
+  you leave unset, so it still writes the whole record.
+- **An `update` that sets no field** is sent with an empty body. Basecamp
+  answers 400 for a to-do, to-do list or schedule entry, and 200 with no change
+  for a document. It used to read and write the record back unchanged. A to-do
+  list `update` that sets only `track_todolist` is a 400 too: Basecamp needs
+  `name` or `description` beside it.
+- **A to-do list `update` or `edit` that sets `name` to `""`** now reaches
+  Basecamp, which answers 422, surfaced as the SDK's validation or API error.
+  TypeScript, Ruby, Python and Kotlin used to refuse it with `usage` before
+  any request; Swift still does. The call fails either way, but a handler
+  matching `usage` there no longer sees it.
+- **Cloud file and Google document `update`** no longer send `""` for an unset
+  `title` or `description` (the v0.57.0 change below is undone): an unset one
+  is left alone. `url` and `service` (or `document_type`) are still required.
+  To clear one, send `""`; in Go, whose plain strings can't tell `""` from
+  unset, set the new `ClearTitle` or `ClearDescription` on the request.
+
+If you inspect request bodies, expect the smaller ones: an update carries only
+what you set, and an edit only what you assigned.
+
 # v0.57.0
 
 ### Every SDK: cloud file and Google document updates send `""` for an unset title or description

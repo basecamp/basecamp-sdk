@@ -63,28 +63,39 @@ func optionalRequestDate(field, s string) (*types.Date, error) {
 // DELETE conformance case).
 //
 // This is the marshaling seam of the SPEC §18 rule 1 carve-out, and its
-// client list is deliberately short. Exactly four methods remain on
-// hand-marshaled maps (#653):
+// client list is deliberately short. Seven methods use hand-marshaled maps,
+// for two reasons.
+//
+// Four send a clear spelled with "" that the generated member cannot produce
+// (#653):
 //
 //   - CardsService.UpdateVerbatim  ("due_on": "" clear)
 //   - CardStepsService.Update      ("due_on": "" clear)
 //   - MessagesService.Update       ("category_id": "" clear)
-//   - TodosService replaceTodo     ("due_on"/"starts_on": "" clears, the
-//     explicit clears behind Replace, Update and Edit; explicitTodoClears)
+//   - TodosService.Replace and Edit ("due_on"/"starts_on": "" clears;
+//     withExplicitTodoClears)
 //
-// Each sends an explicit clear spelled with "" that its generated member
-// cannot produce: a *types.Date has three spellings — absent (nil pointer),
-// null (zero Date), and a real date — and a *int64 category_id has two —
-// absent (nil) and an integer; none of them is "". Null is never the clear:
-// it would violate the §18 body-compaction rule. For the two due_on clears the
-// "" spelling is the one all six SDKs send identically (five strip nulls before
-// the wire). The category_id clear is Go-only — the shared contract still
-// models category_id as an integer, so the other five SDKs cannot yet spell it
-// — but it follows the same rule, and BC3 blank-casts "" to nil in both cases
+// A *types.Date has three spellings — absent (nil pointer), null (zero Date),
+// and a real date — and a *int64 category_id has two — absent (nil) and an
+// integer; none of them is "". Null is never the clear: it would violate the
+// §18 body-compaction rule. For the two due_on clears the "" spelling is the
+// one all six SDKs send identically (five strip nulls before the wire). The
+// category_id clear is Go-only — the shared contract still models category_id
+// as an integer, so the other five SDKs cannot yet spell it — but it follows
+// the same rule, and BC3 blank-casts "" to nil in both cases
 // (basecamp/bc3#12521). TestDatePointerCannotSpellEmptyDueOnClear proves that
-// exhaustion for the date clears. Every other former caller builds its
-// generated request type; a new caller needs a wire encoding the generated
-// type provably cannot express.
+// exhaustion for the date clears.
+//
+// Three send only the fields the caller set, where the generated request type
+// holds a required member as a plain value and so would always send it
+// (bc3#15113 keeps what a body leaves out):
+//
+//   - TodosService.Update          (content)
+//   - TodolistsService.Update      (name)
+//   - SchedulesService.UpdateEntry (starts_at, ends_at)
+//
+// Every other caller builds its generated request type; a new caller needs a
+// wire encoding the generated type provably cannot express.
 func marshalBody(m map[string]any) (io.Reader, error) {
 	b, err := json.Marshal(m)
 	if err != nil {
@@ -467,6 +478,17 @@ func omitzero[T comparable](v T) *T {
 		return nil
 	}
 	return &v
+}
+
+// clearable is a text member with a separate clear flag, for an update that
+// keeps what it omits: clearIt sends "" (and wins), a non-empty value is sent,
+// and an empty one is left off the wire.
+func clearable(value string, clearIt bool) *string {
+	if clearIt {
+		empty := ""
+		return &empty
+	}
+	return omitzero(value)
 }
 
 // ptr returns a pointer to v, for optional fields where the value — zero

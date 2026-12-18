@@ -212,8 +212,8 @@ describe("CardsService", () => {
       const card = await client.cards.update(42, { title: "Updated card" });
 
       expect(stored.title).toBe("Updated card");
-      // The date survives an update that never mentioned it — and survives
-      // without a read-modify-write, which is what the single PUT pins.
+      // The date survives an update that never mentioned it, with no read
+      // before the write: the single PUT pins that.
       expect(stored.due_on).toBe("2024-02-01");
       expect(card.due_on).toBe("2024-02-01");
       expect(methods).toEqual(["PUT"]);

@@ -259,7 +259,7 @@ final class ETagStoreTests: XCTestCase {
         XCTAssertEqual(transport.requests.count, 1)
     }
 
-    // MARK: - Round 5: merge reads revalidate, a foreign 304, mixed passes
+    // MARK: - Round 5: edit reads revalidate, a foreign 304, mixed passes
 
     /// A todo server whose current version is `version`: a matching
     /// If-None-Match is a 304, a GET otherwise the current body under its
@@ -287,47 +287,48 @@ final class ETagStoreTests: XCTestCase {
         }
     }
 
-    func testAMergeReadRevalidatesThroughTheStoreAndRefreshesIt() async throws {
+    func testAnEditsReadRevalidatesThroughTheStoreAndRefreshesIt() async throws {
         let server = VersionedTodo()
         let todos = makeTestClient(transport: server.transport, enableCache: true).forAccount(Self.account).todos
         _ = try await todos.get(todoId: 42)
         server.version = "v2"
 
-        _ = try await todos.update(todoId: 42, req: UpdateTodoRequest(content: "edited"))
+        _ = try await todos.edit(todoId: 42) { $0.content = "edited" }
 
         let reads = server.transport.requests.filter { $0.request.httpMethod == "GET" }
         XCTAssertEqual(reads.count, 2)
         let read = try XCTUnwrap(reads.last?.request)
-        XCTAssertEqual(read.value(forHTTPHeaderField: "If-None-Match"), #""v1""#, "the merge read sent the store's validator")
+        XCTAssertEqual(read.value(forHTTPHeaderField: "If-None-Match"), #""v1""#, "the edit's read sent the store's validator")
         XCTAssertEqual(read.value(forHTTPHeaderField: "Cache-Control"), "no-cache", "and still no-cache for caches below")
         let cached = try await todos.get(todoId: 42, requestOptions: Self.cacheOnly)
-        XCTAssertEqual(cached.content, "v2", "the merge read's answer refreshed the store")
+        XCTAssertEqual(cached.content, "v2", "the edit's read's answer refreshed the store")
     }
 
-    func testAMergeReadRefusedByTheOriginEvictsTheEntry() async throws {
+    func testAnEditsReadRefusedByTheOriginEvictsTheEntry() async throws {
         let server = VersionedTodo()
         let todos = makeTestClient(transport: server.transport, enableCache: true).forAccount(Self.account).todos
         _ = try await todos.get(todoId: 42)
         server.gone = true
 
-        _ = try? await todos.update(todoId: 42, req: UpdateTodoRequest(content: "edited"))
+        _ = try? await todos.edit(todoId: 42) { $0.content = "edited" }
 
         do {
             _ = try await todos.get(todoId: 42, requestOptions: Self.cacheOnly)
-            XCTFail("a 404 to the merge read evicts the entry")
+            XCTFail("a 404 to the edit's read evicts the entry")
         } catch let error as BasecampError {
             guard case .cacheMiss = error else { return XCTFail("expected cacheMiss, got \(error)") }
         }
     }
 
-    func testAMergeReadWithACallerHeaderStillStepsAsideFromTheStore() async throws {
+    func testAnEditsReadWithACallerHeaderStillStepsAsideFromTheStore() async throws {
         let server = VersionedTodo()
         let todos = makeTestClient(transport: server.transport, enableCache: true).forAccount(Self.account).todos
         _ = try await todos.get(todoId: 42)
         server.version = "v2"
 
-        _ = try await todos.update(
-            todoId: 42, req: UpdateTodoRequest(content: "edited"), requestOptions: RequestOptions(headers: ["X-Trace": "1"]))
+        _ = try await todos.edit(todoId: 42, requestOptions: RequestOptions(headers: ["X-Trace": "1"])) {
+            $0.content = "edited"
+        }
 
         let reads = server.transport.requests.filter { $0.request.httpMethod == "GET" }
         XCTAssertEqual(reads.count, 2)

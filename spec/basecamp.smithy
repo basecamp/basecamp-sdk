@@ -1388,7 +1388,7 @@ string ISO8601Date
 
 /// A schedule entry bound: a bare date (`2026-06-01`) for an all-day entry and a
 /// full timestamp otherwise, because BC3 renders `starts_at_date_or_time`. Kept
-/// verbatim on both sides (SPEC.md §5, Merge-Safe Write Surface (Schedule
+/// verbatim on both sides (SPEC.md §5, Write Surface (Schedule
 /// Entries); §10, Date/Time Fields).
 @wireFormat("date-or-date-time")
 string ISO8601DateOrTimestamp
@@ -1785,21 +1785,18 @@ structure CreateTodosetTodoInput {
 }
 
 /// Replace a todo with a new complete representation.
-/// The request body is the todo's full writable state: any writable field
-/// omitted from the request is cleared server-side (empty/missing
-/// assignee_ids clears assignees, missing description clears it, and so
-/// on), except repetition_schedule_attributes: a request that omits it
-/// keeps the to-do's current schedule. content is required — a request
-/// without it is rejected.
-/// To set some fields while preserving the rest, use the SDK's merge-safe
-/// update or edit methods, which GET the current todo and PUT the full
-/// representation back. Those read-modify-write helpers are not atomic:
-/// a concurrent write between the GET and PUT is overwritten (last write
-/// wins for the whole representation; the window is one round-trip).
+/// Basecamp keeps every field a to-do update leaves out (bc3#15113): an omitted
+/// field is unchanged, and "" or [] clears it. The SDK's replace clears what
+/// its caller leaves unset by sending that clear (explicitClears), so it still
+/// replaces the whole writable state; repetition_schedule_attributes and
+/// notify stay off the wire unless set. content is required on replace.
+/// The SDK's update sends only the fields its caller set, in this one PUT.
+/// Dates settle server-side: a start date fills an empty due date, and
+/// clearing the due date clears the start date too.
 @idempotent
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @basecampIdempotent(natural: true)
-@basecampWriteSemantics(mode: "replace", clearsOmitted: true, preservedOnOmission: ["repetition_schedule_attributes"], explicitClears: ["description", "assignee_ids", "completion_subscriber_ids", "due_on", "starts_on"], explicitClearDefaults: { due_on: "starts_on" })
+@basecampWriteSemantics(mode: "replace", explicitClears: ["description", "assignee_ids", "completion_subscriber_ids", "due_on", "starts_on"], explicitClearDefaults: { due_on: "starts_on" })
 @http(method: "PUT", uri: "/{accountId}/todos/{todoId}")
 operation ReplaceTodo {
   input: ReplaceTodoInput
@@ -1831,11 +1828,10 @@ structure ReplaceTodoInput {
   /// a schedule that can't repeat at least twice, the to-do is saved without
   /// repeating and the response carries no repetition_schedule.
   ///
-  /// The one member a replace keeps when omitted (BC3 #14824): a PUT that
-  /// leaves it out keeps the current schedule, which then repeats from the
-  /// dates the PUT leaves and stops if it leaves neither. Sending it decides
-  /// the schedule, and a schedule whose frequency is "" stops the to-do
-  /// repeating.
+  /// A PUT that leaves it out keeps the current schedule (BC3 #14824), which
+  /// then repeats from the dates the to-do keeps and stops if it keeps
+  /// neither. Sending it decides the schedule, and a schedule whose frequency
+  /// is "" stops the to-do repeating.
   repetition_schedule_attributes: TodoRepetitionScheduleAttributes
 }
 
@@ -2389,22 +2385,18 @@ structure CreateTodolistOutput {
 /// Replace a todolist (or todolist group) with a new complete representation.
 /// The endpoint is polymorphic - it addresses a to-do list or a group, and answers
 /// with the same flat Todolist shape either way.
-/// The request body is the recordable's full writable state: TodolistsController#update
-/// builds a brand-new Todolist from the permitted params and swaps it in, so any
-/// writable field omitted from the request is cleared server-side (a request that
-/// omits description erases the description). name is required - it is
-/// presence-validated on the model, so a request without it is rejected.
-/// track_todolist is the one exception: it is an instruction about the hill
-/// chart rather than part of the list, so omitting it changes nothing.
-/// To set some fields while preserving the rest, use the SDK's merge-safe
-/// update or edit methods, which GET the current list and PUT the full
-/// representation back. Those read-modify-write helpers are not atomic:
-/// a concurrent write between the GET and PUT is overwritten (last write
-/// wins for the whole representation; the window is one round-trip).
+/// Basecamp keeps every field a list update leaves out (bc3#15113): an omitted
+/// field is unchanged, and "" clears it. The SDK's replace sends an unset
+/// description as "" (explicitClears), so it still replaces the list's writable
+/// state. name is required on replace.
+/// track_todolist is an instruction about the hill chart rather than part of
+/// the list: omitting it changes nothing. Basecamp needs one of the list's own
+/// fields beside it, so a body carrying track_todolist alone is a 400.
+/// The SDK's update sends only the fields its caller set, in this one PUT.
 @idempotent
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @basecampIdempotent(natural: true)
-@basecampWriteSemantics(mode: "replace", clearsOmitted: true, preservedOnOmission: ["track_todolist"], explicitClears: ["description"])
+@basecampWriteSemantics(mode: "replace", explicitClears: ["description"])
 @http(method: "PUT", uri: "/{accountId}/todolists/{id}")
 operation UpdateTodolistOrGroup {
   input: UpdateTodolistOrGroupInput
@@ -2421,11 +2413,11 @@ structure UpdateTodolistOrGroupInput {
   @httpLabel
   id: Long
 
-  /// Name (required for a to-do list and for a group alike) - presence-validated server-side, so omitting it is a 422, not a preserve
+  /// Name - presence-validated server-side, so an empty one is a 422. Required on replace; an update that omits it keeps the name
   @required
   name: TodolistName
 
-  /// Description (rich text HTML) - writable for a todolist group as well as a todolist, and omitting it clears it either way
+  /// Description (rich text HTML) - writable for a todolist group as well as a todolist. "" clears it. Basecamp keeps it when a body omits it, which the SDK's update does when it is unset; the SDK's replace sends "" for an unset one, clearing it
   description: TodolistDescription
 
   /// true plots the list on the project's hill chart, false takes it off, and
@@ -2582,8 +2574,8 @@ structure CreateTodolistGroupOutput {
 ///
 /// Sending only `color` leaves the name and description alone. Sending `name` too
 /// erases the group's description, which this route can't carry. To rename a group
-/// and keep its description, use the merge-safe update of the to-do lists service,
-/// which takes a group's ID and never touches its color.
+/// and keep its description, use the update of the to-do lists service, which
+/// takes a group's ID and never touches its color.
 @idempotent
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @basecampIdempotent(natural: true)
@@ -3969,31 +3961,20 @@ structure CreateDocumentOutput {
 }
 
 /// Replace a document with a new complete representation.
-/// The request body is the document's full writable state: any writable field
-/// omitted from the request is cleared server-side. Omitting content clears it;
-/// omitting title clears it too, and the document then reads back as
-/// "Untitled" (Document#title falls back when blank).
-/// Neither field is required. BC3 builds a brand-new Document from the
-/// permitted params and swaps the recordable wholesale, and neither attribute
-/// carries a presence validation — so an omission is a 200 that clears, not a
-/// 422. What BC3 does require is the wrapping document object, which Rails
-/// synthesizes from a flat body, so a request naming neither field is a 400.
-/// Publishing a draft (status: "active") is not modeled: the SDK sends only
-/// title and content, and BC3 rejects a status-only update for the same
-/// reason it 400s an empty body.
-/// Subscribers are the one exception to omission-clears. A drafted document
-/// keeps its current subscribers when the request addresses neither
-/// subscriptions nor notify, so a full-representation PUT that mentions
-/// neither is safe on a draft.
-/// To set some fields while preserving the rest, use the SDK's merge-safe
-/// update or edit methods, which GET the current document and PUT the full
-/// representation back. Those read-modify-write helpers are not atomic:
-/// a concurrent write between the GET and PUT is overwritten (last write
-/// wins for the whole representation; the window is one round-trip).
+/// Basecamp keeps every field a document update leaves out (bc3#15113): an
+/// omitted field is unchanged, and "" clears it (a blank title reads back as
+/// "Untitled", since Document#title falls back when blank). The SDK's replace
+/// sends an unset title or content as "" (explicitClears), so it still replaces
+/// the document's writable state. Neither field is required; a request that
+/// sets neither is sent as it is.
+/// The SDK's update sends only the fields its caller set, in this one PUT.
+/// Publishing a draft (status: "active") is not modeled.
+/// A drafted document keeps its current subscribers when the request addresses
+/// neither subscriptions nor notify.
 @idempotent
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @basecampIdempotent(natural: true)
-@basecampWriteSemantics(mode: "replace", clearsOmitted: true, explicitClears: ["title", "content"])
+@basecampWriteSemantics(mode: "replace", explicitClears: ["title", "content"])
 @http(method: "PUT", uri: "/{accountId}/documents/{documentId}")
 operation ReplaceDocument {
   input: ReplaceDocumentInput
@@ -4329,25 +4310,22 @@ structure CreateCloudFileOutput {
   cloud_file: CloudFile
 }
 
-/// Replace a cloud file with a new complete representation.
-/// BC3 builds a brand-new CloudFile from the permitted params and swaps the
-/// recordable wholesale, so the request body is the full writable state:
-/// omitting `title` clears it (and the cloud file then reads back as
-/// "Untitled"), and omitting `description` clears it. `url` and `service` carry
-/// presence/format validations, so they are required here rather than
-/// clearable — a request without them is a 422, not a silent wipe.
-/// The SDK sends an unset `title` or `description` as "" (explicitClears),
-/// so the replace still clears it on a server that keeps what a body omits.
+/// Update a cloud file.
+/// Basecamp keeps every field the request leaves out (bc3#15113): an omitted
+/// `title` or `description` is unchanged, and "" clears it (a cloud file with
+/// a blank title reads back as "Untitled"). A body naming none of the file's
+/// own fields is refused with a 400, since an update also publishes,
+/// untrashes and unarchives the file.
+/// `url` and `service` are required by this operation.
 /// Updating a drafted cloud file also publishes it.
-/// Subscribers are the exception to omission-clears: a drafted cloud file keeps
-/// its current subscribers when the request addresses neither `subscriptions`
-/// nor `notify`. The creator is always on the list.
+/// A drafted cloud file keeps its current subscribers when the request
+/// addresses neither `subscriptions` nor `notify`. The creator is always on
+/// the list.
 /// The legacy bucket-scoped path PUT /buckets/{bucketId}/cloud_files/{id}.json
 /// is also accepted by BC3; this flat spelling is the documented one.
 @idempotent
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @basecampIdempotent(natural: true)
-@basecampWriteSemantics(mode: "replace", clearsOmitted: true, explicitClears: ["title", "description"])
 @http(method: "PUT", uri: "/{accountId}/cloud_files/{cloudFileId}")
 operation UpdateCloudFile {
   input: UpdateCloudFileInput
@@ -4463,25 +4441,20 @@ structure CreateGoogleDocumentOutput {
   google_document: GoogleDocument
 }
 
-/// Replace a Google document with a new complete representation.
-/// BC3 builds a brand-new GoogleDocument from the permitted params and swaps
-/// the recordable wholesale, so the request body is the full writable state:
-/// omitting `title` clears it (and the document then reads back as "Untitled"),
-/// and omitting `description` clears it. `url` and `document_type` are required
-/// here — `document_type` because an absent or unrecognized value is a 422, and
-/// `url` because it carries a presence validation.
-/// The SDK sends an unset `title` or `description` as "" (explicitClears),
-/// so the replace still clears it on a server that keeps what a body omits.
-/// Subscribers are the exception to omission-clears: a drafted document keeps
-/// its current subscribers when the request addresses neither `subscriptions`
-/// nor `notify`. The creator is always on the list.
+/// Update a Google document.
+/// Basecamp keeps every field the request leaves out (bc3#15113): an omitted
+/// `title` or `description` is unchanged, and "" clears it (a blank title
+/// reads back as "Untitled"). `url` and `document_type` are required by this
+/// operation; an unrecognized `document_type` is a 422.
+/// A drafted document keeps its current subscribers when the request
+/// addresses neither `subscriptions` nor `notify`. The creator is always on
+/// the list.
 /// The legacy bucket-scoped path
 /// PUT /buckets/{bucketId}/google_documents/{id}.json is also accepted by BC3;
 /// this flat spelling is the documented one.
 @idempotent
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @basecampIdempotent(natural: true)
-@basecampWriteSemantics(mode: "replace", clearsOmitted: true, explicitClears: ["title", "description"])
 @http(method: "PUT", uri: "/{accountId}/google_documents/{googleDocumentId}")
 operation UpdateGoogleDocument {
   input: UpdateGoogleDocumentInput
@@ -5091,44 +5064,30 @@ structure CreateScheduleEntryOutput {
 }
 
 /// Replace a schedule entry with a new complete representation.
-/// The request body is the entry's full writable state: a writable field
-/// omitted from the request is cleared server-side, because BC3 builds a
-/// brand-new Schedule::Entry from the permitted params and swaps the recordable
-/// wholesale.
-/// Three writable fields are carved out of that swap and preserved when the
-/// request does not address them — participant_ids, url and highlighted, as
-/// declared by preservedOnOmission. Each is a field a caller could not safely
-/// resend from a read-back, which is why the guard is server-side: the response
-/// carries participants (objects, not ids) and join_url (the entry's own url
-/// key is its Basecamp API URL, a different value under a colliding name).
-/// Addressing one applies it normally, so participant_ids: [] clears the
-/// participants, url: "" clears the join link and highlighted: false removes
-/// the highlight.
-/// starts_at and ends_at are required: Schedule::Entry validates their presence
-/// and Recording validates the associated recordable on update, so omitting
-/// either is a 422 rather than a clear. summary carries no validation — omit it
-/// and the entry reads back as "Untitled" (Schedule::Entry#summary falls back
-/// when blank).
+/// Basecamp keeps every field an entry update leaves out (bc3#15113): an
+/// omitted field is unchanged, and "", [] or false clears it. The SDK's replace
+/// sends an unset summary or description as "" and an unset all_day as false
+/// (explicitClears), so it still replaces those; participant_ids, url and
+/// highlighted stay off the wire unless set, and are then kept, as they always
+/// were. starts_at and ends_at are required on replace. A change that moves the
+/// window so that it ends before it starts is a 422.
+/// On write, url is the entry's join link; on read the entry's url is its own
+/// Basecamp API URL, and the join link is join_url. Participants read back as
+/// people, not ids.
+/// The SDK's updateEntry sends only the fields its caller set, in this one PUT.
 /// Recurring entries are unreachable here. ensure_non_recurring_event redirects
 /// both show and update to the entry's occurrence, so this operation serves
 /// non-recurring entries only; read a recurring entry through
 /// GetScheduleEntryOccurrence.
 /// time_zone_name, recurs_until and recurrence_schedule are not modeled. The
 /// last two are nil on a non-recurring entry, the only kind this route
-/// serves, and BC3 keeps a stored time_zone_name when the request omits it
-/// (`Schedules::EntriesController::PRESERVED_ON_OMISSION`).
-/// Subscribers follow the same carve-out logic one level up. A drafted entry
-/// keeps its current subscribers when the request addresses neither
-/// subscriptions, notify, nor the participant parameters.
-/// To set some fields while preserving the rest, use the SDK's merge-safe
-/// update or edit methods, which GET the current entry and PUT the full
-/// representation back. Those read-modify-write helpers are not atomic:
-/// a concurrent write between the GET and PUT is overwritten (last write
-/// wins for the whole representation; the window is one round-trip).
+/// serves, and BC3 keeps a stored time_zone_name when the request omits it.
+/// A drafted entry keeps its current subscribers when the request addresses
+/// neither subscriptions, notify, nor the participant parameters.
 @idempotent
 @basecampRetry(maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503])
 @basecampIdempotent(natural: true)
-@basecampWriteSemantics(mode: "replace", clearsOmitted: true, preservedOnOmission: ["participant_ids", "url", "highlighted"], explicitClears: ["summary", "description", "all_day"])
+@basecampWriteSemantics(mode: "replace", explicitClears: ["summary", "description", "all_day"])
 @http(method: "PUT", uri: "/{accountId}/schedule_entries/{entryId}")
 operation ReplaceScheduleEntry {
   input: ReplaceScheduleEntryInput
@@ -5170,11 +5129,9 @@ structure ReplaceScheduleEntryInput {
   participant_ids: PersonIdList
   /// Whether the entry occupies whole days rather than a time range.
   ///
-  /// Not carved out, and the carve-out list is what makes that dangerous to
-  /// forget: `schedule_entries.all_day` is NOT NULL with a `false` default, so
-  /// omitting this member on a replace resets it — silently converting an
-  /// all-day entry into a midnight-to-midnight timed one. The SDK's merge-safe
-  /// update and edit resend it from the read-back for exactly this reason.
+  /// Omitting it keeps it. `schedule_entries.all_day` is NOT NULL with a
+  /// `false` default, and the SDK's replace sends an unset one as false, which
+  /// turns an all-day entry into a midnight-to-midnight timed one.
   ///
   /// Sending an explicit null is worse than omitting it: the column rejects
   /// NULL, so BC3 raises rather than falling back to the default. The same is

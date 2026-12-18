@@ -157,6 +157,23 @@ impl<'a> WidgetsService<'a> {
         self.client.send(operation).await
     }
 
+    /// [`Self::replace_widget`] without its explicit clears: sends exactly the members `body`
+    /// sets, under `ReplaceWidget`'s hooks, retry policy and error mapping. Crate-private: the
+    /// hand-written composites send through it only what their caller set (SPEC §18).
+    #[allow(dead_code)]
+    pub(crate) async fn replace_widget_partial<B: serde::Serialize + ?Sized>(
+        &self,
+        bucket_id: i64,
+        widget_id: i64,
+        body: &B,
+    ) -> Result<CreateWidgetResponseContent, Error> {
+        let mut operation = self
+            .client
+            .operation(&routes::REPLACE_WIDGET, &[&bucket_id, &widget_id]);
+        operation.json(body)?;
+        self.client.send(operation).await
+    }
+
     /// `DELETE /buckets/{bucketId}/widgets/{widgetId}` — idempotent; retries up to 3 attempt(s) on 429, 503.
     pub async fn trash_widget(&self, bucket_id: i64, widget_id: i64) -> Result<(), Error> {
         let operation = self

@@ -155,7 +155,7 @@ describe("GoogleDocumentsService", () => {
   });
 
   describe("updateGoogleDocument", () => {
-    it("puts to the flat, unscoped path with the full representation", async () => {
+    it("puts to the flat, unscoped path, sending only the members set", async () => {
       let received: Record<string, unknown> | undefined;
       server.use(
         http.put(`${BASE_URL}/google_documents/2002.json`, async ({ request }) => {
@@ -171,7 +171,12 @@ describe("GoogleDocumentsService", () => {
       });
 
       expect(result.title).toBe("Roadmap (revised)");
-      expect(received).toMatchObject({ document_type: "doc" });
+      // An unset description stays off the wire: Basecamp keeps it (bc3#15113).
+      expect(received).toEqual({
+        url: "https://docs.google.com/document/d/abcd1234/edit",
+        document_type: "doc",
+        title: "Roadmap (revised)",
+      });
     });
 
     it("throws not_found for a 404 response", async () => {

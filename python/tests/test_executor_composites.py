@@ -82,13 +82,14 @@ class AsyncRecorder(Recorder):
 
 OPTIONS = RequestOptions(headers={"Cache-Control": "max-age=600", "X-Composite": "yes"}, values={"tag": "c"})
 
-#: The merge-safe composites (SPEC section 18 rule 7): the read before their
-#: write revalidates. cards.update makes no read.
-MERGE_SAFE = {"todos", "todolists", "documents", "schedules"}
+#: The composites that read before they write (SPEC section 18 rule 7): the read
+#: revalidates. The edits, and update_entry, which reads only to refuse a
+#: recurring entry. The other updates are one write and make no read.
+READ_FIRST = {"todos.edit", "todolists.edit", "documents.edit", "schedules.edit_entry", "schedules.update_entry"}
 
 
 def carries_the_callers_options(request, *, revalidated=False):
-    """The caller's values and headers reach the request; a merge read's Cache-Control is no-cache."""
+    """The caller's values and headers reach the request; an edit's read is sent with Cache-Control: no-cache."""
     assert request.request_options.values is OPTIONS.values or request.request_options is OPTIONS, request.url
     assert request.headers["X-Composite"] == "yes", request.url
     expected = "no-cache" if revalidated else "max-age=600"
@@ -107,11 +108,11 @@ def _edit(cm, attr, value):
 
 
 CALLS = {
-    "todos.update": (lambda a: a.todos.update(todo_id=1, content="x", request_options=OPTIONS), 2),
+    "todos.update": (lambda a: a.todos.update(todo_id=1, content="x", request_options=OPTIONS), 1),
     "todos.edit": (lambda a: _edit(a.todos.edit(todo_id=1, request_options=OPTIONS), "content", "x"), 2),
-    "todolists.update": (lambda a: a.todolists.update(id=2, name="x", request_options=OPTIONS), 2),
+    "todolists.update": (lambda a: a.todolists.update(id=2, name="x", request_options=OPTIONS), 1),
     "todolists.edit": (lambda a: _edit(a.todolists.edit(id=2, request_options=OPTIONS), "name", "x"), 2),
-    "documents.update": (lambda a: a.documents.update(document_id=3, title="x", request_options=OPTIONS), 2),
+    "documents.update": (lambda a: a.documents.update(document_id=3, title="x", request_options=OPTIONS), 1),
     "documents.edit": (lambda a: _edit(a.documents.edit(document_id=3, request_options=OPTIONS), "title", "x"), 2),
     "schedules.update_entry": (
         lambda a: a.schedules.update_entry(entry_id=4, summary="x", request_options=OPTIONS),
@@ -152,13 +153,16 @@ def test_every_constituent_request_carries_the_callers_options(name):
     call, expected = CALLS[name]
     requests = run(Recorder(), call)
     assert len(requests) >= expected, [r.url for r in requests]
-    merge = name.split(".")[0] in MERGE_SAFE
+    read_first = name in READ_FIRST
     for index, request in enumerate(requests):
-        carries_the_callers_options(request, revalidated=merge and index == 0)
-    if merge:
+        carries_the_callers_options(request, revalidated=read_first and index == 0)
+    if read_first:
         assert [r.method for r in requests] == ["GET", "PUT"]
         assert requests[0].headers["Cache-Control"] == "no-cache"
         assert requests[1].request_options is OPTIONS
+    elif name.endswith(("update", "update_entry")):
+        assert [r.method for r in requests] == ["PUT"]
+        assert requests[0].request_options is OPTIONS
 
 
 def test_the_chat_line_search_reaches_the_dock_and_the_listing():
@@ -323,7 +327,8 @@ async def test_async_composites_carry_the_callers_options():
     async with account.documents.edit(document_id=3, request_options=OPTIONS) as d:
         d.title = "x"
     await account.schedules.update_entry(entry_id=4, summary="x", request_options=OPTIONS)
-    await account.todolists.update(id=2, name="x", request_options=OPTIONS)
+    async with account.todolists.edit(id=2, request_options=OPTIONS) as tl:
+        tl.name = "x"
     await account.cards.update(card_id=5, title="x", request_options=OPTIONS)
     await account.comments.create_with_mentions(recording_id=9, content="hi", mentions=[8], request_options=OPTIONS)
     await account.recordings.summarize(
@@ -331,10 +336,11 @@ async def test_async_composites_carry_the_callers_options():
     )
     await account.uploads.download(upload_id=11, request_options=OPTIONS)
     governed = [r for r in ex.requests if r.operation_id != "DownloadURL"]
-    assert len(governed) >= 15
-    # todos, documents, schedules and todolists each make one merge read first.
-    merge_reads = {0, 2, 4, 6}
-    assert all(carries_the_callers_options(r, revalidated=i in merge_reads) for i, r in enumerate(governed))
+    assert len(governed) >= 14
+    # The two edits and update_entry each read first; the other update reads nothing.
+    assert [r.method for r in governed[:7]] == ["PUT", "GET", "PUT", "GET", "PUT", "GET", "PUT"]
+    edit_reads = {1, 3, 5}
+    assert all(carries_the_callers_options(r, revalidated=i in edit_reads) for i, r in enumerate(governed))
 
 
 class CachingExecutor:
@@ -363,7 +369,7 @@ def _todo_response(**fields):
     )
 
 
-def test_a_merge_read_bypasses_an_app_cache_and_writes_back_nothing_stale():
+def test_an_edit_read_bypasses_an_app_cache_and_update_reads_nothing():
     url = "https://3.basecampapi.com/999/todos/1.json"
     stale = _todo_response(description="stale description")
 
@@ -379,11 +385,15 @@ def test_a_merge_read_bypasses_an_app_cache_and_writes_back_nothing_stale():
     assert cached["description"] == "stale description"
     assert ex.reached_origin == []
 
-    account.todos.update(todo_id=1, content="new", request_options=OPTIONS)
+    with account.todos.edit(todo_id=1, request_options=OPTIONS) as todo:
+        assert todo.description == "fresh description"
+        todo.content = "new"
     assert [r.method for r in ex.reached_origin] == ["GET", "PUT"]
-    written = json.loads(ex.reached_origin[1].body.read())
-    assert written["description"] == "fresh description"
-    assert written["content"] == "new"
+    assert json.loads(ex.reached_origin[1].body.read()) == {"content": "new"}
+
+    account.todos.update(todo_id=1, content="newer", request_options=OPTIONS)
+    assert [r.method for r in ex.reached_origin] == ["GET", "PUT", "PUT"]
+    assert json.loads(ex.reached_origin[2].body.read()) == {"content": "newer"}
 
 
 def test_a_read_only_composite_keeps_the_callers_cache_policy():

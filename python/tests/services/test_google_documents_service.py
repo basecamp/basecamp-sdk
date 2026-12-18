@@ -10,6 +10,8 @@ spelling fails here the same way it would 404 in production.
 
 from __future__ import annotations
 
+import json
+
 import httpx
 import pytest
 import respx
@@ -110,7 +112,12 @@ class TestGoogleDocuments:
         )
 
         assert result["title"] == "Roadmap (revised)"
-        assert "document_type" in route.calls.last.request.content.decode()
+        # Exactly the fields given: an unset description is left out, not cleared.
+        assert json.loads(route.calls.last.request.content) == {
+            "url": "https://docs.google.com/document/d/abcd1234/edit",
+            "document_type": "doc",
+            "title": "Roadmap (revised)",
+        }
 
     @respx.mock
     def test_update_raises_not_found(self):

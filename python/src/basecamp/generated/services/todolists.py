@@ -49,25 +49,23 @@ class TodolistsService(BaseService):
         """Replace a todolist (or todolist group) with a new complete representation.
         The endpoint is polymorphic - it addresses a to-do list or a group, and answers
         with the same flat Todolist shape either way.
-        The request body is the recordable's full writable state: TodolistsController#update
-        builds a brand-new Todolist from the permitted params and swaps it in, so any
-        writable field omitted from the request is cleared server-side (a request that
-        omits description erases the description). name is required - it is
-        presence-validated on the model, so a request without it is rejected.
-        track_todolist is the one exception: it is an instruction about the hill
-        chart rather than part of the list, so omitting it changes nothing.
-        To set some fields while preserving the rest, use the SDK's merge-safe
-        update or edit methods, which GET the current list and PUT the full
-        representation back. Those read-modify-write helpers are not atomic:
-        a concurrent write between the GET and PUT is overwritten (last write
-        wins for the whole representation; the window is one round-trip).
+        Basecamp keeps every field a list update leaves out (bc3#15113): an omitted
+        field is unchanged, and "" clears it. The SDK's replace sends an unset
+        description as "" (explicitClears), so it still replaces the list's writable
+        state. name is required on replace.
+        track_todolist is an instruction about the hill chart rather than part of
+        the list: omitting it changes nothing. Basecamp needs one of the list's own
+        fields beside it, so a body carrying track_todolist alone is a 400.
+        The SDK's update sends only the fields its caller set, in this one PUT.
 
         Args:
             id: The id.
-            name: Name (required for a to-do list and for a group alike) - presence-validated
-                server-side, so omitting it is a 422, not a preserve
+            name: Name - presence-validated server-side, so an empty one is a 422. Required on
+                replace; an update that omits it keeps the name
             description: Description (rich text HTML) - writable for a todolist group as well as a
-                todolist, and omitting it clears it either way
+                todolist. "" clears it. Basecamp keeps it when a body omits it, which the SDK's
+                update does when it is unset; the SDK's replace sends "" for an unset one, clearing
+                it
             track_todolist: true plots the list on the project's hill chart, false takes it off, and
                 omitting it leaves the list as it is. Write-only: no response says whether a list is
                 tracked. Ignored for a group, and where there is no hill chart or one the caller
@@ -76,6 +74,30 @@ class TodolistsService(BaseService):
         any_member_set = any(v is not None for v in (name, description, track_todolist))
         if any_member_set and description is None:
             description = ""
+        return self._replace_partial(
+            id=id,
+            name=name,
+            description=description,
+            track_todolist=track_todolist,
+            request_options=request_options,
+        )
+
+    def _replace_partial(
+        self,
+        *,
+        id: int,
+        name: str | None = None,
+        description: str | None = None,
+        track_todolist: bool | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> dict[str, Any]:
+        """Send exactly the members given, as replace does after its clears.
+
+        Not public API. No member is filled with a clear and none is required, so
+        an unset member stays off the wire and Basecamp keeps it (bc3#15113). The
+        SDK's update and edit composites send their one PUT through this. Reports
+        the same hook identity and operation as replace.
+        """
         return self._request(
             OperationInfo(service="todolists", operation="replace", is_mutation=True, resource_id=id),
             "PUT",
@@ -277,25 +299,23 @@ class AsyncTodolistsService(AsyncBaseService):
         """Replace a todolist (or todolist group) with a new complete representation.
         The endpoint is polymorphic - it addresses a to-do list or a group, and answers
         with the same flat Todolist shape either way.
-        The request body is the recordable's full writable state: TodolistsController#update
-        builds a brand-new Todolist from the permitted params and swaps it in, so any
-        writable field omitted from the request is cleared server-side (a request that
-        omits description erases the description). name is required - it is
-        presence-validated on the model, so a request without it is rejected.
-        track_todolist is the one exception: it is an instruction about the hill
-        chart rather than part of the list, so omitting it changes nothing.
-        To set some fields while preserving the rest, use the SDK's merge-safe
-        update or edit methods, which GET the current list and PUT the full
-        representation back. Those read-modify-write helpers are not atomic:
-        a concurrent write between the GET and PUT is overwritten (last write
-        wins for the whole representation; the window is one round-trip).
+        Basecamp keeps every field a list update leaves out (bc3#15113): an omitted
+        field is unchanged, and "" clears it. The SDK's replace sends an unset
+        description as "" (explicitClears), so it still replaces the list's writable
+        state. name is required on replace.
+        track_todolist is an instruction about the hill chart rather than part of
+        the list: omitting it changes nothing. Basecamp needs one of the list's own
+        fields beside it, so a body carrying track_todolist alone is a 400.
+        The SDK's update sends only the fields its caller set, in this one PUT.
 
         Args:
             id: The id.
-            name: Name (required for a to-do list and for a group alike) - presence-validated
-                server-side, so omitting it is a 422, not a preserve
+            name: Name - presence-validated server-side, so an empty one is a 422. Required on
+                replace; an update that omits it keeps the name
             description: Description (rich text HTML) - writable for a todolist group as well as a
-                todolist, and omitting it clears it either way
+                todolist. "" clears it. Basecamp keeps it when a body omits it, which the SDK's
+                update does when it is unset; the SDK's replace sends "" for an unset one, clearing
+                it
             track_todolist: true plots the list on the project's hill chart, false takes it off, and
                 omitting it leaves the list as it is. Write-only: no response says whether a list is
                 tracked. Ignored for a group, and where there is no hill chart or one the caller
@@ -304,6 +324,30 @@ class AsyncTodolistsService(AsyncBaseService):
         any_member_set = any(v is not None for v in (name, description, track_todolist))
         if any_member_set and description is None:
             description = ""
+        return await self._replace_partial(
+            id=id,
+            name=name,
+            description=description,
+            track_todolist=track_todolist,
+            request_options=request_options,
+        )
+
+    async def _replace_partial(
+        self,
+        *,
+        id: int,
+        name: str | None = None,
+        description: str | None = None,
+        track_todolist: bool | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> dict[str, Any]:
+        """Send exactly the members given, as replace does after its clears.
+
+        Not public API. No member is filled with a clear and none is required, so
+        an unset member stays off the wire and Basecamp keeps it (bc3#15113). The
+        SDK's update and edit composites send their one PUT through this. Reports
+        the same hook identity and operation as replace.
+        """
         return await self._request(
             OperationInfo(service="todolists", operation="replace", is_mutation=True, resource_id=id),
             "PUT",

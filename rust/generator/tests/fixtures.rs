@@ -996,7 +996,7 @@ fn an_explicit_clear_with_no_spellable_clear_fails_generation() {
 }
 
 #[test]
-fn an_explicit_clear_on_a_required_member_or_a_carve_out_fails_generation() {
+fn an_explicit_clear_on_a_required_member_fails_generation() {
     let stderr = refusal(with_explicit_clears(
         serde_json::json!(["name"]),
         serde_json::json!({}),
@@ -1005,14 +1005,40 @@ fn an_explicit_clear_on_a_required_member_or_a_carve_out_fails_generation() {
         stderr.contains("explicit clear field \"name\" is required"),
         "{stderr}"
     );
-    let stderr = refusal(with_explicit_clears(
-        serde_json::json!(["color"]),
-        serde_json::json!({}),
-    ));
+}
+
+// The method with explicit clears has a crate-private partial sibling, under the same
+// route, that sends its generic body as it is: no fill, no default, no required member.
+// The golden output pins the whole method; these pin what it must never become.
+#[test]
+fn an_operation_with_explicit_clears_has_a_crate_private_partial_sibling() {
+    let rendered = acceptance(|_, _| {}, "services/widgets.rs");
+    let start = rendered
+        .find("async fn replace_widget_partial")
+        .expect("a partial sibling");
+    let sibling = &rendered[start..rendered[start..].find("\n    }\n").unwrap() + start];
+    let head = &rendered[..start];
     assert!(
-        stderr.contains("explicit clear field \"color\" is preserved on omission"),
-        "{stderr}"
+        head.ends_with("pub(crate) "),
+        "crate-private, never public: {sibling}"
     );
+    assert!(
+        sibling.contains("<B: serde::Serialize + ?Sized>"),
+        "{sibling}"
+    );
+    assert!(sibling.contains("body: &B"), "{sibling}");
+    assert!(
+        sibling.contains("operation(&routes::REPLACE_WIDGET,"),
+        "the replace's own route: {sibling}"
+    );
+    assert!(sibling.contains("operation.json(body)?;"), "{sibling}");
+    assert!(!sibling.contains("json_with_clears"), "{sibling}");
+    // The public replace keeps its fill.
+    let public = &rendered[rendered.find("pub async fn replace_widget(").unwrap()
+        ..rendered
+            .find("pub async fn replace_widget_by_link(")
+            .unwrap()];
+    assert!(public.contains("json_with_clears"), "{public}");
 }
 
 #[test]
@@ -1051,4 +1077,5 @@ fn an_operation_without_explicit_clears_sends_its_body_as_it_is() {
         !rendered.contains("use crate::operation::Clear"),
         "{rendered}"
     );
+    assert!(!rendered.contains("_partial"), "{rendered}");
 }

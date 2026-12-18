@@ -854,7 +854,7 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
                 )
                 .await,
         ),
-        // --- SPEC section 18 composites (hand-written, over generated get + replace) -----
+        // --- SPEC section 18 composites (hand-written, over the generated replace) -------
         "UpdateTodo" => {
             let request = UpdateTodoRequest {
                 content: optional_string_param(body, "content"),
@@ -917,6 +917,19 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
                         if let Some(schedule) = repetition_schedule_attributes {
                             fields.repetition_schedule_attributes = Some(schedule);
                         }
+                        Ok(())
+                    })
+                    .await,
+            )
+        }
+        "EditTodoInPlace" => {
+            // Appends each fixture id to the seeded assignee list in place, never assigning it.
+            let appended = optional_int64_list_param(body, "assignee_ids").unwrap_or_default();
+            unit(
+                account
+                    .todos()
+                    .edit(id("todoId"), |fields| {
+                        fields.assignee_ids.extend(appended);
                         Ok(())
                     })
                     .await,
@@ -997,8 +1010,9 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
             )
         }
         "EditScheduleEntry" => {
-            // The carve-outs go through setters because assignment, not value, is what
-            // marks them addressed: assigning exactly what the GET returned still sends them.
+            // participant_ids, url, highlighted and notify go through setters because
+            // assignment, not value, is what sends them: assigning exactly what the GET
+            // returned still sends them.
             let summary = optional_string_param(body, "summary");
             let description = optional_string_param(body, "description");
             let all_day = optional_bool_param(body, "all_day");
@@ -1124,7 +1138,7 @@ async fn dispatch(account: &AccountClient, case: &TestCase) -> Result<Outcome, E
 
         // --- documents / schedules / cards ---------------------------------------------
         "UpdateCloudFile" => {
-            // Full replace: an unset title or description goes out as "".
+            // An unset title or description stays off the wire, and Basecamp keeps it.
             let mut request = UpdateCloudFileRequestContent::new(
                 string_param(body, "url"),
                 string_param(body, "service"),
@@ -2019,7 +2033,7 @@ fn date_param(params: &Params, key: &str) -> Result<Option<Date>, Error> {
         .transpose()
 }
 
-/// A date the fixture carries for a merge-safe composite or an `x-basecamp-clearable`
+/// A date the fixture carries for an update or edit composite or an `x-basecamp-clearable`
 /// request member: `""` is the clear, anything else a date the request sets.
 fn date_change_param(params: &Params, key: &str) -> Result<Option<DateChange>, Error> {
     optional_string_param(params, key)

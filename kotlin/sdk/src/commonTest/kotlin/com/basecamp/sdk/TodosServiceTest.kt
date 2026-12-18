@@ -229,7 +229,7 @@ class TodosServiceTest {
         client.close()
     }
 
-    // -- Merge-safe update / edit / replace --
+    // -- update / edit / replace --
 
     private fun fullTodoJson(id: Long = 42) = todoJson(
         id, "Buy milk",
@@ -261,8 +261,10 @@ class TodosServiceTest {
         )
     }
 
+    private fun ids(body: JsonObject, key: String) = body[key]?.jsonArray?.map { it.jsonPrimitive.content.toLong() }
+
     @Test
-    fun updateMergesUnsetFields() = runTest {
+    fun updateIsOnePutOfTheSetFieldsAlone() = runTest {
         val capture = WriteCapture()
         val client = captureClient(capture)
 
@@ -270,48 +272,66 @@ class TodosServiceTest {
             .update(42, UpdateTodoBody(content = "Updated task"))
 
         assertEquals(42L, todo.id)
-        assertEquals(listOf("GET", "PUT"), capture.methods)
-        val body = capture.putBody!!
-        assertEquals("Updated task", body["content"]?.jsonPrimitive?.content)
-        assertEquals("<p>From the store</p>", body["description"]?.jsonPrimitive?.content)
-        assertEquals("2024-03-01", body["due_on"]?.jsonPrimitive?.content)
-        assertEquals("2024-02-01", body["starts_on"]?.jsonPrimitive?.content)
-        assertEquals(listOf(100L), body["assignee_ids"]?.jsonArray?.map { it.jsonPrimitive.content.toLong() })
-        assertEquals(listOf(555L), body["completion_subscriber_ids"]?.jsonArray?.map { it.jsonPrimitive.content.toLong() })
-        assertTrue("notify" !in body, "notify must be omitted unless true")
+        assertEquals(listOf("PUT"), capture.methods)
+        assertEquals(JsonObject(mapOf("content" to JsonPrimitive("Updated task"))), capture.putBody)
 
         client.close()
     }
 
     @Test
-    fun updateExplicitEmptyListClears() = runTest {
+    fun updateSendsExplicitEmptiesAsClears() = runTest {
         val capture = WriteCapture()
         val client = captureClient(capture)
 
-        client.forAccount("12345").todos.update(42, UpdateTodoBody(assigneeIds = emptyList()))
+        client.forAccount("12345").todos.update(
+            42,
+            UpdateTodoBody(description = "", assigneeIds = emptyList(), dueOn = ""),
+        )
 
-        val body = capture.putBody!!
-        assertEquals(0, body["assignee_ids"]?.jsonArray?.size)
-        assertEquals(1, body["completion_subscriber_ids"]?.jsonArray?.size)
-        assertEquals("Buy milk", body["content"]?.jsonPrimitive?.content)
+        assertEquals(
+            JsonObject(
+                mapOf(
+                    "description" to JsonPrimitive(""),
+                    "assignee_ids" to JsonArray(emptyList()),
+                    "due_on" to JsonPrimitive(""),
+                ),
+            ),
+            capture.putBody,
+        )
 
         client.close()
     }
 
     @Test
-    fun updateNotifyOnlyWhenTrue() = runTest {
+    fun updateSendsNotifyOnlyWhenTrue() = runTest {
+        val capture = WriteCapture()
+        val client = captureClient(capture)
+        val todos = client.forAccount("12345").todos
+
+        todos.update(42, UpdateTodoBody(content = "ping", notify = true))
+        assertEquals(JsonPrimitive(true), capture.putBody!!["notify"])
+
+        todos.update(42, UpdateTodoBody(content = "ping", notify = false))
+        assertTrue("notify" !in capture.putBody!!, "notify false is not sent")
+
+        client.close()
+    }
+
+    @Test
+    fun updateThatSetsNothingSendsAnEmptyBody() = runTest {
         val capture = WriteCapture()
         val client = captureClient(capture)
 
-        client.forAccount("12345").todos.update(42, UpdateTodoBody(content = "ping", notify = true))
+        client.forAccount("12345").todos.update(42, UpdateTodoBody())
 
-        assertEquals(true, capture.putBody!!["notify"]?.jsonPrimitive?.content?.toBoolean())
+        assertEquals(listOf("PUT"), capture.methods)
+        assertEquals(JsonObject(emptyMap()), capture.putBody)
 
         client.close()
     }
 
     @Test
-    fun updateHooksObserveGetThenReplace() = runTest {
+    fun updateHooksObserveReplaceAlone() = runTest {
         val operations = mutableListOf<String>()
         val hooks = object : BasecampHooks {
             override fun onOperationStart(info: OperationInfo) {
@@ -332,51 +352,55 @@ class TodosServiceTest {
         }
 
         client.forAccount("12345").todos.update(42, UpdateTodoBody(content = "observed"))
+        client.forAccount("12345").todos.edit(42) { content = "edited" }
 
-        assertEquals(listOf("GetTodo", "ReplaceTodo"), operations)
+        assertEquals(listOf("ReplaceTodo", "GetTodo", "ReplaceTodo"), operations)
 
         client.close()
     }
 
     @Test
-    fun editPutsFullStateBack() = runTest {
+    fun editSeesTheReadAndSendsOnlyWhatItAssigned() = runTest {
         val capture = WriteCapture()
         val client = captureClient(capture)
 
         val todo = client.forAccount("12345").todos.edit(42) {
             assertEquals("Buy milk", content)
+            assertEquals("<p>From the store</p>", description)
+            assertEquals(listOf(100L), assigneeIds)
+            assertEquals(listOf(555L), completionSubscriberIds)
+            assertEquals("2024-03-01", dueOn)
+            assertEquals("2024-02-01", startsOn)
             content = "🚨 $content"
         }
 
         assertEquals(42L, todo.id)
-        val body = capture.putBody!!
-        assertEquals("🚨 Buy milk", body["content"]?.jsonPrimitive?.content)
-        assertEquals("<p>From the store</p>", body["description"]?.jsonPrimitive?.content)
-        assertEquals(1, body["assignee_ids"]?.jsonArray?.size)
+        assertEquals(listOf("GET", "PUT"), capture.methods)
+        assertEquals(JsonObject(mapOf("content" to JsonPrimitive("🚨 Buy milk"))), capture.putBody)
 
         client.close()
     }
 
     @Test
-    fun editClearsDateExplicitly() = runTest {
+    fun editSendsAFieldAssignedTheValueItAlreadyHolds() = runTest {
         val capture = WriteCapture()
         val client = captureClient(capture)
 
         client.forAccount("12345").todos.edit(42) {
-            assertEquals("2024-03-01", dueOn)
-            dueOn = ""
+            description = description
+            assigneeIds = assigneeIds
         }
 
         val body = capture.putBody!!
-        assertEquals(JsonPrimitive(""), body["due_on"], "a cleared date is sent as \"\", not omitted")
-        assertEquals(JsonPrimitive(""), body["starts_on"], "starts_on is cleared with due_on")
-        assertEquals("Buy milk", body["content"]?.jsonPrimitive?.content)
+        assertEquals(setOf("description", "assignee_ids"), body.keys)
+        assertEquals("<p>From the store</p>", body["description"]?.jsonPrimitive?.content)
+        assertEquals(listOf(100L), ids(body, "assignee_ids"))
 
         client.close()
     }
 
     @Test
-    fun editClearsDescriptionAndIdsPresentAndEmpty() = runTest {
+    fun editClearsWhatItAssignsEmpty() = runTest {
         val capture = WriteCapture()
         val client = captureClient(capture)
 
@@ -384,12 +408,58 @@ class TodosServiceTest {
             description = ""
             assigneeIds = emptyList()
             completionSubscriberIds = emptyList()
+            dueOn = ""
         }
 
-        val body = capture.putBody!!
-        assertEquals("", body["description"]?.jsonPrimitive?.content)
-        assertEquals(0, body["assignee_ids"]?.jsonArray?.size)
-        assertEquals(0, body["completion_subscriber_ids"]?.jsonArray?.size)
+        assertEquals(
+            JsonObject(
+                mapOf(
+                    "description" to JsonPrimitive(""),
+                    "assignee_ids" to JsonArray(emptyList()),
+                    "completion_subscriber_ids" to JsonArray(emptyList()),
+                    "due_on" to JsonPrimitive(""),
+                ),
+            ),
+            capture.putBody,
+        )
+
+        client.close()
+    }
+
+    @Test
+    fun editThatAssignsNothingSendsNoPutAndReturnsTheRead() = runTest {
+        val capture = WriteCapture()
+        val client = captureClient(capture)
+
+        val todo = client.forAccount("12345").todos.edit(42) {
+            assertEquals("Buy milk", content)
+            notify = false
+        }
+
+        assertEquals(listOf("GET"), capture.methods)
+        assertEquals("Buy milk", todo.content)
+
+        // notify is a directive: true by itself still decides nothing.
+        client.forAccount("12345").todos.edit(42) { notify = true }
+        assertEquals(listOf("GET", "GET"), capture.methods)
+
+        client.close()
+    }
+
+    @Test
+    fun editSendsNotifyOnlyWhenTrue() = runTest {
+        val capture = WriteCapture()
+        val client = captureClient(capture)
+
+        client.forAccount("12345").todos.edit(42) {
+            content = "ping"
+            notify = true
+        }
+
+        assertEquals(
+            JsonObject(mapOf("content" to JsonPrimitive("ping"), "notify" to JsonPrimitive(true))),
+            capture.putBody,
+        )
 
         client.close()
     }
@@ -561,7 +631,7 @@ class TodosServiceTest {
         client.close()
     }
 
-    // -- Repetition schedule and date settling (SPEC.md §5) --
+    // -- Repetition schedule and dates (SPEC.md §5) --
 
     private fun undatedTodoJson(id: Long = 42) = todoJson(
         id, "Buy milk",
@@ -674,71 +744,32 @@ class TodosServiceTest {
     }
 
     @Test
-    fun updateClearingDueOnClearsStartsOn() = runTest {
+    fun updateSendsTheDatesAsSetAndLeavesSettlingToBasecamp() = runTest {
         val capture = WriteCapture()
         val client = captureClient(capture) // reads due_on 2024-03-01, starts_on 2024-02-01
+        val todos = client.forAccount("12345").todos
 
-        client.forAccount("12345").todos.update(42, UpdateTodoBody(dueOn = ""))
+        todos.update(42, UpdateTodoBody(dueOn = ""))
+        assertEquals(JsonObject(mapOf("due_on" to JsonPrimitive(""))), capture.putBody)
 
-        val body = capture.putBody!!
-        assertEquals(JsonPrimitive(""), body["due_on"], "a cleared due_on is sent as \"\"")
-        assertEquals(JsonPrimitive(""), body["starts_on"], "starts_on must be cleared with due_on")
+        todos.update(42, UpdateTodoBody(startsOn = "2024-02-01"))
+        assertEquals(JsonObject(mapOf("starts_on" to JsonPrimitive("2024-02-01"))), capture.putBody)
 
+        assertEquals(listOf("PUT", "PUT"), capture.methods)
         client.close()
     }
 
     @Test
-    fun updateStartsOnOnUndatedTodoBecomesDueOn() = runTest {
+    fun editSendsOnlyTheDateItAssigned() = runTest {
         val capture = WriteCapture()
         val client = captureClientServing(capture, undatedTodoJson())
 
-        client.forAccount("12345").todos.update(42, UpdateTodoBody(startsOn = "2024-02-01"))
+        client.forAccount("12345").todos.edit(42) {
+            assertEquals("", dueOn)
+            startsOn = "2024-02-01"
+        }
 
-        val body = capture.putBody!!
-        assertEquals("2024-02-01", body["starts_on"]?.jsonPrimitive?.content)
-        assertEquals("2024-02-01", body["due_on"]?.jsonPrimitive?.content)
-
-        client.close()
-    }
-
-    @Test
-    fun editClearingDueOnClearsStartsOn() = runTest {
-        val capture = WriteCapture()
-        val client = captureClient(capture)
-
-        client.forAccount("12345").todos.edit(42) { dueOn = "" }
-
-        val body = capture.putBody!!
-        assertEquals(JsonPrimitive(""), body["due_on"])
-        assertEquals(JsonPrimitive(""), body["starts_on"], "starts_on must be cleared with due_on")
-
-        client.close()
-    }
-
-    @Test
-    fun editClearingOnlyStartsOnKeepsDueOn() = runTest {
-        val capture = WriteCapture()
-        val client = captureClient(capture)
-
-        client.forAccount("12345").todos.edit(42) { startsOn = "" }
-
-        val body = capture.putBody!!
-        assertEquals(JsonPrimitive(""), body["starts_on"])
-        assertEquals("2024-03-01", body["due_on"]?.jsonPrimitive?.content)
-
-        client.close()
-    }
-
-    @Test
-    fun editStartsOnOnUndatedTodoBecomesDueOn() = runTest {
-        val capture = WriteCapture()
-        val client = captureClientServing(capture, undatedTodoJson())
-
-        client.forAccount("12345").todos.edit(42) { startsOn = "2024-02-01" }
-
-        val body = capture.putBody!!
-        assertEquals("2024-02-01", body["starts_on"]?.jsonPrimitive?.content)
-        assertEquals("2024-02-01", body["due_on"]?.jsonPrimitive?.content)
+        assertEquals(JsonObject(mapOf("starts_on" to JsonPrimitive("2024-02-01"))), capture.putBody)
 
         client.close()
     }

@@ -48,11 +48,9 @@ now guards on the request actually addressing participants. */
   participantIds?: number[];
   /** Whether the entry occupies whole days rather than a time range.
 
-Not carved out, and the carve-out list is what makes that dangerous to
-forget: `schedule_entries.all_day` is NOT NULL with a `false` default, so
-omitting this member on a replace resets it — silently converting an
-all-day entry into a midnight-to-midnight timed one. The SDK's merge-safe
-update and edit resend it from the read-back for exactly this reason.
+Omitting it keeps it. `schedule_entries.all_day` is NOT NULL with a
+`false` default, and the SDK's replace sends an unset one as false, which
+turns an all-day entry into a midnight-to-midnight timed one.
 
 Sending an explicit null is worse than omitting it: the column rejects
 NULL, so BC3 raises rather than falling back to the default. The same is
@@ -312,6 +310,47 @@ export class SchedulesService extends BaseService {
             url: req.url,
             highlighted: req.highlighted,
           },
+        })
+      , requestOptions
+    );
+    return response;
+  }
+
+  /**
+   * Sends exactly the members `req` sets, as ReplaceScheduleEntry: nothing unset is
+   * filled or cleared, so Basecamp keeps every field the request leaves out. For
+   * the SDK's own `update`/`edit` composites; {@link replaceEntry} is the public write.
+   * @param entryId - The entry ID
+   * @param req - The members to send
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
+   * @returns What {@link replaceEntry} returns
+   */
+  protected async replaceEntryPartial(entryId: number, req: Partial<ReplaceEntryScheduleRequest>, requestOptions?: RequestOptions): Promise<ScheduleEntry> {
+    const response = await this.request<ScheduleEntry>(
+      {
+        service: "Schedules",
+        operation: "ReplaceScheduleEntry",
+        resourceType: "schedule_entry",
+        isMutation: true,
+        resourceId: entryId,
+      },
+      (init) =>
+        this.client.PUT("/schedule_entries/{entryId}.json", {
+          ...init,
+          params: {
+            path: { entryId },
+          },
+          body: {
+            summary: req.summary,
+            starts_at: req.startsAt,
+            ends_at: req.endsAt,
+            description: req.description,
+            participant_ids: req.participantIds,
+            all_day: req.allDay,
+            notify: req.notify,
+            url: req.url,
+            highlighted: req.highlighted,
+          } as components["schemas"]["ReplaceScheduleEntryRequestContent"],
         })
       , requestOptions
     );

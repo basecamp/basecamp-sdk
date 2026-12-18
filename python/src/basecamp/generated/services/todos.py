@@ -319,17 +319,14 @@ class TodosService(BaseService):
         request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Replace a todo with a new complete representation.
-        The request body is the todo's full writable state: any writable field
-        omitted from the request is cleared server-side (empty/missing
-        assignee_ids clears assignees, missing description clears it, and so
-        on), except repetition_schedule_attributes: a request that omits it
-        keeps the to-do's current schedule. content is required — a request
-        without it is rejected.
-        To set some fields while preserving the rest, use the SDK's merge-safe
-        update or edit methods, which GET the current todo and PUT the full
-        representation back. Those read-modify-write helpers are not atomic:
-        a concurrent write between the GET and PUT is overwritten (last write
-        wins for the whole representation; the window is one round-trip).
+        Basecamp keeps every field a to-do update leaves out (bc3#15113): an omitted
+        field is unchanged, and "" or [] clears it. The SDK's replace clears what
+        its caller leaves unset by sending that clear (explicitClears), so it still
+        replaces the whole writable state; repetition_schedule_attributes and
+        notify stay off the wire unless set. content is required on replace.
+        The SDK's update sends only the fields its caller set, in this one PUT.
+        Dates settle server-side: a start date fills an empty due date, and
+        clearing the due date clears the start date too.
 
         Args:
             todo_id: The todo id.
@@ -370,6 +367,40 @@ class TodosService(BaseService):
             completion_subscriber_ids = []
         if any_member_set and starts_on is None:
             starts_on = ""
+        return self._replace_partial(
+            todo_id=todo_id,
+            content=content,
+            description=description,
+            assignee_ids=assignee_ids,
+            completion_subscriber_ids=completion_subscriber_ids,
+            notify=notify,
+            due_on=due_on,
+            starts_on=starts_on,
+            repetition_schedule_attributes=repetition_schedule_attributes,
+            request_options=request_options,
+        )
+
+    def _replace_partial(
+        self,
+        *,
+        todo_id: int,
+        content: str | None = None,
+        description: str | None = None,
+        assignee_ids: list[int] | None = None,
+        completion_subscriber_ids: list[int] | None = None,
+        notify: bool | None = None,
+        due_on: str | None = None,
+        starts_on: str | None = None,
+        repetition_schedule_attributes: dict | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> dict[str, Any]:
+        """Send exactly the members given, as replace does after its clears.
+
+        Not public API. No member is filled with a clear and none is required, so
+        an unset member stays off the wire and Basecamp keeps it (bc3#15113). The
+        SDK's update and edit composites send their one PUT through this. Reports
+        the same hook identity and operation as replace.
+        """
         return self._request(
             OperationInfo(service="todos", operation="replace", is_mutation=True, resource_id=todo_id),
             "PUT",
@@ -798,17 +829,14 @@ class AsyncTodosService(AsyncBaseService):
         request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Replace a todo with a new complete representation.
-        The request body is the todo's full writable state: any writable field
-        omitted from the request is cleared server-side (empty/missing
-        assignee_ids clears assignees, missing description clears it, and so
-        on), except repetition_schedule_attributes: a request that omits it
-        keeps the to-do's current schedule. content is required — a request
-        without it is rejected.
-        To set some fields while preserving the rest, use the SDK's merge-safe
-        update or edit methods, which GET the current todo and PUT the full
-        representation back. Those read-modify-write helpers are not atomic:
-        a concurrent write between the GET and PUT is overwritten (last write
-        wins for the whole representation; the window is one round-trip).
+        Basecamp keeps every field a to-do update leaves out (bc3#15113): an omitted
+        field is unchanged, and "" or [] clears it. The SDK's replace clears what
+        its caller leaves unset by sending that clear (explicitClears), so it still
+        replaces the whole writable state; repetition_schedule_attributes and
+        notify stay off the wire unless set. content is required on replace.
+        The SDK's update sends only the fields its caller set, in this one PUT.
+        Dates settle server-side: a start date fills an empty due date, and
+        clearing the due date clears the start date too.
 
         Args:
             todo_id: The todo id.
@@ -849,6 +877,40 @@ class AsyncTodosService(AsyncBaseService):
             completion_subscriber_ids = []
         if any_member_set and starts_on is None:
             starts_on = ""
+        return await self._replace_partial(
+            todo_id=todo_id,
+            content=content,
+            description=description,
+            assignee_ids=assignee_ids,
+            completion_subscriber_ids=completion_subscriber_ids,
+            notify=notify,
+            due_on=due_on,
+            starts_on=starts_on,
+            repetition_schedule_attributes=repetition_schedule_attributes,
+            request_options=request_options,
+        )
+
+    async def _replace_partial(
+        self,
+        *,
+        todo_id: int,
+        content: str | None = None,
+        description: str | None = None,
+        assignee_ids: list[int] | None = None,
+        completion_subscriber_ids: list[int] | None = None,
+        notify: bool | None = None,
+        due_on: str | None = None,
+        starts_on: str | None = None,
+        repetition_schedule_attributes: dict | None = None,
+        request_options: RequestOptions | None = None,
+    ) -> dict[str, Any]:
+        """Send exactly the members given, as replace does after its clears.
+
+        Not public API. No member is filled with a clear and none is required, so
+        an unset member stays off the wire and Basecamp keeps it (bc3#15113). The
+        SDK's update and edit composites send their one PUT through this. Reports
+        the same hook identity and operation as replace.
+        """
         return await self._request(
             OperationInfo(service="todos", operation="replace", is_mutation=True, resource_id=todo_id),
             "PUT",

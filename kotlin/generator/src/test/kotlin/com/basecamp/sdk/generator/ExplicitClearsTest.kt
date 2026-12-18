@@ -210,7 +210,7 @@ class ExplicitClearsTest {
         val emitter = ServiceEmitter(realApi)
         val declared = services.values.flatMap { s -> s.operations.filter { it.explicitClears.isNotEmpty() }.map { s to it } }
         assertEquals(
-            setOf("ReplaceTodo", "UpdateTodolistOrGroup", "ReplaceDocument", "ReplaceScheduleEntry", "UpdateCloudFile", "UpdateGoogleDocument"),
+            setOf("ReplaceTodo", "UpdateTodolistOrGroup", "ReplaceDocument", "ReplaceScheduleEntry"),
             declared.map { it.second.operationId }.toSet(),
         )
         for ((service, op) in declared) {
@@ -220,5 +220,96 @@ class ExplicitClearsTest {
                 assertTrue("put(\"$field\", " in source && "(body.$camel ?: " in source, "${op.operationId}.$field is not filled:\n$source")
             }
         }
+    }
+
+    // The partial sibling (SPEC section 18, Explicit Clears): what the update
+    // and edit composites send through.
+
+    /** The text of the service class's method named [name] in [out], from its signature to its closing brace. */
+    private fun method(out: String, name: String): String {
+        val start = out.indexOf("suspend fun $name(", out.indexOf("class WidgetsService"))
+        assertTrue(start >= 0, "no $name in:\n$out")
+        return out.substring(start, out.indexOf("\n    }\n", start))
+    }
+
+    @Test
+    fun `the partial sibling sends exactly the members set, required ones included, with no clears`() {
+        val out = emit(op("ReplaceWidget", "RequiredNameBody", semantics(listOf("notes"))))
+        val partial = method(out, "replaceWidgetPartial")
+        assertTrue(
+            "internal suspend fun replaceWidgetPartial(widgetId: Long, body: ReplaceWidgetPartialBody, " +
+                "requestOptions: RequestOptions = RequestOptions.Default)" in out,
+            out,
+        )
+        assertTrue("body.name?.let { put(\"name\", kotlinx.serialization.json.JsonPrimitive(it)) }" in partial, partial)
+        assertTrue("body.notes?.let { put(\"notes\", kotlinx.serialization.json.JsonPrimitive(it)) }" in partial, partial)
+        assertTrue("body.notify?.let { put(\"notify\", kotlinx.serialization.json.JsonPrimitive(it)) }" in partial, partial)
+        assertFalse("?: \"\"" in partial, "the partial sends no clear: $partial")
+        assertFalse("fillClears" in partial, partial)
+        assertFalse("put(\"name\", kotlinx.serialization.json.JsonPrimitive(body.name))" in partial, partial)
+        // The public replace is untouched: the required member is sent, the listed one cleared.
+        val replace = method(out, "replaceWidget")
+        assertTrue("put(\"name\", kotlinx.serialization.json.JsonPrimitive(body.name))" in replace, replace)
+        assertTrue("put(\"notes\", kotlinx.serialization.json.JsonPrimitive((body.notes ?: \"\")))" in replace, replace)
+    }
+
+    @Test
+    fun `the partial sibling skips the default fill and keeps the replace's hook identity`() {
+        val out = emit(
+            op("ReplaceWidget", semantics = semantics(listOf("due_on", "starts_on"), mapOf("due_on" to "starts_on"))),
+        )
+        val partial = method(out, "replaceWidgetPartial")
+        assertTrue("body.dueOn?.let { put(\"due_on\", kotlinx.serialization.json.JsonPrimitive(it)) }" in partial, partial)
+        assertFalse("body.startsOn ?: " in partial, partial)
+        assertTrue("operation = \"ReplaceWidget\"" in partial && "service = \"Widgets\"" in partial, partial)
+        assertTrue("isMutation = true" in partial, partial)
+        assertTrue("httpPut(\"/widgets/\${widgetId}\"" in partial, partial)
+    }
+
+    @Test
+    fun `the partial sibling is off the Api interface, and an operation without clears has none`() {
+        val out = emit(op("ReplaceWidget", "RequiredNameBody", semantics(listOf("notes"))))
+        val api = out.substring(out.indexOf("interface WidgetsApi {"), out.indexOf("\n}\n", out.indexOf("interface WidgetsApi {")))
+        assertFalse("Partial" in api, api)
+        assertFalse("replaceWidgetPartial" in emit(op("ReplaceWidget", semantics = null)))
+    }
+
+    @Test
+    fun `the partial body is internal with every member optional`() {
+        val types = TypeEmitter().generateTypes(
+            mapOf(
+                "Widgets" to ServiceDefinition(
+                    "Widgets", "WidgetsService",
+                    mutableListOf(op("ReplaceWidget", "RequiredNameBody", semantics(listOf("notes")))), mutableSetOf(),
+                ),
+            ),
+        )
+        assertTrue("data class ReplaceWidgetBody(\n    val name: String,\n" in types, types)
+        assertTrue(
+            "internal data class ReplaceWidgetPartialBody(\n    val name: String? = null,\n    val notes: String? = null,\n" in types,
+            types,
+        )
+    }
+
+    /** Against the real spec: each explicit-clears operation gets its partial sibling, and no other operation does. */
+    @Test
+    fun `every explicit-clears operation in the spec has a partial sibling, and only those`() {
+        val spec = Json { ignoreUnknownKeys = true }.parseToJsonElement(File("../../openapi.json").readText()) as JsonObject
+        val realApi = OpenApiParser(spec)
+        val services = OperationParser(realApi, PathItems.generatedVerbs("../../spec/generated-verbs.json")).groupOperations()
+        val emitter = ServiceEmitter(realApi)
+        val names = mutableSetOf<String>()
+        for (service in services.values) {
+            val source = emitter.generateService(service)
+            for (op in service.operations) {
+                val has = "internal suspend fun ${op.methodName}Partial(" in source
+                assertEquals(op.explicitClears.isNotEmpty(), has, "${op.operationId}: partial sibling ${if (has) "unexpected" else "missing"}")
+                if (has) names += "${service.name}.${op.methodName}Partial"
+            }
+        }
+        assertEquals(
+            setOf("Todos.replacePartial", "Todolists.replacePartial", "Documents.replacePartial", "Schedules.replaceEntryPartial"),
+            names,
+        )
     }
 }

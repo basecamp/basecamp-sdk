@@ -409,8 +409,12 @@ type Pagination struct {
 
 // WriteSemantics mirrors the behavior model's write descriptor verbatim.
 type WriteSemantics struct {
-	Mode                string   `json:"mode"`
-	ClearsOmitted       bool     `json:"clearsOmitted,omitempty"`
+	Mode string `json:"mode"`
+	// Deprecated: Basecamp keeps every field an update leaves out
+	// (bc3#15113), so the behavior model no longer carries clearsOmitted and
+	// this is always false. Kept so catalog.WriteSemantics keeps its field.
+	ClearsOmitted bool `json:"clearsOmitted,omitempty"`
+	// Deprecated: as ClearsOmitted; always empty.
 	PreservedOnOmission []string `json:"preservedOnOmission,omitempty"`
 }
 

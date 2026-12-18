@@ -163,6 +163,32 @@ module Basecamp
         end
       end
 
+      # The partial sibling of {#replace}: sends exactly the members given, with
+      # no explicit clears and no member required. Same request, hooks and
+      # operation. Private: the update and edit composites send their one PUT
+      # through it (SPEC.md section 18, Explicit Clears).
+      # @param todo_id [Integer] todo id ID
+      # @param content [String, nil] content
+      # @param description [String, nil] description
+      # @param assignee_ids [Array, nil] assignee ids
+      # @param completion_subscriber_ids [Array, nil] completion subscriber ids
+      # @param notify [Boolean, nil] notify
+      # @param due_on [String, nil] due on (YYYY-MM-DD)
+      # @param starts_on [String, nil] starts on (YYYY-MM-DD)
+      # @param repetition_schedule_attributes [Hash, nil] How a to-do repeats, as written on create and replace. BC3 permits exactly
+      #   `schedule` and `repeats_until` (`TodosController#new_todo`). Basecamp
+      #   derives the start date and time of day from the to-do's dates, and the
+      #   days for every frequency but `every_day` and a `custom_month` without a
+      #   week_instance, which take them from `schedule.days`. What it derives reads
+      #   back in repetition_schedule rather than being written here.
+      # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport
+      # @return [Hash] response data
+      private def replace_partial(todo_id:, content: nil, description: nil, assignee_ids: nil, completion_subscriber_ids: nil, notify: nil, due_on: nil, starts_on: nil, repetition_schedule_attributes: nil, request_options: nil)
+        with_operation(service: "todos", operation: "replace", is_mutation: true, resource_id: todo_id) do
+          http_put("/todos/#{todo_id}.json", body: compact_params(content: content, description: description, assignee_ids: assignee_ids, completion_subscriber_ids: completion_subscriber_ids, notify: notify, due_on: due_on, starts_on: starts_on, repetition_schedule_attributes: repetition_schedule_attributes), operation: "ReplaceTodo", request_options: request_options).json(operation: "ReplaceTodo")
+        end
+      end
+
       # Mark a todo as complete
       # @param todo_id [Integer] todo id ID
       # @param request_options [Basecamp::RequestOptions, nil] per-call options carried to the transport

@@ -12,8 +12,8 @@ package protocol ZeroPerson: Decodable {
 
 extension KeyedDecodingContainer {
     /// Reads a list of people the way the reference does: a `null` element is
-    /// the zero person rather than a failed read, so a merge-safe write that
-    /// reads the list back sends `0` for it, as Go's does.
+    /// the zero person rather than a failed read, so code that reads the list
+    /// back sends `0` for it, as Go's does.
     ///
     /// Only the element is lenient. An element that is not an object still
     /// fails, and so does an element whose id is an explicit `null`. The

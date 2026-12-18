@@ -36,7 +36,7 @@ interface GoogleDocumentsApi {
         throw NotImplementedError("GoogleDocumentsApi.googleDocument is not faked: override it in your fake")
 
     /**
-     * Replace a Google document with a new complete representation.
+     * Update a Google document.
      * @param googleDocumentId The google document ID
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
@@ -105,7 +105,7 @@ class GoogleDocumentsService(client: AccountClient) : BaseService(client), Googl
     }
 
     /**
-     * Replace a Google document with a new complete representation.
+     * Update a Google document.
      * @param googleDocumentId The google document ID
      * @param body Request body
      * @param requestOptions Per-call options carried to the transport on every request this call makes
@@ -123,8 +123,8 @@ class GoogleDocumentsService(client: AccountClient) : BaseService(client), Googl
             httpPut("/google_documents/${googleDocumentId}.json", json.encodeToString(kotlinx.serialization.json.buildJsonObject {
                 put("url", kotlinx.serialization.json.JsonPrimitive(body.url))
                 put("document_type", kotlinx.serialization.json.JsonPrimitive(body.documentType.value))
-                put("title", kotlinx.serialization.json.JsonPrimitive((body.title ?: "")))
-                put("description", kotlinx.serialization.json.JsonPrimitive((body.description ?: "")))
+                body.title?.let { put("title", kotlinx.serialization.json.JsonPrimitive(it)) }
+                body.description?.let { put("description", kotlinx.serialization.json.JsonPrimitive(it)) }
                 body.status?.let { put("status", kotlinx.serialization.json.JsonPrimitive(it)) }
                 body.subscriptions?.let { put("subscriptions", kotlinx.serialization.json.JsonArray(it.map { kotlinx.serialization.json.JsonPrimitive(it) })) }
             }), operationName = info.operation)

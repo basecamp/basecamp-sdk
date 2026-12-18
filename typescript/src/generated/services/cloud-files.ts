@@ -150,7 +150,7 @@ export class CloudFilesService extends BaseService {
   }
 
   /**
-   * Replace a cloud file with a new complete representation.
+   * Update a cloud file.
    * @param cloudFileId - The cloud file ID
    * @param req - Cloud_file update parameters
    * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
@@ -169,10 +169,6 @@ export class CloudFilesService extends BaseService {
     if (!req.service) {
       throw Errors.validation("Service is required");
     }
-    // An unset clearable member is sent cleared (x-basecamp-write-semantics
-    // explicitClears), so the replace clears it whether or not the server
-    // clears what a body omits; a request that sets no member is sent as is.
-    const sendClears = [req.url, req.service, req.title, req.description, req.subscriptions].some((v) => v != null);
     const response = await this.request<CloudFile>(
       {
         service: "CloudFiles",
@@ -190,8 +186,8 @@ export class CloudFilesService extends BaseService {
           body: {
             url: req.url,
             service: req.service,
-            title: req.title ?? (sendClears ? "" : undefined),
-            description: req.description ?? (sendClears ? "" : undefined),
+            title: req.title,
+            description: req.description,
             subscriptions: req.subscriptions,
           },
         })

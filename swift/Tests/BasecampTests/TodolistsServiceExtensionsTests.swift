@@ -164,9 +164,9 @@ final class TodolistsServiceExtensionsTests: XCTestCase {
         return makeTestAccountClient(transport: transport, hooks: hooks)
     }
 
-    // MARK: - update (merge-safe)
+    // MARK: - update (one PUT of the set fields)
 
-    func testUpdate_nameOnlyPreservesDescription() async throws {
+    func testUpdate_nameOnlyIsOnePutOfTheName() async throws {
         let log = TodolistRequestLog()
         let account = try makeTodolistsClient(
             log: log,
@@ -178,46 +178,32 @@ final class TodolistsServiceExtensionsTests: XCTestCase {
 
         XCTAssertEqual(todolist.id, 2)
         XCTAssertEqual(todolist.name, "Renamed list", "the PUT response is what is returned")
-        XCTAssertEqual(log.methods, ["GET", "PUT"])
-        let body = try XCTUnwrap(log.putBody)
-        XCTAssertEqual(body["name"] as? String, "Renamed list")
-        XCTAssertEqual(
-            body["description"] as? String, "<p>Ship the hardware</p>",
-            "the unmentioned description must be carried over — BC3 rebuilds the recordable "
-                + "from the permitted params, so an omitted description is erased")
-        XCTAssertEqual(
-            Set(body.keys), Set(["description", "name"]),
-            "the writable set on this endpoint is exactly {name, description}")
+        XCTAssertEqual(log.methods, ["PUT"], "update makes no read")
+        XCTAssertEqual(try XCTUnwrap(log.putBody) as NSDictionary, ["name": "Renamed list"] as NSDictionary)
     }
 
-    func testUpdate_descriptionOnlyPreservesName() async throws {
-        let log = TodolistRequestLog()
-        let account = try makeTodolistsClient(log: log)
-
-        _ = try await account.todolists.update(
-            id: 2, req: UpdateTodolistRequest(description: "<p>New plan</p>"))
-
-        let body = try XCTUnwrap(log.putBody)
-        XCTAssertEqual(body["description"] as? String, "<p>New plan</p>")
-        XCTAssertEqual(body["name"] as? String, "Hardware")
-    }
-
-    func testUpdate_explicitEmptyDescriptionClearsPresentAndEmpty() async throws {
+    func testUpdate_explicitEmptyDescriptionIsSent() async throws {
         let log = TodolistRequestLog()
         let account = try makeTodolistsClient(log: log)
 
         _ = try await account.todolists.update(id: 2, req: UpdateTodolistRequest(description: ""))
 
-        let body = try XCTUnwrap(log.putBody)
         XCTAssertEqual(
-            body["description"] as? String, "",
+            try XCTUnwrap(log.putBody) as NSDictionary, ["description": ""] as NSDictionary,
             "a clear is present-and-empty, never JSON null (SPEC §18 body compaction)")
-        XCTAssertNotNil(
-            body["description"] as? String, "a JSON null would not cast to String")
-        XCTAssertEqual(body["name"] as? String, "Hardware")
     }
 
-    func testUpdate_hooksObserveGetThenReplace() async throws {
+    func testUpdate_nothingSetSendsAnEmptyBody() async throws {
+        let log = TodolistRequestLog()
+        let account = try makeTodolistsClient(log: log)
+
+        _ = try await account.todolists.update(id: 2, req: UpdateTodolistRequest())
+
+        XCTAssertEqual(log.methods, ["PUT"])
+        XCTAssertEqual(try XCTUnwrap(log.putBody).count, 0)
+    }
+
+    func testUpdate_hooksObserveReplaceOnly() async throws {
         let log = TodolistRequestLog()
         let recorder = TodolistOperationRecorder()
         let account = try makeTodolistsClient(log: log, hooks: recorder)
@@ -225,33 +211,29 @@ final class TodolistsServiceExtensionsTests: XCTestCase {
         _ = try await account.todolists.update(
             id: 2, req: UpdateTodolistRequest(name: "observed"))
 
-        XCTAssertEqual(recorder.operations, ["GetTodolistOrGroup", "UpdateTodolistOrGroup"])
+        XCTAssertEqual(recorder.operations, ["UpdateTodolistOrGroup"])
     }
 
-    /// A group is rendered by the same `todolists/_todolist.json.jbuilder`
-    /// partial as a list, so it carries `description` and reports
-    /// `"type": "Todolist"`; only `group_position_url` (vs `groups_url`)
-    /// distinguishes it. The composite must be variant-agnostic — no
-    /// type-sniffing, no branching — and preserve the description either way.
-    func testUpdate_preservesDescriptionOnAGroupShapedBody() async throws {
-        let groupBody = flatTodolistGroupJSON(
-            id: 2, name: "Hardware", description: "<p>Ship the hardware</p>")
-
+    /// A group is a todolist on this endpoint: the same one PUT, nothing
+    /// branching on the variant.
+    func testUpdate_onAGroupIdIsTheSameOnePut() async throws {
         let log = TodolistRequestLog()
-        let account = try makeTodolistsClient(log: log, getBody: groupBody)
+        let account = try makeTodolistsClient(
+            log: log,
+            getBody: flatTodolistGroupJSON(),
+            putBody: flatTodolistGroupJSON(name: "Phase one"))
 
-        _ = try await account.todolists.update(
-            id: 2, req: UpdateTodolistRequest(name: "Renamed group"))
+        let written = try await account.todolists.update(
+            id: 7, req: UpdateTodolistRequest(name: "Phase one"))
 
-        XCTAssertEqual(log.methods, ["GET", "PUT"])
-        let body = try XCTUnwrap(log.putBody)
-        XCTAssertEqual(body["name"] as? String, "Renamed group")
-        XCTAssertEqual(body["description"] as? String, "<p>Ship the hardware</p>")
+        XCTAssertEqual(written.name, "Phase one")
+        XCTAssertEqual(log.methods, ["PUT"])
+        XCTAssertEqual(try XCTUnwrap(log.putBody) as NSDictionary, ["name": "Phase one"] as NSDictionary)
     }
 
-    // MARK: - edit (read-modify-write closure)
+    // MARK: - edit (a PUT of the assigned fields)
 
-    func testEdit_clearsDescriptionAndKeepsName() async throws {
+    func testEdit_clearsDescriptionAndSendsNothingElse() async throws {
         let log = TodolistRequestLog()
         let account = try makeTodolistsClient(
             log: log,
@@ -266,22 +248,38 @@ final class TodolistsServiceExtensionsTests: XCTestCase {
 
         XCTAssertEqual(todolist.description, "")
         XCTAssertEqual(log.methods, ["GET", "PUT"])
-        let body = try XCTUnwrap(log.putBody)
-        XCTAssertEqual(body["description"] as? String, "")
-        XCTAssertEqual(body["name"] as? String, "Hardware")
+        XCTAssertEqual(try XCTUnwrap(log.putBody) as NSDictionary, ["description": ""] as NSDictionary)
     }
 
-    func testEdit_renamesAndKeepsDescription() async throws {
+    func testEdit_renamesOnAGroupShapedBody() async throws {
         let log = TodolistRequestLog()
-        let account = try makeTodolistsClient(log: log)
+        let account = try makeTodolistsClient(log: log, getBody: flatTodolistGroupJSON(
+            id: 2, name: "Hardware", description: "<p>Ship the hardware</p>"))
 
         _ = try await account.todolists.edit(id: 2) { fields in
             fields.name = "🚨 " + fields.name
         }
 
-        let body = try XCTUnwrap(log.putBody)
-        XCTAssertEqual(body["name"] as? String, "🚨 Hardware")
-        XCTAssertEqual(body["description"] as? String, "<p>Ship the hardware</p>")
+        XCTAssertEqual(try XCTUnwrap(log.putBody) as NSDictionary, ["name": "🚨 Hardware"] as NSDictionary)
+    }
+
+    func testEdit_assigningTheValueReadStillSendsIt() async throws {
+        let log = TodolistRequestLog()
+        let account = try makeTodolistsClient(log: log)
+
+        _ = try await account.todolists.edit(id: 2) { $0.name = $0.name }
+
+        XCTAssertEqual(try XCTUnwrap(log.putBody) as NSDictionary, ["name": "Hardware"] as NSDictionary)
+    }
+
+    func testEdit_assigningNothingSendsNoPutAndReturnsTheRead() async throws {
+        let log = TodolistRequestLog()
+        let account = try makeTodolistsClient(log: log)
+
+        let todolist = try await account.todolists.edit(id: 2) { _ in }
+
+        XCTAssertEqual(log.methods, ["GET"])
+        XCTAssertEqual(todolist.name, "Hardware")
     }
 
     func testEdit_closureErrorAbortsWithoutPut() async throws {
@@ -314,6 +312,25 @@ final class TodolistsServiceExtensionsTests: XCTestCase {
         XCTAssertEqual(recorder.operations, ["GetTodolistOrGroup", "UpdateTodolistOrGroup"])
     }
 
+    /// A read that does not decode surfaces as the base layer's statusless
+    /// `api_error`, and nothing is written.
+    func testEdit_aDecodeFailureSurfacesAsAStatuslessApiError() async throws {
+        var malformed = flatTodolistJSON()
+        malformed["id"] = "not-an-int"
+
+        let log = TodolistRequestLog()
+        let account = try makeTodolistsClient(log: log, getBody: malformed)
+
+        do {
+            _ = try await account.todolists.edit(id: 2) { $0.name = "Renamed" }
+            XCTFail("expected a decode failure to surface as a BasecampError")
+        } catch let error as BasecampError {
+            XCTAssertTrue(assertStatuslessDecodeFailure(error).contains("does not decode"))
+        }
+
+        XCTAssertEqual(log.methods, ["GET"], "a malformed body must never reach the PUT")
+    }
+
     // MARK: - empty name is caught client-side
 
     func testUpdate_emptyNameThrowsUsageErrorBeforeThePut() async throws {
@@ -333,7 +350,7 @@ final class TodolistsServiceExtensionsTests: XCTestCase {
             XCTAssertEqual(error.exitCode, 1)
         }
 
-        XCTAssertEqual(log.methods, ["GET"], "the PUT must never be issued")
+        XCTAssertEqual(log.methods, [], "the PUT must never be issued")
     }
 
     func testEdit_emptyNameThrowsUsageErrorBeforeThePut() async throws {
@@ -370,7 +387,7 @@ final class TodolistsServiceExtensionsTests: XCTestCase {
         XCTAssertEqual(
             body["description"] as? String, "",
             "an unset description is sent as \"\", so the clear holds on any server")
-        XCTAssertNil(body["track_todolist"], "track_todolist is a carve-out and is never filled")
+        XCTAssertNil(body["track_todolist"], "track_todolist is never filled")
         XCTAssertEqual(Set(body.keys), ["name", "description"])
         XCTAssertEqual(recorder.operations, ["UpdateTodolistOrGroup"])
 
@@ -417,9 +434,8 @@ final class TodolistsServiceExtensionsTests: XCTestCase {
     /// `"type": "Todolist"`; only `group_position_url` in place of `groups_url`
     /// tells them apart. The old union expected wrapper keys, matched neither
     /// arm on this body, and returned an all-nil value while reporting success.
-    /// The flat model must decode it like any other todolist — with the
-    /// description intact, since that is what the merge-safe composites write
-    /// back.
+    /// The flat model must decode it like any other todolist, with the
+    /// description intact.
     func testGetDecodesAFlatGroupBody() async throws {
         let data = try JSONSerialization.data(withJSONObject: flatTodolistGroupJSON())
         let transport = MockTransport(
@@ -570,93 +586,6 @@ final class TodolistsServiceExtensionsTests: XCTestCase {
             XCTAssertTrue(message.contains("description"), message)
         }
     }
-
-    /// `name` is presence-validated server-side, so an empty one from the wire
-    /// is a malformed response — not a value to preserve, and emphatically not
-    /// one to write back on a full-replace endpoint. Classification is by
-    /// ORIGIN: this name came off the wire, so it is `.api`; a caller-emptied
-    /// name stays `.usage` (covered by testEdit_emptyNameThrowsUsageError...).
-    /// Swift's Codable already rejects an absent or null name, since
-    /// `Todolist.name` is a non-optional `String`.
-    func testUpdate_refusesAnEmptyNameFromTheResponse() async throws {
-        var body = flatTodolistJSON()
-        body["name"] = ""
-
-        let log = TodolistRequestLog()
-        let account = try makeTodolistsClient(log: log, getBody: body)
-
-        do {
-            _ = try await account.todolists.update(
-                id: 2, req: UpdateTodolistRequest(description: "<p>New</p>"))
-            XCTFail("expected an empty name from the wire to be refused")
-        } catch let error as BasecampError {
-            guard case .api(let message, _, _, _, _, _) = error else {
-                return XCTFail("expected .api for a malformed response, got \(error)")
-            }
-            XCTAssertTrue(
-                message.contains("name is empty"),
-                "the error must name the offending field, got: \(message)")
-        }
-
-        XCTAssertEqual(log.methods, ["GET"], "an empty name must never reach the PUT")
-    }
-
-    /// A body that does not decode must surface as a statusless BasecampError,
-    /// not a raw DecodingError. Swift's decoder is the typed guard the dynamic
-    /// SDKs write by hand, but its native error is not the SPEC section 6 shape:
-    /// callers checking for BasecampError would miss it and it carries no hint.
-    func testUpdate_wrapsADecodeFailureAsAStatuslessApiError() async throws {
-        var malformed = flatTodolistJSON()
-        malformed["id"] = "not-an-int"
-
-        let log = TodolistRequestLog()
-        let account = try makeTodolistsClient(log: log, getBody: malformed)
-
-        do {
-            _ = try await account.todolists.update(
-                id: 2, req: UpdateTodolistRequest(name: "Renamed"))
-            XCTFail("expected a decode failure to surface as a BasecampError")
-        } catch let error as BasecampError {
-            guard case .api(let message, let httpStatus, let hint, _, _, _) = error else {
-                return XCTFail("expected .api for a malformed body, got \(error)")
-            }
-            XCTAssertNil(httpStatus, "the transport succeeded, so there is no status to report")
-            XCTAssertNotNil(hint)
-            XCTAssertLessThanOrEqual(message.count, 500, "SPEC section 9 caps the message")
-            XCTAssertTrue(message.contains("does not decode"), message)
-            // The restatement is still that decode failure, so it carries the
-            // marker forward (#750). The message assertion above is a
-            // convenience for a human reading a failure; this is the contract.
-            XCTAssertNotNil(
-                error.decodeFailure, "the composite's restatement must keep the marker")
-        } catch {
-            XCTFail("expected BasecampError, got a raw \(type(of: error)): \(error)")
-        }
-
-        XCTAssertEqual(log.methods, ["GET"], "a malformed body must never reach the PUT")
-    }
-
-    /// The merge-safe composite must work on a GROUP id end-to-end, not just
-    /// decode one: GET the group, overlay the caller's field, and PUT back the
-    /// group's own description. Nothing branches on the variant.
-    func testUpdate_onAGroupIdPreservesTheGroupsDescription() async throws {
-        let log = TodolistRequestLog()
-        let account = try makeTodolistsClient(
-            log: log,
-            getBody: flatTodolistGroupJSON(),
-            putBody: flatTodolistGroupJSON(name: "Phase one"))
-
-        let written = try await account.todolists.update(
-            id: 7, req: UpdateTodolistRequest(name: "Phase one"))
-
-        XCTAssertEqual(written.name, "Phase one")
-        XCTAssertEqual(log.methods, ["GET", "PUT"])
-        let body = try XCTUnwrap(log.putBody)
-        XCTAssertEqual(body["name"] as? String, "Phase one")
-        XCTAssertEqual(
-            body["description"] as? String, "<p>Phase one hardware work</p>",
-            "the group's description must be resent verbatim — the PUT is a full replace")
-    }
 }
 
 extension XCTestCase {
@@ -697,39 +626,55 @@ extension TodolistsServiceExtensionsTests {
         _ = try await todolists.update(id: 2, req: UpdateTodolistRequest(name: "x"), requestOptions: tracedOptions)
         _ = try await todolists.edit(id: 2, requestOptions: tracedOptions) { $0.name = "y" }
 
-        XCTAssertEqual(executor.requests.map(\.method), ["GET", "PUT", "GET", "PUT"])
+        XCTAssertEqual(executor.requests.map(\.method), ["PUT", "GET", "PUT"])
         XCTAssertTrue(allTraced(executor.requests))
     }
 }
 
 // The single writes beside the composites, and the write-only track_todolist.
 extension TodolistsServiceExtensionsTests {
-    /// Write-only: no response says whether a list is tracked, so an unset one stays
-    /// off the wire beside the full state, and an explicit false does not.
-    func testTrackTodolistTravelsBesideTheFullState() async throws {
+    /// Write-only: no response says whether a list is tracked, so an unset one
+    /// stays off the wire, and an explicit false does not.
+    func testTrackTodolistIsSentOnlyWhenSet() async throws {
         for track in [nil, true, false] as [Bool?] {
             let log = TodolistRequestLog()
             let todolists = try makeTodolistsClient(log: log).todolists
-
-            func assertSent(_ state: [String: String], line: UInt = #line) throws {
-                let body = try XCTUnwrap(log.putBody)
-                XCTAssertEqual(body["track_todolist"] as? Bool, track, line: line)
-                XCTAssertEqual(body.keys.contains("track_todolist"), track != nil, line: line)
-                XCTAssertEqual(body.compactMapValues { $0 as? String }, state, line: line)
-            }
-            let state = ["name": "Hardware", "description": "<p>Ship the hardware</p>"]
+            let trackOnly: NSDictionary = track.map { ["track_todolist": $0] } ?? [:]
 
             _ = try await todolists.update(id: 2, req: UpdateTodolistRequest(trackTodolist: track))
-            try assertSent(state)
+            XCTAssertEqual(try XCTUnwrap(log.putBody) as NSDictionary, trackOnly)
+
+            // Basecamp 400s a body carrying only track_todolist, so edit sends
+            // the name as read beside a lone toggle: the one field edit sends
+            // without the closure assigning it.
+            let methodsBefore = log.methods.count
             _ = try await todolists.edit(id: 2) {
                 XCTAssertNil($0.trackTodolist)
                 $0.trackTodolist = track
             }
-            try assertSent(state)
+            if let track {
+                XCTAssertEqual(
+                    try XCTUnwrap(log.putBody) as NSDictionary,
+                    ["name": "Hardware", "track_todolist": track] as NSDictionary)
+            } else {
+                XCTAssertEqual(Array(log.methods.dropFirst(methodsBefore)), ["GET"], "nothing to send, no PUT")
+            }
+
+            // Beside an assigned field the toggle rides along, and the name stays off.
+            _ = try await todolists.edit(id: 2) {
+                $0.description = ""
+                $0.trackTodolist = track
+            }
+            var withDescription: [String: Any] = ["description": ""]
+            if let track { withDescription["track_todolist"] = track }
+            XCTAssertEqual(try XCTUnwrap(log.putBody) as NSDictionary, withDescription as NSDictionary)
+
             _ = try await todolists.replace(
                 id: 2, req: UpdateTodolistOrGroupRequest(name: "Hardware", trackTodolist: track))
             // The replace's unset description goes out cleared (explicit clear).
-            try assertSent(["name": "Hardware", "description": ""])
+            var replaced: [String: Any] = ["name": "Hardware", "description": ""]
+            if let track { replaced["track_todolist"] = track }
+            XCTAssertEqual(try XCTUnwrap(log.putBody) as NSDictionary, replaced as NSDictionary)
         }
     }
 

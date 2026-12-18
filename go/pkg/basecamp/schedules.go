@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"math"
 	"net/http"
 	"slices"
@@ -448,93 +449,72 @@ func recurrenceScheduleFromGenerated(gr generated.RecurrenceSchedule) Recurrence
 	}
 }
 
-// PUT /{accountId}/schedule_entries/{entryId} is a FULL REPLACE.
-// Schedules::EntriesController#update rebuilds the recordable from the
-// submitted params, so a writable field the body omits is cleared — with three
-// exceptions BC3 seeds from the existing record when the request does not
-// address them:
+// PUT /{accountId}/schedule_entries/{entryId} keeps every field a request
+// leaves out (bc3#15113): an omitted field is unchanged, and "", [] or false
+// clears it.
 //
-//	PRESERVED_ON_OMISSION = %i[ url highlighted ]   # plus participant_ids, guarded since bc3#12425
+// The write surface below has three methods. UpdateEntry reads the entry, only
+// to refuse a recurring one, then sends one PUT of exactly the fields its
+// caller set. ReplaceEntry writes the whole writable state: it
+// sends an unset summary or description as "" and an unset all_day as false.
+// EditEntry reads the entry, hands the caller its state, and writes it back.
 //
-// Hence the three-method write surface below. ReplaceEntry is the verbatim,
-// destructive PUT; UpdateEntry overlays onto the current state; EditEntry hands
-// the caller that state. The split between "full state" and "addressed-only" is
-// the whole of the serialization contract:
-//
-//   - FULL STATE — summary, starts_at, ends_at, description, all_day. Always
-//     sent by UpdateEntry and EditEntry, empties included: "" is how a clear is
-//     expressed on a full-replace endpoint, never JSON null (SPEC §18) and never
-//     omission, which would hand the clear back to the server's own rebuild and
-//     read as an accident rather than an intent.
-//
-//   - ADDRESSED-ONLY — participant_ids, url, highlighted, notify. Sent only
-//     when the caller addressed them, and NEVER seeded from the read-back. BC3
-//     preserves the first three server-side, so resending is redundant at best
-//     and wrong if the read raced a concurrent change; and the response spells
-//     the join link join_url, so echoing the response's url would write the
-//     entry's own API URL into the join link. notify is addressed-only because
-//     it is a directive, not state: sending it makes BC3 recompute a drafted
-//     entry's subscriber list.
+// participant_ids, url, highlighted and notify are addressed-only on every
+// method: sent only when the caller set them, and never seeded from a read.
+// The response spells the join link join_url, so echoing the response's url
+// would write the entry's own API URL into the join link; notify is a
+// directive, not state, and sending it makes BC3 recompute a drafted entry's
+// subscriber list.
 //
 // This route serves non-recurring entries only: ensure_non_recurring_event
 // 302-redirects both show and update for a recurring entry to one of its
-// occurrences. The SDK follows the GET's same-origin redirect, so what it reads
-// for a recurring entry is that occurrence, and UpdateEntry and EditEntry
-// refuse it as a usage error before anything is written. The PUT's redirect is
-// never followed (no SDK follows a redirect of a write, SPEC §13 "Redirect
-// Handling"), so ReplaceEntry on a recurring entry surfaces the 302 as an
-// api_error.
+// occurrences. The PUT's redirect is never followed (no SDK follows a redirect
+// of a write, SPEC §13 "Redirect Handling"), so ReplaceEntry on a recurring
+// entry surfaces the 302 as an api_error. The SDK follows the GET's
+// same-origin redirect, so what UpdateEntry and EditEntry read for a recurring
+// entry is that occurrence, and both refuse it as a usage error before
+// anything is written.
 
-// UpdateScheduleEntryRequest specifies the fields to set on a schedule entry,
-// preserving everything the caller leaves unset.
+// UpdateScheduleEntryRequest specifies the fields to set on a schedule entry.
+// UpdateEntry sends only the fields set here, and Basecamp keeps the rest.
 //
 // Every field is a presence-bearing pointer, which is a deliberate departure
 // from UpdateDocumentRequest and UpdateTodolistRequest — those detect "set" by
-// zero value, so "" reads as unaddressed and a clear is unreachable through the
-// composite. That compromise is not available here:
-//
-//   - The three carve-outs are addressed BY their zero values. participant_ids
-//     [] removes everyone, url "" drops the join link and highlighted false
-//     stops highlighting. A zero-value guard would silently drop all three,
-//     handing each clear back to BC3's preserve-on-omission.
-//   - description "" is a real clear, and all_day false really does convert an
-//     all-day entry into a timed one. Both are legitimate, distinct writes; a
-//     zero-value guard makes each unreachable.
-//
-// Once most of the struct must be presence-bearing, a mixed shape where Summary
-// string means "unset when empty" but Description *string means "unset when
-// nil" is a footgun. One rule for the whole type: nil is unaddressed, non-nil is
-// sent.
+// zero value, so "" reads as unset and a clear is unreachable through Update.
+// That compromise is not available here: participant_ids [] removes everyone,
+// url "" drops the join link, highlighted false stops highlighting, description
+// "" clears the details and all_day false converts an all-day entry into a
+// timed one. Each is a real write a zero-value guard would make unreachable.
+// Nil is unset and non-nil is sent, with two exceptions: Notify is a send
+// directive, sent only when true, and an empty StartsAt or EndsAt is a usage
+// error, since neither can be cleared.
 //
 // BREAKING (v0.13.0): Summary, StartsAt, EndsAt, Description and Notify changed
-// from value types to pointers, and this request now drives a read-then-write
-// composite rather than a single sparse PUT. The verbatim single PUT moved to
+// from value types to pointers. The full replace moved to
 // ReplaceEntry/ReplaceScheduleEntryRequest.
 type UpdateScheduleEntryRequest struct {
-	// Summary is the event title. Nil leaves the fetched summary in place.
+	// Summary is the event title. Nil leaves it unchanged.
 	Summary *string `json:"summary,omitempty"`
-	// StartsAt is the event start. Nil leaves the fetched value in place.
+	// StartsAt is the event start. Nil leaves it unchanged.
 	//
-	// Sent as an opaque string, not parsed and re-rendered: BC3 renders a bare
-	// date ("2026-06-01") for an all-day entry and a full timestamp otherwise,
-	// and both must round-trip verbatim. See ScheduleEntryFields.StartsAt.
+	// Sent as an opaque string, not parsed and re-rendered: BC3 takes a bare
+	// date ("2026-06-01") for an all-day entry and a full timestamp otherwise.
+	// See ScheduleEntryFields.StartsAt.
 	StartsAt *string `json:"starts_at,omitempty"`
-	// EndsAt is the event end. Nil leaves the fetched value in place. Same
+	// EndsAt is the event end. Nil leaves it unchanged. Same
 	// date-or-timestamp rule as StartsAt.
 	EndsAt *string `json:"ends_at,omitempty"`
-	// Description is the event details in HTML. Nil leaves the fetched
-	// description in place; a pointer to "" clears it.
+	// Description is the event details in HTML. Nil leaves it unchanged; a
+	// pointer to "" clears it.
 	Description *string `json:"description,omitempty"`
-	// AllDay reports whether the entry occupies whole days. Nil leaves the
-	// fetched value in place; a pointer to false converts an all-day entry into
-	// a timed one.
+	// AllDay reports whether the entry occupies whole days. Nil leaves it
+	// unchanged; a pointer to false converts an all-day entry into a timed one.
 	AllDay *bool `json:"all_day,omitempty"`
-	// ParticipantIDs replaces the entry's participants. Nil leaves them alone
-	// (BC3 preserves them, and the composite never resends them); a pointer to
-	// an empty slice removes everyone.
+	// ParticipantIDs replaces the entry's participants. Nil leaves them
+	// unchanged; a pointer to an empty slice removes everyone.
 	ParticipantIDs *[]int64 `json:"participant_ids,omitempty"`
-	// Notify makes BC3 recompute the entry's subscribers and notify them. Nil
-	// omits the directive entirely.
+	// Notify makes BC3 recompute the entry's subscribers and notify them. It is
+	// sent only when it points to true; nil or false leaves it off the wire.
 	Notify *bool `json:"notify,omitempty"`
 	// URL is the entry's join link — read back as ScheduleEntry.JoinURL, never
 	// as ScheduleEntry.URL. Nil leaves it alone; a pointer to "" clears it.
@@ -547,17 +527,14 @@ type UpdateScheduleEntryRequest struct {
 // ReplaceScheduleEntryRequest specifies a schedule entry's complete new
 // representation for SchedulesService.ReplaceEntry.
 //
-// This is the verbatim request: one PUT, no read-before-write. Every writable
-// field it omits is omitted from the body, and BC3 clears it — except the three
-// it preserves on omission (participant_ids, url, highlighted), which is
-// exactly why those must be presence-bearing here rather than defaulted. An
-// absent url and an explicit "" are different requests: one preserves the join
-// link, the other drops it.
+// One PUT, no read-before-write. Summary, Description and AllDay left nil are
+// sent cleared ("", "" and false). ParticipantIDs, URL, Highlighted and Notify
+// are sent only when set, which is why they are presence-bearing: an absent url
+// and an explicit "" are different requests — one keeps the join link, the
+// other drops it.
 //
-// StartsAt and EndsAt are @required and are not on the preserve list, and
-// schedule_entries.starts_at/ends_at are NOT NULL, so a body omitting either
-// cannot succeed. ReplaceEntry refuses that locally rather than spending a
-// round-trip to learn it.
+// StartsAt and EndsAt are required on replace, and ReplaceEntry refuses a
+// request without either locally.
 type ReplaceScheduleEntryRequest struct {
 	// Summary is the event title. Nil sends "", which clears it; the entry
 	// then reads back as "Untitled" (Schedule::Entry#summary falls back when
@@ -573,22 +550,20 @@ type ReplaceScheduleEntryRequest struct {
 	// send "", which clears it.
 	Description *string `json:"description,omitempty"`
 	// AllDay reports whether the entry occupies whole days. Nil sends false,
-	// the column's default, which is what the server stored for an omitted
-	// all_day — so a nil AllDay converts an all-day entry into a
-	// midnight-to-midnight timed one. UpdateEntry and EditEntry resend it for
-	// exactly this reason.
+	// so a nil AllDay converts an all-day entry into a midnight-to-midnight
+	// timed one. UpdateEntry leaves an unset AllDay off the wire instead.
 	AllDay *bool `json:"all_day,omitempty"`
 	// ParticipantIDs replaces the entry's participants. Nil omits the key and
-	// BC3 preserves the current participants; a pointer to an empty slice
-	// removes everyone.
+	// BC3 keeps the current participants; a pointer to an empty slice removes
+	// everyone.
 	ParticipantIDs *[]int64 `json:"participant_ids,omitempty"`
 	// Notify makes BC3 recompute the entry's subscribers and notify them.
 	Notify *bool `json:"notify,omitempty"`
-	// URL is the entry's join link. Nil omits the key and BC3 preserves the
+	// URL is the entry's join link. Nil omits the key and BC3 keeps the
 	// current link; a pointer to "" clears it.
 	URL *string `json:"url,omitempty"`
 	// Highlighted controls the schedule highlight. Nil omits the key and BC3
-	// preserves the current state; a pointer to false removes the highlight.
+	// keeps the current state; a pointer to false removes the highlight.
 	//
 	// An explicit JSON null would be worse than omission here and the SDK never
 	// sends one: the column rejects NULL, so BC3 raises rather than defaulting.
@@ -597,9 +572,9 @@ type ReplaceScheduleEntryRequest struct {
 
 // body renders the request: the members the caller set, and an explicit clear
 // for each replaced field left nil (SPEC §18, Explicit Clears) — Summary and
-// Description as "", AllDay as false — so the replace holds on a server that
-// keeps what a body omits. BC3 stores each exactly as it stores omission. The
-// carve-outs and Notify stay off the wire unless set.
+// Description as "", AllDay as false — because Basecamp keeps what a body
+// omits. ParticipantIDs, URL, Highlighted and Notify stay off the wire unless
+// set.
 func (r *ReplaceScheduleEntryRequest) body() (generated.ReplaceScheduleEntryJSONRequestBody, error) {
 	if r.StartsAt == nil || r.EndsAt == nil {
 		return generated.ReplaceScheduleEntryJSONRequestBody{}, ErrUsage("replace request must set starts_at and ends_at; the server rebuilds the entry from the body and neither column accepts a missing value")
@@ -632,18 +607,18 @@ func (r *ReplaceScheduleEntryRequest) body() (generated.ReplaceScheduleEntryJSON
 }
 
 // ScheduleEntryFields is a schedule entry's full writable state, handed to the
-// EditEntry callback. Everything in it is PUT back to the server, so clearing a
-// full-state field means setting it empty ("") — there is no third state.
+// EditEntry callback. EditEntry PUTs the five plain fields back whether or not
+// the callback changed them, so clearing one means setting it empty ("") —
+// there is no third state.
 //
-// The four addressed-only fields are behind setters instead, because on this
-// endpoint the difference between "left alone" and "cleared" is not recoverable
-// from the value. Assignment is what puts a carve-out on the wire:
-// SetURL(f.URL()) is a WRITE, and it is sent even though nothing changed. A
-// value comparison against the read-back would decide otherwise and hand the
-// write back to BC3's preserve-on-omission — the conformance case
-// edit-touched-carve-outs exists to fail exactly that implementation. The
-// getters return the read-back values so a caller can inspect before deciding;
-// only the setter marks dirty.
+// The four addressed-only fields are behind setters instead, because the
+// difference between "left alone" and "cleared" is not recoverable from the
+// value. Assignment is what puts one on the wire: SetURL(f.URL()) is a WRITE,
+// and it is sent even though nothing changed. A value comparison against the
+// read-back would decide otherwise — the conformance case "edit-touched"
+// exists to fail exactly that implementation. The getters return the
+// read-back values so a caller can inspect before deciding; only the setter
+// marks dirty.
 type ScheduleEntryFields struct {
 	// Summary is the event title. "" reads back as "Untitled".
 	Summary string
@@ -660,8 +635,8 @@ type ScheduleEntryFields struct {
 	EndsAt string
 	// Description is the event details in HTML. "" clears it.
 	Description string
-	// AllDay reports whether the entry occupies whole days. Always resent,
-	// because omitting it resets the NOT NULL DEFAULT false column.
+	// AllDay reports whether the entry occupies whole days. Always resent by
+	// EditEntry, like the other plain fields.
 	AllDay bool
 
 	url               string
@@ -716,10 +691,10 @@ func (f *ScheduleEntryFields) SetNotify(notify bool) {
 	f.notify, f.notifySet = notify, true
 }
 
-// fullBody builds the writable state for the replace transport: the five
-// full-state fields always, empties included (their generated members are
-// non-nil pointers, which `omitempty` preserves), plus whichever carve-outs
-// the caller addressed.
+// fullBody builds the writable state EditEntry writes back: the five plain
+// fields always, empties included (their generated members are non-nil
+// pointers, which `omitempty` preserves), plus whichever addressed-only fields
+// the callback set.
 func (f *ScheduleEntryFields) fullBody() (generated.ReplaceScheduleEntryJSONRequestBody, error) {
 	if f.StartsAt == "" || f.EndsAt == "" {
 		return generated.ReplaceScheduleEntryJSONRequestBody{}, ErrUsage("schedule entry starts_at and ends_at are required; the server rebuilds the entry from the body and neither column accepts a missing value")
@@ -750,9 +725,8 @@ func (f *ScheduleEntryFields) fullBody() (generated.ReplaceScheduleEntryJSONRequ
 
 // nonNilIDs makes an explicitly-empty participant list serialize as [] rather
 // than null. A nil slice marshals to JSON null, and null is not the clear:
-// participant_ids is addressed-only, so BC3 reads a null the same way it reads
-// an omission for every other purpose, while [] is the documented "remove
-// everyone".
+// BC3 reads a null the same way it reads an omission, while [] is the
+// documented "remove everyone".
 func nonNilIDs(ids []int64) []int64 {
 	if ids == nil {
 		return []int64{}
@@ -795,22 +769,22 @@ func scheduleEntryDecodeError(err error) error {
 	return &Error{
 		Code:    CodeAPI,
 		Message: truncate(fmt.Sprintf("GetScheduleEntry returned a body that does not decode as a schedule entry: %v", err)),
-		Hint: "The merge-safe UpdateEntry/EditEntry resend this record's fields verbatim, so a malformed " +
-			"response cannot be written back safely. Use ReplaceEntry to write the record deliberately.",
+		Hint: "UpdateEntry and EditEntry write only after a read that decodes, so " +
+			"nothing was written. Use ReplaceEntry to write the record deliberately.",
 		Retryable: false,
 		Cause:     err,
 	}
 }
 
-// scheduleEntryMalformed is the statusless api_error for a 2xx read the
-// composites cannot safely write back. Statusless by SPEC §6: the transport
+// scheduleEntryMalformed is the statusless api_error for a 2xx read EditEntry
+// cannot safely write back. Statusless by SPEC §6: the transport
 // succeeded, so no HTTP status describes this, and re-requesting cannot repair a
 // malformed body.
 func scheduleEntryMalformed(what string) error {
 	return &Error{
 		Code:    CodeAPI,
 		Message: truncate(fmt.Sprintf("GetScheduleEntry returned an entry %s", what)),
-		Hint: "The merge-safe UpdateEntry/EditEntry resend this field verbatim, so a missing value " +
+		Hint: "EditEntry resends this field verbatim, so a missing value " +
 			"would overwrite the current one. Use ReplaceEntry to write the record deliberately.",
 		Retryable: false,
 	}
@@ -895,7 +869,7 @@ func requireEntryKey(raw map[string]json.RawMessage, key string) error {
 }
 
 // requiredEntryString is requireEntryKey plus the verbatim string value, for the
-// two timestamps the composites round-trip as opaque text.
+// two timestamps EditEntry round-trips as opaque text.
 func requiredEntryString(raw map[string]json.RawMessage, key string) (string, error) {
 	if err := requireEntryKey(raw, key); err != nil {
 		return "", err
@@ -1122,8 +1096,8 @@ func (s *SchedulesService) GetEntry(ctx context.Context, entryID int64) (*Schedu
 // getEntryWithBody is GetEntry, plus the raw response payload the entry decoded
 // from.
 //
-// UpdateEntry and EditEntry need both: the decoded struct for the values and the
-// bytes for what the struct cannot express. all_day, starts_at and ends_at are
+// EditEntry needs both: the decoded struct for the values and the bytes for
+// what the struct cannot express. all_day, starts_at and ends_at are
 // @required on the response and non-pointer on the generated model, so an absent
 // key decodes to the zero value and no longer distinguishable from a real one —
 // see scheduleEntryFieldsFrom. GetEntry itself drops the bytes, keeping the
@@ -1131,8 +1105,8 @@ func (s *SchedulesService) GetEntry(ctx context.Context, entryID int64) (*Schedu
 // hooks observe one Schedules.GetEntry either way.
 //
 // The request and the decode are split rather than calling
-// GetScheduleEntryWithResponse, so the two error origins never mix. The
-// merge-safe composites read this body and write every field of it back, so a
+// GetScheduleEntryWithResponse, so the two error origins never mix. EditEntry
+// reads this body and writes every field of it back, so a
 // malformed one has to arrive as the documented statusless api_error
 // (scheduleEntryDecodeError) — but a failure to REACH a response is a different
 // failure with its own meaning, and no inspection of the returned error can
@@ -1271,36 +1245,31 @@ func (s *SchedulesService) CreateEntry(ctx context.Context, scheduleID int64, re
 	return &entry, nil
 }
 
-// UpdateEntry sets the given fields on a schedule entry and preserves
-// everything else: GETs the current entry, overlays the addressed request
-// fields, and PUTs the full representation back.
+// UpdateEntry sets the fields the request sets. It reads the entry first,
+// only to refuse a recurring one, then sends one PUT of exactly the fields
+// set. Nothing from the read is written: Basecamp keeps every field an entry
+// update leaves out (bc3#15113). A nil field is left off the wire and so left
+// as it is; a non-nil empty one is a clear that reaches the wire. A request
+// that sets nothing is sent as an empty body.
 //
-// A nil field is untouched, guaranteed — and unlike DocumentsService.Update, a
-// non-nil empty one is a CLEAR that reaches the wire. The five full-state fields
-// (summary, starts_at, ends_at, description, all_day) are always sent, seeded
-// from the read; the four addressed-only ones (participant_ids, url,
-// highlighted, notify) are sent only when the caller set them and are never
-// seeded from the read.
+// The read revalidates as EditEntry's does (SPEC §18 rule 7). Hooks observe
+// two wire operations, Schedules.GetEntry then Schedules.ReplaceEntry.
 //
-// Composes the public GetEntry and ReplaceEntry paths, so hooks observe both
-// wire operations (Schedules.GetEntry then Schedules.ReplaceEntry) rather than a
-// synthetic composite.
-//
-// Not atomic: there is no conditional-update signal on this endpoint, so a
-// concurrent write between the GET and PUT is overwritten — last write wins for
-// the whole representation, with a window of one round-trip. Use ReplaceEntry to
-// overwrite deliberately.
-//
-// Non-recurring entries only. ensure_non_recurring_event 302-redirects both show
-// and update for a recurring entry to one of its occurrences, so the GET reads
-// that occurrence. An entry read back with a RecurrenceSchedule, or with another
-// ID than entryID, is refused as a usage error before any PUT.
+// Non-recurring entries only. ensure_non_recurring_event 302-redirects a
+// recurring entry's PUT to one of its occurrences, a redirect no write
+// follows, so UpdateEntry refuses a recurring entry as a usage error after
+// the read and before any PUT. A read that answers for another entry is
+// refused the same way.
 func (s *SchedulesService) UpdateEntry(ctx context.Context, entryID int64, req *UpdateScheduleEntryRequest) (*ScheduleEntry, error) {
 	if req == nil {
 		return nil, ErrUsage("update request is required")
 	}
+	body, err := req.partialBody()
+	if err != nil {
+		return nil, err
+	}
 
-	current, body, err := s.getEntryWithBody(mergeReadContext(ctx), entryID)
+	current, _, err := s.getEntryWithBody(mergeReadContext(ctx), entryID)
 	if err != nil {
 		return nil, err
 	}
@@ -1308,54 +1277,69 @@ func (s *SchedulesService) UpdateEntry(ctx context.Context, entryID int64, req *
 		return nil, err
 	}
 
-	fields, err := scheduleEntryFieldsFrom(current, body)
-	if err != nil {
-		return nil, err
-	}
-	if req.Summary != nil {
-		fields.Summary = *req.Summary
-	}
-	if req.StartsAt != nil {
-		fields.StartsAt = *req.StartsAt
-	}
-	if req.EndsAt != nil {
-		fields.EndsAt = *req.EndsAt
-	}
-	if req.Description != nil {
-		fields.Description = *req.Description
-	}
-	if req.AllDay != nil {
-		fields.AllDay = *req.AllDay
-	}
-	if req.ParticipantIDs != nil {
-		fields.SetParticipantIDs(*req.ParticipantIDs)
-	}
-	if req.URL != nil {
-		fields.SetURL(*req.URL)
-	}
-	if req.Highlighted != nil {
-		fields.SetHighlighted(*req.Highlighted)
-	}
-	if req.Notify != nil {
-		fields.SetNotify(*req.Notify)
-	}
-
-	return s.replaceScheduleEntry(ctx, entryID, fields.fullBody)
+	return s.putScheduleEntry(ctx, entryID, func() (io.Reader, error) { return body, nil })
 }
 
-// EditEntry applies a read-modify-write callback to a schedule entry: GETs the
-// current entry, hands the callback its full writable state, and PUTs the whole
-// thing back. If the callback returns an error, the edit aborts and nothing is
-// written.
+// partialBody renders exactly the fields the request sets. It marshals a map
+// through the *WithBody variant (the SPEC §18 rule 1 carve-out, see
+// marshalBody) because the generated ReplaceScheduleEntry request type always
+// sends its required starts_at and ends_at, which an update that leaves them
+// unset must not send.
+func (r *UpdateScheduleEntryRequest) partialBody() (io.Reader, error) {
+	// starts_at and ends_at can't be cleared: neither column takes a missing
+	// value. A set-but-empty one is refused here rather than sent.
+	if (r.StartsAt != nil && *r.StartsAt == "") || (r.EndsAt != nil && *r.EndsAt == "") {
+		return nil, ErrUsage("schedule entry starts_at and ends_at can't be cleared; leave them nil to keep them")
+	}
+	body := map[string]any{}
+	if r.Summary != nil {
+		body["summary"] = *r.Summary
+	}
+	if r.StartsAt != nil {
+		body["starts_at"] = *r.StartsAt
+	}
+	if r.EndsAt != nil {
+		body["ends_at"] = *r.EndsAt
+	}
+	if r.Description != nil {
+		body["description"] = *r.Description
+	}
+	if r.AllDay != nil {
+		body["all_day"] = *r.AllDay
+	}
+	if r.ParticipantIDs != nil {
+		body["participant_ids"] = nonNilIDs(*r.ParticipantIDs)
+	}
+	if r.Notify != nil && *r.Notify {
+		body["notify"] = true
+	}
+	if r.URL != nil {
+		body["url"] = *r.URL
+	}
+	if r.Highlighted != nil {
+		body["highlighted"] = *r.Highlighted
+	}
+	return marshalBody(body)
+}
+
+// EditEntry applies a callback to a schedule entry: GETs the current entry,
+// hands the callback its writable state, and PUTs it back. If the callback
+// returns an error, the edit aborts and nothing is written.
 //
-// The five full-state fields are plain struct members: an untouched one keeps
-// its fetched value and is resent either way, and clearing one means setting it
-// empty (""). The four addressed-only fields are behind setters, and only an
-// actual assignment puts one on the wire — SetURL(f.URL()) is a write, and it is
-// sent. See ScheduleEntryFields.
+// The five plain fields (summary, starts_at, ends_at, description, all_day)
+// are struct members Go cannot track assignment on, so EditEntry sends them
+// all, each with its read value unless the callback changed it; clearing one
+// means setting it empty (""). The four addressed-only fields are behind
+// setters, and only an actual assignment puts one on the wire —
+// SetURL(f.URL()) is a write, and it is sent. See ScheduleEntryFields.
 //
-// Not atomic — see UpdateEntry for the GET→PUT race, and for the recurring-entry
-// redirect.
+// Hooks observe the two wire operations (Schedules.GetEntry then
+// Schedules.ReplaceEntry). EditEntry writes back what it read, so a change
+// someone else makes to a plain field between the GET and the PUT is
+// overwritten. Use UpdateEntry to send only the fields you set.
+//
+// Non-recurring entries only: a read carrying a RecurrenceSchedule, or another
+// ID than entryID, is refused as a usage error before the callback runs.
 func (s *SchedulesService) EditEntry(ctx context.Context, entryID int64, fn func(*ScheduleEntryFields) error) (*ScheduleEntry, error) {
 	if fn == nil {
 		return nil, ErrUsage("edit callback is required")
@@ -1381,22 +1365,22 @@ func (s *SchedulesService) EditEntry(ctx context.Context, entryID int64, fn func
 }
 
 // refuseAnotherEntrysRead stops UpdateEntry and EditEntry before they write
-// back a read that is not entryID's own state. A recurring entry's GET follows
-// bc3's same-origin redirect to one of its occurrences, whose fields belong to
-// that occurrence, and a read answering for another ID was not addressed by
-// this call. Either way the composite would PUT fields the caller never read
-// from this entry, so it stops before the callback runs or a PUT is sent.
+// to an entry whose read is not entryID's own state. A recurring entry's GET
+// follows bc3's same-origin redirect to one of its occurrences, and its PUT
+// would be redirected too, a redirect no write follows. A read answering for
+// another ID was not addressed by this call. Either way the call stops before
+// the callback runs or a PUT is sent.
 // Recurrence is checked first: an occurrence bc3 redirects to renders its own
 // ID, so a recurring entry's read fails both checks and is named for what it is.
 func refuseAnotherEntrysRead(entryID int64, current *ScheduleEntry) error {
 	if current.RecurrenceSchedule != nil {
 		return ErrUsageHint(
-			fmt.Sprintf("schedule entry %d recurs; the merge-safe UpdateEntry/EditEntry serve non-recurring entries only", entryID),
+			fmt.Sprintf("schedule entry %d recurs; UpdateEntry and EditEntry serve non-recurring entries only", entryID),
 			"Read one occurrence with GetEntryOccurrence.")
 	}
 	if current.ID != entryID {
 		return ErrUsageHint(
-			fmt.Sprintf("the read of schedule entry %d answered for entry %d; the merge-safe UpdateEntry/EditEntry write back only the entry they read", entryID, current.ID),
+			fmt.Sprintf("the read of schedule entry %d answered for entry %d; UpdateEntry and EditEntry write only the entry they read", entryID, current.ID),
 			"Use ReplaceEntry to write the entry deliberately.")
 	}
 	return nil
@@ -1404,13 +1388,11 @@ func refuseAnotherEntrysRead(entryID int64, current *ScheduleEntry) error {
 
 // ReplaceEntry overwrites a schedule entry with the given representation: one
 // PUT, no read-before-write. Every replaced field the request leaves nil is
-// sent cleared (summary and description "", all_day false), so it is cleared
-// whether or not the server clears what a body omits — except participant_ids,
-// url and highlighted, which stay off the wire unless set, and which BC3
-// preserves on omission.
+// sent cleared (summary and description "", all_day false) — except
+// participant_ids, url and highlighted, which stay off the wire unless set, and
+// which BC3 then keeps.
 //
-// Sharp by construction. Use UpdateEntry or EditEntry to preserve the fields the
-// call does not name.
+// Sharp by construction. Use UpdateEntry to set some fields and keep the rest.
 //
 // Renamed from UpdateEntry in v0.13.0, following the ReplaceScheduleEntry wire
 // rename, and with no deprecated alias — the same break ReplaceTodo and
@@ -1425,13 +1407,31 @@ func (s *SchedulesService) ReplaceEntry(ctx context.Context, entryID int64, req 
 	})
 }
 
-// replaceScheduleEntry is the single transport behind UpdateEntry, EditEntry and
-// ReplaceEntry. It owns the hook envelope and the one generated-client call
-// site; buildBody runs inside the envelope so a usage error is observable to
-// hooks. starts_at/ends_at pass through as verbatim strings — the generated
-// members are plain strings, so the bare date BC3 renders for an all-day
-// entry survives untouched.
-func (s *SchedulesService) replaceScheduleEntry(ctx context.Context, entryID int64, buildBody func() (generated.ReplaceScheduleEntryJSONRequestBody, error)) (result *ScheduleEntry, err error) {
+// replaceScheduleEntry is the transport behind EditEntry and ReplaceEntry: it
+// encodes the generated request body and sends it through putScheduleEntry.
+// starts_at/ends_at pass through as verbatim strings — the generated members
+// are plain strings, so the bare date BC3 renders for an all-day entry
+// survives untouched.
+func (s *SchedulesService) replaceScheduleEntry(ctx context.Context, entryID int64, buildBody func() (generated.ReplaceScheduleEntryJSONRequestBody, error)) (*ScheduleEntry, error) {
+	return s.putScheduleEntry(ctx, entryID, func() (io.Reader, error) {
+		body, err := buildBody()
+		if err != nil {
+			return nil, err
+		}
+		encoded, err := json.Marshal(body)
+		if err != nil {
+			return nil, fmt.Errorf("failed to marshal request body: %w", err)
+		}
+		return bytes.NewReader(encoded), nil
+	})
+}
+
+// putScheduleEntry is the single transport for the ReplaceScheduleEntry wire
+// operation, behind UpdateEntry, EditEntry and ReplaceEntry. It owns the
+// Schedules.ReplaceEntry hook envelope and the one generated-client call site;
+// buildBody renders the whole JSON body inside the envelope so a usage error
+// is observable to hooks.
+func (s *SchedulesService) putScheduleEntry(ctx context.Context, entryID int64, buildBody func() (io.Reader, error)) (result *ScheduleEntry, err error) {
 	op := OperationInfo{
 		Service: "Schedules", Operation: "ReplaceEntry",
 		ResourceType: "schedule_entry", IsMutation: true,
@@ -1447,13 +1447,13 @@ func (s *SchedulesService) replaceScheduleEntry(ctx context.Context, entryID int
 	defer func() { s.client.parent.hooks.OnOperationEnd(ctx, op, err, time.Since(start)) }()
 
 	// Built inside the envelope so a usage error is observable to hooks.
-	body, err := buildBody()
+	bodyReader, err := buildBody()
 	if err != nil {
 		return nil, err
 	}
 
-	resp, err := s.client.parent.gen.ReplaceScheduleEntryWithResponse(
-		ctx, s.client.accountID, entryID, body)
+	resp, err := s.client.parent.gen.ReplaceScheduleEntryWithBodyWithResponse(
+		ctx, s.client.accountID, entryID, "application/json", bodyReader)
 	if err != nil {
 		return nil, err
 	}

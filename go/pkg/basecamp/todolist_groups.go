@@ -63,23 +63,21 @@ type UpdateTodolistGroupRequest struct {
 }
 
 // ReplaceTodolistGroupRequest specifies the new complete representation of a
-// todolist group for TodolistGroupsService.Replace. Omitted fields are
-// cleared server-side.
+// todolist group for TodolistGroupsService.Replace.
 //
 // A group is written through the polymorphic todolists endpoint, so BC3
-// answers it with TodolistsController#update, which rebuilds the recordable
-// from only the permitted params ({name, description}) — a group is just a
-// Todolist whose parent is a Todolist, and it carries a description like any
-// other. Omitting the description therefore erases it.
+// answers it with TodolistsController#update over {name, description} — a
+// group is just a Todolist whose parent is a Todolist, and it carries a
+// description like any other. Replace sends an unset description as "", which clears it.
 //
 // Description round-trips: the response is the flat Todolist shape (#544), so
 // the TodolistGroup that comes back carries the description that was written.
 type ReplaceTodolistGroupRequest struct {
-	// Name is the group name (required). It is always sent — the server
-	// presence-validates it, so omitting it is a 422, not a preserve.
+	// Name is the group name (required). It is always sent; the server
+	// presence-validates it, so an empty name is a 422.
 	Name string `json:"name"`
-	// Description is an optional description (can include HTML). Omitting it
-	// clears the group's description.
+	// Description is an optional description (can include HTML). Left empty,
+	// it is sent as "" and clears the group's description.
 	Description string `json:"description,omitempty"`
 }
 
@@ -366,19 +364,18 @@ func (s *TodolistGroupsService) Update(ctx context.Context, projectID, todolistI
 	return &group, nil
 }
 
-// Replace sends the request verbatim as the group's new complete
-// representation — the server's native PUT semantics. No GET is issued, and
-// any field omitted from the request is cleared server-side.
+// Replace sends the request as the group's new complete representation. No
+// GET is issued, and an unset description is sent as "", which clears it.
+// Name is required.
 //
 // Groups are written through the todolists endpoint (polymorphic endpoint),
-// so BC3 answers with TodolistsController#update, which rebuilds the
-// recordable from only the permitted params. A missing description therefore
-// clears the group's description. Name is required.
+// so BC3 answers with TodolistsController#update.
 //
-// This service has no merge-safe write. Todolists().Update and
-// Todolists().Edit already address this exact PUT /{accountId}/todolists/{id}
-// route through the same projection, and preserve a group's {name, description}
-// exactly as they do a list's; a second spelling here would exist in Go alone.
+// This service has no partial write of {name, description}. Todolists().Update
+// and Todolists().Edit already address this exact PUT
+// /{accountId}/todolists/{id} route through the same projection, and write a
+// group exactly as they do a list; a second spelling here would exist in Go
+// alone.
 // Update on this service is something else: one request to the group's own
 // route, the one that writes its color.
 //

@@ -121,13 +121,13 @@ class RequestOptions private constructor(
             (this[CachePolicy.Key] ?: CachePolicy.Default) == CachePolicy.Default
 
     /**
-     * The options for the read a merge-safe composite makes before its write
+     * The options for the read an `edit` composite makes before its write
      * (SPEC.md §18 rule 7): the caller's headers, values and configure, but the
      * cache policy forced to [CachePolicy.NetworkOnly] and `Cache-Control:
      * no-cache` replacing any caller Cache-Control, so no cache beneath can
-     * hand the composite a stale body to write back.
+     * hand the callback a stale record to decide from.
      */
-    internal fun forMergeRead(): RequestOptions = validate().let { RequestOptions(
+    internal fun forEditRead(): RequestOptions = validate().let { RequestOptions(
         headers.filterKeys { !it.equals(HttpHeaders.CacheControl, ignoreCase = true) } +
             (HttpHeaders.CacheControl to "no-cache"),
         configure,

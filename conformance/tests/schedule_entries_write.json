@@ -512,8 +512,8 @@
     ]
   },
   {
-    "name": "update-merge: a summary-only update preserves the times, description and all-day flag",
-    "description": "The merge-safe update GETs the current entry, overlays only the explicitly-set fields, and PUTs the full representation back, so the four fields the caller never mentioned survive a full-replace endpoint. The read-back deliberately carries a populated join_url, highlighted and participants: none of the three may be echoed into the PUT. BC3 preserves them server-side, so resending them is redundant at best and wrong if the read raced a concurrent change — and echoing the response's `url` instead of `join_url` would write the entry's own API URL into its join link.",
+    "name": "update-single-request: a summary-only update reads the entry, then PUTs the summary alone",
+    "description": "updateEntry sends exactly the fields the caller set, in one PUT, with no read before it. Basecamp keeps what an entry update leaves out (bc3#15113): the times, description, all-day flag, join link, highlight and participants the caller didn't name stay as they are, and none of them is on the wire. updateEntry reads the entry first only to refuse a recurring one; the PUT carries only what the caller set.",
     "operation": "UpdateScheduleEntry",
     "method": "PUT",
     "path": "/schedule_entries/{entryId}.json",
@@ -544,7 +544,7 @@
           "subscription_url": "https://3.basecampapi.com/999/buckets/1/recordings/1069479523/subscription.json",
           "comments_count": 0,
           "comments_url": "https://3.basecampapi.com/999/buckets/1/recordings/1069479523/comments.json",
-          "summary": "Team Meeting",
+          "summary": "Team Meeting & Kickoff",
           "description": "<div>Agenda in the doc.</div>",
           "description_attachments": [],
           "all_day": false,
@@ -661,11 +661,6 @@
       {
         "type": "requestPath",
         "expected": "/999/schedule_entries/1069479523.json",
-        "index": 0
-      },
-      {
-        "type": "requestPath",
-        "expected": "/999/schedule_entries/1069479523.json",
         "index": 1
       },
       {
@@ -675,27 +670,23 @@
         "index": 1
       },
       {
-        "type": "requestBody",
-        "path": "starts_at",
-        "expected": "2026-06-05T06:00:00Z",
-        "index": 1
-      },
-      {
-        "type": "requestBody",
-        "path": "ends_at",
-        "expected": "2026-06-05T08:30:00Z",
-        "index": 1
-      },
-      {
-        "type": "requestBody",
+        "type": "requestBodyAbsent",
         "path": "description",
-        "expected": "<div>Agenda in the doc.</div>",
         "index": 1
       },
       {
-        "type": "requestBody",
+        "type": "requestBodyAbsent",
+        "path": "starts_at",
+        "index": 1
+      },
+      {
+        "type": "requestBodyAbsent",
+        "path": "ends_at",
+        "index": 1
+      },
+      {
+        "type": "requestBodyAbsent",
         "path": "all_day",
-        "expected": false,
         "index": 1
       },
       {
@@ -714,19 +705,23 @@
         "index": 1
       },
       {
+        "type": "requestBodyAbsent",
+        "path": "notify",
+        "index": 1
+      },
+      {
         "type": "noError"
       }
     ],
     "tags": [
       "schedule-entries",
       "update",
-      "merge",
-      "carve-out"
+      "single-request"
     ]
   },
   {
-    "name": "update-addresses-carve-outs: a caller-set join link and highlight reach the wire",
-    "description": "Addressing a carve-out applies it normally. The caller's url goes on the wire under `url` — the request spelling — even though the response returns it as `join_url`. participant_ids stays absent, because this caller said nothing about participants, so the three carve-outs are independent rather than all-or-nothing.",
+    "name": "update-join-link: a caller-set join link and highlight reach the wire",
+    "description": "The caller's join link goes on the wire under `url`, the request spelling, though the response returns it as `join_url`. participant_ids stays absent, because the caller said nothing about participants. updateEntry reads the entry first only to refuse a recurring one; the PUT carries only what the caller set.",
     "operation": "UpdateScheduleEntry",
     "method": "PUT",
     "path": "/schedule_entries/{entryId}.json",
@@ -764,8 +759,8 @@
           "all_day": false,
           "starts_at": "2026-06-05T06:00:00Z",
           "ends_at": "2026-06-05T08:30:00Z",
-          "join_url": null,
-          "highlighted": false,
+          "join_url": "https://meet.example.com/new-room",
+          "highlighted": true,
           "participants": [
             {
               "id": 1049715914,
@@ -873,6 +868,11 @@
         "index": 1
       },
       {
+        "type": "requestPath",
+        "expected": "/999/schedule_entries/1069479523.json",
+        "index": 1
+      },
+      {
         "type": "requestBody",
         "path": "url",
         "expected": "https://meet.example.com/new-room",
@@ -885,15 +885,28 @@
         "index": 1
       },
       {
-        "type": "requestBody",
+        "type": "requestBodyAbsent",
         "path": "summary",
-        "expected": "Team Meeting",
         "index": 1
       },
       {
-        "type": "requestBody",
+        "type": "requestBodyAbsent",
+        "path": "description",
+        "index": 1
+      },
+      {
+        "type": "requestBodyAbsent",
         "path": "starts_at",
-        "expected": "2026-06-05T06:00:00Z",
+        "index": 1
+      },
+      {
+        "type": "requestBodyAbsent",
+        "path": "ends_at",
+        "index": 1
+      },
+      {
+        "type": "requestBodyAbsent",
+        "path": "all_day",
         "index": 1
       },
       {
@@ -902,18 +915,22 @@
         "index": 1
       },
       {
+        "type": "requestBodyAbsent",
+        "path": "notify",
+        "index": 1
+      },
+      {
         "type": "noError"
       }
     ],
     "tags": [
       "schedule-entries",
-      "update",
-      "carve-out"
+      "update"
     ]
   },
   {
-    "name": "update-clears-carve-outs: an explicitly empty join link, empty participant list and false highlight are sent",
-    "description": "The falsey-value trap, on the composite this time. An empty string, an empty array and false are all \"addressed and cleared\" and must survive every SDK's body compaction — a `??`, `||` or `.compact` that treats them as absent would hand the clear back to BC3's carve-out, which preserves instead.",
+    "name": "update-clears: an explicitly empty join link, empty participant list and false highlight are sent",
+    "description": "The falsey-value trap. An empty string, an empty array and false are each set, and clear: they must survive every SDK's body compaction, since a `??`, `||` or `.compact` that treats them as absent would leave the field as it is. updateEntry reads the entry first only to refuse a recurring one; the PUT carries only what the caller set.",
     "operation": "UpdateScheduleEntry",
     "method": "PUT",
     "path": "/schedule_entries/{entryId}.json",
@@ -952,18 +969,9 @@
           "all_day": false,
           "starts_at": "2026-06-05T06:00:00Z",
           "ends_at": "2026-06-05T08:30:00Z",
-          "join_url": "https://meet.example.com/team",
-          "highlighted": true,
-          "participants": [
-            {
-              "id": 1049715914,
-              "name": "Victor Cooper"
-            },
-            {
-              "id": 1049715915,
-              "name": "Annie Bryan"
-            }
-          ],
+          "join_url": null,
+          "highlighted": false,
+          "participants": [],
           "parent": {
             "id": 1069479521,
             "title": "Schedule",
@@ -1052,6 +1060,11 @@
         "index": 1
       },
       {
+        "type": "requestPath",
+        "expected": "/999/schedule_entries/1069479523.json",
+        "index": 1
+      },
+      {
         "type": "requestBody",
         "path": "url",
         "expected": "",
@@ -1070,19 +1083,48 @@
         "index": 1
       },
       {
+        "type": "requestBodyAbsent",
+        "path": "summary",
+        "index": 1
+      },
+      {
+        "type": "requestBodyAbsent",
+        "path": "description",
+        "index": 1
+      },
+      {
+        "type": "requestBodyAbsent",
+        "path": "starts_at",
+        "index": 1
+      },
+      {
+        "type": "requestBodyAbsent",
+        "path": "ends_at",
+        "index": 1
+      },
+      {
+        "type": "requestBodyAbsent",
+        "path": "all_day",
+        "index": 1
+      },
+      {
+        "type": "requestBodyAbsent",
+        "path": "notify",
+        "index": 1
+      },
+      {
         "type": "noError"
       }
     ],
     "tags": [
       "schedule-entries",
       "update",
-      "clear",
-      "carve-out"
+      "clear"
     ]
   },
   {
     "name": "edit-clear: clearing the description keeps every other field",
-    "description": "The read-modify-write closure seeds the entry's full writable state from the GET, the block mutates what it wants, and the whole representation is PUT back. Setting description empty clears it; summary, starts_at, ends_at and all_day ride through untouched.",
+    "description": "Clearing the description in the callback sends it as \"\". The join link, highlight and participants it read and never assigned stay off the wire: the response's `url` is the entry's API URL, not its join link, and participants read back as people, not ids.",
     "operation": "EditScheduleEntry",
     "method": "PUT",
     "path": "/schedule_entries/{entryId}.json",
@@ -1228,33 +1270,14 @@
         "index": 1
       },
       {
+        "type": "requestPath",
+        "expected": "/999/schedule_entries/1069479523.json",
+        "index": 1
+      },
+      {
         "type": "requestBody",
         "path": "description",
         "expected": "",
-        "index": 1
-      },
-      {
-        "type": "requestBody",
-        "path": "summary",
-        "expected": "Team Meeting",
-        "index": 1
-      },
-      {
-        "type": "requestBody",
-        "path": "starts_at",
-        "expected": "2026-06-05T06:00:00Z",
-        "index": 1
-      },
-      {
-        "type": "requestBody",
-        "path": "ends_at",
-        "expected": "2026-06-05T08:30:00Z",
-        "index": 1
-      },
-      {
-        "type": "requestBody",
-        "path": "all_day",
-        "expected": false,
         "index": 1
       },
       {
@@ -1283,8 +1306,216 @@
     ]
   },
   {
-    "name": "edit-untouched-carve-outs: a block that never assigns them leaves them off the wire",
-    "description": "The untouched half of the dirty-set contract. The GET returns a join link, a highlight and two participants; the block assigns only summary. None of the three carve-outs may appear in the PUT, so the edit view cannot simply serialize whatever it was seeded with.",
+    "name": "edit-sparse: a schedule entry edit sends only the fields the block assigned",
+    "description": "editEntry PUTs only the fields its callback assigned. The summary, times and all-day flag it read and left alone are not on the wire.",
+    "operation": "EditScheduleEntry",
+    "method": "PUT",
+    "path": "/schedule_entries/{entryId}.json",
+    "pathParams": {
+      "entryId": 1069479523
+    },
+    "requestBody": {
+      "description": ""
+    },
+    "mockResponses": [
+      {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "id": 1069479523,
+          "status": "active",
+          "visible_to_clients": false,
+          "created_at": "2026-01-01T00:00:00Z",
+          "updated_at": "2026-01-01T00:00:00Z",
+          "title": "Team Meeting",
+          "inherits_status": true,
+          "type": "Schedule::Entry",
+          "url": "https://3.basecampapi.com/999/buckets/1/schedule_entries/1069479523.json",
+          "app_url": "https://3.basecamp.com/999/buckets/1/schedule_entries/1069479523",
+          "bookmark_url": "https://3.basecampapi.com/999/my/bookmarks/abc123.json",
+          "subscription_url": "https://3.basecampapi.com/999/buckets/1/recordings/1069479523/subscription.json",
+          "comments_count": 0,
+          "comments_url": "https://3.basecampapi.com/999/buckets/1/recordings/1069479523/comments.json",
+          "summary": "Team Meeting",
+          "description": "<div>Agenda in the doc.</div>",
+          "description_attachments": [],
+          "all_day": false,
+          "starts_at": "2026-06-05T06:00:00Z",
+          "ends_at": "2026-06-05T08:30:00Z",
+          "join_url": "https://meet.example.com/team",
+          "highlighted": true,
+          "participants": [
+            {
+              "id": 1049715914,
+              "name": "Victor Cooper"
+            },
+            {
+              "id": 1049715915,
+              "name": "Annie Bryan"
+            }
+          ],
+          "parent": {
+            "id": 1069479521,
+            "title": "Schedule",
+            "type": "Schedule",
+            "url": "https://3.basecampapi.com/999/buckets/1/schedules/1069479521.json",
+            "app_url": "https://3.basecamp.com/999/buckets/1/schedules/1069479521"
+          },
+          "bucket": {
+            "id": 1,
+            "name": "The Leto Laptop",
+            "type": "Project"
+          },
+          "creator": {
+            "id": 1049715914,
+            "name": "Victor Cooper",
+            "email_address": "victor@honchodesign.com",
+            "created_at": "2026-01-01T00:00:00Z",
+            "updated_at": "2026-01-01T00:00:00Z"
+          }
+        }
+      },
+      {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "id": 1069479523,
+          "status": "active",
+          "visible_to_clients": false,
+          "created_at": "2026-01-01T00:00:00Z",
+          "updated_at": "2026-01-01T00:00:00Z",
+          "title": "Team Meeting",
+          "inherits_status": true,
+          "type": "Schedule::Entry",
+          "url": "https://3.basecampapi.com/999/buckets/1/schedule_entries/1069479523.json",
+          "app_url": "https://3.basecamp.com/999/buckets/1/schedule_entries/1069479523",
+          "bookmark_url": "https://3.basecampapi.com/999/my/bookmarks/abc123.json",
+          "subscription_url": "https://3.basecampapi.com/999/buckets/1/recordings/1069479523/subscription.json",
+          "comments_count": 0,
+          "comments_url": "https://3.basecampapi.com/999/buckets/1/recordings/1069479523/comments.json",
+          "summary": "Team Meeting",
+          "description": "",
+          "description_attachments": [],
+          "all_day": false,
+          "starts_at": "2026-06-05T06:00:00Z",
+          "ends_at": "2026-06-05T08:30:00Z",
+          "join_url": "https://meet.example.com/team",
+          "highlighted": true,
+          "participants": [
+            {
+              "id": 1049715914,
+              "name": "Victor Cooper"
+            },
+            {
+              "id": 1049715915,
+              "name": "Annie Bryan"
+            }
+          ],
+          "parent": {
+            "id": 1069479521,
+            "title": "Schedule",
+            "type": "Schedule",
+            "url": "https://3.basecampapi.com/999/buckets/1/schedules/1069479521.json",
+            "app_url": "https://3.basecamp.com/999/buckets/1/schedules/1069479521"
+          },
+          "bucket": {
+            "id": 1,
+            "name": "The Leto Laptop",
+            "type": "Project"
+          },
+          "creator": {
+            "id": 1049715914,
+            "name": "Victor Cooper",
+            "email_address": "victor@honchodesign.com",
+            "created_at": "2026-01-01T00:00:00Z",
+            "updated_at": "2026-01-01T00:00:00Z"
+          }
+        }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 2
+      },
+      {
+        "type": "requestMethod",
+        "expected": "GET",
+        "index": 0
+      },
+      {
+        "type": "requestMethod",
+        "expected": "PUT",
+        "index": 1
+      },
+      {
+        "type": "requestPath",
+        "expected": "/999/schedule_entries/1069479523.json",
+        "index": 1
+      },
+      {
+        "type": "requestBody",
+        "path": "description",
+        "expected": "",
+        "index": 1
+      },
+      {
+        "type": "requestBodyAbsent",
+        "path": "summary",
+        "index": 1
+      },
+      {
+        "type": "requestBodyAbsent",
+        "path": "starts_at",
+        "index": 1
+      },
+      {
+        "type": "requestBodyAbsent",
+        "path": "ends_at",
+        "index": 1
+      },
+      {
+        "type": "requestBodyAbsent",
+        "path": "all_day",
+        "index": 1
+      },
+      {
+        "type": "requestBodyAbsent",
+        "path": "participant_ids",
+        "index": 1
+      },
+      {
+        "type": "requestBodyAbsent",
+        "path": "url",
+        "index": 1
+      },
+      {
+        "type": "requestBodyAbsent",
+        "path": "highlighted",
+        "index": 1
+      },
+      {
+        "type": "requestBodyAbsent",
+        "path": "notify",
+        "index": 1
+      },
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "schedule-entries",
+      "edit",
+      "sparse"
+    ]
+  },
+  {
+    "name": "edit-untouched: a block that never assigns the join link, highlight or participants leaves them off the wire",
+    "description": "The GET returns a join link, a highlight and two participants; the block assigns only the summary. None of the three may appear in the PUT, so the edit view cannot serialize whatever it was seeded with.",
     "operation": "EditScheduleEntry",
     "method": "PUT",
     "path": "/schedule_entries/{entryId}.json",
@@ -1430,6 +1661,11 @@
         "index": 1
       },
       {
+        "type": "requestPath",
+        "expected": "/999/schedule_entries/1069479523.json",
+        "index": 1
+      },
+      {
         "type": "requestBody",
         "path": "summary",
         "expected": "Team Sync",
@@ -1457,13 +1693,12 @@
     "tags": [
       "schedule-entries",
       "edit",
-      "carve-out",
       "omission"
     ]
   },
   {
-    "name": "edit-touched-carve-outs: assigning the value the read already returned still sends it",
-    "description": "The touched half, and the reason the contract is setter-invocation dirty tracking rather than a snapshot diff. The block assigns exactly the join link and highlight the GET returned, so a value-comparison implementation would conclude nothing changed and omit both — handing the write back to BC3's carve-out. Intent is not recoverable from the value: `entry.url = entry.join_url` is a write, and this case fails for any SDK that decides otherwise.",
+    "name": "edit-touched: assigning the value the read already returned still sends it",
+    "description": "The reason edit tracks assignment rather than diffing against the read. The block assigns exactly the join link and highlight the GET returned, so a value comparison would conclude nothing changed and omit both. Intent is not recoverable from the value: `entry.url = entry.join_url` is a write, and this case fails for any SDK that decides otherwise.",
     "operation": "EditScheduleEntry",
     "method": "PUT",
     "path": "/schedule_entries/{entryId}.json",
@@ -1610,6 +1845,11 @@
         "index": 1
       },
       {
+        "type": "requestPath",
+        "expected": "/999/schedule_entries/1069479523.json",
+        "index": 1
+      },
+      {
         "type": "requestBody",
         "path": "url",
         "expected": "https://meet.example.com/team",
@@ -1619,12 +1859,6 @@
         "type": "requestBody",
         "path": "highlighted",
         "expected": true,
-        "index": 1
-      },
-      {
-        "type": "requestBody",
-        "path": "summary",
-        "expected": "Team Meeting",
         "index": 1
       },
       {
@@ -1639,7 +1873,6 @@
     "tags": [
       "schedule-entries",
       "edit",
-      "carve-out",
       "dirty-tracking"
     ]
   },
@@ -2013,8 +2246,8 @@
     ]
   },
   {
-    "name": "update-refuses-recurring: a recurring entry is refused before any PUT",
-    "description": "bc3 302s a recurring entry's GET to its occurrence, which a following stack reads back with a 200; it renders the occurrence's own id and fields, which belong to that one occurrence, not to the entry, and the entry's own PUT would be redirected too. So the merge-safe update checks what it read: an entry carrying a recurrence_schedule is refused as a usage error (named as recurring, though its id differs too), and nothing is written. The read answers 200 here, not 302, so the guard is exercised in every SDK, including those whose stack never follows the read. The second mock response is what a PUT would get back, so an SDK that wrote anyway fails on requestCount.",
+    "name": "update-refuses-recurring: a recurring entry is refused after the read, before any PUT",
+    "description": "Basecamp redirects a recurring entry's PUT to its occurrence (ensure_non_recurring_event), which no SDK follows and which reads as an unexplained redirect. updateEntry reads the entry first and refuses a recurring one with usage, naming getEntryOccurrence, before any PUT.",
     "operation": "UpdateScheduleEntry",
     "method": "PUT",
     "path": "/schedule_entries/{entryId}.json",
@@ -2022,7 +2255,7 @@
       "entryId": 1069479523
     },
     "requestBody": {
-      "summary": "Team Meeting & Kickoff"
+      "summary": "Moved"
     },
     "mockResponses": [
       {
@@ -2194,12 +2427,199 @@
     "tags": [
       "schedule-entries",
       "recurring",
-      "refusal"
+      "refusal",
+      "update"
+    ]
+  },
+  {
+    "name": "edit-refuses-recurring: a recurring entry is refused before the block runs or any PUT",
+    "description": "bc3 302s a recurring entry's GET to its occurrence, which a following stack reads back with a 200: the occurrence's own id and fields, and the entry's recurrence_schedule. editEntry hands its callback what it read, so it checks it first: an entry carrying a recurrence_schedule is refused as a usage error (named as recurring), and nothing is written. The read answers 200 here, not 302, so the guard is exercised in every SDK, including those whose stack never follows the read. The second mock response is what a PUT would get back, so an SDK that wrote anyway fails on requestCount.",
+    "operation": "EditScheduleEntry",
+    "method": "PUT",
+    "path": "/schedule_entries/{entryId}.json",
+    "pathParams": {
+      "entryId": 1069479523
+    },
+    "requestBody": {
+      "description": ""
+    },
+    "mockResponses": [
+      {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "id": 1069479600,
+          "status": "active",
+          "visible_to_clients": false,
+          "created_at": "2026-01-01T00:00:00Z",
+          "updated_at": "2026-01-01T00:00:00Z",
+          "title": "Team Meeting",
+          "inherits_status": true,
+          "type": "Schedule::Entry",
+          "url": "https://3.basecampapi.com/999/buckets/1/schedule_entries/1069479523.json",
+          "app_url": "https://3.basecamp.com/999/buckets/1/schedule_entries/1069479523",
+          "bookmark_url": "https://3.basecampapi.com/999/my/bookmarks/abc123.json",
+          "subscription_url": "https://3.basecampapi.com/999/buckets/1/recordings/1069479523/subscription.json",
+          "comments_count": 0,
+          "comments_url": "https://3.basecampapi.com/999/buckets/1/recordings/1069479523/comments.json",
+          "summary": "Team Meeting",
+          "description": "<div>Agenda in the doc.</div>",
+          "description_attachments": [],
+          "all_day": false,
+          "starts_at": "2026-06-05T06:00:00Z",
+          "ends_at": "2026-06-05T08:30:00Z",
+          "join_url": "https://meet.example.com/team",
+          "highlighted": true,
+          "participants": [
+            {
+              "id": 1049715914,
+              "name": "Victor Cooper"
+            },
+            {
+              "id": 1049715915,
+              "name": "Annie Bryan"
+            }
+          ],
+          "parent": {
+            "id": 1069479521,
+            "title": "Schedule",
+            "type": "Schedule",
+            "url": "https://3.basecampapi.com/999/buckets/1/schedules/1069479521.json",
+            "app_url": "https://3.basecamp.com/999/buckets/1/schedules/1069479521"
+          },
+          "bucket": {
+            "id": 1,
+            "name": "The Leto Laptop",
+            "type": "Project"
+          },
+          "creator": {
+            "id": 1049715914,
+            "name": "Victor Cooper",
+            "email_address": "victor@honchodesign.com",
+            "created_at": "2026-01-01T00:00:00Z",
+            "updated_at": "2026-01-01T00:00:00Z"
+          },
+          "recurrence_schedule": {
+            "frequency": "every_week",
+            "days": [
+              5
+            ],
+            "hour": 6,
+            "minute": 0,
+            "week_instance": null,
+            "week_interval": null,
+            "month_interval": null,
+            "start_date": "2026-06-05",
+            "end_date": null,
+            "duration": 9000
+          }
+        }
+      },
+      {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "id": 1069479523,
+          "status": "active",
+          "visible_to_clients": false,
+          "created_at": "2026-01-01T00:00:00Z",
+          "updated_at": "2026-01-01T00:00:00Z",
+          "title": "Team Meeting",
+          "inherits_status": true,
+          "type": "Schedule::Entry",
+          "url": "https://3.basecampapi.com/999/buckets/1/schedule_entries/1069479523.json",
+          "app_url": "https://3.basecamp.com/999/buckets/1/schedule_entries/1069479523",
+          "bookmark_url": "https://3.basecampapi.com/999/my/bookmarks/abc123.json",
+          "subscription_url": "https://3.basecampapi.com/999/buckets/1/recordings/1069479523/subscription.json",
+          "comments_count": 0,
+          "comments_url": "https://3.basecampapi.com/999/buckets/1/recordings/1069479523/comments.json",
+          "summary": "Team Meeting",
+          "description": "<div>Agenda in the doc.</div>",
+          "description_attachments": [],
+          "all_day": false,
+          "starts_at": "2026-06-05T06:00:00Z",
+          "ends_at": "2026-06-05T08:30:00Z",
+          "join_url": "https://meet.example.com/team",
+          "highlighted": true,
+          "participants": [
+            {
+              "id": 1049715914,
+              "name": "Victor Cooper"
+            },
+            {
+              "id": 1049715915,
+              "name": "Annie Bryan"
+            }
+          ],
+          "parent": {
+            "id": 1069479521,
+            "title": "Schedule",
+            "type": "Schedule",
+            "url": "https://3.basecampapi.com/999/buckets/1/schedules/1069479521.json",
+            "app_url": "https://3.basecamp.com/999/buckets/1/schedules/1069479521"
+          },
+          "bucket": {
+            "id": 1,
+            "name": "The Leto Laptop",
+            "type": "Project"
+          },
+          "creator": {
+            "id": 1049715914,
+            "name": "Victor Cooper",
+            "email_address": "victor@honchodesign.com",
+            "created_at": "2026-01-01T00:00:00Z",
+            "updated_at": "2026-01-01T00:00:00Z"
+          },
+          "recurrence_schedule": {
+            "frequency": "every_week",
+            "days": [
+              5
+            ],
+            "hour": 6,
+            "minute": 0,
+            "week_instance": null,
+            "week_interval": null,
+            "month_interval": null,
+            "start_date": "2026-06-05",
+            "end_date": null,
+            "duration": 9000
+          }
+        }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 1
+      },
+      {
+        "type": "requestMethod",
+        "expected": "GET",
+        "index": 0
+      },
+      {
+        "type": "errorCode",
+        "expected": "usage"
+      },
+      {
+        "type": "errorMessage",
+        "expected": "recurs;"
+      }
+    ],
+    "tags": [
+      "schedule-entries",
+      "recurring",
+      "refusal",
+      "edit"
     ]
   },
   {
     "name": "edit-refuses-other-entry: a read that answers for another entry is refused before any PUT",
-    "description": "The merge-safe edit writes back what it read, so what it read must be the entry it was asked for. A read whose id is not the requested entry's (a redirect that landed elsewhere, or a proxy's answer) is refused as a usage error before the edit closure runs, and nothing is written.",
+    "description": "The edit hands its callback what it read, so what it read must be the entry it was asked for. A read whose id is not the requested entry's (a redirect that landed elsewhere, or a proxy's answer) is refused as a usage error before the edit closure runs, and nothing is written.",
     "operation": "EditScheduleEntry",
     "method": "PUT",
     "path": "/schedule_entries/{entryId}.json",

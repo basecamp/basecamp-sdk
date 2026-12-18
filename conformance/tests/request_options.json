@@ -528,9 +528,9 @@
     ]
   },
   {
-    "name": "A merge-safe update's read revalidates whatever the caller's cache policy",
-    "description": "SPEC §18 rule 7. The read a merge-safe update makes before its write always goes to the origin: whatever the caller's Cache-Control, the GET sends Cache-Control: no-cache, so any HTTP cache beneath it (an app executor's included) revalidates rather than serving a stale body the PUT would write back over a concurrent change. The caller's other headers reach both requests; the PUT is unchanged.",
-    "operation": "UpdateTodo",
+    "name": "An edit's read revalidates whatever the caller's cache policy",
+    "description": "SPEC §18 rule 7. The read an edit makes before its write always goes to the origin: whatever the caller's Cache-Control, the GET sends Cache-Control: no-cache, so any HTTP cache beneath it (an app executor's included) revalidates rather than handing the callback a stale body. The caller's other headers reach both requests; the PUT is unchanged.",
+    "operation": "EditTodo",
     "method": "PUT",
     "path": "/todos/{todoId}.json",
     "pathParams": {
@@ -698,8 +698,8 @@
       },
       {
         "type": "requestBody",
-        "path": "description",
-        "expected": "<p>From the store</p>",
+        "path": "content",
+        "expected": "New title",
         "index": 1
       },
       {
@@ -709,7 +709,7 @@
     "tags": [
       "request-options",
       "todos",
-      "merge",
+      "edit",
       "cache"
     ],
     "requestOptions": {

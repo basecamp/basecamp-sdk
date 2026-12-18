@@ -120,12 +120,24 @@ pub enum Pagination {
 }
 
 /// SPEC §18 write semantics for a replace-style operation.
+///
+/// Both members are kept so callers keep compiling, and both are deprecated: Basecamp
+/// keeps every field an update leaves out (bc3#15113), so no operation clears what its
+/// body omits, and `clears_omitted` is always `false` and `preserved_on_omission` always
+/// empty.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct WriteSemantics {
-    /// A field the body omits is cleared by the server.
+    /// Always `false`: Basecamp keeps every field an update leaves out (bc3#15113).
+    #[deprecated(
+        note = "always false: Basecamp keeps every field an update leaves out (bc3#15113)"
+    )]
     pub clears_omitted: bool,
-    /// The fields the server preserves on omission anyway — the declared carve-outs.
+    /// Always empty: Basecamp keeps every field an update leaves out (bc3#15113), so
+    /// there is no carve-out to declare.
+    #[deprecated(
+        note = "always empty: Basecamp keeps every field an update leaves out (bc3#15113)"
+    )]
     pub preserved_on_omission: &'static [&'static str],
 }
 

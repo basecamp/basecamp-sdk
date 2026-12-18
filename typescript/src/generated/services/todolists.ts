@@ -36,9 +36,9 @@ boolean, and no other route that renders a Todolist passes it. */
  * Request parameters for replace.
  */
 export interface ReplaceTodolistRequest {
-  /** Name (required for a to-do list and for a group alike) - presence-validated server-side, so omitting it is a 422, not a preserve */
+  /** Name - presence-validated server-side, so an empty one is a 422. Required on replace; an update that omits it keeps the name */
   name: string;
-  /** Description (rich text HTML) - writable for a todolist group as well as a todolist, and omitting it clears it either way */
+  /** Description (rich text HTML) - writable for a todolist group as well as a todolist. "" clears it. Basecamp keeps it when a body omits it, which the SDK's update does when it is unset; the SDK's replace sends "" for an unset one, clearing it */
   description?: string;
   /** true plots the list on the project's hill chart, false takes it off, and
 omitting it leaves the list as it is. Write-only: no response says whether
@@ -183,6 +183,41 @@ export class TodolistsService extends BaseService {
             description: req.description ?? (sendClears ? "" : undefined),
             track_todolist: req.trackTodolist,
           },
+        })
+      , requestOptions
+    );
+    return response;
+  }
+
+  /**
+   * Sends exactly the members `req` sets, as UpdateTodolistOrGroup: nothing unset is
+   * filled or cleared, so Basecamp keeps every field the request leaves out. For
+   * the SDK's own `update`/`edit` composites; {@link replace} is the public write.
+   * @param id - The id
+   * @param req - The members to send
+   * @param requestOptions - Per-call request options carried to the transport (SPEC section 13)
+   * @returns What {@link replace} returns
+   */
+  protected async replacePartial(id: number, req: Partial<ReplaceTodolistRequest>, requestOptions?: RequestOptions): Promise<Todolist> {
+    const response = await this.request<Todolist>(
+      {
+        service: "Todolists",
+        operation: "UpdateTodolistOrGroup",
+        resourceType: "todolist_or_group",
+        isMutation: true,
+        resourceId: id,
+      },
+      (init) =>
+        this.client.PUT("/todolists/{id}.json", {
+          ...init,
+          params: {
+            path: { id },
+          },
+          body: {
+            name: req.name,
+            description: req.description,
+            track_todolist: req.trackTodolist,
+          } as components["schemas"]["UpdateTodolistOrGroupRequestContent"],
         })
       , requestOptions
     );

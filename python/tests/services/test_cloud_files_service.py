@@ -10,6 +10,8 @@ fails here the same way it would 404 in production.
 
 from __future__ import annotations
 
+import json
+
 import httpx
 import pytest
 import respx
@@ -115,7 +117,12 @@ class TestCloudFiles:
         )
 
         assert result["title"] == "Brand assets v2"
-        assert "brand-v2.zip" in route.calls.last.request.content.decode()
+        # Exactly the fields given: an unset description is left out, not cleared.
+        assert json.loads(route.calls.last.request.content) == {
+            "url": "https://www.dropbox.com/s/abcd1234/brand-v2.zip",
+            "service": "dropbox",
+            "title": "Brand assets v2",
+        }
 
     @respx.mock
     def test_update_raises_not_found(self):

@@ -227,340 +227,277 @@ describe("TodosService", () => {
     });
   });
 
+  // update and edit go through the generated protected replacePartial, which
+  // sends exactly the members it is given. Basecamp keeps every field an update
+  // leaves out (bc3#15113).
+  function capture(todo: Record<string, unknown>) {
+    const requests: string[] = [];
+    const bodies: Record<string, unknown>[] = [];
+    server.use(
+      http.get(`${BASE_URL}/todos/42.json`, () => {
+        requests.push("GET");
+        return HttpResponse.json(todo as JsonBodyType);
+      }),
+      http.put(`${BASE_URL}/todos/42.json`, async ({ request }) => {
+        requests.push("PUT");
+        bodies.push((await request.json()) as Record<string, unknown>);
+        return HttpResponse.json(todo as JsonBodyType);
+      })
+    );
+    return { requests, bodies };
+  }
+
+  const fullTodo = () => ({
+    ...sampleTodo(42),
+    starts_on: "2024-02-01",
+    completion_subscribers: [{ id: 555, name: "Sub Scriber" }],
+  });
+
   describe("update", () => {
-    const fullTodo = (id = 42) => ({
-      ...sampleTodo(id),
-      starts_on: "2024-02-01",
-      completion_subscribers: [{ id: 555, name: "Sub Scriber" }],
+    it("is one PUT of exactly the fields set, with no GET", async () => {
+      const { requests, bodies } = capture(fullTodo());
+      const todo = await client.todos.update(42, { content: "Updated task" });
+      expect(todo.id).toBe(42);
+      expect(requests).toEqual(["PUT"]);
+      expect(bodies).toEqual([{ content: "Updated task" }]);
     });
 
-    it("merges: an omitted field is preserved from the GET", async () => {
-      const todoId = 42;
-      const requests: string[] = [];
-      let putBody: Record<string, unknown> = {};
-
-      server.use(
-        http.get(`${BASE_URL}/todos/${todoId}.json`, () => {
-          requests.push("GET");
-          return HttpResponse.json(fullTodo(todoId));
-        }),
-        http.put(`${BASE_URL}/todos/${todoId}.json`, async ({ request }) => {
-          requests.push("PUT");
-          putBody = (await request.json()) as Record<string, unknown>;
-          return HttpResponse.json(fullTodo(todoId));
-        })
-      );
-
-      const todo = await client.todos.update(todoId, { content: "Updated task" });
-      expect(todo.id).toBe(todoId);
-      expect(requests).toEqual(["GET", "PUT"]);
-      expect(putBody.content).toBe("Updated task");
-      expect(putBody.description).toBe("<p>From the store</p>");
-      expect(putBody.due_on).toBe("2024-03-01");
-      expect(putBody.starts_on).toBe("2024-02-01");
-      expect(putBody.assignee_ids).toEqual([100]);
-      expect(putBody.completion_subscriber_ids).toEqual([555]);
-      expect(putBody).not.toHaveProperty("notify");
+    it("sends explicit empties as clears", async () => {
+      const { bodies } = capture(fullTodo());
+      await client.todos.update(42, { description: "", assigneeIds: [], dueOn: "" });
+      expect(bodies).toEqual([{ description: "", assignee_ids: [], due_on: "" }]);
     });
 
-    it("clears with an explicitly-passed empty array", async () => {
-      let putBody: Record<string, unknown> = {};
-      server.use(
-        http.get(`${BASE_URL}/todos/42.json`, () => HttpResponse.json(fullTodo())),
-        http.put(`${BASE_URL}/todos/42.json`, async ({ request }) => {
-          putBody = (await request.json()) as Record<string, unknown>;
-          return HttpResponse.json(fullTodo());
-        })
-      );
-
-      await client.todos.update(42, { assigneeIds: [] });
-      expect(putBody.assignee_ids).toEqual([]);
-      expect(putBody.completion_subscriber_ids).toEqual([555]);
-      expect(putBody.content).toBe("Buy milk");
+    it("sends a start date alone: Basecamp settles the due date", async () => {
+      const { bodies } = capture(fullTodo());
+      await client.todos.update(42, { startsOn: "2024-02-10" });
+      expect(bodies).toEqual([{ starts_on: "2024-02-10" }]);
     });
 
     it("sends notify only when true", async () => {
-      let putBody: Record<string, unknown> = {};
-      server.use(
-        http.get(`${BASE_URL}/todos/42.json`, () => HttpResponse.json(fullTodo())),
-        http.put(`${BASE_URL}/todos/42.json`, async ({ request }) => {
-          putBody = (await request.json()) as Record<string, unknown>;
-          return HttpResponse.json(fullTodo());
-        })
-      );
-
+      const { bodies } = capture(fullTodo());
       await client.todos.update(42, { content: "ping", notify: true });
-      expect(putBody.notify).toBe(true);
+      await client.todos.update(42, { content: "pong", notify: false });
+      expect(bodies).toEqual([{ content: "ping", notify: true }, { content: "pong" }]);
     });
 
-    const repeating = () => ({
-      ...fullTodo(),
-      repetition_schedule: {
-        frequency: "every_week", days: [4], hour: 0, minute: 0, week_instance: null,
-        week_interval: null, month_interval: null, start_date: "2024-02-01", duration: null, end_date: null,
-      },
-    });
-
-    // The body of the composite's last PUT. Reading it before any PUT throws, so an
-    // assertion on it can't pass on a write that never happened.
-    const capturePut = (getBody: object) => {
-      let last: Record<string, unknown> | undefined;
-      server.use(
-        http.get(`${BASE_URL}/todos/42.json`, () => HttpResponse.json(getBody as JsonBodyType)),
-        http.put(`${BASE_URL}/todos/42.json`, async ({ request }) => {
-          last = (await request.json()) as Record<string, unknown>;
-          return HttpResponse.json(getBody as JsonBodyType);
-        })
-      );
-      return {
-        get body(): Record<string, unknown> {
-          if (last === undefined) throw new Error("the composite made no PUT");
-          return last;
-        },
-      };
-    };
-
-    it("never sends a repeating to-do's schedule back unless it is set", async () => {
-      const put = capturePut(repeating());
-      const todo = await client.todos.update(42, { content: "Retitled" });
-      expect(todo.repetition_schedule?.frequency).toBe("every_week");
-      expect(put.body).not.toHaveProperty("repetition_schedule_attributes");
-      expect(put.body).not.toHaveProperty("repetition_schedule");
-    });
-
-    it("sends a set schedule verbatim, and a blank frequency as the stop", async () => {
-      const put = capturePut(repeating());
+    it("sends a set schedule verbatim, a blank frequency as the stop, and drops its null members", async () => {
+      const { bodies } = capture(fullTodo());
       await client.todos.update(42, {
-        repetitionScheduleAttributes: { schedule: { frequency: "every_month", week_instance: -1 }, repeats_until: "2024-12-31" },
+        repetitionScheduleAttributes: { schedule: { frequency: "every_week" }, repeats_until: "2024-06-30" },
       });
-      expect(put.body.repetition_schedule_attributes).toEqual({
-        schedule: { frequency: "every_month", week_instance: -1 }, repeats_until: "2024-12-31",
-      });
-
       await client.todos.update(42, { repetitionScheduleAttributes: { schedule: { frequency: "" } } });
-      expect(put.body.repetition_schedule_attributes).toEqual({ schedule: { frequency: "" } });
-    });
-
-    it("leaves a schedule's null members out, keeping the blank-frequency stop", async () => {
-      const put = capturePut(repeating());
       await client.todos.update(42, {
         repetitionScheduleAttributes: { schedule: { frequency: "", days: null }, repeats_until: null } as never,
       });
-      expect(put.body.repetition_schedule_attributes).toEqual({ schedule: { frequency: "" } });
+      expect(bodies).toEqual([
+        { repetition_schedule_attributes: { schedule: { frequency: "every_week" }, repeats_until: "2024-06-30" } },
+        { repetition_schedule_attributes: { schedule: { frequency: "" } } },
+        { repetition_schedule_attributes: { schedule: { frequency: "" } } },
+      ]);
     });
 
-    it("reads a null schedule as unset, never sending null, which Basecamp takes as a stop", async () => {
-      const updated = capturePut(repeating());
-      await client.todos.update(42, { content: "x", repetitionScheduleAttributes: null as never });
-      expect(updated.body).not.toHaveProperty("repetition_schedule_attributes");
-
-      const edited = capturePut(repeating());
-      await client.todos.edit(42, (t) => {
-        t.repetitionScheduleAttributes = null as never;
-      });
-      expect(edited.body).not.toHaveProperty("repetition_schedule_attributes");
+    it("never sends null: a null member reads as unset", async () => {
+      const { bodies } = capture(fullTodo());
+      await client.todos.update(42, {
+        content: "x",
+        description: null,
+        dueOn: null,
+        repetitionScheduleAttributes: null,
+      } as never);
+      expect(bodies).toEqual([{ content: "x" }]);
     });
 
-    it("drops a legacy start date with no due date rather than making it a due date", async () => {
-      const legacy = { ...fullTodo(), due_on: null, starts_on: "2024-01-20" };
-      const retitled = capturePut(legacy);
-      await client.todos.update(42, { content: "Retitled" });
-      expect(retitled.body.due_on).toBe("");
-      expect(retitled.body.starts_on).toBe("");
-
-      const started = capturePut(legacy);
-      await client.todos.update(42, { startsOn: "2024-02-01" });
-      expect(started.body.starts_on).toBe("2024-02-01");
-      expect(started.body.due_on).toBe("2024-02-01");
-
-      // A malformed start date still refuses the write, though a legacy one is dropped.
-      capturePut({ ...legacy, starts_on: [] });
-      await expect(client.todos.update(42, { content: "Retitled" })).rejects.toThrow();
+    it("sends a request that sets nothing as an empty body", async () => {
+      const { requests, bodies } = capture(fullTodo());
+      await client.todos.update(42, {});
+      expect(requests).toEqual(["PUT"]);
+      expect(bodies).toEqual([{}]);
     });
 
-    it("makes a start date on an undated to-do its due date too", async () => {
-      const { starts_on: _s, due_on: _d, ...undated } = fullTodo();
-      const put = capturePut(undated);
-      await client.todos.update(42, { startsOn: "2024-02-01" });
-      expect(put.body.starts_on).toBe("2024-02-01");
-      expect(put.body.due_on).toBe("2024-02-01");
+    it("still checks a set date's format before sending", async () => {
+      const { requests } = capture(fullTodo());
+      await expect(client.todos.update(42, { dueOn: "March 1" })).rejects.toMatchObject({ code: "validation" });
+      expect(requests).toEqual([]);
     });
 
-    it("clears the start date with the due date", async () => {
-      const put = capturePut(fullTodo());
-      await client.todos.update(42, { dueOn: "" });
-      expect(put.body.due_on).toBe("");
-      expect(put.body.starts_on).toBe("");
-    });
-
-    it("passes cleared dates to replace as \"\" itself, not as unset fields replace fills", async () => {
-      // The wire alone can't tell the composite's "" from replace's fill, so
-      // watch the request the composite hands to the public replace.
-      capturePut(fullTodo());
-      const replace = vi.spyOn(client.todos, "replace");
-      await client.todos.update(42, { dueOn: "" });
-      expect(replace).toHaveBeenCalledTimes(1);
-      expect(replace.mock.calls[0][1]).toMatchObject({ dueOn: "", startsOn: "" });
-      replace.mockRestore();
-    });
-
-    it("keeps the due date when only the start date is cleared", async () => {
-      const put = capturePut(fullTodo());
-      await client.todos.update(42, { startsOn: "" });
-      expect(put.body.due_on).toBe("2024-03-01");
-      expect(put.body.starts_on).toBe("");
-    });
-
-    it("hooks observe the wire operations GetTodo then ReplaceTodo", async () => {
+    it("hooks observe the one wire operation, ReplaceTodo", async () => {
       const operations: string[] = [];
       const hookedClient = createBasecampClient({
         accountId: "12345",
         accessToken: "test-token",
         enableRetry: false,
-        hooks: {
-          onOperationStart: (info) => {
-            operations.push(info.operation);
-          },
-        },
+        hooks: { onOperationStart: (info) => { operations.push(info.operation); } },
       });
-
-      server.use(
-        http.get(`${BASE_URL}/todos/42.json`, () => HttpResponse.json(fullTodo())),
-        http.put(`${BASE_URL}/todos/42.json`, () => HttpResponse.json(fullTodo()))
-      );
-
+      capture(fullTodo());
       await hookedClient.todos.update(42, { content: "observed" });
-      expect(operations).toEqual(["GetTodo", "ReplaceTodo"]);
+      expect(operations).toEqual(["ReplaceTodo"]);
     });
   });
 
   describe("edit", () => {
-    const fullTodo = (id = 42) => ({
-      ...sampleTodo(id),
-      completion_subscribers: [{ id: 555, name: "Sub Scriber" }],
-    });
-
-    it("hands the callback current state and PUTs everything back", async () => {
-      let putBody: Record<string, unknown> = {};
-      server.use(
-        http.get(`${BASE_URL}/todos/42.json`, () => HttpResponse.json(fullTodo())),
-        http.put(`${BASE_URL}/todos/42.json`, async ({ request }) => {
-          putBody = (await request.json()) as Record<string, unknown>;
-          return HttpResponse.json(fullTodo());
-        })
-      );
-
-      const todo = await client.todos.edit(42, (t) => {
-        expect(t.content).toBe("Buy milk");
-        t.content = `🚨 ${t.content}`;
+    it("seeds person ids as the read decodes them: a string id as its number, the system actor as 0", async () => {
+      const { bodies } = capture({
+        ...fullTodo(),
+        assignees: [{ id: "1049715913", name: "A" }, { id: "basecamp", name: "Basecamp" }],
+        completion_subscribers: [{ id: 555, name: "Sub Scriber" }],
       });
-      expect(todo.id).toBe(42);
-      expect(putBody.content).toBe("🚨 Buy milk");
-      expect(putBody.description).toBe("<p>From the store</p>");
-      expect(putBody.assignee_ids).toEqual([100]);
-    });
-
-    it("clears a date by setting it empty — sent as \"\" in the PUT body", async () => {
-      let putBody: Record<string, unknown> = {};
-      server.use(
-        http.get(`${BASE_URL}/todos/42.json`, () => HttpResponse.json(fullTodo())),
-        http.put(`${BASE_URL}/todos/42.json`, async ({ request }) => {
-          putBody = (await request.json()) as Record<string, unknown>;
-          return HttpResponse.json(fullTodo());
-        })
-      );
-
       await client.todos.edit(42, (t) => {
-        expect(t.dueOn).toBe("2024-03-01");
-        t.dueOn = "";
+        t.assigneeIds = [...t.assigneeIds, 7];
       });
-      expect(putBody.due_on).toBe("");
-      expect(putBody.starts_on).toBe("");
-      expect(putBody.content).toBe("Buy milk");
+      expect(bodies).toEqual([{ assignee_ids: [1049715913, 0, 7] }]);
     });
 
-    it("clears the start date with the due date, and fills a lone start date into the due date", async () => {
-      let putBody: Record<string, unknown> = {};
-      let getBody: Record<string, unknown> = { ...fullTodo(), starts_on: "2024-02-01" };
-      server.use(
-        http.get(`${BASE_URL}/todos/42.json`, () => HttpResponse.json(getBody as JsonBodyType)),
-        http.put(`${BASE_URL}/todos/42.json`, async ({ request }) => {
-          putBody = (await request.json()) as Record<string, unknown>;
-          return HttpResponse.json(fullTodo());
-        })
-      );
-
-      await client.todos.edit(42, (t) => {
-        t.dueOn = "";
+    it("seeds a null person, and one with no id, as the zero person 0", async () => {
+      const { bodies } = capture({
+        ...fullTodo(),
+        assignees: [null, { name: "No Id" }, { id: 100, name: "A" }],
+        completion_subscribers: [null],
       });
-      expect(putBody.content).toBe("Buy milk");
-      expect(putBody.due_on).toBe("");
-      expect(putBody.starts_on).toBe("");
-
-      const { due_on: _d, ...undated } = fullTodo();
-      getBody = undated;
       await client.todos.edit(42, (t) => {
-        expect(t.repetitionScheduleAttributes).toBeUndefined();
-        t.startsOn = "2024-02-05";
-        t.repetitionScheduleAttributes = { schedule: { frequency: "every_weekday" } };
+        t.assigneeIds = [...t.assigneeIds, 7];
+        t.completionSubscriberIds = t.completionSubscriberIds;
       });
-      expect(putBody.starts_on).toBe("2024-02-05");
-      expect(putBody.due_on).toBe("2024-02-05");
-      expect(putBody.repetition_schedule_attributes).toEqual({ schedule: { frequency: "every_weekday" } });
+      expect(bodies).toEqual([{ assignee_ids: [0, 0, 100, 7], completion_subscriber_ids: [0] }]);
     });
 
-    it("clears description and ID lists explicitly — present-and-empty in the PUT body", async () => {
-      let putBody: Record<string, unknown> = {};
-      server.use(
-        http.get(`${BASE_URL}/todos/42.json`, () => HttpResponse.json(fullTodo())),
-        http.put(`${BASE_URL}/todos/42.json`, async ({ request }) => {
-          putBody = (await request.json()) as Record<string, unknown>;
-          return HttpResponse.json(fullTodo());
-        })
-      );
+    it("counts an undefined assignment as none: no PUT, alone or beside notify", async () => {
+      const { requests, bodies } = capture(fullTodo());
+      const maybeSchedule = undefined;
+      await client.todos.edit(42, (t) => {
+        t.repetitionScheduleAttributes = maybeSchedule;
+      });
+      await client.todos.edit(42, (t) => {
+        t.repetitionScheduleAttributes = maybeSchedule;
+        t.notify = true;
+      });
+      expect(requests).toEqual(["GET", "GET"]);
+      expect(bodies).toEqual([]);
+    });
 
+    it("counts a deleted assignment as none", async () => {
+      const { requests } = capture(fullTodo());
+      await client.todos.edit(42, (t) => {
+        t.repetitionScheduleAttributes = { schedule: { frequency: "" } };
+        delete t.repetitionScheduleAttributes;
+      });
+      expect(requests).toEqual(["GET"]);
+    });
+
+    it("seeds the callback from the read and PUTs only the fields it assigned", async () => {
+      const { requests, bodies } = capture(fullTodo());
+      let seen: unknown;
+      await client.todos.edit(42, (t) => {
+        seen = { ...t };
+        t.content = `${t.content}!`;
+      });
+      expect(seen).toEqual({
+        content: "Buy milk",
+        description: "<p>From the store</p>",
+        assigneeIds: [100],
+        completionSubscriberIds: [555],
+        dueOn: "2024-03-01",
+        startsOn: "2024-02-01",
+        notify: false,
+      });
+      expect(requests).toEqual(["GET", "PUT"]);
+      expect(bodies).toEqual([{ content: "Buy milk!" }]);
+    });
+
+    it("sends an assignment of the value the read already holds", async () => {
+      const { bodies } = capture(fullTodo());
+      await client.todos.edit(42, (t) => {
+        t.description = t.description;
+        t.assigneeIds = t.assigneeIds;
+      });
+      expect(bodies).toEqual([{ description: "<p>From the store</p>", assignee_ids: [100] }]);
+    });
+
+    it("clears by assigning empty values", async () => {
+      const { bodies } = capture(fullTodo());
       await client.todos.edit(42, (t) => {
         t.description = "";
         t.assigneeIds = [];
-        t.completionSubscriberIds = [];
+        t.dueOn = "";
       });
-      expect(putBody.description).toBe("");
-      expect(putBody.assignee_ids).toEqual([]);
-      expect(putBody.completion_subscriber_ids).toEqual([]);
+      expect(bodies).toEqual([{ description: "", assignee_ids: [], due_on: "" }]);
+    });
+
+    it("sends no PUT when the callback assigns nothing, and returns the todo it read", async () => {
+      const { requests } = capture(fullTodo());
+      const todo = await client.todos.edit(42, (t) => {
+        void t.content;
+      });
+      expect(requests).toEqual(["GET"]);
+      expect(todo.content).toBe("Buy milk");
+    });
+
+    it("sends an id list changed in place, through an alias too, and nothing it left alone", async () => {
+      const { requests, bodies } = capture(fullTodo());
+      await client.todos.edit(42, (t) => {
+        t.assigneeIds.push(7);
+        const subscribers = t.completionSubscriberIds;
+        subscribers[0] = 8;
+      });
+      expect(requests).toEqual(["GET", "PUT"]);
+      expect(bodies).toEqual([{ assignee_ids: [100, 7], completion_subscriber_ids: [8] }]);
+    });
+
+    it("sends nothing for an in-place change undone before the callback returns", async () => {
+      const { requests } = capture(fullTodo());
+      await client.todos.edit(42, (t) => {
+        t.assigneeIds.push(7);
+        t.assigneeIds.pop();
+      });
+      expect(requests).toEqual(["GET"]);
+    });
+
+    it("sends no PUT when the callback assigns only notify, and returns the read", async () => {
+      const { requests } = capture(fullTodo());
+      for (const notify of [true, false]) {
+        const todo = await client.todos.edit(42, (t) => {
+          t.notify = notify;
+        });
+        expect(todo.id).toBe(42);
+      }
+      expect(requests).toEqual(["GET", "GET"]);
+    });
+
+    it("sends notify and a schedule only when assigned, notify only when true", async () => {
+      const { bodies } = capture(fullTodo());
+      await client.todos.edit(42, (t) => {
+        expect(t.repetitionScheduleAttributes).toBeUndefined();
+        t.notify = true;
+        t.repetitionScheduleAttributes = { schedule: { frequency: "every_day" } };
+      });
+      await client.todos.edit(42, (t) => {
+        t.content = "x";
+        t.notify = false;
+      });
+      expect(bodies).toEqual([
+        { notify: true, repetition_schedule_attributes: { schedule: { frequency: "every_day" } } },
+        { content: "x" },
+      ]);
     });
 
     it("aborts without a PUT when the callback throws", async () => {
-      let putCount = 0;
-      server.use(
-        http.get(`${BASE_URL}/todos/42.json`, () => HttpResponse.json(fullTodo())),
-        http.put(`${BASE_URL}/todos/42.json`, () => {
-          putCount++;
-          return HttpResponse.json(fullTodo());
-        })
-      );
-
+      const { requests } = capture(fullTodo());
       await expect(
-        client.todos.edit(42, () => {
-          throw new Error("abort");
+        client.todos.edit(42, (t) => {
+          t.content = "never sent";
+          throw new Error("changed my mind");
         })
-      ).rejects.toThrow("abort");
-      expect(putCount).toBe(0);
+      ).rejects.toThrow("changed my mind");
+      expect(requests).toEqual(["GET"]);
     });
 
     it("supports async callbacks", async () => {
-      let putBody: Record<string, unknown> = {};
-      server.use(
-        http.get(`${BASE_URL}/todos/42.json`, () => HttpResponse.json(fullTodo())),
-        http.put(`${BASE_URL}/todos/42.json`, async ({ request }) => {
-          putBody = (await request.json()) as Record<string, unknown>;
-          return HttpResponse.json(fullTodo());
-        })
-      );
-
+      const { bodies } = capture(fullTodo());
       await client.todos.edit(42, async (t) => {
-        t.content = await Promise.resolve("async content");
+        await Promise.resolve();
+        t.startsOn = "";
       });
-      expect(putBody.content).toBe("async content");
+      expect(bodies).toEqual([{ starts_on: "" }]);
     });
 
     it("hooks observe the wire operations GetTodo then ReplaceTodo", async () => {
@@ -569,25 +506,18 @@ describe("TodosService", () => {
         accountId: "12345",
         accessToken: "test-token",
         enableRetry: false,
-        hooks: {
-          onOperationStart: (info) => {
-            operations.push(info.operation);
-          },
-        },
+        hooks: { onOperationStart: (info) => { operations.push(info.operation); } },
       });
-
-      server.use(
-        http.get(`${BASE_URL}/todos/42.json`, () => HttpResponse.json(fullTodo())),
-        http.put(`${BASE_URL}/todos/42.json`, () => HttpResponse.json(fullTodo()))
-      );
-
-      await hookedClient.todos.edit(42, (t) => {
-        t.content = "observed";
-      });
+      capture(fullTodo());
+      await hookedClient.todos.edit(42, (t) => { t.content = "observed"; });
       expect(operations).toEqual(["GetTodo", "ReplaceTodo"]);
     });
   });
 
+  it("replacePartial is not public", () => {
+    // @ts-expect-error the partial sibling is protected
+    expect(typeof client.todos.replacePartial).toBe("function");
+  });
   describe("replace", () => {
     it("sends every unset clearable field as cleared, with no GET", async () => {
       const requests: string[] = [];
@@ -765,334 +695,6 @@ describe("TodosService", () => {
       await expect(
         client.todos.reposition(42, { position: 3, parentId: 999 })
       ).resolves.toBeUndefined();
-    });
-  });
-
-  // --- #576: a malformed GET field must never reach the full-replace PUT ----
-  //
-  // `update`/`edit` GET the todo, read each writable field, and PUT the FULL
-  // representation back, so every value read is written -- including one the
-  // caller never mentioned. `?? ""` coalesces only null and undefined, so it
-  // ruled out *erasure* while leaving *corruption* wide open: all eight
-  // malformed shapes rode through VERBATIM into the PUT, a broader surface
-  // than Python's, which at least collapsed the falsey four to "".
-  //
-  // TypeScript has no runtime decoder to catch this -- `schema.d.ts` is erased
-  // at build time, so `Todo` is a compile-time claim nothing validates. That
-  // places this composite with Python and Ruby, not with Go and Swift.
-  //
-  // The assertion that matters is the ORDERING: `requests` must be ["GET"]. A
-  // guard that fires after the PUT has already lost the field.
-  describe("malformed writable fields (#576)", () => {
-    const fullTodo = (id = 42, overrides: Record<string, unknown> = {}) => ({
-      ...sampleTodo(id),
-      starts_on: "2024-02-01",
-      completion_subscribers: [{ id: 555, name: "Sub Scriber" }],
-      ...overrides,
-    });
-
-    const malformed: [string, unknown][] = [
-      ["false", false],
-      ["zero", 0],
-      ["empty array", []],
-      ["empty object", {}],
-      ["number", 42],
-      ["true", true],
-      ["array", ["x"]],
-      ["object", { a: 1 }],
-    ];
-
-    const writableStrings = ["content", "description", "due_on", "starts_on"] as const;
-    const idLists = ["assignees", "completion_subscribers"] as const;
-    // The response key each id list is read from, and the request key it is
-    // written back to.
-    const idListBodyKeys: Record<string, string> = {
-      assignees: "assignee_ids",
-      completion_subscribers: "completion_subscriber_ids",
-    };
-
-    // Serve a GET carrying `body` and a PUT that records that it happened.
-    // `body` is typed as MSW's own response-body type rather than `unknown`:
-    // the malformed-*envelope* cases below deliberately serve arrays, scalars
-    // and null, so the parameter has to stay as wide as JSON itself -- but no
-    // wider, or the `HttpResponse.json` call cannot accept it.
-    const serve = (body: JsonBodyType, requests: string[]) => {
-      server.use(
-        http.get(`${BASE_URL}/todos/42.json`, () => {
-          requests.push("GET");
-          return HttpResponse.json(body);
-        }),
-        http.put(`${BASE_URL}/todos/42.json`, () => {
-          requests.push("PUT");
-          return HttpResponse.json(fullTodo());
-        })
-      );
-    };
-
-    const rejection = async (promise: Promise<unknown>): Promise<unknown> =>
-      promise.then(
-        () => {
-          throw new Error("expected the call to reject, but it resolved");
-        },
-        (error: unknown) => error
-      );
-
-    // Asserting only the message is vacuous about the taxonomy: a wrong `code`
-    // satisfies it. The value arrived in a successful API response, so this is
-    // `api_error` -- the caller passed nothing wrong.
-    const expectResponseError = (error: unknown, pattern: RegExp, requests: string[]) => {
-      expect(error).toBeInstanceOf(BasecampError);
-      expect((error as BasecampError).code).toBe("api_error");
-      expect((error as BasecampError).message).toMatch(pattern);
-      expect(requests).toEqual(["GET"]);
-    };
-
-    for (const field of writableStrings) {
-      it.each(malformed)(`update refuses a %s ${field} before writing`, async (_label, value) => {
-        const requests: string[] = [];
-        serve(fullTodo(42, { [field]: value }), requests);
-
-        const error = await rejection(client.todos.update(42, { content: "New title" }));
-        expectResponseError(error, new RegExp(`Todo field "${field}" is not a string`), requests);
-      });
-
-      it(`edit refuses a malformed ${field} before writing`, async () => {
-        const requests: string[] = [];
-        serve(fullTodo(42, { [field]: 42 }), requests);
-
-        const error = await rejection(
-          client.todos.edit(42, (t) => {
-            t.content = "New title";
-          })
-        );
-        expectResponseError(error, new RegExp(`Todo field "${field}" is not a string`), requests);
-      });
-
-      // The other half of the rule: absent and null are not malformed, they
-      // are empty. The call overlays an ID list rather than a string so that
-      // no writable string under test is overwritten by the caller.
-      it.each([
-        ["absent", undefined],
-        ["null", null],
-      ])(`treats a %s ${field} as genuinely empty`, async (_label, value) => {
-        let putBody: Record<string, unknown> = {};
-        const body = fullTodo(42, { [field]: value });
-        if (value === undefined) delete (body as Record<string, unknown>)[field];
-        // Basecamp never stores a start date without a due date, so a read
-        // with no due date carries no start date either (SPEC.md §5 Dates).
-        if (field === "due_on") delete (body as Record<string, unknown>).starts_on;
-        server.use(
-          http.get(`${BASE_URL}/todos/42.json`, () => HttpResponse.json(body)),
-          http.put(`${BASE_URL}/todos/42.json`, async ({ request }) => {
-            putBody = (await request.json()) as Record<string, unknown>;
-            return HttpResponse.json(fullTodo());
-          })
-        );
-
-        if (field === "content") {
-          // Pre-existing, unchanged by these guards: the generated `replace`
-          // presence-validates content, so an empty one is refused client-side
-          // as a caller `validation` error before any PUT. Recorded here so the
-          // divergence from Python and Ruby (which send `content: ""`) is
-          // visible rather than folded into a skipped case.
-          const error = await rejection(client.todos.update(42, { assigneeIds: [100] }));
-          expect((error as BasecampError).code).toBe("validation");
-          return;
-        }
-
-        await client.todos.update(42, { assigneeIds: [100] });
-
-        // Dates included: an empty one is sent as "", never left off the wire.
-        expect(putBody[field]).toBe("");
-      });
-    }
-
-    for (const field of idLists) {
-      it.each(malformed.filter(([, v]) => !Array.isArray(v)))(
-        `update refuses a %s ${field} before writing`,
-        async (_label, value) => {
-          const requests: string[] = [];
-          serve(fullTodo(42, { [field]: value }), requests);
-
-          const error = await rejection(client.todos.update(42, { content: "New title" }));
-          expectResponseError(error, new RegExp(`Todo field "${field}" is not an array`), requests);
-        }
-      );
-
-      it(`update refuses a non-object ${field} element before writing`, async () => {
-        const requests: string[] = [];
-        serve(fullTodo(42, { [field]: ["nope"] }), requests);
-
-        const error = await rejection(client.todos.update(42, { content: "New title" }));
-        expectResponseError(
-          error,
-          new RegExp(`Todo field "${field}"\\[0\\] is not an object`),
-          requests
-        );
-      });
-
-      // The ID lists are resent in full, so a float, boolean or null id would
-      // be written as the complete assignee set.
-      //
-      // A STRING id is not on this list. BC3 serializes person ids as strings
-      // on some payloads, and `generated.Person.Id` is a `types.FlexibleInt64`,
-      // so the reference reads `"007"` as person 7 and completes the update.
-      //
-      // These are refused by the READ now, before the guard sees them: `GetTodo`
-      // decodes `assignees` / `completion_subscribers` as `FlexibleInt64`, whose
-      // number path fails on each of them, which is where Go's own Update
-      // composite fails too (go/pkg/types/flexible_int64.go:56-61).
-      it.each([
-        ["float", 10.5],
-        ["NaN", Number.NaN],
-        ["null", null],
-        ["boolean", true],
-      ])(`update refuses a %s ${field} id before writing`, async (_label, badId) => {
-        const requests: string[] = [];
-        serve(fullTodo(42, { [field]: [{ id: badId, name: "Jane" }] }), requests);
-
-        const error = await rejection(client.todos.update(42, { content: "New title" }));
-        expectResponseError(
-          error,
-          new RegExp(`GetTodo returned a person id at ${field}\\.\\[\\] that is not a valid int64`),
-          requests
-        );
-      });
-
-      it(`completes an update whose ${field} id arrived as a string, as the reference does`, async () => {
-        // The divergence this test used to pin, flipped. Go reads `"007"` as
-        // person 7 through `FlexibleInt64` and completes this update. The
-        // positional normalizer does not reach `assignees` (that key carries
-        // `MyAssignmentAssignee`, a plain `int64`, on another schema); the
-        // `GetTodo` read converts it at its `FlexibleInt64` site instead, and
-        // the merge-safe guard reads any string that remains by the same scan.
-        const requests: string[] = [];
-        let putBody: Record<string, unknown> = {};
-        server.use(
-          http.get(`${BASE_URL}/todos/42.json`, () => {
-            requests.push("GET");
-            return HttpResponse.json(fullTodo(42, { [field]: [{ id: "007", name: "Jane" }] }) as JsonBodyType);
-          }),
-          http.put(`${BASE_URL}/todos/42.json`, async ({ request }) => {
-            requests.push("PUT");
-            putBody = (await request.json()) as Record<string, unknown>;
-            return HttpResponse.json(fullTodo(42) as JsonBodyType);
-          })
-        );
-
-        await client.todos.update(42, { content: "New title" });
-
-        expect(requests).toEqual(["GET", "PUT"]);
-        expect(putBody[idListBodyKeys[field]]).toEqual([7]);
-      });
-
-      // A string id read the way the reference reads one, through the whole
-      // composite. The normalizer does not walk `assignees`; the `GetTodo` read
-      // decodes them at its `FlexibleInt64` sites before the guard sees them, and
-      // merge-safe.test.ts pins the guard on its own, independent of either.
-      // Measured through the reference's own Update composite.
-      it.each([
-        ["a bare numeric string", "1049715914", 1049715914],
-        ["leading zeros", "007", 7],
-        ["a minus sign", "-5", -5],
-        ["a plus sign", "+5", 5], // which /^-?\d+$/ rejects and ParseInt accepts
-        ["the LocalPerson sentinel", "basecamp", 0],
-        ["an empty string", "", 0],
-        ["a leading space", " 12", 0], // Go trims nothing; Number(" 12") says 12
-        ["a hex literal", "0x10", 0],
-        ["a decimal point", "12.0", 0],
-        ["a numeric separator", "1_0", 0],
-        ["a fullwidth digit", "\uFF17", 0],
-        ["junk after uint64 max", "18446744073709551615x", 0], // syntax wins the scan
-      ])(
-        `update reads %s ${field} id the way the reference does`,
-        async (_label, rawId, expected) => {
-          let putBody: Record<string, unknown> = {};
-          server.use(
-            http.get(`${BASE_URL}/todos/42.json`, () =>
-              HttpResponse.json(fullTodo(42, { [field]: [{ id: rawId, name: "Jane" }] }) as JsonBodyType)
-            ),
-            http.put(`${BASE_URL}/todos/42.json`, async ({ request }) => {
-              putBody = (await request.json()) as Record<string, unknown>;
-              return HttpResponse.json(fullTodo(42) as JsonBodyType);
-            })
-          );
-
-          await client.todos.update(42, { content: "New title" });
-
-          expect(putBody[idListBodyKeys[field]]).toEqual([expected]);
-        }
-      );
-
-      // The RANGE refusal, which goes the other way from the SYNTAX one above
-      // and is decided one digit earlier: "…615x" is the system actor, "…616x"
-      // overflows inside the scan before the 'x' is reached and fails the read —
-      // the `GetTodo` read itself, as `FlexibleInt64` fails it in Go
-      // (go/pkg/types/flexible_int64.go:43-44).
-      it.each([["9223372036854775808"], ["18446744073709551616x"]])(
-        `update refuses the ${field} id %s, whose digits overflow int64`,
-        async (rawId) => {
-          const requests: string[] = [];
-          serve(fullTodo(42, { [field]: [{ id: rawId, name: "Jane" }] }), requests);
-
-          const error = await rejection(client.todos.update(42, { content: "New title" }));
-          expectResponseError(
-            error,
-            new RegExp(`GetTodo returned a person id at ${field}\\.\\[\\] that overflows int64`),
-            requests
-          );
-        }
-      );
-
-      // Two shapes the reference WRITES BACK rather than refusing, measured
-      // through its own Update composite: an element with no `id` is the zero
-      // value of the flexible decoder, and a null ELEMENT decodes to the zero
-      // `Person`. An explicit `"id": null` is neither — it reaches the decoder,
-      // whose number path fails on an empty buffer — which is why it stays in
-      // the refusal table above.
-      it.each([
-        ["an element with no id", [{ name: "Jane" }]],
-        ["a null element", [null]],
-      ])(
-        `update writes back %s in ${field} as the system actor 0`,
-        async (_label, people) => {
-          const requests: string[] = [];
-          let putBody: Record<string, unknown> = {};
-          server.use(
-            http.get(`${BASE_URL}/todos/42.json`, () => {
-              requests.push("GET");
-              return HttpResponse.json(fullTodo(42, { [field]: people }) as JsonBodyType);
-            }),
-            http.put(`${BASE_URL}/todos/42.json`, async ({ request }) => {
-              requests.push("PUT");
-              putBody = (await request.json()) as Record<string, unknown>;
-              return HttpResponse.json(fullTodo(42) as JsonBodyType);
-            })
-          );
-
-          await client.todos.update(42, { content: "New title" });
-
-          expect(requests).toEqual(["GET", "PUT"]);
-          expect(putBody[idListBodyKeys[field]]).toEqual([0]);
-        }
-      );
-    }
-
-    // One level up from the field guards: a successful GET can return a
-    // scalar, an array or null, and reading a property off null throws a raw
-    // TypeError instead of the documented statusless api_error.
-    it.each([
-      ["array", []],
-      ["string", "todo"],
-      ["number", 42],
-      ["null", null],
-      ["boolean", true],
-    ])("update refuses a %s response body before writing", async (_label, body) => {
-      const requests: string[] = [];
-      serve(body, requests);
-
-      const error = await rejection(client.todos.update(42, { content: "New title" }));
-      expectResponseError(error, /GetTodo returned/, requests);
     });
   });
 });

@@ -2,22 +2,24 @@ import Foundation
 
 // Explicit clears (SPEC §18): a full-replace operation's
 // x-basecamp-write-semantics names the body members the generated method
-// sends cleared when the caller leaves them unset, so a clear holds on a
-// server that clears what a body omits and on one that keeps it. The parser
-// reads the declaration into ParsedOperation; this file validates it against
-// the request body and renders the fill into the method's body construction.
+// sends cleared when the caller leaves them unset. Basecamp keeps what a body
+// omits (basecamp/bc3#15113), so the clear is what makes the replace write
+// the whole writable state. The parser reads the declaration into
+// ParsedOperation; this file validates it against the request body, renders
+// the fill into the method's body construction, and shapes the replace's
+// non-public partial sibling, which sends exactly the members it is given.
 // Nothing here names an operation: the declaration alone decides.
 
 /// The declaration as the parser reads it off one operation.
 struct WriteSemantics {
     var explicitClears: [String] = []
     var explicitClearDefaults: [String: String] = [:]
-    var preservedOnOmission: [String] = []
 }
 
 /// Reads an operation's x-basecamp-write-semantics. Absent (or JSON null) is
 /// empty; a present field of the wrong shape stops the run by name, since
-/// read as empty it would ship a replace that silently clears by omission.
+/// read as empty it would ship a replace that leaves those fields as they
+/// are instead of clearing them.
 func parseWriteSemantics(_ operation: [String: Any], operationId: String) -> WriteSemantics {
     let raw = operation["x-basecamp-write-semantics"]
     guard let raw, !(raw is NSNull) else { return WriteSemantics() }
@@ -40,8 +42,7 @@ func parseWriteSemantics(_ operation: [String: Any], operationId: String) -> Wri
     }
     return WriteSemantics(
         explicitClears: strings("explicitClears"),
-        explicitClearDefaults: defaults,
-        preservedOnOmission: strings("preservedOnOmission"))
+        explicitClearDefaults: defaults)
 }
 
 /// The Swift literal that clears a body member, spelled from its schema type
@@ -86,9 +87,6 @@ func explicitClearProblems(_ op: ParsedOperation) -> [String] {
         if prop.required {
             problems.append("\(id): explicitClears field `\(field)` is a required member; the caller always sets it")
         }
-        if op.preservedOnOmission.contains(field) {
-            problems.append("\(id): explicitClears field `\(field)` is a preservedOnOmission carve-out, which is never filled")
-        }
         if explicitClearLiteral(prop) == nil {
             problems.append("\(id): explicitClears field `\(field)` has type \(prop.schemaType ?? "$ref") "
                 + "(Swift \(prop.swiftType)), which has no clear this generator can spell")
@@ -126,7 +124,8 @@ let explicitClearBodyName = "body"
 /// source is read from `req`, the caller's own request, so a fill never feeds
 /// another fill. When the body has no required member, the fill runs only if
 /// the caller set at least one member: a request with nothing set goes out as
-/// is (an empty body stays the server's 400, not a write of all clears).
+/// is (an empty body changes nothing at the server, where all clears would
+/// wipe the record).
 func explicitClearFill(_ op: ParsedOperation, indent: String = "        ") -> (lines: [String], bodyExpr: String) {
     guard !op.explicitClears.isEmpty else { return ([], "req") }
     let problems = explicitClearProblems(op)
@@ -177,5 +176,50 @@ func explicitClearDocLines(_ op: ParsedOperation, indent: String = "    ") -> [S
     if !op.bodyProperties.contains(where: { $0.required }) {
         lines.append("\(indent)/// A request with no member set is sent as is.")
     }
+    return lines
+}
+
+// MARK: - Partial sibling
+
+/// Whether the operation gets a partial sibling: exactly the operations that
+/// declare explicit clears. The sibling sends exactly the members it is given,
+/// with no clears and no required-member check, so a composite can send one
+/// PUT of the fields its caller set (SPEC §18). It is internal: the
+/// composite in the service's own target reaches it, and the service protocol
+/// never gains it.
+func hasPartialSibling(_ op: ParsedOperation) -> Bool {
+    !op.explicitClears.isEmpty
+}
+
+/// The partial sibling's name: the replace's, with `Partial` appended.
+func partialSiblingName(_ op: ParsedOperation) -> String {
+    op.methodName + "Partial"
+}
+
+/// The type the partial sibling takes. The public request type when it has no
+/// required member, since that type can already leave every member out;
+/// otherwise a generated internal struct that makes every member optional.
+func partialRequestTypeName(_ op: ParsedOperation) -> String {
+    let publicName = requestTypeNameForSchema(op.bodySchemaRef)
+    return op.bodyProperties.contains(where: { $0.required }) ? "Partial" + publicName : publicName
+}
+
+/// The internal struct a partial sibling takes when the public request type
+/// requires a member: every body member, optional, encoded the way the public
+/// type encodes it (synthesized, so the coder's `.convertToSnakeCase` spells
+/// each key and an unset member is left off). Empty when no struct is needed.
+func partialRequestStructLines(_ op: ParsedOperation) -> [String] {
+    guard hasPartialSibling(op), op.bodyProperties.contains(where: { $0.required }) else { return [] }
+    let publicName = requestTypeNameForSchema(op.bodySchemaRef)
+    var lines = [
+        "/// The body `\(partialSiblingName(op))` sends: every member of `\(publicName)`,",
+        "/// each optional, so the call sends exactly the members set. Internal: only",
+        "/// the service's own composites build one.",
+        "struct \(partialRequestTypeName(op)): Encodable, Sendable {",
+    ]
+    for prop in op.bodyProperties {
+        lines.append("    var \(toCamelCase(prop.name)): \(prop.swiftType)? = nil")
+    }
+    lines.append("}")
     return lines
 }

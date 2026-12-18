@@ -187,7 +187,6 @@ func TestWithHTTPClient_CarriesEveryRequest(t *testing.T) {
 		"GET https://" + hcAPIHost + "/12345/projects.json?page=2",
 		"GET https://" + hcAPIHost + "/12345/projects.json",
 		"GET https://" + hcAPIHost + "/12345/projects.json?page=2",
-		"GET https://" + hcAPIHost + "/12345/todos/7.json",
 		"PUT https://" + hcAPIHost + "/12345/todos/7.json",
 		"GET https://" + hcAPIHost + "/12345/projects.json",
 		"GET https://" + hcAPIHost + "/12345/projects.json?page=2",

@@ -138,20 +138,18 @@ func TestTodolistsService_GetWithOptionsKeepsEmptyGroups(t *testing.T) {
 	}
 }
 
-// The merge-safe Update reads before it writes; that read must stay unexpanded.
-func TestTodolistsService_UpdateReadsUnexpanded(t *testing.T) {
+// Edit reads before it writes; that read must stay unexpanded. Update reads
+// nothing.
+func TestTodolistsService_EditReadsUnexpanded(t *testing.T) {
 	fixture := loadTodolistsFixture(t, "get.json")
 	account := testTodoReadsAccount(t, func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet && r.URL.Query().Has("expanded") {
-			t.Errorf("Update's read sent expanded=%q", r.URL.Query().Get("expanded"))
+			t.Errorf("Edit's read sent expanded=%q", r.URL.Query().Get("expanded"))
 		}
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write(fixture)
 	})
 
-	if _, err := account.Todolists().Update(context.Background(), 1069479519, &UpdateTodolistRequest{Name: "Renamed"}); err != nil {
-		t.Fatalf("Update: %v", err)
-	}
 	rename := func(f *TodolistFields) error { f.Name = "Renamed"; return nil }
 	if _, err := account.Todolists().Edit(context.Background(), 1069479519, rename); err != nil {
 		t.Fatalf("Edit: %v", err)
