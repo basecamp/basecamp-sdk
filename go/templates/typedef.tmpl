@@ -27,6 +27,23 @@ func (v {{.TypeName}}) redacted() {{.TypeName}} {
 	return v
 }
 {{- end}}{{end}}
+{{- /* SPEC.md §18 "Explicit Clears": the request type of an operation that
+  declares explicitClears gets a partial sibling, marked by
+  scripts/go-oapi-codegen. Every member is a pointer with omitempty, so the
+  body carries exactly the members set: a nil one is left out, and a pointer
+  to "", [] or false is sent. The other six generators derive the same
+  sibling from the same declaration. */}}
+{{- $td := .}}{{with .Schema.OAPISchema}}{{with index .Extensions "x-go-partial-type"}}
+
+// {{.}} is {{$td.TypeName}} with every member optional: the body
+// of a partial update, which sends exactly the members set and leaves the
+// rest as Basecamp holds them. The SDK's Update sends it; callers use that.
+type {{.}} struct {
+{{- range $td.Schema.Properties}}
+	{{.GoFieldName}} {{if .IsPointer}}{{.GoTypeDef}}{{else}}*{{.Schema.TypeDecl}}{{end}} `json:"{{.JsonFieldName}},omitempty"`
+{{- end}}
+}
+{{- end}}{{end}}
 {{end}}
 
 // SensitiveString is a string type that redacts its value in logs.

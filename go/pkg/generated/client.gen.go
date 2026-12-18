@@ -5336,6 +5336,14 @@ type ReplaceDocumentRequestContent struct {
 	Title   *string `json:"title,omitempty"`
 }
 
+// ReplaceDocumentPartialRequestContent is ReplaceDocumentRequestContent with every member optional: the body
+// of a partial update, which sends exactly the members set and leaves the
+// rest as Basecamp holds them. The SDK's Update sends it; callers use that.
+type ReplaceDocumentPartialRequestContent struct {
+	Content *string `json:"content,omitempty"`
+	Title   *string `json:"title,omitempty"`
+}
+
 // ReplaceDocumentResponseContent defines model for ReplaceDocumentResponseContent.
 type ReplaceDocumentResponseContent = Document
 
@@ -5393,6 +5401,21 @@ type ReplaceScheduleEntryRequestContent struct {
 	Url *string `json:"url,omitempty"`
 }
 
+// ReplaceScheduleEntryPartialRequestContent is ReplaceScheduleEntryRequestContent with every member optional: the body
+// of a partial update, which sends exactly the members set and leaves the
+// rest as Basecamp holds them. The SDK's Update sends it; callers use that.
+type ReplaceScheduleEntryPartialRequestContent struct {
+	AllDay         *bool    `json:"all_day,omitempty"`
+	Description    *string  `json:"description,omitempty"`
+	EndsAt         *string  `json:"ends_at,omitempty"`
+	Highlighted    *bool    `json:"highlighted,omitempty"`
+	Notify         *bool    `json:"notify,omitempty"`
+	ParticipantIds *[]int64 `json:"participant_ids,omitempty"`
+	StartsAt       *string  `json:"starts_at,omitempty"`
+	Summary        *string  `json:"summary,omitempty"`
+	Url            *string  `json:"url,omitempty"`
+}
+
 // ReplaceScheduleEntryResponseContent defines model for ReplaceScheduleEntryResponseContent.
 type ReplaceScheduleEntryResponseContent = ScheduleEntry
 
@@ -5411,6 +5434,20 @@ type ReplaceTodoRequestContent struct {
 	// days for every frequency but `every_day` and a `custom_month` without a
 	// week_instance, which take them from `schedule.days`. What it derives reads
 	// back in repetition_schedule rather than being written here.
+	RepetitionScheduleAttributes *TodoRepetitionScheduleAttributes `json:"repetition_schedule_attributes,omitempty"`
+	StartsOn                     *types.Date                       `json:"starts_on,omitempty"`
+}
+
+// ReplaceTodoPartialRequestContent is ReplaceTodoRequestContent with every member optional: the body
+// of a partial update, which sends exactly the members set and leaves the
+// rest as Basecamp holds them. The SDK's Update sends it; callers use that.
+type ReplaceTodoPartialRequestContent struct {
+	AssigneeIds                  *[]int64                          `json:"assignee_ids,omitempty"`
+	CompletionSubscriberIds      *[]int64                          `json:"completion_subscriber_ids,omitempty"`
+	Content                      *string                           `json:"content,omitempty"`
+	Description                  *string                           `json:"description,omitempty"`
+	DueOn                        *types.Date                       `json:"due_on,omitempty"`
+	Notify                       *bool                             `json:"notify,omitempty"`
 	RepetitionScheduleAttributes *TodoRepetitionScheduleAttributes `json:"repetition_schedule_attributes,omitempty"`
 	StartsOn                     *types.Date                       `json:"starts_on,omitempty"`
 }
@@ -7646,6 +7683,15 @@ type UpdateTodolistOrGroupRequestContent struct {
 	// a list is tracked. Ignored for a group, and where there is no hill chart or
 	// one the caller can't change.
 	TrackTodolist *bool `json:"track_todolist,omitempty"`
+}
+
+// UpdateTodolistOrGroupPartialRequestContent is UpdateTodolistOrGroupRequestContent with every member optional: the body
+// of a partial update, which sends exactly the members set and leaves the
+// rest as Basecamp holds them. The SDK's Update sends it; callers use that.
+type UpdateTodolistOrGroupPartialRequestContent struct {
+	Description   *string `json:"description,omitempty"`
+	Name          *string `json:"name,omitempty"`
+	TrackTodolist *bool   `json:"track_todolist,omitempty"`
 }
 
 // UpdateTodolistOrGroupResponseContent A to-do list, or a group inside one. There is only this shape.
