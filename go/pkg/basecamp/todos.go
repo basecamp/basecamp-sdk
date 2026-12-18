@@ -626,7 +626,7 @@ func todoPartialBody(body generated.ReplaceTodoPartialRequestContent, clears []s
 	if err := json.Unmarshal(encoded, &fields); err != nil {
 		return nil, fmt.Errorf("failed to marshal request body: %w", err)
 	}
-	m := make(map[string]any, len(fields)+len(clears))
+	m := make(map[string]any)
 	for k, v := range fields {
 		m[k] = v
 	}
