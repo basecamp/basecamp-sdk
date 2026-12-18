@@ -7,6 +7,7 @@ from importlib import resources
 from typing import TYPE_CHECKING, Any, Self
 
 from basecamp._async_http import AsyncHttpClient
+from basecamp._consistency import Consistency, FreshAfterJar
 from basecamp._executor_http import AsyncExecutorHttpClient, check_async_executor
 from basecamp.async_auth import AsyncAuthStrategy, AsyncBearerAuth, AsyncStaticTokenProvider, AsyncTokenProvider
 from basecamp.config import Config
@@ -66,6 +67,9 @@ class AsyncClient:
         self._hooks = hooks or BasecampHooks()
         self._metadata = _load_metadata()
         self._executor = executor
+        # SPEC section 13: the read-your-writes jar and the operations a server
+        # confirmed to honour Idempotency-Key, shared by every account client.
+        self._consistency = Consistency()
 
         if access_token is not None:
             token_provider = AsyncStaticTokenProvider(access_token)
@@ -80,6 +84,7 @@ class AsyncClient:
                 self._hooks,
                 user_agent=user_agent,
                 metadata=self._metadata,
+                consistency=self._consistency,
             )
         else:
             self._http = AsyncHttpClient(
@@ -89,6 +94,7 @@ class AsyncClient:
                 user_agent=user_agent,
                 metadata=self._metadata,
                 transport=transport,
+                consistency=self._consistency,
             )
         self._lock = threading.Lock()
         self._authorization: AsyncAuthorizationService | None = None
@@ -118,6 +124,17 @@ class AsyncClient:
     @property
     def hooks(self) -> BasecampHooks:
         return self._hooks
+
+    @property
+    def fresh_after(self) -> FreshAfterJar:
+        """The read-your-writes jar (SPEC section 13): ``tokens()``, ``absorb(token)``, ``clear()``.
+
+        The ``Fresh-After`` tokens this client's writes earned, attached to its
+        reads for 15 s so a lagging replica cannot answer them with data from
+        before the write. For traffic the SDK does not send: hand a token to an
+        app's own request, or carry one across processes with ``absorb``.
+        """
+        return self._consistency.jar
 
     def for_account(self, account_id: str | int) -> AsyncAccountClient:
         account_id = str(account_id)
@@ -183,6 +200,11 @@ class AsyncAccountClient:
     @property
     def hooks(self) -> BasecampHooks:
         return self._parent._hooks
+
+    @property
+    def fresh_after(self) -> FreshAfterJar:
+        """The owning client's read-your-writes jar, which every account client shares."""
+        return self._parent._consistency.jar
 
     def account_path(self, path: str) -> str:
         if path.startswith("http://") or path.startswith("https://"):

@@ -18,8 +18,9 @@ from typing import Any
 
 import httpx
 
-from basecamp import _security
+from basecamp import _consistency, _security
 from basecamp import request_options as _request_options
+from basecamp._consistency import Consistency, Outgoing
 from basecamp._version import API_VERSION, VERSION
 from basecamp.errors import (
     BasecampError,
@@ -86,15 +87,17 @@ def retry_policy_for(
     download: bool = False,
     cap: int | None = None,
     base_delay: float | None = None,
+    confirmed: bool = False,
 ) -> RetryPolicy:
     """The operation's own retry policy, from the metadata the default stack reads.
 
     Retry-eligible exactly as the default stack decides: a GET (every GET takes
-    the retry loop), or an operation the behavior model marks idempotent. Not
-    eligible means ``max_attempts == 1``.
+    the retry loop), an operation the behavior model marks idempotent, or a
+    create whose operation a server confirmed honours ``Idempotency-Key``
+    (``confirmed``, SPEC section 7 Gate 2). Not eligible means ``max_attempts == 1``.
     """
     retry = op_meta.get("retry") or {}
-    eligible = method.upper() == "GET" or bool(op_meta.get("idempotent", False))
+    eligible = method.upper() == "GET" or bool(op_meta.get("idempotent", False)) or confirmed
     declared_max = retry.get("max")
     # Under the client's cap (SPEC section 13): the declared ceiling only lowers it.
     limit = max(cap, 1) if isinstance(cap, int) else _DEFAULT_RETRY_MAX
@@ -188,13 +191,27 @@ def _revalidated(prepared: _Prepared, response: httpx.Response, result: object) 
 
 
 class _Prepared:
-    __slots__ = ("request", "display_url", "download", "only_if_cached")
+    __slots__ = ("request", "display_url", "download", "only_if_cached", "options", "outgoing", "idempotency_key")
 
-    def __init__(self, request: ExecutorRequest, display_url: str, download: bool) -> None:
+    def __init__(
+        self,
+        request: ExecutorRequest,
+        display_url: str,
+        download: bool,
+        *,
+        options: RequestOptions | None = None,
+        outgoing: Outgoing | None = None,
+        idempotency_key: str | None = None,
+    ) -> None:
         self.request = request
         self.display_url = display_url
         self.download = download
         self.only_if_cached = only_if_cached(_header(request.headers, "cache-control"))
+        self.options = options
+        # What the client's jar put on the request (None: it captures nothing).
+        self.outgoing = outgoing
+        # The key the request carried, when it is a keyed create.
+        self.idempotency_key = idempotency_key
 
 
 def _header(headers: Any, name: str) -> str | None:
@@ -215,9 +232,13 @@ class _ExecutorHttpBase:
         *,
         user_agent: str | None = None,
         metadata: dict | None = None,
+        consistency: Consistency | None = None,
     ) -> None:
         self._config = config
         self._executor = executor
+        # The client's jar and confirmed operations (SPEC section 13): tokens
+        # go out in ExecutorRequest.headers and come back in its response's.
+        self._consistency = consistency
         self._hooks = hooks or BasecampHooks()
         self._metadata = metadata or {}
         self._user_agent = user_agent or self.USER_AGENT
@@ -284,13 +305,46 @@ class _ExecutorHttpBase:
                 headers["Content-Type"] = ctype
             if json_body is not None or files or content is not None:
                 body = RequestBody.from_bytes(built.read(), content_type=ctype)
+        op_meta = (self._metadata.get(operation) or {}) if operation else {}
+        consistency = self._consistency
+        # SPEC section 13 "Idempotency Keys": a keyed create carries the
+        # caller's key or one minted here, once per call (an app executor
+        # that resends must resend it).
+        key: str | None = None
+        if consistency is not None and not download and _consistency.keyed_post(method, operation, op_meta):
+            key = _consistency.caller_key(options) or _consistency.mint_idempotency_key()
+            headers["Idempotency-Key"] = key
+        # SPEC section 13 "Read-Your-Writes Tokens": after the SDK's own
+        # headers, before the caller's, so a caller's replaces them.
+        outgoing = (
+            consistency.attach(
+                method,
+                headers,
+                options,
+                cache_only=_consistency.cache_only(options),
+                on_origin=_security.same_origin(str(built.url), self._config.base_url),
+            )
+            if consistency is not None
+            else None
+        )
         if options is not None:
             for name, value in options.headers.items():
+                # Case-insensitively: a caller's fresh-after replaces the
+                # SDK's Fresh-After rather than going out beside it.
+                for existing in [k for k in headers if k.lower() == name.lower()]:
+                    del headers[existing]
                 headers[name] = value
-        op_meta = (self._metadata.get(operation) or {}) if operation else {}
-        idempotent = method.upper() in _IDEMPOTENT_METHODS or bool(op_meta.get("idempotent", False))
+        # SPEC section 7 Gate 2: a create is retry-eligible once its operation
+        # is confirmed, decided here, once, when the call starts.
+        confirmed = key is not None and consistency is not None and consistency.confirmed(operation)
+        idempotent = method.upper() in _IDEMPOTENT_METHODS or bool(op_meta.get("idempotent", False)) or confirmed
         retry_policy = retry_policy_for(
-            op_meta, method, download=download, cap=self._config.max_retries, base_delay=self._config.base_delay
+            op_meta,
+            method,
+            download=download,
+            cap=self._config.max_retries,
+            base_delay=self._config.base_delay,
+            confirmed=confirmed,
         )
         if RequestBody._sends_once(body):
             # A body that can be opened once is sent once (SPEC section 18).
@@ -308,7 +362,7 @@ class _ExecutorHttpBase:
             retry_policy=retry_policy,
         )
         display = _security.display_url(full_url) if download else full_url
-        return _Prepared(request, display, download)
+        return _Prepared(request, display, download, options=options, outgoing=outgoing, idempotency_key=key)
 
     def _response(self, prepared: _Prepared, result: object) -> httpx.Response:
         status, headers, body, final_url = _well_formed(result)
@@ -374,6 +428,13 @@ class _ExecutorHttpBase:
         except BasecampError as e:
             self._end(info, start, error=e)
             raise
+        # SPEC section 13: the executor's response headers are read before
+        # anything is mapped, so an error status captures and confirms too.
+        consistency = self._consistency
+        if consistency is not None:
+            consistency.received(prepared.outgoing, response.headers)
+            if prepared.idempotency_key is not None:
+                consistency.confirm(prepared.request.operation_id, prepared.idempotency_key, response.headers)
         error = self._error_for(prepared, response)
         self._end(
             info,
@@ -385,6 +446,8 @@ class _ExecutorHttpBase:
         )
         if error is not None:
             raise error
+        if not prepared.download:
+            _consistency.require_fresh(prepared.request.method, response, prepared.options)
         return response
 
     def _end(

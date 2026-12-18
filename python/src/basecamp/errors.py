@@ -24,6 +24,7 @@ class ErrorCode(StrEnum):
     VALIDATION = "validation"
     LIMIT_EXCEEDED = "limit_exceeded"
     CACHE_MISS = "cache_miss"
+    NOT_CONFIRMED = "not_confirmed"
 
 
 class ExitCode(IntEnum):
@@ -193,6 +194,40 @@ class CacheMissError(BasecampError):
     def __init__(self, message: str = "Cache-only read found nothing cached", **kwargs: Any):
         kwargs["retryable"] = False
         super().__init__(message, code=ErrorCode.CACHE_MISS, **kwargs)
+
+
+class NotConfirmedError(BasecampError):
+    """A ``require`` read the server did not confirm fresh (SPEC section 13 "Read-Your-Writes Tokens").
+
+    Raised when a GET made with ``RequestOptions(freshness="require")`` maps to
+    success but its response does not carry ``Freshness: fresh``. ``freshness``
+    is ``"stale"``, ``"invalid"`` or ``"unknown"`` (no answer, any other value,
+    or a cache-only read, which a store cannot confirm); ``http_status`` is the
+    response's status. Not one of section 6's status-mapped errors, and never
+    retryable: a resend would ask the same replica the same question. Its
+    ``code`` is ``ErrorCode.NOT_CONFIRMED``; SPEC section 6 gives it no exit
+    code, so ``exit_code`` is the fallback, ``ExitCode.API``.
+    """
+
+    def __init__(
+        self,
+        message: str | None = None,
+        *,
+        freshness: str = "unknown",
+        http_status: int | None = None,
+        **kwargs: Any,
+    ):
+        kwargs["retryable"] = False
+        kwargs.setdefault(
+            "hint", "Keep the pending state; while a token is live a later require read can still confirm the write"
+        )
+        super().__init__(
+            message or f"Read not confirmed fresh (Freshness: {freshness})",
+            code=ErrorCode.NOT_CONFIRMED,
+            http_status=http_status,
+            **kwargs,
+        )
+        self.freshness = freshness
 
 
 class AmbiguousError(BasecampError):
