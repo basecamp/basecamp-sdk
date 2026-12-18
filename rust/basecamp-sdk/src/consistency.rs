@@ -364,19 +364,15 @@ pub(crate) fn confirms(sent: &HeaderValue, headers: &HeaderMap) -> bool {
         || exactly_one(IDEMPOTENCY_KEY_HONORED).is_some_and(|honored| honored.as_bytes() == b"?1")
 }
 
-/// Whether a caller's `Idempotency-Key` is the field's form: a double-quoted string of 1
-/// to 255 characters from `0x20`–`0x7E`, other than `"` and `\`.
+/// The longest caller key a header carries: 255 characters between a pair of quotes.
+pub(crate) const MAX_IDEMPOTENCY_KEY_LENGTH: usize = 257;
+
+/// Whether a header can carry a caller's `Idempotency-Key` as a key (SPEC §13 "The key."):
+/// 1 to 257 characters, all from `0x20`–`0x7E`. Bare or quoted, it is sent as given; the
+/// SDK neither quotes nor unquotes it.
 pub(crate) fn is_idempotency_key(value: &[u8]) -> bool {
-    let Some(inner) = value
-        .strip_prefix(b"\"")
-        .and_then(|rest| rest.strip_suffix(b"\""))
-    else {
-        return false;
-    };
-    (1..=255).contains(&inner.len())
-        && inner
-            .iter()
-            .all(|byte| (0x20..=0x7E).contains(byte) && !matches!(byte, b'"' | b'\\'))
+    (1..=MAX_IDEMPOTENCY_KEY_LENGTH).contains(&value.len())
+        && value.iter().all(|byte| (0x20..=0x7E).contains(byte))
 }
 
 /// A new key: a lowercase random (version 4) UUID as a structured-field string, between
@@ -626,25 +622,27 @@ mod tests {
     }
 
     #[test]
-    fn a_key_must_be_the_fields_form() {
+    fn a_key_is_refused_only_when_no_header_can_carry_it() {
         for good in [
+            "k",
+            "key-4",
+            "8c1f2a4e-1b2c-4d5e-8f90-123456789abc",
             "\"k\"",
-            "\"8c1f-a b~\"",
+            "\"\"",
+            "\"a\"b\\c ~",
+            &"x".repeat(257),
             &format!("\"{}\"", "x".repeat(255)),
         ] {
             assert!(is_idempotency_key(good.as_bytes()), "{good}");
         }
         for bad in [
-            "k",
-            "\"\"",
-            "\"k",
-            "8c1f2a4e-1b2c-4d5e-8f90-123456789abc",
-            "\"a\"b\"",
-            "\"a\\b\"",
-            "\"a\tb\"",
-            &format!("\"{}\"", "x".repeat(256)),
+            &b""[..],
+            b"a\tb",
+            b"a\x7fb",
+            "caf\u{e9}".as_bytes(),
+            "x".repeat(258).as_bytes(),
         ] {
-            assert!(!is_idempotency_key(bad.as_bytes()), "{bad}");
+            assert!(!is_idempotency_key(bad), "{}", String::from_utf8_lossy(bad));
         }
     }
 
@@ -1097,9 +1095,11 @@ mod client_tests {
         assert_eq!(keys[2], keys[3], "every attempt of a call carries one key");
     }
 
+    type Headers = Vec<(&'static str, &'static str)>;
+
     /// An app executor: records what it is handed, answers from a script.
     struct App {
-        answers: Mutex<VecDeque<(u16, Vec<(&'static str, &'static str)>)>>,
+        answers: Mutex<VecDeque<(u16, Headers)>>,
         seen: Mutex<Vec<ExecutorRequest>>,
     }
 
@@ -1164,5 +1164,95 @@ mod client_tests {
                 .unwrap(),
             "no-cache"
         );
+    }
+
+    /// An app executor that follows redirects and reports where its answer came from.
+    struct Elsewhere {
+        answers: Mutex<VecDeque<(&'static str, Headers)>>,
+        seen: Mutex<Vec<ExecutorRequest>>,
+    }
+
+    #[async_trait]
+    impl RequestExecutor for Elsewhere {
+        async fn execute(
+            &self,
+            request: ExecutorRequest,
+        ) -> Result<ExecutorResponse, ExecutorError> {
+            self.seen.lock().unwrap().push(request);
+            let (from, headers) = self.answers.lock().unwrap().pop_front().unwrap();
+            let mut map = HeaderMap::new();
+            for (name, value) in headers {
+                map.append(name, HeaderValue::from_static(value));
+            }
+            Ok(
+                ExecutorResponse::new(crate::http::StatusCode::CREATED, map, "{}")
+                    .with_url(url::Url::parse(from).unwrap()),
+            )
+        }
+    }
+
+    #[tokio::test]
+    async fn a_response_from_another_origin_is_neither_captured_nor_confirming() {
+        let executor = Arc::new(Elsewhere {
+            answers: Mutex::new(
+                vec![
+                    (
+                        "https://storage.example.com/after/redirect",
+                        vec![
+                            ("Fresh-After", "v1.foreign"),
+                            ("Idempotency-Key-Honored", "?1"),
+                        ],
+                    ),
+                    (
+                        "https://3.basecampapi.com/999/todolists/7/todos.json",
+                        vec![],
+                    ),
+                ]
+                .into(),
+            ),
+            seen: Mutex::new(Vec::new()),
+        });
+        let account = Client::builder(config())
+            .executor(executor.clone())
+            .build()
+            .unwrap()
+            .for_account("999");
+        create_todo(&account).await.unwrap();
+        assert!(account.fresh_after().tokens().is_empty());
+        create_todo(&account).await.unwrap();
+        let seen = executor.seen.lock().unwrap();
+        assert!(!seen[1].idempotent, "a foreign answer confirmed nothing");
+        assert_eq!(seen[1].retry_policy().max_attempts, 1);
+    }
+
+    #[tokio::test]
+    async fn require_counts_an_answer_from_another_origin_as_unknown() {
+        let executor = Arc::new(Elsewhere {
+            answers: Mutex::new(
+                vec![
+                    (
+                        "https://storage.example.com/after/redirect",
+                        vec![("Freshness", "fresh")],
+                    ),
+                    (
+                        "https://3.basecampapi.com/999/projects/1.json",
+                        vec![("Freshness", "fresh")],
+                    ),
+                ]
+                .into(),
+            ),
+            seen: Mutex::new(Vec::new()),
+        });
+        let account = Client::builder(config())
+            .executor(executor)
+            .build()
+            .unwrap()
+            .for_account("999");
+        let require =
+            account.with_request_options(RequestOptions::new().freshness(FreshnessMode::Require));
+        let error = get(&require, 1).await.unwrap_err();
+        assert_eq!(error.code(), ErrorCode::NotConfirmed);
+        assert_eq!(error.freshness(), Some(Freshness::Unknown));
+        get(&require, 1).await.unwrap();
     }
 }

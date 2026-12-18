@@ -878,11 +878,14 @@ impl AccountClient {
         // confirmed fresh; a cache-only read never is, since a store confirms nothing.
         match plan.track.as_ref().filter(|track| track.require) {
             Some(track) => {
-                let freshness = if track.cache_only {
-                    Freshness::Unknown
-                } else {
-                    Freshness::of(&response.headers)
-                };
+                // Only the API origin can confirm (SPEC §13): an answer an executor
+                // fetched from elsewhere, after a redirect, is unknown whatever it says.
+                let freshness =
+                    if track.cache_only || !is_same_origin(&response.url, &self.shared.base_url) {
+                        Freshness::Unknown
+                    } else {
+                        Freshness::of(&response.headers)
+                    };
                 if freshness == Freshness::Fresh {
                     Ok(response)
                 } else {
@@ -941,8 +944,8 @@ impl AccountClient {
         } else {
             Vec::new()
         };
-        // SPEC §13 "Idempotency Keys": a caller's key is sent as given, once it is the
-        // field's form; a create without one gets a key minted here, once per call, so every
+        // SPEC §13 "Idempotency Keys": a caller's key is sent exactly as given, unless no
+        // header can carry it as a key; a create without one gets a key minted here, once per call, so every
         // attempt and the replay after a refreshed 401 carry the same value.
         let caller_key = caller_headers
             .iter()
@@ -953,7 +956,7 @@ impl AccountClient {
             .is_some_and(|key| !is_idempotency_key(key.as_bytes()))
         {
             return Err(Error::usage(
-                "an Idempotency-Key is a double-quoted string of 1 to 255 printable ASCII characters other than '\"' and '\\', such as \"8c1f2a4e-…\"",
+                "an Idempotency-Key must be 1 to 257 printable ASCII characters (0x20-0x7E)",
             ));
         }
         let create = method == Method::POST && !route.metadata.idempotent;
@@ -1149,7 +1152,15 @@ impl Shared {
     /// is decoded or mapped, whatever its method and status — the `Fresh-After` token it
     /// earned, the `Freshness: invalid` that drops the tokens its request carried, and the
     /// confirmation that its operation honours `Idempotency-Key`.
-    fn record_answer(&self, plan: &Plan<'_>, headers: &HeaderMap) {
+    ///
+    /// Only from the API origin (SPEC §13 "Capture"), judged by the URL the response
+    /// answered: `answered` when an executor reports one (it may have followed a redirect
+    /// elsewhere), else the request's own, which `url_for` holds to the origin.
+    fn record_answer(&self, plan: &Plan<'_>, answered: Option<&Url>, headers: &HeaderMap) {
+        let url = answered.unwrap_or(&plan.url);
+        if !is_same_origin(url, &self.base_url) {
+            return;
+        }
         if let Some(track) = plan.track.as_ref().filter(|track| !track.cache_only) {
             self.fresh_after
                 .record(track.started_with, &track.carried, headers);
@@ -1234,7 +1245,7 @@ impl Shared {
             }
             Ok(response) => {
                 let status = response.status;
-                self.record_answer(plan, &response.headers);
+                self.record_answer(plan, response.url.as_ref(), &response.headers);
                 let retry_after =
                     parse_retry_after_header(&response.headers, jiff::Timestamp::now());
                 #[cfg(feature = "tracing")]
@@ -1401,7 +1412,7 @@ impl Shared {
                     let status = response.status();
                     // Before anything can consume the response: a 401 before its replay, a
                     // 503 before its retry and an error's mapping all capture alike.
-                    self.record_answer(plan, response.headers());
+                    self.record_answer(plan, None, response.headers());
                     let retry_after =
                         parse_retry_after_header(response.headers(), jiff::Timestamp::now());
                     #[cfg(feature = "tracing")]

@@ -246,11 +246,12 @@ Traffic the SDK does not send (a web view, your own networking) shares the jar t
 [`absorb`](crate::FreshAfterJar::absorb) a token it received, and
 [`clear`](crate::FreshAfterJar::clear) on sign-out.
 
-**Idempotency keys.** Each create carries an `Idempotency-Key`: a quoted lowercase UUIDv4,
+**Idempotency keys.** Each create carries an `Idempotency-Key`: a quoted lowercase version 4 UUID,
 minted once per call, so every retry and the replay after a refreshed 401 send the same one.
 To make a create safe across a restart, persist a key and pass it as a caller header; it is
-sent as given, and one not in the field's form (a quoted string of 1 to 255 printable ASCII
-characters, no `"` or `\`) fails with `usage` before anything is sent.
+sent exactly as given, bare or quoted; only a value no header can carry as a key (empty, over
+257 characters, or with a character outside printable ASCII) fails with `usage` before
+anything is sent.
 
 ```rust,no_run
 use basecamp_sdk::{AccountClient, Error, RequestOptions};

@@ -157,7 +157,15 @@ impl AccountClient {
             Err(error) => (None, Err(projected(&error, url))),
             Ok(answer) => {
                 let status = answer.status;
-                jar.record(started_with, &carried, &answer.headers);
+                // SPEC §13 "Capture": only from the API origin. An executor that followed
+                // hop 1's redirect itself answers from the storage host, and says so.
+                if answer
+                    .url
+                    .as_ref()
+                    .is_none_or(|answered| crate::security::is_same_origin(answered, url))
+                {
+                    jar.record(started_with, &carried, &answer.headers);
+                }
                 // SPEC §13 "Revalidated responses": hop one is a GET; read only on a 2xx.
                 from_cache = answer.not_modified && status.is_success();
                 let outcome = if let Err(error) = crate::executor::final_status(status) {
