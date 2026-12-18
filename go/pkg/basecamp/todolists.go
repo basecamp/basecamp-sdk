@@ -158,14 +158,20 @@ type CreateTodolistRequest struct {
 // Update sends only the fields set here; a zero-value field is left off the
 // wire, and Basecamp keeps it as it is (see TodolistsService.Update).
 type UpdateTodolistRequest struct {
-	// Name is the todolist name.
+	// Name is the todolist name. It can't be cleared: Basecamp requires it.
 	Name string `json:"name,omitempty"`
-	// Description is an optional description (can include HTML).
+	// Description is an optional description (can include HTML). Left empty,
+	// it is not sent, and the current description is kept. To clear it, use
+	// ClearDescription.
 	Description string `json:"description,omitempty"`
 	// TrackTodolist plots the list on the project's hill chart (true) or takes it
 	// off (false). nil isn't sent, and leaves the list as it is. Basecamp ignores
 	// it for a group.
 	TrackTodolist *bool `json:"track_todolist,omitempty"`
+	// ClearDescription clears the description: it goes on the wire as "". It
+	// wins over Description when both are set. A control flag, not a wire
+	// field, so it is never marshaled directly.
+	ClearDescription bool `json:"-"`
 }
 
 // ReplaceTodolistRequest specifies the new complete representation of a
@@ -494,9 +500,9 @@ func (s *TodolistsService) Create(ctx context.Context, todosetID int64, req *Cre
 // Update sets the fields the request sets, in one PUT of exactly those fields.
 // No GET is issued: Basecamp keeps every field a list update leaves out
 // (bc3#15113). A zero-value field is left off the wire and so left as it is;
-// strings cannot be cleared through Update, since "" is its unset marker (use
-// Edit or Replace to clear). TrackTodolist is sent only when set. A request
-// that sets nothing is sent as an empty body.
+// "" is the unset marker, so ClearDescription clears the description, sent as
+// "" in the same PUT. TrackTodolist is sent only when set. A request that sets
+// nothing is sent as an empty body.
 //
 // The route is polymorphic, so Update writes a to-do list group the same way.
 //
@@ -508,14 +514,11 @@ func (s *TodolistsService) Update(ctx context.Context, todolistID int64, req *Up
 		if req == nil {
 			return nil, ErrUsage("update request is required")
 		}
-		body := generated.UpdateTodolistOrGroupPartialRequestContent{TrackTodolist: req.TrackTodolist}
-		if req.Name != "" {
-			body.Name = &req.Name
-		}
-		if req.Description != "" {
-			body.Description = &req.Description
-		}
-		return marshalJSON(body)
+		return marshalJSON(generated.UpdateTodolistOrGroupPartialRequestContent{
+			Name:          omitzero(req.Name),
+			Description:   clearable(req.Description, req.ClearDescription),
+			TrackTodolist: req.TrackTodolist,
+		})
 	})
 	if err != nil {
 		return nil, err

@@ -1047,3 +1047,26 @@ func TestTodolistsService_RepositionWithOptions(t *testing.T) {
 		})
 	}
 }
+
+// Update clears the description in its one PUT through ClearDescription: sent
+// as "" (never null), with the unset name off the wire and no GET.
+func TestTodolistsService_UpdateClearDescriptionSendsAnEmptyString(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		req  UpdateTodolistRequest
+		want string
+	}{
+		{"alone", UpdateTodolistRequest{ClearDescription: true}, `{"description":""}`},
+		{"beside a name", UpdateTodolistRequest{Name: "Renamed list", ClearDescription: true}, `{"name":"Renamed list","description":""}`},
+		{"winning over a value", UpdateTodolistRequest{Description: "kept?", ClearDescription: true}, `{"description":""}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fixture := loadTodolistsFixture(t, "get.json")
+			svc, reqs := testTodolistsCaptureServer(t, fixture, fixture, nil)
+			if _, err := svc.Update(context.Background(), 1069479519, &tc.req); err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			assertOneTodolistPUT(t, *reqs, tc.want)
+		})
+	}
+}

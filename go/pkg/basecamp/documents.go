@@ -27,13 +27,21 @@ import (
 // sends only the fields set here, and Basecamp keeps the rest.
 //
 // Set-detection is by zero value, as elsewhere in the Go SDK: an empty string
-// reads as "unset", not as "clear". To CLEAR a field, use Edit or Replace,
-// where "" is unambiguous.
+// reads as "unset", not as "clear". To CLEAR a field, set its Clear flag.
 type UpdateDocumentRequest struct {
 	// Title is the document title. Empty leaves it off the wire, unchanged.
+	// To clear it, use ClearTitle.
 	Title string `json:"title,omitempty"`
-	// Content is the document body in HTML. Empty leaves it off the wire, unchanged.
+	// Content is the document body in HTML. Empty leaves it off the wire,
+	// unchanged. To clear it, use ClearContent.
 	Content string `json:"content,omitempty"`
+	// ClearTitle clears the title: it goes on the wire as "" (the document
+	// then reads back as "Untitled"). It wins over Title when both are set. A
+	// control flag, not a wire field, so it is never marshaled directly.
+	ClearTitle bool `json:"-"`
+	// ClearContent clears the body: it goes on the wire as "". It wins over
+	// Content when both are set. A control flag, not a wire field.
+	ClearContent bool `json:"-"`
 }
 
 // ReplaceDocumentRequest specifies a document's complete new representation.
@@ -200,9 +208,9 @@ func documentDecodeError(err error) error {
 // Update sets the fields the request sets, in one PUT of exactly those fields.
 // No GET is issued: Basecamp keeps every field a document update leaves out
 // (bc3#15113). An unset (empty) field is left off the wire and so left as it
-// is. Strings cannot be CLEARED through Update — "" is Go's unset marker here —
-// so use Edit or Replace to clear one. A request that sets nothing is sent as
-// an empty body, which Basecamp accepts and changes nothing by.
+// is. "" is Go's unset marker here, so ClearTitle and ClearContent clear a
+// field, sent as "" in the same PUT. A request that sets nothing is sent as an
+// empty body, which Basecamp accepts and changes nothing by.
 //
 // Hooks observe one wire operation, Documents.Replace.
 func (s *DocumentsService) Update(ctx context.Context, documentID int64, req *UpdateDocumentRequest) (*Document, error) {
@@ -213,8 +221,8 @@ func (s *DocumentsService) Update(ctx context.Context, documentID int64, req *Up
 		// Both generated members are optional pointers, so the generated request
 		// type sends exactly what is set.
 		return generated.ReplaceDocumentJSONRequestBody{
-			Title:   omitzero(req.Title),
-			Content: omitzero(req.Content),
+			Title:   clearable(req.Title, req.ClearTitle),
+			Content: clearable(req.Content, req.ClearContent),
 		}, nil
 	})
 }

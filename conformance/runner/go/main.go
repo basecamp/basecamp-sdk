@@ -1791,6 +1791,11 @@ func executeOperation(ctx context.Context, account *basecamp.AccountClient, tc T
 			DueOn:       getStringParam(tc.RequestBody, "due_on"),
 			StartsOn:    getStringParam(tc.RequestBody, "starts_on"),
 			Notify:      getBoolParam(tc.RequestBody, "notify"),
+			// Go's request carries plain strings, so a fixture's explicit ""
+			// is the Clear flag.
+			ClearDescription: explicitEmpty(tc.RequestBody, "description"),
+			ClearDueOn:       explicitEmpty(tc.RequestBody, "due_on"),
+			ClearStartsOn:    explicitEmpty(tc.RequestBody, "starts_on"),
 		}
 		if ids, ok := getInt64SliceParam(tc.RequestBody, "assignee_ids"); ok {
 			req.AssigneeIDs = ids
@@ -2014,9 +2019,10 @@ func executeOperation(ctx context.Context, account *basecamp.AccountClient, tc T
 		// the group fixture runs through this very case with no branching.
 		todolistID := getInt64Param(tc.PathParams, "id")
 		req := &basecamp.UpdateTodolistRequest{
-			Name:          getStringParam(tc.RequestBody, "name"),
-			Description:   getStringParam(tc.RequestBody, "description"),
-			TrackTodolist: getOptBoolParam(tc.RequestBody, "track_todolist"),
+			Name:             getStringParam(tc.RequestBody, "name"),
+			Description:      getStringParam(tc.RequestBody, "description"),
+			TrackTodolist:    getOptBoolParam(tc.RequestBody, "track_todolist"),
+			ClearDescription: explicitEmpty(tc.RequestBody, "description"),
 		}
 		_, err := account.Todolists().Update(ctx, todolistID, req)
 		return operationResult{err: err}
@@ -2095,8 +2101,10 @@ func executeOperation(ctx context.Context, account *basecamp.AccountClient, tc T
 		// Update, one PUT of exactly the fields this fixture set.
 		documentID := getInt64Param(tc.PathParams, "documentId")
 		req := &basecamp.UpdateDocumentRequest{
-			Title:   getStringParam(tc.RequestBody, "title"),
-			Content: getStringParam(tc.RequestBody, "content"),
+			Title:        getStringParam(tc.RequestBody, "title"),
+			Content:      getStringParam(tc.RequestBody, "content"),
+			ClearTitle:   explicitEmpty(tc.RequestBody, "title"),
+			ClearContent: explicitEmpty(tc.RequestBody, "content"),
 		}
 		_, err := account.Documents().Update(ctx, documentID, req)
 		return operationResult{err: err}

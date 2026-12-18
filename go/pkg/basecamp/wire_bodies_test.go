@@ -581,7 +581,8 @@ func updateFieldValue(t *testing.T, f reflect.StructField) reflect.Value {
 // whose body holds exactly that field's key. UpdateEntry reads first, only to
 // refuse a recurring entry, so its PUT follows one GET. A field Update forgot to send,
 // a key it misspelled, or a read-back or clear it added would each fail here,
-// including for a field added to a request type later.
+// including for a field added to a request type later. A Clear<Field> flag
+// (json:"-") must send exactly <Field>'s key, as "".
 func TestUpdateSendsExactlyTheFieldSet(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
@@ -621,6 +622,15 @@ func TestUpdateSendsExactlyTheFieldSet(t *testing.T) {
 		for i := range tc.reqType.NumField() {
 			field := tc.reqType.Field(i)
 			key, _, _ := strings.Cut(field.Tag.Get("json"), ",")
+			wantValue := ""
+			if key == "-" {
+				cleared, ok := tc.reqType.FieldByName(strings.TrimPrefix(field.Name, "Clear"))
+				if !ok || !strings.HasPrefix(field.Name, "Clear") || field.Type.Kind() != reflect.Bool {
+					t.Fatalf("%s.%s: a field off the wire must be a Clear<Field> bool flag", tc.reqType.Name(), field.Name)
+				}
+				key, _, _ = strings.Cut(cleared.Tag.Get("json"), ",")
+				wantValue = `""`
+			}
 			t.Run(tc.name+"/"+field.Name, func(t *testing.T) {
 				var seen []string
 				var body map[string]json.RawMessage
@@ -652,6 +662,9 @@ func TestUpdateSendsExactlyTheFieldSet(t *testing.T) {
 				}
 				if _, ok := body[key]; !ok || len(body) != 1 {
 					t.Errorf("body keys = %v, want exactly %q", keysOf(body), key)
+				}
+				if wantValue != "" && string(body[key]) != wantValue {
+					t.Errorf("%s = %s, want %s", key, body[key], wantValue)
 				}
 			})
 		}
@@ -730,8 +743,16 @@ func TestPartialBodyKeysAreGeneratedRequestKeys(t *testing.T) {
 			if err := tc.call(account, req.Interface()); err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
-			if len(body) != tc.reqType.NumField() {
-				t.Fatalf("body keys = %v, want one per field of %v", keysOf(body), tc.reqType)
+			// A Clear<Field> flag (json:"-") sends its field's key, so the body
+			// carries one key per wire field.
+			wireFields := 0
+			for i := range tc.reqType.NumField() {
+				if tc.reqType.Field(i).Tag.Get("json") != "-" {
+					wireFields++
+				}
+			}
+			if len(body) != wireFields {
+				t.Fatalf("body keys = %v, want one per wire field of %v", keysOf(body), tc.reqType)
 			}
 			for key := range body {
 				if !tags[key] {
