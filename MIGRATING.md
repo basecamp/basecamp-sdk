@@ -11,7 +11,7 @@ what wrong behaviour you get if you ignore one. This file is that half.
 
 ---
 
-# Unreleased
+# v0.60.0
 
 ### Fixes to v0.59.0's `update` and `edit`
 
