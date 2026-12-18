@@ -85,7 +85,13 @@ class AsyncHttpClient:
         response = await self._request_with_retry(
             "GET", url, params=params, operation=operation, request_options=request_options
         )
-        _consistency.require_fresh("GET", response, request_options)
+        # Judged by the URL the response answered: off the API origin, unknown.
+        _consistency.require_fresh(
+            "GET",
+            response,
+            request_options,
+            on_origin=_security.same_origin(str(response.request.url), self._config.base_url),
+        )
         return response
 
     async def get_absolute(self, url: str, *, params: dict | None = None) -> httpx.Response:
@@ -281,8 +287,12 @@ class AsyncHttpClient:
                     policy=policy,
                     # The key the client put on a confirmed create, so a 409
                     # that confirms it is retried here too (SPEC section 13).
+                    # Only a create's: a natively idempotent POST is retried
+                    # on its declared set alone, whatever key a caller sent.
                     idempotency_key=(
-                        _consistency.header(request.headers, "idempotency-key") if method == "POST" else None
+                        _consistency.header(request.headers, "idempotency-key")
+                        if _consistency.keyed_post(method, operation, self._metadata.get(operation or ""))
+                        else None
                     ),
                     **kwargs,
                 )
@@ -525,13 +535,17 @@ class AsyncHttpClient:
                     headers["Idempotency-Key"] = idempotency_key
             # The client's own requests only: an ExecutorRequest's headers
             # already carry what the client above attached.
+            # SPEC section 13: tokens go only to the API origin, and only its
+            # responses are captured, judged or confirm a key. Decided per hop,
+            # by this request's own URL (download hop 2 is another origin).
+            on_origin = not allow_cross_origin and _security.same_origin(url, self._config.base_url)
             outgoing = (
                 self._consistency.attach(
                     method,
                     headers,
                     request_options,
                     cache_only=_consistency.cache_only(request_options),
-                    on_origin=not allow_cross_origin and _security.same_origin(url, self._config.base_url),
+                    on_origin=on_origin,
                 )
                 if self._consistency is not None and prepared_headers is None
                 else None
@@ -574,7 +588,7 @@ class AsyncHttpClient:
             # 204 and an error response capture and confirm alike.
             if outgoing is not None:
                 self._consistency.received(outgoing, response.headers)  # type: ignore[union-attr]
-            if idempotency_key is not None and self._consistency is not None:
+            if idempotency_key is not None and self._consistency is not None and on_origin:
                 self._consistency.confirm(operation, request.headers.get("idempotency-key"), response.headers)
 
             # A 3xx is an error too, except on download hop 1, whose redirect the

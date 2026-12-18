@@ -430,8 +430,12 @@ class _ExecutorHttpBase:
             raise
         # SPEC section 13: the executor's response headers are read before
         # anything is mapped, so an error status captures and confirms too.
+        # Only a response on the API origin counts, judged by the URL it
+        # answered: a redirect the executor followed elsewhere is not captured,
+        # does not confirm a key, and is unknown under require.
+        answered_on_origin = _security.same_origin(str(response.request.url), self._config.base_url)
         consistency = self._consistency
-        if consistency is not None:
+        if consistency is not None and answered_on_origin:
             consistency.received(prepared.outgoing, response.headers)
             if prepared.idempotency_key is not None:
                 consistency.confirm(prepared.request.operation_id, prepared.idempotency_key, response.headers)
@@ -447,7 +451,9 @@ class _ExecutorHttpBase:
         if error is not None:
             raise error
         if not prepared.download:
-            _consistency.require_fresh(prepared.request.method, response, prepared.options)
+            _consistency.require_fresh(
+                prepared.request.method, response, prepared.options, on_origin=answered_on_origin
+            )
         return response
 
     def _end(

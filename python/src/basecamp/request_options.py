@@ -25,7 +25,8 @@ the replay after a 401 token refresh, every page a walk fetches.
 
 A caller ``Idempotency-Key`` header is sent exactly as given, bare or quoted;
 the SDK neither quotes nor unquotes it. Only a value no header can carry as a
-key is refused here: an empty one, or one over 257 characters.
+key is refused here: an empty one, one over 257 characters, or one with a
+character outside 0x20-0x7E.
 
 Caller headers and ``configure`` apply only to API-origin requests; the
 download helpers do not take request options.

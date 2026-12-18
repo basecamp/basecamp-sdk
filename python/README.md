@@ -955,7 +955,7 @@ All exceptions inherit from `BasecampError`:
 | `AmbiguousError` | `ambiguous` | - | No |
 | `ValidationError` | `validation` | 400, 422 | No |
 | `LimitExceededError` | `limit_exceeded` | 507 | No |
-| `NotConfirmedError` | `not_confirmed` | the read's own (exit code: `api_error`'s) | No |
+| `NotConfirmedError` | `api_error` (match the class, not the code) | the read's own | No |
 
 Every `BasecampError` provides:
 - `code` - `ErrorCode` enum value

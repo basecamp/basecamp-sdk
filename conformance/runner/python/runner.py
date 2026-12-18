@@ -41,6 +41,7 @@ from basecamp.errors import (
     BasecampError,
     ErrorCode,
     BucketMismatchError,
+    NotConfirmedError,
     CampfireDiscoveryIncompleteError,
     NoRecordingTypeError,
     RecordingUnresolvedError,
@@ -163,6 +164,19 @@ def _fixture_files(tests_dir: str | Path) -> list[Path]:
     for root, _dirs, names in os.walk(tests_dir, onerror=onerror):
         files.extend(Path(root) / name for name in names if name.endswith(".json"))
     return sorted(files)
+
+
+def _conformance_code(error: BaseException) -> object:
+    """The errorCode a fixture asserts for ``error``.
+
+    ``NotConfirmedError`` maps to ``not_confirmed`` by its class
+    (conformance/schema.json, requestOptions.freshness): SPEC section 6's
+    ErrorCode is closed, so the SDK's ``code`` for it stays ``api_error``.
+    Every other error is asserted by its own ``code``.
+    """
+    if isinstance(error, NotConfirmedError):
+        return "not_confirmed"
+    return getattr(error, "code", None)
 
 
 def count_non_live_cases(tests_dir: str | Path) -> int:
@@ -2354,6 +2368,9 @@ class TestRunner:
                         NoRecordingTypeError: "no_recording_type",
                         UnknownRecordingTypeError: "unknown_recording_type",
                         BucketMismatchError: "bucket_mismatch",
+                        # SPEC section 13: a require read not confirmed fresh.
+                        # The class is the identity; its code stays `api_error`.
+                        NotConfirmedError: "not_confirmed",
                     }
                     # Derived from the enum, not transcribed from it: the
                     # hand-written list had 8 of its 10 members, so a fixture
@@ -2532,8 +2549,8 @@ class TestRunner:
                         failures.append(
                             f"Expected error code {expected!r}, but error {type(error).__name__} has no code attribute"
                         )
-                    elif error.code != expected:
-                        failures.append(f"Expected error code {expected!r}, got {error.code!r}")
+                    elif (actual_code := _conformance_code(error)) != expected:
+                        failures.append(f"Expected error code {expected!r}, got {actual_code!r}")
 
                 case "errorMessage":
                     expected = assertion["expected"]

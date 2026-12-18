@@ -79,13 +79,17 @@ def is_read(method: str) -> bool:
     return method.upper() in _READ_METHODS
 
 
-def not_confirmed(response_headers: Any, status: int, *, cache_only: bool = False) -> NotConfirmedError | None:
+def not_confirmed(
+    response_headers: Any, status: int, *, cache_only: bool = False, on_origin: bool = True
+) -> NotConfirmedError | None:
     """The ``require`` verdict on a read that mapped to success: None when fresh.
 
     A cache-only read always fails: a store cannot confirm anything, whatever
-    header it kept.
+    header it kept. So does a response from off the API origin (a read
+    redirected elsewhere): it is ``unknown`` even if it says ``fresh``, since
+    only the API origin's answer is judged (SPEC section 13 "Capture").
     """
-    value = None if cache_only else header(response_headers, "freshness")
+    value = None if cache_only or not on_origin else header(response_headers, "freshness")
     if value == "fresh":
         return None
     freshness = value if value in ("stale", "invalid") else "unknown"
@@ -98,14 +102,16 @@ def cache_only(options: Any) -> bool:
     return bool(headers) and only_if_cached(header(headers, "cache-control"))
 
 
-def require_fresh(method: str, response: Any, options: Any) -> None:
+def require_fresh(method: str, response: Any, options: Any, *, on_origin: bool = True) -> None:
     """SPEC section 13 ``require``: a read that mapped to success must carry ``Freshness: fresh``.
 
     Called once per response that is the call's (each page of a walk), after
     the retry loop: the SDK never resends a read that was not confirmed.
     """
     if freshness_mode(options) == FRESHNESS_REQUIRE and is_read(method):
-        error = not_confirmed(response.headers, response.status_code, cache_only=cache_only(options))
+        error = not_confirmed(
+            response.headers, response.status_code, cache_only=cache_only(options), on_origin=on_origin
+        )
         if error is not None:
             raise error
 

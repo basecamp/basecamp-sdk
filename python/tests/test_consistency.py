@@ -339,7 +339,9 @@ class TestRequire:
     def test_the_error(self):
         e = NotConfirmedError(freshness="invalid", http_status=200)
         assert isinstance(e, BasecampError)
-        assert e.code == "not_confirmed"
+        # Identity is the class; the code stays inside the closed ErrorCode.
+        assert e.code == basecamp.ErrorCode.API
+        assert e.exit_code == basecamp.ExitCode.API
         assert e.retryable is False
         assert (e.freshness, e.http_status) == ("invalid", 200)
         assert basecamp.NotConfirmedError is NotConfirmedError
@@ -657,3 +659,223 @@ class TestAsync:
         await projects.update(project_id=12345, name="x")
         await projects.get(project_id=12345)
         assert reads.calls.last.request.headers.get_list("fresh-after") == ["v1.tok"]
+
+
+class _AsyncRefreshableProvider:
+    refreshable = True
+
+    def __init__(self) -> None:
+        self.refreshes = 0
+
+    async def access_token(self) -> str:
+        return "t"
+
+    async def refresh(self) -> bool:
+        self.refreshes += 1
+        return True
+
+
+class AsyncRecording(Recording):
+    async def execute(self, request: ExecutorRequest) -> ExecutorResponse:  # type: ignore[override]
+        self.requests.append(request)
+        return self.answer(request)
+
+
+COMPLETION = f"{BASE}/999/todos/111/completion.json"
+
+
+class TestAsyncTwins:
+    """The async stack is a hand copy of the sync one: each behaviour it must keep, run through it."""
+
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_the_key_is_minted_once_across_a_401_replay(self):
+        provider = _AsyncRefreshableProvider()
+        c = AsyncClient(token_provider=provider, config=config())
+        route = respx.post(TODOS).mock(side_effect=[httpx.Response(401), httpx.Response(201, json=TODO_BODY)])
+        await c.for_account(999).todos.create(todolist_id=67890, content="a")
+        assert provider.refreshes == 1
+        keys = [call.request.headers["idempotency-key"] for call in route.calls]
+        assert len(keys) == 2 and keys[0] == keys[1] and MINTED.fullmatch(keys[0])
+
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_the_key_is_minted_once_across_a_401_replay_in_the_retry_loop(self):
+        provider = _AsyncRefreshableProvider()
+        c = AsyncClient(token_provider=provider, config=config())
+        route = respx.post(TODOS).mock(
+            side_effect=[honored(), httpx.Response(401), httpx.Response(503), httpx.Response(201, json=TODO_BODY)]
+        )
+        todos = c.for_account(999).todos
+        await todos.create(todolist_id=67890, content="confirm")
+        await todos.create(todolist_id=67890, content="a")
+        keys = [call.request.headers["idempotency-key"] for call in route.calls[1:]]
+        assert len(keys) == 3 and len(set(keys)) == 1
+
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_require_on_a_walk_fails_on_the_first_page_not_confirmed_fresh(self):
+        c = AsyncClient(access_token="t", config=config())
+        c.fresh_after.absorb("v1.live")
+        pages = respx.get(url__regex=rf"{re.escape(PROJECTS)}.*").mock(
+            side_effect=[
+                ok([PROJECT_BODY], headers={"Freshness": "fresh", "Link": f'<{PROJECTS}?page=2>; rel="next"'}),
+                ok([PROJECT_BODY], headers={"Freshness": "invalid", "Link": f'<{PROJECTS}?page=3>; rel="next"'}),
+                ok([PROJECT_BODY], headers={"Freshness": "fresh"}),
+            ]
+        )
+        with pytest.raises(NotConfirmedError) as raised:
+            await c.for_account(999).projects.list(request_options=RequestOptions(freshness="require"))
+        assert raised.value.freshness == "invalid"
+        assert pages.call_count == 2
+        assert all(call.request.headers["fresh-after"] == "v1.live" for call in pages.calls)
+        # invalid dropped the tokens that page carried.
+        assert c.fresh_after.tokens() == []
+
+    @pytest.mark.asyncio
+    async def test_a_confirmed_create_under_an_app_executor_is_idempotent_with_its_retry_block(self):
+        ex = AsyncRecording(lambda r: reply(TODO_BODY, 201, {"Idempotency-Key-Honored": "?1"}))
+        c = AsyncClient(executor=ex, config=config())
+        todos = c.for_account(999).todos
+        await todos.create(todolist_id=67890, content="a")
+        await todos.create(todolist_id=67890, content="b")
+        first, second = ex.requests
+        assert MINTED.fullmatch(_headers(first)["idempotency-key"][0])
+        assert first.idempotent is False and first.retry_policy.max_attempts == 1
+        assert second.idempotent is True
+        assert second.retry_policy.max_attempts == 3
+        assert second.retry_policy.retry_on == frozenset({429, 503})
+
+    @pytest.mark.asyncio
+    async def test_tokens_through_an_app_executor(self):
+        def answer(request):
+            return reply(PROJECT_BODY, headers={"Fresh-After": "v1.x"} if request.method == "PUT" else None)
+
+        ex = AsyncRecording(answer)
+        projects = AsyncClient(executor=ex, config=config()).for_account(999).projects
+        await projects.update(project_id=12345, name="x")
+        await projects.get(project_id=12345)
+        put, get = (_headers(r) for r in ex.requests)
+        assert "fresh-after" not in put
+        assert get["fresh-after"] == ["v1.x"]
+        assert get["cache-control"] == ["no-cache"]
+
+
+class TestTheConfirming409:
+    """SPEC section 13 "Retry": the 409 joins retry_on for a confirmed create only."""
+
+    def _confirming_409(self, request: httpx.Request) -> httpx.Response:
+        key = request.headers["idempotency-key"]
+        return httpx.Response(409, json={"error": "in progress"}, headers={"Idempotency-Key": key})
+
+    @respx.mock
+    def test_an_idempotent_post_with_a_callers_key_does_not_retry_it_on_either_stack(self):
+        options = RequestOptions(headers={"Idempotency-Key": '"k"'})
+        for c in (client(), Client(executor=DefaultExecutor(access_token="t", config=config()), config=config())):
+            route = respx.post(COMPLETION).mock(side_effect=self._confirming_409)
+            with pytest.raises(BasecampError):
+                c.for_account(999).todos.complete(todo_id=111, request_options=options)
+            assert route.call_count == 1
+            respx.reset()
+
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_an_idempotent_post_with_a_callers_key_does_not_retry_it_async(self):
+        options = RequestOptions(headers={"Idempotency-Key": '"k"'})
+        executor = AsyncDefaultExecutor(access_token="t", config=config())
+        for c in (AsyncClient(access_token="t", config=config()), AsyncClient(executor=executor, config=config())):
+            route = respx.post(COMPLETION).mock(side_effect=self._confirming_409)
+            with pytest.raises(BasecampError):
+                await c.for_account(999).todos.complete(todo_id=111, request_options=options)
+            assert route.call_count == 1
+            respx.reset()
+
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_a_confirmed_create_retries_a_confirming_409_async(self):
+        c = AsyncClient(access_token="t", config=config())
+        route = respx.post(TODOS).mock(
+            side_effect=[honored(), self._confirming_409, httpx.Response(201, json=TODO_BODY)]
+        )
+        todos = c.for_account(999).todos
+        await todos.create(todolist_id=67890, content="confirm")
+        await todos.create(todolist_id=67890, content="a")
+        assert route.call_count == 3
+
+
+FOREIGN = "https://storage.example.net"
+
+
+class TestOnlyTheApiOriginCounts:
+    """SPEC section 13 "Capture" and "Confirmation": judged by the URL the response answered."""
+
+    def test_a_read_an_executor_redirected_off_origin_is_unknown_under_require_and_not_captured(self):
+        def answer(request):
+            return ExecutorResponse(
+                status=200,
+                headers={"Content-Type": "application/json", "Freshness": "fresh", "Fresh-After": "v1.foreign"},
+                body=json.dumps(PROJECT_BODY).encode(),
+                url=f"{FOREIGN}/999/projects/12345.json",
+            )
+
+        c = Client(executor=Recording(answer), config=config())
+        c.fresh_after.absorb("v1.live")
+        with pytest.raises(NotConfirmedError) as raised:
+            c.for_account(999).projects.get(project_id=12345, request_options=RequestOptions(freshness="require"))
+        assert raised.value.freshness == "unknown"
+        assert c.fresh_after.tokens() == ["v1.live"]
+
+    def test_a_redirected_invalid_drops_nothing(self):
+        def answer(request):
+            return ExecutorResponse(
+                status=200,
+                headers={"Content-Type": "application/json", "Freshness": "invalid"},
+                body=json.dumps(PROJECT_BODY).encode(),
+                url=f"{FOREIGN}/x",
+            )
+
+        c = Client(executor=Recording(answer), config=config())
+        c.fresh_after.absorb("v1.live")
+        c.for_account(999).projects.get(project_id=12345)
+        assert c.fresh_after.tokens() == ["v1.live"]
+
+    def test_a_foreign_echo_confirms_nothing(self):
+        def answer(request):
+            key = _headers(request)["idempotency-key"][0]
+            return ExecutorResponse(
+                status=201,
+                headers={"Content-Type": "application/json", "Idempotency-Key": key, "Idempotency-Key-Honored": "?1"},
+                body=json.dumps(TODO_BODY).encode(),
+                url=f"{FOREIGN}/todos/111.json",
+            )
+
+        ex = Recording(answer)
+        todos = Client(executor=ex, config=config()).for_account(999).todos
+        todos.create(todolist_id=67890, content="a")
+        todos.create(todolist_id=67890, content="b")
+        assert ex.requests[1].idempotent is False
+
+    @respx.mock
+    def test_the_direct_stack_judges_an_off_origin_read_unknown(self):
+        c = client()
+        respx.get("http://localhost:9999/x").mock(return_value=ok(headers={"Freshness": "fresh"}))
+        with pytest.raises(NotConfirmedError) as raised:
+            c.http.get("http://localhost:9999/x", request_options=RequestOptions(freshness="require"))
+        assert raised.value.freshness == "unknown"
+
+    @respx.mock
+    def test_download_hop_two_carries_no_token_and_is_not_captured(self):
+        c = client()
+        c.fresh_after.absorb("v1.live")
+        hop1 = respx.get(f"{BASE}/999/blobs/abcd/download/logo.png").mock(
+            return_value=httpx.Response(302, headers={"Location": f"{FOREIGN}/signed/logo.png"})
+        )
+        hop2 = respx.get(f"{FOREIGN}/signed/logo.png").mock(
+            return_value=httpx.Response(
+                200, content=b"pixels", headers={"Fresh-After": "v1.foreign", "Freshness": "invalid"}
+            )
+        )
+        c.for_account(999).download_url(f"{BASE}/999/blobs/abcd/download/logo.png")
+        assert hop1.calls.last.request.headers["fresh-after"] == "v1.live"
+        assert "fresh-after" not in hop2.calls.last.request.headers
+        assert c.fresh_after.tokens() == ["v1.live"]
