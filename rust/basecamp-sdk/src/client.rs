@@ -10,13 +10,17 @@ use url::Url;
 
 use crate::auth::{AuthStrategy, BearerAuth, StaticTokenProvider, TokenProvider};
 use crate::config::Config;
+use crate::consistency::{
+    Confirmed, FreshAfterJar, Freshness, FreshnessMode, IDEMPOTENCY_KEY, confirms,
+    is_idempotency_key, mint_idempotency_key,
+};
 use crate::deadline::Deadline;
 use crate::error::{Error, ErrorCode, parse_retry_after_header};
 use crate::executor::{
     DefaultExecutor, ExecutorRequest, ExecutorResponse, RequestBody, RequestExecutor,
 };
 use crate::hooks::{Hooks, NoopHooks, OperationInfo, OperationResult, RequestInfo, RequestResult};
-use crate::http::header::{ACCEPT, CONTENT_LENGTH, CONTENT_TYPE, USER_AGENT};
+use crate::http::header::{ACCEPT, CACHE_CONTROL, CONTENT_LENGTH, CONTENT_TYPE, USER_AGENT};
 use crate::http::{
     Body, HeaderMap, HeaderName, HeaderValue, HttpClient, Method, Request,
     Response as HttpResponse, StatusCode,
@@ -78,6 +82,12 @@ pub(crate) struct Shared {
     /// The web origins beyond the base URL's own and its family's, checked
     /// ([`ClientBuilder::web_origins`]).
     pub(crate) web_origins: Vec<crate::resolve::Origin>,
+    /// The read-your-writes tokens this client's writes earned (SPEC §13), shared by every
+    /// [`AccountClient`] derived from it.
+    pub(crate) fresh_after: FreshAfterJar,
+    /// The operations a response confirmed honour `Idempotency-Key` (SPEC §13), shared
+    /// the same way.
+    pub(crate) confirmed: Confirmed,
 }
 
 /// What came back from Basecamp, before it is decoded. Its `Debug` form redacts the
@@ -142,6 +152,9 @@ pub struct ClientBuilder {
     /// the refresh floor cannot be crossed by waiting in a test.
     #[cfg(all(test, feature = "reqwest"))]
     campfire_clock: Option<crate::services::campfire_index::Clock>,
+    /// Test-only: the jar reads real time unless a test hands it a clock.
+    #[cfg(test)]
+    fresh_after_clock: Option<crate::consistency::Clock>,
 }
 
 impl ClientBuilder {
@@ -160,7 +173,26 @@ impl ClientBuilder {
             web_origins: Vec::new(),
             #[cfg(all(test, feature = "reqwest"))]
             campfire_clock: None,
+            #[cfg(test)]
+            fresh_after_clock: None,
         }
+    }
+
+    /// The clock the read-your-writes jar ages its tokens by. Test-only, as
+    /// [`ClientBuilder::campfire_clock`] is.
+    #[cfg(test)]
+    pub(crate) fn fresh_after_clock(mut self, clock: crate::consistency::Clock) -> ClientBuilder {
+        self.fresh_after_clock = Some(clock);
+        self
+    }
+
+    #[cfg_attr(not(test), allow(clippy::unused_self))]
+    fn jar(&self) -> FreshAfterJar {
+        #[cfg(test)]
+        if let Some(clock) = &self.fresh_after_clock {
+            return FreshAfterJar::with_clock(clock.clone());
+        }
+        FreshAfterJar::new()
     }
 
     /// The clock the Campfire discovery index ages its entries by. Test-only: nothing
@@ -337,6 +369,7 @@ impl ClientBuilder {
         if self.executor.is_some() {
             return self.build_on_executor();
         }
+        let fresh_after = self.jar();
         if self.auth_given > 1 {
             return Err(Error::usage(
                 "Provide either auth or access_token, not both",
@@ -384,11 +417,14 @@ impl ClientBuilder {
                 signed_download,
                 development_http_hosts,
                 web_origins,
+                fresh_after,
+                confirmed: Confirmed::default(),
             }),
         })
     }
 
     fn build_on_executor(self) -> Result<Client, Error> {
+        let fresh_after = self.jar();
         if self.http.is_some() {
             return Err(Error::usage(
                 "a client with a request executor takes no HTTP client: the HTTP client belongs to the default executor",
@@ -422,6 +458,8 @@ impl ClientBuilder {
                 signed_download,
                 development_http_hosts,
                 web_origins,
+                fresh_after,
+                confirmed: Confirmed::default(),
             }),
         })
     }
@@ -509,8 +547,20 @@ impl Client {
                 signed_download: shared.signed_download.clone(),
                 development_http_hosts: shared.development_http_hosts.clone(),
                 web_origins: shared.web_origins.clone(),
+                // The jar sits above the executor: the client that wraps this one attaches
+                // and captures, and its default executor sends what it is handed.
+                fresh_after: FreshAfterJar::new(),
+                confirmed: Confirmed::default(),
             }),
         })
+    }
+
+    /// The client's read-your-writes jar (SPEC §13 "Read-Your-Writes Tokens"): the
+    /// tokens its writes earned, shared by every [`AccountClient`] derived from it. Read
+    /// them with [`FreshAfterJar::tokens`] to hand to traffic the SDK does not send, and
+    /// [`FreshAfterJar::absorb`] one that traffic received.
+    pub fn fresh_after(&self) -> &FreshAfterJar {
+        &self.shared.fresh_after
     }
 
     /// The client scoped to one account. Every account-scoped path is prefixed with the id.
@@ -594,6 +644,12 @@ impl AccountClient {
     /// [`Client::supports_upload_progress`].
     pub fn supports_upload_progress(&self) -> bool {
         self.shared.supports_upload_progress()
+    }
+
+    /// The read-your-writes jar of the [`Client`] this was derived from; see
+    /// [`Client::fresh_after`].
+    pub fn fresh_after(&self) -> &FreshAfterJar {
+        &self.shared.fresh_after
     }
 
     /// The request options this client's calls carry, when it carries any.
@@ -814,9 +870,29 @@ impl AccountClient {
         deadline: &Deadline,
     ) -> Result<Response, Error> {
         let plan = self.plan(operation)?;
-        match &self.shared.executor {
+        let response = match &self.shared.executor {
             Some(executor) => self.shared.once(executor, &plan, deadline).await,
             None => self.shared.attempts(&plan, deadline).await,
+        }?;
+        // SPEC §13 "Freshness mode": under `require`, a read that maps to success must be
+        // confirmed fresh; a cache-only read never is, since a store confirms nothing.
+        match plan.track.as_ref().filter(|track| track.require) {
+            Some(track) => {
+                let freshness = if track.cache_only {
+                    Freshness::Unknown
+                } else {
+                    Freshness::of(&response.headers)
+                };
+                if freshness == Freshness::Fresh {
+                    Ok(response)
+                } else {
+                    Err(Error::not_confirmed(
+                        freshness,
+                        Some(response.status.as_u16()),
+                    ))
+                }
+            }
+            None => Ok(response),
         }
     }
 
@@ -834,19 +910,87 @@ impl AccountClient {
         if let Some(body) = &operation.body {
             headers.insert(CONTENT_TYPE, header_value(body.content_type())?);
         }
+        let route = operation.route;
+        let method = operation.method.clone();
+        let mode = operation
+            .options
+            .0
+            .as_ref()
+            .map(|options| options.freshness_mode())
+            .unwrap_or_default();
+        let read = method == Method::GET || method == Method::HEAD;
+        // In this SDK a cache-only read is a caller's `Cache-Control: only-if-cached`: its
+        // answer comes from a store, so it neither carries tokens nor captures one.
+        let cache_only = caller_headers
+            .iter()
+            .filter(|(name, _)| *name == CACHE_CONTROL)
+            .any(|(_, value)| {
+                value.to_str().is_ok_and(|value| {
+                    value
+                        .split(',')
+                        .any(|directive| directive.trim().eq_ignore_ascii_case("only-if-cached"))
+                })
+            });
+        // SPEC §13 "Read-Your-Writes Tokens": counted when the request is built, for the
+        // supersession rule; then the live tokens, set after the SDK's own headers and
+        // before the caller's, so a caller's `Fresh-After` or `Cache-Control` replaces them.
+        let jar = &self.shared.fresh_after;
+        let started_with = jar.received();
+        let carried = if read && mode != FreshnessMode::Omit && !cache_only {
+            jar.attach_to(&mut headers)
+        } else {
+            Vec::new()
+        };
+        // SPEC §13 "Idempotency Keys": a caller's key is sent as given, once it is the
+        // field's form; a create without one gets a key minted here, once per call, so every
+        // attempt and the replay after a refreshed 401 carry the same value.
+        let caller_key = caller_headers
+            .iter()
+            .find(|(name, _)| name == IDEMPOTENCY_KEY)
+            .map(|(_, value)| value.clone());
+        if caller_key
+            .as_ref()
+            .is_some_and(|key| !is_idempotency_key(key.as_bytes()))
+        {
+            return Err(Error::usage(
+                "an Idempotency-Key is a double-quoted string of 1 to 255 printable ASCII characters other than '\"' and '\\', such as \"8c1f2a4e-…\"",
+            ));
+        }
+        let create = method == Method::POST && !route.metadata.idempotent;
+        let key = match caller_key {
+            Some(key) => Some(key),
+            None if create => {
+                let key = mint_idempotency_key();
+                headers.insert(IDEMPOTENCY_KEY, key.clone());
+                Some(key)
+            }
+            None => None,
+        };
+        // SPEC §7 Gate 2, decided once per call: a create is retry-eligible once a response
+        // has confirmed its operation honours the key.
+        let confirmed_create = create && self.shared.confirmed.contains(route.id);
         Ok(Plan {
             info: operation.info.clone(),
-            route: Some(operation.route),
-            retry: operation.route.metadata.retry,
-            method: operation.method.clone(),
+            route: Some(route),
+            retry: route.metadata.retry,
+            method,
             url,
             headers,
             caller_headers,
             body: operation.body.as_ref(),
-            idempotent: operation.route.retry_eligible(),
+            idempotent: route.retry_eligible() || confirmed_create,
             options: operation.options.0.as_ref(),
-            json: operation.route.response == Representation::Json,
+            json: route.response == Representation::Json,
             raw: false,
+            key,
+            confirmed_create,
+            track: Some(Track {
+                started_with,
+                carried,
+                cache_only,
+                require: read && mode == FreshnessMode::Require,
+                operation: route.id,
+            }),
         })
     }
 
@@ -919,6 +1063,29 @@ pub(crate) struct Plan<'a> {
     /// Answer the final response whatever its status, unmapped: the default executor's
     /// mode, whose caller maps it.
     raw: bool,
+    /// The `Idempotency-Key` every attempt carries, the caller's or the one minted for the
+    /// call (SPEC §13 "Idempotency Keys").
+    key: Option<HeaderValue>,
+    /// A create whose operation was confirmed to honour the key when the call started: a
+    /// 409 that itself confirms the key is retried like a 503.
+    confirmed_create: bool,
+    /// What the client records from each response: `None` under the default executor
+    /// serving an app executor's request, whose client records for itself.
+    track: Option<Track>,
+}
+
+/// One call's part in the client's read-your-writes and idempotency state (SPEC §13).
+pub(crate) struct Track {
+    /// How many tokens the jar had received when the request was built.
+    started_with: u64,
+    /// The jar entries the request's `Fresh-After` carried.
+    carried: Vec<u64>,
+    /// A caller's `Cache-Control: only-if-cached`: nothing captured, nothing confirmed.
+    cache_only: bool,
+    /// A GET or HEAD under [`FreshnessMode::Require`].
+    require: bool,
+    /// The operation a confirming response adds to the client's set.
+    operation: &'static str,
 }
 
 /// The default executor's `execute`: the stack's loop over a request described from
@@ -942,6 +1109,15 @@ pub(crate) async fn execute_default(
     }
     let retry = request.retry_policy();
     let options = (!request.request_options.is_empty()).then(|| Arc::new(request.request_options));
+    // The client that built the request minted its key and decided its eligibility; this
+    // stack only needs the key, to know a 409 that confirms it.
+    let key = request.headers.get(IDEMPOTENCY_KEY).cloned();
+    let confirmed_create = request.idempotent
+        && request.method == Method::POST
+        && key.is_some()
+        && request
+            .route
+            .is_some_and(|route| !route.metadata.idempotent);
     let plan = Plan {
         info: request.operation,
         route: request.route,
@@ -955,6 +1131,9 @@ pub(crate) async fn execute_default(
         options: options.as_ref(),
         json: false,
         raw: true,
+        key,
+        confirmed_create,
+        track: None,
     };
     let deadline = Deadline::starting_now(None);
     let response = shared.attempts(&plan, &deadline).await?;
@@ -966,6 +1145,20 @@ pub(crate) async fn execute_default(
 }
 
 impl Shared {
+    /// SPEC §13: what every response a call receives leaves on the client, read before it
+    /// is decoded or mapped, whatever its method and status — the `Fresh-After` token it
+    /// earned, the `Freshness: invalid` that drops the tokens its request carried, and the
+    /// confirmation that its operation honours `Idempotency-Key`.
+    fn record_answer(&self, plan: &Plan<'_>, headers: &HeaderMap) {
+        if let Some(track) = plan.track.as_ref().filter(|track| !track.cache_only) {
+            self.fresh_after
+                .record(track.started_with, &track.carried, headers);
+            if plan.key.as_ref().is_some_and(|key| confirms(key, headers)) {
+                self.confirmed.insert(track.operation);
+            }
+        }
+    }
+
     fn supports_upload_progress(&self) -> bool {
         self.executor
             .as_ref()
@@ -1041,6 +1234,7 @@ impl Shared {
             }
             Ok(response) => {
                 let status = response.status;
+                self.record_answer(plan, &response.headers);
                 let retry_after =
                     parse_retry_after_header(&response.headers, jiff::Timestamp::now());
                 #[cfg(feature = "tracing")]
@@ -1205,6 +1399,9 @@ impl Shared {
                 }
                 Ok(response) => {
                     let status = response.status();
+                    // Before anything can consume the response: a 401 before its replay, a
+                    // 503 before its retry and an error's mapping all capture alike.
+                    self.record_answer(plan, response.headers());
                     let retry_after =
                         parse_retry_after_header(response.headers(), jiff::Timestamp::now());
                     #[cfg(feature = "tracing")]
@@ -1261,9 +1458,17 @@ impl Shared {
                             .finish_failure(response, deadline, only_if_cached)
                             .await);
                     }
+                    // SPEC §13: a confirmed create's 409 that itself confirms the key is the
+                    // first attempt still running, retried like a 503.
+                    let still_running = plan.confirmed_create
+                        && status == StatusCode::CONFLICT
+                        && plan
+                            .key
+                            .as_ref()
+                            .is_some_and(|key| confirms(key, response.headers()));
                     if eligible
                         && attempt < attempts
-                        && retry.retry_on.contains(&status.as_u16())
+                        && (retry.retry_on.contains(&status.as_u16()) || still_running)
                         && !(only_if_cached && status == StatusCode::GATEWAY_TIMEOUT)
                     {
                         let cause = Error::from_response(status, response.headers(), &[]);

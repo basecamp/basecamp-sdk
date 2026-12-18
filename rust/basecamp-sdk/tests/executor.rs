@@ -2103,6 +2103,7 @@ mod conformance {
                 "redirected-read-whole",
                 "streaming-body",
                 "cancellation",
+                "read-your-writes",
                 "errors-pass-through",
             ]
         );
@@ -2396,6 +2397,19 @@ mod conformance {
     }
 
     const STORED_PATH: &str = "/1/projects/9.json";
+
+    #[tokio::test]
+    async fn the_suite_catches_an_executor_that_stores_a_stale_answer() {
+        let report =
+            executor_conformance::run(StoringExecutor::new(Keeps::WhatTheOriginSent)).await;
+        assert_eq!(
+            report.case("read-your-writes").unwrap().failures,
+            [
+                "a cache-only read after the stale answer was answered: the executor stored a 2xx carrying Freshness: stale"
+            ],
+            "{report}"
+        );
+    }
 
     #[tokio::test]
     async fn a_storing_executor_passes_from_its_store() {

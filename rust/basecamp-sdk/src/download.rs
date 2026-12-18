@@ -12,7 +12,7 @@ use crate::error::{Error, ErrorCode, parse_retry_after_header};
 use crate::executor::{ExecutorRequest, RequestExecutor};
 use crate::hooks::{OperationInfo, RequestInfo, RequestResult};
 use crate::http::header::USER_AGENT;
-use crate::http::{Body, Request, Response};
+use crate::http::{Body, HeaderMap, Request, Response};
 use crate::retry::{
     DEFAULT_RETRY_CONFIG, DOWNLOAD_RETRY_ON, backoff_with_jitter, effective_attempts,
 };
@@ -129,7 +129,13 @@ impl AccountClient {
     ) -> Result<HopOne, Error> {
         let shown = Url::parse(&redact_url(url)).unwrap_or_else(|_| url.clone());
         let hooks = self.shared().hooks.clone();
-        let request = hop_one_request(url, self.config().max_retries, &self.shared().user_agent)?;
+        let mut request =
+            hop_one_request(url, self.config().max_retries, &self.shared().user_agent)?;
+        // Hop 1 is an API read on the client's origin, so it carries the jar's live tokens
+        // and records what it earns (SPEC §13 "Read-Your-Writes Tokens"); hop 2 never does.
+        let jar = &self.shared().fresh_after;
+        let started_with = jar.received();
+        let carried = jar.attach_to(&mut request.headers);
         let info = RequestInfo {
             method: crate::http::Method::GET,
             url: shown,
@@ -151,6 +157,7 @@ impl AccountClient {
             Err(error) => (None, Err(projected(&error, url))),
             Ok(answer) => {
                 let status = answer.status;
+                jar.record(started_with, &carried, &answer.headers);
                 // SPEC §13 "Revalidated responses": hop one is a GET; read only on a 2xx.
                 from_cache = answer.not_modified && status.is_success();
                 let outcome = if let Err(error) = crate::executor::final_status(status) {
@@ -196,6 +203,12 @@ impl AccountClient {
         let hooks = self.shared().hooks.clone();
         let mut attempt = 1;
         let mut refreshed = false;
+        // Hop 1 is an API read on the client's origin, so it carries the jar's live tokens
+        // and records what it earns (SPEC §13 "Read-Your-Writes Tokens"); hop 2 never does.
+        let jar = &self.shared().fresh_after;
+        let started_with = jar.received();
+        let mut tokens = HeaderMap::new();
+        let carried = jar.attach_to(&mut tokens);
         loop {
             let generation = self.shared().auth.generation();
             let mut request = Request::builder()
@@ -206,6 +219,7 @@ impl AccountClient {
             request
                 .headers_mut()
                 .insert(USER_AGENT, header_value(&self.shared().user_agent)?);
+            request.headers_mut().extend(tokens.clone());
             deadline
                 .bound(self.shared().auth.authenticate(&mut request))
                 .await?;
@@ -218,6 +232,9 @@ impl AccountClient {
             let started = Instant::now();
             let sent = deadline.bound(self.shared().http.send(request)).await;
             let duration = started.elapsed();
+            if let Ok(response) = &sent {
+                jar.record(started_with, &carried, response.headers());
+            }
 
             // What this attempt failed with, if it failed; a status outside the retry set
             // is still a failure to the hooks, it is just not one that is retried. A
