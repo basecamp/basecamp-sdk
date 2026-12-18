@@ -1,0 +1,1199 @@
+[
+  {
+    "name": "A write's Fresh-After token rides on the next read",
+    "description": "SPEC §13 Read-Your-Writes Tokens. A PUT answered with a Fresh-After token, then a read on the same client: the read carries the token, verbatim, as its only Fresh-After value. The write itself carried none: the jar was empty.",
+    "operation": "GetProject",
+    "method": "GET",
+    "path": "/projects/{projectId}.json",
+    "pathParams": {
+      "projectId": 12345
+    },
+    "priorCalls": [
+      {
+        "operation": "UpdateProject",
+        "method": "PUT",
+        "path": "/projects/{projectId}.json",
+        "pathParams": {
+          "projectId": 12345
+        },
+        "requestBody": {
+          "name": "Updated Name"
+        }
+      }
+    ],
+    "mockResponses": [
+      {
+        "status": 200,
+        "headers": {
+          "Fresh-After": "v1.tok-a"
+        },
+        "body": {
+          "id": 12345,
+          "status": "active",
+          "created_at": "2025-01-01T00:00:00Z",
+          "updated_at": "2025-01-01T00:00:00Z",
+          "name": "Updated Name",
+          "url": "https://3.basecampapi.com/999/projects/12345.json",
+          "app_url": "https://3.basecamp.com/999/projects/12345"
+        }
+      },
+      {
+        "status": 200,
+        "body": {
+          "id": 12345,
+          "status": "active",
+          "created_at": "2025-01-01T00:00:00Z",
+          "updated_at": "2025-01-01T00:00:00Z",
+          "name": "Project",
+          "url": "https://3.basecampapi.com/999/projects/12345.json",
+          "app_url": "https://3.basecamp.com/999/projects/12345"
+        }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 2
+      },
+      {
+        "type": "headerAbsent",
+        "path": "Fresh-After",
+        "index": 0
+      },
+      {
+        "type": "requestHeaderValue",
+        "path": "Fresh-After",
+        "expected": "v1.tok-a",
+        "index": 1
+      },
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "read-your-writes"
+    ]
+  },
+  {
+    "name": "A 204 write's token is captured, and a write never carries a token",
+    "description": "SPEC §13 Read-Your-Writes Tokens. A DELETE answered 204 with a token, then a PUT, then a read. The PUT is a write, so it carries no Fresh-After though a token is live; the read carries the 204's token.",
+    "operation": "GetProject",
+    "method": "GET",
+    "path": "/projects/{projectId}.json",
+    "pathParams": {
+      "projectId": 12345
+    },
+    "priorCalls": [
+      {
+        "operation": "TrashProject",
+        "method": "DELETE",
+        "path": "/projects/{projectId}.json",
+        "pathParams": {
+          "projectId": 12345
+        }
+      },
+      {
+        "operation": "UpdateProject",
+        "method": "PUT",
+        "path": "/projects/{projectId}.json",
+        "pathParams": {
+          "projectId": 12345
+        },
+        "requestBody": {
+          "name": "Updated Name"
+        }
+      }
+    ],
+    "mockResponses": [
+      {
+        "status": 204,
+        "headers": {
+          "Fresh-After": "v1.tok-a"
+        }
+      },
+      {
+        "status": 200,
+        "body": {
+          "id": 12345,
+          "status": "active",
+          "created_at": "2025-01-01T00:00:00Z",
+          "updated_at": "2025-01-01T00:00:00Z",
+          "name": "Updated Name",
+          "url": "https://3.basecampapi.com/999/projects/12345.json",
+          "app_url": "https://3.basecamp.com/999/projects/12345"
+        }
+      },
+      {
+        "status": 200,
+        "body": {
+          "id": 12345,
+          "status": "active",
+          "created_at": "2025-01-01T00:00:00Z",
+          "updated_at": "2025-01-01T00:00:00Z",
+          "name": "Project",
+          "url": "https://3.basecampapi.com/999/projects/12345.json",
+          "app_url": "https://3.basecamp.com/999/projects/12345"
+        }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 3
+      },
+      {
+        "type": "headerAbsent",
+        "path": "Fresh-After",
+        "index": 1
+      },
+      {
+        "type": "requestHeaderValue",
+        "path": "Fresh-After",
+        "expected": "v1.tok-a",
+        "index": 2
+      },
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "read-your-writes"
+    ]
+  },
+  {
+    "name": "Serial writes keep only the newest token",
+    "description": "SPEC §13 Read-Your-Writes Tokens. Two writes in sequence, each answered with its own token. The second write's request started after the first token arrived, so its token covers the first and supersedes it: the read carries the second alone.",
+    "operation": "GetProject",
+    "method": "GET",
+    "path": "/projects/{projectId}.json",
+    "pathParams": {
+      "projectId": 12345
+    },
+    "priorCalls": [
+      {
+        "operation": "UpdateProject",
+        "method": "PUT",
+        "path": "/projects/{projectId}.json",
+        "pathParams": {
+          "projectId": 12345
+        },
+        "requestBody": {
+          "name": "Updated Name"
+        }
+      },
+      {
+        "operation": "UpdateProject",
+        "method": "PUT",
+        "path": "/projects/{projectId}.json",
+        "pathParams": {
+          "projectId": 12345
+        },
+        "requestBody": {
+          "name": "Updated Name"
+        }
+      }
+    ],
+    "mockResponses": [
+      {
+        "status": 200,
+        "headers": {
+          "Fresh-After": "v1.tok-a"
+        },
+        "body": {
+          "id": 12345,
+          "status": "active",
+          "created_at": "2025-01-01T00:00:00Z",
+          "updated_at": "2025-01-01T00:00:00Z",
+          "name": "Updated Name",
+          "url": "https://3.basecampapi.com/999/projects/12345.json",
+          "app_url": "https://3.basecamp.com/999/projects/12345"
+        }
+      },
+      {
+        "status": 200,
+        "headers": {
+          "Fresh-After": "v1.tok-b"
+        },
+        "body": {
+          "id": 12345,
+          "status": "active",
+          "created_at": "2025-01-01T00:00:00Z",
+          "updated_at": "2025-01-01T00:00:00Z",
+          "name": "Updated Name",
+          "url": "https://3.basecampapi.com/999/projects/12345.json",
+          "app_url": "https://3.basecamp.com/999/projects/12345"
+        }
+      },
+      {
+        "status": 200,
+        "body": {
+          "id": 12345,
+          "status": "active",
+          "created_at": "2025-01-01T00:00:00Z",
+          "updated_at": "2025-01-01T00:00:00Z",
+          "name": "Project",
+          "url": "https://3.basecampapi.com/999/projects/12345.json",
+          "app_url": "https://3.basecamp.com/999/projects/12345"
+        }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 3
+      },
+      {
+        "type": "requestHeaderValue",
+        "path": "Fresh-After",
+        "expected": "v1.tok-b",
+        "index": 2
+      },
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "read-your-writes"
+    ]
+  },
+  {
+    "name": "A read that wrote is captured too",
+    "description": "SPEC §13 Read-Your-Writes Tokens. Capture reads Fresh-After on any response, whatever the method: a GET answered with a token (a read that wrote) leaves it for the next read.",
+    "operation": "GetProject",
+    "method": "GET",
+    "path": "/projects/{projectId}.json",
+    "pathParams": {
+      "projectId": 12345
+    },
+    "priorCalls": [
+      {
+        "operation": "GetProject",
+        "method": "GET",
+        "path": "/projects/{projectId}.json",
+        "pathParams": {
+          "projectId": 12345
+        }
+      }
+    ],
+    "mockResponses": [
+      {
+        "status": 200,
+        "headers": {
+          "Fresh-After": "v1.tok-a"
+        },
+        "body": {
+          "id": 12345,
+          "status": "active",
+          "created_at": "2025-01-01T00:00:00Z",
+          "updated_at": "2025-01-01T00:00:00Z",
+          "name": "Project",
+          "url": "https://3.basecampapi.com/999/projects/12345.json",
+          "app_url": "https://3.basecamp.com/999/projects/12345"
+        }
+      },
+      {
+        "status": 200,
+        "body": {
+          "id": 12345,
+          "status": "active",
+          "created_at": "2025-01-01T00:00:00Z",
+          "updated_at": "2025-01-01T00:00:00Z",
+          "name": "Project",
+          "url": "https://3.basecampapi.com/999/projects/12345.json",
+          "app_url": "https://3.basecamp.com/999/projects/12345"
+        }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 2
+      },
+      {
+        "type": "headerAbsent",
+        "path": "Fresh-After",
+        "index": 0
+      },
+      {
+        "type": "requestHeaderValue",
+        "path": "Fresh-After",
+        "expected": "v1.tok-a",
+        "index": 1
+      },
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "read-your-writes"
+    ]
+  },
+  {
+    "name": "Every page of a walk carries the token",
+    "description": "SPEC §13 Read-Your-Writes Tokens. After a write, a walking list follows rel=next: both pages carry the token.",
+    "operation": "ListProjects",
+    "method": "GET",
+    "path": "/projects.json",
+    "priorCalls": [
+      {
+        "operation": "UpdateProject",
+        "method": "PUT",
+        "path": "/projects/{projectId}.json",
+        "pathParams": {
+          "projectId": 12345
+        },
+        "requestBody": {
+          "name": "Updated Name"
+        }
+      }
+    ],
+    "mockResponses": [
+      {
+        "status": 200,
+        "headers": {
+          "Fresh-After": "v1.tok-a"
+        },
+        "body": {
+          "id": 12345,
+          "status": "active",
+          "created_at": "2025-01-01T00:00:00Z",
+          "updated_at": "2025-01-01T00:00:00Z",
+          "name": "Updated Name",
+          "url": "https://3.basecampapi.com/999/projects/12345.json",
+          "app_url": "https://3.basecamp.com/999/projects/12345"
+        }
+      },
+      {
+        "status": 200,
+        "headers": {
+          "Link": "</projects.json?page=2>; rel=\"next\""
+        },
+        "body": [
+          {
+            "id": 1,
+            "status": "active",
+            "created_at": "2025-01-01T00:00:00Z",
+            "updated_at": "2025-01-01T00:00:00Z",
+            "name": "Project 1",
+            "url": "https://3.basecampapi.com/999/projects/1.json",
+            "app_url": "https://3.basecamp.com/999/projects/1"
+          }
+        ]
+      },
+      {
+        "status": 200,
+        "body": [
+          {
+            "id": 2,
+            "status": "active",
+            "created_at": "2025-01-01T00:00:00Z",
+            "updated_at": "2025-01-01T00:00:00Z",
+            "name": "Project 2",
+            "url": "https://3.basecampapi.com/999/projects/2.json",
+            "app_url": "https://3.basecamp.com/999/projects/2"
+          }
+        ]
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 3
+      },
+      {
+        "type": "requestHeaderValue",
+        "path": "Fresh-After",
+        "expected": "v1.tok-a",
+        "index": 1
+      },
+      {
+        "type": "requestHeaderValue",
+        "path": "Fresh-After",
+        "expected": "v1.tok-a",
+        "index": 2
+      },
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "read-your-writes",
+      "pagination"
+    ]
+  },
+  {
+    "name": "A value outside the token grammar is not captured",
+    "description": "SPEC §13 Read-Your-Writes Tokens. A Fresh-After carrying a list is not one token, so the SDK ignores it and the read carries nothing.",
+    "operation": "GetProject",
+    "method": "GET",
+    "path": "/projects/{projectId}.json",
+    "pathParams": {
+      "projectId": 12345
+    },
+    "priorCalls": [
+      {
+        "operation": "UpdateProject",
+        "method": "PUT",
+        "path": "/projects/{projectId}.json",
+        "pathParams": {
+          "projectId": 12345
+        },
+        "requestBody": {
+          "name": "Updated Name"
+        }
+      }
+    ],
+    "mockResponses": [
+      {
+        "status": 200,
+        "headers": {
+          "Fresh-After": "v1.tok-a, v1.tok-b"
+        },
+        "body": {
+          "id": 12345,
+          "status": "active",
+          "created_at": "2025-01-01T00:00:00Z",
+          "updated_at": "2025-01-01T00:00:00Z",
+          "name": "Updated Name",
+          "url": "https://3.basecampapi.com/999/projects/12345.json",
+          "app_url": "https://3.basecamp.com/999/projects/12345"
+        }
+      },
+      {
+        "status": 200,
+        "body": {
+          "id": 12345,
+          "status": "active",
+          "created_at": "2025-01-01T00:00:00Z",
+          "updated_at": "2025-01-01T00:00:00Z",
+          "name": "Project",
+          "url": "https://3.basecampapi.com/999/projects/12345.json",
+          "app_url": "https://3.basecamp.com/999/projects/12345"
+        }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 2
+      },
+      {
+        "type": "headerAbsent",
+        "path": "Fresh-After",
+        "index": 1
+      },
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "read-your-writes"
+    ]
+  },
+  {
+    "name": "With no token from the server, the read is unchanged",
+    "description": "SPEC §13 Read-Your-Writes Tokens. A write answered without Fresh-After leaves the jar empty: the next read sends no Fresh-After, exactly as before this section.",
+    "operation": "GetProject",
+    "method": "GET",
+    "path": "/projects/{projectId}.json",
+    "pathParams": {
+      "projectId": 12345
+    },
+    "priorCalls": [
+      {
+        "operation": "UpdateProject",
+        "method": "PUT",
+        "path": "/projects/{projectId}.json",
+        "pathParams": {
+          "projectId": 12345
+        },
+        "requestBody": {
+          "name": "Updated Name"
+        }
+      }
+    ],
+    "mockResponses": [
+      {
+        "status": 200,
+        "body": {
+          "id": 12345,
+          "status": "active",
+          "created_at": "2025-01-01T00:00:00Z",
+          "updated_at": "2025-01-01T00:00:00Z",
+          "name": "Updated Name",
+          "url": "https://3.basecampapi.com/999/projects/12345.json",
+          "app_url": "https://3.basecamp.com/999/projects/12345"
+        }
+      },
+      {
+        "status": 200,
+        "body": {
+          "id": 12345,
+          "status": "active",
+          "created_at": "2025-01-01T00:00:00Z",
+          "updated_at": "2025-01-01T00:00:00Z",
+          "name": "Project",
+          "url": "https://3.basecampapi.com/999/projects/12345.json",
+          "app_url": "https://3.basecamp.com/999/projects/12345"
+        }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 2
+      },
+      {
+        "type": "headerAbsent",
+        "path": "Fresh-After",
+        "index": 1
+      },
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "read-your-writes"
+    ]
+  },
+  {
+    "name": "The omit mode sends no token",
+    "description": "SPEC §13 Read-Your-Writes Tokens. A read whose freshness mode is omit carries no Fresh-After, though a token is live.",
+    "operation": "GetProject",
+    "method": "GET",
+    "path": "/projects/{projectId}.json",
+    "pathParams": {
+      "projectId": 12345
+    },
+    "requestOptions": {
+      "freshness": "omit"
+    },
+    "priorCalls": [
+      {
+        "operation": "UpdateProject",
+        "method": "PUT",
+        "path": "/projects/{projectId}.json",
+        "pathParams": {
+          "projectId": 12345
+        },
+        "requestBody": {
+          "name": "Updated Name"
+        }
+      }
+    ],
+    "mockResponses": [
+      {
+        "status": 200,
+        "headers": {
+          "Fresh-After": "v1.tok-a"
+        },
+        "body": {
+          "id": 12345,
+          "status": "active",
+          "created_at": "2025-01-01T00:00:00Z",
+          "updated_at": "2025-01-01T00:00:00Z",
+          "name": "Updated Name",
+          "url": "https://3.basecampapi.com/999/projects/12345.json",
+          "app_url": "https://3.basecamp.com/999/projects/12345"
+        }
+      },
+      {
+        "status": 200,
+        "body": {
+          "id": 12345,
+          "status": "active",
+          "created_at": "2025-01-01T00:00:00Z",
+          "updated_at": "2025-01-01T00:00:00Z",
+          "name": "Project",
+          "url": "https://3.basecampapi.com/999/projects/12345.json",
+          "app_url": "https://3.basecamp.com/999/projects/12345"
+        }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 2
+      },
+      {
+        "type": "headerAbsent",
+        "path": "Fresh-After",
+        "index": 1
+      },
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "read-your-writes"
+    ]
+  },
+  {
+    "name": "A tokened read answered without Freshness drops the tokens it carried",
+    "description": "SPEC §13 Read-Your-Writes Tokens. The server's drop signal: the first read carries the token and is answered 200 with no Freshness header (the server could not use the token), so the next read carries nothing.",
+    "operation": "GetProject",
+    "method": "GET",
+    "path": "/projects/{projectId}.json",
+    "pathParams": {
+      "projectId": 12345
+    },
+    "priorCalls": [
+      {
+        "operation": "UpdateProject",
+        "method": "PUT",
+        "path": "/projects/{projectId}.json",
+        "pathParams": {
+          "projectId": 12345
+        },
+        "requestBody": {
+          "name": "Updated Name"
+        }
+      },
+      {
+        "operation": "GetProject",
+        "method": "GET",
+        "path": "/projects/{projectId}.json",
+        "pathParams": {
+          "projectId": 12345
+        }
+      }
+    ],
+    "mockResponses": [
+      {
+        "status": 200,
+        "headers": {
+          "Fresh-After": "v1.tok-a"
+        },
+        "body": {
+          "id": 12345,
+          "status": "active",
+          "created_at": "2025-01-01T00:00:00Z",
+          "updated_at": "2025-01-01T00:00:00Z",
+          "name": "Updated Name",
+          "url": "https://3.basecampapi.com/999/projects/12345.json",
+          "app_url": "https://3.basecamp.com/999/projects/12345"
+        }
+      },
+      {
+        "status": 200,
+        "body": {
+          "id": 12345,
+          "status": "active",
+          "created_at": "2025-01-01T00:00:00Z",
+          "updated_at": "2025-01-01T00:00:00Z",
+          "name": "Project",
+          "url": "https://3.basecampapi.com/999/projects/12345.json",
+          "app_url": "https://3.basecamp.com/999/projects/12345"
+        }
+      },
+      {
+        "status": 200,
+        "body": {
+          "id": 12345,
+          "status": "active",
+          "created_at": "2025-01-01T00:00:00Z",
+          "updated_at": "2025-01-01T00:00:00Z",
+          "name": "Project",
+          "url": "https://3.basecampapi.com/999/projects/12345.json",
+          "app_url": "https://3.basecamp.com/999/projects/12345"
+        }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 3
+      },
+      {
+        "type": "requestHeaderValue",
+        "path": "Fresh-After",
+        "expected": "v1.tok-a",
+        "index": 1
+      },
+      {
+        "type": "headerAbsent",
+        "path": "Fresh-After",
+        "index": 2
+      },
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "read-your-writes"
+    ]
+  },
+  {
+    "name": "A tokened read answered with Freshness keeps the token",
+    "description": "SPEC §13 Read-Your-Writes Tokens. The control for the drop signal: a read answered with Freshness: fresh keeps the token, so the next read carries it again.",
+    "operation": "GetProject",
+    "method": "GET",
+    "path": "/projects/{projectId}.json",
+    "pathParams": {
+      "projectId": 12345
+    },
+    "priorCalls": [
+      {
+        "operation": "UpdateProject",
+        "method": "PUT",
+        "path": "/projects/{projectId}.json",
+        "pathParams": {
+          "projectId": 12345
+        },
+        "requestBody": {
+          "name": "Updated Name"
+        }
+      },
+      {
+        "operation": "GetProject",
+        "method": "GET",
+        "path": "/projects/{projectId}.json",
+        "pathParams": {
+          "projectId": 12345
+        }
+      }
+    ],
+    "mockResponses": [
+      {
+        "status": 200,
+        "headers": {
+          "Fresh-After": "v1.tok-a"
+        },
+        "body": {
+          "id": 12345,
+          "status": "active",
+          "created_at": "2025-01-01T00:00:00Z",
+          "updated_at": "2025-01-01T00:00:00Z",
+          "name": "Updated Name",
+          "url": "https://3.basecampapi.com/999/projects/12345.json",
+          "app_url": "https://3.basecamp.com/999/projects/12345"
+        }
+      },
+      {
+        "status": 200,
+        "headers": {
+          "Freshness": "fresh"
+        },
+        "body": {
+          "id": 12345,
+          "status": "active",
+          "created_at": "2025-01-01T00:00:00Z",
+          "updated_at": "2025-01-01T00:00:00Z",
+          "name": "Project",
+          "url": "https://3.basecampapi.com/999/projects/12345.json",
+          "app_url": "https://3.basecamp.com/999/projects/12345"
+        }
+      },
+      {
+        "status": 200,
+        "body": {
+          "id": 12345,
+          "status": "active",
+          "created_at": "2025-01-01T00:00:00Z",
+          "updated_at": "2025-01-01T00:00:00Z",
+          "name": "Project",
+          "url": "https://3.basecampapi.com/999/projects/12345.json",
+          "app_url": "https://3.basecamp.com/999/projects/12345"
+        }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 3
+      },
+      {
+        "type": "requestHeaderValue",
+        "path": "Fresh-After",
+        "expected": "v1.tok-a",
+        "index": 1
+      },
+      {
+        "type": "requestHeaderValue",
+        "path": "Fresh-After",
+        "expected": "v1.tok-a",
+        "index": 2
+      },
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "read-your-writes"
+    ]
+  },
+  {
+    "name": "A stale read is returned but never stored",
+    "description": "SPEC §13 Read-Your-Writes Tokens. With the ETag store on, a tokened read answered 200 with an ETag and Freshness: stale is returned and not stored, so the next read sends no If-None-Match. (An SDK with no store passes by construction; TypeScript, Go and Swift each pin the control, a fresh answer stored and revalidated, in their own tests.)",
+    "operation": "GetProject",
+    "method": "GET",
+    "path": "/projects/{projectId}.json",
+    "pathParams": {
+      "projectId": 12345
+    },
+    "configOverrides": {
+      "cacheEnabled": true
+    },
+    "priorCalls": [
+      {
+        "operation": "UpdateProject",
+        "method": "PUT",
+        "path": "/projects/{projectId}.json",
+        "pathParams": {
+          "projectId": 12345
+        },
+        "requestBody": {
+          "name": "Updated Name"
+        }
+      },
+      {
+        "operation": "GetProject",
+        "method": "GET",
+        "path": "/projects/{projectId}.json",
+        "pathParams": {
+          "projectId": 12345
+        }
+      }
+    ],
+    "mockResponses": [
+      {
+        "status": 200,
+        "headers": {
+          "Fresh-After": "v1.tok-a"
+        },
+        "body": {
+          "id": 12345,
+          "status": "active",
+          "created_at": "2025-01-01T00:00:00Z",
+          "updated_at": "2025-01-01T00:00:00Z",
+          "name": "Updated Name",
+          "url": "https://3.basecampapi.com/999/projects/12345.json",
+          "app_url": "https://3.basecamp.com/999/projects/12345"
+        }
+      },
+      {
+        "status": 200,
+        "headers": {
+          "ETag": "\"v1\"",
+          "Freshness": "stale"
+        },
+        "body": {
+          "id": 12345,
+          "status": "active",
+          "created_at": "2025-01-01T00:00:00Z",
+          "updated_at": "2025-01-01T00:00:00Z",
+          "name": "Project",
+          "url": "https://3.basecampapi.com/999/projects/12345.json",
+          "app_url": "https://3.basecamp.com/999/projects/12345"
+        }
+      },
+      {
+        "status": 200,
+        "body": {
+          "id": 12345,
+          "status": "active",
+          "created_at": "2025-01-01T00:00:00Z",
+          "updated_at": "2025-01-01T00:00:00Z",
+          "name": "Project",
+          "url": "https://3.basecampapi.com/999/projects/12345.json",
+          "app_url": "https://3.basecamp.com/999/projects/12345"
+        }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 3
+      },
+      {
+        "type": "headerAbsent",
+        "path": "If-None-Match",
+        "index": 2
+      },
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "read-your-writes",
+      "etag-cache"
+    ]
+  },
+  {
+    "name": "require: a fresh read succeeds",
+    "description": "SPEC §13 Read-Your-Writes Tokens. A read in require mode answered with Freshness: fresh returns its value.",
+    "operation": "GetProject",
+    "method": "GET",
+    "path": "/projects/{projectId}.json",
+    "pathParams": {
+      "projectId": 12345
+    },
+    "requestOptions": {
+      "freshness": "require"
+    },
+    "priorCalls": [
+      {
+        "operation": "UpdateProject",
+        "method": "PUT",
+        "path": "/projects/{projectId}.json",
+        "pathParams": {
+          "projectId": 12345
+        },
+        "requestBody": {
+          "name": "Updated Name"
+        }
+      }
+    ],
+    "mockResponses": [
+      {
+        "status": 200,
+        "headers": {
+          "Fresh-After": "v1.tok-a"
+        },
+        "body": {
+          "id": 12345,
+          "status": "active",
+          "created_at": "2025-01-01T00:00:00Z",
+          "updated_at": "2025-01-01T00:00:00Z",
+          "name": "Updated Name",
+          "url": "https://3.basecampapi.com/999/projects/12345.json",
+          "app_url": "https://3.basecamp.com/999/projects/12345"
+        }
+      },
+      {
+        "status": 200,
+        "headers": {
+          "Freshness": "fresh"
+        },
+        "body": {
+          "id": 12345,
+          "status": "active",
+          "created_at": "2025-01-01T00:00:00Z",
+          "updated_at": "2025-01-01T00:00:00Z",
+          "name": "Project",
+          "url": "https://3.basecampapi.com/999/projects/12345.json",
+          "app_url": "https://3.basecamp.com/999/projects/12345"
+        }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 2
+      },
+      {
+        "type": "requestHeaderValue",
+        "path": "Fresh-After",
+        "expected": "v1.tok-a",
+        "index": 1
+      },
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "read-your-writes"
+    ]
+  },
+  {
+    "name": "require: a stale read fails not confirmed",
+    "description": "SPEC §13 Read-Your-Writes Tokens. A read in require mode answered 200 with Freshness: stale fails with the not-confirmed error, and is not resent.",
+    "operation": "GetProject",
+    "method": "GET",
+    "path": "/projects/{projectId}.json",
+    "pathParams": {
+      "projectId": 12345
+    },
+    "requestOptions": {
+      "freshness": "require"
+    },
+    "priorCalls": [
+      {
+        "operation": "UpdateProject",
+        "method": "PUT",
+        "path": "/projects/{projectId}.json",
+        "pathParams": {
+          "projectId": 12345
+        },
+        "requestBody": {
+          "name": "Updated Name"
+        }
+      }
+    ],
+    "mockResponses": [
+      {
+        "status": 200,
+        "headers": {
+          "Fresh-After": "v1.tok-a"
+        },
+        "body": {
+          "id": 12345,
+          "status": "active",
+          "created_at": "2025-01-01T00:00:00Z",
+          "updated_at": "2025-01-01T00:00:00Z",
+          "name": "Updated Name",
+          "url": "https://3.basecampapi.com/999/projects/12345.json",
+          "app_url": "https://3.basecamp.com/999/projects/12345"
+        }
+      },
+      {
+        "status": 200,
+        "headers": {
+          "Freshness": "stale"
+        },
+        "body": {
+          "id": 12345,
+          "status": "active",
+          "created_at": "2025-01-01T00:00:00Z",
+          "updated_at": "2025-01-01T00:00:00Z",
+          "name": "Project",
+          "url": "https://3.basecampapi.com/999/projects/12345.json",
+          "app_url": "https://3.basecamp.com/999/projects/12345"
+        }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 2
+      },
+      {
+        "type": "errorCode",
+        "expected": "not_confirmed"
+      }
+    ],
+    "tags": [
+      "read-your-writes"
+    ]
+  },
+  {
+    "name": "require: a read with no Freshness answer fails not confirmed",
+    "description": "SPEC §13 Read-Your-Writes Tokens. Unknown is not confirmed: a read in require mode answered with no Freshness header (a server from before this section) fails with the not-confirmed error.",
+    "operation": "GetProject",
+    "method": "GET",
+    "path": "/projects/{projectId}.json",
+    "pathParams": {
+      "projectId": 12345
+    },
+    "requestOptions": {
+      "freshness": "require"
+    },
+    "priorCalls": [
+      {
+        "operation": "UpdateProject",
+        "method": "PUT",
+        "path": "/projects/{projectId}.json",
+        "pathParams": {
+          "projectId": 12345
+        },
+        "requestBody": {
+          "name": "Updated Name"
+        }
+      }
+    ],
+    "mockResponses": [
+      {
+        "status": 200,
+        "headers": {
+          "Fresh-After": "v1.tok-a"
+        },
+        "body": {
+          "id": 12345,
+          "status": "active",
+          "created_at": "2025-01-01T00:00:00Z",
+          "updated_at": "2025-01-01T00:00:00Z",
+          "name": "Updated Name",
+          "url": "https://3.basecampapi.com/999/projects/12345.json",
+          "app_url": "https://3.basecamp.com/999/projects/12345"
+        }
+      },
+      {
+        "status": 200,
+        "body": {
+          "id": 12345,
+          "status": "active",
+          "created_at": "2025-01-01T00:00:00Z",
+          "updated_at": "2025-01-01T00:00:00Z",
+          "name": "Project",
+          "url": "https://3.basecampapi.com/999/projects/12345.json",
+          "app_url": "https://3.basecamp.com/999/projects/12345"
+        }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 2
+      },
+      {
+        "type": "errorCode",
+        "expected": "not_confirmed"
+      }
+    ],
+    "tags": [
+      "read-your-writes"
+    ]
+  },
+  {
+    "name": "require: an error status surfaces as itself",
+    "description": "SPEC §13 Read-Your-Writes Tokens. A read in require mode answered 404 surfaces not_found, as it would without require: the status maps first.",
+    "operation": "GetProject",
+    "method": "GET",
+    "path": "/projects/{projectId}.json",
+    "pathParams": {
+      "projectId": 12345
+    },
+    "requestOptions": {
+      "freshness": "require"
+    },
+    "priorCalls": [
+      {
+        "operation": "UpdateProject",
+        "method": "PUT",
+        "path": "/projects/{projectId}.json",
+        "pathParams": {
+          "projectId": 12345
+        },
+        "requestBody": {
+          "name": "Updated Name"
+        }
+      }
+    ],
+    "mockResponses": [
+      {
+        "status": 200,
+        "headers": {
+          "Fresh-After": "v1.tok-a"
+        },
+        "body": {
+          "id": 12345,
+          "status": "active",
+          "created_at": "2025-01-01T00:00:00Z",
+          "updated_at": "2025-01-01T00:00:00Z",
+          "name": "Updated Name",
+          "url": "https://3.basecampapi.com/999/projects/12345.json",
+          "app_url": "https://3.basecamp.com/999/projects/12345"
+        }
+      },
+      {
+        "status": 404,
+        "body": {
+          "error": "Not found"
+        }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 2
+      },
+      {
+        "type": "errorCode",
+        "expected": "not_found"
+      }
+    ],
+    "tags": [
+      "read-your-writes"
+    ]
+  }
+]
