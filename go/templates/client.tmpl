@@ -56,8 +56,31 @@ type {{ $clientTypeName }} struct {
 	// RetryConfig for idempotent operations
 	RetryConfig RetryConfig
 
+	// RetryGate, when set, decides at run time whether a call of a POST
+	// operation that is not idempotent is retry-eligible (SPEC §7 Gate 2).
+	RetryGate RetryGate
+
 	// Logger for debug output (optional)
 	Logger *slog.Logger
+}
+
+// RetryGate widens SPEC §7 Gate 2 at run time: a POST whose operation is not
+// idempotent becomes retry-eligible for one call when the server has
+// confirmed it honours Idempotency-Key for that operation (SPEC §13
+// "Idempotency Keys"). The generated client knows neither the key nor the
+// confirmations; the client that owns it does.
+type RetryGate interface {
+	// BeginCall runs once per call of a POST operation that is not
+	// idempotent, before its first attempt and outside every retry. It
+	// returns the context every attempt of the call is built under, and
+	// whether the call is retry-eligible. An eligible call runs the
+	// idempotent retry loop under the operation's declared retry policy; any
+	// other is sent once.
+	BeginCall(ctx context.Context, operationId string) (context.Context, bool)
+	// RetryResponse reports whether resp, answering an attempt of a call
+	// BeginCall made eligible, is retried though its status is outside the
+	// operation's declared retry set.
+	RetryResponse(req *http.Request, resp *http.Response) bool
 }
 
 // ClientOption allows setting custom parameters during construction
@@ -140,6 +163,14 @@ func WithRetryConfig(cfg RetryConfig) ClientOption {
 func WithLogger(logger *slog.Logger) ClientOption {
 	return func(c *{{ $clientTypeName }}) error {
 		c.Logger = logger
+		return nil
+	}
+}
+
+// WithRetryGate sets the client's RetryGate.
+func WithRetryGate(g RetryGate) ClientOption {
+	return func(c *{{ $clientTypeName }}) error {
+		c.RetryGate = g
 		return nil
 	}
 }
@@ -344,6 +375,38 @@ func (b *closeOnceBody) Close() error {
 
 // doWithRetry executes a request with retry logic for idempotent operations.
 func (c *{{ $clientTypeName }}) doWithRetry(ctx context.Context, buildRequest func() (*http.Request, error), isIdempotent bool, operationId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	return c.doWithRetryGated(ctx, buildRequest, isIdempotent, false, operationId, reqEditors...)
+}
+
+// doGatedPost sends a call of a POST operation that is not idempotent (SPEC
+// §7 Gate 2). The client's RetryGate, when set, decides once, before the
+// first attempt, whether this call is retry-eligible: an eligible call runs
+// the idempotent retry loop, keyed by its operation as any idempotent one is
+// (so a request executor sees it idempotent, with the operation's retry
+// policy), and any other is sent exactly once, as before.
+func (c *{{ $clientTypeName }}) doGatedPost(ctx context.Context, buildRequest func() (*http.Request, error), operationId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	eligible := false
+	if c.RetryGate != nil {
+		ctx, eligible = c.RetryGate.BeginCall(ctx, operationId)
+	}
+	if eligible {
+		return c.doWithRetryGated(ctx, buildRequest, true, true, operationId, reqEditors...)
+	}
+	req, err := buildRequest()
+	if err != nil {
+		return nil, err
+	}
+	ctx = withOperation(ctx, operationId, false)
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// doWithRetryGated is doWithRetry; gated marks a call doGatedPost made
+// eligible, whose RetryGate may retry a response outside the declared set.
+func (c *{{ $clientTypeName }}) doWithRetryGated(ctx context.Context, buildRequest func() (*http.Request, error), isIdempotent, gated bool, operationId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	// The operation rides the context to the HttpRequestDoer, which has only the
 	// *http.Request: OperationFromContext.
 	ctx = withOperation(ctx, operationId, isIdempotent)
@@ -509,7 +572,9 @@ func (c *{{ $clientTypeName }}) doWithRetry(ctx context.Context, buildRequest fu
 		// §5.2.1.7; SPEC §6 step 10): the request asked not to reach the
 		// origin, so a resend cannot change the answer, whatever the
 		// operation's declared retry set says.
-		if !isRetryableStatus(resp.StatusCode, operationId) || IsCacheMissResponse(req, resp) {
+		retryStatus := isRetryableStatus(resp.StatusCode, operationId) ||
+			gated && c.RetryGate != nil && c.RetryGate.RetryResponse(req, resp)
+		if !retryStatus || IsCacheMissResponse(req, resp) {
 			return resp, nil
 		}
 
@@ -597,6 +662,7 @@ type ClientInterface interface {
 {{$opid := .OperationId -}}
 {{/* Check for x-basecamp-idempotent extension or GET/HEAD methods (always safe to retry) */}}
 {{$isIdempotent := false -}}
+{{$isPost := eq .Method "POST" -}}
 {{if or (eq .Method "GET") (eq .Method "HEAD") -}}
 {{$isIdempotent = true -}}
 {{else if .Spec -}}
@@ -617,6 +683,10 @@ func (c *{{ $clientTypeName }}) {{$opid}}{{if .HasBody}}WithBody{{end}}(ctx cont
     return c.doWithRetry(ctx, func() (*http.Request, error) {
         return New{{$opid}}Request{{if .HasBody}}WithBody{{end}}(c.Server{{genParamNames .PathParams}}{{if $hasParams}}, params{{end}}{{if .HasBody}}, contentType, body{{end}})
     }, true, "{{$opid}}", reqEditors...)
+{{else if $isPost}}
+    return c.doGatedPost(ctx, func() (*http.Request, error) {
+        return New{{$opid}}Request{{if .HasBody}}WithBody{{end}}(c.Server{{genParamNames .PathParams}}{{if $hasParams}}, params{{end}}{{if .HasBody}}, contentType, body{{end}})
+    }, "{{$opid}}", reqEditors...)
 {{else}}
     req, err := New{{$opid}}Request{{if .HasBody}}WithBody{{end}}(c.Server{{genParamNames .PathParams}}{{if $hasParams}}, params{{end}}{{if .HasBody}}, contentType, body{{end}})
     if err != nil {
@@ -638,6 +708,10 @@ func (c *{{ $clientTypeName }}) {{$opid}}{{.Suffix}}(ctx context.Context{{genPar
     return c.doWithRetry(ctx, func() (*http.Request, error) {
         return New{{$opid}}Request{{.Suffix}}(c.Server{{genParamNames $pathParams}}{{if $hasParams}}, params{{end}}, body)
     }, true, "{{$opid}}", reqEditors...)
+{{else if $isPost}}
+    return c.doGatedPost(ctx, func() (*http.Request, error) {
+        return New{{$opid}}Request{{.Suffix}}(c.Server{{genParamNames $pathParams}}{{if $hasParams}}, params{{end}}, body)
+    }, "{{$opid}}", reqEditors...)
 {{else}}
     req, err := New{{$opid}}Request{{.Suffix}}(c.Server{{genParamNames $pathParams}}{{if $hasParams}}, params{{end}}, body)
     if err != nil {
@@ -879,6 +953,7 @@ func New{{$opid}}Request{{if .HasBody}}WithBody{{end}}(server string{{genParamAr
 {{if .Spec -}}{{if .Spec.Extensions -}}{{$linkAction = index .Spec.Extensions "x-basecamp-link-action" -}}{{end -}}{{end -}}
 {{if $linkAction -}}
 {{$isIdempotent := false -}}
+{{$isPost := eq .Method "POST" -}}
 {{if or (eq .Method "GET") (eq .Method "HEAD") -}}
 {{$isIdempotent = true -}}
 {{else if index .Spec.Extensions "x-basecamp-idempotent" -}}
@@ -938,6 +1013,10 @@ func (c *{{ $clientTypeName }}) {{$opid}}AtURL{{if .HasBody}}WithBody{{end}}(ctx
     return c.doWithRetry(ctx, func() (*http.Request, error) {
         return New{{$opid}}RequestAtURL{{if .HasBody}}WithBody{{end}}(target{{if .HasBody}}, contentType, body{{end}})
     }, true, "{{$opid}}", reqEditors...)
+{{else if $isPost}}
+    return c.doGatedPost(ctx, func() (*http.Request, error) {
+        return New{{$opid}}RequestAtURL{{if .HasBody}}WithBody{{end}}(target{{if .HasBody}}, contentType, body{{end}})
+    }, "{{$opid}}", reqEditors...)
 {{else}}
     req, err := New{{$opid}}RequestAtURL{{if .HasBody}}WithBody{{end}}(target{{if .HasBody}}, contentType, body{{end}})
     if err != nil {
@@ -963,6 +1042,10 @@ func (c *{{ $clientTypeName }}) {{$opid}}AtURL{{.Suffix}}(ctx context.Context, t
     return c.doWithRetry(ctx, func() (*http.Request, error) {
         return New{{$opid}}RequestAtURL{{.Suffix}}(target, body)
     }, true, "{{$opid}}", reqEditors...)
+{{else if $isPost}}
+    return c.doGatedPost(ctx, func() (*http.Request, error) {
+        return New{{$opid}}RequestAtURL{{.Suffix}}(target, body)
+    }, "{{$opid}}", reqEditors...)
 {{else}}
     req, err := New{{$opid}}RequestAtURL{{.Suffix}}(target, body)
     if err != nil {

@@ -234,6 +234,7 @@ func (c *Client) requestAPIDownload(ctx context.Context, rawURL string) (*apiDow
 		)
 		if c.executor != nil {
 			req.Header.Set("User-Agent", c.userAgent)
+			c.attachFreshAfter(req)
 			r, doErr = c.execute(req)
 			if doErr != nil {
 				// Already mapped (SPEC §13): never retried, cancellation unwrapped.
@@ -244,8 +245,13 @@ func (c *Client) requestAPIDownload(ctx context.Context, rawURL string) (*apiDow
 				return nil, authErr
 			}
 			req.Header.Set("User-Agent", c.userAgent)
+			c.attachFreshAfter(req)
 
+			sentAt := c.jar.count()
 			r, doErr = apiClient.Do(req) // #nosec G704 -- SDK HTTP client: URL is caller-configured
+			if doErr == nil {
+				c.observeResponse(req, r, sentAt)
+			}
 		}
 
 		var retryAfter int

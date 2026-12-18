@@ -56,7 +56,12 @@ const (
 	CaseRedirectedReadWhole = "redirected-read-whole"
 	CaseStreamingBody       = "streaming-body"
 	CaseCancellation        = "cancellation"
-	CaseErrorsPassThrough   = "errors-pass-through" // #nosec G101 -- a case name, not a credential
+	// CaseReadYourWrites is a write answered with a Fresh-After token, then a
+	// read that carries it and is answered Freshness: stale: the executor
+	// returns that answer and never stores it (SPEC §13 "Read-Your-Writes
+	// Tokens").
+	CaseReadYourWrites    = "read-your-writes"
+	CaseErrorsPassThrough = "errors-pass-through" // #nosec G101 -- a case name, not a credential
 )
 
 // accountID is the account the client-level checks address.
@@ -193,6 +198,7 @@ func CheckWith(e basecamp.Executor, opts ...Option) Report {
 		{CaseRedirectedReadWhole, (*suite).redirectedReadWhole},
 		{CaseStreamingBody, (*suite).streamingBody},
 		{CaseCancellation, (*suite).cancellation},
+		{CaseReadYourWrites, (*suite).readYourWrites},
 		{CaseErrorsPassThrough, (*suite).errorsPassThrough},
 	}
 	var report Report
@@ -898,6 +904,90 @@ func (s *suite) cachedRead(account *basecamp.AccountClient, bodies *bodyRecorder
 // nothing (a cache-only miss after the first read) must still miss after
 // the 5xx, not serve the error it stored. A hit is the body the server sent,
 // byte for byte, not merely one that decodes to the same name.
+// The project read-your-writes updates and reads, which no other case reads.
+const (
+	rywProjectID = 11
+	rywPath      = "/999/projects/11.json"
+	rywToken     = "v1.conformance-ryw" // #nosec G101 -- a Fresh-After token, not a credential
+	rywName      = "Read your writes"
+	rywBody      = `{"id": 11, "status": "active", "created_at": "2025-01-01T00:00:00Z", ` +
+		`"updated_at": "2025-01-01T00:00:00Z", "name": "Read your writes"}`
+)
+
+// readYourWrites checks, through a client, that a read after a write carries
+// the write's Fresh-After token exactly once, that the stale answer it gets
+// comes back as the read's result, and that a cache-only read of the same
+// project then misses: an executor that stored the stale answer fails, one
+// with no store or that honours no-store passes.
+func (s *suite) readYourWrites() {
+	var (
+		mu      sync.Mutex
+		carried [][]string
+	)
+	s.serve(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		if onlyIfCached(r.Header) {
+			// Nothing is stored here (RFC 9111 §5.2.1.7).
+			w.WriteHeader(http.StatusGatewayTimeout)
+			return
+		}
+		if r.URL.Path != rywPath {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		switch r.Method {
+		case http.MethodPut:
+			w.Header().Set("Fresh-After", rywToken)
+		case http.MethodGet:
+			mu.Lock()
+			carried = append(carried, r.Header.Values("Fresh-After"))
+			mu.Unlock()
+			w.Header().Set("ETag", `"ryw"`)
+			w.Header().Set("Freshness", "stale")
+			w.Header().Set("Cache-Control", "private, no-store")
+		default:
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		_, _ = io.WriteString(w, rywBody)
+	})
+
+	account, _ := s.account()
+	ctx, cancel := s.callContext(context.Background())
+	defer cancel()
+	if _, err := account.Projects().Update(ctx, rywProjectID, &basecamp.UpdateProjectRequest{Name: rywName}); err != nil {
+		s.failf("the update failed: %v", err)
+		return
+	}
+	project, err := account.Projects().Get(ctx, rywProjectID)
+	switch {
+	case err != nil:
+		s.failf("the read after the update failed: %v", err)
+	case project.Name != rywName:
+		s.failf("the read after the update came back as %q, want %q", project.Name, rywName)
+	}
+	mu.Lock()
+	seen := carried
+	mu.Unlock()
+	switch {
+	case len(seen) == 0:
+		s.failf("the read after the update never reached the server")
+	case len(seen[0]) != 1 || seen[0][0] != rywToken:
+		s.failf("the read after the update reached the server with Fresh-After %q, want %q exactly once", seen[0], rywToken)
+	}
+
+	cached := basecamp.WithRequestOptions(ctx, basecamp.RequestOptions{CachePolicy: basecamp.CachePolicyCacheOnly})
+	project, err = account.Projects().Get(cached, rywProjectID)
+	var sdkErr *basecamp.Error
+	switch {
+	case err == nil:
+		s.failf("a cache-only read after the stale answer was answered (%q): the executor stored a Freshness: stale response", project.Name)
+	case !errors.As(err, &sdkErr) || sdkErr.Code != basecamp.CodeCacheMiss:
+		s.failf("a cache-only read after the stale answer returned %v, want cache_miss", err)
+	}
+}
+
 func (s *suite) errorKeepsStored() {
 	var failing atomic.Int64
 	defer failing.Store(0)
