@@ -11,8 +11,16 @@ extension TestCase {
     /// The SDK request options a case asks for; empty when it declares none.
     var sdkRequestOptions: RequestOptions {
         guard let fixture = requestOptions else { return RequestOptions() }
-        let options = RequestOptions(headers: fixture.headers ?? [:])
-        return fixture.probe.map { options.with(ProbeKey.self, $0) } ?? options
+        var options = RequestOptions(headers: fixture.headers ?? [:])
+        if let probe = fixture.probe { options = options.with(ProbeKey.self, probe) }
+        // Through the SDK's own key (SPEC §13 "Read-Your-Writes Tokens").
+        switch fixture.freshness {
+        case "require": options = options.with(FreshnessMode.Key.self, .require)
+        case "omit": options = options.with(FreshnessMode.Key.self, .omit)
+        case "automatic": options = options.with(FreshnessMode.Key.self, .automatic)
+        default: break
+        }
+        return options
     }
 }
 
@@ -100,6 +108,11 @@ final class ScriptedTransport: Transport, @unchecked Sendable {
 
     var captured: [CapturedRequest] {
         lock.withLock { _captured }
+    }
+
+    /// Whether `request` went to the foreign origin.
+    func isForeign(_ request: CapturedRequest) -> Bool {
+        foreignKey != nil && request.request.url.map(originKey) == foreignKey
     }
 
     var requestCount: Int {

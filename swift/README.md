@@ -697,6 +697,96 @@ the first 200 itself and answer the origin's 304 with it, so the ETag cache (and
 skips the URLCache of a session you pass to `URLSessionTransport(session:)` too;
 any other request is that session's to cache.
 
+## Reading your own writes
+
+Basecamp answers some reads from replicas that can trail the primary by a
+moment, so a read sent right after a write may not show it yet. A server that
+supports read-your-writes tokens answers a write with a short opaque
+`Fresh-After` token; the SDK keeps it and sends it back on the client's reads
+for the next 15 seconds, and the server answers those from data that reflects
+the write.
+
+It is automatic. One jar per `BasecampClient`, shared by every account client
+it makes, in memory only:
+
+- Every response's `Fresh-After` is captured, whatever the method. A token
+  replaces the ones its own request already carried, and two writes in flight
+  at once keep both (at most four are held).
+- Every GET and HEAD to the API origin carries the live tokens, oldest first,
+  with `Cache-Control: no-cache` so no cache in between answers it from a copy
+  stored before the write. Writes, cache-only reads and requests to any other
+  origin carry none. A `Cache-Control` or `Fresh-After` you set per call
+  replaces the SDK's.
+- A response the server marks `Freshness: stale` is returned to you but never
+  stored in the ETag cache, and a stale 304 answers from the stored copy
+  without refreshing it.
+- `Freshness: invalid` drops the tokens that read carried.
+
+To make a read fail when the server did not confirm it reflects your writes,
+ask for `require`. It throws `NotConfirmedError`, a separate type (so an
+exhaustive `switch` over `BasecampError` still compiles), carrying the
+server's `freshness` (`stale`, `invalid` or `unknown`) and the HTTP status. It
+is never retried; keep the write's pending state, and read again with
+`require` while a token is live. `omit` sends no token (a background poller);
+`automatic` is the default.
+
+```swift
+do {
+    let todo = try await account.todos.get(
+        todoId: todoId, requestOptions: .init().with(FreshnessMode.Key.self, .require))
+} catch let error as NotConfirmedError {
+    // error.freshness, error.httpStatus
+}
+```
+
+On every page of a walk under `require`, the first page not marked fresh
+fails it. A cache-only read under `require` always fails (a store cannot
+confirm a write), and against a server that sends no tokens, so does every
+`require` read: it is opt-in for that reason.
+
+The jar is reachable for traffic the SDK does not send (your own networking,
+a web view, a token carried across processes):
+
+```swift
+let tokens = client.freshAfter.tokens()   // the live ones, oldest first
+try client.freshAfter.absorb(token)       // one received elsewhere; a value that
+                                          // is not a token throws .usage
+client.freshAfter.clear()                 // drop them all
+```
+
+## Idempotency keys
+
+Every POST of an operation that is not idempotent (a create, a comment, a
+completion) carries an `Idempotency-Key`: a quoted lowercase random UUID,
+minted once per call, so every attempt of that call sends the same one.
+
+To make a create safe across an app restart, persist your own key and pass it
+through the request options; it is sent exactly as given:
+
+```swift
+let key = "\"\(UUID().uuidString.lowercased())\""   // store it with the draft
+let todo = try await account.todos.create(
+    todolistId: listId, req: CreateTodoRequest(content: "Ship it"),
+    requestOptions: RequestOptions(headers: ["Idempotency-Key": key]))
+```
+
+Your key is never quoted or unquoted: a bare token or a quoted string goes
+out exactly as you pass it. Only a value no header can carry as a key (an
+empty one, one over 257 characters, or one with a character outside printable
+ASCII, 0x20 to 0x7E) throws `.usage` before anything is sent.
+
+A POST is still sent once by default. Only after a server has confirmed it
+honours keys for an operation (by echoing the key, or with
+`Idempotency-Key-Honored: ?1`) does the client retry that operation's later
+POSTs like any idempotent request, network errors included, along with a 409
+that confirms the key (the first attempt still running), after its
+`Retry-After`. Confirmations are kept per client, shared by its account
+clients, for the client's lifetime.
+
+Against today's servers the only change on the wire is one `Idempotency-Key`
+header, which they ignore, on non-idempotent POSTs: they send no tokens and
+confirm no keys, so reads, retries and caching behave as before.
+
 ## Per-Call Request Options
 
 An app that brings its own `Transport` often needs to tell it something about one
@@ -1004,7 +1094,7 @@ let report = await ExecutorConformance.run(AppExecutor(session: uncached, auth: 
 XCTAssertTrue(report.passed, report.description)
 ```
 
-It checks eleven cases: requests sent as given, every status passed through
+It checks fourteen cases: requests sent as given, every status passed through
 (and mapped by a client), a non-idempotent request sent once, a write's
 redirect returned rather than followed (a PUT's 302, a POST's 307, and a
 client's update answered 302 must each reach the server once, with nothing
@@ -1023,7 +1113,11 @@ or the file on every read (never the 302's empty body stored as a 200),
 a streamed body sent whole (progress checked only when the executor
 declares `supportsUploadProgress`), cancellation, and that an error an
 executor throws reaches the caller as that same instance (the suite supplies
-that executor: this case checks the SDK version you link). Point your
+that executor: this case checks the SDK version you link), a page walk's
+tag and staging, and read-your-writes (an update's `Fresh-After` returned
+through the executor, the next read sending it once as given, and that read's
+`Freshness: stale` answer never stored: an executor whose store honours
+`no-store`, or that has none, passes). Point your
 executor's auth at anything; the loopback server ignores it.
 
 ## Error Handling

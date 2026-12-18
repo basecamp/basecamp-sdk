@@ -75,6 +75,12 @@ public struct ExecutorRequest: Sendable {
     /// would. An app executor never needs it.
     package let kind: Kind
 
+    /// How many read-your-writes tokens the client's jar had received when
+    /// the SDK built this request (SPEC §13 "Read-Your-Writes Tokens"): the
+    /// token its response earns supersedes every one received before. Not a
+    /// member of the record; nil on a request the SDK did not build.
+    package var freshAfterBuiltAt: Int? = nil
+
     package enum Kind: Sendable {
         /// An operation's request, under its retry configuration.
         case operation(retryConfig: RetryConfig?)

@@ -168,7 +168,17 @@ private let knownErrorTypes: Set<String> = [
     "not_found", "auth_required", "forbidden", "rate_limit",
     "validation", "api_error", "usage", "network", "ambiguous", "limit_exceeded",
     "cache_miss",
+    // SPEC §13 "Read-Your-Writes Tokens": Swift's NotConfirmedError.
+    "not_confirmed",
 ]
+
+/// The requests one of a case's prior calls made (SPEC §19 priorCalls): held
+/// to that call's own method and path by the implicit invariants, where the
+/// case's own requests are held to the case's.
+struct PriorSpan {
+    let call: TestCase
+    let requests: Range<Int>
+}
 
 /// Compares an expected fixture value against an actual JSON value,
 /// preserving 64-bit integer precision. Nil means equal.
@@ -226,6 +236,8 @@ func evaluateAssertions(
     // read as "the call succeeded", which is the same fail-open shape the
     // comment below rejects for `dispatchFailed`.
     semanticError: SemanticError?,
+    notConfirmed: NotConfirmedError?,
+    priorSpans: [PriorSpan],
     // No default. The one call site is required to say whether the dispatch
     // failed, because a defaulted `false` fails CLOSED: a future call site that
     // omitted it would report "the call succeeded" on a call that did not, and
@@ -281,12 +293,38 @@ func evaluateAssertions(
     // hops with indexed requestMethod assertions already. Checking only the
     // first left the download flows able to POST their signed final hop and
     // still satisfy path, authorization, count and noError.
+    // A prior call's requests (SPEC §19 priorCalls) are held to that call's
+    // own method and path; the case's own begin where the last one ended.
+    let ownStart = priorSpans.last?.requests.upperBound ?? 0
+    func priorCall(_ index: Int) -> TestCase? {
+        priorSpans.first { $0.requests.contains(index) }?.call
+    }
     let fixtureMethod = tc.fixtureMethod.uppercased()
-    if !fixtureMethod.isEmpty {
-        for (i, request) in captured.enumerated() {
-            if explicitAssertionCovers("requestMethod", request: i) { continue }
-            if request.method != fixtureMethod {
-                return .fail("Expected request \(i) to use method \(fixtureMethod), got \(request.method)")
+    for (i, request) in captured.enumerated() {
+        let method = priorCall(i)?.fixtureMethod.uppercased() ?? fixtureMethod
+        if method.isEmpty { continue }
+        if explicitAssertionCovers("requestMethod", request: i) { continue }
+        if request.method != method {
+            return .fail("Expected request \(i) to use method \(method), got \(request.method)")
+        }
+    }
+    for span in priorSpans where !span.call.fixturePath.isEmpty {
+        let params = (span.call.pathParams ?? [:]).compactMapValues {
+            $0.stringValue ?? $0.intValue.map(String.init)
+        }
+        switch renderFixturePath(span.call.fixturePath, params) {
+        case .unsubstituted(let name):
+            return .fail("prior call path \"\(span.call.fixturePath)\" has no pathParams entry for \"\(name)\"")
+        case .rendered(let expected):
+            // A prior call's path names its API-origin request; a hop to the
+            // foreign origin (download hop 2) is the one its redirect named,
+            // pinned by the case's foreignRequestCount instead.
+            for i in span.requests
+            where !explicitAssertionCovers("requestPath", request: i) && !transport.isForeign(captured[i]) {
+                if !requestPathMatches(captured[i].path, fixturePath: expected, accountID: testAccountID) {
+                    let want = expectedRequestPath(expected, accountID: testAccountID)
+                    return .fail("Expected prior call request \(i) at path \(want), got \(captured[i].path)")
+                }
             }
         }
     }
@@ -324,7 +362,7 @@ func evaluateAssertions(
         case .unsubstituted(let name):
             return .fail("fixture path \"\(tc.fixturePath)\" has no pathParams entry for \"\(name)\"")
         case .rendered(let expected):
-            for (i, request) in captured.enumerated() {
+            for (i, request) in captured.enumerated() where i >= ownStart {
                 if linkFollowers.contains(i) { continue }
                 if explicitAssertionCovers("requestPath", request: i) { continue }
                 // A composite whose hops address DIFFERENT resources has no one
@@ -335,7 +373,7 @@ func evaluateAssertions(
                 // the same resource, so every hop of theirs is still checked
                 // against the fixture path, which is the regression the
                 // invariant was written for.
-                if i > 0, let onContract = compositeHopIsOnContract(
+                if i > ownStart, let onContract = compositeHopIsOnContract(
                     tc, path: request.path, accountID: testAccountID)
                 {
                     if onContract { continue }
@@ -435,6 +473,9 @@ func evaluateAssertions(
             if let semanticError {
                 return .fail("Expected no error, got: \(semanticError.message)")
             }
+            if let notConfirmed {
+                return .fail("Expected no error, got: \(notConfirmed.description)")
+            }
 
         // The inverse of noError, and deliberately code-agnostic. See
         // errorRaisedFailure (ConformanceSupport/ErrorRaised.swift) for the
@@ -446,7 +487,9 @@ func evaluateAssertions(
         // dispatchFailed, and the union keeps that true by construction rather
         // than by call-site discipline.
         case "errorRaised":
-            if let message = errorRaisedFailure(dispatchFailed: dispatchFailed || caughtError != nil) {
+            if let message = errorRaisedFailure(
+                dispatchFailed: dispatchFailed || caughtError != nil || notConfirmed != nil)
+            {
                 return .fail(message)
             }
 
@@ -639,6 +682,12 @@ func evaluateAssertions(
                 }
                 break
             }
+            if notConfirmed != nil {
+                if expected != "not_confirmed" {
+                    return .fail("Expected error code \"\(expected)\", got \"not_confirmed\"")
+                }
+                break
+            }
             guard let caughtError else {
                 return .fail("Expected error \(assertion.type == "errorType" ? "type" : "code") \"\(expected)\", but got no error")
             }
@@ -654,7 +703,7 @@ func evaluateAssertions(
             guard let expected = assertion.expected?.stringValue else {
                 return .fail("errorMessage assertion missing expected value")
             }
-            guard let actual = caughtError?.message ?? semanticError?.message else {
+            guard let actual = caughtError?.message ?? semanticError?.message ?? notConfirmed?.description else {
                 return .fail("Expected error message containing \"\(expected)\", but got no error")
             }
             if !actual.contains(expected) {
@@ -723,6 +772,15 @@ func evaluateAssertions(
                 return .fail("Expected header \(headerName) present on request index \(idx), but it was empty or missing")
             }
 
+        case "requestHeaderSame":
+            if let message = requestHeaderSameFailure(
+                name: assertion.fieldPath, values: captured.map { $0.header(assertion.fieldPath) },
+                index: assertion.requestIndex, otherIndex: assertion.otherIndex,
+                expected: assertion.expected?.boolValue)
+            {
+                return .fail(message)
+            }
+
         case "headerAbsent":
             let headerName = assertion.fieldPath
             guard let idx = resolveRequestIndex(assertion.requestIndex, requestCount) else {
@@ -764,7 +822,7 @@ func evaluateAssertions(
         case "urlOrigin":
             if let message = urlOriginFailure(
                 tags: tc.allTags, expected: assertion.expected?.stringValue, requestCount: requestCount,
-                raised: dispatchFailed || caughtError != nil || semanticError != nil)
+                raised: dispatchFailed || caughtError != nil || semanticError != nil || notConfirmed != nil)
             {
                 return .fail(message)
             }
