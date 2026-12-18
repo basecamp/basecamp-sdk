@@ -564,6 +564,8 @@ final class ExecutorTests: XCTestCase {
         let report = await ExecutorConformance.run(executor)
         XCTAssertEqual(report["error-keeps-stored"]?.passed, true, report.description)
         XCTAssertEqual(report["redirected-read-whole"]?.passed, true, report.description)
+        // With a store to keep it in, the stale answer must still not be stored.
+        XCTAssertEqual(report["read-your-writes"]?.passed, true, report.description)
         XCTAssertEqual(
             executor.statuses(path: Self.storedPath), [200, 200, 200],
             "the cache-only reads before and after each 5xx were answered from the store")
