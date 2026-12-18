@@ -39,6 +39,7 @@ public enum ExecutorConformance {
         "page-walk-tag",
         "page-walk-staging",
         "errors-pass-through",
+        "read-your-writes",
     ]
 
     /// Runs every case against `executor` and reports each.
@@ -68,6 +69,7 @@ public enum ExecutorConformance {
         cases.append(.init(name: "page-walk-tag", failures: await suite.pageWalkTag()))
         cases.append(.init(name: "page-walk-staging", failures: await suite.pageWalkStaging()))
         cases.append(.init(name: "errors-pass-through", failures: await suite.errorsPassThrough()))
+        cases.append(.init(name: "read-your-writes", failures: await suite.readYourWrites()))
         return ExecutorConformanceReport(cases: cases)
     }
 
@@ -168,6 +170,23 @@ public enum ExecutorConformance {
         // The revalidation reads, and the probe's: 200 with an ETag, or 304
         // to a request carrying that ETag as If-None-Match.
         if segments.count == 3, segments[1] == "projects" {
+            // read-your-writes: the update earns a token; the read is
+            // answered stale, and must not be stored.
+            if ["\(freshAfterProjectId)", "\(freshAfterProjectId).json"].contains(segments[2]) {
+                if request.method == "PUT" {
+                    return .respond(
+                        status: 200,
+                        headers: [("Content-Type", "application/json"), ("Fresh-After", freshAfterToken)],
+                        body: Data(freshAfterBody.utf8))
+                }
+                return .respond(
+                    status: 200,
+                    headers: [
+                        ("Content-Type", "application/json"), ("ETag", freshAfterETag),
+                        ("Freshness", "stale"), ("Cache-Control", "private, no-store"),
+                    ],
+                    body: Data(freshAfterBody.utf8))
+            }
             // error-keeps-stored: once the suite says so, every read of the
             // stored resource that reaches the server is a 5xx, conditional
             // or not.
@@ -229,6 +248,19 @@ public enum ExecutorConformance {
         "updated_at": "2025-01-01T00:00:00Z", "name": "Stored", \
         "url": "https://3.basecampapi.com/1/projects/9.json", \
         "app_url": "https://3.basecamp.com/1/projects/9"}
+        """
+
+    /// The project read-your-writes updates then reads: no other case reads
+    /// it, so nothing is stored for it before the case runs.
+    static let freshAfterProjectId = 10
+    static let freshAfterToken = "v1.conformance-ryw"
+    static let freshAfterETag = #""v10""#
+    static let freshAfterName = "Fresh After"
+    static let freshAfterBody = """
+        {"id": 10, "status": "active", "created_at": "2025-01-01T00:00:00Z", \
+        "updated_at": "2025-01-01T00:00:00Z", "name": "Fresh After", \
+        "url": "https://3.basecampapi.com/1/projects/10.json", \
+        "app_url": "https://3.basecamp.com/1/projects/10"}
         """
 
     /// The 5xx statuses error-keeps-stored answers a revalidation with.
@@ -1156,6 +1188,57 @@ private struct Suite {
         } catch {
             return ["surfaced \(error), not the executor's own error"]
         }
+    }
+
+    // read-your-writes
+
+    /// SPEC §13 "Read-Your-Writes Tokens", through a client: the update's
+    /// `Fresh-After` reaches the client through the executor, the read
+    /// carries it once as sent, and the stale answer is returned but never
+    /// stored, so a cache-only read after it misses.
+    func readYourWrites() async -> [String] {
+        let id = ExecutorConformance.freshAfterProjectId
+        let token = ExecutorConformance.freshAfterToken
+        let client: BasecampClient
+        do { client = try self.client(executor) } catch { return ["client construction threw \(error)"] }
+        let projects = client.forAccount("1").projects
+        let path = "/1/projects/\(id).json"
+        var failures: [String] = []
+        do {
+            _ = try await projects.update(projectId: id, req: UpdateProjectRequest(name: "Fresh After"))
+        } catch {
+            return ["the update threw \(error)"]
+        }
+        let before = server.requests.count
+        do {
+            let project = try await projects.get(projectId: id)
+            if project.name != ExecutorConformance.freshAfterName {
+                failures.append("the stale read returned \"\(project.name)\", not the body the server sent")
+            }
+        } catch {
+            return failures + ["the read threw \(error)"]
+        }
+        let reads = server.requests.dropFirst(before).filter { $0.method == "GET" && $0.path == path }
+        if reads.count != 1 {
+            failures.append("the read reached the server \(reads.count) times, not once")
+        }
+        if let read = reads.first {
+            let sent = read.headers.filter { $0.name.caseInsensitiveCompare("Fresh-After") == .orderedSame }
+            if sent.count != 1 || sent.first?.value != token {
+                failures.append("the read carried Fresh-After \(sent.map { "\"\($0.value)\"" }), not \"\(token)\" exactly once: the executor dropped the update's header or did not send the read's as given")
+            }
+        }
+        do {
+            let cached = try await projects.get(
+                projectId: id, requestOptions: RequestOptions().with(CachePolicy.Key.self, .cacheOnly))
+            failures.append("a cache-only read after the stale answer hit (\"\(cached.name)\"): the stale answer was stored")
+        } catch let error as BasecampError where conformanceCode(error) == "cache_miss" {
+        } catch let error as BasecampError {
+            failures.append("the cache-only read surfaced \(conformanceCode(error)), not a miss")
+        } catch {
+            failures.append("the cache-only read threw \(error), not a miss")
+        }
+        return failures
     }
 
     /// Whether the server saw `count` requests for `path` within 3 seconds.

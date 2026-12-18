@@ -25,6 +25,20 @@ package final class HTTPClient: Sendable {
     /// `signedDownloadTransport`.
     package let appExecutor: (any RequestExecutor)?
 
+    /// The client's read-your-writes tokens (SPEC §13 "Read-Your-Writes
+    /// Tokens"), shared by its account clients. Filled and read above the
+    /// executor, in `makeRequest` and `send`; the default stack beneath never
+    /// touches them, so a wrapped `DefaultExecutor` sees them as headers.
+    package let freshAfter = FreshAfterJar()
+
+    /// The operations a server confirmed honour `Idempotency-Key` for this
+    /// client (SPEC §13 "Idempotency Keys"), read once per call for §7 Gate 2.
+    package let idempotencyConfirmations = IdempotencyConfirmations()
+
+    /// The API origin's base URL: the one origin tokens go to and are read
+    /// from (SPEC §13 "Read-Your-Writes Tokens").
+    var apiBaseURL: String { config.baseURL }
+
     private static let maxJitterMs: UInt64 = 100
     private static let defaultBaseDelayMs: UInt64 = 1_000
 
@@ -414,7 +428,9 @@ package final class HTTPClient: Sendable {
                 // back, so a later 304 restores the latest continuation.
                 if httpResponse.statusCode == 304, let validated, let cache, let storeKey,
                    isSameOrigin((httpResponse.url ?? requestURL).absoluteString, url) {
-                    let merged = Self.revalidated(
+                    // A 304 marked stale answers from the entry it
+                    // validated and stores nothing back (SPEC §17 step 2).
+                    let merged = Self.isStale(httpResponse) ? validated : Self.revalidated(
                         validated, in: cache, key: storeKey, by: httpResponse, walk: requestOptions[PageWalk.Key.self])
                     let stored = Self.storedResponse(merged, url: requestURL, over: httpResponse)
                     safeInvokeHooks {
@@ -443,7 +459,15 @@ package final class HTTPClient: Sendable {
                         // it from the request before configure.
                         directive = .fail(BasecampError.cacheMiss(
                             message: BasecampError.cacheMissMessage(httpStatus: 504), httpStatus: 504))
-                    } else if effectiveConfig.retryOn.contains(statusCode), attempt < maxAttempts {
+                    } else if effectiveConfig.retryOn.contains(statusCode)
+                        || Self.isConfirmingConflict(httpResponse, to: outgoing),
+                        attempt < maxAttempts
+                    {
+                        // A 409 that confirms the call's idempotency key is
+                        // the server saying its first attempt is still
+                        // running: retried like a 503, Retry-After honoured,
+                        // on a call that is retry-eligible at all (SPEC §13
+                        // "Idempotency Keys").
                         // Parsed once: the same value governs the sleep and
                         // rides on the error onRetry receives (SPEC §7 step 3i).
                         let retryAfter = BasecampError.parseRetryAfter(
@@ -625,7 +649,7 @@ package final class HTTPClient: Sendable {
         if httpResponse.statusCode == 304, let validated, let cache,
            isSameOrigin((httpResponse.url ?? requestURL).absoluteString, url) {
             Revalidation.record(notModified: true)
-            let merged = Self.revalidated(
+            let merged = Self.isStale(httpResponse) ? validated : Self.revalidated(
                         validated, in: cache, key: storeKey, by: httpResponse, walk: requestOptions[PageWalk.Key.self])
             return Self.storedResponse(merged, url: requestURL, over: httpResponse)
         }
@@ -725,9 +749,12 @@ package final class HTTPClient: Sendable {
 
     /// Stores a 200 that carries an ETag, tagged with its page walk if any
     /// (held, for a walk the store holds); removes the entry on a refusal.
+    /// A 200 marked `Freshness: stale` is never stored, and the entry held
+    /// stays (SPEC §13 "Read-Your-Writes Tokens", §17 step 3).
     private func store(_ response: HTTPURLResponse, _ data: Data, key: String, walk: PageWalk?) {
         guard let cache else { return }
         if response.statusCode == 200, let etag = response.value(forHTTPHeaderField: "ETag"), !etag.isEmpty {
+            guard !Self.isStale(response) else { return }
             var headers: [String: String] = [:]
             for name in Self.storedHeaderNames {
                 if let value = response.value(forHTTPHeaderField: name) { headers[name] = value }
@@ -1117,24 +1144,56 @@ extension HTTPClient {
             }
         }
         var headers: [String: String] = ["User-Agent": config.userAgent]
-        if case .download = kind {
-            // Hop 1 is a binary download: User-Agent only (SPEC §13).
-        } else {
+        let upperMethod = method.uppercased()
+        let isDownload: Bool = if case .download = kind { true } else { false }
+        if !isDownload {
             headers["Accept"] = "application/json"
             if let body { headers["Content-Type"] = body.contentType }
-            if method.uppercased() == "GET", let directive = requestOptions[CachePolicy.Key.self]?.directive {
+            if upperMethod == "GET", let directive = requestOptions[CachePolicy.Key.self]?.directive {
                 headers["Cache-Control"] = directive
             }
+        }
+        // Hop 1 of a download is a binary GET: User-Agent only (SPEC §13),
+        // and the read-your-writes tokens, as on any read.
+        // SPEC §13 "Read-Your-Writes Tokens": a read on the API origin carries
+        // the live tokens, and no-cache so no cache beneath answers it from a
+        // copy stored before the writes, after the SDK's own headers and
+        // before the caller's, which replace them. Never on a cache-only read
+        // or under `omit`.
+        let freshAfterBuiltAt = freshAfter.receivedCount
+        if upperMethod == "GET" || upperMethod == "HEAD",
+           !(upperMethod == "GET" && requestOptions[CachePolicy.Key.self] == .cacheOnly),
+           requestOptions[FreshnessMode.Key.self] != .omit,
+           isSameOrigin(url, config.baseURL),
+           let tokens = freshAfter.requestHeader()
+        {
+            headers[Self.freshAfterHeader] = tokens
+            if headers["Cache-Control"] == nil { headers["Cache-Control"] = "no-cache" }
+        }
+        // SPEC §13 "Idempotency Keys": a create Gate 2 does not already make
+        // retryable carries a key, minted once per call, here, outside the
+        // retry loop, so every attempt sends the same one. A caller's own key
+        // (validated above) is sent as given instead.
+        if upperMethod == "POST", !idempotent, case .operation = kind,
+           IdempotencyKey.callerKey(requestOptions.headers) == nil {
+            headers[IdempotencyKey.headerName] = IdempotencyKey.mint()
+        }
+        if !isDownload {
             for (name, value) in requestOptions.headers {
                 // Replace a same-named descriptive header whatever its case
-                // (only Cache-Control can collide: the owned ones are refused).
+                // (Cache-Control, Fresh-After and Idempotency-Key can collide:
+                // the owned ones are refused).
                 if let existing = headers.keys.first(where: { $0.caseInsensitiveCompare(name) == .orderedSame }) {
                     headers[existing] = nil
                 }
                 headers[name] = value
             }
         }
-        let methodIdempotent = Self.retryableMethods.contains(method.uppercased())
+        let methodIdempotent = Self.retryableMethods.contains(upperMethod)
+        // SPEC §7 Gate 2: a POST is retry-eligible when its operation is
+        // idempotent, or when the server confirmed it honours Idempotency-Key
+        // for this client before this call started. Decided once, here.
+        let confirmed = upperMethod == "POST" && idempotencyConfirmations.contains(operation.operation)
         // The cache policy is a GET's (SPEC §13 "Cache Policy and Reactive
         // Reads"): on any other method it reaches the executor as default, so
         // a composite's write called with cacheOnly is sent, not refused as
@@ -1149,7 +1208,8 @@ extension HTTPClient {
         }
         var request = ExecutorRequest(
             operation: operation, method: method, url: requestURL, headers: headers, body: body,
-            idempotent: methodIdempotent || idempotent, requestOptions: options, kind: kind)
+            idempotent: methodIdempotent || idempotent || confirmed, requestOptions: options, kind: kind)
+        request.freshAfterBuiltAt = freshAfterBuiltAt
         // The client's retry cap (SPEC §13 "No retry"): with retries off, the
         // policy handed to an executor allows one attempt.
         if !config.enableRetry {
@@ -1185,8 +1245,15 @@ extension HTTPClient {
     /// client was built on one, and otherwise the default stack, exactly as
     /// before the seam existed.
     package func send(_ request: ExecutorRequest) async throws -> (Data, HTTPURLResponse) {
-        guard let appExecutor else { return try await perform(request) }
-        return try await executeOnApp(appExecutor, request)
+        let (data, response) = if let appExecutor {
+            try await executeOnApp(appExecutor, request)
+        } else {
+            try await perform(request)
+        }
+        // Above the executor, before anything decodes or maps the response
+        // (SPEC §13 "Read-Your-Writes Tokens", "Idempotency Keys").
+        try settleConsistency(request, response)
+        return (data, response)
     }
 
     /// The default stack for one `ExecutorRequest`: the entry point its kind
