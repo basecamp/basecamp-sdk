@@ -237,6 +237,7 @@ All SDKs provide:
 - **ETag caching** - Opt-in HTTP caching for efficient API usage (Go, TypeScript, Ruby†, Swift, Kotlin); off by default everywhere
 - **Structured errors** - Typed errors with helpful hints, CLI-friendly exit codes, and per-field validation detail you can bind straight to a form
 - **Observability hooks** - Integration points for logging, metrics, and tracing
+- **Read-your-writes and safe create retries** - Each client keeps the `Fresh-After` tokens its writes earn and sends them on its reads, so a lagging replica waits for your write or says it didn't; a `require` mode turns "not confirmed fresh" into an error. Every create carries an `Idempotency-Key`, and is retried only once the server has confirmed it honours one. Both are inert against servers that don't send the signals yet (SPEC.md §13)
 - **Request options and executors** - Per-call options carried to your transport, and a request executor seam so an app with its own networking (auth refresh, retry, caches) sends the SDK's generated requests itself, with no SDK policy stacked beneath it. See [MIGRATING.md](MIGRATING.md) for the recipe and each language's README for its types
 
 ## Uploading attachments
