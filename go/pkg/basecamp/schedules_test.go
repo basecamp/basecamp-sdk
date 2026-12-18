@@ -1490,14 +1490,11 @@ func TestSchedulesService_ReplaceEntryNilRequestIsUsageError(t *testing.T) {
 	}
 }
 
-// editEntrySummary and editEntryDescription are EditEntry callbacks that set one
-// field, for the tests of EditEntry's read.
-func editEntrySummary(summary string) func(*ScheduleEntryFields) error {
-	return func(f *ScheduleEntryFields) error { f.SetSummary(summary); return nil }
-}
-
-func editEntryDescription(description string) func(*ScheduleEntryFields) error {
-	return func(f *ScheduleEntryFields) error { f.SetDescription(description); return nil }
+// editEntrySummary is an EditEntry callback that sets the summary alone, for
+// the tests of EditEntry's read.
+func editEntrySummary(f *ScheduleEntryFields) error {
+	f.SetSummary("New summary")
+	return nil
 }
 
 // A read missing a field, or carrying null or "" for it, is no reason to
@@ -1522,12 +1519,12 @@ func TestSchedulesService_EditEntryLeavesAMalformedReadsFieldsAlone(t *testing.T
 			get := patchScheduleEntryFixture(t, base, tc.patch)
 			svc, reqs := testSchedulesCaptureServer(t, get, base, nil)
 
-			if _, err := svc.EditEntry(context.Background(), 1069479400, editEntryDescription("<div>New agenda.</div>")); err != nil {
+			if _, err := svc.EditEntry(context.Background(), 1069479400, editEntrySummary); err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
 			body := lastPUT(t, reqs)
-			if len(body) != 1 || body["description"] != "<div>New agenda.</div>" {
-				t.Errorf("expected the description alone on the wire, got %v", body)
+			if len(body) != 1 || body["summary"] != "New summary" {
+				t.Errorf("expected the summary alone on the wire, got %v", body)
 			}
 		})
 	}
@@ -1582,7 +1579,7 @@ func TestSchedulesService_EditEntryWrapsADecodeFailureAsStatuslessAPIError(t *te
 			get := patchScheduleEntryFixture(t, base, tc.patch)
 			svc, reqs := testSchedulesCaptureServer(t, get, base, nil)
 
-			_, err := svc.EditEntry(context.Background(), 1069479400, editEntrySummary("Q3 Kickoff"))
+			_, err := svc.EditEntry(context.Background(), 1069479400, editEntrySummary)
 			if err == nil {
 				t.Fatal("expected the call to fail, but it succeeded")
 			}
@@ -1616,7 +1613,7 @@ func TestSchedulesService_EditEntryKeepsTheDecoderErrorReachable(t *testing.T) {
 	get := patchScheduleEntryFixture(t, base, map[string]any{"summary": 42})
 	svc, _ := testSchedulesCaptureServer(t, get, base, nil)
 
-	_, err := svc.EditEntry(context.Background(), 1069479400, editEntrySummary("Q3 Kickoff"))
+	_, err := svc.EditEntry(context.Background(), 1069479400, editEntrySummary)
 	if err == nil {
 		t.Fatal("expected the call to fail, but it succeeded")
 	}
@@ -1646,7 +1643,7 @@ func TestSchedulesService_GetEntrySeparatesTransportFailuresFromDecodeFailures(t
 	t.Run("a body that stops mid-read stays the transport's error", func(t *testing.T) {
 		ac, puts := brokenBodyClient(t, truncatedResponse)
 
-		_, err := ac.Schedules().EditEntry(context.Background(), 1069479400, editEntrySummary("Q3 Kickoff"))
+		_, err := ac.Schedules().EditEntry(context.Background(), 1069479400, editEntrySummary)
 		assertUnclassifiedReadFailure(t, err, puts)
 		if !errors.Is(err, io.ErrUnexpectedEOF) {
 			t.Fatalf("expected the read failure to reach the caller as itself, got %T: %v", err, err)
@@ -1658,7 +1655,7 @@ func TestSchedulesService_GetEntrySeparatesTransportFailuresFromDecodeFailures(t
 		base := scheduleEntryReadBack(t)
 		svc, reqs := testSchedulesCaptureServer(t, []byte(`{"id":1069479400,`), base, nil)
 
-		_, err := svc.EditEntry(context.Background(), 1069479400, editEntrySummary("Q3 Kickoff"))
+		_, err := svc.EditEntry(context.Background(), 1069479400, editEntrySummary)
 		if err == nil {
 			t.Fatal("expected the call to fail, but it succeeded")
 		}
@@ -1678,7 +1675,7 @@ func TestSchedulesService_GetEntrySeparatesTransportFailuresFromDecodeFailures(t
 		get := patchScheduleEntryFixture(t, base, map[string]any{"created_at": "not-a-date"})
 		svc, reqs := testSchedulesCaptureServer(t, get, base, nil)
 
-		_, err := svc.EditEntry(context.Background(), 1069479400, editEntrySummary("Q3 Kickoff"))
+		_, err := svc.EditEntry(context.Background(), 1069479400, editEntrySummary)
 		if err == nil {
 			t.Fatal("expected the call to fail, but it succeeded")
 		}
@@ -1697,7 +1694,7 @@ func TestSchedulesService_GetEntrySeparatesTransportFailuresFromDecodeFailures(t
 	t.Run("a read failure with no matchable type stays the transport's error", func(t *testing.T) {
 		ac, puts := brokenBodyClient(t, chunkedGarbageResponse)
 
-		_, err := ac.Schedules().EditEntry(context.Background(), 1069479400, editEntrySummary("Q3 Kickoff"))
+		_, err := ac.Schedules().EditEntry(context.Background(), 1069479400, editEntrySummary)
 		assertUnclassifiedReadFailure(t, err, puts)
 		assertOutsideEveryTransportDenyList(t, err)
 	})
@@ -1740,7 +1737,7 @@ func TestSchedulesService_EditEntryPassesNonDecodeErrorsThrough(t *testing.T) {
 	cfg.BaseURL = srv.URL
 	client := NewClient(cfg, &StaticTokenProvider{Token: "test-token"})
 
-	_, err := client.ForAccount("999").Schedules().EditEntry(context.Background(), 1069479400, editEntrySummary("Q3 Kickoff"))
+	_, err := client.ForAccount("999").Schedules().EditEntry(context.Background(), 1069479400, editEntrySummary)
 	if err == nil {
 		t.Fatal("expected the call to fail, but it succeeded")
 	}
