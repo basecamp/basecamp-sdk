@@ -647,7 +647,7 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
   const etagStore = enableCache ? createETagStore(credentialHeaders) : undefined;
   // The client's read-your-writes tokens and the operations a server
   // confirmed honour Idempotency-Key (SPEC §13), shared by every send path.
-  const consistency = new Consistency();
+  const consistency = new Consistency(baseUrl);
 
   // The retry loop lives BENEATH the middleware chain, as the client's custom
   // fetch: openapi-fetch calls it exactly once per logical request, after every
@@ -683,7 +683,7 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
   // the caller gets. Registered first, so its onResponse runs last: after the
   // store resolved a 304 into the stored 200, and after the lifecycle
   // finalized the attempt, which a throw here would otherwise skip.
-  client.use(freshnessMiddleware);
+  client.use(createFreshnessMiddleware(baseUrl));
   client.use(literalQueryMiddleware);
   client.use(executor
     ? createDescribeMiddleware(userAgent, baseUrl)
@@ -748,23 +748,23 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
       const response = await executeOnce(executor, request, lifecycle, "both", enableRetry, consistency);
       // Every page of a walk under require must be fresh: the first that is
       // not ends it (SPEC §13 "Freshness mode").
-      requireFresh("GET", requestOptions, response);
+      requireFresh("GET", requestOptions, response, baseUrl);
       return response;
     }
     await authStrategy.authenticate(headers);
     const send = async (built: Request) => {
       // Tokens go on before the caller's headers, and the answer is read
       // here, beneath the store, once per send.
-      const ticket = consistency.begin(built.headers, "GET", requestOptions);
+      const ticket = consistency.begin(built.headers, "GET", requestOptions, built.url);
       const request = applyRequestOptions(built, requestOptions);
       const response = noteCacheDirective(request.headers, await transport(request));
-      consistency.end(ticket, response);
+      consistency.end(ticket, response, request.url);
       return response;
     };
     const request = new Request(url, { headers, signal: requestOptions?.signal });
     // With the ETag store on, a walk's follow-up pages go through it too.
     const response = etagStore ? await etagStore.page(request, requestOptions, send) : await send(request);
-    requireFresh("GET", requestOptions, response);
+    requireFresh("GET", requestOptions, response, baseUrl);
     return response;
   };
 
@@ -795,10 +795,10 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
     try {
       // The multipart uploads are PUTs: no token goes out, and the answer's
       // token is captured.
-      const ticket = consistency.begin(headers, init.method ?? "GET", requestOptions);
+      const ticket = consistency.begin(headers, init.method ?? "GET", requestOptions, url);
       const request = applyRequestOptions(new Request(url, { ...init, headers, signal }), requestOptions);
       const response = noteCacheDirective(request.headers, await transport(request));
-      consistency.end(ticket, response);
+      consistency.end(ticket, response, request.url);
       return response;
     } finally {
       clearTimeout(timeoutId);
@@ -1005,12 +1005,14 @@ function mintKeyFor(headers: Headers, method: string, operation: string | undefi
  * store resolved a 304). A store's own cache-only answer skips every
  * onResponse; the per-call binder judges that one.
  */
-const freshnessMiddleware: Middleware = {
-  onResponse({ request, response }) {
-    requireFresh(request.method, requestOptionsFor(request), response);
-    return response;
-  },
-};
+function createFreshnessMiddleware(baseUrl: string): Middleware {
+  return {
+    onResponse({ request, response }) {
+      requireFresh(request.method, requestOptionsFor(request), response, baseUrl);
+      return response;
+    },
+  };
+}
 
 /**
  * The operationId a URL's method and path name. An operation told from another
@@ -1064,7 +1066,7 @@ async function executeOnce(
   const bound = operationFor(request) ?? operationFromUrl(request.method.toUpperCase(), request.url);
   // Read-your-writes tokens and a minted Idempotency-Key go on before the
   // caller's headers, so a caller's own wins (SPEC §13).
-  const ticket = consistency.begin(request.headers, request.method, options);
+  const ticket = consistency.begin(request.headers, request.method, options, request.url);
   mintKeyFor(request.headers, request.method, bound.operation, options);
   const prepared = applyRequestOptions(request, options);
   const method = prepared.method.toUpperCase();
@@ -1141,7 +1143,7 @@ async function executeOnce(
   noteCacheDirective(headers, response);
   // The executor's answer, before anything decodes it: its token, an
   // invalid verdict, and a confirmation of the key it carried.
-  consistency.end(ticket, response, operation.operation, headers.get("Idempotency-Key"));
+  consistency.end(ticket, response, url, operation.operation, headers.get("Idempotency-Key"));
   // The executor's notModified (SPEC §13 "Revalidated responses"), read on a
   // GET answered 2xx only: observe's tally counts every GET execute, and the
   // hooks report a revalidation as fromCache.
@@ -1960,7 +1962,7 @@ function createRetryingFetch(
     // Read-your-writes tokens (on a read) and a minted Idempotency-Key (on a
     // create), once per call and before the snapshot every retry rebuilds
     // from, so all attempts carry the same ones (SPEC §13).
-    const ticket = consistency.begin(request.headers, method, requestOptions);
+    const ticket = consistency.begin(request.headers, method, requestOptions, url);
     mintKeyFor(request.headers, method, operationName, requestOptions);
     // Gate 2 is read once, when the call starts.
     const confirmed = method.toUpperCase() === "POST" && consistency.isConfirmed(operationName);
@@ -2063,7 +2065,7 @@ function createRetryingFetch(
       const response = await executeWithRetry(makeAttempt, effectiveConfig, emit, request.signal, inProgress);
       // The answer the call ends on, beneath the store and before anything
       // decodes it: its token, an invalid verdict, a confirmed key.
-      consistency.end(ticket, response, operationName, sentKey);
+      consistency.end(ticket, response, attemptRequest.url, operationName, sentKey);
       return response;
     } catch (error) {
       // Unwrap the terminal marker so the original error's identity survives

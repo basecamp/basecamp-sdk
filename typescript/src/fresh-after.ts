@@ -115,6 +115,14 @@ export class NotConfirmedError extends Error {
   }
 }
 
+function originOf(url: string): string | undefined {
+  try {
+    return new URL(url).origin;
+  } catch {
+    return undefined;
+  }
+}
+
 function isRead(method: string): boolean {
   const upper = method.toUpperCase();
   return upper === "GET" || upper === "HEAD";
@@ -127,11 +135,16 @@ function isRead(method: string): boolean {
  * above the store's 304 resolution, on every page of a walk, and on the
  * store's own cache-only answer.
  */
-export function requireFresh(method: string, options: RequestOptions | undefined, response: Response): void {
+export function requireFresh(method: string, options: RequestOptions | undefined, response: Response, baseUrl?: string): void {
   if (freshnessModeOf(options) !== "require" || !isRead(method) || !response.ok) return;
   // A cache-only answer came from a store, which cannot confirm anything,
-  // whatever headers it kept.
-  const freshness = policyOf(options) === "cache-only" ? "unknown" : freshnessOf(response.headers);
+  // whatever headers it kept; and an answer from off the API origin (a read
+  // redirected elsewhere) is never judged, so its Freshness counts as
+  // unknown. A response with no URL (built by hand, or the store's) answered
+  // the request where it was sent.
+  const origin = baseUrl ? originOf(baseUrl) : undefined;
+  const offOrigin = origin !== undefined && response.url !== "" && originOf(response.url) !== origin;
+  const freshness = policyOf(options) === "cache-only" || offOrigin ? "unknown" : freshnessOf(response.headers);
   if (freshness === "fresh") return;
   void response.body?.cancel().catch(() => {});
   throw new NotConfirmedError(freshness, response.status);
@@ -310,9 +323,18 @@ export function confirmsKey(response: Response, sent: string | null): boolean {
 export class Consistency {
   readonly jar: TokenJar;
   readonly #confirmed = new Set<string>();
+  /** The API origin: the only one tokens go to, and the only one whose answers are read. */
+  readonly #origin: string | undefined;
 
-  constructor(now?: () => number) {
+  /** `baseUrl` names the API origin; `now` is the jar's clock. */
+  constructor(baseUrl?: string, now?: () => number) {
     this.jar = new TokenJar(now);
+    this.#origin = baseUrl ? originOf(baseUrl) : undefined;
+  }
+
+  /** Whether `url` is on the API origin (any URL when no base URL was given). */
+  #onOrigin(url: string): boolean {
+    return this.#origin === undefined || originOf(url) === this.#origin;
   }
 
   /**
@@ -322,11 +344,11 @@ export class Consistency {
    * ticket its answer is captured against, or undefined for a cache-only read,
    * which neither sends nor captures a token.
    */
-  begin(headers: Headers, method: string, options: RequestOptions | undefined): FreshTicket | undefined {
+  begin(headers: Headers, method: string, options: RequestOptions | undefined, url: string): FreshTicket | undefined {
     const read = isRead(method);
     if (read && policyOf(options) === "cache-only") return undefined;
     const started = this.jar.received;
-    const outgoing = read && freshnessModeOf(options) !== "omit" ? this.jar.outgoing() : undefined;
+    const outgoing = read && freshnessModeOf(options) !== "omit" && this.#onOrigin(url) ? this.jar.outgoing() : undefined;
     if (!outgoing) return { started, carried: new Set() };
     headers.set("Fresh-After", outgoing.value);
     if (!headers.has("Cache-Control")) headers.set("Cache-Control", "no-cache");
@@ -338,9 +360,14 @@ export class Consistency {
    * method and status, before anything decodes it: drops the tokens the
    * request carried on `Freshness: invalid`, captures a `Fresh-After` in the
    * token grammar, and records a confirmation of the key `sentKey`.
+   *
+   * Only a response on the API origin is read (SPEC §13 "Capture"), judged
+   * by the URL of the hop that answered (`response.url`, or `requestUrl` for
+   * a response built by hand): a redirect followed off the origin answers
+   * from elsewhere, and is neither captured, judged nor taken as confirmation.
    */
-  end(ticket: FreshTicket | undefined, response: Response, operation?: string, sentKey?: string | null): void {
-    if (!ticket) return;
+  end(ticket: FreshTicket | undefined, response: Response, requestUrl: string, operation?: string, sentKey?: string | null): void {
+    if (!ticket || !this.#onOrigin(response.url || requestUrl)) return;
     if (ticket.carried.size > 0 && response.headers.get("Freshness") === "invalid") this.jar.drop(ticket.carried);
     const token = response.headers.get("Fresh-After");
     if (token !== null && TOKEN.test(token)) this.jar.capture(token, ticket.started);

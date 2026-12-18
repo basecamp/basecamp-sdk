@@ -176,3 +176,23 @@ describe("under an app executor", () => {
     expect(server.sent).toHaveLength(4);
   }, 10_000);
 });
+
+describe("confirmation comes only from the API origin", () => {
+  it("an answer from another origin, echoing the key, confirms nothing", async () => {
+    const seen: ExecutorRequest[] = [];
+    const executor = async (request: ExecutorRequest) => {
+      seen.push(request);
+      const response = Response.json(TODO, {
+        status: 201,
+        headers: { "Idempotency-Key": request.headers.get("Idempotency-Key") ?? "", "Idempotency-Key-Honored": "?1" },
+      });
+      Object.defineProperty(response, "url", { value: "https://elsewhere.example.com/todos.json" });
+      return response;
+    };
+    const client = createBasecampClient({ accountId: "999", baseUrl: BASE, executor });
+    await create(client);
+    await create(client);
+    expect(seen[1]!.idempotent).toBe(false);
+    expect(seen[1]!.retryPolicy.maxAttempts).toBe(1);
+  });
+});

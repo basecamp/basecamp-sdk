@@ -1046,12 +1046,12 @@ Against today's servers, the only change on the wire from either feature is one 
 
 ### Read-your-writes
 
-A server may answer a write (or any request) with a `Fresh-After` token. The client keeps the tokens it received in the last 15 seconds, at most four, and sends them on every later GET and HEAD as `Fresh-After`, with `Cache-Control: no-cache` (unless the SDK already set its own), so the read reflects the write even when a replica serves it. Tokens never go on a write, a cache-only read, or a request that leaves the API origin. A read answered `Freshness: invalid` drops the tokens it carried. A caller's own `Fresh-After` or `Cache-Control` header replaces the SDK's.
+A server may answer a write (or any request) with a `Fresh-After` token. The client keeps the tokens it received in the last 15 seconds, at most four, and sends them on every later GET and HEAD as `Fresh-After`, with `Cache-Control: no-cache` (unless the SDK already set its own), so the read reflects the write even when a replica serves it. Tokens never go on a write, a cache-only read, or a request that leaves the API origin, and only a response from the API origin is captured or judged (a redirect followed elsewhere is neither); the same holds for idempotency-key confirmation. A read answered `Freshness: invalid` drops the tokens it carried. A caller's own `Fresh-After` or `Cache-Control` header replaces the SDK's.
 
 The freshness mode is a per-call option under `FRESHNESS_MODE`:
 
 - `"automatic"` (the default): tokens ride along; the answer's `Freshness` changes nothing.
-- `"require"`: a GET or HEAD that succeeds fails with `NotConfirmedError` unless its response says `Freshness: fresh`. Use it to confirm a write landed. `error.freshness` is `"stale"`, `"invalid"` or `"unknown"` (no answer: an older server, no live token, or a cache-only read, which always fails under `require`), and `error.httpStatus` the response's status. It is never resent; an error status surfaces as itself. Every page of a paginated read must be fresh.
+- `"require"`: a GET or HEAD that succeeds fails with `NotConfirmedError` unless its response says `Freshness: fresh`. Use it to confirm a write landed. `error.freshness` is `"stale"`, `"invalid"` or `"unknown"` (no answer: an older server, no live token, a response from off the API origin such as a read redirected elsewhere, or a cache-only read, which always fails under `require`), and `error.httpStatus` the response's status. It is never resent; an error status surfaces as itself. Every page of a paginated read must be fresh.
 - `"omit"`: send no tokens (a background poller); answers are still captured.
 
 ```ts

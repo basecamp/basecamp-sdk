@@ -200,7 +200,7 @@ export function createDownloadURL(
       });
       if (!execute) await authStrategy.authenticate(headers);
       // Once per call, before the caller's headers, on every attempt.
-      const ticket = execute ? undefined : deps.consistency?.begin(headers, "GET", requestOptions);
+      const ticket = execute ? undefined : deps.consistency?.begin(headers, "GET", requestOptions, rewrittenURL);
 
       const downloadRetryConfig: RetryConfig = {
         maxAttempts: enableRetry ? DOWNLOAD_MAX_ATTEMPTS : 1,
@@ -344,7 +344,7 @@ export function createDownloadURL(
         }
       } else try {
         response = await executeWithRetry(makeAttempt, downloadRetryConfig, emit, requestOptions?.signal);
-        deps.consistency?.end(ticket, response);
+        deps.consistency?.end(ticket, response, rewrittenURL);
       } catch (err) {
         if (err instanceof TerminalRetryError) {
           // A retry's auth refresh failed: finalize the live attempt, then

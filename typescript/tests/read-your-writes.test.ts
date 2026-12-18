@@ -331,3 +331,72 @@ describe("require and the request hooks", () => {
     }
   });
 });
+
+describe("only the API origin is read", () => {
+  it("a read redirected off the origin carries no token there, and its answer is neither captured nor judged", async () => {
+    const { http, HttpResponse } = await import("msw");
+    const { server } = await import("./setup.js");
+    const FOREIGN = "https://storage.example.com";
+    const seen: Array<{ url: string; freshAfter: string | null }> = [];
+    server.use(
+      http.get(`${BASE}/projects/1.json`, ({ request }) => {
+        seen.push({ url: request.url, freshAfter: request.headers.get("Fresh-After") });
+        return new HttpResponse(null, { status: 302, headers: { Location: `${FOREIGN}/projects/1.json` } });
+      }),
+      http.get(`${FOREIGN}/projects/1.json`, ({ request }) => {
+        seen.push({ url: request.url, freshAfter: request.headers.get("Fresh-After") });
+        return HttpResponse.json(PROJECT, { headers: { "Fresh-After": "v1.foreign", Freshness: "invalid" } });
+      }),
+    );
+    const client = createBasecampClient({ accountId: "999", accessToken: "tok", baseUrl: BASE, enableRetry: false });
+    client.freshAfter.absorb("v1.mine");
+    await client.projects.get(1);
+    expect(seen.map((s) => s.freshAfter)).toEqual(["v1.mine", null]);
+    // The foreign token is not kept, and its invalid dropped nothing.
+    expect(client.freshAfter.tokens()).toEqual(["v1.mine"]);
+  });
+
+  it("under an executor, an answer from another origin is not captured", async () => {
+    const executor = async () => {
+      const response = Response.json(PROJECT, { headers: { "Fresh-After": "v1.foreign" } });
+      Object.defineProperty(response, "url", { value: "https://elsewhere.example.com/x.json" });
+      return response;
+    };
+    const client = createBasecampClient({ accountId: "999", baseUrl: BASE, executor });
+    await client.projects.get(1);
+    expect(client.freshAfter.tokens()).toEqual([]);
+  });
+});
+
+describe("require off the API origin", () => {
+  it("a read redirected elsewhere that says fresh fails not confirmed, as unknown", async () => {
+    const { http, HttpResponse } = await import("msw");
+    const { server } = await import("./setup.js");
+    const FOREIGN = "https://storage.example.com";
+    server.use(
+      http.get(`${BASE}/projects/1.json`, () =>
+        new HttpResponse(null, { status: 302, headers: { Location: `${FOREIGN}/projects/1.json` } })),
+      http.get(`${FOREIGN}/projects/1.json`, () => HttpResponse.json(PROJECT, { headers: { Freshness: "fresh" } })),
+    );
+    const client = createBasecampClient({ accountId: "999", accessToken: "tok", baseUrl: BASE, enableRetry: false });
+    const error = await client.projects.get(1, { values: { [FRESHNESS_MODE]: "require" } }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(NotConfirmedError);
+    expect((error as NotConfirmedError).freshness).toBe("unknown");
+  });
+
+  it("under an executor, an answer from another origin that says fresh fails as unknown", async () => {
+    const executor = async () => {
+      const response = Response.json(PROJECT, { headers: { Freshness: "fresh" } });
+      Object.defineProperty(response, "url", { value: "https://elsewhere.example.com/x.json" });
+      return response;
+    };
+    const client = createBasecampClient({ accountId: "999", baseUrl: BASE, executor });
+    const error = await client.projects.get(1, { values: { [FRESHNESS_MODE]: "require" } }).catch((e: unknown) => e);
+    expect((error as NotConfirmedError).freshness).toBe("unknown");
+    // On the origin, the same answer passes.
+    const onOrigin = createBasecampClient({
+      accountId: "999", baseUrl: BASE, executor: async () => Response.json(PROJECT, { headers: { Freshness: "fresh" } }),
+    });
+    await expect(onOrigin.projects.get(1, { values: { [FRESHNESS_MODE]: "require" } })).resolves.toMatchObject({ name: "P" });
+  });
+});
