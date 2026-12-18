@@ -81,6 +81,26 @@ impl<'a> CampfiresService<'a> {
 
     /// Create a new line (message) in a campfire
     ///
+    /// It is a POST with no idempotency flag, so the SDK sends it once: after a
+    /// lost answer or a 5xx the caller doesn't know whether the line was saved.
+    /// With a `uuid`, sending the same request again is safe: since BC3 #14017
+    /// (2d578f2), a repeat with the same `uuid` and `content_type`, from the same
+    /// person in the same Campfire within a day, finds the line the first attempt
+    /// created and creates or announces no other. Only the `uuid` is matched, not
+    /// the content. A plain-text line is still found after an edit made it rich
+    /// text.
+    ///
+    /// A repeat's `201` carries the one line, whichever attempt saved it, as it
+    /// is now: edited, or even since deleted.
+    ///
+    /// A repeat's `422` can mean the first attempt is still running: bc3 waits up
+    /// to five seconds for it, then refuses the repeat without saving anything.
+    /// Send it again. A `422` also answers blank content or a reply to a line
+    /// that is gone, which no repeat cures.
+    ///
+    /// Without a `uuid`, every request creates a line, so a repeat can post it
+    /// twice.
+    ///
     /// `POST /chats/{campfireId}/lines.json` — not idempotent, sent exactly once.
     pub async fn create_line(
         &self,
