@@ -15,16 +15,23 @@ what wrong behaviour you get if you ignore one. This file is that half.
 
 ### Read-your-writes tokens and idempotency keys (additive)
 
-Nothing to change in your code. Against today's Basecamp servers the one
-difference on the wire is a header the server ignores: every POST that isn't
-already safe to resend (a create, an upload, a publish) now carries
-`Idempotency-Key: "<uuid>"`. No create is retried, nothing is read
-differently, no signature changed. One Go-only edge: net/http treats a request carrying
-`Idempotency-Key` as safe to resend, so the Go client takes that resend away from a
-create the server hasn't confirmed, and with it the replay of that create's body on a
-307 or 308 redirect, which Basecamp doesn't send for a create. Both mechanisms switch on by themselves as
-the servers ship their halves (SPEC §13 "Read-Your-Writes Tokens" and
-"Idempotency Keys").
+Nothing to change in your code, and no signature changed. Against today's
+Basecamp servers two things differ on the wire:
+
+- Every POST that isn't already safe to resend (a create, an upload, a
+  publish) carries `Idempotency-Key: "<uuidv7>"`, which today's servers ignore.
+- A client that has had no successful response yet, whose create then fails
+  ambiguously (a lost response, a 500, 502 or 504), sends one
+  `GetMyProfile` to ask whether the server honours keys. Today's answer is no,
+  and the create's error surfaces as it always did.
+
+No create is resent, nothing is read differently, and every error is the type
+it was. One Go-only edge: net/http treats a request carrying `Idempotency-Key`
+as safe to resend, so the Go client takes that resend away from a create its
+server doesn't honour keys for, and with it the replay of that create's body
+on a 307 or 308 redirect, which Basecamp doesn't send for a create. Both
+mechanisms switch on by themselves as the servers ship their halves (SPEC §13
+"Read-Your-Writes Tokens" and "Idempotency Keys").
 
 **Read-your-writes.** A write's response will carry a `Fresh-After` token. The
 client keeps up to four for 15 seconds and sends them, with
@@ -71,19 +78,37 @@ things to check in yours, which the executor conformance suite's new
   `no-store` already complies.
 
 **Idempotency keys.** Every non-idempotent POST of a generated operation
-carries a key, minted once per call and the same on every attempt. A create
-is retried (on its declared statuses, network errors, and a 409 meaning the
-first attempt is still running) only after the server has confirmed, on an
-earlier response in this client's lifetime, that it honours the key for that
-operation. To resend a create after a restart, persist a key with your
-pending record and pass it as the caller header. The SDK sends a caller's
-`Idempotency-Key` exactly as given, so a key you already pass through request
-options keeps working unchanged; it refuses (`usage`, before sending) only an
-empty key, one over 257 characters, or one with a character outside printable
-ASCII, which earlier versions sent and a server can't honour as a key. The SDK's own keys are quoted UUIDs (`"0f1e…"`, the draft's
-structured-field form); a bare key is fine too. Under an
-app executor, a confirmed create arrives with `idempotent: true` and its
-declared `retryPolicy`; resend it only with the same key.
+carries a key: a UUIDv7, minted at the call's first send and the same on every
+attempt. A server that honours keys says so with `Idempotency-Key-Honored: ?1`
+on its responses, and from then on the client retries a create as it retries
+any other request (its declared statuses, network errors, and a 409 meaning
+the first attempt is still running), with the same key. A 2xx without that
+header withdraws it. The window a server remembers keys for is its own
+setting; the SDK reads no number. A key the server has forgotten is one it
+refuses, never one it runs again.
+
+When the outcome can't be known, the SDK says so instead of guessing:
+
+- A server's refusal of a key that is too old, or of a resend whose first
+  attempt failed midway, raises the outcome-unknown error, which names the
+  key: `OutcomeUnknownError` (TypeScript, Ruby, Python, Swift),
+  `OutcomeUnknownException` (Kotlin), `outcome_unknown` (Go, Rust). It exits 7.
+- Any other error a create fails with keeps its type and carries the key it
+  sent (`idempotencyKey`, `IdempotencyKey`, `idempotency_key`), so a person or
+  agent can resend under it. Not in Swift, whose closed `BasecampError` can't
+  gain a member: pass your own key there.
+
+To resend a create after a restart (an outbox), mint a UUIDv7 at the write's
+first send, persist it with the pending record, and pass it as the caller
+header every time. The SDK sends a caller's `Idempotency-Key` exactly as
+given, so a key you already pass through request options keeps working; it
+refuses (`usage`, before sending) only an empty key, one over 257 characters,
+or one with a character outside printable ASCII, which earlier versions sent
+and no server can honour. A key that isn't a UUIDv7 is honoured for the
+server's window and then forgotten, so only a UUIDv7 is safe to resend late.
+Under an app executor, a create built while the origin honours keys arrives
+with `idempotent: true` and its declared `retryPolicy`; resend it only with
+the same key.
 
 ---
 

@@ -1,7 +1,7 @@
 [
   {
-    "name": "An unconfirmed create carries a key and is attempted once",
-    "description": "SPEC §13 Idempotency Keys, §7 Gate 2. A non-idempotent POST carries a minted Idempotency-Key, and with no confirmation from the server a 503 is final: one attempt.",
+    "name": "A create carries a key, and a 503 is final while support is unknown",
+    "description": "SPEC §13 Idempotency Keys, §7 Gate 2. A fresh client knows nothing about the origin: the create carries a minted key and is sent once. A 503 is an answer the server gave on purpose, so it sends no probe.",
     "operation": "CreateTodo",
     "method": "POST",
     "path": "/todolists/{todolistId}/todos.json",
@@ -14,63 +14,9 @@
     "mockResponses": [
       {
         "status": 503
-      }
-    ],
-    "assertions": [
-      {
-        "type": "requestCount",
-        "expected": 1
       },
-      {
-        "type": "headerPresent",
-        "path": "Idempotency-Key",
-        "index": 0
-      },
-      {
-        "type": "errorCode",
-        "expected": "api_error"
-      }
-    ],
-    "tags": [
-      "idempotency-key"
-    ]
-  },
-  {
-    "name": "A confirmed create retries a 503 with one key",
-    "description": "SPEC §13 Idempotency Keys, §7 Gate 2. A first create, keyed by the caller, is answered 201 echoing its key, which confirms the operation. The next create's minted key goes out on both attempts of its 503 retry, and differs from the first call's.",
-    "operation": "CreateTodo",
-    "method": "POST",
-    "path": "/todolists/{todolistId}/todos.json",
-    "pathParams": {
-      "todolistId": 67890
-    },
-    "requestBody": {
-      "content": "New todo"
-    },
-    "priorCalls": [
-      {
-        "operation": "CreateTodo",
-        "method": "POST",
-        "path": "/todolists/{todolistId}/todos.json",
-        "pathParams": {
-          "todolistId": 67890
-        },
-        "requestBody": {
-          "content": "New todo"
-        },
-        "requestOptions": {
-          "headers": {
-            "Idempotency-Key": "\"k-1\""
-          }
-        }
-      }
-    ],
-    "mockResponses": [
       {
         "status": 201,
-        "headers": {
-          "Idempotency-Key": "\"k-1\""
-        },
         "body": {
           "id": 111,
           "content": "New todo item",
@@ -102,6 +48,330 @@
             "updated_at": "2025-01-01T00:00:00Z"
           },
           "description_attachments": []
+        }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 1
+      },
+      {
+        "type": "headerPresent",
+        "path": "Idempotency-Key",
+        "index": 0
+      },
+      {
+        "type": "errorCode",
+        "expected": "api_error"
+      }
+    ],
+    "tags": [
+      "idempotency-key"
+    ]
+  },
+  {
+    "name": "A lost response with support unknown sends one probe, and a server that doesn't advertise ends it",
+    "description": "SPEC §13 Idempotency Keys, §7 Gate 2. The create's response is lost while support is unknown, so the client sends one GetMyProfile. Its 2xx carries no Idempotency-Key-Honored: the origin doesn't honour keys, and the create's own network error surfaces, unresent.",
+    "operation": "CreateTodo",
+    "method": "POST",
+    "path": "/todolists/{todolistId}/todos.json",
+    "pathParams": {
+      "todolistId": 67890
+    },
+    "requestBody": {
+      "content": "New todo"
+    },
+    "mockResponses": [
+      {
+        "networkError": true
+      },
+      {
+        "status": 200,
+        "body": {
+          "id": 1,
+          "name": "Test User",
+          "created_at": "2025-01-01T00:00:00Z",
+          "updated_at": "2025-01-01T00:00:00Z"
+        }
+      },
+      {
+        "status": 201,
+        "body": {
+          "id": 111,
+          "content": "New todo item",
+          "status": "active",
+          "visible_to_clients": false,
+          "created_at": "2025-01-01T00:00:00Z",
+          "updated_at": "2025-01-01T00:00:00Z",
+          "title": "New todo item",
+          "inherits_status": true,
+          "type": "Todo",
+          "url": "https://3.basecampapi.com/999/buckets/12345/todos/111.json",
+          "app_url": "https://3.basecamp.com/999/buckets/12345/todos/111",
+          "parent": {
+            "id": 67890,
+            "title": "Todolist",
+            "type": "Todolist",
+            "url": "https://3.basecampapi.com/999/buckets/12345/todolists/67890.json",
+            "app_url": "https://3.basecamp.com/999/buckets/12345/todolists/67890"
+          },
+          "bucket": {
+            "id": 12345,
+            "name": "Project",
+            "type": "Project"
+          },
+          "creator": {
+            "id": 1,
+            "name": "Test User",
+            "created_at": "2025-01-01T00:00:00Z",
+            "updated_at": "2025-01-01T00:00:00Z"
+          },
+          "description_attachments": []
+        }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 2
+      },
+      {
+        "type": "requestMethod",
+        "expected": "GET",
+        "index": 1
+      },
+      {
+        "type": "requestPath",
+        "expected": "/my/profile.json",
+        "index": 1
+      },
+      {
+        "type": "headerAbsent",
+        "path": "Idempotency-Key",
+        "index": 1
+      },
+      {
+        "type": "errorType",
+        "expected": "network"
+      }
+    ],
+    "tags": [
+      "idempotency-key",
+      "probe"
+    ]
+  },
+  {
+    "name": "A 500 with support unknown sends one probe",
+    "description": "SPEC §13 Idempotency Keys, §7 Gate 2. A 500 is ambiguous: the server may have committed before it failed. With support unknown the client probes once; a probe that doesn't advertise leaves the 500 as the error.",
+    "operation": "CreateTodo",
+    "method": "POST",
+    "path": "/todolists/{todolistId}/todos.json",
+    "pathParams": {
+      "todolistId": 67890
+    },
+    "requestBody": {
+      "content": "New todo"
+    },
+    "mockResponses": [
+      {
+        "status": 500,
+        "body": {
+          "error": "Internal server error"
+        }
+      },
+      {
+        "status": 200,
+        "body": {
+          "id": 1,
+          "name": "Test User",
+          "created_at": "2025-01-01T00:00:00Z",
+          "updated_at": "2025-01-01T00:00:00Z"
+        }
+      },
+      {
+        "status": 201,
+        "body": {
+          "id": 111,
+          "content": "New todo item",
+          "status": "active",
+          "visible_to_clients": false,
+          "created_at": "2025-01-01T00:00:00Z",
+          "updated_at": "2025-01-01T00:00:00Z",
+          "title": "New todo item",
+          "inherits_status": true,
+          "type": "Todo",
+          "url": "https://3.basecampapi.com/999/buckets/12345/todos/111.json",
+          "app_url": "https://3.basecamp.com/999/buckets/12345/todos/111",
+          "parent": {
+            "id": 67890,
+            "title": "Todolist",
+            "type": "Todolist",
+            "url": "https://3.basecampapi.com/999/buckets/12345/todolists/67890.json",
+            "app_url": "https://3.basecamp.com/999/buckets/12345/todolists/67890"
+          },
+          "bucket": {
+            "id": 12345,
+            "name": "Project",
+            "type": "Project"
+          },
+          "creator": {
+            "id": 1,
+            "name": "Test User",
+            "created_at": "2025-01-01T00:00:00Z",
+            "updated_at": "2025-01-01T00:00:00Z"
+          },
+          "description_attachments": []
+        }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 2
+      },
+      {
+        "type": "requestPath",
+        "expected": "/my/profile.json",
+        "index": 1
+      },
+      {
+        "type": "errorCode",
+        "expected": "api_error"
+      }
+    ],
+    "tags": [
+      "idempotency-key",
+      "probe"
+    ]
+  },
+  {
+    "name": "A probe that advertises resends the create under the same key",
+    "description": "SPEC §13 Idempotency Keys, §7 Gate 2. The probe's answer carries Idempotency-Key-Honored: ?1, so the origin honours keys and the lost create is resent, with the key its first attempt carried.",
+    "operation": "CreateTodo",
+    "method": "POST",
+    "path": "/todolists/{todolistId}/todos.json",
+    "pathParams": {
+      "todolistId": 67890
+    },
+    "requestBody": {
+      "content": "New todo"
+    },
+    "mockResponses": [
+      {
+        "networkError": true
+      },
+      {
+        "status": 200,
+        "headers": {
+          "Idempotency-Key-Honored": "?1"
+        },
+        "body": {
+          "id": 1,
+          "name": "Test User",
+          "created_at": "2025-01-01T00:00:00Z",
+          "updated_at": "2025-01-01T00:00:00Z"
+        }
+      },
+      {
+        "status": 201,
+        "body": {
+          "id": 111,
+          "content": "New todo item",
+          "status": "active",
+          "visible_to_clients": false,
+          "created_at": "2025-01-01T00:00:00Z",
+          "updated_at": "2025-01-01T00:00:00Z",
+          "title": "New todo item",
+          "inherits_status": true,
+          "type": "Todo",
+          "url": "https://3.basecampapi.com/999/buckets/12345/todos/111.json",
+          "app_url": "https://3.basecamp.com/999/buckets/12345/todos/111",
+          "parent": {
+            "id": 67890,
+            "title": "Todolist",
+            "type": "Todolist",
+            "url": "https://3.basecampapi.com/999/buckets/12345/todolists/67890.json",
+            "app_url": "https://3.basecamp.com/999/buckets/12345/todolists/67890"
+          },
+          "bucket": {
+            "id": 12345,
+            "name": "Project",
+            "type": "Project"
+          },
+          "creator": {
+            "id": 1,
+            "name": "Test User",
+            "created_at": "2025-01-01T00:00:00Z",
+            "updated_at": "2025-01-01T00:00:00Z"
+          },
+          "description_attachments": []
+        }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 3
+      },
+      {
+        "type": "requestPath",
+        "expected": "/my/profile.json",
+        "index": 1
+      },
+      {
+        "type": "requestHeaderSame",
+        "path": "Idempotency-Key",
+        "index": 0,
+        "otherIndex": 2,
+        "expected": true
+      },
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "idempotency-key",
+      "probe",
+      "retry"
+    ]
+  },
+  {
+    "name": "An honoured origin retries a 503 with one key",
+    "description": "SPEC §13 Idempotency Keys, §7 Gate 2. An earlier response advertised Idempotency-Key-Honored: ?1, so the create is retry-eligible: a 503 is retried under its declared retry block, and both attempts carry one key.",
+    "operation": "CreateTodo",
+    "method": "POST",
+    "path": "/todolists/{todolistId}/todos.json",
+    "pathParams": {
+      "todolistId": 67890
+    },
+    "requestBody": {
+      "content": "New todo"
+    },
+    "priorCalls": [
+      {
+        "operation": "GetProject",
+        "method": "GET",
+        "path": "/projects/{projectId}.json",
+        "pathParams": {
+          "projectId": 12345
+        }
+      }
+    ],
+    "mockResponses": [
+      {
+        "status": 200,
+        "headers": {
+          "Idempotency-Key-Honored": "?1"
+        },
+        "body": {
+          "id": 12345,
+          "status": "active",
+          "created_at": "2025-01-01T00:00:00Z",
+          "updated_at": "2025-01-01T00:00:00Z",
+          "name": "Project",
+          "url": "https://3.basecampapi.com/999/projects/12345.json",
+          "app_url": "https://3.basecamp.com/999/projects/12345"
         }
       },
       {
@@ -149,29 +419,11 @@
         "expected": 3
       },
       {
-        "type": "requestHeaderValue",
-        "path": "Idempotency-Key",
-        "expected": "\"k-1\"",
-        "index": 0
-      },
-      {
-        "type": "headerPresent",
-        "path": "Idempotency-Key",
-        "index": 1
-      },
-      {
         "type": "requestHeaderSame",
         "path": "Idempotency-Key",
         "index": 1,
         "otherIndex": 2,
         "expected": true
-      },
-      {
-        "type": "requestHeaderSame",
-        "path": "Idempotency-Key",
-        "index": 0,
-        "otherIndex": 1,
-        "expected": false
       },
       {
         "type": "noError"
@@ -183,8 +435,8 @@
     ]
   },
   {
-    "name": "A confirmed create retries a network error with one key",
-    "description": "SPEC §13 Idempotency Keys, §7 Gate 2. Once confirmed, a create whose connection fails is resent with the same key.",
+    "name": "An honoured origin retries a lost response with one key, without a probe",
+    "description": "SPEC §13 Idempotency Keys, §7 Gate 2. Support is known, so a lost response is retried at once, with the same key, and no probe is sent.",
     "operation": "CreateTodo",
     "method": "POST",
     "path": "/todolists/{todolistId}/todos.json",
@@ -196,59 +448,28 @@
     },
     "priorCalls": [
       {
-        "operation": "CreateTodo",
-        "method": "POST",
-        "path": "/todolists/{todolistId}/todos.json",
+        "operation": "GetProject",
+        "method": "GET",
+        "path": "/projects/{projectId}.json",
         "pathParams": {
-          "todolistId": 67890
-        },
-        "requestBody": {
-          "content": "New todo"
-        },
-        "requestOptions": {
-          "headers": {
-            "Idempotency-Key": "\"k-1\""
-          }
+          "projectId": 12345
         }
       }
     ],
     "mockResponses": [
       {
-        "status": 201,
+        "status": 200,
         "headers": {
-          "Idempotency-Key": "\"k-1\""
+          "Idempotency-Key-Honored": "?1"
         },
         "body": {
-          "id": 111,
-          "content": "New todo item",
+          "id": 12345,
           "status": "active",
-          "visible_to_clients": false,
           "created_at": "2025-01-01T00:00:00Z",
           "updated_at": "2025-01-01T00:00:00Z",
-          "title": "New todo item",
-          "inherits_status": true,
-          "type": "Todo",
-          "url": "https://3.basecampapi.com/999/buckets/12345/todos/111.json",
-          "app_url": "https://3.basecamp.com/999/buckets/12345/todos/111",
-          "parent": {
-            "id": 67890,
-            "title": "Todolist",
-            "type": "Todolist",
-            "url": "https://3.basecampapi.com/999/buckets/12345/todolists/67890.json",
-            "app_url": "https://3.basecamp.com/999/buckets/12345/todolists/67890"
-          },
-          "bucket": {
-            "id": 12345,
-            "name": "Project",
-            "type": "Project"
-          },
-          "creator": {
-            "id": 1,
-            "name": "Test User",
-            "created_at": "2025-01-01T00:00:00Z",
-            "updated_at": "2025-01-01T00:00:00Z"
-          },
-          "description_attachments": []
+          "name": "Project",
+          "url": "https://3.basecampapi.com/999/projects/12345.json",
+          "app_url": "https://3.basecamp.com/999/projects/12345"
         }
       },
       {
@@ -296,6 +517,11 @@
         "expected": 3
       },
       {
+        "type": "requestMethod",
+        "expected": "POST",
+        "index": 2
+      },
+      {
         "type": "requestHeaderSame",
         "path": "Idempotency-Key",
         "index": 1,
@@ -308,11 +534,12 @@
     ],
     "tags": [
       "idempotency-key",
-      "network"
+      "retry"
     ]
   },
   {
-    "name": "A confirmed create retries a 409 that confirms its key",
+    "name": "An honoured origin retries a 409 in progress",
+    "description": "SPEC §13 Idempotency Keys, §7 Gate 2. A 409 whose body's code is idempotency_in_progress is the first attempt still running. It is retried like a 503, after its Retry-After.",
     "operation": "CreateTodo",
     "method": "POST",
     "path": "/todolists/{todolistId}/todos.json",
@@ -322,72 +549,42 @@
     "requestBody": {
       "content": "New todo"
     },
-    "description": "SPEC §13 Idempotency Keys, §7 Gate 2. A 409 that echoes the key is the server saying the first attempt is still running: a confirmed create retries it, after its Retry-After, with the same key.",
     "priorCalls": [
       {
-        "operation": "CreateTodo",
-        "method": "POST",
-        "path": "/todolists/{todolistId}/todos.json",
+        "operation": "GetProject",
+        "method": "GET",
+        "path": "/projects/{projectId}.json",
         "pathParams": {
-          "todolistId": 67890
-        },
-        "requestBody": {
-          "content": "New todo"
-        },
-        "requestOptions": {
-          "headers": {
-            "Idempotency-Key": "\"k-1\""
-          }
+          "projectId": 12345
         }
       }
     ],
     "mockResponses": [
       {
-        "status": 201,
+        "status": 200,
         "headers": {
           "Idempotency-Key-Honored": "?1"
         },
         "body": {
-          "id": 111,
-          "content": "New todo item",
+          "id": 12345,
           "status": "active",
-          "visible_to_clients": false,
           "created_at": "2025-01-01T00:00:00Z",
           "updated_at": "2025-01-01T00:00:00Z",
-          "title": "New todo item",
-          "inherits_status": true,
-          "type": "Todo",
-          "url": "https://3.basecampapi.com/999/buckets/12345/todos/111.json",
-          "app_url": "https://3.basecamp.com/999/buckets/12345/todos/111",
-          "parent": {
-            "id": 67890,
-            "title": "Todolist",
-            "type": "Todolist",
-            "url": "https://3.basecampapi.com/999/buckets/12345/todolists/67890.json",
-            "app_url": "https://3.basecamp.com/999/buckets/12345/todolists/67890"
-          },
-          "bucket": {
-            "id": 12345,
-            "name": "Project",
-            "type": "Project"
-          },
-          "creator": {
-            "id": 1,
-            "name": "Test User",
-            "created_at": "2025-01-01T00:00:00Z",
-            "updated_at": "2025-01-01T00:00:00Z"
-          },
-          "description_attachments": []
+          "name": "Project",
+          "url": "https://3.basecampapi.com/999/projects/12345.json",
+          "app_url": "https://3.basecamp.com/999/projects/12345"
         }
       },
       {
         "status": 409,
         "headers": {
-          "Idempotency-Key-Honored": "?1",
-          "Retry-After": "1"
+          "Content-Type": "application/json",
+          "Retry-After": "1",
+          "Idempotency-Key-Honored": "?1"
         },
         "body": {
-          "error": "idempotency_in_progress"
+          "error": "Idempotency refusal",
+          "code": "idempotency_in_progress"
         }
       },
       {
@@ -432,16 +629,16 @@
         "expected": 3
       },
       {
+        "type": "delayBetweenRequests",
+        "min": 1000,
+        "index": 1
+      },
+      {
         "type": "requestHeaderSame",
         "path": "Idempotency-Key",
         "index": 1,
         "otherIndex": 2,
         "expected": true
-      },
-      {
-        "type": "delayBetweenRequests",
-        "index": 1,
-        "min": 1000
       },
       {
         "type": "noError"
@@ -453,7 +650,8 @@
     ]
   },
   {
-    "name": "A plain 409 on a confirmed create is final",
+    "name": "A plain 409 is final on an honoured origin",
+    "description": "SPEC §13 Idempotency Keys, §7 Gate 2. Only a 409 with code idempotency_in_progress is retried; any other 409 is the server's answer.",
     "operation": "CreateTodo",
     "method": "POST",
     "path": "/todolists/{todolistId}/todos.json",
@@ -463,31 +661,43 @@
     "requestBody": {
       "content": "New todo"
     },
-    "description": "SPEC §13 Idempotency Keys, §7 Gate 2. A 409 that does not confirm the key is an ordinary conflict: final, after one attempt.",
     "priorCalls": [
       {
-        "operation": "CreateTodo",
-        "method": "POST",
-        "path": "/todolists/{todolistId}/todos.json",
+        "operation": "GetProject",
+        "method": "GET",
+        "path": "/projects/{projectId}.json",
         "pathParams": {
-          "todolistId": 67890
-        },
-        "requestBody": {
-          "content": "New todo"
-        },
-        "requestOptions": {
-          "headers": {
-            "Idempotency-Key": "\"k-1\""
-          }
+          "projectId": 12345
         }
       }
     ],
     "mockResponses": [
       {
-        "status": 201,
+        "status": 200,
         "headers": {
           "Idempotency-Key-Honored": "?1"
         },
+        "body": {
+          "id": 12345,
+          "status": "active",
+          "created_at": "2025-01-01T00:00:00Z",
+          "updated_at": "2025-01-01T00:00:00Z",
+          "name": "Project",
+          "url": "https://3.basecampapi.com/999/projects/12345.json",
+          "app_url": "https://3.basecamp.com/999/projects/12345"
+        }
+      },
+      {
+        "status": 409,
+        "headers": {
+          "Idempotency-Key-Honored": "?1"
+        },
+        "body": {
+          "error": "Conflict"
+        }
+      },
+      {
+        "status": 201,
         "body": {
           "id": 111,
           "content": "New todo item",
@@ -519,12 +729,6 @@
             "updated_at": "2025-01-01T00:00:00Z"
           },
           "description_attachments": []
-        }
-      },
-      {
-        "status": 409,
-        "body": {
-          "error": "Conflict"
         }
       }
     ],
@@ -543,8 +747,8 @@
     ]
   },
   {
-    "name": "A caller's key is sent as given on every attempt",
-    "description": "SPEC §13 Idempotency Keys, §7 Gate 2. A confirmed create given the caller's Idempotency-Key header sends that value, unchanged, on each attempt.",
+    "name": "A 2xx without the header withdraws support",
+    "description": "SPEC §13 Idempotency Keys, §7 Gate 2. The origin advertised, then a 2xx came back without Idempotency-Key-Honored: support is withdrawn, so a lost create is neither resent nor probed.",
     "operation": "CreateTodo",
     "method": "POST",
     "path": "/todolists/{todolistId}/todos.json",
@@ -554,35 +758,57 @@
     "requestBody": {
       "content": "New todo"
     },
-    "requestOptions": {
-      "headers": {
-        "Idempotency-Key": "\"k-2\""
-      }
-    },
     "priorCalls": [
       {
-        "operation": "CreateTodo",
-        "method": "POST",
-        "path": "/todolists/{todolistId}/todos.json",
+        "operation": "GetProject",
+        "method": "GET",
+        "path": "/projects/{projectId}.json",
         "pathParams": {
-          "todolistId": 67890
-        },
-        "requestBody": {
-          "content": "New todo"
-        },
-        "requestOptions": {
-          "headers": {
-            "Idempotency-Key": "\"k-1\""
-          }
+          "projectId": 12345
+        }
+      },
+      {
+        "operation": "GetProject",
+        "method": "GET",
+        "path": "/projects/{projectId}.json",
+        "pathParams": {
+          "projectId": 12345
         }
       }
     ],
     "mockResponses": [
       {
-        "status": 201,
+        "status": 200,
         "headers": {
-          "Idempotency-Key": "\"k-1\""
+          "Idempotency-Key-Honored": "?1"
         },
+        "body": {
+          "id": 12345,
+          "status": "active",
+          "created_at": "2025-01-01T00:00:00Z",
+          "updated_at": "2025-01-01T00:00:00Z",
+          "name": "Project",
+          "url": "https://3.basecampapi.com/999/projects/12345.json",
+          "app_url": "https://3.basecamp.com/999/projects/12345"
+        }
+      },
+      {
+        "status": 200,
+        "body": {
+          "id": 12345,
+          "status": "active",
+          "created_at": "2025-01-01T00:00:00Z",
+          "updated_at": "2025-01-01T00:00:00Z",
+          "name": "Project",
+          "url": "https://3.basecampapi.com/999/projects/12345.json",
+          "app_url": "https://3.basecamp.com/999/projects/12345"
+        }
+      },
+      {
+        "networkError": true
+      },
+      {
+        "status": 201,
         "body": {
           "id": 111,
           "content": "New todo item",
@@ -614,6 +840,642 @@
             "updated_at": "2025-01-01T00:00:00Z"
           },
           "description_attachments": []
+        }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 3
+      },
+      {
+        "type": "errorType",
+        "expected": "network"
+      }
+    ],
+    "tags": [
+      "idempotency-key"
+    ]
+  },
+  {
+    "name": "An outcome-unknown 409 surfaces the key",
+    "description": "SPEC §13 Idempotency Keys, §7 Gate 2. A 409 with code idempotency_outcome_unknown says an earlier attempt failed after it may have committed. The SDK fails with the outcome-unknown error, naming the key the request sent, and resends nothing.",
+    "operation": "CreateTodo",
+    "method": "POST",
+    "path": "/todolists/{todolistId}/todos.json",
+    "pathParams": {
+      "todolistId": 67890
+    },
+    "requestBody": {
+      "content": "New todo"
+    },
+    "requestOptions": {
+      "headers": {
+        "Idempotency-Key": "\"0190f3c2-7b1e-7a10-8c3d-5e6f70819203\""
+      }
+    },
+    "priorCalls": [
+      {
+        "operation": "GetProject",
+        "method": "GET",
+        "path": "/projects/{projectId}.json",
+        "pathParams": {
+          "projectId": 12345
+        }
+      }
+    ],
+    "mockResponses": [
+      {
+        "status": 200,
+        "headers": {
+          "Idempotency-Key-Honored": "?1"
+        },
+        "body": {
+          "id": 12345,
+          "status": "active",
+          "created_at": "2025-01-01T00:00:00Z",
+          "updated_at": "2025-01-01T00:00:00Z",
+          "name": "Project",
+          "url": "https://3.basecampapi.com/999/projects/12345.json",
+          "app_url": "https://3.basecamp.com/999/projects/12345"
+        }
+      },
+      {
+        "status": 409,
+        "headers": {
+          "Content-Type": "application/json",
+          "Idempotency-Key-Honored": "?1"
+        },
+        "body": {
+          "error": "Idempotency refusal",
+          "code": "idempotency_outcome_unknown"
+        }
+      },
+      {
+        "status": 201,
+        "body": {
+          "id": 111,
+          "content": "New todo item",
+          "status": "active",
+          "visible_to_clients": false,
+          "created_at": "2025-01-01T00:00:00Z",
+          "updated_at": "2025-01-01T00:00:00Z",
+          "title": "New todo item",
+          "inherits_status": true,
+          "type": "Todo",
+          "url": "https://3.basecampapi.com/999/buckets/12345/todos/111.json",
+          "app_url": "https://3.basecamp.com/999/buckets/12345/todos/111",
+          "parent": {
+            "id": 67890,
+            "title": "Todolist",
+            "type": "Todolist",
+            "url": "https://3.basecampapi.com/999/buckets/12345/todolists/67890.json",
+            "app_url": "https://3.basecamp.com/999/buckets/12345/todolists/67890"
+          },
+          "bucket": {
+            "id": 12345,
+            "name": "Project",
+            "type": "Project"
+          },
+          "creator": {
+            "id": 1,
+            "name": "Test User",
+            "created_at": "2025-01-01T00:00:00Z",
+            "updated_at": "2025-01-01T00:00:00Z"
+          },
+          "description_attachments": []
+        }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 2
+      },
+      {
+        "type": "errorCode",
+        "expected": "outcome_unknown"
+      },
+      {
+        "type": "errorField",
+        "path": "idempotencyKey",
+        "expected": "\"0190f3c2-7b1e-7a10-8c3d-5e6f70819203\""
+      }
+    ],
+    "tags": [
+      "idempotency-key",
+      "outcome-unknown"
+    ]
+  },
+  {
+    "name": "An unreplayable 409 surfaces the key",
+    "description": "SPEC §13 Idempotency Keys, §7 Gate 2. A 409 with code idempotency_unreplayable: an earlier attempt succeeded but its answer can't be replayed. Outcome unknown, with the key.",
+    "operation": "CreateTodo",
+    "method": "POST",
+    "path": "/todolists/{todolistId}/todos.json",
+    "pathParams": {
+      "todolistId": 67890
+    },
+    "requestBody": {
+      "content": "New todo"
+    },
+    "requestOptions": {
+      "headers": {
+        "Idempotency-Key": "\"0190f3c2-7b1e-7a10-8c3d-5e6f70819203\""
+      }
+    },
+    "priorCalls": [
+      {
+        "operation": "GetProject",
+        "method": "GET",
+        "path": "/projects/{projectId}.json",
+        "pathParams": {
+          "projectId": 12345
+        }
+      }
+    ],
+    "mockResponses": [
+      {
+        "status": 200,
+        "headers": {
+          "Idempotency-Key-Honored": "?1"
+        },
+        "body": {
+          "id": 12345,
+          "status": "active",
+          "created_at": "2025-01-01T00:00:00Z",
+          "updated_at": "2025-01-01T00:00:00Z",
+          "name": "Project",
+          "url": "https://3.basecampapi.com/999/projects/12345.json",
+          "app_url": "https://3.basecamp.com/999/projects/12345"
+        }
+      },
+      {
+        "status": 409,
+        "headers": {
+          "Content-Type": "application/json",
+          "Idempotency-Key-Honored": "?1"
+        },
+        "body": {
+          "error": "Idempotency refusal",
+          "code": "idempotency_unreplayable"
+        }
+      },
+      {
+        "status": 201,
+        "body": {
+          "id": 111,
+          "content": "New todo item",
+          "status": "active",
+          "visible_to_clients": false,
+          "created_at": "2025-01-01T00:00:00Z",
+          "updated_at": "2025-01-01T00:00:00Z",
+          "title": "New todo item",
+          "inherits_status": true,
+          "type": "Todo",
+          "url": "https://3.basecampapi.com/999/buckets/12345/todos/111.json",
+          "app_url": "https://3.basecamp.com/999/buckets/12345/todos/111",
+          "parent": {
+            "id": 67890,
+            "title": "Todolist",
+            "type": "Todolist",
+            "url": "https://3.basecampapi.com/999/buckets/12345/todolists/67890.json",
+            "app_url": "https://3.basecamp.com/999/buckets/12345/todolists/67890"
+          },
+          "bucket": {
+            "id": 12345,
+            "name": "Project",
+            "type": "Project"
+          },
+          "creator": {
+            "id": 1,
+            "name": "Test User",
+            "created_at": "2025-01-01T00:00:00Z",
+            "updated_at": "2025-01-01T00:00:00Z"
+          },
+          "description_attachments": []
+        }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 2
+      },
+      {
+        "type": "errorCode",
+        "expected": "outcome_unknown"
+      },
+      {
+        "type": "errorField",
+        "path": "idempotencyKey",
+        "expected": "\"0190f3c2-7b1e-7a10-8c3d-5e6f70819203\""
+      }
+    ],
+    "tags": [
+      "idempotency-key",
+      "outcome-unknown"
+    ]
+  },
+  {
+    "name": "An expired key's 410 is outcome unknown",
+    "description": "SPEC §13 Idempotency Keys, §7 Gate 2. A 410 with code idempotency_key_expired: the key is older than the server's window. The server didn't run it, but an earlier attempt under it may have committed, so the outcome is unknown and nothing is resent.",
+    "operation": "CreateTodo",
+    "method": "POST",
+    "path": "/todolists/{todolistId}/todos.json",
+    "pathParams": {
+      "todolistId": 67890
+    },
+    "requestBody": {
+      "content": "New todo"
+    },
+    "requestOptions": {
+      "headers": {
+        "Idempotency-Key": "\"0190f3c2-7b1e-7a10-8c3d-5e6f70819203\""
+      }
+    },
+    "priorCalls": [
+      {
+        "operation": "GetProject",
+        "method": "GET",
+        "path": "/projects/{projectId}.json",
+        "pathParams": {
+          "projectId": 12345
+        }
+      }
+    ],
+    "mockResponses": [
+      {
+        "status": 200,
+        "headers": {
+          "Idempotency-Key-Honored": "?1"
+        },
+        "body": {
+          "id": 12345,
+          "status": "active",
+          "created_at": "2025-01-01T00:00:00Z",
+          "updated_at": "2025-01-01T00:00:00Z",
+          "name": "Project",
+          "url": "https://3.basecampapi.com/999/projects/12345.json",
+          "app_url": "https://3.basecamp.com/999/projects/12345"
+        }
+      },
+      {
+        "status": 410,
+        "headers": {
+          "Content-Type": "application/json",
+          "Idempotency-Key-Honored": "?1"
+        },
+        "body": {
+          "error": "Idempotency refusal",
+          "code": "idempotency_key_expired"
+        }
+      },
+      {
+        "status": 201,
+        "body": {
+          "id": 111,
+          "content": "New todo item",
+          "status": "active",
+          "visible_to_clients": false,
+          "created_at": "2025-01-01T00:00:00Z",
+          "updated_at": "2025-01-01T00:00:00Z",
+          "title": "New todo item",
+          "inherits_status": true,
+          "type": "Todo",
+          "url": "https://3.basecampapi.com/999/buckets/12345/todos/111.json",
+          "app_url": "https://3.basecamp.com/999/buckets/12345/todos/111",
+          "parent": {
+            "id": 67890,
+            "title": "Todolist",
+            "type": "Todolist",
+            "url": "https://3.basecampapi.com/999/buckets/12345/todolists/67890.json",
+            "app_url": "https://3.basecamp.com/999/buckets/12345/todolists/67890"
+          },
+          "bucket": {
+            "id": 12345,
+            "name": "Project",
+            "type": "Project"
+          },
+          "creator": {
+            "id": 1,
+            "name": "Test User",
+            "created_at": "2025-01-01T00:00:00Z",
+            "updated_at": "2025-01-01T00:00:00Z"
+          },
+          "description_attachments": []
+        }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 2
+      },
+      {
+        "type": "errorCode",
+        "expected": "outcome_unknown"
+      },
+      {
+        "type": "errorField",
+        "path": "idempotencyKey",
+        "expected": "\"0190f3c2-7b1e-7a10-8c3d-5e6f70819203\""
+      }
+    ],
+    "tags": [
+      "idempotency-key",
+      "outcome-unknown"
+    ]
+  },
+  {
+    "name": "A refused minted key is resent once without one",
+    "description": "SPEC §13 Idempotency Keys, §7 Gate 2. A 400 with code idempotency_unsupported: this operation takes no key, and the server didn't run the request. The SDK minted the key, so it sends the request once more without it.",
+    "operation": "CreateTodo",
+    "method": "POST",
+    "path": "/todolists/{todolistId}/todos.json",
+    "pathParams": {
+      "todolistId": 67890
+    },
+    "requestBody": {
+      "content": "New todo"
+    },
+    "mockResponses": [
+      {
+        "status": 400,
+        "headers": {
+          "Content-Type": "application/json",
+          "Idempotency-Key-Honored": "?1"
+        },
+        "body": {
+          "error": "Idempotency refusal",
+          "code": "idempotency_unsupported"
+        }
+      },
+      {
+        "status": 201,
+        "body": {
+          "id": 111,
+          "content": "New todo item",
+          "status": "active",
+          "visible_to_clients": false,
+          "created_at": "2025-01-01T00:00:00Z",
+          "updated_at": "2025-01-01T00:00:00Z",
+          "title": "New todo item",
+          "inherits_status": true,
+          "type": "Todo",
+          "url": "https://3.basecampapi.com/999/buckets/12345/todos/111.json",
+          "app_url": "https://3.basecamp.com/999/buckets/12345/todos/111",
+          "parent": {
+            "id": 67890,
+            "title": "Todolist",
+            "type": "Todolist",
+            "url": "https://3.basecampapi.com/999/buckets/12345/todolists/67890.json",
+            "app_url": "https://3.basecamp.com/999/buckets/12345/todolists/67890"
+          },
+          "bucket": {
+            "id": 12345,
+            "name": "Project",
+            "type": "Project"
+          },
+          "creator": {
+            "id": 1,
+            "name": "Test User",
+            "created_at": "2025-01-01T00:00:00Z",
+            "updated_at": "2025-01-01T00:00:00Z"
+          },
+          "description_attachments": []
+        }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 2
+      },
+      {
+        "type": "headerPresent",
+        "path": "Idempotency-Key",
+        "index": 0
+      },
+      {
+        "type": "headerAbsent",
+        "path": "Idempotency-Key",
+        "index": 1
+      },
+      {
+        "type": "noError"
+      }
+    ],
+    "tags": [
+      "idempotency-key"
+    ]
+  },
+  {
+    "name": "A refused caller key is not resent",
+    "description": "SPEC §13 Idempotency Keys, §7 Gate 2. The caller chose the key, so a 400 idempotency_unsupported fails as any 400 would.",
+    "operation": "CreateTodo",
+    "method": "POST",
+    "path": "/todolists/{todolistId}/todos.json",
+    "pathParams": {
+      "todolistId": 67890
+    },
+    "requestBody": {
+      "content": "New todo"
+    },
+    "requestOptions": {
+      "headers": {
+        "Idempotency-Key": "\"0190f3c2-7b1e-7a10-8c3d-5e6f70819203\""
+      }
+    },
+    "mockResponses": [
+      {
+        "status": 400,
+        "headers": {
+          "Content-Type": "application/json",
+          "Idempotency-Key-Honored": "?1"
+        },
+        "body": {
+          "error": "Idempotency refusal",
+          "code": "idempotency_unsupported"
+        }
+      },
+      {
+        "status": 201,
+        "body": {
+          "id": 111,
+          "content": "New todo item",
+          "status": "active",
+          "visible_to_clients": false,
+          "created_at": "2025-01-01T00:00:00Z",
+          "updated_at": "2025-01-01T00:00:00Z",
+          "title": "New todo item",
+          "inherits_status": true,
+          "type": "Todo",
+          "url": "https://3.basecampapi.com/999/buckets/12345/todos/111.json",
+          "app_url": "https://3.basecamp.com/999/buckets/12345/todos/111",
+          "parent": {
+            "id": 67890,
+            "title": "Todolist",
+            "type": "Todolist",
+            "url": "https://3.basecampapi.com/999/buckets/12345/todolists/67890.json",
+            "app_url": "https://3.basecamp.com/999/buckets/12345/todolists/67890"
+          },
+          "bucket": {
+            "id": 12345,
+            "name": "Project",
+            "type": "Project"
+          },
+          "creator": {
+            "id": 1,
+            "name": "Test User",
+            "created_at": "2025-01-01T00:00:00Z",
+            "updated_at": "2025-01-01T00:00:00Z"
+          },
+          "description_attachments": []
+        }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 1
+      },
+      {
+        "type": "errorCode",
+        "expected": "validation"
+      }
+    ],
+    "tags": [
+      "idempotency-key"
+    ]
+  },
+  {
+    "name": "A lost response's error carries the key it sent",
+    "description": "SPEC §13 Idempotency Keys, §7 Gate 2. A create whose response is lost fails with its usual network error, which carries the Idempotency-Key it sent, so a person or agent can resend under it.",
+    "operation": "CreateTodo",
+    "method": "POST",
+    "path": "/todolists/{todolistId}/todos.json",
+    "pathParams": {
+      "todolistId": 67890
+    },
+    "requestBody": {
+      "content": "New todo"
+    },
+    "requestOptions": {
+      "headers": {
+        "Idempotency-Key": "\"0190f3c2-7b1e-7a10-8c3d-5e6f70819203\""
+      }
+    },
+    "mockResponses": [
+      {
+        "networkError": true
+      },
+      {
+        "status": 200,
+        "body": {
+          "id": 1,
+          "name": "Test User",
+          "created_at": "2025-01-01T00:00:00Z",
+          "updated_at": "2025-01-01T00:00:00Z"
+        }
+      },
+      {
+        "status": 201,
+        "body": {
+          "id": 111,
+          "content": "New todo item",
+          "status": "active",
+          "visible_to_clients": false,
+          "created_at": "2025-01-01T00:00:00Z",
+          "updated_at": "2025-01-01T00:00:00Z",
+          "title": "New todo item",
+          "inherits_status": true,
+          "type": "Todo",
+          "url": "https://3.basecampapi.com/999/buckets/12345/todos/111.json",
+          "app_url": "https://3.basecamp.com/999/buckets/12345/todos/111",
+          "parent": {
+            "id": 67890,
+            "title": "Todolist",
+            "type": "Todolist",
+            "url": "https://3.basecampapi.com/999/buckets/12345/todolists/67890.json",
+            "app_url": "https://3.basecamp.com/999/buckets/12345/todolists/67890"
+          },
+          "bucket": {
+            "id": 12345,
+            "name": "Project",
+            "type": "Project"
+          },
+          "creator": {
+            "id": 1,
+            "name": "Test User",
+            "created_at": "2025-01-01T00:00:00Z",
+            "updated_at": "2025-01-01T00:00:00Z"
+          },
+          "description_attachments": []
+        }
+      }
+    ],
+    "assertions": [
+      {
+        "type": "requestCount",
+        "expected": 2
+      },
+      {
+        "type": "errorType",
+        "expected": "network"
+      },
+      {
+        "type": "errorField",
+        "path": "idempotencyKey",
+        "expected": "\"0190f3c2-7b1e-7a10-8c3d-5e6f70819203\""
+      }
+    ],
+    "tags": [
+      "idempotency-key",
+      "probe"
+    ]
+  },
+  {
+    "name": "A caller's key is sent as given on every attempt",
+    "description": "SPEC §13 Idempotency Keys, §7 Gate 2. On an honoured origin a caller's key goes out unchanged on the first attempt and the retry.",
+    "operation": "CreateTodo",
+    "method": "POST",
+    "path": "/todolists/{todolistId}/todos.json",
+    "pathParams": {
+      "todolistId": 67890
+    },
+    "requestBody": {
+      "content": "New todo"
+    },
+    "requestOptions": {
+      "headers": {
+        "Idempotency-Key": "\"k-2\""
+      }
+    },
+    "priorCalls": [
+      {
+        "operation": "GetProject",
+        "method": "GET",
+        "path": "/projects/{projectId}.json",
+        "pathParams": {
+          "projectId": 12345
+        }
+      }
+    ],
+    "mockResponses": [
+      {
+        "status": 200,
+        "headers": {
+          "Idempotency-Key-Honored": "?1"
+        },
+        "body": {
+          "id": 12345,
+          "status": "active",
+          "created_at": "2025-01-01T00:00:00Z",
+          "updated_at": "2025-01-01T00:00:00Z",
+          "name": "Project",
+          "url": "https://3.basecampapi.com/999/projects/12345.json",
+          "app_url": "https://3.basecamp.com/999/projects/12345"
         }
       },
       {
@@ -817,311 +1679,6 @@
     ],
     "tags": [
       "idempotency-key"
-    ]
-  },
-  {
-    "name": "Confirmation is per operation",
-    "description": "SPEC §13 Idempotency Keys, §7 Gate 2. A confirmed CreateTodo says nothing about CreateProject: its 503 is final.",
-    "operation": "CreateProject",
-    "method": "POST",
-    "path": "/projects.json",
-    "requestBody": {
-      "name": "New project"
-    },
-    "priorCalls": [
-      {
-        "operation": "CreateTodo",
-        "method": "POST",
-        "path": "/todolists/{todolistId}/todos.json",
-        "pathParams": {
-          "todolistId": 67890
-        },
-        "requestBody": {
-          "content": "New todo"
-        },
-        "requestOptions": {
-          "headers": {
-            "Idempotency-Key": "\"k-1\""
-          }
-        }
-      }
-    ],
-    "mockResponses": [
-      {
-        "status": 201,
-        "headers": {
-          "Idempotency-Key": "\"k-1\""
-        },
-        "body": {
-          "id": 111,
-          "content": "New todo item",
-          "status": "active",
-          "visible_to_clients": false,
-          "created_at": "2025-01-01T00:00:00Z",
-          "updated_at": "2025-01-01T00:00:00Z",
-          "title": "New todo item",
-          "inherits_status": true,
-          "type": "Todo",
-          "url": "https://3.basecampapi.com/999/buckets/12345/todos/111.json",
-          "app_url": "https://3.basecamp.com/999/buckets/12345/todos/111",
-          "parent": {
-            "id": 67890,
-            "title": "Todolist",
-            "type": "Todolist",
-            "url": "https://3.basecampapi.com/999/buckets/12345/todolists/67890.json",
-            "app_url": "https://3.basecamp.com/999/buckets/12345/todolists/67890"
-          },
-          "bucket": {
-            "id": 12345,
-            "name": "Project",
-            "type": "Project"
-          },
-          "creator": {
-            "id": 1,
-            "name": "Test User",
-            "created_at": "2025-01-01T00:00:00Z",
-            "updated_at": "2025-01-01T00:00:00Z"
-          },
-          "description_attachments": []
-        }
-      },
-      {
-        "status": 503
-      }
-    ],
-    "assertions": [
-      {
-        "type": "requestCount",
-        "expected": 2
-      },
-      {
-        "type": "headerPresent",
-        "path": "Idempotency-Key",
-        "index": 1
-      },
-      {
-        "type": "errorCode",
-        "expected": "api_error"
-      }
-    ],
-    "tags": [
-      "idempotency-key"
-    ]
-  },
-  {
-    "name": "Only an exact echo confirms",
-    "description": "SPEC §13 Idempotency Keys, §7 Gate 2. A response carrying a different Idempotency-Key value confirms nothing: the next create's 503 is final.",
-    "operation": "CreateTodo",
-    "method": "POST",
-    "path": "/todolists/{todolistId}/todos.json",
-    "pathParams": {
-      "todolistId": 67890
-    },
-    "requestBody": {
-      "content": "New todo"
-    },
-    "priorCalls": [
-      {
-        "operation": "CreateTodo",
-        "method": "POST",
-        "path": "/todolists/{todolistId}/todos.json",
-        "pathParams": {
-          "todolistId": 67890
-        },
-        "requestBody": {
-          "content": "New todo"
-        },
-        "requestOptions": {
-          "headers": {
-            "Idempotency-Key": "\"k-1\""
-          }
-        }
-      }
-    ],
-    "mockResponses": [
-      {
-        "status": 201,
-        "headers": {
-          "Idempotency-Key": "\"k-other\""
-        },
-        "body": {
-          "id": 111,
-          "content": "New todo item",
-          "status": "active",
-          "visible_to_clients": false,
-          "created_at": "2025-01-01T00:00:00Z",
-          "updated_at": "2025-01-01T00:00:00Z",
-          "title": "New todo item",
-          "inherits_status": true,
-          "type": "Todo",
-          "url": "https://3.basecampapi.com/999/buckets/12345/todos/111.json",
-          "app_url": "https://3.basecamp.com/999/buckets/12345/todos/111",
-          "parent": {
-            "id": 67890,
-            "title": "Todolist",
-            "type": "Todolist",
-            "url": "https://3.basecampapi.com/999/buckets/12345/todolists/67890.json",
-            "app_url": "https://3.basecamp.com/999/buckets/12345/todolists/67890"
-          },
-          "bucket": {
-            "id": 12345,
-            "name": "Project",
-            "type": "Project"
-          },
-          "creator": {
-            "id": 1,
-            "name": "Test User",
-            "created_at": "2025-01-01T00:00:00Z",
-            "updated_at": "2025-01-01T00:00:00Z"
-          },
-          "description_attachments": []
-        }
-      },
-      {
-        "status": 503
-      }
-    ],
-    "assertions": [
-      {
-        "type": "requestCount",
-        "expected": 2
-      },
-      {
-        "type": "errorCode",
-        "expected": "api_error"
-      }
-    ],
-    "tags": [
-      "idempotency-key"
-    ]
-  },
-  {
-    "name": "Idempotency-Key-Honored confirms",
-    "operation": "CreateTodo",
-    "method": "POST",
-    "path": "/todolists/{todolistId}/todos.json",
-    "pathParams": {
-      "todolistId": 67890
-    },
-    "requestBody": {
-      "content": "New todo"
-    },
-    "description": "SPEC §13 Idempotency Keys, §7 Gate 2. A response carrying Idempotency-Key-Honored: ?1 confirms the operation as an echo does: the next create's 503 is retried with one key.",
-    "priorCalls": [
-      {
-        "operation": "CreateTodo",
-        "method": "POST",
-        "path": "/todolists/{todolistId}/todos.json",
-        "pathParams": {
-          "todolistId": 67890
-        },
-        "requestBody": {
-          "content": "New todo"
-        },
-        "requestOptions": {
-          "headers": {
-            "Idempotency-Key": "\"k-1\""
-          }
-        }
-      }
-    ],
-    "mockResponses": [
-      {
-        "status": 201,
-        "headers": {
-          "Idempotency-Key-Honored": "?1"
-        },
-        "body": {
-          "id": 111,
-          "content": "New todo item",
-          "status": "active",
-          "visible_to_clients": false,
-          "created_at": "2025-01-01T00:00:00Z",
-          "updated_at": "2025-01-01T00:00:00Z",
-          "title": "New todo item",
-          "inherits_status": true,
-          "type": "Todo",
-          "url": "https://3.basecampapi.com/999/buckets/12345/todos/111.json",
-          "app_url": "https://3.basecamp.com/999/buckets/12345/todos/111",
-          "parent": {
-            "id": 67890,
-            "title": "Todolist",
-            "type": "Todolist",
-            "url": "https://3.basecampapi.com/999/buckets/12345/todolists/67890.json",
-            "app_url": "https://3.basecamp.com/999/buckets/12345/todolists/67890"
-          },
-          "bucket": {
-            "id": 12345,
-            "name": "Project",
-            "type": "Project"
-          },
-          "creator": {
-            "id": 1,
-            "name": "Test User",
-            "created_at": "2025-01-01T00:00:00Z",
-            "updated_at": "2025-01-01T00:00:00Z"
-          },
-          "description_attachments": []
-        }
-      },
-      {
-        "status": 503
-      },
-      {
-        "status": 201,
-        "body": {
-          "id": 111,
-          "content": "New todo item",
-          "status": "active",
-          "visible_to_clients": false,
-          "created_at": "2025-01-01T00:00:00Z",
-          "updated_at": "2025-01-01T00:00:00Z",
-          "title": "New todo item",
-          "inherits_status": true,
-          "type": "Todo",
-          "url": "https://3.basecampapi.com/999/buckets/12345/todos/111.json",
-          "app_url": "https://3.basecamp.com/999/buckets/12345/todos/111",
-          "parent": {
-            "id": 67890,
-            "title": "Todolist",
-            "type": "Todolist",
-            "url": "https://3.basecampapi.com/999/buckets/12345/todolists/67890.json",
-            "app_url": "https://3.basecamp.com/999/buckets/12345/todolists/67890"
-          },
-          "bucket": {
-            "id": 12345,
-            "name": "Project",
-            "type": "Project"
-          },
-          "creator": {
-            "id": 1,
-            "name": "Test User",
-            "created_at": "2025-01-01T00:00:00Z",
-            "updated_at": "2025-01-01T00:00:00Z"
-          },
-          "description_attachments": []
-        }
-      }
-    ],
-    "assertions": [
-      {
-        "type": "requestCount",
-        "expected": 3
-      },
-      {
-        "type": "requestHeaderSame",
-        "path": "Idempotency-Key",
-        "index": 1,
-        "otherIndex": 2,
-        "expected": true
-      },
-      {
-        "type": "noError"
-      }
-    ],
-    "tags": [
-      "idempotency-key",
-      "retry"
     ]
   },
   {

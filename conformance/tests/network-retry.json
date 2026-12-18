@@ -1,17 +1,17 @@
 [
   {
     "name": "Network error on a non-idempotent POST is not retried",
-    "description": "A transport-level failure on CreateTodo (a non-idempotent POST) must surface as a network error with no re-send — no SDK re-sends a non-idempotent POST on a network blip. Exercises the transport-exception path that the 503 safety case cannot reach. Runs and passes in all six runners.",
+    "description": "A transport-level failure on CreateTodo (a non-idempotent POST) must surface as a network error with no re-send — no SDK re-sends a non-idempotent POST on a network blip. Exercises the transport-exception path that the 503 safety case cannot reach. Runs and passes in all six runners. The one other request is §13's probe (Idempotency Keys): a fresh client doesn't know whether the origin honours keys, so after a create's ambiguous failure it sends one GetMyProfile; its 2xx carries no Idempotency-Key-Honored, so nothing is resent.",
     "operation": "CreateTodo",
     "method": "POST",
     "path": "/todolists/{todolistId}/todos.json",
     "pathParams": {"todolistId": 67890},
     "requestBody": {"content": "New todo"},
     "mockResponses": [
-      {"networkError": true}
+      {"networkError": true}, {"status": 200, "body": {"id": 1, "name": "Test User", "created_at": "2025-01-01T00:00:00Z", "updated_at": "2025-01-01T00:00:00Z"}}
     ],
     "assertions": [
-      {"type": "requestCount", "expected": 1},
+      {"type": "requestCount", "expected": 2}, {"type": "requestPath", "expected": "/my/profile.json", "index": 1},
       {"type": "errorType", "expected": "network"}
     ],
     "tags": ["network", "no-retry", "post"]

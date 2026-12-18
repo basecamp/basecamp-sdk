@@ -1043,7 +1043,7 @@ Retry eligibility is determined by three sequential gates. All three must pass f
 
 **Gate 2 — Idempotency override (POST only):**
 
-If `behavior-model.json` marks an operation with `idempotent: true`, the POST becomes retryable. So does a POST whose operation the server has confirmed honours `Idempotency-Key` for this client, when the call starts (§13 "Idempotency Keys"): every attempt carries the call's one key. The `retry` block present on non-idempotent POSTs is **inert metadata** until then — it describes what retry parameters apply once the operation is retryable, but does not activate retry. The `idempotent` flag and that confirmation are the only gates for POST retry eligibility.
+If `behavior-model.json` marks an operation with `idempotent: true`, the POST becomes retryable. So does a POST that carries an `Idempotency-Key` while its client's API origin is known to honour keys, read at each retry decision (§13 "Idempotency Keys"): every attempt carries the call's one key. The `retry` block present on non-idempotent POSTs is **inert metadata** until then — it describes what retry parameters apply once the operation is retryable, but does not activate retry. The `idempotent` flag and that per-origin support are the only gates for POST retry eligibility.
 
 **Gate 3 — Error retryability:**
 
@@ -3469,8 +3469,7 @@ and a resend makes a second. `Idempotency-Key` (IETF draft-ietf-httpapi-idempote
 fixes that on a server that honours it: the client names the create before its first send,
 and the server answers a resend under that name with what the first attempt created, never
 a second one. A resend to a server that ignores the key is the duplicate the key exists to
-prevent, so the SDK never retries a create until that server has said it honours the key
-for that operation. The server adopts the key one operation at a time.
+prevent, so the SDK resends a create only to an origin that has said it honours keys.
 
 **Which requests carry a key.** Every POST of a generated operation that §7 Gate 2 does not
 already make retryable (the operation is not `idempotent`). Not an idempotent POST, any
@@ -3481,62 +3480,118 @@ case-insensitively) is sent exactly as given, on every attempt: that is how an a
 resends a create after a restart passes the key it persisted with the pending record, and
 callers have been passing such headers through per-call options all along (the
 `request_options.json` case sends a bare `key-4` and must still see `key-4` on the wire).
-The SDK neither quotes nor unquotes it, so a server reads a caller's key in whichever form
-the caller chose, and confirmation (below) compares the echo with the value sent. The SDK
-refuses, with `usage` before sending on any request, only a value no header can carry as a
-key: an empty one, one over 257 characters (255 between a pair of quotes), or one holding
-any character outside `0x20`–`0x7E` (a control character, DEL, or anything non-ASCII). A
-server honouring keys takes a bare token as the key it names and a structured-field string
-as the key between its quotes. Without one, the SDK mints a
-key: a lowercase random (version 4) UUID as a structured-field string, the UUID between
-double quotes (`"0f1e6a3c-…"`), as the draft defines the field. It is minted once per call,
-before the first attempt and outside the retry (§7) and 401 replay (§4) loops, so every
-attempt of that call carries the same value. Each call has its own key; a composite (§18)
-forwards a caller's key to its constituent calls as it forwards any caller header, and each
-constituent POST otherwise mints its own. Under an app executor the key is in
-`ExecutorRequest.headers` like any header.
+The SDK neither quotes nor unquotes it. It refuses, with `usage` before sending on any
+request, only a value no header can carry as a key: an empty one, one over 257 characters
+(255 between a pair of quotes), or one holding any character outside `0x20`–`0x7E`.
 
-**Confirmation.** A server that honours the key for an operation says so on its response
-to a keyed request, whatever the status, in either of two ways: it echoes the request's
-`Idempotency-Key` value verbatim, or it sends `Idempotency-Key-Honored: ?1`. Each client
-keeps the set of operations a response confirmed (its account clients share it): such a
-response adds its request's operation. An `Idempotency-Key` with any other value, any other
-`Idempotency-Key-Honored` value, or neither header confirms nothing and removes nothing. As
-with read-your-writes capture, only a response on the API origin counts: one from another
-origin confirms nothing. The
-set lives in memory for the client's lifetime, and is never persisted or shared between
-clients: a server rolled back past its key handling is seen by the next client, not this
-one.
+Without one, the SDK mints a key at the call's first send: a lowercase version 7 UUID (RFC
+9562), whose first 48 bits are the Unix time in milliseconds it was minted, as a
+structured-field string, between double quotes (`"0190f3c2-7b1e-7…"`). It is minted once per
+call, immediately before the first attempt and outside the retry (§7) and 401 replay (§4)
+loops, so every attempt of that call carries the same value. A UUIDv7 carries its own age,
+and that is what makes a resend safe for good: a server refuses a key older than its window
+without running it, so a key it has forgotten can never create again. An app that queues a
+write and sends it later (an outbox) mints its own UUIDv7 at the write's first send,
+persists it with the pending record, and passes it as the caller header on every send. Any
+other caller key is honoured for the window and then forgotten. Each call has its own key; a
+composite (§18) forwards a caller's key to its constituent calls as it forwards any caller
+header, and each constituent POST otherwise mints its own. Under an app executor the key is
+in `ExecutorRequest.headers` like any header.
+
+The window is the server's configuration, not the SDK's: the SDK holds no number for it and
+reads none. It learns the window's end only from the server's refusal (below).
+
+**Support, per origin.** Each client (its account clients share it) knows one of three
+things about its API origin: unknown (where it starts), honoured, or not honoured. A
+response on the API origin carrying `Idempotency-Key-Honored: ?1`, to any request, whatever
+the status, makes it honoured. A 2xx on the API origin without that header makes it not
+honoured: a server rolled back past its key handling stops advertising, and the client
+stops resending on its next 2xx. Nothing else changes it: not an echoed key, not a response
+from another origin, not an error status without the header. It lives in memory for the
+client's lifetime and is never persisted or shared between clients.
 
 **Retry.** §7 Gate 2 reads: a POST is retry-eligible when its operation is `idempotent`, or
-when its operation is confirmed when the call starts. Eligibility is decided once per call,
-when the SDK builds the request, so a response confirming the operation mid-call never
-turns that call's own retries on. A confirmed create then retries as any eligible operation
-does, under the `retry` block `behavior-model.json` declares for it (until now inert
-metadata, §7): its `retry_on` statuses, its `max` and backoff, and network errors where the
-SDK retries those. The same key goes out on every attempt. One status joins `retry_on` for
-such a call: a 409 that itself confirms the key (above) is the server saying the first
-attempt is still running, which a resend after a lost response meets, so it is retried
-like a 503, its `Retry-After` honoured. Any other 409, and a 422 (the key was used for a
-different request), stay final. Under an
-app executor, `ExecutorRequest.idempotent` is true for a confirmed create and `retryPolicy`
-carries that block, so an executor that resends may; it must resend the same key.
+when it carries a key and the origin is honoured. That is read at each retry decision, not
+once per call. Such a create retries under the `retry` block `behavior-model.json` declares
+for it (until now inert metadata, §7): its `retry_on` statuses, its `max` and backoff, and
+network errors where the SDK retries those, with the same key on every attempt. One answer
+joins `retry_on` for a keyed POST: a 409 whose error body (§6) has `code`
+`idempotency_in_progress` is the first attempt still running, and is retried like a 503,
+its `Retry-After` honoured. Any other 409 stays final, as does a 422 with `code`
+`idempotency_key_reused` (the key was sent with a different request), which maps as any 422.
+Under an app executor, `ExecutorRequest.idempotent` is true for a keyed POST when the
+request is built while the origin is honoured, and `retryPolicy` carries that block; an
+executor that resends must resend the same key.
 
-**Inert until a server opts in.** A server that does not know the header ignores it, so the
-only change on the wire against today's servers is the header itself on those POSTs; no
-create is ever retried until a response confirms its operation.
+**Probe on ambiguity.** A keyed POST that fails ambiguously, with no answer the server
+committed to (a network error once the request may have been sent, or a 500, 502 or 504),
+while the origin is unknown, sends one probe: a `GetMyProfile` call on the same account,
+through the same stack, carrying no `Fresh-After` and capturing nothing but support. Only
+its headers count; its body, its status and any failure are discarded. If the probe left
+the origin honoured, the create continues as retry-eligible, under the same key, counting
+the failed attempt; otherwise the create's own failure surfaces, unchanged. A client probes
+at most once per call, never while the origin is known, never under an app executor (whose
+retries are its own), and never for a 429, a 503 or any status the server answered on
+purpose.
 
-**Conformance.** `conformance/tests/idempotency_key.json`: an unconfirmed create sent once,
-with a key; a confirmed create retried on a 503, on a network error and on a confirming
-409, with one key on every attempt and a new key per call; a plain 409 final; a caller's key
-sent as given on every attempt, a bare one unquoted, and one no header can carry refused; confirmation per
-operation, by an exact echo or `Idempotency-Key-Honored: ?1` and by nothing else; no key on
-an idempotent POST or a PUT.
+**Refusals.** A server that honours keys may refuse one without running the request. The
+SDK reads the error body's `code`:
 
-| SDK | Retry of a confirmed create |
-|-----|-----------------------------|
+| Status, `code` | Meaning | The SDK |
+|----------------|---------|---------|
+| 409 `idempotency_in_progress` | the first attempt is still running | retries (above) |
+| 409 `idempotency_outcome_unknown` | an earlier attempt failed after it may have committed | fails with the outcome-unknown error |
+| 409 `idempotency_unreplayable` | an earlier attempt succeeded, and its answer can't be replayed | fails with the outcome-unknown error |
+| 410 `idempotency_key_expired` | the key is older than the server's window, or predates its key handling | fails with the outcome-unknown error |
+| 400 `idempotency_unsupported` | this operation does not take a key | resends once without the key, if the SDK minted it; a caller's key fails as any 400 |
+
+The keyless resend is a new request, not a retry: it is never retried itself. Under an app
+executor the SDK hands the executor that second request.
+
+**The outcome-unknown error.** It says the create may or may not have happened, and names
+the key, so that a person, an agent or an outbox can check, or resend under the same key.
+It is never retryable, carries `idempotencyKey` (the value the request sent) and the HTTP
+status, and exits 7 where an SDK's errors carry an exit code. It is raised only for the
+refusals above, which no server sent before it honoured keys.
+
+| SDK | Outcome-unknown error | `idempotencyKey` on other errors |
+|-----|-----------------------|----------------------------------|
+| Go | `*basecamp.Error` with `Code` `outcome_unknown` (`basecamp.CodeOutcomeUnknown`; not a §6 status mapping) | `Error.IdempotencyKey` |
+| TypeScript | `OutcomeUnknownError` (`idempotencyKey`, `httpStatus`) | `BasecampError.idempotencyKey` |
+| Ruby | `Basecamp::OutcomeUnknownError` (`idempotency_key`, `http_status`) | `Basecamp::Error#idempotency_key` |
+| Python | `basecamp.OutcomeUnknownError` (`idempotency_key`, `http_status`) | `BasecampError.idempotency_key` |
+| Swift | `OutcomeUnknownError` (`idempotencyKey`, `httpStatus`), outside the closed `BasecampError` | none: a caller that needs the key passes its own |
+| Kotlin | `OutcomeUnknownException` (`idempotencyKey`, `httpStatus`), outside the sealed `BasecampException` | `BasecampException.idempotencyKey` |
+| Rust | `Error` with `ErrorCode::OutcomeUnknown` (`outcome_unknown`) | `Error::idempotency_key()` |
+
+**The key on an ambiguous failure.** Every other error a keyed POST fails with (a network
+error, a 5xx, retries exhausted) keeps its §6 type and code, and carries the key it sent as
+an added member, nil or absent on every other request. A person or agent retrying by hand
+within the window resends under it (the CLI prints it; an MCP tool returns it and takes it
+back as an argument). Swift's `BasecampError` is a closed enum whose cases cannot gain a
+member without breaking every exhaustive `switch`, so a Swift caller that needs the key
+mints and passes its own.
+
+**Inert until a server opts in.** A server that does not know the header ignores it, and
+sends no `Idempotency-Key-Honored`, so against today's servers: the header goes out on those
+POSTs, no create is ever resent, the errors are the ones they were, and a client that has
+not yet seen a 2xx sends one `GetMyProfile` after a create's ambiguous failure.
+
+**Conformance.** `conformance/tests/idempotency_key.json`: a create sent once with a key
+while support is unknown; a probe after a lost response or a 500 and none after a 503; a
+probe that advertises leading to a resend under the same key, and one that doesn't leading
+to the create's own error; an honoured origin retrying a 503, a lost response and a 409
+`idempotency_in_progress` with one key; a 2xx without the header withdrawing support; a
+plain 409 final; each outcome-unknown refusal, with its key; a refused minted key resent
+once without one, and a refused caller key not; a lost response's error carrying the key
+it sent; a caller's key sent as given on every attempt, a bare one unquoted, and one no
+header can carry refused; no key on an idempotent POST or a PUT. The UUIDv7 layout and its
+mint time are each SDK's own unit test, against an injected clock.
+
+| SDK | Retry of a keyed POST on an honoured origin |
+|-----|---------------------------------------------|
 | Go, TypeScript, Python, Swift, Kotlin, Rust | as any retry-eligible operation: declared statuses and network errors |
-| Ruby | declared statuses and network errors: a confirmed create is the one non-GET Ruby's transport retries |
+| Ruby | declared statuses and network errors: a keyed create is the one non-GET Ruby's transport retries |
 
 ---
 
@@ -4679,7 +4734,7 @@ When serializing request bodies to JSON, strip keys with null/nil values. Do not
 
 ### Idempotency Wiring
 
-The generated service method must pass its operation name to the HTTP transport layer so the retry middleware can look up the operation's idempotency flag in `behavior-model.json` for Gate 2 (§7). The same name keys the client's set of operations confirmed to honour `Idempotency-Key` (§13 "Idempotency Keys").
+The generated service method must pass its operation name to the HTTP transport layer so the retry middleware can look up the operation's idempotency flag in `behavior-model.json` for Gate 2 (§7). The same name decides which POSTs carry an `Idempotency-Key` (§13 "Idempotency Keys").
 
 ### Hand-Written Composite Methods `[manual]`
 
@@ -4759,7 +4814,7 @@ There is no server-side type or size refusal to map, and the SDK invents none. b
 
 The PUT is idempotent with that header, so §7 resends it, each time from byte zero and with the same header, which needs a source it can open again (`RequestBody`'s `open`). Ruby is the exception, as it is for its other raw bodies: it sends the PUT once and raises what it answered, carrying the upload's sgid, content type and `Content-MD5` on the error, so a caller can resend with `upload_direct_upload`, the same bytes and that header. Cancellation is the language's own and leaves the staged attachment for bc3 to delete after 30 days.
 
-**Publishing.** `CreateUpload` (`uploads.create`) makes a staged attachment an upload in a vault. It is a POST with no idempotency flag, so §7's Gate 2 never resends it on a lost answer or a 5xx (§4's one replay after a refreshed 401 still applies: bc3 refused that request before saving anything). A lost answer surfaces as the SDK's network failure (in Go, the transport's own error) and a 5xx as itself, and after either the caller doesn't know whether the upload was saved. The caller may send it again with the same `attachable_sgid`, because since basecamp/bc3#14934 (`6699d5c`) publishing the same staged attachment again never creates a second upload, even when the two requests overlap; a server from before it can save both when they do. The guarantee covers one staged attachment, not one file staged twice. What the retry's answer says about the first request:
+**Publishing.** `CreateUpload` (`uploads.create`) makes a staged attachment an upload in a vault. It is a POST with no idempotency flag, so §7's Gate 2 never resends it on a lost answer or a 5xx unless its origin honours `Idempotency-Key` (§13 "Idempotency Keys"; a client that doesn't know yet probes first) (§4's one replay after a refreshed 401 still applies: bc3 refused that request before saving anything). A lost answer surfaces as the SDK's network failure (in Go, the transport's own error) and a 5xx as itself, and after either the caller doesn't know whether the upload was saved. The caller may send it again with the same `attachable_sgid`, because since basecamp/bc3#14934 (`6699d5c`) publishing the same staged attachment again never creates a second upload, even when the two requests overlap; a server from before it can save both when they do. The guarantee covers one staged attachment, not one file staged twice. What the retry's answer says about the first request:
 
 | Retry | Code | The first request |
 |---|---|---|
@@ -4918,7 +4973,7 @@ the category slug is the filename (basename, `_` written as `-`).
 | google-documents-write | `google_documents_write.json` | §5 Cloud Files and Google Documents |
 | hill-chart-versions | `hill_chart_versions.json` | §3 Client Architecture (account path construction), §6 Error Taxonomy, §7 Retry (Gate 2: posting an update is attempted once), §10 Type Fidelity (a nullable id on an optional member) |
 | idempotency | `idempotency.json` | §7 Retry (Gate 2) |
-| idempotency-key | `idempotency_key.json` | §13 HTTP Transport (Idempotency Keys), §7 Retry (Gate 2: a create the server confirmed honours the key) |
+| idempotency-key | `idempotency_key.json` | §13 HTTP Transport (Idempotency Keys), §7 Retry (Gate 2: a keyed POST on an origin that honours keys) |
 | integer-precision | `integer-precision.json` | §10 Type Fidelity |
 | typed-values | `typed_values.json` | §10 Date/Time Fields, §10 Open Enums |
 | links | `links.json` | §24 Server-Provided Links, §9 Security (a link off the API origin, for another account or of another kind is refused before sending) |
@@ -5130,6 +5185,7 @@ manifests rather than being checked on its own.
 - "RecordingsMoveAndWait reports a filing Basecamp failed" — Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.
 - "RecordingsMoveAndWait polls nothing when Basecamp refuses the move" — Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.
 - "RecordingsCopyAndWait never resends a copy whose start answered 503" — Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.
+- "A lost response's error carries the key it sent" — closed enum: `BasecampError.network` has no member for the key, and adding one breaks every exhaustive switch (SPEC section 13, Idempotency Keys); a Swift caller passes its own key.
 
 **Rust** (`conformance/runner/rust/src/main.rs` `RUST_SKIPS`) — the `link-header` fixture above runs; only its `requestCount` assertion is suppressed:
 - "RecordingsCopyAndWait starts the copy once and polls GetFiling until it completes" — Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet.
@@ -7980,7 +8036,7 @@ what `make doc-constants-check` asserts — not a case-by-case index.
 | `idempotency.json` | PUT retries on 503 | §7 (Gate 1) |
 | `idempotency.json` | DELETE retries on 503 | §7 (Gate 1) |
 | `idempotency.json` | POST does NOT retry | §7 (Gate 2) |
-| `idempotency_key.json` | An unconfirmed create carries a key and is attempted once; a confirmed create retries with one key | §13 (Idempotency Keys), §7 (Gate 2) |
+| `idempotency_key.json` | A create carries a key and is attempted once while support is unknown; a probe after an ambiguous failure; an origin that honours keys retries a create with one key; the refusals and the outcome-unknown error | §13 (Idempotency Keys), §7 (Gate 2) |
 | `read_your_writes.json` | A write's Fresh-After token rides on the next read; a stale read is never stored; require fails a read not confirmed fresh | §13 (Read-Your-Writes Tokens), §17 |
 | `retry.json` | GET retries on 503 | §7 |
 | `retry.json` | GET retries on 429 with Retry-After | §7 |

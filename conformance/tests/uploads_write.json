@@ -1216,7 +1216,7 @@
   },
   {
     "name": "create-upload is attempted once when the answer is lost",
-    "description": "The connection drops before the answer arrives, so the upload may or may not have been saved. The SDK surfaces that as a network error and sends nothing more; whether to retry with the same attachable_sgid is the caller's decision. The 201 queued behind it must go unread.",
+    "description": "The connection drops before the answer arrives, so the upload may or may not have been saved. The SDK surfaces that as a network error and sends nothing more; whether to retry with the same attachable_sgid is the caller's decision. The 201 queued behind it must go unread. The one other request is §13's probe (Idempotency Keys): a fresh client doesn't know whether the origin honours keys, so after a create's ambiguous failure it sends one GetMyProfile; its 2xx carries no Idempotency-Key-Honored, so nothing is resent.",
     "operation": "CreateUpload",
     "method": "POST",
     "path": "/vaults/{vaultId}/uploads.json",
@@ -1235,7 +1235,7 @@
     "mockResponses": [
       {
         "networkError": true
-      },
+      }, {"status": 200, "body": {"id": 1, "name": "Test User", "created_at": "2025-01-01T00:00:00Z", "updated_at": "2025-01-01T00:00:00Z"}},
       {
         "status": 201,
         "headers": {
@@ -1249,8 +1249,8 @@
     "assertions": [
       {
         "type": "requestCount",
-        "expected": 1
-      },
+        "expected": 2
+      }, {"type": "requestPath", "expected": "/my/profile.json", "index": 1},
       {
         "type": "errorType",
         "expected": "network"

@@ -251,6 +251,8 @@ runners:
         reason: "Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet."
       - case: "RecordingsCopyAndWait never resends a copy whose start answered 503"
         reason: "Go-first composite (SPEC Appendix F, Filing Waits); not ported to this SDK yet."
+      - case: "A lost response's error carries the key it sent"
+        reason: "closed enum: `BasecampError.network` has no member for the key, and adding one breaks every exhaustive switch (SPEC section 13, Idempotency Keys); a Swift caller passes its own key."
 
   # Rust's `RUST_SKIPS` holds only the Go-first filing waits. Its runner drives the SDK through a scripted
   # `HttpClient` rather than a socket, so the two origin-normalization cases Go
