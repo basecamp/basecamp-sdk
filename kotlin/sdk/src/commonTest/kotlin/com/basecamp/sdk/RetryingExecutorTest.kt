@@ -192,6 +192,7 @@ class RetryingExecutorTest {
             HttpRequestTimeoutException("https://3.basecampapi.com/1/projects/1.json", 1000),
             BasecampException.Network(cause = HttpRequestTimeoutException("https://3.basecampapi.com", 1000)),
             CancellationException("cancelled"),
+            BasecampException.Network(cause = CancellationException("cancelled")),
         )
         for (e in thrown) {
             val inner = Recording { _, _ -> throw e }

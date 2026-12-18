@@ -98,7 +98,8 @@ internal open class RetryingExecutor(
             } catch (e: ExecutorException) {
                 throw e
             } catch (e: Exception) {
-                if (attempt >= maxAttempts || !isRetryable(e)) throw e
+                // A cancellation stays one when an executor wraps it, as Swift's check does.
+                if (attempt >= maxAttempts || e.cause is CancellationException || !isRetryable(e)) throw e
                 BasecampHttpClient.calculateBackoffDelay(policy.baseDelayMs, attempt, policy.backoff)
             }
             delay(delayMs)
