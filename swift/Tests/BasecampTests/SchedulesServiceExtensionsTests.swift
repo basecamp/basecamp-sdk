@@ -109,6 +109,26 @@ private func fullScheduleEntryJSON(id: Int = 1069479523) -> [String: Any] {
 /// cleared. An explicit `[]`, `""` or `false` is an address, and is sent.
 final class SchedulesServiceExtensionsTests: XCTestCase {
 
+    // MARK: - isolation (SE-0420)
+
+    /// The closure runs on the caller's actor, so a `@MainActor` caller's
+    /// closure runs on the main thread. Without `isolation: #isolation` it
+    /// ran on the cooperative pool in a Swift 5 client, and a Swift 6 client
+    /// couldn't capture main-actor state in it at all.
+    @MainActor
+    func testEdit_closureRunsOnTheCallersActor() async throws {
+        let log = ScheduleEntryRequestLog()
+        let account = try makeSchedulesClient(log: log)
+        var ranOnMainThread = false
+
+        _ = try await account.schedules.editEntry(entryId: 1069479523) { fields in
+            ranOnMainThread = Thread.isMainThread
+            fields.summary = "x"
+        }
+
+        XCTAssertTrue(ranOnMainThread)
+    }
+
     private func makeSchedulesClient(
         log: ScheduleEntryRequestLog,
         body: [String: Any]? = nil,
@@ -330,7 +350,8 @@ final class SchedulesServiceExtensionsTests: XCTestCase {
     }
 
     /// `notify` is a directive: alone it makes no PUT, and beside a stored
-    /// field it rides along.
+    /// field it rides along only when true. BC3 checks the key's presence, so
+    /// a sent `false` would recompute a draft's subscribers like `true`.
     func testEditEntry_notifyRidesAlongOnlyWithAStoredField() async throws {
         for notify in [true, false] {
             let log = ScheduleEntryRequestLog()
@@ -343,9 +364,24 @@ final class SchedulesServiceExtensionsTests: XCTestCase {
                 fields.summary = "Team Sync"
                 fields.notify = notify
             }
-            XCTAssertEqual(
-                try XCTUnwrap(log.putBody) as NSDictionary,
-                ["summary": "Team Sync", "notify": notify] as NSDictionary)
+            let expected: NSDictionary =
+                notify ? ["summary": "Team Sync", "notify": true] : ["summary": "Team Sync"]
+            XCTAssertEqual(try XCTUnwrap(log.putBody) as NSDictionary, expected, "notify \(notify)")
+        }
+    }
+
+    /// `updateEntry` sends `notify` only when true, like `editEntry`.
+    func testUpdateEntry_sendsNotifyOnlyWhenTrue() async throws {
+        for notify in [true, false] {
+            let log = ScheduleEntryRequestLog()
+            let account = try makeSchedulesClient(log: log)
+
+            _ = try await account.schedules.updateEntry(
+                entryId: 1069479523, req: .init(notify: notify, summary: "Revised"))
+
+            let expected: NSDictionary =
+                notify ? ["summary": "Revised", "notify": true] : ["summary": "Revised"]
+            XCTAssertEqual(try XCTUnwrap(log.putBody) as NSDictionary, expected, "notify \(notify)")
         }
     }
 

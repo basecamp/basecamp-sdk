@@ -59,7 +59,9 @@ pub struct UpdateScheduleEntryRequest {
     pub url: Option<String>,
     /// Whether the entry is highlighted; `Some(false)` removes the highlight.
     pub highlighted: Option<bool>,
-    /// Whether to notify participants. A directive, not entry state.
+    /// Whether to notify participants. A directive, not entry state: sent only when
+    /// `Some(true)`, since Basecamp acts on the key's presence and a sent `false` would
+    /// do what `true` does.
     pub notify: Option<bool>,
 }
 
@@ -295,7 +297,7 @@ impl UpdateScheduleEntryRequest {
             participant_ids: self.participant_ids.as_deref(),
             url: self.url.as_deref(),
             highlighted: self.highlighted,
-            notify: self.notify,
+            notify: (self.notify == Some(true)).then_some(true),
         }
     }
 }

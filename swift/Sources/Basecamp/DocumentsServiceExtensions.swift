@@ -74,8 +74,14 @@ extension DocumentsService {
     ///     $0.content = "" // clears the body
     /// }
     /// ```
+    ///
+    /// The closure runs on the caller's actor: `isolation` defaults to
+    /// `#isolation`, so a `@MainActor` caller's closure runs on the main actor
+    /// and may touch its state, in Swift 5 and Swift 6 language modes alike.
     public func edit(
-        documentId: Int, requestOptions: RequestOptions = .init(), _ mutate: (inout DocumentFields) throws -> Void
+        documentId: Int, requestOptions: RequestOptions = .init(),
+        isolation: isolated (any Actor)? = #isolation,
+        _ mutate: (inout DocumentFields) throws -> Void
     ) async throws -> Document {
         let document = try await get(documentId: documentId, requestOptions: try requestOptions.forMergeRead())
         var fields = DocumentFields(from: document)

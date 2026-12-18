@@ -118,9 +118,6 @@ private fun decodeFailureMessage(e: SerializationException): String =
  * added here must be rostered in `spec/zero-skip-roster.yml`.
  */
 private val KOTLIN_SKIPS: Map<String, String> = mapOf(
-    "edit-in-place: an id list the callback changes in place is sent" to
-        "TodoFields seeds read-only lists, so there is no in-place change to drive; " +
-        "a changed list is always an assignment",
     "RecordingsSummarize refuses a wrong-typed parent id, which is not a person's flexible one" to
         "kotlinx.serialization reads a quoted number into any numeric primitive, so a plain int64 " +
         "cannot be made strict without a generator-emitted serializer",
@@ -2003,6 +2000,19 @@ private suspend fun dispatchOperation(tc: TestCase, account: AccountClient): Dis
                 rb?.get("starts_on")?.jsonPrimitive?.content?.let { startsOn = it }
                 rb?.get("notify")?.jsonPrimitive?.booleanOrNull?.let { notify = it }
                 rb?.get("repetition_schedule_attributes")?.jsonObject?.let { repetitionScheduleAttributes = it }
+            }
+            DispatchResult(resultJson = Json.encodeToJsonElement(Todo.serializer(), todo))
+        }
+
+        // Synthetic scenario key: the block changes the seeded assignee list in
+        // place, through a cast, appending each fixture id, and never assigns
+        // it. edit finds the change against a copy of the seed.
+        "EditTodoInPlace" -> {
+            val todoId = tc.pathParams.longParam("todoId")
+            val appended = tc.requestBody?.get("assignee_ids")?.jsonArray?.map { it.jsonPrimitive.long }.orEmpty()
+            val todo = account.todos.edit(todoId, requestOptionsOf(tc)) {
+                @Suppress("UNCHECKED_CAST")
+                (assigneeIds as MutableList<Long>).addAll(appended)
             }
             DispatchResult(resultJson = Json.encodeToJsonElement(Todo.serializer(), todo))
         }

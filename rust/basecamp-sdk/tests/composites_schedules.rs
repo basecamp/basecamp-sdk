@@ -327,14 +327,15 @@ async fn update_sends_exactly_the_fields_set() {
             },
             json!({"ends_at": "2026-06-05T09:00:00Z"}),
         ),
-        // An entry's notify goes out as set, `false` included, as it always has; the
-        // to-do's is sent only when true.
+        // notify is sent only when true, as the to-do's is: Basecamp acts on the key's
+        // presence, so a sent `false` would recompute a drafted entry's subscribers.
         (
             UpdateScheduleEntryRequest {
+                summary: Some("Revised".to_string()),
                 notify: Some(false),
                 ..Default::default()
             },
-            json!({"notify": false}),
+            json!({"summary": "Revised"}),
         ),
         (UpdateScheduleEntryRequest::default(), json!({})),
     ] {

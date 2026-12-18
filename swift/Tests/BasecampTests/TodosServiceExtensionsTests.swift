@@ -103,7 +103,53 @@ func fullTodoJSON(id: Int = 42) -> [String: Any] {
     ]
 }
 
+/// An actor that edits a todo and touches its own state inside the closure.
+/// That compiles only because the closure is isolated to the caller.
+private actor TodoEditingActor {
+    private(set) var contentSeen: String?
+
+    func edit(_ account: AccountClient) async throws {
+        _ = try await account.todos.edit(todoId: 42) { fields in
+            self.contentSeen = fields.content
+            fields.content = "x"
+        }
+    }
+}
+
 final class TodosServiceExtensionsTests: XCTestCase {
+
+    // MARK: - isolation (SE-0420)
+
+    /// The closure runs on the caller's actor, so a `@MainActor` caller's
+    /// closure runs on the main thread. Without `isolation: #isolation` it
+    /// ran on the cooperative pool in a Swift 5 client, and a Swift 6 client
+    /// couldn't capture main-actor state in it at all.
+    @MainActor
+    func testEdit_closureRunsOnTheCallersActor() async throws {
+        let log = RequestLog()
+        let account = try makeTodosClient(log: log)
+        var ranOnMainThread = false
+
+        _ = try await account.todos.edit(todoId: 42) { fields in
+            ranOnMainThread = Thread.isMainThread
+            fields.content = "x"
+        }
+
+        XCTAssertTrue(ranOnMainThread)
+    }
+
+    /// The same for any actor: the closure mutates the calling actor's state
+    /// synchronously.
+    func testEdit_closureRunsOnACallingActor() async throws {
+        let log = RequestLog()
+        let account = try makeTodosClient(log: log)
+        let caller = TodoEditingActor()
+
+        try await caller.edit(account)
+
+        let seen = await caller.contentSeen
+        XCTAssertEqual(seen, "Buy milk")
+    }
 
     private func makeTodosClient(
         log: RequestLog,

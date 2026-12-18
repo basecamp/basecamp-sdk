@@ -20,6 +20,9 @@ import com.basecamp.sdk.generated.services.ReplaceScheduleEntryPartialBody
  *
  * Seeding does not record anything: a Kotlin property initializer assigns
  * the backing field directly rather than going through the custom setter.
+ * A [participantIds] list changed in place, through a cast to `MutableList`
+ * or from Java, is sent too: it is compared with a copy of its seed taken
+ * before the block.
  */
 class ScheduleEntryFields internal constructor(
     summary: String,
@@ -33,6 +36,9 @@ class ScheduleEntryFields internal constructor(
 ) {
     /** The keys the block assigned, in their wire spelling. */
     private val addressedKeys: MutableSet<String> = mutableSetOf()
+
+    /** A copy of the seeded participants, so a change made in place is found. */
+    private val seedParticipantIdsCopy: List<Long>? = seedParticipantIds?.toList()
 
     /** Plain-text summary. Assign `""` to clear — the entry then reads back as "Untitled". */
     var summary: String = summary
@@ -77,7 +83,7 @@ class ScheduleEntryFields internal constructor(
      * The entry's participants, seeded from the read's `participants`.
      * Assign `emptyList()` to remove everyone.
      */
-    var participantIds: List<Long>? = seedParticipantIds
+    var participantIds: List<Long>? = seedParticipantIds?.toMutableList()
         set(value) {
             addressedKeys.add(PARTICIPANT_IDS)
             field = value
@@ -99,14 +105,12 @@ class ScheduleEntryFields internal constructor(
 
     /**
      * Whether to notify participants. A directive rather than state, so
-     * nothing in the read seeds it and it starts null. It rides along with a
-     * field the block assigned: a block that sets only this sends nothing.
+     * nothing in the read seeds it and it starts null. It is sent only when
+     * `true`, and only beside a field the block assigned: a block that sets
+     * only this sends nothing. Basecamp acts on the key's presence, not its
+     * value, so `false` or null is never sent.
      */
     var notify: Boolean? = null
-        set(value) {
-            addressedKeys.add(NOTIFY)
-            field = value
-        }
 
     /** Whether the block assigned [key]. */
     private fun isAddressed(key: String): Boolean = key in addressedKeys
@@ -116,6 +120,7 @@ class ScheduleEntryFields internal constructor(
      * stays off the wire. A null assigned to a list or string is sent as its
      * empty value, which is what clearing it means; a null assigned to a
      * boolean has no such spelling and is refused rather than dropped.
+     * [notify] is a directive, not a field: sent only when `true`.
      */
     internal fun assignedBody(): ReplaceScheduleEntryPartialBody = ReplaceScheduleEntryPartialBody(
         summary = summary.takeIf { isAddressed(SUMMARY) },
@@ -123,10 +128,14 @@ class ScheduleEntryFields internal constructor(
         endsAt = endsAt.takeIf { isAddressed(ENDS_AT) },
         description = description.takeIf { isAddressed(DESCRIPTION) },
         allDay = allDay.takeIf { isAddressed(ALL_DAY) },
-        participantIds = if (isAddressed(PARTICIPANT_IDS)) participantIds ?: emptyList() else null,
+        participantIds = if (isAddressed(PARTICIPANT_IDS) || participantIds != seedParticipantIdsCopy) {
+            participantIds ?: emptyList()
+        } else {
+            null
+        },
         url = if (isAddressed(URL)) url ?: "" else null,
         highlighted = if (isAddressed(HIGHLIGHTED)) highlighted ?: throw nullBoolean(HIGHLIGHTED) else null,
-        notify = if (isAddressed(NOTIFY)) notify ?: throw nullBoolean(NOTIFY) else null,
+        notify = if (notify == true) true else null,
     )
 
     private fun nullBoolean(key: String) = BasecampException.Usage(
@@ -144,7 +153,6 @@ class ScheduleEntryFields internal constructor(
         const val PARTICIPANT_IDS = "participant_ids"
         const val URL = "url"
         const val HIGHLIGHTED = "highlighted"
-        const val NOTIFY = "notify"
     }
 }
 
@@ -183,8 +191,9 @@ class SchedulesService(client: AccountClient) :
     /**
      * Sets the given fields on a schedule entry in one PUT. A null argument is
      * not sent, so Basecamp keeps that field; an explicit `""`, `emptyList()`
-     * or `false` is sent and clears it. [notify] is sent when set, `true` or
-     * `false`.
+     * or `false` is sent and clears it. [notify] is sent only when `true`:
+     * Basecamp acts on the key's presence, so a sent `false` would do what
+     * `true` does.
      *
      * It reads the entry first (revalidating, as [editEntry] does), only to
      * refuse a recurring entry, or a read answering for another entry, before
@@ -201,7 +210,7 @@ class SchedulesService(client: AccountClient) :
      * @param participantIds Replaces participants (null = keep current, `emptyList()` clears)
      * @param url New join link (null = keep current, `""` clears)
      * @param highlighted New highlight (null = keep current, `false` removes)
-     * @param notify Notify participants (null = not sent)
+     * @param notify Notify participants: sent only when `true` (`false` and null are not sent)
      */
     suspend fun updateEntry(
         entryId: Long,
@@ -229,7 +238,7 @@ class SchedulesService(client: AccountClient) :
                 participantIds = participantIds,
                 url = url,
                 highlighted = highlighted,
-                notify = notify,
+                notify = if (notify == true) true else null,
             ),
             requestOptions = requestOptions,
         )
