@@ -679,6 +679,11 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
   // parameters after a second `?`, which would fold them into the literal's
   // value. Registered first, so every later middleware, hook and the wire see
   // the joined URL, for the services and the raw client alike.
+  // The require freshness mode (SPEC §13 "Freshness mode") judges the answer
+  // the caller gets. Registered first, so its onResponse runs last: after the
+  // store resolved a 304 into the stored 200, and after the lifecycle
+  // finalized the attempt, which a throw here would otherwise skip.
+  client.use(freshnessMiddleware);
   client.use(literalQueryMiddleware);
   client.use(executor
     ? createDescribeMiddleware(userAgent, baseUrl)
@@ -688,11 +693,6 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
   // (every call is optional-chained), but registering it unconditionally keeps
   // the finalize path identical whether or not anyone is listening.
   client.use(createLifecycleMiddleware(lifecycle));
-
-  // The require freshness mode (SPEC §13 "Freshness mode") judges the answer
-  // the caller gets: registered before the store, so its onResponse runs
-  // after the store resolved a 304 into the stored 200.
-  client.use(freshnessMiddleware);
 
   if (etagStore) {
     client.use(etagStore.middleware);

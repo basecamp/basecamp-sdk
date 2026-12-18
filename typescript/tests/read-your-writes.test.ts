@@ -310,3 +310,24 @@ async function waitFor(condition: () => boolean): Promise<void> {
   for (let i = 0; i < 100 && !condition(); i++) await new Promise((resolve) => setImmediate(resolve));
   expect(condition()).toBe(true);
 }
+
+describe("require and the request hooks", () => {
+  it("a read that fails not confirmed still ends its request, on the SDK's stack and under an executor", async () => {
+    for (const viaExecutor of [false, true]) {
+      const starts: number[] = [];
+      const ends: number[] = [];
+      const hooks = {
+        onRequestStart: () => void starts.push(1),
+        onRequestEnd: (_info: unknown, result: { statusCode: number }) => void ends.push(result.statusCode),
+      };
+      const answer = () => Response.json(PROJECT);
+      const client = viaExecutor
+        ? createBasecampClient({ accountId: "999", baseUrl: BASE, hooks, executor: async () => answer() })
+        : createBasecampClient({ accountId: "999", accessToken: "tok", baseUrl: BASE, hooks, fetch: async () => answer() });
+      const error = await client.projects.get(1, { values: { [FRESHNESS_MODE]: "require" } }).catch((e: unknown) => e);
+      expect(error, String(viaExecutor)).toBeInstanceOf(NotConfirmedError);
+      expect(starts, String(viaExecutor)).toHaveLength(1);
+      expect(ends, String(viaExecutor)).toEqual([200]);
+    }
+  });
+});
