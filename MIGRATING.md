@@ -83,7 +83,23 @@ changes nothing; set it back. The send directives stay plain fields:
 `TodoFields.Notify`, `TodoFields.RepetitionScheduleAttributes` and
 `TodolistFields.TrackTodolist`.
 
-<!-- RUST-MIGRATION -->
+Rust: `TodoFields`, `TodolistFields`, `DocumentFields` and the rest of
+`ScheduleEntryFields`, each field behind a getter and a `set_<field>`.
+
+| Before | After |
+|--------|-------|
+| `f.content = "x".into()` | `f.set_content("x")` |
+| `&f.content` | `f.content()` |
+| `f.assignee_ids.push(7)` | `let mut ids = f.assignee_ids().to_vec(); ids.push(7); f.set_assignee_ids(ids)` |
+| `f.due_on = None` | `f.set_due_on(None)` (sent as `""`) |
+
+The same holds for `description`, `completion_subscriber_ids` and `starts_on`
+on a to-do, `name` and `description` on a list, `title` and `content` on a
+document, and `summary`, `description`, `all_day`, `starts_at` and `ends_at` on
+a schedule entry. The directives stay public fields: `TodoFields::notify`,
+`TodoFields::repetition_schedule_attributes` and
+`TodolistFields::track_todolist`. A schedule entry's `set_notify(false)` is no
+longer sent, and `set_notify(true)` goes out only beside a field.
 
 What else changes in Go's and Rust's `edit`:
 
