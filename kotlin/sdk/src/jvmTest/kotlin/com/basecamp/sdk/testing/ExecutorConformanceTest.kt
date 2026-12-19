@@ -1144,6 +1144,30 @@ class ExecutorConformanceTest {
     }
 
     @Test
+    fun anExecutorThatRefusesARequestWhileAnotherIsInFlightPassesLate304() {
+        // One connection that will not queue: B is refused while A is held, as a
+        // connection pool's acquisition timeout would, and stores no version 2.
+        val refused = java.util.concurrent.atomic.AtomicInteger()
+        val report = run { baseUrl ->
+            val inner = default(baseUrl)
+            val busy = java.util.concurrent.atomic.AtomicBoolean()
+            com.basecamp.sdk.TaggingStore(send = { request ->
+                if (!busy.compareAndSet(false, true)) {
+                    refused.incrementAndGet()
+                    throw java.io.IOException("no connection available")
+                }
+                try { inner.execute(request) } finally { busy.set(false) }
+            })
+        }
+        assertTrue(passed(report, "late-304"), report.toString())
+        assertTrue(refused.get() > 0, "B was never refused")
+        assertEquals(
+            "outside a walk, read B's version 2 was not stored; not checked; does not stage (not PageWalkStaging)",
+            detail(report, "late-304"),
+        )
+    }
+
+    @Test
     fun theDefaultExecutorPassesLate304ByStoringNothing() {
         val report = run { baseUrl -> default(baseUrl) }
         assertTrue(passed(report, "late-304"), report.toString())

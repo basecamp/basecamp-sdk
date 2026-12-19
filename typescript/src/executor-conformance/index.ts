@@ -1183,10 +1183,10 @@ const CASES: Record<ExecutorConformanceCaseName, CaseFn> = {
             headers: { "Cache-Control": "no-cache" },
             values: { [CACHE_POLICY]: "network-only", ...(walkId ? { [PAGE_WALK]: pageWalk(walkId, 1) } : {}) },
           }),
-        ).then(
-          async (response) => ({ status: response.status, body: await response.text() }),
-          (error: unknown) => ({ status: 0, body: describe(error) }),
-        );
+        )
+          .then(async (response) => ({ status: response.status, body: await response.text() }))
+          // catch, not then's second argument: a body that fails to read is A's outcome too.
+          .catch((error: unknown) => ({ status: 0, body: describe(error) }));
         let aEnded = false;
         void a.then(() => { aEnded = true; });
         const outcome = await within(Promise.race([arrival, a.then(() => "done" as const)]), LATE_WAIT_MS);
@@ -1197,7 +1197,9 @@ const CASES: Record<ExecutorConformanceCaseName, CaseFn> = {
         // B: version 2, under another ETag, stored while A's 304 is held.
         version = 2;
         const b = networkRead(executor, loopback, path, undefined);
-        const bDone = await within(b.then(() => true), LATE_WAIT_MS);
+        // B failing (a pool that would not give it a connection, say) stores
+        // nothing newer, which the cache-only read below sees: not a failure here.
+        const bDone = await within(b.then(() => true, () => true), LATE_WAIT_MS);
         if (bDone === undefined) {
           // B waits on A (one connection, or coalesced reads): no newer entry can land first.
           release();

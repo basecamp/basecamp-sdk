@@ -420,6 +420,22 @@ describe("runExecutorConformance", () => {
       expect(model.revalidated.count).toBe(0);
     });
 
+    it("a store that refuses a request while another is in flight passes: B failed, so nothing newer was stored", async () => {
+      // One connection that will not queue: B is refused while A is held, as a
+      // connection pool's acquisition timeout would, and stores no version 2.
+      const model = store({ late304Unconditional: true });
+      let busy = false;
+      let refused = 0;
+      const oneConnection: RequestExecutor = async (r) => {
+        if (busy) { refused++; throw new Error("no connection available"); }
+        busy = true;
+        try { return await model.executor(r); } finally { busy = false; }
+      };
+      const report = await runExecutorConformance(Object.assign(oneConnection, { beginWalk: () => {}, finishWalk: () => {} }), { only: ["late-304"] });
+      expect(report.cases.filter((c) => !c.passed)).toEqual([]);
+      expect(refused).toBeGreaterThan(0);
+    });
+
     it("the default executor passes: it stores nothing", async () => {
       expect((await runExecutorConformance(base, { only: ["late-304"] })).failed).toEqual([]);
     });

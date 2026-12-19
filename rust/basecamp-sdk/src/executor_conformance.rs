@@ -1316,7 +1316,9 @@ fn late_spawn(executor: &Arc<dyn RequestExecutor>, sent: ExecutorRequest) -> Lat
 struct LateCleanup<'a> {
     server: &'a Server,
     holding: Holding,
-    calls: Vec<LateCall>,
+    /// Every read the case spawned, registered as it is spawned, so a case that
+    /// is cancelled mid-exchange (its caller's timeout) stops them too.
+    calls: Vec<tokio::task::AbortHandle>,
 }
 
 impl Drop for LateCleanup<'_> {
@@ -1386,6 +1388,7 @@ async fn late_304_outside_a_walk(
         return vec![format!("{label}: the case URL could not be built")];
     };
     let mut a = late_spawn(executor, a);
+    cleanup.calls.push(a.abort_handle());
     let held = tokio::time::timeout(LATE_WAIT, async {
         tokio::select! {
             arrived = &mut cleanup.holding.arrived => arrived.is_ok(),
@@ -1396,7 +1399,6 @@ async fn late_304_outside_a_walk(
     server.unhold();
     match held {
         Err(_) => {
-            cleanup.calls.push(a);
             return vec![format!(
                 "{label}: read A neither reached the server nor came back within {}ms",
                 LATE_WAIT.as_millis()
@@ -1410,10 +1412,10 @@ async fn late_304_outside_a_walk(
     // B: version 2, under another ETag, stored while A's 304 is held.
     server.script(LATE_PATH, late_version(2));
     let Some(b) = late_request(server, Some("no-cache")) else {
-        cleanup.calls.push(a);
         return vec![format!("{label}: the case URL could not be built")];
     };
     let mut b = late_spawn(executor, b);
+    cleanup.calls.push(b.abort_handle());
     if tokio::time::timeout(LATE_WAIT, &mut b).await.is_err() {
         // B waits on A (one connection, or coalesced reads): no newer entry can land first.
         cleanup.holding.release();
