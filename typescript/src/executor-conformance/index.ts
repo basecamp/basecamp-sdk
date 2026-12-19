@@ -1114,8 +1114,8 @@ const CASES: Record<ExecutorConformanceCaseName, CaseFn> = {
   /**
    * A 304 that arrives after a newer response was stored refreshes only the
    * entry its own request validated (SPEC §13 "Page walks", §17 step 2): it
-   * never writes the older entry back over the newer one. Read A goes out
-   * carrying `If-None-Match` for version 1, and the server holds it; meanwhile
+   * never writes the older entry back over the newer one. Read A, network-only,
+   * goes out carrying `If-None-Match` for version 1, and the server holds it; meanwhile
    * read B stores version 2 under another ETag; then A is answered with a bare
    * 304. A cache-only read must still answer version 2. Run outside any walk,
    * and, for an executor that stages walks, with A as a begun walk's page,
@@ -1173,15 +1173,16 @@ const CASES: Record<ExecutorConformanceCaseName, CaseFn> = {
         // A: the read whose 304 arrives late.
         const arrival = new Promise<"held">((resolve) => { arrived = () => resolve("held"); });
         holdNext = true;
+        // network-only, as a walk's pages and observe's network reads go: an
+        // executor with a store still sends its validator, where a plain read
+        // of a fresh entry may be answered from the store and never reach here.
         const a = executor(
-          walkId
-            ? request(loopback, {
-                method: "GET",
-                path,
-                headers: { "Cache-Control": "no-cache" },
-                values: { [CACHE_POLICY]: "network-only", [PAGE_WALK]: pageWalk(walkId, 1) },
-              })
-            : request(loopback, { method: "GET", path }),
+          request(loopback, {
+            method: "GET",
+            path,
+            headers: { "Cache-Control": "no-cache" },
+            values: { [CACHE_POLICY]: "network-only", ...(walkId ? { [PAGE_WALK]: pageWalk(walkId, 1) } : {}) },
+          }),
         ).then(
           async (response) => ({ status: response.status, body: await response.text() }),
           (error: unknown) => ({ status: 0, body: describe(error) }),

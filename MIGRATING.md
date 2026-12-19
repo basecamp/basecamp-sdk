@@ -18,7 +18,7 @@ what wrong behaviour you get if you ignore one. This file is that half.
 The executor conformance suite in every SDK has a new case, `late-304`
 (SPEC §13 "Request Executor"), second to last, before `errors-pass-through`.
 It checks the rule v0.56.1 gave the SDK's own stores: a 304 refreshes only
-the entry its request validated. The suite holds a revalidation's 304 while
+the entry its request validated. The suite holds the 304 answering a networkOnly read's revalidation while
 another read stores a newer version under another ETag, then releases it; the
 next cache-only read must still answer the newer version. In Swift, Kotlin and
 TypeScript, an executor that implements `PageWalkStaging` is checked again
