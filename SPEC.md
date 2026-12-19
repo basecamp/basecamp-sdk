@@ -3532,7 +3532,12 @@ the origin honoured, the create continues as retry-eligible, under the same key,
 the failed attempt; otherwise the create's own failure surfaces, unchanged. A client probes
 at most once per call, never while the origin is known, never under an app executor (whose
 retries are its own), and never for a 429, a 503 or any status the server answered on
-purpose.
+purpose. It probes only when the call could still resend: the client retries at all,
+the request's body can be sent again, and the call's own time is not spent. A per-attempt
+timeout leaves it time (Go's `http.Client.Timeout`); a deadline over the whole call, the
+caller's cancellation or a failure to connect at all (the request never left) does not, and
+those surface at once. A connection that failed after the request may have been written
+(a reset, a browser's opaque `Failed to fetch`) counts as sent.
 
 **Refusals.** A server that honours keys may refuse one without running the request. The
 SDK reads the error body's `code`:
@@ -3551,7 +3556,9 @@ executor the SDK hands the executor that second request.
 **The outcome-unknown error.** It says the create may or may not have happened, and names
 the key, so that a person, an agent or an outbox can check, or resend under the same key.
 It is never retryable, carries `idempotencyKey` (the value the request sent) and the HTTP
-status, and exits 7 where an SDK's errors carry an exit code. It is raised only for the
+status, and exits 7 (`api_error`'s) where an SDK's errors carry an exit code. Where an SDK's
+errors form a class hierarchy, it is a subclass of its API error, so a handler for API errors
+still catches it; its code is `outcome_unknown`. It is raised only for the
 refusals above, which no server sent before it honoured keys.
 
 | SDK | Outcome-unknown error | `idempotencyKey` on other errors |
@@ -3566,7 +3573,9 @@ refusals above, which no server sent before it honoured keys.
 
 **The key on an ambiguous failure.** Every other error a keyed POST fails with (a network
 error, a 5xx, retries exhausted) keeps its §6 type and code, and carries the key it sent as
-an added member, nil or absent on every other request. A person or agent retrying by hand
+an added member, nil or absent on every other request. A keyed create's network error is not retryable
+(`retryable` false), since a blind resend duplicates on a server that doesn't honour keys;
+Swift's `BasecampError.network` derives `isRetryable` from its case and stays true. A person or agent retrying by hand
 within the window resends under it (the CLI prints it; an MCP tool returns it and takes it
 back as an argument). Swift's `BasecampError` is a closed enum whose cases cannot gain a
 member without breaking every exhaustive `switch`, so a Swift caller that needs the key
