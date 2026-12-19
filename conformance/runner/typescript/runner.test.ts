@@ -16,6 +16,7 @@ import {
   BasecampError,
   FRESHNESS_MODE,
   NotConfirmedError,
+  OutcomeUnknownError,
   PeopleConfirmationRequiredError,
   RecordingSummaryError,
   bookmarkLink,
@@ -2962,7 +2963,12 @@ function checkAssertions(
         if (!result.error) {
           throw new Error(`[${tc.name}] expected error code "${expected}", but got no error`);
         }
-        if (result.error instanceof BasecampError) {
+        if (result.error instanceof OutcomeUnknownError) {
+          // A BasecampError whose code stays api_error (ErrorCode is a closed
+          // union); the fixtures' outcome_unknown is its class (SPEC §13 "The
+          // outcome-unknown error").
+          expect("outcome_unknown", `[${tc.name}] expected error code "${expected}", got "outcome_unknown"`).toBe(expected);
+        } else if (result.error instanceof BasecampError) {
           expect(
             result.error.code,
             `[${tc.name}] expected error code "${expected}", got "${result.error.code}"`,
@@ -3009,6 +3015,11 @@ function checkAssertions(
           case "hint": actual = err.hint; break;
           case "confirmationPeople.0.id":
             actual = err instanceof PeopleConfirmationRequiredError ? err.people[0]?.id : undefined;
+            break;
+          case "idempotencyKey":
+            // SPEC §13: the key a keyed create sent, on the outcome-unknown
+            // error and on every other error it fails with.
+            actual = err.idempotencyKey;
             break;
           default:
             throw new Error(`[${tc.name}] unknown error field: ${fieldPath}`);
@@ -3231,9 +3242,9 @@ function shouldEnableRetry(tc: TestCase, filename: string): boolean {
     // those failures are outside the declared retry set, not because retry is
     // disabled. request_options.json pins that options reach every retry
     // attempt, so its 503-then-200 case needs the retry it asserts on.
-    // idempotency_key.json pins that a confirmed create retries and an
-    // unconfirmed one is attempted once, which only means something with
-    // retry on.
+    // idempotency_key.json pins that a create on an honoured origin retries
+    // and one on an origin not known to honour keys is attempted once, and
+    // when the probe goes out, which only means something with retry on.
     return true;
   }
 

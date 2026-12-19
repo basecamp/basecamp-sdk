@@ -19,7 +19,7 @@ import { BasecampError, Errors, noteCacheDirective, renderThrown } from "./error
 import metadata from "./generated/metadata.js";
 import type { OperationInfo } from "./hooks.js";
 import { createDefaultTransport, recordCredentialHeaders, refuseUnsendableCredentials } from "./redirect.js";
-import { confirmsKey } from "./fresh-after.js";
+import { isInProgressRefusal } from "./fresh-after.js";
 import { applyConfigure, bindRequestOptions, type RequestOptions } from "./request-options.js";
 import type { PageWalkStaging } from "./page-walk.js";
 import { assertCredentialBaseUrl, assertRequestTimeoutMs, isSameOriginAllowingLocalhost, normalizeDevelopmentHttpHosts } from "./security.js";
@@ -30,6 +30,7 @@ import {
   TerminalRetryError,
   executeWithRetry,
   type RetryConfig,
+  type RetryGate,
 } from "./retry.js";
 
 // =============================================================================
@@ -88,8 +89,8 @@ export interface ExecutorRequest {
   body: ExecutorRequestBody | null;
   /**
    * Whether resending it after a lost answer is safe: an idempotent request,
-   * or a POST whose operation the server confirmed honours `Idempotency-Key`
-   * (resend it with the same key).
+   * or a create carrying an `Idempotency-Key` built while the client's API
+   * origin honours keys (SPEC §13; resend it only with the same key).
    */
   idempotent: boolean;
   /**
@@ -107,10 +108,11 @@ export interface ExecutorRequest {
 /**
  * An operation's retry policy (SPEC §7), from the same per-operation metadata
  * the SDK's own stack uses. `maxAttempts` is 1 when the request is not
- * retry-eligible (not idempotent, and not a create whose operation the server
- * confirmed honours `Idempotency-Key`). A `Retry-After` at a retried status
- * replaces the computed delay. For a confirmed create, a 409 that itself
- * confirms the request's key is retried too, though `retryOn` does not list it.
+ * retry-eligible (not idempotent, and not a keyed create built while the API
+ * origin honours `Idempotency-Key`). A `Retry-After` at a retried status
+ * replaces the computed delay. For such a keyed create, a 409 whose error
+ * body's `code` is `idempotency_in_progress` is retried too, though `retryOn`
+ * does not list it.
  */
 export interface RetryPolicy {
   readonly maxAttempts: number;
@@ -584,11 +586,15 @@ export function defaultExecutor(options: DefaultExecutorOptions = {}): RequestEx
       return response;
     };
 
-    // A confirmed create (SPEC §13 "Idempotency Keys") also retries a 409
-    // that itself confirms the key it carries: the first attempt is still
-    // running. A plain 409 stays final.
-    const key = request.method === "POST" && request.idempotent ? request.headers.get("Idempotency-Key") : null;
-    const inProgress = key !== null ? (response: Response) => response.status === 409 && confirmsKey(response, key) : undefined;
+    // A keyed create built while its origin honours keys (SPEC §13
+    // "Idempotency Keys") also retries a 409 whose error body's code is
+    // idempotency_in_progress: the first attempt is still running. Any other
+    // 409 stays final. Its eligibility was decided when the request was
+    // built, and every attempt resends its headers, the key among them.
+    const keyed = request.method === "POST" && request.idempotent && request.headers.has("Idempotency-Key");
+    const inProgress: RetryGate | undefined = keyed
+      ? { eligible: () => true, retryAlso: (response) => isInProgressRefusal(response) }
+      : undefined;
 
     const noop = () => {};
     try {

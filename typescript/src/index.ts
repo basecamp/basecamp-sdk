@@ -100,6 +100,7 @@ export type {
 // Errors
 export {
   BasecampError,
+  OutcomeUnknownError,
   PeopleConfirmationRequiredError,
   Errors,
   errorFromParsedBody,
