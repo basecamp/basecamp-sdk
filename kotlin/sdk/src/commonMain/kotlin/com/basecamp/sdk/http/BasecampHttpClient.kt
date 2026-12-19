@@ -347,7 +347,7 @@ internal class BasecampHttpClient(
                 // A create's request that may have reached the server, with no
                 // answer, on an origin whose support is unknown: one probe,
                 // which can make the create retry-eligible (SPEC §13).
-                if (keyed != null && outcome.sent && !isRetryable()) probeSupport(url, keyed)
+                if (keyed != null && outcome.sent && !isRetryable()) probeSupport(url, keyed, canResend = attempt < maxAttempts)
                 if (config.enableRetry && isRetryable() && retryableFailure && attempt < maxAttempts) {
                     val delayMs = calculateBackoffDelay(baseDelayMs, attempt, backoff)
                     hooks.safeOnRetry(info, attempt + 1, wrapped, delayMs)
@@ -398,7 +398,9 @@ internal class BasecampHttpClient(
         // A 500, 502 or 504 leaves unknown whether the create happened: one
         // probe while support is unknown. A 429, a 503 and every other status
         // are answers the server gave on purpose.
-        if (keyed != null && (status == 500 || status == 502 || status == 504) && !isRetryable()) probeSupport(url, keyed)
+        if (keyed != null && (status == 500 || status == 502 || status == 504) && !isRetryable()) {
+            probeSupport(url, keyed, canResend = attempt < maxAttempts)
+        }
         // A 409 `idempotency_in_progress` is the key's first attempt still
         // running, retried like a 503 (Retry-After honoured) on a call already
         // retry-eligible. Any other 409 is final.
@@ -1068,8 +1070,14 @@ internal class BasecampHttpClient(
     private suspend fun executeNaming(request: ExecutorRequest, sentKey: String?): HttpResponse = try {
         executeOnce(request, sentKey = sentKey)
     } catch (e: BasecampException) {
-        if (sentKey != null && e.idempotencyKey == null) e.idempotencyKey = sentKey
-        throw e
+        if (sentKey == null || e.idempotencyKey != null) throw e
+        // A keyed create's network error is not retryable: resent blind, it
+        // can create twice (SPEC §13 "The key on an ambiguous failure").
+        throw (if (e is BasecampException.Network && e.retryable) {
+            BasecampException.Network(e.message ?: "Network error", e.hint, e.cause ?: e, retryable = false)
+        } else {
+            e
+        }).also { it.idempotencyKey = sentKey }
     }
 
     /**
@@ -1106,8 +1114,16 @@ internal class BasecampHttpClient(
      * body, status and any failure are discarded. At most once per call, never
      * while support is known, never under an app executor.
      */
-    private suspend fun probeSupport(url: String, keyed: KeyedCall) {
+    private suspend fun probeSupport(url: String, keyed: KeyedCall, canResend: Boolean) {
         if (keyed.probed || keyed.resent || executor != null || !idempotency.unknown) return
+        // Only when the call could still resend (SPEC §13 "Probe on ambiguity"):
+        // the client retries at all, with an attempt left. Every body this
+        // client sends can be sent again (a String, bytes, or a RequestBody,
+        // whose every source reopens), and the call's own time is spent only
+        // when its coroutine is no longer active: the caller cancelled it, or
+        // a withTimeout over the whole call expired. HttpTimeout's request
+        // timeout is per attempt and leaves the call time.
+        if (!config.enableRetry || !canResend) return
         if (!currentCoroutineContext().isActive) return
         val send = probe ?: return
         val account = accountOf(url) ?: return

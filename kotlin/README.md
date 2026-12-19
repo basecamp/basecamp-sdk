@@ -866,7 +866,9 @@ have gone out, or a 500, 502 or 504) before the client knows, it sends one `GetM
 account, without `Fresh-After` and without the create's options, and reads only whether it carries
 `Idempotency-Key-Honored`. If it does, the create is sent again under its key; if not, the create's
 own error surfaces. No probe is sent once support is known, under your own executor, after a 429 or a
-503, or when no connection was made.
+503, or when the call could not send again anyway: retries are off (`enableRetry = false`), the call was
+cancelled or its whole-call `withTimeout` ran out, or no connection was made. The client's own
+`timeout` is per attempt, so a request that ran out of it may still probe.
 
 A server that honours keys can refuse one without running the request:
 

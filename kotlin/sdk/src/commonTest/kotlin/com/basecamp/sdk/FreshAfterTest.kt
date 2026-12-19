@@ -647,6 +647,46 @@ class IdempotencyKeyTest {
     }
 
     @Test
+    fun noProbeWhenTheClientNeverRetries() = runTest {
+        val sent = mutableListOf<HttpRequestData>()
+        val client = testBasecampClient {
+            accessToken("test-token")
+            enableRetry = false
+            engine = MockEngine { request ->
+                sent += request
+                if (request.method == HttpMethod.Get) respond(personJson, HttpStatusCode.OK, h(honoured))
+                else throw java.io.IOException("connection reset")
+            }
+        }
+        val e = assertFailsWith<BasecampException.Network> { client.forAccount("1").todos.create(2, body) }
+        assertEquals(listOf(HttpMethod.Post), sent.map { it.method }, "a call that cannot resend sends no probe")
+        assertEquals(keyOf(sent[0]), e.idempotencyKey)
+        assertEquals(false, e.retryable)
+        client.close()
+    }
+
+    @Test
+    fun underAnAppExecutorAKeyedCreatesNetworkErrorIsNotRetryableAndCarriesTheKey() = runTest {
+        val seen = mutableListOf<ExecutorRequest>()
+        val client = testBasecampClient {
+            accessToken("test-token")
+            executor = RequestExecutor { request ->
+                seen += request
+                throw ExecutorException.Timeout()
+            }
+        }
+        val e = assertFailsWith<BasecampException.Network> { client.forAccount("1").todos.create(2, body) }
+        assertEquals(1, seen.size, "no probe under an app executor")
+        assertEquals(seen[0].headers["Idempotency-Key"], e.idempotencyKey)
+        assertEquals(false, e.retryable)
+        // A read's executor timeout stays retryable and names no key.
+        val read = assertFailsWith<BasecampException.Network> { client.forAccount("1").projects.get(3) }
+        assertEquals(true, read.retryable)
+        assertNull(read.idempotencyKey)
+        client.close()
+    }
+
+    @Test
     fun noProbeWhileSupportIsKnown() = runTest {
         val sent = mutableListOf<HttpRequestData>()
         var n = 0
