@@ -3,7 +3,7 @@
  * Tokens", "Idempotency Keys").
  *
  * Each client holds one {@link Consistency}: the jar of `Fresh-After` tokens
- * its writes earned, and the set of operations a server confirmed honours
+ * its writes earned, and what its API origin has said about honouring
  * `Idempotency-Key`. Both live in memory for the client's lifetime and are
  * never persisted or shared between clients.
  *
@@ -11,7 +11,9 @@
  * come back as response headers, so an app executor needs nothing new. Against
  * a server that sends no tokens nothing here changes a read, and the only
  * change on the wire is one `Idempotency-Key` header on each POST of an
- * operation that is not idempotent, which such a server ignores.
+ * operation that is not idempotent, which such a server ignores, and one
+ * `GetMyProfile` after a create's ambiguous failure on a client that has
+ * seen no 2xx yet.
  */
 
 import { BasecampError } from "./errors.js";
@@ -283,11 +285,24 @@ export function isCarriableIdempotencyKey(value: string): boolean {
   return CARRIABLE_KEY.test(value);
 }
 
-/** A new key: a lowercase random (version 4) UUID between double quotes. */
-export function mintIdempotencyKey(): string {
+/**
+ * A new key (SPEC §13 "The key."): a lowercase version 7 UUID (RFC 9562)
+ * between double quotes. Its first 48 bits are `now` in Unix milliseconds,
+ * then the version (7), 12 random bits, the variant (10) and 62 more random
+ * bits. `now` and `random` are injectable for tests.
+ */
+export function mintIdempotencyKey(
+  now: number = Date.now(),
+  random: (bytes: Uint8Array<ArrayBuffer>) => void = (bytes) => { crypto.getRandomValues(bytes); },
+): string {
   const bytes = new Uint8Array(16);
-  crypto.getRandomValues(bytes);
-  bytes[6] = (bytes[6]! & 0x0f) | 0x40;
+  random(bytes.subarray(6));
+  let ms = Math.max(0, Math.floor(now));
+  for (let i = 5; i >= 0; i--) {
+    bytes[i] = ms % 256;
+    ms = Math.floor(ms / 256);
+  }
+  bytes[6] = (bytes[6]! & 0x0f) | 0x70;
   bytes[8] = (bytes[8]! & 0x3f) | 0x80;
   const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
   return `"${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}"`;
@@ -305,24 +320,83 @@ export function needsIdempotencyKey(method: string, operation: string | undefine
   return method.toUpperCase() === "POST" && !!operation && !isNaturallyIdempotentPost(operation);
 }
 
+/** Whether `headers` carry `Idempotency-Key-Honored: ?1`, the structured-field true, once. */
+export function advertisesKeys(headers: Headers): boolean {
+  return headers.get("Idempotency-Key-Honored")?.trim() === "?1";
+}
+
+/** Refusal codes a server that honours keys answers with (SPEC §13 "Refusals"). */
+export const REFUSAL_IN_PROGRESS = "idempotency_in_progress";
+export const REFUSAL_UNSUPPORTED = "idempotency_unsupported";
+
 /**
- * Whether `response` confirms the server honours the key `sent` (SPEC §13
- * "Confirmation"): it echoes that value exactly, or says
- * `Idempotency-Key-Honored: ?1`. Anything else confirms nothing.
+ * The top-level `code` string of a response's error body (SPEC §6), read from
+ * a clone so the body stays for its reader; undefined when there is none.
  */
-export function confirmsKey(response: Response, sent: string | null): boolean {
-  if (sent === null) return false;
-  return response.headers.get("Idempotency-Key") === sent || response.headers.get("Idempotency-Key-Honored") === "?1";
+export async function errorBodyCode(response: Response): Promise<string | undefined> {
+  if (response.body === null) return undefined;
+  try {
+    const parsed: unknown = JSON.parse(await response.clone().text());
+    const code = typeof parsed === "object" && parsed !== null ? (parsed as { code?: unknown }).code : undefined;
+    return typeof code === "string" ? code : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Whether `response` is the 409 a server answers a keyed POST with while the
+ * key's first attempt is still running: retried like a 503, its `Retry-After`
+ * honoured. Any other 409 is final.
+ */
+export async function isInProgressRefusal(response: Response): Promise<boolean> {
+  return response.status === 409 && (await errorBodyCode(response)) === REFUSAL_IN_PROGRESS;
+}
+
+/** Whether `response` refuses a key because its operation takes none: a 400 `idempotency_unsupported`. */
+export async function isUnsupportedRefusal(response: Response): Promise<boolean> {
+  return response.status === 400 && (await errorBodyCode(response)) === REFUSAL_UNSUPPORTED;
+}
+
+/**
+ * Whether an attempt's failure leaves unknown whether the server committed
+ * it (SPEC §13 "Probe on ambiguity"): a 500, 502 or 504. A 429, a 503 and
+ * every other status are answers the server gave on purpose.
+ */
+export function isAmbiguousStatus(status: number): boolean {
+  return status === 500 || status === 502 || status === 504;
+}
+
+/** Codes Node's fetch gives a failure to connect: the request was never sent. */
+const NOT_SENT = new Set(["ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN", "EAI_NONAME", "ENETUNREACH", "EHOSTUNREACH", "UND_ERR_CONNECT_TIMEOUT"]);
+
+/**
+ * Whether a transport failure happened once the request may have been sent:
+ * anything but a failure to connect (a refused connection or a failed
+ * lookup, which Node's fetch names in its cause's `code`). A platform that
+ * names neither (a browser's "Failed to fetch") counts as sent.
+ */
+export function mayHaveBeenSent(error: unknown): boolean {
+  let current: unknown = error;
+  for (let depth = 0; depth < 4 && current instanceof Error; depth++) {
+    const code = (current as { code?: unknown }).code;
+    if (typeof code === "string" && NOT_SENT.has(code)) return false;
+    current = current.cause;
+  }
+  return true;
 }
 
 // =============================================================================
 // Per client
 // =============================================================================
 
-/** A client's jar and its confirmed operations, shared by every path that sends. */
+/** What a client knows about its API origin's handling of `Idempotency-Key`. */
+export type IdempotencySupport = "unknown" | "honoured" | "not-honoured";
+
+/** A client's jar and its API origin's key support, shared by every path that sends. */
 export class Consistency {
   readonly jar: TokenJar;
-  readonly #confirmed = new Set<string>();
+  #support: IdempotencySupport = "unknown";
   /** The API origin: the only one tokens go to, and the only one whose answers are read. */
   readonly #origin: string | undefined;
 
@@ -335,6 +409,35 @@ export class Consistency {
   /** Whether `url` is on the API origin (any URL when no base URL was given). */
   #onOrigin(url: string): boolean {
     return this.#origin === undefined || originOf(url) === this.#origin;
+  }
+
+  /**
+   * What the client knows about its API origin's key support (SPEC §13
+   * "Support, per origin"): unknown until a response says, for the client's
+   * lifetime, never persisted.
+   */
+  get support(): IdempotencySupport {
+    return this.#support;
+  }
+
+  /** Whether the API origin honours keys: a keyed POST is retry-eligible (SPEC §7 Gate 2). Read at each decision. */
+  get honoured(): boolean {
+    return this.#support === "honoured";
+  }
+
+  /**
+   * Reads one response from the wire for key support: on the API origin,
+   * judged by the URL of the hop that answered (`response.url`, or
+   * `requestUrl` for a response built by hand), `Idempotency-Key-Honored: ?1`
+   * at any status makes it honoured, and a 2xx without it makes it not
+   * honoured. Nothing else changes it: a 304 replays an old response's
+   * headers, so only its `?1` counts. Called on every attempt, beneath any
+   * store.
+   */
+  observe(response: Response, requestUrl: string): void {
+    if (!this.#onOrigin(response.url || requestUrl)) return;
+    if (advertisesKeys(response.headers)) this.#support = "honoured";
+    else if (response.status >= 200 && response.status < 300) this.#support = "not-honoured";
   }
 
   /**
@@ -357,25 +460,20 @@ export class Consistency {
 
   /**
    * Reads one response that came back through the executor seam, whatever its
-   * method and status, before anything decodes it: drops the tokens the
-   * request carried on `Freshness: invalid`, captures a `Fresh-After` in the
-   * token grammar, and records a confirmation of the key `sentKey`.
+   * method and status, before anything decodes it: reads it for key support,
+   * drops the tokens the request carried on `Freshness: invalid`, and
+   * captures a `Fresh-After` in the token grammar.
    *
    * Only a response on the API origin is read (SPEC §13 "Capture"), judged
    * by the URL of the hop that answered (`response.url`, or `requestUrl` for
    * a response built by hand): a redirect followed off the origin answers
-   * from elsewhere, and is neither captured, judged nor taken as confirmation.
+   * from elsewhere, and is neither captured nor judged.
    */
-  end(ticket: FreshTicket | undefined, response: Response, requestUrl: string, operation?: string, sentKey?: string | null): void {
+  end(ticket: FreshTicket | undefined, response: Response, requestUrl: string): void {
     if (!ticket || !this.#onOrigin(response.url || requestUrl)) return;
+    this.observe(response, requestUrl);
     if (ticket.carried.size > 0 && response.headers.get("Freshness") === "invalid") this.jar.drop(ticket.carried);
     const token = response.headers.get("Fresh-After");
     if (token !== null && TOKEN.test(token)) this.jar.capture(token, ticket.started);
-    if (operation && confirmsKey(response, sentKey ?? null)) this.#confirmed.add(operation);
-  }
-
-  /** Whether `operation` was confirmed to honour `Idempotency-Key` (read once, when a call starts). */
-  isConfirmed(operation: string | undefined): boolean {
-    return !!operation && this.#confirmed.has(operation);
   }
 }

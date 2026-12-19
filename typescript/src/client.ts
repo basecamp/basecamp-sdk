@@ -13,7 +13,7 @@ import type { WirePaths } from "./wire-paths.js";
 import metadata from "./generated/metadata.js";
 import { PATH_TO_OPERATION } from "./generated/path-mapping.js";
 import type { BasecampHooks, OperationInfo, RequestResult } from "./hooks.js";
-import { BasecampError, Errors, noteCacheDirective } from "./errors.js";
+import { BasecampError, Errors, noteCacheDirective, noteIdempotencyKey, renderThrown, withIdempotencyKey } from "./errors.js";
 import { assertCredentialBaseUrl, assertRequestTimeoutMs, normalizeDevelopmentHttpHosts, requireSameOrigin } from "./security.js";
 import { parseNextLink, resolveURL, isSameOrigin, DEFAULT_MAX_PAGES, assertValidMaxPages } from "./pagination-utils.js";
 import type { Page } from "./pagination.js";
@@ -58,11 +58,15 @@ import {
 import { registerPageWalks, walkIn, type PageWalk, type PageWalkStaging } from "./page-walk.js";
 import {
   Consistency,
+  FRESHNESS_MODE,
+  isAmbiguousStatus,
+  isInProgressRefusal,
   isNaturallyIdempotentPost,
+  isUnsupportedRefusal,
+  mayHaveBeenSent,
   mintIdempotencyKey,
   needsIdempotencyKey,
   requireFresh,
-  confirmsKey,
   type FreshAfterJar,
 } from "./fresh-after.js";
 import { registerLinkContext } from "./links.js";
@@ -75,6 +79,7 @@ import {
   executeWithRetry,
   type RetryConfig,
   type RetryEmit,
+  type RetryGate,
 } from "./retry.js";
 
 // ============================================================================
@@ -645,9 +650,12 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
   // attempt's end; the middleware finalizes the terminal outcome.
   const lifecycle = new RequestLifecycle(hooks);
   const etagStore = enableCache ? createETagStore(credentialHeaders) : undefined;
-  // The client's read-your-writes tokens and the operations a server
-  // confirmed honour Idempotency-Key (SPEC §13), shared by every send path.
+  // The client's read-your-writes tokens and its API origin's key support
+  // (SPEC §13), shared by every send path.
   const consistency = new Consistency(baseUrl);
+  // The probe a keyed create sends after an ambiguous failure, installed
+  // below once the services it calls exist.
+  const prober: Prober = {};
 
   // The retry loop lives BENEATH the middleware chain, as the client's custom
   // fetch: openapi-fetch calls it exactly once per logical request, after every
@@ -658,7 +666,7 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
     baseUrl,
     fetch: executor
       ? (request: Request) => executeOnce(executor, request, lifecycle, "begin", enableRetry, consistency)
-      : createRetryingFetch(lifecycle, authStrategy, enableRetry, transport, consistency, etagStore),
+      : createRetryingFetch(lifecycle, authStrategy, enableRetry, transport, consistency, prober, etagStore),
   });
   if (executor) markExecutorClient(client);
   markClientBase(client, baseUrl);
@@ -944,6 +952,25 @@ export function createBasecampClient(options: BasecampClientOptions): BasecampCl
   defineService("myAssignments", () => new MyAssignmentsService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
   defineService("myNotifications", () => new MyNotificationsService(client, hooks, fetchPage, maxPages, undefined, baseUrl));
 
+  // The probe (SPEC §13 "Probe on ambiguity"): one GetMyProfile on this
+  // client's account, through the generated method and the client's own
+  // stack, with none of the create's headers or key and no Fresh-After, sent
+  // once. Only what its answer says about key support counts, which the
+  // stack reads beneath the store; its body, status and any failure are
+  // discarded. Never under an app executor, whose retries are its own.
+  if (!executor) {
+    prober.send = async (signal) => {
+      try {
+        await enhancedClient.people.me({
+          values: { [FRESHNESS_MODE]: "omit", [PROBE]: true },
+          ...(signal ? { signal } : {}),
+        });
+      } catch {
+        // Its failure is discarded: the create's own surfaces.
+      }
+    };
+  }
+
   return enhancedClient;
 }
 
@@ -980,24 +1007,27 @@ const NATURALLY_IDEMPOTENT = new Set(["GET", "HEAD", "OPTIONS", "PUT", "DELETE"]
 
 /**
  * SPEC §7 Gate 2: the method set, a POST the operation declares naturally
- * idempotent, or a POST whose operation a server confirmed honours
- * Idempotency-Key, read once when the call starts.
+ * idempotent, or a keyed create while the client's API origin honours keys,
+ * read when the request is built.
  */
 function isIdempotent(method: string, operation: string, consistency: Consistency): boolean {
   if (NATURALLY_IDEMPOTENT.has(method)) return true;
   if (method !== "POST") return false;
-  return isNaturallyIdempotentPost(operation) || consistency.isConfirmed(operation);
+  return isNaturallyIdempotentPost(operation) || (needsIdempotencyKey(method, operation) && consistency.honoured);
 }
 
 /**
  * Mints an Idempotency-Key onto a POST of a generated operation that is not
  * idempotent, once per call and outside any retry loop, unless the caller set
  * its own (sent as given). Before the caller's headers, which may carry it.
+ * Returns the key it minted, if it minted one.
  */
-function mintKeyFor(headers: Headers, method: string, operation: string | undefined, options: RequestOptions | undefined): void {
-  if (!needsIdempotencyKey(method, operation)) return;
-  if (callerSetsHeader(options, "Idempotency-Key")) return;
-  if (!headers.has("Idempotency-Key")) headers.set("Idempotency-Key", mintIdempotencyKey());
+function mintKeyFor(headers: Headers, method: string, operation: string | undefined, options: RequestOptions | undefined): string | undefined {
+  if (!needsIdempotencyKey(method, operation)) return undefined;
+  if (callerSetsHeader(options, "Idempotency-Key") || headers.has("Idempotency-Key")) return undefined;
+  const key = mintIdempotencyKey();
+  headers.set("Idempotency-Key", key);
+  return key;
 }
 
 /**
@@ -1067,13 +1097,19 @@ async function executeOnce(
   // Read-your-writes tokens and a minted Idempotency-Key go on before the
   // caller's headers, so a caller's own wins (SPEC §13).
   const ticket = consistency.begin(request.headers, request.method, options, request.url);
-  mintKeyFor(request.headers, request.method, bound.operation, options);
+  const keyed = needsIdempotencyKey(request.method, bound.operation);
+  const mintedKey = keyed ? mintKeyFor(request.headers, request.method, bound.operation, options) : undefined;
   const prepared = applyRequestOptions(request, options);
   const method = prepared.method.toUpperCase();
   const url = prepared.url;
   const headers = new Headers(prepared.headers);
   headers.delete("Authorization");
   const operation = bound;
+  // The key the request sends as a keyed create: the caller's or the minted one.
+  const sentKey = keyed ? headers.get("Idempotency-Key") : null;
+  // Gate 2 as the request is built: a keyed create is idempotent while the
+  // origin honours keys (SPEC §13 "Retry"); an executor that resends it
+  // resends this key.
   const idempotent = isIdempotent(method, operation.operation, consistency);
   const policy = retryPolicyFor(operation.operation, idempotent);
   // Inside an observe network pass the executor gets a signal of its own, so
@@ -1105,6 +1141,55 @@ async function executeOnce(
   };
 
   if (hooks !== "none") lifecycle.begin(request, method, url, 1);
+  let response = await sendToExecutor(executor, executorRequest, request, lifecycle, hooks, options, consistency, sentKey);
+  if (mintedKey !== undefined && sentKey === mintedKey && !sendsOnce(body) && (await isUnsupportedRefusal(response))) {
+    // The operation takes no key, and the server ran nothing: the executor
+    // gets the same request once more without it (SPEC §13 "Refusals"). A
+    // new request, not idempotent and not to be retried.
+    void response.body?.cancel().catch(() => {});
+    if (hooks !== "none") lifecycle.finalize(request, method, url, { statusCode: response.status });
+    const keylessHeaders = new Headers(headers);
+    keylessHeaders.delete("Idempotency-Key");
+    const keyless: ExecutorRequest = {
+      ...executorRequest,
+      headers: keylessHeaders,
+      idempotent: false,
+      retryPolicy: { ...retryPolicyFor(operation.operation, false), maxAttempts: 1 },
+    };
+    if (hooks !== "none") lifecycle.begin(request, method, url, 2);
+    response = await sendToExecutor(executor, keyless, request, lifecycle, hooks, options, consistency, null);
+  }
+  // The executor's answer, before anything decodes it: its token and an
+  // invalid verdict.
+  consistency.end(ticket, response, url);
+  // The executor's notModified (SPEC §13 "Revalidated responses"), read on a
+  // GET answered 2xx only: observe's tally counts every GET execute, and the
+  // hooks report a revalidation as fromCache.
+  const revalidated = method === "GET" && response.ok && isNotModified(response);
+  // And a cache-only answer's walk tag, read on a GET answered 2xx only.
+  if (method === "GET") noteRevalidation(options, revalidated, response.ok ? walkTagOf(response) : undefined);
+  if (revalidated && hooks === "begin") lifecycle.noteFromCache(request);
+  if (hooks === "both") lifecycle.finalize(request, method, url, { statusCode: response.status, fromCache: revalidated });
+  return response;
+}
+
+/**
+ * One execute of `executorRequest`: checks what the executor resolved to,
+ * maps a throw (SPEC §13 table), gives a hand-built Response its URL, marks
+ * an only-if-cached 504, reads the answer for key support, and records the
+ * key a keyed create sent, which its error then carries.
+ */
+async function sendToExecutor(
+  executor: RequestExecutor,
+  executorRequest: ExecutorRequest,
+  request: Request,
+  lifecycle: RequestLifecycle,
+  hooks: "begin" | "both" | "none",
+  options: RequestOptions | undefined,
+  consistency: Consistency,
+  sentKey: string | null,
+): Promise<Response> {
+  const { method, url, headers } = executorRequest;
   let response: unknown;
   try {
     response = await executor(executorRequest);
@@ -1131,7 +1216,8 @@ async function executeOnce(
     // executor threw reaches the caller, and onRequestEnd, as the same
     // instance. A thrown non-Error value reaches the caller as it is; the
     // hook's `error` is an Error, so it gets one carrying the value as cause.
-    const mapped = mapExecutorError(error, options?.signal);
+    // A keyed create's error, when it is the SDK's, carries the key it sent.
+    const mapped = withIdempotencyKey(mapExecutorError(error, options?.signal), sentKey);
     if (method === "GET") noteRevalidation(options, false);
     if (hooks === "both") {
       lifecycle.finalize(request, method, url, { statusCode: 0, error: hookError(mapped) });
@@ -1141,18 +1227,8 @@ async function executeOnce(
   // A Response built by hand has no url; it came from where it was sent.
   if (!response.url) Object.defineProperty(response, "url", { value: url });
   noteCacheDirective(headers, response);
-  // The executor's answer, before anything decodes it: its token, an
-  // invalid verdict, and a confirmation of the key it carried.
-  consistency.end(ticket, response, url, operation.operation, headers.get("Idempotency-Key"));
-  // The executor's notModified (SPEC §13 "Revalidated responses"), read on a
-  // GET answered 2xx only: observe's tally counts every GET execute, and the
-  // hooks report a revalidation as fromCache.
-  const revalidated = method === "GET" && response.ok && isNotModified(response);
-  // And a cache-only answer's walk tag, read on a GET answered 2xx only.
-  if (method === "GET") noteRevalidation(options, revalidated, response.ok ? walkTagOf(response) : undefined);
-  if (revalidated && hooks === "begin") lifecycle.noteFromCache(request);
-  if (hooks === "both") lifecycle.finalize(request, method, url, { statusCode: response.status, fromCache: revalidated });
-  return response;
+  consistency.observe(response, url);
+  return noteIdempotencyKey(response, sentKey);
 }
 
 // =============================================================================
@@ -1894,7 +1970,7 @@ export function normalizeUrlPath(url: string): string {
  * creation on transient failures. GET, PUT, DELETE are naturally idempotent
  * and use the operation's retry config or the default.
  */
-function getRetryConfigForRequest(method: string, url: string, operationId?: string, confirmed = false): RetryConfig {
+function getRetryConfigForRequest(method: string, url: string, operationId?: string, keyed = false): RetryConfig {
   const upperMethod = method.toUpperCase();
   // A link request (SPEC section 24) names its operation: its path is the
   // server's route, which the path lookup below cannot be relied on to map.
@@ -1904,11 +1980,12 @@ function getRetryConfigForRequest(method: string, url: string, operationId?: str
     ? metadata.operations[operationName as keyof typeof metadata.operations]
     : undefined;
 
-  // POST operations must not be retried unless explicitly marked idempotent
-  // A POST whose operation a server confirmed honours Idempotency-Key (SPEC
-  // §7 Gate 2, §13 "Idempotency Keys") retries under the same block.
+  // POST operations must not be retried unless explicitly marked idempotent.
+  // A keyed create (SPEC §7 Gate 2, §13 "Idempotency Keys") runs under its
+  // declared block too, but each of its retries is gated on the origin
+  // honouring keys, read at that decision (the RetryGate).
   if (upperMethod === "POST") {
-    if (opMeta?.idempotent?.natural || confirmed) {
+    if (opMeta?.idempotent?.natural || keyed) {
       return (opMeta?.retry as RetryConfig) ?? DEFAULT_RETRY_CONFIG;
     }
     return NO_RETRY_CONFIG;
@@ -1947,6 +2024,7 @@ function createRetryingFetch(
   enableRetry: boolean,
   transport: (request: Request) => Promise<Response>,
   consistency: Consistency,
+  prober: Prober,
   etagStore?: ETagStore,
 ): (input: Request) => Promise<Response> {
   return async (request) => {
@@ -1963,9 +2041,13 @@ function createRetryingFetch(
     // create), once per call and before the snapshot every retry rebuilds
     // from, so all attempts carry the same ones (SPEC §13).
     const ticket = consistency.begin(request.headers, method, requestOptions, url);
-    mintKeyFor(request.headers, method, operationName, requestOptions);
-    // Gate 2 is read once, when the call starts.
-    const confirmed = method.toUpperCase() === "POST" && consistency.isConfirmed(operationName);
+    // A keyed create: a POST of a generated operation that is not idempotent
+    // (SPEC §13 "Which requests carry a key"). Its key is the caller's, or
+    // the one minted here, immediately before the first attempt.
+    const keyed = needsIdempotencyKey(method, operationName);
+    const mintedKey = keyed ? mintKeyFor(request.headers, method, operationName, requestOptions) : undefined;
+    // The probe's own call: one attempt, whatever its operation declares.
+    const isProbe = requestOptions?.values?.[PROBE] === true;
     // The SDK-built headers, snapshotted before attempt 1 applies the caller's
     // headers and configure, so a retry rebuilds from the SDK's request and
     // configure never sees its own previous attempt's edits.
@@ -1973,28 +2055,32 @@ function createRetryingFetch(
     // A link request (SPEC section 24) is bound to its operation by the link
     // sibling: its path is the server's route, which the path lookup cannot be
     // relied on to map. Any other request on this stack binds none.
-    const retryConfig = getRetryConfigForRequest(method, url, operationFor(request)?.operation, confirmed);
+    const retryConfig = getRetryConfigForRequest(method, url, operationFor(request)?.operation, keyed);
     // A caller-built RequestBody (the octet-stream uploads) is bound to the
     // request; a body over a stream that opens once is sent once (SPEC §18),
     // so the answer to that one send reaches the caller as §6 maps it.
     const given = requestBodyFor(request);
     const effectiveConfig: RetryConfig = {
       ...retryConfig,
-      maxAttempts: enableRetry && !sendsOnce(given) ? retryConfig.maxAttempts : 1,
+      maxAttempts: enableRetry && !sendsOnce(given) && !isProbe ? retryConfig.maxAttempts : 1,
     };
+    // A refused minted key is resent once without it (SPEC §13 "Refusals"),
+    // retry or no retry, unless the body can be sent only once.
+    const mayResendKeyless = mintedKey !== undefined && !sendsOnce(given);
 
     // Serialize the body once, before the first send, because Request.body is
     // a stream that can only be consumed once and a retry needs to replay it.
     // clone() tees the stream, so attempt 1 sends the original untouched and
-    // replays read from this buffer. Requests that can never retry — including
-    // every non-idempotent POST, via NO_RETRY_CONFIG — skip the buffering.
+    // replays read from this buffer. Requests that can never be resent —
+    // including every POST that is neither idempotent nor keyed, via
+    // NO_RETRY_CONFIG — skip the buffering.
     const upperMethod = method.toUpperCase();
     // A caller-built RequestBody is never buffered: a stream source is opened
     // again for each attempt instead.
     let bodyBuffer: ArrayBuffer | null = null;
     if (
       !given &&
-      effectiveConfig.maxAttempts > 1 &&
+      (effectiveConfig.maxAttempts > 1 || mayResendKeyless) &&
       (upperMethod === "POST" || upperMethod === "PUT" || upperMethod === "PATCH") &&
       request.body
     ) {
@@ -2003,16 +2089,22 @@ function createRetryingFetch(
 
     let attemptRequest = request;
     let sentKey: string | null = null;
+    let lastAttempt = 1;
+    // Set for the one keyless resend: its attempt drops the minted key.
+    let keyless = false;
     const makeAttempt = async (attempt: number): Promise<Response> => {
+      lastAttempt = attempt;
       if (attempt > 1) {
         // Rebuild from the original request: the headers carry everything the
         // onRequest middleware attached (auth, User-Agent, If-None-Match), and
         // the signal keeps the caller's cancellation and the per-request
         // timeout — one budget shared by all attempts and backoffs.
         const reopened = given ? openBody(given) : undefined;
+        const headers = new Headers(sdkHeaders);
+        if (keyless) headers.delete("Idempotency-Key");
         attemptRequest = new Request(url, {
           method,
-          headers: new Headers(sdkHeaders),
+          headers,
           body: reopened ? reopened.init : bodyBuffer,
           signal: request.signal,
           ...(reopened?.stream ? { duplex: "half" } : {}),
@@ -2043,15 +2135,35 @@ function createRetryingFetch(
       } catch (error) {
         throw new TerminalRetryError(error);
       }
-      sentKey = prepared.headers.get("Idempotency-Key");
+      sentKey = keyed && !keyless ? prepared.headers.get("Idempotency-Key") : null;
       const response = noteCacheDirective(prepared.headers, await transport(prepared));
       reportWholeBodySent(given);
-      return response;
+      // Every answer from the wire says what the origin does with keys
+      // (SPEC §13 "Support, per origin"), beneath the store.
+      consistency.observe(response, prepared.url);
+      return noteIdempotencyKey(response, sentKey);
     };
-    // A confirmed create also retries a 409 that itself confirms the key it
-    // carried: the first attempt is still running. A plain 409 stays final.
-    const inProgress = confirmed
-      ? (response: Response) => response.status === 409 && confirmsKey(response, sentKey)
+
+    // A keyed create retries only while its origin honours keys, read at each
+    // decision; a 409 idempotency_in_progress joins its retryOn; and one that
+    // fails ambiguously while support is unknown sends the call's one probe
+    // (SPEC §13 "Retry", "Probe on ambiguity"). The probe's own call never
+    // probes.
+    // `probed` states SPEC §13's "at most once per call" rather than enforcing
+    // it: support never returns to unknown, and a probe that leaves it unknown
+    // ends the call (the gate stays shut), so nothing reaches a second one.
+    let probed = false;
+    const gate: RetryGate | undefined = keyed && !isProbe
+      ? {
+          eligible: () => consistency.honoured,
+          retryAlso: (response) => isInProgressRefusal(response),
+          probe: async (response, error) => {
+            if (probed || consistency.support !== "unknown") return;
+            if (response ? !isAmbiguousStatus(response.status) : !mayHaveBeenSent(error)) return;
+            probed = true;
+            await prober.send?.(requestOptions?.signal);
+          },
+        }
       : undefined;
 
     const emit: RetryEmit = {
@@ -2062,17 +2174,56 @@ function createRetryingFetch(
     };
 
     try {
-      const response = await executeWithRetry(makeAttempt, effectiveConfig, emit, request.signal, inProgress);
+      let response = await executeWithRetry(makeAttempt, effectiveConfig, emit, request.signal, gate);
+      if (mayResendKeyless && sentKey === mintedKey && (await isUnsupportedRefusal(response))) {
+        // The operation takes no key, and the server ran nothing: the same
+        // request once more without it. A new request, never retried.
+        emit.finalize({ statusCode: response.status });
+        void response.body?.cancel().catch(() => {});
+        keyless = true;
+        emit.begin(lastAttempt + 1);
+        response = await makeAttempt(lastAttempt + 1);
+      }
       // The answer the call ends on, beneath the store and before anything
-      // decodes it: its token, an invalid verdict, a confirmed key.
-      consistency.end(ticket, response, attemptRequest.url, operationName, sentKey);
+      // decodes it: its token and an invalid verdict.
+      consistency.end(ticket, response, attemptRequest.url);
       return response;
     } catch (error) {
       // Unwrap the terminal marker so the original error's identity survives
       // to the lifecycle middleware's onError (and to the caller).
-      throw error instanceof TerminalRetryError ? error.reason : error;
+      if (error instanceof TerminalRetryError) throw error.reason;
+      throw keyedTransportError(error, sentKey, requestOptions?.signal);
     }
   };
+}
+
+/** The call's probe (SPEC §13 "Probe on ambiguity"), installed once the client's services exist. */
+interface Prober {
+  send?: (signal: AbortSignal | undefined) => Promise<void>;
+}
+
+/** Marks the probe's own call in its request options: one attempt, and no probe of its own. */
+const PROBE: unique symbol = Symbol("@37signals/basecamp.idempotencyProbe");
+
+/**
+ * A keyed create's transport failure, as the network error carrying the key
+ * it sent (SPEC §13 "The key on an ambiguous failure"), its cause kept. Not
+ * retryable: a blind resend duplicates on a server that does not honour keys,
+ * so only a resend under this key, to one that does, is safe. The caller's
+ * own cancellation passes through as it is; the client's request timeout is
+ * a lost answer like any other. The SDK's own error gains the key.
+ */
+function keyedTransportError(error: unknown, key: string | null, callerSignal: AbortSignal | undefined): unknown {
+  if (!key || callerSignal?.aborted) return error;
+  if (error instanceof BasecampError) return withIdempotencyKey(error, key);
+  const cause = error instanceof Error ? error : new Error(renderThrown(error), { cause: error });
+  const timedOut = error instanceof DOMException && (error.name === "TimeoutError" || error.name === "AbortError");
+  return new BasecampError("network", timedOut ? "The request timed out" : `Network error: ${cause.message}`, {
+    cause,
+    retryable: false,
+    idempotencyKey: key,
+    hint: "The create may or may not have happened: check, or resend it under the same Idempotency-Key",
+  });
 }
 
 // =============================================================================
