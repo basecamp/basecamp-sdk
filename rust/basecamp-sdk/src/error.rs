@@ -51,6 +51,12 @@ pub enum ErrorCode {
     /// "Read-Your-Writes Tokens"): [`Error::freshness`] says what it answered instead.
     /// Never retryable.
     NotConfirmed,
+    /// A keyed create the server refused in a way that leaves unknown whether it happened
+    /// (SPEC §13 "Idempotency Keys"): a 409 `idempotency_outcome_unknown` or
+    /// `idempotency_unreplayable`, or a 410 `idempotency_key_expired`.
+    /// [`Error::idempotency_key`] names the key the request sent, so the create can be
+    /// checked, or resent under the same key. Never retryable; exits 7.
+    OutcomeUnknown,
 }
 
 impl ErrorCode {
@@ -69,6 +75,7 @@ impl ErrorCode {
             ErrorCode::LimitExceeded => "limit_exceeded",
             ErrorCode::CacheMiss => "cache_miss",
             ErrorCode::NotConfirmed => "not_confirmed",
+            ErrorCode::OutcomeUnknown => "outcome_unknown",
         }
     }
 
@@ -81,12 +88,11 @@ impl ErrorCode {
             ErrorCode::Forbidden => 4,
             ErrorCode::RateLimit => 5,
             ErrorCode::Network => 6,
-            ErrorCode::ApiError => 7,
+            ErrorCode::ApiError | ErrorCode::OutcomeUnknown | ErrorCode::NotConfirmed => 7,
             ErrorCode::Ambiguous => 8,
             ErrorCode::Validation => 9,
             ErrorCode::LimitExceeded => 10,
             ErrorCode::CacheMiss => 11,
-            ErrorCode::NotConfirmed => 7,
         }
     }
 }
@@ -122,6 +128,9 @@ struct Inner {
     response_too_large: bool,
     deadline_exceeded: bool,
     timeout: bool,
+    /// A transport failure before the request left: the connection was never made, so the
+    /// server cannot have run it (SPEC §13 "Probe on ambiguity").
+    not_sent: bool,
     /// The cause is the box an executor returned as [`ExecutorError::Other`]
     /// (SPEC §13 "The executor's own errors are the app's"): what
     /// [`Error::executor_error`] reads. Cleared whenever the cause is replaced.
@@ -131,6 +140,8 @@ struct Inner {
     body: Option<Box<[u8]>>,
     /// What a `not_confirmed` read's response said instead of `fresh`.
     freshness: Option<crate::consistency::Freshness>,
+    /// The `Idempotency-Key` a keyed create sent, on any error it failed with (SPEC §13).
+    idempotency_key: Option<String>,
 }
 
 impl Error {
@@ -151,9 +162,11 @@ impl Error {
                 response_too_large: false,
                 deadline_exceeded: false,
                 timeout: false,
+                not_sent: false,
                 executor_cause: false,
                 body: None,
                 freshness: None,
+                idempotency_key: None,
             }),
             source: None,
         }
@@ -214,6 +227,47 @@ impl Error {
         error.inner.http_status = status;
         error.inner.freshness = Some(freshness);
         error
+    }
+
+    /// A keyed create's refusal that leaves its outcome unknown (SPEC §13 "The outcome-unknown
+    /// error"), built from the error the status mapped to: `outcome_unknown`, never
+    /// retryable, carrying the status, the server's message, the request id and the key the
+    /// request sent.
+    pub(crate) fn outcome_unknown(mapped: &Error, key: &str) -> Error {
+        let message = if mapped.inner.message.starts_with("Request failed (HTTP ") {
+            "the create may or may not have happened".to_string()
+        } else {
+            mapped.inner.message.clone()
+        };
+        let mut error = Error::new(ErrorCode::OutcomeUnknown, message)
+            .with_hint("check whether it happened, or resend it under the same Idempotency-Key");
+        error.inner.http_status = mapped.inner.http_status;
+        error.inner.retry_after = mapped.inner.retry_after;
+        error.inner.request_id.clone_from(&mapped.inner.request_id);
+        error.inner.body.clone_from(&mapped.inner.body);
+        error.inner.idempotency_key = Some(key.to_string());
+        error
+    }
+
+    /// The same error carrying the `Idempotency-Key` a keyed create sent, unless it already
+    /// carries one (SPEC §13 "The key on an ambiguous failure").
+    pub(crate) fn with_idempotency_key(mut self, key: &str) -> Error {
+        if self.inner.idempotency_key.is_none() {
+            self.inner.idempotency_key = Some(key.to_string());
+        }
+        self
+    }
+
+    /// The same error marked as a transport failure before the request left: a connection
+    /// never made (SPEC §13 "Probe on ambiguity").
+    pub(crate) fn never_sent(mut self) -> Error {
+        self.inner.not_sent = true;
+        self
+    }
+
+    /// Whether this transport failure happened before the request left.
+    pub(crate) fn is_never_sent(&self) -> bool {
+        self.inner.not_sent
     }
 
     /// A cache-only read that nothing stored could answer (SPEC §6 `cache_miss`): not
@@ -463,10 +517,12 @@ impl Error {
                 response_too_large: self.inner.response_too_large,
                 deadline_exceeded: self.inner.deadline_exceeded,
                 timeout: self.inner.timeout,
+                not_sent: self.inner.not_sent,
                 // The cause stays behind, so the copy carries no executor error of its own.
                 executor_cause: false,
                 body: self.inner.body.clone(),
                 freshness: self.inner.freshness,
+                idempotency_key: self.inner.idempotency_key.clone(),
             }),
             source: None,
         }
@@ -577,6 +633,15 @@ impl Error {
     /// (SPEC §13 "Read-Your-Writes Tokens"); `None` on every other error.
     pub fn freshness(&self) -> Option<crate::consistency::Freshness> {
         self.inner.freshness
+    }
+
+    /// The `Idempotency-Key` the request sent, on an error a create (a POST the model does
+    /// not mark idempotent) failed with: the caller's, or the one the SDK minted for the call
+    /// (SPEC §13 "Idempotency Keys"). A create resent by hand under it, within the server's
+    /// window, cannot happen twice. Always set on [`ErrorCode::OutcomeUnknown`]; `None` on
+    /// every error of any other request.
+    pub fn idempotency_key(&self) -> Option<&str> {
+        self.inner.idempotency_key.as_deref()
     }
 
     /// The process exit status a command should end with.

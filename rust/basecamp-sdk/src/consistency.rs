@@ -6,17 +6,19 @@
 //! read from a replica that has applied the write (or say it could not, with
 //! `Freshness`). Against a server that sends no tokens nothing here changes a request.
 //!
-//! A create (a POST the model does not mark idempotent) carries an `Idempotency-Key`, and
-//! is retried only once a response has confirmed that the server honours the key for that
-//! operation. Against a server that ignores the header, the header is the only change.
+//! A create (a POST the model does not mark idempotent) carries an `Idempotency-Key`, and is
+//! retried only while the client's API origin has said it honours keys. Against a server
+//! that ignores the header, the header goes out, and a client that has seen no 2xx yet sends
+//! one `GetMyProfile` after a create's lost response to find out.
 
-use std::collections::{HashSet, VecDeque};
+use std::collections::VecDeque;
 use std::fmt::{self, Write as _};
+use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use crate::error::Error;
-use crate::http::{HeaderMap, HeaderValue};
+use crate::http::{HeaderMap, HeaderValue, StatusCode};
 
 /// How long a captured token stays live in the jar (`FRESH_AFTER_TTL`).
 pub const FRESH_AFTER_TTL: Duration = Duration::from_secs(15);
@@ -328,40 +330,74 @@ pub(crate) fn response_token(headers: &HeaderMap) -> Option<&str> {
     }
 }
 
-/// The operations a response confirmed honour `Idempotency-Key` (SPEC §13
-/// "Confirmation"), for one client's lifetime.
+/// What a client knows about its API origin's handling of `Idempotency-Key` (SPEC §13
+/// "Support, per origin"): unknown until a response says, for the client's lifetime, shared
+/// by every [`AccountClient`](crate::AccountClient) derived from it, never persisted.
 #[derive(Default)]
-pub(crate) struct Confirmed(Mutex<HashSet<&'static str>>);
+pub(crate) struct IdempotencySupport(AtomicU8);
 
-impl Confirmed {
-    pub(crate) fn contains(&self, operation: &str) -> bool {
-        self.0
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .contains(operation)
+const SUPPORT_UNKNOWN: u8 = 0;
+const SUPPORT_HONOURED: u8 = 1;
+const SUPPORT_NOT_HONOURED: u8 = 2;
+
+impl IdempotencySupport {
+    pub(crate) fn honoured(&self) -> bool {
+        self.0.load(Ordering::SeqCst) == SUPPORT_HONOURED
     }
 
-    pub(crate) fn insert(&self, operation: &'static str) {
-        self.0
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .insert(operation);
+    pub(crate) fn unknown(&self) -> bool {
+        self.0.load(Ordering::SeqCst) == SUPPORT_UNKNOWN
+    }
+
+    /// Reads one API-origin response: `Idempotency-Key-Honored: ?1`, at any status, makes the
+    /// origin honoured; a 2xx without it makes it not honoured. Nothing else changes it. A
+    /// `revalidated` 2xx (an executor's stored 200 for a 304) is read as the 304 it was: it
+    /// replays an old response's headers, so it can advertise but never withdraw.
+    pub(crate) fn observe(&self, status: StatusCode, headers: &HeaderMap, revalidated: bool) {
+        if advertises_keys(headers) {
+            self.0.store(SUPPORT_HONOURED, Ordering::SeqCst);
+        } else if status.is_success() && !revalidated {
+            self.0.store(SUPPORT_NOT_HONOURED, Ordering::SeqCst);
+        }
     }
 }
 
-/// Whether a response to a request keyed with `sent` confirms the key: it echoes the
-/// value verbatim, or carries `Idempotency-Key-Honored: ?1`. Any other value of either,
-/// or neither, confirms nothing.
-pub(crate) fn confirms(sent: &HeaderValue, headers: &HeaderMap) -> bool {
-    let exactly_one = |name: &str| {
-        let mut values = headers.get_all(name).iter();
-        match (values.next(), values.next()) {
-            (Some(value), None) => Some(value),
-            _ => None,
-        }
-    };
-    exactly_one(IDEMPOTENCY_KEY).is_some_and(|echo| echo.as_bytes() == sent.as_bytes())
-        || exactly_one(IDEMPOTENCY_KEY_HONORED).is_some_and(|honored| honored.as_bytes() == b"?1")
+/// Whether a response carries `Idempotency-Key-Honored: ?1`, the structured-field true,
+/// exactly once.
+pub(crate) fn advertises_keys(headers: &HeaderMap) -> bool {
+    let mut values = headers.get_all(IDEMPOTENCY_KEY_HONORED).iter();
+    match (values.next(), values.next()) {
+        (Some(value), None) => value.as_bytes().trim_ascii() == b"?1",
+        _ => false,
+    }
+}
+
+/// Refusal codes a server that honours keys answers with (SPEC §13 "Refusals"), read from
+/// the error body's top-level `code`.
+pub(crate) const REFUSAL_IN_PROGRESS: &str = "idempotency_in_progress";
+pub(crate) const REFUSAL_OUTCOME_UNKNOWN: &str = "idempotency_outcome_unknown";
+pub(crate) const REFUSAL_UNREPLAYABLE: &str = "idempotency_unreplayable";
+pub(crate) const REFUSAL_KEY_EXPIRED: &str = "idempotency_key_expired";
+pub(crate) const REFUSAL_UNSUPPORTED: &str = "idempotency_unsupported";
+
+/// The top-level `code` string of an error body (SPEC §6), when it has one.
+pub(crate) fn error_body_code(body: &[u8]) -> Option<String> {
+    serde_json::from_slice::<serde_json::Value>(body)
+        .ok()?
+        .get("code")?
+        .as_str()
+        .map(str::to_string)
+}
+
+/// Whether a keyed create's refusal says the create may or may not have happened: a 409
+/// `idempotency_outcome_unknown` or `idempotency_unreplayable`, or a 410
+/// `idempotency_key_expired`.
+pub(crate) fn refuses_outcome_unknown(status: u16, code: Option<&str>) -> bool {
+    matches!(
+        (status, code),
+        (409, Some(REFUSAL_OUTCOME_UNKNOWN | REFUSAL_UNREPLAYABLE))
+            | (410, Some(REFUSAL_KEY_EXPIRED))
+    )
 }
 
 /// The longest caller key a header carries: 255 characters between a pair of quotes.
@@ -375,11 +411,23 @@ pub(crate) fn is_idempotency_key(value: &[u8]) -> bool {
         && value.iter().all(|byte| (0x20..=0x7E).contains(byte))
 }
 
-/// A new key: a lowercase random (version 4) UUID as a structured-field string, between
-/// double quotes.
+/// A new key, minted now: see [`mint_idempotency_key_at`].
 pub(crate) fn mint_idempotency_key() -> HeaderValue {
-    let mut bytes: [u8; 16] = rand::random();
-    bytes[6] = (bytes[6] & 0x0F) | 0x40;
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default();
+    mint_idempotency_key_at(now, rand::random())
+}
+
+/// A lowercase version 7 UUID (RFC 9562) as a structured-field string, the UUID between
+/// double quotes: the first 48 bits are `since_epoch` in Unix milliseconds, then the version,
+/// 12 random bits, the variant and 62 more random bits, all taken from `random`.
+pub(crate) fn mint_idempotency_key_at(since_epoch: Duration, random: [u8; 10]) -> HeaderValue {
+    let mut bytes = [0u8; 16];
+    let millis = u64::try_from(since_epoch.as_millis()).unwrap_or(u64::MAX);
+    bytes[..6].copy_from_slice(&millis.to_be_bytes()[2..]);
+    bytes[6..].copy_from_slice(&random);
+    bytes[6] = (bytes[6] & 0x0F) | 0x70;
     bytes[8] = (bytes[8] & 0x3F) | 0x80;
     let hex = bytes
         .iter()
@@ -601,24 +649,127 @@ mod tests {
     }
 
     #[test]
-    fn a_minted_key_is_a_quoted_lowercase_version_4_uuid() {
-        let key = mint_idempotency_key();
-        let text = key.to_str().unwrap();
-        assert!(is_idempotency_key(key.as_bytes()), "{text}");
-        let uuid = &text[1..text.len() - 1];
-        assert_eq!(uuid.len(), 36);
-        let groups: Vec<&str> = uuid.split('-').collect();
+    fn a_minted_key_is_a_quoted_lowercase_version_7_uuid_of_its_mint_time() {
+        // 0x0190f3c27b1e ms after the epoch: 2024-07-22T18:37:47.166Z.
+        let at = Duration::from_millis(0x0190_f3c2_7b1e);
+        let ones = mint_idempotency_key_at(at, [0xFF; 10]);
         assert_eq!(
-            groups.iter().map(|group| group.len()).collect::<Vec<_>>(),
-            [8, 4, 4, 4, 12]
+            ones.to_str().unwrap(),
+            "\"0190f3c2-7b1e-7fff-bfff-ffffffffffff\""
         );
-        assert!(
-            uuid.chars()
-                .all(|c| c == '-' || c.is_ascii_digit() || ('a'..='f').contains(&c))
+        let zeros = mint_idempotency_key_at(at, [0; 10]);
+        assert_eq!(
+            zeros.to_str().unwrap(),
+            "\"0190f3c2-7b1e-7000-8000-000000000000\""
         );
-        assert_eq!(&groups[2][..1], "4");
-        assert!(matches!(&groups[3][..1], "8" | "9" | "a" | "b"));
+        // The random bits land where RFC 9562 puts them, around the version and variant.
+        let mixed = mint_idempotency_key_at(at, [0xAB, 0xCD, 0x12, 0x34, 5, 6, 7, 8, 9, 10]);
+        assert_eq!(
+            mixed.to_str().unwrap(),
+            "\"0190f3c2-7b1e-7bcd-9234-05060708090a\""
+        );
+        assert!(is_idempotency_key(mixed.as_bytes()));
+        // The epoch and the last millisecond 48 bits hold.
+        assert_eq!(
+            mint_idempotency_key_at(Duration::ZERO, [0; 10])
+                .to_str()
+                .unwrap(),
+            "\"00000000-0000-7000-8000-000000000000\""
+        );
+        assert_eq!(
+            mint_idempotency_key_at(Duration::from_millis((1 << 48) - 1), [0; 10])
+                .to_str()
+                .unwrap(),
+            "\"ffffffff-ffff-7000-8000-000000000000\""
+        );
+    }
+
+    #[test]
+    fn a_key_minted_now_carries_now_and_differs_each_time() {
+        let millis = |key: &HeaderValue| {
+            let hex: String = key.to_str().unwrap()[1..14].replace('-', "");
+            u64::from_str_radix(&hex, 16).unwrap()
+        };
+        let now = || {
+            u64::try_from(
+                SystemTime::now()
+                    .duration_since(UNIX_EPOCH)
+                    .unwrap()
+                    .as_millis(),
+            )
+            .unwrap()
+        };
+        let before = now();
+        let key = mint_idempotency_key();
+        let after = now();
+        assert!((before..=after).contains(&millis(&key)), "{key:?}");
         assert_ne!(mint_idempotency_key(), key);
+    }
+
+    #[test]
+    fn support_is_set_by_an_advertisement_and_withdrawn_only_by_a_2xx() {
+        let support = IdempotencySupport::default();
+        let honored = |value: &'static str| {
+            let mut headers = HeaderMap::new();
+            headers.insert(IDEMPOTENCY_KEY_HONORED, HeaderValue::from_static(value));
+            headers
+        };
+        let none = HeaderMap::new();
+        assert!(support.unknown());
+        // An error without the header, a 304 and a revalidated 2xx say nothing.
+        support.observe(StatusCode::INTERNAL_SERVER_ERROR, &none, false);
+        support.observe(StatusCode::NOT_MODIFIED, &none, false);
+        support.observe(StatusCode::OK, &none, true);
+        assert!(support.unknown());
+        // Any status advertising, a failure or a 304 included.
+        support.observe(StatusCode::CONFLICT, &honored("?1"), false);
+        assert!(support.honoured());
+        support.observe(StatusCode::NOT_MODIFIED, &none, false);
+        support.observe(StatusCode::OK, &none, true);
+        support.observe(StatusCode::SERVICE_UNAVAILABLE, &none, false);
+        assert!(support.honoured());
+        support.observe(StatusCode::CREATED, &none, false);
+        assert!(!support.honoured() && !support.unknown());
+        support.observe(StatusCode::NOT_MODIFIED, &honored("?1"), false);
+        assert!(support.honoured());
+        // Anything but exactly one `?1` is not an advertisement.
+        for other in ["?0", "1", "true"] {
+            support.observe(StatusCode::OK, &honored(other), false);
+            assert!(!support.honoured(), "{other}");
+        }
+        let mut twice = honored("?1");
+        twice.append(IDEMPOTENCY_KEY_HONORED, HeaderValue::from_static("?1"));
+        assert!(!advertises_keys(&twice));
+        assert!(advertises_keys(&honored(" ?1 ")));
+    }
+
+    #[test]
+    fn refusal_codes_are_read_from_the_top_level_code_string() {
+        assert_eq!(
+            error_body_code(br#"{"error": "x", "code": "idempotency_in_progress"}"#).as_deref(),
+            Some(REFUSAL_IN_PROGRESS)
+        );
+        for body in [
+            &br#"{"error": {"code": "idempotency_in_progress"}}"#[..],
+            br#"{"code": 409}"#,
+            br#"["idempotency_in_progress"]"#,
+            b"not json",
+            b"",
+        ] {
+            assert_eq!(
+                error_body_code(body),
+                None,
+                "{}",
+                String::from_utf8_lossy(body)
+            );
+        }
+        assert!(refuses_outcome_unknown(409, Some(REFUSAL_OUTCOME_UNKNOWN)));
+        assert!(refuses_outcome_unknown(409, Some(REFUSAL_UNREPLAYABLE)));
+        assert!(refuses_outcome_unknown(410, Some(REFUSAL_KEY_EXPIRED)));
+        assert!(!refuses_outcome_unknown(410, Some(REFUSAL_OUTCOME_UNKNOWN)));
+        assert!(!refuses_outcome_unknown(409, Some(REFUSAL_KEY_EXPIRED)));
+        assert!(!refuses_outcome_unknown(409, Some(REFUSAL_IN_PROGRESS)));
+        assert!(!refuses_outcome_unknown(409, None));
     }
 
     #[test]
@@ -645,27 +796,9 @@ mod tests {
             assert!(!is_idempotency_key(bad), "{}", String::from_utf8_lossy(bad));
         }
     }
-
-    #[test]
-    fn confirmation_is_an_exact_echo_or_honored() {
-        let sent = HeaderValue::from_static("\"k-1\"");
-        let mut headers = HeaderMap::new();
-        assert!(!confirms(&sent, &headers));
-        headers.insert(IDEMPOTENCY_KEY, HeaderValue::from_static("\"k-other\""));
-        assert!(!confirms(&sent, &headers));
-        headers.insert(IDEMPOTENCY_KEY, HeaderValue::from_static("k-1"));
-        assert!(!confirms(&sent, &headers));
-        headers.insert(IDEMPOTENCY_KEY, HeaderValue::from_static("\"k-1\""));
-        assert!(confirms(&sent, &headers));
-        let mut honored = HeaderMap::new();
-        honored.insert(IDEMPOTENCY_KEY_HONORED, HeaderValue::from_static("?0"));
-        assert!(!confirms(&sent, &honored));
-        honored.insert(IDEMPOTENCY_KEY_HONORED, HeaderValue::from_static("?1"));
-        assert!(confirms(&sent, &honored));
-    }
 }
 
-/// The jar and the confirmed set as a client uses them: what goes on the wire, and what a
+/// The jar and idempotency support as a client uses them: what goes on the wire, and what a
 /// response leaves for the next call.
 #[cfg(test)]
 mod client_tests {
@@ -691,6 +824,7 @@ mod client_tests {
     /// What one request carried.
     struct Sent {
         method: Method,
+        path: String,
         headers: HeaderMap,
     }
 
@@ -704,7 +838,8 @@ mod client_tests {
         }
     }
 
-    /// Answers each request with the next scripted answer, a 500 past the end.
+    /// Answers each request with the next scripted answer, a 500 past the end; status 0 is
+    /// a response lost after the request went out, and status 1 an attempt that timed out.
     #[derive(Default)]
     struct Script {
         answers: Mutex<VecDeque<Answer>>,
@@ -740,10 +875,15 @@ mod client_tests {
         async fn send(&self, request: Request<Bytes>) -> Result<HttpResponse<Body>, Error> {
             self.sent.lock().unwrap().push(Sent {
                 method: request.method().clone(),
+                path: request.uri().path().to_string(),
                 headers: request.headers().clone(),
             });
             let next = self.answers.lock().unwrap().pop_front();
-            Ok(answer(next.unwrap_or((500, vec![], "{}"))))
+            match next.unwrap_or((500, vec![], "{}")) {
+                (0, _, _) => Err(Error::network(std::io::Error::other("connection reset"))),
+                (1, _, _) => Err(Error::network_timeout(std::io::Error::other("timed out"))),
+                next => Ok(answer(next)),
+            }
         }
     }
 
@@ -1062,42 +1202,10 @@ mod client_tests {
         assert_eq!(sent[1].header("idempotency-key"), Some(key));
     }
 
-    #[tokio::test(start_paused = true)]
-    async fn confirmation_is_shared_by_account_clients_and_starts_retries() {
-        let script = Script::new(vec![
-            // An unconfirmed create's 503 is final.
-            (503, vec![], "{}"),
-            // Confirmation on a failure counts too.
-            (422, vec![("Idempotency-Key-Honored", "?1")], "{}"),
-            (503, vec![], "{}"),
-            (201, vec![], "{}"),
-        ]);
-        let clock = ManualClock::new();
-        let client = client(script.clone(), &clock);
-        let first = client.for_account("1");
-        assert_eq!(
-            create_todo(&first).await.unwrap_err().http_status(),
-            Some(503)
-        );
-        assert_eq!(
-            create_todo(&first).await.unwrap_err().code(),
-            ErrorCode::Validation
-        );
-        create_todo(&client.for_account("2")).await.unwrap();
-        let sent = script.sent();
-        assert_eq!(sent.len(), 4);
-        let keys: Vec<_> = sent
-            .iter()
-            .map(|request| request.header("idempotency-key").unwrap())
-            .collect();
-        assert_ne!(keys[0], keys[1], "each call has its own key");
-        assert_ne!(keys[1], keys[2]);
-        assert_eq!(keys[2], keys[3], "every attempt of a call carries one key");
-    }
-
     type Headers = Vec<(&'static str, &'static str)>;
 
-    /// An app executor: records what it is handed, answers from a script.
+    /// An app executor: records what it is handed, answers from a script; status 0 is the
+    /// app's own networking failure, a response lost after it was sent.
     struct App {
         answers: Mutex<VecDeque<(u16, Headers)>>,
         seen: Mutex<Vec<ExecutorRequest>>,
@@ -1111,6 +1219,11 @@ mod client_tests {
         ) -> Result<ExecutorResponse, ExecutorError> {
             self.seen.lock().unwrap().push(request);
             let (status, headers) = self.answers.lock().unwrap().pop_front().unwrap();
+            if status == 0 {
+                return Err(ExecutorError::other(std::io::Error::other(
+                    "connection reset",
+                )));
+            }
             let mut map = HeaderMap::new();
             for (name, value) in headers {
                 map.append(name, HeaderValue::from_static(value));
@@ -1124,16 +1237,14 @@ mod client_tests {
     }
 
     #[tokio::test]
-    async fn through_an_app_executor_tokens_and_confirmation_travel_in_headers() {
+    async fn through_an_app_executor_tokens_and_support_travel_in_headers() {
         let app = Arc::new(App {
             answers: Mutex::new(
                 vec![
-                    (
-                        201,
-                        vec![("Fresh-After", "v1.x"), ("Idempotency-Key-Honored", "?1")],
-                    ),
+                    (201, vec![("Fresh-After", "v1.x")]),
+                    (0, vec![]),
+                    (200, vec![("Idempotency-Key-Honored", "?1")]),
                     (201, vec![]),
-                    (200, vec![]),
                 ]
                 .into(),
             ),
@@ -1145,17 +1256,32 @@ mod client_tests {
             .unwrap()
             .for_account("999");
         create_todo(&account).await.unwrap();
-        create_todo(&account).await.unwrap();
+        // Support is unknown and the response was lost, but no probe goes out under an app
+        // executor: its retries are its own. The lost create carries its key, not retryable.
+        let lost = create_todo(&account).await.unwrap_err();
+        assert_eq!(lost.code(), ErrorCode::Network);
+        assert!(!lost.is_retryable());
+        assert!(lost.idempotency_key().is_some());
         get(&account, 1).await.unwrap();
+        create_todo(&account).await.unwrap();
         let seen = app.seen.lock().unwrap();
-        assert!(!seen[0].idempotent, "an unconfirmed create is sent once");
+        assert_eq!(seen.len(), 4);
+        assert_eq!(seen[2].method, Method::GET);
+        assert!(
+            !seen[0].idempotent,
+            "a create on an origin not known to honour keys is sent once"
+        );
         assert_eq!(seen[0].retry_policy().max_attempts, 1);
-        assert!(seen[1].idempotent, "a confirmed create may be resent");
+        assert!(!seen[1].idempotent);
+        assert!(
+            seen[3].idempotent,
+            "a create built while the origin honours keys may be resent"
+        );
         assert_eq!(
-            seen[1].retry_policy().max_attempts,
+            seen[3].retry_policy().max_attempts,
             routes::CREATE_TODO.metadata.retry.max_attempts
         );
-        assert!(seen[1].headers.contains_key(IDEMPOTENCY_KEY));
+        assert!(seen[3].headers.contains_key(IDEMPOTENCY_KEY));
         assert_eq!(seen[2].headers.get(FRESH_AFTER).unwrap(), "v1.x");
         assert_eq!(
             seen[2]
@@ -1192,7 +1318,7 @@ mod client_tests {
     }
 
     #[tokio::test]
-    async fn a_response_from_another_origin_is_neither_captured_nor_confirming() {
+    async fn a_response_from_another_origin_is_neither_captured_nor_advertising() {
         let executor = Arc::new(Elsewhere {
             answers: Mutex::new(
                 vec![
@@ -1221,7 +1347,10 @@ mod client_tests {
         assert!(account.fresh_after().tokens().is_empty());
         create_todo(&account).await.unwrap();
         let seen = executor.seen.lock().unwrap();
-        assert!(!seen[1].idempotent, "a foreign answer confirmed nothing");
+        assert!(
+            !seen[1].idempotent,
+            "a foreign answer says nothing about support"
+        );
         assert_eq!(seen[1].retry_policy().max_attempts, 1);
     }
 
@@ -1257,13 +1386,21 @@ mod client_tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn a_wrapped_default_executor_retries_a_confirming_409_with_one_key() {
+    async fn a_wrapped_default_executor_retries_a_409_in_progress_with_one_key() {
         let script = Script::new(vec![
+            (200, vec![("Idempotency-Key-Honored", "?1")], "{}"),
+            (
+                409,
+                vec![("Idempotency-Key-Honored", "?1")],
+                r#"{"error": "busy", "code": "idempotency_in_progress"}"#,
+            ),
             (201, vec![("Idempotency-Key-Honored", "?1")], "{}"),
-            (409, vec![("Idempotency-Key-Honored", "?1")], "{}"),
-            (201, vec![], "{}"),
-            // A plain 409 confirms nothing: final.
-            (409, vec![], "{}"),
+            // A 409 with any other code is final, advertising or not.
+            (
+                409,
+                vec![("Idempotency-Key-Honored", "?1")],
+                r#"{"error": "taken"}"#,
+            ),
         ]);
         let clock = ManualClock::new();
         let network = client(script.clone(), &clock).default_executor().unwrap();
@@ -1272,20 +1409,396 @@ mod client_tests {
             .build()
             .unwrap()
             .for_account("999");
+        get(&account, 1).await.unwrap();
         create_todo(&account).await.unwrap();
-        create_todo(&account).await.unwrap();
-        assert_eq!(
-            create_todo(&account).await.unwrap_err().http_status(),
-            Some(409)
-        );
+        let error = create_todo(&account).await.unwrap_err();
+        assert_eq!(error.http_status(), Some(409));
+        assert_eq!(error.code(), ErrorCode::ApiError);
         let sent = script.sent();
         assert_eq!(sent.len(), 4);
-        let keys: Vec<_> = sent
+        let keys: Vec<_> = sent[1..]
             .iter()
             .map(|request| request.header("idempotency-key").unwrap())
             .collect();
-        assert_ne!(keys[0], keys[1]);
-        assert_eq!(keys[1], keys[2], "the retry carries the call's key");
-        assert_ne!(keys[2], keys[3]);
+        assert_eq!(keys[0], keys[1], "the retry carries the call's key");
+        assert_ne!(keys[1], keys[2]);
+        assert_eq!(error.idempotency_key(), Some(keys[2].as_str()));
+    }
+
+    fn keys(sent: &[Sent]) -> Vec<Option<String>> {
+        sent.iter()
+            .map(|request| request.header("idempotency-key"))
+            .collect()
+    }
+
+    async fn advertise(account: &AccountClient, script: &Script) {
+        script.answers.lock().unwrap().push_front((
+            200,
+            vec![("Idempotency-Key-Honored", "?1")],
+            "{}",
+        ));
+        get(account, 1).await.unwrap();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn one_key_rides_every_retry_and_the_401_replay() {
+        let script = Script::new(vec![
+            (200, vec![("Idempotency-Key-Honored", "?1")], "{}"),
+            // The replay spends an attempt (SPEC §4): 401, replay lost, retry answered.
+            (401, vec![], "{}"),
+            (0, vec![], ""),
+            (201, vec![], "{}"),
+        ]);
+        let account = Client::builder(config())
+            .token_provider(Refreshing(AtomicBool::new(false)))
+            .http_client(script.clone())
+            .build()
+            .unwrap()
+            .for_account("999");
+        get(&account, 1).await.unwrap();
+        create_todo(&account).await.unwrap();
+        let sent = script.sent();
+        assert_eq!(sent.len(), 4);
+        let keys = keys(&sent[1..]);
+        assert!(keys[0].is_some());
+        assert!(keys.iter().all(|key| *key == keys[0]), "{keys:?}");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn support_is_shared_by_account_clients_and_withdrawn_by_a_plain_2xx() {
+        let script = Script::new(vec![(503, vec![], "{}"), (201, vec![], "{}")]);
+        let clock = ManualClock::new();
+        let client = client(script.clone(), &clock);
+        let first = client.for_account("1");
+        let second = client.for_account("2");
+        // Unknown: a create's 503 is final.
+        assert_eq!(
+            create_todo(&first).await.unwrap_err().http_status(),
+            Some(503)
+        );
+        // A 201 without the header leaves the origin not honouring keys: no probe, ever.
+        create_todo(&first).await.unwrap();
+        script.sent().clear();
+        // One account client hears the advertisement; the other's create retries on it.
+        advertise(&first, &script).await;
+        script
+            .answers
+            .lock()
+            .unwrap()
+            .extend([(503, vec![], "{}"), (201, vec![], "{}")]);
+        create_todo(&second).await.unwrap();
+        // A 2xx without the header, to any request, withdraws it.
+        script.answers.lock().unwrap().extend([
+            (200, vec![], "{}"),
+            (503, vec![], "{}"),
+            (201, vec![], "{}"),
+        ]);
+        get(&second, 1).await.unwrap();
+        assert_eq!(
+            create_todo(&first).await.unwrap_err().http_status(),
+            Some(503)
+        );
+        let sent = script.sent();
+        let paths: Vec<_> = sent.iter().map(|request| request.path.as_str()).collect();
+        assert_eq!(
+            paths,
+            [
+                "/1/projects/1.json",
+                "/2/todolists/7/todos.json",
+                "/2/todolists/7/todos.json",
+                "/2/projects/1.json",
+                "/1/todolists/7/todos.json",
+            ]
+        );
+        assert_eq!(
+            sent[1].header("idempotency-key"),
+            sent[2].header("idempotency-key")
+        );
+    }
+
+    #[tokio::test]
+    async fn the_probe_carries_no_key_token_or_caller_header_and_keeps_only_support() {
+        let script = Script::new(vec![
+            (0, vec![], ""),
+            (
+                200,
+                vec![
+                    ("Fresh-After", "v1.probe"),
+                    ("Idempotency-Key-Honored", "?1"),
+                ],
+                "{}",
+            ),
+            (201, vec![], "{}"),
+        ]);
+        let clock = ManualClock::new();
+        let account = client(script.clone(), &clock).for_account("999");
+        account.fresh_after().absorb("v1.a").unwrap();
+        let tagged = account.with_request_options(RequestOptions::new().header("X-Tag", "mine"));
+        create_todo(&tagged).await.unwrap();
+        let sent = script.sent();
+        assert_eq!(sent.len(), 3);
+        let probe = &sent[1];
+        assert_eq!(probe.method, Method::GET);
+        assert_eq!(probe.path, "/999/my/profile.json");
+        assert_eq!(probe.header("fresh-after"), None);
+        assert_eq!(probe.header("cache-control"), None);
+        assert_eq!(probe.header("idempotency-key"), None);
+        assert_eq!(probe.header("x-tag"), None);
+        assert_eq!(sent[2].header("x-tag").as_deref(), Some("mine"));
+        assert_eq!(
+            sent[0].header("idempotency-key"),
+            sent[2].header("idempotency-key")
+        );
+        // Its token is not the create's to keep.
+        assert_eq!(account.fresh_after().tokens(), ["v1.a"]);
+    }
+
+    #[tokio::test]
+    async fn the_probe_goes_out_once_per_call_on_the_creates_account_and_only_while_unknown() {
+        let script = Script::new(vec![
+            (0, vec![], ""),
+            // The probe fails too: its failure is discarded, and support stays unknown.
+            (0, vec![], ""),
+            (0, vec![], ""),
+            (200, vec![], "{}"),
+            (0, vec![], ""),
+        ]);
+        let clock = ManualClock::new();
+        let client = client(script.clone(), &clock);
+        for _ in 0..3 {
+            let error = create_todo(&client.for_account("1234")).await.unwrap_err();
+            assert_eq!(error.code(), ErrorCode::Network);
+            assert!(!error.is_retryable());
+        }
+        // The second probe's 200 left the origin not honouring keys: the third lost
+        // response probes nothing.
+        let sent = script.sent();
+        let paths: Vec<_> = sent.iter().map(|request| request.path.as_str()).collect();
+        assert_eq!(
+            paths,
+            [
+                "/1234/todolists/7/todos.json",
+                "/1234/my/profile.json",
+                "/1234/todolists/7/todos.json",
+                "/1234/my/profile.json",
+                "/1234/todolists/7/todos.json",
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn the_probe_goes_out_only_while_the_call_could_still_resend() {
+        let clock = ManualClock::new();
+        // A client capped at one attempt can never resend: its lost response surfaces
+        // unprobed.
+        let script = Script::new(vec![(0, vec![], "")]);
+        let single = Client::builder(Config {
+            max_retries: 1,
+            ..config()
+        })
+        .access_token("token")
+        .http_client(script.clone())
+        .fresh_after_clock(clock.clock())
+        .build()
+        .unwrap();
+        let error = create_todo(&single.for_account("1234")).await.unwrap_err();
+        assert_eq!(error.code(), ErrorCode::Network);
+        assert_eq!(script.sent().len(), 1);
+        // A timed-out attempt is never retried (SPEC §7's carve-out), so it probes nothing
+        // either; a lost response, which a retry could follow, does.
+        let script = Script::new(vec![(1, vec![], ""), (0, vec![], ""), (200, vec![], "{}")]);
+        let account = client(script.clone(), &clock).for_account("1234");
+        let error = create_todo(&account).await.unwrap_err();
+        assert!(error.is_timeout());
+        assert_eq!(error.idempotency_key().map(str::len), Some(38));
+        assert_eq!(script.sent().len(), 1);
+        let error = create_todo(&account).await.unwrap_err();
+        assert_eq!(error.code(), ErrorCode::Network);
+        let sent = script.sent();
+        let paths: Vec<_> = sent.iter().map(|request| request.path.as_str()).collect();
+        assert_eq!(
+            paths,
+            [
+                "/1234/todolists/7/todos.json",
+                "/1234/todolists/7/todos.json",
+                "/1234/my/profile.json",
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn no_probe_for_any_status_or_a_request_never_sent() {
+        struct Refused(Script);
+        #[async_trait]
+        impl HttpClient for Refused {
+            async fn send(&self, request: Request<Bytes>) -> Result<HttpResponse<Body>, Error> {
+                if request.method() == Method::POST && self.0.sent().is_empty() {
+                    self.0.sent().push(Sent {
+                        method: request.method().clone(),
+                        path: request.uri().path().to_string(),
+                        headers: request.headers().clone(),
+                    });
+                    return Err(
+                        Error::network(std::io::Error::other("connection refused")).never_sent()
+                    );
+                }
+                self.0.send(request).await
+            }
+        }
+        let refused = Arc::new(Refused(Script::default()));
+        let clock = ManualClock::new();
+        let account = client(refused.clone(), &clock).for_account("999");
+        let error = create_todo(&account).await.unwrap_err();
+        assert_eq!(error.code(), ErrorCode::Network);
+        assert_eq!(
+            refused.0.sent().len(),
+            1,
+            "nothing was sent, so nothing is ambiguous"
+        );
+        // A status is an answer, a 5xx too: none of them probes.
+        for status in [500, 502, 504, 429, 503, 422, 409] {
+            let script = Script::new(vec![(status, vec![], "{}")]);
+            let account = client(script.clone(), &clock).for_account("999");
+            assert_eq!(
+                create_todo(&account).await.unwrap_err().http_status(),
+                Some(status)
+            );
+            assert_eq!(script.sent().len(), 1, "{status}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_refused_minted_key_is_resent_once_without_it_and_a_callers_never() {
+        const UNSUPPORTED: &str = r#"{"error": "no keys here", "code": "idempotency_unsupported"}"#;
+        let script = Script::new(vec![
+            (400, vec![], UNSUPPORTED),
+            (400, vec![], UNSUPPORTED),
+            (400, vec![], UNSUPPORTED),
+        ]);
+        let clock = ManualClock::new();
+        let account = client(script.clone(), &clock).for_account("999");
+        // The resend is a new request, never itself resent: its own 400 is the answer, and
+        // it sent no key to carry.
+        let error = create_todo(&account).await.unwrap_err();
+        assert_eq!(error.code(), ErrorCode::Validation);
+        assert_eq!(error.idempotency_key(), None);
+        assert_eq!(script.sent().len(), 2);
+        assert!(script.sent()[0].header("idempotency-key").is_some());
+        assert_eq!(script.sent()[1].header("idempotency-key"), None);
+        let keyed =
+            account.with_request_options(RequestOptions::new().header("Idempotency-Key", "mine-1"));
+        let error = create_todo(&keyed).await.unwrap_err();
+        assert_eq!(error.code(), ErrorCode::Validation);
+        assert_eq!(error.idempotency_key(), Some("mine-1"));
+        assert_eq!(script.sent().len(), 3);
+    }
+
+    #[tokio::test]
+    async fn under_an_app_executor_a_refused_minted_key_is_resent_once_without_it() {
+        // App answers bodies "{}"; give the 400 its code through a wrapping executor.
+        struct Coded(Arc<App>);
+        #[async_trait]
+        impl RequestExecutor for Coded {
+            async fn execute(
+                &self,
+                request: ExecutorRequest,
+            ) -> Result<ExecutorResponse, ExecutorError> {
+                let answered = self.0.execute(request).await?;
+                Ok(if answered.status == crate::http::StatusCode::BAD_REQUEST {
+                    ExecutorResponse::new(
+                        answered.status,
+                        answered.headers,
+                        r#"{"error": "no", "code": "idempotency_unsupported"}"#,
+                    )
+                } else {
+                    answered
+                })
+            }
+        }
+        let app = Arc::new(App {
+            answers: Mutex::new(vec![(400, vec![]), (201, vec![])].into()),
+            seen: Mutex::new(Vec::new()),
+        });
+        let account = Client::builder(config())
+            .executor(Arc::new(Coded(app.clone())))
+            .build()
+            .unwrap()
+            .for_account("999");
+        create_todo(&account).await.unwrap();
+        let seen = app.seen.lock().unwrap();
+        assert_eq!(seen.len(), 2);
+        assert!(seen[0].headers.contains_key(IDEMPOTENCY_KEY));
+        assert!(!seen[1].headers.contains_key(IDEMPOTENCY_KEY));
+        assert!(!seen[1].idempotent);
+    }
+
+    #[tokio::test]
+    async fn a_keyed_creates_errors_carry_its_key_and_a_lost_answer_is_not_retryable() {
+        let script = Script::new(vec![
+            (503, vec![], "{}"),
+            (0, vec![], ""),
+            (200, vec![], "{}"),
+            (404, vec![], "{}"),
+        ]);
+        let clock = ManualClock::new();
+        let account = client(script.clone(), &clock).for_account("999");
+        let error = create_todo(&account).await.unwrap_err();
+        assert_eq!(error.code(), ErrorCode::ApiError);
+        assert!(error.is_retryable(), "a 503 keeps its own classification");
+        let sent_key = script.sent()[0].header("idempotency-key");
+        assert_eq!(error.idempotency_key(), sent_key.as_deref());
+        // The lost answer probes; the probe's plain 200 ends it.
+        let error = create_todo(&account).await.unwrap_err();
+        assert_eq!(error.code(), ErrorCode::Network);
+        assert!(!error.is_retryable());
+        assert_eq!(
+            error.idempotency_key(),
+            script.sent()[1].header("idempotency-key").as_deref()
+        );
+        // Any other request's error carries none.
+        let error = update(&account, 1).await.unwrap_err();
+        assert_eq!(error.code(), ErrorCode::NotFound);
+        assert_eq!(error.idempotency_key(), None);
+    }
+
+    #[tokio::test]
+    async fn an_outcome_unknown_refusal_names_the_key_and_status() {
+        let clock = ManualClock::new();
+        for (status, code) in [
+            (409, "idempotency_outcome_unknown"),
+            (409, "idempotency_unreplayable"),
+            (410, "idempotency_key_expired"),
+        ] {
+            let body = Box::leak(
+                format!(r#"{{"error": "may have happened", "code": "{code}"}}"#).into_boxed_str(),
+            );
+            let script = Script::new(vec![(
+                status,
+                vec![("Idempotency-Key-Honored", "?1"), ("X-Request-Id", "req-9")],
+                body,
+            )]);
+            let account = client(script.clone(), &clock)
+                .for_account("999")
+                .with_request_options(RequestOptions::new().header("Idempotency-Key", "\"k-7\""));
+            let error = create_todo(&account).await.unwrap_err();
+            assert_eq!(error.code(), ErrorCode::OutcomeUnknown, "{code}");
+            assert_eq!(error.code().as_str(), "outcome_unknown");
+            assert_eq!(error.http_status(), Some(status));
+            assert_eq!(error.idempotency_key(), Some("\"k-7\""));
+            assert!(!error.is_retryable());
+            assert_eq!(error.exit_code(), 7);
+            assert_eq!(error.request_id(), Some("req-9"));
+            assert_eq!(error.message(), "may have happened");
+            assert_eq!(script.sent().len(), 1);
+        }
+        // The same code on another request maps as its status does.
+        let script = Script::new(vec![(
+            409,
+            vec![],
+            r#"{"error": "x", "code": "idempotency_outcome_unknown"}"#,
+        )]);
+        let account = client(script, &clock).for_account("999");
+        let error = update(&account, 1).await.unwrap_err();
+        assert_eq!(error.code(), ErrorCode::ApiError);
     }
 }
