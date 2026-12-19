@@ -757,14 +757,17 @@ client.freshAfter.clear()                 // drop them all
 ## Idempotency keys
 
 Every POST of an operation that is not idempotent (a create, a comment, a
-completion) carries an `Idempotency-Key`: a quoted lowercase random UUID,
-minted once per call, so every attempt of that call sends the same one.
+completion) carries an `Idempotency-Key`: a quoted lowercase version 7 UUID,
+minted at the call's first send, so every attempt of that call sends the same
+one. A UUIDv7 carries the time it was minted, so a server that keeps keys for
+a window refuses one older than that window instead of creating again.
 
-To make a create safe across an app restart, persist your own key and pass it
-through the request options; it is sent exactly as given:
+To make a create safe across an app restart (an outbox), mint your own
+UUIDv7 when the write is first sent, persist it with the pending record, and
+pass it on every send; it goes out exactly as given:
 
 ```swift
-let key = "\"\(UUID().uuidString.lowercased())\""   // store it with the draft
+let key = pendingTodo.idempotencyKey   // minted at first send, stored with the draft
 let todo = try await account.todos.create(
     todolistId: listId, req: CreateTodoRequest(content: "Ship it"),
     requestOptions: RequestOptions(headers: ["Idempotency-Key": key]))
@@ -775,17 +778,45 @@ out exactly as you pass it. Only a value no header can carry as a key (an
 empty one, one over 257 characters, or one with a character outside printable
 ASCII, 0x20 to 0x7E) throws `.usage` before anything is sent.
 
-A POST is still sent once by default. Only after a server has confirmed it
-honours keys for an operation (by echoing the key, or with
-`Idempotency-Key-Honored: ?1`) does the client retry that operation's later
-POSTs like any idempotent request, network errors included, along with a 409
-that confirms the key (the first attempt still running), after its
-`Retry-After`. Confirmations are kept per client, shared by its account
-clients, for the client's lifetime.
+The client learns from its API origin whether it honours keys: a response
+carrying `Idempotency-Key-Honored: ?1`, to any request at any status, says it
+does, and a 2xx without it says it doesn't. That is kept in memory per
+client, shared by its account clients. While the origin honours keys, a
+create retries like any idempotent request under its declared retry policy,
+network errors included, along with a 409 `idempotency_in_progress` after its
+`Retry-After`; until then a create is sent once. If a create's response is
+lost (a network error or timeout after it may have been sent) before the
+client knows, it sends one `GET /my/profile.json` on the same account to find
+out, and resends the create under the same key only if that answer says keys
+are honoured. A status, a 500 included, is the server's answer and sends no
+probe; nor does a call that could not resend anyway (retries off, no attempt
+left, or cancelled).
 
-Against today's servers the only change on the wire is one `Idempotency-Key`
-header, which they ignore, on non-idempotent POSTs: they send no tokens and
-confirm no keys, so reads, retries and caching behave as before.
+A server that honours keys can refuse one. A 409 `idempotency_outcome_unknown`
+or `idempotency_unreplayable`, or a 410 `idempotency_key_expired`, throws
+`OutcomeUnknownError`: the create may or may not have happened. It carries the
+`idempotencyKey` the request sent and the `httpStatus`, and is never retryable
+(exit code 7). It is its own type, outside `BasecampError`, so your exhaustive
+`switch` still compiles:
+
+```swift
+do {
+    _ = try await account.todos.create(todolistId: listId, req: req, requestOptions: options)
+} catch let error as OutcomeUnknownError {
+    // Check whether it was created, or resend under error.idempotencyKey.
+}
+```
+
+A 400 `idempotency_unsupported` to a key the SDK minted is sent once more
+without one; to your own key it fails as any 400. Other errors a create fails
+with are the `BasecampError`s they always were, with no key on them: a
+`BasecampError` case can't gain one without breaking your `switch`, so pass
+your own key if you need it after a failure.
+
+Against today's servers the changes on the wire are the `Idempotency-Key`
+header on non-idempotent POSTs, which they ignore, and one `GET
+/my/profile.json` after a create's ambiguous failure on a client that has had
+no 2xx yet. No create is resent, and errors are the ones they were.
 
 ## Per-Call Request Options
 
@@ -931,7 +962,9 @@ What the SDK does and doesn't do on this path:
   set), retry, backoff, ETag cache or redirect policy: those are the
   executor's. `request.idempotent` says whether a retry is safe; a
   non-idempotent request must not be resent once it may have reached the
-  server. `request.retryPolicy` is the operation's own retry policy (the
+  server. A create carrying an `Idempotency-Key` is idempotent when it is
+  built while the API origin honours keys; resend it only with the same key.
+  The SDK sends no support probe on this path. `request.retryPolicy` is the operation's own retry policy (the
   default stack's attempts, statuses, base delay and backoff; `maxAttempts`
   is 1 when a resend is not safe or the client has `enableRetry` off; a
   download's first hop carries the download set, 429/502/503/504), for an

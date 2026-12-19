@@ -237,6 +237,10 @@ func evaluateAssertions(
     // comment below rejects for `dispatchFailed`.
     semanticError: SemanticError?,
     notConfirmed: NotConfirmedError?,
+    // SPEC §13 "Idempotency Keys": a keyed create's refusal whose outcome is
+    // unknown. Its own type in Swift (BasecampError is closed), so held apart
+    // from caughtError like notConfirmed; asserted as errorCode outcome_unknown.
+    outcomeUnknown: OutcomeUnknownError?,
     priorSpans: [PriorSpan],
     // No default. The one call site is required to say whether the dispatch
     // failed, because a defaulted `false` fails CLOSED: a future call site that
@@ -304,6 +308,11 @@ func evaluateAssertions(
         let method = priorCall(i)?.fixtureMethod.uppercased() ?? fixtureMethod
         if method.isEmpty { continue }
         if explicitAssertionCovers("requestMethod", request: i) { continue }
+        // SPEC §13 "Probe on ambiguity": a keyed create's lost response may
+        // send one GetMyProfile. A case that pins that hop's path with
+        // requestPath has named it, and a probe is always a GET.
+        if explicitAssertionCovers("requestPath", request: i), request.method == "GET",
+            request.path.hasSuffix("/my/profile.json") { continue }
         if request.method != method {
             return .fail("Expected request \(i) to use method \(method), got \(request.method)")
         }
@@ -476,6 +485,9 @@ func evaluateAssertions(
             if let notConfirmed {
                 return .fail("Expected no error, got: \(notConfirmed.description)")
             }
+            if let outcomeUnknown {
+                return .fail("Expected no error, got: \(outcomeUnknown.description)")
+            }
 
         // The inverse of noError, and deliberately code-agnostic. See
         // errorRaisedFailure (ConformanceSupport/ErrorRaised.swift) for the
@@ -488,7 +500,7 @@ func evaluateAssertions(
         // than by call-site discipline.
         case "errorRaised":
             if let message = errorRaisedFailure(
-                dispatchFailed: dispatchFailed || caughtError != nil || notConfirmed != nil)
+                dispatchFailed: dispatchFailed || caughtError != nil || notConfirmed != nil || outcomeUnknown != nil)
             {
                 return .fail(message)
             }
@@ -688,6 +700,12 @@ func evaluateAssertions(
                 }
                 break
             }
+            if let outcomeUnknown {
+                if expected != outcomeUnknown.code {
+                    return .fail("Expected error code \"\(expected)\", got \"\(outcomeUnknown.code)\"")
+                }
+                break
+            }
             guard let caughtError else {
                 return .fail("Expected error \(assertion.type == "errorType" ? "type" : "code") \"\(expected)\", but got no error")
             }
@@ -703,7 +721,9 @@ func evaluateAssertions(
             guard let expected = assertion.expected?.stringValue else {
                 return .fail("errorMessage assertion missing expected value")
             }
-            guard let actual = caughtError?.message ?? semanticError?.message ?? notConfirmed?.description else {
+            guard let actual = caughtError?.message ?? semanticError?.message ?? notConfirmed?.description
+                ?? outcomeUnknown?.message
+            else {
                 return .fail("Expected error message containing \"\(expected)\", but got no error")
             }
             if !actual.contains(expected) {
@@ -712,6 +732,25 @@ func evaluateAssertions(
 
         case "errorField":
             let fieldPath = assertion.fieldPath
+            if let outcomeUnknown {
+                let actual: Any? = switch fieldPath {
+                case "idempotencyKey": outcomeUnknown.idempotencyKey
+                case "httpStatus": outcomeUnknown.httpStatus
+                case "retryable": outcomeUnknown.isRetryable
+                case "code": outcomeUnknown.code
+                case "message": outcomeUnknown.message
+                case "requestId": outcomeUnknown.requestId
+                case "hint": outcomeUnknown.hint
+                default: nil
+                }
+                if actual == nil, !["requestId"].contains(fieldPath) {
+                    return .fail("Unknown error field on OutcomeUnknownError: \(fieldPath)")
+                }
+                if let failure = compareValue("error.\(fieldPath)", assertion.expected, actual) {
+                    return .fail(failure)
+                }
+                break
+            }
             guard let caughtError else {
                 // Deliberately not answered from `semanticError`: every field
                 // below is an HTTP-shaped property a composite identity does not
@@ -731,9 +770,12 @@ func evaluateAssertions(
             case "hint": caughtError.hint
             case "retryAfter": caughtError.retryAfterSeconds
             case "confirmationPeople.0.id": caughtError.confirmationPeople?.first?.id
+            // SPEC §13: Swift's closed BasecampError carries no key, so
+            // `idempotencyKey` is always absent on it.
+            case "idempotencyKey": nil
             default: nil
             }
-            if actual == nil, !["httpStatus", "retryable", "code", "message", "requestId", "hint", "retryAfter", "confirmationPeople.0.id"].contains(fieldPath) {
+            if actual == nil, !["httpStatus", "retryable", "code", "message", "requestId", "hint", "retryAfter", "confirmationPeople.0.id", "idempotencyKey"].contains(fieldPath) {
                 return .fail("Unknown error field: \(fieldPath)")
             }
             if let failure = compareValue("error.\(fieldPath)", assertion.expected, actual) {
@@ -822,7 +864,8 @@ func evaluateAssertions(
         case "urlOrigin":
             if let message = urlOriginFailure(
                 tags: tc.allTags, expected: assertion.expected?.stringValue, requestCount: requestCount,
-                raised: dispatchFailed || caughtError != nil || semanticError != nil || notConfirmed != nil)
+                raised: dispatchFailed || caughtError != nil || semanticError != nil || notConfirmed != nil
+                    || outcomeUnknown != nil)
             {
                 return .fail(message)
             }

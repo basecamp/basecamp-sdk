@@ -48,7 +48,7 @@ final class IdempotencyMetadataTests: XCTestCase {
             BehaviorRetryConfig(operationId: "CompleteTodo", maxAttempts: 3, baseDelayMs: 1000, backoff: "exponential", retryOn: [429, 503], idempotent: true),
         ]
 
-        let code = emitMetadata(configs: configs)
+        let code = emitMetadata(configs: configs, probe: probe)
 
         // Exactly the true ops appear, and they are sorted deterministically.
         // Every op is named in the retry table too, so read the set's own block.
@@ -58,6 +58,19 @@ final class IdempotencyMetadataTests: XCTestCase {
             .components(separatedBy: "]").first))
         XCTAssertTrue(code.contains("static func isIdempotent(for operationId: String) -> Bool"), "emits the lookup")
         try assertExactlyTrueOpsSorted(set)
+    }
+
+    private let probe = ProbeRequest(
+        serviceName: "People", operationId: "GetMyProfile", resourceType: "my_profile",
+        isMutation: false, method: "GET", path: "/my/profile.json")
+
+    /// SPEC §13 "Idempotency Keys": core sends the probe as the generated
+    /// service would, from the spec's own operation, never a hand-built path.
+    func testEmitsTheIdempotencyProbeRequest() {
+        let code = emitMetadata(configs: [], probe: probe)
+        XCTAssertTrue(code.contains(
+            "OperationInfo(service: \"People\", operation: \"GetMyProfile\", resourceType: \"my_profile\", isMutation: false),"))
+        XCTAssertTrue(code.contains("\"GET\", \"/my/profile.json\")"))
     }
 
     private func assertExactlyTrueOpsSorted(_ code: String) throws {

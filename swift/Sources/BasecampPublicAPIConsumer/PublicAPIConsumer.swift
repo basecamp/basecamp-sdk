@@ -469,10 +469,17 @@ extension PublicAPIConsumer {
         }
     }
 
-    /// A create the app persisted a key for, resent with that key.
-    public static func keyedCreate(_ client: BasecampClient, account: String, key: String) async throws {
-        _ = try await client.forAccount(account).projects.create(
-            req: CreateProjectRequest(name: "x"),
-            requestOptions: RequestOptions(headers: ["Idempotency-Key": key]))
+    /// A create the app persisted a key for, resent with that key; a refusal
+    /// whose outcome is unknown comes back as its own type, with the key.
+    public static func keyedCreate(_ client: BasecampClient, account: String, key: String) async throws -> String? {
+        do {
+            _ = try await client.forAccount(account).projects.create(
+                req: CreateProjectRequest(name: "x"),
+                requestOptions: RequestOptions(headers: ["Idempotency-Key": key]))
+            return nil
+        } catch let error as OutcomeUnknownError {
+            _ = OutcomeUnknownError(idempotencyKey: key, httpStatus: 410)
+            return "\(error.idempotencyKey) \(error.httpStatus) \(error.isRetryable) \(error.exitCode) \(error.code) \(error.hint) \(error.requestId ?? "")"
+        }
     }
 }

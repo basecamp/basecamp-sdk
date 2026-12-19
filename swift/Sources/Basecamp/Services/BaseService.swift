@@ -86,7 +86,7 @@ open class BaseService: @unchecked Sendable {
             let durationMs = millisSince(startTime)
 
             guard response.statusCode >= 200 && response.statusCode < 300 else {
-                throw Self.httpError(data, response, sent)
+                throw Self.failure(data, response, sent)
             }
 
             let decoded = try Self.decoding(info.operation) {
@@ -175,7 +175,7 @@ open class BaseService: @unchecked Sendable {
         let durationMs = millisSince(startTime)
 
         guard response.statusCode >= 200 && response.statusCode < 300 else {
-            throw Self.httpError(data, response, sent)
+            throw Self.failure(data, response, sent)
         }
 
         safeInvokeHooks { $0.onOperationEnd(info, result: OperationResult(durationMs: durationMs)) }
@@ -991,7 +991,35 @@ open class BaseService: @unchecked Sendable {
             idempotent: Metadata.isIdempotent(for: info.operation),
             requestOptions: requestOptions, kind: .operation(retryConfig: retryConfig))
         let (data, response) = try await httpClient.send(request)
+        // SPEC §13 "Refusals": a 400 `idempotency_unsupported` refusing the
+        // key the SDK minted is sent once more without it, a new request that
+        // is never retried itself, under an app executor too. A caller's key
+        // fails as any 400.
+        if let minted = request.mintedKey, response.statusCode == 400,
+           request.header(IdempotencyKey.headerName) == minted,
+           IdempotencyKey.errorCode(data) == IdempotencyKey.unsupported {
+            let resend = try httpClient.makeRequest(
+                info, method: method, url: url, body: body,
+                idempotent: Metadata.isIdempotent(for: info.operation),
+                requestOptions: requestOptions, kind: .operation(retryConfig: retryConfig), keyless: true)
+            let (data, response) = try await httpClient.send(resend)
+            return (data, response, resend)
+        }
         return (data, response, request)
+    }
+
+    /// A non-2xx answer as the error the caller gets: a keyed create's
+    /// refusal whose outcome is unknown (SPEC §13 "Refusals") as
+    /// ``OutcomeUnknownError``, carrying the key it sent; anything else as
+    /// SPEC §6 maps it (``httpError(_:_:_:)``).
+    package static func failure(_ data: Data, _ response: HTTPURLResponse, _ request: ExecutorRequest) -> any Error {
+        if request.keyedCreate, let key = request.header(IdempotencyKey.headerName),
+           let outcomeUnknown = IdempotencyKey.outcomeUnknown(
+               status: response.statusCode, data: data, key: key,
+               requestId: response.value(forHTTPHeaderField: "X-Request-Id")) {
+            return outcomeUnknown
+        }
+        return httpError(data, response, request)
     }
 
     /// SPEC §6's mapping of a non-2xx response to the request that got it.
