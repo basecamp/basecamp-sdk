@@ -347,7 +347,9 @@ internal class BasecampHttpClient(
                 // A create's request that may have reached the server, with no
                 // answer, on an origin whose support is unknown: one probe,
                 // which can make the create retry-eligible (SPEC §13).
-                if (keyed != null && outcome.sent && !isRetryable()) probeSupport(url, keyed, canResend = attempt < maxAttempts)
+                if (keyed != null && outcome.sent && !isRetryable()) {
+                    probeSupport(url, keyed, canResend = retryableFailure && attempt < maxAttempts)
+                }
                 if (config.enableRetry && isRetryable() && retryableFailure && attempt < maxAttempts) {
                     val delayMs = calculateBackoffDelay(baseDelayMs, attempt, backoff)
                     hooks.safeOnRetry(info, attempt + 1, wrapped, delayMs)
@@ -394,12 +396,6 @@ internal class BasecampHttpClient(
         ) {
             keyed.resent = true
             return requestRetrying(method, url, attempt + 1, operationName, idempotentOverride, policy, hookUrl, observe, keyed, send)
-        }
-        // A 500, 502 or 504 leaves unknown whether the create happened: one
-        // probe while support is unknown. A 429, a 503 and every other status
-        // are answers the server gave on purpose.
-        if (keyed != null && (status == 500 || status == 502 || status == 504) && !isRetryable()) {
-            probeSupport(url, keyed, canResend = attempt < maxAttempts)
         }
         // A 409 `idempotency_in_progress` is the key's first attempt still
         // running, retried like a 503 (Retry-After honoured) on a call already
@@ -1106,8 +1102,9 @@ internal class BasecampHttpClient(
     }
 
     /**
-     * SPEC §13 "Probe on ambiguity": a keyed create failed with no answer the
-     * server committed to, while its origin's support is unknown. One
+     * SPEC §13 "Probe on ambiguity": a keyed create's response was lost (a
+     * network error once the request may have been sent; never a status,
+     * which is an answer), while its origin's support is unknown. One
      * `GetMyProfile` on the create's account, through the generated method
      * and this stack, single attempt, carrying no `Fresh-After`, none of the
      * call's options and no key; only its headers count (support), and its
@@ -1116,13 +1113,14 @@ internal class BasecampHttpClient(
      */
     private suspend fun probeSupport(url: String, keyed: KeyedCall, canResend: Boolean) {
         if (keyed.probed || keyed.resent || executor != null || !idempotency.unknown) return
-        // Only when the call could still resend (SPEC §13 "Probe on ambiguity"):
-        // the client retries at all, with an attempt left. Every body this
-        // client sends can be sent again (a String, bytes, or a RequestBody,
-        // whose every source reopens), and the call's own time is spent only
-        // when its coroutine is no longer active: the caller cancelled it, or
-        // a withTimeout over the whole call expired. HttpTimeout's request
-        // timeout is per attempt and leaves the call time.
+        // Only when the resend could follow (SPEC §13 "Probe on ambiguity"):
+        // the client retries at all, with an attempt left, and would resend
+        // this kind of failure on an honoured origin, which excludes
+        // HttpTimeout's request timeout. Every body this client sends can be
+        // sent again (a String, bytes, or a RequestBody, whose every source
+        // reopens), and the call's own time is spent only when its coroutine
+        // is no longer active: the caller cancelled it, or a withTimeout over
+        // the whole call expired.
         if (!config.enableRetry || !canResend) return
         if (!currentCoroutineContext().isActive) return
         val send = probe ?: return

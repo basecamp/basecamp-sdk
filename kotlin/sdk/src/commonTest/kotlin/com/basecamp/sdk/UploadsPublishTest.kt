@@ -62,9 +62,8 @@ class UploadsPublishTest {
                 client(engine).forAccount("12345").uploads.create(vaultId = 2, body = body)
             }
             assertEquals(status, error.httpStatus)
-            // A 500 on a client that has seen no 2xx also sends one GetMyProfile
-            // probe (SPEC §13 "Probe on ambiguity"); the create itself goes once.
-            assertEquals(1, engine.requestHistory.count { it.method == HttpMethod.Post }, "$status must not be resent")
+            // A status is an answer: no resend and no probe (SPEC §13).
+            assertEquals(1, engine.requestHistory.size, "$status must not be resent")
             return error
         }
 

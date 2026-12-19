@@ -6,6 +6,7 @@ import com.basecamp.sdk.generated.services.CreateTodoBody
 import com.basecamp.sdk.generated.services.UpdateProjectBody
 import io.ktor.client.engine.mock.*
 import io.ktor.client.network.sockets.ConnectTimeoutException
+import io.ktor.client.plugins.HttpRequestTimeoutException
 import io.ktor.client.request.HttpRequestData
 import io.ktor.client.request.HttpResponseData
 import io.ktor.http.*
@@ -620,30 +621,29 @@ class IdempotencyKeyTest {
     }
 
     @Test
-    fun a500ProbesOnceAndA429OrAConnectFailureDoesNot() = runTest {
-        val sent = mutableListOf<HttpRequestData>()
-        var answer: MockRequestHandleScope.(HttpRequestData) -> HttpResponseData = { respond("", HttpStatusCode.InternalServerError) }
-        val client = client { request ->
-            sent += request
-            if (request.method == HttpMethod.Get) respond(personJson, HttpStatusCode.OK, h()) else answer(request)
+    fun noProbeAfterAStatusAConnectFailureOrARequestTimeout() = runTest {
+        // A status is an answer, never a lost response; a connection never made
+        // sent nothing; a request timeout is a failure this client never resends.
+        fun f(name: String, answer: MockRequestHandleScope.(HttpRequestData) -> HttpResponseData) = name to answer
+        val failures = listOf(
+            f("500") { respond("", HttpStatusCode.InternalServerError) },
+            f("502") { respond("", HttpStatusCode.BadGateway) },
+            f("504") { respond("", HttpStatusCode.GatewayTimeout) },
+            f("429") { respond("", HttpStatusCode.TooManyRequests) },
+            f("connect") { throw ConnectTimeoutException("connect timeout") },
+            f("request timeout") { request -> throw HttpRequestTimeoutException(request.url.toString(), 1000L) },
+        )
+        for ((name, answer) in failures) {
+            val sent = mutableListOf<HttpRequestData>()
+            val client = client { request ->
+                sent += request
+                if (request.method == HttpMethod.Get) respond(personJson, HttpStatusCode.OK, h(honoured)) else answer(request)
+            }
+            val e = assertFailsWith<BasecampException>(name) { client.forAccount("1").todos.create(2, body) }
+            assertEquals(listOf(HttpMethod.Post), sent.map { it.method }, "$name sends no probe")
+            assertEquals(keyOf(sent[0]), e.idempotencyKey, name)
+            client.close()
         }
-        val e = assertFailsWith<BasecampException.Api> { client.forAccount("1").todos.create(2, body) }
-        assertEquals(listOf(HttpMethod.Post, HttpMethod.Get), sent.map { it.method })
-        assertEquals(keyOf(sent[0]), e.idempotencyKey)
-
-        // A fresh client for each: the probe's 200 above already settled that one.
-        sent.clear()
-        val fresh = client { request ->
-            sent += request
-            if (request.method == HttpMethod.Get) respond(personJson, HttpStatusCode.OK, h()) else answer(request)
-        }
-        answer = { respond("", HttpStatusCode.TooManyRequests) }
-        assertFailsWith<BasecampException.RateLimit> { fresh.forAccount("1").todos.create(2, body) }
-        answer = { throw ConnectTimeoutException("connect timeout") }
-        assertFailsWith<BasecampException.Network> { fresh.forAccount("1").todos.create(2, body) }
-        assertEquals(listOf(HttpMethod.Post, HttpMethod.Post), sent.map { it.method }, "no probe: nothing was sent, or the server answered")
-        client.close()
-        fresh.close()
     }
 
     @Test
@@ -694,11 +694,11 @@ class IdempotencyKeyTest {
             sent += request
             when (++n) {
                 1 -> respond(projectJson, HttpStatusCode.OK, h())
-                else -> respond("", HttpStatusCode.InternalServerError)
+                else -> throw java.io.IOException("connection reset")
             }
         }
         client.forAccount("1").projects.get(3)
-        assertFailsWith<BasecampException.Api> { client.forAccount("1").todos.create(2, body) }
+        assertFailsWith<BasecampException.Network> { client.forAccount("1").todos.create(2, body) }
         assertEquals(2, sent.size)
         client.close()
     }
@@ -710,10 +710,10 @@ class IdempotencyKeyTest {
             accessToken("test-token")
             executor = RequestExecutor { request ->
                 seen += request
-                ExecutorResponse(500, h(), "{}".encodeToByteArray())
+                throw java.io.IOException("connection reset")
             }
         }
-        val e = assertFailsWith<BasecampException.Api> { client.forAccount("1").todos.create(2, body) }
+        val e = assertFailsWith<BasecampException.Network> { client.forAccount("1").todos.create(2, body) }
         assertEquals(1, seen.size)
         assertEquals(seen[0].headers["Idempotency-Key"], e.idempotencyKey)
         client.close()

@@ -815,7 +815,7 @@ val client = BasecampClient {
 ## Read-your-writes and idempotency keys
 
 Against today's Basecamp servers two things change on the wire: an `Idempotency-Key` header, which the
-server ignores, on each non-idempotent POST; and one `GetMyProfile` after a create's ambiguous failure
+server ignores, on each non-idempotent POST; and one `GetMyProfile` after a create's lost response
 on a client that has had no 2xx yet. Everything else here waits for a server that sends the headers it
 reads.
 
@@ -861,14 +861,15 @@ any retry-eligible request: its operation's 429 and 503, and network errors, plu
 always under the same key. Any other `409` is final. Under your own executor, a request built while the
 origin honours keys comes with `idempotent` true and the operation's `retryPolicy`.
 
-When a create fails with no answer the server committed to (a network error after the request may
-have gone out, or a 500, 502 or 504) before the client knows, it sends one `GetMyProfile` on the same
-account, without `Fresh-After` and without the create's options, and reads only whether it carries
-`Idempotency-Key-Honored`. If it does, the create is sent again under its key; if not, the create's
-own error surfaces. No probe is sent once support is known, under your own executor, after a 429 or a
-503, or when the call could not send again anyway: retries are off (`enableRetry = false`), the call was
-cancelled or its whole-call `withTimeout` ran out, or no connection was made. The client's own
-`timeout` is per attempt, so a request that ran out of it may still probe.
+When a create's response is lost (a network error after the request may have gone out) before the
+client knows, it sends one `GetMyProfile` on the same account, without `Fresh-After` and without the
+create's options, and reads only whether it carries `Idempotency-Key-Honored`. If it does, the create is
+sent again under its key; if not, the create's own error surfaces. A status is an answer, never a lost
+response: a 500, 502 or 504 sends no probe, and a create on an honoured origin retries only its
+operation's retry statuses. No probe is sent once support is known, under your own executor, or when
+the create would not be sent again anyway: retries are off (`enableRetry = false`), the request ran out
+of the client's `timeout` (which this client never resends), the call was cancelled or its whole-call
+`withTimeout` ran out, or no connection was made.
 
 A server that honours keys can refuse one without running the request:
 
