@@ -344,6 +344,8 @@ fn check(run: &Run, assertion: &Assertion) -> Result<(), String> {
                 // Absent is JSON null, as Go's *int and Python's None render it; the
                 // fixture pins a value only where a Retry-After was served.
                 "retryAfter" => error.retry_after().map_or(Value::Null, Value::from),
+                // SPEC §13: the key a keyed create sent; absent (null) on any other request.
+                "idempotencyKey" => error.idempotency_key().map_or(Value::Null, Value::from),
                 "confirmationPeople.0.id" => {
                     let Some(first) = error.confirmation_people().and_then(<[_]>::first) else {
                         return Err("Expected error.confirmationPeople.0.id, but confirmation people were absent".to_string());
