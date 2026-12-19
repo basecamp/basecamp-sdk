@@ -3532,7 +3532,12 @@ the origin honoured, the create continues as retry-eligible, under the same key,
 the failed attempt; otherwise the create's own failure surfaces, unchanged. A client probes
 at most once per call, never while the origin is known, never under an app executor (whose
 retries are its own), and never for a 429, a 503 or any status the server answered on
-purpose.
+purpose. It probes only when the call could still resend: the client retries at all,
+the request's body can be sent again, and the call's own time is not spent. A per-attempt
+timeout leaves it time (Go's `http.Client.Timeout`); a deadline over the whole call, the
+caller's cancellation or a failure to connect at all (the request never left) does not, and
+those surface at once. A connection that failed after the request may have been written
+(a reset, a browser's opaque `Failed to fetch`) counts as sent.
 
 **Refusals.** A server that honours keys may refuse one without running the request. The
 SDK reads the error body's `code`:
@@ -3551,7 +3556,9 @@ executor the SDK hands the executor that second request.
 **The outcome-unknown error.** It says the create may or may not have happened, and names
 the key, so that a person, an agent or an outbox can check, or resend under the same key.
 It is never retryable, carries `idempotencyKey` (the value the request sent) and the HTTP
-status, and exits 7 where an SDK's errors carry an exit code. It is raised only for the
+status, and exits 7 (`api_error`'s) where an SDK's errors carry an exit code. Where an SDK's
+errors form a class hierarchy, it is a subclass of its API error, so a handler for API errors
+still catches it; its code is `outcome_unknown`. It is raised only for the
 refusals above, which no server sent before it honoured keys.
 
 | SDK | Outcome-unknown error | `idempotencyKey` on other errors |
@@ -3566,7 +3573,9 @@ refusals above, which no server sent before it honoured keys.
 
 **The key on an ambiguous failure.** Every other error a keyed POST fails with (a network
 error, a 5xx, retries exhausted) keeps its §6 type and code, and carries the key it sent as
-an added member, nil or absent on every other request. A person or agent retrying by hand
+an added member, nil or absent on every other request. A keyed create's network error is not retryable
+(`retryable` false), since a blind resend duplicates on a server that doesn't honour keys;
+Swift's `BasecampError.network` derives `isRetryable` from its case and stays true. A person or agent retrying by hand
 within the window resends under it (the CLI prints it; an MCP tool returns it and takes it
 back as an argument). Swift's `BasecampError` is a closed enum whose cases cannot gain a
 member without breaking every exhaustive `switch`, so a Swift caller that needs the key
@@ -4814,7 +4823,7 @@ There is no server-side type or size refusal to map, and the SDK invents none. b
 
 The PUT is idempotent with that header, so §7 resends it, each time from byte zero and with the same header, which needs a source it can open again (`RequestBody`'s `open`). Ruby is the exception, as it is for its other raw bodies: it sends the PUT once and raises what it answered, carrying the upload's sgid, content type and `Content-MD5` on the error, so a caller can resend with `upload_direct_upload`, the same bytes and that header. Cancellation is the language's own and leaves the staged attachment for bc3 to delete after 30 days.
 
-**Publishing.** `CreateUpload` (`uploads.create`) makes a staged attachment an upload in a vault. It is a POST with no idempotency flag, so §7's Gate 2 never resends it on a lost answer or a 5xx unless its origin honours `Idempotency-Key` (§13 "Idempotency Keys"; a client that doesn't know yet probes first) (§4's one replay after a refreshed 401 still applies: bc3 refused that request before saving anything). A lost answer surfaces as the SDK's network failure (in Go, the transport's own error) and a 5xx as itself, and after either the caller doesn't know whether the upload was saved. The caller may send it again with the same `attachable_sgid`, because since basecamp/bc3#14934 (`6699d5c`) publishing the same staged attachment again never creates a second upload, even when the two requests overlap; a server from before it can save both when they do. The guarantee covers one staged attachment, not one file staged twice. What the retry's answer says about the first request:
+**Publishing.** `CreateUpload` (`uploads.create`) makes a staged attachment an upload in a vault. It is a POST with no idempotency flag, so §7's Gate 2 never resends it on a lost answer or a 5xx unless its origin honours `Idempotency-Key` (§13 "Idempotency Keys"; a client that doesn't know yet probes first) (§4's one replay after a refreshed 401 still applies: bc3 refused that request before saving anything). A lost answer surfaces as the SDK's network failure (in Go, a `*basecamp.Error` with code `network` that unwraps to the transport's own error and carries the key) and a 5xx as itself, and after either the caller doesn't know whether the upload was saved. The caller may send it again with the same `attachable_sgid`, because since basecamp/bc3#14934 (`6699d5c`) publishing the same staged attachment again never creates a second upload, even when the two requests overlap; a server from before it can save both when they do. The guarantee covers one staged attachment, not one file staged twice. What the retry's answer says about the first request:
 
 | Retry | Code | The first request |
 |---|---|---|
