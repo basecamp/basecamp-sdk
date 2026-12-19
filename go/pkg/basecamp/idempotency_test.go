@@ -770,3 +770,62 @@ func TestIdempotencyDefaultExecutor_RetriesOnlyTheInProgress409(t *testing.T) {
 		})
 	}
 }
+
+// A bodiless keyed create (PinMessage) on a reused keep-alive connection that
+// drops after the request is written: net/http would resend it on its own,
+// since a nil body and an Idempotency-Key make a POST replayable to it, and
+// the origin doesn't honour keys. It must go once.
+func TestIdempotencyBodilessCreateIsNotReplayedByTheTransport(t *testing.T) {
+	var mu sync.Mutex
+	var posts, conns int
+	var sentKey string
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			status(w, http.StatusOK, `{"id": 7, "name": "p"}`) // a 2xx without the header: not honoured
+			return
+		}
+		mu.Lock()
+		posts++
+		sentKey = r.Header.Get("Idempotency-Key")
+		mu.Unlock()
+		dropConnection(w)
+	}))
+	srv.Config.ConnState = func(_ net.Conn, s http.ConnState) {
+		if s == http.StateNew {
+			mu.Lock()
+			conns++
+			mu.Unlock()
+		}
+	}
+	srv.Start()
+	t.Cleanup(srv.Close)
+	client := NewClient(&Config{BaseURL: srv.URL}, &StaticTokenProvider{Token: "t"},
+		WithBaseDelay(time.Millisecond), WithMaxJitter(time.Millisecond))
+	account := client.ForAccount("1")
+	if _, err := account.Projects().Get(context.Background(), 7); err != nil {
+		t.Fatal(err)
+	}
+	err := account.Messages().Pin(context.Background(), 9)
+	if e := sdkErrorOf(t, err); e.Code != CodeNetwork || e.IdempotencyKey == "" {
+		t.Fatalf("err %v, want the pin's network error carrying its key", err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if posts != 1 {
+		t.Fatalf("the pin was sent %d times, want once: net/http replayed it", posts)
+	}
+	if conns != 1 {
+		t.Fatalf("%d connections, want 1: the pin must ride the GET's kept-alive connection for the test to mean anything", conns)
+	}
+	if sentKey == "" || sentKey != errorKeyOf(err) {
+		t.Fatalf("the wire carried key %q, want the error's %q", sentKey, errorKeyOf(err))
+	}
+}
+
+func errorKeyOf(err error) string {
+	var e *Error
+	if errors.As(err, &e) {
+		return e.IdempotencyKey
+	}
+	return ""
+}
