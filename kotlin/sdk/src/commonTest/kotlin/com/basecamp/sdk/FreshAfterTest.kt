@@ -1,5 +1,6 @@
 package com.basecamp.sdk
 
+import com.basecamp.sdk.generated.attachments
 import com.basecamp.sdk.generated.projects
 import com.basecamp.sdk.generated.todos
 import com.basecamp.sdk.generated.services.CreateTodoBody
@@ -517,6 +518,22 @@ class IdempotencyKeyTest {
     }
 
     @Test
+    fun aNotModifiedSetsSupportWithTheHeaderAndWithdrawsNothingWithout() = runTest {
+        val client = client { request ->
+            if (request.headers["X-Step"] == "1") respond("", HttpStatusCode.NotModified, h(honoured))
+            else respond("", HttpStatusCode.NotModified, h())
+        }
+        val http = client.forAccount("1").httpClient
+        val url = "${client.config.baseUrl}/1/projects/3.json"
+        assertTrue(http.idempotency.unknown)
+        http.requestWithRetry(HttpMethod.Get, url, requestOptions = RequestOptions.Default.withHeader("X-Step", "1"))
+        assertTrue(http.idempotency.honoured, "a 304 carrying ?1 sets support")
+        http.requestWithRetry(HttpMethod.Get, url)
+        assertTrue(http.idempotency.honoured, "a 304 without the header is not a 2xx: it withdraws nothing")
+        client.close()
+    }
+
+    @Test
     fun aResponseFromAnotherOriginTellsNothing() = runTest {
         val seen = mutableListOf<ExecutorRequest>()
         val client = testBasecampClient {
@@ -736,6 +753,56 @@ class IdempotencyKeyTest {
         assertTrue(v7Key.matches(keyOf(sent[0])!!))
         assertNull(keyOf(sent[1]))
         assertNull(e.idempotencyKey)
+        client.close()
+    }
+
+    @Test
+    fun aRefusedMintedKeyOnABinaryOrStreamedCreateIsResentOnceWithoutOne() = runTest {
+        val sent = mutableListOf<HttpRequestData>()
+        val bodies = mutableListOf<ByteArray>()
+        val client = client { request ->
+            sent += request
+            bodies += request.body.toByteArray()
+            if (request.headers["Idempotency-Key"] != null) {
+                respond(refusal("idempotency_unsupported"), HttpStatusCode.BadRequest, h(honoured))
+            } else {
+                respond("""{"attachable_sgid":"s"}""", HttpStatusCode.OK, h())
+            }
+        }
+        // Bytes, through requestBinaryWithRetry.
+        client.forAccount("1").attachments.create("xy".encodeToByteArray(), "text/plain", "a.txt")
+        // A streamed RequestBody, through requestBodyWithRetry: reopened for the resend.
+        val streamed = RequestBody.stream("image/png", length = 3) { io.ktor.utils.io.ByteReadChannel(byteArrayOf(1, 2, 3)) }
+        client.forAccount("1").attachments.create(streamed, "a.png")
+        assertEquals(4, sent.size)
+        assertTrue(v7Key.matches(keyOf(sent[0])!!))
+        assertNull(keyOf(sent[1]))
+        assertTrue(v7Key.matches(keyOf(sent[2])!!))
+        assertNull(keyOf(sent[3]))
+        assertEquals("xy", bodies[1].decodeToString(), "the resend carries the whole body")
+        assertEquals(listOf<Byte>(1, 2, 3), bodies[3].toList())
+        client.close()
+    }
+
+    @Test
+    fun underAnAppExecutorAStatusAnswerCarriesTheKey() = runTest {
+        var answer: ExecutorResponse = ExecutorResponse(500, h(), "{}".encodeToByteArray())
+        val seen = mutableListOf<ExecutorRequest>()
+        val client = testBasecampClient {
+            accessToken("test-token")
+            executor = RequestExecutor { request ->
+                seen += request
+                answer
+            }
+        }
+        val api = assertFailsWith<BasecampException.Api> { client.forAccount("1").todos.create(2, body) }
+        assertEquals(seen.last().headers["Idempotency-Key"], api.idempotencyKey)
+
+        answer = ExecutorResponse(409, h(honoured), refusal("idempotency_outcome_unknown").encodeToByteArray())
+        val unknown = assertFailsWith<OutcomeUnknownException> { client.forAccount("1").todos.create(2, body) }
+        assertEquals(seen.last().headers["Idempotency-Key"], unknown.idempotencyKey)
+        assertEquals(409, unknown.httpStatus)
+        assertEquals(2, seen.size)
         client.close()
     }
 

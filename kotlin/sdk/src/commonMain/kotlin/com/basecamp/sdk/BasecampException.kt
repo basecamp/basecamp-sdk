@@ -121,6 +121,9 @@ sealed class BasecampException(
         cause: Throwable?,
         retryable: Boolean,
     ) : BasecampException(message, CODE_NETWORK, hint, null, retryable, null, cause) {
+        // @JvmOverloads keeps the no-argument constructor Java callers had
+        // when this was the primary constructor, every parameter defaulted.
+        @kotlin.jvm.JvmOverloads
         constructor(
             message: String = "Network error",
             hint: String? = "Check your network connection",
