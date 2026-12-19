@@ -54,6 +54,16 @@ sealed class BasecampException(
     val exitCode: Int get() = exitCodeFor(code)
 
     /**
+     * The `Idempotency-Key` the failed request sent, when it was a POST of a
+     * create that carries one (SPEC.md §13 "Idempotency Keys", "The key on an
+     * ambiguous failure"); null on every other request. Within the server's
+     * window, resending the create with this value as its `Idempotency-Key`
+     * header cannot create it twice on a server that honours keys.
+     */
+    var idempotencyKey: String? = null
+        internal set
+
+    /**
      * Authentication error — a 401, or an OAuth token endpoint refusing a
      * grant or client by error code on another status (SPEC §16 "Token
      * Endpoint Error Classification"), which carries that status.
@@ -100,12 +110,23 @@ sealed class BasecampException(
         cause: Throwable? = null,
     ) : BasecampException(message, CODE_RATE_LIMIT, hint, 429, true, requestId, cause, retryAfterSeconds)
 
-    /** Network error (connection failures, DNS, timeout). Retryable. */
-    class Network(
-        message: String = "Network error",
-        hint: String? = "Check your network connection",
-        cause: Throwable? = null,
-    ) : BasecampException(message, CODE_NETWORK, hint, null, true, null, cause)
+    /**
+     * Network error (connection failures, DNS, timeout). Retryable, except a
+     * create's lost answer (SPEC.md §13 "Idempotency Keys"): resent blind, it
+     * can create twice, so it is resent only under its [idempotencyKey].
+     */
+    class Network internal constructor(
+        message: String,
+        hint: String?,
+        cause: Throwable?,
+        retryable: Boolean,
+    ) : BasecampException(message, CODE_NETWORK, hint, null, retryable, null, cause) {
+        constructor(
+            message: String = "Network error",
+            hint: String? = "Check your network connection",
+            cause: Throwable? = null,
+        ) : this(message, hint, cause, true)
+    }
 
     /**
      * Generic API error (5xx or unexpected status codes).

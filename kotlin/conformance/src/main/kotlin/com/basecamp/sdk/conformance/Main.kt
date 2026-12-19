@@ -890,6 +890,9 @@ private fun runTest(tc: TestCase): TestResult {
     // A require read the server did not confirm fresh (SPEC §13): a type of
     // its own, outside the sealed BasecampException, with the code not_confirmed.
     var notConfirmed: NotConfirmedException? = null
+    // A keyed create the server refused with its outcome unknown (SPEC §13):
+    // also outside the sealed BasecampException, with the code outcome_unknown.
+    var outcomeUnknown: OutcomeUnknownException? = null
     // The requests the case's prior calls made: the case's own start from here.
     var priorRequests = 0
     var httpStatusCode: Int? = null
@@ -999,6 +1002,10 @@ private fun runTest(tc: TestCase): TestResult {
             notConfirmed = e
             dispatchFailed = true
             httpStatusCode = e.httpStatus
+        } catch (e: OutcomeUnknownException) {
+            outcomeUnknown = e
+            dispatchFailed = true
+            httpStatusCode = e.httpStatus
         } catch (e: MissingFieldException) {
             // Reached only by a decode the SDK's primitives do not own — the
             // wrapper-field decode a generated wrapped-list method runs after
@@ -1105,6 +1112,9 @@ private fun runTest(tc: TestCase): TestResult {
             "noError" -> {
                 if (notConfirmed != null) {
                     return TestResult(false, "Expected no error, got: ${notConfirmed.message}")
+                }
+                if (outcomeUnknown != null) {
+                    return TestResult(false, "Expected no error, got: ${outcomeUnknown.message}")
                 }
                 if (caughtException != null) {
                     return TestResult(false, "Expected no error, got: ${caughtException.message}")
@@ -1272,6 +1282,9 @@ private fun runTest(tc: TestCase): TestResult {
             "errorType" -> {
                 val expectedType = assertion.expected?.asString()
                     ?: return TestResult(false, "errorType assertion missing expected value")
+                if (outcomeUnknown != null) {
+                    return TestResult(false, "Expected error type \"$expectedType\", got the outcome-unknown error")
+                }
                 if (caughtException == null) {
                     return TestResult(false, "Expected error type \"$expectedType\", but got no error")
                 }
@@ -1329,6 +1342,10 @@ private fun runTest(tc: TestCase): TestResult {
                     if (notConfirmed.code != expected) {
                         return TestResult(false, "Expected error code \"$expected\", got \"${notConfirmed.code}\"")
                     }
+                } else if (outcomeUnknown != null) {
+                    if (outcomeUnknown.code != expected) {
+                        return TestResult(false, "Expected error code \"$expected\", got \"${outcomeUnknown.code}\"")
+                    }
                 } else if (caughtException == null) {
                     return TestResult(false, "Expected error code \"$expected\", but got no error")
                 } else if (caughtException.code != expected) {
@@ -1349,6 +1366,21 @@ private fun runTest(tc: TestCase): TestResult {
 
             "errorField" -> {
                 val fieldPath = assertion.path
+                if (outcomeUnknown != null) {
+                    val actual: Any? = when (fieldPath) {
+                        "idempotencyKey" -> outcomeUnknown.idempotencyKey
+                        "httpStatus" -> outcomeUnknown.httpStatus
+                        "retryable" -> outcomeUnknown.retryable
+                        "code" -> outcomeUnknown.code
+                        "message" -> outcomeUnknown.message
+                        "requestId" -> outcomeUnknown.requestId
+                        "hint" -> outcomeUnknown.hint
+                        else -> return TestResult(false, "Unknown error field on the outcome-unknown error: $fieldPath")
+                    }
+                    val result = compareValues("error.$fieldPath", assertion.expected, actual)
+                    if (result != null) return result
+                    continue
+                }
                 if (caughtException == null) {
                     return TestResult(false, "Expected error field $fieldPath, but got no error")
                 }
@@ -1360,6 +1392,7 @@ private fun runTest(tc: TestCase): TestResult {
                     "requestId" -> caughtException.requestId
                     "retryAfter" -> caughtException.retryAfterSeconds
                     "hint" -> caughtException.hint
+                    "idempotencyKey" -> caughtException.idempotencyKey
                     "confirmationPeople.0.id" ->
                         (caughtException as? BasecampException.PeopleConfirmationRequired)?.people?.firstOrNull()?.id
                     else -> return TestResult(false, "Unknown error field: $fieldPath")

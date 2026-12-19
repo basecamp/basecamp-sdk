@@ -62,7 +62,9 @@ class UploadsPublishTest {
                 client(engine).forAccount("12345").uploads.create(vaultId = 2, body = body)
             }
             assertEquals(status, error.httpStatus)
-            assertEquals(1, engine.requestHistory.size, "$status must not be resent")
+            // A 500 on a client that has seen no 2xx also sends one GetMyProfile
+            // probe (SPEC §13 "Probe on ambiguity"); the create itself goes once.
+            assertEquals(1, engine.requestHistory.count { it.method == HttpMethod.Post }, "$status must not be resent")
             return error
         }
 
@@ -77,15 +79,18 @@ class UploadsPublishTest {
     @Test
     fun aLostAnswerIsANetworkErrorAfterOneAttempt() = runTest {
         var attempts = 0
-        val engine = MockEngine {
-            attempts++
+        val engine = MockEngine { request ->
+            if (request.method == HttpMethod.Post) attempts++
             throw java.io.IOException("Connection reset by peer")
         }
 
-        assertFailsWith<BasecampException.Network> {
+        val error = assertFailsWith<BasecampException.Network> {
             client(engine).forAccount("12345").uploads.create(vaultId = 2, body = body)
         }
         assertEquals(1, attempts)
+        // Then one GetMyProfile probe, which fails too and changes nothing (SPEC §13).
+        assertEquals(listOf(HttpMethod.Post, HttpMethod.Get), engine.requestHistory.map { it.method })
+        assertEquals(engine.requestHistory.first().headers["Idempotency-Key"], error.idempotencyKey)
     }
 
     private companion object {

@@ -597,8 +597,8 @@ private suspend fun AccountClient.downloadHop1(
 
         val response = attemptResponse!!
         httpClient.observeResponse(
-            HttpMethod.Get, BasecampHttpClient.DOWNLOAD_OPERATION, startedAt, response.request.headers,
-            response.request.url.toString(), response.headers, cacheOnly = false,
+            HttpMethod.Get, startedAt, response.request.headers,
+            response.request.url.toString(), response.status.value, response.headers, cacheOnly = false,
         )
         val duration = currentTimeMillis() - reqStart
         parent.hooks.safeOnRequestEnd(requestInfo, RequestResult(

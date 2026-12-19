@@ -23,8 +23,6 @@ import kotlinx.coroutines.CompletableJob
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -66,10 +64,17 @@ internal class BasecampHttpClient(
     internal val freshAfter: FreshAfterJar = FreshAfterJar()
 
     /**
-     * The operations a response confirmed honour `Idempotency-Key` (SPEC §13
-     * "Idempotency Keys"), for this client's lifetime; never shrinks.
+     * Whether this client's API origin honours `Idempotency-Key` (SPEC §13
+     * "Idempotency Keys", "Support, per origin"), shared by its account clients.
      */
-    private val confirmedOperations = MutableStateFlow<Set<String>>(emptySet())
+    internal val idempotency: IdempotencySupport = IdempotencySupport()
+
+    /**
+     * Sends the probe (SPEC §13 "Probe on ambiguity"): one `GetMyProfile` on
+     * the account named, through the generated method and this stack. Set by
+     * [BasecampClient]; null sends none.
+     */
+    internal var probe: (suspend (accountId: String) -> Unit)? = null
 
     /**
      * Executes an HTTP request with authentication, returning the raw [HttpResponse].
@@ -81,8 +86,8 @@ internal class BasecampHttpClient(
         url: String,
         body: String? = null,
         requestOptions: RequestOptions = RequestOptions.Default,
-        /** The call's `Idempotency-Key`, minted once outside the retry loop (SPEC §13). */
-        idempotencyKey: String? = null,
+        /** The call's keyed state, its key minted once outside the retry loop (SPEC §13). */
+        keyed: KeyedCall? = null,
     ): HttpResponse {
         requireSameOrigin(url)
         return try {
@@ -101,7 +106,7 @@ internal class BasecampHttpClient(
                     cacheControlFor(requestOptions[CachePolicy.Key])?.let { header(HttpHeaders.CacheControl, it) }
                 }
                 attachFreshAfter(method, requestOptions) { name, value -> headers[name] = value }
-                idempotencyKey?.let { header(IdempotencyKeys.HEADER, it) }
+                setIdempotencyKey(this, keyed)
                 applyRequestOptionsClassified(this, requestOptions)
             }
         } catch (e: ResponseException) {
@@ -197,19 +202,22 @@ internal class BasecampHttpClient(
         operation: OperationInfo? = null,
     ): HttpResponse {
         val name = operationNameOf(operation, operationName)
+        // Minted once per call, before the first attempt (SPEC §13).
+        val keyed = keyedCallFor(method, name, requestOptions)
         val response = if (executor != null) {
-            executeOnce(buildExecutorRequest(
-                operation, name, method, url,
-                body?.let { RequestBody.bytes(it.encodeToByteArray(), "application/json") },
-                requestOptions,
-            ))
+            executeKeyed(keyed) { key ->
+                buildExecutorRequest(
+                    operation, name, method, url,
+                    body?.let { RequestBody.bytes(it.encodeToByteArray(), "application/json") },
+                    requestOptions, idempotencyKey = key,
+                )
+            }
         } else {
-            // Minted once per call, before the first attempt (SPEC §13).
-            val key = idempotencyKeyFor(method, name, requestOptions)
-            requestRetrying(method, url, attempt, name, retryEligible(method, name)) {
-                request(method, url, body, requestOptions, key)
+            requestRetrying(method, url, attempt, name, keyed = keyed) {
+                request(method, url, body, requestOptions, keyed)
             }
         }
+        refuseOutcomeUnknown(response)
         requireFresh(method, requestOptions, response)
         return response
     }
@@ -232,29 +240,36 @@ internal class BasecampHttpClient(
         hookUrl: String = url,
         /**
          * Whether this client reads what each response tells it (SPEC §13: a
-         * Fresh-After token, a Freshness: invalid, a confirmed key). False on
-         * [executeOnStack]: the client above the executor already does.
+         * Fresh-After token, a Freshness: invalid, its origin's key support).
+         * False on [executeOnStack]: the client above the executor already does.
          */
         observe: Boolean = true,
+        /** The call's keyed state, for a POST of a create (SPEC §13 "Idempotency Keys"); null otherwise. */
+        keyed: KeyedCall? = null,
         send: suspend () -> HttpResponse,
     ): HttpResponse {
         val info = RequestInfo(method = method.value, url = hookUrl, attempt = attempt)
         hooks.safeOnRequestStart(info)
         // The tokens the jar had received when this attempt was built (SPEC §13 "Capture").
         val startedAt = freshAfter.received()
+        // The probe is sent once and reads nothing but its origin's key support (SPEC §13).
+        val probing = currentCoroutineContext()[ProbeMarker] != null
 
-        // Retry eligibility (SPEC §7 Gates 1+2), hoisted ahead of the attempt so
-        // the HTTP-status and network-error paths share a single gate: safe HTTP
-        // methods (GET, PUT, DELETE, HEAD) are always retryable, and the
-        // per-operation `idempotent` flag can upgrade others.
+        // Retry eligibility (SPEC §7 Gates 1+2), shared by the HTTP-status and
+        // network-error paths: safe HTTP methods (GET, PUT, DELETE, HEAD) are
+        // always retryable, and the per-operation `idempotent` flag can upgrade
+        // others. So can a keyed create's origin honouring keys, which an
+        // attempt's own answer or a probe can change: read at each decision.
         val opConfig = operationName?.let { Metadata.operations[it] }
         val opRetry = opConfig?.retry
-        val isRetryable = idempotentOverride ?: (method in IDEMPOTENT_METHODS || opConfig?.idempotent == true)
+        fun isRetryable(): Boolean = idempotentOverride
+            ?: (method in IDEMPOTENT_METHODS || opConfig?.idempotent == true ||
+                (keyed != null && !keyed.resent && idempotency.honoured))
         // The operation's declared max is a ceiling on the caller's configured
         // attempt count, never a replacement for it (SPEC.md §2): a caller who
         // lowered maxRetries is honored, and a raised cap is still clamped to
         // the operation's declared max.
-        val maxAttempts = policy?.maxAttempts ?: computeMaxAttempts(config.maxRetries, opRetry?.maxRetries)
+        val maxAttempts = if (probing) 1 else policy?.maxAttempts ?: computeMaxAttempts(config.maxRetries, opRetry?.maxRetries)
         val baseDelayMs = policy?.baseDelayMs ?: opRetry?.baseDelayMs ?: config.baseRetryDelay.inWholeMilliseconds
         val retryOn = policy?.retryOn ?: opRetry?.retryOn ?: RETRYABLE_STATUS_CODES
         val backoff = policy?.backoff ?: RetryPolicy.Backoff.from(opRetry?.backoff)
@@ -307,7 +322,9 @@ internal class BasecampHttpClient(
                 duration = duration.millisToDuration(),
                 error = projected,
             ))
-            AttemptOutcome.NetworkFailure(projected)
+            // Judged on the transport's own exception, before the projection
+            // replaces it: a connection never made sent nothing (SPEC §13).
+            AttemptOutcome.NetworkFailure(projected, sent = !isConnectFailure(e))
         }
 
         val response: HttpResponse = when (outcome) {
@@ -327,11 +344,22 @@ internal class BasecampHttpClient(
                 // UnresolvedAddressException, which is not an IOException) —
                 // stays retryable, matching Swift's broad classification.
                 val retryableFailure = outcome.cause !is HttpRequestTimeoutException
-                if (config.enableRetry && isRetryable && retryableFailure && attempt < maxAttempts) {
+                // A create's request that may have reached the server, with no
+                // answer, on an origin whose support is unknown: one probe,
+                // which can make the create retry-eligible (SPEC §13).
+                if (keyed != null && outcome.sent && !isRetryable()) probeSupport(url, keyed)
+                if (config.enableRetry && isRetryable() && retryableFailure && attempt < maxAttempts) {
                     val delayMs = calculateBackoffDelay(baseDelayMs, attempt, backoff)
                     hooks.safeOnRetry(info, attempt + 1, wrapped, delayMs)
                     kotlinx.coroutines.delay(delayMs)
-                    return requestRetrying(method, url, attempt + 1, operationName, idempotentOverride, policy, hookUrl, observe, send)
+                    return requestRetrying(method, url, attempt + 1, operationName, idempotentOverride, policy, hookUrl, observe, keyed, send)
+                }
+                // A create's lost answer carries the key it sent, and is not
+                // retryable: resent blind, it can create twice (SPEC §13).
+                val key = keyed?.sentKey
+                if (key != null) {
+                    throw BasecampException.Network(wrapped.message ?: "Network error", wrapped.hint, outcome.cause, retryable = false)
+                        .also { it.idempotencyKey = key }
                 }
                 throw wrapped
             }
@@ -345,8 +373,9 @@ internal class BasecampHttpClient(
 
         if (observe) {
             observeResponse(
-                method, operationName, startedAt, response.request.headers, response.request.url.toString(), response.headers,
+                method, startedAt, response.request.headers, response.request.url.toString(), response.status.value, response.headers,
                 cacheOnly = response.request.attributes.getOrNull(RequestOptions.Key)?.get(CachePolicy.Key) == CachePolicy.CacheOnly,
+                supportOnly = probing,
             )
         }
 
@@ -355,12 +384,26 @@ internal class BasecampHttpClient(
         // request asked not to reach the origin, so a resend cannot change the
         // answer (SPEC §6 step 10). Never retried, whatever the declared set.
         val cacheMiss = status == 504 && carriesOnlyIfCached(response.request.headers)
-        // SPEC §13 "Idempotency Keys": a 409 that itself confirms the key is
-        // the first attempt still running, retried like a 503 (Retry-After
-        // honoured) on a call already retry-eligible. Any other 409 is final.
-        val inFlight = status == 409 && method == HttpMethod.Post &&
-            IdempotencyKeys.confirms(response.request.headers, response.headers)
-        val shouldRetry = config.enableRetry && isRetryable && !cacheMiss && (status in retryOn || inFlight)
+        // SPEC §13 "Refusals": the error body's code, on a keyed POST's 400 or 409.
+        val sentKey = if (method == HttpMethod.Post) response.request.headers[IdempotencyKeys.HEADER] else null
+        val refusal = if (sentKey != null && (status == 400 || status == 409)) IdempotencyKeys.errorCode(bodyTextOrNull(response)) else null
+        // A 400 refusing the key the SDK minted: the request goes once more
+        // without it, a new request that is never retried itself.
+        if (keyed?.mintedKey != null && !keyed.resent && status == 400 && refusal == IdempotencyKeys.UNSUPPORTED &&
+            sentKey == keyed.mintedKey
+        ) {
+            keyed.resent = true
+            return requestRetrying(method, url, attempt + 1, operationName, idempotentOverride, policy, hookUrl, observe, keyed, send)
+        }
+        // A 500, 502 or 504 leaves unknown whether the create happened: one
+        // probe while support is unknown. A 429, a 503 and every other status
+        // are answers the server gave on purpose.
+        if (keyed != null && (status == 500 || status == 502 || status == 504) && !isRetryable()) probeSupport(url, keyed)
+        // A 409 `idempotency_in_progress` is the key's first attempt still
+        // running, retried like a 503 (Retry-After honoured) on a call already
+        // retry-eligible. Any other 409 is final.
+        val inFlight = status == 409 && refusal == IdempotencyKeys.IN_PROGRESS
+        val shouldRetry = config.enableRetry && isRetryable() && !cacheMiss && (status in retryOn || inFlight)
 
         if (shouldRetry && attempt < maxAttempts) {
             // A Retry-After replaces the backoff at EVERY status this branch
@@ -382,7 +425,7 @@ internal class BasecampHttpClient(
             ), delayMs)
 
             kotlinx.coroutines.delay(delayMs)
-            return requestRetrying(method, url, attempt + 1, operationName, idempotentOverride, policy, hookUrl, observe, send)
+            return requestRetrying(method, url, attempt + 1, operationName, idempotentOverride, policy, hookUrl, observe, keyed, send)
         }
 
         return response
@@ -399,8 +442,8 @@ internal class BasecampHttpClient(
         data: ByteArray,
         contentType: String,
         requestOptions: RequestOptions = RequestOptions.Default,
-        /** The call's `Idempotency-Key`, minted once outside the retry loop (SPEC §13). */
-        idempotencyKey: String? = null,
+        /** The call's keyed state, its key minted once outside the retry loop (SPEC §13). */
+        keyed: KeyedCall? = null,
     ): HttpResponse {
         requireSameOrigin(url)
         return try {
@@ -411,7 +454,7 @@ internal class BasecampHttpClient(
                 header(HttpHeaders.Accept, "application/json")
                 header(HttpHeaders.ContentType, contentType)
                 setBody(data)
-                idempotencyKey?.let { header(IdempotencyKeys.HEADER, it) }
+                setIdempotencyKey(this, keyed)
                 applyRequestOptionsClassified(this, requestOptions)
             }
         } catch (e: ResponseException) {
@@ -434,16 +477,20 @@ internal class BasecampHttpClient(
         operation: OperationInfo? = null,
     ): HttpResponse {
         val name = operationNameOf(operation, operationName)
-        return if (executor != null) {
-            executeOnce(buildExecutorRequest(
-                operation, name, method, url, RequestBody.bytes(data, contentType), requestOptions,
-            ))
+        val keyed = keyedCallFor(method, name, requestOptions)
+        val response = if (executor != null) {
+            executeKeyed(keyed) { key ->
+                buildExecutorRequest(
+                    operation, name, method, url, RequestBody.bytes(data, contentType), requestOptions, idempotencyKey = key,
+                )
+            }
         } else {
-            val key = idempotencyKeyFor(method, name, requestOptions)
-            requestRetrying(method, url, attempt, name, retryEligible(method, name)) {
-                requestBinary(method, url, data, contentType, requestOptions, key)
+            requestRetrying(method, url, attempt, name, keyed = keyed) {
+                requestBinary(method, url, data, contentType, requestOptions, keyed)
             }
         }
+        refuseOutcomeUnknown(response)
+        return response
     }
 
     /**
@@ -460,12 +507,20 @@ internal class BasecampHttpClient(
         operation: OperationInfo? = null,
     ): HttpResponse {
         val name = operationNameOf(operation, operationName)
-        val request = buildExecutorRequest(operation, name, method, url, body, requestOptions)
-        return if (executor != null) {
-            executeOnce(request)
+        val keyed = keyedCallFor(method, name, requestOptions)
+        fun build(key: String?) = buildExecutorRequest(operation, name, method, url, body, requestOptions, idempotencyKey = key)
+        val response = if (executor != null) {
+            executeKeyed(keyed, ::build)
         } else {
-            requestRetrying(method, url, 1, name, request.idempotent) { sendOnStack(request, httpClient) }
+            val request = build(keyed?.mintedKey)
+            // The keyless request a refused minted key is resent as (SPEC §13).
+            val keyless by lazy { build(null) }
+            requestRetrying(method, url, 1, name, keyed = keyed) {
+                if (keyed?.resent == true) sendOnStack(keyless, httpClient) else sendOnStack(request, httpClient, keyed?.sentKey)
+            }
         }
+        refuseOutcomeUnknown(response)
+        return response
     }
 
     // ------------------------------------------------------------------
@@ -486,6 +541,8 @@ internal class BasecampHttpClient(
         requestOptions: RequestOptions,
         descriptiveHeaders: Boolean = true,
         retryPolicy: RetryPolicy? = null,
+        /** The `Idempotency-Key` the SDK minted for the call, set before the caller's headers (SPEC §13). */
+        idempotencyKey: String? = null,
     ): ExecutorRequest {
         val info = operation ?: OperationInfo(
             service = "",
@@ -505,14 +562,17 @@ internal class BasecampHttpClient(
             }
             // After the SDK's own headers, before the caller's, which replace them (SPEC §13).
             attachFreshAfter(method, requestOptions) { name, value -> set(name, value) }
-            idempotencyKeyFor(method, info.operation, requestOptions)?.let { set(IdempotencyKeys.HEADER, it) }
+            idempotencyKey?.let { set(IdempotencyKeys.HEADER, it) }
             for ((name, value) in requestOptions.headers) {
                 names().filter { it.equals(name, ignoreCase = true) }.forEach { remove(it) }
                 set(name, value)
             }
         }.build()
-        // Gate 2, decided once, when the call's request is built (SPEC §7, §13).
-        val idempotent = retryEligible(method, info.operation)
+        // Gate 2, decided once, when the call's request is built (SPEC §7, §13):
+        // a keyed create is idempotent while its origin honours keys.
+        val idempotent = method in IDEMPOTENT_METHODS || opConfig?.idempotent == true ||
+            (method == HttpMethod.Post && opConfig?.idempotent == false && headers[IdempotencyKeys.HEADER] != null &&
+                idempotency.honoured)
         val executorOptions = requestOptions.forMethod(method)
         return ExecutorRequest(
             operation = info,
@@ -562,6 +622,8 @@ internal class BasecampHttpClient(
         request: ExecutorRequest,
         hookUrl: String = request.url,
         opaqueNetworkError: Boolean = false,
+        /** The `Idempotency-Key` [request] carries as a keyed create, which the mapped error names (SPEC §13). */
+        sentKey: String? = null,
     ): HttpResponse {
         val executor = checkNotNull(executor) { "executeOnce needs an app executor" }
         // configure mutates the default executor's native request, which an
@@ -669,10 +731,13 @@ internal class BasecampHttpClient(
         }
         val response = outcome as ExecutorResponse
         // Read before anything maps the response (SPEC §13 "Through the executor seam").
+        // A 2xx the executor revalidated is a 304 answered with a stored
+        // response's headers: it withdraws no key support.
         observeResponse(
-            request.method, request.operation.operation, startedAt, request.headers,
-            response.url?.takeIf { it.isNotEmpty() } ?: request.url, response.headers,
+            request.method, startedAt, request.headers,
+            response.url?.takeIf { it.isNotEmpty() } ?: request.url, response.status, response.headers,
             cacheOnly = request.requestOptions[CachePolicy.Key] == CachePolicy.CacheOnly,
+            revalidated = response.notModified,
         )
         // SPEC §13 "Revalidated responses": the executor's notModified counts
         // on a GET answered 2xx only; a 304 returned as the status is still
@@ -682,7 +747,7 @@ internal class BasecampHttpClient(
         // SPEC §13 "Page walks": the stored tag, read on a GET answered 2xx only.
         tags?.record(response.walkTag.takeIf { response.status in 200..299 })
         hooks.safeOnRequestEnd(info, RequestResult(statusCode = response.status, duration = duration, fromCache = revalidated))
-        return materialize(request, response)
+        return materialize(request, response, sentKey)
     }
 
     /**
@@ -693,9 +758,10 @@ internal class BasecampHttpClient(
      * redirect: a walk resolves and validates next links against it) and the
      * headers the SDK built, so the status mapper can read Cache-Control.
      */
-    private suspend fun materialize(request: ExecutorRequest, response: ExecutorResponse): HttpResponse =
+    private suspend fun materialize(request: ExecutorRequest, response: ExecutorResponse, sentKey: String?): HttpResponse =
         httpClient.request(response.url?.takeIf { it.isNotEmpty() } ?: request.url) {
             method = request.method
+            sentKey?.let { attributes.put(SENT_IDEMPOTENCY_KEY, it) }
             request.headers.forEach { name, values ->
                 // The framing headers describe a body this request does not carry.
                 if (MATERIALIZER_DROPPED_HEADERS.none { it.equals(name, ignoreCase = true) }) {
@@ -853,11 +919,12 @@ internal class BasecampHttpClient(
      * authentication, the SDK's headers, the body, then the caller's options
      * (headers, values, configure).
      */
-    private suspend fun sendOnStack(request: ExecutorRequest, client: HttpClient): HttpResponse {
+    private suspend fun sendOnStack(request: ExecutorRequest, client: HttpClient, sentKey: String? = null): HttpResponse {
         requireSameOrigin(request.url)
         return try {
             client.request(request.url) {
                 this.method = request.method
+                sentKey?.let { attributes.put(SENT_IDEMPOTENCY_KEY, it) }
                 authenticateClassified(this)
                 // What the auth strategy set wins over a same-named header the
                 // request carries (a hand-built or wrapper's Authorization), as
@@ -899,7 +966,10 @@ internal class BasecampHttpClient(
         decoder: (String) -> T,
     ): PreparedRequest<T> {
         requireSameOrigin(requestUrl)
-        val request = buildExecutorRequest(operation, operation.operation, method, requestUrl, body, requestOptions)
+        val request = buildExecutorRequest(
+            operation, operation.operation, method, requestUrl, body, requestOptions,
+            idempotencyKey = keyedCallFor(method, operation.operation, requestOptions)?.mintedKey,
+        )
         val headers = HeadersBuilder().apply {
             appendAll(request.headers)
             body?.length?.let { set(HttpHeaders.ContentLength, it.toString()) }
@@ -956,29 +1026,117 @@ internal class BasecampHttpClient(
         operation?.operation?.takeIf { it.isNotEmpty() } ?: operationName
 
     /**
-     * §7 Gate 2: a request is retry-eligible when its method is idempotent,
-     * its operation is, or it is a POST of an operation a response confirmed
-     * honours `Idempotency-Key` before this call started.
+     * The call's keyed state (SPEC §13 "Idempotency Keys"): for a POST of a
+     * generated operation that is not idempotent, the key the SDK mints now,
+     * once per call, unless the caller passed their own (theirs, validated up
+     * front, is sent as given). Null for every other request.
      */
-    private fun retryEligible(method: HttpMethod, operation: String?): Boolean =
-        method in IDEMPOTENT_METHODS ||
-            operation?.let { Metadata.operations[it] }?.idempotent == true ||
-            (method == HttpMethod.Post && operation != null && operation in confirmedOperations.value)
+    private fun keyedCallFor(method: HttpMethod, operation: String?, requestOptions: RequestOptions): KeyedCall? {
+        if (method != HttpMethod.Post || operation?.let { Metadata.operations[it] }?.idempotent != false) return null
+        val callerKey = IdempotencyKeys.callerKey(requestOptions.headers)
+        return KeyedCall(mintedKey = if (callerKey == null) IdempotencyKeys.mint() else null, callerKey = callerKey)
+    }
 
     /**
-     * The key a call mints (SPEC §13 "Idempotency Keys"): a POST of a
-     * generated operation that is not idempotent, whose caller sent none of
-     * their own (theirs, validated up front, is sent as given). Null otherwise.
+     * Sets the call's minted key on an attempt, before the caller's headers,
+     * and records the key the attempt sends for the error it may map to.
      */
-    private fun idempotencyKeyFor(method: HttpMethod, operation: String?, requestOptions: RequestOptions): String? =
-        if (method == HttpMethod.Post &&
-            operation?.let { Metadata.operations[it] }?.idempotent == false &&
-            requestOptions.headers.keys.none { it.equals(IdempotencyKeys.HEADER, ignoreCase = true) }
+    private fun setIdempotencyKey(builder: HttpRequestBuilder, keyed: KeyedCall?) {
+        if (keyed == null || keyed.resent) return
+        keyed.mintedKey?.let { builder.header(IdempotencyKeys.HEADER, it) }
+        keyed.sentKey?.let { builder.attributes.put(SENT_IDEMPOTENCY_KEY, it) }
+    }
+
+    /**
+     * Hands a call's request to the app's executor once, as [build] makes it
+     * with the call's minted key; and, when the server refuses that key with a
+     * 400 `idempotency_unsupported`, the same request without it, once more
+     * (SPEC §13 "Refusals"). An error either fails with names the key the
+     * request sent.
+     */
+    private suspend fun executeKeyed(keyed: KeyedCall?, build: (String?) -> ExecutorRequest): HttpResponse {
+        val first = executeNaming(build(keyed?.mintedKey), keyed?.sentKey)
+        if (keyed?.mintedKey == null || first.status.value != 400 ||
+            IdempotencyKeys.errorCode(bodyTextOrNull(first)) != IdempotencyKeys.UNSUPPORTED
         ) {
-            IdempotencyKeys.mint()
-        } else {
-            null
+            return first
         }
+        keyed.resent = true
+        return executeNaming(build(null), null)
+    }
+
+    private suspend fun executeNaming(request: ExecutorRequest, sentKey: String?): HttpResponse = try {
+        executeOnce(request, sentKey = sentKey)
+    } catch (e: BasecampException) {
+        if (sentKey != null && e.idempotencyKey == null) e.idempotencyKey = sentKey
+        throw e
+    }
+
+    /**
+     * Fails a keyed create the server refused with an outcome it cannot know
+     * (SPEC §13 "The outcome-unknown error"): a 409 `idempotency_outcome_unknown`
+     * or `idempotency_unreplayable`, or a 410 `idempotency_key_expired`.
+     */
+    private suspend fun refuseOutcomeUnknown(response: HttpResponse) {
+        val key = response.request.attributes.getOrNull(SENT_IDEMPOTENCY_KEY) ?: return
+        val status = response.status.value
+        if (status != 409 && status != 410) return
+        val body = bodyTextOrNull(response)
+        if (!IdempotencyKeys.isOutcomeUnknown(status, IdempotencyKeys.errorCode(body))) return
+        val message = body?.let {
+            runCatching {
+                ((json.parseToJsonElement(it) as? kotlinx.serialization.json.JsonObject)?.get("error")
+                    as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { p -> p.isString }?.content
+            }.getOrNull()
+        }?.takeIf { it.isNotBlank() }
+        throw OutcomeUnknownException(
+            idempotencyKey = key,
+            httpStatus = status,
+            message = BasecampException.truncateMessage(message ?: OutcomeUnknownException.DEFAULT_MESSAGE),
+            requestId = response.headers["X-Request-Id"],
+        )
+    }
+
+    /**
+     * SPEC §13 "Probe on ambiguity": a keyed create failed with no answer the
+     * server committed to, while its origin's support is unknown. One
+     * `GetMyProfile` on the create's account, through the generated method
+     * and this stack, single attempt, carrying no `Fresh-After`, none of the
+     * call's options and no key; only its headers count (support), and its
+     * body, status and any failure are discarded. At most once per call, never
+     * while support is known, never under an app executor.
+     */
+    private suspend fun probeSupport(url: String, keyed: KeyedCall) {
+        if (keyed.probed || keyed.resent || executor != null || !idempotency.unknown) return
+        if (!currentCoroutineContext().isActive) return
+        val send = probe ?: return
+        val account = accountOf(url) ?: return
+        keyed.probed = true
+        try {
+            withContext(ProbeMarker()) { send(account) }
+        } catch (e: CancellationException) {
+            if (!currentCoroutineContext().isActive) throw e
+        } catch (_: Exception) {
+            // Discarded: only what its response said about support counts.
+        }
+    }
+
+    /** The account a generated request addresses: the first path segment past the base URL's path, when it is a number. */
+    private fun accountOf(url: String): String? {
+        val base = runCatching { Url(config.baseUrl) }.getOrNull() ?: return null
+        val path = runCatching { Url(url) }.getOrNull()?.encodedPath ?: return null
+        val prefix = base.encodedPath.trimEnd('/') + "/"
+        if (!path.startsWith(prefix)) return null
+        return path.removePrefix(prefix).substringBefore('/').takeIf { it.isNotEmpty() && it.all { c -> c in '0'..'9' } }
+    }
+
+    private suspend fun bodyTextOrNull(response: HttpResponse): String? = try {
+        response.bodyAsText()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
+    }
 
     /**
      * Sets a GET's or HEAD's `Fresh-After` to the jar's live tokens, and
@@ -1004,21 +1162,23 @@ internal class BasecampHttpClient(
 
     /**
      * Reads what a response tells the client (SPEC §13), before anything maps
-     * it, whatever its status: its `Fresh-After` token, captured against the
-     * tokens the jar had received when the request was built ([startedAt]); a
-     * read's `Freshness: invalid`, which drops the tokens [sent] carried; and
-     * a confirmation of the `Idempotency-Key` [sent] carried, which marks
-     * [operation]. Nothing from a cache-only read (its answer came from a
-     * store) or from a response off the API origin.
+     * it, whatever its status: what it says about its origin's `Idempotency-Key`
+     * support; its `Fresh-After` token, captured against the tokens the jar had
+     * received when the request was built ([startedAt]); and a read's
+     * `Freshness: invalid`, which drops the tokens [sent] carried. Only
+     * support from the probe ([supportOnly]). Nothing from a cache-only read
+     * (its answer came from a store) or from a response off the API origin.
      */
     internal fun observeResponse(
         method: HttpMethod,
-        operation: String?,
         startedAt: Long,
         sent: Headers,
         responseUrl: String,
+        status: Int,
         received: Headers,
         cacheOnly: Boolean,
+        revalidated: Boolean = false,
+        supportOnly: Boolean = false,
     ) {
         // SPEC §13 "Capture": only a response to a request on the API origin,
         // judged by the URL that response answered (a redirect's last hop),
@@ -1026,12 +1186,11 @@ internal class BasecampHttpClient(
         // loopback port is another origin.
         val origin = isSameOrigin(responseUrl, config.baseUrl)
         if (origin && !cacheOnly && !carriesOnlyIfCached(sent)) {
+            idempotency.observe(status, received, revalidated)
+            if (supportOnly) return
             FreshAfterJar.tokenOf(received)?.let { freshAfter.capture(it, startedAt) }
             if ((method == HttpMethod.Get || method == HttpMethod.Head) && FreshAfterJar.freshnessOf(received) == "invalid") {
                 freshAfter.drop(FreshAfterJar.carried(sent))
-            }
-            if (method == HttpMethod.Post && !operation.isNullOrEmpty() && IdempotencyKeys.confirms(sent, received)) {
-                confirmedOperations.update { it + operation }
             }
         }
     }
@@ -1079,6 +1238,12 @@ internal class BasecampHttpClient(
     companion object {
         /** The header names the [AuthStrategy] set on a request. */
         internal val AUTH_HEADER_NAMES: AttributeKey<Set<String>> = AttributeKey("com.basecamp.sdk.AuthHeaderNames")
+
+        /**
+         * The `Idempotency-Key` a keyed create's request sent (SPEC §13): set
+         * only on such a request, so the error its answer maps to names it.
+         */
+        internal val SENT_IDEMPOTENCY_KEY: AttributeKey<String> = AttributeKey("com.basecamp.sdk.SentIdempotencyKey")
 
         /** The origin of a request's first hop, carried onto its redirect hops. */
         private val FIRST_HOP_ORIGIN: AttributeKey<String> = AttributeKey("com.basecamp.sdk.FirstHopOrigin")
@@ -1282,7 +1447,17 @@ internal class BasecampHttpClient(
  */
 private sealed interface AttemptOutcome {
     class Completed(val response: HttpResponse) : AttemptOutcome
-    class NetworkFailure(val cause: Throwable) : AttemptOutcome
+
+    /** [sent]: whether the request may have reached the server (a connection was made). */
+    class NetworkFailure(val cause: Throwable, val sent: Boolean) : AttemptOutcome
+}
+
+/**
+ * Marks the probe's coroutine (SPEC §13 "Probe on ambiguity"): its request is
+ * sent once and its response read for its origin's key support alone.
+ */
+internal class ProbeMarker : kotlin.coroutines.AbstractCoroutineContextElement(Key) {
+    companion object Key : kotlin.coroutines.CoroutineContext.Key<ProbeMarker>
 }
 
 /**

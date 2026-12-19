@@ -5,7 +5,9 @@ import com.basecamp.sdk.generated.todos
 import com.basecamp.sdk.generated.services.CreateTodoBody
 import com.basecamp.sdk.generated.services.UpdateProjectBody
 import io.ktor.client.engine.mock.*
+import io.ktor.client.network.sockets.ConnectTimeoutException
 import io.ktor.client.request.HttpRequestData
+import io.ktor.client.request.HttpResponseData
 import io.ktor.http.*
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
@@ -357,7 +359,7 @@ class FreshAfterTest {
     }
 }
 
-/** SPEC.md §13 "Idempotency Keys": the minted key, a caller's key, and Gate 2. */
+/** SPEC.md §13 "Idempotency Keys": the key, per-origin support, Gate 2, the probe and the refusals. */
 class IdempotencyKeyTest {
 
     private fun todoJson(id: Long = 7) = """{
@@ -373,125 +375,461 @@ class IdempotencyKeyTest {
         "description_attachments": []
     }"""
 
-    private val uuidKey = Regex("\"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\"")
+    private val personJson = """{"id": 1, "name": "Test", "created_at": "2025-01-01T00:00:00Z", "updated_at": "2025-01-01T00:00:00Z"}"""
+
+    private val projectJson = """{
+        "id": 3, "status": "active", "name": "P",
+        "created_at": "2025-01-01T00:00:00Z", "updated_at": "2025-01-01T00:00:00Z",
+        "url": "https://3.basecampapi.com/1/projects/3.json", "app_url": "https://3.basecamp.com/1/projects/3"
+    }"""
+
+    private val v7Key = Regex("\"[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\"")
+
+    private val honoured = "Idempotency-Key-Honored" to "?1"
+
+    private fun h(vararg pairs: Pair<String, String>): Headers = Headers.build {
+        append(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+        pairs.forEach { (name, value) -> append(name, value) }
+    }
+
+    private fun refusal(code: String) = """{"error":"Idempotency refusal","code":"$code"}"""
 
     private fun client(handler: MockRequestHandler): BasecampClient = testBasecampClient {
         accessToken("test-token")
         engine = MockEngine(handler)
     }
 
-    private fun MockRequestHandleScope.created(request: HttpRequestData, echo: Boolean) = respond(
-        todoJson(), HttpStatusCode.Created,
-        Headers.build {
-            append(HttpHeaders.ContentType, ContentType.Application.Json.toString())
-            if (echo) request.headers["Idempotency-Key"]?.let { append("Idempotency-Key", it) }
-        },
-    )
+    private fun MockRequestHandleScope.created() = respond(todoJson(), HttpStatusCode.Created, h())
 
     private val body = CreateTodoBody(content = "T")
 
+    private fun keyOf(request: HttpRequestData): String? = request.headers["Idempotency-Key"]
+
+    // -- The key --
+
     @Test
-    fun aCreateCarriesAMintedKeyAndAnUnconfirmedOneIsSentOnce() = runTest {
+    fun aMintedKeyIsAVersion7UuidCarryingItsMintTime() {
+        val ms = 0x0190f3c27b1eL
+        assertEquals("\"0190f3c2-7b1e-7fff-bfff-ffffffffffff\"", IdempotencyKeys.mint(ms, ByteArray(10) { -1 }))
+        assertEquals("\"0190f3c2-7b1e-7000-8000-000000000000\"", IdempotencyKeys.mint(ms, ByteArray(10)))
+        // Only the version nibble and the variant's two bits replace random bits.
+        assertEquals("\"0190f3c2-7b1e-7234-9678-9abcdef01234\"",
+            IdempotencyKeys.mint(ms, byteArrayOf(0x12, 0x34, 0x56, 0x78, 0x9a.toByte(), 0xbc.toByte(), 0xde.toByte(), 0xf0.toByte(), 0x12, 0x34)))
+        val minted = IdempotencyKeys.mint(nowMillis = 1_700_000_000_123L)
+        assertTrue(v7Key.matches(minted), minted)
+        assertEquals(1_700_000_000_123L, minted.substring(1, 9).plus(minted.substring(10, 14)).toLong(16))
+    }
+
+    @Test
+    fun aCreateCarriesAMintedKeyAndA503IsFinalWhileSupportIsUnknown() = runTest {
         val sent = mutableListOf<HttpRequestData>()
         val client = client { request ->
             sent += request
             respond("unavailable", HttpStatusCode.ServiceUnavailable)
         }
-        assertFailsWith<BasecampException> { client.forAccount("1").todos.create(2, body) }
-        assertEquals(1, sent.size, "a POST is not retried before the server confirms the operation")
-        val key = sent.single().headers.getAll("Idempotency-Key")
-        assertEquals(1, key?.size)
-        assertTrue(uuidKey.matches(key!!.single()), "minted key: $key")
+        val before = currentWallMillis()
+        val e = assertFailsWith<BasecampException.Api> { client.forAccount("1").todos.create(2, body) }
+        val after = currentWallMillis()
+        assertEquals(1, sent.size, "no retry and no probe: a 503 is an answer the server gave on purpose")
+        val key = sent.single().headers.getAll("Idempotency-Key")!!.single()
+        assertTrue(v7Key.matches(key), "minted key: $key")
+        assertTrue(key.substring(1, 9).plus(key.substring(10, 14)).toLong(16) in before..after, "minted at the call's first send")
+        assertEquals(key, e.idempotencyKey)
         client.close()
     }
 
     @Test
-    fun readsAndIdempotentWritesCarryNoKey() = runTest {
+    fun readsIdempotentPostsAndPutsCarryNoKey() = runTest {
         val sent = mutableListOf<HttpRequestData>()
         val client = client { request ->
             sent += request
-            respond("", HttpStatusCode.NoContent)
+            if (request.method == HttpMethod.Put) respond(projectJson, HttpStatusCode.OK, h()) else respond("", HttpStatusCode.NoContent)
         }
         client.forAccount("1").todos.complete(7)
-        assertNull(sent.single().headers["Idempotency-Key"])
+        client.forAccount("1").projects.update(3, UpdateProjectBody(name = "P"))
+        assertEquals(listOf(null, null), sent.map { keyOf(it) })
         client.close()
     }
 
+    // -- Support, per origin --
+
     @Test
-    fun aConfirmedOperationRetriesUnderOneKeyPerCall() = runTest {
+    fun anHonouredOriginRetriesUnderOneKeyPerCallAndAccountClientsShareIt() = runTest {
         val sent = mutableListOf<HttpRequestData>()
         var n = 0
         val client = client { request ->
             sent += request
             when (++n) {
-                1 -> created(request, echo = true)
+                1 -> respond(projectJson, HttpStatusCode.OK, h(honoured))
                 2 -> respond("unavailable", HttpStatusCode.ServiceUnavailable)
-                else -> created(request, echo = false)
+                3 -> respond(todoJson(), HttpStatusCode.Created, h(honoured))
+                else -> respond(todoJson(), HttpStatusCode.Created, h(honoured))
+            }
+        }
+        client.forAccount("1").projects.get(3)
+        // Another account client of the same client: the support is the client's.
+        client.forAccount("2").todos.create(2, body)
+        client.forAccount("2").todos.create(2, body)
+        assertEquals(4, sent.size, "the first create retried its 503")
+        assertEquals(keyOf(sent[1]), keyOf(sent[2]), "one key on every attempt of a call")
+        assertNotEquals(keyOf(sent[2]), keyOf(sent[3]), "a new key for the next call")
+        client.close()
+    }
+
+    @Test
+    fun a2xxWithoutTheHeaderWithdrawsSupport() = runTest {
+        val sent = mutableListOf<HttpRequestData>()
+        var n = 0
+        val client = client { request ->
+            sent += request
+            when (++n) {
+                1 -> respond(projectJson, HttpStatusCode.OK, h(honoured))
+                2 -> respond(projectJson, HttpStatusCode.OK, h())
+                else -> respond("unavailable", HttpStatusCode.ServiceUnavailable)
+            }
+        }
+        client.forAccount("1").projects.get(3)
+        client.forAccount("1").projects.get(3)
+        assertFailsWith<BasecampException.Api> { client.forAccount("1").todos.create(2, body) }
+        assertEquals(3, sent.size, "not honoured any more: the 503 is final")
+        client.close()
+    }
+
+    @Test
+    fun anErrorStatusWithoutTheHeaderChangesNothing() = runTest {
+        var n = 0
+        val sent = mutableListOf<HttpRequestData>()
+        val client = client { request ->
+            sent += request
+            when (++n) {
+                1 -> respond(projectJson, HttpStatusCode.OK, h(honoured))
+                2 -> respond("{}", HttpStatusCode.NotFound, h())
+                3 -> respond("unavailable", HttpStatusCode.ServiceUnavailable)
+                else -> created()
+            }
+        }
+        client.forAccount("1").projects.get(3)
+        assertFailsWith<BasecampException.NotFound> { client.forAccount("1").projects.get(3) }
+        client.forAccount("1").todos.create(2, body)
+        assertEquals(4, sent.size, "still honoured: the create retried its 503")
+        client.close()
+    }
+
+    @Test
+    fun aResponseFromAnotherOriginTellsNothing() = runTest {
+        val seen = mutableListOf<ExecutorRequest>()
+        val client = testBasecampClient {
+            accessToken("test-token")
+            executor = RequestExecutor { request ->
+                seen += request
+                ExecutorResponse(
+                    201, h(honoured), todoJson().encodeToByteArray(),
+                    url = "https://elsewhere.example.com/1/todolists/2/todos.json",
+                )
             }
         }
         val todos = client.forAccount("1").todos
         todos.create(2, body)
         todos.create(2, body)
-        assertEquals(3, sent.size, "the second call retried its 503")
-        val keys = sent.map { it.headers["Idempotency-Key"] }
-        assertEquals(keys[1], keys[2], "one key on every attempt of a call")
-        assertNotEquals(keys[0], keys[1], "a new key for the next call")
+        assertEquals(listOf(false, false), seen.map { it.idempotent })
         client.close()
     }
 
     @Test
-    fun honoredConfirmsAndAccountClientsShareIt() = runTest {
+    fun underAnAppExecutorAKeyedCreateIsIdempotentWhileHonouredWithItsRetryBlock() = runTest {
+        val seen = mutableListOf<ExecutorRequest>()
+        var n = 0
+        val client = testBasecampClient {
+            accessToken("test-token")
+            executor = RequestExecutor { request ->
+                seen += request
+                when (++n) {
+                    1 -> ExecutorResponse(201, h(), todoJson().encodeToByteArray())
+                    // A revalidated 2xx is a 304 answered with a stored response's
+                    // headers: honoured by its own header, withdrawing nothing without one.
+                    2 -> ExecutorResponse(200, h(honoured), projectJson.encodeToByteArray())
+                    3 -> ExecutorResponse(200, h(), projectJson.encodeToByteArray(), notModified = true)
+                    else -> ExecutorResponse(201, h(), todoJson().encodeToByteArray())
+                }
+            }
+        }
+        val account = client.forAccount("1")
+        account.todos.create(2, body)
+        account.projects.get(3)
+        account.projects.get(3)
+        account.todos.create(2, body)
+        assertEquals(false, seen[0].idempotent)
+        assertEquals(1, seen[0].retryPolicy.maxAttempts)
+        assertEquals(true, seen[3].idempotent)
+        assertTrue(seen[3].retryPolicy.maxAttempts > 1, "the operation's declared retry block")
+        assertEquals(setOf(429, 503), seen[3].retryPolicy.retryOn)
+        assertTrue(v7Key.matches(seen[3].headers["Idempotency-Key"]!!))
+        client.close()
+    }
+
+    // -- The probe --
+
+    @Test
+    fun aLostResponseSendsOneBareProbeAndItsErrorCarriesTheKey() = runTest {
         val sent = mutableListOf<HttpRequestData>()
         var n = 0
         val client = client { request ->
             sent += request
             when (++n) {
-                1 -> respond(
-                    todoJson(), HttpStatusCode.Created,
-                    headersOf(
-                        HttpHeaders.ContentType to listOf(ContentType.Application.Json.toString()),
-                        "Idempotency-Key-Honored" to listOf("?1"),
-                    ),
-                )
-                2 -> respond("unavailable", HttpStatusCode.ServiceUnavailable)
-                else -> created(request, echo = false)
+                1 -> throw java.io.IOException("connection reset")
+                // The probe's own token is not captured: it captures nothing but support.
+                else -> respond(personJson, HttpStatusCode.OK, h("Fresh-After" to "v1.probe"))
+            }
+        }
+        client.freshAfter.absorb("v1.mine")
+        val e = assertFailsWith<BasecampException.Network> {
+            client.forAccount("1").todos.create(
+                2, body, requestOptions = RequestOptions.Default.withHeader("X-Trace", "t-1"),
+            )
+        }
+        assertEquals(2, sent.size)
+        val probe = sent[1]
+        assertEquals(HttpMethod.Get, probe.method)
+        assertEquals("/1/my/profile.json", probe.url.encodedPath)
+        assertNull(probe.headers["Fresh-After"], "the probe carries no Fresh-After")
+        assertNull(probe.headers["Idempotency-Key"])
+        assertNull(probe.headers["X-Trace"], "none of the create's options")
+        assertEquals(listOf("v1.mine"), client.freshAfter.tokens())
+        assertEquals(keyOf(sent[0]), e.idempotencyKey)
+        assertEquals(false, e.retryable, "a create's lost answer is not resent blind")
+        client.close()
+    }
+
+    @Test
+    fun aProbeThatAdvertisesResendsTheCreateUnderTheSameKey() = runTest {
+        val sent = mutableListOf<HttpRequestData>()
+        var n = 0
+        val client = client { request ->
+            sent += request
+            when (++n) {
+                1 -> throw java.io.IOException("connection reset")
+                2 -> respond(personJson, HttpStatusCode.OK, h(honoured))
+                else -> created()
             }
         }
         client.forAccount("1").todos.create(2, body)
-        client.forAccount("2").todos.create(2, body)
-        assertEquals(3, sent.size, "another account client of the same client retried")
+        assertEquals(3, sent.size)
+        assertEquals(HttpMethod.Post, sent[2].method)
+        assertEquals(keyOf(sent[0]), keyOf(sent[2]))
         client.close()
     }
 
     @Test
-    fun aConfirming409IsRetried() = runTest {
+    fun a500ProbesOnceAndA429OrAConnectFailureDoesNot() = runTest {
+        val sent = mutableListOf<HttpRequestData>()
+        var answer: MockRequestHandleScope.(HttpRequestData) -> HttpResponseData = { respond("", HttpStatusCode.InternalServerError) }
+        val client = client { request ->
+            sent += request
+            if (request.method == HttpMethod.Get) respond(personJson, HttpStatusCode.OK, h()) else answer(request)
+        }
+        val e = assertFailsWith<BasecampException.Api> { client.forAccount("1").todos.create(2, body) }
+        assertEquals(listOf(HttpMethod.Post, HttpMethod.Get), sent.map { it.method })
+        assertEquals(keyOf(sent[0]), e.idempotencyKey)
+
+        // A fresh client for each: the probe's 200 above already settled that one.
+        sent.clear()
+        val fresh = client { request ->
+            sent += request
+            if (request.method == HttpMethod.Get) respond(personJson, HttpStatusCode.OK, h()) else answer(request)
+        }
+        answer = { respond("", HttpStatusCode.TooManyRequests) }
+        assertFailsWith<BasecampException.RateLimit> { fresh.forAccount("1").todos.create(2, body) }
+        answer = { throw ConnectTimeoutException("connect timeout") }
+        assertFailsWith<BasecampException.Network> { fresh.forAccount("1").todos.create(2, body) }
+        assertEquals(listOf(HttpMethod.Post, HttpMethod.Post), sent.map { it.method }, "no probe: nothing was sent, or the server answered")
+        client.close()
+        fresh.close()
+    }
+
+    @Test
+    fun noProbeWhileSupportIsKnown() = runTest {
         val sent = mutableListOf<HttpRequestData>()
         var n = 0
         val client = client { request ->
             sent += request
             when (++n) {
-                1 -> created(request, echo = true)
-                2 -> respond(
-                    "in flight", HttpStatusCode.Conflict,
-                    headersOf("Idempotency-Key" to listOf(request.headers["Idempotency-Key"]!!), "Retry-After" to listOf("1")),
-                )
-                else -> created(request, echo = false)
+                1 -> respond(projectJson, HttpStatusCode.OK, h())
+                else -> respond("", HttpStatusCode.InternalServerError)
             }
         }
-        val todos = client.forAccount("1").todos
-        todos.create(2, body)
-        todos.create(2, body)
-        assertEquals(3, sent.size)
-        assertEquals(sent[1].headers["Idempotency-Key"], sent[2].headers["Idempotency-Key"])
+        client.forAccount("1").projects.get(3)
+        assertFailsWith<BasecampException.Api> { client.forAccount("1").todos.create(2, body) }
+        assertEquals(2, sent.size)
         client.close()
     }
+
+    @Test
+    fun noProbeUnderAnAppExecutor() = runTest {
+        val seen = mutableListOf<ExecutorRequest>()
+        val client = testBasecampClient {
+            accessToken("test-token")
+            executor = RequestExecutor { request ->
+                seen += request
+                ExecutorResponse(500, h(), "{}".encodeToByteArray())
+            }
+        }
+        val e = assertFailsWith<BasecampException.Api> { client.forAccount("1").todos.create(2, body) }
+        assertEquals(1, seen.size)
+        assertEquals(seen[0].headers["Idempotency-Key"], e.idempotencyKey)
+        client.close()
+    }
+
+    // -- Refusals --
+
+    @Test
+    fun aRefusedMintedKeyIsResentOnceWithoutOne() = runTest {
+        val sent = mutableListOf<HttpRequestData>()
+        val client = client { request ->
+            sent += request
+            respond(refusal("idempotency_unsupported"), HttpStatusCode.BadRequest, h(honoured))
+        }
+        // The keyless resend is refused too: it is never retried, and names no key.
+        val e = assertFailsWith<BasecampException.Validation> { client.forAccount("1").todos.create(2, body) }
+        assertEquals(2, sent.size)
+        assertTrue(v7Key.matches(keyOf(sent[0])!!))
+        assertNull(keyOf(sent[1]))
+        assertNull(e.idempotencyKey)
+        client.close()
+    }
+
+    @Test
+    fun aRefusedCallersKeyFailsAsAny400() = runTest {
+        val sent = mutableListOf<HttpRequestData>()
+        val client = client { request ->
+            sent += request
+            respond(refusal("idempotency_unsupported"), HttpStatusCode.BadRequest, h(honoured))
+        }
+        val e = assertFailsWith<BasecampException.Validation> {
+            client.forAccount("1").todos.create(2, body, requestOptions = RequestOptions.Default.withHeader("idempotency-key", "\"mine\""))
+        }
+        assertEquals(1, sent.size)
+        assertEquals("\"mine\"", e.idempotencyKey)
+        client.close()
+    }
+
+    @Test
+    fun underAnAppExecutorARefusedMintedKeyIsHandedOverAgainWithoutIt() = runTest {
+        val seen = mutableListOf<ExecutorRequest>()
+        val client = testBasecampClient {
+            accessToken("test-token")
+            executor = RequestExecutor { request ->
+                seen += request
+                if (seen.size == 1) {
+                    ExecutorResponse(400, h(), refusal("idempotency_unsupported").encodeToByteArray())
+                } else {
+                    ExecutorResponse(201, h(), todoJson().encodeToByteArray())
+                }
+            }
+        }
+        client.forAccount("1").todos.create(2, body)
+        assertEquals(2, seen.size)
+        assertTrue(v7Key.matches(seen[0].headers["Idempotency-Key"]!!))
+        assertNull(seen[1].headers["Idempotency-Key"])
+        client.close()
+    }
+
+    @Test
+    fun outcomeUnknownRefusalsFailWithTheKey() = runTest {
+        for ((status, code) in listOf(
+            HttpStatusCode.Conflict to "idempotency_outcome_unknown",
+            HttpStatusCode.Conflict to "idempotency_unreplayable",
+            HttpStatusCode.Gone to "idempotency_key_expired",
+        )) {
+            var requests = 0
+            val client = client { _ ->
+                requests++
+                respond(refusal(code), status, h(honoured, "X-Request-Id" to "req-1"))
+            }
+            val e = assertFailsWith<OutcomeUnknownException>(code) { client.forAccount("1").todos.create(2, body) }
+            assertEquals(1, requests, code)
+            assertTrue(v7Key.matches(e.idempotencyKey), e.idempotencyKey)
+            assertEquals(status.value, e.httpStatus)
+            assertEquals("outcome_unknown", e.code)
+            assertEquals(false, e.retryable)
+            assertEquals(7, e.exitCode)
+            assertEquals("req-1", e.requestId)
+            assertEquals("Idempotency refusal", e.message)
+            client.close()
+        }
+    }
+
+    @Test
+    fun aRefusalCodeOnAnotherStatusOrAnUnkeyedRequestMapsAsItsStatus() = runTest {
+        val client = client { _ -> respond(refusal("idempotency_key_expired"), HttpStatusCode.Conflict, h()) }
+        val keyed = assertFailsWith<BasecampException.Api> { client.forAccount("1").todos.create(2, body) }
+        assertEquals(409, keyed.httpStatus)
+        assertTrue(keyed.idempotencyKey != null)
+        // A PUT carrying a caller's Idempotency-Key is no keyed create: no key on its error.
+        val other = client { _ -> respond(refusal("idempotency_outcome_unknown"), HttpStatusCode.Conflict, h()) }
+        val put = assertFailsWith<BasecampException.Api> {
+            other.forAccount("1").projects.update(
+                3, UpdateProjectBody(name = "P"), requestOptions = RequestOptions.Default.withHeader("Idempotency-Key", "k"),
+            )
+        }
+        assertNull(put.idempotencyKey)
+        client.close()
+        other.close()
+    }
+
+    @Test
+    fun anHonouredOriginRetriesA409InProgressAndAPlain409IsFinal() = runTest {
+        val sent = mutableListOf<HttpRequestData>()
+        var n = 0
+        val client = client { request ->
+            sent += request
+            when (++n) {
+                1 -> respond(projectJson, HttpStatusCode.OK, h(honoured))
+                2 -> respond(refusal("idempotency_in_progress"), HttpStatusCode.Conflict, h(honoured, "Retry-After" to "1"))
+                3 -> created()
+                4 -> respond("""{"error":"Conflict"}""", HttpStatusCode.Conflict, h(honoured))
+                else -> created()
+            }
+        }
+        client.forAccount("1").projects.get(3)
+        client.forAccount("1").todos.create(2, body)
+        assertEquals(3, sent.size)
+        assertEquals(keyOf(sent[1]), keyOf(sent[2]))
+        val e = assertFailsWith<BasecampException.Api> { client.forAccount("1").todos.create(2, body) }
+        assertEquals(4, sent.size, "a plain 409 is final")
+        assertEquals(keyOf(sent[3]), e.idempotencyKey)
+        client.close()
+    }
+
+    @Test
+    fun anExhausted409InProgressSurfacesAsA409CarryingTheKey() = runTest {
+        val sent = mutableListOf<HttpRequestData>()
+        val client = client { request ->
+            sent += request
+            if (request.method == HttpMethod.Get) {
+                respond(projectJson, HttpStatusCode.OK, h(honoured))
+            } else {
+                respond(refusal("idempotency_in_progress"), HttpStatusCode.Conflict, h(honoured))
+            }
+        }
+        client.forAccount("1").projects.get(3)
+        val e = assertFailsWith<BasecampException.Api> { client.forAccount("1").todos.create(2, body) }
+        assertEquals(409, e.httpStatus)
+        assertTrue(sent.size > 2, "retried")
+        assertEquals(1, sent.drop(1).map { keyOf(it) }.toSet().size)
+        assertEquals(keyOf(sent[1]), e.idempotencyKey)
+        // The body the loop read for its code is still the error's message.
+        assertEquals("Idempotency refusal", e.message)
+        client.close()
+    }
+
+    // -- A caller's key --
 
     @Test
     fun aCallersKeyIsSentAsGivenAndNotMinted() = runTest {
         val sent = mutableListOf<HttpRequestData>()
         val client = client { request ->
             sent += request
-            created(request, echo = false)
+            created()
         }
         // Quoted or bare, a caller's key is neither quoted nor unquoted.
         val keys = listOf("\"order-42\"", "0b6c8a1e-8a3f-4a59-9a43-2f1c2a9d1b7e", "k".repeat(257))
@@ -505,11 +843,11 @@ class IdempotencyKeyTest {
     @Test
     fun aCallersKeyNoHeaderCanCarryIsRefusedBeforeSending() = runTest {
         var requests = 0
-        val client = client { request ->
+        val client = client { _ ->
             requests++
-            created(request, echo = false)
+            created()
         }
-        for (bad in listOf("", "k".repeat(258), "caf\u00e9", "a\tb")) {
+        for (bad in listOf("", "k".repeat(258), "café", "a\tb")) {
             assertFailsWith<BasecampException.Usage>(bad) {
                 client.forAccount("1").todos.create(2, body, requestOptions = RequestOptions(headers = mapOf("Idempotency-Key" to bad)))
             }
@@ -518,58 +856,5 @@ class IdempotencyKeyTest {
         client.close()
     }
 
-    @Test
-    fun aResponseFromAnotherOriginConfirmsNothing() = runTest {
-        val seen = mutableListOf<ExecutorRequest>()
-        val client = testBasecampClient {
-            accessToken("test-token")
-            executor = RequestExecutor { request ->
-                seen += request
-                ExecutorResponse(
-                    201,
-                    headersOf(
-                        HttpHeaders.ContentType to listOf(ContentType.Application.Json.toString()),
-                        "Idempotency-Key" to listOf(request.headers["Idempotency-Key"]!!),
-                        "Idempotency-Key-Honored" to listOf("?1"),
-                    ),
-                    todoJson().encodeToByteArray(),
-                    url = "https://elsewhere.example.com/1/todolists/2/todos.json",
-                )
-            }
-        }
-        val todos = client.forAccount("1").todos
-        todos.create(2, body)
-        todos.create(2, body)
-        assertEquals(listOf(false, false), seen.map { it.idempotent })
-        client.close()
-    }
-
-    @Test
-    fun underAnAppExecutorAConfirmedCreateIsIdempotentWithItsRetryBlock() = runTest {
-        val seen = mutableListOf<ExecutorRequest>()
-        val client = testBasecampClient {
-            accessToken("test-token")
-            executor = RequestExecutor { request ->
-                seen += request
-                ExecutorResponse(
-                    201,
-                    headersOf(
-                        HttpHeaders.ContentType to listOf(ContentType.Application.Json.toString()),
-                        "Idempotency-Key" to listOf(request.headers["Idempotency-Key"]!!),
-                    ),
-                    todoJson().encodeToByteArray(),
-                )
-            }
-        }
-        val todos = client.forAccount("1").todos
-        todos.create(2, body)
-        todos.create(2, body)
-        assertEquals(false, seen[0].idempotent)
-        assertEquals(1, seen[0].retryPolicy.maxAttempts)
-        assertEquals(true, seen[1].idempotent)
-        assertTrue(seen[1].retryPolicy.maxAttempts > 1, "the operation's declared retry block")
-        assertEquals(setOf(429, 503), seen[1].retryPolicy.retryOn)
-        assertTrue(seen.all { uuidKey.matches(it.headers["Idempotency-Key"]!!) })
-        client.close()
-    }
+    private fun currentWallMillis(): Long = com.basecamp.sdk.http.currentTimeMillis()
 }

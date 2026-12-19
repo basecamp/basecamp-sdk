@@ -1,4 +1,23 @@
 package com.basecamp.sdk
 
-/** java.util.UUID's version 4, from a cryptographically strong generator. */
-internal actual fun randomUuidV4(): String = java.util.UUID.randomUUID().toString()
+import io.ktor.client.network.sockets.ConnectTimeoutException
+import java.net.ConnectException
+import java.net.NoRouteToHostException
+import java.net.UnknownHostException
+import java.nio.channels.UnresolvedAddressException
+import java.security.SecureRandom
+
+private val secureRandom = SecureRandom()
+
+internal actual fun secureRandomBytes(size: Int): ByteArray = ByteArray(size).also { secureRandom.nextBytes(it) }
+
+/**
+ * A failed lookup (CIO's [UnresolvedAddressException], OkHttp's and Java's
+ * [UnknownHostException]), a refused or unroutable connection, or a connect
+ * timeout, anywhere in [error]'s causes.
+ */
+internal actual fun isConnectFailure(error: Throwable): Boolean =
+    generateSequence(error) { it.cause.takeIf { c -> c !== it } }.take(16).any {
+        it is ConnectException || it is NoRouteToHostException || it is UnknownHostException ||
+            it is UnresolvedAddressException || it is ConnectTimeoutException
+    }

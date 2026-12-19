@@ -2,6 +2,7 @@ package com.basecamp.sdk
 
 import com.basecamp.sdk.http.BasecampHttpClient
 import com.basecamp.sdk.http.defaultHttpClient
+import com.basecamp.sdk.generated.people
 import com.basecamp.sdk.services.CampfireIndex
 import io.ktor.client.*
 import io.ktor.client.engine.*
@@ -278,6 +279,16 @@ class BasecampClient internal constructor(
         requestTimeoutMillis = if (externalHttpClient == null) installedTimeoutMillis else null,
         callerClient = externalHttpClient != null,
     )
+
+    init {
+        // SPEC §13 "Probe on ambiguity": the generated GetMyProfile, on the
+        // create's account, carrying no Fresh-After (FreshnessMode.Omit) and
+        // none of the create's options. The transport sends it once and reads
+        // only what it says about Idempotency-Key support.
+        httpClient.probe = { accountId ->
+            forAccount(accountId).people.me(RequestOptions.with(FreshnessMode.Key, FreshnessMode.Omit))
+        }
+    }
 
     /**
      * The chat-line Campfire discovery caches (SPEC.md §18 composite; see
