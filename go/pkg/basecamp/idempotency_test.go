@@ -546,7 +546,7 @@ func TestIdempotencyKey_OnTheErrorsOfAKeyedPOSTOnly(t *testing.T) {
 		}))
 		_, err := createTodo(client, "1")
 		e := sdkErrorOf(t, err)
-		if e.Code != CodeNetwork || e.IdempotencyKey != srv.requests()[0].header.Get("Idempotency-Key") || e.IdempotencyKey == "" {
+		if e.Code != CodeNetwork || e.Retryable || e.IdempotencyKey != srv.requests()[0].header.Get("Idempotency-Key") || e.IdempotencyKey == "" {
 			t.Fatalf("err %#v, want network carrying the key sent", e)
 		}
 		if errors.Unwrap(e) == nil {

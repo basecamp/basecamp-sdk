@@ -266,6 +266,9 @@ func keyedTransportError(req *http.Request, err error) error {
 	}
 	mapped := ErrNetwork(err)
 	mapped.IdempotencyKey = key
+	// A create's lost response is not safe to resend blind: only under this
+	// key, to a server that honours it, which the caller must judge.
+	mapped.Retryable = false
 	return mapped
 }
 
