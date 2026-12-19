@@ -24,6 +24,10 @@ class ErrorCode(StrEnum):
     VALIDATION = "validation"
     LIMIT_EXCEEDED = "limit_exceeded"
     CACHE_MISS = "cache_miss"
+    # SPEC section 13 "The outcome-unknown error": a keyed create the server
+    # refused without running it. Exits 7, `api_error`'s; its class is an
+    # `ApiError`, so a handler for API errors still catches it.
+    OUTCOME_UNKNOWN = "outcome_unknown"
 
 
 class ExitCode(IntEnum):
@@ -52,6 +56,7 @@ _EXIT_CODE_MAP = {
     ErrorCode.VALIDATION: ExitCode.VALIDATION,
     ErrorCode.LIMIT_EXCEEDED: ExitCode.LIMIT_EXCEEDED,
     ErrorCode.CACHE_MISS: ExitCode.CACHE_MISS,
+    ErrorCode.OUTCOME_UNKNOWN: ExitCode.API,
 }
 
 
@@ -68,6 +73,7 @@ class BasecampError(Exception):
         retryable: bool = False,
         retry_after: int | None = None,
         request_id: str | None = None,
+        idempotency_key: str | None = None,
     ):
         super().__init__(message)
         self.code = code
@@ -76,6 +82,11 @@ class BasecampError(Exception):
         self.retryable = retryable
         self.retry_after = retry_after
         self.request_id = request_id
+        #: The ``Idempotency-Key`` the request sent, on an error a keyed create
+        #: failed with (SPEC section 13 "The key on an ambiguous failure"):
+        #: resending under it within the server's window cannot create twice.
+        #: ``None`` on every other request.
+        self.idempotency_key = idempotency_key
 
     @property
     def cause(self) -> BaseException | None:
@@ -230,6 +241,48 @@ class NotConfirmedError(BasecampError):
             **kwargs,
         )
         self.freshness = freshness
+
+
+class OutcomeUnknownError(ApiError):
+    """A keyed create the server refused without running it, whose outcome is unknown.
+
+    SPEC section 13 "Refusals": a 409 ``idempotency_outcome_unknown`` (an
+    earlier attempt failed after it may have committed), a 409
+    ``idempotency_unreplayable`` (an earlier attempt succeeded and its answer
+    cannot be replayed) or a 410 ``idempotency_key_expired`` (the key is older
+    than the server's window). The create may or may not have happened:
+    ``idempotency_key`` is the key the request sent, so a person, an agent or
+    an outbox can check, or resend under it; ``http_status`` is the refusal's
+    status. Never retryable. An ``ApiError``, as these statuses always mapped,
+    so an ``except ApiError`` still catches it; ``code`` is
+    ``ErrorCode.OUTCOME_UNKNOWN`` and ``exit_code`` is 7, ``api_error``'s.
+    Unlike ``NotConfirmedError``, whose code stays inside section 6's set,
+    this one has a code of its own because section 13 names it, as Go's and
+    Rust's do.
+    """
+
+    def __init__(
+        self,
+        message: str | None = None,
+        *,
+        idempotency_key: str | None = None,
+        http_status: int | None = None,
+        **kwargs: Any,
+    ):
+        # Overwrite, for the reason spelled out on `RateLimitError`: a resend
+        # is the caller's decision, under the key, never the SDK's.
+        kwargs["retryable"] = False
+        kwargs.setdefault("hint", "Check whether it happened, or resend it under the same Idempotency-Key")
+        # BasecampError's initialiser, not ApiError's: that one fixes `code`
+        # to `api_error`.
+        BasecampError.__init__(
+            self,
+            message or "The create may or may not have happened",
+            code=ErrorCode.OUTCOME_UNKNOWN,
+            http_status=http_status,
+            idempotency_key=idempotency_key,
+            **kwargs,
+        )
 
 
 class AmbiguousError(BasecampError):
@@ -684,6 +737,43 @@ def _redirect_message(status: int, location: str | None, request_url: str | None
     host = f"[{host}]" if ":" in host else host
     port = f":{target.port}" if target.port is not None else ""
     return f"Redirect {status} to {scheme}://{host}{port} was not followed"
+
+
+def error_body_code(body: str | bytes | None) -> str | None:
+    """The top-level ``code`` string of an error body (SPEC section 6), or None."""
+    code = (_error_body_object(body) or {}).get("code")
+    return code if isinstance(code, str) else None
+
+
+#: SPEC section 13 "Refusals": the codes a server that honours keys refuses one with.
+IDEMPOTENCY_IN_PROGRESS = "idempotency_in_progress"
+IDEMPOTENCY_OUTCOME_UNKNOWN = "idempotency_outcome_unknown"
+IDEMPOTENCY_UNREPLAYABLE = "idempotency_unreplayable"
+IDEMPOTENCY_KEY_EXPIRED = "idempotency_key_expired"
+IDEMPOTENCY_UNSUPPORTED = "idempotency_unsupported"
+
+
+def outcome_unknown_from_response(
+    status: int,
+    body: str | bytes | None,
+    headers: dict[str, str] | None,
+    idempotency_key: str,
+) -> OutcomeUnknownError | None:
+    """The outcome-unknown error a keyed create's refusal maps to, or None for any other answer."""
+    code = error_body_code(body)
+    if not (
+        (status == 409 and code in (IDEMPOTENCY_OUTCOME_UNKNOWN, IDEMPOTENCY_UNREPLAYABLE))
+        or (status == 410 and code == IDEMPOTENCY_KEY_EXPIRED)
+    ):
+        return None
+    headers = headers or {}
+    message = _message_from(_error_body_object(body))
+    error = OutcomeUnknownError(
+        _truncate(message) if message else None, idempotency_key=idempotency_key, http_status=status
+    )
+    error.request_id = headers.get("X-Request-Id") or headers.get("x-request-id")
+    error.retry_after = _parse_retry_after(headers.get("Retry-After") or headers.get("retry-after"))
+    return error
 
 
 def error_from_response(

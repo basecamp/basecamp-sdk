@@ -230,7 +230,7 @@ class TestTheRequest:
         headers = dict(request.headers)
         # A create carries the key the SDK minted for it (SPEC section 13 "Idempotency Keys").
         assert re.fullmatch(
-            r'"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}"', headers.pop("Idempotency-Key")
+            r'"[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}"', headers.pop("Idempotency-Key")
         )
         assert headers == {
             "User-Agent": basecamp.client.HttpClient.USER_AGENT,
