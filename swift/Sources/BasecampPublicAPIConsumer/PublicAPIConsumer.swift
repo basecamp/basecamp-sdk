@@ -458,7 +458,7 @@ extension PublicAPIConsumer {
         } catch let error as NotConfirmedError {
             let freshness: NotConfirmedError.Freshness = error.freshness
             switch freshness {
-            case .stale, .invalid, .unknown: break
+            case .stale, .unknown: break
             }
             client.freshAfter.clear()
             return "\(carried) \(freshness.rawValue) \(error.httpStatus) \(error.isRetryable) \(error.localizedDescription)"
