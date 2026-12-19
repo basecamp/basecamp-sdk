@@ -34,6 +34,11 @@ export interface WalkingStoreOptions {
   validates?: boolean;
   /** Broken (with `validates`): a 304 under a walk keeps the entry's old tag. */
   retagKeepsOld?: boolean;
+  /**
+   * Broken (with `validates`): a 304 stores, or a held walk holds, the entry its
+   * request validated even when a newer one was stored since the request went out.
+   */
+  late304Unconditional?: boolean;
 }
 
 interface Entry {
@@ -45,6 +50,8 @@ interface Entry {
 }
 
 const REMOVING = new Set([401, 403, 404, 410]);
+
+const etagOf = (entry: Entry) => entry.headers.find(([name]) => name.toLowerCase() === "etag")?.[1];
 
 export function walkingStore(origin: Origin, options: WalkingStoreOptions = {}) {
   const { tags = true, stages = true } = options;
@@ -66,18 +73,22 @@ export function walkingStore(origin: Origin, options: WalkingStoreOptions = {}) 
       return tags ? markWalkTag(response, options.fixedTag ?? hit.tag) : response;
     }
     const prior = r.method === "GET" && options.validates ? store.get(r.url) : undefined;
-    const etag = prior?.headers.find(([name]) => name.toLowerCase() === "etag")?.[1];
+    const etag = prior ? etagOf(prior) : undefined;
     if (etag) r.headers.set("If-None-Match", etag);
     const response = await origin(r);
     if (r.method !== "GET") return response;
     if (response.status === 304 && prior) {
       revalidated.count++;
-      // A bare 304 refreshes the entry: under a walk, retagged with it.
+      // A bare 304 refreshes the entry it validated, and only while that entry
+      // is still the one stored (SPEC §17 step 2): under a walk, retagged with it.
+      const live = store.get(r.url);
+      const current = options.late304Unconditional || (live !== undefined && etagOf(live) === etag);
       const tag = tags && walk && !options.retagKeepsOld ? walk.tag : prior.tag;
       const refreshed: Entry = { ...prior, ...(tag ? { tag } : {}) };
       const holding = walk && stages ? held.get(walk.id) : undefined;
-      if (holding) holding.writes.set(r.url, { ...refreshed, stamp: holding.stamp });
-      else if (!(walk && closed.has(walk.id))) store.set(r.url, refreshed);
+      // Otherwise it answers from the entry it validated, and stores or holds nothing.
+      if (current && holding) holding.writes.set(r.url, { ...refreshed, stamp: holding.stamp });
+      else if (current && !(walk && closed.has(walk.id))) store.set(r.url, refreshed);
       return new Response(prior.body, { status: prior.status, headers: prior.headers });
     }
     if (REMOVING.has(response.status)) {

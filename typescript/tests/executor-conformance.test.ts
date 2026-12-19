@@ -17,11 +17,11 @@ beforeEach(() => {
 const base = defaultExecutor({ accessToken: "tok" });
 
 describe("runExecutorConformance", () => {
-  it("the default executor passes all fourteen cases", async () => {
+  it("the default executor passes all fifteen cases", async () => {
     const report = await runExecutorConformance(base);
     expect(report.cases.map((c) => c.name)).toEqual([...EXECUTOR_CONFORMANCE_CASES]);
     expect(report.cases.filter((c) => !c.passed)).toEqual([]);
-    expect(report.passed).toHaveLength(14);
+    expect(report.passed).toHaveLength(15);
   }, 60_000);
 
   it("runs the cases in order, the three redirect and store cases among them", () => {
@@ -39,6 +39,7 @@ describe("runExecutorConformance", () => {
       "page-walk-tag",
       "page-walk-staging",
       "read-your-writes",
+      "late-304",
       "errors-pass-through",
     ]);
   });
@@ -285,7 +286,7 @@ describe("runExecutorConformance", () => {
   });
 
   it("errors-pass-through comes last and checks the SDK, never calling the given executor", async () => {
-    expect(EXECUTOR_CONFORMANCE_CASES.slice(-2)).toEqual(["read-your-writes", "errors-pass-through"]);
+    expect(EXECUTOR_CONFORMANCE_CASES.slice(-2)).toEqual(["late-304", "errors-pass-through"]);
     let calls = 0;
     const counted: RequestExecutor = (r) => { calls++; return base(r); };
     const report = await runExecutorConformance(counted, { only: ["errors-pass-through"] });
@@ -298,8 +299,8 @@ describe("runExecutorConformance", () => {
     const WALK_CASES = ["page-walk-tag", "page-walk-staging"] as const;
     const model = (options: WalkingStoreOptions = {}) => walkingStore((r) => sendUnfollowed(r), options).executor;
 
-    it("run after cancellation, before read-your-writes and errors-pass-through", () => {
-      expect(EXECUTOR_CONFORMANCE_CASES.slice(-5)).toEqual(["cancellation", "page-walk-tag", "page-walk-staging", "read-your-writes", "errors-pass-through"]);
+    it("run after cancellation, before read-your-writes, late-304 and errors-pass-through", () => {
+      expect(EXECUTOR_CONFORMANCE_CASES.slice(-6)).toEqual(["cancellation", "page-walk-tag", "page-walk-staging", "read-your-writes", "late-304", "errors-pass-through"]);
     });
 
     it("a store that keeps tags and stages walks passes both", async () => {
@@ -362,6 +363,82 @@ describe("runExecutorConformance", () => {
 
     it("the default executor passes both: it stores nothing and doesn't stage", async () => {
       expect((await runExecutorConformance(base, { only: WALK_CASES })).failed).toEqual([]);
+    });
+  });
+
+  describe("late-304", () => {
+    const store = (options: WalkingStoreOptions = {}) => walkingStore((r) => sendUnfollowed(r), { validates: true, ...options });
+
+    it("a store that refreshes only the entry its 304 validated passes, outside a walk and in a staged one", async () => {
+      const model = store();
+      const report = await runExecutorConformance(model.executor, { only: ["late-304"] });
+      expect(report.cases.filter((c) => !c.passed)).toEqual([]);
+      // Both halves reached the late 304: the plain read's and the walk's page.
+      expect(model.revalidated.count).toBe(2);
+      expect(model.calls).toEqual([expect.stringMatching(/^begin /), expect.stringMatching(/ true$/)]);
+    });
+
+    it("a store that writes a late 304's refresh back over the newer entry fails, outside a walk and after the walk commits", async () => {
+      const report = await runExecutorConformance(store({ late304Unconditional: true }).executor, { only: ["late-304"] });
+      expect(report.failed).toEqual(["late-304"]);
+      expect(report.cases[0]?.detail?.split("\n")).toEqual([
+        "outside a walk: after a 304 for version 1 arrived late, the cache-only read answered version 1, not version 2",
+        "a begun walk's page: after the walk committed, the cache-only read answered version 1, not version 2",
+      ]);
+    });
+
+    it("the same store that doesn't stage fails outside a walk alone", async () => {
+      const report = await runExecutorConformance(store({ late304Unconditional: true, stages: false }).executor, { only: ["late-304"] });
+      expect(report.failed).toEqual(["late-304"]);
+      expect(report.cases[0]?.detail).toBe(
+        "outside a walk: after a 304 for version 1 arrived late, the cache-only read answered version 1, not version 2",
+      );
+    });
+
+    it("a store that sends no validators passes: no 304 comes back late", async () => {
+      const model = walkingStore((r) => sendUnfollowed(r), { late304Unconditional: true });
+      expect((await runExecutorConformance(model.executor, { only: ["late-304"] })).failed).toEqual([]);
+      expect(model.revalidated.count).toBe(0);
+    });
+
+    it("a store that ends its in-flight read when the next request comes passes: read A ended before its reply was released", async () => {
+      // One connection: a new send aborts the one still in flight. B's send ends
+      // the held A, B then stores version 2, and A never sees the 304, so even
+      // the store that writes a late refresh back unconditionally passes.
+      const model = store({ late304Unconditional: true });
+      let inFlight: AbortController | undefined;
+      let aborted = 0;
+      const oneConnection: RequestExecutor = (r) => {
+        if (inFlight) { aborted++; inFlight.abort(); }
+        const controller = new AbortController();
+        inFlight = controller;
+        return model.executor({ ...r, signal: controller.signal, requestOptions: { ...r.requestOptions, signal: controller.signal } })
+          .finally(() => { if (inFlight === controller) inFlight = undefined; });
+      };
+      const report = await runExecutorConformance(Object.assign(oneConnection, { beginWalk: () => {}, finishWalk: () => {} }), { only: ["late-304"] });
+      expect(report.cases.filter((c) => !c.passed)).toEqual([]);
+      expect(aborted).toBeGreaterThan(0);
+      expect(model.revalidated.count).toBe(0);
+    });
+
+    it("a store that refuses a request while another is in flight passes: B failed, so nothing newer was stored", async () => {
+      // One connection that will not queue: B is refused while A is held, as a
+      // connection pool's acquisition timeout would, and stores no version 2.
+      const model = store({ late304Unconditional: true });
+      let busy = false;
+      let refused = 0;
+      const oneConnection: RequestExecutor = async (r) => {
+        if (busy) { refused++; throw new Error("no connection available"); }
+        busy = true;
+        try { return await model.executor(r); } finally { busy = false; }
+      };
+      const report = await runExecutorConformance(Object.assign(oneConnection, { beginWalk: () => {}, finishWalk: () => {} }), { only: ["late-304"] });
+      expect(report.cases.filter((c) => !c.passed)).toEqual([]);
+      expect(refused).toBeGreaterThan(0);
+    });
+
+    it("the default executor passes: it stores nothing", async () => {
+      expect((await runExecutorConformance(base, { only: ["late-304"] })).failed).toEqual([]);
     });
   });
 

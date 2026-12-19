@@ -1055,9 +1055,12 @@ What the SDK does and doesn't do on this path:
   the executor you hand the client to `PageWalkStaging`: hold a begun walk's
   writes until `finishWalk(_:commit:)`, write them on `true` unless a walk begun
   later already wrote that entry, drop them on `false`, and apply removals at
-  once. `DefaultExecutor` conforms, for its own store. SPEC §13 "Page walks"
-  has the rules; the conformance suite's `page-walk-tag` and
-  `page-walk-staging` cases check them.
+  once. A 304 refreshes (or a held walk holds) only the entry its own request
+  validated, while that entry is still the one stored: one that arrives after
+  a newer 200 was stored answers from the entry it validated and writes
+  nothing. `DefaultExecutor` conforms, for its own store. SPEC §13 "Page walks"
+  has the rules; the conformance suite's `page-walk-tag`, `page-walk-staging`
+  and `late-304` cases check them.
 - **A URLCache hides the 304.** A session with a `URLCache` (`URLSession.shared`
   has one) revalidates on its own and hands you its stored 200 in place of the
   origin's 304, so the response alone can't tell you. Either take SDK traffic out
@@ -1127,7 +1130,7 @@ let report = await ExecutorConformance.run(AppExecutor(session: uncached, auth: 
 XCTAssertTrue(report.passed, report.description)
 ```
 
-It checks fourteen cases: requests sent as given, every status passed through
+It checks fifteen cases: requests sent as given, every status passed through
 (and mapped by a client), a non-idempotent request sent once, a write's
 redirect returned rather than followed (a PUT's 302, a POST's 307, and a
 client's update answered 302 must each reach the server once, with nothing
@@ -1144,7 +1147,9 @@ before the error must hit after it with the same body, and one that missed
 must miss), a download's hop 1 answered by a 302 coming back as the redirect
 or the file on every read (never the 302's empty body stored as a 200),
 a streamed body sent whole (progress checked only when the executor
-declares `supportsUploadProgress`), cancellation, and that an error an
+declares `supportsUploadProgress`), cancellation, the two page-walk cases
+above, a 304 that arrives after a newer 200 was stored refreshing only the
+entry its own request validated (`late-304`), and that an error an
 executor throws reaches the caller as that same instance (the suite supplies
 that executor: this case checks the SDK version you link), a page walk's
 tag and staging, and read-your-writes (an update's `Fresh-After` returned

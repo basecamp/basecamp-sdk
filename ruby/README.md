@@ -1033,7 +1033,13 @@ and one that missed misses), a download's hop 1 answered by a 302 comes back
 as the redirect or the file on every read (never the 302's empty body stored
 as a 200), a streamed body arrives whole (with progress
 reported, if your executor declares `supports_upload_progress?`),
-cancellation propagates, and an error an executor raises reaches the caller
+cancellation propagates, a 304 that arrives after a newer response was
+stored refreshes only the entry its own request validated (`late-304`: read
+A, network-only (`Cache-Control: no-cache`) so a fresh stored copy doesn't
+answer it, revalidates version 1 and the server holds its reply while a
+network-only read B stores version 2, then A is answered 304, and a
+cache-only read must still answer version 2; an executor that stores
+nothing or sends no validator passes), and an error an executor raises reaches the caller
 as the same instance (`errors-pass-through`, which runs on the suite's own
 raising executor: it checks the SDK side of the seam, not yours).
 

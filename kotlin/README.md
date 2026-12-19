@@ -1258,7 +1258,10 @@ or the file on every read (never the 302's empty body stored as a 200), a stream
 page walks (a `walkTag` returned is the last storing request's; a `PageWalkStaging` executor holds,
 drops and commits walks by begin order, and keeps a 404's removal; one that does neither passes),
 read-your-writes (an update's `Fresh-After` must come back to the SDK and its token reach the next
-read's request once, and a read answered `Freshness: stale` must not be stored), and errors passed through (a client on an executor the suite supplies, throwing a type of the suite's
+read's request once, and a read answered `Freshness: stale` must not be stored), a late 304 (a revalidation's 304 that arrives after a newer 200 was stored must not write the older
+entry back, outside a walk and, for a `PageWalkStaging` executor, through a walk's commit; one that
+stores nothing or sends no validator on a network-only read passes),
+and errors passed through (a client on an executor the suite supplies, throwing a type of the suite's
 own, surfaces that same instance: this checks the SDK you link, not your executor).
 
 ```kotlin

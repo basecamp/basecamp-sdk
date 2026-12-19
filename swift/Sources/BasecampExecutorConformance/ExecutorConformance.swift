@@ -38,14 +38,20 @@ public enum ExecutorConformance {
         "cancellation",
         "page-walk-tag",
         "page-walk-staging",
-        "errors-pass-through",
         "read-your-writes",
+        "late-304",
+        "errors-pass-through",
     ]
 
     /// Runs every case against `executor` and reports each.
     public static func run(_ executor: any RequestExecutor) async -> ExecutorConformanceReport {
+        await run(executor, state: ServerState())
+    }
+
+    /// Runs every case against `executor`, on a server whose changing answers
+    /// `state` keeps, so a test can read what the server saw.
+    static func run(_ executor: any RequestExecutor, state: ServerState) async -> ExecutorConformanceReport {
         let server: LoopbackServer
-        let state = ServerState()
         do {
             server = try LoopbackServer(handler: { route($0, state) })
         } catch {
@@ -68,8 +74,9 @@ public enum ExecutorConformance {
         cases.append(.init(name: "cancellation", failures: await suite.cancellation()))
         cases.append(.init(name: "page-walk-tag", failures: await suite.pageWalkTag()))
         cases.append(.init(name: "page-walk-staging", failures: await suite.pageWalkStaging()))
-        cases.append(.init(name: "errors-pass-through", failures: await suite.errorsPassThrough()))
         cases.append(.init(name: "read-your-writes", failures: await suite.readYourWrites()))
+        cases.append(.init(name: "late-304", failures: await suite.late304()))
+        cases.append(.init(name: "errors-pass-through", failures: await suite.errorsPassThrough()))
         return ExecutorConformanceReport(cases: cases)
     }
 
@@ -98,6 +105,22 @@ public enum ExecutorConformance {
         if let cacheControl = request.combined("Cache-Control"),
            cacheControl.lowercased().contains("only-if-cached") {
             return .respond(status: 504, headers: [], body: Data())
+        }
+        // late-304: 200 with the current version and its ETag, 304 to a
+        // request carrying that ETag, and, once armed, the request carrying
+        // version 1's held, to be answered 304 when the suite releases it.
+        if request.path == late304PlainPath || request.path == late304WalkPath {
+            let validator = request.header("If-None-Match")
+            let version = state.late304Version
+            if validator == late304ETag(1), state.late304Holds(request.path) {
+                return .hold(seconds: holdSeconds, status: 304, headers: [("ETag", late304ETag(1))], body: Data())
+            }
+            if validator == late304ETag(version) {
+                return .respond(status: 304, headers: [("ETag", late304ETag(version))], body: Data())
+            }
+            return .respond(
+                status: 200, headers: [("Content-Type", "application/json"), ("ETag", late304ETag(version))],
+                body: Data(#"{"fetched":\#(version)}"#.utf8))
         }
         // page-walk-tag and page-walk-staging: /page-walk/changing/<name> is
         // a new version on every fetch; /page-walk/steady never changes and
@@ -217,6 +240,15 @@ public enum ExecutorConformance {
     }
 
     static let pageWalkSteadyETag = #""pw-steady""#
+
+    /// The URLs late-304 reads: one outside any walk, one as a begun walk's page.
+    static let late304PlainPath = "/late-304/plain.json"
+    static let late304WalkPath = "/late-304/walk.json"
+    /// How long late-304 waits for a read to reach the server or come back
+    /// before it stops waiting.
+    static let late304Wait: Double = 5
+
+    static func late304ETag(_ version: Int) -> String { "\"late-304-\(version)\"" }
     static let revalidationProjectId = 7
     static let revalidationETag = #""v1""#
     static let revalidationName = "Revalidated"
@@ -333,6 +365,10 @@ final class ServerState: @unchecked Sendable {
     private var failing: Int?
     private var versions: [String: Int] = [:]
     private var gone: Set<String> = []
+    private var lateVersion = 1
+    private var lateArmed: String?
+    private var lateHeld: [String] = []
+    private var lateReached: [String] = []
 
     /// The next version of a page-walk resource, or nil once it is gone.
     func nextPageWalkVersion(_ path: String) -> Int? {
@@ -346,6 +382,43 @@ final class ServerState: @unchecked Sendable {
     /// Makes a page-walk resource answer 404 from now on.
     func markGone(_ path: String) {
         lock.withLock { _ = gone.insert(path) }
+    }
+
+    /// The version late-304's resources answer with.
+    var late304Version: Int {
+        get { lock.withLock { lateVersion } }
+        set { lock.withLock { lateVersion = newValue } }
+    }
+
+    /// Holds the next request for `path` that carries version 1's ETag.
+    func armLate304(_ path: String) {
+        lock.withLock { lateArmed = path }
+    }
+
+    func disarmLate304() {
+        lock.withLock { lateArmed = nil }
+    }
+
+    /// Whether to hold this request for `path`: true once per arming, and
+    /// recorded.
+    func late304Holds(_ path: String) -> Bool {
+        lock.withLock {
+            guard lateArmed == path else { return false }
+            lateArmed = nil
+            lateHeld.append(path)
+            return true
+        }
+    }
+
+    /// The late-304 paths whose read A the server held, in order.
+    var late304Held: [String] { lock.withLock { lateHeld } }
+
+    /// The paths whose held 304 was released after a newer version was
+    /// stored: the halves that reached the late 304, in order.
+    var late304Reached: [String] { lock.withLock { lateReached } }
+
+    func recordLate304Reached(_ path: String) {
+        lock.withLock { lateReached.append(path) }
     }
 
     /// The status every read of error-keeps-stored's resource is answered
@@ -757,14 +830,14 @@ private struct Suite {
         }
     }
 
-    private func cached(_ path: String) async -> WalkRead {
+    private func cached(_ path: String, versionKey: String = "version") async -> WalkRead {
         do {
             let response = try await executor.execute(walkGET(path, .cacheOnly))
             if response.status == 504 { return .miss }
             guard (200...299).contains(response.status) else { return .other("came back HTTP \(response.status)") }
             let object = try? JSONSerialization.jsonObject(with: response.body) as? [String: Any]
             let tag = response.walkTag.flatMap { $0.isEmpty ? nil : $0 }
-            return .hit(version: object?["version"] as? Int, tag: tag)
+            return .hit(version: object?[versionKey] as? Int, tag: tag)
         } catch ExecutorError.cacheMiss {
             return .miss
         } catch {
@@ -864,6 +937,158 @@ private struct Suite {
             failures.append("a walk that stored an entry before a 404 removed it brought it back when it committed: a removal is never held, and drops that URL from every held walk")
         }
         return failures
+    }
+
+    // late-304
+
+    /// A 304 that arrives after a newer response was stored refreshes only
+    /// the entry its own request validated (SPEC §13 "Page walks", §17 step
+    /// 2): it never writes the older entry back over the newer one. Version 1
+    /// is stored by a plain read; read A, a networkOnly read, goes out
+    /// carrying `If-None-Match` for version 1, and the server holds
+    /// it; meanwhile read B stores version 2 under another ETag; then A is
+    /// answered with a bare 304. A cache-only read must still answer version
+    /// 2. Run outside any walk, and, for an executor that stages walks, with
+    /// A as a begun walk's page, checked again after that walk commits. An
+    /// executor that stores nothing, sends no validator, or never lets B past
+    /// the held A passes.
+    func late304() async -> [String] {
+        let plain = await late304Half("outside a walk", ExecutorConformance.late304PlainPath, staging: nil)
+        guard plain.stores, let staging = executor as? any PageWalkStaging else { return plain.failures }
+        let walked = await late304Half("a begun walk's page", ExecutorConformance.late304WalkPath, staging: staging)
+        return plain.failures + walked.failures
+    }
+
+    /// One half of late-304 on `path`, with A as a begun walk's page when
+    /// `staging` is given. `stores` is false when the executor stored nothing
+    /// to overwrite, or the half failed before A's 304 could matter. The held reply is always released, and a walk
+    /// begun and not committed is abandoned, before this returns: a walk is finished once for each `beginWalk`, and
+    /// never when the half ended before beginning it (SPEC §13).
+    private func late304Half(
+        _ label: String, _ path: String, staging: (any PageWalkStaging)?
+    ) async -> (stores: Bool, failures: [String]) {
+        state.late304Version = 1
+        defer {
+            state.disarmLate304()
+            server.release(path: path)
+        }
+        let walkID = staging == nil ? nil : "conformance-late-304-\(UUID().uuidString)"
+        var walk = Late304Walk.notBegun
+        let result = await late304Exchange(label, path, walkID: walkID, staging: staging, walk: &walk)
+        if let staging, let walkID, walk == .begun { await staging.finishWalk(walkID, commit: false) }
+        return result
+    }
+
+    /// How far late-304's walk got, so the half finishes it only if it began.
+    enum Late304Walk { case notBegun, begun, committed }
+
+    private func late304Exchange(
+        _ label: String, _ path: String, walkID: String?, staging: (any PageWalkStaging)?, walk: inout Late304Walk
+    ) async -> (stores: Bool, failures: [String]) {
+        let wait = ExecutorConformance.late304Wait
+        let executor = self.executor
+        func read() async -> WalkRead { await cached(path, versionKey: "fetched") }
+        func describe(_ got: WalkRead) -> String {
+            switch got {
+            case .hit(let version, _): "answered version \(version.map(String.init) ?? "unknown")"
+            case .miss: "missed"
+            case .other(let what): what
+            }
+        }
+        // Version 1, stored by a plain read.
+        do {
+            _ = try await executor.execute(walkGET(path, .default))
+        } catch {
+            return (false, ["\(label): the first read threw \(error)"])
+        }
+        switch await read() {
+        case .miss:
+            return (false, [])  // it stores nothing: no store to overwrite
+        case .other(let what):
+            return (false, ["\(label): the cache-only read after the first read \(what)"])
+        case .hit:
+            break
+        }
+        if let staging, let walkID {
+            await staging.beginWalk(walkID)
+            walk = .begun
+        }
+
+        // A: the read whose 304 arrives late, sent networkOnly (as B is), so
+        // a store with a fresh entry still puts its validator on the wire
+        // rather than answering A itself.
+        let aRequest = walkGET(path, .networkOnly, walkID.map { PageWalk(id: $0, page: 1) })
+        let aDone = Latch()
+        state.armLate304(path)
+        let a = Task {
+            defer { aDone.set() }
+            return try await executor.execute(aRequest)
+        }
+        let deadline = Date().addingTimeInterval(wait)
+        var held = false
+        while Date() < deadline {
+            held = state.late304Held.contains(path)
+            if held || aDone.isSet { break }
+            try? await Task.sleep(nanoseconds: 10_000_000)
+        }
+        state.disarmLate304()
+        // Seen again after disarming: a hold that landed after the last look.
+        held = state.late304Held.contains(path)
+        if !held {
+            if aDone.isSet { return (true, []) }  // it sent no If-None-Match for version 1: nothing comes back late
+            return (false, ["\(label): read A neither reached the server nor came back within \(Int(wait * 1000))ms"])
+        }
+
+        // B: version 2, under another ETag, stored while A's 304 is held.
+        state.late304Version = 2
+        let bRequest = walkGET(path, .networkOnly)
+        let b = Task { try await executor.execute(bRequest) }
+        guard await bounded(b, seconds: wait) != nil else {
+            // B waits on A (one connection, or coalesced reads): no newer entry can land first.
+            server.release(path: path)
+            _ = await a.result
+            _ = await b.result
+            return (true, [])
+        }
+        guard case .hit(2?, _) = await read() else {
+            // B's 200 was not stored: nothing newer for A's 304 to overwrite.
+            server.release(path: path)
+            _ = await a.result
+            return (true, [])
+        }
+
+        if aDone.isSet {
+            // A already ended (its own timeout, an error): nothing can come
+            // back late to a read that is over.
+            server.release(path: path)
+            return (true, [])
+        }
+        state.recordLate304Reached(path)
+        server.release(path: path)
+        var failures: [String] = []
+        switch await bounded(a, seconds: wait) {
+        case nil:
+            failures.append("\(label): read A, answered 304 after a newer 200 was stored, did not come back within \(Int(wait * 1000))ms")
+        case .success(let response)? where !(200...299).contains(response.status):
+            failures.append("\(label): read A, answered 304 after a newer 200 was stored, came back with \(response.status)")
+        case .failure(let error)?:
+            failures.append("\(label): read A, answered 304 after a newer 200 was stored, threw \(error)")
+        case .success?:
+            break
+        }
+        let after = await read()
+        if case .hit(2?, _) = after {} else {
+            failures.append("\(label): after a 304 for version 1 arrived late, the cache-only read \(describe(after)), not version 2")
+        }
+        if let staging, let walkID {
+            walk = .committed
+            await staging.finishWalk(walkID, commit: true)
+            let afterCommit = await read()
+            if case .hit(2?, _) = afterCommit {} else {
+                failures.append("\(label): after the walk committed, the cache-only read \(describe(afterCommit)), not version 2")
+            }
+        }
+        return (true, failures)
     }
 
     func errorKeepsStored() async -> [String] {
@@ -1151,11 +1376,13 @@ private struct Suite {
     }
 
 
-    /// The task's result, or nil when it has not ended `cancellationBound`
-    /// seconds after this is called: an executor that ignores cancellation
+    /// The task's result, or nil when it has not ended `seconds` (by default
+    /// `cancellationBound`) after this is called: an executor that ignores cancellation
     /// fails the case rather than hanging the suite. The task itself is left
     /// to end on its own.
-    func bounded<T: Sendable>(_ task: Task<T, any Error>) async -> Result<T, any Error>? {
+    func bounded<T: Sendable>(
+        _ task: Task<T, any Error>, seconds: Double = ExecutorConformance.cancellationBound
+    ) async -> Result<T, any Error>? {
         let once = ResumeOnce()
         return await withCheckedContinuation { (continuation: CheckedContinuation<Result<T, any Error>?, Never>) in
             Task {
@@ -1163,7 +1390,7 @@ private struct Suite {
                 if once.claim() { continuation.resume(returning: result) }
             }
             Task {
-                try? await Task.sleep(nanoseconds: UInt64(ExecutorConformance.cancellationBound * 1_000_000_000))
+                try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
                 if once.claim() { continuation.resume(returning: nil) }
             }
         }
@@ -1293,6 +1520,15 @@ private final class SuiteError: Error, @unchecked Sendable {}
 private struct Throwing: RequestExecutor {
     let error: SuiteError
     func execute(_ request: ExecutorRequest) async throws -> ExecutorResponse { throw error }
+}
+
+/// A flag set once, from any thread.
+private final class Latch: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = false
+
+    var isSet: Bool { lock.withLock { value } }
+    func set() { lock.withLock { value = true } }
 }
 
 /// Lets exactly one of two racers resume a continuation.

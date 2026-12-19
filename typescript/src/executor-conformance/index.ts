@@ -13,9 +13,10 @@
  *
  * The executor is driven directly, as the SDK would drive it, with requests to
  * the loopback origin, and through a client built on it for the mapping halves. One that adds credentials, a cache or retries of its
- * own still passes, so long as it keeps the thirteen promises below (the two
- * page-walk cases pass an executor that keeps no tags or doesn't stage, and
- * read-your-writes one with no store). The fourteenth case,
+ * own still passes, so long as it keeps the fourteen promises below (the two
+ * page-walk cases pass an executor that keeps no tags or doesn't stage,
+ * read-your-writes one with no store, and `late-304` one that stores nothing
+ * or sends no validators). The fifteenth case,
  * `errors-pass-through`, checks the SDK's side of the seam instead: it
  * runs on an executor of its own and never calls the one given.
  */
@@ -52,6 +53,7 @@ export const EXECUTOR_CONFORMANCE_CASES = [
   "page-walk-tag",
   "page-walk-staging",
   "read-your-writes",
+  "late-304",
   "errors-pass-through",
 ] as const;
 
@@ -382,6 +384,21 @@ async function walkCachedRead(executor: RequestExecutor, loopback: Loopback, pat
     fetched = undefined;
   }
   return { kind: "hit", tag: walkTagOf(response), fetched };
+}
+
+/** The URLs late-304 reads: one outside any walk, one as a begun walk's page. */
+const LATE_PLAIN_PATH = "/late-304/plain.json";
+const LATE_WALK_PATH = "/late-304/walk.json";
+/** How long late-304 waits for a read to reach the server or come back before it stops waiting. */
+const LATE_WAIT_MS = 5000;
+
+/** Resolves with the value, or with `undefined` once `ms` have passed. */
+function within<T>(promise: Promise<T>, ms: number): Promise<T | undefined> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const expired = new Promise<undefined>((resolve) => {
+    timer = setTimeout(() => resolve(undefined), ms);
+  });
+  return Promise.race([promise, expired]).finally(() => clearTimeout(timer));
 }
 
 type CaseFn = (executor: RequestExecutor, loopback: Loopback) => Promise<void>;
@@ -1163,6 +1180,143 @@ const CASES: Record<ExecutorConformanceCaseName, CaseFn> = {
         failures.push("a walk that stored the entry before a 404 removed it brought it back when it committed");
       }
     }
+    failWith(failures);
+  },
+
+  /**
+   * A 304 that arrives after a newer response was stored refreshes only the
+   * entry its own request validated (SPEC §13 "Page walks", §17 step 2): it
+   * never writes the older entry back over the newer one. Read A, network-only,
+   * goes out carrying `If-None-Match` for version 1, and the server holds it; meanwhile
+   * read B stores version 2 under another ETag; then A is answered with a bare
+   * 304. A cache-only read must still answer version 2. Run outside any walk,
+   * and, for an executor that stages walks, with A as a begun walk's page,
+   * checked again after that walk commits. An executor that stores nothing,
+   * sends no validator, or never lets B past the held A passes.
+   */
+  async "late-304"(executor, loopback) {
+    let version = 1;
+    let holdNext = false;
+    let held: ServerResponse | undefined;
+    let arrived: () => void = () => {};
+    const etagOf = (v: number) => `"late-304-${v}"`;
+    loopback.reset((received, res) => {
+      if (carriesOnlyIfCached(received)) return reply(504, { error: "not cached" })(received, res);
+      const path = received.path.split("?")[0];
+      if (path !== LATE_PLAIN_PATH && path !== LATE_WALK_PATH) return reply(404, { error: "not found" })(received, res);
+      const validator = received.headers["if-none-match"];
+      if (holdNext && validator === etagOf(1)) {
+        holdNext = false;
+        held = res;
+        return arrived();
+      }
+      if (validator === etagOf(version)) {
+        res.writeHead(304, { ETag: etagOf(version) });
+        return void res.end();
+      }
+      res.writeHead(200, { "Content-Type": "application/json", ETag: etagOf(version) });
+      res.end(JSON.stringify({ fetched: version }));
+    });
+    const release = () => {
+      const res = held;
+      held = undefined;
+      if (res && !res.writableEnded && !res.destroyed) res.writeHead(304, { ETag: etagOf(1) }).end();
+    };
+    const staging = stagingOf(executor);
+    const failures: string[] = [];
+
+    const half = async (label: string, path: string, walked: boolean): Promise<boolean> => {
+      version = 1;
+      holdNext = false;
+      const read = () => walkCachedRead(executor, loopback, path);
+      const describeRead = (got: WalkCachedRead) =>
+        got.kind === "miss" ? "missed" : got.kind === "other" ? got.what : `answered version ${got.fetched ?? "unknown"}`;
+      // Version 1, stored by a plain read.
+      const first = await executor(request(loopback, { method: "GET", path }));
+      await first.arrayBuffer();
+      const stored = await read();
+      if (stored.kind === "miss") return false; // it stores nothing: no store to overwrite
+      if (stored.kind === "other") throw new Failure(`${label}: the cache-only read after the first read ${stored.what}`);
+
+      const walkId = walked ? newWalkId() : undefined;
+      let finished = false;
+      if (walkId) await staging!.beginWalk(walkId);
+      try {
+        // A: the read whose 304 arrives late.
+        const arrival = new Promise<"held">((resolve) => { arrived = () => resolve("held"); });
+        holdNext = true;
+        // network-only, as a walk's pages and observe's network reads go: an
+        // executor with a store still sends its validator, where a plain read
+        // of a fresh entry may be answered from the store and never reach here.
+        const a = executor(
+          request(loopback, {
+            method: "GET",
+            path,
+            headers: { "Cache-Control": "no-cache" },
+            values: { [CACHE_POLICY]: "network-only", ...(walkId ? { [PAGE_WALK]: pageWalk(walkId, 1) } : {}) },
+          }),
+        )
+          .then(async (response) => ({ status: response.status, body: await response.text() }))
+          // catch, not then's second argument: a body that fails to read is A's outcome too.
+          .catch((error: unknown) => ({ status: 0, body: describe(error) }));
+        let aEnded = false;
+        void a.then(() => { aEnded = true; });
+        const outcome = await within(Promise.race([arrival, a.then(() => "done" as const)]), LATE_WAIT_MS);
+        holdNext = false;
+        if (outcome === undefined) throw new Failure(`${label}: read A neither reached the server nor came back within ${LATE_WAIT_MS}ms`);
+        if (outcome === "done") return true; // it sent no If-None-Match for version 1: nothing comes back late
+
+        // B: version 2, under another ETag, stored while A's 304 is held.
+        version = 2;
+        const b = networkRead(executor, loopback, path, undefined);
+        // B failing (a pool that would not give it a connection, say) stores
+        // nothing newer, which the cache-only read below sees: not a failure here.
+        const bDone = await within(b.then(() => true, () => true), LATE_WAIT_MS);
+        if (bDone === undefined) {
+          // B waits on A (one connection, or coalesced reads): no newer entry can land first.
+          release();
+          await Promise.allSettled([a, b]);
+          return true;
+        }
+        const newer = await read();
+        if (newer.kind !== "hit" || newer.fetched !== 2) {
+          // B's 200 was not stored: nothing newer for A's 304 to overwrite.
+          release();
+          await a;
+          return true;
+        }
+
+        if (aEnded) {
+          // A ended before its reply was released (its own timeout, say): nothing can reach it late.
+          release();
+          return true;
+        }
+        release();
+        const answered = await a;
+        if (answered.status < 200 || answered.status > 299) {
+          failures.push(`${label}: read A, answered 304 after a newer 200 was stored, came back ${answered.status ? `with ${answered.status}` : `as ${answered.body}`}`);
+        }
+        const after = await read();
+        if (after.kind !== "hit" || after.fetched !== 2) {
+          failures.push(`${label}: after a 304 for version 1 arrived late, the cache-only read ${describeRead(after)}, not version 2`);
+        }
+        if (walkId) {
+          finished = true;
+          await staging!.finishWalk(walkId, true);
+          const committed = await read();
+          if (committed.kind !== "hit" || committed.fetched !== 2) {
+            failures.push(`${label}: after the walk committed, the cache-only read ${describeRead(committed)}, not version 2`);
+          }
+        }
+        return true;
+      } finally {
+        release();
+        if (walkId && !finished) await staging!.finishWalk(walkId, false);
+      }
+    };
+
+    const stores = await half("outside a walk", LATE_PLAIN_PATH, false);
+    if (stores && staging) await half("a begun walk's page", LATE_WALK_PATH, true);
     failWith(failures);
   },
 
