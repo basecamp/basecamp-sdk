@@ -30,8 +30,8 @@ type and code. Two fields change on a create's errors: each gains the key it
 sent, and a create's network error is no longer marked retryable (in every SDK
 but Swift, whose `BasecampError.network` derives it from the case), since a
 blind resend of a create duplicates it on a server that doesn't honour keys.
-If you resend a create because its error said retryable, pass the key it
-carries. One Go-only edge: net/http treats a request carrying `Idempotency-Key`
+Code that resent a create because its network error said retryable should
+resend it under the key that error carries, or not at all. One Go-only edge: net/http treats a request carrying `Idempotency-Key`
 as safe to resend, so the Go client takes that resend away from a create its
 server doesn't honour keys for, and with it the replay of that create's body
 on a 307 or 308 redirect, which Basecamp doesn't send for a create. And a
