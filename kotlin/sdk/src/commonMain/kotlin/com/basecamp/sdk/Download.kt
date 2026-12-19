@@ -524,6 +524,9 @@ private suspend fun AccountClient.downloadHop1(
 
         var failure: Exception? = null
         var attemptResponse: HttpResponse? = null
+        // SPEC §13 "Read-Your-Writes Tokens": hop 1 is an API read, so it
+        // carries the client's live tokens and its response is read for one.
+        val startedAt = httpClient.freshAfter.received()
         try {
             attemptResponse = client.request(url) {
                 method = HttpMethod.Get
@@ -535,6 +538,7 @@ private suspend fun AccountClient.downloadHop1(
                     throw AuthPhaseFailure(e)
                 }
                 header(HttpHeaders.UserAgent, parent.config.userAgent)
+                httpClient.attachFreshAfter(HttpMethod.Get, RequestOptions.Default) { name, value -> headers[name] = value }
             }
         } catch (e: CancellationException) {
             // A cancelled attempt still ends: start and end pair once per attempt.
@@ -592,6 +596,10 @@ private suspend fun AccountClient.downloadHop1(
         }
 
         val response = attemptResponse!!
+        httpClient.observeResponse(
+            HttpMethod.Get, BasecampHttpClient.DOWNLOAD_OPERATION, startedAt, response.request.headers,
+            response.request.url.toString(), response.headers, cacheOnly = false,
+        )
         val duration = currentTimeMillis() - reqStart
         parent.hooks.safeOnRequestEnd(requestInfo, RequestResult(
             statusCode = response.status.value,

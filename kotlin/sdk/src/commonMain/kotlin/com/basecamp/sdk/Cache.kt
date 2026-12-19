@@ -15,8 +15,8 @@ import kotlin.coroutines.CoroutineContext
 
 /**
  * The per-call cache policy (SPEC.md §13 "Cache Policy and Reactive Reads"),
- * carried as a [RequestOptions] value under [Key]. It and [PageWalk.Key] are
- * the only value keys the SDK reads. Each value means what the matching RFC
+ * carried as a [RequestOptions] value under [Key]. It, [PageWalk.Key] and
+ * [FreshnessMode.Key] are the only value keys the SDK reads. Each value means what the matching RFC
  * 9111 request directive means, one request wide. It has no effect on a request that is not a GET.
  *
  * ```kotlin

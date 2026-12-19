@@ -327,6 +327,16 @@ class BasecampClient internal constructor(
     }
 
     /**
+     * This client's read-your-writes jar (SPEC.md §13 "Read-Your-Writes
+     * Tokens"), shared by every [AccountClient] it hands out: the
+     * `Fresh-After` tokens its writes earned, which ride on its next reads.
+     * For traffic the SDK does not send — an app's own networking, a WebView,
+     * a CLI carrying a token across processes: [FreshAfterJar.tokens],
+     * [FreshAfterJar.absorb], [FreshAfterJar.clear].
+     */
+    val freshAfter: FreshAfterJar get() = httpClient.freshAfter
+
+    /**
      * Creates an [AccountClient] bound to the given Basecamp account.
      *
      * The returned client shares this parent's HTTP transport, token provider,

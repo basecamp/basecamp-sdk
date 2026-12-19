@@ -758,7 +758,7 @@ class CampfiresService(client: AccountClient) : BaseService(client), CampfiresAp
             "name" to name,
         )
         return request(info, requestOptions, {
-            httpPostBinary("/chats/${campfireId}/uploads.json" + qs, data, contentType)
+            httpPostBinary("/chats/${campfireId}/uploads.json" + qs, data, contentType, operationName = info.operation)
         }) { body ->
             json.decodeFromString<CampfireLine>(body)
         }
