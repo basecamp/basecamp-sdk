@@ -6,9 +6,10 @@
 // request to the origin as an ordinary read, resolves its own revalidation,
 // keeps what it stored through a 5xx, stores a redirected read as the redirect
 // or the file it leads to (never the redirect's empty body as a 2xx), streams
-// a body whole and once, and honours cancellation by
-// abandoning the request at the server, and that the SDK it runs against hands
-// an executor's own error to the caller unwrapped.
+// a body whole and once, honours cancellation by abandoning the request at the
+// server, and lets a 304 that arrives late refresh only the entry its own
+// request validated, and that the SDK it runs against hands an executor's own
+// error to the caller unwrapped.
 //
 // Check needs no test framework and returns a Report; Run adapts it to
 // testing.TB. Each case runs within a budget, DefaultCaseTimeout unless
@@ -21,6 +22,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -56,7 +58,11 @@ const (
 	CaseRedirectedReadWhole = "redirected-read-whole"
 	CaseStreamingBody       = "streaming-body"
 	CaseCancellation        = "cancellation"
-	CaseErrorsPassThrough   = "errors-pass-through" // #nosec G101 -- a case name, not a credential
+	// CaseLate304 is a revalidation whose 304 the server holds while another
+	// read stores a newer version: once the 304 arrives, a cache-only read
+	// still answers the newer version.
+	CaseLate304           = "late-304"
+	CaseErrorsPassThrough = "errors-pass-through" // #nosec G101 -- a case name, not a credential
 )
 
 // accountID is the account the client-level checks address.
@@ -193,6 +199,7 @@ func CheckWith(e basecamp.Executor, opts ...Option) Report {
 		{CaseRedirectedReadWhole, (*suite).redirectedReadWhole},
 		{CaseStreamingBody, (*suite).streamingBody},
 		{CaseCancellation, (*suite).cancellation},
+		{CaseLate304, (*suite).late304},
 		{CaseErrorsPassThrough, (*suite).errorsPassThrough},
 	}
 	var report Report
@@ -1303,6 +1310,244 @@ func (s *suite) cancellation() {
 		_, err := account.Projects().List(ctx, nil)
 		return err
 	})
+}
+
+// The URL late-304 reads, and how long it waits for a read to reach the
+// server or come back before it stops waiting.
+const (
+	latePath = "/late-304/plain.json"
+	lateWait = 5 * time.Second
+)
+
+// lateETag is the ETag of late-304's version v.
+func lateETag(v int) string { return `"late-304-` + strconv.Itoa(v) + `"` }
+
+// lateRead is a late-304 read of latePath as the SDK hands it on under
+// policy: the directive the policy means, and the policy in its options.
+func (s *suite) lateRead(policy basecamp.CachePolicy) *basecamp.ExecutorRequest {
+	req := s.request(http.MethodGet, latePath, true, nil)
+	switch policy {
+	case basecamp.CachePolicyCacheOnly:
+		req.Header.Set("Cache-Control", "only-if-cached")
+	case basecamp.CachePolicyNetworkOnly:
+		req.Header.Set("Cache-Control", "no-cache")
+	case basecamp.CachePolicyDefault:
+	}
+	req.RequestOptions = basecamp.RequestOptions{CachePolicy: policy}
+	return req
+}
+
+// lateCached is what a cache-only read of latePath came back with: hit with
+// the version its body names (0 when it names none), a miss, or other, saying
+// what it was.
+type lateCached struct {
+	hit, miss bool
+	version   int
+	other     string
+}
+
+// String says what the read answered, for a failure.
+func (c lateCached) String() string {
+	switch {
+	case c.miss:
+		return "missed"
+	case c.hit && c.version == 0:
+		return "answered version unknown"
+	case c.hit:
+		return "answered version " + strconv.Itoa(c.version)
+	default:
+		return c.other
+	}
+}
+
+func (s *suite) lateCachedRead() lateCached {
+	resp, body, err := s.execute(context.Background(), s.lateRead(basecamp.CachePolicyCacheOnly))
+	switch {
+	case errors.Is(err, basecamp.ErrCacheMiss):
+		return lateCached{miss: true}
+	case err != nil:
+		return lateCached{other: fmt.Sprintf("returned %v", err)}
+	case resp.StatusCode == http.StatusGatewayTimeout:
+		return lateCached{miss: true}
+	case resp.StatusCode != http.StatusOK:
+		return lateCached{other: fmt.Sprintf("answered %d", resp.StatusCode)}
+	}
+	var got struct {
+		Fetched int `json:"fetched"`
+	}
+	_ = json.Unmarshal(body, &got)
+	return lateCached{hit: true, version: got.Fetched}
+}
+
+// lateAnswer is how read A came back.
+type lateAnswer struct {
+	status int
+	err    error
+}
+
+// late304: a 304 that arrives after a newer response was stored refreshes
+// only the entry its own request validated (SPEC §13 "Page walks", §17 step
+// 2): it never writes the older entry back over the newer one. A plain read
+// stores version 1; read A, networkOnly so a store with a fresh entry still
+// sends it, goes out carrying If-None-Match for version 1, and the server
+// holds its reply; meanwhile read B, networkOnly too, stores version 2 under
+// another ETag; then A is answered with a bare 304. A comes back 2xx, and a
+// cache-only read still answers version 2. An executor that stores nothing,
+// sends no validator, or never lets B past the held A passes. Go has no page
+// walks, so only the half outside a walk runs here.
+func (s *suite) late304() {
+	const label = "outside a walk"
+	var (
+		mu       sync.Mutex
+		version  = 1
+		holdNext bool
+	)
+	arrived := make(chan struct{}, 1)
+	released := make(chan struct{})
+	release := sync.OnceFunc(func() { close(released) })
+	// Released on every way out, as the cancellation case is, so a held
+	// reply never outlives the case.
+	defer release()
+	s.serve(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		// RFC 9111 §5.2.1.7: nothing is stored here, so only-if-cached is a
+		// 504.
+		if onlyIfCached(r.Header) {
+			w.WriteHeader(http.StatusGatewayTimeout)
+			return
+		}
+		if r.URL.Path != latePath {
+			http.NotFound(w, r)
+			return
+		}
+		validator := r.Header.Get("If-None-Match")
+		mu.Lock()
+		current := version
+		hold := holdNext && validator == lateETag(1)
+		if hold {
+			holdNext = false
+		}
+		mu.Unlock()
+		if hold {
+			select {
+			case arrived <- struct{}{}:
+			default:
+			}
+			select {
+			case <-released:
+			case <-r.Context().Done():
+				return
+			case <-time.After(time.Until(s.deadline)):
+			}
+			w.Header().Set("ETag", lateETag(1))
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+		w.Header().Set("ETag", lateETag(current))
+		if validator == lateETag(current) {
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"fetched":`+strconv.Itoa(current)+`}`)
+	})
+	// wait is lateWait, or what is left of the case's budget when less.
+	wait := func() <-chan time.Time { return time.After(max(min(lateWait, time.Until(s.deadline)), 0)) }
+	// send runs a read on its own goroutine; a panic there would end the
+	// caller's test binary, so it is reported as the read's error.
+	send := func(policy basecamp.CachePolicy) <-chan lateAnswer {
+		done := make(chan lateAnswer, 1)
+		go func() {
+			defer func() {
+				if p := recover(); p != nil {
+					done <- lateAnswer{err: fmt.Errorf("panicked: %v", p)}
+				}
+			}()
+			resp, _, err := s.execute(context.Background(), s.lateRead(policy))
+			if err != nil {
+				done <- lateAnswer{err: err}
+				return
+			}
+			done <- lateAnswer{status: resp.StatusCode}
+		}()
+		return done
+	}
+	// settle releases A and waits, within the grace, for the reads still out.
+	settle := func(reads ...<-chan lateAnswer) {
+		release()
+		deadline := time.After(s.grace())
+		for _, read := range reads {
+			select {
+			case <-read:
+			case <-deadline:
+				return
+			}
+		}
+	}
+
+	// Version 1, stored by a plain read.
+	if _, _, err := s.execute(context.Background(), s.lateRead(basecamp.CachePolicyDefault)); err != nil {
+		s.failf("%s: the first read failed: %v", label, err)
+		return
+	}
+	switch stored := s.lateCachedRead(); {
+	case stored.miss:
+		return // it stores nothing: no store to overwrite
+	case !stored.hit:
+		s.failf("%s: the cache-only read after the first read %s", label, stored)
+		return
+	}
+
+	// A: the read whose 304 arrives late, sent networkOnly as B is, so a
+	// store holding a fresh entry still puts its validator on the wire.
+	mu.Lock()
+	holdNext = true
+	mu.Unlock()
+	a := send(basecamp.CachePolicyNetworkOnly)
+	select {
+	case <-arrived:
+	case <-a:
+		return // it sent no If-None-Match for version 1: nothing comes back late
+	case <-wait():
+		s.failf("%s: read A neither reached the server nor came back within %s", label, lateWait)
+		return
+	}
+	mu.Lock()
+	holdNext = false
+	// B: version 2, under another ETag, stored while A's 304 is held.
+	version = 2
+	mu.Unlock()
+	b := send(basecamp.CachePolicyNetworkOnly)
+	select {
+	case <-b:
+	case <-wait():
+		// B waits on A (one connection, or coalesced reads): no newer entry
+		// can land first.
+		settle(a, b)
+		return
+	}
+	if newer := s.lateCachedRead(); !newer.hit || newer.version != 2 {
+		// B's 200 was not stored: nothing newer for A's 304 to overwrite.
+		settle(a)
+		return
+	}
+
+	release()
+	select {
+	case answered := <-a:
+		switch {
+		case answered.err != nil:
+			s.failf("%s: read A, answered 304 after a newer 200 was stored, came back as %v", label, answered.err)
+		case answered.status < 200 || answered.status > 299:
+			s.failf("%s: read A, answered 304 after a newer 200 was stored, came back with %d", label, answered.status)
+		}
+	case <-time.After(s.grace()):
+		s.failf("%s: read A did not come back within %s of its 304", label, cancelGrace)
+		return
+	}
+	if after := s.lateCachedRead(); !after.hit || after.version != 2 {
+		s.failf("%s: after a 304 for version 1 arrived late, the cache-only read %s, not version 2", label, after)
+	}
 }
 
 // suiteError is the error type only this suite can make.

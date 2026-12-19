@@ -921,10 +921,10 @@ class ExecutorConformanceTest {
     fun errorsPassThroughRunsAfterCancellationAndPassesWhateverTheAppsExecutorDoes() {
         // The case checks the SDK side of the seam on an executor the suite
         // supplies: an app executor that breaks other cases does not fail it.
-        // Last, after cancellation and the page-walk cases (SPEC §13's order).
+        // Last, after cancellation, the page-walk cases and late-304 (SPEC §13's order).
         assertEquals(
-            listOf("cancellation", "page-walk-tag", "page-walk-staging", "errors-pass-through"),
-            ExecutorConformance.cases.takeLast(4),
+            listOf("cancellation", "page-walk-tag", "page-walk-staging", "late-304", "errors-pass-through"),
+            ExecutorConformance.cases.takeLast(5),
         )
         val report = run { baseUrl ->
             val inner = default(baseUrl)
@@ -1034,6 +1034,100 @@ class ExecutorConformanceTest {
         }
         assertTrue(detail(report, "page-walk-staging").startsWith("a begun walk's 200 before it finishes:"), report.toString())
         assertFalse(passed(report, "page-walk-staging"))
+    }
+
+    // -- late-304 (SPEC §13 "Page walks", §17 step 2) --
+
+    private val lateKept = "kept version 2 through a late 304 for version 1"
+
+    // Each late-304 test keeps the first store it is handed: the suite calls
+    // the factory again for the cancellation case's stall origin.
+
+    @Test
+    fun aStagingStoreThatRefreshesOnlyTheEntryIts304ValidatedPassesLate304() {
+        var store: com.basecamp.sdk.StagingStore? = null
+        val report = run { baseUrl -> com.basecamp.sdk.StagingStore(send = default(baseUrl)::execute).also { if (store == null) store = it } }
+        assertTrue(passed(report, "late-304"), report.toString())
+        assertEquals(
+            "outside a walk, $lateKept; a begun walk's page, $lateKept, and through the walk's commit",
+            detail(report, "late-304"),
+        )
+        // Both halves reached the late 304: the plain read's and the walk's page.
+        assertEquals(
+            listOf("/late-304/plain.json", "/late-304/walk.json"),
+            store!!.revalidated.filter { "/late-304/" in it }.map { java.net.URI(it).path },
+        )
+        val walk = store.calls.filter { "late-304" in it }
+        assertEquals(2, walk.size, walk.toString())
+        assertTrue(walk[0].startsWith("begin ") && walk[1].startsWith("commit "), walk.toString())
+    }
+
+    @Test
+    fun aStoreThatDoesNotStagePassesLate304OutsideAWalk() {
+        var store: com.basecamp.sdk.TaggingStore? = null
+        val report = run { baseUrl -> com.basecamp.sdk.TaggingStore(send = default(baseUrl)::execute).also { if (store == null) store = it } }
+        assertTrue(passed(report, "late-304"), report.toString())
+        assertEquals("outside a walk, $lateKept; does not stage (not PageWalkStaging)", detail(report, "late-304"))
+        assertEquals(1, store!!.revalidated.count { "/late-304/" in it })
+    }
+
+    @Test
+    fun aStoreThatWritesALate304BackOverTheNewerEntryIsCaught() {
+        val report = run { baseUrl ->
+            com.basecamp.sdk.StagingStore(late304Unconditional = true, send = default(baseUrl)::execute)
+        }
+        assertFalse(passed(report, "late-304"), report.toString())
+        assertEquals(
+            "outside a walk: after a 304 for version 1 arrived late, the cache-only read answered version 1, not version 2; " +
+                "a begun walk's page: after the walk committed, the cache-only read answered version 1, not version 2",
+            detail(report, "late-304"),
+        )
+    }
+
+    @Test
+    fun aStoreThatDoesNotStageAndWritesALate304BackIsCaughtOutsideAWalk() {
+        val report = run { baseUrl ->
+            com.basecamp.sdk.TaggingStore(late304Unconditional = true, send = default(baseUrl)::execute)
+        }
+        assertFalse(passed(report, "late-304"), report.toString())
+        assertEquals(
+            "outside a walk: after a 304 for version 1 arrived late, the cache-only read answered version 1, not version 2",
+            detail(report, "late-304"),
+        )
+    }
+
+    @Test
+    fun aStoreThatSendsNoValidatorsPassesLate304() {
+        // The broken knob is on, and still nothing comes back late: no 304 at all.
+        var store: com.basecamp.sdk.StagingStore? = null
+        val report = run { baseUrl ->
+            val inner = default(baseUrl)
+            com.basecamp.sdk.StagingStore(late304Unconditional = true, send = { request ->
+                val stripped = Headers.build {
+                    request.headers.forEach { name, values -> if (!name.equals("If-None-Match", true)) appendAll(name, values) }
+                }
+                inner.execute(
+                    ExecutorRequest(
+                        request.operation, request.method, request.url, stripped,
+                        request.body, request.idempotent, request.requestOptions, request.retryPolicy,
+                    ),
+                )
+            }).also { if (store == null) store = it }
+        }
+        assertTrue(passed(report, "late-304"), report.toString())
+        val unheld = "read A came back without the server holding it (no validator for version 1 sent)"
+        assertEquals("outside a walk, $unheld; a begun walk's page, $unheld", detail(report, "late-304"))
+        assertEquals(0, store!!.revalidated.count { "/late-304/" in it })
+    }
+
+    @Test
+    fun theDefaultExecutorPassesLate304ByStoringNothing() {
+        val report = run { baseUrl -> default(baseUrl) }
+        assertTrue(passed(report, "late-304"), report.toString())
+        assertEquals(
+            "stores nothing: the cache-only read after a plain read missed, so no entry for a late 304 to overwrite",
+            detail(report, "late-304"),
+        )
     }
 
     @Test

@@ -632,6 +632,11 @@ private final class WalkStore: RequestExecutor, PageWalkStaging, @unchecked Send
         case writesThrough
         /// Wrong: a commit brings back an entry a 404 removed.
         case resurrects
+        /// Wrong: a 304 stores, or a held walk holds, the entry its request
+        /// validated even when a newer one was stored since the request went out.
+        case storesLate304s
+        /// Correct: sends no validators, so no 304 comes back to it.
+        case sendsNoValidators
     }
 
     struct Stored {
@@ -646,6 +651,7 @@ private final class WalkStore: RequestExecutor, PageWalkStaging, @unchecked Send
     private var live: [URL: Stored] = [:]
     private var held: [String: (stamp: Int, entries: [URL: Stored])] = [:]
     private var stamps = 0
+    private var revalidations: [String] = []
     private let session: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.urlCache = nil
@@ -653,6 +659,12 @@ private final class WalkStore: RequestExecutor, PageWalkStaging, @unchecked Send
     }()
 
     init(_ mode: Mode) { self.mode = mode }
+
+    /// How many 304s for a path under `prefix` it answered from the entry
+    /// its request validated.
+    func revalidated(under prefix: String) -> Int {
+        lock.withLock { revalidations.filter { $0.hasPrefix(prefix) }.count }
+    }
 
     func beginWalk(_ id: String) async {
         lock.withLock {
@@ -681,7 +693,9 @@ private final class WalkStore: RequestExecutor, PageWalkStaging, @unchecked Send
         var urlRequest = URLRequest(url: request.url)
         urlRequest.httpMethod = request.method
         for (name, value) in request.headers { urlRequest.setValue(value, forHTTPHeaderField: name) }
-        if let etag = stored?.etag { urlRequest.setValue(etag, forHTTPHeaderField: "If-None-Match") }
+        if mode != .sendsNoValidators, let etag = stored?.etag {
+            urlRequest.setValue(etag, forHTTPHeaderField: "If-None-Match")
+        }
         if let body = request.body { urlRequest.httpBody = try body.readAll() }
         let (data, raw) = try await session.data(for: urlRequest)
         let http = raw as! HTTPURLResponse
@@ -691,8 +705,17 @@ private final class WalkStore: RequestExecutor, PageWalkStaging, @unchecked Send
         guard request.method == "GET" else { return response }
         let walk = request.requestOptions[PageWalk.Key.self]
         if http.statusCode == 304, let stored {
-            if let walk, mode != .keepsOldTagOn304 {
-                write(request.url, Stored(response: stored.response, etag: stored.etag, tag: walk.tag), walk)
+            // A bare 304 refreshes the entry it validated, and only while that
+            // entry is still the one stored (SPEC §17 step 2): under a walk,
+            // retagged with it. Otherwise it answers from the entry it
+            // validated, and stores or holds nothing.
+            let current = lock.withLock {
+                revalidations.append(request.url.path)
+                return mode == .storesLate304s || live[request.url]?.etag == stored.etag
+            }
+            let tag = walk == nil || mode == .keepsOldTagOn304 ? stored.tag : walk?.tag
+            if current {
+                write(request.url, Stored(response: stored.response, etag: stored.etag, tag: tag, stamp: stored.stamp), walk)
             }
             return answer(stored.response, tag: nil)
         }
@@ -780,4 +803,111 @@ final class PageWalkConformanceTests: XCTestCase {
             report["page-walk-staging"]?.failures.first?.hasPrefix("while walk conformance-held was begun") ?? false,
             report.description)
     }
+}
+
+/// The conformance suite's `late-304` case: what passes, having reached the
+/// late 304, and what it catches.
+final class Late304ConformanceTests: XCTestCase {
+    private static let plain = ExecutorConformance.late304PlainPath
+    private static let walk = ExecutorConformance.late304WalkPath
+    private static let bothFailures = [
+        "outside a walk: after a 304 for version 1 arrived late, the cache-only read answered version 1, not version 2",
+        "a begun walk's page: after the walk committed, the cache-only read answered version 1, not version 2",
+    ]
+
+    /// Runs the suite, and returns its report and the paths whose held 304
+    /// was released after version 2 was stored.
+    private func run(_ executor: any RequestExecutor) async -> (ExecutorConformanceReport, [String]) {
+        let state = ServerState()
+        let report = await ExecutorConformance.run(executor, state: state)
+        return (report, state.late304Reached)
+    }
+
+    func testRunsSecondToLastBeforeErrorsPassThrough() {
+        XCTAssertEqual(
+            ExecutorConformance.caseNames.suffix(3), ["page-walk-staging", "late-304", "errors-pass-through"])
+    }
+
+    func testAStoreThatRefreshesOnlyTheEntryIts304ValidatedPassesOutsideAWalkAndInAStagedOne() async {
+        let store = WalkStore(.stages)
+        let (report, reached) = await run(store)
+        XCTAssertEqual(report["late-304"]?.passed, true, report.description)
+        // Both halves reached the late 304: the read outside a walk and the walk's page.
+        XCTAssertEqual(reached, [Self.plain, Self.walk])
+        XCTAssertEqual(store.revalidated(under: "/late-304/"), 2)
+    }
+
+    func testTheSameStoreThatDoesNotStageReachesTheLate304OutsideAWalkAlone() async {
+        let store = WalkStore(.stages)
+        let (report, reached) = await run(TestExecutor { try await store.execute($0) })
+        XCTAssertEqual(report["late-304"]?.passed, true, report.description)
+        XCTAssertEqual(reached, [Self.plain])
+        XCTAssertEqual(store.revalidated(under: "/late-304/"), 1)
+    }
+
+    func testAStoreThatWritesALate304sRefreshOverTheNewerEntryFailsOutsideAWalkAndAfterTheWalkCommits() async {
+        let (report, reached) = await run(WalkStore(.storesLate304s))
+        // late-304 alone among the cases the correct store passes (its
+        // session follows redirects, so it fails write-redirect-not-followed either way).
+        let (correct, _) = await run(WalkStore(.stages))
+        XCTAssertEqual(
+            report.cases.filter { !$0.passed }.map(\.name),
+            correct.cases.filter { !$0.passed }.map(\.name) + ["late-304"], report.description)
+        XCTAssertEqual(report["late-304"]?.failures, Self.bothFailures, report.description)
+        XCTAssertEqual(reached, [Self.plain, Self.walk])
+    }
+
+    func testTheSameStoreThatDoesNotStageFailsOutsideAWalkAlone() async {
+        let store = WalkStore(.storesLate304s)
+        let (report, _) = await run(TestExecutor { try await store.execute($0) })
+        XCTAssertEqual(report["late-304"]?.failures, [Self.bothFailures[0]], report.description)
+    }
+
+    func testAStoreThatSendsNoValidatorsPassesNoLate304ComesBack() async {
+        let store = WalkStore(.sendsNoValidators)
+        let (report, reached) = await run(store)
+        XCTAssertEqual(report["late-304"]?.passed, true, report.description)
+        XCTAssertEqual(reached, [])
+        XCTAssertEqual(store.revalidated(under: "/late-304/"), 0)
+    }
+
+    func testTheDefaultExecutorWithoutAStorePassesStoringNothing() async {
+        let (report, reached) = await run(DefaultExecutor(accessToken: "conformance-token", userAgent: "conformance"))
+        XCTAssertEqual(report["late-304"]?.passed, true, report.description)
+        XCTAssertEqual(reached, [])
+    }
+
+    /// The SDK's own store (ETagCache, #1285) reaches the late 304 in both
+    /// halves, and answers it from the entry it validated without storing it.
+    func testTheDefaultExecutorWithTheSDKStorePassesHavingReachedTheLate304() async {
+        let executor = NotModifiedCounter(DefaultExecutor(
+            auth: BearerAuth(tokenProvider: StaticTokenProvider("conformance-token")), userAgent: "conformance",
+            config: BasecampConfig(enableCache: true)))
+        let (report, reached) = await run(executor)
+        XCTAssertTrue(report.passed, report.description)
+        XCTAssertEqual(reached, [Self.plain, Self.walk])
+        // Only A is answered 304 on these paths: the store answered each from
+        // the entry it validated, and said so.
+        XCTAssertEqual(executor.notModified(pathPrefix: "/late-304/"), 2)
+    }
+}
+
+/// Forwards to a default executor, staging included, and counts the
+/// responses it flagged `notModified`, by path.
+private final class NotModifiedCounter: RequestExecutor, PageWalkStaging, @unchecked Sendable {
+    let inner: DefaultExecutor
+    private let lock = NSLock()
+    private var paths: [String] = []
+    init(_ inner: DefaultExecutor) { self.inner = inner }
+
+    func notModified(pathPrefix: String) -> Int { lock.withLock { paths.filter { $0.hasPrefix(pathPrefix) }.count } }
+
+    func execute(_ request: ExecutorRequest) async throws -> ExecutorResponse {
+        let response = try await inner.execute(request)
+        if response.notModified { lock.withLock { paths.append(request.url.path) } }
+        return response
+    }
+
+    func beginWalk(_ id: String) async { await inner.beginWalk(id) }
+    func finishWalk(_ id: String, commit: Bool) async { await inner.finishWalk(id, commit: commit) }
 }

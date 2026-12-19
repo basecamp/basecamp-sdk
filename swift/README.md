@@ -932,9 +932,12 @@ What the SDK does and doesn't do on this path:
   the executor you hand the client to `PageWalkStaging`: hold a begun walk's
   writes until `finishWalk(_:commit:)`, write them on `true` unless a walk begun
   later already wrote that entry, drop them on `false`, and apply removals at
-  once. `DefaultExecutor` conforms, for its own store. SPEC §13 "Page walks"
-  has the rules; the conformance suite's `page-walk-tag` and
-  `page-walk-staging` cases check them.
+  once. A 304 refreshes (or a held walk holds) only the entry its own request
+  validated, while that entry is still the one stored: one that arrives after
+  a newer 200 was stored answers from the entry it validated and writes
+  nothing. `DefaultExecutor` conforms, for its own store. SPEC §13 "Page walks"
+  has the rules; the conformance suite's `page-walk-tag`, `page-walk-staging`
+  and `late-304` cases check them.
 - **A URLCache hides the 304.** A session with a `URLCache` (`URLSession.shared`
   has one) revalidates on its own and hands you its stored 200 in place of the
   origin's 304, so the response alone can't tell you. Either take SDK traffic out

@@ -8,17 +8,25 @@ import io.ktor.http.HttpMethod
  * §13 "Page walks"): the origin is [send]. A GET under
  * [CachePolicy.CacheOnly] is answered from the store or misses; any other GET
  * goes to the origin, with the stored ETag as If-None-Match, and a 304 is
- * answered with the stored 200 (flagged notModified). With [tags] it keeps
+ * answered with the stored 200 (flagged notModified), refreshing the entry
+ * only while it still carries the ETag the request sent (SPEC §17 step 2: a
+ * late 304 never writes an older entry back). With [tags] it keeps
  * each request's [PageWalk.tag] by SPEC §13's rule and returns it as
  * [ExecutorResponse.walkTag]; without, it keeps none.
  *
  * It does not stage: [StagingStore] is the one that implements
- * [PageWalkStaging]. Not thread-safe; the tests call it from one coroutine.
+ * [PageWalkStaging]. Not thread-safe; the tests call it from one thread (late-304's
+ * overlapping reads are coroutines on the one runBlocking thread).
  */
 internal open class TaggingStore(
     private val tags: Boolean = true,
     /** Wrong when false: a bare 304 under a walk keeps the entry's old tag. */
     private val retags: Boolean = true,
+    /**
+     * Wrong when true: a 304 stores, or a begun walk holds, the entry its
+     * request validated even when a newer one was stored since it went out.
+     */
+    private val late304Unconditional: Boolean = false,
     private val send: suspend (ExecutorRequest) -> ExecutorResponse,
 ) : RequestExecutor {
     class Entry(val response: ExecutorResponse, val tag: String?, val stamp: Long?)
@@ -28,6 +36,9 @@ internal open class TaggingStore(
 
     /** Every request, in order. */
     val requests = mutableListOf<ExecutorRequest>()
+
+    /** The URL of every 304 this store resolved from an entry, in order. */
+    val revalidated = mutableListOf<String>()
 
     /** The held writes of each begun walk, and its begin stamp. */
     protected class Held(val stamp: Long) {
@@ -61,11 +72,16 @@ internal open class TaggingStore(
         when (response.status) {
             in 200..299 -> write(request.url, walk, Entry(response, walk?.tag, null))
             304 -> if (stored != null) {
+                revalidated.add(request.url)
                 // A bare 304 under a walk retags; outside one it keeps the tag
                 // unless it changed what the entry answers with.
                 val changed = response.headers["ETag"]?.let { it != etag } ?: false
                 val tag = (if (retags) walk?.tag else null) ?: stored.tag.takeUnless { changed }
-                write(request.url, walk, Entry(stored.response, tag, null))
+                // It refreshes the entry it validated only while that entry is
+                // still the one stored; otherwise it answers from the entry it
+                // validated, and stores or holds nothing.
+                val current = live[request.url]?.response?.headers?.get("ETag") == etag
+                if (current || late304Unconditional) write(request.url, walk, Entry(stored.response, tag, null))
                 return ExecutorResponse(200, stored.response.headers, stored.response.body, notModified = true)
             }
             401, 403, 404, 410 -> remove(request.url)
@@ -94,8 +110,9 @@ internal open class TaggingStore(
 internal class StagingStore(
     private val mode: Mode = Mode.Correct,
     private val capacity: Int = 8,
+    late304Unconditional: Boolean = false,
     send: suspend (ExecutorRequest) -> ExecutorResponse,
-) : TaggingStore(true, true, send), PageWalkStaging {
+) : TaggingStore(true, true, late304Unconditional, send), PageWalkStaging {
     enum class Mode {
         Correct,
 

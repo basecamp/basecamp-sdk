@@ -6,6 +6,7 @@ import asyncio
 import contextlib
 import dataclasses
 import json
+import threading
 import time
 
 import httpx
@@ -34,6 +35,7 @@ from basecamp.testing import (
     _CACHE_PATH,
     _DOWNLOAD_PATH,
     _HOLD_PROJECT,
+    _LATE_PATH,
     _PROBE_PATH,
     _STORED_PATH,
     CASES,
@@ -818,6 +820,7 @@ class TestExecutorConformance:
             "redirected-read-whole": PASSED,
             "streaming-body": PASSED,
             "cancellation": NOT_APPLICABLE,
+            "late-304": PASSED,
             "errors-pass-through": PASSED,
         }
         assert tuple(c.name for c in report.cases) == CASES
@@ -1420,6 +1423,93 @@ class TestWriteRedirectsAndStoredAnswers:
         ), str(report)
 
 
+# -- late-304 -------------------------------------------------------------------
+
+_LATE_FAILURE = (
+    "outside a walk: after a 304 for version 1 arrived late, the cache-only read answered version 1, not version 2"
+)
+
+
+class TestLate304:
+    def test_runs_after_cancellation_before_errors_pass_through(self):
+        assert CASES[-3:] == ("cancellation", "late-304", "errors-pass-through")
+
+    def test_a_store_that_refreshes_only_the_entry_its_304_validated_passes(self):
+        executor = _Storing("keeps_what_the_origin_sent", validates=True)
+        report = run_executor_conformance(executor)
+        assert report.case("late-304").status == PASSED, str(report)
+        # The late 304 really came back: read A's, the case's only one.
+        assert executor.revalidated.count(_LATE_PATH) == 1
+        assert executor.late_304s.count(_LATE_PATH) == 1  # after B stored version 2
+
+    @pytest.mark.asyncio
+    async def test_async_a_store_that_refreshes_only_the_entry_its_304_validated_passes(self):
+        executor = _AsyncStoring("keeps_what_the_origin_sent", validates=True)
+        report = await run_executor_conformance_async(executor)
+        assert report.case("late-304").status == PASSED, str(report)
+        assert executor.revalidated.count(_LATE_PATH) == 1
+        assert executor.late_304s.count(_LATE_PATH) == 1  # after B stored version 2
+
+    def test_a_store_that_writes_a_late_304s_refresh_back_over_the_newer_entry_fails(self):
+        executor = _Storing("keeps_what_the_origin_sent", validates=True, late_304_unconditional=True)
+        report = run_executor_conformance(executor)
+        assert report.case("late-304").status == FAILED, str(report)
+        assert _cases_detail(report, "late-304") == _LATE_FAILURE
+        assert executor.revalidated.count(_LATE_PATH) == 1
+        assert executor.late_304s.count(_LATE_PATH) == 1  # after B stored version 2
+
+    @pytest.mark.asyncio
+    async def test_async_a_store_that_writes_a_late_304s_refresh_back_over_the_newer_entry_fails(self):
+        executor = _AsyncStoring("keeps_what_the_origin_sent", validates=True, late_304_unconditional=True)
+        report = await run_executor_conformance_async(executor)
+        assert _cases_detail(report, "late-304") == _LATE_FAILURE
+        assert executor.revalidated.count(_LATE_PATH) == 1
+        assert executor.late_304s.count(_LATE_PATH) == 1  # after B stored version 2
+
+    def test_a_store_that_sends_no_validators_passes_no_304_comes_back_late(self):
+        executor = _Storing("keeps_what_the_origin_sent", late_304_unconditional=True)
+        report = run_executor_conformance(executor)
+        assert report.case("late-304").status == PASSED, str(report)
+        assert executor.revalidated.count(_LATE_PATH) == 0
+        # Read A went to the origin carrying no validator, and was answered 200 at once.
+
+    def test_an_executor_that_sends_one_request_at_a_time_passes(self):
+        # B can't reach the server while A is held, so no newer entry lands
+        # first: the case waits out its bound, releases A and passes, even
+        # over a store that would otherwise fail it.
+        # Its read timeout outlasts the case's 5 s bound on B, so A is still
+        # waiting when the case releases it.
+        client = httpx.Client(follow_redirects=False, timeout=30)
+        inner = _Storing("keeps_what_the_origin_sent", client, validates=True, late_304_unconditional=True)
+        report = run_executor_conformance(_OneAtATime(inner))
+        assert report.case("late-304").status == PASSED, str(report)
+        # A was released after the bound, before B stored anything: its 304 wasn't late.
+        assert inner.revalidated.count(_LATE_PATH) == 1
+        assert inner.late_304s.count(_LATE_PATH) == 0
+
+    def test_an_executor_whose_held_read_times_out_before_the_release_passes(self):
+        # A gives up (1 s read timeout) while B waits behind it; B then stores
+        # version 2 before the release, but no 304 ever reaches A.
+        client = httpx.Client(follow_redirects=False, timeout=1)
+        inner = _Storing("keeps_what_the_origin_sent", client, validates=True, late_304_unconditional=True)
+        report = run_executor_conformance(_OneAtATime(inner))
+        assert report.case("late-304").status == PASSED, str(report)
+        assert inner.revalidated.count(_LATE_PATH) == 0
+
+    @pytest.mark.asyncio
+    async def test_async_a_store_that_sends_no_validators_passes_no_304_comes_back_late(self):
+        executor = _AsyncStoring("keeps_what_the_origin_sent", late_304_unconditional=True)
+        report = await run_executor_conformance_async(executor)
+        assert report.case("late-304").status == PASSED, str(report)
+        assert executor.revalidated.count(_LATE_PATH) == 0
+
+    def test_the_default_executor_passes_it_stores_nothing(self):
+        # Its stack keeps no ETag cache: the first cache-only read misses and
+        # the case ends there.
+        report = run_executor_conformance(DefaultExecutor(access_token="t", config=LOOPBACK))
+        assert report.case("late-304").status == PASSED, str(report)
+
+
 class _FollowsRedirects:
     """Follows every redirect its inner executor returns, writes included, with
     the same method, headers and body: what an app's HTTP client configured to
@@ -1472,12 +1562,24 @@ class _Storing:
     - stores_every_status (wrong): whatever came back, a 5xx included.
     - drops_on_error (wrong): removes the entry on any status but a 2xx or 3xx.
     - keeps_redirects_as_200 (wrong): a 3xx as a 200 with the 3xx's (empty) body.
+
+    With `validates`, a default-policy or network-only GET of a URL whose
+    entry carries an ETag goes to the origin with If-None-Match, and a 304 answers from the
+    entry it validated, refreshing it only while that entry is still the one
+    stored (SPEC section 17 step 2); `late_304_unconditional` (wrong) refreshes
+    it regardless, writing an older entry back over a newer one. Each 304 is
+    counted in `revalidated`, by path, and in `late_304s` too when it arrived
+    once the entry stored was no longer the one it validated.
     """
 
-    def __init__(self, mode, client=None):
+    def __init__(self, mode, client=None, *, validates=False, late_304_unconditional=False):
         self.mode = mode
         self.store = {}
         self.answered = []
+        self.revalidated = []
+        self.late_304s = []
+        self.validates = validates
+        self.late_304_unconditional = late_304_unconditional
         self.client = client or httpx.Client(follow_redirects=False)
 
     def store_answers(self, path):
@@ -1497,12 +1599,36 @@ class _Storing:
         if request.method != "GET":
             return None
         policy = self._policy(request)
-        if policy != "network_only" and request.url in self.store:
+        if policy != "network_only" and request.url in self.store and self._prior(request) is None:
             self.answered.append(httpx.URL(request.url).path)
             return self.store[request.url]
         if policy == "cache_only":
             raise ExecutorCacheMiss()
         return None
+
+    def _prior(self, request):
+        """With validates, the ETagged entry a default-policy or network-only GET revalidates, or None."""
+        if not self.validates or request.method != "GET" or self._policy(request) == "cache_only":
+            return None
+        entry = self.store.get(request.url)
+        return entry if entry is not None and _etag(entry) else None
+
+    @staticmethod
+    def _sent(request, prior):
+        if prior is None:
+            return request
+        return dataclasses.replace(request, headers={**request.headers, "If-None-Match": _etag(prior)})
+
+    def _answered(self, request, prior, response):
+        if prior is None or response.status != 304:
+            return self._kept(request, response)
+        self.revalidated.append(httpx.URL(request.url).path)
+        live = self.store.get(request.url)
+        if live is None or _etag(live) != _etag(prior):
+            self.late_304s.append(httpx.URL(request.url).path)
+        if self.late_304_unconditional or (live is not None and _etag(live) == _etag(prior)):
+            self.store[request.url] = prior
+        return prior
 
     def _kept(self, request, response):
         if request.method != "GET":
@@ -1538,20 +1664,40 @@ class _Storing:
         stored = self._stored(request)
         if stored is not None:
             return stored
-        response = self.client.request(request.method, request.url, **self._send_args(request))
-        return self._kept(request, self._response(response))
+        prior = self._prior(request)
+        sent = self._sent(request, prior)
+        response = self.client.request(sent.method, sent.url, **self._send_args(sent))
+        return self._answered(request, prior, self._response(response))
 
 
 class _AsyncStoring(_Storing):
-    def __init__(self, mode):
-        super().__init__(mode, httpx.AsyncClient(follow_redirects=False))
+    def __init__(self, mode, **knobs):
+        super().__init__(mode, httpx.AsyncClient(follow_redirects=False), **knobs)
 
     async def execute(self, request):  # type: ignore[override]
         stored = self._stored(request)
         if stored is not None:
             return stored
-        response = await self.client.request(request.method, request.url, **self._send_args(request))
-        return self._kept(request, self._response(response))
+        prior = self._prior(request)
+        sent = self._sent(request, prior)
+        response = await self.client.request(sent.method, sent.url, **self._send_args(sent))
+        return self._answered(request, prior, self._response(response))
+
+
+def _etag(response):
+    return next((v for k, v in _pairs(response.headers) if k.lower() == "etag"), None)
+
+
+class _OneAtATime:
+    """Sends one request at a time, as an executor on a single connection does."""
+
+    def __init__(self, inner):
+        self.inner = inner
+        self.lock = threading.Lock()
+
+    def execute(self, request):
+        with self.lock:
+            return self.inner.execute(request)
 
 
 #: The waits between a slow-retrying double's resends: three, as Ktor's
