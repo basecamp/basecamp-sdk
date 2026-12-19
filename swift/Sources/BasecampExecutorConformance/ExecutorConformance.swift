@@ -929,8 +929,9 @@ private struct Suite {
 
     /// One half of late-304 on `path`, with A as a begun walk's page when
     /// `staging` is given. `stores` is false when the executor stored nothing
-    /// to overwrite, or the half failed before A's 304 could matter. The held reply is always released, and a walk not
-    /// committed is abandoned, before this returns.
+    /// to overwrite, or the half failed before A's 304 could matter. The held reply is always released, and a walk
+    /// begun and not committed is abandoned, before this returns: a walk is finished once for each `beginWalk`, and
+    /// never when the half ended before beginning it (SPEC §13).
     private func late304Half(
         _ label: String, _ path: String, staging: (any PageWalkStaging)?
     ) async -> (stores: Bool, failures: [String]) {
@@ -940,14 +941,17 @@ private struct Suite {
             server.release(path: path)
         }
         let walkID = staging == nil ? nil : "conformance-late-304-\(UUID().uuidString)"
-        var committed = false
-        let result = await late304Exchange(label, path, walkID: walkID, staging: staging, committed: &committed)
-        if let staging, let walkID, !committed { await staging.finishWalk(walkID, commit: false) }
+        var walk = Late304Walk.notBegun
+        let result = await late304Exchange(label, path, walkID: walkID, staging: staging, walk: &walk)
+        if let staging, let walkID, walk == .begun { await staging.finishWalk(walkID, commit: false) }
         return result
     }
 
+    /// How far late-304's walk got, so the half finishes it only if it began.
+    enum Late304Walk { case notBegun, begun, committed }
+
     private func late304Exchange(
-        _ label: String, _ path: String, walkID: String?, staging: (any PageWalkStaging)?, committed: inout Bool
+        _ label: String, _ path: String, walkID: String?, staging: (any PageWalkStaging)?, walk: inout Late304Walk
     ) async -> (stores: Bool, failures: [String]) {
         let wait = ExecutorConformance.late304Wait
         let executor = self.executor
@@ -973,7 +977,10 @@ private struct Suite {
         case .hit:
             break
         }
-        if let staging, let walkID { await staging.beginWalk(walkID) }
+        if let staging, let walkID {
+            await staging.beginWalk(walkID)
+            walk = .begun
+        }
 
         // A: the read whose 304 arrives late, sent networkOnly (as B is), so
         // a store with a fresh entry still puts its validator on the wire
@@ -1042,7 +1049,7 @@ private struct Suite {
             failures.append("\(label): after a 304 for version 1 arrived late, the cache-only read \(describe(after)), not version 2")
         }
         if let staging, let walkID {
-            committed = true
+            walk = .committed
             await staging.finishWalk(walkID, commit: true)
             let afterCommit = await read()
             if case .hit(2?, _) = afterCommit {} else {

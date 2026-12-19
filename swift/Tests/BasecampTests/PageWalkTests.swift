@@ -893,6 +893,28 @@ final class Late304ConformanceTests: XCTestCase {
         XCTAssertEqual(reached, [])
     }
 
+    /// SPEC §13: a walk is finished exactly once for each `beginWalk`, so a
+    /// walk half whose first read throws ends without finishing a walk.
+    func testAWalkHalfWhoseFirstReadThrowsFinishesNoWalkItDidNotBegin() async {
+        let executor = PairedWalks(.firstReadThrows)
+        let (report, reached) = await run(executor)
+        XCTAssertEqual(executor.unpaired, [], report.description)
+        XCTAssertEqual(reached, [Self.plain])
+        XCTAssertEqual(report["late-304"]?.failures.count, 1, report.description)
+        XCTAssertTrue(
+            report["late-304"]?.failures.first?.hasPrefix("a begun walk's page: the first read threw") ?? false,
+            report.description)
+    }
+
+    /// Nor does one whose store keeps nothing of the walk page's first read.
+    func testAWalkHalfWhoseStoreMissesFinishesNoWalkItDidNotBegin() async {
+        let executor = PairedWalks(.storeMisses)
+        let (report, reached) = await run(executor)
+        XCTAssertEqual(executor.unpaired, [], report.description)
+        XCTAssertEqual(reached, [Self.plain])
+        XCTAssertEqual(report["late-304"]?.passed, true, report.description)
+    }
+
     /// The SDK's own store (ETagCache, #1285) reaches the late 304 in both
     /// halves, and answers it from the entry it validated without storing it.
     func testTheDefaultExecutorWithTheSDKStorePassesHavingReachedTheLate304() async {
@@ -905,6 +927,53 @@ final class Late304ConformanceTests: XCTestCase {
         // Only A is answered 304 on these paths: the store answered each from
         // the entry it validated, and said so.
         XCTAssertEqual(executor.notModified(pathPrefix: "/late-304/"), 2)
+    }
+}
+
+/// A `WalkStore` that stages walks and records each finish of a walk not
+/// begun, or finished already. Late-304's walk page goes wrong as `page` says;
+/// its plain page doesn't, so the walk half runs.
+private final class PairedWalks: RequestExecutor, PageWalkStaging, @unchecked Sendable {
+    enum WalkPage {
+        /// Every read of the walk page but a cache-only one throws.
+        case firstReadThrows
+        /// A cache-only read of the walk page misses, as from a store that keeps nothing.
+        case storeMisses
+    }
+
+    private struct Refused: Error {}
+
+    private let store = WalkStore(.stages)
+    private let page: WalkPage
+    private let lock = NSLock()
+    private var begun: Set<String> = []
+    private var _unpaired: [String] = []
+
+    init(_ page: WalkPage) { self.page = page }
+
+    /// The ids finished with no `beginWalk` before, or finished twice.
+    var unpaired: [String] { lock.withLock { _unpaired } }
+
+    func execute(_ request: ExecutorRequest) async throws -> ExecutorResponse {
+        if request.url.path == ExecutorConformance.late304WalkPath {
+            let cacheOnly = request.requestOptions[CachePolicy.Key.self] == .cacheOnly
+            switch page {
+            case .firstReadThrows where !cacheOnly: throw Refused()
+            case .storeMisses where cacheOnly: throw ExecutorError.cacheMiss
+            default: break
+            }
+        }
+        return try await store.execute(request)
+    }
+
+    func beginWalk(_ id: String) async {
+        lock.withLock { _ = begun.insert(id) }
+        await store.beginWalk(id)
+    }
+
+    func finishWalk(_ id: String, commit: Bool) async {
+        lock.withLock { if begun.remove(id) == nil { _unpaired.append(id) } }
+        await store.finishWalk(id, commit: commit)
     }
 }
 
