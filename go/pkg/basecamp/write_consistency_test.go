@@ -230,7 +230,7 @@ func TestIdempotencyKey_CallerKeySentAsGivenUnlessNoHeaderCanCarryIt(t *testing.
 	if len(sent) != 0 {
 		t.Fatalf("%d refused requests were sent", len(sent))
 	}
-	good := []string{"key-4", `"quoted"`, `"a\\b"`, `"`, strings.Repeat("a", 257), "8c1f2a4e-1b2c-4d5e-8f90-123456789abc"}
+	good := []string{"key-4", `"quoted"`, `"a\\b"`, `"`, strings.Repeat("a", 257), "00000000-0000-4000-8000-000000000002"}
 	for _, v := range good {
 		if _, err := client.ForAccount("1").Projects().Get(withKey(v), 7); err != nil {
 			t.Fatalf("key %q: %v", v, err)

@@ -159,7 +159,7 @@ final class ReadYourWritesTests: XCTestCase {
             projectId: 1, requestOptions: RequestOptions().with(FreshnessMode.Key.self, .omit))
         XCTAssertNil(header(transport.requests[0], "Fresh-After"))
         XCTAssertNil(header(transport.requests[0], "Cache-Control"))
-        XCTAssertEqual(client.freshAfter.tokens(), ["v1.new"])
+        XCTAssertEqual(client.freshAfter.tokens(), ["v1.w", "v1.new"])
     }
 
     func testNoTokenOffTheAPIOrigin() throws {
@@ -401,7 +401,7 @@ final class IdempotencyKeyTests: XCTestCase {
     func testACallersBareKeyIsSentAsGiven() async throws {
         let transport = scripted([(201, [:], project())])
         let client = makeTestClient(transport: transport)
-        let bare = "8c1f2a4e-1b2c-4d5e-8f90-123456789abc"
+        let bare = "00000000-0000-4000-8000-000000000002"
         _ = try await client.forAccount(account).projects.create(
             req: CreateProjectRequest(name: "a"),
             requestOptions: RequestOptions(headers: ["Idempotency-Key": bare]))
@@ -887,7 +887,7 @@ final class NotModifiedConsistencyTests: XCTestCase {
         let projects = client.forAccount(account).projects
         _ = try await projects.get(projectId: 1)
         _ = try await projects.get(projectId: 1)
-        XCTAssertEqual(client.freshAfter.tokens(), ["v1.new"])
+        XCTAssertEqual(client.freshAfter.tokens(), ["v1.old", "v1.new"])
     }
 
     func testThroughADefaultExecutorWithItsStore() async throws {
@@ -909,7 +909,7 @@ final class NotModifiedConsistencyTests: XCTestCase {
         }
         XCTAssertEqual(header(transport.requests[1], "If-None-Match"), "\"e1\"")
         XCTAssertEqual(header(transport.requests[1], "Fresh-After"), "v1.old")
-        XCTAssertEqual(client.freshAfter.tokens(), ["v1.new"])
+        XCTAssertEqual(client.freshAfter.tokens(), ["v1.old", "v1.new"])
     }
 
     func testObserveUnderRequireEmitsOnlyTheConfirmedNetworkRead() async throws {

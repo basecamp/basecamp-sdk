@@ -1054,7 +1054,7 @@ carry as a key (empty, over 257 characters, or with a character outside
 printable ASCII) is refused with `UsageError` before sending:
 
 ```python
-options = RequestOptions(headers={"Idempotency-Key": '"0190f3c2-7b1e-7a10-8c3d-5e6f70819203"'})
+options = RequestOptions(headers={"Idempotency-Key": '"00000000-0000-7000-8000-000000000001"'})
 account.todos.create(todolist_id=todolist_id, content="Ship it", request_options=options)
 ```
 

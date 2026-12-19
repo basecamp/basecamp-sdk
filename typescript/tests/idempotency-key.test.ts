@@ -128,9 +128,9 @@ describe("a caller's key", () => {
   it("is sent exactly as given, quoted or bare", async () => {
     const { client, sent } = clientOver([{}, {}]);
     await create(client, { "Idempotency-Key": '"persisted-1"' });
-    await create(client, { "Idempotency-Key": "8c1f2a4e-1b2c-4d5e-8f90-123456789abc" });
+    await create(client, { "Idempotency-Key": "00000000-0000-4000-8000-000000000002" });
     expect(sent[0]!.headers.get("Idempotency-Key")).toBe('"persisted-1"');
-    expect(sent[1]!.headers.get("Idempotency-Key")).toBe("8c1f2a4e-1b2c-4d5e-8f90-123456789abc");
+    expect(sent[1]!.headers.get("Idempotency-Key")).toBe("00000000-0000-4000-8000-000000000002");
   });
 
   it("no header can carry is refused as usage before anything is sent, on any request", async () => {

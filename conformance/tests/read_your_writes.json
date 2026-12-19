@@ -254,7 +254,7 @@
         "expected": 3
       },
       {
-        "type": "requestHeaderValue",
+        "type": "headerInjected",
         "path": "Fresh-After",
         "expected": "v1.tok-a, v1.tok-b",
         "index": 2
@@ -428,7 +428,7 @@
         "expected": 6
       },
       {
-        "type": "requestHeaderValue",
+        "type": "headerInjected",
         "path": "Fresh-After",
         "expected": "v1.tok-b, v1.tok-c, v1.tok-d, v1.tok-e",
         "index": 5

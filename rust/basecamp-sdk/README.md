@@ -264,7 +264,7 @@ async fn create_once(
     account: &AccountClient,
     todolist_id: i64,
     body: &basecamp_sdk::models::CreateTodoRequestContent,
-    persisted_key: &str, // e.g. "\"0190f3c2-7b1e-7a10-8c3d-5e6f70819203\""
+    persisted_key: &str, // e.g. "\"00000000-0000-7000-8000-000000000001\""
 ) -> Result<(), Error> {
     let keyed = account
         .with_request_options(RequestOptions::new().header("Idempotency-Key", persisted_key));

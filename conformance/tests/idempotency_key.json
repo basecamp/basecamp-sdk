@@ -870,7 +870,7 @@
     },
     "requestOptions": {
       "headers": {
-        "Idempotency-Key": "\"0190f3c2-7b1e-7a10-8c3d-5e6f70819203\""
+        "Idempotency-Key": "\"00000000-0000-7000-8000-000000000001\""
       }
     },
     "priorCalls": [
@@ -958,7 +958,7 @@
       {
         "type": "errorField",
         "path": "idempotencyKey",
-        "expected": "\"0190f3c2-7b1e-7a10-8c3d-5e6f70819203\""
+        "expected": "\"00000000-0000-7000-8000-000000000001\""
       }
     ],
     "tags": [
@@ -980,7 +980,7 @@
     },
     "requestOptions": {
       "headers": {
-        "Idempotency-Key": "\"0190f3c2-7b1e-7a10-8c3d-5e6f70819203\""
+        "Idempotency-Key": "\"00000000-0000-7000-8000-000000000001\""
       }
     },
     "priorCalls": [
@@ -1068,7 +1068,7 @@
       {
         "type": "errorField",
         "path": "idempotencyKey",
-        "expected": "\"0190f3c2-7b1e-7a10-8c3d-5e6f70819203\""
+        "expected": "\"00000000-0000-7000-8000-000000000001\""
       }
     ],
     "tags": [
@@ -1090,7 +1090,7 @@
     },
     "requestOptions": {
       "headers": {
-        "Idempotency-Key": "\"0190f3c2-7b1e-7a10-8c3d-5e6f70819203\""
+        "Idempotency-Key": "\"00000000-0000-7000-8000-000000000001\""
       }
     },
     "priorCalls": [
@@ -1178,7 +1178,7 @@
       {
         "type": "errorField",
         "path": "idempotencyKey",
-        "expected": "\"0190f3c2-7b1e-7a10-8c3d-5e6f70819203\""
+        "expected": "\"00000000-0000-7000-8000-000000000001\""
       }
     ],
     "tags": [
@@ -1283,7 +1283,7 @@
     },
     "requestOptions": {
       "headers": {
-        "Idempotency-Key": "\"0190f3c2-7b1e-7a10-8c3d-5e6f70819203\""
+        "Idempotency-Key": "\"00000000-0000-7000-8000-000000000001\""
       }
     },
     "mockResponses": [
@@ -1362,7 +1362,7 @@
     },
     "requestOptions": {
       "headers": {
-        "Idempotency-Key": "\"0190f3c2-7b1e-7a10-8c3d-5e6f70819203\""
+        "Idempotency-Key": "\"00000000-0000-7000-8000-000000000001\""
       }
     },
     "mockResponses": [
@@ -1426,7 +1426,7 @@
       {
         "type": "errorField",
         "path": "idempotencyKey",
-        "expected": "\"0190f3c2-7b1e-7a10-8c3d-5e6f70819203\""
+        "expected": "\"00000000-0000-7000-8000-000000000001\""
       }
     ],
     "tags": [
@@ -1555,7 +1555,7 @@
     },
     "requestOptions": {
       "headers": {
-        "Idempotency-Key": "8c1f2a4e-1b2c-4d5e-8f90-123456789abc"
+        "Idempotency-Key": "00000000-0000-4000-8000-000000000002"
       }
     },
     "description": "SPEC §13 Idempotency Keys. The SDK neither quotes nor unquotes a caller's key: a bare UUID goes out exactly as the caller passed it.",
@@ -1604,7 +1604,7 @@
       {
         "type": "requestHeaderValue",
         "path": "Idempotency-Key",
-        "expected": "8c1f2a4e-1b2c-4d5e-8f90-123456789abc",
+        "expected": "00000000-0000-4000-8000-000000000002",
         "index": 0
       }
     ],

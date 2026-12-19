@@ -66,7 +66,7 @@ PROFILE_BODY = {
 TODO_BODY = {"id": 111, "content": "New todo"}
 V7 = re.compile(r'"[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}"')
 HONOURED = {"Idempotency-Key-Honored": "?1"}
-CALLER_KEY = '"0190f3c2-7b1e-7a10-8c3d-5e6f70819203"'
+CALLER_KEY = '"00000000-0000-7000-8000-000000000001"'
 
 
 def config(**overrides) -> Config:
@@ -259,7 +259,7 @@ class TestOneKeyPerCall:
     def test_a_callers_key_is_sent_as_given_on_every_attempt(self):
         c = client()
         honour(c)
-        bare = "8c1f2a4e-1b2c-4d5e-8f90-123456789abc"
+        bare = "00000000-0000-4000-8000-000000000002"
         with respx.mock:
             route = respx.post(TODOS).mock(side_effect=[httpx.Response(503), created()])
             c.for_account(999).todos.create(
@@ -274,7 +274,7 @@ class TestOneKeyPerCall:
         assert bad == "" or bad not in str(raised.value)  # the key is not echoed
 
     @pytest.mark.parametrize(
-        "good", ["8c1f2a4e-1b2c-4d5e-8f90-123456789abc", '"k"', "x" * 257, '"' + "x" * 255 + '"', '"a\\b"', "a b ~"]
+        "good", ["00000000-0000-4000-8000-000000000002", '"k"', "x" * 257, '"' + "x" * 255 + '"', '"a\\b"', "a b ~"]
     )
     def test_a_callers_key_is_taken_bare_or_quoted(self, good):
         assert RequestOptions(headers={"idempotency-key": good}).headers["idempotency-key"] == good

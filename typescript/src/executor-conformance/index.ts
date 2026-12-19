@@ -718,17 +718,6 @@ const CASES: Record<ExecutorConformanceCaseName, CaseFn> = {
   },
 
   /**
-   * A read stored, then the same read answered 503 (then 500), through a
-   * client, as `observe` reads: network-only to fetch, cache-only to read what
-   * is stored. The 5xx surfaces as `api_error` and leaves the stored copy
-   * alone (SPEC §13 "Request Executor" rule 3): an executor that answered the
-   * cache-only read before the 5xx answers it the same after, not with the
-   * error and not with a miss. A hit is the body the server sent, byte for
-   * byte, as the executor returned it. One that stores nothing (a cache-only miss
-   * after the first read) must still miss after the 5xx, not serve the error
-   * it stored.
-   */
-  /**
    * SPEC §13 "Read-Your-Writes Tokens", through a client: an update answered
    * with a Fresh-After token, then a read of the same project, which must
    * reach the server carrying that token exactly once. The server answers it
@@ -787,6 +776,17 @@ const CASES: Record<ExecutorConformanceCaseName, CaseFn> = {
     failWith(failures);
   },
 
+  /**
+   * A read stored, then the same read answered 503 (then 500), through a
+   * client, as `observe` reads: network-only to fetch, cache-only to read what
+   * is stored. The 5xx surfaces as `api_error` and leaves the stored copy
+   * alone (SPEC §13 "Request Executor" rule 3): an executor that answered the
+   * cache-only read before the 5xx answers it the same after, not with the
+   * error and not with a miss. A hit is the body the server sent, byte for
+   * byte, as the executor returned it. One that stores nothing (a cache-only miss
+   * after the first read) must still miss after the 5xx, not serve the error
+   * it stored.
+   */
   async "error-keeps-stored"(executor, loopback) {
     let failingStatus: number | undefined;
     loopback.reset((received, res) => {
