@@ -25,8 +25,13 @@ Basecamp servers two things differ on the wire:
   `GetMyProfile` to ask whether the server honours keys. Today's answer is no,
   and the create's error surfaces as it always did.
 
-No create is resent, nothing is read differently, and every error is the type
-it was. One Go-only edge: net/http treats a request carrying `Idempotency-Key`
+No create is resent, nothing is read differently, and every error keeps its
+type and code. Two fields change on a create's errors: each gains the key it
+sent, and a create's network error is no longer marked retryable (in every SDK
+but Swift, whose `BasecampError.network` derives it from the case), since a
+blind resend of a create duplicates it on a server that doesn't honour keys.
+If you resend a create because its error said retryable, pass the key it
+carries. One Go-only edge: net/http treats a request carrying `Idempotency-Key`
 as safe to resend, so the Go client takes that resend away from a create its
 server doesn't honour keys for, and with it the replay of that create's body
 on a 307 or 308 redirect, which Basecamp doesn't send for a create. And a
